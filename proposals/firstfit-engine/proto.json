@@ -1,0 +1,4754 @@
+{
+  "stories": [
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedHorizontalLabelAngleAuto0",
+      "render": 0,
+      "keys": ["label.angle auto 1:ordinal:0", "label.angle auto 1:ordinal:1"],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0, 0],
+      "literalPick": [0, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 6,
+      "literalMs": 9.4
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAuto0",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0, 0],
+      "literalPick": [0, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 5,
+      "literalMs": 5
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInner45Outer0",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 13,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [1, 0],
+      "literalPick": [1, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 14,
+      "literalMs": 59.1
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenNoLegend",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 49,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [3, 0],
+      "literalPick": [3, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 12.4,
+      "literalMs": 250
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenOuter0",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 49,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [3, 0],
+      "literalPick": [3, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 12.9,
+      "literalMs": 247.3
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLong0",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0, 0],
+      "literalPick": [0, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 6.4,
+      "literalMs": 5.1
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner45Outer0",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 17,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [1, 0],
+      "literalPick": [1, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 14.4,
+      "literalMs": 90.1
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner90Outer0",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 33,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [2, 0],
+      "literalPick": [2, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 13.4,
+      "literalMs": 160.6
+    },
+    {
+      "story": "Forward Syntax/Bin/GroupedMonthBars",
+      "render": 0,
+      "keys": [
+        "label.angle auto 0:ordinal:0",
+        "label.angle auto 0:ordinal:1",
+        "label.angle auto 0:ordinal:2"
+      ],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0, 0, 0],
+      "literalPick": [0, 0, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 7.4,
+      "literalMs": 7.7
+    },
+    {
+      "story": "Forward Syntax/Bin/MonthBarsProduct",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0"],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0],
+      "literalPick": [0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 4,
+      "literalMs": 3.4
+    },
+    {
+      "story": "Forward Syntax/First Fit/AngleNarrow",
+      "render": 0,
+      "keys": ["axes.x.label.angle"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 4,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [1],
+      "literalPick": [1],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 7,
+      "literalMs": 11.5
+    },
+    {
+      "story": "Forward Syntax/First Fit/AngleWide",
+      "render": 0,
+      "keys": ["axes.x.label.angle"],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0],
+      "literalPick": [0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 3.2,
+      "literalMs": 3
+    },
+    {
+      "story": "Forward Syntax/First Fit/CaptionsNarrow",
+      "render": 0,
+      "keys": [""],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 5,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [1],
+      "literalPick": [1],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 10.2,
+      "literalMs": 22.5
+    },
+    {
+      "story": "Forward Syntax/First Fit/CaptionsWide",
+      "render": 0,
+      "keys": [""],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0],
+      "literalPick": [0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 5.7,
+      "literalMs": 5.1
+    },
+    {
+      "story": "Forward Syntax/First Fit/GroupedAxis",
+      "render": 0,
+      "keys": ["axes.x.label.angle"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 5,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [1],
+      "literalPick": [1],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 16.5,
+      "literalMs": 27.8
+    },
+    {
+      "story": "Forward Syntax/First Fit/LabelRecordHidden",
+      "render": 0,
+      "keys": ["axes.x.label"],
+      "local": 5,
+      "repeats": 0,
+      "passed": true,
+      "literal": 8,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [2],
+      "literalPick": [2],
+      "tickPick": [1],
+      "missed": 0,
+      "ms": 16.9,
+      "literalMs": 30.6
+    },
+    {
+      "story": "Forward Syntax/First Fit/NonePasses",
+      "render": 0,
+      "keys": [""],
+      "local": 3,
+      "repeats": 0,
+      "passed": false,
+      "literal": 24,
+      "literalPassed": false,
+      "same": false,
+      "localPick": [1],
+      "literalPick": [1],
+      "tickPick": [0, 1],
+      "missed": 0,
+      "ms": 22.7,
+      "literalMs": 94.3
+    },
+    {
+      "story": "Forward Syntax/First Fit/SparklineNarrow",
+      "render": 0,
+      "keys": [""],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 13,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [1],
+      "literalPick": [1],
+      "tickPick": [],
+      "missed": 0,
+      "ms": 6.5,
+      "literalMs": 43.6
+    },
+    {
+      "story": "Forward Syntax/First Fit/SparklineWide",
+      "render": 0,
+      "keys": [""],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0],
+      "literalPick": [0],
+      "tickPick": [0, 0],
+      "missed": 0,
+      "ms": 6,
+      "literalMs": 4.8
+    },
+    {
+      "story": "Forward Syntax/First Fit/TwoChoices",
+      "render": 0,
+      "keys": ["", ""],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 5,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0, 1],
+      "literalPick": [0, 1],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 9.4,
+      "literalMs": 17.7
+    },
+    {
+      "story": "Engine Note/First Fit/AutoGroupedWithY",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 34,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [2, 0],
+      "literalPick": [2, 0],
+      "tickPick": [1],
+      "missed": 0,
+      "ms": 11.8,
+      "literalMs": 164.9
+    },
+    {
+      "story": "Engine Note/First Fit/AutoGroupedWithYShort",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 3,
+      "repeats": 1,
+      "passed": true,
+      "literal": 36,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [2, 0],
+      "literalPick": [2, 0],
+      "tickPick": [3],
+      "missed": 1,
+      "ms": 17.9,
+      "literalMs": 179
+    },
+    {
+      "story": "Engine Note/First Fit/AutoGroupedWithYTall",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 33,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [2, 0],
+      "literalPick": [2, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 18.5,
+      "literalMs": 180.5
+    },
+    {
+      "story": "Engine Note/First Fit/AutoGroupedWithYWide",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0", "label.angle auto 0:ordinal:1"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 17,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [1, 0],
+      "literalPick": [1, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 12.2,
+      "literalMs": 86.4
+    },
+    {
+      "story": "Engine Note/First Fit/CaptionsAxesAngle",
+      "render": 0,
+      "keys": ["", "axes.x.label.angle", ""],
+      "local": 5,
+      "repeats": 1,
+      "passed": true,
+      "literal": 13,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0, 1, 1],
+      "literalPick": [0, 1, 1],
+      "tickPick": [0],
+      "missed": 1,
+      "ms": 25.7,
+      "literalMs": 41.2
+    },
+    {
+      "story": "Engine Note/First Fit/CaptionsAxesAngleWide",
+      "render": 0,
+      "keys": ["", "axes.x.label.angle", ""],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0, 0, 0],
+      "literalPick": [0, 0, 0],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 4.7,
+      "literalMs": 4.2
+    },
+    {
+      "story": "Engine Note/First Fit/PerItem4",
+      "render": 0,
+      "keys": ["", "", "", ""],
+      "local": 16,
+      "repeats": 0,
+      "passed": false,
+      "literal": 16,
+      "literalPassed": false,
+      "same": true,
+      "localPick": [1, 1, 1, 1],
+      "literalPick": [1, 1, 1, 1],
+      "tickPick": [],
+      "missed": 0,
+      "ms": 10.5,
+      "literalMs": 6.6
+    },
+    {
+      "story": "Engine Note/First Fit/PerItem4Fits",
+      "render": 0,
+      "keys": ["", "", "", ""],
+      "local": 1,
+      "repeats": 0,
+      "passed": true,
+      "literal": 1,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [0, 0, 0, 0],
+      "literalPick": [0, 0, 0, 0],
+      "tickPick": [],
+      "missed": 0,
+      "ms": 1,
+      "literalMs": 0.6
+    },
+    {
+      "story": "Engine Note/First Fit/PerItem6",
+      "render": 0,
+      "keys": ["", "", "", "", "", ""],
+      "local": 64,
+      "repeats": 0,
+      "passed": false,
+      "literal": 64,
+      "literalPassed": false,
+      "same": true,
+      "localPick": [1, 1, 1, 1, 1, 1],
+      "literalPick": [1, 1, 1, 1, 1, 1],
+      "tickPick": [],
+      "missed": 0,
+      "ms": 59.5,
+      "literalMs": 41.2
+    },
+    {
+      "story": "Engine Note/First Fit/PerItem8",
+      "render": 0,
+      "keys": ["", "", "", "", "", "", "", ""],
+      "local": 256,
+      "repeats": 0,
+      "passed": false,
+      "literal": 256,
+      "literalPassed": false,
+      "same": true,
+      "localPick": [1, 1, 1, 1, 1, 1, 1, 1],
+      "literalPick": [1, 1, 1, 1, 1, 1, 1, 1],
+      "tickPick": [],
+      "missed": 0,
+      "ms": 271.6,
+      "literalMs": 217.3
+    },
+    {
+      "story": "Vega-Lite/Grouped Bar chart (Multiple Measure with Repeat)/Default",
+      "render": 0,
+      "keys": ["label.angle auto 0:ordinal:0"],
+      "local": 2,
+      "repeats": 0,
+      "passed": true,
+      "literal": 5,
+      "literalPassed": true,
+      "same": true,
+      "localPick": [1],
+      "literalPick": [1],
+      "tickPick": [0],
+      "missed": 0,
+      "ms": 15.4,
+      "literalMs": 33.7
+    }
+  ],
+  "thinned": [
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusFreeYOwn",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [2]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusFreeYShared",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusHighlightPanelNested",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusHighlightPanelNestedReordered",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusHighlightPanelOwn",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusInsetShared",
+      "render": 0,
+      "ticks": ["ticks 0:0", "ticks 1:0"],
+      "steps": [1, 1]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusInsetZoom",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusMargins",
+      "render": 0,
+      "ticks": ["ticks 0:0", "ticks 1:0"],
+      "steps": [3, 2]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusRowSharedY",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusTwoChannelsPanelsOwn",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/RowAt",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [2]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/RowFit",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [2]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/RowMax",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [2]
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/ThemeOnePanel",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/TrailsCurves",
+      "render": 0,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/TrailsCurvesPaused",
+      "render": 0,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Circle Area/ByRadius",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Croissant/SeattleHighsByMonth",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "render": 4,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "render": 5,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "render": 6,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "render": 7,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Faceted Chart/FacetedScatterDriving",
+      "render": 0,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/First Fit/LabelRecordHidden",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/First Fit/NonePasses",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Engine Note/First Fit/AutoGroupedWithY",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Engine Note/First Fit/AutoGroupedWithYShort",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [3]
+    },
+    {
+      "story": "Engine Note/First Fit/SequentialPick",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Engine Note/First Fit/SolveSettles",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [2]
+    },
+    {
+      "story": "Forward Syntax/Labels/Rotated",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Lengths/RoomBarBackdrop",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Nested Charts/CaptionedBarsPerGroup",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/BarPanelsIndependent",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/BarPanelsShared",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/NestedLegends",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/OwnedAndSharedUnits",
+      "render": 0,
+      "ticks": ["ticks 0:0", "ticks 1:0"],
+      "steps": [1, 1]
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/OwnerBesideShared",
+      "render": 0,
+      "ticks": ["ticks 1:1"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/ZoomedInset",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Forward Syntax/Scatter/Connected",
+      "render": 0,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Low Level Syntax/Name Scope/ClauseWithDefaultAxes",
+      "render": 0,
+      "ticks": ["ticks 0:0", "ticks 1:0"],
+      "steps": [2, 2]
+    },
+    {
+      "story": "Low Level Syntax/Offset Regressions/OperatorTranslateX",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Low Level Syntax/Offset Regressions/OperatorTranslateY",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Low Level Syntax/Offset Regressions/SpreadOptionY",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Tests/Keyed Domains/GroupedBarsInnerHeight",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Tests/Keyed Domains/LayeredChartOwnSizeDataTier",
+      "render": 0,
+      "ticks": ["ticks 1:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Vega-Lite/Aggregate Bar Chart/Default",
+      "render": 0,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    },
+    {
+      "story": "Vega-Lite/Aggregate Bar chart (Sorted)/Default",
+      "render": 0,
+      "ticks": ["ticks 0:0"],
+      "steps": [1]
+    }
+  ],
+  "tickOnly": [
+    {
+      "story": "Regressions/Docs Context Parity/GroupedBarDocsParity",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Regressions/Docs Context Parity/GroupedBarDocsParity",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Regressions/Docs Context Parity/GroupedBarDocsParity",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/ChartAccentSubSaharanAfrica",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinBlobs",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinBoxes",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinHolesFilled",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinHolesKept",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinHulls",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinOvals",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinSpines",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinsFourShapes",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinsFourShapes",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinsFourShapes",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Enclose/Shapes/PenguinsFourShapes",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/BackgroundPadded",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/ColumnNamedTone",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusFixedDomain",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusFreeYOwn",
+      "local": 3,
+      "repeats": 1,
+      "literal": 3,
+      "same": true,
+      "missed": 1
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusFreeYShared",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusHighlightPanelNested",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusHighlightPanelNestedReordered",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusHighlightPanelOwn",
+      "local": 2,
+      "repeats": 0,
+      "literal": 3,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusInsetShared",
+      "local": 2,
+      "repeats": 0,
+      "literal": 6,
+      "same": false,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusInsetZoom",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusMargins",
+      "local": 2,
+      "repeats": 0,
+      "literal": 8,
+      "same": false,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusRowSharedY",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusTwoChannels",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/CorpusTwoChannelsPanelsOwn",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/DivergingBarsExtent",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/DivergingBarsSymmetric",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/HighlightDark",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/HighlightLight",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/LiteralColorsDefault",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/LiteralColorsPalette",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/OneDomainExtent",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/OutlierClamped",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/OutlierExtent",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/PaletteOwn",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/PaletteShared",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/RowAt",
+      "local": 2,
+      "repeats": 0,
+      "literal": 3,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/RowFit",
+      "local": 2,
+      "repeats": 0,
+      "literal": 3,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/RowMax",
+      "local": 2,
+      "repeats": 0,
+      "literal": 3,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/SizeAtAfrica",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/SizeFit",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/SizeMax",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/SizeMaxAfrica",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/ThemeOnePanel",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/TwoGradientsOneField",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/TypeDefault",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/TypeLarge",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Proposals/Scale Ranges Themes/TypePrint",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Animated",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Frame2000",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Paused2000",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Paused2007_5",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Paused2010",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Paused2019",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Top10",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Top10FromBelow",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Top10FromBelowPaused2007_5",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Top10Paused2007_5",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Bar Chart Race/Top10Paused2008",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Connected Scatterplot/Animated",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Connected Scatterplot/Comet",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Connected Scatterplot/CometPaused1979",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Connected Scatterplot/MovingDot",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Connected Scatterplot/MovingDotPaused1979",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Connected Scatterplot/Paused1979",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Connected Scatterplot/WithDots",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Connected Scatterplot/WithDotsPaused1979",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/Animated",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/Curves",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/CurvesKinematics",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/CurvesKinematicsPaused",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/CurvesPaused",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/CurvesThree",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/Frame1955",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/Paused1975",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/SequenceOnly",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/SpatialTwin",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/Trails",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/TrailsCurves",
+      "local": 2,
+      "repeats": 1,
+      "literal": 4,
+      "same": true,
+      "missed": 1
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/TrailsCurvesPaused",
+      "local": 2,
+      "repeats": 1,
+      "literal": 4,
+      "same": true,
+      "missed": 1
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder/TrailsPaused",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder Tower/L0Sugar",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder Tower/L1ExplicitKey",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder Tower/L2ExplicitClock",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animated Vega-Lite/Gapminder Tower/L3DataSpace",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bChained",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bChained",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bChained",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bChained",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bChained",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Canis1bSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastFig3",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastFig3",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastFig3",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastFig3",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastFig3",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastPlusGantt",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastPlusGantt",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastPlusGantt",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastPlusGantt",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/CastPlusGantt",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex1Together",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex1Together",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex1Together",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex1Together",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex1TogetherSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex1TogetherSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex1TogetherSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex1TogetherSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2Stagger",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2Stagger",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2Stagger",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2Stagger",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2Stagger",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2StaggerSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2StaggerSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2StaggerSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2StaggerSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex2StaggerSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3aTallestFirst",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3aTallestFirst",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3aTallestFirst",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3aTallestFirst",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3aTallestFirst",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3bFromCenter",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3bFromCenter",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3bFromCenter",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3bFromCenter",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3cDwell",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3cDwell",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3cDwell",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3cDwell",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3dAppear",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3dAppear",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3dAppear",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3dAppear",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3eGrowAndFade",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3eGrowAndFade",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3eGrowAndFade",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3eGrowAndFade",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3eGrowAndFade",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3fNamedEffect",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3fNamedEffect",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3fNamedEffect",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3fNamedEffect",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex3fNamedEffect",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonth",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonth",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonth",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonth",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonth",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonthSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonthSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonthSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonthSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4aByMonthSelection",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4bNested",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4bNested",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4bNested",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4bNested",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4bNested",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4cByCity",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4cByCity",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4cByCity",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4cByCity",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex4cByCity",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex5aStacks",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex5aStacks",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex5aStacks",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex5aStacks",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex5bStackSegments",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex5bStackSegments",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex5bStackSegments",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex5bStackSegments",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Ex5bStackSegments",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/Gallery",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/RaceChained",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/RaceChained",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/RaceChained",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/RaceStaggeredUpdate",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/RaceStaggeredUpdate",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/RaceStaggeredUpdate",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/RaceStaggeredUpdate",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Animation/Build-in Prototype/RaceStaggeredUpdate",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "atom/Mosaic/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "atom/TitanicUnitDots/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Benchmarks/Asymptotics",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Benchmarks/Ecological",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Benchmarks/Envelope",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Benchmarks/PassBreakdown",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Benchmarks/Trend",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Benchmarks/Trend",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Accessor Channels/BarHeight",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Annotation Layer/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Area/Basic",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Area/Labeled",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Area/Layered",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Area/Stacked",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Area/StackedUnevenSamples",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/AxesCustomXTitle",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/AxesSuppressedTitle",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/AxesTrue",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/AxesXOnlyUndefinedY",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/AxesXYTrue",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/AxesYOnly",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/AxesYOnlyUndefinedX",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngle45",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngle90",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleInner45",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleInner90",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleNone",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Basic/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Grouped/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Horizontal/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Negative/AllNegative",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Negative/AllNegativeStack",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Negative/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Negative/DivergingStack",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Negative/MixedSignStack",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Negative/SignedGroup",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Negative/UnroundedMin",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Negative/WaterfallColumn",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Sorted Stacked/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Stacked/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Stacked Fluent/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Stacked With Labels/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/Horizontal",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/HorizontalWithCustomMark",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/HorizontalWithCustomMarkAndFill",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/HorizontalWithFillColor",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/HorizontalWithFillField",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/Vertical",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/VerticalWithCustomMark",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/VerticalWithCustomMarkAndFill",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/VerticalWithFillColor",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Template/VerticalWithFillField",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/With Labels/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/With Labels/SpeciesCountPerLake",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Baseline/AtNeutral",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Baseline/End",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Diverging/Likert",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Diverging/LikertEven",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Diverging/PopulationPyramid",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Merges/HighestPerStation",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Merges/PricePerMonth",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Merges/SoldStackedByMonth",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Merges/StockAtQuarterEnd",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Stack Needs CanSum/NoSchema",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bar/Stack Needs CanSum/UsdStacks",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/GroupedMonthBarsHiddenInner",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/GroupedMonthBarsTrueWidths",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/MonthBarsChained",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/MonthBarsProductTrueWidths",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/MonthBarsTrueWidths",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/MonthlyBars",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/RatingHistogram",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/RatingHistogramContinuous",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/SeasonalPrecipitation",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/StackedMonthBarsTrueWidths",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/StackedMonthlyBars",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Bin/WeekdayTemperature",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Box Plot/GenderPayGap",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Box Plot/PenguinBodyMass",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Circle Area/ByRadius",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Color Scales/GradientNamedScheme",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Color Scales/GradientStringArray",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Color Scales/NestedDerive",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Color Scales/PairedPalettes",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Color Scales/PaletteNamedScheme",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Color Scales/PaletteStringArray",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Color Scales/RibbonHighlight",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Color Scales/SelectiveDerive",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Color Scales/SelectiveGroup",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Croissant/Croissant",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Croissant/PenguinBodyMass",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Croissant/Ridgeline",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Croissant/SeattleHighsByMonth",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "local": 2,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "local": 2,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "local": 2,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/Ladder",
+      "local": 2,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/LadderAnimated",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/LadderAnimated",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/LadderAnimated",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/LadderAnimatedPaused1980",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/LadderAnimatedPaused1980",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Curve Ladder/LadderAnimatedPaused1980",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Distributions/NormalCurve",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Distributions/StackedSpeciesDensities",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Effects/List",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Effects/Scan",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Effects/Sketch",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Equal Scale/Sunflower",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Equal Scale/Uncoupled",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Faceted Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Faceted Chart/FacetedScatterDriving",
+      "local": 2,
+      "repeats": 0,
+      "literal": 5,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Faceted Chart/FacetedScatterY",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Filter/FieldBetween",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Engine Note/First Fit/DirectionMinus45",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Engine Note/First Fit/DirectionMinus90",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Engine Note/First Fit/DirectionPlus45",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Engine Note/First Fit/DirectionPlus90",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Engine Note/First Fit/SequentialPick",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Engine Note/First Fit/SolveSettles",
+      "local": 2,
+      "repeats": 0,
+      "literal": 3,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Inferred Size/DataDrivenHeightDefault",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Inferred Size/LegendTracksComputedExtent",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Inferred Size/PositionScatterDefault",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/AvoidingTrendLine",
+      "local": 1,
+      "repeats": 0,
+      "literal": 9,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/BarEndPart",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/BarValuesAboveOrInside",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/BarValuesInsideOrAbove",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/BarValuesInsideOrPastEnd",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/InlineSlopedLabels",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/LineEndLabels",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/ScatterPointLabels",
+      "local": 1,
+      "repeats": 0,
+      "literal": 9,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/SideAbove",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Label Placement/SideAboveOrBelow",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/LabeledChart/GroupCallout",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Labels/Above",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Labels/AboveEnd",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Labels/AboveStart",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Labels/Center",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Labels/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Labels/NormalizedStackedBarWithLabels",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Labels/Right",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Labels/Rotated",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Labels/TwoLabelsPerBar",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/BarsFrSpacing",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/BarsInsetPercent",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/FrInDataScopeWarns",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/LegendColumnPercent",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/PercentOfBand",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/RibbonChartFrGaps",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/RoomBarBackdrop",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/RoomOneRowScatterLabels",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/SidebarAndFrCharts",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Lengths/SmallMultiplesPercentSpacing",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Line Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Line Chart/GasPrices",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Mosaic Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Nested Charts/CaptionedBarsPerGroup",
+      "local": 2,
+      "repeats": 0,
+      "literal": 4,
+      "same": false,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Nested Charts/ConnectedDotsPerGroup",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Nested Charts/DailyHighsOverReadings",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Noise/DenseDefault",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Noise/DenseJitter",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Noise/DenseQuasi",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Noise/DenseSina",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Noise/DenseSmoothing",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Noise/PenguinMass",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Noise/PenguinMassJitter",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Noise/PenguinMassSina",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/AirportHexCounts",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/AirportHexCountsLabeled",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/AirportHexbin",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/AirportsByNearestHub",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/CarHexbin",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/MovieRatingsHeatmap",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/NestedFlipperThenMass",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/NestedForm",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/NestedMassThenFlipper",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/PenguinBeakVoronoi",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/PenguinCellCounts",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Partition/ProductForm",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/ActualVersusProjected",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/AtopEquivalence",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/ColorAndPattern",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/FillAndStroke",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/Labeled",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/Palette",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/PaletteRepeat",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/Pictogram",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/RepeatCustomUnit",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/StackedBars",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/StratigraphicColumn",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Patterns/Stroke",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Ribbon/Basic",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Ridgeline Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/BarPanelsIndependent",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/BarPanelsShared",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/GlyphsIndependent",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/GlyphsShared",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/GradientRestated",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/GradientRestatedReordered",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/NestedLegends",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/OwnedAndSharedUnits",
+      "local": 2,
+      "repeats": 0,
+      "literal": 5,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/OwnerBesideShared",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/OwnersWithNoSize",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/PiesOfRawValues",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/PiesOfRawValuesIndependent",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/PiesOfShares",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scale Scopes/ZoomedInset",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scatter/Basic",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scatter/Connected",
+      "local": 2,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scatter/TrendLine",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scatter/WithPieGlyphs",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Scatter/WithPieGlyphsDenormalized",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Separate/MixedRadii",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Separate/OneSided",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Separate/PenguinMass",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Slope Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/DailyLine",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/DaylightSavingZone",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/HourlyLine",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/MonthlyHighs",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/MonthlyShipmentsByWarehouse",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/QuarterlyBars",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/VerticalDailyDots",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/WeekOverMonthRows",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/Benchmark Ports/StackedArea",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Forward Syntax/Time/Benchmark Ports/SurplusDeficitLine",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Interaction/Draggable Threshold/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Interaction/Hover Highlight/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Interaction/Semantic Zoom Histogram/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Interaction/Timer Pulse/GrowingData",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Interaction/Timer Pulse/PaintOnly",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Interaction/Tooltip/BarChart",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Interaction/Tooltip/LineChart",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Interaction/Tooltip/Scatter",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Interaction/Tooltip/StackedBars",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Low Level Syntax/Name Scope/ClauseWithDefaultAxes",
+      "local": 3,
+      "repeats": 1,
+      "literal": 9,
+      "same": true,
+      "missed": 2
+    },
+    {
+      "story": "Low Level Syntax/Nested Mosaic Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Low Level Syntax/Offset Regressions/OperatorTranslateX",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Low Level Syntax/Offset Regressions/OperatorTranslateY",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Low Level Syntax/Offset Regressions/SpreadOptionY",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Low Level Syntax/Porter-Duff Relations/IntersectInCells",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Low Level Syntax/Violin Plot/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Low Level Syntax/Whisker/BoxWhisker",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Low Level Syntax/Whisker/PairBoxWhisker",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Low Level Syntax/Whisker/SingleBoxWhisker",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Seaborn/Marginal Histogram/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Field Expression Pipeline/BinnedRibbonHistogram",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Field Expression Pipeline/BinnedSpread",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Field Expression Pipeline/DropNulls",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Field Expression Pipeline/MeanAggregate",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Field Expression Pipeline/NormalizeSizeStack",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Field Expression Pipeline/SortByExplicitOrder",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Field Expression Pipeline/SortByValue",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Keyed Domains/ChartOwnSize",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Keyed Domains/GroupedBarsInnerHeight",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Keyed Domains/LayeredChartOwnSize",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Tests/Keyed Domains/LayeredChartOwnSizeDataTier",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/1D Strip Plot/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/2D Histogram Scatter Plot/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Aggregate Bar Chart/Default",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Aggregate Bar chart (Sorted)/Default",
+      "local": 2,
+      "repeats": 0,
+      "literal": 2,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Grouped Bar Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Horizontal Stacked Bar Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Layered Bars and Area/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Layered Bars and Area/HoistedVarietySpread",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Layered Bars and Area/TwoSites",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Normalized Stacked Bar Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Simple Bar Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Stacked Bar Chart/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Stacked Bar chart (Rounded Corners)/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 4,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Colored Scatter Plot/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Histogram/Histogram/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Simple Scatter Plot/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    },
+    {
+      "story": "Vega-Lite/Strip Plot/Default",
+      "local": 1,
+      "repeats": 0,
+      "literal": 1,
+      "same": true,
+      "missed": 0
+    }
+  ],
+  "unmatched": [
+    "Forward Syntax/Curve Ladder/LadderAnimated",
+    "Forward Syntax/Curve Ladder/LadderAnimatedPaused1980",
+    "Low Level Syntax/Nested Orientation/NestedCharts"
+  ]
+}

@@ -1,0 +1,298 @@
+<h1>A faster engine for firstFit</h1>
+<p class="lede">
+  A choice that changes only one label row is tested on that row alone. One
+  layout gives the row's tick spacing. The engine turns or thins the row's label
+  boxes in place, runs the same overlap check on them, and takes the first
+  alternative that passes. Then one more layout draws the result. On the
+  NUM_STORIES stories that meet a choice, this takes NUM_LOCAL layouts where the
+  literal engine takes NUM_LITERAL, and it draws the literal pick on NUM_SAME of
+  them. A number axis no longer turns its labels. It draws fewer ticks, and that
+  changes NUM_THINNED existing stories.
+</p>
+<p>
+  This note follows the choice and cost proposal (<a
+    href="https://claude.ai/artifact/XNcR48ibrg14eDxHKiiZqJ"
+    >artifact</a
+  >) and the engine in
+  <a href="https://github.com/gofish-graphics/gofish-graphics/pull/1488"
+    >gofish-graphics/gofish-graphics#1488</a
+  >. The prototype is on the branch <code>firstfit-engine-note</code>. The
+  literal engine is still there, behind <code>__FF_LITERAL</code>, as the test
+  oracle.
+</p>
+<div class="nav scroll">
+  <a href="#rule">The rule</a><a href="#numbers">Measured</a
+  ><a href="#ticks">Fewer ticks</a><a href="#hard">Hard cases</a
+  ><a href="#why">Why asin</a><a href="#range">A range of angles</a
+  ><a href="#direction">Which way labels read</a
+  ><a href="#dropped">Considered and dropped</a
+  ><a href="#background">The literal engine</a
+  ><a href="#appendix">Method and sources</a>
+</div>
+
+<h2 id="rule">The rule</h2>
+<p>
+  Every choice still means the same thing: draw the first straightline spec that
+  passes the check. What changes is how the engine finds it.
+</p>
+<ul>
+  <li>
+    <b>A category row</b> (<code>label.angle: "auto"</code>, or
+    <code>angle: firstFit([0, 45, 90])</code> on a category axis) has the
+    alternatives 0&deg;, 45&deg;, 90&deg; and, for <code>"auto"</code>, hidden.
+    The engine takes the row's labels from the first layout, turns each about
+    the point that sits on its tick, and runs the check on them. The first angle
+    that passes is the pick. If none passes, the row is hidden.
+  </li>
+  <li>
+    <b>A number row</b> never turns its labels. Its alternatives are tick steps
+    from the 1, 2, 5 ladder, densest first. For each step the engine makes the
+    labels, measures their text, places them on the axis, and runs the check.
+    The first step that passes is the pick. This is the default for every number
+    axis, so default tick labels now pass the check (<a
+      href="https://github.com/gofish-graphics/gofish-graphics/issues/1487"
+      >#1487</a
+    >).
+  </li>
+  <li>
+    <b>Then one more layout</b> draws the picks. Turning a row makes it deeper,
+    which takes room from the plot and moves other rows' ticks. If a row fails
+    in the drawn result, by an overlap or by a label that hangs past the canvas
+    from a tick inside it (<a
+      href="https://github.com/gofish-graphics/gofish-graphics/issues/1115"
+      >#1115</a
+    >), that row moves to its next alternative and the engine lays out again.
+    This happened NUM_REPEATS times in all the stories.
+  </li>
+  <li>
+    <b>Every other choice</b> stays literal. A user's <code>firstFit</code> over
+    captions, axes or chart options is tried as a straightline spec, in order.
+    Inside each one, the label rows are settled as above.
+  </li>
+</ul>
+<p>
+  The test is the same overlap check the engine uses on a whole layout (<code
+    >scoreLabels</code
+  >
+  in <code>choice/score.ts</code>). No formula is in the engine. The code is
+  <code>choice/rowLocal.ts</code>.
+</p>
+
+<h2 id="numbers">Measured on every story</h2>
+<p>
+  I ran all NUM_ALL stories headlessly twice, once with each engine. NUM_STORIES
+  of them meet a choice other than a tick step. The table lists each one. "Same"
+  says whether the prototype draws the same picks as the literal engine.
+  "Missed" counts rows that the row test said would pass but that failed in the
+  drawn layout.
+</p>
+<div class="stats" id="pstats"></div>
+<div class="scroll">
+  <table id="ptbl">
+    <thead>
+      <tr>
+        <th>Story</th>
+        <th>Literal layouts</th>
+        <th>Prototype layouts</th>
+        <th>Repeats</th>
+        <th>Missed</th>
+        <th>Same</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+<p>NUM_DIFF_TEXT</p>
+<p>
+  The other NUM_TICKONLY renders meet only tick steps. The literal engine lays
+  them out NUM_TICKONLY_LIT times and the prototype NUM_TICKONLY_LOC times. They
+  draw the same ticks on NUM_TICKONLY_SAME of them. NUM_TICKONLY_DIFF_TEXT
+</p>
+
+<h2 id="ticks">Fewer ticks on number axes</h2>
+<p>
+  The axis keeps the range it was given, rounded to 10 ticks as before, so the
+  marks do not move. When the labels at that density overlap, it draws every
+  second, fifth or tenth tick in that range instead: the next step on the 1, 2,
+  5 ladder that still leaves at least two ticks. A label that does not fit at
+  any step is drawn at the sparsest one.
+</p>
+<p>
+  NUM_THINNED existing stories change because their default ticks now thin. Here
+  are TICK_PAIRS_N of them, before (the PR branch) and after (the prototype).
+</p>
+<div class="cards">TICK_PAIRS</div>
+<details>
+  <summary>All NUM_THINNED stories whose ticks thin</summary>
+  <ul class="cols">
+    THINNED_LIST
+  </ul>
+</details>
+<p>
+  A user who wants a set step could write
+  <code>ticks: firstFit([5, 10, 25])</code> on the axis, read as the first step
+  at which the labels do not overlap. That spelling is a proposal, not a
+  decision. GoFish has no tick option today.
+</p>
+
+<h2 id="hard">The hard cases, re-rendered</h2>
+<p>
+  The grouped axis with a y axis, at four sizes, on the PR branch and with the
+  prototype. The spec gives <code>"auto"</code> to both axes. The y axis is a
+  number axis, so it now thins its ticks instead of turning.
+</p>
+<div class="cards">HARD_CARDS</div>
+<pre><code class="language-javascript">CODE:auto</code></pre>
+<h3>The trading room</h3>
+<p>
+  The old "two rows trading room" picture showed the product names at 90&deg;
+  and the y labels at 45&deg;, still overlapping. It was where an earlier
+  formula-based design settled, not what any engine draws. The trade it showed
+  came from the y row: at 420 by 260 its ticks are 13.8 px apart, so its labels
+  overlapped at every angle, and the only way to give it room was to hide the
+  product row. Now the y row thins to every second tick, so it passes on its
+  own, and the product names are drawn at 90&deg; instead of hidden (the first
+  pair above).
+</p>
+
+<h2 id="why">Why the angle is asin(h / d), and not Plotly's</h2>
+<p>
+  Take two labels in a row, both of height h, both turned by &theta;, with their
+  ticks d apart. Turn the picture back by &theta; so the labels are upright.
+  Then the second label sits d cos &theta; further along the text and d sin
+  &theta; lower across it. Two upright boxes of height h do not overlap when one
+  is at least h lower than the other. So long labels clear when d sin &theta;
+  &ge; h. Our check also wants a 1 px gap around each label, so the condition is
+  d sin &theta; &ge; h + 2, and the smallest angle is
+  <span class="math">&theta;* = asin((h + 2) / d)</span>.
+</p>
+<div class="figure">DIAGRAM</div>
+<p class="cap">
+  Real label boxes from AutoGroupedWithY ("Laptops", 12 px high with the gap,
+  ticks 18.8 px apart), drawn 4 times larger. The thick line is the distance
+  across from one label to the next. At asin it is exactly 14 px. At Plotly's
+  angle it is 10.1 px, so each label covers the next.
+</p>
+<p>
+  Plotly computes cos &alpha; = d / &radic;(d&sup2; + h&sup2;), so &alpha; =
+  atan(h / d). That is the angle of the diagonal of a box d wide and h high. It
+  measures where the tick of the next label sits against the corner of the first
+  label, not the distance between the two labels. The distance across at &alpha;
+  is d sin &alpha; = d h / &radic;(d&sup2; + h&sup2;), which is less than h for
+  every d. So at Plotly's angle the labels always still overlap by our measure,
+  and by more when d is small. On the 38 rows measured earlier, asin named the
+  same angle as the exact check on all 38, and Plotly's rule named a different
+  one on 9.
+</p>
+
+<h2 id="range">A range of angles needs no formula</h2>
+<p>
+  A range such as <code>angle: firstFit({ from: 0, to: 90 })</code> means the
+  smallest angle that passes. The engine can find it with the same row test, by
+  trying angles in order. I did this in 0.01&deg; steps on the first layout of
+  every angle story: NUM_RANGE_ROWS rows. On all NUM_RANGE_TURNED rows that
+  needed a turn, the search landed within NUM_RANGE_MAXDIFF&deg; of asin((h + 2)
+  / d), the size of one step. So the formula is only a shortcut that gives the
+  same answer. It is not needed to define the pick, and the engine does not use
+  it.
+</p>
+<div class="scroll">
+  <table id="rtbl">
+    <thead>
+      <tr>
+        <th>Story</th>
+        <th>Row</th>
+        <th>d</th>
+        <th>Search</th>
+        <th>asin((h + 2) / d)</th>
+        <th>Plotly</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+<p>
+  Can 0&deg;, 45&deg;, 90&deg; and hidden be searched quickly? Yes. The row test
+  lays nothing out. It turns the row's boxes and compares them, so trying all
+  four alternatives costs no extra layout. The layouts in the table above are
+  the whole cost.
+</p>
+
+<h2 id="direction">Which way turned labels read</h2>
+<p>
+  GoFish today turns labels clockwise. At 45&deg; the start of the text sits at
+  the tick and the text runs down to the right. At 90&deg; the start sits at the
+  tick and the text reads from top to bottom. Every tool I checked that turns
+  labels by default does the opposite: the end of the text sits at the tick and
+  the text reads upward.
+</p>
+<div class="scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>Tool</th>
+        <th>Default</th>
+        <th>Which end at the tick</th>
+        <th>Reads</th>
+      </tr>
+    </thead>
+    <tbody>
+      SURVEY_ROWS
+    </tbody>
+  </table>
+</div>
+<div class="grid4">
+  <div class="figure">
+    <img
+      src="IMG:direction-plus45"
+      alt="Fruit bar chart, labels at +45 degrees, start of text at the tick, reading down to the right."
+    />
+    <div class="cap">+45&deg;, today. Start at the tick, reads down.</div>
+  </div>
+  <div class="figure">
+    <img
+      src="IMG:direction-minus45"
+      alt="Fruit bar chart, labels at -45 degrees, end of text at the tick, reading up to the right."
+    />
+    <div class="cap">&minus;45&deg;. End at the tick, reads up.</div>
+  </div>
+  <div class="figure">
+    <img
+      src="IMG:direction-plus90"
+      alt="Fruit bar chart, labels at +90 degrees, reading top to bottom."
+    />
+    <div class="cap">+90&deg;, today. Reads top to bottom.</div>
+  </div>
+  <div class="figure">
+    <img
+      src="IMG:direction-minus90"
+      alt="Fruit bar chart, labels at -90 degrees, end of text at the tick, reading bottom to top."
+    />
+    <div class="cap">&minus;90&deg;. End at the tick, reads bottom to top.</div>
+  </div>
+</div>
+<p>
+  <b
+    >Recommendation: make &minus;45&deg; and &minus;90&deg; the turned
+    defaults</b
+  >, with the end of the text at the tick. Every library above that turns labels
+  on its own does this. It matches the y axis title, which GoFish already writes
+  bottom to top. And the label ends where its bar is, so the eye goes from the
+  bar straight into the name. Book spines in English read top to bottom (ISO
+  6357), but no chart tool I found follows them. Both directions already render
+  (the four pictures above), so the change is the default angle and its sign in
+  <code>"auto"</code>. Several style guides say to avoid turned labels and to
+  swap the axes instead, which is a separate question.
+</p>
+
+<h2 id="dropped">Considered and dropped</h2>
+<p>
+  Earlier versions of this note searched the straightline specs faster instead
+  of testing rows. A relaxed probe laid out a prefix with every later row hidden
+  and skipped the subtree when that failed. A formula jumped each row to its
+  threshold, and a certificate of relaxed probes proved the jump was the literal
+  pick. These drew the literal pick, but they needed a hidden form for number
+  rows, a law about room that is only observed, and a formula baked into the
+  engine. The row test needs none of these. Its layouts came out lower than all
+  of them.
+</p>

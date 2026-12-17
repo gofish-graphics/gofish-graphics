@@ -1,0 +1,479 @@
+[
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedHorizontalLabelAngleAuto0",
+    "row": "axis0.0",
+    "d": 21.42,
+    "h": 12,
+    "search": 0.0,
+    "asin": 40.81,
+    "plotly": 29.26
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedHorizontalLabelAngleAuto0",
+    "row": "axis1.0",
+    "d": 30.66,
+    "h": 12,
+    "search": 0.0,
+    "asin": 27.17,
+    "plotly": 21.37
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedHorizontalLabelAngleAuto0",
+    "row": "axis1.1",
+    "d": 138.67,
+    "h": 12,
+    "search": 0.0,
+    "asin": 5.79,
+    "plotly": 4.95
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAuto0",
+    "row": "axis0.0",
+    "d": 39.11,
+    "h": 12,
+    "search": 0.0,
+    "asin": 20.98,
+    "plotly": 17.06
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAuto0",
+    "row": "axis0.1",
+    "d": 141.32,
+    "h": 12,
+    "search": 0.0,
+    "asin": 5.69,
+    "plotly": 4.85
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAuto0",
+    "row": "axis1.0",
+    "d": 26.25,
+    "h": 12,
+    "search": 0.0,
+    "asin": 32.23,
+    "plotly": 24.57
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInner45Outer0",
+    "row": "axis0.0",
+    "d": 22.44,
+    "h": 12,
+    "search": 38.61,
+    "asin": 38.6,
+    "plotly": 28.14
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInner45Outer0",
+    "row": "axis0.1",
+    "d": 91.33,
+    "h": 12,
+    "search": 0.0,
+    "asin": 8.82,
+    "plotly": 7.49
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInner45Outer0",
+    "row": "axis1.0",
+    "d": 26.25,
+    "h": 12,
+    "search": 0.0,
+    "asin": 32.23,
+    "plotly": 24.57
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenNoLegend",
+    "row": "axis0.0",
+    "d": 3.49,
+    "h": 12,
+    "search": null,
+    "asin": null,
+    "plotly": 73.76
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenNoLegend",
+    "row": "axis0.1",
+    "d": 38.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 21.62,
+    "plotly": 17.53
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenNoLegend",
+    "row": "axis1.0",
+    "d": 15.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 68.96,
+    "plotly": 38.66
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenOuter0",
+    "row": "axis0.0",
+    "d": 3.49,
+    "h": 12,
+    "search": null,
+    "asin": null,
+    "plotly": 73.76
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenOuter0",
+    "row": "axis0.1",
+    "d": 38.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 21.62,
+    "plotly": 17.53
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoInnerHiddenOuter0",
+    "row": "axis1.0",
+    "d": 15.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 68.96,
+    "plotly": 38.66
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLong0",
+    "row": "axis0.0",
+    "d": 70.99,
+    "h": 12,
+    "search": 0.0,
+    "asin": 11.37,
+    "plotly": 9.59
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLong0",
+    "row": "axis0.1",
+    "d": 308.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 2.61,
+    "plotly": 2.23
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLong0",
+    "row": "axis1.0",
+    "d": 15.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 68.96,
+    "plotly": 38.66
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner45Outer0",
+    "row": "axis0.0",
+    "d": 29.33,
+    "h": 12,
+    "search": 28.52,
+    "asin": 28.52,
+    "plotly": 22.25
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner45Outer0",
+    "row": "axis0.1",
+    "d": 141.33,
+    "h": 12,
+    "search": 0.0,
+    "asin": 5.68,
+    "plotly": 4.85
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner45Outer0",
+    "row": "axis1.0",
+    "d": 15.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 68.96,
+    "plotly": 38.66
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner90Outer0",
+    "row": "axis0.0",
+    "d": 14.33,
+    "h": 12,
+    "search": 77.78,
+    "asin": 77.77,
+    "plotly": 39.95
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner90Outer0",
+    "row": "axis0.1",
+    "d": 81.33,
+    "h": 12,
+    "search": 0.0,
+    "asin": 9.91,
+    "plotly": 8.39
+  },
+  {
+    "story": "Forward Syntax/Bar/Axes Permutations/GroupedLabelAngleAutoLongInner90Outer0",
+    "row": "axis1.0",
+    "d": 15.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 68.96,
+    "plotly": 38.66
+  },
+  {
+    "story": "Forward Syntax/Bin/GroupedMonthBars",
+    "row": "axis0.0",
+    "d": 30.83,
+    "h": 12,
+    "search": 0.0,
+    "asin": 27.0,
+    "plotly": 21.26
+  },
+  {
+    "story": "Forward Syntax/Bin/GroupedMonthBars",
+    "row": "axis0.1",
+    "d": 98.28,
+    "h": 12,
+    "search": 0.0,
+    "asin": 8.19,
+    "plotly": 6.96
+  },
+  {
+    "story": "Forward Syntax/Bin/GroupedMonthBars",
+    "row": "axis0.2",
+    "d": 338.29,
+    "h": 12,
+    "search": 0.0,
+    "asin": 2.37,
+    "plotly": 2.03
+  },
+  {
+    "story": "Forward Syntax/Bin/GroupedMonthBars",
+    "row": "axis1.0",
+    "d": 24.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 35.69,
+    "plotly": 26.57
+  },
+  {
+    "story": "Forward Syntax/Bin/MonthBarsProduct",
+    "row": "axis0.0",
+    "d": 50.66,
+    "h": 12,
+    "search": 0.0,
+    "asin": 16.04,
+    "plotly": 13.33
+  },
+  {
+    "story": "Forward Syntax/Bin/MonthBarsProduct",
+    "row": "axis1.0",
+    "d": 24.44,
+    "h": 12,
+    "search": 0.0,
+    "asin": 34.95,
+    "plotly": 26.15
+  },
+  {
+    "story": "Forward Syntax/First Fit/AngleNarrow",
+    "row": "axis0.0",
+    "d": 44.92,
+    "h": 12,
+    "search": 18.16,
+    "asin": 18.16,
+    "plotly": 14.96
+  },
+  {
+    "story": "Forward Syntax/First Fit/AngleNarrow",
+    "row": "axis1.0",
+    "d": 23.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 37.5,
+    "plotly": 27.55
+  },
+  {
+    "story": "Forward Syntax/First Fit/AngleWide",
+    "row": "axis0.0",
+    "d": 90.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 8.95,
+    "plotly": 7.59
+  },
+  {
+    "story": "Forward Syntax/First Fit/AngleWide",
+    "row": "axis1.0",
+    "d": 23.0,
+    "h": 12,
+    "search": 0.0,
+    "asin": 37.5,
+    "plotly": 27.55
+  },
+  {
+    "story": "Forward Syntax/First Fit/GroupedAxis",
+    "row": "axis0.0",
+    "d": 20.57,
+    "h": 12,
+    "search": 42.9,
+    "asin": 42.89,
+    "plotly": 30.26
+  },
+  {
+    "story": "Forward Syntax/First Fit/GroupedAxis",
+    "row": "axis0.1",
+    "d": 106.31,
+    "h": 12,
+    "search": 0.0,
+    "asin": 7.57,
+    "plotly": 6.44
+  },
+  {
+    "story": "Forward Syntax/First Fit/GroupedAxis",
+    "row": "axis1.0",
+    "d": 23.78,
+    "h": 12,
+    "search": 0.0,
+    "asin": 36.07,
+    "plotly": 26.78
+  },
+  {
+    "story": "Forward Syntax/First Fit/LabelRecordHidden",
+    "row": "axis0.0",
+    "d": 11.84,
+    "h": 12,
+    "search": null,
+    "asin": null,
+    "plotly": 45.4
+  },
+  {
+    "story": "Forward Syntax/First Fit/LabelRecordHidden",
+    "row": "axis1.0",
+    "d": 16.33,
+    "h": 12,
+    "search": 0.0,
+    "asin": 59.02,
+    "plotly": 36.31
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithY",
+    "row": "axis0.0",
+    "d": 18.82,
+    "h": 12,
+    "search": 48.07,
+    "asin": 48.06,
+    "plotly": 32.52
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithY",
+    "row": "axis0.1",
+    "d": 99.31,
+    "h": 12,
+    "search": 0.0,
+    "asin": 8.1,
+    "plotly": 6.89
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithY",
+    "row": "axis1.0",
+    "d": 13.78,
+    "h": 12,
+    "search": null,
+    "asin": null,
+    "plotly": 41.05
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYShort",
+    "row": "axis0.0",
+    "d": 18.82,
+    "h": 12,
+    "search": 48.07,
+    "asin": 48.06,
+    "plotly": 32.52
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYShort",
+    "row": "axis0.1",
+    "d": 99.31,
+    "h": 12,
+    "search": 0.0,
+    "asin": 8.1,
+    "plotly": 6.89
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYShort",
+    "row": "axis1.0",
+    "d": 6.64,
+    "h": 12,
+    "search": null,
+    "asin": null,
+    "plotly": 61.04
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYTall",
+    "row": "axis0.0",
+    "d": 18.82,
+    "h": 12,
+    "search": 48.07,
+    "asin": 48.06,
+    "plotly": 32.52
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYTall",
+    "row": "axis0.1",
+    "d": 99.31,
+    "h": 12,
+    "search": 0.0,
+    "asin": 8.1,
+    "plotly": 6.89
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYTall",
+    "row": "axis1.0",
+    "d": 23.78,
+    "h": 12,
+    "search": 0.0,
+    "asin": 36.07,
+    "plotly": 26.78
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYWide",
+    "row": "axis0.0",
+    "d": 58.82,
+    "h": 12,
+    "search": 13.77,
+    "asin": 13.77,
+    "plotly": 11.53
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYWide",
+    "row": "axis0.1",
+    "d": 259.31,
+    "h": 12,
+    "search": 0.0,
+    "asin": 3.09,
+    "plotly": 2.65
+  },
+  {
+    "story": "Engine Note/First Fit/AutoGroupedWithYWide",
+    "row": "axis1.0",
+    "d": 23.78,
+    "h": 12,
+    "search": 0.0,
+    "asin": 36.07,
+    "plotly": 26.78
+  },
+  {
+    "story": "Vega-Lite/Grouped Bar chart (Multiple Measure with Repeat)/Default",
+    "row": "axis0.0",
+    "d": 51.38,
+    "h": 12,
+    "search": 15.82,
+    "asin": 15.81,
+    "plotly": 13.15
+  },
+  {
+    "story": "Vega-Lite/Grouped Bar chart (Multiple Measure with Repeat)/Default",
+    "row": "axis1.0",
+    "d": 21.42,
+    "h": 12,
+    "search": 0.0,
+    "asin": 40.81,
+    "plotly": 29.26
+  }
+]

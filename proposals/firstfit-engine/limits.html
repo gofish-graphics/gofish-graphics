@@ -1,0 +1,41 @@
+<li>
+  The row test places each label by the rule written out in
+  <code>rowLocal.ts</code>: the middle of the text at the tick when it runs
+  along the axis, otherwise the end nearer the axis. Elaboration places labels
+  with constraints, not with one function, so the rule is written twice. This is
+  a declared shortcut. The right fix is one placement function that both use.
+  The "missed" counts measure how often the two disagree.
+</li>
+<li>
+  The tick test measures label text with the library's estimate
+  (<code>estimateTextDimensions</code>), not with the drawn text.
+</li>
+<li>
+  A row fails on its own when two of its labels overlap, or when a label whose
+  tick is on the canvas reaches past it. Overflow from a label whose tick is
+  already off the canvas is not the row's, and no row moves for it.
+</li>
+<li>
+  When nothing passes, the prototype draws the least score among the layouts it
+  made, not among all straightline specs. So it can differ from the literal
+  engine there, and it did on the renders listed above.
+</li>
+<li>
+  Unit axes (degrees and other unit steps) and time axes get no tick choice yet.
+</li>
+<li>
+  A number written as the angle of a number axis (<code
+    >y: { label: { angle: 45 } }</code
+  >) still turns its labels. Only <code>"auto"</code> follows the new rule.
+</li>
+<li>
+  A tree built by hand, which cannot be built again as another straightline
+  spec, is drawn as it is when its only choices are tick steps.
+</li>
+<li>
+  The range search ran in Python on the logged label boxes, not in the engine.
+</li>
+<li>
+  The label direction change is not built. Only the four pictures use the
+  negative angles.
+</li>

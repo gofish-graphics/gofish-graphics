@@ -1,0 +1,159 @@
+<tr>
+  <td>
+    <a
+      href="https://raw.githubusercontent.com/tidyverse/ggplot2/main/R/guide-axis.R"
+      >ggplot2</a
+    >
+    <code>guide_axis(angle =)</code>
+  </td>
+  <td>Upright. Turned only when asked. Angles count counterclockwise.</td>
+  <td>
+    The end, at 45 and at 90 (<code>label_angle_heuristic</code> sets hjust =
+    1).
+  </td>
+  <td>Up to the right at 45; bottom to top at 90.</td>
+</tr>
+<tr>
+  <td>
+    <a href="https://matplotlib.org/stable/api/figure_api.html">matplotlib</a>
+    <code>autofmt_xdate</code>,
+    <a
+      href="https://matplotlib.org/stable/gallery/ticks/ticklabels_rotation.html"
+      ><code>tick_params(rotation=)</code></a
+    >
+  </td>
+  <td>
+    Upright. <code>autofmt_xdate</code> turns date labels 30 with
+    <code>ha='right'</code>.
+  </td>
+  <td>
+    The end (right alignment). The gallery uses
+    <code>rotation_mode="xtick"</code> to point the text at the tick.
+  </td>
+  <td>Up to the right.</td>
+</tr>
+<tr>
+  <td>
+    <a
+      href="https://raw.githubusercontent.com/mwaskom/seaborn/master/seaborn/axisgrid.py"
+      >seaborn</a
+    >
+  </td>
+  <td>Upright. Passes <code>rotation</code> through to matplotlib.</td>
+  <td>As matplotlib.</td>
+  <td>As matplotlib.</td>
+</tr>
+<tr>
+  <td>
+    <a
+      href="https://raw.githubusercontent.com/vega/vega-lite/main/src/compile/axis/properties.ts"
+      >Vega-Lite</a
+    >
+    <code>labelAngle</code>
+  </td>
+  <td>
+    270 (that is &minus;90) for a nominal or ordinal x axis, always. Angles
+    count clockwise.
+  </td>
+  <td>The end (<code>defaultLabelAlign</code> gives right).</td>
+  <td>Bottom to top.</td>
+</tr>
+<tr>
+  <td>
+    <a href="https://plotly.com/javascript/reference/layout/xaxis/">Plotly</a>
+    <code>tickangle</code>
+  </td>
+  <td>
+    <code>"auto"</code>, the first of <code>autotickangles</code> [0, 30, 90]
+    that clears. The reference shows &minus;90 as vertical.
+  </td>
+  <td>Not stated in the reference.</td>
+  <td>Not stated in the reference.</td>
+</tr>
+<tr>
+  <td>
+    <a
+      href="https://raw.githubusercontent.com/observablehq/plot/main/src/marks/axis.js"
+      >Observable Plot</a
+    >
+    <code>tickRotate</code>
+  </td>
+  <td>0. Degrees clockwise.</td>
+  <td>
+    Follows the sign: a negative angle puts the end at the tick, a positive one
+    the start.
+  </td>
+  <td>Either way.</td>
+</tr>
+<tr>
+  <td>
+    <a
+      href="https://raw.githubusercontent.com/highcharts/highcharts/master/ts/Core/Axis/Axis.ts"
+      >Highcharts</a
+    >
+    <code>autoRotation</code>
+  </td>
+  <td>[&minus;45] on a bottom axis, used when labels crowd.</td>
+  <td>The end (<code>autoLabelAlign</code> gives right).</td>
+  <td>Up to the right.</td>
+</tr>
+<tr>
+  <td>
+    <a
+      href="https://raw.githubusercontent.com/apache/echarts/master/src/component/axis/AxisBuilder.ts"
+      >ECharts</a
+    >
+    <code>axisLabel.rotate</code>
+  </td>
+  <td>0, from &minus;90 to 90. Positive is counterclockwise.</td>
+  <td>The end, at 45 and 90 (<code>innerTextLayout</code> gives right).</td>
+  <td>Up to the right; bottom to top at 90.</td>
+</tr>
+<tr>
+  <td>
+    <a
+      href="https://support.microsoft.com/en-us/office/change-the-display-of-chart-axes"
+      >Excel</a
+    >
+  </td>
+  <td>
+    A text direction box and a custom angle box. The page names no default or
+    direction.
+  </td>
+  <td>Not stated.</td>
+  <td>Not stated.</td>
+</tr>
+<tr>
+  <td>Vega, D3 examples, Google Sheets, Tableau</td>
+  <td colspan="3">
+    Not checked: the pages I tried did not load, or did not say.
+  </td>
+</tr>
+<tr>
+  <td>
+    Guidance:
+    <a href="https://clauswilke.com/dataviz/visualizing-amounts.html">Wilke</a>,
+    <a
+      href="https://www.storytellingwithdata.com/blog/2020/4/22/alternatives-to-diagonal-axis-labels"
+      >Storytelling with Data</a
+    >,
+    <a
+      href="https://data.europa.eu/apps/data-visualisation-guide/other-design-variables-for-text"
+      >data.europa.eu</a
+    >
+  </td>
+  <td colspan="3">
+    Avoid turned labels; swap the axes so long names lie flat. The last two I
+    read only as search summaries. I did not find the FT's, the Economist's or
+    Datawrapper's own rule.
+  </td>
+</tr>
+<tr>
+  <td>
+    <a href="https://en.wikipedia.org/wiki/Spine_(bookbinding)">Book spines</a>
+  </td>
+  <td colspan="3">
+    Top to bottom in the US, the UK and the Netherlands (ANSI/NISO Z39.41, ISO
+    6357); bottom to top in most of continental Europe.
+  </td>
+</tr>

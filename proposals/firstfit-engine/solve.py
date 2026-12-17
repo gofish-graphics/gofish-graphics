@@ -47,8 +47,16 @@ def anchor_point(dim, v):
     return (px + dx, py + dy)
 
 
+def anchor_frac(dim, a):
+    """ANCHOR at any angle in [0, 90]: the nearest end of the text at the
+    tick, the middle when the text runs along the axis."""
+    if a in ANCHOR[dim]:
+        return ANCHOR[dim][a]
+    return 0.0 if dim == 0 else 1.0
+
+
 def place(dim, anchor, rel, a):
-    u = ANCHOR[dim][a] * (rel[2] - rel[0])
+    u = anchor_frac(dim, a) * (rel[2] - rel[0])
     dx, dy = turn((u, 0), a)
     return ((anchor[0] - dx, anchor[1] - dy), a, rel)
 
@@ -360,4 +368,5 @@ def main():
     json.dump(out, sys.stdout, indent=1)
 
 
-main()
+if __name__ == "__main__":
+    main()
