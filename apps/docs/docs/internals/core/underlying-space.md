@@ -1684,6 +1684,22 @@ pass keeps a glyph flat (`resolveEmbedding`), and layout hands a glyph its
 unit's σ in place of its frame's (`GoFishNode.layout`), so a layer passes
 its children its frame's σ and nothing more.
 
+The type walk asks it too, at the layer that holds the glyph, with the
+units as the walk knows them then (`GoFishNode.sizeKindsGiven`, which
+`sizeKind` reads once the walk is done). A glyph's size is no part of
+the layer's type on any axis (`withoutGlyphs` in `layer.tsx`): it is
+UNDEFINED there, as a box of pixels is. A layer already leaves a child
+out of its type on an axis a datum places it on. The glyph's size on
+the other axis is left out the same way, so a circle at a point on x
+only adds nothing in its unit to y. Otherwise that unit would join the
+unit of whatever shares y with it, as in a key of circles beside a
+bubble plot, whose √population would join the plot's life expectancy.
+A layer that holds a glyph is a glyph itself when its size is in the
+glyph's unit. Its parent reads its claim, not its plan, whose box is in
+the layer's own σ (`planOf` in `solver/plan.ts` skips a glyph as it
+skips a scope), so a circle in a layer at a point is placed and sized
+as the bare circle is.
+
 The litmus test is whether the coordinate system should warp the shape. In
 a bubble chart it should not: the bubble's area measures population, and
 the axes measure GDP and life expectancy. In a spread of circles it should:

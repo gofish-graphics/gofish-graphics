@@ -619,6 +619,90 @@ console.log(
   );
 }
 
+console.log("# #972: a glyph's sizes join no unit of an axis it sits on");
+{
+  const { scatter, layer } = GoFish as any;
+  const near = (a: number[][], b: number[][]) =>
+    a.length === b.length &&
+    a.every((r, i) => r.every((v, j) => Math.abs(v - b[i][j]) < 1e-6));
+  const flat = (dots: Dot[]) => dots.map((e) => [e.cx, e.cy, e.rx, e.ry]);
+  const plotRows = [
+    { k: "a", x: 1, y: 1, n: 100 },
+    { k: "b", x: 2, y: 3, n: 400 },
+    { k: "c", x: 3, y: 2, n: 900 },
+  ];
+  const plot = () =>
+    chart(plotRows, { w: 300, h: 300, axes: false })
+      .flow(scatter({ by: "k", x: "x", y: "y" }))
+      .mark(circle({ area: "n" }));
+  // A circle placed at a datum on x only is a glyph on y too: its size
+  // there is drawn by the glyph scale, so its √n never joins the plot's
+  // y beside it (the spread's cross axis), and the plot is drawn as it is
+  // alone.
+  const alone = flat(ellipsesOf(await plot().toDisplayList()));
+  const both = flat(
+    ellipsesOf(
+      await spread({ dir: "x", spacing: 24, alignment: "start" }, [
+        plot(),
+        chart(
+          [
+            { n: 400, at: 0 },
+            { n: 900, at: 0 },
+          ],
+          { axes: false }
+        )
+          .flow(scatter({ x: "at", alignment: "start" }))
+          .mark(circle({ area: "n" })),
+      ]).toDisplayList()
+    )
+  );
+  check(
+    "a key placed on x only beside a bubble plot leaves the plot as it is alone",
+    near(alone, [
+      [5, 295, 5, 5],
+      [145, 10, 10, 10],
+      [285, 152.5, 15, 15],
+    ]) && near(both.slice(0, 3), alone),
+    JSON.stringify({ alone, both })
+  );
+  check(
+    "its circles are the plot's sizes, on one center and one bottom",
+    near(both.slice(3), [
+      [339, 290, 10, 10],
+      [339, 285, 15, 15],
+    ]),
+    JSON.stringify(both.slice(3))
+  );
+
+  // A layer that holds a glyph is the glyph to its parent: placed at its
+  // point and drawn at the glyph scale, as the bare circle is.
+  const rows = [
+    { n: 100, i: 0 },
+    { n: 400, i: 1 },
+    { n: 900, i: 2 },
+  ];
+  const row = async (mark: unknown) =>
+    flat(
+      ellipsesOf(
+        await chart(rows, { axes: false, w: 120, h: 40 })
+          .flow(scatter({ by: "n", x: "i", y: 0 }))
+          .mark(mark)
+          .toDisplayList()
+      )
+    );
+  const bare = await row(circle({ area: "n" }));
+  const held = await row(layer([circle({ area: "n" })]));
+  check(
+    "a circle in a layer at a point is placed and sized as the bare circle",
+    near(bare, [
+      [5, 15, 5, 5],
+      [55, 15, 10, 10],
+      [105, 15, 15, 15],
+    ]) && near(held, bare),
+    JSON.stringify({ bare, held })
+  );
+}
+
 console.log("# a dims option takes a datum only in a slot");
 {
   // Each channel kind reads a wrapped value itself; a dims bag is axis

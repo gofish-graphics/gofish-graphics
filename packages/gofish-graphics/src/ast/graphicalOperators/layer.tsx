@@ -97,7 +97,9 @@ import {
   planConstraintComposition,
   planSharing,
   resolveLayerBaseSpaces,
+  type PositionDomains,
 } from "../constraints/compose";
+import { resolveUnit, unitKey } from "../measure";
 import {
   buildLayerConstraintLayoutPlan,
   buildChildSpans,
@@ -154,6 +156,42 @@ const outlined = (
         hi: Pwl.addConstant(p.hi, o),
         extent: padExtent(p.extent, o),
       };
+
+/**
+ * `children`'s types with each glyph size left out (#972): on each axis
+ * where a child is a glyph (`GoFishNode.sizeKindsGiven`, with the units as
+ * the type walk knows them now), its type there is UNDEFINED, as a box of
+ * pixels is. A glyph is placed at a datum in another unit, by this layer
+ * (`datumPlaced`, at the datums `positions` hold) or by its own value
+ * position, and its size is drawn by a scale of its own, so its unit
+ * never joins the unit of an axis it sits on, here or above.
+ */
+const withoutGlyphs = (
+  children: Size<UnderlyingSpace>[],
+  childNodes: readonly GoFishAST[],
+  datumPlaced: [Set<number>, Set<number>] | undefined,
+  positions: PositionDomains
+): Size<UnderlyingSpace>[] => {
+  const datumUnit = ([positions.xMeasure, positions.yMeasure] as const).map(
+    (m) => (m?.unit === undefined ? undefined : unitKey(resolveUnit(m.unit)))
+  );
+  return children.map((spaces, i) => {
+    const child = childNodes[i];
+    if (!(child instanceof GoFishNode)) return spaces;
+    const kinds = child.sizeKindsGiven(
+      [unitKeyOf(spaces[0]), unitKeyOf(spaces[1])],
+      (axis) =>
+        datumPlaced?.[axis].has(i) === true
+          ? { unit: datumUnit[axis] }
+          : undefined
+    );
+    return kinds[0] !== "glyph" && kinds[1] !== "glyph"
+      ? spaces
+      : (spaces.map((s, axis) =>
+          kinds[axis] === "glyph" ? UNDEFINED : s
+        ) as Size<UnderlyingSpace>);
+  });
+};
 
 /**
  * A plan whose summary covers the node's whole niced domain on `axis` when
@@ -680,11 +718,20 @@ export const layer = createNodeOperatorSequential(
             ...sharing.sets[axis].flatMap((s, i) => (s !== 0 ? [i] : [])),
           ])
       ) as [Set<number>, Set<number>];
-      const resolved = resolveLayerBaseSpaces(
+      // A child that is a glyph on an axis (#972: its size there is in a
+      // unit it is placed at a datum in another unit by, here or by its
+      // own value position) is sized by a scale of its own, not by this
+      // layer's σ, so its size there is no part of the layer's type, on an
+      // axis that places it or not. It is in pixels to the layer, as a text
+      // is. `GoFishNode.sizeKind` decides the same question once the walk
+      // is done.
+      const typed = withoutGlyphs(
         effectiveChildren,
-        posDomains,
-        placed
+        childNodes,
+        sharing.datumPlaced,
+        posDomains
       );
+      const resolved = resolveLayerBaseSpaces(typed, posDomains, placed);
 
       // A simple spread expressed as align + distribute. When the
       // constraints match that operator image (see planConstraintComposition),
@@ -699,7 +746,7 @@ export const layer = createNodeOperatorSequential(
       );
       const composed =
         plan !== undefined
-          ? composePlanSpaces(plan, effectiveChildren, (i, axis) => {
+          ? composePlanSpaces(plan, typed, (i, axis) => {
               // A node of content with a size of its own in pixels (a
               // literal or a length, not a data value): it solves σ for its
               // content in that size. A leaf's pixel size is in its type.
@@ -757,7 +804,7 @@ export const layer = createNodeOperatorSequential(
       const parts = ([0, 1] as const).map((axis) =>
         alignedParts(
           axis,
-          effectiveChildren.map((c, i) => {
+          typed.map((c, i) => {
             if (sharing.nested[axis].has(i)) return resolved[axis];
             const child = childNodes[i];
             const whole = child instanceof GoFishNode && child.plotIsBox(axis);

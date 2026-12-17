@@ -1131,7 +1131,10 @@ fixed-size nodes report their size).
   far as its stand-ins. A child that reads y the other
   way has its plot read reflected with its box, at the one place a
   child's claim meets its parent (`formsOf` in `solver/plan.ts`), which a
-  `nest`'s padding reads too (`plotIn`). A stack places every part by its
+  `nest`'s padding reads too (`plotIn`). A layer child's forms are read
+  off its own plan, except where the plan is in a σ of its own: a scope
+  of its own, or a glyph, sized by its unit's glyph σ (`planOf`). Those
+  are read off their claims, which are in the parent's terms. A stack places every part by its
   data offset from the stack's 0 (`stackPlaces`). A part whose offset is a
   constant is placed by the solve at that offset times σ, so its claim is
   its own claim moved there, its stroke included, and the stack adds no

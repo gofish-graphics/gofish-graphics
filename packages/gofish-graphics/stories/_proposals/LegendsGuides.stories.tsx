@@ -686,10 +686,12 @@ export const HowToReadBoxplot: StoryObj = {
 
 // ─── Library bugs found while writing the keys ──────────────────────────────
 
-// BUG: a circle sized by `area` inside a `layer` in a scatter cell feeds its
-// size (in √Population) into the scatter's x domain, so the three cells,
-// at x = 0, 1, 2, land within 0.01 px of each other. With the bare circle
-// as the mark (no layer) they are 46 px apart.
+// FIXED: a circle sized by `area` inside a `layer` in a scatter cell fed its
+// size (in √Population) into the scatter's x claim, so the three cells,
+// at x = 0, 1, 2, landed within 0.01 px of each other. The layer is a
+// glyph, and its parent read its box off its plan, in the layer's own σ;
+// now it reads its claim (`planOf`), and the cells sit as the bare
+// circles do.
 export const BugAreaInLayerCollapsesScatter: StoryObj = {
   render: () =>
     show(
@@ -699,9 +701,12 @@ export const BugAreaInLayerCollapsesScatter: StoryObj = {
     ),
 };
 
-// BUG: a key of area-sized circles in a spread, beside a scatter plot,
-// widens the plot's LifeExpectancy axis to 0..40000 (about √1e9): the
-// key's circle sizes join the plot's y domain.
+// OPEN (a design question): a key of area-sized circles in a spread,
+// beside a scatter plot, widens the plot's LifeExpectancy axis to 0..40000
+// (about √1e9). Circles in a spread's slots are lengths of the space, not
+// glyphs, so their heights are a length of y in √Population, and the outer
+// spread's y joins that unit with the plot's. Whether every size in a unit
+// another mark draws as a glyph is a glyph too is open.
 export const BugAreaKeyWidensPlotAxis: StoryObj = {
   render: () =>
     show(

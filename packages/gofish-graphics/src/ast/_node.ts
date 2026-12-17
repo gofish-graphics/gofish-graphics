@@ -679,7 +679,7 @@ export const outlineOverhang = (
  *  space, a glyph size (`GoFishNode.isGlyph`), or a size an aspect lock
  *  derives from a length of the other axis where the node is placed at a
  *  datum in another unit, which claims nothing there. */
-type SizeKind = "length" | "glyph" | "follows";
+export type SizeKind = "length" | "glyph" | "follows";
 
 /** The claim walk's memos of a node (`GoFishNode._claimMemo`), cleared with
  *  its claims. */
@@ -2377,9 +2377,50 @@ export class GoFishNode {
     // An own value position's unit reads the type walk's union-find.
     if (!hasUnits())
       return withUnits(this.walkUnits(), () => this.sizeKind(dim));
-    const placed = [this.foreignPlaced(0), this.foreignPlaced(1)] as const;
+    const p = this.parent;
+    const i = p?.indexOfChild(this);
+    return (this._claimMemo.sizeKinds = this.sizeKindsGiven(
+      [this.unitKeyAt(0), this.unitKeyAt(1)],
+      (axis) =>
+        p !== undefined &&
+        i !== undefined &&
+        p.sharing().datumPlaced?.[axis].has(i) === true
+          ? { unit: p.unitKeyAt(axis) }
+          : undefined
+    ))[dim];
+  }
+
+  /** What this node's own data size is on each axis ({@link SizeKind}),
+   *  given the key of its unit on each axis (`units`) and, per axis, the
+   *  datum its parent places it at there, with the key of that datum's unit
+   *  (`datum`; undefined where its parent does not place it at a datum).
+   *  {@link sizeKind} reads it once the type walk is done; a layer's type
+   *  hook reads it during the walk, with the units as they are then, so a
+   *  glyph's sizes take no part in the layer's type (`glyphAxes` in
+   *  `layer.tsx`). */
+  public sizeKindsGiven(
+    units: readonly [string | undefined, string | undefined],
+    datum: (axis: 0 | 1) => { unit: string | undefined } | undefined
+  ): [SizeKind, SizeKind] {
+    // Per axis, the unit of this node's size there when it is placed at a
+    // datum in another unit there: by its parent (at a point, or in a
+    // cell), or by its own value position (its `min`, `center` or `max`).
+    // It is a size that is no length of the axis that places it.
+    const placed = ([0, 1] as const).map((axis) => {
+      const size = units[axis];
+      if (size === undefined) return undefined;
+      const at = datum(axis);
+      if (at !== undefined && at.unit !== size) return size;
+      const d = this.ownDims?.[axis];
+      if (d === undefined) return undefined;
+      return [d.min, d.center, d.max].some(
+        (pos) => isValue(pos) && valueUnitKey(pos) !== size
+      )
+        ? size
+        : undefined;
+    });
     const kindOn = (axis: 0 | 1): SizeKind => {
-      const own = this.unitKeyAt(axis);
+      const own = units[axis];
       if (
         own !== undefined &&
         ([0, 1] as const).some(
@@ -2392,7 +2433,7 @@ export class GoFishNode {
         ? "follows"
         : "length";
     };
-    return (this._claimMemo.sizeKinds = [kindOn(0), kindOn(1)])[dim];
+    return [kindOn(0), kindOn(1)];
   }
 
   /** The key of this node's unit on `dim` (`unitKeyOf`), or undefined when
@@ -2405,32 +2446,6 @@ export class GoFishNode {
       unitKeyOf(spaces[0]),
       unitKeyOf(spaces[1]),
     ])[dim];
-  }
-
-  /** The unit of this node's data size on `axis` when it is placed at a
-   *  datum in another unit there: by its parent (at a point, or in a cell),
-   *  or by its own value position (its `min`, `center` or `max`). It is a
-   *  size that is no length of the axis that places it. Undefined
-   *  otherwise. */
-  private foreignPlaced(axis: 0 | 1): string | undefined {
-    const size = this.unitKeyAt(axis);
-    if (size === undefined) return undefined;
-    const p = this.parent;
-    const i = p?.indexOfChild(this);
-    if (
-      p !== undefined &&
-      i !== undefined &&
-      p.sharing().datumPlaced?.[axis].has(i) === true &&
-      p.unitKeyAt(axis) !== size
-    )
-      return size;
-    const d = this.ownDims?.[axis];
-    if (d === undefined) return undefined;
-    return [d.min, d.center, d.max].some(
-      (pos) => isValue(pos) && valueUnitKey(pos) !== size
-    )
-      ? size
-      : undefined;
   }
 
   /** The room this glyph is placed in on `dim` (#972): the cell its
