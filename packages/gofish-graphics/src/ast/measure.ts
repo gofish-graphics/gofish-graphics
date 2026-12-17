@@ -379,6 +379,8 @@ const identifierFor = (name: string): string =>
  * unit its class is bound to, if any, and the quantity names and columns in
  * its class (for messages). Read it with {@link resolveUnit}.
  */
+let nextSerial = 0;
+
 export class UnitVar {
   /** @internal union-find parent; undefined at a root. */
   parent?: UnitVar;
@@ -396,6 +398,9 @@ export class UnitVar {
    *  area channel's length, {@link sqrtQuantity}), whose names it answers
    *  to as a key of `scales` ({@link unitVarNames}). */
   rootOf: UnitVar[] = [];
+  /** @internal the order the variable was made in: a class's root is its
+   *  oldest variable ({@link unify}). */
+  readonly serial = nextSerial++;
   constructor(
     readonly name: string,
     column?: string
@@ -693,9 +698,15 @@ export const currentUnits = (): Units => {
  *  units. Two bound to one unit meet ({@link meetUnits}), so two instants in
  *  different zones throw. */
 export function unify(a: UnitVar, b: UnitVar, site: MeasureSite): UnitVar {
-  const ra = findRoot(a);
-  const rb = findRoot(b);
+  // The root of the joined class is the older of the two, so a class keeps
+  // its representative, and the key of its unit (`unitKey`), whatever order
+  // its variables meet in. A node typed late (a chart over `domain()`,
+  // made once the keyed domains are fixed) that meets a class in a variable
+  // of its own then leaves the class keyed as the domains were.
+  let ra = findRoot(a);
+  let rb = findRoot(b);
   if (ra === rb) return ra;
+  if (rb.serial < ra.serial) [ra, rb] = [rb, ra];
   if (ra.unit !== undefined && rb.unit !== undefined && !sameUnitVar(ra, rb)) {
     throw new MeasureClash(
       { unit: ra.unit.unit, names: ra.names, columns: ra.columns },

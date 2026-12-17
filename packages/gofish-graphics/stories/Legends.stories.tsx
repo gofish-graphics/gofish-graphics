@@ -24,6 +24,7 @@ import {
   petal,
   Coord,
   Placement,
+  datum,
 } from "../src/lib";
 import { seafood, catchLocations } from "../src/data/catch";
 import { penguins } from "../src/data/penguins";
@@ -226,16 +227,15 @@ export const SizeLegend: StoryObj = {
 
 /**
  * A nested size legend beside a bubble chart: circles of round values of
- * the population scale, drawn at the plot's own sizes and sharing one
- * center, each labeled with its value above its top.
- *
- * TODO(#1322): the classic nested legend shares one bottom, not one center,
- * and writes each value right of the largest circle at the level of its
- * circle's top. Both are blocked: a circle sized by `area` on an axis the
- * scatter does not place (`scatter({ x: "at", alignment: "start" })`)
- * gives the glyph fit no bound there, so its size blows up and takes the
- * plot's bubbles with it; and a circle and a text in one `layer` per row
- * moves the rows off their points (BugAreaInLayerCollapsesScatter).
+ * the population scale, drawn at the plot's own sizes, sharing one center
+ * and one bottom, each labeled with its value right of the largest circle,
+ * at the level of its own circle's top. Each row is placed at one datum
+ * on x, so its circle is a glyph, drawn by the plot's size scale; the
+ * rows sit on one bottom (`alignment: "start"`). The largest value's
+ * circle, drawn hidden in every row, puts every label in one column. The
+ * label hangs off `tip`, an empty rect at that column and the level of the
+ * circle's top, so a wider value does not widen its row. No leader line:
+ * no mark spans from one part's middle to another part's end.
  */
 export const NestedCircles: StoryObj = {
   render: () =>
@@ -244,22 +244,36 @@ export const NestedCircles: StoryObj = {
         bubbles(),
         chart(domain("Population").ticks(3), { axes: false })
           .flow(
-            derive((rows) =>
-              rows
-                .filter((d) => (d.Population as number) > 0)
-                .map((d) => ({ ...d, at: 0 }))
-            ),
-            scatter({ x: "at", y: "at" })
+            derive((rows) => {
+              const values = rows.filter((d) => (d.Population as number) > 0);
+              const largest = Math.max(
+                ...values.map((d) => d.Population as number)
+              );
+              return values.map((d) => ({ ...d, largest }));
+            }),
+            scatter({ x: datum(0), alignment: "start" })
           )
           .mark(
-            circle({
-              area: "Population",
-              fill: "none",
-              stroke: "#555",
-              strokeWidth: 1,
-            }).label((d: any) => compact.format(d[0].Population), {
-              placement: Placement.around({ directions: ["top-right"] }),
-            })
+            layer([
+              circle({
+                area: "Population",
+                fill: "none",
+                stroke: "#555",
+                strokeWidth: 1,
+              }).name("ring"),
+              circle({ area: "largest" }).hidden(true).name("largest"),
+              rect({ w: 0, h: 0 })
+                .label((d: any) => compact.format(d[0].Population), {
+                  placement: "outset-right",
+                  color: "#555",
+                  font: { size: 9 },
+                })
+                .name("tip"),
+            ]).relate(({ largest, ring, tip }: any) => [
+              Constraint.align({ x: "middle", y: "start" }, [largest, ring]),
+              Constraint.align({ x: ["end", "middle"] }, [largest, tip]),
+              Constraint.align({ y: ["end", "middle"] }, [ring, tip]),
+            ])
           ),
       ]),
       handPlaced

@@ -2451,7 +2451,11 @@ There is one table per type walk, owned by the walk's root: the render
 session's (`RenderSession.units`) when there is one, else one the root
 node of the first walk over the tree creates and keeps
 (`GoFishNode.walkUnits`). So it is figure-wide, and union-find gives the same
-classes in any order of meetings. The outermost call of the type walk
+classes in any order of meetings. A class's representative is its oldest
+variable (`unify`), so it gives the same keys too (`unitKey` names the
+representative): a chart over `domain()`, typed once the keyed domains are
+fixed, can join a class in a variable of its own and the class keeps the key
+its domains were kept under. The outermost call of the type walk
 (`GoFishNode.resolveUnderlyingSpace`) installs it with `withUnits`, and so do
 the outermost calls of the embedding pass (`resolveEmbedding`) and the
 layout pass (`GoFishNode.layout`, whose layers re-join their position

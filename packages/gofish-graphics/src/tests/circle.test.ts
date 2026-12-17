@@ -701,6 +701,38 @@ console.log("# #972: a glyph's sizes join no unit of an axis it sits on");
     ]) && near(held, bare),
     JSON.stringify({ bare, held })
   );
+
+  // A key over `domain("n")` is made once the plot's scales are fixed, so
+  // its units are newer than the plot's. A hidden circle of a column of its
+  // own (`m`) joins `n`'s class on the layer's axes; the class keeps the
+  // plot's key, so the plot keeps its sizes and the key is drawn at them.
+  const { domain, derive } = GoFish as any;
+  const late = flat(
+    ellipsesOf(
+      await spread({ dir: "x", spacing: 24, alignment: "start" }, [
+        plot(),
+        chart(domain("n").ticks(3), { axes: false })
+          .flow(
+            derive((r: { n: number }[]) =>
+              r.filter((d) => d.n > 0).map((d) => ({ ...d, m: 900 }))
+            ),
+            scatter({ x: datum(0), alignment: "start" })
+          )
+          .mark(
+            layer([circle({ area: "m" }).hidden(true), circle({ area: "n" })])
+          ),
+      ]).toDisplayList()
+    )
+  );
+  check(
+    "a key over domain() whose layer joins a column of its own keeps the plot's sizes",
+    near(late.slice(0, 3), alone) &&
+      near(
+        late.slice(3).map((r) => [r[2]]),
+        [[Math.sqrt(50)], [10], [Math.sqrt(150)], [Math.sqrt(200)]]
+      ),
+    JSON.stringify(late)
+  );
 }
 
 console.log("# a dims option takes a datum only in a slot");
