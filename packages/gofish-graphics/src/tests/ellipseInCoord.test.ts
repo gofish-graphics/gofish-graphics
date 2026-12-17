@@ -11,7 +11,7 @@
  * `pnpm test:ellipse-in-coord`).
  */
 import * as GoFish from "../lib";
-import { check, items, report } from "./testHelpers";
+import { check, items, pointsOf, report } from "./testHelpers";
 
 const { circle, Coord, fr, layer, spread, value } = GoFish as any;
 
@@ -23,14 +23,6 @@ const circles = (coord?: unknown) =>
       [1, 2, 3].map((r) => circle({ r: value(r), fill: "black" }))
     ),
   ]);
-
-/** The [x, y] pairs of a path's `d`. */
-const pointsOf = (d: string): [number, number][] => {
-  const nums = (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
-  const out: [number, number][] = [];
-  for (let i = 0; i + 1 < nums.length; i += 2) out.push([nums[i], nums[i + 1]]);
-  return out;
-};
 
 async function main() {
   console.log("\n# a circle sized by data is a length of its space");

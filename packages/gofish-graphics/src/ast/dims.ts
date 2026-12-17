@@ -564,6 +564,33 @@ export const positionOf = (
     ? startAtCenter(dim.center, scale, middlePx)
     : computeAesthetic(dim.min, scale, undefined);
 
+/**
+ * A box's sizes `[w, h]` held at `w / h = aspectRatio`. A data size on one
+ * axis sets the other. Data sizes on both axes, or on neither, are pixels
+ * that compare, so the box is contained in the ratio by the smaller. Inside
+ * a coordinate space, two data sizes that are both lengths of the space
+ * (`embedded`) need not be in units that compare (radians and pixels in
+ * polar), so each axis keeps its own size and the shape bends with the map.
+ */
+export const lockAspect = (
+  [w, h]: [number, number],
+  aspectRatio: number | undefined,
+  dims: readonly [
+    { size?: unknown; embedded?: boolean },
+    { size?: unknown; embedded?: boolean },
+  ],
+  inCoord: boolean
+): [number, number] => {
+  if (aspectRatio === undefined || !(aspectRatio > 0)) return [w, h];
+  const wIsData = isValue(dims[0].size);
+  const hIsData = isValue(dims[1].size);
+  if (wIsData && !hIsData) return [w, w / aspectRatio];
+  if (hIsData && !wIsData) return [h * aspectRatio, h];
+  if (wIsData && inCoord && dims[0].embedded && dims[1].embedded) return [w, h];
+  const containedW = Math.min(w, h * aspectRatio);
+  return [containedW, containedW / aspectRatio];
+};
+
 export type IndexedDims<T = number> = {
   0?: Interval<T>;
   1?: Interval<T>;

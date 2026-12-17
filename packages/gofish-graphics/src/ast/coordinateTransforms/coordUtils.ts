@@ -101,6 +101,10 @@ export function boundaryImageBox(
   maxY: number,
   transform: (p: [number, number]) => [number, number]
 ): BoundingBox {
+  if (minX === maxX && minY === maxY) {
+    const [x, y] = transform([minX, minY]);
+    return { minX: x, maxX: x, minY: y, maxY: y };
+  }
   const edges = [
     edgeBox(transform, [minX, minY], [maxX, minY]),
     edgeBox(transform, [minX, maxY], [maxX, maxY]),

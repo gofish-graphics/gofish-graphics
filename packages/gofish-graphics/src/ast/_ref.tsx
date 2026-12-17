@@ -75,14 +75,26 @@ export class GoFishRef {
   // a sample instance and must see it regardless of field-init config.
   public readonly multiplicity?: "one" | "all";
 
-  /** The target's local box, copied by `layout` (see `intrinsicDims`). */
-  private targetDims?: Dimensions;
+  /**
+   * The ref's local box, set by `layout`. A ref stands where its target is
+   * drawn. In the usual case its target and its parent sit in frames that
+   * differ by translates only, and the box is a copy of its target's local
+   * box, moved by the ref's translate (`transform`). When the target is
+   * inside a coordinate space the ref is not inside ({@link crossing}), it
+   * is the target's box where the space draws it ({@link drawnBox}), in the
+   * space's own frame, and the translate is read from the space up.
+   */
+  private intrinsicDims?: Dimensions;
   /** The common ancestor of this ref and its target, set by `layout`: the
    *  ref stands where its target is, read through it (see `transform`). */
   private lca?: GoFishAST;
-  /** The coordinate space the ref reads its target across, when there is
-   *  one, set by `layout` (see {@link crossing}). */
-  private across?: GoFishNode;
+  /** {@link crossing}'s answer for the target and parent it was read with:
+   *  the tree is built before any pass, so it is walked once. */
+  private crossingRead?: {
+    target: GoFishNode;
+    parent: GoFishNode | undefined;
+    across: GoFishNode | undefined;
+  };
   /** Per axis, a translate an authoritative pin (`pinAnchor`) set, which
    *  replaces the one read off the target. */
   private pinned: [number | undefined, number | undefined] = [
@@ -106,47 +118,15 @@ export class GoFishRef {
   /** The ref's translate on one axis (see {@link transform}). */
   private translateOn(dir: Direction): number | undefined {
     if (this.lca === undefined || !this.selectedNode) return undefined;
-    const walk = (from: GoFishAST | undefined): number => {
-      let sum = 0;
-      for (let n = from; n && n !== this.lca; n = n.parent)
-        sum += n.projectedTranslate(dir) ?? 0;
-      return sum;
-    };
-    // Across a coordinate space the ref's local box is the target's drawn
-    // box in the space's own frame (`intrinsicDims`), so the walk starts at
-    // the space.
+    // Across a coordinate space the ref's local box is in the space's own
+    // frame (`intrinsicDims`), so the walk starts at the space.
     return (
       this.pinned[dir] ??
-      walk(this.across ?? this.selectedNode) - walk(this.parent)
+      translateUpTo(this.crossing() ?? this.selectedNode, this.lca, dir) -
+        translateUpTo(this.parent, this.lca, dir)
     );
   }
 
-  /**
-   * The ref's local box. A ref stands where its target is drawn. In the
-   * usual case its target and its parent sit in frames that differ by
-   * translates only, and the ref's box is its target's local box, moved by
-   * its translate (`transform`).
-   *
-   * When the target is inside a coordinate space the ref is not inside (a
-   * `coord` lies between the target and their common ancestor), the ref
-   * reads the target where the space draws it ({@link drawnBox}): the
-   * target's box in the space's interior, mapped through the space's
-   * `interiorTransform` into the space's own frame, and the ref's translate
-   * is read from the space up. The mapped box follows how the space draws a
-   * mark (`embedded`, see `GoFishNode.resolveEmbedding`): on an axis that
-   * is not embedded the mark is ink of a fixed pixel size at a mapped
-   * point, and on an axis that is, it is an extent of the space and warps.
-   * So a point mark (no embedded axis: a circle in polar) gives its mapped
-   * center with its own pixel size, and a mark with an extent gives the
-   * bounding box of its warped box. Its `start`/`middle`/`end` anchors are
-   * that box's: the middle of a point mark is its mapped center, and the
-   * middle of a warped bar is the middle of its drawn box, which is not in
-   * general the image of the bar's own middle.
-   */
-  private get intrinsicDims(): Dimensions | undefined {
-    if (this.across === undefined || !this.selectedNode) return this.targetDims;
-    return drawnBox(this.selectedNode, this.across);
-  }
   public readonly selection?: string | Token | (Token | string | number)[];
   /** The node this ref was made from, when it was made from one (a handle):
    *  a node, or a named ref, which it reads through (an alias). A `.relate()`
@@ -230,8 +210,8 @@ export class GoFishRef {
 
   /**
    * The coordinate space this ref reads its target across (see
-   * `intrinsicDims`): the node with an `interiorTransform` between the
-   * target and their common ancestor, or undefined when there is none. A
+   * `intrinsicDims`): the space between the target and their common
+   * ancestor ({@link spacesAbove}), or undefined when there is none. A
    * reader outside two nested spaces, and a reader inside a space its
    * target is not inside, are errors: the first would need the outer
    * space's map of a nested space's interior, which the outer space does
@@ -241,39 +221,30 @@ export class GoFishRef {
   private crossing(): GoFishNode | undefined {
     const target = this.selectedNode;
     if (!target) return undefined;
+    const read = this.crossingRead;
+    if (read?.target === target && read.parent === this.parent)
+      return read.across;
     const lca = findLeastCommonAncestor(this, target);
-    let across: GoFishNode | undefined;
-    // A space's own box is in its parent's frame: the walk starts above the
-    // target.
-    for (let n = target.parent; n && n !== lca; n = n.parent) {
-      if (!(n instanceof GoFishNode) || n.interiorTransform === undefined)
-        continue;
-      if (across !== undefined)
-        throw new Error(
-          `[gofish] ${this.describe()} reads a mark inside two nested ` +
-            `coordinate spaces from outside both. A mark outside a space ` +
-            `reads a mark inside it where the space draws it, through one ` +
-            `space only. Read it from inside the outer space.`
-        );
-      across = n;
-    }
-    // A space's operand (the shape it reads) is its child, read in the
-    // space's own frame, not inside it.
-    for (
-      let child: GoFishAST = this, n = this.parent;
-      n && n !== lca;
-      child = n, n = n.parent
-    ) {
-      if (n.interiorTransform !== undefined && n._space?.operand !== child)
-        throw new Error(
-          `[gofish] ${this.describe()} is inside a ` +
-            `${n._space?.type ?? n.type} coordinate space that the mark it ` +
-            `reads is not inside. A mark inside a space cannot read a mark ` +
-            `outside it: that needs the inverse of the space's transform. ` +
-            `Move the reader outside the space, or the mark inside it.`
-        );
-    }
-    return across;
+    const spaces = spacesAbove(target, lca);
+    if (spaces.length > 1)
+      throw new Error(
+        `[gofish] ${this.describe()} reads a mark inside two nested ` +
+          `coordinate spaces from outside both. A mark outside a space ` +
+          `reads a mark inside it where the space draws it, through one ` +
+          `space only. Read it from inside the outer space.`
+      );
+    const [readerSpace] = spacesAbove(this, lca);
+    if (readerSpace !== undefined)
+      throw new Error(
+        `[gofish] ${this.describe()} is inside a ` +
+          `${readerSpace._space?.type ?? readerSpace.type} coordinate space ` +
+          `that the mark it reads is not inside. A mark inside a space ` +
+          `cannot read a mark outside it: that needs the inverse of the ` +
+          `space's transform. Move the reader outside the space, or the ` +
+          `mark inside it.`
+      );
+    this.crossingRead = { target, parent: this.parent, across: spaces[0] };
+    return spaces[0];
   }
 
   /** How this ref reads in a message. */
@@ -463,12 +434,15 @@ export class GoFishRef {
     // The ref's own translate is never part of the walks, so laying the
     // ref out again reads the same place (#928).
     this.lca = findLeastCommonAncestor(this, this.selectedNode);
-    this.across = this.crossing();
     this.pinned = [undefined, undefined];
 
-    this.targetDims = this.selectedNode.intrinsicDims;
+    const across = this.crossing();
+    this.intrinsicDims =
+      across === undefined
+        ? this.selectedNode.intrinsicDims
+        : drawnBox(this.selectedNode, across);
 
-    // The copy above is in pixels; the parent reads it in its own axis order.
+    // The box above is in pixels; the parent reads it in its own axis order.
     return orientView(this as Placeable, yDirection(this.parent));
   }
 
@@ -488,7 +462,7 @@ export class GoFishRef {
     // Across a coordinate space, a point mark is drawn unwarped at its
     // mapped center, so its shape is its own; a mark with an extent is
     // read as its drawn box (`intrinsicDims`).
-    if (this.across !== undefined && !drawnAsPoint(this.selectedNode)) {
+    if (this.crossing() !== undefined && !drawnAsPoint(this.selectedNode)) {
       const box = boxOfDims(this.intrinsicDims!, "ref");
       const direction = this.yFrame.direction;
       return {
@@ -525,8 +499,8 @@ export class GoFishRef {
     // Until the anchor's local point is determined, only the local min is
     // recordable (mirrors GoFishNode.place).
     if (!anchorDetermined(intrinsic, anchor)) {
-      if (anchor === "min" && this.across === undefined)
-        this.targetDims![dir].min = value;
+      if (anchor === "min" && this.crossing() === undefined)
+        this.intrinsicDims![dir].min = value;
       return;
     }
     // A laid-out ref is where its target is (`transform`), and `place()` is
@@ -1067,6 +1041,39 @@ export const findLeastCommonAncestor = (
   return path1[i + 1];
 };
 
+/** The sum of the translates from `from` up to `stop`, `stop`'s own left
+ *  out: where `from`'s frame sits in `stop`'s interior. */
+const translateUpTo = (
+  from: GoFishAST | undefined,
+  stop: GoFishAST | undefined,
+  dir: Direction
+): number => {
+  let sum = 0;
+  for (let n = from; n && n !== stop; n = n.parent)
+    sum += n.projectedTranslate(dir) ?? 0;
+  return sum;
+};
+
+/** The coordinate spaces `node` is drawn through, from its parent up to
+ *  `stop` (left out): each ancestor with an `interiorTransform` whose
+ *  interior holds `node`. A space's operand (the shape it reads, as
+ *  `Coord.envelope(ref(glass))` reads the glass) is its child but not in
+ *  its interior: it is read in the space's own frame. */
+export const spacesAbove = (
+  node: GoFishAST,
+  stop: GoFishAST | undefined
+): GoFishNode[] => {
+  const spaces: GoFishNode[] = [];
+  for (
+    let child: GoFishAST = node, n = node.parent;
+    n && n !== stop;
+    child = n, n = n.parent
+  )
+    if (n.interiorTransform !== undefined && n._space?.operand !== child)
+      spaces.push(n);
+  return spaces;
+};
+
 /** Whether `node` draws as ink of a fixed pixel size at one point of a
  *  coordinate space on `axis`: its own `embedded` flag is false there (see
  *  `GoFishNode.resolveEmbedding`). A node with no flag of its own (a group)
@@ -1095,13 +1102,9 @@ function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
       `[gofish] a mark outside a coordinate space read a mark inside it ` +
         `before the mark was laid out`
     );
-  const offset: [number, number] = [0, 0];
-  for (let n: GoFishAST | undefined = target; n && n !== space; n = n.parent)
-    for (const axis of [0, 1] as const)
-      offset[axis] += n.projectedTranslate(axis) ?? 0;
   const ends = ([0, 1] as const).map((axis) => {
     const { min = 0, size = 0 } = local[axis];
-    const lo = offset[axis] + min;
+    const lo = translateUpTo(target, space, axis) + min;
     if (!pointOn(target, axis)) return { lo, hi: lo + size, ink: 0 };
     const mid = lo + size / 2;
     return { lo: mid, hi: mid, ink: size };

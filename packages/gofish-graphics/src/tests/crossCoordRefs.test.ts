@@ -11,7 +11,7 @@
  * `pnpm test:cross-coord`).
  */
 import * as GoFish from "../lib";
-import { check, items, report } from "./testHelpers";
+import { check, items, pointsOf, report, type Pt } from "./testHelpers";
 
 const {
   chart,
@@ -29,13 +29,6 @@ const {
   selectAll,
 } = GoFish as any;
 
-type Pt = [number, number];
-const pointsOf = (d: string): Pt[] => {
-  const nums = (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
-  const out: Pt[] = [];
-  for (let i = 0; i + 1 < nums.length; i += 2) out.push([nums[i], nums[i + 1]]);
-  return out;
-};
 const near = (a: Pt, b: Pt, eps = 0.01) =>
   Math.abs(a[0] - b[0]) <= eps && Math.abs(a[1] - b[1]) <= eps;
 const show = (ps: Pt[]) =>
@@ -141,8 +134,6 @@ async function main() {
     );
   }
 
-
-
   // A mark with an extent: a ref across the space reads the bounding box of
   // the warped mark, so its middle is the middle of what is drawn. For a
   // spoke (a radial bar) that is the midpoint of the drawn segment.
@@ -211,7 +202,6 @@ async function main() {
       message || "no error"
     );
   }
-
 
   // A reader inside one space cannot read a mark outside it.
   {

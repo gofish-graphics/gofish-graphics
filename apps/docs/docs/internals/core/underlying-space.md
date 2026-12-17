@@ -1765,7 +1765,8 @@ the lock still compares the two drawn sizes and keeps the smaller, so a
 circle stays round where the two axes' σ differ. Inside a coordinate space
 the two sizes need not be in units that compare (radians and pixels in
 polar), so the lock compares nothing there: each axis maps its own size,
-and the ellipse's outline bends with the space (`ellipse.tsx`).
+and the shape bends with the space. A `rect` with an `aspectRatio` and an
+`ellipse` share this rule (`lockAspect` in `dims.ts`).
 
 ## Layout dispatch
 

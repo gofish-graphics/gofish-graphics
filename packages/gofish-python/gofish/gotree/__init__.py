@@ -497,6 +497,5 @@ def tree(
     # nodes are laid out inside it and the edges are drawn outside it, on the
     # screen, between where the nodes are drawn, so a straight link is a
     # straight chord.
-    if coord is not None:
-        return layer([layer([node_tree], coord=coord)]).relate(lambda: edges)
-    return layer([node_tree]).relate(lambda: edges)
+    nodes = node_tree if coord is None else layer([node_tree], coord=coord)
+    return layer([nodes]).relate(lambda: edges)

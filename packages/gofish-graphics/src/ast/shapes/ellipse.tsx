@@ -12,9 +12,11 @@ import {
   FancySize,
   Size,
   centerOf,
+  lockAspect,
   positionOf,
   Transform,
 } from "../dims";
+import { inCoordinateSpace } from "../axisDirection";
 import { aesthetic, continuous, posFn } from "../domain";
 import {
   UnderlyingSpace,
@@ -96,39 +98,19 @@ export const Ellipse = ({
         ),
       layout: (size, scales, children) => {
         const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
-        let w = isValue(wSize)
-          ? getValue(wSize)! * scales[0]?.sigma!
-          : (wSize ?? size[0]);
-        let h = isValue(hSize)
-          ? getValue(hSize)! * scales[1]?.sigma!
-          : (hSize ?? size[1]);
-
-        if (aspectRatio !== undefined && aspectRatio > 0) {
-          const wIsData = isValue(dims[0].size);
-          const hIsData = isValue(dims[1].size);
-
-          if (wIsData && !hIsData) {
-            h = w / aspectRatio;
-          } else if (hIsData && !wIsData) {
-            w = h * aspectRatio;
-          } else if (
-            wIsData &&
-            hIsData &&
-            node.insideCoord &&
-            !node.isGlyph(0) &&
-            !node.isGlyph(1)
-          ) {
-            // Inside a coordinate space, both sizes are data lengths of the
-            // space, in units that need not compare (radians and pixels in
-            // polar): each axis maps its own size, and the outline bends
-            // with the map. Outside one, both axes are pixels, and the lock
-            // keeps the ellipse in its ratio where the axes' σ differ.
-          } else {
-            const containedW = Math.min(w, h * aspectRatio);
-            w = containedW;
-            h = containedW / aspectRatio;
-          }
-        }
+        const [w, h] = lockAspect(
+          [
+            isValue(wSize)
+              ? getValue(wSize)! * scales[0]?.sigma!
+              : (wSize ?? size[0]),
+            isValue(hSize)
+              ? getValue(hSize)! * scales[1]?.sigma!
+              : (hSize ?? size[1]),
+          ],
+          aspectRatio,
+          [dims[0], dims[1]],
+          inCoordinateSpace(node)
+        );
 
         const x = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
         const y = positionOf(dims[1], posFn(scales[1]?.map), h / 2);

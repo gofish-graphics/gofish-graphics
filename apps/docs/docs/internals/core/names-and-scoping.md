@@ -418,6 +418,12 @@ need the outer space's map of the inner space's interior, which the outer
 space does not warp when it draws it. A reader inside a space whose target is
 outside it would need the inverse of the space's transform.
 
+A space's operand, the shape it reads (`Coord.envelope(ref(glass))`), is
+its child but not in its interior: it is read in the space's own frame. So
+a ref that is the operand, or that reads a mark inside it, crosses no space,
+and neither does a constraint over such a mark (`spacesAbove` in `_ref.tsx`
+is the one walk all three ask).
+
 A reader inside the same space as its target is unchanged: no `coord` lies on
 the walk, it reads the space's own coordinates, and its path is drawn through
 the space.

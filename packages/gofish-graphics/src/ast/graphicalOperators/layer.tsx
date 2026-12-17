@@ -70,6 +70,7 @@ import {
 import {
   GoFishRef,
   resolution,
+  spacesAbove,
   type ResolvedConstraints,
   type ResolvedOperand,
 } from "../_ref";
@@ -1626,7 +1627,7 @@ export const layer = createNodeOperatorSequential(
               // The operand sits at a fixed pixel offset inside its container
               // (`nestedGap`), in this layer's axis order.
               const containerPx = rawPlaceable(childPlaceables[op.child]);
-              refuseAcrossSpace(op.name, op.node, node.children[op.child]);
+              refuseAcrossSpace(op.name, op.node, node);
               const gapPx = nestedGap(op.node, node.children[op.child]);
               const operand = new NestedOperand(
                 op.name,
@@ -2058,19 +2059,17 @@ export const layer = createNodeOperatorSequential(
 function refuseAcrossSpace(
   name: string,
   operand: GoFishAST,
-  container: GoFishAST
+  layer: GoFishAST
 ): void {
-  for (let a = operand.parent; a; a = a.parent) {
-    if (a instanceof GoFishNode && a.interiorTransform !== undefined)
-      throw new Error(
-        `[gofish] a constraint in a layer places "${name}", a mark inside a ` +
-          `${a._space?.type ?? a.type} coordinate space the layer is not ` +
-          `inside. A constraint places marks by translates, and the space ` +
-          `draws its interior through its transform, so no translate puts ` +
-          `the mark at a place outside it. Constrain the mark from inside ` +
-          `the space, or read where it is drawn with a ref (a line or a ` +
-          `polygon over it).`
-      );
-    if (a === container) return;
-  }
+  const [space] = spacesAbove(operand, layer);
+  if (space !== undefined)
+    throw new Error(
+      `[gofish] a constraint in a layer places "${name}", a mark inside a ` +
+        `${space._space?.type ?? space.type} coordinate space the layer is ` +
+        `not inside. A constraint places marks by translates, and the space ` +
+        `draws its interior through its transform, so no translate puts ` +
+        `the mark at a place outside it. Constrain the mark from inside ` +
+        `the space, or read where it is drawn with a ref (a line or a ` +
+        `polygon over it).`
+    );
 }

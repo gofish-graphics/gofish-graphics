@@ -25,10 +25,9 @@ export function tree(spec: GoTreeSpec, data: TreeData): any {
   // outside it, on the screen, between where the nodes are drawn (a ref
   // across a coordinate space reads the drawn mark). So a straight link is a
   // straight chord, as in every GoTree picture, not an arc through the space.
-  if (filledSpec.coord !== undefined) {
-    return layer([
-      layer({ coord: filledSpec.coord as any }, [nodeTree]),
-    ]).relate(() => edges);
-  }
-  return layer([nodeTree]).relate(() => edges);
+  const nodes =
+    filledSpec.coord === undefined
+      ? nodeTree
+      : layer({ coord: filledSpec.coord as any }, [nodeTree]);
+  return layer([nodes]).relate(() => edges);
 }
