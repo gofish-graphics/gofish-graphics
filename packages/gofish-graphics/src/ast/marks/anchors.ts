@@ -10,13 +10,13 @@
  * - `flow(...).anchor({ at, size, alignment })` ends a flow in anchors, for
  *   `.anchors` (`ChartBuilder.anchor`). Its chart draws no axes
  *   (`axes: false`): hidden marks have nothing to label.
- * - `mark.anchors({ in: ..., out: ... })` is short for a `spread` of the
- *   mark and each set's chart, `flow(...).mark(anchor({ size })
- *   .name(createName(key)))`, along the axis of `at`, the chart before the
- *   mark at an `x-start` or `y-start`. Each set wraps the mark before it.
- *   The outermost node is a scope root, as a `createMark` component's is,
- *   so the sets' names are its own: `ref(token).out` reaches its one `out`
- *   anchor, and nothing outside it finds `in` or `out` by name.
+ * - `mark.anchors({ in: ..., out: ... })` is short for a `within` per set:
+ *   the set's chart, `flow(...).mark(anchor({ size }).name(createName(key)))`,
+ *   laid out along the mark's edge `at`, on the mark's scale. Each set wraps
+ *   the mark before it. The outermost node is a scope root, as a
+ *   `createMark` component's is, so the sets' names are its own:
+ *   `ref(token).out` reaches its one `out` anchor, and nothing outside it
+ *   finds `in` or `out` by name.
  * - `anchors(name?)` is a flow step from marks to their anchors: for each
  *   item, a ref to a mark built with `.anchors`, the refs to the anchors in
  *   that mark's scope (all of them, or the set `name`). As the `from` of a
@@ -26,19 +26,24 @@ import { GoFishNode } from "../_node";
 import { createName } from "../createName";
 import { Rect } from "../shapes/rect";
 import { createMark, type NameableMark } from "../withGoFish";
-import { spread } from "../graphicalOperators/spread";
 import { applySchema } from "../schema";
 import { rowsReached } from "../datumProjection";
 import { withWire } from "../wire";
 import type { Mark, MarkChild, Operator } from "../types";
 import { chart, type AnchorSink, type ChartBuilder } from "./chartBuilder";
+import { Within, type WithinOptions } from "../graphicalOperators/within";
 import { anchorsOf, type AnchorsStep } from "./anchorRefs";
 import {
   nameableMark,
   setAnchorsTransform,
   withMarkKind,
 } from "./createOperator";
-import { LayerContext, markContext, resolveMarkResult } from "./markResult";
+import {
+  LayerContext,
+  datumOfInput,
+  markContext,
+  resolveMarkResult,
+} from "./markResult";
 
 /* ---- the mark ---- */
 
@@ -93,16 +98,33 @@ export function flow(...ops: Operator<any, any>[]): ChartBuilder<any, any> {
   return (chart() as any).flow(...ops);
 }
 
+/**
+ * The mark form of `Within`: the container and each content resolved over
+ * the same rows, then laid out by `Within`. Internal: `.anchors` is its one
+ * use.
+ */
+export function within(opts: WithinOptions, marks: MarkChild[]): Mark<any> {
+  return async (d, key, given) => {
+    const layerContext = markContext(given);
+    const nodes: GoFishNode[] = [];
+    for (const m of marks)
+      nodes.push(await resolveMarkResult(m, layerContext, d, key));
+    const node = await Within(opts, nodes);
+    node.datum = datumOfInput(d as unknown[]);
+    return node;
+  };
+}
+
 /* ---- .anchors({ ... }) ---- */
 
 /**
- * What `mark.anchors(sets)` means: for each set, in order, a `spread` along
- * the axis of its `at`, with no spacing and the set's `alignment`, of the
+ * What `mark.anchors(sets)` means: for each set, in order, a `within` of the
  * mark so far and the set's chart, `flow.mark(anchor({ size })
- * .name(createName(name)))` (its flow already `axes: false`); the chart goes first at an `x-start` or a
- * `y-end` (a spread along y lays its first child at the top). The result's
- * node is a scope root (`GoFishNode.scope`), so the names of its anchors
- * are its own.
+ * .name(createName(name)))` (its flow already `axes: false`), at the set's
+ * edge with its `alignment`. The anchors are laid out in the space of the
+ * mark's edge: as long as the edge, on the mark's scale, on the edge. The
+ * mark's box is unchanged. The result's node is a scope root
+ * (`GoFishNode.scope`), so the names of its anchors are its own.
  *
  * Edge case: `.anchors` chained twice makes two scopes, and the outer one's
  * anchors are only the second call's. Pass every set in one call.
@@ -121,20 +143,17 @@ export function anchorsMark(
       throw new Error(
         `.anchors({ ${name} }): each value is a flow(...).anchor({ at, size }).`
       );
-    const [dir, end] = sink.at.split("-") as ["x" | "y", "start" | "end"];
     const anchors = sink.flow.mark(
       anchor(sink.size === undefined ? {} : { size: sink.size as any }).name(
         createName(name)
       )
     );
-    const first = dir === "x" ? end === "start" : end === "end";
-    mark = spread(
+    mark = within(
       {
-        dir,
-        spacing: 0,
+        at: sink.at,
         ...(sink.alignment !== undefined && { alignment: sink.alignment }),
       },
-      first ? [anchors, mark] : [mark, anchors]
+      [mark, anchors]
     );
   }
   const inner = mark;

@@ -59,8 +59,9 @@ import { createName } from "../createName";
  */
 export const PREVIOUS_LAYER_MARKS = Symbol("gofish-previous-layer-marks");
 
-/** The edges of a mark a set of anchors can go on. Start, center and end
- *  are the places on a box, and y counts up, so `"y-start"` is the bottom. */
+/** The edges of a mark a set of anchors can go on. Start and end follow the
+ *  mark's axis order (axisDirection.ts): on a quantity y, which counts up,
+ *  `"y-start"` is the bottom; on a pixel or ordinal y, the top. */
 export const ANCHOR_EDGES = ["x-start", "x-end", "y-start", "y-end"] as const;
 export type AnchorEdge = (typeof ANCHOR_EDGES)[number];
 
@@ -72,8 +73,9 @@ export type AnchorSinkOptions = {
    *  out (a field, a number of pixels, or a length such as `fr(1)`). None:
    *  each anchor is a point. */
   size?: unknown;
-  /** The `alignment` of the spread that puts the anchors beside the mark. */
-  alignment?: "start" | "middle" | "end" | "baseline";
+  /** Where the anchors sit in the length of the mark's edge (`within`'s
+   *  `alignment`). Default `"start"`: from the mark's 0. */
+  alignment?: "start" | "middle" | "end";
 };
 
 /** A flow that ends in anchors (`flow(...).anchor(...)`), the value of one
@@ -814,8 +816,8 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    * End this flow in anchors, for a mark's `.anchors({ ... })`:
    * `flow(...).anchor({ at, size, alignment })` is `chart({ axes: false })
    * .flow(...).mark(anchor({ size }))`, with the edge of the mark the
-   * anchors go on (`at`) and the `alignment` of the spread that puts them
-   * there. The chart draws no axes: a row of hidden marks has nothing to
+   * anchors are laid out along (`at`) and where they sit in its length
+   * (`alignment`), as `within` takes them. The chart draws no axes: a row of hidden marks has nothing to
    * label. `.anchors` reads it (`anchorsMark` in anchors.ts); it is not a
    * chart on its own.
    */

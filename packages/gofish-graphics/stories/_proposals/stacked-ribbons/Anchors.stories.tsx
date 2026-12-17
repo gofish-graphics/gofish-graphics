@@ -159,10 +159,10 @@ const energyData = { nodes: eNodes, links: withOrders(eNodes, eLinks) };
 
 // ── Sankeys ─────────────────────────────────────────────────────────────────
 // The decided spelling, as one function of its data and of the sinks'
-// alignment, so the default and "middle" are the same code.
+// alignment, so every alignment is the same code.
 const sankey = (
   { nodes, links }: { nodes: Node[]; links: object[] },
-  alignment: "middle" | undefined,
+  alignment: "start" | "middle" | "end" | undefined,
   spacing = 100
 ) => {
   const al = alignment === undefined ? {} : { alignment };
@@ -199,22 +199,28 @@ const show = (
   return container;
 };
 
-export const EnergyMiddle: StoryObj = {
-  render: () => show(sankey(energyData, "middle", 60), { w: 1240, h: 600 }),
-};
-
-// The default alignment: each column gets its own scale today (a stack in a
-// spread slot is a scale of its own), a separate issue.
+// The default alignment: each node's anchors start at its 0. Every column
+// is on one scale, since the anchors do not change a node's box.
 export const EnergyDefault: StoryObj = {
   render: () => show(sankey(energyData, undefined, 60), { w: 1240, h: 600 }),
 };
 
+// D takes in 7 and sends out 5: its out anchors leave slack, placed by the
+// sinks' alignment. The default is "start", from the node's 0.
 export const SlackDefault: StoryObj = {
   render: () => show(sankey(small, undefined), { w: 500, h: 300 }),
 };
 
+export const SlackStart: StoryObj = {
+  render: () => show(sankey(small, "start"), { w: 500, h: 300 }),
+};
+
 export const SlackMiddle: StoryObj = {
   render: () => show(sankey(small, "middle"), { w: 500, h: 300 }),
+};
+
+export const SlackEnd: StoryObj = {
+  render: () => show(sankey(small, "end"), { w: 500, h: 300 }),
 };
 
 // ── A node with no height ───────────────────────────────────────────────────
@@ -351,16 +357,18 @@ export const Ports: StoryObj = {
           spread({ by: "id", dir: "y", spacing: 40 })
         )
         .mark(
-          rect({ w: 100, h: 90 }).anchors({
-            in: flow(
-              join(inPorts, { on: "id" }),
-              spread({ by: "port", dir: "y", spacing: 0 })
-            ).anchor({ at: "x-start", size: fr(1) }),
-            out: flow(
-              join(outPorts, { on: "id" }),
-              spread({ by: "port", dir: "y", spacing: 0 })
-            ).anchor({ at: "x-end", size: fr(1) }),
-          }).name("boxes")
+          rect({ w: 100, h: 90 })
+            .anchors({
+              in: flow(
+                join(inPorts, { on: "id" }),
+                spread({ by: "port", dir: "y", spacing: 0 })
+              ).anchor({ at: "x-start", size: fr(1) }),
+              out: flow(
+                join(outPorts, { on: "id" }),
+                spread({ by: "port", dir: "y", spacing: 0 })
+              ).anchor({ at: "x-end", size: fr(1) }),
+            })
+            .name("boxes")
         )
         .layer(
           chart(edges)
@@ -373,7 +381,11 @@ export const Ports: StoryObj = {
         // The dots read the boxes by name: a tier is given the marks of
         // the tier before it, which here are the edges. Today this draws one
         // circle at the origin, not one per anchor (#1493).
-        .layer(chart(selectAll("boxes")).flow(anchors()).mark(circle({ r: 3 }))),
+        .layer(
+          chart(selectAll("boxes"))
+            .flow(anchors())
+            .mark(circle({ r: 3 }))
+        ),
       { w: 800, h: 420 }
     ),
 };
@@ -409,44 +421,5 @@ export const TwoSankeys: StoryObj = {
         sankey(small2, "middle", 80),
       ]),
       { w: 900, h: 300 }
-    ),
-};
-
-// The same ports with the two general rules the plain flow runs into worked
-// around by options: the nested chart draws no axes, and the port spread is
-// as tall as the box, so each port takes an equal share of its height.
-export const PortsWithRoom: StoryObj = {
-  render: () =>
-    show(
-      chart(boxes)
-        .flow(
-          spread({ by: "col", dir: "x", spacing: 130 }),
-          spread({ by: "id", dir: "y", spacing: 40 })
-        )
-        .mark(
-          rect({ w: 100, h: 90 }).anchors({
-            in: chart({ axes: false })
-              .flow(
-                join(inPorts, { on: "id" }),
-                spread({ by: "port", dir: "y", spacing: 0, h: 90 })
-              )
-              .anchor({ at: "x-start", size: fr(1) }),
-            out: chart({ axes: false })
-              .flow(
-                join(outPorts, { on: "id" }),
-                spread({ by: "port", dir: "y", spacing: 0, h: 90 })
-              )
-              .anchor({ at: "x-end", size: fr(1) }),
-          })
-        )
-        .layer(
-          chart(edges)
-            .flow(
-              resolve(["from"], { from: anchors("out"), key: "key" }),
-              resolve(["to"], { from: anchors("in"), key: "key" })
-            )
-            .mark(line({ from: "from", to: "to", curve: Curve.bezier() }))
-        ),
-      { w: 800, h: 420 }
     ),
 };

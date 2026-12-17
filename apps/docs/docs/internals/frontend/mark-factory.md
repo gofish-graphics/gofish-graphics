@@ -518,12 +518,18 @@ whose produced node is wrapped by a translation node. This keeps the modifier
 independent from the wrapped mark's channel grammar.
 
 `.anchors({ in: ..., out: ... })` is structural the same way (#47,
-`marks/anchors.ts`): it maps the mark to a `spread` of the mark and each set's
-chart, `flow(...).mark(anchor({ size }).name(createName(key)))`, one spread
-per set (`flow(...).anchor(...)` makes that chart `axes: false`, since hidden
-marks have nothing to label), and makes the outermost node a scope root, so the sets' names are
-its own. `attachModifiers` reaches it through `setAnchorsTransform`, since the
-module builds a `spread` and a `chart`, whose modules import this one. The
+`marks/anchors.ts`). Each set becomes a `Within` node
+(`graphicalOperators/within.tsx`) over the mark so far and the set's chart,
+`flow(...).mark(anchor({ size }).name(createName(key)))`, which
+`flow(...).anchor(...)` makes `axes: false`, since hidden marks have nothing
+to label. `Within` lays the mark out alone, so its box, space and claim are
+the mark's, then lays the chart out in the space of the mark's edge `at`: as
+long as the edge, on the scale the mark got, with no room across. It pins
+the chart on the edge and, by `alignment`, at the edge's start (the default),
+middle or end. The outermost node is a scope root, so the sets' names are
+its own. `Within` is internal; `.anchors` is its one use. `attachModifiers`
+reaches `.anchors` through `setAnchorsTransform`, since the module builds a
+`chart`, whose module imports this one. The
 `anchors(name?)` step reads a mark's anchors with `tagsInScope` (`_ref.tsx`).
 As the `from` of a `resolve` it reads the marks its `.layer(...)` tier was
 given: each tier after the first resolves in a registry of its own, nested in

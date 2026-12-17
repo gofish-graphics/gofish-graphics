@@ -1,10 +1,12 @@
 /**
- * Anchors (#47): `.anchors({ ... })` is short for the spread it means, the
- * anchors are reached only through their mark (`anchors()`), and `join`
- * takes a key with a different name on each side. Run via `tsx`
+ * Anchors (#47): `.anchors({ ... })` lays each set out in the space of the
+ * mark's edge (`within`), the anchors are reached only through their mark
+ * (`anchors()`), and `join` takes a key with a different name on each side. Run via `tsx`
  * (`pnpm test:anchors`).
  */
 import { GoFishNode } from "../ast/_node";
+import { within } from "../ast/marks/anchors";
+import { energy } from "../data/energy";
 import {
   anchor,
   anchors,
@@ -65,8 +67,10 @@ const ribbons = () =>
     .flow(anchors(), group({ by: "id" }))
     .mark(ribbon({ fill: "source", opacity: 0.5 }));
 
+type Alignment = "start" | "middle" | "end";
+
 /** The sankey in the `.anchors` form. */
-const sugared = (alignment?: "middle") => {
+const sugared = (alignment?: Alignment) => {
   const al = alignment === undefined ? {} : { alignment };
   return nodesChart()
     .mark(
@@ -78,17 +82,17 @@ const sugared = (alignment?: "middle") => {
     .layer(ribbons());
 };
 
-/** The same sankey with `.anchors` written out by hand: one spread per set,
- *  each wrapping the one before, each set's chart `axes: false`, and a node
- *  made a scope root. */
-const written = (alignment?: "middle") => {
+/** The same sankey with `.anchors` written out: one `within` per set, each
+ *  wrapping the one before, each set's chart `axes: false`, and a node made
+ *  a scope root. */
+const written = (alignment?: Alignment) => {
   const al = alignment === undefined ? {} : { alignment };
-  const glyph = spread({ dir: "x", spacing: 0, ...al }, [
-    spread({ dir: "x", spacing: 0, ...al }, [
+  const glyph = within({ at: "x-end", ...al }, [
+    within({ at: "x-start", ...al }, [
+      rect({ w: 12, h: "value" }),
       chart({ axes: false })
         .flow(...inOps())
         .mark(anchor({ size: "value" }).name(createName("in"))),
-      rect({ w: 12, h: "value" }),
     ]),
     chart({ axes: false })
       .flow(...outOps())
@@ -99,22 +103,33 @@ const written = (alignment?: "middle") => {
   return nodesChart().mark(scoped).layer(ribbons());
 };
 
+/** Every drawn rect with an area, as `[x, y, w, h]`: the nodes, not the
+ *  anchors, which have no width across their edge. */
+const rectsOf = (dl: unknown) =>
+  items(dl)
+    .filter((it) => it.kind === "rect" && it.w! > 0 && it.h! > 0)
+    .map((it) => [it.x!, it.y!, it.w!, it.h!]);
+
+/** The points of a drawn path, as `[x, y]`. */
+const pointsOf = (d: string): [number, number][] =>
+  [...d.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((m) => [
+    +m[1],
+    +m[2],
+  ]);
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
 const geometry = async (b: { toDisplayList: (o: object) => unknown }) =>
   JSON.stringify(
     items(await b.toDisplayList({ w: 400, h: 300, axes: false }))
   ).replace(/"(id|key)":"[^"]*"/g, "");
 
-/** The y of each point of a drawn path, in order. */
-const ysOf = (d: string): number[] =>
-  [...d.matchAll(/-?\d+(?:\.\d+)?,(-?\d+(?:\.\d+)?)/g)].map((m) => +m[1]);
-
 async function main() {
-  console.log("\n# .anchors({ ... }) is the spread it means");
-  for (const alignment of [undefined, "middle"] as const) {
+  console.log("\n# .anchors({ ... }) is the within it means");
+  for (const alignment of [undefined, "start", "middle", "end"] as const) {
     const a = await geometry(sugared(alignment));
     const b = await geometry(written(alignment));
     check(
-      `same drawing as the written-out spread (alignment ${alignment ?? "default"})`,
+      `same drawing as the written-out within (alignment ${alignment ?? "default"})`,
       a === b,
       { sugared: a.slice(0, 300), written: b.slice(0, 300) }
     );
@@ -125,6 +140,161 @@ async function main() {
     );
     const paths = drawn.filter((it) => it.kind === "path");
     check("one ribbon per link", paths.length === links.length, paths.length);
+  }
+
+  console.log("\n# the anchors change neither the mark's box nor the scale");
+  {
+    const names = energy.nodes.map((n) => n.name);
+    const eLinks = energy.links.map((l, i) => ({
+      id: `l${i}`,
+      source: names[l.source],
+      target: names[l.target],
+      value: l.value,
+    }));
+    const depth = new Map(names.map((n) => [n, 0]));
+    for (let pass = 0; pass < names.length; pass++)
+      for (const l of eLinks)
+        depth.set(
+          l.target,
+          Math.max(depth.get(l.target)!, depth.get(l.source)! + 1)
+        );
+    const total = (name: string, end: "source" | "target") =>
+      eLinks.filter((l) => l[end] === name).reduce((s, l) => s + l.value, 0);
+    const eNodes = names.map((name) => ({
+      name,
+      depth: depth.get(name)!,
+      value: Math.max(total(name, "source"), total(name, "target")),
+    }));
+    const energyChart = (withAnchors: boolean) => {
+      const node = rect({ w: 12, h: "value" });
+      return chart(eNodes)
+        .flow(
+          spread({ by: "depth", dir: "x", spacing: 60 }),
+          spread({ by: "name", dir: "y", spacing: 10 })
+        )
+        .mark(
+          withAnchors
+            ? node.anchors({
+                in: flow(
+                  join(eLinks, { on: { name: "target" } }),
+                  stack({ by: "id", dir: "y" })
+                ).anchor({ at: "x-start", size: "value" }),
+                out: flow(
+                  join(eLinks, { on: { name: "source" } }),
+                  stack({ by: "id", dir: "y" })
+                ).anchor({ at: "x-end", size: "value" }),
+              })
+            : node
+        );
+    };
+    const opts = { w: 1240, h: 600, axes: false, legend: false };
+    const plain = rectsOf(await energyChart(false).toDisplayList(opts));
+    const anchored = rectsOf(await energyChart(true).toDisplayList(opts));
+    check(
+      "energy: every node's box is the same with and without anchors",
+      plain.length === anchored.length &&
+        plain.every((r, i) => r.every((v, j) => near(v, anchored[i][j]))),
+      { plain: plain.slice(0, 4), anchored: anchored.slice(0, 4) }
+    );
+    // One scale: sorted heights over sorted values is one ratio.
+    const hs = anchored.map((r) => r[3]).sort((a, b) => a - b);
+    const vs = eNodes.map((n) => n.value).sort((a, b) => a - b);
+    const ratios = hs.map((h, i) => h / vs[i]).filter((_, i) => vs[i] > 1);
+    check(
+      "energy, default alignment: one pixel-per-unit across every column",
+      Math.max(...ratios) - Math.min(...ratios) < 1e-6,
+      ratios
+    );
+  }
+
+  console.log("\n# alignment places the slack");
+  {
+    // N sends out 3 + 4 of its 10: three units of slack.
+    const outLinks = [
+      { id: "n-p", source: "N", value: 3 },
+      { id: "n-q", source: "N", value: 4 },
+    ];
+    const centersOf = async (alignment?: Alignment) => {
+      const dl = await chart([{ name: "N", value: 10 }])
+        .mark(
+          rect({ w: 12, h: "value" }).anchors({
+            out: flow(
+              join(outLinks, { on: { name: "source" } }),
+              stack({ by: "id", dir: "y" })
+            ).anchor({
+              at: "x-end",
+              size: "value",
+              ...(alignment === undefined ? {} : { alignment }),
+            }),
+          })
+        )
+        .layer(
+          chart()
+            .flow(anchors())
+            .mark(line({ stroke: "black" }))
+        )
+        .toDisplayList({ w: 100, h: 200, axes: false });
+      const drawn = items(dl);
+      const box = drawn.find((it) => it.kind === "rect")!;
+      const pts = pointsOf(drawn.find((it) => it.kind === "path")?.d ?? "");
+      const unit = box.h! / 10;
+      // Each anchor's center, in units up from the box's bottom.
+      return {
+        ups: pts
+          .map(([, y]) => (box.y! + box.h! - y) / unit)
+          .sort((a, b) => a - b),
+        onEdge: pts.every(([x]) => near(x, box.x! + box.w!)),
+      };
+    };
+    const expect = { start: 0, middle: 1.5, end: 3 };
+    for (const alignment of [undefined, "start", "middle", "end"] as const) {
+      const got = await centersOf(alignment);
+      const shift = expect[alignment ?? "start"];
+      check(
+        `alignment ${alignment ?? "default"}: the slack is ${
+          shift === 0 ? "after" : shift === 3 ? "before" : "around"
+        } the anchors`,
+        got.onEdge &&
+          got.ups.length === 2 &&
+          near(got.ups[0], shift + 1.5) &&
+          near(got.ups[1], shift + 5),
+        got
+      );
+    }
+  }
+
+  console.log("\n# fr anchors divide the mark's edge");
+  {
+    const ports = ["a", "b", "c"].map((port) => ({ box: "m", port }));
+    const dl = await chart([{ box: "m" }])
+      .mark(
+        rect({ w: 40, h: 90 }).anchors({
+          in: flow(
+            join(ports, { on: "box" }),
+            spread({ by: "port", dir: "y", spacing: 0 })
+          ).anchor({ at: "x-start", size: fr(1) }),
+        })
+      )
+      .layer(
+        chart()
+          .flow(anchors())
+          .mark(line({ stroke: "black" }))
+      )
+      .toDisplayList({ w: 300, h: 300, axes: false });
+    const drawn = items(dl);
+    const box = drawn.find((it) => it.kind === "rect")!;
+    const pts = pointsOf(drawn.find((it) => it.kind === "path")?.d ?? "");
+    const ys = pts.map(([, y]) => y - box.y!).sort((a, b) => a - b);
+    check(
+      "three fr(1) ports sit at the centers of the edge's thirds",
+      box.h === 90 &&
+        pts.every(([x]) => near(x, box.x!)) &&
+        ys.length === 3 &&
+        near(ys[0], 15) &&
+        near(ys[1], 45) &&
+        near(ys[2], 75),
+      { box, pts }
+    );
   }
 
   console.log("\n# an anchor flow draws no axes");
@@ -170,33 +340,30 @@ async function main() {
 
   console.log("\n# at: y-start is the bottom, y-end the top");
   {
-    const box = rect({ w: 20, h: 20 }).anchors({
-      top: flow().anchor({ at: "y-end" }),
-      bottom: flow().anchor({ at: "y-start" }),
-    });
-    const dl = await chart([{ k: 1 }])
-      .mark(box)
-      .layer(
-        chart()
-          .flow(anchors())
-          .mark(line({ stroke: "black" }))
-      )
-      .toDisplayList({ w: 100, h: 100, axes: false });
+    const box = createName("box");
+    // A data height: y is a quantity axis, so it counts up (axisDirection.ts).
+    const dl = await layer([
+      chart([{ k: 1, v: 20 }]).mark(
+        rect({ w: 20, h: "v" })
+          .anchors({
+            top: flow().anchor({ at: "y-end" }),
+            bottom: flow().anchor({ at: "y-start" }),
+          })
+          .name(box)
+      ),
+      line({ stroke: "black" }, [ref(box).top, ref(box).bottom]),
+    ]).toDisplayList({ w: 100, h: 100, axes: false });
     const drawn = items(dl);
-    const rectItem = drawn.find((it) => it.kind === "rect");
-    const path = drawn.find((it) => it.kind === "path");
-    const ys = ysOf(path?.d ?? "");
-    check(
-      "the line runs from the top anchor down to the bottom one",
-      ys.length >= 2 && ys[0] < ys[ys.length - 1],
-      { ys, rect: rectItem }
+    const r = drawn.find((it) => it.kind === "rect" && it.w! > 0)!;
+    const ys = pointsOf(drawn.find((it) => it.kind === "path")?.d ?? "").map(
+      ([, y]) => y
     );
     check(
-      "the anchors sit on the rect's top and bottom edges",
-      rectItem !== undefined &&
-        Math.abs(ys[0] - rectItem.y!) < 1e-6 &&
-        Math.abs(ys[ys.length - 1] - (rectItem.y! + rectItem.h!)) < 1e-6,
-      { ys, rect: rectItem }
+      "on a quantity y, y-end is the rect's top edge and y-start its bottom",
+      ys.length >= 2 &&
+        near(ys[0], r.y!) &&
+        near(ys[ys.length - 1], r.y! + r.h!),
+      { ys, rect: r }
     );
   }
 
