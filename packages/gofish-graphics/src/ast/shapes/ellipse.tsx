@@ -58,6 +58,12 @@ export const Ellipse = ({
   // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
   const own = elaborateOwnDims<MaybeValue<number>>(fancyDims, aspectRatio);
   const { dims, dataSize } = own;
+  // PROTOTYPE (proposals/point-nodes): see `point` in resolveEmbedding.
+  const isPoint = (axis: 0 | 1) =>
+    (dims[axis] as { point?: boolean }).point === true;
+  const pointBox = (axis: 0 | 1) =>
+    isPoint(axis) ? { ...node.fixedBox(axis), size: 0 } : node.fixedBox(axis);
+  let ink: [number, number] = [0, 0];
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
   const node: GoFishNode = new GoFishNode(
@@ -85,12 +91,16 @@ export const Ellipse = ({
         return [axisSpace(0), axisSpace(1)];
       },
       // A literal pixel size is the ellipse's own (#493), as a rect's is.
+      // PROTOTYPE: a point in a coordinate space (`point`, set by
+      // resolveEmbedding) claims nothing there.
       resolveExtent: (_ce, _cs, spaces) =>
-        literalBoxExtents(
-          spaces,
-          [node.fixedBox(0), node.fixedBox(1)],
-          aspectRatio
-        ),
+        isPoint(0) || isPoint(1)
+          ? literalBoxExtents(spaces, [pointBox(0), pointBox(1)], undefined)
+          : literalBoxExtents(
+              spaces,
+              [node.fixedBox(0), node.fixedBox(1)],
+              aspectRatio
+            ),
       layout: (size, scales, children) => {
         const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
         let w = isValue(wSize)
@@ -108,6 +118,12 @@ export const Ellipse = ({
             h = w / aspectRatio;
           } else if (hIsData && !wIsData) {
             w = h * aspectRatio;
+          } else if (wIsData && hIsData) {
+            // PROTOTYPE: both sizes are data, so the ratio holds in data
+            // units already (`r` sets both). Each axis maps its own size;
+            // a shared unit shares σ, so the shape is round where the axes
+            // are alike and bent where the space bends it. Comparing w and
+            // h here would compare two units (radians and pixels in polar).
           } else {
             const containedW = Math.min(w, h * aspectRatio);
             w = containedW;
@@ -115,16 +131,20 @@ export const Ellipse = ({
           }
         }
 
-        const x = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
-        const y = positionOf(dims[1], posFn(scales[1]?.map), h / 2);
-
+        // PROTOTYPE: a point keeps its pixel size as ink and is size 0 in
+        // the space.
+        ink = [w, h];
+        if (isPoint(0)) w = 0;
+        if (isPoint(1)) h = 0;
+        const px0 = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
+        const py0 = positionOf(dims[1], posFn(scales[1]?.map), h / 2);
         return {
           intrinsicDims: [
             { min: 0, size: w, embedded: dims[0].embedded },
             { min: 0, size: h, embedded: dims[1].embedded },
           ],
           transform: {
-            translate: [x, y],
+            translate: [px0, py0],
           },
         };
       },
@@ -186,8 +206,8 @@ export const Ellipse = ({
             (displayDims[1].min ?? 0) + (displayDims[1].size ?? 0) / 2,
           ];
           const [transformedX, transformedY] = space.transform(center);
-          const width = displayDims[0].size ?? 0;
-          const height = displayDims[1].size ?? 0;
+          const width = isPoint(0) ? ink[0] : (displayDims[0].size ?? 0);
+          const height = isPoint(1) ? ink[1] : (displayDims[1].size ?? 0);
           return [
             ellipseItem(transformedX, transformedY, width / 2, height / 2),
           ];
@@ -261,16 +281,25 @@ export const Ellipse = ({
           return [ellipseItem(cx, cy, width / 2, height / 2)];
         }
 
-        const corners = path(
-          [
-            [displayDims[0].min ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].max ?? 0],
-            [displayDims[0].min ?? 0, displayDims[1].max ?? 0],
-          ],
-          { closed: true, subdivision: 1000 }
+        // PROTOTYPE: an embedded ellipse is the ellipse in the space's
+        // coordinates, bent through the map (a rect's corners map to a
+        // wedge; an ellipse's outline maps to a bent oval).
+        const e0 = displayDims[0].min ?? 0;
+        const e1 = displayDims[1].min ?? 0;
+        const erx = ((displayDims[0].max ?? 0) - e0) / 2;
+        const ery = ((displayDims[1].max ?? 0) - e1) / 2;
+        const outline: [number, number][] = [];
+        for (let i = 0; i < 360; i++) {
+          const t = (i / 360) * 2 * Math.PI;
+          outline.push([
+            e0 + erx + erx * Math.cos(t),
+            e1 + ery + ery * Math.sin(t),
+          ]);
+        }
+        const transformed = transformPath(
+          path(outline, { closed: true, subdivision: 4 }),
+          space
         );
-        const transformed = transformPath(corners, space);
 
         return [
           {

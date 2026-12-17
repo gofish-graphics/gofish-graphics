@@ -3362,7 +3362,15 @@ export class GoFishNode {
         const embedded =
           baseEmbedded(box as Dimensions[number]) &&
           !(within && this.isGlyph(dir));
-        dims[dir] = { ...dim, embedded };
+        // PROTOTYPE (proposals/point-nodes, not for merge): inside a
+        // coordinate space, a size in pixels that does not embed is ink
+        // only. The mark is a point there: it claims nothing in the space
+        // and is drawn flat at the mapped point, at its pixel size.
+        const point =
+          within && !embedded && typeof box.size === "number"
+            ? true
+            : undefined;
+        dims[dir] = { ...dim, embedded, ...(point ? { point } : {}) };
       }
     }
 
