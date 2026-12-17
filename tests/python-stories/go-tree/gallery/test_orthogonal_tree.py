@@ -9,20 +9,20 @@ def node(d):
     return circle(r=4, fill=by_depth(GOTREE_BLUES)(d))
 
 
+LAYOUT = combine(
+    x={"kind": "distribute", "spacing": 5},
+    y={"kind": "distribute", "spacing": 5},
+)
+
+
 def story_orthogonal_tree():
     return (
         tree(
             FLARE_VIS,
             node=node,
             link={"curve": Curve.orthogonal(), "stroke": "#555555", "stroke_width": 1},
-            parent_child=combine(
-                x={"kind": "distribute", "spacing": 5},
-                y={"kind": "distribute", "spacing": 5},
-            ),
-            sibling=combine(
-                x={"kind": "distribute", "spacing": 5},
-                y={"kind": "distribute", "spacing": 5},
-            ),
+            parent_child=LAYOUT,
+            sibling=LAYOUT,
         ),
         {},
     )

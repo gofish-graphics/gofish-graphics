@@ -31,20 +31,13 @@ const meta: Meta = { title: "GoTree / Gallery / ViolinTree" };
 export default meta;
 
 const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: datum(1),
-        h: datum(1),
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 1,
-      })
-    : rect({
-        w: datum(1),
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 1,
-      });
+  rect({
+    w: datum(1),
+    h: d.height === 0 ? datum(1) : undefined,
+    fill: byDepth(gotreeBlues)(d),
+    stroke: "white",
+    strokeWidth: 1,
+  });
 
 export const ViolinTree: StoryObj = {
   render: () =>

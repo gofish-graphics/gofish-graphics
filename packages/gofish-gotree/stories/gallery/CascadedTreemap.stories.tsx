@@ -28,8 +28,10 @@ export default meta;
 // edge; `nest` pads both sides alike, so that overhang is not drawn.
 // Depth colors from the reference picture.
 const cascadeBlues = ["#4a5784", "#7489ab", "#9eb8d4"];
+const P = 14; // small nest pad → visible cascade inset border per level
+const G = 14; // sibling spacing
 const LEAF_H = 80;
-const COL_H = 4 * LEAF_H + 3 * 14 + 2 * 14;
+const COL_H = 4 * LEAF_H + 3 * G + 2 * P;
 const node = (d: any) => {
   const style = {
     fill: byDepth(cascadeBlues)(d),
@@ -40,9 +42,6 @@ const node = (d: any) => {
   const w = d.height === 0 ? datum(d.data.value) : undefined;
   return rect({ w, h, ...style });
 };
-
-const P = 14; // small nest pad → visible cascade inset border per level
-const G = 14; // sibling spacing
 
 // dice: siblings spread on X, share a vertical center.
 const dice = combine({

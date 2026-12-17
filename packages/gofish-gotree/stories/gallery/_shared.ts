@@ -8,19 +8,11 @@
 // "../helper" directly, so the docs example scanner can synthesize a clean
 // standalone snippet. This module remains for the not-yet-published stories: it
 // re-exports those pieces and keeps the `mount` convenience wrapper.
-import { tree, combine, alternate, perDepth } from "../../src";
-import {
-  flareVis,
-  sampleTree,
-  depthBlues,
-  gotreeBlues,
-  byDepth,
-} from "../data";
+import { tree, combine } from "../../src";
+import { flareVis, sampleTree, gotreeBlues, byDepth } from "../data";
 import { initializeContainer } from "../helper";
 
-export { tree, combine, alternate, perDepth };
-export { flareVis, sampleTree, depthBlues, gotreeBlues, byDepth };
-export type { CombineAxis } from "../../src";
+export { combine, flareVis, sampleTree, gotreeBlues, byDepth };
 
 // Render a GoTreeSpec into a fresh container. Returns the container.
 export const mount = (

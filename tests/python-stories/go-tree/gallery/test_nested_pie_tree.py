@@ -46,7 +46,7 @@ def story_nested_pie_tree():
             link="none",
             parent_child=combine(
                 x={"kind": "nest", "pad": 0},
-                y={"kind": "nest", "pad": 4},
+                y={"kind": "nest", "pad": 0},
             ),
             sibling=alternate([SLICE, DICE]),
             coord=Coord.polar(baseline_angle=math.pi / 2),

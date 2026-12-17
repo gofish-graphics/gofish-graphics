@@ -4,8 +4,6 @@ import { tree, combine } from "../../src";
 import { flareVis, byDepth, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
-const LEVELS = 3; // flare-vis: root + 2 levels
-
 // GoTree gallery port — TyreTree (concentric tyre-like rings of wedges, where a
 // parent's wedge *includes* its children radially).
 //
@@ -42,24 +40,19 @@ const meta: Meta = {
 };
 export default meta;
 
+const LEVELS = 3; // flare-vis: root + 2 levels
+
 // Reverse depth: the root spans every level, a leaf one.
 const rdepth = (d: any) => LEVELS - d.depth;
 
 const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: datum(d.data.value),
-        h: datum(rdepth(d)),
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 2,
-      })
-    : rect({
-        h: datum(rdepth(d)),
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 2,
-      });
+  rect({
+    w: d.height === 0 ? datum(d.data.value) : undefined,
+    h: datum(rdepth(d)),
+    fill: byDepth(gotreeBlues)(d),
+    stroke: "white",
+    strokeWidth: 2,
+  });
 
 export const TyreTree: StoryObj = {
   tags: ["gallery"],

@@ -25,8 +25,10 @@ export default meta;
 // children sit centered in it.
 // Depth colors from the dsl's ColorRange, #0c497d → #deebf7.
 const treemapBlues = ["#0c497d", "#759bba", "#deebf7"];
+const P = 10; // parent→subtree pad (small, constant)
+const G = 10; // sibling spacing
 const LEAF_H = 80;
-const COL_H = 4 * LEAF_H + 3 * 10 + 2 * 10;
+const COL_H = 4 * LEAF_H + 3 * G + 2 * P;
 const node = (d: any) => {
   const style = {
     fill: byDepth(treemapBlues)(d),
@@ -37,9 +39,6 @@ const node = (d: any) => {
   const w = d.height === 0 ? datum(d.data.value) : undefined;
   return rect({ w, h, ...style });
 };
-
-const P = 10; // parent→subtree pad (small, constant)
-const G = 10; // sibling spacing
 
 // DICE: siblings side-by-side on x, centered on y.
 const dice = combine({

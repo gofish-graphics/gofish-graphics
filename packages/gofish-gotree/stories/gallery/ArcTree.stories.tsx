@@ -18,20 +18,20 @@ export default meta;
 // Sizes chosen for flare-vis: 47 nodes on one 940 px line.
 const node = (d: any) => circle({ r: 6, fill: byDepth(gotreeBlues)(d) });
 
+// Parents and siblings alike: along x, on one shared y line.
+const layout = combine({
+  x: { kind: "distribute", spacing: 8 },
+  y: { kind: "align", alignment: "middle" },
+});
+
 export const ArcTree: StoryObj = {
   render: () =>
     mount(
       {
         node,
         link: { curve: Curve.arc(), stroke: "#555555", strokeWidth: 2 },
-        parentChild: combine({
-          x: { kind: "distribute", spacing: 8 },
-          y: { kind: "align", alignment: "middle" },
-        }),
-        sibling: combine({
-          x: { kind: "distribute", spacing: 8 },
-          y: { kind: "align", alignment: "middle" },
-        }),
+        parentChild: layout,
+        sibling: layout,
       },
       {},
       flareVis

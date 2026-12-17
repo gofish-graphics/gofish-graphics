@@ -46,7 +46,6 @@ export const ClockTreeWithLink: StoryObj = {
     mount(
       {
         node,
-        // curveStepBefore is unsupported → straight chord (bows under polar).
         link: { curve: Curve.linear(), stroke: "#90a4ae", strokeWidth: 1 },
         parentChild: combine({
           // θ: the child group, then the parent (bottom-up), in adjacent slots.

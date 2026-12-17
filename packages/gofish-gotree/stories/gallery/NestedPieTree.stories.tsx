@@ -36,7 +36,10 @@ import { initializeContainer } from "../helper";
 //    Padding are shares of the data, and a gap in a coord can be pixels or
 //    `fr`, not data units (`fr` beside data weights warns, and a percent in a
 //    coord is #1238). So siblings touch on the angle, a white stroke parts
-//    them, and only the radial padding and gaps (pixels) are drawn.
+//    them, and only the radial gaps between bands (pixels) are drawn.
+//  - The reference's dark rim at the root's edge and hub is a radial nest
+//    pad, but the polar fit does not count a nest pad on r: a 4 px pad drew
+//    the disc 16 px past the canvas. So the parent pads nothing.
 const meta: Meta = {
   title: "GoTree / Gallery / NestedPieTree",
 };
@@ -89,11 +92,10 @@ export const NestedPieTree: StoryObj = {
       {
         node,
         link: "none",
-        // include → nest on both axes: the parent wraps its children, with a
-        // 4 px radial padding (a dark rim at the root's edge and hub).
+        // include → nest on both axes: the parent wraps its children.
         parentChild: combine({
           x: { kind: "nest", pad: 0 },
-          y: { kind: "nest", pad: 4 },
+          y: { kind: "nest", pad: 0 },
         }),
         // Alternate the split by depth: slice, then dice, then slice…
         sibling: alternate([slice, dice]),

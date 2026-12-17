@@ -23,6 +23,12 @@ export default meta;
 // Sizes chosen for flare-vis: 47 steps down a 600 px diagonal.
 const node = (d: any) => circle({ r: 4, fill: byDepth(gotreeBlues)(d) });
 
+// Parents and siblings both distribute on x and on y.
+const layout = combine({
+  x: { kind: "distribute", spacing: 5 },
+  y: { kind: "distribute", spacing: 5 },
+});
+
 export const OrthogonalTree: StoryObj = {
   tags: ["gallery"],
   parameters: {
@@ -42,18 +48,10 @@ export const OrthogonalTree: StoryObj = {
           stroke: "#555555",
           strokeWidth: 1,
         },
-        // parent up-left of its subtree: distribute x forward (parent at low x =
-        // left), distribute y reverse (parent at high y = top, GoFish is y-up).
-        parentChild: combine({
-          x: { kind: "distribute", spacing: 5 },
-          y: { kind: "distribute", spacing: 5 },
-        }),
-        // siblings step down-right: each later sibling further right (x forward)
-        // and lower (y reverse) → the diagonal cascade.
-        sibling: combine({
-          x: { kind: "distribute", spacing: 5 },
-          y: { kind: "distribute", spacing: 5 },
-        }),
+        // A parent sits up-left of its subtree, and each later sibling steps
+        // further down-right: the diagonal cascade.
+        parentChild: layout,
+        sibling: layout,
       },
       flareVis
     ).render(container);

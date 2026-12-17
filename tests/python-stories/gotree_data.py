@@ -57,6 +57,6 @@ def by_depth(colors=DEPTH_BLUES):
 
 # The Flare "vis" package tree (its util subtree), vendored from BIT-VIS/gotree
 # (app/hierarchicalData/flare-vis.json, MIT): 1 root, 19 children and 27
-# grandchildren in uneven fans. The gallery ports that place their nodes by
-# hand lay it out. Mirrors `flareVis` in packages/gofish-gotree/stories/data.ts.
+# grandchildren in uneven fans. Every picture in the GoTree gallery draws this
+# tree. Mirrors `flareVis` in packages/gofish-gotree/stories/data.ts.
 FLARE_VIS = load_json("flare_vis")

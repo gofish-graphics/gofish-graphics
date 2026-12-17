@@ -10,20 +10,20 @@ def node(d):
     return circle(r=6, fill=by_depth(GOTREE_BLUES)(d))
 
 
+LAYOUT = combine(
+    x={"kind": "distribute", "spacing": 8},
+    y={"kind": "align", "alignment": "middle"},
+)
+
+
 def story_arc_tree():
     return (
         tree(
             FLARE_VIS,
             node=node,
             link={"curve": Curve.arc(), "stroke": "#555555", "stroke_width": 2},
-            parent_child=combine(
-                x={"kind": "distribute", "spacing": 8},
-                y={"kind": "align", "alignment": "middle"},
-            ),
-            sibling=combine(
-                x={"kind": "distribute", "spacing": 8},
-                y={"kind": "align", "alignment": "middle"},
-            ),
+            parent_child=LAYOUT,
+            sibling=LAYOUT,
         ),
         {},
     )

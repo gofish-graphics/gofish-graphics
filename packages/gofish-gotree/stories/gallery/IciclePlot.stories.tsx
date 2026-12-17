@@ -33,7 +33,7 @@ import { initializeContainer } from "../helper";
 //  - The band height is pixels, not `h: datum(1)`: with a data height, a
 //    depth-1 parent lands below its own children while the root stays above
 //    its children (the y order of a nested distribute flips inside a data
-//    scope). That is an engine bug, reported with a four-node repro.
+//    scope). That is an engine bug, not yet filed as an issue.
 //  - Links="curve" and Node="circle" come from the copied sunburst dsl; the
 //    picture draws filled bands with no links, so this port does too.
 const meta: Meta = {
@@ -44,20 +44,13 @@ export default meta;
 const bandHeight = 120; // one depth band
 
 const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: datum(d.data.value),
-        h: bandHeight,
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 2,
-      })
-    : rect({
-        h: bandHeight,
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 2,
-      });
+  rect({
+    w: d.height === 0 ? datum(d.data.value) : undefined,
+    h: bandHeight,
+    fill: byDepth(gotreeBlues)(d),
+    stroke: "white",
+    strokeWidth: 2,
+  });
 
 export const IciclePlot: StoryObj = {
   tags: ["gallery"],

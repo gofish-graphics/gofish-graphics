@@ -37,8 +37,9 @@ import { initializeContainer } from "../helper";
 //  - Node:rectangle in the dsl renders, faithfully, as filled arc wedges (a
 //    rect in polar space IS a sector), matching the reference.
 //  - ColorRange ["#DE4006","#EFD648"] (orange→yellow by depth) is reproduced by
-//    a hand-sampled per-depth ramp passed to byDepth(); polar()/the color scale
-//    take no interpolated-range option here, so the ramp stops are explicit.
+//    a hand-sampled per-depth ramp passed to byDepth(): a GoTree node's fill
+//    is a literal color, not drawn through a color scale, so the ramp stops
+//    are explicit.
 
 const meta: Meta = {
   title: "GoTree / Gallery / HierarchicalSectorChart",
@@ -63,20 +64,13 @@ const rings = (d: any) =>
 // weight. The coord fits both to the room. Leaves carry the θ weight; internal
 // nodes leave width to nest (grows to children's combined arc).
 const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: datum(1),
-        h: datum(rings(d)),
-        fill: byDepth(sectorRamp)(d),
-        stroke: "white",
-        strokeWidth: 1.5,
-      })
-    : rect({
-        h: datum(rings(d)),
-        fill: byDepth(sectorRamp)(d),
-        stroke: "white",
-        strokeWidth: 1.5,
-      });
+  rect({
+    w: d.height === 0 ? datum(1) : undefined,
+    h: datum(rings(d)),
+    fill: byDepth(sectorRamp)(d),
+    stroke: "white",
+    strokeWidth: 1.5,
+  });
 
 export const HierarchicalSectorChart: StoryObj = {
   tags: ["gallery"],

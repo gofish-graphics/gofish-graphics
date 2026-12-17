@@ -30,23 +30,15 @@ const ROW_H = 150;
 // White stroke stands in for the gaps between the reference's triangles — with a
 // rect placeholder and one color per depth, overlapping siblings would otherwise
 // merge into a single solid block and the structure would be invisible.
+// TODO: needs a triangle mark for cheops
 const node = (d: any) =>
-  d.height === 0
-    ? // TODO: needs a triangle mark for cheops
-      rect({
-        w: datum(d.data.value),
-        h: ROW_H,
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 1,
-      })
-    : // TODO: needs a triangle mark for cheops
-      rect({
-        h: ROW_H,
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 1,
-      });
+  rect({
+    w: d.height === 0 ? datum(d.data.value) : undefined,
+    h: ROW_H,
+    fill: byDepth(gotreeBlues)(d),
+    stroke: "white",
+    strokeWidth: 1,
+  });
 
 export const Cheops: StoryObj = {
   render: () =>

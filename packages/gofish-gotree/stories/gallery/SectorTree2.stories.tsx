@@ -42,20 +42,13 @@ export default meta;
 const slots = (d: any) => (d.height === 0 ? 1 : 2 ** (d.height - 1));
 
 const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: datum(slots(d)),
-        h: datum(1),
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 2,
-      })
-    : rect({
-        w: datum(slots(d)),
-        fill: byDepth(gotreeBlues)(d),
-        stroke: "white",
-        strokeWidth: 2,
-      });
+  rect({
+    w: datum(slots(d)),
+    h: d.height === 0 ? datum(1) : undefined,
+    fill: byDepth(gotreeBlues)(d),
+    stroke: "white",
+    strokeWidth: 2,
+  });
 
 export const SectorTree2: StoryObj = {
   tags: ["gallery"],
