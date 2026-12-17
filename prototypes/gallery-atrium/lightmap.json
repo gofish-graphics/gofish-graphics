@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "plan": "6b126cd1",
+  "plan": "403ffe13",
   "sig": "496e3b1f",
   "W": 1024,
   "H": 891,
@@ -10,5 +10,5 @@
   "vertices": 36051,
   "probes": 33,
   "triangles": 35526,
-  "ms": 69546
+  "ms": 76749
 }
