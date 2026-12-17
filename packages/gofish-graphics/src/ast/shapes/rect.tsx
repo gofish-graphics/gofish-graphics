@@ -27,7 +27,6 @@ import {
   lockAspect,
   positionOf,
 } from "../dims";
-import { inCoordinateSpace } from "../axisDirection";
 import { glyphAxis } from "../underlyingSpace";
 import { literalBoxExtents } from "../extent";
 import {
@@ -253,7 +252,7 @@ export const Rect = ({
           [sizeOn(0), sizeOn(1)],
           aspectRatio,
           [dims[0], dims[1]],
-          inCoordinateSpace(node)
+          [node.measuredIn(0), node.measuredIn(1)]
         );
 
         const x = positionOf(dims[0], pos[0], w / 2);

@@ -1,5 +1,6 @@
 import { Frontend } from "gofish-ir";
 import { CoordinateTransform } from "./coord";
+import { PIXEL, RADIAN } from "../measure";
 
 export type PolarOptions = {
   /** Donut hole as a fraction [0,1) of the outer radius. Default 0 (filled disc). */
@@ -56,8 +57,14 @@ export const polarPreset = (type: "polar" | "clock") => {
         center[1] + r * Math.sin(baselineAngle + direction * theta),
       ],
       coordinates: [
-        { name: "theta", traits: { HasCycle: { period: 2 * Math.PI } } },
-        { name: "r", traits: { HasZero: {} } },
+        // The angle is in radians, and the radius in pixels: a pixel size
+        // is a length on r, and a point on θ.
+        {
+          name: "theta",
+          unit: RADIAN,
+          traits: { HasCycle: { period: 2 * Math.PI } },
+        },
+        { name: "r", unit: PIXEL, traits: { HasZero: {} } },
       ],
       innerRadius,
       // domain[0] is the angular budget (CentralAngle); coord.layout reads its

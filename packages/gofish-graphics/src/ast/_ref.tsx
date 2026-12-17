@@ -1071,15 +1071,17 @@ export const spacesAbove = (
 };
 
 /** Whether `node` draws as ink of a fixed pixel size at one point of a
- *  coordinate space on `axis`: its own `embedded` flag is false there (see
- *  `GoFishNode.resolveEmbedding`). A node with no flag of its own (a group)
- *  is an extent of the space. */
-const pointOn = (node: GoFishNode, axis: 0 | 1): boolean =>
-  node.args?.dims?.[axis]?.embedded === false;
+ *  coordinate space on `axis`: the box it is drawn at says it does not
+ *  embed there (see `GoFishNode.resolveEmbedding`): a mark sized in pixels,
+ *  a placed text or image. A node whose box says nothing (a group) is an
+ *  extent of the space. */
+const inkOn = (node: GoFishNode, axis: 0 | 1): boolean =>
+  node.drawnDims()?.[axis]?.embedded === false;
 
-/** Whether `node` draws as a point of a coordinate space on both axes. */
+/** Whether `node` draws as ink at one point of a coordinate space on both
+ *  axes. */
 const drawnAsPoint = (node: GoFishNode): boolean =>
-  pointOn(node, 0) && pointOn(node, 1);
+  inkOn(node, 0) && inkOn(node, 1);
 
 /**
  * Where `space` draws `target`, a node inside it, as a box in the space's
@@ -1092,7 +1094,9 @@ const drawnAsPoint = (node: GoFishNode): boolean =>
  * mark, and all round by half the thickness of a warped line.
  */
 function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
-  const local = target.intrinsicDims;
+  // The box it is drawn at: a point of the space (`GoFishNode.pointOn`)
+  // is drawn at its pixel size.
+  const local = target.drawnDims();
   if (!local)
     throw new Error(
       `[gofish] a mark outside a coordinate space read a mark inside it ` +
@@ -1101,7 +1105,7 @@ function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
   const ends = ([0, 1] as const).map((axis) => {
     const { min = 0, size = 0 } = local[axis];
     const lo = translateUpTo(target, space, axis) + min;
-    if (!pointOn(target, axis)) return { lo, hi: lo + size, ink: 0 };
+    if (!inkOn(target, axis)) return { lo, hi: lo + size, ink: 0 };
     const mid = lo + size / 2;
     return { lo: mid, hi: mid, ink: size };
   });

@@ -386,10 +386,15 @@ Rather than special-case that, a transform may supply two things:
   children's POSITION domains in `coord.resolveUnderlyingSpace`. A window is the
   frame the author asked for, not a summary of what happens to be inside it. It
   is only ever read as that window: whether a space frames itself is `fit`'s
-  business, never a `window`'s presence (see below). A coordinate may also
-  name the unit its values are in (`unit`; geo's are `DEGREE`), which its
-  guides tick by when the content's unit has no steps of its own (see
-  [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)).
+  business, never a `window`'s presence (see below). Every coordinate also
+  names the unit it is measured in (`unit`, required: `PIXEL` for both of
+  `linear`, `wavy` and `along`, `RADIAN` for polar's θ, `DEGREE` for geo's,
+  `PERCENT` for ternary's). Its guides tick by it when the content's unit
+  has no steps of its own (see
+  [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)), and a mark
+  sized in pixels is a point on every coordinate not measured in pixels,
+  where its aspect lock compares nothing (see
+  [Units of a coordinate](/internals/core/underlying-space#units-of-a-coordinate)).
 - **`fit`** — given the coord's pixel allocation, its padding and the resolved
   window, it returns the budget the children lay out in, the transform from that
   budget to pixels, and the window's EXTENT in pixels under that transform.

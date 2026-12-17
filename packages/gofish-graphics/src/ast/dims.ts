@@ -1,4 +1,6 @@
 import { Frontend } from "gofish-ir";
+import type { HasUnit } from "./schema";
+import { PIXEL, sameUnit } from "./measure";
 import { isValue, scaleValue, type MaybeValue } from "./data";
 import {
   pointOf,
@@ -194,10 +196,14 @@ export type PointCoordinates = {
 export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
 
 /** What a `coord` node declares about the space it opens: the names of
- *  its coordinates, in order (none for most spaces, which have only `x` and
- *  `y`), and the transform's type. */
+ *  its coordinates, in order (`x` and `y` for a space that names none of
+ *  its own), what its axes are measured in, and the transform's type. */
 export type SpaceDeclaration = {
   coordinates?: readonly string[];
+  /** What the box's two axes are measured in inside the space
+   *  (`Coordinate.unit`): a node reads it through
+   *  `GoFishNode.measuredIn`. */
+  units: readonly [HasUnit, HasUnit];
   /** Set when the coordinates are not each an axis (three of a plane):
    *  then a point is written in all of them. */
   point?: PointCoordinates;
@@ -224,7 +230,8 @@ export const axisScopeFor = (
   if (point !== undefined)
     return { names: BASE_AXIS_SCOPE.names, warpedBy, point };
   let names = BASE_AXIS_SCOPE.names;
-  if (coordinates.length > 0) {
+  // A space whose coordinates are `x` and `y` names nothing of its own.
+  if (coordinates.some((name, k) => BASE_AXIS_SCOPE.names[name] !== k)) {
     const own: Record<string, Direction> = { ...BASE_AXIS_SCOPE.names };
     coordinates.forEach((name, k) => (own[name] = k as Direction));
     names = own;
@@ -565,12 +572,16 @@ export const positionOf = (
     : computeAesthetic(dim.min, scale, undefined);
 
 /**
- * A box's sizes `[w, h]` held at `w / h = aspectRatio`. A data size on one
- * axis sets the other. Data sizes on both axes, or on neither, are pixels
- * that compare, so the box is contained in the ratio by the smaller. Inside
- * a coordinate space, two data sizes that are both lengths of the space
- * (`embedded`) need not be in units that compare (radians and pixels in
- * polar), so each axis keeps its own size and the shape bends with the map.
+ * A box's sizes `[w, h]` held at `w / h = aspectRatio`, where the two sizes
+ * are in units that compare. A size that is a length of its space
+ * (`embedded`) is in the unit its axis is measured in (`units`,
+ * `GoFishNode.measuredIn`), and a size that is ink is in pixels. Two sizes
+ * in one unit (both pixels, as on every axis outside a coordinate space,
+ * or both degrees in a geo space) are held: a data size on one axis sets
+ * the other, and data sizes on both, or on neither, are contained in the
+ * ratio by the smaller. Two sizes in units that do not compare (radians
+ * and pixels in polar) are each kept: a ratio between them says nothing,
+ * so each axis maps its own size and the shape bends with the map.
  */
 export const lockAspect = (
   [w, h]: [number, number],
@@ -579,14 +590,17 @@ export const lockAspect = (
     { size?: unknown; embedded?: boolean },
     { size?: unknown; embedded?: boolean },
   ],
-  inCoord: boolean
+  units: readonly [HasUnit, HasUnit]
 ): [number, number] => {
   if (aspectRatio === undefined || !(aspectRatio > 0)) return [w, h];
+  const [wUnit, hUnit] = ([0, 1] as const).map((k) =>
+    dims[k].embedded === false ? PIXEL : units[k]
+  );
+  if (!sameUnit(wUnit, hUnit)) return [w, h];
   const wIsData = isValue(dims[0].size);
   const hIsData = isValue(dims[1].size);
   if (wIsData && !hIsData) return [w, w / aspectRatio];
   if (hIsData && !wIsData) return [h * aspectRatio, h];
-  if (wIsData && inCoord && dims[0].embedded && dims[1].embedded) return [w, h];
   const containedW = Math.min(w, h * aspectRatio);
   return [containedW, containedW / aspectRatio];
 };

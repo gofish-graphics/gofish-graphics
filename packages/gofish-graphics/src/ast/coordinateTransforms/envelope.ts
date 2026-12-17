@@ -2,7 +2,9 @@
 // @wiki Flattening the Scenegraph — /internals/layout/coord-flattening
 // </gofish-wiki>
 
-import { CoordinateTransform } from "./coord";
+import { CoordinateTransform, type Coordinate } from "./coord";
+import { PIXEL } from "../measure";
+import type { HasUnit } from "../schema";
 import { withWire, type CoordWire } from "../wire";
 import { placePlane, flipToPlane } from "./operand";
 import type { PlanePoint } from "../geometry/plane";
@@ -23,6 +25,14 @@ export type EnvelopeOptions = {
 
 /** How many levels a shape is cut into to read its silhouette. */
 const LEVELS = 512;
+
+/** The unit of the envelope's coordinate along the cut: a share of each
+ *  level's span, its budget the shape's box. A pixel of it is a pixel only
+ *  where the shape is widest. */
+const SPAN_SHARE = { unit: "share of a span", traits: {} } satisfies HasUnit;
+/** The unit of the envelope's coordinate across the cut when it measures
+ *  area: a share of the shape's area, its budget the shape's box. */
+const AREA_SHARE = { unit: "share of the area", traits: {} } satisfies HasUnit;
 
 /**
  * Coordinates inside a closed shape: the shape cut into rows (or, with
@@ -68,6 +78,12 @@ export const envelope = (
   return withWire<CoordinateTransform, CoordWire>(
     {
       type: "envelope",
+      // Across the cut, a level is in pixels, or a share of the area when
+      // it measures area; along it, a share of the level's span.
+      coordinates: (["x", "y"] as const).map((name, k) => ({
+        name,
+        unit: k !== across ? SPAN_SHARE : byArea ? AREA_SHARE : PIXEL,
+      })) as [Coordinate, Coordinate],
       operand: shape,
       // Used only before `fit` runs.
       transform: (p) => p,

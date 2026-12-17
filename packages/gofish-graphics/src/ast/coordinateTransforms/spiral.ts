@@ -3,6 +3,7 @@
 // </gofish-wiki>
 
 import { CoordinateTransform } from "./coord";
+import { PIXEL, RADIAN } from "../measure";
 import type { ScopeSolution } from "../solver/scopes";
 import { withWire, type CoordWire } from "../wire";
 import { placePlane, planeImage } from "./operand";
@@ -44,6 +45,13 @@ export const spiral = (opts: SpiralOptions = {}): CoordinateTransform => {
   return withWire<CoordinateTransform, CoordWire>(
     {
       type: "spiral",
+      // `x` is the turn, in radians (a turn's budget is 2π, whatever its
+      // `period`), and `y` the distance out, in pixels: the spiral is
+      // never scaled.
+      coordinates: [
+        { name: "x", unit: RADIAN },
+        { name: "y", unit: PIXEL },
+      ],
       // Used only before `fit` runs.
       transform: (p) => p,
       domain: [

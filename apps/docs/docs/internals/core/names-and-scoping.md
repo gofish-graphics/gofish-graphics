@@ -405,9 +405,10 @@ The rule is that the outside reader sees the mark where it is drawn. The ref's
 local box is the target's box in the space's interior, mapped through
 `interiorTransform` into the space's own frame (`drawnBox` in `_ref.tsx`), and
 its translate walk starts at the space instead of at the target. The mapped box
-follows how the space draws the mark (`embedded`): on an axis that is not
-embedded the mark is ink of a fixed pixel size at a mapped point, and on an
-axis that is, it is an extent that warps. So a circle in polar gives its
+follows how the space draws the mark (the `embedded` flag of its drawn box,
+`GoFishNode.drawnDims`): on an axis that is not embedded the mark is ink of
+a fixed pixel size at a mapped point, and on an axis that is, it is an
+extent that warps. So a circle in polar gives its
 mapped center with its own radius, and a bar gives the bounding box of its
 warped shape. The middle of that box is not in general the image of the bar's
 own middle. The box is read each time the ref is read, as its translate is:

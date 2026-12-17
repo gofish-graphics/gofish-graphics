@@ -123,6 +123,41 @@ export const DEGREE = {
   steps: [1, 2, 5, 10, 15, 30, 45, 90],
 } satisfies HasUnit;
 
+/** The unit of a length on the screen. Every axis outside a coordinate
+ *  space is measured in it, and so is each coordinate of a space whose
+ *  coordinates are lengths on the screen (`Coordinate.unit`, coord.tsx):
+ *  polar's radius, a path's lanes. A pixel size is a length only on an axis
+ *  in pixels (`measuredInPixels`). Pixels add up. */
+export const PIXEL = {
+  unit: "pixel",
+  traits: { CanSum: {} },
+} satisfies HasUnit;
+
+/** The unit of an angle in radians, which polar's angle and a spiral's
+ *  turn are measured in (`Coordinate.unit`, coord.tsx). Angles add up. */
+export const RADIAN = {
+  unit: "radian",
+  traits: { CanSum: {} },
+} satisfies HasUnit;
+
+/** The unit of a share of a whole in percent, which a ternary space's
+ *  coordinates are measured in (`Coordinate.unit`, coord.tsx). Shares of
+ *  one whole add up. */
+export const PERCENT = {
+  unit: "percent",
+  traits: { CanSum: {} },
+} satisfies HasUnit;
+
+/** Whether `a` and `b` are one unit, so amounts in them compare: a length
+ *  in one is a length in the other. */
+export const sameUnit = (a: HasUnit, b: HasUnit): boolean => a.unit === b.unit;
+
+/** Whether an axis measured in `unit` is measured in pixels, so a pixel
+ *  size is a length there. On any other axis a pixel size is ink: a mark
+ *  sized in pixels is a point of the axis (`GoFishNode.pointOn`). */
+export const measuredInPixels = (unit: HasUnit): boolean =>
+  sameUnit(unit, PIXEL);
+
 /** The unit `.count()` and `.distinct()` declare. Counts add up. */
 export const COUNT = {
   unit: "count",
