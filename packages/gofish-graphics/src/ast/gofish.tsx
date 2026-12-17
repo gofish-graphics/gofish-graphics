@@ -1386,7 +1386,7 @@ export async function runLayout(
             "[gofish] this chart must be laid out again for its choices " +
               "(a firstFit, or its axis labels), but part of it was built " +
               "once, before the render (the children of position, offset, " +
-              "arrow or table), so it cannot be."
+              "arrow or table), so it cannot be (#1497)."
           );
         // The render's interaction runtime is not part of the spec: the
         // render terminal adds it to the options after the first resolve

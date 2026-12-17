@@ -7,8 +7,9 @@
  * one layout: an angle for a row, or a step for a numeric axis's ticks.
  *
  * Each is tested with the check every straightline spec passes
- * (`choice/score.ts`), on its own labels: no two in a row overlap, and none
- * whose tick is on the canvas reaches past it. Rows are tested apart: a
+ * (`choice/score.ts`), on its own labels: no two in a row overlap, and, for
+ * an angle, none whose tick is on the canvas reaches past it (a tick step
+ * is tested for overlap only). Rows are tested apart: a
  * turn deepens a row and moves the rows outside it, so where they sit
  * against each other says nothing about either. The render lays the picks
  * out and checks the drawn result as a whole (`firstPassing`).
@@ -171,7 +172,8 @@ function angleTest(c: AngleChoice): LabelTest<LayoutData> {
 }
 
 /** A tick-step choice's test: the labels each step draws, placed along the
- *  axis by the line from tick value to place that the drawn labels give. */
+ *  axis by the line from tick value to place that the drawn labels give,
+ *  checked for overlap only. */
 function tickTest(
   r: LayoutData,
   c: TickChoice,
@@ -202,8 +204,10 @@ function tickTest(
       });
       return i < 0 ? alternatives.length - 1 : i;
     },
-    failsIn: (laid) =>
-      fails(labelsOf(laid.child, c), [laid.width, laid.height]),
+    // A step is how dense the ticks are, so only overlap moves it. A label
+    // that hangs past the canvas is the layout's room to give: dropping an
+    // end label to clear it would thin one axis and not its twin.
+    failsIn: (laid) => overlaps(labelsOf(laid.child, c)),
   };
 }
 

@@ -719,6 +719,30 @@ async function main() {
     );
   }
   {
+    // Two panels over one range, the right one's last tick label hanging
+    // past the canvas: overhang does not move a tick step, so both draw
+    // the same ticks.
+    const pts = [1.5, 3, 5, 8.5].map((x, i) => ({ x, y: i }));
+    const panel = () =>
+      chart(pts, { w: 240, h: 160, scales: "independent" } as any).mark(
+        line({ x: "x", y: "y" })
+      );
+    const warn = console.warn;
+    console.warn = () => {};
+    const doc = await spread({ dir: "x", spacing: 16 }, [panel(), panel()])
+      .toDisplayList({ w: 540, h: 220 })
+      .finally(() => (console.warn = warn));
+    const xs = items(doc)
+      .filter((i: any) => i.kind === "text" && /^\d+(\.\d+)?$/.test(i.text))
+      .map((i: any) => i.text);
+    const per = xs.filter((t) => t === "8.5" || t === "8").length;
+    check(
+      "a label past the canvas does not thin one panel's ticks and not its twin's",
+      xs.filter((t) => t === "2.5").length !== 1 && per % 2 === 0,
+      xs
+    );
+  }
+  {
     const thrownMessage = await thrown(() =>
       chart(visits, { axes: { y: { label: { angle: firstFit([0, 45]) } } } })
         .mark(line({ x: "day", y: "visitors" }))

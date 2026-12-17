@@ -374,7 +374,10 @@ per-level array is an error.
 A numeric axis's ticks are a choice of labels too, made by default. The
 alternatives are the steps of a 1-2-5 ladder from the axis's usual step
 (`tickLadder` in `steps.ts`): the usual step, then each coarser one, so the
-axis takes the densest step whose labels clear the same check. The step is
+axis takes the densest step whose labels do not overlap. Overlap alone
+moves a step: a label that hangs past the canvas is the layout's room to
+give, and dropping an end label to clear it would thin one axis and not
+its twin. The step is
 solved on the layout in hand: the labels each step would draw are made again
 where the axis would place them, by the same placement rule, without laying
 anything out. A tick step does not change the plot, so this prediction
