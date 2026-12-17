@@ -965,7 +965,10 @@ composes its targets' spaces into the layer's claim on that axis:
 - `Constraint.align` contributes the alignment fold (`resolveAlignmentSpace`)
   on its axis — but only for a point-anchor value;
   `"span"`/`"size"` (#726, below) contribute nothing to the space fold, since
-  their target is UNDEFINED on that axis by construction.
+  their target is UNDEFINED on that axis by construction. A layer's
+  `alignment: { x, y }` option (and `group`'s, which passes it to its layer)
+  is this constraint over every child, installed by the layer as the
+  `.relate()` it stands for, so it folds the same way.
 - `Constraint.nest` contributes the nesting fold (`nestedSpace` for the type,
   `nestedExtent` for the claim, `constraints/nest.ts`) and a deterministic
   dependency plan
