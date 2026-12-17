@@ -173,9 +173,9 @@ export type LegendExample = {
    *  nearest the middle of each field. TODO(#1322): a predicate, which
    *  needs Python's function bridge. */
   where?: Record<string, unknown>;
-  /** The example's width in pixels. The mark is drawn at the plot's
-   *  scales, then magnified as a whole to fit this width and `h`. Omitted
-   *  with `h`, it is drawn at the plot's size. */
+  /** The example's width in pixels. A room stated (`w`, `h`) gives the
+   *  example scales of its own, so its lengths fit it; its colors are the
+   *  plot's. Omitted with `h`, it is drawn at the plot's scales. */
   w?: number;
   /** The example's height in pixels, as `w`. */
   h?: number;

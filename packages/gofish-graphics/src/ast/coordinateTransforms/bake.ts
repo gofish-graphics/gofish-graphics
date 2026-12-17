@@ -93,9 +93,6 @@ export const BAKE_BOUNDARY_TYPES: ReadonlySet<string> = new Set([
   // Its shift is render-only (not a translate), so flattening through it
   // would drop the shift: it lowers its child itself (`lowerChildrenOffset`).
   "offset",
-  // A legend's example, drawn magnified (legends/zoom.ts): it lowers its
-  // mark itself, inside one scaled group.
-  "zoom",
 ]);
 
 /** A node is *transparent* to the root bake (flattened through, contributing only

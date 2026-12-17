@@ -307,9 +307,9 @@ const flower = (radius: number) =>
     Constraint.align({ x: "middle", y: ["end", "middle"] }, [stem, head]),
   ]);
 
-/** The flower chart with its two guides hung on Lake F's flower, magnified
- *  to 300 px tall: a bracket along its stem, and the species' swatches beside
- *  its head. */
+/** The flower chart with its two guides hung on Lake F's flower, drawn at
+ *  the plot's size: a bracket along its stem, and the species' swatches
+ *  beside its head. */
 export const FlowerOnExample: StoryObj = {
   render: () =>
     show(
@@ -325,7 +325,7 @@ export const FlowerOnExample: StoryObj = {
         },
         legend: {
           title: "one flower = one lake",
-          example: { where: { lake: "Lake F" }, h: 300 },
+          example: { where: { lake: "Lake F" } },
         },
       })
         .flow(scatter({ by: "lake", x: "x" }))
@@ -345,7 +345,7 @@ export const BubbleOnExample: StoryObj = {
           Population: { legend: Legend.bracket({ title: "area = population" }) },
           Region: { legend: Legend.swatches({ title: "color = region" }) },
         },
-        legend: { example: { where: { Country: "China" }, w: 90 } },
+        legend: { example: { where: { Country: "China" } } },
       })
         .flow(
           scatter({ by: "Country", x: "FertilityRate", y: "LifeExpectancy" })

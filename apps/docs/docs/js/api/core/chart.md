@@ -303,9 +303,10 @@ rows, at the plot's scales, and seats each field's legend on the part of the
 mark the field drives: a length gets a bracket along its part, and a color
 its swatches or ramp beside the example, with a leader to the part.
 `example: true` takes the rows of the mark whose values sit nearest the
-middle of each field; `{ where, w, h }` names the rows by their values and
-sets the room the mark is magnified to fit, as a whole (drawn at the plot's
-size by default).
+middle of each field; `{ where, w, h }` names the rows by their values. A
+room stated with `w` or `h` gives the example scales of its own, so its
+lengths fit the room; its colors stay the plot's, and fixed sizes and areas
+do not grow. With no room, it is drawn at the plot's scales.
 
 ```ts
 chart(gapminderCountries, {

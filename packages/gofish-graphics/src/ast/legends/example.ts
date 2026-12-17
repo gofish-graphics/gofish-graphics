@@ -13,10 +13,11 @@
  * ```
  *
  * The example is the chart drawn again over the rows `where` picks
- * (`ChartBuilder.overExampleRows`): the same flow and mark, in a room of
- * its own (`w`, `h`), made once the plot's scales are fixed, so its
- * lengths fit its room and its paints are bound to the plot's scales
- * (`guideIn`). Each guide is the same member body the listed block draws,
+ * (`ChartBuilder.overExampleRows`): the same flow and mark, made once the
+ * plot's scales are fixed and placed in the plot's scope (`guideIn`). With
+ * no room it is drawn at the plot's scales; a room stated (`w`, `h`) owns
+ * its scales, so its lengths fit the room. Its paints are bound to the
+ * plot's color scales either way. Each guide is the same member body the listed block draws,
  * over other rows, and seated on the part of the example its field drives:
  *
  *  - A field that drives a length of a part (`h`, `w`): `Legend.bracket()`
@@ -56,10 +57,10 @@ import { copyColumnTypes, type ColumnType } from "../schema";
 import { colorNames } from "../scaleScopes";
 import type { Legend } from "../../families/legend";
 import { blockNode, type LegendBlock, type LegendExample } from "./elaborate";
-import { zoomNode, type ZoomSeat } from "./zoom";
 import { Text } from "../shapes/text";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import {
+  bracketNode,
   captionNode,
   defaultColorMember,
   isLegendMember,
@@ -70,6 +71,8 @@ import {
 type Row = Record<string, unknown>;
 
 const GUIDE_GAP = 48; // between the example and the guides beside it
+const SEAT_GAP = 6; // between a part and the bracket seated on it
+const TITLE_GAP = 10; // between the block's title and the example
 // The leader is an `arrow`, thin, straight, with its head at the part.
 // TODO(#1322, #521): a leader of its own (no head, ending on the part's
 // outline, #975), whose stroke reads the muted tone as the guides' text
@@ -383,8 +386,9 @@ export async function exampleNode(args: {
     return false;
   };
 
-  // The brackets on the example's lengths, drawn by the zoom around it.
-  const seats: ZoomSeat[] = [];
+  // The brackets on the example's lengths, in its room.
+  const seated: GoFishNode[] = [];
+  const seats: ((at: ReturnType<typeof slotOf>) => any[])[] = [];
   const seatedFields = new Set<string>();
   for (const part of lengthParts(ex)) {
     const slot = args.lengthSlot([part.field, part.measure]);
@@ -406,6 +410,7 @@ export async function exampleNode(args: {
       ...(title === undefined ? [] : [title]),
       `${compact.format(part.value)} ${part.measure}`,
     ];
+    const p = new NodeOperand(part.node);
     // A bracket beside a part a leader runs to goes on the part's other
     // side, so the leader does not cross it.
     const led = painted.some(
@@ -413,29 +418,85 @@ export async function exampleNode(args: {
         q !== undefined &&
         (holds(q.node, part.node) || holds(part.node, q.node))
     );
-    seats.push({
-      part: part.node,
-      axis: part.axis,
-      before: led !== guidesLeft,
-      caption: await captionNode(lines),
+    const awayFromGuides = led !== guidesLeft;
+    // An area's caption sits under it. TODO(#1322): a bracket across it.
+    // Its size is read off the glyph fit, which a `rect` cannot measure.
+    const guide = part.area
+      ? await captionNode(lines)
+      : await bracketNode(
+          part.axis,
+          part.value,
+          part.field,
+          part.fieldType,
+          lines,
+          part.axis === 1 && awayFromGuides
+        );
+    seated.push(guide);
+    // Below the part: toward the start of a y that grows upward.
+    const below = (g: any) => (top === "end" ? [g, p] : [p, g]);
+    seats.push((at) => {
+      if (part.area)
+        return [
+          Constraint.distribute(
+            { dir: "y", spacing: SEAT_GAP },
+            below(at(guide))
+          ),
+          Constraint.align({ x: "middle" }, [p, at(guide)]),
+        ];
+      // The bracket is moved to the part: a constraint moves a child of
+      // the layer it is in, and only measures a node inside one
+      // (`NestedOperand`), so the bracket's own box, not its line, is
+      // aligned with the part's start. Its caption sits beside its line,
+      // within its length, unless the part is shorter than the caption.
+      return part.axis === 1
+        ? [
+            Constraint.distribute(
+              { dir: "x", spacing: SEAT_GAP },
+              awayFromGuides ? [at(guide), p] : [p, at(guide)]
+            ),
+            Constraint.align({ y: "start" }, [p, at(guide)]),
+          ]
+        : [
+            Constraint.distribute(
+              { dir: "y", spacing: SEAT_GAP },
+              below(at(guide))
+            ),
+            Constraint.align({ x: "start" }, [p, at(guide)]),
+          ];
     });
   }
-  const leadTo = painted.flatMap((q) => (q === undefined ? [] : [q.node]));
-  const zoomed = await zoomNode({
-    room,
-    mark: ex,
-    title:
-      args.title === undefined
-        ? undefined
-        : Text({
-            text: args.title,
-            font: DEFAULT_STYLE.label,
-            fill: DEFAULT_TONE.muted,
-          }),
-    seats,
-    parts: leadTo,
-  });
-  const roomNode = zoomed.node;
+  // A room stated is a chart with a size of its own: it owns its scales,
+  // as a chart that states `scales: "independent"` does, so its marks
+  // fill it. Its paints are still the plot's: a scale made after the
+  // color pass holds no color domain, so they are bound to the scope
+  // around it (`bindLatePaints`).
+  const sized = room.w !== undefined || room.h !== undefined;
+  let roomNode = (await (Layer as any)(
+    sized ? { ...room, scales: "independent" } : {},
+    [ex, ...seated]
+  )) as GoFishNode;
+  if (seats.length > 0) {
+    const at = slotOf(roomNode);
+    await roomNode.INTERNAL_relate(seats.flatMap((s) => s(at)));
+  }
+  // The block's title, centered above the example.
+  if (args.title !== undefined) {
+    const title = Text({
+      text: args.title,
+      font: DEFAULT_STYLE.label,
+      fill: DEFAULT_TONE.muted,
+    });
+    const titled = (await (Layer as any)([title, roomNode])) as GoFishNode;
+    const at = slotOf(titled);
+    await titled.INTERNAL_relate([
+      Constraint.distribute(
+        { dir: "y", spacing: TITLE_GAP },
+        top === "end" ? [at(roomNode), at(title)] : [at(title), at(roomNode)]
+      ),
+      Constraint.align({ x: "middle" }, [at(title), at(roomNode)]),
+    ]);
+    roomNode = titled;
+  }
 
   // The paint guides beside it, each with a leader to its part.
   const guides: GoFishNode[] = [];
@@ -459,7 +520,7 @@ export async function exampleNode(args: {
       part.values.length === 1 && column !== undefined
         ? rowOf(guide, column, part.values[0])
         : undefined;
-    leaders.push({ from: row ?? guide, to: zoomed.stand(part.node) });
+    leaders.push({ from: row ?? guide, to: part.node });
   }
   for (const l of args.listed)
     if (!l.names.some((n) => seatedFields.has(n))) guides.push(l.node);

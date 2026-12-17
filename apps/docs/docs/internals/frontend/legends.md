@@ -8,7 +8,6 @@ covers:
   - packages/gofish-graphics/src/ast/legends/members.ts
   - packages/gofish-graphics/src/ast/legends/domainSource.ts
   - packages/gofish-graphics/src/ast/legends/example.ts
-  - packages/gofish-graphics/src/ast/legends/zoom.ts
 ---
 
 # Legends
@@ -275,9 +274,9 @@ through:
    a chart around it) whose `scales` are `"independent"`, or that owns its
    field, fits its own scale instead. There is no read-only rule in layout
    and no check for whether a node is a guide.
-4. **After layout, the guides on an example are drawn.** The example is
-   drawn magnified, and the leaders are laid out after the solve, as relate
-   clauses ([below](#guides-on-an-example)).
+4. **After layout, the leaders of an example are drawn.** They are laid
+   out after the solve, as relate clauses, so they read where the guides
+   and the parts were placed ([below](#guides-on-an-example)).
 
 A guide's paints are bound before lowering (`bindLatePaints`), once the
 color scales are fixed: each data paint takes the drawn scale of the
@@ -313,41 +312,39 @@ does): the mark whose lengths and paints sit nearest the middle of their
 ranges, written as the values of the fields the chart split by down to it.
 Rows that match nothing are an error.
 
-The example is drawn by a `zoom` node (`legends/zoom.ts`). It lays the mark
-out at the plot's scales, then magnifies it as a whole by the largest zoom
-`k` that fits it in the room `w` and `h` state; with neither, `k` is 1 and
-the mark is drawn at the plot's size. The mark is lowered inside one group
-scaled by `k`, so everything in it grows together: its literal sizes, its
-glyphs, a coordinate space inside it (a flower's polar head), and its
-strokes. The block's title is drawn centered above the example, and the
-example is set farther from the plot than a listed block is.
-
-This is a declared shortcut (TODO(#1322)). The right tool would be a
-coordinate transform, but a `coord` is a σ scope of its own: its content is
-fit to the coord's budget instead of laid out at the plot's scales, glyph
-sizes are not mapped through it, and a coord nested inside it is not mapped.
-The zoom is also known only after the mark is laid out, so the node claims
-the mark's own claim on an axis the room does not state, and on one it
-states, the larger of that and the room.
+The example and the brackets on it are one `layer`, the example's room.
+With no room stated, it is an ordinary node of the owner's scope, so its
+lengths share pixels per unit with the plot: the example is the plot's mark
+at the plot's size. A room stated (`w`, `h`, or both) makes it what any
+chart with a size and `scales: "independent"` is: a scale scope of its own,
+which fits its lengths to the room. Its colors are still the plot's: the
+room is made after the color pass, so it holds no color domain, and its
+paints are bound to the plot's scope (`bindLatePaints`). Literal sizes, and
+the areas of glyphs, which the glyph fit sizes for the whole render, do not
+grow with the room. The block's title is drawn centered above the example,
+and the example is set farther from the plot than a listed block is.
 
 Each guide is the member body the listed block draws, seated on the part of
 the example its field drives, found from the part's own values (`ownDims`,
 `paints`):
 
-- A length (`h`, `w`): a bracket beside the part, as long as the part is
-  drawn, with a caption of the guide's title and the value read (three
-  significant digits, compact, and the measure's name: "137 count").
-- An area: a bracket across the part, below it, with the same caption.
+- A length (`h`, `w`): `Legend.bracket()` over the part's own value
+  (`bracketNode`), beside the part. Its line is a `rect` as long as the
+  value, drawn in the room's scale, so it is as long as the part. Its
+  caption is the guide's title and the value read (three significant
+  digits, compact, and the measure's name: "137 count").
+- An area: the same caption, under the part. TODO(#1322): a bracket across
+  it. The size an area is drawn at comes from the glyph fit, and a `rect`
+  reads a length, so no bracket can be drawn as long as the part.
 - A paint: its swatches or ramp in a column beside the example, with a
   leader (an `arrow` drawn as a relate clause, after the solve) from the row
   of the example's own value to the part, or from the whole guide.
 
-The zoom node draws the brackets and places the captions itself, from the
-box each part is drawn in: the part's box in the mark, times `k`. It also
-holds an empty stand-in box over each painted part. A constraint reads a
-node inside another through translates only (`NestedOperand`) and cannot
-see the zoom, so the leaders run to the stand-ins, and the column is
-centered on the stand-in of the first part a leader reaches.
+The brackets are moved onto their parts by constraints in the room. A
+constraint moves a child of the layer it is in and measures a node inside
+one through its translates (`NestedOperand`), so the bracket's own box is
+aligned with the part. The column is centered on the first part a leader
+reaches.
 
 A title left out is made from the binding, "height = count".
 

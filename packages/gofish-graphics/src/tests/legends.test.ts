@@ -502,31 +502,20 @@ async function main() {
         drawn.every((r) => r.style.fill === perch?.style.fill),
       drawn.map((r) => r.style.fill)
     );
-    // The group the example's mark is drawn in, magnified.
-    const zoomOf = (d: any): number[] | undefined => {
-      const walk = (it: any): any =>
-        it?.kind === "group" && it.transform?.scale
-          ? it
-          : (it?.children ?? []).map(walk).find((g: any) => g);
-      return (d.items ?? []).map(walk).find((g: any) => g)?.transform.scale;
-    };
+    const unsized = dataRects(
+      await withExample({ where: { lake: "B", species: "Perch" } })
+    ).filter(
+      (r) => r.datum[0].species === "Perch"
+    );
     check(
-      "the example is the plot's own bar, drawn at the plot's scale",
-      drawn.length === 2 && drawn[0].h === drawn[1].h,
+      "with no room stated, the example's bar is drawn at the plot's pixels per count",
+      unsized.length === 2 && unsized[0].h === unsized[1].h,
+      unsized.map((r) => r.h)
+    );
+    check(
+      "with a room stated, it owns its scale: its one bar fills the room",
+      drawn.length === 2 && Math.abs((drawn[1].h ?? 0) - 100) < 0.5,
       drawn.map((r) => r.h)
-    );
-    check(
-      "and magnified as a whole until it fills its room",
-      Math.abs((zoomOf(dl)?.[1] ?? 0) * (drawn[1]?.h ?? 0) - 100) < 0.5 &&
-        zoomOf(dl)?.[0] === zoomOf(dl)?.[1],
-      zoomOf(dl)
-    );
-    check(
-      "with no room stated, it is drawn at the plot's size",
-      JSON.stringify(
-        zoomOf(await withExample({ where: { lake: "B", species: "Perch" } }))
-      ) === "[1,1]",
-      zoomOf(await withExample({ where: { lake: "B", species: "Perch" } }))
     );
     check(
       "the plot's scales are as without the example",
