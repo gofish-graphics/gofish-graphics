@@ -3,8 +3,7 @@
 // </gofish-wiki>
 
 /**
- * The geometry label placement runs on: polylines measured by arc length, a
- * label's turned box, and the obstacles a label must not cover, with a
+ * The geometry label placement runs on: a label's turned box, and the obstacles a label must not cover, with a
  * uniform grid as the broad phase (like `overlap`'s `NeighborGrid`, but over
  * extended shapes: each obstacle is filed in every cell its box touches).
  *
@@ -32,93 +31,6 @@ export const halfAlong = (
   half: HalfSize,
   u: readonly [number, number]
 ): number => Math.abs(u[0]) * half.hx + Math.abs(u[1]) * half.hy;
-
-// ── Polylines ──────────────────────────────────────────────────────────────
-
-/** A polyline with its arc lengths. A closed one repeats its first point at
- *  the end, so its last stretch is measured too. */
-export type Polyline = {
-  points: Pt[];
-  closed: boolean;
-  /** `cum[i]` is the arc length at `points[i]`. */
-  cum: number[];
-  length: number;
-};
-
-/** The length of a path through `points`, back to the first when
- *  `closed`: a polyline's `length`, without building it. */
-export function pathLength(points: Pt[], closed: boolean): number {
-  let length = 0;
-  const n = points.length;
-  for (let i = 1; i < (closed && n > 0 ? n + 1 : n); i++) {
-    const p = points[i - 1];
-    const q = points[i % n];
-    length += Math.hypot(q[0] - p[0], q[1] - p[1]);
-  }
-  return length;
-}
-
-export function polyline(points: Pt[], closed: boolean): Polyline {
-  const pts = closed && points.length > 0 ? [...points, points[0]] : points;
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++)
-    cum.push(
-      cum[i - 1] +
-        Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
-    );
-  return { points: pts, closed, cum, length: cum[cum.length - 1] ?? 0 };
-}
-
-/** The index of the stretch `[i, i + 1]` that holds arc length `s`. */
-function stretchAt(p: Polyline, s: number): number {
-  let lo = 0;
-  let hi = p.cum.length - 2;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (p.cum[mid] <= s) lo = mid;
-    else hi = mid - 1;
-  }
-  return Math.max(0, lo);
-}
-
-/** Arc length `s` brought onto the polyline: wrapped around a closed one,
- *  clamped to an open one. */
-export const wrapLength = (p: Polyline, s: number): number =>
-  p.closed && p.length > 0
-    ? ((s % p.length) + p.length) % p.length
-    : Math.min(Math.max(s, 0), p.length);
-
-/** The point at arc length `s`. */
-export function pointAt(p: Polyline, s: number): Pt {
-  if (p.points.length === 1) return p.points[0];
-  s = wrapLength(p, s);
-  const i = stretchAt(p, s);
-  const a = p.points[i];
-  const b = p.points[i + 1];
-  const seg = p.cum[i + 1] - p.cum[i];
-  const u = seg === 0 ? 0 : (s - p.cum[i]) / seg;
-  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
-}
-
-/** The points of the polyline between arc lengths `s0 < s1`, ends
- *  included. On a closed polyline the stretch may run past its start. */
-export function pointsBetween(p: Polyline, s0: number, s1: number): Pt[] {
-  const out: Pt[] = [pointAt(p, s0)];
-  if (p.closed) {
-    // Walk the vertices passed, wrapping around.
-    const L = p.length;
-    for (const base of [Math.floor(s0 / L) * L, Math.floor(s0 / L) * L + L])
-      for (let i = 0; i < p.points.length - 1; i++) {
-        const s = base + p.cum[i];
-        if (s > s0 && s < s1) out.push(p.points[i]);
-      }
-  } else {
-    for (let i = 1; i < p.points.length - 1; i++)
-      if (p.cum[i] > s0 && p.cum[i] < s1) out.push(p.points[i]);
-  }
-  out.push(pointAt(p, s1));
-  return out;
-}
 
 // ── A label's box ──────────────────────────────────────────────────────────
 

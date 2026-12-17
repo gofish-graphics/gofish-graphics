@@ -524,7 +524,10 @@ independent from the wrapped mark's channel grammar.
 `flow(...).anchor(...)` makes `axes: false`, since hidden marks have nothing
 to label. `Within` lays the mark out alone, so its box, space and claim are
 the mark's, then lays the chart out in the space of the mark's edge `at`: as
-long as the edge, on the scale the mark got, with no room across. It pins
+long as the edge, on the scale the mark got, with no room across. The edge
+is a stretch of the mark's outline, the part `at` names (`x-start` is the
+part `x-min`, in one table, `EDGE_PART`), so a mark with no straight named
+edges, such as an ellipse, is an error for now. It pins
 the chart on the edge and, by `alignment`, at the edge's start (the default),
 middle or end. The outermost node is a scope root, so the sets' names are
 its own. `Within` is internal; `.anchors` is its one use. `attachModifiers`
