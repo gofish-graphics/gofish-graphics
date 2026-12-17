@@ -3417,7 +3417,9 @@ export class GoFishNode {
    * Whether something data sizes or places on `axis` composes into this
    * node's claim: its type there is continuous, or a child's is, short of a
    * child that is a scope of its own ({@link isScope}), whose data is in its
-   * own σ. Read from the types alone, which the claim walk resolves first.
+   * own σ, or a glyph ({@link isGlyph}), whose size is in pixels to its
+   * parent, as its type is (`resolveUnderlyingSpace`). Read from the types
+   * alone, which the claim walk resolves first.
    */
   public carriesData(axis: 0 | 1): boolean {
     const memo = this._claimMemo.carriesData;
@@ -3426,7 +3428,10 @@ export class GoFishNode {
       this._underlyingSpace?.[axis]?.kind === "continuous" ||
       this.children.some(
         (c) =>
-          c instanceof GoFishNode && !c.isScope(axis) && c.carriesData(axis)
+          c instanceof GoFishNode &&
+          !c.isScope(axis) &&
+          !c.isGlyph(axis) &&
+          c.carriesData(axis)
       );
     memo[axis] = result;
     return result;

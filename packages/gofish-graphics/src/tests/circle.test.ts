@@ -813,6 +813,28 @@ console.log("# #972: a size's kind belongs to its unit in its scale scope");
     JSON.stringify(spreadKey)
   );
 
+  // A glyph carries no data into its parent, as its type is UNDEFINED
+  // there: a key of glyphs beside a plot with axes (a layer whose x the
+  // spread's scope reads) leaves no data on the spread's x to mix with.
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => warnings.push(args.join(" "));
+  try {
+    await spread({ dir: "x", spacing: 24, alignment: "start" }, [
+      chart(plotRows, { w: 200, h: 200 })
+        .flow(scatter({ by: "name", x: "x", y: "y" }))
+        .mark(circle({ area: "pop" })),
+      chart(keyRows, { axes: false }).flow(group({})).mark(circle({ area: "pop" })),
+    ]).toDisplayList();
+  } finally {
+    console.warn = warn;
+  }
+  check(
+    "a key of glyphs beside a plot with axes mixes no data-driven and flexible sizes",
+    !warnings.some((w) => w.includes("mixes data-driven")),
+    JSON.stringify(warnings)
+  );
+
   // A key chart that owns its scales sizes its circles over its own domain:
   // `pop` is no glyph unit of its scope, so they are lengths, as before.
   const own = (
