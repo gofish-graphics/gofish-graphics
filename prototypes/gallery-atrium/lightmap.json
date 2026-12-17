@@ -1,15 +1,15 @@
 {
-  "version": 1,
+  "version": 2,
   "plan": "80dc1d5e",
-  "sig": "a7e495a7",
+  "sig": "dd5a7da4",
   "W": 1024,
-  "H": 624,
-  "Ha": 548,
+  "H": 884,
+  "Ha": 824,
   "emax": 4,
   "quality": "full",
-  "texels": 311824,
-  "vertices": 38521,
+  "texels": 527280,
+  "vertices": 30434,
   "probes": 29,
-  "triangles": 42258,
-  "ms": 28856
+  "triangles": 29920,
+  "ms": 69470
 }

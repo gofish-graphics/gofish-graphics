@@ -734,6 +734,76 @@
         z-index: 2;
       }
 
+      /* ---- the rooms in the lit mode: toward the lit atrium they open off
+         (its lighter, warmer boards, softer picture lights, and frames
+         shadowed from a light above them) ---- */
+      .lit-mode .face .floor {
+        background-color: #9c8166;
+        background-size:
+          auto,
+          auto,
+          auto,
+          auto,
+          800px 480px,
+          cover;
+        background-repeat:
+          no-repeat, no-repeat, no-repeat, repeat, repeat, no-repeat;
+        background-image:
+          linear-gradient(
+            96deg,
+            rgba(255, 240, 210, 0) 0%,
+            rgba(255, 240, 210, 0.12) 28%,
+            rgba(255, 240, 210, 0) 56%
+          ),
+          linear-gradient(
+            180deg,
+            rgba(40, 26, 12, 0.32) 0%,
+            rgba(40, 26, 12, 0.08) 26%,
+            rgba(40, 26, 12, 0) 60%
+          ),
+          linear-gradient(rgba(226, 194, 152, 0.34), rgba(226, 194, 152, 0.34)),
+          var(--planks), var(--wood),
+          linear-gradient(180deg, #8f765b, #a68b6c 50%, #b09474);
+      }
+      .lit-mode .face .wall {
+        background-image:
+          linear-gradient(
+            180deg,
+            rgba(255, 252, 244, 0.35),
+            rgba(255, 252, 244, 0) 22%,
+            rgba(60, 40, 18, 0) 70%,
+            rgba(60, 40, 18, 0.08)
+          ),
+          var(--paper-tex);
+      }
+      .lit-mode .figure {
+        color: #2b251f;
+      }
+      .lit-mode .spot .cone {
+        opacity: 0.6;
+      }
+      .lit-mode .spot .fpool {
+        opacity: 0.7;
+        filter: blur(6px);
+      }
+      .lit-mode .frame {
+        box-shadow:
+          0 3px 4px rgba(0, 0, 0, 0.16),
+          0 18px 22px -8px rgba(25, 18, 10, 0.34),
+          inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+      }
+      .lit-mode .f-walnut {
+        box-shadow:
+          0 3px 4px rgba(0, 0, 0, 0.18),
+          0 18px 22px -8px rgba(25, 18, 10, 0.36),
+          inset 0 0 0 2px rgba(255, 235, 200, 0.18);
+      }
+      .lit-mode .f-float {
+        box-shadow:
+          0 2px 3px rgba(0, 0, 0, 0.14),
+          0 16px 22px -8px rgba(25, 18, 10, 0.3);
+      }
+
       /* ---- entrance panel + end wall, vinyl lettering on the plaster ---- */
       .endcap {
         position: absolute;
@@ -3636,6 +3706,22 @@
 
       async function startAtrium() {
         try {
+          await buildAtrium();
+          if (LITE || !C3.ready) return;
+          $("atr-loading")?.remove();
+          if (arrival.pending) arrive();
+          else showAtriumAt();
+        } catch (err) {
+          console.warn("Using the lite atrium:", err);
+          fallBackToLite();
+        }
+      }
+      // The 3D atrium built, once: while the visitor looks at the entrance
+      // (at idle, so the click on its doors only starts the walk), or when
+      // the museum starts.
+      let atriumBuilt = null;
+      function buildAtrium() {
+        return (atriumBuilt ||= (async () => {
           // ask for WebGL once, quietly, before three would log its failure
           const probe = document.createElement("canvas");
           const gl = probe.getContext("webgl2") || probe.getContext("webgl");
@@ -3650,9 +3736,6 @@
           C3.ready = true;
           litAfterBuild();
           loadArts();
-          $("atr-loading")?.remove();
-          if (arrival.pending) arrive();
-          else showAtriumAt();
           // fonts that came after the wait: paint the signs again with them
           if (!fonts.ok)
             fonts.late.then(
@@ -3665,10 +3748,7 @@
               },
               () => {}
             );
-        } catch (err) {
-          console.warn("Using the lite atrium:", err);
-          fallBackToLite();
-        }
+        })());
       }
       function fontsLoaded() {
         const faces = [
@@ -3972,7 +4052,9 @@
           col = [],
           c = new T.Color(),
           v = new T.Vector3();
-        let m = null;
+        let m = null,
+          litHex = null;
+        const litc = [];
         const push = (p, hex) => {
           v.set(p[0], p[1], p[2]);
           if (m) v.applyMatrix4(m);
@@ -3984,7 +4066,13 @@
           matrix(mm) {
             m = mm;
           },
+          // the color the next quads have under real light (the lit mode),
+          // where the drawn color paints in a light that is not there
+          lit(hex) {
+            litHex = hex;
+          },
           quad(a, b, cc, d, ca, cb = ca, ccc = ca, cd = ca) {
+            litc.push(litHex === null ? null : new T.Color(litHex).toArray());
             push(a, ca);
             push(b, cb);
             push(cc, ccc);
@@ -4007,6 +4095,7 @@
             const g = new T.BufferGeometry();
             g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
             g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+            if (litc.some((x) => x)) g.userData.litAlbedo = litc;
             return new T.Mesh(
               g,
               new T.MeshBasicMaterial({
@@ -4260,6 +4349,7 @@
           }),
           ring: basic({ color: 0x2f9e6e }),
         };
+        C3.roomMats = roomMats;
         const signScale = clamp(dpr * 0.6, 0.6, 1.1);
         for (const d of doors) {
           buildDoor(S, VC, d, roomMats);
@@ -5087,6 +5177,8 @@
           x1 = Math.min(xb + SIDE, d.run[1] - 12),
           zb = -ROOMD,
           yt = top + UP;
+        d.box = { x0, x1, zr, zb, yt }; // the room as built, for the lit mode
+        VC.lit(0xe8dcc6); // (the room's plaster, lit from its own ceiling)
         for (const x of [x0, x1])
           VC.quad(
             [x, F0, zr],
@@ -5129,6 +5221,7 @@
           [xa, yt, zr],
           0x241b14
         );
+        VC.lit(null);
         const back = quadMesh(x1 - x0, yt - F0, mats.back);
         back.position.set((x0 + x1) / 2, (F0 + yt) / 2, zb);
         grp.add(back);
@@ -5536,19 +5629,24 @@
       //   setLighting(mode)   "drawn" or "lit"
       //   litBake(quality)    the bake: {meta, canvas}
       // =======================================================================
-      const LIT_VERSION = 1; // bump when the lights or the bake change
+      const LIT_VERSION = 2; // bump when the lights or the bake change
       const LIT_EMAX = 4; // the lightmap holds irradiance up to this
       const LIT_W = 1024; // the lightmap's width in texels
       const LIT_PAD = 2; // texels around each chart
-      const LIT_TEXEL = { floor: 16, wall: 20, ceil: 40 }; // units a texel
+      // units a texel
+      const LIT_TEXEL = { floor: 16, wall: 20, ceil: 40, rfloor: 24, quad: 26 };
+      const LIT_QUAD = [250, 500]; // vertex-colored quads this big get charts
       const LIT_EDGE = 100; // vertex-lit parts are cut finer than this
-      const LIT_GAIN = 1.35; // the bounce, and a little for the bounces after
+      const LIT_CD = 18; // numbers per chart, for the workers
+      const LIT_KEEP = 0.75; // at most this share of a bounce goes on to the next
       // the light, linear RGB. Irradiance 1 shows a surface as drawn.
       const LIT_LIGHT = {
-        sky: [0.68, 0.71, 0.76], // radiance of the sky in the skylight
-        sun: [1.9, 1.74, 1.46], // irradiance of the sun, face on
+        sky: [0.86, 0.89, 0.94], // radiance of the sky in the skylight
+        sun: [2.9, 2.66, 2.24], // irradiance of the sun, face on
         sunSpread: 0.012, // the sun's angular radius: soft bar shadows
         door: [0.95, 0.64, 0.36], // radiance of a lit room in its doorway
+        room: [0.52, 0.4, 0.27], // a room's ceiling light, seen through its door
+        hall: [0.8, 0.74, 0.64], // the entrance hall's light, between its beams
         front: [1.5, 1.55, 1.62], // radiance of the street in the front doors
         spot: [4.2, 3.5, 2.5], // a picture light's intensity
         spotCone: [30, 58], // full light inside, none outside (degrees)
@@ -5558,17 +5656,21 @@
         wall: [0.93, 0.888, 0.815],
         floor: [0.1, 0.066, 0.04],
         ceil: [0.879, 0.831, 0.737],
+        rfloor: [0.3, 0.19, 0.105], // a room's floor, glimpsed
       };
       const LIT_Q = {
-        full: { sun: 16, sky: 6, area: 3, spot: 3, gather: 10 },
+        full: { sun: 24, sky: 6, area: 3, spot: 3, gather: 10 },
         quick: { sun: 2, sky: 3, area: 1, spot: 1, gather: 4 },
       };
       const LIT = { mode: "lit", file: undefined, bake: null, gen: -1 };
       const LIT_TONE = `vec3 CustomToneMapping( vec3 color ) {
         color *= toneMappingExposure;
-        const float k = 0.78;
+        // linear to k, then a shoulder that never passes w: sunlit paper
+        // stays paper (sRGB 246), never a clipped white
+        const float k = 0.6;
+        const float w = 0.915;
         vec3 over = max( color - k, 0.0 );
-        return min( color, vec3( k ) ) + ( 1.0 - k ) * ( 1.0 - exp( - over / ( 1.0 - k ) ) );
+        return min( color, vec3( k ) ) + ( w - k ) * ( 1.0 - exp( - over / ( w - k ) ) );
       }`;
 
       // ---- the scene, as the bake sees it ----
@@ -5581,6 +5683,8 @@
           [C3.mats.wall, "wall"],
           [C3.mats.floor, "floor"],
           [C3.mats.ceil, "ceil"],
+          [C3.roomMats.back, "wall"],
+          [C3.roomMats.floor, "rfloor"],
         ]);
         const out = { charts: [], vcs: [], probes: [], exact: [], painted: [] };
         S.traverse((o) => {
@@ -5635,7 +5739,7 @@
             .addScaledVector(v3(u), ext[a1] / 2)
             .addScaledVector(v3(v), ext[a2] / 2);
           const want =
-            kind === "floor"
+            kind === "floor" || kind === "rfloor"
               ? new T.Vector3(0, 1, 0)
               : kind === "ceil"
                 ? new T.Vector3(0, -1, 0)
@@ -5660,6 +5764,81 @@
             th: Math.max(2, Math.ceil(ext[a2] / den)),
           };
         });
+      }
+      // The large flat quads of the vertex-colored meshes (the hall's walls,
+      // the balcony's faces, the rooms seen through the doors) get charts
+      // too, one for each side, instead of a few lit vertices each.
+      function litQuads(sc) {
+        const charts = [],
+          skip = [];
+        const w = (M, P, i) =>
+          new T.Vector3(P[3 * i], P[3 * i + 1], P[3 * i + 2]).applyMatrix4(M);
+        sc.vcs.forEach((o, m) => {
+          const g = o.geometry,
+            P = g.attributes.position.array,
+            C = g.attributes.color.array,
+            lit = g.userData.litAlbedo;
+          const set = new Set();
+          skip.push(set);
+          for (let q = 0; q + 18 <= P.length; q += 18) {
+            const a = w(o.matrixWorld, P, q / 3),
+              b = w(o.matrixWorld, P, q / 3 + 1),
+              c = w(o.matrixWorld, P, q / 3 + 2),
+              d = w(o.matrixWorld, P, q / 3 + 5);
+            const eu = b.clone().sub(a),
+              ev = d.clone().sub(a);
+            const lu = eu.length(),
+              lv = ev.length();
+            const n = new T.Vector3().crossVectors(eu, ev);
+            if (n.lengthSq() < 1e-6) continue;
+            if (
+              Math.min(lu, lv) < LIT_QUAD[0] ||
+              Math.max(lu, lv) < LIT_QUAD[1]
+            )
+              continue;
+            n.normalize();
+            // flat, and lit the same over it: not a sheet that bends
+            if (Math.abs(c.clone().sub(a).dot(n)) > 1) continue;
+            set.add(q / 18);
+            const u = eu.clone().normalize(),
+              v = new T.Vector3().crossVectors(n, u);
+            const us = [a, b, c, d].map((p) => p.clone().sub(a).dot(u)),
+              vs = [a, b, c, d].map((p) => p.clone().sub(a).dot(v));
+            const u0 = Math.min(...us),
+              v0 = Math.min(...vs);
+            const su = Math.max(...us) - u0,
+              sv = Math.max(...vs) - v0;
+            const origin = a
+              .clone()
+              .addScaledVector(u, u0)
+              .addScaledVector(v, v0);
+            const alb = lit?.[q / 18]
+              ? lit[q / 18]
+              : [0, 1, 2].map(
+                  (k) =>
+                    (C[q + k] + C[q + 3 + k] + C[q + 6 + k] + C[q + 15 + k]) / 4
+                );
+            const den = LIT_TEXEL.quad;
+            for (const side of [0, 1]) {
+              const nn = side ? n.clone().negate() : n;
+              charts.push({
+                kind: "quad",
+                quad: { m, q: q / 18, side },
+                alb,
+                su,
+                sv,
+                origin: origin.toArray(),
+                u: u.toArray(),
+                v: (side ? v.clone() : v).toArray(),
+                n: nn.toArray(),
+                tw: Math.max(2, Math.ceil(su / den)),
+                th: Math.max(2, Math.ceil(sv / den)),
+                twin: side ? charts.length - 1 : charts.length + 1,
+              });
+            }
+          }
+        });
+        return { charts, skip };
       }
       // shelves, tallest first; returns the atlas height
       function litPack(charts) {
@@ -5690,7 +5869,7 @@
       // so the light can change along a long face. Local positions, linear
       // albedo, and per vertex the world point to sample (pulled in from the
       // quad's edges) and its world normal.
-      function litTess(mesh) {
+      function litTess(mesh, skip) {
         const P = mesh.geometry.attributes.position.array,
           C = mesh.geometry.attributes.color.array;
         const M = mesh.matrixWorld,
@@ -5719,6 +5898,7 @@
         const p = [0, 0, 0],
           cc = [0, 0, 0];
         for (let q = 0; q + 18 <= P.length; q += 18) {
+          if (skip.has(q / 18)) continue;
           const a = at(P, q, 0),
             b = at(P, q, 1),
             c = at(P, q, 2),
@@ -5767,19 +5947,33 @@
       // one probe a sign, a lettering, a visitor: its middle, facing out
       function litProbe(o) {
         const p = o.getWorldPosition(new T.Vector3());
-        let n;
+        let n,
+          out = 3;
         if (C3.visitors.includes(o)) {
           n = new T.Vector3(G.stand.x - p.x, 0, G.stand.z - p.z).normalize();
           p.y = FLOOR + 1.2 * U;
+          // (outside the column that stands for the visitor in the bake)
+          out += 0.15 * o.geometry.parameters.height;
         } else n = new T.Vector3(0, 0, 1).transformDirection(o.matrixWorld);
-        return [p.x + 3 * n.x, p.y + 3 * n.y, p.z + 3 * n.z, n.x, n.y, n.z];
+        return [
+          p.x + out * n.x,
+          p.y + out * n.y,
+          p.z + out * n.z,
+          n.x,
+          n.y,
+          n.z,
+        ];
       }
       // everything the bake and the lit scene share, in one fixed layout
       function litLayout() {
         const sc = litCollect();
+        const quads = litQuads(sc);
         const charts = litCharts(sc);
+        // (twins were numbered among the quads; now among all charts)
+        for (const c of quads.charts) c.twin += charts.length;
+        charts.push(...quads.charts);
         const Ha = litPack(charts);
-        const tess = sc.vcs.map(litTess);
+        const tess = sc.vcs.map((o, m) => litTess(o, quads.skip[m]));
         let nt = 0;
         for (const c of charts) nt += c.tw * c.th;
         const nv = tess.reduce((a, t) => a + t.pos.length / 3, 0);
@@ -5846,6 +6040,24 @@
               L.door
             )
           );
+          // the room's own ceiling, glowing, so the room beyond the door
+          // reads as a lit room
+          const R = d.box;
+          const r0 = new T.Vector3(R.x0, R.yt - 2, R.zr).applyMatrix4(M);
+          areas.push({
+            p0: r0.toArray(),
+            eu: new T.Vector3(R.x1, R.yt - 2, R.zr)
+              .applyMatrix4(M)
+              .sub(r0)
+              .toArray(),
+            ev: new T.Vector3(R.x0, R.yt - 2, R.zb + 0.4 * U)
+              .applyMatrix4(M)
+              .sub(r0)
+              .toArray(),
+            n: new T.Vector3(0, -1, 0).transformDirection(M).toArray(),
+            L: L.room,
+            sky: false,
+          });
           // the fixture under the cornice (doorLight), aimed at the works
           const mid = (d.span[0] + d.span[1]) / 2;
           const at = new T.Vector3(mid, d.ceil - 64, 0.55 * U).applyMatrix4(M);
@@ -5857,6 +6069,29 @@
             cos1: Math.cos(rad(L.spotCone[1])),
             I: L.spot,
             r: 12,
+          });
+        }
+        // the hall's ceiling light, between its beams, facing down
+        {
+          const M = hall.grp.matrixWorld,
+            hw = G.E.Wh / 2,
+            y = HALL_TOP - 0.3 * U;
+          const h0 = new T.Vector3(-0.8 * hw, y, -0.05 * hall.L).applyMatrix4(
+            M
+          );
+          areas.push({
+            p0: h0.toArray(),
+            eu: new T.Vector3(0.8 * hw, y, -0.05 * hall.L)
+              .applyMatrix4(M)
+              .sub(h0)
+              .toArray(),
+            ev: new T.Vector3(-0.8 * hw, y, -0.95 * hall.L)
+              .applyMatrix4(M)
+              .sub(h0)
+              .toArray(),
+            n: new T.Vector3(0, -1, 0).transformDirection(M).toArray(),
+            L: L.hall,
+            sky: false,
           });
         }
         areas.push(
@@ -5886,12 +6121,25 @@
         // the points to light: texels, then each vertex front and back,
         // then the probes
         const pts = new Float32Array(6 * N);
-        const chartData = new Float32Array(17 * charts.length);
+        // per chart: origin, u, v, n, its size, its texels, the first
+        // texel's index, and its other side (-1 for none)
+        const chartData = new Float32Array(LIT_CD * charts.length);
         let k = 0;
         charts.forEach((c, ci) => {
           chartData.set(
-            [...c.origin, ...c.u, ...c.v, ...c.n, c.su, c.sv, c.tw, c.th, k],
-            17 * ci
+            [
+              ...c.origin,
+              ...c.u,
+              ...c.v,
+              ...c.n,
+              c.su,
+              c.sv,
+              c.tw,
+              c.th,
+              k,
+              c.twin ?? -1,
+            ],
+            LIT_CD * ci
           );
           for (let j = 0; j < c.th; j++)
             for (let i = 0; i < c.tw; i++, k++) {
@@ -5955,7 +6203,18 @@
             pushTri(a, b, c, kind, ref, 0, 0, alb);
           }
         };
-        charts.forEach((c, ci) => meshTris(c.mesh, 1, ci, LIT_ALBEDO[c.kind]));
+        charts.forEach((c, ci) => {
+          if (!c.quad) return meshTris(c.mesh, 1, ci, LIT_ALBEDO[c.kind]);
+          if (c.quad.side) return; // (one face for both sides)
+          const o = sc.vcs[c.quad.m],
+            P = o.geometry.attributes.position.array,
+            i = 6 * c.quad.q;
+          const [a, b, cc, d] = [0, 1, 2, 5].map((j) =>
+            world(o.matrixWorld, P, i + j)
+          );
+          pushTri(a, b, cc, 1, ci, 0, 0, c.alb);
+          pushTri(a, cc, d, 1, ci, 0, 0, c.alb);
+        });
         let vk = vBase;
         sc.vcs.forEach((o, m) => {
           const t = tess[m];
@@ -6008,6 +6267,7 @@
           tref: new Int32Array(tref),
           talb: new Float32Array(talb),
           charts: chartData,
+          cd: LIT_CD,
           pts,
           lights: litLights(),
           q: LIT_Q[quality],
@@ -6022,17 +6282,33 @@
             sun[3 * i + a] = D1[6 * i + 3 + a];
             E1[3 * i + a] = soft[3 * i + a] + sun[3 * i + a];
           }
-        const E2 = await litRun(job, "pass2", N, E1);
         // in the charts, the sampling's grain out of the soft light (5 x 5)
-        // and the bounce (9 x 9); the sun's edges stay sharp
-        for (const c of charts) {
-          const base = chartData[17 * charts.indexOf(c) + 16];
-          litBlur(soft, base, c.tw, c.th, 2);
-          litBlur(E2, base, c.tw, c.th, 4);
+        // and each bounce (9 x 9). The sun stays sharp on the floor; on
+        // the walls, seen from far off and at coarser texels, its bars are
+        // softened a little (3 x 3) so they read as light, not as grain.
+        const blur = (E, r, kinds) =>
+          charts.forEach((c, ci) => {
+            if (!kinds || kinds.includes(c.kind))
+              litBlur(E, chartData[LIT_CD * ci + 16], c.tw, c.th, r);
+          });
+        blur(soft, 2);
+        blur(sun, 1, ["wall", "quad"]);
+        const E2 = await litRun(job, "pass2", N, E1);
+        blur(E2, 4);
+        // the second bounce, and the rest as a geometric series: each
+        // bounce after it keeps the share the second kept of the first
+        const E3 = await litRun(job, "pass2", N, E2);
+        blur(E3, 4);
+        let s2 = 0,
+          s3 = 0;
+        for (let i = 0; i < 3 * nt; i++) {
+          s2 += E2[i];
+          s3 += E3[i];
         }
+        const keep = clamp(s3 / Math.max(s2, 1e-6), 0, LIT_KEEP);
         const Etot = new Float32Array(3 * N);
         for (let i = 0; i < 3 * N; i++)
-          Etot[i] = soft[i] + sun[i] + LIT_GAIN * E2[i];
+          Etot[i] = soft[i] + sun[i] + E2[i] + E3[i] / (1 - keep);
         // into the image: the charts with their padding, then the vertices
         // and probes in rows under them
         const [cv, cx] = canvas2d(LIT_W, lay.H);
@@ -6044,7 +6320,7 @@
           D[o + 3] = 255;
         };
         charts.forEach((c, ci) => {
-          const base = chartData[17 * ci + 16];
+          const base = chartData[LIT_CD * ci + 16];
           for (let j = -LIT_PAD; j < c.th + LIT_PAD; j++)
             for (let i = -LIT_PAD; i < c.tw + LIT_PAD; i++)
               put(
@@ -6459,9 +6735,12 @@
                 eg = 0,
                 eb = 0;
               if (kind === 1) {
-                const k = 17 * J.tref[3 * h];
-                if (dx * C[k + 9] + dy * C[k + 10] + dz * C[k + 11] >= 0)
-                  continue;
+                let k = J.cd * J.tref[3 * h];
+                if (dx * C[k + 9] + dy * C[k + 10] + dz * C[k + 11] >= 0) {
+                  // its back: the chart for that side, if it has one
+                  if (C[k + 17] < 0) continue;
+                  k = J.cd * C[k + 17];
+                }
                 const hx = ox + dx * hitT - C[k],
                   hy = oy + dy * hitT - C[k + 1],
                   hz = oz + dz * hitT - C[k + 2];
@@ -6642,10 +6921,25 @@
             wall: basic({ map: wallT, ...lm }),
             floor: basic({ map: C3.mats.floor.map, ...lm }),
             ceil: basic({ map: C3.mats.ceil.map, ...lm }),
+            rfloor: basic({
+              color: new T.Color().setRGB(
+                ...LIT_ALBEDO.rfloor,
+                T.LinearSRGBColorSpace
+              ),
+              ...lm,
+            }),
           };
         }
         const H = b.meta.H;
+        const chartUV = (c, p, uv, i) => {
+          const d = [0, 1, 2].map((a) => p[a] - c.origin[a]);
+          const lu = d[0] * c.u[0] + d[1] * c.u[1] + d[2] * c.u[2],
+            lv = d[0] * c.v[0] + d[1] * c.v[1] + d[2] * c.v[2];
+          uv[2 * i] = (c.x + LIT_PAD + (lu / c.su) * c.tw) / LIT_W;
+          uv[2 * i + 1] = 1 - (c.y + LIT_PAD + (lv / c.sv) * c.th) / H;
+        };
         for (const c of charts) {
+          if (c.quad) continue;
           const o = c.mesh,
             g = o.geometry,
             P = g.attributes.position.array;
@@ -6681,6 +6975,47 @@
           o.geometry = geo(0);
           o.material = o.material.clone();
           o.material.side = T.FrontSide;
+          // its big quads, lightmapped: one mesh for their fronts, one for
+          // their backs
+          for (const side of [0, 1]) {
+            const cs = charts.filter(
+              (c) => c.quad?.m === m && c.quad.side === side
+            );
+            if (!cs.length) continue;
+            const P = o.userData.drawn.geometry.attributes.position.array;
+            const pos = new Float32Array(18 * cs.length),
+              col = new Float32Array(18 * cs.length),
+              uv = new Float32Array(12 * cs.length);
+            const Mw = o.matrixWorld,
+              wv = new T.Vector3();
+            cs.forEach((c, j) => {
+              for (let k = 0; k < 6; k++) {
+                const src = 3 * (6 * c.quad.q + k),
+                  dst = 6 * j + k;
+                pos.set(P.subarray(src, src + 3), 3 * dst);
+                col.set(c.alb, 3 * dst);
+                wv.fromArray(P, src).applyMatrix4(Mw);
+                chartUV(c, wv.toArray(), uv, dst);
+              }
+            });
+            const g = new T.BufferGeometry();
+            g.setAttribute("position", new T.BufferAttribute(pos, 3));
+            g.setAttribute("color", new T.BufferAttribute(col, 3));
+            g.setAttribute("uv1", new T.BufferAttribute(uv, 2));
+            const part = new T.Mesh(
+              g,
+              basic({
+                vertexColors: true,
+                lightMap: LIT.tex,
+                lightMapIntensity: LIT_EMAX * Math.PI,
+                side: side ? T.BackSide : T.FrontSide,
+                transparent: o.material.transparent,
+              })
+            );
+            part.userData.litBack = true;
+            o.add(part);
+            if (C3.hits.includes(o)) C3.hits.push(part);
+          }
           // a bench is closed boxes; the rest shows either side
           if (!C3.benches.includes(o)) {
             const back = new T.Mesh(geo(1), o.material.clone());
@@ -6694,13 +7029,31 @@
         for (const o of sc.probes) {
           const e = litRow(b, q++);
           o.userData.drawnColor = o.material.color.clone();
+          // (a visitor takes the light's color, not more than its own tone)
+          const cap = C3.visitors.includes(o) ? 1 : 1.6;
           o.material.color.setRGB(
-            ...e.map((x) => Math.min(x, 1.6)),
+            ...e.map((x) => Math.min(x, cap)),
             T.LinearSRGBColorSpace
           );
         }
         for (const o of sc.exact) o.material.toneMapped = false;
-        for (const o of sc.painted) o.visible = false;
+        for (const o of sc.painted) o.visible = !!o.userData.contact;
+        // the visitors a shade off black, so they stand in the light
+        // rather than read as holes in it
+        for (const v of C3.visitors) {
+          const img = v.material.map.image;
+          LIT.lifted ||= new Map();
+          if (!LIT.lifted.has(img)) {
+            const [c, x] = canvas2d(img.width, img.height);
+            x.drawImage(img, 0, 0);
+            x.globalCompositeOperation = "source-atop";
+            x.fillStyle = "#2b251f";
+            x.fillRect(0, 0, img.width, img.height);
+            LIT.lifted.set(img, texture(c, S));
+          }
+          v.userData.drawnMap = v.material.map;
+          v.material.map = LIT.lifted.get(img);
+        }
         C3.renderer.toneMapping = T.CustomToneMapping;
         C3.renderer.toneMappingExposure = 1;
         litSheen(charts);
@@ -6738,6 +7091,11 @@
       // back to the drawn atrium (quiet: about to light it again)
       function litRemove(quiet) {
         if (!C3.ready || !LIT.applied) return;
+        for (const v of C3.visitors)
+          if (v.userData.drawnMap) {
+            v.material.map = v.userData.drawnMap;
+            delete v.userData.drawnMap;
+          }
         C3.scene.traverse((o) => {
           if (o.userData.drawnColor) {
             o.material.color.copy(o.userData.drawnColor);
@@ -6776,6 +7134,7 @@
       }
       async function setLighting(mode) {
         LIT.mode = mode;
+        document.documentElement.classList.toggle("lit-mode", mode === "lit");
         for (const bt of document.querySelectorAll("[data-light]"))
           bt.setAttribute("aria-pressed", String(bt.dataset.light === mode));
         if (!C3.ready) return;
@@ -6785,7 +7144,7 @@
       // after the scene is built (or built again for late fonts)
       function litAfterBuild() {
         LIT.applied = false;
-        LIT.tex = null;
+        LIT.tex = LIT.lifted = null;
         if (LIT.mode === "lit") setLighting("lit");
       }
       function bindLighting() {
@@ -6920,6 +7279,7 @@
         const s = quadMesh(w * 0.8, 90, lights.shadow);
         s.rotation.x = -Math.PI / 2;
         s.position.set(x, G.FLOOR + 1, z);
+        s.userData.contact = true; // (kept in the lit mode: the bake has no feet)
         S.add(s);
       }
       // A gallery bench for the sitting visitor: a long wood slab on two
@@ -8871,15 +9231,29 @@
         if (!ent.preload && !LITE) {
           ent.preload = true;
           // (and the teasers the atrium's walls start with)
-          const go3 = () =>
-            Promise.all([import(THREE_URL), thumbs.teasersReady()])
-              .then(() => performance.mark("three-loaded"))
-              .catch(() => {});
-          Promise.race([ent.worksLoaded, wait(2500)]).then(() =>
+          // then the lightmap and the 3D atrium itself, at idle
+          const idle = (f) =>
             window.requestIdleCallback
-              ? requestIdleCallback(go3, { timeout: 1500 })
-              : go3()
-          );
+              ? requestIdleCallback(f, { timeout: 1500 })
+              : setTimeout(f, 50);
+          const go3 = () =>
+            Promise.all([
+              import(THREE_URL),
+              thumbs.teasersReady(),
+              LIT.mode === "lit" ? litLoadFile() : null,
+            ])
+              .then(() => {
+                performance.mark("three-loaded");
+                if (!museumStarted)
+                  idle(
+                    () =>
+                      buildAtrium()
+                        .then(() => performance.mark("atrium-built"))
+                        .catch(() => {}) // (startAtrium falls back to lite)
+                  );
+              })
+              .catch(() => {});
+          Promise.race([ent.worksLoaded, wait(2500)]).then(() => idle(go3));
         }
       }
       function pickEntrance() {

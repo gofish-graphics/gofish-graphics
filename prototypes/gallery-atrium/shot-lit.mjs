@@ -16,8 +16,11 @@ const ROOT = resolve(HERE, "../..");
 const { chromium } = await import(
   resolve(ROOT, "tests/node_modules/playwright/index.mjs")
 );
+// --quick: desk only, the lit shots only, no numbers (to iterate on the light)
+const QUICK = process.argv.includes("--quick");
 const URL_ =
-  process.argv[2] || "http://127.0.0.1:8762/gallery-atrium/atrium.html";
+  process.argv.slice(2).find((a) => !a.startsWith("--")) ||
+  "http://127.0.0.1:8762/gallery-atrium/atrium.html";
 const PUB = URL_.includes("/pub/");
 const OUT = resolve(ROOT, "tests/tmp/gallery-atrium-lit", PUB ? "pub" : "");
 mkdirSync(OUT, { recursive: true });
@@ -146,9 +149,9 @@ const setMode = async (p, mode) => {
 
 const pairs = [];
 const numbers = {};
-for (const size of ["desk", "phone"]) {
+for (const size of QUICK ? ["desk"] : ["desk", "phone"]) {
   // the entrance is drawn in the page, the same in both modes
-  {
+  if (!QUICK) {
     const p = await open(URL_ + "?light=lit", size);
     await p.waitForFunction(() => window.__galleryReady);
     await p.waitForTimeout(1200);
@@ -171,11 +174,15 @@ for (const size of ["desk", "phone"]) {
   );
   for (const name of names) {
     await pose(p, name);
-    for (const m of ["drawn", "lit"]) {
+    for (const m of QUICK ? ["lit"] : ["drawn", "lit"]) {
       await setMode(p, m);
       await p.screenshot({ path: `${OUT}/${name}-${m}-${size}.png` });
     }
     pairs.push([name, size]);
+  }
+  if (QUICK) {
+    await p.__ctx.close();
+    continue;
   }
   // the white of a picture, in a lit screenshot: the brightest pixels
   // inside the largest art on screen at the door group
@@ -345,14 +352,18 @@ for (const size of ["desk", "phone"]) {
 }
 
 // the contact sheet: each pair side by side
-{
-  const { readFileSync } = await import("node:fs");
+if (!QUICK) {
+  const { readFileSync, existsSync } = await import("node:fs");
+  // drawn, the lit mode before this round (kept as *-lit-before-*), lit
+  const SHEET = ["drawn", "lit-before", "lit"];
   const p = await browser.newPage({ viewport: { width: 1800, height: 600 } });
   const rows = pairs
     .filter(([, s]) => s === "desk")
     .map(
       ([n]) =>
-        `<div class="row"><b>${n}</b>${["drawn", "lit"]
+        `<div class="row"><b>${n}</b>${SHEET.filter((m) =>
+          existsSync(`${OUT}/${n}-${m}-desk.png`)
+        )
           .map(
             (m) =>
               `<img src="data:image/png;base64,${readFileSync(`${OUT}/${n}-${m}-desk.png`).toString("base64")}">`
@@ -373,10 +384,10 @@ for (const size of ["desk", "phone"]) {
     .join("");
   await p.setContent(
     `<style>body{margin:0;background:#2b2722;color:#eee;font:14px sans-serif}
-    .row{display:grid;grid-template-columns:120px 1fr 1fr;gap:6px;align-items:center;padding:3px}
+    .row{display:grid;grid-template-columns:120px repeat(${SHEET.length},1fr);gap:6px;align-items:center;padding:3px}
     .row img{width:100%}.phones{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;padding:3px}
     .phones img{width:100%}</style>
-    <div class="row"><b></b><b>drawn</b><b>lit</b></div>${rows}<div class="phones">${phone}</div>`
+    <div class="row"><b></b>${SHEET.map((m) => `<b>${m}</b>`).join("")}</div>${rows}<div class="phones">${phone}</div>`
   );
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${OUT}/contact-sheet.png`, fullPage: true });

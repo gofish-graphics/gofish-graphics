@@ -235,9 +235,9 @@ for (const size of ["desk", "phone"]) {
   await p.mouse.move(box.x + box.width / 2, box.y + box.height * 0.6);
   await settle(p, 500);
   await shot(p, `doors-hover-${size}`);
-  // the museum and three ready behind it, as after a moment's look
+  // the museum and the 3D atrium built behind it, as after a moment's look
   await p.waitForFunction(
-    () => performance.getEntriesByName("three-loaded").length,
+    () => performance.getEntriesByName("atrium-built").length,
     null,
     { timeout: 30000 }
   );
