@@ -56,6 +56,19 @@ const sizesOf = async (mark: any, rows: unknown) => {
 
 const rows = [{ v: 3 }, { v: 4 }];
 
+/** Pinned from the layout before glyph units were per scope: a key that
+ *  owns its scales, and a row of circles that no datum places, must not
+ *  move (`[cx, cy, rx, ry]` per circle). */
+const OWN_SCOPE_KEY: number[][] = [
+  [335.6666666666667, 180.33333333333331, 61.666666666666686, 61.66666666666667],
+  [366.5, 149.5, 92.5, 92.5],
+];
+const NO_GLYPH_ROW: number[][] = [
+  [25, 125, 25, 25],
+  [100, 100, 50, 50],
+  [225, 75, 75, 75],
+];
+
 console.log("# circle: the diameter is 2r for every channel kind");
 {
   const literal = await sizesOf(circle({ r: 5 }), rows);
@@ -732,6 +745,140 @@ console.log("# #972: a glyph's sizes join no unit of an axis it sits on");
         [[Math.sqrt(50)], [10], [Math.sqrt(150)], [Math.sqrt(200)]]
       ),
     JSON.stringify(late)
+  );
+}
+
+console.log("# #972: a size's kind belongs to its unit in its scale scope");
+{
+  const { scatter, group, rect } = GoFish as any;
+  const near = (a: number[][], b: number[][]) =>
+    a.length === b.length &&
+    a.every((r, i) => r.every((v, j) => Math.abs(v - b[i][j]) < 1e-6));
+  const flat = (dots: Dot[]) => dots.map((e) => [e.cx, e.cy, e.rx, e.ry]);
+  const plotRows = [
+    { name: "a", x: 1, y: 1, pop: 100 },
+    { name: "b", x: 2, y: 3, pop: 400 },
+    { name: "c", x: 3, y: 2, pop: 900 },
+  ];
+  const keyRows = [{ pop: 400 }, { pop: 900 }];
+  const plot = () =>
+    chart(plotRows, { w: 200, h: 200 })
+      .flow(scatter({ by: "name", x: "x", y: "y" }))
+      .mark(circle({ area: "pop" }));
+  // The plot alone: its widest bubble (900) spans the glyph range, so its
+  // size scale draws a value v at radius 15 √(v / 900).
+  const alone = flat(ellipsesOf(await plot().toDisplayList()));
+  const radiusOf = (v: number) => 15 * Math.sqrt(v / 900);
+  const beside = async (flow: unknown, options: object = { axes: false }) =>
+    flat(
+      ellipsesOf(
+        await spread({ dir: "x", spacing: 24, alignment: "start" }, [
+          plot(),
+          chart(keyRows, options).flow(flow).mark(circle({ area: "pop" })),
+        ]).toDisplayList()
+      )
+    );
+  // Every circle sized by `pop` in the plot's scope is drawn by the plot's
+  // size scale, whatever operator holds it: no datum places the key's
+  // circles, but `pop` is a glyph unit of the scope.
+  for (const [label, flow] of [
+    ["group", group({})],
+    ['spread({ dir: "x" })', spread({ dir: "x" })],
+    ["scatter({ x: 0 }) (a literal pixel)", scatter({ x: 0 })],
+  ] as const) {
+    const both = await beside(flow);
+    check(
+      `a key under ${label} beside a bubble plot leaves the plot as it is alone`,
+      near(both.slice(0, 3), alone),
+      JSON.stringify({ alone, both })
+    );
+    check(
+      `a key under ${label} draws its circles at the plot's size scale`,
+      both.length === 5 &&
+        both
+          .slice(3)
+          .every(
+            (r, i) =>
+              Math.abs(r[2] - radiusOf(keyRows[i].pop)) < 1e-6 &&
+              Math.abs(r[3] - r[2]) < 1e-9
+          ),
+      JSON.stringify(both.slice(3))
+    );
+  }
+  // Side by side under spread, overlaid under group.
+  const spreadKey = (await beside(spread({ dir: "x" }))).slice(3);
+  check(
+    "under spread the key's circles sit side by side",
+    spreadKey[1][0] - spreadKey[1][2] >= spreadKey[0][0] + spreadKey[0][2] - 1e-6,
+    JSON.stringify(spreadKey)
+  );
+
+  // A key chart that owns its scales sizes its circles over its own domain:
+  // `pop` is no glyph unit of its scope, so they are lengths, as before.
+  const own = (
+    await beside(group({}), { axes: false, scales: "independent" })
+  ).slice(3);
+  check(
+    'a key with scales: "independent" draws its circles as lengths of its own space',
+    near(own, OWN_SCOPE_KEY),
+    JSON.stringify(own)
+  );
+
+  // With no circle placed at a datum anywhere, no unit is a glyph unit:
+  // circles in a spread are lengths and fill the room.
+  const lengths = flat(
+    ellipsesOf(
+      await chart(plotRows, { w: 300, h: 300, axes: false })
+        .flow(spread({ by: "name", dir: "x", spacing: 0 }))
+        .mark(circle({ area: "pop" }))
+        .toDisplayList()
+    )
+  );
+  check(
+    "circles no datum places are lengths: the row fills the width",
+    near(lengths, NO_GLYPH_ROW),
+    JSON.stringify(lengths)
+  );
+
+  // Bars of `pop` beside bubbles of `pop`: the bars' heights are in `pop`,
+  // the bubbles' lengths in √pop, two units, so the bars stay lengths and
+  // the tallest fills its chart's height.
+  const bars = kindsOf(
+    await spread({ dir: "x", spacing: 24, alignment: "start" }, [
+      plot(),
+      chart(plotRows, { w: 90, h: 120, axes: false })
+        .flow(spread({ by: "name", dir: "x" }))
+        .mark(rect({ h: "pop" })),
+    ]).toDisplayList(),
+    ["rect"]
+  ).filter((b) => b.datum !== undefined);
+  check(
+    "bars of pop beside bubbles of pop are lengths: the tallest fills 120 px",
+    Math.abs(Math.max(...bars.map((b) => Math.abs(b.h ?? b.height))) - 120) <
+      1e-6,
+    JSON.stringify(bars)
+  );
+
+  // One unit drawn by two kinds of mark: `circle({ r: "pop" })` placed at a
+  // datum makes `pop` a glyph unit, so a `rect({ w: "pop" })` in the same
+  // scope that no datum places is drawn at the same size scale.
+  const mixed = await spread({ dir: "y", spacing: 24, alignment: "start" }, [
+    chart(plotRows, { w: 200, h: 200, axes: false })
+      .flow(scatter({ by: "name", x: "x", y: "y" }))
+      .mark(circle({ r: "pop" })),
+    chart(plotRows, { axes: false })
+      .flow(spread({ by: "name", dir: "y" }))
+      .mark(rect({ w: "pop", h: 10 })),
+  ]).toDisplayList();
+  const rings = ellipsesOf(mixed);
+  const widths = kindsOf(mixed, ["rect"]).map((b) => Math.abs(b.w ?? b.width));
+  // A circle draws `r` at twice its value across, so a rect as wide as a
+  // value is as wide as the circle of that value's radius.
+  check(
+    "a rect({ w: pop }) beside placed circle({ r: pop }) is drawn at the circles' scale",
+    widths.length === 3 &&
+      widths.every((w, i) => Math.abs(w - rings[i].rx) < 1e-6),
+    JSON.stringify({ rings, widths })
   );
 }
 

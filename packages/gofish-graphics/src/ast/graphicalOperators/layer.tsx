@@ -161,42 +161,6 @@ const outlined = (
       };
 
 /**
- * `children`'s types with each glyph size left out (#972): on each axis
- * where a child is a glyph (`GoFishNode.sizeKindsGiven`, with the units as
- * the type walk knows them now), its type there is UNDEFINED, as a box of
- * pixels is. A glyph is placed at a datum in another unit, by this layer
- * (`datumPlaced`, at the datums `positions` hold) or by its own value
- * position, and its size is drawn by a scale of its own, so its unit
- * never joins the unit of an axis it sits on, here or above.
- */
-const withoutGlyphs = (
-  children: Size<UnderlyingSpace>[],
-  childNodes: readonly GoFishAST[],
-  datumPlaced: [Set<number>, Set<number>] | undefined,
-  positions: PositionDomains
-): Size<UnderlyingSpace>[] => {
-  const datumUnit = ([positions.xMeasure, positions.yMeasure] as const).map(
-    (m) => (m?.unit === undefined ? undefined : unitKey(resolveUnit(m.unit)))
-  );
-  return children.map((spaces, i) => {
-    const child = childNodes[i];
-    if (!(child instanceof GoFishNode)) return spaces;
-    const kinds = child.sizeKindsGiven(
-      [unitKeyOf(spaces[0]), unitKeyOf(spaces[1])],
-      (axis) =>
-        datumPlaced?.[axis].has(i) === true
-          ? { unit: datumUnit[axis] }
-          : undefined
-    );
-    return kinds[0] !== "glyph" && kinds[1] !== "glyph"
-      ? spaces
-      : (spaces.map((s, axis) =>
-          kinds[axis] === "glyph" ? UNDEFINED : s
-        ) as Size<UnderlyingSpace>);
-  });
-};
-
-/**
  * A plan whose summary covers the node's whole niced domain on `axis` when
  * a chart's axes are seated beside it (`GoFishNode.coveredDomain`): a plot
  * covers its domain, rounded as the axis over it is (`KeyedDomains.scope`),
@@ -736,19 +700,9 @@ export const layer = createNodeOperatorSequential(
             ...sharing.sets[axis].flatMap((s, i) => (s !== 0 ? [i] : [])),
           ])
       ) as [Set<number>, Set<number>];
-      // A child that is a glyph on an axis (#972: its size there is in a
-      // unit it is placed at a datum in another unit by, here or by its
-      // own value position) is sized by a scale of its own, not by this
-      // layer's σ, so its size there is no part of the layer's type, on an
-      // axis that places it or not. It is in pixels to the layer, as a text
-      // is. `GoFishNode.sizeKind` decides the same question once the walk
-      // is done.
-      const typed = withoutGlyphs(
-        effectiveChildren,
-        childNodes,
-        sharing.datumPlaced,
-        posDomains
-      );
+      // A child's glyph sizes (#972) are UNDEFINED here already: the type
+      // walk leaves them out of every node's type (`resolveUnderlyingSpace`).
+      const typed = effectiveChildren;
       const resolved = resolveLayerBaseSpaces(typed, posDomains, placed);
 
       // A simple spread expressed as align + distribute. When the

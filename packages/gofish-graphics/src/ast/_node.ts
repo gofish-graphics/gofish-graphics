@@ -16,6 +16,7 @@ import {
   colorOwner,
   domainRule,
   isKindKey,
+  ownsUnit,
   scopeSpaceOf,
   startsScope,
   statedDomain,
@@ -55,6 +56,7 @@ import {
   type OwnDims,
   type AspectLock,
   type Interval,
+  sizeForType,
 } from "./dims";
 import {
   axesEnabled,
@@ -85,6 +87,7 @@ import { getScopeRegistry, type GlyphRoom } from "./solver/scopes";
 import { GoFishAST } from "./_ast";
 import { CoordinateTransform } from "./coordinateTransforms/coord";
 import {
+  getQuantity,
   getValue,
   getValueField,
   getValueFieldType,
@@ -93,7 +96,16 @@ import {
   baseEmbedded,
   valueUnitKey,
 } from "./data";
-import { hasUnits, tieUnit, Units, withUnits } from "./measure";
+import {
+  hasUnits,
+  sameUnitVar,
+  tieUnit,
+  unitOf,
+  Units,
+  withUnits,
+  type UnitVar,
+} from "./measure";
+import { axisCoordinates, isPositionInterval } from "./constraints/position";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import {
   isUnitValue,
@@ -121,6 +133,7 @@ import {
   isCONTINUOUS,
   isORDINAL,
   isUNDEFINED,
+  UNDEFINED,
   UnderlyingSpace,
   axisOver,
   domainOver,
@@ -1119,6 +1132,41 @@ export function* breadthFirst(root: GoFishNode): Generator<GoFishNode> {
   }
 }
 
+/** The glyph units of each scale scope in the tree under `root`, by the
+ *  node that owns the scope (`GoFishNode.glyphUnitsIn`, #972): every unit
+ *  some node there gives a size in where a datum in another unit places
+ *  it (`GoFishNode.glyphSeeds`). */
+const collectGlyphUnits = (root: GoFishNode): Map<GoFishNode, UnitVar[]> => {
+  const byScope = new Map<GoFishNode, UnitVar[]>();
+  for (const n of breadthFirst(root))
+    for (const { scope, unit } of n.glyphSeeds()) {
+      const units = byScope.get(scope);
+      if (units === undefined) byScope.set(scope, [unit]);
+      else if (!units.some((u) => sameUnitVar(u, unit))) units.push(unit);
+    }
+  return byScope;
+};
+
+/** The first datum the `position` constraints in `constraints` place a
+ *  child at on `axis` (an interval's first datum end): what the layer's
+ *  datum positions there are in. A datum read in another node's frame
+ *  (`in`) places by that frame, so it is not one. */
+const datumOn = (
+  constraints: readonly ConstraintSpec[],
+  axis: 0 | 1
+): unknown => {
+  for (const c of constraints) {
+    if (c.type !== "position" || c.in !== undefined) continue;
+    for (const coord of axisCoordinates(c, axis)) {
+      const datum = isPositionInterval(coord)
+        ? coord.find((e) => isValue(e))
+        : coord;
+      if (isValue(datum)) return datum;
+    }
+  }
+  return undefined;
+};
+
 /** Make every item in `items`, the items of groups and of composites'
  *  operands included, no pointer target (`GoFishNode.overlay`). */
 const clearPointerEvents = (items: DisplayList.DisplayItem[]): void =>
@@ -1275,6 +1323,10 @@ export class GoFishNode {
   private _resolveUnderlyingSpace: ResolveUnderlyingSpace;
   private _resolveSharing: ResolveSharing;
   private _sharing?: SharingPlan;
+  /** On the root of a tree: the glyph units of each scale scope in it
+   *  ({@link glyphUnitsIn}), collected once before the type walk reads them
+   *  and cleared with the types. */
+  private _glyphUnits?: Map<GoFishNode, UnitVar[]>;
   private _resolveExtent: ResolveExtent;
   public _underlyingSpace?: Size<UnderlyingSpace> = undefined;
   public _extent?: Size<Extent | undefined> = undefined;
@@ -2270,9 +2322,20 @@ export class GoFishNode {
     }
     this._beingTyped = true;
     try {
-      const childSpaces = this.children.map((child) =>
-        child.resolveUnderlyingSpace()
-      );
+      // A child's glyph size (#972, `isGlyph`) is drawn by its unit's scale
+      // in its scope, not by this node's σ, so it is no part of this node's
+      // type: it is UNDEFINED here, as a box of pixels is, and its unit
+      // never joins the unit of an axis it sits on, here or above.
+      const childSpaces = this.children.map((child) => {
+        const spaces = child.resolveUnderlyingSpace();
+        if (!(child instanceof GoFishNode)) return spaces;
+        const glyph = [child.isGlyph(0), child.isGlyph(1)];
+        return glyph[0] || glyph[1]
+          ? (spaces.map((s, axis) =>
+              glyph[axis] ? UNDEFINED : s
+            ) as Size<UnderlyingSpace>)
+          : spaces;
+      });
       typeWalkDepth++;
       try {
         this._underlyingSpace = elaborateSize(
@@ -2362,78 +2425,136 @@ export class GoFishNode {
   }
 
   /** Whether this node's own data size on `dim` is a glyph size (#972): its
-   *  unit is placed at a datum in another unit on an axis it is given on.
-   *  Sizing and embedding both read it. See
+   *  unit is a glyph unit of its scale scope ({@link glyphUnitsIn}). Sizing,
+   *  embedding, layout and the type walk all read it. See
    *  [glyph sizes](/internals/core/underlying-space#glyph-sizes-and-lengths-of-the-space). */
   public isGlyph(dim: 0 | 1): boolean {
     return this.sizeKind(dim) === "glyph";
   }
 
   /** What this node's own data size is on `dim` ({@link SizeKind}), decided
-   *  once per claim walk. */
+   *  once per type walk from facts the tree states before it: the size's
+   *  unit, the glyph units of the scope that owns the unit, and where the
+   *  node is placed. It reads no type, so the type walk can ask it of a
+   *  child (`withoutGlyphs`) and get the answer every later pass gets. */
   private sizeKind(dim: 0 | 1): SizeKind {
     const memo = this._claimMemo.sizeKinds;
     if (memo !== undefined) return memo[dim];
-    // An own value position's unit reads the type walk's union-find.
+    // A size's unit reads the type walk's union-find.
     if (!hasUnits())
       return withUnits(this.walkUnits(), () => this.sizeKind(dim));
-    const p = this.parent;
-    const i = p?.indexOfChild(this);
-    return (this._claimMemo.sizeKinds = this.sizeKindsGiven(
-      [this.unitKeyAt(0), this.unitKeyAt(1)],
-      (axis) =>
-        p !== undefined &&
-        i !== undefined &&
-        p.sharing().datumPlaced?.[axis].has(i) === true
-          ? { unit: p.unitKeyAt(axis) }
-          : undefined
-    ))[dim];
-  }
-
-  /** What this node's own data size is on each axis ({@link SizeKind}),
-   *  given the key of its unit on each axis (`units`) and, per axis, the
-   *  datum its parent places it at there, with the key of that datum's unit
-   *  (`datum`; undefined where its parent does not place it at a datum).
-   *  {@link sizeKind} reads it once the type walk is done; a layer's type
-   *  hook reads it during the walk, with the units as they are then, so a
-   *  glyph's sizes take no part in the layer's type (`glyphAxes` in
-   *  `layer.tsx`). */
-  public sizeKindsGiven(
-    units: readonly [string | undefined, string | undefined],
-    datum: (axis: 0 | 1) => { unit: string | undefined } | undefined
-  ): [SizeKind, SizeKind] {
-    // Per axis, the unit of this node's size there when it is placed at a
-    // datum in another unit there: by its parent (at a point, or in a
-    // cell), or by its own value position (its `min`, `center` or `max`).
-    // It is a size that is no length of the axis that places it.
-    const placed = ([0, 1] as const).map((axis) => {
-      const size = units[axis];
-      if (size === undefined) return undefined;
-      const at = datum(axis);
-      if (at !== undefined && at.unit !== size) return size;
-      const d = this.ownDims?.[axis];
-      if (d === undefined) return undefined;
-      return [d.min, d.center, d.max].some(
-        (pos) => isValue(pos) && valueUnitKey(pos) !== size
-      )
-        ? size
-        : undefined;
-    });
     const kindOn = (axis: 0 | 1): SizeKind => {
-      const own = units[axis];
-      if (
-        own !== undefined &&
-        ([0, 1] as const).some(
-          (a) => !this.aspectLock?.derived(a) && placed[a] === own
-        )
-      )
+      const unit = this.ownSizeUnit(axis);
+      if (unit === undefined) return "length";
+      if (this.glyphUnitsIn(unit).some((g) => sameUnitVar(g, unit)))
         return "glyph";
+      // A size an aspect lock derives from a length of the other axis, where
+      // a datum in another unit places the node, claims nothing there.
       return this.aspectLock?.derived(axis) === true &&
-        placed[axis] !== undefined
+        this.placedElsewhere(axis, unit)
         ? "follows"
         : "length";
     };
-    return [kindOn(0), kindOn(1)];
+    return (this._claimMemo.sizeKinds = [kindOn(0), kindOn(1)])[dim];
+  }
+
+  /** The unit of this node's own data size on `axis`: the size it is given
+   *  there, or, where its aspect lock derives that size, the size it is
+   *  given on the other axis. Undefined where its size there is no data
+   *  value in a unit (a literal, a length, none). */
+  private ownSizeUnit(axis: 0 | 1): UnitVar | undefined {
+    const size = this.aspectLock?.derived(axis)
+      ? sizeForType(this.ownDims?.[1 - axis]?.size)
+      : sizeForType(this.ownDims?.[axis]?.size);
+    if (!isValue(size)) return undefined;
+    const q = getQuantity(size);
+    return q === undefined ? undefined : unitOf(q);
+  }
+
+  /** Whether this node is placed at a datum on `axis` in a unit other than
+   *  `unit` (#972): by its own value position there (its `min`, `center`
+   *  or `max`), or by the parent that places it at a datum there
+   *  ({@link datumPlacement}). */
+  private placedElsewhere(axis: 0 | 1, unit: UnitVar): boolean {
+    const other = (v: unknown): boolean => {
+      const q = getQuantity(v);
+      return q === undefined || !sameUnitVar(unitOf(q), unit);
+    };
+    const d = this.ownDims?.[axis];
+    if (
+      d !== undefined &&
+      [d.min, d.center, d.max].some((pos) => isValue(pos) && other(pos))
+    )
+      return true;
+    const at = this.datumPlacement(axis, unit);
+    if (at === undefined) return false;
+    const datum = datumOn(at.parent.constraints, axis);
+    return datum === undefined || other(datum);
+  }
+
+  /** Where a datum places this node's size of `unit` on `axis` (#972): the
+   *  parent that places it, or the node around it whose type its size is
+   *  part of there, at a datum, and that node's index in it. Its size
+   *  reaches up through each parent that shares the axis with it (its own
+   *  set, not nested), and stops at a slot, a node placed elsewhere, a
+   *  coordinate space, a node with a size of its own there (its content
+   *  fills that size, which is what a datum places), and a chart that owns
+   *  the unit's scale. Undefined when nothing places it at a datum. */
+  private datumPlacement(
+    axis: 0 | 1,
+    unit: UnitVar | undefined
+  ): { parent: GoFishNode; index: number } | undefined {
+    for (let n: GoFishNode = this; ; ) {
+      const p = n.parent;
+      const i = p?.indexOfChild(n);
+      if (p === undefined || i === undefined) return undefined;
+      const plan = p.sharing();
+      if (plan.datumPlaced?.[axis].has(i) === true)
+        return { parent: p, index: i };
+      if (childRole(plan, i, axis) !== "shared") return undefined;
+      if (p._space !== undefined || p.ownDims?.[axis]?.size !== undefined)
+        return undefined;
+      if (unit !== undefined && ownsUnit(p._scales, unit)) return undefined;
+      n = p;
+    }
+  }
+
+  /** The glyph units of the scale scope that owns `unit` around this node:
+   *  the nearest node with `scales` that owns it, else the tree's root. A
+   *  unit is a glyph unit of a scope when some node in the scope has a size
+   *  in it that is given on an axis where a datum in another unit places
+   *  the node ({@link placedElsewhere}). Then every size in that unit in the
+   *  scope is a glyph size, whatever holds it. The units are collected once
+   *  per tree, before the type walk: a size's unit, the sharing plans and
+   *  the datums of `position` constraints are all stated before it, so no
+   *  type is read. */
+  private glyphUnitsIn(unit: UnitVar): UnitVar[] {
+    let root: GoFishNode = this;
+    while (root.parent !== undefined) root = root.parent;
+    const byScope = (root._glyphUnits ??= collectGlyphUnits(root));
+    return byScope.get(this.scaleScopeOf(unit)) ?? [];
+  }
+
+  /** The scale scope that owns `unit` around this node: the nearest node
+   *  with `scales` that owns it, else the tree's root. */
+  private scaleScopeOf(unit: UnitVar): GoFishNode {
+    let n: GoFishNode = this;
+    while (n.parent !== undefined && !ownsUnit(n._scales, unit)) n = n.parent;
+    return n;
+  }
+
+  /** The glyph units this node adds to its scopes ({@link glyphUnitsIn}):
+   *  the unit of each data size it is given on an axis where a datum in
+   *  another unit places it, with the scope that owns the unit. */
+  public glyphSeeds(): { scope: GoFishNode; unit: UnitVar }[] {
+    const seeds: { scope: GoFishNode; unit: UnitVar }[] = [];
+    for (const axis of [0, 1] as const) {
+      if (this.aspectLock?.derived(axis) === true) continue;
+      const unit = this.ownSizeUnit(axis);
+      if (unit !== undefined && this.placedElsewhere(axis, unit))
+        seeds.push({ scope: this.scaleScopeOf(unit), unit });
+    }
+    return seeds;
   }
 
   /** The key of this node's unit on `dim` (`unitKeyOf`), or undefined when
@@ -2448,13 +2569,17 @@ export class GoFishNode {
     ])[dim];
   }
 
-  /** The room this glyph is placed in on `dim` (#972): the cell its
-   *  parent's position places it across there (`SharingPlan.cells`),
-   *  else the point it is placed at. */
+  /** The room this glyph is placed in on `dim` (#972): the cell a datum
+   *  interval places it across there (`SharingPlan.cells`), by its parent
+   *  or by the node around it whose type its size is part of
+   *  ({@link datumPlacement}), else a point: the point it is placed at, or
+   *  none, for a glyph no datum places. */
   private glyphRoom(dim: 0 | 1): GlyphRoom {
-    const p = this.parent;
-    const i = p?.indexOfChild(this);
-    const span = i === undefined ? undefined : p!.sharing().cells?.[dim].get(i);
+    // A size's unit reads the type walk's union-find.
+    if (!hasUnits())
+      return withUnits(this.walkUnits(), () => this.glyphRoom(dim));
+    const at = this.datumPlacement(dim, this.ownSizeUnit(dim));
+    const span = at?.parent.sharing().cells?.[dim].get(at.index);
     if (span === undefined) return { kind: "point" };
     return {
       kind: "cell",
@@ -3363,6 +3488,7 @@ export class GoFishNode {
     this._bareExtent = undefined;
     this._claimMemo = freshClaimMemo();
     this._sharing = undefined;
+    this._glyphUnits = undefined;
     this.children.forEach((c) => {
       if (c instanceof GoFishNode) c.clearUnderlyingSpace();
     });
