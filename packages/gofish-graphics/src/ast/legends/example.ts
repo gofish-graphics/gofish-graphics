@@ -419,7 +419,7 @@ export async function exampleNode(args: {
         (holds(q.node, part.node) || holds(part.node, q.node))
     );
     const awayFromGuides = led !== guidesLeft;
-    // An area's caption sits under it. TODO(#1322): a bracket across it.
+    // An area's caption sits by it. TODO(#1322): a bracket across it.
     // Its size is read off the glyph fit, which a `rect` cannot measure.
     const guide = part.area
       ? await captionNode(lines)
@@ -435,6 +435,16 @@ export async function exampleNode(args: {
     // Below the part: toward the start of a y that grows upward.
     const below = (g: any) => (top === "end" ? [g, p] : [p, g]);
     seats.push((at) => {
+      // An area a leader runs to has its caption on its other side, as a
+      // bracket does, and level with it; any other area has it below.
+      if (part.area && led)
+        return [
+          Constraint.distribute(
+            { dir: "x", spacing: SEAT_GAP },
+            awayFromGuides ? [at(guide), p] : [p, at(guide)]
+          ),
+          Constraint.align({ y: "middle" }, [p, at(guide)]),
+        ];
       if (part.area)
         return [
           Constraint.distribute(

@@ -333,7 +333,9 @@ the example its field drives, found from the part's own values (`ownDims`,
   value, drawn in the room's scale, so it is as long as the part. Its
   caption is the guide's title and the value read (three significant
   digits, compact, and the measure's name: "137 count").
-- An area: the same caption, under the part. TODO(#1322): a bracket across
+- An area: the same caption, under the part, or, where a paint's leader
+  runs to the part, level with it on its far side from the guides, as a
+  bracket on such a part is, so the leader does not cross it. TODO(#1322): a bracket across
   it. The size an area is drawn at comes from the glyph fit, and a `rect`
   reads a length, so no bracket can be drawn as long as the part.
 - A paint: its swatches or ramp in a column beside the example, with a
