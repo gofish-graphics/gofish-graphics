@@ -106,7 +106,8 @@ export interface ChartIR extends BaseIRNode {
   data: DataIR;
   operators?: OperatorIR[];
   mark: MarkIR;
-  options?: Record<string, unknown>;
+  /** The chart's options, or a `firstFit` choice among them. */
+  options?: Record<string, unknown> | FirstFitIR<Record<string, unknown>>;
   zOrder?: number;
   /** `chart(...).hidden(b)`: the chart is laid out and paints nothing. */
   hidden?: boolean;
@@ -435,16 +436,17 @@ export type AxisOptions =
       /** Under a coord: where the axis sits along the other coordinate. */
       at?: "start" | "end" | number | string;
       side?: "start" | "end";
-      label?: AxisLabelOptions;
+      label?: AxisLabelOptions | FirstFitIR<AxisLabelOptions>;
       levels?: (boolean | CalendarPartitionIR)[];
       divider?: boolean | boolean[];
     };
 
 /** How one axis's labels are drawn (`axes.x.label`): `angle` and `align`,
  *  each one value for every level or an array per level, nearest the plot
- *  first. */
+ *  first, and `hidden`, which hides every level's labels. */
 export type AxisLabelOptions = {
-  angle?: number | number[] | "auto";
+  angle?: number | number[] | "auto" | FirstFitIR<number | number[]>;
+  hidden?: boolean;
   align?: "start" | "center" | ("start" | "center" | true)[];
 };
 
@@ -900,6 +902,19 @@ export type PlacementIR =
 // ---------------------------------------------------------------------------
 
 /**
+ * A `firstFit` choice: the alternatives, in order. A spec with choices
+ * stands for the straightline specs that take one alternative for each; the
+ * render draws the first whose layout fits its size with no two labels
+ * overlapping (gofish-graphics `choice/firstFit.ts`). It sits in a mark
+ * position, as a chart's options, and in the option fields whose type
+ * declares it (`t.choosable`).
+ */
+export interface FirstFitIR<T> {
+  type: "firstFit";
+  alternatives: T[];
+}
+
+/**
  * What a mark position holds: a chart's `mark`, a combinator's child, a cut's
  * `source`, a drawing `.relate(...)` clause. Besides the mark kinds, a mark
  * position may hold a whole chart, as in JS, where `.mark(chart(...))` and
@@ -911,6 +926,7 @@ export type PlacementIR =
  * the same things.
  */
 export type MarkIR =
+  | FirstFitIR<MarkIR>
   | LeafMarkIR
   | CombinatorMarkIR
   | RefMarkIR

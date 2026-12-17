@@ -17,6 +17,7 @@ chart(seafood, axes=True).flow(spread(by="lake", dir="x")).mark(
 
 ```python
 chart(data, **options) -> ChartBuilder
+chart(data, first_fit([dict(**options), ...])) -> ChartBuilder  # a choice among options
 chart(**options) -> ChartBuilder  # empty scope — data inherited from context
 ```
 
@@ -88,16 +89,23 @@ chart(data, axes={"x": {"divider": [False, True]}})      # dividers at the secon
 ```
 
 Keys inside the per-axis dict are snake_case, like every keyword argument:
-`"title"`, `"side"`, `"label"`, `"levels"`, and `"divider"`, and inside `"label"`, `"angle"`
-and `"align"`. Any other key raises a `TypeError` that lists
+`"title"`, `"side"`, `"label"`, `"levels"`, and `"divider"`, and inside `"label"`, `"angle"`,
+`"hidden"` and `"align"`. Any other key raises a `TypeError` that lists
 the keys the dict takes.
 
 `"label"` sets how the axis's labels are drawn. Its `"angle"` rotates the tick
 and category labels clockwise by that many
 degrees. A list rotates each level of the axis separately, by the same
 depths as `"levels"`, nearest the plot first (`[45]` rotates only the
-innermost level), and `"auto"` picks 0, 45, or 90 degrees for each level so
-the labels do not collide.
+innermost level), and `"auto"` makes each category level a choice among 0,
+-45 and -90 degrees and hidden, in that order, so a turned level reads up
+and ends at its tick. A label at a negative angle ends at its tick, and one
+at a positive angle starts there. A number axis never turns its
+labels: `"auto"` there is upright, and an `"angle"` choice there is an
+error. Instead, by default, a number axis draws the densest 1-2-5 step of
+ticks whose labels do not overlap. `"hidden": True` hides every level's
+labels. `"label"`, and `"angle"`, may be a
+[`first_fit`](/python/api/operators/first-fit) choice.
 
 `"levels"` sets the axis's levels, its bands of labels, by depth, nearest
 the plot first. Every axis on the dimension has levels, counted from the

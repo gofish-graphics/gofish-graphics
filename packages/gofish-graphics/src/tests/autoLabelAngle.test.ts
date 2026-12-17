@@ -1,33 +1,31 @@
 /**
- * Unit tests for `label.angle: "auto"`: the generic whole-chart choice
- * (`src/ast/choice/choose.ts`), the per-row label collision score
- * (`src/ast/axes/autoLabelAngle.ts`), and the option's validation. Run:
- * `tsx src/tests/autoLabelAngle.test.ts` (wired into `pnpm test` as
- * `test:auto-label-angle`).
+ * Unit tests for `label.angle: "auto"`: one choice per label row
+ * (`src/ast/axes/autoLabelAngle.ts`) on the render's choice engine
+ * (`src/ast/choice/firstFit.ts`), with its check (`src/ast/choice/score.ts`),
+ * and the option's validation. Run: `tsx src/tests/autoLabelAngle.test.ts`
+ * (wired into `pnpm test` as `test:auto-label-angle`).
  *
- * The contract: each label row (axis depth) tries 0°, 45°, 90° in order and
- * keeps the first angle at which its labels do not collide; if all collide,
- * the one with the least overlap wins, ties going to the more preferred angle.
+ * The contract: each label row (axis depth) is a choice among 0°, -45°, -90°
+ * (and, for a category row, hidden), in that order. The render draws the
+ * first straightline spec whose labels do not overlap; when none passes, the
+ * one with the least overlap, ties going to the earlier.
  */
 // The library first, so its modules initialize in their usual order.
 import { chart, spread, rect, field, scatter, line, Unit, typed } from "../lib";
 import * as Serialize from "../serialize";
 import { inferColor } from "../ast/channels";
 import { datum } from "../ast/data";
+import { firstPassing, Straightline } from "../ast/choice/firstFit";
 import {
-  chooseFirstFit,
-  compareScores,
-  type Score,
-} from "../ast/choice/choose";
-import {
-  candidatesFor,
   collectLabelBoxes,
-  labelsFit,
-  rowScore,
-  scoreLabelRows,
+  layoutPasses,
+  scoreLabels,
+  scoreLayout,
   type LabelBox,
-} from "../ast/axes/autoLabelAngle";
+} from "../ast/choice/score";
+import { autoRowSetting } from "../ast/axes/autoLabelAngle";
 import type { LabelRowSetting } from "../ast/axes/elaborate";
+import type { RenderSession } from "../ast/_node";
 import { readAxisOptions, runLayout } from "../ast/gofish";
 import { Rect } from "../ast/shapes/rect";
 
@@ -43,82 +41,31 @@ function ok(name: string, cond: boolean, detail?: string): void {
   }
 }
 
-// --- chooseFirstFit --------------------------------------------------------
-
-console.log("chooseFirstFit");
-{
-  const ran: string[] = [];
-  const scores: Record<string, Score> = { a: [3, 1], b: [0, 0], c: [0, 0] };
-  const res = await chooseFirstFit(
-    ["a", "b", "c"],
-    async (c) => (ran.push(c), c),
-    (c) => scores[c]
-  );
-  ok("returns the first candidate that fits", res.candidate === "b");
-  ok("stops at the first fit", ran.join() === "a,b", ran.join());
-}
-{
-  const scores: Record<string, Score> = { a: [5, 2], b: [2, 9], c: [2, 1] };
-  const res = await chooseFirstFit(
-    ["a", "b", "c"],
-    async (c) => c,
-    (c) => scores[c]
-  );
-  ok("falls back to the lexicographic minimum", res.candidate === "c");
-}
-{
-  const res = await chooseFirstFit(
-    ["a", "b"],
-    async (c) => c,
-    () => [4, 4]
-  );
-  ok("breaks a fallback tie by preference order", res.candidate === "a");
-}
-{
-  const res = await chooseFirstFit(
-    ["a", "b"],
-    async (c) => c,
-    (c) => (c === "a" ? [0, 1] : [0, 0]),
-    (s) => s[1] === 0
-  );
-  ok("honors an explicit fit test", res.candidate === "b");
-}
-ok("compareScores orders lexicographically", compareScores([1, 5], [2, 0]) < 0);
-
 // --- label score -----------------------------------------------------------
 
 // A row of `n` labels of width `w` and height 10 whose origins sit `pitch`
 // apart along x, turned by `angle` (counterclockwise, like Text's `rotate`)
-// about their start baseline.
+// about their start baseline, `y` down the page.
 const row = (
   n: number,
   w: number,
   pitch: number,
   angle: number,
-  depth = 0,
-  kind: "ordinal" | "continuous" = "ordinal"
+  y = 0
 ): LabelBox[] =>
   Array.from({ length: n }, (_, i) => ({
-    dim: 0 as const,
-    kind,
-    depth,
-    pivot: [i * pitch, depth * 50] as [number, number],
+    pivot: [i * pitch, y] as [number, number],
     rotate: angle,
     rel: { minX: 0, maxX: w, minY: -3, maxY: 7 },
   }));
 
-/** The score of a row, or zero when the row is absent (hidden). */
-const scoreOf = (
-  boxes: LabelBox[],
-  dim: 0 | 1 = 0,
-  depth = 0,
-  kind: "ordinal" | "continuous" = "ordinal"
-): Score => rowScore(scoreLabelRows(boxes), { dim, kind, depth });
-
-console.log("scoreLabelRows");
-ok("separated labels score zero", scoreOf(row(4, 20, 30, 0)).join() === "0,0");
+console.log("scoreLabels");
+ok(
+  "separated labels score zero",
+  scoreLabels(row(4, 20, 30, 0)).join() === "0,0"
+);
 {
-  const s = scoreOf(row(3, 20, 15, 0));
+  const s = scoreLabels(row(3, 20, 15, 0));
   ok(
     "overlapping labels count area and pairs",
     s[0] === 100 && s[1] === 2,
@@ -126,7 +73,7 @@ ok("separated labels score zero", scoreOf(row(4, 20, 30, 0)).join() === "0,0");
   );
 }
 {
-  const s = scoreOf(row(2, 20, 21, 0));
+  const s = scoreLabels(row(2, 20, 21, 0));
   ok(
     "a 1px gap is a collision with no area",
     s[0] === 0 && s[1] === 1,
@@ -136,7 +83,7 @@ ok("separated labels score zero", scoreOf(row(4, 20, 30, 0)).join() === "0,0");
 {
   // Slanted parallel labels: their axis-aligned boxes overlap, but the
   // labels themselves do not (perpendicular clearance 30·sin45 ≈ 21 > 10).
-  const s = scoreOf(row(4, 60, 30, -45));
+  const s = scoreLabels(row(4, 60, 30, -45));
   ok(
     "parallel slanted labels are compared in their own frame",
     s.join() === "0,0",
@@ -144,112 +91,84 @@ ok("separated labels score zero", scoreOf(row(4, 20, 30, 0)).join() === "0,0");
   );
 }
 {
-  const boxes = [
-    ...row(3, 20, 15, 0),
-    ...row(3, 20, 30, 0).map((b) => ({ ...b, dim: 1 as const })),
-  ];
-  ok(
-    "axes are scored separately",
-    scoreOf(boxes, 0).join() === "100,2" && scoreOf(boxes, 1).join() === "0,0"
-  );
-}
-{
-  // Depth 1 sits exactly where depth 0 does, offset half a pitch: were they one
-  // row, they would collide.
-  const a = row(2, 20, 30, 0);
-  const b = row(2, 20, 30, 0).map((x) => ({
-    ...x,
-    depth: 1,
-    pivot: [x.pivot[0] + 15, 0] as [number, number],
-  }));
-  const s = [...scoreLabelRows([...a, ...b]).values()].map((r) =>
-    r.score.join()
-  );
-  ok(
-    "levels are scored as separate rows",
-    s.join("|") === "0,0|0,0",
-    s.join("|")
-  );
-}
-{
-  // A continuous tick row and an ordinal depth 0 on the same axis are
-  // different rows, even though both are depth 0.
-  const a = row(2, 20, 30, 0, 0, "continuous");
-  const b = row(2, 20, 30, 0, 0, "ordinal").map((x) => ({
-    ...x,
-    pivot: [x.pivot[0] + 15, 0] as [number, number],
-  }));
-  ok(
-    "kinds are scored as separate rows",
-    scoreLabelRows([...a, ...b]).size === 2
-  );
+  // Every label is checked against every other, whatever row it is in.
+  const s = scoreLabels([...row(2, 20, 30, 0), ...row(2, 20, 30, 0, 4)]);
+  ok("labels of different rows are checked too", s[1] === 2, s.join());
 }
 
 // --- choosing a setting on synthetic label geometry --------------------------
 
-// A labels-only "chart" with an inner row (depth 0) and an outer row (depth 1),
-// both set to the candidate, as a uniform run sets every row. A hidden row
-// draws no labels. The angle Text receives is counterclockwise; the
-// screen-clockwise user angle is its negation. Each row picks its own setting
-// from the same runs.
+// A labels-only "chart" with an inner row (depth 0) and an outer row (depth
+// 1, far enough below that no turn reaches it), each its own choice
+// (`autoRowSetting`), laid out by the engine. A
+// hidden row draws no labels. The angle Text receives is counterclockwise;
+// the screen-clockwise user angle is its negation.
 const pickRows = async (
   inner: [w: number, pitch: number],
   outer: [w: number, pitch: number],
   innerKind: "ordinal" | "continuous" = "ordinal"
 ): Promise<LabelRowSetting[]> => {
-  const draw = (
-    c: LabelRowSetting,
-    spec: [number, number],
-    depth: number,
-    kind: "ordinal" | "continuous"
-  ) =>
+  const draw = (c: LabelRowSetting, spec: [number, number], depth: number) =>
     c === "hidden"
       ? []
-      : row(depth === 0 ? 6 : 2, spec[0], spec[1], -(c ?? 0), depth, kind);
-  const uniform = async (c: LabelRowSetting) => [
-    ...draw(c, inner, 0, innerKind),
-    ...draw(c, outer, 1, "ordinal"),
-  ];
-  const pick = async (depth: number, kind: "ordinal" | "continuous") => {
-    const labelRow = { dim: 0 as const, kind, depth };
-    return (
-      await chooseFirstFit(
-        candidatesFor(labelRow),
-        uniform,
-        (boxes) => scoreOf(boxes, 0, depth, kind),
-        labelsFit
-      )
-    ).candidate;
-  };
-  return [await pick(0, innerKind), await pick(1, "ordinal")];
+      : row(depth === 0 ? 6 : 2, spec[0], spec[1], -(c ?? 0), depth * 200);
+  const { result } = await firstPassing(
+    async (line) => {
+      const session = { straightline: line } as RenderSession;
+      const a = autoRowSetting({ dim: 0, kind: innerKind, depth: 0 }, session);
+      const b = autoRowSetting({ dim: 0, kind: "ordinal", depth: 1 }, session);
+      return {
+        result: {
+          picks: [a, b],
+          boxes: [...draw(a, inner, 0), ...draw(b, outer, 1)],
+        },
+        line,
+      };
+    },
+    (r) => scoreLabels(r.boxes),
+    (s) => s[1] === 0
+  );
+  return result.picks;
 };
 
 console.log("choosing a setting per row");
 ok("0° fits → 0°", (await pickRows([20, 30], [30, 100])).join() === "0,0");
 ok(
-  "inner collides at 0°, outer fits → inner 45°, outer 0°",
-  (await pickRows([60, 20], [30, 100])).join() === "45,0"
+  "inner collides at 0°, outer fits → inner -45°, outer 0°",
+  (await pickRows([60, 20], [30, 100])).join() === "-45,0",
+  (await pickRows([60, 20], [30, 100])).join()
 );
 ok(
-  "inner fits only at 90°, outer fits → inner 90°, outer 0°",
-  (await pickRows([60, 13], [30, 100])).join() === "90,0"
+  "inner fits only at -90°, outer fits → inner -90°, outer 0°",
+  (await pickRows([60, 13], [30, 100])).join() === "-90,0",
+  (await pickRows([60, 13], [30, 100])).join()
 );
 {
   const first = await pickRows([60, 4], [30, 100]);
   const again = await pickRows([60, 4], [30, 100]);
   ok(
-    "a category row colliding at 0°, 45° and 90° is hidden, deterministically",
+    "a category row colliding at 0°, -45° and -90° is hidden, deterministically",
     first.join() === "hidden,0" && again.join() === "hidden,0",
     first.join()
   );
 }
 {
+  // A numeric row is no choice: its axis draws fewer ticks instead.
   const s = await pickRows([60, 4], [30, 100], "continuous");
   ok(
-    "a continuous row is never hidden: it falls back to the least overlap (90°)",
-    s.join() === "90,0",
+    "a continuous row is upright, never turned or hidden",
+    s.join() === ",0",
     s.join()
   );
+}
+{
+  let threw = "";
+  try {
+    autoRowSetting({ dim: 0, kind: "ordinal", depth: 0 }, {} as RenderSession);
+  } catch (e) {
+    threw = (e as Error).message;
+  }
+  ok("a row chosen outside a render throws", threw.includes("runLayout"));
 }
 
 // --- validation --------------------------------------------------------------
@@ -270,15 +189,15 @@ const angleOf = (axes: any) =>
     .join("|");
 ok(
   '"auto" inside a per-level array is an error',
-  (await errorOf(() => angleOf({ x: { label: { angle: ["auto"] } } }))).includes(
-    "axes.x.label.angle[0]: expected number"
-  )
+  (
+    await errorOf(() => angleOf({ x: { label: { angle: ["auto"] } } }))
+  ).includes("axes.x.label.angle[0]: expected number")
 );
 ok(
   "an unknown string is an error",
-  (await errorOf(() => angleOf({ x: { label: { angle: "sideways" } } }))).includes(
-    'axes.x.label.angle: expected one of "auto", got "sideways"'
-  )
+  (
+    await errorOf(() => angleOf({ x: { label: { angle: "sideways" } } }))
+  ).includes('axes.x.label.angle: expected one of "auto", got "sideways"')
 );
 ok(
   "the old flat labelAngle key is an error naming label",
@@ -292,15 +211,13 @@ ok(
   }) === "auto|45,0"
 );
 ok(
-  '"auto" on a prebuilt node is an error',
-  (
-    await errorOf(() =>
-      runLayout(
-        { w: 100, h: 100, axes: { x: { label: { angle: "auto" } } } },
-        Rect({ w: 10, h: 10 })
-      )
+  '"auto" on a prebuilt node with nothing to turn lays out once',
+  (await errorOf(() =>
+    runLayout(
+      { w: 100, h: 100, axes: { x: { label: { angle: "auto" } } } },
+      Rect({ w: 10, h: 10 })
     )
-  ).includes("rebuildable")
+  )) === ""
 );
 
 // --- end to end through a chart builder -------------------------------------
@@ -328,12 +245,16 @@ const groupedProducts = () =>
     )
     .mark(rect({ h: "sales", fill: "product" }));
 
-/** The distinct rotations of the inner (product) and outer (region) rows. */
+/** The distinct rotations of the inner (product) and outer (region) rows.
+ *  The y axis is off: at this height its tick labels sit closer than the
+ *  check's clearance, so no straightline spec would pass (see
+ *  `choice/score.ts`). */
 const rowAngles = async (w: number): Promise<[number[], number[]]> => {
   const doc = await groupedProducts().toDisplayList({
     w,
     h: 210,
     legend: false,
+    axes: { x: { label: { angle: "auto" } }, y: false },
   });
   const inner = new Set<number>();
   const outer = new Set<number>();
@@ -356,8 +277,8 @@ console.log("end to end");
   );
   const [narrowIn, narrowOut] = await rowAngles(220);
   ok(
-    "a narrow chart turns the inner row and leaves the outer row upright",
-    narrowIn.length === 1 && narrowIn[0] !== 0 && narrowOut.join() === "0",
+    "a narrow chart turns the inner row to read up and leaves the outer row upright",
+    narrowIn.length === 1 && narrowIn[0] < 0 && narrowOut.join() === "0",
     `${narrowIn}|${narrowOut}`
   );
   // 130 px is the whole graphic, its y axis included (#1032).
@@ -368,50 +289,43 @@ console.log("end to end");
     `${tinyIn}|${tinyOut}`
   );
 
-  // The final (combined) run keeps every row collision-free that its uniform
-  // run found collision-free: turning the inner row must not make the outer
-  // row collide.
+  // The chosen layout passes the check: no two of its labels overlap.
   for (const w of [900, 400, 220, 90]) {
     const builder = groupedProducts();
+    const options = {
+      w,
+      h: 210,
+      legend: false,
+      axes: { x: { label: { angle: "auto" as const } }, y: false as const },
+    };
     const node = await builder.resolve();
-    node.rebuild = () => builder.resolve();
-    const data = await runLayout(
-      { w, h: 210, legend: false, axes: { x: { label: { angle: "auto" } } } },
-      node
-    );
-    const scores = [
-      ...scoreLabelRows(collectLabelBoxes(data.child)).values(),
-    ].filter((r) => r.row.dim === 0);
+    node.rebuild = async () => ({ node: await builder.resolve(), options });
+    const data = await runLayout(options, node);
+    const score = scoreLayout(data);
     ok(
-      `w=${w}: every row of the chosen layout is collision-free`,
-      scores.length > 0 && scores.every((r) => labelsFit(r.score)),
-      scores
-        .map((r) => `${r.row.dim}:${r.row.depth}=${r.score.join()}`)
-        .join(" ")
+      `w=${w}: the chosen layout passes the check`,
+      layoutPasses(score),
+      score.join()
     );
   }
 
-  // Labels that `label.angle` does not rotate are not scored by "auto": a
-  // length entry's label in the legend, and a time axis's row labels.
+  // The check reads every label: an axis's labels and the text of
+  // `.label()`. A time axis's row labels are not read.
   {
-    const deltaChart = chart([
+    const labeled = chart([
       { g: "a", v: 10 },
       { g: "b", v: 40 },
-      { g: "c", v: 25 },
     ])
-      .flow(spread({ by: "g", dir: "x", alignment: "middle" }))
-      .mark(rect({ h: "v", w: 20 }));
-    const delta = await runLayout(
-      { w: 300, h: 200, axes: true },
-      await (deltaChart as any).resolve()
-    );
-    const deltaRows = collectLabelBoxes(delta.child).map(
-      (b) => `${b.dim}:${b.kind}`
+      .flow(spread({ by: "g", dir: "x" }))
+      .mark(rect({ h: "v" }).label("v"));
+    const data = await runLayout(
+      { w: 300, h: 200, axes: { x: true, y: false } },
+      await (labeled as any).resolve()
     );
     ok(
-      "a length entry's label is not scored",
-      deltaRows.length === 3 && deltaRows.every((r) => r === "0:ordinal"),
-      deltaRows.join(" ")
+      "axis labels and .label() text are both read",
+      collectLabelBoxes(data.child).length === 4,
+      String(collectLabelBoxes(data.child).length)
     );
     const timeChart = chart(
       typed(
@@ -429,7 +343,7 @@ console.log("end to end");
       await (timeChart as any).resolve()
     );
     ok(
-      "a time axis's row labels are not scored",
+      "a time axis's row labels are not read",
       collectLabelBoxes(time.child).length === 0
     );
   }
@@ -443,7 +357,7 @@ console.log("end to end");
       spread({ by: "product", dir: "x" })
     )
     .mark(rect({ h: "sales" }))
-    .toDisplayList({ w: 300, h: 210 });
+    .toDisplayList({ w: 900, h: 400 });
   const ticks: number[] = [];
   const walk = (it: any) => {
     if (it.kind === "text" && /^\d+$/.test(it.text)) ticks.push(it.rotate ?? 0);
@@ -486,13 +400,18 @@ const warningsOf = async (
     await builder.toDisplayList({
       w: 90,
       h: 210,
-      axes: { x: { label: { angle: "auto" } } },
+      axes: { x: { label: { angle: "auto" } }, y: false },
       ...(opts.legend === false ? { legend: false } : {}),
     });
   } finally {
     console.warn = warn;
   }
-  return warnings.filter((w) => w.includes('label.angle: "auto"'));
+  // Only the product row's warning: at w=90 the legend does not fit, so no
+  // straightline spec passes and the least bad one hides the region row too
+  // (the check is one score for the whole chart).
+  return warnings.filter(
+    (w) => w.includes('label.angle: "auto"') && w.includes("product")
+  );
 };
 
 console.log("unlabeled-categories warning");

@@ -4419,8 +4419,63 @@ def offset(
     return OffsetMark("offset", child=child, x=x, y=y)
 
 
+class FirstFit:
+    """A ``first_fit([a, b, c])`` choice: the alternatives, in order. Mirrors
+    JS ``firstFit`` (``packages/gofish-graphics/src/ast/choice/firstFit.ts``).
+
+    A spec with choices stands for the straightline specs that take one
+    alternative for each choice. The render draws the first whose layout
+    draws nothing past its size and has no two labels overlapping; with
+    several choices, the one written later gives way first. It is a value:
+    it sits where its alternatives would, in a mark position, as a chart's
+    options (``chart(data, first_fit([...]))``), and in the option fields
+    that take one (``axes.x.label``, ``axes.x.label.angle``).
+    """
+
+    _name = None
+
+    def __init__(self, alternatives: List[Any]) -> None:
+        if len(alternatives) == 0:
+            raise ValueError("first_fit: give at least one alternative")
+        self.alternatives = list(alternatives)
+
+    def children(self) -> List[Any]:
+        """The mark positions a choice of marks holds: its alternatives."""
+        return [a for a in self.alternatives if hasattr(a, "children")]
+
+    def to_wire(self, write: Callable[[Any], Any]) -> dict:
+        """The choice's wire form, each alternative written by ``write``."""
+        return {
+            "type": "firstFit",
+            "alternatives": [write(a) for a in self.alternatives],
+        }
+
+    def to_dict(self, payload: "_Payload") -> dict:
+        """A choice in a mark position: the choice of its marks' IR."""
+        return self.to_wire(lambda alt: _as_mark(alt).to_dict(payload))
+
+
+def first_fit(alternatives: List[Any]) -> FirstFit:
+    """A choice among ``alternatives``, tried in order: the render draws the
+    first straightline spec whose layout fits its size with no two labels
+    overlapping, and, when none does, the least bad, the earlier on a tie.
+
+        chart(visits, first_fit([dict(w=360, h=180, axes=True), dict(axes=False)]))
+        .mark(first_fit([rect(h="count").label("caption"), rect(h="count")]))
+        chart(data, axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}})
+
+    Args:
+        alternatives: The alternatives, in the order they are tried: marks,
+            chart options (dicts of ``chart`` keywords), or values of an
+            option field that takes a choice.
+    """
+    return FirstFit(list(alternatives))
+
+
 def chart(
     data: Any = _PREVIOUS_LAYER_MARKS,
+    choice: Optional[FirstFit] = None,
+    /,
     **options: Any,
 ) -> ChartBuilder:
     """
@@ -4472,6 +4527,15 @@ def chart(
     Returns:
         ChartBuilder instance
     """
+    if choice is not None:
+        if not isinstance(choice, FirstFit) or options:
+            raise TypeError(
+                "chart(data, choice): the second argument is a first_fit([...]) "
+                "of option dicts, given instead of keyword options"
+            )
+        return ChartBuilder(
+            data, choice.to_wire(lambda alt: _chart_opts(**alt) or {})
+        )
     return ChartBuilder(data, _chart_opts(**options) or None)
 
 

@@ -23,7 +23,8 @@ import {
   type ChromeRing,
 } from "../elaborationUtils";
 import { datum } from "../data";
-import { ticksIn } from "../steps";
+import { tickLadder, ticksAtStep, ticksIn } from "../steps";
+import type { AxisLabelChoice, TickChoice } from "../choice/labelChoice";
 import {
   isORDINAL,
   isCONTINUOUS,
@@ -133,8 +134,12 @@ export type LabelRow = {
  *  taking no space. Only an ordinal row can be hidden. */
 export type LabelRowSetting = number | "hidden" | undefined;
 
-/** The setting of every label row. Axis elaboration asks it once per row. */
-export type LabelRowSettings = (row: LabelRow) => LabelRowSetting;
+/** The setting of every label row, given the row and, for a category row,
+ *  the field it labels. Axis elaboration asks it once per row. */
+export type LabelRowSettings = (
+  row: LabelRow,
+  field?: string
+) => LabelRowSetting;
 
 /** The row settings a manual `label.angle` per axis describes (see
  *  `AxisLabelOptions.angle`): a number for every level, or per level. */
@@ -144,63 +149,76 @@ export const labelRowSettingsFromAngles =
     entryAt(angles[row.dim], row.depth);
 
 /**
- * How a `label.angle`-rotated label is anchored to its tick/key — the
- * "hanging point" rule: the point of the rotated label nearest the axis line
- * is the point placed at the band/tick center, not the rotated bbox's
- * middle. `trackAlign` picks the `Constraint.align`/`Spread` anchor mode
- * along the TRACK axis (the axis's own direction — horizontal for an
- * x-axis); `textAnchor` picks which end of the (pre-rotation) label is its
- * x origin, i.e. the x that `"baseline"` alignment pins (see `_node.ts`'s
- * `_pinAnchor`: a `"baseline"` anchor places a node's local coordinate 0,
- * not a bbox edge). `Text`'s rotation is applied about a point with that
- * same x (`text.tsx`), so on an x track pinning it IS pinning the rotation
- * pivot. (A text's y origin is its box's start edge, like a rect's, so on a
- * y track the pin lands the rotated box's start edge instead.)
+ * How a turned label meets its tick (or the slot it labels): the "hanging
+ * point" rule. Text that runs along the axis or square across it (0° and
+ * 90° on either axis) is centered on its tick; square across it, its end
+ * nearest the axis is then at the tick. Text at a slant has one end nearer
+ * the axis, and that end sits at the tick:
+ * the start of a label that runs away from the axis, the end of one that
+ * runs toward it. Angles are screen-clockwise, so on a bottom x axis `45`
+ * hangs from the start and reads down, and `-45` ends at the tick and reads
+ * up; on a top x axis it is the other way round, and on a left y axis both
+ * end at the tick.
  *
- * Rule (screen-clockwise angle `a`; a bottom x-axis is the easiest intuition,
- * but the derivation only depends on the label's own local frame, not which
- * axis or side owns it):
- *  - `a` is 0/undefined: `trackAlign: "middle"` — plain bbox-middle
- *    centering, IDENTICAL to the unrotated path (no rotation is applied at
- *    all, so this case never even reaches `Text`'s `rotate`/`textAnchor`).
- *  - `|a| === 90`: also `trackAlign: "middle"` — the rotated column's bbox
- *    middle already centers it horizontally on the tick (explicit user
- *    feedback: this must not regress).
- *  - `0 < a < 90` (slants down-right): `trackAlign: "baseline"`,
- *    `textAnchor: "start"` — the pivot is the FIRST character's origin, so
- *    the label hangs from its start (Vega-Lite's 45° look).
- *  - `-90 < a < 0` (slants up-right): `trackAlign: "baseline"`,
- *    `textAnchor: "end"` — the pivot is the LAST character's origin, so the
- *    label hangs from its end (matplotlib's `ha="right"` look).
+ * `rotate` is passed to `Text`; `textAnchor` is which end of the text is
+ * its origin, the point `Text` turns it about; `along` is what of the label
+ * sits at the tick along the axis: its box's middle, its text's origin (on
+ * an x axis, where `"baseline"` alignment pins a text's x origin), or, on a
+ * y axis, where a text's y origin is its box's top edge, the box's low or
+ * high screen edge, whichever the near end is at. Across the axis a label is
+ * seated by its box's edge nearest the axis, like any label.
  *
- * Caveat, deliberately accepted: the label's pivot sits on its
- * baseline (`dominantBaseline: "auto"`), not the
- * ascender-TOP corner a literal "nearest point on the rotated bbox" geometric
- * derivation would use. The two differ by `ascent·sin(a)` — a couple of
- * pixels at these font sizes/angles — which the constraint system can't
- * express without extra bbox-edge arithmetic (`AlignAnchor` only has
- * `start`/`middle`/`end`/`baseline`, no fractional point). Using the
- * baseline pivot directly is visually indistinguishable here and needs no
- * extra machinery.
+ * Caveat, deliberately accepted: the point placed at the tick is the near
+ * end's baseline point on x, and its box's corner edge on y, not the corner
+ * of the turned glyph box a geometric "nearest point" rule would take. They
+ * differ by a couple of pixels at these font sizes, which the constraint
+ * anchors (`start`, `middle`, `end`, `baseline`) cannot express without
+ * more machinery.
  */
-type LabelRotation = {
+export type LabelRotation = {
   /** The degrees to pass to `Text`'s `rotate` (screen-clockwise). */
   rotate: number;
-  trackAlign: "middle" | "baseline";
   textAnchor: "start" | "end";
+  along: "middle" | "origin" | "low" | "high";
+  /** `along` as a `Constraint.align` anchor on the axis, in the axis
+   *  order of the node the label is seated in. */
+  anchor: AlignAnchor;
 };
 
-function resolveLabelRotation(
-  a: number | undefined
+/** How a label at `angle` on an axis along `dim` is turned and placed (see
+ *  {@link LabelRotation}), with its row on the `side` of the plot on the
+ *  screen (top or left is `"start"`), seated in a node whose axis order on
+ *  `dim` runs `direction` to the pixels. Upright is `undefined`. */
+export function labelPlacement(
+  dim: 0 | 1,
+  angle: number | undefined,
+  side: "start" | "end",
+  direction: AxisDirection = 1
 ): LabelRotation | undefined {
-  if (!a) return undefined;
-  if (Math.abs(a) === 90) {
-    return { rotate: a, trackAlign: "middle", textAnchor: "start" };
-  }
+  if (!angle) return undefined;
+  const r = (angle * Math.PI) / 180;
+  const [dx, dy] = [Math.cos(r), Math.sin(r)];
+  // Text along the axis or square across it: centered on its tick.
+  if (Math.abs(dx) < 1e-9 || Math.abs(dy) < 1e-9)
+    return {
+      rotate: angle,
+      textAnchor: "start",
+      along: "middle",
+      anchor: "middle",
+    };
+  // Which way the text runs away from the axis, across it: from a row at
+  // the screen end (bottom, right), the axis is at smaller coordinates.
+  const away = (dim === 0 ? dy : dx) * (side === "end" ? 1 : -1);
+  const textAnchor = away > 0 ? "start" : "end";
+  if (dim === 0)
+    return { rotate: angle, textAnchor, along: "origin", anchor: "baseline" };
+  // On y, the near end is at the box's top or bottom edge.
+  const nearIsLower = textAnchor === "end" ? dy > 0 : dy < 0;
   return {
-    rotate: a,
-    trackAlign: "baseline",
-    textAnchor: a < 0 ? "end" : "start",
+    rotate: angle,
+    textAnchor,
+    along: nearIsLower ? "high" : "low",
+    anchor: orientSide(nearIsLower ? "end" : "start", direction),
   };
 }
 
@@ -246,7 +264,7 @@ function tickMark(
   side: "start" | "end",
   crossDirection: AxisDirection,
   labelAngle: number | undefined,
-  depth: number
+  tag: NonNullable<GoFishNode["axisLabel"]>
 ): GoFishNode {
   const atPixelStart = side === orientSide("start", crossDirection);
   const text = Text({
@@ -255,8 +273,7 @@ function tickMark(
     fill: AXIS_COLOR,
     rotate: labelAngle,
   });
-  // A numeric axis is one level, at `depth` among the levels of the dim.
-  text.axisLabel = { dim, kind: "continuous", depth };
+  text.axisLabel = tag;
   const tick = tickRect(dim);
   return (Spread as any)(
     {
@@ -403,10 +420,10 @@ function positionAxis(opts: {
       // Heterogeneous per-child anchor (see `positionAxis`'s `tickLabel` doc
       // comment): the label pivots at its own origin when oblique; the tick
       // keeps "middle" either way.
-      const anchors: AlignAnchor[] =
-        opts.labelRotation?.trackAlign === "baseline"
-          ? ["baseline", "middle"]
-          : ["middle", "middle"];
+      const anchors: AlignAnchor[] = [
+        opts.labelRotation?.anchor ?? "middle",
+        "middle",
+      ];
       tickValues.forEach((_, i) => {
         const label = slot(tickLabelNodes[i]);
         const tick = ticks[i];
@@ -457,11 +474,10 @@ function positionAxis(opts: {
  *  `nice` is the d3-niced [min, max] of the domain, computed once by
  *  `elaborationsFor`.
  *
- *  `labelRotation`'s `trackAlign` picks how each tick's label is built (see
+ *  `labelRotation`'s `along` picks how each tick's label is built (see
  *  `tickMark`'s and `positionAxis`'s `tickLabel` doc comments for why): the
- *  "middle" case (unrotated / ±90°) nests the label inside the tick node via
- *  `tickMark`, unchanged from before the hanging-point rule; the "baseline"
- *  (oblique) case keeps the tick bare and gives `positionAxis` a separate
+ *  "middle" case (text along the axis) nests the label inside the tick node
+ *  via `tickMark`; a slanted label keeps the tick bare and gives `positionAxis` a separate
  *  `tickLabel` builder instead, so the data-position pin never targets the
  *  (asymmetric, rotated) label's own bbox.
  *
@@ -477,12 +493,27 @@ function elaborateContinuousAxis(
   labelRotation: LabelRotation | undefined,
   mirrored: boolean,
   depth: number,
-  steps: readonly number[] | undefined
+  steps: readonly number[] | undefined,
+  pixelSide: "start" | "end",
+  step: { at?: number; key: string } | undefined
 ): AxisElaboration {
   const [niceMin, niceMax] = nice;
-  const tickValues = ticksIn(niceMin, niceMax, ticks.count, steps);
-  const oblique = labelRotation?.trackAlign === "baseline";
+  // The step the render chose (`tickStepChoice`), else the default ticks.
+  const tickValues =
+    step?.at === undefined
+      ? ticksIn(niceMin, niceMax, ticks.count, steps)
+      : ticksAtStep(niceMin, niceMax, step.at);
+  const oblique = (labelRotation?.along ?? "middle") !== "middle";
   const tickText = (v: number) => fmtNum(mirrored ? Math.abs(v) : v);
+  // A numeric axis is one level, at `depth` among the levels of the dim.
+  const tag = (value: number): NonNullable<GoFishNode["axisLabel"]> => ({
+    dim,
+    kind: "continuous",
+    depth,
+    side: pixelSide,
+    value,
+    ticks: step?.key,
+  });
   return positionAxis({
     dim,
     lineMin: niceMin,
@@ -497,7 +528,7 @@ function elaborateContinuousAxis(
             side,
             crossDirection,
             labelRotation?.rotate,
-            depth
+            tag(v)
           ),
     tickLabel: oblique
       ? (v) => {
@@ -508,7 +539,7 @@ function elaborateContinuousAxis(
             rotate: labelRotation!.rotate,
             textAnchor: labelRotation!.textAnchor,
           });
-          label.axisLabel = { dim, kind: "continuous", depth };
+          label.axisLabel = tag(v);
           return label;
         }
       : undefined,
@@ -822,7 +853,8 @@ function elaborateOrdinalAxis(
   entries: readonly (LevelEntry | undefined)[],
   outermost: boolean,
   below: DimFold,
-  labelFont: ResolvedFont
+  labelFont: ResolvedFont,
+  pixelSide: "start" | "end"
 ): {
   elaboration: AxisElaboration;
   names: string[];
@@ -1022,6 +1054,8 @@ function elaborateOrdinalAxis(
         kind: "ordinal",
         depth: depth0 + k,
         field: title,
+        side: pixelSide,
+        ...(aligns[k] === "start" ? { align: "start" as const } : {}),
       };
       if (aligns[k] === "start") {
         const box = runStartBox({
@@ -1089,11 +1123,12 @@ function elaborateOrdinalAxis(
     // on it is ink along the axis. Across the axis a label is seated past the
     // content, and takes room there.
     for (const { label, on, k } of pairs) {
-      const anchors: AlignAnchor[] =
-        aligns[k] === "center" &&
-        settings[k].rotation?.trackAlign === "baseline"
-          ? ["baseline", "middle"]
-          : ["middle", "middle"];
+      const anchors: AlignAnchor[] = [
+        aligns[k] === "center"
+          ? (settings[k].rotation?.anchor ?? "middle")
+          : "middle",
+        "middle",
+      ];
       cs.push(
         Constraint.align({ [trackAxis]: anchors } as any, [at(label), at(on)])
       );
@@ -1382,12 +1417,22 @@ function elaborationsFor(
     dim === 0 ? wrapperDirection(node) : 1;
   const axisSide = (dim: 0 | 1): "start" | "end" =>
     sides[dim] ?? defaultAxisSide(dim, wide[dim], crossDirection(dim));
-  // Returns the full hanging-point descriptor (see `LabelRotation`), not
-  // just the angle — `resolveLabelRotation` also derives the track-axis
-  // alignment mode and, for an oblique angle, which end of the label anchors
-  // the rotation pivot.
+  // The screen side of the plot an axis's labels are on: top or left is
+  // "start".
+  const pixelSide = (dim: 0 | 1): "start" | "end" =>
+    axisSide(dim) === orientSide("start", crossDirection(dim))
+      ? "start"
+      : "end";
+  // How a row's labels are turned and placed at their ticks (see
+  // `LabelRotation`), not just the angle.
   const resolvedLabelRotation = (row: LabelRow): LabelRotation | undefined => {
     const setting = labelSettings(row);
+    if (row.kind === "continuous" && angleChosen(node, row.dim))
+      throw new Error(
+        `axes.${axisName(row.dim)}.label: a numeric axis draws fewer ticks ` +
+          `instead of turning its labels, so a firstFit of angles does not ` +
+          `apply to it. Give one angle, or "auto" (upright).`
+      );
     if (setting === "hidden") {
       // Only a category row can be hidden: a legend can carry categories, but
       // nothing else can carry a continuous axis's tick values.
@@ -1395,7 +1440,12 @@ function elaborationsFor(
         `axis elaboration: a ${row.kind} label row cannot be hidden`
       );
     }
-    return resolveLabelRotation(setting);
+    return labelPlacement(
+      row.dim,
+      setting,
+      pixelSide(row.dim),
+      row.dim === 1 ? wrapperDirection(node) : 1
+    );
   };
   // The shared tail of the continuous axes (numeric and time): one
   // gutter of constraints, a title anchor, and its levels (`names`), whose
@@ -1465,6 +1515,7 @@ function elaborationsFor(
         rows.map((r) => String(r.level))
       );
     } else if (kind === "absolute" && isCONTINUOUS(s)) {
+      const steps = spaceSteps(s);
       continuousAxis(
         dim,
         elaborateContinuousAxis(
@@ -1476,7 +1527,16 @@ function elaborationsFor(
           resolvedLabelRotation({ dim, kind: "continuous", depth: depth0 }),
           s.mirrored === true,
           depth0,
-          spaceSteps(s)
+          steps,
+          pixelSide(dim),
+          tickStepChoice(
+            node,
+            dim,
+            nices[dim]!,
+            ticks.count,
+            steps,
+            s.mirrored === true
+          )
         ),
         numericNames(dim)
       );
@@ -1491,7 +1551,7 @@ function elaborationsFor(
           align: align === true ? undefined : align,
           divider: optionAt(dim, "divider", depth),
         };
-        return labelSettings(row) === "hidden"
+        return labelSettings(row, spaceTitle(s)) === "hidden"
           ? { hidden: true, ...explicit }
           : {
               hidden: false,
@@ -1508,7 +1568,8 @@ function elaborationsFor(
         entriesFor(dim),
         !hasOuterAxis(node, dim),
         d,
-        labelFont()
+        labelFont(),
+        pixelSide(dim)
       );
       refBased.push(axis.elaboration);
       anchors[dim] = axis.elaboration.anchor;
@@ -1885,4 +1946,54 @@ function axisTitles(
       return cs;
     },
   };
+}
+
+/**
+ * A numeric axis's tick step: its choice among {@link tickLadder}'s steps,
+ * densest first, in the render's straightline spec (`choice/labelChoice.ts`).
+ * The first alternative, `undefined`, is the default ticks. Each axis the
+ * render elaborates is its own choice, keyed by its place in the order the
+ * render elaborates them, so panels with different ranges choose apart. An
+ * axis has no choice, and draws its default ticks, when its unit has steps
+ * of its own (degrees; declared shortcut: its ladder would climb its own
+ * steps), when its ladder has one step, or when the render cannot lay its
+ * tree out again.
+ */
+function tickStepChoice(
+  node: GoFishNode,
+  dim: 0 | 1,
+  nice: [number, number],
+  count: number,
+  steps: readonly number[] | undefined,
+  mirrored: boolean
+): { at?: number; key: string } | undefined {
+  const session = node.getRenderSession();
+  const line = session.straightline;
+  if (line === undefined || !session.relayable || steps !== undefined)
+    return undefined;
+  const ladder = tickLadder(nice[0], nice[1], count);
+  if (ladder.length < 2) return undefined;
+  const axes = (session.numericAxes ??= new Map());
+  if (!axes.has(node)) axes.set(node, axes.size);
+  const key = `ticks ${axes.get(node)}:${dim}`;
+  const choice: TickChoice = {
+    kind: "ticks",
+    key,
+    dim,
+    lo: nice[0],
+    hi: nice[1],
+    mirrored,
+  };
+  const at = line.pick(key, [undefined, ...ladder.slice(1)], choice);
+  return { at, key };
+}
+
+/** Whether the render's straightline spec met a choice of angle for every
+ *  label row on `dim` (an axis's `label.angle` or `label` given as a
+ *  `firstFit`, `choice/labelChoice.ts`). */
+function angleChosen(node: GoFishNode, dim: 0 | 1): boolean {
+  return (node.getRenderSession().straightline?.met ?? []).some((m) => {
+    const c = m.labels as AxisLabelChoice | undefined;
+    return c?.kind === "angle" && c.dim === dim && c.depth === undefined;
+  });
 }

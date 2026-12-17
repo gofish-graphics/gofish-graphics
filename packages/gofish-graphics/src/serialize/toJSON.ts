@@ -19,6 +19,7 @@
  * essay at `apps/docs/docs/internals/frontend/serialization.md`.
  */
 
+import { FirstFit } from "../ast/choice/firstFit";
 import { Frontend } from "gofish-ir";
 import type { Mark, Operator } from "./registry";
 import {
@@ -127,9 +128,23 @@ function wireFields(
             type: coord.type,
             ...wireFields(Frontend.COORDS[coord.type].fields, coord.opts, held),
           }
-        : Frontend.mapHeldNodes(accepted[key].type, value, heldToIR);
+        : choicesToIR(
+            Frontend.mapHeldNodes(accepted[key].type, value, heldToIR)
+          );
   }
   return out;
+}
+
+/** `value` with every `firstFit` choice in it written as its wire form,
+ *  `{ type: "firstFit", alternatives }` (`Frontend.FirstFitIR`).
+ *  TODO(#1485): the wire form has no identity, so one choice written in two
+ *  places reads back as two choices. */
+function choicesToIR(value: unknown): unknown {
+  return Frontend.walk(value, (v) =>
+    v instanceof FirstFit
+      ? { type: "firstFit", alternatives: v.alternatives.map(choicesToIR) }
+      : undefined
+  );
 }
 
 /** Marks held as option values, each with the object its IR goes in. */
@@ -163,13 +178,25 @@ function wireLabels(
   label: NonNullable<SerializeTag["label"]>,
   held: HeldMarks
 ): Frontend.LabelSpecIR[] {
-  return label.map(
-    ({ accessor, ...opts }) =>
-      ({
+  return label.flatMap(({ accessor, ...opts }) => {
+    if (opts.options instanceof FirstFit) {
+      // TODO(#1484): a choice of `.label()` options has no wire form
+      // yet: a label spec on the wire is flat (`Frontend.LabelSpecIR`), and
+      // where its choice goes is a design question. Like a function
+      // accessor, the label is left out of the IR.
+      console.warn(
+        "[gofish-ir] .label(accessor, firstFit([...])): a choice of label " +
+          "options has no IR form yet; the label is omitted from the IR."
+      );
+      return [];
+    }
+    return [
+      {
         accessor,
         ...wireFields(Frontend.LABEL_OPTIONS, opts, held),
-      }) as Frontend.LabelSpecIR
-  );
+      } as Frontend.LabelSpecIR,
+    ];
+  });
 }
 
 /**
@@ -380,12 +407,20 @@ async function chartBuilderToChartIR(
       );
     }
   }
-  if (options && Object.keys(options).length > 0) {
+  if (
+    options instanceof FirstFit ||
+    (options && Object.keys(options).length > 0)
+  ) {
     // A chart's options cross the wire as any construct's do, by their
     // declared types (`Frontend.CHART_OPTIONS`: a palette's `Pattern.repeat`
-    // unit is a held mark).
+    // unit is a held mark), and a choice among them as its alternatives.
     const held: HeldMarks = [];
-    ir.options = wireFields(Frontend.CHART_OPTIONS, options, held);
+    const wire = (o: AnyObject) =>
+      wireFields(Frontend.CHART_OPTIONS, o ?? {}, held);
+    ir.options =
+      options instanceof FirstFit
+        ? { type: "firstFit", alternatives: options.alternatives.map(wire) }
+        : wire(options);
     await fillHeldMarks(held, tables);
   }
   if (nodeZOrder !== undefined) {
@@ -479,6 +514,13 @@ async function markToIR(
     return mark instanceof LayerBuilder
       ? layerChainToIR(mark, tables)
       : chartBuilderToChartIR(mark as ChartBuilder<any>, tables);
+  }
+  // A choice among marks crosses as its alternatives (`Frontend.FirstFitIR`).
+  if ((mark as unknown) instanceof FirstFit) {
+    const alternatives: Frontend.MarkIR[] = [];
+    for (const alt of (mark as unknown as FirstFit<Mark<any>>).alternatives)
+      alternatives.push(await markToIR(alt, tables));
+    return { type: "firstFit", alternatives };
   }
   // A ref child (`ref("a")` in a combinator, an enclosure's member) is a
   // `RefMarkIR` by its name, the form fromJSON reads back with `ref(...)`.

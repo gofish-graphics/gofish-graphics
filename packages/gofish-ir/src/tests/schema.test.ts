@@ -672,9 +672,9 @@ check(
 );
 
 check(
-  "JSON Schema ChartIR.options refers to the generated ChartOptions $def",
-  (FRONTEND_IR_JSON_SCHEMA as any).$defs.ChartIR.properties.options.$ref ===
-    "#/$defs/ChartOptions" &&
+  "JSON Schema ChartIR.options is the generated ChartOptions $def or a firstFit choice of them",
+  (FRONTEND_IR_JSON_SCHEMA as any).$defs.ChartIR.properties.options.anyOf[0]
+    .$ref === "#/$defs/ChartOptions" &&
     JSON.stringify(
       Object.keys(
         (FRONTEND_IR_JSON_SCHEMA as any).$defs.ChartOptions.properties

@@ -1,0 +1,90 @@
+---
+order: 85
+---
+
+# first_fit
+
+A choice among alternatives, tried in order. A spec with `first_fit` values
+stands for the specs you get by replacing each `first_fit(...)` with one of
+its alternatives, its straightline specs. The render draws the first
+straightline spec whose layout passes the check.
+
+```python
+import math
+from gofish import chart, first_fit, line
+
+visits = [
+    {"day": day, "visitors": round(120 + 40 * math.sin(day / 3))}
+    for day in range(28)
+]
+
+chart(
+    visits, first_fit([dict(w=360, h=180, axes=True), dict(axes=False)])
+).mark(line(x="day", y="visitors")).render(w=200, h=60)
+```
+
+At 200 by 60 pixels the chart with axes does not fit, so the chart without
+axes is drawn.
+
+## Signature
+
+```python
+first_fit([alternative, ...]) -> FirstFit
+```
+
+`first_fit` returns a value. It goes where one of its alternatives would go:
+
+| Where                            | Example                                                              |
+| -------------------------------- | -------------------------------------------------------------------- |
+| A chart's options                | `chart(data, first_fit([dict(axes=True), dict(axes=False)]))`        |
+| A mark position                  | `.mark(first_fit([rect(h="n").label("caption"), rect(h="n")]))`      |
+| `axes[<axis>]["label"]`          | `axes={"x": {"label": first_fit([{"angle": 0}, {"hidden": True}])}}` |
+| `axes[<axis>]["label"]["angle"]` | `axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}}`           |
+
+A chart's options are passed as the second argument, a `first_fit` of dicts
+of `chart` keywords, in place of keyword options. A mark position is a
+chart's `.mark(...)`, a child of a combinator such as
+[`layer`](/python/api/operators/layer), or a tier of `.layer(...)`. A list
+with no alternatives raises `ValueError`.
+
+A relational mark that connects a chart's items (a `line` or a `ribbon`
+that a chart fuses with its items) cannot be an alternative of
+`.mark(first_fit([...]))`: it is an error. A choice between whole charts can hold
+one: `layer([first_fit([chart(...), chart(...)])])`.
+
+## The check
+
+A straightline spec passes when its laid-out result:
+
+- draws nothing past the size it is given, and
+- has no two labels that overlap. Labels are the axes' tick and category
+  labels and the text of `.label()`. Two labels overlap when they come closer
+  than 2 pixels.
+
+## Order
+
+With one choice, its alternatives are tried in order. With several, the
+choice written later gives way first: for `first_fit([a, b])` followed by
+`first_fit([x, y])`, the straightline specs are tried as `a x`, `a y`, `b x`,
+`b y`. A chart's options are written before its flow and its mark. A choice
+inside an alternative of another is tried only with that alternative.
+
+When no straightline spec passes, the one that draws the fewest pixels past
+its size is drawn; among those, the one with the least label overlap; and
+among those, the earlier.
+
+## Notes
+
+- **Layouts.** Each straightline spec tried is built and laid out on its own,
+  so a spec with choices costs up to one layout per straightline spec. A
+  choice of axis labels (an angle under `label`, or `label` whose
+  alternatives set only `angle` and `hidden`) is not in that count: each
+  label row is checked on its own and moves to its next alternative until
+  its labels fit, at most 8 more layouts.
+- **One value, two places.** In Python a `first_fit` value used in two places
+  is two choices, one per place ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).
+- **`label.angle: "auto"`.** An axis with `"angle": "auto"` has one choice per
+  label row, among 0, -45 and -90 degrees and hidden, for a category row only (see
+  [chart](/python/api/core/chart#axes)).
+- **`.label()` options.** A choice among the options of `.label()` is
+  JavaScript-only for now ([#1484](https://github.com/gofish-graphics/gofish-graphics/issues/1484)).

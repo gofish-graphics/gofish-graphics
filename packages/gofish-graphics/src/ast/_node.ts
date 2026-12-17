@@ -8,6 +8,7 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
+import type { Straightline } from "./choice/firstFit";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
@@ -592,6 +593,21 @@ export type DataPaint = Exclude<MaybeValue<string>, string>;
 
 export type RenderSession = {
   tokenContext: TokenContext;
+  /** The straightline spec this render lays out (`choice/firstFit.ts`): the
+   *  one its tree was built as, which a choice made during layout (a label
+   *  row of `label.angle: "auto"`) is added to. */
+  straightline?: Straightline;
+  /** The category label rows `label.angle: "auto"` hid in this render, and
+   *  the field each labels (`axes/autoLabelAngle.ts`). */
+  hiddenLabelRows?: { row: LabelRow; field?: string }[];
+  /** Whether the render can lay its tree out again as another straightline
+   *  spec (`GoFishNode.rebuild`). A tree it cannot has no choice of tick
+   *  step, and draws its default ticks. */
+  relayable?: boolean;
+  /** The numeric axes elaborated in this render, in order: each one's
+   *  choice of tick step is keyed by its place here, which is the same in
+   *  every straightline spec of one tree. */
+  numericAxes?: Map<GoFishNode, number>;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1544,9 +1560,21 @@ export class GoFishNode {
    *  categories or continuous ticks (`kind`), and its level's depth among
    *  the levels of the dim (0 = nearest the plot) — and, for a category
    *  row, the data field it labels (its ordinal space's measure).
-   *  `label.angle: "auto"` reads these tags after layout to score label
-   *  collisions per row across the whole chart (see axes/autoLabelAngle.ts). */
-  public axisLabel?: LabelRow & { field?: string };
+   *  The choices of labels read these tags after layout to test a row's
+   *  labels on their own (see choice/labelRows.ts). */
+  public axisLabel?: LabelRow & {
+    field?: string;
+    /** The screen side of the plot the row is on: top or left is
+     *  `"start"`. */
+    side: "start" | "end";
+    /** `"start"` for a label placed at the start of the run it labels
+     *  (`label.align`); else it is placed at its tick. */
+    align?: "start";
+    /** A numeric axis's label: its tick's value, and the key of its axis's
+     *  choice of tick step, if it has one. */
+    value?: number;
+    ticks?: string;
+  };
   /** Per axis, whether this node reads its place there from refs (an
    *  ordinal axis's label span, which lies along the slots it spans): where
    *  it lands only layout knows, so it is ink there. It draws its box, but
@@ -1619,12 +1647,19 @@ export class GoFishNode {
    *  does where it has a size of its own; a coordinate space does on both
    *  axes, as its room is its own coordinates. */
   public ownsScopeOn?: (axis: 0 | 1) => boolean;
-  /** Set on a ROOT node by the surface that built it (a chart builder or a
-   *  component thunk): builds a fresh, unlaid-out copy of the same chart.
-   *  Layout writes each node's box once, so a choice that must lay the chart
-   *  out once per candidate (`label.angle: "auto"`) needs a new tree for each
-   *  run (see `runLayout` in gofish.tsx). A node built by hand has none. */
-  public rebuild?: () => Promise<GoFishNode>;
+  /** Set on a ROOT node by the surface that built it (a chart builder, a
+   *  mark, or a component thunk): the straightline spec it was built as
+   *  (`choice/firstFit.ts`), and how to build the chart again, fresh and
+   *  not laid out, as another straightline spec, with the render options
+   *  that spec renders with (a chart's own options, such as `axes`, fill
+   *  in the render's). Layout writes each node's box once, so a spec with
+   *  `firstFit` choices, laid out once per straightline spec it tries,
+   *  needs a new tree for each (see `runLayout` in gofish.tsx). A node
+   *  built by hand has neither. */
+  public straightline?: Straightline;
+  public rebuild?: (
+    line: Straightline
+  ) => Promise<{ node: GoFishNode; options: GoFishRenderOptions }>;
   /**
    * Stack direction of the operator that created this node.
    * Used in coord.tsx collectOverrides to route axis: overrides to the
@@ -4528,6 +4563,12 @@ export class GoFishNode {
       }
     }
     return items;
+  }
+
+  /** Whether a layout has run over this node or a tree it sits in. A tree
+   *  built for a render has none until it is laid out. */
+  public get laidOut(): boolean {
+    return this.renderSession !== undefined;
   }
 
   public setRenderSession(session: RenderSession): void {

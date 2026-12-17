@@ -18,9 +18,11 @@ import { isToken } from "../createName";
 import type { Mark, MarkChild } from "../types";
 import {
   scopedRegistrar,
-  withRegistrar,
+  scopedStraightline,
+  inBuildScope,
   type Registrar,
 } from "../../interaction/resolveContext";
+import { FirstFit, straightline, type Straightline } from "../choice/firstFit";
 
 /** The marks one name stands for in a registry: the nodes, and the datum of
  *  each, in registration order. */
@@ -71,21 +73,33 @@ export class LayerContext {
    * nested registry has its parent's. A root has the one it was given: a
    * render's root gets its chart's (`RenderPass.registrar`), and a name
    * boundary (a `createMark` body) gets the registrar of the scope it bounds
-   * (`new LayerContext(undefined, ctx.registrar)`). A root built with none
+   * (`new LayerContext(undefined, ctx.registrar, ctx.straightline)`). A root built with none
    * takes the registrar of the synchronous user call it is built in, if any
    * (a node operator called in a component thunk, or a mark user code calls
    * directly, {@link markContext}), and carries it on from then on. This is the one fallback to the scope.
    */
   readonly registrar: Registrar | undefined;
 
+  /**
+   * The straightline spec this registry is built as (`choice/firstFit.ts`):
+   * which alternative each `firstFit` met in its scope takes. It is carried
+   * as the registrar is: a nested registry has its parent's, a root has the
+   * one it was given (a render's build), or the one in scope.
+   */
+  readonly straightline: Straightline | undefined;
+
   constructor(
     readonly parent?: LayerContext,
-    registrar?: Registrar
+    registrar?: Registrar,
+    straightline?: Straightline
   ) {
     this.depth = parent ? parent.depth + 1 : 0;
     this.registrar = parent
       ? parent.registrar
       : (registrar ?? scopedRegistrar());
+    this.straightline = parent
+      ? parent.straightline
+      : (straightline ?? scopedStraightline());
     parent?.kids.push(this);
   }
 
@@ -279,9 +293,7 @@ export function callMark(
   key: string | number | undefined,
   layerContext: LayerContext
 ): ReturnType<Mark<any>> {
-  return withRegistrar(layerContext.registrar, () =>
-    mark(rows as any, key, layerContext)
-  );
+  return inBuildScope(layerContext, () => mark(rows as any, key, layerContext));
 }
 
 /**
@@ -307,6 +319,15 @@ export async function resolveMarkResult(
   if (raw && typeof (raw as any).then === "function") {
     raw = await (raw as unknown as Promise<ReturnType<Mark<any>>>);
   }
+  // A choice in a mark position is the alternative this build's straightline
+  // spec gives it, which resolves as any mark position does.
+  if (raw instanceof FirstFit)
+    return resolveMarkResult(
+      straightline<MarkChild>(raw, layerContext.straightline),
+      layerContext,
+      rows,
+      key
+    );
   // A `.relate()` operand in term position (a child of a drawing clause) is
   // a string ref to the node it names, resolved from the layer that bound it.
   if (raw instanceof RelateOperand) return raw.toRef() as unknown as GoFishNode;
