@@ -8,7 +8,6 @@ import { layer } from "../graphicalOperators/layer";
 import { Constraint } from "../constraints";
 import { slotOf } from "../constraints/shared";
 import type { ChromeRing } from "../elaborationUtils";
-import { tickStep } from "d3-array";
 import type { ColorUnit } from "../_node";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
@@ -29,13 +28,11 @@ import { formatRgb, parse as parseColor } from "../../colorModes";
  * takes part in normal layout and its extent is measured, not reserved as
  * a constant. Each legend in it is the node its field's `Legend` member
  * draws (`legends/members.ts`). The order and the sample size
- * `Legend.swatches()` reads are here, and the round amount a length's
- * `Legend.bracket()` shows (`entryAmount`).
+ * `Legend.swatches()` reads are here, and a legend's title
+ * (`titleText`).
  */
 
-// Visual constants — chosen to match the previous bespoke legend styling.
 const SWATCH_SIZE = 10;
-const LABEL_COLOR = DEFAULT_TONE.muted;
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
 // An example is a mark like the plot's, so it is set farther apart.
 const EXAMPLE_CONTENT_GAP = 56;
@@ -143,13 +140,12 @@ export function legendOrder(unit: ColorUnit, content: GoFishNode): unknown[] {
   ];
 }
 
-/** The amount a length entry shows for a length scale of width `width`: a
- *  round number near a quarter of it, the step d3 ticks the width at in
- *  about four steps (`tickStep`, the nicing numeric ticks use). */
-export const entryAmount = (width: number): number =>
-  width > 0 ? tickStep(0, width, 4) : 0;
+/** A legend's or a legend block's title: `title` in the label style and
+ *  the muted tone. */
+export const titleText = (title: string): GoFishNode =>
+  Text({ text: title, font: DEFAULT_STYLE.label, fill: DEFAULT_TONE.muted });
 
-const ENTRY_SWATCH_GAP = 14; // gap between the legends of a column
+const LEGEND_GAP = 14; // gap between the legends of a column
 const ENTRY_ROW_GAP = 24; // gap between the legends of a row
 
 /** Where a chart's legend block sits: the `side` of the box it is seated
@@ -202,19 +198,13 @@ export const blockDir = (side: LegendBlock["side"]): "x" | "y" =>
 export async function legendRing(
   legends: GoFishNode[],
   owner: GoFishNode,
-  block: LegendBlock = DEFAULT_BLOCK
+  block: LegendBlock
 ): Promise<ChromeRing | undefined> {
   if (legends.length === 0) return undefined;
   const entries = [...legends];
   // An example's title heads the example itself (`exampleNode`).
   if (block.title !== undefined && block.example === undefined)
-    entries.unshift(
-      Text({
-        text: block.title,
-        font: DEFAULT_STYLE.label,
-        fill: LABEL_COLOR,
-      })
-    );
+    entries.unshift(titleText(block.title));
   const dir = blockDir(block.side);
   // The top of the box, in the axis order of the ring.
   const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
@@ -275,7 +265,7 @@ export async function blockNode(
     dir === "y" && top === "end" ? [...entries].reverse() : entries;
   await root.INTERNAL_relate([
     Constraint.distribute(
-      { dir, spacing: dir === "y" ? ENTRY_SWATCH_GAP : ENTRY_ROW_GAP },
+      { dir, spacing: dir === "y" ? LEGEND_GAP : ENTRY_ROW_GAP },
       inOrder.map(at)
     ),
     dir === "y"

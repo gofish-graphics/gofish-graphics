@@ -90,13 +90,13 @@ import {
 import {
   blockDir,
   DEFAULT_BLOCK,
-  entryAmount,
   legendRing,
   type LegendBlock,
 } from "./legends/elaborate";
 import {
   colorMember,
   colorMemberNode,
+  entryAmount,
   legendSlot,
   lengthMember,
   lengthMemberNode,
@@ -661,26 +661,27 @@ export async function layout(
         owner,
         unit
       );
-    const nodes = async (slot: LegendSlot) =>
-      guideIn(await slotNode(slot as RenderableBuilder | GoFishNode), owner);
+    // A node stated in a color's slot, drawn in that color's range.
+    const slotGuide = async (unit: ColorUnit, slot: LegendSlot) =>
+      guideIn(
+        await slotNode(slot as RenderableBuilder | GoFishNode),
+        owner,
+        unit
+      );
     if (block.example === undefined) {
       const out = lengths.map((l) => l.node);
       for (const { unit, slot } of colors)
         out.push(
           isLegendMember(slot)
             ? await draw(unit, colorMember(slot, unit))
-            : await guideIn(
-                await slotNode(slot as RenderableBuilder | GoFishNode),
-                owner,
-                unit
-              )
+            : await slotGuide(unit, slot)
         );
       return out;
     }
     const listed = [...lengths];
-    for (const { slot } of colors)
+    for (const { unit, slot } of colors)
       if (!isLegendMember(slot))
-        listed.push({ names: [], node: await nodes(slot) });
+        listed.push({ names: [], node: await slotGuide(unit, slot) });
     const example = await exampleNode({
       owner,
       example: block.example,
@@ -754,7 +755,12 @@ export async function layout(
     for (const n of breadthFirst(child)) {
       if (n === child) continue;
       const own = readLegendOptions(n._chartLegend);
-      if (own === false) continue;
+      // A node that owns no color scale and hangs no example draws none.
+      if (
+        own === false ||
+        (own.example === undefined && legendScales(n).length === 0)
+      )
+        continue;
       const legends = await blockLegends(n, own, []);
       if (legends.length === 0) continue;
       n._chromeRequest = { legend: await legendRing(legends, n, own) };

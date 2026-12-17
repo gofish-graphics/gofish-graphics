@@ -9,6 +9,7 @@
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
 import type { ScopeRegistry } from "./solver/scopes";
+import type { LateBuild } from "./legends/domainSource";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
 import {
@@ -691,7 +692,7 @@ export const outlineOverhang = (
  *  space, a glyph size (`GoFishNode.isGlyph`), or a size an aspect lock
  *  derives from a length of the other axis where the node is placed at a
  *  datum in another unit, which claims nothing there. */
-export type SizeKind = "length" | "glyph" | "follows";
+type SizeKind = "length" | "glyph" | "follows";
 
 /** The claim walk's memos of a node (`GoFishNode._claimMemo`), cleared with
  *  its claims. */
@@ -1557,7 +1558,7 @@ export class GoFishNode {
   /** Set on a stand-in for a node made once the scales are fixed (a chart
    *  of `domain(...)`, `legend(field)`; `legends/domainSource.ts`): what
    *  fills it. Cleared once it is filled. */
-  public _lateBuild?: (stand: GoFishNode) => Promise<GoFishNode>;
+  public _lateBuild?: LateBuild;
   /** On a chart's node: the chart's rows, and the chart drawn again over
    *  some of them, which its legend block draws as its example
    *  (`legend: { example }`, `legends/example.ts`). */
@@ -2432,11 +2433,12 @@ export class GoFishNode {
   }
 
   /** What this node's own data size is on `dim` ({@link SizeKind}), decided
-   *  once per type walk from facts the tree states before it: the size's
-   *  unit, the glyph units of the scope that owns the unit, and where the
-   *  node is placed. It reads no type, so the type walk can ask it of a
-   *  child (`resolveUnderlyingSpace`) and get the answer every later pass
-   *  gets. */
+   *  from facts the tree states before the type walk: the size's unit, the
+   *  glyph units of the scope that owns the unit, and where the node is
+   *  placed. It reads no type, so the type walk can ask it of a child
+   *  (`resolveUnderlyingSpace`) and get the answer every later pass gets.
+   *  It is kept with the node's claims (`_claimMemo`), and read again once
+   *  they are cleared. */
   private sizeKind(dim: 0 | 1): SizeKind {
     const memo = this._claimMemo.sizeKinds;
     if (memo !== undefined) return memo[dim];
@@ -2941,6 +2943,13 @@ export class GoFishNode {
     return !placedByOwnData(p, i, axis);
   }
 
+  /** Whether what this node holds on `axis` is in a σ of its own, not its
+   *  parent's: it is a scope ({@link isScope}), or a glyph
+   *  ({@link isGlyph}), whose size its unit's scale draws. */
+  public inOwnSigma(axis: 0 | 1): boolean {
+    return this.isScope(axis) || this.isGlyph(axis);
+  }
+
   /**
    * Whether this node is a σ-scope of its own on `axis` (#1114, #1176 step
    * 5): the room it is given there is fixed from outside its content, so it
@@ -3433,10 +3442,7 @@ export class GoFishNode {
       this._underlyingSpace?.[axis]?.kind === "continuous" ||
       this.children.some(
         (c) =>
-          c instanceof GoFishNode &&
-          !c.isScope(axis) &&
-          !c.isGlyph(axis) &&
-          c.carriesData(axis)
+          c instanceof GoFishNode && !c.inOwnSigma(axis) && c.carriesData(axis)
       );
     memo[axis] = result;
     return result;

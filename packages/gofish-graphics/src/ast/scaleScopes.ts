@@ -304,9 +304,9 @@ export const domainRule = (
 export const statedEntry = (
   scales: Scales | undefined,
   names: Iterable<string>,
-  part: "domain" | "size"
+  part: "domain" | "size" | "legend"
 ): { entry: ScaleEntry; name: string } | undefined => {
-  if (typeof scales !== "object") return undefined;
+  if (typeof scales !== "object" || scales === null) return undefined;
   for (const name of names) {
     if (isKindKey(name)) continue;
     const entry = scales[name];

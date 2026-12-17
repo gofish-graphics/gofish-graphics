@@ -374,13 +374,14 @@ export function meetInto(
 const identifierFor = (name: string): string =>
   /^[A-Za-z_$][\w$]*$/.test(name) ? name : "unit";
 
+/** The serial the next unit variable made takes ({@link UnitVar}). */
+let nextSerial = 0;
+
 /**
  * A unit variable, as a node of the render's union-find. A root holds the
  * unit its class is bound to, if any, and the quantity names and columns in
  * its class (for messages). Read it with {@link resolveUnit}.
  */
-let nextSerial = 0;
-
 export class UnitVar {
   /** @internal union-find parent; undefined at a root. */
   parent?: UnitVar;

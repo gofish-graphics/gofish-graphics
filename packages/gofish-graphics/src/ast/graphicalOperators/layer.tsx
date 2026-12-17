@@ -697,10 +697,11 @@ export const layer = createNodeOperatorSequential(
             ...sharing.sets[axis].flatMap((s, i) => (s !== 0 ? [i] : [])),
           ])
       ) as [Set<number>, Set<number>];
-      // A child's glyph sizes (#972) are UNDEFINED here already: the type
-      // walk leaves them out of every node's type (`resolveUnderlyingSpace`).
-      const typed = effectiveChildren;
-      const resolved = resolveLayerBaseSpaces(typed, posDomains, placed);
+      const resolved = resolveLayerBaseSpaces(
+        effectiveChildren,
+        posDomains,
+        placed
+      );
 
       // A simple spread expressed as align + distribute. When the
       // constraints match that operator image (see planConstraintComposition),
@@ -715,7 +716,7 @@ export const layer = createNodeOperatorSequential(
       );
       const composed =
         plan !== undefined
-          ? composePlanSpaces(plan, typed, (i, axis) => {
+          ? composePlanSpaces(plan, effectiveChildren, (i, axis) => {
               // A node of content with a size of its own in pixels (a
               // literal or a length, not a data value): it solves σ for its
               // content in that size. A leaf's pixel size is in its type.
@@ -773,7 +774,7 @@ export const layer = createNodeOperatorSequential(
       const parts = ([0, 1] as const).map((axis) =>
         alignedParts(
           axis,
-          typed.map((c, i) => {
+          effectiveChildren.map((c, i) => {
             if (sharing.nested[axis].has(i)) return resolved[axis];
             const child = childNodes[i];
             const whole = child instanceof GoFishNode && child.plotIsBox(axis);

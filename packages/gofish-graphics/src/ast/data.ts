@@ -419,3 +419,10 @@ export const baseEmbedded = <T>(interval: Interval<T>): boolean =>
   (interval.min === undefined ||
     !isValue(interval.min) ||
     sameValueUnit(interval.min, interval.size));
+
+/** Whether two values of a column are the same value: equal, two dates at
+ *  one instant, or two NaNs. */
+export const sameValue = (a: unknown, b: unknown): boolean =>
+  a === b ||
+  (a instanceof Date && b instanceof Date && a.getTime() === b.getTime()) ||
+  (typeof a === "number" && typeof b === "number" && isNaN(a) && isNaN(b));

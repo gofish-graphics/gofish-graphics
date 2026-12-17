@@ -30,6 +30,7 @@
  */
 import { breadthFirst, type ColorUnit, GoFishNode } from "../_node";
 import { layer } from "../graphicalOperators/layer";
+import { findPathToRoot } from "../_ref";
 import { setColumnTypes, type ColumnType } from "../schema";
 import { DEFAULT_AXIS_TICKS } from "../underlyingSpace";
 import { ticksIn } from "../steps";
@@ -142,12 +143,6 @@ export async function lateNode(build: LateBuild): Promise<GoFishNode> {
   return stand;
 }
 
-/** `node`, then each node around it, nearest first. */
-function* andAncestors(node: GoFishNode): Generator<GoFishNode> {
-  for (let n: GoFishNode | undefined = node; n !== undefined; n = n.parent)
-    yield n;
-}
-
 /** What `domain(name)` reads of a scale: a discrete scale's `values` in
  *  its order, or a continuous one's `interval`; the type of the column its
  *  values were read from; the scope that owns it; and the color scale,
@@ -182,7 +177,7 @@ export function scaleAt(stand: GoFishNode, name: string): ScaleRead {
   const color = stand.colorScaleNamed(name);
   if (color !== undefined) return colorRead(color.unit, color.owner);
   const keyed = stand.getRenderSession().keyedDomains!;
-  for (const n of andAncestors(stand)) {
+  for (const n of findPathToRoot(stand) as GoFishNode[]) {
     const iv = keyed.unitDomain(n, new Set([name]));
     if (iv === undefined) continue;
     return {
@@ -207,17 +202,21 @@ export function scaleAt(stand: GoFishNode, name: string): ScaleRead {
  */
 export async function expandLateNodes(root: GoFishNode): Promise<boolean> {
   let any = false;
+  // Only the nodes just filled in can hold stand-ins not yet seen.
+  let under = [root];
   for (;;) {
-    const stands = [...breadthFirst(root)].filter(
-      (n) => n._lateBuild !== undefined
+    const stands = under.flatMap((r) =>
+      [...breadthFirst(r)].filter((n) => n._lateBuild !== undefined)
     );
     if (stands.length === 0) return any;
+    under = [];
     for (const stand of stands) {
       const build = stand._lateBuild!;
       stand._lateBuild = undefined;
       const node = await build(stand);
       stand.children = [node];
       node.parent = stand;
+      under.push(node);
       any = true;
     }
   }

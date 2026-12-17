@@ -44,11 +44,13 @@ import { breadthFirst, GoFishNode, type ColorUnit } from "../_node";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { arrow } from "../graphicalOperators/arrow";
 import { ref } from "../shapes/ref";
+import { findLeastCommonAncestor, findPathToRoot } from "../_ref";
 import { Constraint } from "../constraints";
 import { NodeOperand, slotOf } from "../constraints/shared";
 import {
   getQuantity,
   getValue,
+  sameValue,
   getValueField,
   getValueFieldType,
   isValue,
@@ -57,9 +59,12 @@ import { copyColumnTypes, type ColumnType } from "../schema";
 import { colorNames } from "../scaleScopes";
 import { unitKeyNames } from "../measure";
 import type { Legend } from "../../families/legend";
-import { blockNode, type LegendBlock, type LegendExample } from "./elaborate";
-import { Text } from "../shapes/text";
-import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
+import {
+  blockNode,
+  titleText,
+  type LegendBlock,
+  type LegendExample,
+} from "./elaborate";
 import {
   bracketNode,
   captionNode,
@@ -74,7 +79,7 @@ type Row = Record<string, unknown>;
 
 const GUIDE_GAP = 48; // between the example and the guides beside it
 const SEAT_GAP = 6; // between a part and the bracket seated on it
-const TITLE_GAP = 10; // between the block's title and the example
+const EXAMPLE_TITLE_GAP = 10; // between the block's title and the example
 // The leader is an `arrow`, thin, straight, with its head at the part.
 // TODO(#1322, #521): a leader of its own (no head, ending on the part's
 // outline, #975), whose stroke reads the muted tone as the guides' text
@@ -144,13 +149,22 @@ function amountIn(node: GoFishNode, column: string): number | undefined {
     : undefined;
 }
 
-/** Whether `node` is drawn inside a coordinate transform below `top`: its
- *  box is in the coordinate's units, not on the page. */
-function insideCoord(node: GoFishNode, top: GoFishNode): boolean {
-  for (let m = node.parent; m && m !== top; m = m.parent)
-    if (m.type === "coord") return true;
-  return false;
+/** The outermost node from `node` up to `top` (not `top` itself) that
+ *  opens a coordinate space (`_space`): what is inside it has its box in
+ *  the coordinate's units, not on the page. */
+function outermostCoord(
+  node: GoFishNode | undefined,
+  top: GoFishNode
+): GoFishNode | undefined {
+  let out: GoFishNode | undefined;
+  for (let m = node; m && m !== top; m = m.parent)
+    if (m._space !== undefined) out = m;
+  return out;
 }
+
+/** Whether `a` is `b` or holds it. */
+const holds = (a: GoFishNode, b: GoFishNode): boolean =>
+  findPathToRoot(b).includes(a);
 
 /** Each field's first length part in the example, outermost first. A part
  *  inside a coordinate transform is not seated: its length is in the
@@ -158,7 +172,7 @@ function insideCoord(node: GoFishNode, top: GoFishNode): boolean {
 function lengthParts(ex: GoFishNode): LengthPart[] {
   const out = new Map<string, LengthPart>();
   for (const n of breadthFirst(ex)) {
-    if (n === ex || insideCoord(n, ex)) continue;
+    if (n === ex || outermostCoord(n.parent, ex) !== undefined) continue;
     for (const axis of [0, 1] as const) {
       const l = lengthOf(n.ownDims?.[axis]?.size);
       if (l === undefined || out.has(l.field)) continue;
@@ -201,22 +215,11 @@ function paintPart(
       channel ??= i === 0 ? "fill" : "stroke";
     });
   if (painted.length === 0) return undefined;
-  let node = commonAncestor(painted);
-  for (let m: GoFishNode | undefined = node; m && m !== ex; m = m.parent)
-    if (m.type === "coord") node = m;
+  const around = painted.reduce(
+    (a, b) => findLeastCommonAncestor(a, b) as GoFishNode
+  );
+  const node = outermostCoord(around, ex) ?? around;
   return { node, channel: channel!, values: [...values] };
-}
-
-/** The nearest node that is or holds every one of `nodes`. */
-function commonAncestor(nodes: GoFishNode[]): GoFishNode {
-  const chain: GoFishNode[] = [];
-  for (let m: GoFishNode | undefined = nodes[0]; m; m = m.parent) chain.push(m);
-  const holds = (a: GoFishNode, n: GoFishNode) => {
-    for (let m: GoFishNode | undefined = n; m; m = m.parent)
-      if (m === a) return true;
-    return false;
-  };
-  return chain.find((a) => nodes.every((n) => holds(a, n))) ?? nodes[0];
 }
 
 /** The outermost node in `guide` drawn over rows whose `column` holds
@@ -233,10 +236,6 @@ function rowOf(
   }
   return undefined;
 }
-
-const sameValue = (a: unknown, b: unknown): boolean =>
-  a === b ||
-  (a instanceof Date && b instanceof Date && a.getTime() === b.getTime());
 
 /** The rows of a mark of the plot, as a `where` record: the value of each
  *  field the plot split its rows by on the way down to the mark. */
@@ -288,13 +287,15 @@ function middleWhere(
     return out;
   };
   const places = marks.map(placesOf);
-  const fields = new Set(places.flatMap((p) => [...p.keys()]));
-  const span = new Map(
-    [...fields].map((f) => {
-      const vs = places.map((p) => p.get(f)).filter((v) => v !== undefined);
-      return [f, [Math.min(...vs), Math.max(...vs)] as const];
-    })
-  );
+  // The least and greatest place of each field, in one pass (a spread of
+  // every mark's place would overflow the stack on a large chart).
+  const span = new Map<string, [number, number]>();
+  for (const p of places)
+    for (const [f, v] of p) {
+      const s = span.get(f);
+      if (s === undefined) span.set(f, [v, v]);
+      else span.set(f, [Math.min(s[0], v), Math.max(s[1], v)]);
+    }
   const score = (p: Map<string, number>) =>
     [...p].reduce((sum, [f, v]) => {
       const [lo, hi] = span.get(f)!;
@@ -388,11 +389,6 @@ export async function exampleNode(args: {
   const room = example === true ? {} : { w: example.w, h: example.h };
 
   const painted = paints.map((p) => paintPart(ex, p.unit));
-  const holds = (a: GoFishNode, b: GoFishNode) => {
-    for (let m: GoFishNode | undefined = b; m; m = m.parent)
-      if (m === a) return true;
-    return false;
-  };
 
   // The brackets on the example's lengths, in its room.
   const seated: GoFishNode[] = [];
@@ -439,46 +435,26 @@ export async function exampleNode(args: {
     seated.push(guide);
     // Below the part: toward the start of a y that grows upward.
     const below = (g: any) => (top === "end" ? [g, p] : [p, g]);
-    seats.push((at) => {
-      // An area a leader runs to has its caption on its other side, as a
-      // bracket does, and level with it; any other area has it below.
-      if (part.area && led)
-        return [
-          Constraint.distribute(
-            { dir: "x", spacing: SEAT_GAP },
-            awayFromGuides ? [at(guide), p] : [p, at(guide)]
-          ),
-          Constraint.align({ y: "middle" }, [p, at(guide)]),
-        ];
-      if (part.area)
-        return [
-          Constraint.distribute(
-            { dir: "y", spacing: SEAT_GAP },
-            below(at(guide))
-          ),
-          Constraint.align({ x: "middle" }, [p, at(guide)]),
-        ];
-      // The bracket is moved to the part: a constraint moves a child of
-      // the layer it is in, and only measures a node inside one
-      // (`NestedOperand`), so the bracket's own box, not its line, is
-      // aligned with the part's start. Its caption sits beside its line,
-      // within its length, unless the part is shorter than the caption.
-      return part.axis === 1
-        ? [
-            Constraint.distribute(
-              { dir: "x", spacing: SEAT_GAP },
-              awayFromGuides ? [at(guide), p] : [p, at(guide)]
-            ),
-            Constraint.align({ y: "start" }, [p, at(guide)]),
-          ]
-        : [
-            Constraint.distribute(
-              { dir: "y", spacing: SEAT_GAP },
-              below(at(guide))
-            ),
-            Constraint.align({ x: "start" }, [p, at(guide)]),
-          ];
-    });
+    // An area a leader runs to has its caption on its other side, as a
+    // bracket along y does, and level with it; any other area, and a
+    // bracket along x, has it below. The bracket is moved to the part: a
+    // constraint moves a child of the layer it is in, and only measures a
+    // node inside one (`NestedOperand`), so the bracket's own box, not its
+    // line, is aligned with the part's start. Its caption sits beside its
+    // line, within its length, unless the part is shorter than the caption.
+    const beside = part.area ? led : part.axis === 1;
+    const anchor = part.area ? "middle" : "start";
+    seats.push((at) => [
+      Constraint.distribute(
+        { dir: beside ? "x" : "y", spacing: SEAT_GAP },
+        !beside
+          ? below(at(guide))
+          : awayFromGuides
+            ? [at(guide), p]
+            : [p, at(guide)]
+      ),
+      Constraint.align({ [beside ? "y" : "x"]: anchor } as any, [p, at(guide)]),
+    ]);
   }
   // A room stated is a chart with a size of its own: it owns its scales,
   // as a chart that states `scales: "independent"` does, so its marks
@@ -496,16 +472,12 @@ export async function exampleNode(args: {
   }
   // The block's title, centered above the example.
   if (args.title !== undefined) {
-    const title = Text({
-      text: args.title,
-      font: DEFAULT_STYLE.label,
-      fill: DEFAULT_TONE.muted,
-    });
+    const title = titleText(args.title);
     const titled = (await (Layer as any)([title, roomNode])) as GoFishNode;
     const at = slotOf(titled);
     await titled.INTERNAL_relate([
       Constraint.distribute(
-        { dir: "y", spacing: TITLE_GAP },
+        { dir: "y", spacing: EXAMPLE_TITLE_GAP },
         top === "end" ? [at(roomNode), at(title)] : [at(title), at(roomNode)]
       ),
       Constraint.align({ x: "middle" }, [at(title), at(roomNode)]),

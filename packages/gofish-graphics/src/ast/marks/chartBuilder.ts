@@ -638,6 +638,19 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     return new ChartBuilder({ ...this.state, ...patch });
   }
 
+  /** {@link with}, carrying none of this chart's name, z-order or hiding:
+   *  the same chart drawn again, whose node another holds them for. */
+  private undressed(
+    patch: Partial<ChartBuilderState<TInput, TOutput>>
+  ): ChartBuilder<TInput, TOutput> {
+    return this.with({
+      ...patch,
+      nodeName: undefined,
+      nodeZOrder: undefined,
+      nodeHidden: undefined,
+    });
+  }
+
   // flow accumulates operators and returns a new builder for chaining
   flow<T1>(op1: Operator<TInput, T1>): ChartBuilder<TInput, T1>;
   flow<T1, T2>(
@@ -1011,11 +1024,8 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  carries none of them. */
   overDomainRows(stand: GoFishNode): ChartBuilder<TInput, TOutput> {
     const source = this.domainSource()!;
-    return this.with({
+    return this.undressed({
       data: source.rows(scaleAt(stand, source.name)) as TInput,
-      nodeName: undefined,
-      nodeZOrder: undefined,
-      nodeHidden: undefined,
     });
   }
 
@@ -1145,12 +1155,9 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       background: _background,
       ...rest
     } = this.state.options ?? {};
-    return this.with({
+    return this.undressed({
       data: rows as unknown as TInput,
       options: { ...rest, axes: false, legend: false },
-      nodeName: undefined,
-      nodeZOrder: undefined,
-      nodeHidden: undefined,
       layerContext: new LayerContext(),
     });
   }

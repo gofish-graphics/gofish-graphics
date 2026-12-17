@@ -26,14 +26,13 @@ import { Frontend } from "gofish-ir";
 import { GoFishNode } from "../_node";
 import type { ColorUnit } from "../_node";
 import type { Bracket, Legend } from "../../families/legend";
-import type { Scales, ScaleEntry } from "../scaleScopes";
+import { statedEntry, type Scales } from "../scaleScopes";
 import { chart, RenderableBuilder } from "../marks/chartBuilder";
 import { layer, rect } from "../marks/chart";
 import { spread } from "../graphicalOperators/spread";
 import { Spread } from "../graphicalOperators/spread";
 import { scatter } from "../graphicalOperators/scatter";
 import { text } from "../shapes/text";
-import { Text } from "../shapes/text";
 import { Constraint } from "../constraints";
 import { fmtNum } from "../elaborationUtils";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
@@ -47,7 +46,9 @@ import {
   scaleAt,
 } from "./domainSource";
 import type { ColumnType } from "../schema";
-import { legendOrder, swatchPaint, swatchSizeOf } from "./elaborate";
+import { tickStep } from "d3-array";
+import { AXIS_COLOR, TICK_LEN } from "../axes/elaborate";
+import { legendOrder, swatchPaint, swatchSizeOf, titleText } from "./elaborate";
 
 /** What the `legend` part of a field's `scales` entry holds: no legend, a
  *  `Legend` member, or any node (a chart, a combinator, a builder). */
@@ -56,7 +57,7 @@ export type LegendSlot = false | Legend | RenderableBuilder | GoFishNode;
 const ROW_GAP = 8; // between items in a column
 const ITEM_GAP = 14; // between items in a row
 const SWATCH_LABEL_GAP = 5; // between a sample and its text
-const TITLE_GAP = 6; // between a title and the legend under it
+const MEMBER_TITLE_GAP = 6; // between a member's title and the legend under it
 
 /** Whether a slot is a `Legend` member, or left out (the default one),
  *  rather than a node to draw in the member's place. */
@@ -77,15 +78,13 @@ export function legendSlot(
 ): LegendSlot | undefined {
   const keys = [...names];
   for (const scales of records) {
-    if (typeof scales !== "object" || scales === null) continue;
-    for (const key of keys) {
-      const entry = (scales as Record<string, ScaleEntry | undefined>)[key];
-      if (entry?.legend === undefined) continue;
-      // A member is checked against its family's table (#1011).
-      if (entry.legend !== false && isLegendMember(entry.legend))
-        Frontend.checkStrategy("Legend", entry.legend, `scales.${key}.legend`);
-      return entry.legend;
-    }
+    const stated = statedEntry(scales, keys, "legend");
+    if (stated === undefined) continue;
+    const { legend } = stated.entry;
+    // A member is checked against its family's table (#1011).
+    if (legend !== false && isLegendMember(legend))
+      Frontend.checkStrategy("Legend", legend, `scales.${stated.name}.legend`);
+    return legend;
   }
   return undefined;
 }
@@ -117,6 +116,19 @@ export const lengthMember = (stated: Legend | undefined): Bracket =>
 export const rowName = (unit: ColorUnit): string | undefined =>
   [...(unit.fields ?? [])][0] ?? [...(unit.names ?? [])][0];
 
+/** One row per value of the scale `unit`, under its name (`rowName`) and
+ *  typed as its column. A scale of values read through a function answers
+ *  to no name, so its rows are read under one of their own, `"value"`, and
+ *  drawn through a function. */
+const rowsOf = (unit: ColorUnit, values: readonly unknown[]) => {
+  const name = rowName(unit);
+  return domainRows(
+    name ?? "value",
+    values,
+    name === undefined ? undefined : unit.fieldType
+  );
+};
+
 /**
  * `Legend.swatches()` over the scale `unit`: a chart of `domain(name)`,
  * one row per value, in the order `owner` lays its series down the screen
@@ -147,11 +159,7 @@ async function swatchesNode(
   // A scale of values read through a function answers to no name, so its
   // rows are read under one of their own, and drawn through a function.
   const column = name ?? "value";
-  const data = domainRows(
-    column,
-    legendOrder(unit, owner),
-    name === undefined ? undefined : unit.fieldType
-  );
+  const data = rowsOf(unit, legendOrder(unit, owner));
   const size = swatchSizeOf(unit);
   // A palette of patterns fills each sample with its value's pattern
   // anchored to the sample's box (`swatchPaint`); any other is filled by
@@ -192,15 +200,8 @@ async function titled(
 ): Promise<GoFishNode> {
   if (title === undefined || title === false) return node;
   return (await (Spread as any)(
-    { dir: "y", spacing: TITLE_GAP, alignment: "start" },
-    [
-      Text({
-        text: title,
-        font: DEFAULT_STYLE.label,
-        fill: DEFAULT_TONE.muted,
-      }),
-      node,
-    ]
+    { dir: "y", spacing: MEMBER_TITLE_GAP, alignment: "start" },
+    [titleText(title), node]
   )) as GoFishNode;
 }
 
@@ -247,7 +248,6 @@ const RAMP_WIDTH = 14; // across it
 const RAMP_SAMPLES = 40; // ≈3 px apart: reads smooth
 const RAMP_OVERLAP = 1; // px each sample overhangs the next: no seam
 const RAMP_TICKS = 5;
-const TICK_MARK = 4;
 const TICK_LABEL_GAP = 4;
 
 /**
@@ -285,12 +285,7 @@ async function rampNode(
   // rows are read under one of their own, and drawn through a function.
   const column = name ?? "value";
   const read = colorRead(unit, owner);
-  const rows = (source: DomainSource) =>
-    domainRows(
-      column,
-      source.values(read),
-      name === undefined ? undefined : unit.fieldType
-    );
+  const rows = (source: DomainSource) => rowsOf(unit, source.values(read));
   const fill = name ?? ((d: Record<string, unknown>) => d.value);
   const across = dir === "y" ? "x" : "y";
   const step = RAMP_LENGTH / (RAMP_SAMPLES - 1) + RAMP_OVERLAP;
@@ -301,8 +296,8 @@ async function rampNode(
   );
   const mark = rect(
     dir === "y"
-      ? { w: TICK_MARK, h: 1, fill: DEFAULT_TONE.muted }
-      : { w: 1, h: TICK_MARK, fill: DEFAULT_TONE.muted }
+      ? { w: TICK_LEN, h: 1, fill: AXIS_COLOR }
+      : { w: 1, h: TICK_LEN, fill: AXIS_COLOR }
   );
   const label = text({
     text: (d: Record<string, unknown>) => fmtNum(d[column] as number),
@@ -439,6 +434,13 @@ export async function captionNode(
     .withLayerContext(new LayerContext())
     .resolve();
 }
+
+/** The amount a length's bracket shows for a length scale of width
+ *  `width`: a round number near a quarter of it, the step d3 ticks the
+ *  width at in about four steps (`tickStep`, the nicing numeric ticks
+ *  use). */
+export const entryAmount = (width: number): number =>
+  width > 0 ? tickStep(0, width, 4) : 0;
 
 /** The node `member` draws for a length scale along `dim`: a bracket of
  *  its round `amount` (`Legend.bracket()`), read under `column`. The
