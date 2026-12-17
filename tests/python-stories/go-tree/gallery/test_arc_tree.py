@@ -1,30 +1,27 @@
-"""Equivalent of gofish-gotree/stories/gallery/ArcTree.stories.tsx.
-
-Every node is distributed along x and aligned to one y baseline, so the tree
-lies on a single line and the hierarchy shows only through its arc links.
-"""
+"""Equivalent of gofish-gotree/stories/gallery/ArcTree.stories.tsx."""
 
 from gofish import Curve, circle
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
+# Sizes chosen for flare-vis: 47 nodes on one 940 px line.
 def node(d):
-    return circle(r=11, fill=by_depth()(d), stroke="#08306b", stroke_width=1)
+    return circle(r=6, fill=by_depth(GOTREE_BLUES)(d))
 
 
 def story_arc_tree():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
-            link={"curve": Curve.arc(), "stroke": "#90a4ae", "stroke_width": 1.5},
+            link={"curve": Curve.arc(), "stroke": "#555555", "stroke_width": 2},
             parent_child=combine(
-                x={"kind": "distribute", "spacing": 27},
+                x={"kind": "distribute", "spacing": 8},
                 y={"kind": "align", "alignment": "middle"},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": 27},
+                x={"kind": "distribute", "spacing": 8},
                 y={"kind": "align", "alignment": "middle"},
             ),
         ),

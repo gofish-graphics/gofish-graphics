@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect } from "gofish-graphics";
-import { combine, byDepth, mount } from "./_shared";
+import { rect, datum } from "gofish-graphics";
+import { combine, byDepth, mount, flareVis, gotreeBlues } from "./_shared";
 
 // GoTree gallery port — cheops.
 // dsl: AxisIndependent, mode bottom-up. node=triangle, link=none, color=depth.
@@ -24,8 +24,9 @@ export default meta;
 // Triangle-placeholder nodes, colored by depth. Internal nodes are left UNSIZED
 // on x (the nest axis) so the parent box grows to wrap its subtree horizontally;
 // height is fixed on every node so levels stack as equal-height rows.
-const ROW_H = 80;
-const LEAF_W = 26;
+// A leaf's width is its value (RootWidth: value) as a weight, which the layout
+// fits to the render width.
+const ROW_H = 150;
 // White stroke stands in for the gaps between the reference's triangles — with a
 // rect placeholder and one color per depth, overlapping siblings would otherwise
 // merge into a single solid block and the structure would be invisible.
@@ -33,30 +34,39 @@ const node = (d: any) =>
   d.height === 0
     ? // TODO: needs a triangle mark for cheops
       rect({
-        w: LEAF_W,
+        w: datum(d.data.value),
         h: ROW_H,
-        fill: byDepth()(d),
+        fill: byDepth(gotreeBlues)(d),
         stroke: "white",
         strokeWidth: 1,
       })
     : // TODO: needs a triangle mark for cheops
-      rect({ h: ROW_H, fill: byDepth()(d), stroke: "white", strokeWidth: 1 });
+      rect({
+        h: ROW_H,
+        fill: byDepth(gotreeBlues)(d),
+        stroke: "white",
+        strokeWidth: 1,
+      });
 
 export const Cheops: StoryObj = {
   render: () =>
-    mount({
-      node,
-      link: "none",
-      parentChild: combine({
-        x: { kind: "nest", pad: 0 },
-        y: { kind: "distribute", spacing: 2 },
-      }),
-      sibling: combine({
-        x: { kind: "distribute", spacing: -8 },
-        // Align siblings to the TOP of their bands so same-depth nodes share a
-        // row. In y-down free space the top is the near edge → "start" (was
-        // "end", which assumed y-up and dropped shallower nodes). See #143/#16.
-        y: { kind: "align", alignment: "start" },
-      }),
-    }),
+    mount(
+      {
+        node,
+        link: "none",
+        parentChild: combine({
+          x: { kind: "nest", pad: 0 },
+          y: { kind: "distribute", spacing: 2 },
+        }),
+        sibling: combine({
+          x: { kind: "distribute", spacing: -8 },
+          // Align siblings to the TOP of their bands so same-depth nodes share a
+          // row. In y-down free space the top is the near edge → "start" (was
+          // "end", which assumed y-up and dropped shallower nodes). See #143/#16.
+          y: { kind: "align", alignment: "start" },
+        }),
+      },
+      { w: 800 },
+      flareVis
+    ),
 };

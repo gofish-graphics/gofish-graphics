@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect } from "gofish-graphics";
+import { rect, datum } from "gofish-graphics";
 import { tree, combine, alternate } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — CascadedTreemap.
@@ -21,19 +21,28 @@ const meta: Meta = {
 };
 export default meta;
 
-const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: 41 + d.data.value * 23,
-        h: 41 + d.data.value * 23,
-        fill: byDepth()(d),
-        stroke: "#08306b",
-        strokeWidth: 1,
-      })
-    : rect({ fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 });
+// Sizes chosen for flare-vis, as in the Treemap story: a leaf's width is its
+// value, as a weight the layout fits to the render width; every child of the
+// root is one column as tall as four leaves, its children centered in it.
+// GoTree's cascade also shifts each box down and right past its parent's
+// edge; `nest` pads both sides alike, so that overhang is not drawn.
+// Depth colors from the reference picture.
+const cascadeBlues = ["#4a5784", "#7489ab", "#9eb8d4"];
+const LEAF_H = 80;
+const COL_H = 4 * LEAF_H + 3 * 14 + 2 * 14;
+const node = (d: any) => {
+  const style = {
+    fill: byDepth(cascadeBlues)(d),
+    stroke: "white",
+    strokeWidth: 1,
+  };
+  const h = d.depth === 1 ? COL_H : d.height === 0 ? LEAF_H : undefined;
+  const w = d.height === 0 ? datum(d.data.value) : undefined;
+  return rect({ w, h, ...style });
+};
 
 const P = 14; // small nest pad → visible cascade inset border per level
-const G = 18; // sibling spacing
+const G = 14; // sibling spacing
 
 // dice: siblings spread on X, share a vertical center.
 const dice = combine({
@@ -69,8 +78,8 @@ export const CascadedTreemap: StoryObj = {
         // siblings alternate subdivision axis per depth (the cascade).
         sibling: alternate([dice, slice]),
       },
-      sampleTree
-    ).render(container);
+      flareVis
+    ).render(container, { w: 800 });
     return container;
   },
 };

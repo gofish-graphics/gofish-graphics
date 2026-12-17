@@ -1,31 +1,30 @@
 """Equivalent of gofish-gotree/stories/gallery/TreemapOval.stories.tsx."""
 
-from gofish import ellipse
+from gofish import datum, ellipse
 from gofish.gotree import alternate, combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
-# Leaves are circles sized by value; internal nodes are unsized, so the nest
-# grows each parent ellipse to wrap its children.
+# A leaf is as wide and as tall as its value: the width a weight the layout
+# fits to the render width, the height at a scale chosen for flare-vis.
 def node(d):
-    if d["height"] == 0:
-        return ellipse(
-            w=37 + d["data"]["value"] * 24,
-            h=37 + d["data"]["value"] * 24,
-            fill=by_depth()(d),
-        )
-    return ellipse(fill=by_depth()(d), stroke="#08306b", stroke_width=1)
+    style = {
+        "fill": by_depth(GOTREE_BLUES)(d),
+        "stroke": "white",
+        "stroke_width": 1.5,
+    }
+    if d["height"] > 0:
+        return ellipse(**style)
+    value = d["data"]["value"]
+    return ellipse(w=datum(value), h=value * 0.025, **style)
 
 
-P = 17
-G = 14
-
-dice = combine(
+DICE = combine(
     x={"kind": "align", "alignment": "middle"},
-    y={"kind": "distribute", "spacing": G},
+    y={"kind": "distribute", "spacing": 0},
 )
-slice_ = combine(
-    x={"kind": "distribute", "spacing": G},
+SLICE = combine(
+    x={"kind": "distribute", "spacing": 0, "order": "reverse"},
     y={"kind": "align", "alignment": "middle"},
 )
 
@@ -33,14 +32,14 @@ slice_ = combine(
 def story_treemap_oval():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
             link="none",
             parent_child=combine(
-                x={"kind": "nest", "pad": P},
-                y={"kind": "nest", "pad": P},
+                x={"kind": "nest", "pad": 0},
+                y={"kind": "nest", "pad": 0},
             ),
-            sibling=alternate([slice_, dice]),
+            sibling=alternate([SLICE, DICE]),
         ),
-        {},
+        {"w": 800},
     )
