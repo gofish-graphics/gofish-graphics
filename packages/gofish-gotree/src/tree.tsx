@@ -18,14 +18,17 @@ export function tree(spec: GoTreeSpec, data: TreeData): any {
   const edges = collectEdges(root, filledSpec);
 
   // The edges are `.relate()` clauses over the node tree's names: each one
-  // reads the final positions of the two nodes it connects. Paint order puts
-  // clauses after the tree, so edges draw on top of nodes (each edge carries
-  // `zOrder(-1)`) — that's fine for thin connector strokes passing through
-  // node bodies.
-  const composed = layer([nodeTree]).relate(() => edges);
-
+  // reads the final positions of the two nodes it connects. Each edge
+  // carries `zOrder(-1)`, so it paints under the nodes.
+  //
+  // Under a coord the nodes are laid out inside it and the edges are drawn
+  // outside it, on the screen, between where the nodes are drawn (a ref
+  // across a coordinate space reads the drawn mark). So a straight link is a
+  // straight chord, as in every GoTree picture, not an arc through the space.
   if (filledSpec.coord !== undefined) {
-    return layer({ coord: filledSpec.coord as any }, [composed]);
+    return layer([
+      layer({ coord: filledSpec.coord as any }, [nodeTree]),
+    ]).relate(() => edges);
   }
-  return composed;
+  return layer([nodeTree]).relate(() => edges);
 }

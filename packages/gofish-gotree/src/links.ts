@@ -74,7 +74,12 @@ export function collectEdges(
     if (!node.children) return;
     // The parent↔child combiner (and thus the growth axis) is resolved at the
     // parent's depth — matching how `renderSubtree` assembles that level.
-    const growthDir = growthDirAtDepth(spec, node.depth);
+    // The growth axis is an axis of the layout's frame. The links are drawn
+    // on the screen (outside the coord, see `tree`), which is that frame
+    // only when there is no coord; under one (θ or r) it names no screen
+    // axis, so the link reads its bend from the endpoints.
+    const growthDir =
+      spec.coord === undefined ? growthDirAtDepth(spec, node.depth) : undefined;
     for (const child of node.children) {
       const opts = resolveLinkOptions(link, node, child);
       if (opts === null) continue;
