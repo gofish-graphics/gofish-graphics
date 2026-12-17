@@ -55,7 +55,7 @@ gf.chart(catchLocationsArray)
 ## Signature
 
 ```ts
-join(right, { on });
+join(right, { on }); // on: "field" | { left: "right" }
 ```
 
 ## Parameters
@@ -73,6 +73,8 @@ Returns an `Operator` for use inside [`.flow()`](/js/api/core/flow).
   no left-outer "keep unmatched with nulls" mode).
 - **Column merge** — output rows are `{ ...left, ...right }`; on a column-name
   clash the `right` value wins.
+- **Two field names** — `on: { name: "source" }` matches the incoming rows'
+  `name` against the `right` rows' `source`. The record holds one pair.
 - **Copied right table** — the `right` rows are copied into the chart itself, so
   a chart using `join` can be [exported](/js/api/core/export) and read back
   whole. A `derive` cannot: a function is not data, so its body does not survive

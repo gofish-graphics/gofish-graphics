@@ -839,6 +839,38 @@ class Mark(_Root):
         new_mark._labels = [*self._labels, _label_spec(accessor, options)]
         return new_mark
 
+    def anchors(self, **sets: "AnchorSink") -> "Mark":
+        """Hang named sets of anchors off this mark. Each keyword is a set's
+        name, and its value a ``flow(...).anchor(at=..., size=...)`` over the
+        mark's own rows. A trailing underscore is dropped from a name, so
+        ``in_=`` names the set ``"in"``. Mirrors JS
+        ``mark.anchors({ in: ..., out: ... })``.
+
+        It is short for an ``attach`` per set, each wrapping the one before,
+        of the mark so far and the set's chart,
+        ``flow.mark(anchor(size=...).name(create_name(name)))``, made a
+        component as ``@mark`` makes one, so the sets' names are its own.
+
+        Returns:
+            The component Mark.
+        """
+        result: Mark = self
+        for key, sink in sets.items():
+            if not isinstance(sink, AnchorSink):
+                raise TypeError(
+                    f".anchors({key}=...): each value is a "
+                    "flow(...).anchor(at=..., size=...)."
+                )
+            name = key[:-1] if key.endswith("_") else key
+            hung = sink.flow.mark(
+                (anchor() if sink.size is None else anchor(size=sink.size)).name(
+                    create_name(name)
+                )
+            )
+            result = attach([result, hung], at=sink.at, alignment=sink.alignment)
+        result._is_scope = True
+        return result
+
     def children(self) -> List[Any]:
         """The mark positions this mark holds: a combinator's children."""
         return self._children or []
@@ -1038,6 +1070,7 @@ from ._generated import (  # noqa: E402
     image,
     polygon,
     blank,
+    anchor,
     region,
     union,
     intersect,
@@ -1046,6 +1079,7 @@ from ._generated import (  # noqa: E402
     atop,
     position,
     arrow,
+    attach,
     _spread_opts,
     _stack_opts,
     _scatter_opts,
@@ -1637,6 +1671,28 @@ class ChartBuilder(_Root):
         the same as a native ``chart(...).layer(...)`` chain.
         """
         return LayerBuilder([self, child])
+
+    def anchor(
+        self,
+        *,
+        at: str,
+        size: Optional[Any] = None,
+        alignment: Optional[str] = None,
+    ) -> "AnchorSink":
+        """End this flow in anchors, for a mark's ``.anchors(...)``:
+        ``flow(...).anchor(at=..., size=..., alignment=...)`` is
+        ``chart(axes=False).flow(...).mark(anchor(size=...))``, with the edge
+        of the mark the anchors are laid out along (``at``) and where they
+        sit in its length (``alignment``), as ``attach`` takes them. The
+        chart draws no axes. It is not a chart on its own. Mirrors JS
+        ``.anchor({ at, size, alignment })``.
+        """
+        return AnchorSink(
+            flow=self._with(options={**self.options, "axes": False}),
+            at=at,
+            size=size,
+            alignment=alignment,
+        )
 
     def _uses_previous_marks(self) -> bool:
         """True for an empty ``chart()`` scope (data defers to the prev tier)."""
@@ -2311,31 +2367,36 @@ def resolve(cols: List[str], *, from_: Any, key: Optional[str] = None) -> Operat
     Args:
         cols: Column names holding references to resolve in place.
         from_: ``select_all(layer_name)`` (or a layer-name string) whose nodes the
-            columns are matched against.
+            columns are matched against, or ``anchors(name)``: the anchors of
+            the marks the ``.layer(...)`` tier was given.
         key: Optional match field; defaults to the field those nodes were grouped
             by (e.g. ``scatter(by="id")`` ⇒ match on ``id``).
 
     Returns:
         Operator object — IR ``{type: "resolve", cols, from, key?}``.
     """
+    from_ir: Any
     if isinstance(from_, _RefProxy):
         selection = from_._sel()
         if len(selection) != 1 or not isinstance(selection[0], str):
             raise ValueError('resolve(from_=...) must be select_all("layer_name")')
-        from_name = selection[0]
+        from_ir = selection[0]
     elif isinstance(from_, str):
-        from_name = from_
+        from_ir = from_
+    elif isinstance(from_, Operator) and from_.op_type == "anchors":
+        from_ir = {"type": "anchors", **from_.kwargs}
     else:
         raise TypeError(
-            'resolve(from_=...) expects select_all(name) or a layer-name string'
+            "resolve(from_=...) expects select_all(name), a layer-name string, "
+            "or anchors(name)"
         )
-    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": from_name}
+    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": from_ir}
     if key is not None:
         op_kwargs["key"] = key
     return Operator("resolve", **op_kwargs)
 
 
-def join(right: Any, *, on: str) -> Operator:
+def join(right: Any, *, on: Union[str, Dict[str, str]]) -> Operator:
     """One-to-many equi-join of the incoming rows against another table.
 
     For each incoming (left) row, every ``right`` row whose ``on`` value matches
@@ -2359,12 +2420,22 @@ def join(right: Any, *, on: str) -> Operator:
     Args:
         right: The right-hand table — a list of row dicts, or any dataframe
             narwhals supports (pandas, polars, pyarrow, DuckDB relation, etc.).
-        on: Shared key field matched between the incoming rows and ``right``.
+        on: The key the rows are matched on: a field both the incoming rows
+            and ``right`` have, or one ``{left: right}`` pair, the incoming
+            rows' field and the ``right`` table's
+            (``on={"name": "source"}``).
 
     Returns:
         Operator object — IR ``{type: "join", on, right}``.
     """
     from .arrow_utils import to_records
+
+    if isinstance(on, dict) and (
+        len(on) != 1 or not all(isinstance(v, str) for v in on.values())
+    ):
+        raise ValueError(
+            f'join(on=...): on is a field name, or one {{left: "right"}} pair; got {on!r}'
+        )
 
     right_rows: List[Any] = to_records(right)
     return Operator("join", on=on, right=right_rows)
@@ -2531,6 +2602,44 @@ def table(
     if by is not None:
         options["by"] = by
     return Operator("table", **_table_opts(**options))
+
+
+class AnchorSink:
+    """A flow that ends in anchors, ``flow(...).anchor(at=..., size=...)``:
+    the value of one keyword of a mark's ``.anchors(...)``. Mirrors the JS
+    ``AnchorSink``."""
+
+    def __init__(
+        self,
+        *,
+        flow: "ChartBuilder",
+        at: str,
+        size: Optional[Any] = None,
+        alignment: Optional[str] = None,
+    ):
+        self.flow = flow
+        self.at = at
+        self.size = size
+        self.alignment = alignment
+
+
+def flow(*ops: Union[Operator, Composed]) -> ChartBuilder:
+    """``flow(*ops)`` is ``chart().flow(*ops)``: a chart with no data of its
+    own, which takes the rows of the place it sits in. Mirrors JS
+    ``flow(...ops)``."""
+    return chart().flow(*ops)
+
+
+def anchors(name: Optional[str] = None) -> Operator:
+    """From marks to their anchors: for each incoming ref to a mark built
+    with ``.anchors(...)``, the refs to its anchors (all of them, or the set
+    ``name``), mark by mark. As ``resolve``'s ``from_``, the anchors of the
+    marks the ``.layer(...)`` tier was given. Mirrors JS ``anchors(name?)``.
+
+    Returns:
+        Operator object — IR ``{type: "anchors", name?}``.
+    """
+    return Operator("anchors") if name is None else Operator("anchors", name=name)
 
 
 def log(prefix: Optional[str] = None) -> Operator:

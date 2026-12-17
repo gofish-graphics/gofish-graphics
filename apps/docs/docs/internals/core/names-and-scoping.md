@@ -527,6 +527,14 @@ before it resolves any ref, and each node that carries a token joins its
 list. A singular `ref(token)` that matches several nodes says how many it
 matched, and `selectAll(token)` gathers them all from the registry.
 
+A mark's anchors (#47) use the same scope maps. `.anchors({ in, out })` names
+each anchor with a token tagged by its set's name and makes the mark's node a
+scope root, so `ref(token).out` is a path through the mark's scope, and no
+string `selectAll("out")` reaches it. The `anchors(name?)` step runs before
+any round, so it reads a mark's scope off the tree with `tagsInScope`, the
+rule `registerTokens` files nodes by: the token-named nodes under the scope
+root whose nearest scope ancestor it is.
+
 ## Open questions
 
 - A nested operand moves its container only when the container is named too.

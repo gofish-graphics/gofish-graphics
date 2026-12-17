@@ -192,3 +192,8 @@ packages/gofish-graphics/stories/forwardsyntax/CoordSolids.stories.tsx
 # proposal, many drawn with DOM restyling hacks that have no Python form.
 # Not shipped; removed when the proposal is built.
 packages/gofish-graphics/stories/_proposals/ScaleRangesThemes.stories.tsx
+
+# Anchors (#47) proposal: the energy sankey reads d3-sankey's energy.json,
+# which has no Python copy. The small sankeys in the same file cover its
+# constructs and are ported.
+packages/gofish-graphics/stories/_proposals/stacked-ribbons/Anchors.stories.tsx::EnergyDefault

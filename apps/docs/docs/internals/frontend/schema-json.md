@@ -1118,8 +1118,24 @@ for the API.
           "description": "Local columns holding references to resolve in place."
         },
         "from": {
-          "type": "string",
-          "description": "The `selectAll(layerName)` of a prior layer whose nodes the columns are matched against."
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "anchors"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": ["type"]
+            }
+          ],
+          "description": "What the columns are matched against: the name of a prior layer, `selectAll(layerName)`, whose nodes are matched, or `{ type: \"anchors\", name? }`, `anchors(name?)`, whose anchors are matched: those of the marks the `.layer(...)` tier was given."
         },
         "key": {
           "type": "string",
@@ -1143,7 +1159,7 @@ for the API.
       }
     },
     "JoinOperator": {
-      "description": "One-to-many equi-join of the incoming rows against an inlined `right` table on a shared `on` key.",
+      "description": "One-to-many equi-join of the incoming rows against an inlined `right` table on an `on` key.",
       "type": "object",
       "required": ["type", "on", "right"],
       "additionalProperties": true,
@@ -1152,8 +1168,18 @@ for the API.
           "const": "join"
         },
         "on": {
-          "type": "string",
-          "description": "Shared key field matched between the incoming rows and `right`."
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "The key the rows are matched on: a field both the incoming rows and `right` have, or one `{ left: right }` pair, the incoming rows' field and the `right` table's."
         },
         "right": {
           "type": "array",
@@ -1686,6 +1712,36 @@ for the API.
         }
       }
     },
+    "AnchorsOperator": {
+      "description": "From marks to their anchors: for each incoming ref to a mark built with `.anchors({ ... })`, the refs to the anchors in that mark (all of them, or those of the set `name`), mark by mark.",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "const": "anchors"
+        },
+        "name": {
+          "type": "string",
+          "description": "The set of anchors to take, a key of the mark's `.anchors({ ... })`. Omitted, every set's."
+        },
+        "label": {
+          "$ref": "#/$defs/LabelIR"
+        },
+        "translate": {
+          "$ref": "#/$defs/Translate"
+        },
+        "origin": {
+          "$ref": "#/$defs/Origin"
+        },
+        "meta": {
+          "$ref": "#/$defs/Meta"
+        },
+        "debug": {
+          "type": "boolean"
+        }
+      }
+    },
     "LogOperator": {
       "description": "Debug pass-through: logs each row (optionally under `prefix`) and forwards it unchanged.",
       "type": "object",
@@ -1954,6 +2010,9 @@ for the API.
         },
         {
           "$ref": "#/$defs/TableOperator"
+        },
+        {
+          "$ref": "#/$defs/AnchorsOperator"
         },
         {
           "$ref": "#/$defs/LogOperator"
@@ -3446,6 +3505,76 @@ for the API.
         }
       }
     },
+    "AnchorMark": {
+      "description": "A hidden mark that connectors end on. It draws nothing. It has a length along the direction of the operator that lays it out (a spread or a stack), and none across it.",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "const": "anchor"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Length"
+            }
+          ],
+          "description": "Its length along the direction of the spread or stack that lays it out: pixels, or a field name sizing it from data. Omitted, the anchor is a point. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
+        },
+        "name": {
+          "type": "string"
+        },
+        "label": {
+          "$ref": "#/$defs/LabelIR"
+        },
+        "relate": {
+          "$ref": "#/$defs/RelateIR"
+        },
+        "zOrder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Number"
+            },
+            {
+              "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "hidden": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "debug": {
+          "type": "boolean"
+        },
+        "translate": {
+          "$ref": "#/$defs/Translate"
+        }
+      }
+    },
     "BlankMark": {
       "description": "An invisible sizing/positioning guide — a rect that emits no display items at all, with a restricted channel set (no x/y/cx/cy/x2/y2/theta/r — position it via a layout operator).",
       "type": "object",
@@ -4202,6 +4331,9 @@ for the API.
         },
         {
           "$ref": "#/$defs/PolygonMark"
+        },
+        {
+          "$ref": "#/$defs/AnchorMark"
         },
         {
           "$ref": "#/$defs/BlankMark"

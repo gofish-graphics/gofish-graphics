@@ -517,6 +517,30 @@ are, so `layer({ w: "length" }, [...])` has a data-valued size, as
 whose produced node is wrapped by a translation node. This keeps the modifier
 independent from the wrapped mark's channel grammar.
 
+`.anchors({ in: ..., out: ... })` is structural the same way (#47,
+`marks/attach.ts`). It is short for the public `attach` combinator: each set
+becomes an `attach({ at, alignment }, [...])` (an `Attach` node,
+`graphicalOperators/attach.tsx`) of the mark so far and the set's chart,
+`flow(...).mark(anchor({ size }).name(createName(key)))`, which
+`flow(...).anchor(...)` makes `axes: false`, since hidden marks have nothing
+to label. `attach` is one-sided: it lays its first child, the mark, out
+alone, so its box, space and claim are the mark's, then lays each other
+child out in the space of the mark's edge `at`: as long as the edge, on the
+scale the mark got, with no room across. The others change nothing about
+the mark. The edge is a stretch of the mark's outline, the part `at` names
+(`x-start` is the part `x-min`, in one table, `EDGE_PART`), so a mark with
+no straight named edges, such as an ellipse, is an error for now. It pins
+each content on the edge and, by `alignment`, at the edge's start (the
+default), middle or end. The whole is then made a component
+(`componentMark`, the mark a Python `@mark` makes), so the sets' names are
+its own. Its wire is that written-out form: nested `attach` combinators, the
+outermost with `__scope: true`, and each anchor named by a token sentinel. The `anchors(name?)` step reads a mark's anchors with `tagsInScope` (`_ref.tsx`).
+As the `from` of a `resolve` (on the wire, `{ type: "anchors", name? }`) it
+reads the marks its `.layer(...)` tier was given: each tier after the first resolves in a registry of its own, nested in
+the chain's shared one, whose `givenMarks()` are the refs to the previous
+tier's marks. An empty `chart()` tier binds the same refs as its data. `join`
+takes its key as one shared field name or as one `{ left: "right" }` pair.
+
 ## Adding a new mark
 
 Suppose you write a new low-level shape `Diamond({ w, h, fill, stroke })`.

@@ -1,3 +1,4 @@
+import type { AttachOptions } from "../graphicalOperators/attach";
 import { Frontend } from "gofish-ir";
 import { checkScalesShape, type Scales } from "../scaleScopes";
 import { GoFishNode, type Background } from "../_node";
@@ -58,6 +59,22 @@ import { createName } from "../createName";
  * previous tier's mark and pointing this tier's data at `selectAll(thatName)`.
  */
 export const PREVIOUS_LAYER_MARKS = Symbol("gofish-previous-layer-marks");
+
+/** The options of `flow(...).anchor(...)`: `attach`'s, the edge of the
+ *  mark the anchors go on (`at`) and where they sit in its length
+ *  (`alignment`), and each anchor's `size`. */
+export type AnchorSinkOptions = AttachOptions & {
+  /** Each anchor's length along the direction of the operator that lays it
+   *  out (a field, a number of pixels, or a length such as `fr(1)`). None:
+   *  each anchor is a point. */
+  size?: unknown;
+};
+
+/** A flow that ends in anchors (`flow(...).anchor(...)`), the value of one
+ *  key of a mark's `.anchors({ ... })`. */
+export type AnchorSink = AnchorSinkOptions & {
+  flow: ChartBuilder<any, any>;
+};
 
 export type ChartOptions = {
   /** The plot's width: pixels, a percent of the room the chart is laid out
@@ -788,6 +805,22 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   }
 
   /**
+   * End this flow in anchors, for a mark's `.anchors({ ... })`:
+   * `flow(...).anchor({ at, size, alignment })` is `chart({ axes: false })
+   * .flow(...).mark(anchor({ size }))`, with the edge of the mark the
+   * anchors are laid out along (`at`) and where they sit in its length
+   * (`alignment`), as `attach` takes them. The chart draws no axes: a row
+   * of hidden marks has nothing to label. `.anchors` reads it
+   * (`anchorsMark` in attach.ts); it is not a chart on its own.
+   */
+  anchor(sink: AnchorSinkOptions): AnchorSink {
+    return {
+      ...sink,
+      flow: this.with({ options: { ...this.state.options, axes: false } }),
+    };
+  }
+
+  /**
    * Stack another tier over this one. `child` is usually its own `Chart(...)`
    * pipeline; an empty `Chart()` scope (no data) inherits *this* tier's marks (so
    * `.layer(Chart().flow(group({by})).mark(ribbon()))` connects what you just
@@ -1487,7 +1520,15 @@ export class LayerBuilder extends RenderableBuilder {
           tier = named.builder;
           autoName = named.name;
         }
-        tier = tier.withLayerContext(sharedContext);
+        // Every tier after the first resolves in a registry of its own,
+        // nested in the shared one, that holds the marks it is given (the
+        // previous tier's, `LayerContext.givenMarks`): an empty scope binds
+        // them as data, and any tier reads them through `anchors(name)` as
+        // the source of a `resolve`. Its names stay visible to the tiers
+        // after it through the shared registry's index.
+        const tierContext =
+          i === 0 ? sharedContext : sharedContext.child(prevRefs ?? []);
+        tier = tier.withLayerContext(tierContext);
         // The root tier is the chart, whose frame `frameNodes` builds below
         // around every tier, so its own nodes are not framed again: they are
         // one layer, a tier like the others in the paint order (a relational
@@ -1498,7 +1539,7 @@ export class LayerBuilder extends RenderableBuilder {
           nodes.push(await Layer({}, await tier.resolveNodes()));
         } else nodes.push(await tier.resolve());
         prevRefs = autoName
-          ? (sharedContext.get(autoName)?.nodes ?? []).map((n) =>
+          ? (tierContext.get(autoName)?.nodes ?? []).map((n) =>
               ref({ __ref: n })
             )
           : undefined;

@@ -519,6 +519,22 @@ def blank(*, debug: Optional[bool] = None, em_x: Optional[bool] = None, em_y: Op
             _kw[_k] = _v
     return Mark("blank", **_kw)
 
+def anchor(*, debug: Optional[bool] = None, size: Optional[int | float | str | LengthValue] = None) -> Mark:
+    """A hidden mark that connectors end on. It draws nothing. It has a length along the direction of the operator that lays it out (a spread or a stack), and none across it.
+
+    Args:
+        debug: Dev-only flag: on the shape marks (rect, circle, ellipse, petal, text, image, polygon, blank) it logs the mark's key and datum to the console as the mark is built. It changes nothing about what is drawn; the connector marks accept it and ignore it.
+        size: Its length along the direction of the spread or stack that lays it out: pixels, or a field name sizing it from data. Omitted, the anchor is a point. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
+    """
+    _kw: Dict[str, Any] = {}
+    for _k, _v in [
+        ("debug", debug),
+        ("size", _channel(_to_wire(("ref", "Length"), size, "size"))),
+    ]:
+        if _v is not None:
+            _kw[_k] = _v
+    return Mark("anchor", **_kw)
+
 def region(*, debug: Optional[bool] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None, effect: Optional[dict | list] = None, inset: Optional[float] = None) -> Mark:
     """Draws the cell it is in, such as a partition's cell. It has no size or position of its own: on each axis where it is in a cell, it is that cell, placed by its data through the partition's scale, and on an axis where it is in no cell, it fills the space it is given. It draws the cell's outline when the cell has one (a hexagon of Binning.hex, a cell of Binning.voronoi), and a rectangle otherwise.
 
@@ -699,6 +715,22 @@ def arrow(children: List["Mark"], *, bow: Optional[float] = None, stretch: Optio
         if _v is not None:
             kwargs[_k] = _v
     return Mark("arrow", _children=list(children), **kwargs)
+
+def attach(children: List["Mark"], *, at: str, alignment: Optional[str] = None) -> Mark:
+    """Lay marks out along an edge of a mark. The first child is the mark: it is laid out alone, and makes the space. The others are laid out along its edge `at`, on its scale, and change nothing about it: the result's box, space and claim are the mark's.
+
+    Args:
+        at: The edge of the first child the others are laid out along. Start and end follow the mark's axis order: on a quantity y, which counts up, `"y-start"` is the bottom. Each content is given a room as long as the edge, and sits on it.
+        alignment: Where each content sits in the length of the edge: its start at the edge's start (on a data axis, the mark's 0), its middle at the edge's middle, or its end at the edge's end. Default "start".
+    """
+    kwargs: Dict[str, Any] = {}
+    for _k, _v in [
+        ("at", at),
+        ("alignment", alignment),
+    ]:
+        if _v is not None:
+            kwargs[_k] = _v
+    return Mark("attach", _children=list(children), **kwargs)
 
 
 # --- Dual-form cores (dispatch stays hand-written in ast.py) -----------------

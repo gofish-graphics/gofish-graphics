@@ -16,20 +16,27 @@ import type {
   Direction,
   Side,
 } from "../../families/placement";
-import type { Outline, OutlinePart } from "../geometry";
+import type { Outline } from "../geometry";
 import { ringExtent } from "../geometry/box";
-import { pointInRing, signedArea2 } from "../geometry/plane";
+import { pointInRing } from "../geometry/plane";
+import {
+  leftOf,
+  partNamed,
+  pathLength,
+  pointAt,
+  pointsBetween,
+  polyline,
+  sideNormal,
+  stretchOf,
+  tangentAt,
+  type Polyline,
+} from "../geometry/stretch";
 import type { BoundingBox } from "../../util/bbox";
 import {
   ObstacleGrid,
   corners,
   outlineObstacles,
-  pathLength,
-  pointAt,
-  pointsBetween,
-  polyline,
   type HalfSize,
-  type Polyline,
   type Pt,
   type Spot,
 } from "./collide";
@@ -71,26 +78,12 @@ function longest(outlines: Outline[]): Outline | undefined {
   return best;
 }
 
-/** The outline that has a part named `name`, and the part. */
-function partNamed(
-  outlines: Outline[],
-  name: string
-): { outline: Outline; part: OutlinePart } | undefined {
-  for (const outline of outlines) {
-    const part = outline.parts?.find((p) => p.name === name);
-    if (part !== undefined) return { outline, part };
-  }
-  return undefined;
-}
-
 const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]];
 const dot = (a: Pt, b: Pt) => a[0] * b[0] + a[1] * b[1];
 const unit = (a: Pt): Pt => {
   const l = Math.hypot(a[0], a[1]) || 1;
   return [a[0] / l, a[1] / l];
 };
-/** Left of the direction of travel `u`, on a y-down screen. */
-const leftOf = (u: Pt): Pt => [u[1], -u[0]];
 
 /** A text angle kept upright: in (−90°, 90°]. */
 const upright = (deg: number): number => {
@@ -286,36 +279,6 @@ const SLIDE_MAX = 200;
  *  more than this share of the label's height. */
 const STRAIGHTNESS = 0.3;
 
-/** The normal a label on `side` moves along, given the direction of travel
- *  `u`; `null` where the side is not defined (above a vertical stretch). */
-function sideNormal(
-  side: Side,
-  u: Pt,
-  outsideIsLeft: boolean | undefined
-): Pt | null {
-  const L = leftOf(u);
-  switch (side) {
-    case "on":
-      return [0, 0];
-    case "left":
-      return L;
-    case "right":
-      return [-L[0], -L[1]];
-    case "above":
-    case "below": {
-      // Steeper than about 75°: neither normal points up the screen.
-      if (Math.abs(L[1]) < 0.26) return null;
-      const up: Pt = L[1] < 0 ? L : [-L[0], -L[1]];
-      return side === "above" ? up : [-up[0], -up[1]];
-    }
-    case "inset":
-    case "outset": {
-      const out: Pt = outsideIsLeft ? L : [-L[0], -L[1]];
-      return side === "outset" ? out : [-out[0], -out[1]];
-    }
-  }
-}
-
 /** Arc lengths to try, in order: `s0`, then sliding away from it, nearest
  *  first, while the label's half-span `e` stays within `[lo, hi]`. */
 function* slide(
@@ -357,8 +320,14 @@ export function* alongCandidates(
       ? undefined
       : partNamed(t.outlines, at);
   const outline = named?.outline ?? longest(t.outlines);
-  const path = outline && polyline(outline.points, outline.closed);
-  if (outline === undefined || path === undefined || path.length === 0)
+  const stretch = outline && stretchOf(outline, named?.part);
+  const path = stretch?.path;
+  if (
+    outline === undefined ||
+    stretch === undefined ||
+    path === undefined ||
+    path.length === 0
+  )
     throw STRATEGY_ERROR("Placement.along", "an outline", t);
   const sides: Side[] = Array.isArray(opts.side)
     ? opts.side
@@ -372,27 +341,25 @@ export function* alongCandidates(
       );
   }
   const sloped = opts.orient === "sloped";
-  const ring = path.points.slice(0, -1);
-  const outsideIsLeft = path.closed ? signedArea2(ring) > 0 : undefined;
+  const { outsideIsLeft } = stretch;
   const L = path.length;
   // Half the label's span along the outline: its width when sloped; when
   // level, the label's box seen along the outline's direction there.
   const halfSpan = (s: number): number => {
     if (sloped) return size.hx;
-    const u = unit(sub(pointAt(path, s + 2), pointAt(path, s - 2)));
+    const u = tangentAt(path, s, 2);
     return Math.abs(u[0]) * size.hx + Math.abs(u[1]) * size.hy;
   };
 
   let s0: number;
-  let lo = 0;
-  let hi = L;
+  let lo = stretch.from;
+  let hi = stretch.to;
   if (typeof at === "number") s0 = at * L;
   else if (at === "middle") s0 = L / 2;
   else if (at === "start") s0 = halfSpan(0);
   else if (at === "end") s0 = L - halfSpan(L);
   else {
-    const part = named?.part;
-    if (part === undefined) {
+    if (named === undefined) {
       const names = t.outlines.flatMap((o) => o.parts ?? []).map((p) => p.name);
       throw new Error(
         `[gofish] Placement.along({ at: "${at}" }): ${t.type} has no part ` +
@@ -403,8 +370,6 @@ export function* alongCandidates(
           }. at is a fraction 0 to 1, "start", "middle", "end", or a part.`
       );
     }
-    lo = part.from;
-    hi = part.to;
     s0 = (lo + hi) / 2;
   }
   const isPart = lo !== 0 || hi !== L;
@@ -442,9 +407,7 @@ function levelAt(
   const p = pointAt(path, s);
   if (side === "on") return { cx: p[0], cy: p[1], angle, onOutline: true };
   const reachAlong = Math.max(2, size.hx);
-  const u = unit(
-    sub(pointAt(path, s + reachAlong), pointAt(path, s - reachAlong))
-  );
+  const u = tangentAt(path, s, reachAlong);
   const n = sideNormal(side, u, outsideIsLeft);
   if (n === null) return null;
   // Start with the box's near edge `offset` from the point, then move on

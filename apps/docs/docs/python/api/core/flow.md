@@ -84,3 +84,28 @@ out one by one.
 
 - `flow()` can be called multiple times; operators accumulate.
 - A chart with no `flow()` draws a single mark over the whole dataset.
+
+## `flow(...)` and `.anchor(...)` {#anchor}
+
+`flow(*operators)` is `chart().flow(*operators)`: a chart with no data of its
+own, which takes the rows of the place it sits in.
+
+`.anchor(at=, size=None, alignment=None)` ends such a flow in
+[`anchor`](/python/api/marks/anchor) marks, for a mark's
+[`.anchors(...)`](/python/api/core/mark#anchors). It is not a chart on its own.
+
+```python
+rect(w=12, h="value").anchors(
+    out=flow(
+        join(links, on={"name": "source"}), stack(by="id", dir="y")
+    ).anchor(at="x-end", size="value", alignment="middle"),
+)
+```
+
+| Parameter   | Type                                           | Description                                                                                         |
+| ----------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `at`        | `"x-start" \| "x-end" \| "y-start" \| "y-end"` | The edge of the mark the anchors are laid out along, as in [`attach`](/python/api/operators/attach) |
+| `size`      | `float \| str \| fr`                           | Each anchor's length along the flow's direction, as in [`anchor`](/python/api/marks/anchor)         |
+| `alignment` | `"start" \| "middle" \| "end"`                 | Where the anchors sit in the length of the edge, as in `attach`. Default `"start"`                  |
+
+The flow's chart draws no axes.

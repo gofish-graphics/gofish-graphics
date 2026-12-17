@@ -30,13 +30,8 @@ import type {
 import type { GoFishNode } from "../ast/_node";
 import { ref } from "../ast/shapes/ref";
 import { GoFishRef } from "../ast/_ref";
-import { sealComponent } from "../ast/withGoFish";
-import {
-  forwardInputsResolver,
-  getMarkKind,
-  nameableMark,
-  withMarkKind,
-} from "../ast/marks/createOperator";
+import { componentMark } from "../ast/withGoFish";
+import { forwardInputsResolver } from "../ast/marks/createOperator";
 import { Frontend } from "gofish-ir";
 import { RESOLVE_ROWS } from "../ast/channels";
 import { applySchema, UnitDefinition, unitValue } from "../ast/schema";
@@ -236,29 +231,6 @@ export function unwrapOpts(value: any, bridge?: DeriveBridge): any {
 // ---------------------------------------------------------------------------
 // Mark wrappers and field resolution
 // ---------------------------------------------------------------------------
-
-/**
- * Wrap a Mark so its resolved GoFishNode gets `.scope()` called. Triggered
- * by the `__scope: true` flag the Python `@mark` decorator stamps on a
- * Mark's IR. It is the mark a JS `createMark` component is: the node closed
- * as a component, with the modifiers (`.name`, `.label`, `.zOrder`,
- * `.translate`, …) and terminals of every mark on the outside, wherever it
- * sits (a root renders it directly).
- */
-export function wrapWithScope(inner: any): any {
-  // The same closing step a JS `createMark` component gets. (`createMark` no
-  // longer names its node after the data key, since #923, so neither side
-  // names here: `mapMark` chains `.name(spec.name)` when the IR has one.)
-  const scoped = (m: any): Mark<any> =>
-    withMarkKind(
-      (async (data: any, key: any, layerContext: any) =>
-        sealComponent(await m(data, key, layerContext), data)) as Mark<any>,
-      getMarkKind(inner)
-    );
-  return nameableMark(
-    forwardInputsResolver(scoped(inner), [inner], ([m]) => scoped(m))
-  );
-}
 
 export function resolveNameField(
   rawName: any,
@@ -738,7 +710,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
       mark = (mark as any).relate(relateCallback(spec.relate, ctx));
     }
     if (spec.__scope) {
-      mark = wrapWithScope(mark);
+      mark = componentMark(mark);
     }
     return withMarkMeta(mark, spec, ctx);
   }
@@ -790,7 +762,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
     }
   }
   if (spec.__scope) {
-    mark = wrapWithScope(mark);
+    mark = componentMark(mark);
   }
   return withMarkMeta(mark, spec, ctx);
 }

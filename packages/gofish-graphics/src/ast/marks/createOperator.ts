@@ -97,7 +97,9 @@ import { isThenable } from "../../util";
 import { withKindValues } from "../strategyKind";
 import { resolveRefData } from "./resolveRefData";
 import { GoFishRef } from "../_ref";
-import type { Token } from "../createName";
+import { isToken, type Token } from "../createName";
+import { anchorsMark } from "./attach";
+import type { AnchorSink } from "./chartBuilder";
 import { rejectRemovedFontOptions } from "../font";
 import {
   functionInChannelError,
@@ -467,6 +469,12 @@ export function attachModifiers<T>(
     writable: true,
     configurable: true,
   });
+  // `.anchors({ ... })` maps the mark to a new one, as `.translate` does.
+  Object.defineProperty(base, "anchors", {
+    value: (sets: Record<string, AnchorSink>) => anchorsMark(base, sets),
+    writable: true,
+    configurable: true,
+  });
   // Export terminals (render / toSVG / toSVGElement / save / toDisplayList) come
   // from the shared registry, so adding one touches a single list. A mark
   // resolves to a node as a root (`resolveMarkResult`), and plays its own
@@ -503,11 +511,12 @@ export const nameModifier = {
   },
   tag: (wrapped, base, layerName) => {
     // Propagate `__serialize` through the chain (so toJSON still emits this
-    // mark) and surface the name as the IR's canonical top-level `name` field.
-    // Tokens aren't supported by toJSON — the tag still propagates, the name
-    // is omitted. Also stash the name for `LayerBuilder`'s producer lookup.
+    // mark) and surface the name as the IR's canonical top-level `name` field:
+    // a string, or a `createName` token, which toJSON writes as a token
+    // sentinel. Also stash the name for `LayerBuilder`'s producer lookup.
     propagateSerialize(base, wrapped, (tag) => {
-      if (typeof layerName === "string") tag.name = layerName;
+      if (typeof layerName === "string" || isToken(layerName))
+        tag.name = layerName;
     });
     stashLayerName(wrapped, layerName);
   },

@@ -1269,13 +1269,18 @@ in the design improvements:
 ## Bridge extensions (Python widget)
 
 The Python wrapper emits a few sentinels that are not part of the
-public schema — they extend it for the round-trip across anywidget:
+public schema — they extend it for the round-trip across anywidget. The JS
+emitter writes two of them too: a mark named by a `createName` token gets a
+`{__gofish_token}` sentinel (`TableIds.token`, one id per token in the
+document), and a component built by `componentMark` (`withGoFish.ts`; a
+mark's `.anchors({ ... })` is one) gets `__scope: true`. The deserializer
+reads `__scope` back with the same `componentMark`:
 
 | Sentinel            | Meaning                                                                 |
 | ------------------- | ----------------------------------------------------------------------- |
 | `{__gofish_lambda}` | A Python callable; the JS deserializer wires it to an async accessor.   |
 | `{__gofish_token}`  | A hygienic-name token; resolved via a per-render token map.             |
-| `__scope: true`     | The `@mark` decorator's scope-wrap signal.                              |
+| `__scope: true`     | A component: the `@mark` decorator's (or `componentMark`'s) seal.       |
 | `__datum` / `__key` | A mark applied to its input, Python `mark(d, key)` (JS `mark(d, key)`). |
 
 A `{__gofish_lambda}` sentinel may sit at any depth of a channel option, not

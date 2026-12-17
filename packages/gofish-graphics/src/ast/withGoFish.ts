@@ -35,7 +35,9 @@ import {
 } from "./channels";
 import {
   withMarkKind,
+  getMarkKind,
   nameableMark,
+  forwardInputsResolver,
   type TranslateModifierOptions,
   type MarkKind,
   type ZOrderValue,
@@ -47,9 +49,10 @@ import { Mark, MarkChild } from "./types";
 import type { RelateFn } from "./constraints";
 import type { LabelAccessor, LabelOptions } from "./labels/labelPlacement";
 import type { Token } from "./createName";
+import type { AnchorSink } from "./marks/chartBuilder";
 import type { MarkTransition } from "../animation/transition";
 import { attachTerminals } from "./marks/terminals";
-import { withWire } from "./wire";
+import { withWire, wireOf } from "./wire";
 import { isThenable } from "../util";
 import { withKindValues } from "./strategyKind";
 import { functionInChannelError, groupFun } from "./groupExpr";
@@ -384,6 +387,11 @@ export type NameableMark<T> = Mark<T> & {
    *  value on the mark, or `fields`, in order. */
   tooltip(fields?: readonly string[]): NameableMark<T>;
   translate(opts: TranslateModifierOptions): NameableMark<T>;
+  /** Hang named sets of anchors off the mark: each key is a set's name, and
+   *  its value a `flow(...).anchor({ at, size })` over the mark's own rows.
+   *  Short for an `attach` of the mark and each set's chart, made a
+   *  component (`anchorsMark` in marks/attach.ts). */
+  anchors(sets: Record<string, AnchorSink>): NameableMark<T>;
   render(
     container: Parameters<GoFishNode["render"]>[0],
     options: Parameters<GoFishNode["render"]>[1]
@@ -483,13 +491,42 @@ export function createMark(
  * lookup and z-order flattening stop. `_isComponent` is separate from
  * `_isScope` so an operator that scopes for token reasons does not also stop
  * `ref("name")` lookups. Shared by `createMark` and the deserializer's
- * `wrapWithScope` (the Python `@mark` decorator), so both build the same node.
+ * {@link componentMark} (the Python `@mark` decorator, `.anchors`), so all
+ * build the same node.
  */
 export function sealComponent(node: GoFishNode, datum: unknown[]): GoFishNode {
   node.datum = datumOfInput(datum);
   node.scope();
   node._isComponent = true;
   return node;
+}
+
+/**
+ * `inner` as a component: the mark a JS `createMark` component is, its node
+ * sealed ({@link sealComponent}), with the modifiers (`.name`, `.label`,
+ * `.zOrder`, `.translate`, …) and terminals of every mark on the outside.
+ * Its wire is `inner`'s, marked `__scope: true`, the form the Python `@mark`
+ * decorator writes and the deserializer reads back with this function.
+ * `createMark` names nothing here (since #923), so neither does this.
+ */
+export function componentMark(inner: Mark<any>): NameableMark<any> {
+  const sealed = (m: Mark<any>): Mark<any> =>
+    withMarkKind(
+      (async (data: any, key: any, layerContext: any) =>
+        sealComponent(
+          await (m as any)(data, key, layerContext),
+          data
+        )) as Mark<any>,
+      getMarkKind(inner)
+    );
+  const mark = nameableMark(
+    forwardInputsResolver(sealed(inner), [inner], ([m]) =>
+      sealed(m as Mark<any>)
+    )
+  );
+  const wire = wireOf(inner);
+  if (wire !== undefined) withWire(mark, { ...wire, scope: true });
+  return mark as NameableMark<any>;
 }
 
 function buildCreatedMark(

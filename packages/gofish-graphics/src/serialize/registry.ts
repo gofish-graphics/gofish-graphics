@@ -56,6 +56,8 @@ import { position } from "../ast/graphicalOperators/position";
 import { tile } from "../ast/graphicalOperators/tile";
 import { pack } from "../ast/graphicalOperators/pack";
 import { partition } from "../ast/graphicalOperators/partition";
+import { anchor, attach } from "../ast/marks/attach";
+import { anchors } from "../ast/marks/anchors";
 // `cut` (the pure slice primitive, returns an array of slice node promises)
 // and `cutMark` (the expand-mark form) — the deserializer dispatches
 // between them by context: a `cut` IR node used as a chart `.mark(...)` →
@@ -310,6 +312,7 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   image,
   polygon,
   blank,
+  anchor,
   region,
   // Relational marks: a leaf in a chart's `.mark(...)`, a combinator over
   // explicit children.
@@ -327,10 +330,13 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   pack,
   // Operator-only: its children come from the cells of its key.
   partition,
+  // Operator-only: from marks to their anchors (`anchors(name?)`).
+  anchors,
   // Combinator-only marks.
   layer,
   position,
   arrow,
+  attach,
   // The compositing operators (#1267).
   union,
   intersect,
@@ -435,17 +441,25 @@ export const OPERATOR_BUILDERS: Record<
     // Data always flows as a list, so the lambda gets the list itself.
     return derive((d: any[]) => callForRows(bridge, lambdaId, d));
   },
-  // The IR names the layer to resolve against as a string; the factory takes
-  // a selection.
+  // The IR names what to resolve against: a layer by its name, or
+  // `{ type: "anchors", name? }`; the factory takes a selection or an
+  // `anchors(name?)` step.
   resolve: (opts) => {
-    if (typeof opts.from !== "string") {
+    const from = opts.from;
+    const step =
+      typeof from === "string"
+        ? selectAll(from)
+        : from?.type === "anchors"
+          ? anchors(from.name)
+          : undefined;
+    if (step === undefined) {
       throw new Error(
-        "resolve operator IR is missing a string `from` (the layer name to " +
-          "resolve against) — the Python/JS emitters always include it."
+        "resolve operator IR is missing its `from`: a layer name, or " +
+          '{ type: "anchors", name? } — the Python/JS emitters always include it.'
       );
     }
     return resolveOp(opts.cols as string[], {
-      from: selectAll(opts.from),
+      from: step,
       key: opts.key as string | undefined,
     });
   },
@@ -453,7 +467,10 @@ export const OPERATOR_BUILDERS: Record<
   // predicate function `field(name).between(...)` builds from it.
   filter: (opts) => filter(fieldPredicate(opts.predicate)),
   // The factory takes the right-hand table as its first argument.
-  join: (opts) => joinOp(opts.right as any[], { on: opts.on as string }),
+  join: (opts) =>
+    joinOp(opts.right as any[], {
+      on: opts.on as string | Record<string, string>,
+    }),
   // The factory takes the prefix as its only argument.
   log: (opts) => log(opts.prefix),
 };

@@ -2176,8 +2176,14 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         doc: "Local columns holding references to resolve in place.",
       },
       from: {
-        type: t.string,
-        doc: "The `selectAll(layerName)` of a prior layer whose nodes the columns are matched against.",
+        type: t.union(
+          t.string,
+          t.object({
+            type: { type: t.literal("anchors"), required: true },
+            name: { type: t.string },
+          })
+        ),
+        doc: 'What the columns are matched against: the name of a prior layer, `selectAll(layerName)`, whose nodes are matched, or `{ type: "anchors", name? }`, `anchors(name?)`, whose anchors are matched: those of the marks the `.layer(...)` tier was given.',
       },
       key: {
         type: t.string,
@@ -2187,12 +2193,12 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
   }),
 
   join: operator("join", {
-    doc: "One-to-many equi-join of the incoming rows against an inlined `right` table on a shared `on` key.",
+    doc: "One-to-many equi-join of the incoming rows against an inlined `right` table on an `on` key.",
     fields: {
       on: {
-        type: t.string,
+        type: t.union(t.string, t.record(t.string)),
         required: true,
-        doc: "Shared key field matched between the incoming rows and `right`.",
+        doc: "The key the rows are matched on: a field both the incoming rows and `right` have, or one `{ left: right }` pair, the incoming rows' field and the `right` table's.",
       },
       right: {
         type: t.array(t.record(t.any)),
@@ -2363,6 +2369,17 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
       numCols: {
         type: t.number,
         doc: "Explicit column count (falls back to the number of distinct column keys).",
+      },
+    },
+  }),
+
+  anchors: operator("anchors", {
+    doc: "From marks to their anchors: for each incoming ref to a mark built with `.anchors({ ... })`, the refs to the anchors in that mark (all of them, or those of the set `name`), mark by mark.",
+    positional: "name",
+    fields: {
+      name: {
+        type: t.string,
+        doc: "The set of anchors to take, a key of the mark's `.anchors({ ... })`. Omitted, every set's.",
       },
     },
   }),
@@ -2728,6 +2745,16 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     },
   }),
 
+  anchor: leafMark("anchor", {
+    doc: "A hidden mark that connectors end on. It draws nothing. It has a length along the direction of the operator that lays it out (a spread or a stack), and none across it.",
+    fields: {
+      size: lengthSize(
+        "Its length along the direction of the spread or stack that lays it out: pixels, or a field name sizing it from data. Omitted, the anchor is a point." +
+          PERCENT_FR
+      ),
+    },
+  }),
+
   blank: leafMark("blank", {
     doc: "An invisible sizing/positioning guide — a rect that emits no display items at all, with a restricted channel set (no x/y/cx/cy/x2/y2/theta/r — position it via a layout operator).",
     fields: {
@@ -3027,6 +3054,22 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
   enclose: combinatorMark("enclose", {
     doc: "Low-level combinator form of `enclose`: the outline around the given children. Same fields as the bag form (LEAF_MARKS.enclose).",
     fields: resolveFields(LEAF_MARKS.enclose),
+  }),
+
+  attach: combinatorMark("attach", {
+    doc: "Lay marks out along an edge of a mark. The first child is the mark: it is laid out alone, and makes the space. The others are laid out along its edge `at`, on its scale, and change nothing about it: the result's box, space and claim are the mark's.",
+    fields: {
+      at: {
+        type: t.enum("x-start", "x-end", "y-start", "y-end"),
+        required: true,
+        doc: 'The edge of the first child the others are laid out along. Start and end follow the mark\'s axis order: on a quantity y, which counts up, `"y-start"` is the bottom. Each content is given a room as long as the edge, and sits on it.',
+      },
+      alignment: {
+        type: t.enum("start", "middle", "end"),
+        default: "start",
+        doc: "Where each content sits in the length of the edge: its start at the edge's start (on a data axis, the mark's 0), its middle at the edge's middle, or its end at the edge's end.",
+      },
+    },
   }),
 
   position: combinatorMark("position", {
