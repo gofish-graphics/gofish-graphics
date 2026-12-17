@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { rect, datum, Coord } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth } from "../data";
+import { flareVis, byDepth } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — HierarchicalSectorChart (sunburst-of-sectors: concentric
@@ -19,41 +19,21 @@ import { initializeContainer } from "../helper";
 //       angular extent of its children. pad 0 → no angular gap, so the parent's
 //       arc exactly covers its subtree's arc — the sector-ring relationship.
 //     - distribute on r (Y.Root:juxtapose → distribute): parent sits on the
-//       inner ring, the child group one ring out; spacing = ring thickness.
+//       inner ring, the child group on the next ring out, with no gap.
 //   sibling = (distribute θ, align r)
 //     - distribute on θ (X.Subtree:flatten → distribute): siblings pack
-//       angularly, edge mode so each wedge's θ-width (its leaf-count share) is
-//       summed → they tile their parent's arc.
-//     - align on r (Y.Subtree:align → align): siblings share the same ring.
+//       angularly, edge mode so each wedge's θ weight is summed → they tile
+//       their parent's arc.
+//     - align on r (Y.Subtree:align → align "start"): GoTree aligns the
+//       sibling nodes, so siblings start on the same ring.
 //
-// EMBEDDED-DIMENSION WEDGE. A sector wedge SWEEPS through θ, so the node's
-// θ-dimension is EMBEDDED in the polar transform: the rect's WIDTH is measured
-// in θ-units (radians) with emX:true, so its width sweeps an arc rather than a
-// flat pixel span. Its r-dimension (height, emY:true) is the ring thickness.
-// This is the hard "embedded vs non-embedded dimension" case:
-//   - LEAVES carry an explicit θ-width = leafTheta (their angular share).
-//   - INTERNAL nodes get NO width — nest grows the parent's θ-width to its
-//     children's combined extent. Both axes are em* so the rect lives in polar
-//     space. Because nest sums leaf widths up the tree and leaves tile exactly,
-//     the total angular extent works out to the 2π budget:
-//     N_leaves · leafTheta = 2π.
+// SIZES. Leaves carry a unit θ weight and internal nodes none (nest grows each
+// to its children's arc); every node carries a radial weight, its ring count
+// (`rings` below). The coord fits both to the room, so the root is a solid
+// disc and the outer ring meets the rim.
 //
-// NOTES — polar features in the dsl that gofish's polar() CANNOT express
-// (flagged, not faked):
-//  - InnerRadius:0 (the reference has a SOLID center disc, no hole): now
-//    expressible via polar({ innerRadius }) since #620 — not yet applied here.
-//    As drawn, polar()'s first parentChild distribute step starts the root band
-//    at r = bandHeight, not r = 0, so the root renders as a thin ring around a
-//    hole instead of a filled disc — observe the hollow center.
-//  - Direction / StartAngle / CentralAngle: now expressible via
-//    polar({ direction, baselineAngle, centralAngle }) since #620 — not yet applied
-//    here (the dsl's clockwise / start-angle / sub-2π knobs).
-//  - PolarAxis (θ/r axis swap) is not expressible.
-//  - Link:hidden → link:"none" here (correct for a filled-wedge sector chart);
-//    polar links only support {curve:"linear"|"none"}, never arcs.
-//  - Angular AUTO-FIT (#618): leaves carry a unit `w` (θ) weight, nest-θ sums
-//    them up the tree, and the coord fits the total to the circle — so the disc
-//    closes for any tree with no hand-set leafTheta.
+// NOTES:
+//  - Link:hidden → link:"none" here (correct for a filled-wedge sector chart).
 //  - Node:rectangle in the dsl renders, faithfully, as filled arc wedges (a
 //    rect in polar space IS a sector), matching the reference.
 //  - ColorRange ["#DE4006","#EFD648"] (orange→yellow by depth) is reproduced by
@@ -66,50 +46,33 @@ const meta: Meta = {
 export default meta;
 
 // Orange→yellow depth ramp (dsl ColorRange ["#DE4006","#EFD648"]), sampled at
-// the depths this 3-level tree uses: 0 = root disc, 1 = inner ring, 2 = leaves.
+// the depths the tree uses: 0 = root disc, 1 = inner ring, 2 = leaves.
 const sectorRamp = ["#DE4006", "#E87B11", "#EFD648"];
 
-// Moderately uneven 3-level tree (matching the reference's varying sector
-// subdivision: some depth-1 sectors split into many depth-2 wedges, some few).
-const sectorTree = {
-  name: "root",
-  children: [
-    { name: "A", children: [{ name: "A1" }, { name: "A2" }, { name: "A3" }] },
-    { name: "B", children: [{ name: "B1" }, { name: "B2" }] },
-    {
-      name: "C",
-      children: [
-        { name: "C1" },
-        { name: "C2" },
-        { name: "C3" },
-        { name: "C4" },
-      ],
-    },
-    { name: "D", children: [{ name: "D1" }, { name: "D2" }] },
-    { name: "E", children: [{ name: "E1" }, { name: "E2" }, { name: "E3" }] },
-  ],
-};
+const LEVELS = 3; // flare-vis: root + 2 levels
 
-const bandHeight = 90; // radial thickness of one ring
+// A node's ring thickness, in leaf rings. GoTree sizes a parent on the
+// juxtapose axis like its child group ("SubtreeHeight: adaptive"), so a parent
+// of leaves is one ring and each level above doubles: the root disc is as
+// thick as the two rings around it. A leaf runs out to the rim, as GoTree
+// stretches it: one ring at the deepest level, two for a depth-1 leaf.
+const rings = (d: any) =>
+  d.height === 0 ? LEVELS - d.depth : 2 ** (d.height - 1);
 
-// Wedge node: width in θ-units (emX) sweeps an arc; height in r-units (emY) is
-// the ring thickness. Leaves carry the explicit θ-share; internal nodes leave
-// width to nest (grows to children's combined arc).
+// Wedge node: width is a θ weight that sweeps an arc; height is a radial
+// weight. The coord fits both to the room. Leaves carry the θ weight; internal
+// nodes leave width to nest (grows to children's combined arc).
 const node = (d: any) =>
   d.height === 0
     ? rect({
         w: datum(1),
-        h: bandHeight,
-        emX: true,
-        emY: true,
+        h: datum(rings(d)),
         fill: byDepth(sectorRamp)(d),
         stroke: "white",
         strokeWidth: 1.5,
       })
     : rect({
-        h: bandHeight,
-        emX: true,
-        emY: true,
+        h: datum(rings(d)),
         fill: byDepth(sectorRamp)(d),
         stroke: "white",
         strokeWidth: 1.5,
@@ -141,13 +104,14 @@ export const HierarchicalSectorChart: StoryObj = {
         sibling: combine({
           // θ: siblings tile their parent's arc (edge mode sums θ-widths).
           x: { kind: "distribute", spacing: 0 },
-          // r: siblings share the same ring.
-          y: { kind: "align", alignment: "middle" },
+          // r: siblings start on the same ring (their inner edges align).
+          y: { kind: "align", alignment: "start" },
         }),
-        coord: Coord.clock(),
+        // Counter-clockwise from 12 o'clock, as the reference turns.
+        coord: Coord.polar({ baselineAngle: Math.PI / 2 }),
       },
-      sectorTree
-    ).render(container);
+      flareVis
+    ).render(container, { w: 540, h: 540 });
     return container;
   },
 };

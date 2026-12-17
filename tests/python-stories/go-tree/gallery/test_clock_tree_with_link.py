@@ -1,38 +1,19 @@
 """Equivalent of gofish-gotree/stories/gallery/ClockTreeWithLink.stories.tsx."""
 
+import math
+
 from gofish import Coord, Curve, datum, rect
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
-
-def branch(p, n):
-    return [{"name": f"{p}{i}"} for i in range(n)]
-
-
-CLOCK_DATA = {
-    "name": "root",
-    "children": [
-        {"name": "a", "children": branch("a", 3)},
-        {"name": "b", "children": branch("b", 2)},
-        {"name": "c", "children": branch("c", 4)},
-        {"name": "d", "children": branch("d", 1)},
-        {"name": "e", "children": branch("e", 3)},
-        {"name": "f", "children": branch("f", 2)},
-        {"name": "g", "children": branch("g", 3)},
-        {"name": "h", "children": branch("h", 2)},
-    ],
-}
-
-BAND_HEIGHT = 60  # radial thickness of the ring band
+LEVELS = 3  # flare-vis: root + 2 levels
 
 
 def node(d):
     return rect(
         w=datum(1),
-        h=BAND_HEIGHT,
-        em_x=True,
-        em_y=True,
-        fill=by_depth()(d),
+        h=datum(LEVELS - d["depth"]),
+        fill=by_depth(GOTREE_BLUES)(d),
         stroke="white",
         stroke_width=1.5,
     )
@@ -41,18 +22,18 @@ def node(d):
 def story_clock_tree_with_link():
     return (
         tree(
-            CLOCK_DATA,
+            FLARE_VIS,
             node=node,
             link={"curve": Curve.linear(), "stroke": "#90a4ae", "stroke_width": 1},
             parent_child=combine(
-                x={"kind": "distribute", "spacing": 0},
-                y={"kind": "align", "alignment": "middle"},
+                x={"kind": "distribute", "spacing": 0, "order": "reverse"},
+                y={"kind": "align", "alignment": "end"},
             ),
             sibling=combine(
                 x={"kind": "distribute", "spacing": 0},
-                y={"kind": "align", "alignment": "middle"},
+                y={"kind": "align", "alignment": "end"},
             ),
-            coord=Coord.clock(inner_radius=0.79),
+            coord=Coord.polar(baseline_angle=math.pi / 2, inner_radius=0.79),
         ),
         {"w": 520, "h": 520},
     )
