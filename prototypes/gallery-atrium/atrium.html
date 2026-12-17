@@ -386,7 +386,7 @@
       .figure {
         position: absolute;
         bottom: var(--stand, 0px);
-        color: #1d1813;
+        color: #2b251f;
         will-change: transform;
       }
       .figure .lean {
@@ -464,10 +464,10 @@
         background-image:
           linear-gradient(
             180deg,
-            rgba(40, 28, 14, 0.1),
-            rgba(40, 28, 14, 0) 16%,
-            rgba(40, 28, 14, 0) 78%,
-            rgba(40, 28, 14, 0.1)
+            rgba(255, 252, 244, 0.35),
+            rgba(255, 252, 244, 0) 22%,
+            rgba(60, 40, 18, 0) 70%,
+            rgba(60, 40, 18, 0.08)
           ),
           var(--paper-tex);
         background-size:
@@ -508,29 +508,33 @@
         right: 0;
         bottom: 0;
         height: var(--floor-h);
-        background-color: var(--desk);
+        background-color: #9c8166;
+        /* the lit atrium's boards: lighter and warmer than bare wood */
         background-image:
           linear-gradient(
             96deg,
             rgba(255, 240, 210, 0) 0%,
-            rgba(255, 240, 210, 0.1) 28%,
+            rgba(255, 240, 210, 0.12) 28%,
             rgba(255, 240, 210, 0) 56%
           ),
           linear-gradient(
             180deg,
-            rgba(20, 12, 6, 0.55) 0%,
-            rgba(20, 12, 6, 0.12) 30%,
-            rgba(20, 12, 6, 0) 70%
+            rgba(40, 26, 12, 0.32) 0%,
+            rgba(40, 26, 12, 0.08) 26%,
+            rgba(40, 26, 12, 0) 60%
           ),
+          linear-gradient(rgba(226, 194, 152, 0.34), rgba(226, 194, 152, 0.34)),
           var(--planks), var(--wood),
-          linear-gradient(180deg, #5a4936, #6b5a47 50%, #7a6850);
+          linear-gradient(180deg, #8f765b, #a68b6c 50%, #b09474);
         background-size:
+          auto,
           auto,
           auto,
           auto,
           800px 480px,
           cover;
-        background-repeat: no-repeat, no-repeat, repeat, repeat, no-repeat;
+        background-repeat:
+          no-repeat, no-repeat, no-repeat, repeat, repeat, no-repeat;
         z-index: 1;
       }
 
@@ -551,9 +555,10 @@
         border-style: solid;
         border-width: var(--bord, 11px);
         border-radius: 2px;
+        /* shadowed from the picture light above it */
         box-shadow:
-          0 2px 3px rgba(0, 0, 0, 0.18),
-          6px 14px 26px rgba(25, 18, 10, 0.3),
+          0 3px 4px rgba(0, 0, 0, 0.16),
+          0 18px 22px -8px rgba(25, 18, 10, 0.34),
           inset 0 0 0 1px rgba(0, 0, 0, 0.18);
         transition:
           transform 0.3s var(--spring),
@@ -596,8 +601,8 @@
         border-color: #7a5a38;
         border-image: linear-gradient(135deg, #9c7748, #6b4a2a 45%, #4f3418) 1;
         box-shadow:
-          0 2px 3px rgba(0, 0, 0, 0.2),
-          6px 14px 26px rgba(25, 18, 10, 0.32),
+          0 3px 4px rgba(0, 0, 0, 0.18),
+          0 18px 22px -8px rgba(25, 18, 10, 0.36),
           inset 0 0 0 2px rgba(255, 235, 200, 0.18);
       }
       .f-brass {
@@ -613,8 +618,8 @@
         border-color: var(--paper);
         border-width: 3px;
         box-shadow:
-          0 1px 2px rgba(0, 0, 0, 0.16),
-          10px 18px 34px rgba(25, 18, 10, 0.3);
+          0 2px 3px rgba(0, 0, 0, 0.14),
+          0 16px 22px -8px rgba(25, 18, 10, 0.3);
       }
       .plaque {
         position: absolute;
@@ -705,6 +710,7 @@
           rgba(255, 223, 158, 0) 90%
         );
         clip-path: polygon(42% 0, 58% 0, 100% 100%, 0% 100%);
+        opacity: 0.6;
       }
       .spot .glow {
         position: absolute;
@@ -731,77 +737,9 @@
           rgba(255, 228, 166, 0.26) 42%,
           rgba(255, 226, 160, 0) 74%
         );
-        z-index: 2;
-      }
-
-      /* ---- the rooms in the lit mode: toward the lit atrium they open off
-         (its lighter, warmer boards, softer picture lights, and frames
-         shadowed from a light above them) ---- */
-      .lit-mode .face .floor {
-        background-color: #9c8166;
-        background-size:
-          auto,
-          auto,
-          auto,
-          auto,
-          800px 480px,
-          cover;
-        background-repeat:
-          no-repeat, no-repeat, no-repeat, repeat, repeat, no-repeat;
-        background-image:
-          linear-gradient(
-            96deg,
-            rgba(255, 240, 210, 0) 0%,
-            rgba(255, 240, 210, 0.12) 28%,
-            rgba(255, 240, 210, 0) 56%
-          ),
-          linear-gradient(
-            180deg,
-            rgba(40, 26, 12, 0.32) 0%,
-            rgba(40, 26, 12, 0.08) 26%,
-            rgba(40, 26, 12, 0) 60%
-          ),
-          linear-gradient(rgba(226, 194, 152, 0.34), rgba(226, 194, 152, 0.34)),
-          var(--planks), var(--wood),
-          linear-gradient(180deg, #8f765b, #a68b6c 50%, #b09474);
-      }
-      .lit-mode .face .wall {
-        background-image:
-          linear-gradient(
-            180deg,
-            rgba(255, 252, 244, 0.35),
-            rgba(255, 252, 244, 0) 22%,
-            rgba(60, 40, 18, 0) 70%,
-            rgba(60, 40, 18, 0.08)
-          ),
-          var(--paper-tex);
-      }
-      .lit-mode .figure {
-        color: #2b251f;
-      }
-      .lit-mode .spot .cone {
-        opacity: 0.6;
-      }
-      .lit-mode .spot .fpool {
         opacity: 0.7;
         filter: blur(6px);
-      }
-      .lit-mode .frame {
-        box-shadow:
-          0 3px 4px rgba(0, 0, 0, 0.16),
-          0 18px 22px -8px rgba(25, 18, 10, 0.34),
-          inset 0 0 0 1px rgba(0, 0, 0, 0.18);
-      }
-      .lit-mode .f-walnut {
-        box-shadow:
-          0 3px 4px rgba(0, 0, 0, 0.18),
-          0 18px 22px -8px rgba(25, 18, 10, 0.36),
-          inset 0 0 0 2px rgba(255, 235, 200, 0.18);
-      }
-      .lit-mode .f-float {
-        box-shadow:
-          0 2px 3px rgba(0, 0, 0, 0.14),
-          0 16px 22px -8px rgba(25, 18, 10, 0.3);
+        z-index: 2;
       }
 
       /* ---- entrance panel + end wall, vinyl lettering on the plaster ---- */
@@ -1008,15 +946,8 @@
         background: var(--ink);
         color: var(--paper);
       }
-      .dir-light button {
-        padding: 3px 8px;
-      }
-      .lite .dir-light {
-        display: none;
-      }
       @media (max-width: 640px) {
-        .directory .dir-review,
-        .dir-light .dl-label {
+        .directory .dir-review {
           display: none;
         }
       }
@@ -2456,17 +2387,6 @@
     <header class="directory" id="directory">
       <a class="dir-brand" href="#lobby">GoFish <em>gallery</em></a>
       <a class="dir-review" href="./index.html#plan">Review</a>
-      <span class="grouping dir-light">
-        <span class="dl-label">Lighting:</span>
-        <span class="seg" role="group" aria-label="Lighting">
-          <button type="button" data-light="drawn" aria-pressed="false">
-            drawn
-          </button>
-          <button type="button" data-light="lit" aria-pressed="true">
-            lit
-          </button>
-        </span>
-      </span>
       <button class="dir-atrium" id="go-index" type="button">Index</button>
       <button class="dir-atrium" id="go-atrium" type="button">Atrium</button>
       <nav class="chips" id="chips" aria-label="Rooms"></nav>
@@ -3734,7 +3654,7 @@
           buildScene();
           buildDoorKeys();
           C3.ready = true;
-          litAfterBuild();
+          await litLight();
           loadArts();
           // fonts that came after the wait: paint the signs again with them
           if (!fonts.ok)
@@ -3783,7 +3703,7 @@
         disposeTree(C3.scene);
         buildScene();
         buildDoorKeys();
-        litAfterBuild();
+        litLight();
         loadArts();
       }
       function fallBackToLite() {
@@ -3806,7 +3726,7 @@
           antialias: Math.min(devicePixelRatio || 1, phone() ? 1.5 : 2) < 2, // as sizeRenderer
         });
         r.setClearColor(PAPER);
-        r.toneMapping = T.NoToneMapping; // colors as painted, fog to paper
+        r.toneMapping = T.NoToneMapping; // (the light sets its own)
         C3.renderer = r;
         C3.canvas = canvas;
         C3.aniso = r.capabilities.getMaxAnisotropy();
@@ -4052,9 +3972,7 @@
           col = [],
           c = new T.Color(),
           v = new T.Vector3();
-        let m = null,
-          litHex = null;
-        const litc = [];
+        let m = null;
         const push = (p, hex) => {
           v.set(p[0], p[1], p[2]);
           if (m) v.applyMatrix4(m);
@@ -4066,13 +3984,7 @@
           matrix(mm) {
             m = mm;
           },
-          // the color the next quads have under real light (the lit mode),
-          // where the drawn color paints in a light that is not there
-          lit(hex) {
-            litHex = hex;
-          },
           quad(a, b, cc, d, ca, cb = ca, ccc = ca, cd = ca) {
-            litc.push(litHex === null ? null : new T.Color(litHex).toArray());
             push(a, ca);
             push(b, cb);
             push(cc, ccc);
@@ -4095,7 +4007,6 @@
             const g = new T.BufferGeometry();
             g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
             g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
-            if (litc.some((x) => x)) g.userData.litAlbedo = litc;
             return new T.Mesh(
               g,
               new T.MeshBasicMaterial({
@@ -4108,13 +4019,11 @@
         return B;
       }
       // a flat sheet from corner p0 along edge vectors eu and ev, nu by nv
-      // cells; uv(p) and shade(p) (a brightness, optional) see world points
-      function sheet(p0, eu, ev, nu, nv, uv, shade) {
+      // cells; uv(p) sees world points
+      function sheet(p0, eu, ev, nu, nv, uv) {
         const pos = [],
           uvs = [],
-          col = [],
-          idx = [],
-          c = new T.Color();
+          idx = [];
         for (let j = 0; j <= nv; j++)
           for (let i = 0; i <= nu; i++) {
             const p = [0, 1, 2].map(
@@ -4122,11 +4031,6 @@
             );
             pos.push(...p);
             uvs.push(...uv(p));
-            if (shade) {
-              const s = shade(p);
-              c.setRGB(s, s, s, T.SRGBColorSpace);
-              col.push(c.r, c.g, c.b);
-            }
           }
         for (let j = 0; j < nv; j++)
           for (let i = 0; i < nu; i++) {
@@ -4139,14 +4043,12 @@
         const g = new T.BufferGeometry();
         g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
         g.setAttribute("uv", new T.Float32BufferAttribute(uvs, 2));
-        if (shade)
-          g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
         g.setIndex(idx);
         return g;
       }
       const basic = (o) =>
         new T.MeshBasicMaterial({ side: T.DoubleSide, ...o });
-      // transparent decals (light pools, washes, shadows) sit a unit or more
+      // transparent decals (contact shadows, the doorways' glow) sit a unit or more
       // off their surface and never write depth, so nothing z-fights. No
       // polygonOffset: its slope term grows at grazing angles and pulled the
       // shadow behind each teaser in front of the picture, graying it.
@@ -4165,13 +4067,6 @@
       }
 
       // ---- the scene ----
-      // the atrium's paper: a little darker at its foot and its very top
-      const atriumShade = (t) =>
-        t < 0.035
-          ? 0.07 * (1 - t / 0.035)
-          : t > 0.9
-            ? (0.09 * (t - 0.9)) / 0.1
-            : 0;
       function buildScene() {
         const { A, sides, doors } = G;
         G.FLOOR = FLOOR; // addVisitor reads it
@@ -4191,37 +4086,29 @@
         const dpr = Math.min(devicePixelRatio || 1, phone() ? 1.5 : 2);
 
         // shared textures
-        const wallC = paperCanvas(256, 1024, [247, 242, 233], 9, atriumShade);
+        const wallC = paperCanvas(256, 1024, [247, 242, 233], 9);
         const ceilC = paperCanvas(256, 256, [241, 235, 223], 19);
         C3.wallC = wallC;
         const wallT = texture(wallC, S, true);
         wallT.wrapT = T.ClampToEdgeWrapping;
         C3.mats = {
           wall: basic({ map: wallT }),
-          floor: basic({
-            map: texture(floorCanvas(), S, true),
-            vertexColors: true,
+          floor: basic({ map: texture(floorCanvas(), S, true) }),
+          ceil: basic({ map: texture(ceilC, S, true) }),
+          // a room's floor seen through its door: plain wood
+          rfloor: basic({
+            color: new T.Color().setRGB(
+              ...LIT_ALBEDO.rfloor,
+              T.LinearSRGBColorSpace
+            ),
           }),
-          ceil: basic({ map: texture(ceilC, S, true), vertexColors: true }),
         };
         const lights = {
-          pool: decal(texture(poolCanvas(), S)),
-          wash: decal(texture(washCanvas(), S)),
           shadow: decal(texture(shadowCanvas(), S)),
-          ao: decal(texture(aoCanvas(), S)),
           outline: basic({ color: 0x2f9e6e }),
         };
-        // the light painted on (the lit mode hides it and lights the scene)
-        C3.painted = new Set([
-          lights.pool,
-          lights.wash,
-          lights.shadow,
-          lights.ao,
-        ]);
 
-        // the floor: planks, darker along the walls
-        const fromWall = (x, z) =>
-          Math.min(x - A.x0, A.x1 - x, z - A.z0, A.z1 - z) / U;
+        // the floor: planks
         S.add(
           new T.Mesh(
             sheet(
@@ -4230,11 +4117,7 @@
               [0, 0, A.z1 - A.z0],
               26,
               26,
-              (p) => [p[0] / 480, p[2] / 1920],
-              (p) => {
-                const e = fromWall(p[0], p[2]);
-                return e < 1.4 ? lerp(0.74, 1, e / 1.4) : 1;
-              }
+              (p) => [p[0] / 480, p[2] / 1920]
             ),
             C3.mats.floor
           )
@@ -4261,8 +4144,7 @@
                 [0, 0, z1 - z0],
                 6,
                 6,
-                (p) => [p[0] / 300, p[2] / 300],
-                (p) => lerp(0.86, 1, clamp(fromWall(p[0], p[2]) / 2.6, 0, 1))
+                (p) => [p[0] / 300, p[2] / 300]
               ),
               C3.mats.ceil
             )
@@ -4303,7 +4185,7 @@
         );
         sky.rotation.x = Math.PI / 2;
         sky.position.set((k0 + k1) / 2, yS, (m0 + m1) / 2);
-        sky.userData.exact = true; // its own color in the lit mode too
+        sky.userData.exact = true; // its own color, not lit
         S.add(sky);
         C3.skylight = { k0, k1, m0, m1, yS };
         // the glazing bars: a fine grid, every third bar a deeper beam
@@ -4337,13 +4219,12 @@
         // the four walls, with the entrance and the rooms' doors in them
         for (const s of Object.values(sides)) buildWall(S, VC, s, lights);
         buildEntrance(S, VC);
-        sunPatches(S, panes, yS - FLOOR);
 
         // each room's door onto the atrium: the doorway, its sign, and a
         // few of its works hung flat on the wall beside it
         const roomMats = {
-          back: basic({ map: texture(beyondCanvas(), S) }),
-          floor: basic({ map: texture(roomFloorCanvas(), S) }),
+          back: C3.mats.wall,
+          floor: C3.mats.rfloor,
           glow: decal(texture(glowCanvas(), S), {
             blending: T.AdditiveBlending,
           }),
@@ -4355,7 +4236,7 @@
           buildDoor(S, VC, d, roomMats);
           buildSign(S, d, signScale, lights);
           hangPreviews(S, VC, d, lights);
-          doorLight(S, VC, d, lights);
+          doorFixture(VC, d);
         }
         // the balconies' railings, their posts clear of the upper doors'
         // works and signs seen from the floor
@@ -4405,7 +4286,7 @@
         const ahead = Object.values(sides).reduce((a, s) =>
           facing(s) < facing(a) ? s : a
         );
-        addBench(S, bx, bz, ahead.theta, lights);
+        addBench(S, bx, bz, ahead.theta);
         addVisitor(S, "sitting", bx, bz, 360, lights);
 
         const flat = VC.mesh();
@@ -4571,13 +4452,6 @@
           }
         }
         VC.matrix(null);
-        // soft shadows into the corners
-        for (const end of [0, 1]) {
-          const q = quadMesh(1.8 * U, ATR_H, lights.ao);
-          q.position.set(end ? s.L - 0.9 * U : 0.9 * U, FLOOR + ATR_H / 2, 1.5);
-          if (end) q.scale.x = -1;
-          grp.add(q);
-        }
       }
       // A railing along local x from r[0] to r[1], at z out from the wall:
       // wood posts and a top rail over a pane of glass. Drawn into the open
@@ -4789,19 +4663,12 @@
         out.userData.exact = true;
         grp.add(out);
         C3.hall = { grp, L, up, DW2, dTop };
-        // the hall's ceiling: darker the deeper into the hall, under beams
-        // across it, so from the atrium it reads as a ceiling, not a flat
-        // grey shape
+        // the hall's ceiling, under beams across it
         const ceil = new T.Mesh(
-          sheet(
-            [-hw, HALL_TOP, 0],
-            [2 * hw, 0, 0],
-            [0, 0, -L],
-            4,
-            8,
-            (p) => [p[0] / 300, p[2] / 300],
-            (p) => lerp(0.97, 0.7, clamp(-p[2] / L, 0, 1))
-          ),
+          sheet([-hw, HALL_TOP, 0], [2 * hw, 0, 0], [0, 0, -L], 4, 8, (p) => [
+            p[0] / 300,
+            p[2] / 300,
+          ]),
           C3.mats.ceil
         );
         grp.add(ceil);
@@ -4832,8 +4699,7 @@
               [0, 0, -(a1 - a0)],
               4,
               2,
-              (p) => [p[0] / 480, p[2] / 1920],
-              () => 0.86
+              (p) => [p[0] / 480, p[2] / 1920]
             ),
             C3.mats.floor
           );
@@ -5177,51 +5043,38 @@
           x1 = Math.min(xb + SIDE, d.run[1] - 12),
           zb = -ROOMD,
           yt = top + UP;
-        d.box = { x0, x1, zr, zb, yt }; // the room as built, for the lit mode
-        VC.lit(0xe8dcc6); // (the room's plaster, lit from its own ceiling)
+        d.box = { x0, x1, zr, zb, yt }; // the room as built, for its light
+        const PLASTER = 0xe8dcc6; // the room's walls and ceiling
         for (const x of [x0, x1])
-          VC.quad(
-            [x, F0, zr],
-            [x, F0, zb],
-            [x, yt, zb],
-            [x, yt, zr],
-            0x2a2018,
-            0x5a4128,
-            0x5a4128,
-            0x2a2018
-          );
+          VC.quad([x, F0, zr], [x, F0, zb], [x, yt, zb], [x, yt, zr], PLASTER);
         VC.quad(
           [x0, yt, zr],
           [x0, yt, zb],
           [x1, yt, zb],
           [x1, yt, zr],
-          0x241b14,
-          0x3a2a1c,
-          0x3a2a1c,
-          0x241b14
+          PLASTER
         );
         VC.quad(
           [x0, F0, zr],
           [xa, F0, zr],
           [xa, yt, zr],
           [x0, yt, zr],
-          0x241b14
+          PLASTER
         );
         VC.quad(
           [xb, F0, zr],
           [x1, F0, zr],
           [x1, yt, zr],
           [xb, yt, zr],
-          0x241b14
+          PLASTER
         );
         VC.quad(
           [xa, top, zr],
           [xb, top, zr],
           [xb, yt, zr],
           [xa, yt, zr],
-          0x241b14
+          PLASTER
         );
-        VC.lit(null);
         const back = quadMesh(x1 - x0, yt - F0, mats.back);
         back.position.set((x0 + x1) / 2, (F0 + yt) / 2, zb);
         grp.add(back);
@@ -5469,23 +5322,12 @@
         }
         d.span = span;
       }
-      // one light per door group: a wash down the wall from a fixture under
-      // the cornice, and a pool on the floor in front
-      function doorLight(S, VC, d, lights) {
+
+      // the picture light over a door group: a fixture under the cornice
+      function doorFixture(VC, d) {
         const grp = d.side.grp;
-        const mid = (d.span[0] + d.span[1]) / 2,
-          w = d.span[1] - d.span[0];
+        const mid = (d.span[0] + d.span[1]) / 2;
         const TOPY = d.ceil; // the fixture hangs from it
-        const hgt = TOPY - d.base - 0.3 * U;
-        const wash = quadMesh(w + 1.6 * U, hgt, lights.wash);
-        wash.position.set(mid, d.base + hgt / 2, 1.8);
-        grp.add(wash);
-        // on the balcony the pool stays on its boards
-        const pd = d.up ? 2.2 * U : 2.8 * U;
-        const pool = quadMesh(w + 1.4 * U, pd, lights.pool);
-        pool.rotation.x = -Math.PI / 2;
-        pool.position.set(mid, d.base + 1.8, d.up ? 1.2 * U : 1.6 * U);
-        grp.add(pool);
         VC.matrix(grp.matrixWorld);
         const z = 0.55 * U;
         VC.box(
@@ -5511,123 +5353,27 @@
         VC.matrix(null);
       }
 
-      // Sun through the skylight's panes: each pane's patch where its light
-      // lands, on the floor or up the wall it falls toward. Light falls along
-      // (ox, -1, oz): away from the entrance and a little to one side.
-      function sunPatches(S, panes, Hs) {
-        const { A, E, sides } = G;
-        const o = [
-          -E.up[0] * 0.62 + E.across[0] * 0.3,
-          -E.up[1] * 0.62 + E.across[1] * 0.3,
-        ];
-        const patch = (x, poly, sc) => {
-          x.beginPath();
-          poly.forEach(([u, v], i) =>
-            i
-              ? x.lineTo(u * sc + 20000, v * sc)
-              : x.moveTo(u * sc + 20000, v * sc)
-          );
-          x.closePath();
-          x.fill();
-        };
-        const prep = (x) => {
-          x.shadowColor = "rgba(255,226,160,0.34)";
-          x.shadowBlur = 5;
-          x.shadowOffsetX = -20000;
-          x.fillStyle = "#000";
-        };
-        // the floor
-        const Wd = A.x1 - A.x0,
-          Dd = A.z1 - A.z0;
-        const sc = 1024 / Math.max(Wd, Dd);
-        const [fc, fx] = canvas2d(Wd * sc, Dd * sc);
-        prep(fx);
-        for (const [x0, x1, z0, z1] of panes)
-          patch(
-            fx,
-            [
-              [x0, z0],
-              [x1, z0],
-              [x1, z1],
-              [x0, z1],
-            ].map(([x, z]) => [x + Hs * o[0] - A.x0, z + Hs * o[1] - A.z0]),
-            sc
-          );
-        const fl = quadMesh(Wd, Dd, decal(texture(fc, S)));
-        C3.painted.add(fl.material);
-        fl.rotation.x = -Math.PI / 2;
-        fl.position.set(A.cx, FLOOR + 2.4, A.cz);
-        S.add(fl);
-        // the walls the light falls toward
-        for (const s of Object.values(sides)) {
-          const dn = o[0] * s.n[0] + o[1] * s.n[1];
-          if (dn > -0.05) continue;
-          const ws = 1024 / s.L;
-          const [wc, wx] = canvas2d(s.L * ws, ATR_H * ws);
-          prep(wx);
-          let any = false;
-          for (const [x0, x1, z0, z1] of panes) {
-            const poly = [
-              [x0, z0],
-              [x1, z0],
-              [x1, z1],
-              [x0, z1],
-            ].map(([x, z]) => {
-              const t = -((x - s.O[0]) * s.n[0] + (z - s.O[1]) * s.n[1]) / dn;
-              const px = x + o[0] * t,
-                pz = z + o[1] * t;
-              const a = (px - s.O[0]) * s.d[0] + (pz - s.O[1]) * s.d[1];
-              return [a, Hs - t]; // along, height over the floor
-            });
-            if (poly.every((q) => q[1] < 0)) continue;
-            any = true;
-            patch(
-              wx,
-              poly.map(([a, hh]) => [a, ATR_H - hh]),
-              ws
-            );
-          }
-          if (!any) continue;
-          // no light in the doorways or the entrance
-          wx.shadowColor = "transparent";
-          wx.globalCompositeOperation = "destination-out";
-          for (const op of s.openings)
-            wx.fillRect(
-              op.a0 * ws,
-              (ATR_H - (op.top - FLOOR)) * ws,
-              (op.a1 - op.a0) * ws,
-              (op.top - op.y0) * ws
-            );
-          const q = quadMesh(s.L, ATR_H, decal(texture(wc, S)));
-          C3.painted.add(q.material);
-          q.position.set(s.L / 2, FLOOR + ATR_H / 2, 2.6);
-          s.grp.add(q);
-        }
-      }
-
       // =======================================================================
-      // LIGHTING: the lit mode (a prototype, beside the drawn one).
-      // The drawn atrium paints its light on: pools, washes, sun patches and
-      // shadows as decals, and shading in its vertex colors. The lit mode
-      // hides that paint and lights the same scene with the light that is in
-      // the building, baked once:
+      // LIGHTING: the atrium lit by the light that is in the building,
+      // baked once:
       //   the sky and the sun through the skylight (its bars cast the pattern)
       //   a spotlight over each door's works
-      //   the rooms' warm light out of each doorway
+      //   the rooms' light, under their ceilings, out through each doorway
+      //   the entrance hall's light, between its beams
       //   daylight through the front doors
-      //   one bounce, gathered from the first pass (ambient occlusion and
-      //   the color of what is nearby come out of it)
-      // Walls, floors and ceilings get a lightmap. The vertex-colored parts
-      // (casings, frames, rails, stairs, slabs, the bench) get the light at
-      // their vertices, cut finer, each side its own. Signs, lettering and
-      // visitors get one probe's light as a tint. Pictures, the sky, the
-      // street and the rooms seen through the doors keep their exact colors
-      // (no light, no tone map).
+      //   the bounces, gathered from the passes before (ambient occlusion
+      //   and the color of what is nearby come out of them)
+      // Walls, floors and ceilings, and the large flat faces of the
+      // vertex-colored parts, get a lightmap. The rest of those parts
+      // (casings, frames, rails, stairs, the bench) get the light at their
+      // vertices, cut finer, each side its own. Signs, lettering and
+      // visitors get one probe's light as a tint. Pictures, the sky and the
+      // street keep their exact colors (no light, no tone map).
       // The bake is lightmap.png + lightmap.json, written by bake.mjs with
-      // this same code. When they do not fit this scene (the plan changed
-      // since), the page bakes here, in workers, with fewer samples.
-      //   setLighting(mode)   "drawn" or "lit"
-      //   litBake(quality)    the bake: {meta, canvas}
+      // this same code (build-pub.py refuses one baked for another plan).
+      // A lightmap that does not fit the scene is not used: the atrium shows
+      // unlit, with a warning to bake again.
+      //   litBake()           the bake: {meta, canvas}
       // =======================================================================
       const LIT_VERSION = 2; // bump when the lights or the bake change
       const LIT_EMAX = 4; // the lightmap holds irradiance up to this
@@ -5658,11 +5404,9 @@
         ceil: [0.879, 0.831, 0.737],
         rfloor: [0.3, 0.19, 0.105], // a room's floor, glimpsed
       };
-      const LIT_Q = {
-        full: { sun: 24, sky: 6, area: 3, spot: 3, gather: 10 },
-        quick: { sun: 2, sky: 3, area: 1, spot: 1, gather: 4 },
-      };
-      const LIT = { mode: "lit", file: undefined, bake: null, gen: -1 };
+      // samples a texel: per light, and rays for each bounce
+      const LIT_Q = { sun: 24, sky: 6, area: 3, spot: 3, gather: 10 };
+      const LIT = {};
       const LIT_TONE = `vec3 CustomToneMapping( vec3 color ) {
         color *= toneMappingExposure;
         // linear to k, then a shoulder that never passes w: sunlit paper
@@ -5674,7 +5418,7 @@
       }`;
 
       // ---- the scene, as the bake sees it ----
-      // every mesh in a fixed order, by what the lit mode does with it
+      // every mesh in a fixed order, by what the light does with it
       function litCollect() {
         const S = C3.scene;
         S.updateMatrixWorld(true);
@@ -5686,14 +5430,12 @@
           [C3.roomMats.back, "wall"],
           [C3.roomMats.floor, "rfloor"],
         ]);
-        const out = { charts: [], vcs: [], probes: [], exact: [], painted: [] };
+        const out = { charts: [], vcs: [], probes: [], exact: [] };
         S.traverse((o) => {
-          if (!o.isMesh || o.userData.litBack) return;
-          const m = o.userData.drawn ? o.userData.drawn.material : o.material;
+          if (!o.isMesh || o.userData.litBack || o.userData.contact) return;
+          const m = o.material;
           if (m.colorWrite === false) return; // click targets
-          if (C3.painted.has(m)) out.painted.push(o);
-          else if (kinds.has(m))
-            out.charts.push({ mesh: o, kind: kinds.get(m) });
+          if (kinds.has(m)) out.charts.push({ mesh: o, kind: kinds.get(m) });
           else if (m.vertexColors && !m.map) out.vcs.push(o);
           else if (arts.has(o) || o.userData.exact) out.exact.push(o);
           else if (m.map && m.blending !== T.AdditiveBlending)
@@ -5702,6 +5444,8 @@
         return out;
       }
       const v3 = (a) => new T.Vector3(a[0], a[1], a[2]);
+      // a vertex-colored mesh's geometry as built (the light replaces it)
+      const builtGeo = (o) => o.userData.built || o.geometry;
       // each lightmapped mesh is flat: its chart is its plane's rectangle
       function litCharts(sc) {
         const { A } = G,
@@ -5774,10 +5518,9 @@
         const w = (M, P, i) =>
           new T.Vector3(P[3 * i], P[3 * i + 1], P[3 * i + 2]).applyMatrix4(M);
         sc.vcs.forEach((o, m) => {
-          const g = o.geometry,
+          const g = builtGeo(o),
             P = g.attributes.position.array,
-            C = g.attributes.color.array,
-            lit = g.userData.litAlbedo;
+            C = g.attributes.color.array;
           const set = new Set();
           skip.push(set);
           for (let q = 0; q + 18 <= P.length; q += 18) {
@@ -5812,12 +5555,10 @@
               .clone()
               .addScaledVector(u, u0)
               .addScaledVector(v, v0);
-            const alb = lit?.[q / 18]
-              ? lit[q / 18]
-              : [0, 1, 2].map(
-                  (k) =>
-                    (C[q + k] + C[q + 3 + k] + C[q + 6 + k] + C[q + 15 + k]) / 4
-                );
+            const alb = [0, 1, 2].map(
+              (k) =>
+                (C[q + k] + C[q + 3 + k] + C[q + 6 + k] + C[q + 15 + k]) / 4
+            );
             const den = LIT_TEXEL.quad;
             for (const side of [0, 1]) {
               const nn = side ? n.clone().negate() : n;
@@ -5870,8 +5611,8 @@
       // albedo, and per vertex the world point to sample (pulled in from the
       // quad's edges) and its world normal.
       function litTess(mesh, skip) {
-        const P = mesh.geometry.attributes.position.array,
-          C = mesh.geometry.attributes.color.array;
+        const P = builtGeo(mesh).attributes.position.array,
+          C = builtGeo(mesh).attributes.color.array;
         const M = mesh.matrixWorld,
           N3 = new T.Matrix3().getNormalMatrix(M);
         const pos = [],
@@ -6113,7 +5854,7 @@
       }
 
       // ---- the bake ----
-      async function litBake(quality = "full") {
+      async function litBake() {
         const t0 = performance.now();
         const lay = litLayout();
         const { sc, charts, tess, nt, nv, np } = lay;
@@ -6192,7 +5933,7 @@
             .applyMatrix4(M)
             .toArray();
         const meshTris = (o, kind, ref, alb) => {
-          const g = o.userData.drawn ? o.userData.drawn.geometry : o.geometry;
+          const g = builtGeo(o);
           const P = g.attributes.position.array,
             I = g.index ? g.index.array : null;
           const n = I ? I.length : P.length / 3;
@@ -6270,7 +6011,7 @@
           cd: LIT_CD,
           pts,
           lights: litLights(),
-          q: LIT_Q[quality],
+          q: LIT_Q,
         };
         const D1 = await litRun(job, "pass1", N);
         const soft = new Float32Array(3 * N),
@@ -6343,7 +6084,6 @@
           H: lay.H,
           Ha: lay.Ha,
           emax: LIT_EMAX,
-          quality,
           texels: nt,
           vertices: nv,
           probes: np,
@@ -6826,37 +6566,25 @@
       }
 
       // ---- the lit scene ----
-      // the shipped bake, if it fits this scene; else one made here
-      async function litEnsure() {
-        if (LIT.bake && LIT.gen === C3.gen) return LIT.bake;
+      // after the scene is built (or built again for late fonts): the
+      // shipped bake, if it fits this scene
+      async function litLight() {
         const gen = C3.gen;
+        const f = await litLoadFile();
+        if (gen !== C3.gen || !C3.ready) return; // built again meanwhile
         const lay = litLayout();
-        // (?bake=here ignores the shipped bake: to time the bake at load)
-        if (LIT.file === undefined)
-          LIT.file = /[?&]bake=here/.test(location.search)
-            ? null
-            : await litLoadFile();
-        const f = LIT.file;
-        let bake;
         if (
           f &&
           f.meta.version === LIT_VERSION &&
           f.meta.sig === lay.sig &&
           f.meta.plan === data.planHash
         )
-          bake = f;
-        else {
-          console.info("The lightmap does not fit this scene: baking it here.");
-          performance.mark("lit-bake-start");
-          const b = await litBake("quick");
-          performance.mark("lit-bake-end");
-          bake = litDecode(b.meta, b.canvas);
-        }
-        if (gen !== C3.gen) return null; // the scene was built again meanwhile
-        LIT.bake = bake;
-        LIT.gen = gen;
-        LIT.tex = null;
-        return bake;
+          litApply(f, lay);
+        else
+          console.warn(
+            "The lightmap does not fit this scene: the atrium is unlit. " +
+              "Run node prototypes/gallery-atrium/bake.mjs."
+          );
       }
       function litLoadFile() {
         LIT.fileP ||= Promise.all([
@@ -6887,12 +6615,9 @@
           LIT_FROM[b.px[o + 2]],
         ];
       }
-      function litApply() {
-        const b = LIT.bake;
-        if (!b || LIT.gen !== C3.gen || !C3.ready) return;
-        litRemove(true);
-        const lay = litLayout();
+      function litApply(b, lay) {
         const { sc, charts, tess } = lay;
+        LIT.meta = b.meta;
         const S = C3.scene;
         if (!T.ShaderChunk.tonemapping_pars_fragment.includes(LIT_TONE))
           T.ShaderChunk.tonemapping_pars_fragment =
@@ -6900,35 +6625,21 @@
               "vec3 CustomToneMapping( vec3 color ) { return color; }",
               LIT_TONE
             );
-        if (!LIT.tex) {
-          const t = new T.CanvasTexture(b.canvas);
-          t.colorSpace = T.SRGBColorSpace;
-          t.channel = 1;
-          t.generateMipmaps = false;
-          t.minFilter = t.magFilter = T.LinearFilter;
-          (S.userData.textures ||= []).push(t);
-          LIT.tex = t;
-          // the walls without their painted shading, the floor and ceilings
-          // without their vertex shade
-          const wallT = texture(
-            paperCanvas(256, 1024, [247, 242, 233], 9),
-            S,
-            true
-          );
-          wallT.wrapT = T.ClampToEdgeWrapping;
-          const lm = { lightMap: t, lightMapIntensity: LIT_EMAX * Math.PI };
-          LIT.mats = {
-            wall: basic({ map: wallT, ...lm }),
-            floor: basic({ map: C3.mats.floor.map, ...lm }),
-            ceil: basic({ map: C3.mats.ceil.map, ...lm }),
-            rfloor: basic({
-              color: new T.Color().setRGB(
-                ...LIT_ALBEDO.rfloor,
-                T.LinearSRGBColorSpace
-              ),
-              ...lm,
-            }),
-          };
+        const t = new T.CanvasTexture(b.canvas);
+        t.colorSpace = T.SRGBColorSpace;
+        t.channel = 1;
+        t.generateMipmaps = false;
+        t.minFilter = t.magFilter = T.LinearFilter;
+        (S.userData.textures ||= []).push(t);
+        const lm = { lightMap: t, lightMapIntensity: LIT_EMAX * Math.PI };
+        for (const m of [
+          C3.mats.wall,
+          C3.mats.floor,
+          C3.mats.ceil,
+          C3.mats.rfloor,
+        ]) {
+          Object.assign(m, lm);
+          m.needsUpdate = true;
         }
         const H = b.meta.H;
         const chartUV = (c, p, uv, i) => {
@@ -6951,8 +6662,6 @@
             uv[2 * i + 1] = 1 - (c.y + LIT_PAD + (lv / c.sv) * c.th) / H;
           }
           g.setAttribute("uv1", new T.BufferAttribute(uv, 2));
-          o.userData.drawn = { material: o.material, geometry: g };
-          o.material = LIT.mats[c.kind];
         }
         let q = 0;
         sc.vcs.forEach((o, m) => {
@@ -6971,7 +6680,7 @@
             g.setIndex(new T.BufferAttribute(t.idx, 1));
             return g;
           };
-          o.userData.drawn = { material: o.material, geometry: o.geometry };
+          o.userData.built = o.geometry;
           o.geometry = geo(0);
           o.material = o.material.clone();
           o.material.side = T.FrontSide;
@@ -6982,7 +6691,7 @@
               (c) => c.quad?.m === m && c.quad.side === side
             );
             if (!cs.length) continue;
-            const P = o.userData.drawn.geometry.attributes.position.array;
+            const P = o.userData.built.attributes.position.array;
             const pos = new Float32Array(18 * cs.length),
               col = new Float32Array(18 * cs.length),
               uv = new Float32Array(12 * cs.length);
@@ -7006,8 +6715,7 @@
               g,
               basic({
                 vertexColors: true,
-                lightMap: LIT.tex,
-                lightMapIntensity: LIT_EMAX * Math.PI,
+                ...lm,
                 side: side ? T.BackSide : T.FrontSide,
                 transparent: o.material.transparent,
               })
@@ -7028,7 +6736,6 @@
         });
         for (const o of sc.probes) {
           const e = litRow(b, q++);
-          o.userData.drawnColor = o.material.color.clone();
           // (a visitor takes the light's color, not more than its own tone)
           const cap = C3.visitors.includes(o) ? 1 : 1.6;
           o.material.color.setRGB(
@@ -7037,29 +6744,11 @@
           );
         }
         for (const o of sc.exact) o.material.toneMapped = false;
-        for (const o of sc.painted) o.visible = !!o.userData.contact;
-        // the visitors a shade off black, so they stand in the light
-        // rather than read as holes in it
-        for (const v of C3.visitors) {
-          const img = v.material.map.image;
-          LIT.lifted ||= new Map();
-          if (!LIT.lifted.has(img)) {
-            const [c, x] = canvas2d(img.width, img.height);
-            x.drawImage(img, 0, 0);
-            x.globalCompositeOperation = "source-atop";
-            x.fillStyle = "#2b251f";
-            x.fillRect(0, 0, img.width, img.height);
-            LIT.lifted.set(img, texture(c, S));
-          }
-          v.userData.drawnMap = v.material.map;
-          v.material.map = LIT.lifted.get(img);
-        }
         C3.renderer.toneMapping = T.CustomToneMapping;
         C3.renderer.toneMappingExposure = 1;
         litSheen(charts);
         // the lit materials' shaders now, not on the walk in's first frame
         C3.renderer.compile(C3.scene, C3.camera);
-        LIT.applied = true;
         requestRender();
         requestAnimationFrame(() => performance.mark("lit-frame"));
       }
@@ -7074,8 +6763,7 @@
           for (let i = 1; i < n.length; i += 3) n[i] = 1;
           g.setAttribute("normal", new T.BufferAttribute(n, 3));
         }
-        const m = LIT.mats.floor;
-        if (m.envMap) return;
+        const m = C3.mats.floor;
         const rt = new T.WebGLCubeRenderTarget(32, { type: T.HalfFloatType });
         const cc = new T.CubeCamera(20, 40000, rt);
         cc.position.set(G.A.cx, FLOOR + 0.6 * U, G.A.cz);
@@ -7088,92 +6776,7 @@
         m.needsUpdate = true;
         (C3.scene.userData.textures ||= []).push(rt);
       }
-      // back to the drawn atrium (quiet: about to light it again)
-      function litRemove(quiet) {
-        if (!C3.ready || !LIT.applied) return;
-        for (const v of C3.visitors)
-          if (v.userData.drawnMap) {
-            v.material.map = v.userData.drawnMap;
-            delete v.userData.drawnMap;
-          }
-        C3.scene.traverse((o) => {
-          if (o.userData.drawnColor) {
-            o.material.color.copy(o.userData.drawnColor);
-            delete o.userData.drawnColor;
-          }
-        });
-        const backs = [];
-        C3.scene.traverse((o) => {
-          if (o.userData.litBack) backs.push(o);
-          const d = o.userData.drawn;
-          if (!d) return;
-          if (o.geometry !== d.geometry) o.geometry.dispose();
-          if (
-            o.material !== d.material &&
-            !Object.values(LIT.mats || {}).includes(o.material)
-          )
-            o.material.dispose();
-          o.geometry = d.geometry;
-          o.material = d.material;
-          delete o.userData.drawn;
-        });
-        for (const o of backs) {
-          o.parent.remove(o);
-          o.geometry.dispose();
-          o.material.dispose();
-          const i = C3.hits.indexOf(o);
-          if (i >= 0) C3.hits.splice(i, 1);
-        }
-        for (const m of C3.painted) m.visible = true;
-        C3.scene.traverse((o) => {
-          if (o.isMesh && C3.painted.has(o.material)) o.visible = true;
-        });
-        C3.renderer.toneMapping = T.NoToneMapping;
-        LIT.applied = false;
-        if (!quiet) requestRender();
-      }
-      async function setLighting(mode) {
-        LIT.mode = mode;
-        document.documentElement.classList.toggle("lit-mode", mode === "lit");
-        for (const bt of document.querySelectorAll("[data-light]"))
-          bt.setAttribute("aria-pressed", String(bt.dataset.light === mode));
-        if (!C3.ready) return;
-        if (mode === "drawn") return litRemove();
-        if (await litEnsure()) if (LIT.mode === "lit") litApply();
-      }
-      // after the scene is built (or built again for late fonts)
-      function litAfterBuild() {
-        LIT.applied = false;
-        LIT.tex = LIT.lifted = null;
-        if (LIT.mode === "lit") setLighting("lit");
-      }
-      function bindLighting() {
-        const want = new URLSearchParams(location.search).get("light");
-        if (want === "drawn" || want === "lit") LIT.mode = want;
-        for (const bt of document.querySelectorAll("[data-light]"))
-          bt.addEventListener("click", () => setLighting(bt.dataset.light));
-        setLighting(LIT.mode);
-      }
 
-      // ---- the atrium's own painted textures ----
-      function aoCanvas() {
-        const [c, x] = canvas2d(128, 8);
-        linear(
-          x,
-          0,
-          0,
-          128,
-          0,
-          [
-            [0, "rgba(70,50,30,0.16)"],
-            [0.45, "rgba(70,50,30,0.05)"],
-            [1, "rgba(70,50,30,0)"],
-          ],
-          128,
-          8
-        );
-        return c;
-      }
       function skyCanvas() {
         const [c, x] = canvas2d(256, 256);
         x.fillStyle = "#e4eef3";
@@ -7245,7 +6848,9 @@
         const [c, x] = canvas2d(180 * sc, 230 * sc);
         x.scale(sc, sc);
         x.translate(30, 0);
-        x.fillStyle = x.strokeStyle = "#1d1813";
+        // a shade off black, so they stand in the light rather than read as
+        // holes in it
+        x.fillStyle = x.strokeStyle = "#2b251f";
         x.lineCap = x.lineJoin = "round";
         for (const m of POSES[pose]().matchAll(/<(path|circle)([^>]*)\/>/g)) {
           const a = Object.fromEntries(
@@ -7279,7 +6884,7 @@
         const s = quadMesh(w * 0.8, 90, lights.shadow);
         s.rotation.x = -Math.PI / 2;
         s.position.set(x, G.FLOOR + 1, z);
-        s.userData.contact = true; // (kept in the lit mode: the bake has no feet)
+        s.userData.contact = true; // (the bake has no feet: drawn, not lit)
         S.add(s);
       }
       // A gallery bench for the sitting visitor: a long wood slab on two
@@ -7288,7 +6893,7 @@
       // figure 360 tall from 6 under the floor), and its middle is open, so
       // the hanging legs show under it from any side the silhouette turns
       // to. It fades near the eye, as the visitors do.
-      function addBench(S, x, z, theta, lights) {
+      function addBench(S, x, z, theta) {
         const L = 1.7 * U,
           D = 0.46 * U,
           th = 14,
@@ -7315,21 +6920,6 @@
         m.rotation.y = theta;
         S.add(m);
         C3.benches.push(m);
-        // a soft shadow under the seat, a closer, darker one, and a contact
-        // shadow where each leg meets the floor
-        const ca = Math.cos(theta),
-          sa = Math.sin(theta);
-        for (const [w, d, off, k] of [
-          [L * 1.45, D * 2.1, 0, 0],
-          [L * 1.05, D * 1.3, 0, 1],
-          [0.42 * U, D * 1.1, -(L / 2 - 36), 2],
-          [0.42 * U, D * 1.1, L / 2 - 36, 3],
-        ]) {
-          const s = quadMesh(w, d, lights.shadow);
-          s.rotation.set(-Math.PI / 2, 0, theta);
-          s.position.set(x + off * ca, G.FLOOR + 1 + k * 0.3, z - off * sa);
-          S.add(s);
-        }
       }
       // the wall paper, tiled from the shared wall canvas (300 x 760 units)
       function tilePaper(x, w, h, u) {
@@ -7348,123 +6938,12 @@
         x.fillStyle = g;
         x.fillRect(0, h - 18 * u, w, 18 * u);
       }
-      function beyondCanvas() {
-        const [c, x] = canvas2d(256, 256);
-        linear(
-          x,
-          0,
-          0,
-          0,
-          256,
-          [
-            [0, "#1d1813"],
-            [0.7, "#2e2216"],
-            [1, "#4a3420"],
-          ],
-          256,
-          256
-        );
-        radial(x, 256, 256, 0.5, 0.18, 0.8, 0.5, [
-          [0, "rgba(255,226,170,0.3)"],
-          [0.7, "rgba(255,226,170,0)"],
-        ]);
-        radial(x, 256, 256, 0.5, 0.96, 0.7, 0.46, [
-          [0, "rgba(255,214,140,0.95)"],
-          [0.34, "rgba(232,168,82,0.6)"],
-          [0.78, "rgba(120,80,40,0)"],
-        ]);
-        return c;
-      }
-      function roomFloorCanvas() {
-        // u runs from the doorway (0) to the back wall (1)
-        const [c, x] = canvas2d(256, 256);
-        linear(
-          x,
-          0,
-          0,
-          256,
-          0,
-          [
-            [0, "#3a2a1a"],
-            [1, "#5a4028"],
-          ],
-          256,
-          256
-        );
-        x.save();
-        x.translate(256, 128);
-        x.rotate(-Math.PI / 2);
-        x.translate(-128, -256);
-        radial(x, 256, 256, 0.5, 1, 0.6, 0.7, [
-          [0, "rgba(255,206,128,0.75)"],
-          [0.55, "rgba(200,130,60,0.25)"],
-          [0.8, "rgba(0,0,0,0)"],
-        ]);
-        x.restore();
-        return c;
-      }
       function glowCanvas() {
         const [c, x] = canvas2d(128, 256);
         radial(x, 128, 256, 0.5, 0.85, 0.7, 0.6, [
           [0, "rgba(176,128,64,1)"],
           [1, "rgba(0,0,0,1)"],
         ]);
-        return c;
-      }
-      function poolCanvas() {
-        const [c, x] = canvas2d(256, 128);
-        radial(x, 256, 128, 0.5, 0.5, 0.5, 0.5, [
-          [0, "rgba(255,232,176,0.5)"],
-          [0.42, "rgba(255,228,166,0.22)"],
-          [0.72, "rgba(255,226,160,0)"],
-        ]);
-        return c;
-      }
-      // The wall wash: a cone of light widening down the wall, computed per
-      // pixel so its sides fade out softly instead of ending in a clipped,
-      // stair-stepped edge (it is seen magnified and at grazing angles).
-      function washCanvas() {
-        const W = 128,
-          H = 256;
-        const [c, x] = canvas2d(W, H);
-        const img = x.createImageData(W, H);
-        const stops = [
-          [0, 0.7],
-          [0.26, 0.42],
-          [0.52, 0.2],
-          [0.88, 0],
-        ];
-        const ramp = (d) => {
-          for (let i = 1; i < stops.length; i++)
-            if (d <= stops[i][0]) {
-              const [d0, a0] = stops[i - 1],
-                [d1, a1] = stops[i];
-              return lerp(a0, a1, (d - d0) / (d1 - d0));
-            }
-          return 0;
-        };
-        const smooth = (e0, e1, v) => {
-          const t = clamp((v - e0) / (e1 - e0), 0, 1);
-          return t * t * (3 - 2 * t);
-        };
-        for (let j = 0; j < H; j++) {
-          const v = (j + 0.5) / H;
-          const hw = 0.1 + 0.4 * v, // the cone's half width here
-            soft = 0.06 + 0.16 * v;
-          for (let i = 0; i < W; i++) {
-            const u = (i + 0.5) / W;
-            const d = Math.hypot((u - 0.5) / 1.18, (v + 0.04) / 0.85);
-            const edge = 1 - smooth(hw - soft, hw, Math.abs(u - 0.5));
-            // nothing at the texture's border, so clamping adds no streaks
-            const border = Math.min(i, j, W - 1 - i, H - 1 - j) < 1 ? 0 : 1;
-            const k = (j * W + i) * 4;
-            img.data[k] = 255;
-            img.data[k + 1] = 232;
-            img.data[k + 2] = 178;
-            img.data[k + 3] = Math.round(255 * ramp(d) * edge * border);
-          }
-        }
-        x.putImageData(img, 0, 0);
         return c;
       }
       function shadowCanvas() {
@@ -9240,7 +8719,7 @@
             Promise.all([
               import(THREE_URL),
               thumbs.teasersReady(),
-              LIT.mode === "lit" ? litLoadFile() : null,
+              litLoadFile(),
             ])
               .then(() => {
                 performance.mark("three-loaded");
@@ -10739,10 +10218,8 @@
           buildLiteAtrium();
         }
         bindInput();
-        bindLighting();
         window.__gallery = {
           LIT,
-          setLighting,
           litBake,
           litLayout,
           showInMuseum,

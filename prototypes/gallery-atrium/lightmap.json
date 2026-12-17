@@ -6,10 +6,9 @@
   "H": 884,
   "Ha": 824,
   "emax": 4,
-  "quality": "full",
   "texels": 527280,
   "vertices": 30434,
   "probes": 29,
   "triangles": 29920,
-  "ms": 69470
+  "ms": 65893
 }

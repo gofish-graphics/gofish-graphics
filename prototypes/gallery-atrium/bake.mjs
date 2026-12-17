@@ -1,7 +1,7 @@
-// Bake the atrium's light for the lit mode, headless and off screen:
+// Bake the atrium's light, headless and off screen:
 //   node prototypes/gallery-atrium/bake.mjs [base-url]
 // It opens atrium.html, builds the scene and runs the page's own bake
-// (litBake, at full quality, in workers), then writes lightmap.png and
+// (litBake, in workers), then writes lightmap.png and
 // lightmap.json beside atrium.html. Run it again after plan.py changes the
 // plan (build-pub.py refuses a lightmap baked for another plan). Needs the
 // prototypes folder served, e.g. python3 -m http.server 8762 from prototypes/.
@@ -27,12 +27,12 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.on("pageerror", (e) => console.error("pageerror", e.message));
-await page.goto(URL_ + "?light=drawn#atrium");
+await page.goto(URL_ + "#atrium");
 await page.waitForFunction(() => window.__atriumReady, null, {
   timeout: 60000,
 });
 const out = await page.evaluate(async () => {
-  const b = await window.__gallery.litBake("full");
+  const b = await window.__gallery.litBake();
   return { meta: b.meta, png: b.canvas.toDataURL("image/png") };
 });
 const png = Buffer.from(out.png.split(",")[1], "base64");

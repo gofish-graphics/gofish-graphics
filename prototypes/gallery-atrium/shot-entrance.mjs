@@ -19,7 +19,7 @@ const URL_ =
   args.find((a) => !a.startsWith("--")) ||
   "http://127.0.0.1:8762/gallery-atrium/atrium.html";
 const PUB = URL_.includes("/pub/");
-// --out=<dir> (under tests/tmp/) for another set, e.g. the lit mode's
+// --out=<dir> (under tests/tmp/) for another set, e.g. gallery-atrium-lit
 const OUTSET =
   args.find((a) => a.startsWith("--out="))?.slice(6) ||
   "gallery-atrium-entrance";

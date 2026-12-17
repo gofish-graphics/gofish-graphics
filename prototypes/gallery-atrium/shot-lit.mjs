@@ -1,12 +1,13 @@
-// The lit mode beside the drawn one, headless and off screen:
-//   node prototypes/gallery-atrium/shot-lit.mjs [base-url]
-// Pairs of screenshots from identical cameras (drawn, lit) at desk and
-// phone size, a contact sheet of them, and the numbers: time to the first
-// lit frame (shipped bake, and baking at load), the white of a picture in
-// a lit screenshot, a flicker test, a GPU memory estimate. Shots go to
+// The lit atrium from fixed cameras, headless and off screen:
+//   node prototypes/gallery-atrium/shot-lit.mjs [base-url] [--sheet=a,b,lit]
+// Screenshots (<view>-lit-<size>.png) at desk and phone size, a contact
+// sheet of them beside earlier sets kept in the same folder under other
+// names (--sheet: <view>-<name>-<size>.png, one column each), and the
+// numbers: time to the first lit frame, the white of a picture in a
+// screenshot, a flicker test, a GPU memory estimate. Shots go to
 // tests/tmp/gallery-atrium-lit/ (pub/ under it for pub). The walks' frame
-// traces in the lit mode come from shot-entrance.mjs:
-//   node prototypes/gallery-atrium/shot-entrance.mjs <url>?light=lit --out=gallery-atrium-lit
+// traces come from shot-entrance.mjs:
+//   node prototypes/gallery-atrium/shot-entrance.mjs <url> --out=gallery-atrium-lit
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,7 +59,7 @@ async function open(url, size) {
 const ready = (p) =>
   p.waitForFunction(() => window.__atriumReady, null, { timeout: 60000 });
 const lit = (p) =>
-  p.waitForFunction(() => window.__gallery.LIT.applied, null, {
+  p.waitForFunction(() => window.__gallery.LIT.meta, null, {
     timeout: 120000,
   });
 
@@ -141,28 +142,19 @@ const pose = (p, name) =>
     },
     [name, VIEWS.toString()]
   );
-const setMode = async (p, mode) => {
-  await p.evaluate((m) => window.__gallery.setLighting(m), mode);
-  if (mode === "lit") await lit(p);
-  await p.waitForTimeout(350);
-};
 
 const pairs = [];
 const numbers = {};
 for (const size of QUICK ? ["desk"] : ["desk", "phone"]) {
-  // the entrance is drawn in the page, the same in both modes
   if (!QUICK) {
-    const p = await open(URL_ + "?light=lit", size);
+    const p = await open(URL_, size);
     await p.waitForFunction(() => window.__galleryReady);
     await p.waitForTimeout(1200);
-    for (const m of ["drawn", "lit"]) {
-      const f = `${OUT}/entrance-${m}-${size}.png`;
-      await p.screenshot({ path: f });
-    }
+    await p.screenshot({ path: `${OUT}/entrance-lit-${size}.png` });
     pairs.push(["entrance", size]);
     await p.__ctx.close();
   }
-  const p = await open(URL_ + "?light=lit#atrium", size);
+  const p = await open(URL_ + "#atrium", size);
   await ready(p);
   await lit(p);
   await p.evaluate(() => window.__gallery.C3.hits.length); // settle
@@ -174,10 +166,8 @@ for (const size of QUICK ? ["desk"] : ["desk", "phone"]) {
   );
   for (const name of names) {
     await pose(p, name);
-    for (const m of QUICK ? ["lit"] : ["drawn", "lit"]) {
-      await setMode(p, m);
-      await p.screenshot({ path: `${OUT}/${name}-${m}-${size}.png` });
-    }
+    await p.waitForTimeout(350);
+    await p.screenshot({ path: `${OUT}/${name}-lit-${size}.png` });
     pairs.push([name, size]);
   }
   if (QUICK) {
@@ -187,7 +177,7 @@ for (const size of QUICK ? ["desk"] : ["desk", "phone"]) {
   // the white of a picture, in a lit screenshot: the brightest pixels
   // inside the largest art on screen at the door group
   await pose(p, "door-group");
-  await setMode(p, "lit");
+  await p.waitForTimeout(350);
   const shot = await p.screenshot();
   numbers[`white ${size}`] = await p.evaluate(async (b64) => {
     const g = window.__gallery,
@@ -311,13 +301,13 @@ for (const size of QUICK ? ["desk"] : ["desk", "phone"]) {
     let geo = 0;
     C3.scene.traverse((o) => {
       if (!o.isMesh) return;
-      if (!o.userData.drawn && !o.userData.litBack) return;
+      if (!o.userData.built && !o.userData.litBack) return;
       for (const a of Object.values(o.geometry.attributes))
         geo += a.array.byteLength;
       if (o.geometry.index && !o.userData.litBack)
         geo += o.geometry.index.array.byteLength;
     });
-    const lm = LIT.bake.meta.W * LIT.bake.meta.H * 4;
+    const lm = LIT.meta.W * LIT.meta.H * 4;
     return {
       ...e,
       lightmapMB: +(lm / 1048576).toFixed(1),
@@ -326,25 +316,18 @@ for (const size of QUICK ? ["desk"] : ["desk", "phone"]) {
     };
   });
   await p.__ctx.close();
-  // time to the first lit frame from a cold start, with the shipped bake
-  // and baking here
-  for (const [name, q] of [
-    ["shipped", "?light=lit"],
-    ["bake here", "?light=lit&bake=here"],
-  ]) {
-    const c = await open(URL_ + q + "#atrium", size);
+  // time to the first lit frame from a cold start
+  {
+    const c = await open(URL_ + "#atrium", size);
     await ready(c);
     await lit(c);
     await c.waitForTimeout(300);
-    numbers[`first lit frame, ${name}, ${size}`] = await c.evaluate(() => {
+    numbers[`first lit frame, ${size}`] = await c.evaluate(() => {
       const at = (n) =>
         Math.round(performance.getEntriesByName(n)[0]?.startTime ?? -1);
-      const s = performance.getEntriesByName("lit-bake-start")[0],
-        e = performance.getEntriesByName("lit-bake-end")[0];
       return {
         atriumReadyMs: at("atrium-ready"),
         litFrameMs: at("lit-frame"),
-        bakeMs: s && e ? Math.round(e.startTime - s.startTime) : 0,
       };
     });
     await c.__ctx.close();
@@ -354,8 +337,9 @@ for (const size of QUICK ? ["desk"] : ["desk", "phone"]) {
 // the contact sheet: each pair side by side
 if (!QUICK) {
   const { readFileSync, existsSync } = await import("node:fs");
-  // drawn, the lit mode before this round (kept as *-lit-before-*), lit
-  const SHEET = ["drawn", "lit-before", "lit"];
+  const SHEET = (
+    process.argv.find((a) => a.startsWith("--sheet="))?.slice(8) || "lit"
+  ).split(",");
   const p = await browser.newPage({ viewport: { width: 1800, height: 600 } });
   const rows = pairs
     .filter(([, s]) => s === "desk")
@@ -374,7 +358,7 @@ if (!QUICK) {
   const phone = pairs
     .filter(([, s]) => s === "phone")
     .map(([n]) =>
-      ["drawn", "lit"]
+      SHEET.filter((m) => existsSync(`${OUT}/${n}-${m}-phone.png`))
         .map(
           (m) =>
             `<img class="ph" src="data:image/png;base64,${readFileSync(`${OUT}/${n}-${m}-phone.png`).toString("base64")}">`
