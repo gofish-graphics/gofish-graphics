@@ -94,7 +94,6 @@ import {
   isValue,
   MaybeValue,
   baseEmbedded,
-  valueUnitKey,
 } from "./data";
 import {
   hasUnits,

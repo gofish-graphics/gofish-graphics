@@ -100,9 +100,7 @@ import {
   planConstraintComposition,
   planSharing,
   resolveLayerBaseSpaces,
-  type PositionDomains,
 } from "../constraints/compose";
-import { resolveUnit, unitKey } from "../measure";
 import {
   buildLayerConstraintLayoutPlan,
   buildChildSpans,
