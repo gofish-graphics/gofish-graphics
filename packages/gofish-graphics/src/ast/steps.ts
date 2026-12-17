@@ -68,3 +68,39 @@ export function niceIn(
   }
   return [lo, hi];
 }
+
+/** d3's decimal step for `count` ticks over `[lo, hi]`, as a length (d3's
+ *  `tickStep` gives a step below 1 as its negative inverse). */
+function decimalStep(lo: number, hi: number, count: number): number {
+  const s = tickStep(lo, hi, count);
+  return s < 0 ? -1 / s : s;
+}
+
+/** The multiples of `step` in `[lo, hi]`. */
+export function ticksAtStep(lo: number, hi: number, step: number): number[] {
+  const out: number[] = [];
+  const last = Math.floor(hi / step + 1e-9);
+  for (let k = Math.ceil(lo / step - 1e-9); k <= last; k++)
+    out.push(+(k * step).toPrecision(12));
+  return out;
+}
+
+/**
+ * The decimal steps a numeric axis over `[lo, hi]` may tick at, densest
+ * first: the step d3 takes for `count` ticks, then each next step of 1, 2
+ * and 5 times a power of ten, while at least two ticks fall in `[lo, hi]`.
+ * The axis's range stays as it is: a coarser step draws fewer of the ticks
+ * in it, and the marks do not move.
+ */
+export function tickLadder(lo: number, hi: number, count: number): number[] {
+  const first = decimalStep(lo, hi, count);
+  if (!(first > 0) || !Number.isFinite(first)) return [];
+  const out = [first];
+  for (let s = first; ; ) {
+    const e = Math.floor(Math.log10(s) + 1e-9);
+    const m = Math.round(s / 10 ** e);
+    s = +((m === 1 ? 2 : m === 2 ? 5 : 10) * 10 ** e).toPrecision(12);
+    if (ticksAtStep(lo, hi, s).length < 2) return out;
+    out.push(s);
+  }
+}

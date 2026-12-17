@@ -3,29 +3,28 @@
 // </gofish-wiki>
 
 /**
- * `label.angle: "auto"`: each label ROW (one row per axis level) is a choice
- * of its own among 0°, 45° and 90°, in that order of preference, and, for a
- * category row, hidden. It is the choice `firstFit([0, 45, 90, "hidden"])`
- * made where the row is elaborated, so it is one of the render's choices
- * (`choice/firstFit.ts`): the render lays its straightline specs out in
- * order and draws the first whose labels do not overlap and that draws
- * nothing past its size (`choice/score.ts`).
+ * `label.angle: "auto"`: each category label ROW (one row per axis level)
+ * is a choice of its own among upright, turned and hidden, in that order of
+ * preference: the choice `firstFit([0, 45, 90, "hidden"])` made where the
+ * row is elaborated, so it is one of the render's choices
+ * (`choice/firstFit.ts`). It is a choice of labels: the render tests it on
+ * the row's own labels in one layout (`choice/labelRows.ts`), then lays the
+ * chart out again with the angle that passes. A numeric row is upright: its
+ * axis draws fewer ticks instead.
  *
  * Axis labels resolve to an UNDEFINED underlying space, so a label's angle
- * never changes σ (bar widths). It changes only how far the labels hang into
- * the margin.
+ * never changes σ (bar widths). It changes how deep the row is, which takes
+ * room from the plot, and so it can move the ticks of the other axis: the
+ * render checks the drawn result again for that.
  */
 import type { RenderSession } from "../_node";
 import type { LabelRow, LabelRowSetting } from "./elaborate";
+import type { AngleChoice } from "../choice/labelChoice";
 
 /**
- * Candidates per row, most readable first. A category (ordinal) row that
- * collides at every angle is hidden rather than drawn overlapping: hidden
- * always fits. A continuous row cannot be hidden, because nothing else (no
- * legend) can carry its tick values; that is inherent to the domain, not a
- * gap. It keeps the least-overlap fallback. The right future answer for a
- * crowded continuous row is tick thinning (drawing fewer ticks), which this
- * does not do.
+ * The alternatives of a category (ordinal) row, most readable first:
+ * upright, then turned, then hidden. A row that collides at every angle is hidden rather than drawn
+ * overlapping: hidden always fits, and a legend can carry the categories.
  */
 export const ORDINAL_CANDIDATES: readonly LabelRowSetting[] = [
   0,
@@ -33,27 +32,26 @@ export const ORDINAL_CANDIDATES: readonly LabelRowSetting[] = [
   90,
   "hidden",
 ];
-export const CONTINUOUS_CANDIDATES: readonly LabelRowSetting[] = [0, 45, 90];
-
-/** The candidates a row chooses from (see `ORDINAL_CANDIDATES`). */
-export const candidatesFor = (row: LabelRow): readonly LabelRowSetting[] =>
-  row.kind === "ordinal" ? ORDINAL_CANDIDATES : CONTINUOUS_CANDIDATES;
 
 /** A label row's identity: its dimension, kind and depth. */
 const rowKey = (row: LabelRow): string => `${row.dim}:${row.kind}:${row.depth}`;
 
 /**
- * The setting of `row` on an axis whose angle is `"auto"`: the alternative
- * the render's straightline spec gives the row's choice. A row is one
- * choice, keyed by its axis, kind and depth, however many nodes draw a
- * piece of it. A hidden category row is recorded on the session with the
- * field it labels, for {@link warnUnlabeledRows}.
+ * The setting of `row` on an axis whose angle is `"auto"`. A numeric row is
+ * upright: a numeric axis draws fewer ticks instead of turning its labels
+ * (`tickStepChoice` in `elaborate.tsx`). A category row is a choice among
+ * {@link ORDINAL_CANDIDATES}, the alternative the render's straightline spec
+ * gives it, keyed by its axis, kind and depth, however many nodes draw a
+ * piece of it. It is a choice of labels (`choice/labelChoice.ts`), which the
+ * render tests on the row's own labels. A hidden category row is recorded on
+ * the session with the field it labels, for {@link warnUnlabeledRows}.
  */
 export function autoRowSetting(
   row: LabelRow,
   session: RenderSession,
   field?: string
 ): LabelRowSetting {
+  if (row.kind === "continuous") return undefined;
   const line = session.straightline;
   if (line === undefined)
     throw new Error(
@@ -61,7 +59,17 @@ export function autoRowSetting(
         "runLayout(), gofish(), or a chart builder's .render(...)."
     );
   const key = rowKey(row);
-  const setting = line.pick(`label.angle auto ${key}`, candidatesFor(row));
+  const choice: AngleChoice = {
+    kind: "angle",
+    dim: row.dim,
+    depth: row.depth,
+    angles: ORDINAL_CANDIDATES.map((c) => c ?? 0),
+  };
+  const setting = line.pick(
+    `label.angle auto ${key}`,
+    ORDINAL_CANDIDATES,
+    choice
+  );
   if (setting === "hidden") {
     const hidden = (session.hiddenLabelRows ??= []);
     if (!hidden.some((h) => rowKey(h.row) === key)) hidden.push({ row, field });

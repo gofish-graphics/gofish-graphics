@@ -97,9 +97,12 @@ the keys the dict takes.
 and category labels clockwise by that many
 degrees. A list rotates each level of the axis separately, by the same
 depths as `"levels"`, nearest the plot first (`[45]` rotates only the
-innermost level), and `"auto"` makes each level a choice among 0, 45 and 90
-degrees and, for a category level, hidden. `"hidden": True` hides every
-level's labels. `"label"`, and `"angle"`, may be a
+innermost level), and `"auto"` makes each category level a choice among 0,
+45 and 90 degrees and hidden, in that order. A number axis never turns its
+labels: `"auto"` there is upright, and an `"angle"` choice there is an
+error. Instead, by default, a number axis draws the densest 1-2-5 step of
+ticks whose labels do not overlap. `"hidden": True` hides every level's
+labels. `"label"`, and `"angle"`, may be a
 [`first_fit`](/python/api/operators/first-fit) choice.
 
 `"levels"` sets the axis's levels, its bands of labels, by depth, nearest

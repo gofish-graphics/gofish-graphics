@@ -88,8 +88,11 @@ type AxisLabelOptions = {
 
 `label` sets how the axis's labels are drawn: `angle` rotates them,
 `hidden: true` hides every level's labels, and `align` places them along the
-axis. `angle: "auto"` makes each level a choice among 0, 45 and 90 degrees
-and, for a category level, hidden. `label`, and `angle`, may be a
+axis. `angle: "auto"` makes each category level a choice among 0, 45 and 90
+degrees and hidden, in that order. A number axis never turns its labels:
+`"auto"` there is upright, and an `angle` choice there is an error. Instead,
+by default, a number axis draws the densest 1-2-5 step of ticks whose labels
+do not overlap. `label`, and `angle`, may be a
 [`firstFit`](/js/api/operators/first-fit) choice. An axis object or a `label` object with any
 other key is an error that lists the keys it takes.
 

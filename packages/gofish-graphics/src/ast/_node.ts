@@ -600,6 +600,14 @@ export type RenderSession = {
   /** The category label rows `label.angle: "auto"` hid in this render, and
    *  the field each labels (`axes/autoLabelAngle.ts`). */
   hiddenLabelRows?: { row: LabelRow; field?: string }[];
+  /** Whether the render can lay its tree out again as another straightline
+   *  spec (`GoFishNode.rebuild`). A tree it cannot has no choice of tick
+   *  step, and draws its default ticks. */
+  relayable?: boolean;
+  /** The numeric axes elaborated in this render, in order: each one's
+   *  choice of tick step is keyed by its place here, which is the same in
+   *  every straightline spec of one tree. */
+  numericAxes?: Map<GoFishNode, number>;
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1552,9 +1560,21 @@ export class GoFishNode {
    *  categories or continuous ticks (`kind`), and its level's depth among
    *  the levels of the dim (0 = nearest the plot) — and, for a category
    *  row, the data field it labels (its ordinal space's measure).
-   *  `label.angle: "auto"` reads these tags after layout to score label
-   *  collisions per row across the whole chart (see axes/autoLabelAngle.ts). */
-  public axisLabel?: LabelRow & { field?: string };
+   *  The choices of labels read these tags after layout to test a row's
+   *  labels on their own (see choice/labelRows.ts). */
+  public axisLabel?: LabelRow & {
+    field?: string;
+    /** The screen side of the plot the row is on: top or left is
+     *  `"start"`. */
+    side: "start" | "end";
+    /** `"start"` for a label placed at the start of the run it labels
+     *  (`label.align`); else it is placed at its tick. */
+    align?: "start";
+    /** A numeric axis's label: its tick's value, and the key of its axis's
+     *  choice of tick step, if it has one. */
+    value?: number;
+    ticks?: string;
+  };
   /** Per axis, whether this node reads its place there from refs (an
    *  ordinal axis's label span, which lies along the slots it spans): where
    *  it lands only layout knows, so it is ink there. It draws its box, but
@@ -4543,6 +4563,12 @@ export class GoFishNode {
       }
     }
     return items;
+  }
+
+  /** Whether a layout has run over this node or a tree it sits in. A tree
+   *  built for a render has none until it is laid out. */
+  public get laidOut(): boolean {
+    return this.renderSession !== undefined;
   }
 
   public setRenderSession(session: RenderSession): void {

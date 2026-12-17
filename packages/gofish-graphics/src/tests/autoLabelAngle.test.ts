@@ -60,7 +60,10 @@ const row = (
   }));
 
 console.log("scoreLabels");
-ok("separated labels score zero", scoreLabels(row(4, 20, 30, 0)).join() === "0,0");
+ok(
+  "separated labels score zero",
+  scoreLabels(row(4, 20, 30, 0)).join() === "0,0"
+);
 {
   const s = scoreLabels(row(3, 20, 15, 0));
   ok(
@@ -104,11 +107,7 @@ const pickRows = async (
   outer: [w: number, pitch: number],
   innerKind: "ordinal" | "continuous" = "ordinal"
 ): Promise<LabelRowSetting[]> => {
-  const draw = (
-    c: LabelRowSetting,
-    spec: [number, number],
-    depth: number
-  ) =>
+  const draw = (c: LabelRowSetting, spec: [number, number], depth: number) =>
     c === "hidden"
       ? []
       : row(depth === 0 ? 6 : 2, spec[0], spec[1], -(c ?? 0), depth * 50);
@@ -118,7 +117,10 @@ const pickRows = async (
       const a = autoRowSetting({ dim: 0, kind: innerKind, depth: 0 }, session);
       const b = autoRowSetting({ dim: 0, kind: "ordinal", depth: 1 }, session);
       return {
-        result: { picks: [a, b], boxes: [...draw(a, inner, 0), ...draw(b, outer, 1)] },
+        result: {
+          picks: [a, b],
+          boxes: [...draw(a, inner, 0), ...draw(b, outer, 1)],
+        },
         line,
       };
     },
@@ -148,10 +150,11 @@ ok(
   );
 }
 {
+  // A numeric row is no choice: its axis draws fewer ticks instead.
   const s = await pickRows([60, 4], [30, 100], "continuous");
   ok(
-    "a continuous row is never hidden: it falls back to the least overlap (90°)",
-    s.join() === "90,0",
+    "a continuous row is upright, never turned or hidden",
+    s.join() === ",0",
     s.join()
   );
 }
@@ -183,15 +186,15 @@ const angleOf = (axes: any) =>
     .join("|");
 ok(
   '"auto" inside a per-level array is an error',
-  (await errorOf(() => angleOf({ x: { label: { angle: ["auto"] } } }))).includes(
-    "axes.x.label.angle[0]: expected number"
-  )
+  (
+    await errorOf(() => angleOf({ x: { label: { angle: ["auto"] } } }))
+  ).includes("axes.x.label.angle[0]: expected number")
 );
 ok(
   "an unknown string is an error",
-  (await errorOf(() => angleOf({ x: { label: { angle: "sideways" } } }))).includes(
-    'axes.x.label.angle: expected one of "auto", got "sideways"'
-  )
+  (
+    await errorOf(() => angleOf({ x: { label: { angle: "sideways" } } }))
+  ).includes('axes.x.label.angle: expected one of "auto", got "sideways"')
 );
 ok(
   "the old flat labelAngle key is an error naming label",

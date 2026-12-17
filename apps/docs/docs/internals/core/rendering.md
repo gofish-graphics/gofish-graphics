@@ -8,6 +8,8 @@ covers:
   - packages/gofish-graphics/src/ast/gofish.tsx
   - packages/gofish-graphics/src/ast/choice/firstFit.ts
   - packages/gofish-graphics/src/ast/choice/score.ts
+  - packages/gofish-graphics/src/ast/choice/labelChoice.ts
+  - packages/gofish-graphics/src/ast/choice/labelRows.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
   - packages/gofish-graphics/src/ast/displayList/paintSVG.tsx
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
@@ -570,8 +572,9 @@ scheduling, event dispatch, and hit-testing only.
 
 Every render path reaches layout through `runLayout`, and a spec without
 choices is laid out once (`layoutOnce`). A choice is a `firstFit([a, b, c])`
-value (`choice/firstFit.ts`), or a label row of an axis whose `label.angle` is
-`"auto"`. A spec with choices stands for the ordered list of straightline
+value (`choice/firstFit.ts`), a label row of an axis whose `label.angle` is
+`"auto"`, or the tick step of a numeric axis, which every rebuildable render
+has. A spec with choices stands for the ordered list of straightline
 specs, the specs with each choice replaced by one of its alternatives. One
 `firstFit` value is one choice wherever it appears, and with several choices
 the one written later gives way first: `[a, b]` then `[x, y]` is tried as ax,
@@ -611,12 +614,31 @@ read off the layout's warnings and every label's box (axis labels and the text
 of `.label()`, `collectLabelBoxes`; a label node's box is centered on the
 middle of its extent, as it is lowered). The first spec with no pixels past the
 size and no overlapping pair is drawn; when none passes, the one with the
-least score, the earlier on a tie. Each try is a full build and layout, with no
-work shared between tries. A node built before the render has no `rebuild`, so
-if its first spec does not pass and another must be tried, `runLayout` throws.
-An `"auto"` axis has one choice per label row, so its straightline specs are
-every combination of its rows' settings: a run where nothing passes tries all
-of them.
+least score, the earlier on a tie, laid out once more unless it was the last
+laid out (two trees can share a part built once). Each try is a full build
+and layout, with no work shared between tries. A node built before the render
+has no `rebuild`, so if its first spec does not pass and another must be
+tried, `runLayout` throws. So does a rebuild that holds a node laid out
+before (a part built once, outside the render, such as `position`'s
+children), since layout writes a node once.
+
+**Choices of labels are settled apart.** An angle of a label row and a
+numeric axis's tick step are choices of labels (`choice/labelChoice.ts`;
+`labelsAt` says which `firstFit` in the options is one, by where it sits:
+`axes.<x|y>.label.angle`, or `axes.<x|y>.label` whose alternatives set only
+`angle` and `hidden`). The render's first `Straightline` (`Straightline.first()`)
+keeps them out of its order: each straightline spec is laid out with every
+choice of labels at its first alternative. If that fails,
+`firstPassing`'s `tests` (`labelTests` in `choice/labelRows.ts`) read each
+choice of labels off the layout and solve it on its own labels, and the spec
+is laid out again with the picks; while a choice's own labels fail there, it
+moves to its next alternative, at most `MAX_RELAYOUTS` times. A spec that
+cannot be built again keeps the layout in hand, with a warning. So an
+`"auto"` chart with three rows needs a few layouts, not one per combination
+of their settings. `runLayout(options, child, "literal")` puts every choice
+in the order instead, which picks the same; the tests use it as their
+oracle. See [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto).
+
 After the choice, `warnUnlabeledRows` warns about the hidden category rows of
 the chosen layout (see
 [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto)).

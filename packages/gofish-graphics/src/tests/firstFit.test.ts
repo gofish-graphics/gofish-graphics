@@ -10,10 +10,14 @@ import {
   compareScores,
   FirstFit,
   firstPassing,
+  MAX_RELAYOUTS,
   Straightline,
   straightline,
 } from "../ast/choice/firstFit";
 import { scoreLabels, type LabelBox } from "../ast/choice/score";
+import { labelsAt } from "../ast/choice/labelChoice";
+import { runLayout } from "../ast/gofish";
+import { GoFishNode } from "../ast/_node";
 import {
   chart,
   createMark,
@@ -21,6 +25,7 @@ import {
   group,
   layer,
   line,
+  position,
   rect,
   ribbon,
   selectAll,
@@ -186,10 +191,7 @@ async function main() {
       rotate,
       rel: { minX: -w / 2, maxX: w / 2, minY: -5, maxY: 5 },
     });
-    check(
-      "apart: no overlap",
-      scoreLabels([box(0, 0), box(30, 0)])[1] === 0
-    );
+    check("apart: no overlap", scoreLabels([box(0, 0), box(30, 0)])[1] === 0);
     check(
       "overlapping: one pair, with its area",
       (() => {
@@ -221,7 +223,9 @@ async function main() {
       firstFit([{ w: 360, h: 180, axes: true }, { axes: false }])
     ).mark(line({ x: "day", y: "visitors" }));
   {
-    const wide = items(await fullOrSparkline().toDisplayList({ w: 480, h: 260 }));
+    const wide = items(
+      await fullOrSparkline().toDisplayList({ w: 480, h: 260 })
+    );
     const narrow = items(
       await fullOrSparkline().toDisplayList({ w: 200, h: 60 })
     );
@@ -246,19 +250,28 @@ async function main() {
       chart(totals, { axes: false })
         .flow(spread({ by: "lake", dir: "x", spacing: 4 }))
         .mark(
-          firstFit([rect({ h: "count" }).label("caption"), rect({ h: "count" })])
+          firstFit([
+            rect({ h: "count" }).label("caption"),
+            rect({ h: "count" }),
+          ])
         );
     const texts = async (w: number) =>
       items(await captions().toDisplayList({ w, h: 200 })).filter(
         (i) => i.kind === "text"
       ).length;
-    check("marks: captions where they do not overlap", (await texts(900)) === 6);
+    check(
+      "marks: captions where they do not overlap",
+      (await texts(900)) === 6
+    );
     check("marks: none where they would", (await texts(200)) === 0);
   }
   {
-    const fruit = ["Strawberries", "Blueberries", "Watermelons", "Pineapples"].map(
-      (f, i) => ({ f, n: 10 + i })
-    );
+    const fruit = [
+      "Strawberries",
+      "Blueberries",
+      "Watermelons",
+      "Pineapples",
+    ].map((f, i) => ({ f, n: 10 + i }));
     const angled = () =>
       chart(fruit, {
         axes: { x: { label: { angle: firstFit([0, 90]) } }, y: false },
@@ -300,13 +313,20 @@ async function main() {
       .flow(spread({ by: "f", dir: "x" }))
       .mark(rect({ h: "n" }))
       .resolve();
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (m: string) => warned.push(m);
+    const err = await thrown(() =>
+      node.toDisplayList({
+        w: 120,
+        h: 200,
+        axes: { x: { label: { angle: "auto" } } },
+      } as any)
+    ).finally(() => (console.warn = warn));
     check(
-      "a node built before the render cannot be laid out again",
-      (
-        await thrown(() =>
-          node.toDisplayList({ w: 120, h: 200, axes: { x: { label: { angle: "auto" } } } } as any)
-        )
-      )?.includes("not rebuildable") === true
+      "a node built before the render keeps its labels' first setting, and says so",
+      err === undefined && warned.some((m) => m.includes("not rebuildable")),
+      err ?? warned
     );
     const undefinedOptions = items(
       await chart(visits, firstFit([{ w: 900, h: 900, axes: true }, undefined]))
@@ -386,7 +406,10 @@ async function main() {
           chart(visits, { axes: false })
             .flow(spread({ by: "day", dir: "x" }))
             .mark(
-              firstFit([rect({ h: "visitors", fill: "red" }), rect({ h: "visitors" })])
+              firstFit([
+                rect({ h: "visitors", fill: "red" }),
+                rect({ h: "visitors" }),
+              ])
             ),
       ],
       [
@@ -394,7 +417,12 @@ async function main() {
         () =>
           chart(visits, {
             axes: {
-              x: { label: firstFit([{ angle: firstFit([0, 90]) }, { hidden: true }]) },
+              x: {
+                label: firstFit([
+                  { angle: firstFit([0, 90]) },
+                  { hidden: true },
+                ]),
+              },
             },
           })
             .flow(spread({ by: "day", dir: "x" }))
@@ -404,7 +432,11 @@ async function main() {
     for (const [name, spec] of specs) {
       const doc = await spec().toJSON();
       const v = Frontend.validate(doc);
-      check(`${name}: the IR validates`, v.valid, JSON.stringify(v.errors?.slice(0, 2)));
+      check(
+        `${name}: the IR validates`,
+        v.valid,
+        JSON.stringify(v.errors?.slice(0, 2))
+      );
       check(
         `${name}: a choice crosses as { type: "firstFit", alternatives }`,
         JSON.stringify(doc).includes('"type":"firstFit","alternatives"')
@@ -415,7 +447,9 @@ async function main() {
         JSON.stringify(back) === JSON.stringify(doc)
       );
       const a = items(await spec().toDisplayList({ w: 200, h: 60 }));
-      const b = items(await Serialize.buildIR(doc).toDisplayList({ w: 200, h: 60 }));
+      const b = items(
+        await Serialize.buildIR(doc).toDisplayList({ w: 200, h: 60 })
+      );
       // Node ids count up across renders, so they are left out.
       const geometry = (xs: unknown[]) =>
         JSON.stringify(xs, (k, v) => (k === "id" ? undefined : v));
@@ -424,6 +458,288 @@ async function main() {
         geometry(a) === geometry(b)
       );
     }
+  }
+
+  console.log("\n# choices of axis labels");
+  {
+    const at = (path: (string | number)[], alternatives: unknown[]) =>
+      labelsAt(path, alternatives)?.angles.join() ?? "none";
+    check(
+      "an axis's label.angle is a choice of labels",
+      at(["axes", "x", "label", "angle"], [0, 45, 90]) === "0,45,90"
+    );
+    check(
+      "so is its label, when each alternative sets only angle and hidden",
+      at(
+        ["axes", "y", "label"],
+        [{ angle: 0 }, { angle: 90 }, { hidden: true }]
+      ) === "0,90,hidden"
+    );
+    check(
+      "a label alternative that sets more is not",
+      at(["axes", "x", "label"], [{ angle: 0, align: "start" }, {}]) === "none"
+    );
+    check(
+      "nor is a per-level angle",
+      at(["axes", "x", "label", "angle"], [[45, 0], 0]) === "none"
+    );
+    check("nor a choice anywhere else", at(["w"], [100, 200]) === "none");
+  }
+
+  {
+    // A choice of labels whose labels fail at every alternative moves on
+    // at most MAX_RELAYOUTS times, and says so.
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (m: string) => warned.push(m);
+    const alternatives = Array.from({ length: 20 }, (_, i) => i);
+    const { tries } = await firstPassing(
+      async (line) => {
+        line.pick("row", alternatives, { kind: "angle" });
+        return { result: {}, line };
+      },
+      () => [0, 1, 1],
+      (s) => s[1] === 0,
+      Straightline.first(),
+      () => new Map([["row", { solve: () => 0, failsIn: () => true }]])
+    ).finally(() => (console.warn = warn));
+    check(
+      "a choice of labels that never passes is laid out again at most MAX_RELAYOUTS times",
+      // The first layout, the relayouts, and the best laid out again.
+      tries === 1 + MAX_RELAYOUTS + 1 &&
+        warned.some((m) => m.includes(`after ${MAX_RELAYOUTS} more layouts`)),
+      [tries, warned]
+    );
+  }
+  {
+    // A chart under position is built once, so it is not laid out again:
+    // its ticks keep their first step, drawn once, with a warning.
+    const signal = Array.from({ length: 121 }, (_, i) => ({
+      t: i / 2,
+      v: 50 + 30 * Math.sin(i / 12),
+    }));
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (m: string) => warned.push(m);
+    const doc = await layer([
+      chart(signal, { w: 300, h: 200 }).mark(line({ x: "t", y: "v" })),
+      position({ x: 170, y: 150 }, [
+        chart(signal.slice(40, 57), { w: 120, h: 40 }).mark(
+          line({ x: "t", y: "v" })
+        ),
+      ]),
+    ])
+      .toDisplayList({ w: 600, h: 400 })
+      .finally(() => (console.warn = warn));
+    const texts = items(doc).filter((i: any) => i.kind === "text");
+    check(
+      "a chart with a part built once draws its axes once, and says why its labels kept their first setting",
+      new Set(
+        texts.map((t) =>
+          JSON.stringify(t, (k, v) => (k === "id" ? undefined : v))
+        )
+      ).size === texts.length && warned.some((m) => m.includes("built once")),
+      warned
+    );
+  }
+
+  // The oracle: putting every choice in order (`runLayout(..., "literal")`)
+  // draws the same picks as testing the choices of labels apart.
+  const picksOf = async (
+    spec: () => any,
+    w: number,
+    h: number,
+    order: "labels apart" | "literal"
+  ) => {
+    const proto = GoFishNode.prototype as any;
+    const own = proto.toDisplayList;
+    let line: Straightline | undefined;
+    proto.toDisplayList = async function (this: GoFishNode, o: any) {
+      const data = await runLayout(o, this, order);
+      line = data.child.tryGetRenderSession()?.straightline;
+    };
+    try {
+      await spec().toDisplayList({ w, h });
+    } finally {
+      proto.toDisplayList = own;
+    }
+    return {
+      taken: (line?.taken ?? []).join(),
+      keys: (line?.met ?? []).map((m) => String(m.key)).join("|"),
+    };
+  };
+  {
+    const lakes = ["Lake A", "Lake B", "Lake C", "Lake D", "Lake E", "Lake F"];
+    const totals = lakes.map((lake, i) => ({
+      lake,
+      count: 300 + 37 * i,
+      caption: `${300 + 37 * i} fish`,
+    }));
+    const fruit = [
+      "Strawberries",
+      "Blueberries",
+      "Watermelons",
+      "Pineapples",
+      "Raspberries",
+      "Clementines",
+    ].map((fruit, i) => ({ fruit, boxes: 18 + ((i * 7) % 25) }));
+    const regionProduct = [
+      "Laptops",
+      "Smartphones",
+      "Accessories",
+      "Wearables",
+    ].flatMap((product, i) =>
+      ["North", "South", "West"].map((region, j) => ({
+        region,
+        product,
+        sales: 30 + ((i * 17 + j * 11) % 40),
+      }))
+    );
+    const grouped = (axes: any) => () =>
+      chart(regionProduct, { axes })
+        .flow(
+          spread({ by: "region", dir: "x", spacing: 24 }),
+          spread({ by: "product", dir: "x", spacing: 0 })
+        )
+        .mark(rect({ h: "sales", fill: "product" }));
+    const auto = {
+      x: { label: { angle: "auto" } },
+      y: { label: { angle: "auto" } },
+    };
+    const cases: [string, () => any, number, number][] = [
+      ["sparkline, wide", fullOrSparkline, 480, 260],
+      ["sparkline, narrow", fullOrSparkline, 200, 60],
+      [
+        "captions, narrow",
+        () =>
+          chart(totals, { axes: true })
+            .flow(spread({ by: "lake", dir: "x", spacing: 4 }))
+            .mark(
+              firstFit([
+                rect({ h: "count" }).label("caption"),
+                rect({ h: "count" }),
+              ])
+            ),
+        260,
+        260,
+      ],
+      [
+        "an angle choice",
+        () =>
+          chart(fruit, {
+            axes: { x: { label: { angle: firstFit([0, 45, 90]) } } },
+          })
+            .flow(spread({ by: "fruit", dir: "x", spacing: 6 }))
+            .mark(rect({ h: "boxes" })),
+        300,
+        260,
+      ],
+      [
+        "a label choice, hidden last",
+        () =>
+          chart(fruit, {
+            axes: {
+              x: {
+                label: firstFit([
+                  { angle: 0 },
+                  { angle: 45 },
+                  { angle: 90 },
+                  { hidden: true },
+                ]),
+              },
+            },
+          })
+            .flow(spread({ by: "fruit", dir: "x", spacing: 2 }))
+            .mark(rect({ h: "boxes" })),
+        120,
+        200,
+      ],
+      [
+        "a grouped axis",
+        grouped({ x: { label: { angle: firstFit([0, 45, 90]) } } }),
+        420,
+        400,
+      ],
+      ["auto rows, 420 by 260", grouped(auto), 420, 260],
+      ["auto rows, 420 by 160", grouped(auto), 420, 160],
+      ["auto rows, 900 by 400", grouped(auto), 900, 400],
+      [
+        "two choices",
+        () =>
+          chart(totals, firstFit([{ axes: true }, { axes: false }]))
+            .flow(spread({ by: "lake", dir: "x", spacing: 4 }))
+            .mark(
+              firstFit([
+                rect({ h: "count" }).label("caption"),
+                rect({ h: "count" }),
+              ])
+            ),
+        275,
+        300,
+      ],
+    ];
+    for (const [name, spec, w, h] of cases) {
+      const apart = await picksOf(spec, w, h, "labels apart");
+      const literal = await picksOf(spec, w, h, "literal");
+      check(
+        `${name}: the same picks as every choice in order`,
+        apart.taken === literal.taken && apart.keys === literal.keys,
+        `${apart.taken} vs ${literal.taken} (${apart.keys})`
+      );
+    }
+  }
+  {
+    // Each numeric axis is its own choice of tick step: the short panel's
+    // ticks thin, and the tall one's, over a range of its own, do not.
+    const signal = Array.from({ length: 121 }, (_, i) => ({
+      t: i / 2,
+      v: 50 + 30 * Math.sin(i / 12),
+    }));
+    const panels = () =>
+      spread({ dir: "x", spacing: 40 }, [
+        chart(signal, { w: 300, h: 220 }).mark(line({ x: "t", y: "v" })),
+        chart(signal.slice(40, 57), {
+          w: 120,
+          h: 40,
+          scales: "independent",
+        } as any).mark(line({ x: "t", y: "v" })),
+      ]);
+    const { keys, taken } = await picksOf(panels, 600, 360, "labels apart");
+    const steps = keys.split("|").filter((k) => k.startsWith("ticks "));
+    check(
+      "each numeric axis has a choice of tick step of its own",
+      new Set(steps).size === steps.length && steps.length === 4,
+      keys
+    );
+    check(
+      "the short panel thins its ticks while the tall one keeps its own",
+      taken.split(",").some((t) => t !== "0") &&
+        taken.split(",").some((t) => t === "0"),
+      `${keys}: ${taken}`
+    );
+  }
+  {
+    const thrownMessage = await thrown(() =>
+      chart(visits, { axes: { y: { label: { angle: firstFit([0, 45]) } } } })
+        .mark(line({ x: "day", y: "visitors" }))
+        .toDisplayList({ w: 300, h: 200 })
+    );
+    check(
+      "a choice of angle on a numeric axis is an error",
+      thrownMessage?.includes("draws fewer ticks") === true,
+      thrownMessage
+    );
+    const ticks = async (h: number) =>
+      items(
+        await chart(visits, { axes: true })
+          .mark(line({ x: "day", y: "visitors" }))
+          .toDisplayList({ w: 300, h })
+      ).filter((i: any) => i.kind === "text" && /^\d+$/.test(i.text)).length;
+    check(
+      "a numeric axis draws fewer ticks where they would overlap",
+      (await ticks(120)) < (await ticks(400)),
+      `${await ticks(120)} vs ${await ticks(400)}`
+    );
   }
 
   report();

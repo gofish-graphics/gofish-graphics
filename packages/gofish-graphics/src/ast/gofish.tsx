@@ -72,12 +72,14 @@ import { width as intervalWidth } from "../util/interval";
 import { autoRowSetting, warnUnlabeledRows } from "./axes/autoLabelAngle";
 import {
   firstPassing,
+  NotRebuildable,
   straightline,
   Straightline,
   type Choosable,
   type FirstFit,
 } from "./choice/firstFit";
 import { layoutPasses, scoreLayout } from "./choice/score";
+import { labelTests } from "./choice/labelRows";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
 import {
   levelOptionsError,
@@ -1306,7 +1308,7 @@ export type GoFishExportOptions = GoFishRenderOptions & {
   background?: string | null;
 };
 
-type LayoutData = {
+export type LayoutData = {
   underlyingSpaceX: UnderlyingSpace;
   underlyingSpaceY: UnderlyingSpace;
   /** Root data → layout-pixel maps (see `PixelPosScales`). */
@@ -1335,25 +1337,39 @@ type LayoutData = {
  * (`GoFishNode.rebuild`), until one passes the check (`choice/score.ts`);
  * when none passes, the one with the least score is drawn. A spec with no
  * choice is laid out once, as `child`.
+ *
+ * A choice of axis labels (an angle for a label row, a numeric axis's tick
+ * step, `choice/labelChoice.ts`) is not in that list: it is tested on the
+ * labels of the layout in hand (`choice/labelRows.ts`), and the spec is laid
+ * out again with what passes. `order: "literal"` puts every choice in the
+ * list instead, which draws the same picks with more layouts; the tests use
+ * it as their oracle.
  */
 export async function runLayout(
   options: GoFishRenderOptions,
-  child: GoFishNode | Promise<GoFishNode>
+  child: GoFishNode | Promise<GoFishNode>,
+  order: "labels apart" | "literal" = "labels apart"
 ): Promise<LayoutData> {
   const first = await child;
+  const relayable = first.rebuild !== undefined;
+  const literal = order === "literal";
   // The first straightline spec is the tree the render was handed, with
   // the options it was handed.
-  let handed: { node: GoFishNode; options: GoFishRenderOptions } | undefined = {
-    node: first,
-    options,
-  };
+  // A tree built in the other order (a literal render of a tree a
+  // terminal built) is built again.
+  const sameOrder =
+    first.straightline === undefined ||
+    !relayable ||
+    (first.straightline.labels === undefined) === literal;
+  let handed: { node: GoFishNode; options: GoFishRenderOptions } | undefined =
+    sameOrder ? { node: first, options } : undefined;
   const { result } = await firstPassing(
     async (line) => {
       let surface = handed;
       handed = undefined;
       if (surface === undefined) {
         if (!first.rebuild)
-          throw new Error(
+          throw new NotRebuildable(
             "[gofish] firstFit: this chart has choices (a firstFit, or " +
               'label.angle: "auto") and its first straightline spec does ' +
               "not fit, so it must be laid out again as the next one, but it " +
@@ -1362,6 +1378,16 @@ export async function runLayout(
               "thunk to gofish()."
           );
         const rebuilt = await first.rebuild(line);
+        // A part built once, outside the render (a node operator's children,
+        // such as `position`'s), is in every build. It was laid out with the
+        // last, and layout writes a node once.
+        if (holdsLaidOut(rebuilt.node))
+          throw new NotRebuildable(
+            "[gofish] this chart must be laid out again for its choices " +
+              "(a firstFit, or its axis labels), but part of it was built " +
+              "once, before the render (the children of position, offset, " +
+              "arrow or table), so it cannot be."
+          );
         // The render's interaction runtime is not part of the spec: the
         // render terminal adds it to the options after the first resolve
         // (`renderWithInteraction`), so every straightline spec keeps it.
@@ -1377,12 +1403,15 @@ export async function runLayout(
       const data = await layoutOnce(
         straightline(surface.options, built),
         tree,
-        built
+        built,
+        relayable
       );
       return { result: data, line: built };
     },
     scoreLayout,
-    layoutPasses
+    layoutPasses,
+    literal ? new Straightline() : Straightline.first(),
+    labelTests
   );
   warnUnlabeledRows(
     result.child.tryGetRenderSession()?.hiddenLabelRows ?? [],
@@ -1391,12 +1420,21 @@ export async function runLayout(
   return result;
 }
 
+/** Whether a node of `tree` was laid out before. */
+function holdsLaidOut(tree: GoFishNode): boolean {
+  return (
+    tree.laidOut ||
+    tree.children.some((c) => c instanceof GoFishNode && holdsLaidOut(c))
+  );
+}
+
 /** One pass of the pipeline over `child`, which it lays out in place, as the
  *  straightline spec `line`. */
 async function layoutOnce(
   options: GoFishRenderOptions,
   child: GoFishNode | Promise<GoFishNode>,
-  line: Straightline
+  line: Straightline,
+  relayable: boolean
 ): Promise<LayoutData> {
   const {
     w,
@@ -1413,6 +1451,7 @@ async function layoutOnce(
     tokenContext: new Map(),
     diagnostics: new Diagnostics(strict),
     straightline: line,
+    relayable,
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during
@@ -1640,7 +1679,7 @@ export function gofish(
         node.straightline = line;
         return { node, options: { ...options } };
       };
-      const first = await build(new Straightline());
+      const first = await build(Straightline.first());
       // A thunk can build the chart again as another straightline spec,
       // which a spec with `firstFit` choices needs (see `GoFishNode.rebuild`);
       // the rebuild is for the same render.

@@ -23,7 +23,8 @@ import {
   type ChromeRing,
 } from "../elaborationUtils";
 import { datum } from "../data";
-import { ticksIn } from "../steps";
+import { tickLadder, ticksAtStep, ticksIn } from "../steps";
+import type { AxisLabelChoice, TickChoice } from "../choice/labelChoice";
 import {
   isORDINAL,
   isCONTINUOUS,
@@ -263,7 +264,7 @@ function tickMark(
   side: "start" | "end",
   crossDirection: AxisDirection,
   labelAngle: number | undefined,
-  depth: number
+  tag: NonNullable<GoFishNode["axisLabel"]>
 ): GoFishNode {
   const atPixelStart = side === orientSide("start", crossDirection);
   const text = Text({
@@ -272,8 +273,7 @@ function tickMark(
     fill: AXIS_COLOR,
     rotate: labelAngle,
   });
-  // A numeric axis is one level, at `depth` among the levels of the dim.
-  text.axisLabel = { dim, kind: "continuous", depth };
+  text.axisLabel = tag;
   const tick = tickRect(dim);
   return (Spread as any)(
     {
@@ -493,12 +493,27 @@ function elaborateContinuousAxis(
   labelRotation: LabelRotation | undefined,
   mirrored: boolean,
   depth: number,
-  steps: readonly number[] | undefined
+  steps: readonly number[] | undefined,
+  pixelSide: "start" | "end",
+  step: { at?: number; key: string } | undefined
 ): AxisElaboration {
   const [niceMin, niceMax] = nice;
-  const tickValues = ticksIn(niceMin, niceMax, ticks.count, steps);
+  // The step the render chose (`tickStepChoice`), else the default ticks.
+  const tickValues =
+    step?.at === undefined
+      ? ticksIn(niceMin, niceMax, ticks.count, steps)
+      : ticksAtStep(niceMin, niceMax, step.at);
   const oblique = (labelRotation?.along ?? "middle") !== "middle";
   const tickText = (v: number) => fmtNum(mirrored ? Math.abs(v) : v);
+  // A numeric axis is one level, at `depth` among the levels of the dim.
+  const tag = (value: number): NonNullable<GoFishNode["axisLabel"]> => ({
+    dim,
+    kind: "continuous",
+    depth,
+    side: pixelSide,
+    value,
+    ticks: step?.key,
+  });
   return positionAxis({
     dim,
     lineMin: niceMin,
@@ -513,7 +528,7 @@ function elaborateContinuousAxis(
             side,
             crossDirection,
             labelRotation?.rotate,
-            depth
+            tag(v)
           ),
     tickLabel: oblique
       ? (v) => {
@@ -524,7 +539,7 @@ function elaborateContinuousAxis(
             rotate: labelRotation!.rotate,
             textAnchor: labelRotation!.textAnchor,
           });
-          label.axisLabel = { dim, kind: "continuous", depth };
+          label.axisLabel = tag(v);
           return label;
         }
       : undefined,
@@ -838,7 +853,8 @@ function elaborateOrdinalAxis(
   entries: readonly (LevelEntry | undefined)[],
   outermost: boolean,
   below: DimFold,
-  labelFont: ResolvedFont
+  labelFont: ResolvedFont,
+  pixelSide: "start" | "end"
 ): {
   elaboration: AxisElaboration;
   names: string[];
@@ -1038,6 +1054,8 @@ function elaborateOrdinalAxis(
         kind: "ordinal",
         depth: depth0 + k,
         field: title,
+        side: pixelSide,
+        ...(aligns[k] === "start" ? { align: "start" as const } : {}),
       };
       if (aligns[k] === "start") {
         const box = runStartBox({
@@ -1409,6 +1427,12 @@ function elaborationsFor(
   // `LabelRotation`), not just the angle.
   const resolvedLabelRotation = (row: LabelRow): LabelRotation | undefined => {
     const setting = labelSettings(row);
+    if (row.kind === "continuous" && angleChosen(node, row.dim))
+      throw new Error(
+        `axes.${axisName(row.dim)}.label: a numeric axis draws fewer ticks ` +
+          `instead of turning its labels, so a firstFit of angles does not ` +
+          `apply to it. Give one angle, or "auto" (upright).`
+      );
     if (setting === "hidden") {
       // Only a category row can be hidden: a legend can carry categories, but
       // nothing else can carry a continuous axis's tick values.
@@ -1502,7 +1526,16 @@ function elaborationsFor(
           resolvedLabelRotation({ dim, kind: "continuous", depth: depth0 }),
           s.mirrored === true,
           depth0,
-          spaceSteps(s)
+          spaceSteps(s),
+          pixelSide(dim),
+          tickStepChoice(
+            node,
+            dim,
+            nices[dim]!,
+            ticks.count,
+            spaceSteps(s),
+            s.mirrored === true
+          )
         ),
         numericNames(dim)
       );
@@ -1534,7 +1567,8 @@ function elaborationsFor(
         entriesFor(dim),
         !hasOuterAxis(node, dim),
         d,
-        labelFont()
+        labelFont(),
+        pixelSide(dim)
       );
       refBased.push(axis.elaboration);
       anchors[dim] = axis.elaboration.anchor;
@@ -1911,4 +1945,54 @@ function axisTitles(
       return cs;
     },
   };
+}
+
+/**
+ * A numeric axis's tick step: its choice among {@link tickLadder}'s steps,
+ * densest first, in the render's straightline spec (`choice/labelChoice.ts`).
+ * The first alternative, `undefined`, is the default ticks. Each axis the
+ * render elaborates is its own choice, keyed by its place in the order the
+ * render elaborates them, so panels with different ranges choose apart. An
+ * axis has no choice, and draws its default ticks, when its unit has steps
+ * of its own (degrees; declared shortcut: its ladder would climb its own
+ * steps), when its ladder has one step, or when the render cannot lay its
+ * tree out again.
+ */
+function tickStepChoice(
+  node: GoFishNode,
+  dim: 0 | 1,
+  nice: [number, number],
+  count: number,
+  steps: readonly number[] | undefined,
+  mirrored: boolean
+): { at?: number; key: string } | undefined {
+  const session = node.getRenderSession();
+  const line = session.straightline;
+  if (line === undefined || !session.relayable || steps !== undefined)
+    return undefined;
+  const ladder = tickLadder(nice[0], nice[1], count);
+  if (ladder.length < 2) return undefined;
+  const axes = (session.numericAxes ??= new Map());
+  if (!axes.has(node)) axes.set(node, axes.size);
+  const key = `ticks ${axes.get(node)}:${dim}`;
+  const choice: TickChoice = {
+    kind: "ticks",
+    key,
+    dim,
+    lo: nice[0],
+    hi: nice[1],
+    mirrored,
+  };
+  const at = line.pick(key, [undefined, ...ladder.slice(1)], choice);
+  return { at, key };
+}
+
+/** Whether the render's straightline spec met a choice of angle for every
+ *  label row on `dim` (an axis's `label.angle` or `label` given as a
+ *  `firstFit`, `choice/labelChoice.ts`). */
+function angleChosen(node: GoFishNode, dim: 0 | 1): boolean {
+  return (node.getRenderSession().straightline?.met ?? []).some((m) => {
+    const c = m.labels as AxisLabelChoice | undefined;
+    return c?.kind === "angle" && c.dim === dim && c.depth === undefined;
+  });
 }

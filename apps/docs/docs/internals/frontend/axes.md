@@ -218,59 +218,42 @@ same way `side` is —
 `elaborateChrome → elaborationsFor → elaborate{Continuous,Ordinal}Axis → tickMark` /
 `elaborateOrdinalAxis` — landing on the `Text` mark's `rotate` prop, which is
 SVG's rotation, clockwise on screen, so it passes through unchanged. A number or
-array is a manual, always-on
-angle; `"auto"` picks one of 0°, 45°, and 90° per label row (see
+array is a manual, always-on angle; `"auto"` picks one per category row (see
 [Automatic label angle](#automatic-label-angle-label-angle-auto) below).
 
-**The hanging-point rule.** `resolveLabelRotation` (`axes/elaborate.tsx`) turns
-the authored angle `a` into a `LabelRotation` descriptor — `rotate` (the value
-passed to `Text`), `trackAlign`, and `textAnchor` — that
-governs how the label attaches to its tick/key along the TRACK axis (the axis's
-own direction): the label is anchored at whichever of its points ends up nearest
-the axis line, not at its rotated bbox's middle.
+**One placement rule.** `labelPlacement` (`axes/elaborate.tsx`) turns the
+authored angle into a `LabelRotation`: `rotate` (the value passed to `Text`),
+`textAnchor` (which end of the text is its origin, the point `Text` turns it
+about), `along` (what of the label sits at the tick, along the axis) and
+`anchor` (`along` as a `Constraint.align` anchor). One rule serves every side:
 
-- `a` is `0`/`undefined`: `trackAlign: "middle"` — plain bbox-middle centering,
-  IDENTICAL to the unrotated path (no rotation is even applied).
-- `|a| === 90`: also `trackAlign: "middle"` — the rotated column's bbox middle
-  already centers it horizontally on the tick.
-- `0 < a < 90` (slants down-right): `trackAlign: "baseline"`, `textAnchor:
-"start"` — the label hangs from its FIRST character (Vega-Lite's 45° look).
-- `-90 < a < 0` (slants up-right): `trackAlign: "baseline"`, `textAnchor: "end"`
-  — the label hangs from its LAST character (matplotlib's `ha="right"` look).
+- Upright, text along the axis, or text square across it (0°, ±90° on x;
+  0°, ±90° on y): the label is centered on its tick, the path with no
+  rotation work at all.
+- On a slant, the end of the text nearer the axis sits at the tick. If the
+  text runs away from the axis, that end is its start (`textAnchor:
+"start"`); otherwise it is its end. On a bottom x axis, +45° (down to the
+  right) starts at the tick and −45° (up to the right) ends at it; on a top
+  axis the two swap. The row's screen side comes from the owner's cross
+  direction, so a flipped axis gets the same answer.
+- On an x axis the tick pins the text's origin (`"baseline"`, which pins a
+  node's own local origin; a text's x origin is its `textAnchor` point, the
+  pivot). On a y axis a text's y origin is its box's top edge, not its
+  pivot, so the tick pins the box edge the near end is at (`"low"` or
+  `"high"`, mapped through the node's direction on y).
 
-`"baseline"` is `AlignAnchor`'s existing "pin the target's own local origin"
-mode (`_node.ts`'s `_pinAnchor`). A text's x origin is its `textAnchor` point,
-and `Text`'s rotation is applied about a point with that x (`text.tsx`), so on an
-x track pinning `"baseline"` pins the rotation pivot directly — no bbox-edge
-arithmetic needed. (A text's y origin is its box's start edge, as for a rect, so
-on a y track the pin lands the rotated box's start edge.) `textAnchor` (a `Text`
-prop) picks which end of the pre-rotation label is that x: `"start"` (the
-default) the first character, `"end"` the last, so the SAME `"baseline"` anchor
-reaches either hanging corner depending on the angle's sign. Accepted
-approximation: the pivot sits on the label's baseline (`dominantBaseline:
-"auto"`), not the ascender-top corner an idealized "nearest point on the rotated
-bbox" derivation would use — the two differ by
-`ascent·sin(a)`, a couple of pixels at these sizes, invisible in practice.
+Across the axis every label is seated by its box's edge nearest the axis.
+Accepted approximation: on x the point at the tick is the near end's
+baseline point, and on y it is the box edge, not the corner of the turned
+glyph box. They differ by a few pixels at these sizes. A known gap: on a top
+x axis, a ±90° row is aligned by its far edge.
 
-For an ordinal axis, `elaborateOrdinalAxis` expresses this directly:
-`Constraint.align`'s anchor accepts a per-child array
-(`[trackAlign, "middle"]`), so the label pivots to `"baseline"` while the key
-node it tracks stays `"middle"`-anchored on its own extent — one constraint,
-heterogeneous anchors. A continuous axis can't do the same by nesting the tick
-and label into one `tickMark` node the way the unrotated/±90° path does: an
-oblique label's rotated bbox is NOT symmetric about its pivot, so
-`positionAxis`'s per-tick `Constraint.position(pos(v), [tick])` — which defaults
-to `anchor: "middle"`, i.e. the target's bbox middle — would pin the PAIR's
-lopsided union bbox middle at the data value instead of the pivot, dragging the
-hanging point off the tick by however asymmetric the rotated label is. So for
-an oblique continuous axis, `elaborateContinuousAxis` keeps the tick bare
-(`tickRect`, unaffected by the label) and gives `positionAxis` a separate
-`tickLabel` builder: the DATA pin still targets the bare tick alone, and the
-label is a sibling related to it by the same heterogeneous
-`Constraint.align` + a cross-axis `Constraint.distribute`, mirroring
-`elaborateOrdinalAxis`'s approach. The unrotated/±90° path is untouched code
-(still `tickMark` + `Spread`'s uniform `"middle"` alignment), not just untouched
-geometry, so those angles stay pixel-identical to before the hanging-point rule.
+An ordinal axis aligns label and key with one `Constraint.align` whose
+anchor is per child (`[rotation.anchor, "middle"]`). A continuous axis keeps
+the oblique tick bare and gives `positionAxis` a separate label builder
+related to it by the same align, because an oblique label's turned box is not
+symmetric about its pivot, and pinning the pair's box middle at the value
+would drag the pivot off the tick.
 
 ### Levels
 
@@ -336,26 +319,38 @@ error lists every level of the chart's dim, not only the axis that found it.
 
 ### Automatic label angle (`label.angle: "auto"`)
 
-`label.angle: "auto"` makes each label row a choice of its own among 0°, 45°,
-90° and, for a category row only, hidden, in that order. It is the choice
-`firstFit([0, 45, 90, "hidden"])` made where the row is elaborated, and it is
-chosen like every other `firstFit` choice in the render: the render lays out
-its straightline specs in order and draws the first that passes the check, no
-label drawn over another and nothing drawn past the render's size (see
-[Choices](/internals/core/rendering#choices)). A continuous tick row cannot be
-hidden, since no legend can carry tick values (a domain fact; the future
-answer there is tick thinning), so its candidates stop at 90°.
+`label.angle: "auto"` makes each category row a choice of its own among 0°,
+45°, 90° and hidden, in that order. A numeric row is never turned or hidden:
+`"auto"` there is upright, and the axis draws fewer ticks instead (see
+[Tick steps](#tick-steps) below). A `firstFit` of angles on a numeric axis
+is an error for the same reason, while a fixed angle there still turns its
+labels as written.
 
-**Why the whole chart is the unit.** An axis label is a `Text` whose underlying
-space is UNDEFINED, so its angle never changes σ (bar widths); it only changes
-how far the labels hang into the margin. But layout measures and places in one
-recursive pass and writes each node's box once (the bbox ledger), so a subtree
-cannot be laid out again with a different angle. And the rows that can collide
-are not local to one node: a grouped bar chart's inner year level is elaborated
-separately inside each city group, so a 2024 label under Austin can hit a 2022
-label under Boston, which only the root can see. So the render lays out the
-whole chart once per straightline spec, on a freshly built tree each time, and
-scores the finished geometry.
+**Why the whole chart is laid out again.** Turning a row changes more than
+how far the labels hang into the margin. A deeper row takes room from the
+plot, and a row whose end labels hang past the ends of the axis makes the
+layout pull the plot in, which changes the space between every tick. Layout
+writes each node's box once (the bbox ledger), so a subtree cannot be laid
+out again with a different angle. So the render lays out the whole chart
+once per setting it tries, on a freshly built tree each time.
+
+**A row is settled apart.** A row's angle is a choice of labels
+(`choice/labelChoice.ts`), and so is a numeric axis's tick step. These are
+not in the render's list of straightline specs (see
+[Choices](/internals/core/rendering#choices)). A spec is laid out with every
+row at its first setting. Each row is then checked on its own labels
+(`choice/labelRows.ts`): no two overlap, and none whose tick is on the canvas
+reaches past it. A row that fails moves to its next setting, every failing
+row at once, and the spec is laid out again, at most `MAX_RELAYOUTS` (8)
+times, with a `[gofish:layout]` warning past that. Rows are checked apart,
+so a chart with three rows needs a few layouts, not one per combination of
+their settings. The drawn result is still checked as a whole. Laying every
+choice out in order (`runLayout(..., "literal")`) picks the same settings;
+the unit tests use it as their oracle.
+
+A row is not predicted from the layout in hand: a turn changes the plot's
+width, so labels turned on paper in this layout would be compared at the
+wrong spacing.
 
 **One choice per row.** Axis elaboration takes a `LabelRowSettings` function,
 `(row, field) => angle | "hidden" | undefined`, asked once per row. For an
@@ -368,6 +363,26 @@ function via `labelRowSettingsFromAngles`, and `label.hidden` hides every row.
 A hidden ordinal row is simply not elaborated: the node still claims the axis
 and its depth, but adds no labels, so the row takes no space. `"auto"` inside a
 per-level array is an error.
+
+### Tick steps
+
+A numeric axis's ticks are a choice of labels too, made by default. The
+alternatives are the steps of a 1-2-5 ladder from the axis's usual step
+(`tickLadder` in `steps.ts`): the usual step, then each coarser one, so the
+axis takes the densest step whose labels clear the same check. The step is
+solved on the layout in hand: the labels each step would draw are made again
+where the axis would place them, by the same placement rule, without laying
+anything out. A tick step does not change the plot, so this prediction
+holds; the drawn result checks it.
+
+Each axis is its own choice, keyed by its owner's place in the render's
+order of elaboration (`RenderSession.numericAxes`), which is the same in
+every build of one tree. So panels with their own ranges choose their steps
+apart. An axis with its own ticks (a unit with steps of its own, such as
+degrees), an axis whose ladder has one step, and a chart that cannot be laid
+out again get no choice. A tree with a part built once, before the render
+(the children of `position`, `offset`, `arrow` or `table`), cannot be laid
+out again: its labels keep their first setting, with a warning.
 
 **Tagging and reading labels.** Axis elaboration tags every tick and category
 label `Text` with `axisLabel = { dim, kind, depth, field }` (`kind` is

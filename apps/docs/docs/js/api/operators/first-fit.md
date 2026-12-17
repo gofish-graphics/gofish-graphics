@@ -77,13 +77,17 @@ among those, the earlier.
 ## Notes
 
 - **Layouts.** Each straightline spec tried is built and laid out on its own,
-  so a spec with choices costs up to one layout per straightline spec.
+  so a spec with choices costs up to one layout per straightline spec. A
+  choice of axis labels (an angle under `label`, or `label` whose
+  alternatives set only `angle` and `hidden`) is not in that count: each
+  label row is checked on its own and moves to its next alternative until
+  its labels fit, at most 8 more layouts.
 - **Rendering.** A spec with choices is built again for each straightline spec
   it tries, so it must be rendered from a chart, a mark, or a component thunk
   passed to [`gofish()`](/js/api/core/render), not from a node built before the
   render.
 - **`label.angle: "auto"`.** An axis with `label.angle: "auto"` has one choice
-  per label row, among 0, 45 and 90 degrees and, for a category row, hidden
+  per label row, among 0, 45 and 90 degrees and hidden, for a category row only
   (see [chart](/js/api/core/chart#axes)).
 - **Serialization.** A `firstFit` crosses to the IR as
   `{ type: "firstFit", alternatives }`, except in the options of `.label()`,
