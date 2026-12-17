@@ -60,20 +60,27 @@ def bezier() -> Dict[str, Any]:
 
 
 @bare_kind("Curve")
-def orthogonal(*, bend: Optional[str] = None) -> Dict[str, Any]:
+def orthogonal(*, bend: Optional[str] = None, turn: Optional[str] = None) -> Dict[str, Any]:
     """Right-angle elbow bending at the main-axis midpoint (GoTree orthogonal).
 
     Args:
         bend: Omitted, the elbow bends on the connector's `dir` axis; "auto" infers the bend axis from the endpoint geometry instead, for layouts with no single growth axis.
+        turn: Where on the main axis the elbow turns: midway between the two points, or at the start's or the end's own coordinate. "start" runs across first and then along to the end (d3 `curveStepBefore`), so the links out of one parent share their first leg; "end" runs along first (d3 `curveStepAfter`). Default "center".
     """
     if bend is not None:
         if not isinstance(bend, str):
             raise TypeError(f"Curve.orthogonal(bend=...) must be \"auto\", got {type(bend).__name__}")
         if bend not in ("auto",):
             raise ValueError(f"Curve.orthogonal(bend=...) must be \"auto\", got {bend!r}")
+    if turn is not None:
+        if not isinstance(turn, str):
+            raise TypeError(f"Curve.orthogonal(turn=...) must be one of \"start\", \"center\", \"end\", got {type(turn).__name__}")
+        if turn not in ("start", "center", "end"):
+            raise ValueError(f"Curve.orthogonal(turn=...) must be one of \"start\", \"center\", \"end\", got {turn!r}")
     out: Dict[str, Any] = {"kind": "orthogonal"}
     for _k, _v in [
         ("bend", bend),
+        ("turn", turn),
     ]:
         if _v is not None:
             out[_k] = _v

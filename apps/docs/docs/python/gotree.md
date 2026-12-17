@@ -167,8 +167,8 @@ their children.
 ### `link`
 
 - `"none"` draws no edges.
-- A dict sets every edge: `curve` (a `Curve` member), `stroke`, `stroke_width`
-  and `opacity`.
+- A dict sets every edge: `curve` (a `Curve` member), `dir`, `stroke`,
+  `stroke_width` and `opacity`.
 - A function `(source, target) -> dict` sets each edge from its two nodes,
   which are dicts like the one `node` gets. It returns `None` to skip an edge.
 

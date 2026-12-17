@@ -47,6 +47,11 @@ export type LinkOptions = {
   // curve, `Curve.linear()`, `Curve.bezier()`, `Curve.orthogonal()` or
   // `Curve.arc()` (GoTree's "straight" link → `linear`, "curve" → `bezier`).
   curve?: Curve.Curve;
+  // The screen axis the link runs along, which an orthogonal or bezier link
+  // bends on. Omitted, it is the tree's growth axis; under a coord, whose
+  // axes are not screen axes, an orthogonal link then picks its bend per
+  // link from where its ends are (`bend: "auto"`).
+  dir?: "x" | "y";
   stroke?: string;
   strokeWidth?: number;
   opacity?: number;

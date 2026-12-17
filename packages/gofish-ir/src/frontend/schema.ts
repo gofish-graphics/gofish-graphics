@@ -782,7 +782,7 @@ export type CurveIR =
   | { kind: "smooth" }
   | { kind: "catmullRom" }
   | { kind: "bezier" }
-  | { kind: "orthogonal"; bend?: "auto" }
+  | { kind: "orthogonal"; bend?: "auto"; turn?: "start" | "center" | "end" }
   | { kind: "arc"; direction?: "up" | "down" }
   | {
       kind: "perfectArrows";

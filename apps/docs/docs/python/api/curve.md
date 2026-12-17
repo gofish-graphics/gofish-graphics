@@ -29,7 +29,7 @@ Curve.monotone
 Curve.smooth
 Curve.catmull_rom
 Curve.bezier
-Curve.orthogonal  # or Curve.orthogonal(bend=None)
+Curve.orthogonal  # or Curve.orthogonal(bend=None, turn=None)
 Curve.arc  # or Curve.arc(direction=None)
 Curve.perfect_arrows  # or Curve.perfect_arrows(bow=None, stretch=None, stretch_min=None,
                       #     stretch_max=None, pad_start=None, pad_end=None, flip=None, straights=None)
@@ -124,4 +124,7 @@ on the screen. It can overshoot between two points.
 `Curve.perfect_arrows()` route each pair of neighboring points on their own. The
 `Curve.orthogonal()` elbow bends at the midpoint of the connector's `dir` axis;
 `Curve.orthogonal(bend="auto")` infers the bend axis from the endpoint geometry
-instead. `Curve.arc()` bulges up by default; `direction="down"` flips it.
+instead. `Curve.orthogonal(turn="start")` turns at the start's own coordinate on
+that axis instead of midway, as d3's `curveStepBefore` does, and `turn="end"` at
+the end's, as `curveStepAfter` does. `Curve.arc()` bulges up by default;
+`direction="down"` flips it.

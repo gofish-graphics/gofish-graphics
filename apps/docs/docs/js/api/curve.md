@@ -31,7 +31,7 @@ Curve.monotone;
 Curve.smooth;
 Curve.catmullRom;
 Curve.bezier;
-Curve.orthogonal; // or Curve.orthogonal({ bend?: "auto" })
+Curve.orthogonal; // or Curve.orthogonal({ bend?: "auto", turn?: "start" | "center" | "end" })
 Curve.arc; // or Curve.arc({ direction?: "up" | "down" })
 Curve.perfectArrows; // or Curve.perfectArrows({ bow?, stretch?, stretchMin?, stretchMax?, padStart?, padEnd?, flip?, straights? })
 ```
@@ -157,7 +157,10 @@ its moving mark can sit slightly off a Catmull-Rom line.
 `Curve.perfectArrows()` route each pair of neighboring points on their own. The
 `Curve.orthogonal()` elbow bends at the midpoint of the connector's `dir` axis;
 `Curve.orthogonal({ bend: "auto" })` infers the bend axis from the endpoint
-geometry instead, for layouts with no single growth axis. `Curve.arc()` bulges
+geometry instead, for layouts with no single growth axis.
+`Curve.orthogonal({ turn: "start" })` turns at the start's own coordinate on
+that axis instead of midway, as d3's `curveStepBefore` does, and
+`{ turn: "end" }` at the end's, as `curveStepAfter` does. `Curve.arc()` bulges
 up by default; `{ direction: "down" }` flips it. A line threaded through the
 keyframes of a `time.sequence` cannot use `Curve.orthogonal()`, `Curve.arc()` or
 `Curve.perfectArrows()`.

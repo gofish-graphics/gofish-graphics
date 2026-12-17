@@ -11,10 +11,8 @@ import { initializeContainer } from "../helper";
 // Every relationship distributes on BOTH axes: a parent sits up-left of its
 // subtree and each sibling steps further down-right, so the whole tree cascades
 // along a diagonal — the classic orthogonal node-link "staircase" grid.
-// Links use the `orthogonal` route: right-angle elbows bending at the
-// parent↔child midpoint (GoTree's orthogonal link, `ue`). The dsl asks for
-// curveStepBefore, which turns at the parent (a spine down the left side);
-// GoFish has no link route that turns at one end, so the elbows differ.
+// Links are curveStepBefore, which turns at the parent (a spine down the left
+// side): `Curve.orthogonal({ turn: "start" })` along x.
 const meta: Meta = {
   title: "GoTree / Gallery / OrthogonalTree",
 };
@@ -44,7 +42,10 @@ export const OrthogonalTree: StoryObj = {
       {
         node,
         link: {
-          curve: Curve.orthogonal(),
+          // curveStepBefore: down the parent's x, then across to the child,
+          // so a parent's links share one vertical trunk.
+          curve: Curve.orthogonal({ turn: "start" }),
+          dir: "x",
           stroke: "#555555",
           strokeWidth: 1,
         },

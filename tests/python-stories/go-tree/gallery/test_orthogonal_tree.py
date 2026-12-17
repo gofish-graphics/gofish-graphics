@@ -20,7 +20,12 @@ def story_orthogonal_tree():
         tree(
             FLARE_VIS,
             node=node,
-            link={"curve": Curve.orthogonal(), "stroke": "#555555", "stroke_width": 1},
+            link={
+                "curve": Curve.orthogonal(turn="start"),
+                "dir": "x",
+                "stroke": "#555555",
+                "stroke_width": 1,
+            },
             parent_child=LAYOUT,
             sibling=LAYOUT,
         ),

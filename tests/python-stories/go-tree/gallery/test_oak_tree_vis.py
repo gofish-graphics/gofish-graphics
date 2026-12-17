@@ -1,37 +1,41 @@
 """Equivalent of gofish-gotree/stories/gallery/OakTreeVis.stories.tsx."""
 
-import math
-
-from gofish import Coord, Curve, Spacing, circle
+from gofish import Coord, Curve, Spacing, circle, fr
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES
 
 
 def node(d):
-    return circle(r=5, fill=by_depth()(d), stroke="#1f3a5f", stroke_width=1)
+    return circle(
+        r=8,
+        fill=GOTREE_BLUES[min(d["depth"], 2)],
+        stroke="white",
+        stroke_width=1,
+    )
 
 
 def story_oak_tree_vis():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
-            link={"curve": Curve.linear(), "stroke": "#90a4ae", "stroke_width": 2},
+            link={
+                "curve": Curve.orthogonal(turn="start"),
+                "dir": "x",
+                "stroke": "#5f5f5f",
+                "stroke_width": 1.5,
+            },
             parent_child=combine(
-                x={"kind": "align", "alignment": "middle"},
-                y={
-                    "kind": "distribute",
-                    "spacing": Spacing.pitch(121, at="middle"),
-                },
+                x={"kind": "align", "alignment": "start"},
+                y="nest",
             ),
             sibling=combine(
-                x={
-                    "kind": "distribute",
-                    "spacing": Spacing.pitch((2 * math.pi) / 6, at="middle"),
-                },
-                y={"kind": "distribute", "spacing": Spacing.pitch(61, at="middle")},
+                x={"kind": "distribute", "spacing": fr(1)},
+                # A share out from center to center, so the nodes' pixel
+                # sizes do not sum along a level's 16 siblings.
+                y={"kind": "distribute", "spacing": Spacing.pitch(fr(1), at="middle")},
             ),
             coord=Coord.clock(),
         ),
-        {},
+        {"w": 500, "h": 500},
     )

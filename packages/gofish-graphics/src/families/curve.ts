@@ -74,7 +74,9 @@ export const bezier = bareKind(
  * Right-angle elbow bending at the main-axis midpoint (GoTree orthogonal). The
  * bend axis is the connector's `dir` by default; pass `{ bend: "auto" }` to
  * infer it from the endpoint geometry instead (for layouts with no single
- * declared growth axis, like a diagonal tree cascade).
+ * declared growth axis, like a diagonal tree cascade). `{ turn: "start" }`
+ * turns at the start's own coordinate instead of midway (d3
+ * `curveStepBefore`), and `{ turn: "end" }` at the end's (`curveStepAfter`).
  */
 export const orthogonal = bareKind(
   "Curve.orthogonal",

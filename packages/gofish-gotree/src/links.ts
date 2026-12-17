@@ -38,16 +38,17 @@ function linkMark(
   // cascade), leave `dir` unset and let `Curve.orthogonal({ bend: "auto" })`
   // infer the bend from the endpoint geometry.
   // Each link `curve` is a GoFish curve, so it passes through as is.
+  const dir = opts.dir ?? growthDir;
   const curve: Curve.Curve =
     linkCurve.kind === "orthogonal" &&
     linkCurve.bend === undefined &&
-    growthDir === undefined
-      ? Curve.orthogonal({ bend: "auto" })
+    dir === undefined
+      ? Curve.orthogonal({ ...linkCurve, bend: "auto" })
       : linkCurve;
   return line(
     {
       curve,
-      dir: growthDir,
+      dir,
       // The connector's default `fill` falls back to children[0].color ?? "black".
       // For a straight cartesian line that's invisible (fill area of a
       // zero-thickness line is zero), but under a polar coord transform the

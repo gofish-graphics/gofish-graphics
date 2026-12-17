@@ -3,7 +3,7 @@ import { rect, datum, Coord, Curve } from "gofish-graphics";
 import { combine, byDepth, mount, flareVis, gotreeBlues } from "./_shared";
 
 // GoTree gallery port — ClockTreeWithLink (a clock-face ring of nodes whose
-// links bend inward across the disc).
+// links step across the disc).
 // dsl: Element{Node:rectangle, Color:depth, Link:curveStepBefore} ;
 //   CoordinateSystem polar {InnerRadius:0.79} ;
 //   Layout bottom-up  X{Root:juxtapose, Subtree:flatten}
@@ -24,9 +24,8 @@ import { combine, byDepth, mount, flareVis, gotreeBlues } from "./_shared";
 //  - Link: curveStepBefore. GoTree draws each link as a step in SCREEN space
 //    (a vertical trunk under the root and horizontal branches across the hub).
 //    tree() draws its links on the screen too, between where the wedges are
-//    drawn, so each link is a straight chord across the disc. A step that
-//    turns at one end is still missing (`Curve.orthogonal` turns at the
-//    middle), so the links stay linear.
+//    drawn, so `Curve.orthogonal({ turn: "start" })` with `dir: "x"` is the
+//    same step: down the parent's x, then across to the child.
 const meta: Meta = { title: "GoTree / Gallery / ClockTreeWithLink" };
 export default meta;
 
@@ -46,7 +45,14 @@ export const ClockTreeWithLink: StoryObj = {
     mount(
       {
         node,
-        link: { curve: Curve.linear(), stroke: "#90a4ae", strokeWidth: 1 },
+        // curveStepBefore: down the parent's x first, then across to the
+        // child, so the links out of one parent share a vertical bus.
+        link: {
+          curve: Curve.orthogonal({ turn: "start" }),
+          dir: "x",
+          stroke: "#5f5f5f",
+          strokeWidth: 1,
+        },
         parentChild: combine({
           // θ: the child group, then the parent (bottom-up), in adjacent slots.
           x: { kind: "distribute", spacing: 0, order: "reverse" },

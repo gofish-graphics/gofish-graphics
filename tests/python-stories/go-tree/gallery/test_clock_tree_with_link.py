@@ -24,7 +24,12 @@ def story_clock_tree_with_link():
         tree(
             FLARE_VIS,
             node=node,
-            link={"curve": Curve.linear(), "stroke": "#90a4ae", "stroke_width": 1},
+            link={
+                "curve": Curve.orthogonal(turn="start"),
+                "dir": "x",
+                "stroke": "#5f5f5f",
+                "stroke_width": 1,
+            },
             parent_child=combine(
                 x={"kind": "distribute", "spacing": 0, "order": "reverse"},
                 y={"kind": "align", "alignment": "end"},

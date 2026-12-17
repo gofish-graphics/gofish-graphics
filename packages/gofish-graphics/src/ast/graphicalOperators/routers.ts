@@ -185,8 +185,11 @@ const bezierRouter: Router = (b0, b1, { dir }) => {
 };
 
 /**
- * Right-angle elbow bending at the main-axis midpoint — GoTree's `orthogonal`
- * link (`ue`): `c0 → [c0cross, mid] → [c1cross, mid] → c1`, as a plain polyline.
+ * Right-angle elbow — GoTree's `orthogonal` link (`ue`): `c0 → [turn, c0cross]
+ * → [turn, c1cross] → c1`, as a plain polyline. The elbow turns at `turn` on
+ * the main axis: the midpoint (`"center"`, the default), or the start's or the
+ * end's own coordinate (`"start"`, `"end"`; d3 `curveStepBefore` /
+ * `curveStepAfter`), where the first or last leg has no length and is left out.
  */
 const orthogonalRouter: Router = (b0, b1, { dir, opts }) => {
   const c0 = centerPoint(b0);
@@ -203,9 +206,16 @@ const orthogonalRouter: Router = (b0, b1, { dir, opts }) => {
         ? 0
         : 1
       : dir;
-  const mid = (c0[axis] + c1[axis]) / 2;
-  const bend0 = byAxis(axis, mid, c0[1 - axis]);
-  const bend1 = byAxis(axis, mid, c1[1 - axis]);
+  const turn =
+    opts?.turn === "start"
+      ? c0[axis]
+      : opts?.turn === "end"
+        ? c1[axis]
+        : (c0[axis] + c1[axis]) / 2;
+  const bend0 = byAxis(axis, turn, c0[1 - axis]);
+  const bend1 = byAxis(axis, turn, c1[1 - axis]);
+  if (opts?.turn === "start") return [segment(c0, bend1), segment(bend1, c1)];
+  if (opts?.turn === "end") return [segment(c0, bend0), segment(bend0, c1)];
   return [segment(c0, bend0), segment(bend0, bend1), segment(bend1, c1)];
 };
 
