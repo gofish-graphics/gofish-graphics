@@ -1,63 +1,42 @@
 """Equivalent of gofish-gotree/stories/gallery/SectorTree2.stories.tsx."""
 
+import math
+
 from gofish import Coord, datum, rect
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
-# Balanced binary tree, 4 levels deep.
-def make(depth, prefix=""):
-    if depth == 0:
-        return {"name": prefix}
-    return {
-        "name": prefix or "root",
-        "children": [make(depth - 1, prefix + "L"), make(depth - 1, prefix + "R")],
-    }
+def slots(d):
+    return 1 if d["height"] == 0 else 2 ** (d["height"] - 1)
 
 
-DEEP_BALANCED_TREE = make(4)
-
-BAND_HEIGHT = 42  # radial thickness of one ring
-
-
-# Leaves carry a unit angular weight; internal nodes leave theta unsized so
-# the nest grows them to their children's combined arc.
 def node(d):
+    style = {
+        "fill": by_depth(GOTREE_BLUES)(d),
+        "stroke": "white",
+        "stroke_width": 2,
+    }
     if d["height"] == 0:
-        return rect(
-            w=datum(1),
-            h=BAND_HEIGHT,
-            em_x=True,
-            em_y=True,
-            fill=by_depth()(d),
-            stroke="white",
-            stroke_width=2,
-        )
-    return rect(
-        h=BAND_HEIGHT,
-        em_x=True,
-        em_y=True,
-        fill=by_depth()(d),
-        stroke="white",
-        stroke_width=2,
-    )
+        return rect(w=datum(slots(d)), h=datum(1), **style)
+    return rect(w=datum(slots(d)), **style)
 
 
 def story_sector_tree2():
     return (
         tree(
-            DEEP_BALANCED_TREE,
+            FLARE_VIS,
             node=node,
             link="none",
             parent_child=combine(
-                x={"kind": "nest", "pad": 0},
-                y={"kind": "distribute", "spacing": BAND_HEIGHT},
+                x={"kind": "distribute", "spacing": 0},
+                y={"kind": "nest", "pad": 0},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": 0},
-                y={"kind": "align", "alignment": "middle"},
+                x={"kind": "align", "alignment": "start"},
+                y={"kind": "distribute", "spacing": 0},
             ),
-            coord=Coord.clock(),
+            coord=Coord.polar(baseline_angle=math.pi / 2),
         ),
-        {},
+        {"w": 540, "h": 540},
     )

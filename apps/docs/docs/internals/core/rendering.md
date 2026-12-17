@@ -182,7 +182,8 @@ and every bake boundary supplies one.
 A shape's `_lower` switches on the per-axis **`embedded`** flag to decide
 point (0 embedded axes — drawn at pixel size at the transformed center) /
 line (1 — the embedded axis sweeps through the transform into an arc) /
-area (2 — both axes sweep into a wedge). That flag is authored before layout by
+area (2 — both axes sweep: a rect's corners into a wedge, an ellipse's
+outline into a bent oval). That flag is authored before layout by
 the `resolveEmbedding` pass (wired into the pipeline in `gofish.tsx`; see
 [Layout & Render Passes](/internals/layout/passes) and
 [Underlying Space](/internals/core/underlying-space)): a value-sized dim embeds

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { ellipse } from "gofish-graphics";
+import { ellipse, datum } from "gofish-graphics";
 import { tree, combine, alternate } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — TreemapOval.
@@ -22,27 +22,31 @@ const meta: Meta = {
 export default meta;
 
 // ellipse nodes, colored by depth. Internal nodes are left UNSIZED on both x
-// and y (the nest axes) so each parent oval grows to wrap its subtree; leaves
-// are sized by their datum value (area-ish ramp).
-const node = (d: any) =>
-  d.height === 0
-    ? ellipse({
-        w: 37 + d.data.value * 24,
-        h: 37 + d.data.value * 24,
-        fill: byDepth()(d),
-      })
-    : ellipse({ fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 });
+// and y (the nest axes) so each parent oval grows to wrap its subtree. A
+// leaf's width is its value, as a weight the layout fits to the render width;
+// its height is its value too, at a scale chosen for flare-vis (values run
+// from about 1,200 to 12,500).
+const node = (d: any) => {
+  const style = {
+    fill: byDepth(gotreeBlues)(d),
+    stroke: "white",
+    strokeWidth: 1.5,
+  };
+  if (d.height > 0) return ellipse(style);
+  return ellipse({ w: datum(d.data.value), h: d.data.value * 0.025, ...style });
+};
 
-const P = 17;
-const G = 14;
+const P = 0;
+const G = 0;
 // dice: siblings stack vertically (spread y), share an x-center.
 const dice = combine({
   x: { kind: "align", alignment: "middle" },
   y: { kind: "distribute", spacing: G },
 });
 // slice: siblings spread horizontally (spread x), share a y-center.
+// GoTree draws the root's children right to left here, as in ElasticHierarchy.
 const slice = combine({
-  x: { kind: "distribute", spacing: G },
+  x: { kind: "distribute", spacing: G, order: "reverse" },
   y: { kind: "align", alignment: "middle" },
 });
 
@@ -69,8 +73,8 @@ export const TreemapOval: StoryObj = {
         // Subdivision alternates slice↔dice every level (depth-indexed).
         sibling: alternate([slice, dice]),
       },
-      sampleTree
-    ).render(container);
+      flareVis
+    ).render(container, { w: 800 });
     return container;
   },
 };

@@ -5,8 +5,8 @@ Mirrors packages/gofish-gotree/stories/data.ts.
 
 from python_stories._json_data import load_json
 
-# A moderate sample tree (3 levels, uneven) with leaf `value`s so value-driven
-# layouts (treemaps) have something to size against.
+# A small sample tree (13 nodes, 3 levels, uneven) with leaf `value`s. Only the
+# gallery ports that wait on library work still draw it (see GALLERY.md).
 SAMPLE_TREE = {
     "name": "root",
     "children": [
@@ -45,6 +45,11 @@ SAMPLE_TREE = {
 DEPTH_BLUES = ["#08306b", "#2171b5", "#6baed6", "#c6dbef", "#deebf7"]
 
 
+# GoTree's default color range, #2171b5 -> #deebf7, sampled at flare-vis's three
+# depths: the root, its children and its grandchildren.
+GOTREE_BLUES = ["#2171b5", "#84aed8", "#deebf7"]
+
+
 def by_depth(colors=DEPTH_BLUES):
     """A node's color from its depth."""
     return lambda d: colors[min(d["depth"], len(colors) - 1)]
@@ -52,6 +57,6 @@ def by_depth(colors=DEPTH_BLUES):
 
 # The Flare "vis" package tree (its util subtree), vendored from BIT-VIS/gotree
 # (app/hierarchicalData/flare-vis.json, MIT): 1 root, 19 children and 27
-# grandchildren in uneven fans. The gallery ports that place their nodes by
-# hand lay it out. Mirrors packages/gofish-gotree/stories/gallery/_flareVis.ts.
+# grandchildren in uneven fans. Every picture in the GoTree gallery draws this
+# tree. Mirrors `flareVis` in packages/gofish-gotree/stories/data.ts.
 FLARE_VIS = load_json("flare_vis")

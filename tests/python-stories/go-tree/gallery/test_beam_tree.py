@@ -2,51 +2,54 @@
 
 from gofish import rect
 from gofish.gotree import alternate, combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
-
-LEAF_W = 14  # px per unit of value
-LEAF_H = 200  # fixed beam height
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
-# Leaves are beams sized by value; internal nodes are unsized, so the nest
-# grows each parent box to wrap its subtree.
 def node(d):
-    if d["height"] == 0:
-        value = d["data"].get("value")
-        return rect(
-            w=LEAF_W * (value if value is not None else d["width"]),
-            h=LEAF_H,
-            fill=by_depth()(d),
-        )
-    return rect(fill=by_depth()(d))
+    fill = by_depth(GOTREE_BLUES)(d)
+    if d["depth"] == 0:
+        return rect(h=60, fill=fill)
+    if d["depth"] == 1:
+        if d["height"] == 0:
+            return rect(w=20, h=160, fill=fill)
+        return rect(w=20, fill=fill)
+    return rect(w=34, h=22, fill=fill, stroke="white", stroke_width=1.5)
 
 
-G = 8  # sibling gap
-P = 6  # nest padding (parent box wraps its subtree on both axes)
-
-parent_child = combine(
-    x={"kind": "nest", "pad": P},
-    y={"kind": "nest", "pad": P},
+PARENT_CHILD = alternate(
+    [
+        combine(
+            x={"kind": "nest", "pad": 16},
+            y={"kind": "align", "alignment": "middle"},
+        ),
+        combine(
+            x={"kind": "align", "alignment": "middle"},
+            y={"kind": "nest", "pad": 16},
+        ),
+    ]
 )
-spread_x = combine(
-    x={"kind": "distribute", "spacing": G},
-    y={"kind": "align", "alignment": "middle"},
+SIBLING = alternate(
+    [
+        combine(
+            x={"kind": "distribute", "spacing": 20},
+            y={"kind": "align", "alignment": "middle"},
+        ),
+        combine(
+            x={"kind": "align", "alignment": "middle"},
+            y={"kind": "distribute", "spacing": 14},
+        ),
+    ]
 )
-spread_y = combine(
-    x={"kind": "align", "alignment": "middle"},
-    y={"kind": "distribute", "spacing": G},
-)
-sibling = alternate([spread_x, spread_y])
 
 
 def story_beam_tree():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
             link="none",
-            parent_child=parent_child,
-            sibling=sibling,
+            parent_child=PARENT_CHILD,
+            sibling=SIBLING,
         ),
         {},
     )

@@ -838,7 +838,12 @@ drawn over it) into its budget, so repeated coordinate spaces of one spec
 share their domains. It solves its own σ in `layout`, and draws its own axes and
 their titles in `lower` (see
 [Flattening the Scenegraph](/internals/layout/coord-flattening)). An UNDEFINED
-child carries no opinion in every fold, alignments included.
+child carries no opinion in every fold, alignments included. A `ref` from
+outside the space to a mark inside it is a pixel box too: it reads the mark
+where the space draws it (`GoFishNode.interiorTransform`), so it reports
+UNDEFINED and claims nothing. A layer's constraint cannot place a mark inside
+a space it is not inside, since no translate puts it there, so that is an
+error.
 
 ## The contract
 
@@ -1753,6 +1758,76 @@ of one axis its parent places it on is a length on both axes of the mark,
 so `circle({ r: "a" })` at `x: "a", y: "b"` is a length of x drawn at the
 x and y σs, which the aspect lock reconciles by the smaller.
 
+Where both sizes of a locked box are lengths of the space (`circle({ r:
+value(2) })` in a spread), the lock ties their unit, so the ratio already
+holds in data units. The lock then holds exactly when the two sizes are in
+units that compare. A size that is a length of the space is in the unit its
+axis is measured in (`GoFishNode.measuredIn`, see
+[Units of a coordinate](#units-of-a-coordinate)), and a size that is ink is
+in pixels. Outside a coordinate space both axes are pixels, and the lock
+compares the two drawn sizes and keeps the smaller, so a circle stays round
+where the two axes' σ differ. So it does in a space whose two axes are in
+one unit (`Coord.along`'s lanes and `Coord.wavy` are pixels, geo is degrees).
+Where the two are in units that do not compare (radians and pixels in
+polar), the lock compares nothing: each axis maps its own size, and the
+shape bends with the space. A `rect` with an `aspectRatio` and an `ellipse`
+share this rule (`lockAspect` in `dims.ts`).
+
+### Units of a coordinate
+
+Each coordinate of a space says what it is measured in
+(`Coordinate.unit`, required): a `HasUnit`, the same record a column's
+values carry. The space hands its coordinates to its interior with its
+declaration (`SpaceDeclaration.coordinates`), and a node reads the innermost one
+around it (`GoFishNode.measuredIn`; outside every space it is `PIXEL`).
+
+| Space              | Its coordinates' units                                                      | Why                                                   |
+| ------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------- |
+| no coord, `linear` | `pixel`, `pixel`                                                            | the plane                                             |
+| `wavy`             | `pixel`, `pixel`                                                            | it bends the plane but keeps its lengths              |
+| `along`            | `pixel`, `pixel`                                                            | a lane's run and its offset from the path are lengths |
+| `polar`, `clock`   | `radian` (θ), `pixel` (r)                                                   | a radius is a length, an angle is not                 |
+| `spiral`           | `radian`, `pixel`                                                           | as polar                                              |
+| `envelope`         | `pixel` (or `share of the area`) across the cut, `share of a span` along it | a level's run and the operand's span at it            |
+| `geo`              | `degree`, `degree`                                                          | longitude and latitude                                |
+| `ternary`          | `percent` for each share                                                    | a share of a whole                                    |
+
+A size in pixels is a length only on a coordinate measured in pixels. On
+any other a leaf whose size there is pixels (its claim has no σ in it: a
+literal size, a measured text, a glyph at a point) is a point of the space
+(`GoFishNode.pointOn`). It claims nothing there: its claim collapses to the
+middle of its box, less the middle's pixel offset from its origin, so it
+sits where its data puts it or at its origin. It lays out at size 0 there,
+its origin moved to its box's middle, and it is drawn at its pixel size
+about the point the space maps that middle to (`GoFishNode.drawnDims`,
+which `lower`, `pageBox` and a ref across the space read). So pixel
+circles a gap of `fr(1)` apart in polar fill the turn whatever their
+radii, and a pixel circle stacked on r still takes its diameter there. A
+size made a length of the space by hand (`embedded: true`) is exempt. The
+rule is the node's, decided once in `claimOnce`, for every leaf.
+
+Two facts about a size meet here, and they are not one. Whether a mark is
+drawn through the space or flat at its point is `embedded` (authored by
+`resolveEmbedding` on a shape's `dims`, and recorded on the box it lays out,
+which is where a ref reads it). Whether its size takes room is the unit
+rule above. They differ on an axis measured in pixels: a pixel circle in
+polar is drawn flat on r, yet its diameter is a length of r and takes room
+there. So a point is ink on an axis not measured in pixels, and ink on a
+pixel axis is still a length. `pointOn` asks the room question from the
+claim (a claim with no σ), not from `embedded`, because a text or an image
+states its ink only in the box its layout returns, after the claim walk.
+
+A point's box is 0 wide in the space's own frame, and its pixel size is
+kept beside it (`_inkSize`). The readers that draw it or read it from
+outside the space read `drawnDims`, and they see the ink. A reader inside
+the space sees the 0. That is right for the layout and for a line between
+two points, which meets their centers. It is wrong for `enclose` inside the
+space: an oval around two pixel circles in polar does not hold their
+discs. The ink cannot simply go in the box, since the box is
+measured in the space's units (radians on θ) and a disc's angular width
+depends on its radius. An `enclose` that must hold the discs would have to
+read its members on the screen, as a ref across the space does.
+
 ## Layout dispatch
 
 After both walks, layout proceeds on a single principle:
@@ -2318,6 +2393,10 @@ concrete units on one axis are a type error. The concrete units are:
   one `HasUnit` their class is bound to (`meetUnits` in `unify`) can read
   only one calendar, so two zones on one shared axis throw;
 - `"count"`, for `.count()` and `.distinct()`;
+- `"pixel"` (`PIXEL`), `"radian"` (`RADIAN`) and `"percent"` (`PERCENT`),
+  the units the other spaces' coordinates are in (`Coordinate.unit`, see
+  [Units of a coordinate](#units-of-a-coordinate)). No column declares
+  them;
 - `"degree"` (`DEGREE`), the unit a geo space's longitude and latitude
   are in (`Coordinate.unit`). It carries its own tick steps
   (`HasUnit.steps`, read by `spaceSteps`): 1, 2, 5, 10, 15, 30, 45 and 90,

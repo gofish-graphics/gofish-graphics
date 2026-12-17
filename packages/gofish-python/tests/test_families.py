@@ -151,7 +151,7 @@ BAD_VALUES = [
     (lambda: Overlap.sina(randomness="pink"), "Overlap.sina(randomness=...)"),
     (lambda: Overlap.jitter(padding=-2), "Overlap.jitter(padding=...) must be >= 0"),
     (lambda: Curve.arc(direction="left"), "Curve.arc(direction=...) must be one of"),
-    (lambda: Curve.orthogonal(bend="always"), 'must be "auto"'),
+    (lambda: Curve.orthogonal(bend="always"), 'must be one of "auto", "x", "y"'),
     (lambda: Curve.perfect_arrows(bow=float("nan")), "Curve.perfect_arrows(bow=...)"),
     (lambda: Binning.thresholds(0), "Binning.thresholds(thresholds) must be >= 1, got 0"),
     (lambda: Binning.thresholds([]), "Binning.thresholds(thresholds) must have at least 1 item, got []"),

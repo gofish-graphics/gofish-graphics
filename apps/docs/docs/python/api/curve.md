@@ -29,7 +29,7 @@ Curve.monotone
 Curve.smooth
 Curve.catmull_rom
 Curve.bezier
-Curve.orthogonal  # or Curve.orthogonal(bend=None)
+Curve.orthogonal  # or Curve.orthogonal(bend=None, turn=None)
 Curve.arc  # or Curve.arc(direction=None)
 Curve.perfect_arrows  # or Curve.perfect_arrows(bow=None, stretch=None, stretch_min=None,
                       #     stretch_max=None, pad_start=None, pad_end=None, flip=None, straights=None)
@@ -56,17 +56,17 @@ from gofish.curve import monotone  # the same function as Curve.monotone
 
 ## Members
 
-| Member                   | What it draws                                                           |
-| ------------------------ | ----------------------------------------------------------------------- |
-| `Curve.step()`           | Each value holds until the next point, and then jumps.                  |
-| `Curve.linear()`         | Straight segments from point to point.                                  |
-| `Curve.monotone()`       | A smooth curve that turns exactly on the points.                        |
-| `Curve.smooth()`         | Rounder peaks that can pass a little beyond their points.               |
-| `Curve.catmull_rom()`    | A centripetal Catmull-Rom spline through the points on the screen.      |
-| `Curve.bezier()`         | A cubic bezier between each pair of points (d3's `linkVertical`).       |
-| `Curve.orthogonal()`     | A right-angle elbow that bends at the midpoint of the connector's axis. |
-| `Curve.arc()`            | A half circle through both points.                                      |
-| `Curve.perfect_arrows()` | The arc between two boxes that the perfect-arrows library draws.        |
+| Member                   | What it draws                                                      |
+| ------------------------ | ------------------------------------------------------------------ |
+| `Curve.step()`           | Each value holds until the next point, and then jumps.             |
+| `Curve.linear()`         | Straight segments from point to point.                             |
+| `Curve.monotone()`       | A smooth curve that turns exactly on the points.                   |
+| `Curve.smooth()`         | Rounder peaks that can pass a little beyond their points.          |
+| `Curve.catmull_rom()`    | A centripetal Catmull-Rom spline through the points on the screen. |
+| `Curve.bezier()`         | A cubic bezier between each pair of points (d3's `linkVertical`).  |
+| `Curve.orthogonal()`     | A right-angle elbow that bends at the midpoint of its `bend` axis. |
+| `Curve.arc()`            | A half circle through both points.                                 |
+| `Curve.perfect_arrows()` | The arc between two boxes that the perfect-arrows library draws.   |
 
 When a `line` or `ribbon` has no `curve`, it looks at the connected points. If
 they share a continuous connection axis, it uses `Curve.monotone()`. Otherwise a
@@ -122,6 +122,12 @@ on the screen. It can overshoot between two points.
 
 `Curve.bezier()`, `Curve.orthogonal()`, `Curve.arc()` and
 `Curve.perfect_arrows()` route each pair of neighboring points on their own. The
-`Curve.orthogonal()` elbow bends at the midpoint of the connector's `dir` axis;
-`Curve.orthogonal(bend="auto")` infers the bend axis from the endpoint geometry
-instead. `Curve.arc()` bulges up by default; `direction="down"` flips it.
+`Curve.orthogonal()` elbow runs along its `bend` axis at both ends and crosses
+on the other axis midway between them. `Curve.orthogonal(bend="x")` leaves the
+start and enters the end along x, and `bend="y"` along y. `bend="auto"` takes
+the axis that separates the two points more. Omitted, `bend` is the line's
+`dir`, or else the axis the line's flow runs along, or else `"auto"`. `Curve.orthogonal(turn="start")`
+crosses at the start's own coordinate on the `bend` axis instead of midway, as
+d3's `curveStepBefore` does, and `turn="end"` at the end's, as
+`curveStepAfter` does. `Curve.arc()` bulges up by default;
+`direction="down"` flips it.

@@ -2,7 +2,7 @@
 // @wiki Flattening the Scenegraph — /internals/layout/coord-flattening
 // </gofish-wiki>
 
-import { CoordinateTransform } from "./coord";
+import { CoordinateTransform, PIXEL_COORDINATES } from "./coord";
 import { withWire, type CoordWire } from "../wire";
 import { placePlane, flipToPlane } from "./operand";
 import type { PlanePoint } from "../geometry/plane";
@@ -63,6 +63,9 @@ export const along = (
   return withWire<CoordinateTransform, CoordWire>(
     {
       type: "along",
+      // Length along the path and distance from it, in pixels (lengths
+      // keep their pixels in every lane).
+      coordinates: PIXEL_COORDINATES,
       operand: path,
       // Used only before `fit` runs.
       transform: (p) => p,

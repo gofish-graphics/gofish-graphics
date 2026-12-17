@@ -653,7 +653,14 @@ export const connect = createNodeOperator(
             const { router, options: routeOpts } = resolveCurve(resolvedCurve);
             for (const [b0, b1] of bboxPairs) {
               paths.push(
-                router(b0, b1, { dir: dir as 0 | 1, opts: routeOpts })
+                router(b0, b1, {
+                  // The axis the line declares, or else the one its flow
+                  // runs along (`parameterAxis`). With neither (a link
+                  // between two refs), an orthogonal elbow reads its axis
+                  // off the points.
+                  dir: direction === undefined ? drawnAxis : (dir as 0 | 1),
+                  opts: routeOpts,
+                })
               );
             }
             steps = paths.map(evenStep);

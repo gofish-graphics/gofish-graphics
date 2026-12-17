@@ -1,5 +1,6 @@
 import { CoordinateTransform } from "./coord";
 import { interval } from "../../util/interval";
+import { PERCENT } from "../measure";
 
 /** The whole the three shares add to: they are percents. */
 const WHOLE = 100;
@@ -39,10 +40,15 @@ export const ternary = (): CoordinateTransform => {
   return {
     type: "ternary",
     coordinates: [
-      { name: "a", window },
-      { name: "b", window },
+      { name: "a", window, unit: PERCENT },
+      { name: "b", window, unit: PERCENT },
       // c is the whole less a and b.
-      { name: "c", window, of: { gradient: [-1, -1], offset: WHOLE } },
+      {
+        name: "c",
+        window,
+        unit: PERCENT,
+        of: { gradient: [-1, -1], offset: WHOLE },
+      },
     ],
     // Used only before `fit` has run: the unit triangle.
     transform: unitPoint,

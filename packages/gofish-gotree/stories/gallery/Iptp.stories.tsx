@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { rect } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — iptp.
@@ -17,8 +17,9 @@ const meta: Meta = {
 };
 export default meta;
 
-// Uniform tall-bar rectangle nodes, colored by depth (dark root → light leaves).
-const node = (d: any) => rect({ w: 16, h: 90, fill: byDepth()(d) });
+// Uniform bars, colored by depth (dark root → light leaves). Sizes chosen for
+// flare-vis: 47 bars across about 800 px.
+const node = (d: any) => rect({ w: 16, h: 64, fill: byDepth(gotreeBlues)(d) });
 
 export const Iptp: StoryObj = {
   tags: ["gallery"],
@@ -36,19 +37,19 @@ export const Iptp: StoryObj = {
         node,
         link: "none",
         parentChild: combine({
-          x: { kind: "distribute", spacing: 6 },
+          x: { kind: "distribute", spacing: 1 },
           //  puts the parent at HIGH y (top of screen, y-up) so the
           // root sits above its subtree — matching the reference's root-at-top.
-          y: { kind: "distribute", spacing: 6 },
+          y: { kind: "distribute", spacing: 2 },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: 6 },
+          x: { kind: "distribute", spacing: 1 },
           // Align siblings to the TOP of their bands (y-down free space: "start"
           // = near/top edge) so same-depth nodes share a row. See #143/#16.
           y: { kind: "align", alignment: "start" },
         }),
       },
-      sampleTree
+      flareVis
     ).render(container);
     return container;
   },

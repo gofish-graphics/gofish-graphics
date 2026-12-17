@@ -1,41 +1,27 @@
-"""Equivalent of gofish-gotree/stories/gallery/IciclePlotPolar.stories.tsx."""
+"""Equivalent of gofish-gotree/stories/gallery/IciclePlot.stories.tsx."""
 
-from gofish import Coord, datum, rect
+from gofish import datum, rect
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
-ICICLE_BLUES = ["#2171b5", "#6baed6", "#9ecae1", "#c6dbef", "#deebf7"]
-
-BAND_HEIGHT = 72  # radial thickness of one depth ring
+BAND_HEIGHT = 120  # one depth band
 
 
-# Leaves carry a unit angular weight; internal nodes leave theta unsized so
-# the nest grows them to their children's combined arc.
 def node(d):
+    style = {
+        "fill": by_depth(GOTREE_BLUES)(d),
+        "stroke": "white",
+        "stroke_width": 2,
+    }
     if d["height"] == 0:
-        return rect(
-            w=datum(1),
-            em_x=True,
-            h=BAND_HEIGHT,
-            em_y=True,
-            fill=by_depth(ICICLE_BLUES)(d),
-            stroke="white",
-            stroke_width=2,
-        )
-    return rect(
-        em_x=True,
-        h=BAND_HEIGHT,
-        em_y=True,
-        fill=by_depth(ICICLE_BLUES)(d),
-        stroke="white",
-        stroke_width=2,
-    )
+        return rect(w=datum(d["data"]["value"]), h=BAND_HEIGHT, **style)
+    return rect(h=BAND_HEIGHT, **style)
 
 
 def story_icicle_plot():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
             link="none",
             parent_child=combine(
@@ -44,9 +30,8 @@ def story_icicle_plot():
             ),
             sibling=combine(
                 x={"kind": "distribute", "spacing": 0},
-                y={"kind": "align", "alignment": "middle"},
+                y={"kind": "align", "alignment": "start"},
             ),
-            coord=Coord.clock(),
         ),
-        {},
+        {"w": 640},
     )

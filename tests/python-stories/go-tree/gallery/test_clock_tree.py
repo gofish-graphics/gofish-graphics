@@ -1,47 +1,19 @@
 """Equivalent of gofish-gotree/stories/gallery/ClockTree.stories.tsx."""
 
+import math
+
 from gofish import Coord, datum, rect
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
-CLOCK_TREE = {
-    "name": "root",
-    "children": [
-        {"name": "A", "children": [{"name": "A1"}, {"name": "A2"}, {"name": "A3"}]},
-        {
-            "name": "B",
-            "children": [
-                {"name": "B1"},
-                {
-                    "name": "B2",
-                    "children": [{"name": "B2a"}, {"name": "B2b"}, {"name": "B2c"}],
-                },
-                {"name": "B3"},
-            ],
-        },
-        {"name": "C", "children": [{"name": "C1"}, {"name": "C2"}]},
-        {
-            "name": "D",
-            "children": [
-                {"name": "D1"},
-                {"name": "D2", "children": [{"name": "D2a"}, {"name": "D2b"}]},
-                {"name": "D3"},
-                {"name": "D4"},
-            ],
-        },
-        {"name": "E", "children": [{"name": "E1"}, {"name": "E2"}, {"name": "E3"}]},
-    ],
-}
+LEVELS = 3  # flare-vis: root + 2 levels
 
-# The height is a radial WEIGHT too, so the coord fits the tallest node to the
-# band between the inner radius and the rim.
+
 def node(d):
     return rect(
         w=datum(1),
-        h=datum(d["height"] + 1),
-        em_x=True,
-        em_y=True,
-        fill=by_depth()(d),
+        h=datum(LEVELS - d["depth"]),
+        fill=by_depth(GOTREE_BLUES)(d),
         stroke="white",
         stroke_width=1.5,
     )
@@ -50,18 +22,18 @@ def node(d):
 def story_clock_tree():
     return (
         tree(
-            CLOCK_TREE,
+            FLARE_VIS,
             node=node,
             link="none",
             parent_child=combine(
-                x={"kind": "distribute", "spacing": 0},
-                y={"kind": "align", "alignment": "middle"},
+                x={"kind": "distribute", "spacing": 0, "order": "reverse"},
+                y={"kind": "align", "alignment": "end"},
             ),
             sibling=combine(
                 x={"kind": "distribute", "spacing": 0},
-                y={"kind": "align", "alignment": "middle"},
+                y={"kind": "align", "alignment": "end"},
             ),
-            coord=Coord.clock(inner_radius=0.72),
+            coord=Coord.polar(baseline_angle=math.pi / 2, inner_radius=0.72),
         ),
         {"w": 540, "h": 540},
     )

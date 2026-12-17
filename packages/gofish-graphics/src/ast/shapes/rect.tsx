@@ -24,6 +24,7 @@ import {
   Size,
   Transform,
   centerOf,
+  lockAspect,
   positionOf,
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
@@ -247,26 +248,12 @@ export const Rect = ({
           // undefined.
           return s === undefined || !Number.isFinite(s) ? DEFAULT_RECT_SIZE : s;
         };
-        let w = sizeOn(0);
-        let h = sizeOn(1);
-
-        if (aspectRatio !== undefined && aspectRatio > 0) {
-          const wIsData = isValue(dims[0].size);
-          const hIsData = isValue(dims[1].size);
-
-          if (wIsData && !hIsData) {
-            // w is primary; derive h
-            h = w / aspectRatio;
-          } else if (hIsData && !wIsData) {
-            // h is primary; derive w
-            w = h * aspectRatio;
-          } else {
-            // Both data-driven or neither: contain within available space
-            const containedW = Math.min(w, h * aspectRatio);
-            w = containedW;
-            h = containedW / aspectRatio;
-          }
-        }
+        const [w, h] = lockAspect(
+          [sizeOn(0), sizeOn(1)],
+          aspectRatio,
+          [dims[0], dims[1]],
+          [node.measuredIn(0), node.measuredIn(1)]
+        );
 
         const x = positionOf(dims[0], pos[0], w / 2);
         const y = positionOf(dims[1], pos[1], h / 2);

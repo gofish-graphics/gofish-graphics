@@ -80,7 +80,7 @@ import { walkItems } from "../interaction/runtime";
 import { readLive, sharedDecision } from "../interaction/live";
 import type { LiveValue } from "../interaction/live";
 import type { AnimationRule } from "../animation/paint";
-import { GoFishRef } from "./_ref";
+import { GoFishRef, spacesAbove } from "./_ref";
 import { getScopeRegistry, type GlyphRoom } from "./solver/scopes";
 import { GoFishAST } from "./_ast";
 import { CoordinateTransform } from "./coordinateTransforms/coord";
@@ -93,12 +93,20 @@ import {
   baseEmbedded,
   valueUnitKey,
 } from "./data";
-import { hasUnits, tieUnit, Units, withUnits } from "./measure";
+import {
+  hasUnits,
+  measuredInPixels,
+  PIXEL,
+  tieUnit,
+  Units,
+  withUnits,
+} from "./measure";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import {
   isUnitValue,
   orderByLevels,
   type HasLevels,
+  type HasUnit,
   type Level,
 } from "./schema";
 import { DatumValueImpl } from "./data";
@@ -132,7 +140,14 @@ import {
   type CONTINUOUS_TYPE,
   unitKeyOf,
 } from "./underlyingSpace";
-import { impliedExtent, impliedExtents, Extent, padExtent } from "./extent";
+import {
+  impliedExtent,
+  impliedExtents,
+  Extent,
+  padExtent,
+  scalesWithSigma,
+  extentMiddle,
+} from "./extent";
 import * as Pwl from "./solver/pwl";
 import {
   DEFAULT_CANVAS_SIZE,
@@ -1650,6 +1665,15 @@ export class GoFishNode {
    * coord.
    */
   public _space?: SpaceDeclaration;
+  /**
+   * How this node draws its children's frame into its own frame, when that
+   * is more than a translate: a `coord` maps its interior through its
+   * coordinate transform (in pixels) and its content offset. Undefined for
+   * every node that only translates its children. A `ref` from outside the
+   * node to a mark inside it reads the mark through this map, so it sees
+   * the mark where it is drawn. Callable once the node is laid out.
+   */
+  public interiorTransform?: () => CoordinateTransform;
   constructor(
     {
       key,
@@ -2496,6 +2520,64 @@ export class GoFishNode {
   }
   private _beingClaimed = false;
 
+  /**
+   * What this node's axis `dim` is measured in where it sits: the unit the
+   * innermost coordinate space around it declares for that coordinate
+   * (`Coordinate.unit`), or pixels outside every space. A space's operand
+   * (the shape it reads, `Coord.envelope(ref(glass))`) is its child but
+   * not in its interior: it is measured as the space itself is.
+   */
+  public measuredIn(dim: 0 | 1): HasUnit {
+    return (
+      spacesAbove(this, undefined)[0]?._space!.coordinates[dim].unit ?? PIXEL
+    );
+  }
+
+  /**
+   * Per axis, whether this mark is a point of the space it sits in there,
+   * decided by its claim. A pixel size is a length only on an axis measured
+   * in pixels ({@link measuredIn}). On any other (polar's angle, in radians;
+   * a geo space's degrees), a leaf whose size there is pixels (its claim has
+   * no σ in it: a literal size, a measured text, a glyph at a point) claims
+   * nothing: it lays out at size 0 at the middle of its box (its origin
+   * moved there), and is drawn at its pixel size about the point the space
+   * maps that middle to ({@link drawnDims}). A size made a length of the
+   * space by hand (`emX`, `embedded: true`) is one.
+   */
+  public pointOn: [boolean, boolean] = [false, false];
+
+  /** `claim` with each axis it is a point on ({@link pointOn}) collapsed
+   *  to the middle of its box, less the middle's pixel offset from its
+   *  origin (the point sits where its data puts it, or at its origin). */
+  private pointClaim(
+    claim: Size<Extent | undefined>
+  ): Size<Extent | undefined> {
+    return claim.map((e, dim) => {
+      if (e === undefined || !this.pointOn[dim]) return e;
+      const middle = extentMiddle(e);
+      const at = Pwl.addConstant(middle, -Pwl.at(middle, 0));
+      return Extent(at, Pwl.negate(at));
+    }) as Size<Extent | undefined>;
+  }
+
+  /** The pixel size it is drawn at on each axis it is a point on
+   *  ({@link pointOn}), recorded by `layout`. */
+  private _inkSize: [number | undefined, number | undefined] = [
+    undefined,
+    undefined,
+  ];
+
+  /** The box it draws: its laid-out box, widened on each axis it is a
+   *  point on ({@link pointOn}) to its pixel size about the point. */
+  public drawnDims(): Dimensions | undefined {
+    return this.intrinsicDims?.map((d, dim) => {
+      const ink = this._inkSize[dim];
+      if (ink === undefined) return d;
+      const mid = d.min ?? 0;
+      return { ...d, min: mid - ink / 2, size: ink };
+    }) as Dimensions | undefined;
+  }
+
   /** One run of {@link resolveExtent}. */
   private claimOnce(): Size<Extent | undefined> {
     const spaces = this.resolveUnderlyingSpace();
@@ -2508,10 +2590,22 @@ export class GoFishNode {
       this.children,
       this.constraints
     );
-    const extent = this.glyphClaim(own);
+    const glyph = this.glyphClaim(own);
+    const dims = this.args?.dims as OwnDims<unknown> | undefined;
+    this.pointOn = ([0, 1] as const).map(
+      (dim) =>
+        this.children.length === 0 &&
+        dims?.[dim]?.embedded !== true &&
+        glyph[dim] !== undefined &&
+        !scalesWithSigma(glyph[dim]) &&
+        !measuredInPixels(this.measuredIn(dim))
+    ) as [boolean, boolean];
+    const extent = this.pointClaim(glyph);
     if (this._plotExtent !== undefined)
       this._plotExtent =
-        this._plotExtent === own ? extent : this.glyphClaim(this._plotExtent);
+        this._plotExtent === own
+          ? extent
+          : this.pointClaim(this.glyphClaim(this._plotExtent));
     // A node fills the room it is given when it has no size of its own: a
     // leaf with no claim, a node whose room is given to it from outside
     // its content (`isScope`), or a node with no size of its own whose
@@ -3636,6 +3730,20 @@ export class GoFishNode {
 
     this.intrinsicDims = orientDims(elaborateDims(intrinsicDims), direction);
     this.transform = orientTransform(elaborateTransform(transform), direction);
+    // A point of its space lays out at size 0 at its origin, which moves to
+    // the middle of its box, and keeps the size it is drawn at (`pointOn`,
+    // `drawnDims`). Where its box sits about its origin is a pixel offset,
+    // which says nothing on an axis not measured in pixels.
+    this._inkSize = [undefined, undefined];
+    for (const dim of [0, 1] as const) {
+      const d = this.intrinsicDims[dim];
+      if (!this.pointOn[dim] || d?.size === undefined) continue;
+      this._inkSize[dim] = d.size;
+      const middle = (d.min ?? 0) + d.size / 2;
+      this.intrinsicDims[dim] = { ...d, min: 0, size: 0 };
+      const at = this.transform.translate[dim];
+      if (at !== undefined) this.transform.translate[dim] = at + middle;
+    }
     this.renderData = renderData;
     this._geometry = undefined;
     this.paintedStyle = undefined;
@@ -4376,7 +4484,7 @@ export class GoFishNode {
     let box: PageBox | undefined;
     return () =>
       (box ??= pageBoxOf(
-        this.intrinsicDims!,
+        this.drawnDims()!,
         transform,
         coordinateTransform,
         toPixel
@@ -4439,7 +4547,7 @@ export class GoFishNode {
     const direction = this.yFrame.direction;
     const items = lower(
       {
-        intrinsicDims: this.intrinsicDims,
+        intrinsicDims: this.drawnDims(),
         transform,
         renderData: this.renderData,
         coordinateTransform,

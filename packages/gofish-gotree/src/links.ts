@@ -31,22 +31,15 @@ function linkMark(
   targetPath: string,
   growthDir: "x" | "y" | undefined
 ): any {
-  const linkCurve = opts.curve ?? DEFAULTS.curve;
-  // Bend/curve along the tree's growth axis: pass it as the connector's `dir`
-  // so the orthogonal elbow (and bezier control points) fold on the axis the
-  // tree actually grows along. When the growth axis is ambiguous (a diagonal
-  // cascade), leave `dir` unset and let `Curve.orthogonal({ bend: "auto" })`
-  // infer the bend from the endpoint geometry.
-  // Each link `curve` is a GoFish curve, so it passes through as is.
-  const curve: Curve.Curve =
-    linkCurve.kind === "orthogonal" &&
-    linkCurve.bend === undefined &&
-    growthDir === undefined
-      ? Curve.orthogonal({ bend: "auto" })
-      : linkCurve;
+  // The link runs along the tree's growth axis: it is the connector's `dir`,
+  // so a bezier's control points and an orthogonal elbow fold on the axis
+  // the tree grows along. Where there is none (a diagonal cascade, or a tree
+  // under a coord, whose axes are not the screen's), `dir` is unset and an
+  // orthogonal elbow reads its axis off its two ends. A curve that names its
+  // own axis (`Curve.orthogonal({ bend: "x" })`) keeps it.
   return line(
     {
-      curve,
+      curve: opts.curve ?? DEFAULTS.curve,
       dir: growthDir,
       // The connector's default `fill` falls back to children[0].color ?? "black".
       // For a straight cartesian line that's invisible (fill area of a
@@ -74,7 +67,12 @@ export function collectEdges(
     if (!node.children) return;
     // The parent↔child combiner (and thus the growth axis) is resolved at the
     // parent's depth — matching how `renderSubtree` assembles that level.
-    const growthDir = growthDirAtDepth(spec, node.depth);
+    // The growth axis is an axis of the layout's frame. The links are drawn
+    // on the screen (outside the coord, see `tree`), which is that frame
+    // only when there is no coord; under one (θ or r) it names no screen
+    // axis, so the link reads its bend from the endpoints.
+    const growthDir =
+      spec.coord === undefined ? growthDirAtDepth(spec, node.depth) : undefined;
     for (const child of node.children) {
       const opts = resolveLinkOptions(link, node, child);
       if (opts === null) continue;

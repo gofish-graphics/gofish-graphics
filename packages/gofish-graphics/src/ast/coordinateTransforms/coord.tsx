@@ -61,6 +61,7 @@ import type { Outline } from "../geometry/outline";
 import { empty, flipY, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
 import type { HasUnit } from "../schema";
+import { PIXEL } from "../measure";
 import { pastBudget, warnLayout } from "../layoutWarnings";
 
 /**
@@ -107,11 +108,11 @@ export type CoordinateTransform = {
   domain: [Interval, Interval];
   /**
    * The coordinates this space declares for its subtree, in axis order
-   * (polar: `theta`, `r`; geo: `lon`, `lat`), each a {@link Coordinate}.
-   * Their names are, on top of the `x`/`y` every space has, the only names
-   * a mark's `dims` option, an operator's `dir` and the `axes` and `grid`
-   * options may use inside this space. Absent: the coordinates are `x` and
-   * `y`, with no traits and no window.
+   * (polar: `theta`, `r`; geo: `lon`, `lat`; `x`, `y` for a space that
+   * names none of its own), each a {@link Coordinate}, which says what the
+   * coordinate is measured in. Their names are, on top of the `x`/`y` every
+   * space has, the only names a mark's `dims` option, an operator's `dir`
+   * and the `axes` and `grid` options may use inside this space.
    *
    * The first two coordinates are the box's two axes, in order: they are
    * what `transform` takes. A third, if any, is a function of the box point
@@ -120,7 +121,7 @@ export type CoordinateTransform = {
    * coordinates and the box are one map ({@link coordinateMap}), which places
    * a point, a polygon's data ring and the guides.
    */
-  coordinates?: [Coordinate, Coordinate] | [Coordinate, Coordinate, Dependent];
+  coordinates: [Coordinate, Coordinate] | [Coordinate, Coordinate, Dependent];
   /**
    * Set by the polar family (`polar()`, `clock()`; see `polarPreset`): axis 0
    * is an angle θ and axis 1 a radius r. Polar geometry (petals, the arc
@@ -266,12 +267,23 @@ export type Coordinate = {
    */
   window?: IntervalLib.Interval;
   /**
-   * The unit the coordinate's values are in, when the space says (geo's
-   * longitude and latitude are in degrees, `DEGREE`). Its guides tick on
-   * the unit's steps (`HasUnit.steps`) where the content's own unit has
-   * none. Absent: the content's unit alone.
+   * What the coordinate is measured in: the unit of the budget the space
+   * lays its content out in on this coordinate (`fit`). Every space says
+   * it, for each coordinate. Pixels (`PIXEL`) where a coordinate is a
+   * length on the screen: polar's radius, a path's lanes, a linear or wavy
+   * space's x and y. Anything else where it is not: polar's angle and a
+   * spiral's turn in radians (`RADIAN`), geo's longitude and latitude in
+   * degrees (`DEGREE`), a ternary space's shares in percent (`PERCENT`).
+   *
+   * A pixel size is a length only on a coordinate measured in pixels. On
+   * any other, a mark sized in pixels is a point of the space there: it
+   * claims nothing, and is drawn at its pixel size at the mapped point
+   * (`GoFishNode.pointOn`). A box's aspect lock holds only between sizes
+   * in one unit (`lockAspect` in dims.ts). The space's guides tick on the
+   * unit's steps (`HasUnit.steps`, a degree's 15 and 30) where the
+   * content's own unit has none.
    */
-  unit?: HasUnit;
+  unit: HasUnit;
 };
 
 /**
@@ -287,9 +299,12 @@ export type Dependent = Coordinate & {
   window: IntervalLib.Interval;
 };
 
-/** A space's coordinates: the ones it declares, or `x` and `y`. */
-export const coordinatesOf = (t: CoordinateTransform): Coordinate[] =>
-  t.coordinates ?? [{ name: "x" }, { name: "y" }];
+/** The coordinates of a space whose two coordinates are `x` and `y` on
+ *  the screen, in pixels: a linear or wavy space, a path's lanes. */
+export const PIXEL_COORDINATES: [Coordinate, Coordinate] = [
+  { name: "x", unit: PIXEL },
+  { name: "y", unit: PIXEL },
+];
 
 /** Where a chart nested in a coord's content lies on one axis of its box,
  *  in the coord's coordinates: its box, and the frame it places its
@@ -432,13 +447,13 @@ export const coord = createNodeOperator(
     // (a band beside a path, a label) is meant to be drawn.
     const framesDeclaredWindow =
       framesOwnWindow &&
-      AXES.some((a) => coordinatesOf(coordTransform)[a].window !== undefined);
+      AXES.some((a) => coordTransform.coordinates[a].window !== undefined);
     // A space whose operand is a `ref` lands on a shape drawn elsewhere: its
     // plot is that shape's box, and it reads the shape where it is laid out.
     const onRef = operand instanceof GoFishRef;
     // The axes and grid lines the chart asked for, per coordinate, keyed by
     // the coordinate's names (`coordGuides`).
-    const coordinates = coordinatesOf(coordTransform);
+    const coordinates = coordTransform.coordinates;
     const dependents = coordinates.slice(2) as Dependent[];
     const map = coordinateMap(dependents.map((c) => c.of));
     // What each coordinate is written with, heard from the points placed in
@@ -451,7 +466,7 @@ export const coord = createNodeOperator(
     // Its own `axes` and `grid` are keyed in that scope, as a mark's `dims`
     // inside it are.
     const spaceDeclaration: SpaceDeclaration = {
-      coordinates: coordTransform.coordinates?.map((c) => c.name),
+      coordinates,
       // Coordinates that are not each an axis take a point in all of them.
       point:
         map.dependency === undefined
@@ -1712,6 +1727,29 @@ export const coord = createNodeOperator(
     }
 
     coordNode._space = spaceDeclaration;
+    // How it draws its interior into its own frame, as `lower` does: through
+    // the transform layout resolved, in pixels, then shifted by the content
+    // offset. A mark outside the space reads a mark inside it through this
+    // (`GoFishRef`).
+    coordNode.interiorTransform = () => {
+      const offset = coordNode.renderData?.contentOffset as
+        | [number, number]
+        | undefined;
+      if (offset === undefined)
+        throw new Error(
+          `[gofish] a mark outside a "${spaceDeclaration.type}" coordinate ` +
+            `space read a mark inside it before the space was laid out. ` +
+            `Lay the space out first: put it before the reader in its layer.`
+        );
+      const pixel = inPixels(transformRef.current);
+      return {
+        ...pixel,
+        transform: (p: [number, number]) => {
+          const [x, y] = pixel.transform(p);
+          return [offset[0] + x, offset[1] + y] as [number, number];
+        },
+      };
+    };
     // The coord's own box lives in its parent's space, so its `dims` option
     // resolves against the parent's names (the hook's `outer` scope).
     own.bind(coordNode);

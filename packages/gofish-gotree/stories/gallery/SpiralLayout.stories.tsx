@@ -1,48 +1,34 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { circle, Coord, Curve, Spacing } from "gofish-graphics";
+import { circle, Coord, Curve, fr, Spacing } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — SpiralLayout (polar spiral node-link).
-// dsl: AxisIndependent, X[subtree=flatten, root=juxtapose] Y[subtree=flatten,
-//   root=juxtapose] under CoordinateSystem polar. Both flatten and juxtapose map
-//   to `distribute`, so EVERY axis of BOTH relations distributes:
-//     parentChild = (distribute x, distribute y)
-//     sibling     = (distribute x, distribute y)
-// Under polar(): x = θ (radians, 0..2π), y = r (radius). Distributing on both
-// axes for both relations means each child steps BOTH around (θ) AND outward (r)
-// relative to its parent and to its previous sibling — the points walk a spiral.
-//   - parentChild: child sits one θ-step around and one r-step out from parent.
-//   - sibling: each next sibling is one θ-step around and one r-step out from
-//     the prior sibling, so a fan of children itself spirals.
-// Point-like circle nodes ⇒ a middle pitch so spacing is read in domain units
-// (radians for θ, r-units for r) and bboxes don't accumulate. Color = depth.
-// Links straight ⇒ {curve: "linear"}. See the polar Sunburst /
-// RadialNodes / RadialTree siblings for the same θ/r decomposition.
-//
-// NOTES — polar gaps (no hacks; flagged for follow-up):
-//  - InnerRadius (spiral start radius), Direction (CW/CCW winding), and
-//    CentralAngle are now expressible via polar({ ... }) since #620 — not yet
-//    applied here. Only the θ/r axis swap remains inexpressible.
-//  - No angular auto-fit: θ spacing is a fixed per-step constant, so the total
-//    angle is (#steps × spacing) and freely exceeds 2π — the spiral wraps past
-//    a full turn. For a spiral this overflow is partly intended, but it is
-//    uncontrolled (GoTree allocates angle adaptively by subtree leaf count;
-//    SubtreeWidth/Height "adaptive" from the dsl has no gofish-gotree analog).
-//    For point/circle-node layouts this gap is tracked in #627 (a data-position
-//    approach is demonstrated in RadialDeep.stories.tsx).
-//  - Combined θ+r distribution on the SAME relation is what yields the spiral,
-//    but the per-step r and θ increments are independent constants rather than
-//    a single Archimedean-spiral parameterization, so the pitch is only roughly
-//    constant.
-const meta: Meta = {
-  title: "GoTree / Gallery / SpiralLayout",
-};
+// dsl: X = { Subtree: flatten, Root: juxtapose }; Y = { Subtree: flatten,
+//      Root: juxtapose }; CoordinateSystem polar; Node circle, Link
+//      straight, StaticThickness 1.
+//   parentChild = (x: distribute, y: distribute)
+//   sibling     = (x: distribute, y: distribute)
+// Every relation steps one share around and one share out, so the nodes walk
+// a spiral. Circles sized in pixels are points on the angle, so the shares
+// around fill the turn. GoTree winds the other way round, so the steps
+// around run in reverse.
+const meta: Meta = { title: "GoTree / Gallery / SpiralLayout" };
 export default meta;
 
-const node = (d: any) =>
-  circle({ r: 7, fill: byDepth()(d), stroke: "#1f3a5f", strokeWidth: 1 });
+const around = {
+  kind: "distribute" as const,
+  spacing: fr(1),
+  order: "reverse" as const,
+};
+// A share out from center to center: the nodes' pixel sizes would sum past
+// the radius along a chain of 48 siblings, so they are not stacked edge to
+// edge.
+const out = {
+  kind: "distribute" as const,
+  spacing: Spacing.pitch(fr(1), { at: "middle" }),
+};
 
 export const SpiralLayout: StoryObj = {
   tags: ["gallery"],
@@ -57,34 +43,26 @@ export const SpiralLayout: StoryObj = {
     const container = initializeContainer();
     tree(
       {
-        node,
-        link: { curve: Curve.linear(), stroke: "#90a4ae", strokeWidth: 1.5 },
-        // parentChild: step around (θ) and outward (r) from the parent.
+        node: (d) =>
+          circle({
+            r: 9,
+            fill: gotreeBlues[Math.min(d.depth, 2)],
+            stroke: "white",
+            strokeWidth: 1,
+          }),
+        link: { curve: Curve.linear(), stroke: "#5f5f5f", strokeWidth: 1 },
         parentChild: combine({
-          x: {
-            kind: "distribute",
-            spacing: Spacing.pitch((2 * Math.PI) / 9, { at: "middle" }),
-          },
-          y: {
-            kind: "distribute",
-            spacing: Spacing.pitch(118, { at: "middle" }),
-          },
+          x: around,
+          y: out,
         }),
-        // sibling: each next sibling spirals one θ-step around and one r-step out.
         sibling: combine({
-          x: {
-            kind: "distribute",
-            spacing: Spacing.pitch((2 * Math.PI) / 9, { at: "middle" }),
-          },
-          y: {
-            kind: "distribute",
-            spacing: Spacing.pitch(62, { at: "middle" }),
-          },
+          x: around,
+          y: out,
         }),
         coord: Coord.clock(),
       },
-      sampleTree
-    ).render(container);
+      flareVis
+    ).render(container, { w: 500, h: 500 });
     return container;
   },
 };

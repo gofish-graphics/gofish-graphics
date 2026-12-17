@@ -158,7 +158,9 @@ def distribute(
                 )
             ]
             if alignment is not None:
-                cs.append(Constraint.align(_refs(operand, prefix, n), **{other: alignment}))
+                cs.append(
+                    Constraint.align(_refs(operand, prefix, n), **{other: alignment})
+                )
             return cs
 
         return layer(_named(children, prefix))._relate_env(clauses)
@@ -254,7 +256,9 @@ def combine(
 
     # The growth axis is the lone distribute axis; with both or neither it is
     # ambiguous, and links infer the bend from the geometry.
-    distributed = [a for a, s in axes.items() if s is not None and s["kind"] == "distribute"]
+    distributed = [
+        a for a, s in axes.items() if s is not None and s["kind"] == "distribute"
+    ]
     return Combiner(combine_children, distributed[0] if len(distributed) == 1 else None)
 
 
@@ -262,6 +266,7 @@ def nest(*, x: Optional[float] = None, y: Optional[float] = None) -> Combiner:
     """Nest ``[outer, inner]`` with ``Constraint.nest``: the outer node grows
     to the inner one plus ``x`` / ``y`` padding on each constrained axis, and
     the inner one is centered in it. Mirrors JS ``nest``."""
+
     def combine_children(children: List[Any]) -> Mark:
         if len(children) != 2:
             raise ValueError(
@@ -378,7 +383,9 @@ def _render_tree(
         # Both combiners are resolved at this node's depth, so a level's
         # parent_child and its children's sibling grouping alternate in sync.
         child_group = _resolve(sibling, node.depth)(kids)
-        marks[id(node)] = _resolve(parent_child, node.depth)([marks[id(node)], child_group])
+        marks[id(node)] = _resolve(parent_child, node.depth)(
+            [marks[id(node)], child_group]
+        )
     return marks[id(root)]
 
 
@@ -398,15 +405,15 @@ def _link_options(link: Any, source: _Node, target: _Node) -> Optional[Dict[str,
     return opts
 
 
-def _link_mark(opts: Dict[str, Any], source: str, target: str, growth_dir: Optional[str]) -> Mark:
-    curve = _or(opts.get("curve"), Curve.linear)
-    # A tree with no single growth axis lets an orthogonal elbow pick its
-    # bend from the endpoint geometry.
-    if curve["kind"] == "orthogonal" and "bend" not in curve and growth_dir is None:
-        curve = Curve.orthogonal(bend="auto")
+def _link_mark(
+    opts: Dict[str, Any], source: str, target: str, growth_dir: Optional[str]
+) -> Mark:
+    # The link runs along the tree's growth axis (its `dir`). With none (a
+    # diagonal cascade, or a tree under a coord), an orthogonal elbow reads
+    # its axis off its two ends, unless the curve names one (`bend`).
     return line(
         [ref(source), ref(target)],
-        curve=curve,
+        curve=_or(opts.get("curve"), Curve.linear),
         dir=growth_dir,
         # Under a coordinate transform the line is resampled into an arc,
         # which a fill would close into a band.
@@ -417,13 +424,23 @@ def _link_mark(opts: Dict[str, Any], source: str, target: str, growth_dir: Optio
     ).z_order(-1)
 
 
-def _edges(root: _Node, link: Any, parent_child: CombinerSpec) -> List[Mark]:
+def _edges(
+    root: _Node, link: Any, parent_child: CombinerSpec, in_coord: bool
+) -> List[Mark]:
     if link == "none":
         return []
     edges = []
     for node in root.breadth_first():
         # The growth axis of the parent_child combiner at the parent's depth.
-        growth_dir = getattr(_resolve(parent_child, node.depth), "growth_dir", None)
+        # It is an axis of the layout's frame. The links are drawn on the
+        # screen (outside the coord, see `tree`), which is that frame only
+        # when there is no coord; under one it names no screen axis, so the
+        # link reads its bend from the endpoints.
+        growth_dir = (
+            None
+            if in_coord
+            else getattr(_resolve(parent_child, node.depth), "growth_dir", None)
+        )
         for child in node.children:
             opts = _link_options(link, node, child)
             if opts is not None:
@@ -475,16 +492,19 @@ def tree(
             f'"children": [...]}}), got {type(data).__name__}'
         )
     if isinstance(link, str) and link != "none":
-        raise ValueError(f'gotree.tree(): link= as a string must be "none", got {link!r}')
+        raise ValueError(
+            f'gotree.tree(): link= as a string must be "none", got {link!r}'
+        )
     parent_child = _or(parent_child, _DEFAULT_PARENT_CHILD)
     root = _hierarchy(data)
     node_tree = _render_tree(
         root, _or(node, _default_node), parent_child, _or(sibling, _DEFAULT_SIBLING)
     )
-    edges = _edges(root, link, parent_child)
+    edges = _edges(root, link, parent_child, coord is not None)
     # The edges are relate clauses over the node tree's names, so each reads
-    # the final positions of the two nodes it connects.
-    composed = layer([node_tree]).relate(lambda: edges)
-    if coord is not None:
-        return layer([composed], coord=coord)
-    return composed
+    # the final positions of the two nodes it connects. Under a coord the
+    # nodes are laid out inside it and the edges are drawn outside it, on the
+    # screen, between where the nodes are drawn, so a straight link is a
+    # straight chord.
+    nodes = node_tree if coord is None else layer([node_tree], coord=coord)
+    return layer([nodes]).relate(lambda: edges)

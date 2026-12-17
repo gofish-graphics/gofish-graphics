@@ -39,8 +39,11 @@ import {
 
 /** Context handed to a router for one endpoint pair. */
 export type RouteContext = {
-  /** Main (connection) axis: 0 = x, 1 = y. */
-  dir: 0 | 1;
+  /** The line's connection axis: 0 = x, 1 = y. Its `dir`, or else the axis
+   *  its flow runs along. Undefined when it has neither; a router that needs
+   *  one then takes x, except the orthogonal elbow, which reads its axis off
+   *  the points (`bend`). */
+  dir?: 0 | 1;
   /** Active coordinate transform, for coordinate-aware routes. */
   coord?: CoordinateTransform;
   /** Free-form per-route options (e.g. `arcDirection`, perfect-arrows `bow`). */
@@ -175,7 +178,7 @@ const linearRouter: Router = (b0, b1) => [
  * This is the correct center-mode bezier (the old inline center-mode bezier
  * degraded to a straight line).
  */
-const bezierRouter: Router = (b0, b1, { dir }) => {
+const bezierRouter: Router = (b0, b1, { dir = 0 }) => {
   const c0 = centerPoint(b0);
   const c1 = centerPoint(b1);
   const mid = (c0[dir] + c1[dir]) / 2;
@@ -185,28 +188,49 @@ const bezierRouter: Router = (b0, b1, { dir }) => {
 };
 
 /**
- * Right-angle elbow bending at the main-axis midpoint — GoTree's `orthogonal`
- * link (`ue`): `c0 → [c0cross, mid] → [c1cross, mid] → c1`, as a plain polyline.
+ * Right-angle elbow — GoTree's `orthogonal` link (`ue`): `c0 → [turn, c0cross]
+ * → [turn, c1cross] → c1`, as a plain polyline. `bend` is the axis it runs
+ * along at its two ends, and it crosses on the other axis at `turn` on
+ * `bend`: the midpoint (`"center"`, the default), or the start's or the
+ * end's own coordinate (`"start"`, `"end"`; d3 `curveStepBefore` /
+ * `curveStepAfter`), where the leg along `bend` at that end has no length
+ * and is left out.
  */
 const orthogonalRouter: Router = (b0, b1, { dir, opts }) => {
   const c0 = centerPoint(b0);
   const c1 = centerPoint(b1);
-  // The elbow bends at the midpoint of the *main* (growth) axis. Normally that
-  // is the caller's declared `dir`. `bend: "auto"` instead infers it from the
-  // geometry — whichever axis separates the two endpoints more — so a connector
-  // tracks the actual growth direction when the caller can't name it (e.g. a
-  // gotree diagonal cascade). Ties prefer the vertical axis (y = 1), matching
-  // the default top-down tree.
+  // The curve names its axis (`bend: "x" | "y"`), or leaves it to the line's
+  // (its `dir`, or the axis its flow runs along). With neither, or `bend:
+  // "auto"`, it is the axis that separates the two endpoints more, so a link
+  // tracks the growth direction of a layout that names none (a gotree
+  // diagonal cascade, a tree under a coord). Ties take the vertical axis
+  // (y = 1), as a top-down tree does.
+  const named: 0 | 1 | undefined =
+    opts?.bend === "x"
+      ? 0
+      : opts?.bend === "y"
+        ? 1
+        : opts?.bend === "auto"
+          ? undefined
+          : dir;
   const axis: 0 | 1 =
-    opts?.bend === "auto"
-      ? Math.abs(c1[0] - c0[0]) > Math.abs(c1[1] - c0[1])
-        ? 0
-        : 1
-      : dir;
-  const mid = (c0[axis] + c1[axis]) / 2;
-  const bend0 = byAxis(axis, mid, c0[1 - axis]);
-  const bend1 = byAxis(axis, mid, c1[1 - axis]);
-  return [segment(c0, bend0), segment(bend0, bend1), segment(bend1, c1)];
+    named ?? (Math.abs(c1[0] - c0[0]) > Math.abs(c1[1] - c0[1]) ? 0 : 1);
+  switch (opts?.turn) {
+    case "start": {
+      const corner = byAxis(axis, c0[axis], c1[1 - axis]);
+      return [segment(c0, corner), segment(corner, c1)];
+    }
+    case "end": {
+      const corner = byAxis(axis, c1[axis], c0[1 - axis]);
+      return [segment(c0, corner), segment(corner, c1)];
+    }
+    default: {
+      const mid = (c0[axis] + c1[axis]) / 2;
+      const bend0 = byAxis(axis, mid, c0[1 - axis]);
+      const bend1 = byAxis(axis, mid, c1[1 - axis]);
+      return [segment(c0, bend0), segment(bend0, bend1), segment(bend1, c1)];
+    }
+  }
 };
 
 /**
