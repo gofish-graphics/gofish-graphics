@@ -61,17 +61,17 @@ def bezier() -> Dict[str, Any]:
 
 @bare_kind("Curve")
 def orthogonal(*, bend: Optional[str] = None, turn: Optional[str] = None) -> Dict[str, Any]:
-    """Right-angle elbow bending at the main-axis midpoint (GoTree orthogonal).
+    """Right-angle elbow between each pair of points (GoTree orthogonal).
 
     Args:
-        bend: Omitted, the elbow bends on the connector's `dir` axis; "auto" infers the bend axis from the endpoint geometry instead, for layouts with no single growth axis.
-        turn: Where on the main axis the elbow turns: midway between the two points, or at the start's or the end's own coordinate. "start" runs across first and then along to the end (d3 `curveStepBefore`), so the links out of one parent share their first leg; "end" runs along first (d3 `curveStepAfter`). Default "center".
+        bend: The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. "auto" picks the axis that separates the two points more (y on a tie). Omitted, it is the line's `dir` when the line has one, else "auto".
+        turn: Where on the `bend` axis the elbow crosses: midway between the two points, or at the start's or the end's own coordinate, which leaves out the leg along `bend` at that end. "start" crosses first and then runs along to the end (d3 `curveStepBefore`), so the links out of one parent share their first leg; "end" runs along first and crosses last (d3 `curveStepAfter`). Default "center".
     """
     if bend is not None:
         if not isinstance(bend, str):
-            raise TypeError(f"Curve.orthogonal(bend=...) must be \"auto\", got {type(bend).__name__}")
-        if bend not in ("auto",):
-            raise ValueError(f"Curve.orthogonal(bend=...) must be \"auto\", got {bend!r}")
+            raise TypeError(f"Curve.orthogonal(bend=...) must be one of \"auto\", \"x\", \"y\", got {type(bend).__name__}")
+        if bend not in ("auto", "x", "y"):
+            raise ValueError(f"Curve.orthogonal(bend=...) must be one of \"auto\", \"x\", \"y\", got {bend!r}")
     if turn is not None:
         if not isinstance(turn, str):
             raise TypeError(f"Curve.orthogonal(turn=...) must be one of \"start\", \"center\", \"end\", got {type(turn).__name__}")

@@ -81,14 +81,16 @@ async function main() {
   // across to the child, so every link out of one parent starts down one
   // vertical line. Under a coord and in a flat tree alike.
   console.log("\n# a step link turns at its parent's end");
-  const stepLinks = async (coord: unknown, turn: "start" | "end" = "start") => {
+  const stepLinks = async (
+    coord: unknown,
+    curve: unknown = Curve.orthogonal({ turn: "start", bend: "x" })
+  ) => {
     const dl = await layer({ w: 300, h: 300 }, [
       tree(
         {
           node: () => circle({ r: 4, fill: "black" }),
           link: {
-            curve: Curve.orthogonal({ turn }),
-            dir: "x",
+            curve,
             stroke: "red",
           },
           parentChild: spread({ dir: "y", spacing: 40 }),
@@ -129,7 +131,10 @@ async function main() {
   }
 
   {
-    const { nodes, paths } = await stepLinks(undefined, "end");
+    const { nodes, paths } = await stepLinks(
+      undefined,
+      Curve.orthogonal({ turn: "end", bend: "x" })
+    );
     const onNode = (p: Pt) => nodes.some((c) => near(c, p));
     check(
       "a step link that turns at its child's end runs across first",
@@ -142,6 +147,30 @@ async function main() {
             Math.abs(l[1][1] - l[0][1]) < 0.01 &&
             Math.abs(l[1][0] - l[2][0]) < 0.01
         ),
+      JSON.stringify(paths)
+    );
+  }
+
+  // With no `bend`, an elbow under a coord (whose links have no `dir`) runs
+  // along the axis that separates its two ends more, and crosses midway.
+  {
+    const { nodes, paths } = await stepLinks(Coord.clock(), Curve.orthogonal());
+    const onNode = (p: Pt) => nodes.some((c) => near(c, p));
+    check(
+      "under a coord, an elbow with no bend reads its axis off its ends",
+      paths.length === 5 &&
+        paths.every((l) => {
+          if (l.length !== 4 || !onNode(l[0]) || !onNode(l[3])) return false;
+          const a =
+            Math.abs(l[3][0] - l[0][0]) > Math.abs(l[3][1] - l[0][1]) ? 0 : 1;
+          const mid = (l[0][a] + l[3][a]) / 2;
+          return (
+            Math.abs(l[1][1 - a] - l[0][1 - a]) < 0.01 &&
+            Math.abs(l[1][a] - mid) < 0.01 &&
+            Math.abs(l[2][a] - mid) < 0.01 &&
+            Math.abs(l[2][1 - a] - l[3][1 - a]) < 0.01
+          );
+        }),
       JSON.stringify(paths)
     );
   }

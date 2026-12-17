@@ -20,8 +20,7 @@ def story_orthogonal_grid_embedding():
             FLARE_VIS,
             node=node,
             link={
-                "curve": Curve.orthogonal(turn="start"),
-                "dir": "y",
+                "curve": Curve.orthogonal(turn="start", bend="y"),
                 "stroke": "#5f5f5f",
                 "stroke_width": 1.4,
             },

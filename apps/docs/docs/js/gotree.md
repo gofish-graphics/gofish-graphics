@@ -111,7 +111,7 @@ node: (d) => circle({ r: 4 + d.height * 2, fill: colorByDepth(d.depth) });
 ### `link` — the edge encoding
 
 - `"none"` — omit all edges (useful for nested-box / icicle / treemap variants).
-- An options object `{ curve, dir, stroke, strokeWidth, opacity }` — applied
+- An options object `{ curve, stroke, strokeWidth, opacity }` — applied
   uniformly.
 - A function `(source, target) => LinkOptions` — per-edge styling.
 

@@ -31,24 +31,16 @@ function linkMark(
   targetPath: string,
   growthDir: "x" | "y" | undefined
 ): any {
-  const linkCurve = opts.curve ?? DEFAULTS.curve;
-  // Bend/curve along the tree's growth axis: pass it as the connector's `dir`
-  // so the orthogonal elbow (and bezier control points) fold on the axis the
-  // tree actually grows along. When the growth axis is ambiguous (a diagonal
-  // cascade), leave `dir` unset and let `Curve.orthogonal({ bend: "auto" })`
-  // infer the bend from the endpoint geometry.
-  // Each link `curve` is a GoFish curve, so it passes through as is.
-  const dir = opts.dir ?? growthDir;
-  const curve: Curve.Curve =
-    linkCurve.kind === "orthogonal" &&
-    linkCurve.bend === undefined &&
-    dir === undefined
-      ? Curve.orthogonal({ ...linkCurve, bend: "auto" })
-      : linkCurve;
+  // The link runs along the tree's growth axis: it is the connector's `dir`,
+  // so a bezier's control points and an orthogonal elbow fold on the axis
+  // the tree grows along. Where there is none (a diagonal cascade, or a tree
+  // under a coord, whose axes are not the screen's), `dir` is unset and an
+  // orthogonal elbow reads its axis off its two ends. A curve that names its
+  // own axis (`Curve.orthogonal({ bend: "x" })`) keeps it.
   return line(
     {
-      curve,
-      dir,
+      curve: opts.curve ?? DEFAULTS.curve,
+      dir: growthDir,
       // The connector's default `fill` falls back to children[0].color ?? "black".
       // For a straight cartesian line that's invisible (fill area of a
       // zero-thickness line is zero), but under a polar coord transform the

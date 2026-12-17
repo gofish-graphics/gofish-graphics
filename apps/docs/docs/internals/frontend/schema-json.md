@@ -3729,7 +3729,7 @@ for the API.
         },
         "dir": {
           "enum": ["x", "y"],
-          "description": "Connection axis."
+          "description": "Connection axis. Omitted, x, except that a Curve.orthogonal() with no `bend` then reads its axis off its two ends."
         },
         "source": {
           "description": "Anchor-mode start point: a normalized [fx, fy] on the mark's bbox, or a start/middle/end keyword."
@@ -5441,12 +5441,12 @@ for the API.
               "const": "orthogonal"
             },
             "bend": {
-              "enum": ["auto"],
-              "description": "Omitted, the elbow bends on the connector's `dir` axis; \"auto\" infers the bend axis from the endpoint geometry instead, for layouts with no single growth axis."
+              "enum": ["auto", "x", "y"],
+              "description": "The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. \"auto\" picks the axis that separates the two points more (y on a tie). Omitted, it is the line's `dir` when the line has one, else \"auto\"."
             },
             "turn": {
               "enum": ["start", "center", "end"],
-              "description": "Where on the main axis the elbow turns: midway between the two points, or at the start's or the end's own coordinate. \"start\" runs across first and then along to the end (d3 `curveStepBefore`), so the links out of one parent share their first leg; \"end\" runs along first (d3 `curveStepAfter`).",
+              "description": "Where on the `bend` axis the elbow crosses: midway between the two points, or at the start's or the end's own coordinate, which leaves out the leg along `bend` at that end. \"start\" crosses first and then runs along to the end (d3 `curveStepBefore`), so the links out of one parent share their first leg; \"end\" runs along first and crosses last (d3 `curveStepAfter`).",
               "default": "center"
             }
           },

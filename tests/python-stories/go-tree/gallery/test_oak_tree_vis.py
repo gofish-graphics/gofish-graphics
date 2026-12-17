@@ -20,8 +20,7 @@ def story_oak_tree_vis():
             FLARE_VIS,
             node=node,
             link={
-                "curve": Curve.orthogonal(turn="start"),
-                "dir": "x",
+                "curve": Curve.orthogonal(turn="start", bend="x"),
                 "stroke": "#5f5f5f",
                 "stroke_width": 1.5,
             },

@@ -200,22 +200,34 @@ class TestLinks:
         with pytest.raises(ValueError, match="strokeWidth"):
             tree(DATA, link={"strokeWidth": 2})
 
-    def test_orthogonal_bends_automatically_without_a_growth_axis(self):
+    def test_link_has_no_dir_option(self):
+        # The elbow's axis is the curve's (`Curve.orthogonal(bend=...)`).
+        with pytest.raises(ValueError, match="dir"):
+            tree(DATA, link={"dir": "x"})
+
+    def test_orthogonal_without_a_growth_axis_has_no_dir(self):
+        # With no `dir`, the elbow reads its axis off its two ends.
         diagonal = combine(x="distribute", y="distribute")
         line = links(tree(DATA, link={"curve": Curve.orthogonal}, parent_child=diagonal))[0]
-        assert line["options"]["curve"] == {"kind": "orthogonal", "bend": "auto"}
+        assert line["options"]["curve"] == {"kind": "orthogonal"}
         assert "dir" not in line["options"]
 
-    def test_orthogonal_bends_automatically_under_a_coord(self):
+    def test_orthogonal_under_a_coord_has_no_dir(self):
         # The growth axis is an axis of the coord's frame, not of the screen
         # the links are drawn on.
         line = links(tree(DATA, link={"curve": Curve.orthogonal}, coord=Coord.polar()))[0]
-        assert line["options"]["curve"] == {"kind": "orthogonal", "bend": "auto"}
+        assert line["options"]["curve"] == {"kind": "orthogonal"}
+        assert "dir" not in line["options"]
 
     def test_orthogonal_keeps_the_growth_axis(self):
         line = links(tree(DATA, link={"curve": Curve.orthogonal}))[0]
         assert line["options"]["curve"] == {"kind": "orthogonal"}
         assert line["options"]["dir"] == "y"
+
+    def test_orthogonal_names_its_own_axis(self):
+        curve = Curve.orthogonal(turn="start", bend="x")
+        line = links(tree(DATA, link={"curve": curve}))[0]
+        assert line["options"]["curve"] == {"kind": "orthogonal", "bend": "x", "turn": "start"}
 
 
 class TestCombiners:

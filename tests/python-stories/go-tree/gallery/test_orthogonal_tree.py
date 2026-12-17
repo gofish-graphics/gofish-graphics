@@ -21,8 +21,7 @@ def story_orthogonal_tree():
             FLARE_VIS,
             node=node,
             link={
-                "curve": Curve.orthogonal(turn="start"),
-                "dir": "x",
+                "curve": Curve.orthogonal(turn="start", bend="x"),
                 "stroke": "#555555",
                 "stroke_width": 1,
             },

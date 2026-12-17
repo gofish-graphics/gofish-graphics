@@ -25,8 +25,7 @@ def story_clock_tree_with_link():
             FLARE_VIS,
             node=node,
             link={
-                "curve": Curve.orthogonal(turn="start"),
-                "dir": "x",
+                "curve": Curve.orthogonal(turn="start", bend="x"),
                 "stroke": "#5f5f5f",
                 "stroke_width": 1,
             },

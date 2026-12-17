@@ -15,7 +15,7 @@ import { initializeContainer } from "../helper";
 // angle, so the `fr(1)` gaps fill the turn. The links are drawn on the
 // screen: GoTree's orthogonal link runs across the parent's y first and then
 // along to the child, so the links out of one parent share a horizontal bus.
-// That is `Curve.orthogonal({ turn: "start" })` with `dir: "y"`.
+// That is `Curve.orthogonal({ turn: "start", bend: "y" })`.
 const meta: Meta = { title: "GoTree / Gallery / OrthogonalGridEmbedding" };
 export default meta;
 
@@ -32,8 +32,7 @@ export const OrthogonalGridEmbedding: StoryObj = {
             strokeWidth: 1,
           }),
         link: {
-          curve: Curve.orthogonal({ turn: "start" }),
-          dir: "y",
+          curve: Curve.orthogonal({ turn: "start", bend: "y" }),
           stroke: "#5f5f5f",
           strokeWidth: 1.4,
         },

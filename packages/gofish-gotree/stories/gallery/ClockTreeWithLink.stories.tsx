@@ -24,7 +24,7 @@ import { combine, byDepth, mount, flareVis, gotreeBlues } from "./_shared";
 //  - Link: curveStepBefore. GoTree draws each link as a step in SCREEN space
 //    (a vertical trunk under the root and horizontal branches across the hub).
 //    tree() draws its links on the screen too, between where the wedges are
-//    drawn, so `Curve.orthogonal({ turn: "start" })` with `dir: "x"` is the
+//    drawn, so `Curve.orthogonal({ turn: "start", bend: "x" })` is the
 //    same step: down the parent's x, then across to the child.
 const meta: Meta = { title: "GoTree / Gallery / ClockTreeWithLink" };
 export default meta;
@@ -48,8 +48,7 @@ export const ClockTreeWithLink: StoryObj = {
         // curveStepBefore: down the parent's x first, then across to the
         // child, so the links out of one parent share a vertical bus.
         link: {
-          curve: Curve.orthogonal({ turn: "start" }),
-          dir: "x",
+          curve: Curve.orthogonal({ turn: "start", bend: "x" }),
           stroke: "#5f5f5f",
           strokeWidth: 1,
         },

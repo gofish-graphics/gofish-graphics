@@ -355,7 +355,7 @@ def _hierarchy(data: Any) -> _Node:
 # Parent above its children, siblings side by side; see recursion.ts.
 _DEFAULT_PARENT_CHILD = distribute(dir="y", spacing=32, alignment="middle")
 _DEFAULT_SIBLING = distribute(dir="x", spacing=16, alignment="start")
-_LINK_OPTIONS = ("curve", "dir", "stroke", "stroke_width", "opacity")
+_LINK_OPTIONS = ("curve", "stroke", "stroke_width", "opacity")
 
 
 def _default_node(_d: Dict[str, Any]) -> Mark:
@@ -408,16 +408,13 @@ def _link_options(link: Any, source: _Node, target: _Node) -> Optional[Dict[str,
 def _link_mark(
     opts: Dict[str, Any], source: str, target: str, growth_dir: Optional[str]
 ) -> Mark:
-    curve = _or(opts.get("curve"), Curve.linear)
-    # A tree with no single growth axis lets an orthogonal elbow pick its
-    # bend from the endpoint geometry.
-    direction = _or(opts.get("dir"), growth_dir)
-    if curve["kind"] == "orthogonal" and "bend" not in curve and direction is None:
-        curve = {**curve, "bend": "auto"}
+    # The link runs along the tree's growth axis (its `dir`). With none (a
+    # diagonal cascade, or a tree under a coord), an orthogonal elbow reads
+    # its axis off its two ends, unless the curve names one (`bend`).
     return line(
         [ref(source), ref(target)],
-        curve=curve,
-        dir=direction,
+        curve=_or(opts.get("curve"), Curve.linear),
+        dir=growth_dir,
         # Under a coordinate transform the line is resampled into an arc,
         # which a fill would close into a band.
         fill="none",

@@ -1238,7 +1238,9 @@ const lineConnector = createRelationalMark<LineOptions>(
   (o, children, inferred) =>
     Connect(
       {
-        direction: o.dir ?? "x",
+        // Omitted, the connector takes x; an orthogonal elbow with no
+        // `bend` reads its axis off its two ends instead (routers.ts).
+        direction: o.dir,
         mode: "center",
         fill: o.fill,
         stroke: o.stroke,

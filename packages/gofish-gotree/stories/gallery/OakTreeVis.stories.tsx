@@ -17,7 +17,7 @@ import { initializeContainer } from "../helper";
 // radius `nest` sets a parent in the middle of its children's span. The links
 // are drawn on the screen: curveStepBefore runs along the parent's x first
 // and then across to the child, so the links out of one parent share a
-// vertical trunk: `Curve.orthogonal({ turn: "start" })` with `dir: "x"`.
+// vertical trunk: `Curve.orthogonal({ turn: "start", bend: "x" })`.
 //
 // NOTES:
 //  - GoTree's root sits at the bottom of a straight trunk, because its
@@ -41,8 +41,7 @@ export const OakTreeVis: StoryObj = {
             strokeWidth: 1,
           }),
         link: {
-          curve: Curve.orthogonal({ turn: "start" }),
-          dir: "x",
+          curve: Curve.orthogonal({ turn: "start", bend: "x" }),
           stroke: "#5f5f5f",
           strokeWidth: 1.5,
         },

@@ -44,8 +44,7 @@ export const OrthogonalTree: StoryObj = {
         link: {
           // curveStepBefore: down the parent's x, then across to the child,
           // so a parent's links share one vertical trunk.
-          curve: Curve.orthogonal({ turn: "start" }),
-          dir: "x",
+          curve: Curve.orthogonal({ turn: "start", bend: "x" }),
           stroke: "#555555",
           strokeWidth: 1,
         },
