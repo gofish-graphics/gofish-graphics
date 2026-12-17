@@ -1,16 +1,16 @@
 {
   "note": "Facets per work, made by tags.py. 'overrides' lists the facets set by hand and why.",
   "operator_names": {
-    "spread": "spread",
-    "stack": "stack",
-    "scatter": "scatter",
-    "partition": "partition",
-    "table": "table",
-    "tile": "tile",
-    "line": "line",
-    "ribbon": "ribbon",
-    "layer": "layer",
-    "tree": "tree"
+    "spread": "Spread",
+    "stack": "Stack",
+    "scatter": "Scatter",
+    "partition": "Partition",
+    "table": "Table",
+    "tile": "Tile",
+    "line": "Line",
+    "ribbon": "Ribbon",
+    "layer": "Layer",
+    "tree": "Tree"
   },
   "floors": {
     "ground": [

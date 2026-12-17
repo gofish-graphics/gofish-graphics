@@ -132,7 +132,7 @@ def operator_groups():
         out.append(
             {
                 "id": op,
-                "name": op,
+                "name": op.title(),
                 "blurb": OPERATOR_BLURBS[op],
                 "members": mem,
                 "home": [m for m in mem if W[m]["operator"] == op],
@@ -157,7 +157,7 @@ def upper_groups():
         out.append(
             {
                 "id": name.lower(),
-                "name": name,
+                "name": name.title(),
                 "blurb": UPPER_BLURBS[name],
                 "members": mem,
                 "home": mem,

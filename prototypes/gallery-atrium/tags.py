@@ -92,7 +92,7 @@ SIGNALS = {
     "spread": {"c:spread": 1.5, "c:spreadX": 1.5, "c:spreadY": 1.5},
 }
 # The rooms are named by the construct itself, as it is written in code.
-OPERATOR_NAMES = {op: op for op in ["spread", "stack", "scatter", "partition", "table", "tile", "line", "ribbon", "layer", "tree"]}
+OPERATOR_NAMES = {op: op.title() for op in ["spread", "stack", "scatter", "partition", "table", "tile", "line", "ribbon", "layer", "tree"]}
 
 # Works that hang in a second ground-floor room as well, because a second
 # construct is as visible in the picture as the first.

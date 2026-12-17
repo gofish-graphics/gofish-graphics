@@ -15,16 +15,16 @@
     "similar": "the 4 works nearest it in construct use, outside its own variant group"
   },
   "operators": {
-    "spread": "spread",
-    "stack": "stack",
-    "scatter": "scatter",
-    "partition": "partition",
-    "table": "table",
-    "tile": "tile",
-    "line": "line",
-    "ribbon": "ribbon",
-    "layer": "layer",
-    "tree": "tree"
+    "spread": "Spread",
+    "stack": "Stack",
+    "scatter": "Scatter",
+    "partition": "Partition",
+    "table": "Table",
+    "tile": "Tile",
+    "line": "Line",
+    "ribbon": "Ribbon",
+    "layer": "Layer",
+    "tree": "Tree"
   },
   "works": [
     {
