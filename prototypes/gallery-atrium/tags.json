@@ -10,7 +10,7 @@
     "line": "Line",
     "ribbon": "Ribbon",
     "layer": "Layer",
-    "tree": "Tree"
+    "none": "None"
   },
   "floors": {
     "ground": [
@@ -22,21 +22,72 @@
       "tile",
       "line",
       "ribbon",
-      "layer",
-      "tree"
+      "layer"
     ],
-    "upper": ["label", "Pattern", "Effect", "Color", "timer", "Coord"]
+    "upper": [
+      "label",
+      "Pattern",
+      "Effect",
+      "Color",
+      "timer",
+      "Coord",
+      "tree",
+      "distribution",
+      "time"
+    ]
+  },
+  "groups": [
+    {
+      "word": "Operators",
+      "floor": 0,
+      "rooms": [
+        "spread",
+        "stack",
+        "scatter",
+        "partition",
+        "table",
+        "tile",
+        "line",
+        "ribbon",
+        "layer"
+      ]
+    },
+    {
+      "word": "Customization",
+      "floor": 1,
+      "rooms": ["label", "Pattern", "Effect", "Color", "timer", "Coord"]
+    },
+    {
+      "word": "Data",
+      "floor": 1,
+      "rooms": ["tree", "distribution", "time"]
+    }
+  ],
+  "data_out": {
+    "distribution": {
+      "quantum-circuit-equivalence": "a circuit diagram; the overlap strategy only places its gates",
+      "penguins-four-shapes": "outlines around each species: groups, not how values spread",
+      "mosaic-chart": "shares of a whole, not a spread of values",
+      "us-airports-by-nearest-hub": "regions by nearest hub, not a density",
+      "voronoi-cells-of-a-scatterplot": "cells around points, not a density",
+      "nested-boxes-tree": "a hierarchy of boxes",
+      "gotree-elastic-hierarchy": "a hierarchy whose node widths carry values"
+    },
+    "time": {
+      "1d-strip-plot": "daily rain as one strip of values: the dates are not shown",
+      "layered-bars-and-area": "two years as two categories, not a time axis"
+    }
   },
   "counts": {
     "operator": {
       "spread": 39,
-      "tree": 27,
+      "none": 26,
       "stack": 25,
       "scatter": 24,
       "partition": 17,
       "layer": 15,
       "ribbon": 11,
-      "line": 9,
+      "line": 10,
       "tile": 5,
       "table": 4
     },
@@ -64,9 +115,9 @@
     "data": {
       "quantities": 154,
       "categories": 120,
-      "time": 38,
+      "time": 36,
       "hierarchy": 36,
-      "distribution": 30,
+      "distribution": 23,
       "relations": 21,
       "geography": 9,
       "text": 3
@@ -79,6 +130,11 @@
       "motion": 7,
       "effects": 5,
       "interaction": 3
+    },
+    "dataRooms": {
+      "time": 36,
+      "tree": 27,
+      "distribution": 23
     }
   },
   "overrides": {
@@ -94,9 +150,17 @@
       "facets": ["operator", "data"],
       "why": "its constructs live in a helper file the features missed"
     },
+    "quantum-circuit-equivalence": {
+      "facets": ["data"],
+      "why": "not distribution: a circuit diagram; the overlap strategy only places its gates"
+    },
     "hyperedges-over-a-graph": {
       "facets": ["operator"],
       "why": "hulls around a drawn graph; the lines are edges, not a series"
+    },
+    "penguins-four-shapes": {
+      "facets": ["data"],
+      "why": "not distribution: outlines around each species: groups, not how values spread"
     },
     "bar-chart-race": {
       "facets": ["operator"],
@@ -113,6 +177,10 @@
     "barley-slope-chart": {
       "facets": ["operator"],
       "why": "lines between two columns are the picture"
+    },
+    "mosaic-chart": {
+      "facets": ["data"],
+      "why": "not distribution: shares of a whole, not a spread of values"
     },
     "surplus-and-deficit-line": {
       "facets": ["operator"],
@@ -134,6 +202,14 @@
       "facets": ["operator"],
       "why": "stacked bars, joined by ribbons: the bars lead"
     },
+    "us-airports-by-nearest-hub": {
+      "facets": ["data"],
+      "why": "not distribution: regions by nearest hub, not a density"
+    },
+    "voronoi-cells-of-a-scatterplot": {
+      "facets": ["data"],
+      "why": "not distribution: cells around points, not a density"
+    },
     "titanic-survival-unit-grid": {
       "facets": ["operator"],
       "why": "a table of unit grids"
@@ -141,6 +217,14 @@
     "bottle-fill-chart": {
       "facets": ["operator"],
       "why": "bars filling bottles: a bar chart, the constraints only hang the art"
+    },
+    "1d-strip-plot": {
+      "facets": ["data"],
+      "why": "not time: daily rain as one strip of values: the dates are not shown"
+    },
+    "layered-bars-and-area": {
+      "facets": ["data"],
+      "why": "not time: two years as two categories, not a time axis"
     },
     "bird-migration-e-controls": {
       "facets": ["operator"],
@@ -157,6 +241,10 @@
     "sankey-tree": {
       "facets": ["operator"],
       "why": "the ribbons between levels are the picture; the spreads only stack the nodes"
+    },
+    "nested-boxes-tree": {
+      "facets": ["data"],
+      "why": "not distribution: a hierarchy of boxes"
     },
     "baking-recipes": {
       "facets": ["data"],
@@ -185,6 +273,10 @@
     "gotree-multilevel-silhouette-tree": {
       "facets": ["operator"],
       "why": "a GoTree tree drawn with low-level marks"
+    },
+    "gotree-elastic-hierarchy": {
+      "facets": ["data"],
+      "why": "not distribution: a hierarchy whose node widths carry values"
     }
   },
   "variant_groups": [
@@ -416,7 +508,7 @@
     ],
     "operator": [
       [
-        "tree",
+        "none",
         [
           "gotree-sector-tree",
           "gotree-hierarchical-sector-chart",
@@ -442,7 +534,6 @@
           "gotree-readable-tree-layout",
           "gotree-orthogonal-tree",
           "gotree-spiral-layout",
-          "gotree-multilevel-silhouette-tree",
           "gotree-radial-deep-tree"
         ]
       ],
@@ -566,12 +657,13 @@
         [
           "stringline-chart",
           "bump-chart",
+          "gotree-multilevel-silhouette-tree",
+          "line-chart",
+          "hourly-temperature-line",
           "surplus-and-deficit-line",
           "line-chart-with-inline-labels",
           "line-chart-with-end-labels",
           "daily-price-line",
-          "hourly-temperature-line",
-          "line-chart",
           "barley-slope-chart"
         ]
       ],
@@ -671,6 +763,7 @@
           "gotree-beam-tree",
           "gotree-barcode-tree",
           "gotree-slice-treemap",
+          "gotree-elastic-hierarchy",
           "gotree-stair-tree",
           "gotree-indented-pixel-tree",
           "gotree-oval-treemap",
@@ -680,11 +773,12 @@
           "gotree-sunburst",
           "gotree-tyre-tree",
           "gotree-spiral-layout",
+          "icicle-chart",
+          "sankey-tree",
+          "nested-boxes-tree",
           "bubble-treemap",
           "voronoi-treemap",
           "titanic-fare-circle-treemap",
-          "icicle-chart",
-          "sankey-tree",
           "treemap",
           "circle-treemap"
         ]
@@ -709,18 +803,13 @@
           "rating-histogram",
           "histogram",
           "seattle-highs-cut-by-month",
-          "gotree-elastic-hierarchy",
-          "grouped-box-and-whisker-plot",
-          "nested-boxes-tree",
-          "penguins-four-shapes",
-          "flower-chart",
-          "mosaic-chart",
+          "croissant",
+          "penguin-body-mass-croissant",
+          "croissant-ridgeline-of-seattle-highs-by-month",
           "violin-plot",
           "ridgeline-chart",
-          "croissant-ridgeline-of-seattle-highs-by-month",
-          "penguin-body-mass-croissant",
-          "croissant",
-          "voronoi-cells-of-a-scatterplot",
+          "grouped-box-and-whisker-plot",
+          "flower-chart",
           "1d-strip-plot",
           "penguin-mass-beeswarm",
           "penguin-mass-sina-plot",
@@ -736,11 +825,43 @@
           "titanic-unit-mosaic",
           "categorical-color-palette",
           "selective-highlight",
+          "waffle-chart",
+          "diverging-likert-chart-with-gaps",
+          "titanic-survival-unit-grid",
+          "sequential-color-gradient",
+          "activity-heatmap",
+          "labeled-heatmap",
+          "voronoi-cells-of-a-scatterplot",
+          "colored-scatter-plot",
+          "scatter-plot-with-point-labels",
+          "scatter-plot",
+          "faceted-scatter-plot",
+          "barley-slope-chart",
+          "fish-pictogram-bars",
+          "stratigraphic-column",
+          "scanned-pattern-bars",
+          "pattern-palette",
+          "actual-versus-projected",
+          "hatched-stacked-bars",
+          "nightingale-rose-diagram",
+          "donut-chart",
+          "pie-chart",
+          "small-multiple-pie-charts",
+          "polar-ribbon-chart",
+          "bottle-fill-chart",
+          "penguins-four-shapes",
+          "chartaccent-sub-saharan-africa",
+          "point-labels-avoiding-a-trend-line",
+          "connected-scatter-plot",
+          "gapminder-animated",
+          "gapminder-trails",
+          "bar-chart-race",
+          "bar-chart-with-value-labels",
+          "bar-chart-with-tooltips",
           "grouped-bar-chart",
           "small-multiples-with-independent-scales",
-          "bar-chart",
           "bar-chart-with-negative-values",
-          "bar-chart-with-tooltips",
+          "bar-chart",
           "stacked-bar-chart",
           "stacked-bar-chart-with-labels",
           "ribbon-chart-with-flexible-gaps",
@@ -748,39 +869,11 @@
           "highlighted-ribbon-chart",
           "normalized-stacked-bar-with-labels",
           "titanic-survival-mosaic",
+          "mosaic-chart",
           "nested-mosaic-chart",
-          "small-multiple-pie-charts",
-          "pie-chart",
-          "donut-chart",
-          "nightingale-rose-diagram",
-          "polar-ribbon-chart",
-          "bottle-fill-chart",
-          "chartaccent-sub-saharan-africa",
-          "labeled-heatmap",
-          "activity-heatmap",
-          "sequential-color-gradient",
-          "titanic-survival-unit-grid",
-          "hatched-stacked-bars",
-          "actual-versus-projected",
-          "pattern-palette",
-          "scanned-pattern-bars",
-          "stratigraphic-column",
-          "fish-pictogram-bars",
-          "barley-slope-chart",
-          "faceted-scatter-plot",
-          "scatter-plot",
-          "scatter-plot-with-point-labels",
-          "colored-scatter-plot",
-          "point-labels-avoiding-a-trend-line",
-          "connected-scatter-plot",
-          "gapminder-animated",
-          "gapminder-trails",
-          "bar-chart-race",
-          "bar-chart-with-value-labels",
-          "waffle-chart",
-          "diverging-likert-chart-with-gaps",
-          "diverging-likert-chart",
-          "population-pyramid"
+          "layered-bars-and-area",
+          "population-pyramid",
+          "diverging-likert-chart"
         ]
       ],
       [
@@ -800,11 +893,10 @@
           "streamgraph-with-band-labels",
           "line-chart-with-inline-labels",
           "line-chart-with-end-labels",
-          "seattle-highs-calendar-heatmap",
-          "stacked-monthly-sales-on-a-time-axis",
-          "seattle-winter-weather-by-month",
           "seattle-highs-by-day-of-the-week",
-          "layered-bars-and-area",
+          "seattle-winter-weather-by-month",
+          "stacked-monthly-sales-on-a-time-axis",
+          "seattle-highs-calendar-heatmap",
           "nightingale-rose-chart"
         ]
       ]
@@ -1571,6 +1663,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "rect", "spread", "stack"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -1610,6 +1703,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -1634,6 +1728,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -1672,6 +1767,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -1706,6 +1802,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": ["stack"],
       "upper": [],
       "similar": [
@@ -1743,6 +1840,7 @@
         "v"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -1787,6 +1885,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution", "time"],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -1812,6 +1911,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "line"],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "similar": [
@@ -1848,6 +1948,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -1881,6 +1982,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -1921,6 +2023,7 @@
         "ribbon"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": ["ribbon"],
       "upper": [],
       "similar": [
@@ -1960,6 +2063,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -1985,6 +2089,7 @@
       "grammar": "gofish",
       "constructs": ["Color", "Color.gradient", "chart", "rect", "table"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -2017,6 +2122,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -2053,6 +2159,7 @@
         "struct"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -2078,6 +2185,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "chunk", "derive", "rect", "repeat", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -2118,6 +2226,7 @@
         "table"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -2151,6 +2260,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "similar": [
@@ -2185,6 +2295,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": ["stack"],
       "upper": [],
       "variantOf": "stacked-area-chart",
@@ -2222,6 +2333,7 @@
         "rect"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "variantOf": "stacked-monthly-sales-on-a-time-axis",
@@ -2257,6 +2369,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -2298,6 +2411,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": ["stack"],
       "upper": ["Coord"],
       "similar": [
@@ -2336,6 +2450,7 @@
         "text"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -2378,6 +2493,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -2391,8 +2507,8 @@
       ]
     },
     "gotree-sunburst": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -2409,6 +2525,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -2442,6 +2559,7 @@
         "pack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -2456,8 +2574,8 @@
       ]
     },
     "gotree-node-link-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -2473,6 +2591,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -2508,6 +2627,7 @@
         "tile"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -2531,6 +2651,7 @@
       "grammar": "bluefish",
       "constructs": [".name()", ".path()"],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -2572,6 +2693,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -2593,7 +2715,7 @@
         "spread": 2.12
       },
       "coord": "none",
-      "data": ["distribution", "relations"],
+      "data": ["relations"],
       "dressing": [],
       "grammar": "bluefish",
       "constructs": [
@@ -2617,6 +2739,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -2651,6 +2774,7 @@
         "line"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -2690,6 +2814,7 @@
         "selectAll"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -2724,6 +2849,7 @@
         "line"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -2745,7 +2871,7 @@
         "scatter": 2.0
       },
       "coord": "none",
-      "data": ["distribution", "categories", "quantities"],
+      "data": ["categories", "quantities"],
       "dressing": ["annotations"],
       "grammar": "gofish",
       "constructs": [
@@ -2764,6 +2890,7 @@
         "selectAll"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -2796,6 +2923,7 @@
         "table"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label", "Color"],
       "similar": [
@@ -2841,6 +2969,7 @@
         "timer"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": ["line"],
       "upper": ["timer"],
       "similar": [
@@ -2884,6 +3013,7 @@
         "timer"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label", "timer"],
       "similar": [
@@ -2923,6 +3053,7 @@
         "timer"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["timer", "Coord"],
       "variantOf": "bird-migration-e-controls",
@@ -2960,6 +3091,7 @@
         "timer"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["timer"],
       "similar": [
@@ -2998,6 +3130,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": ["stack"],
       "upper": ["Effect"],
       "similar": [
@@ -3032,6 +3165,7 @@
         "spread"
       ],
       "kind": "other",
+      "dataRooms": [],
       "also": [],
       "upper": ["Pattern", "Color"],
       "similar": [
@@ -3070,6 +3204,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Pattern"],
       "similar": [
@@ -3095,6 +3230,7 @@
       "grammar": "gofish",
       "constructs": ["Color", "Color.gradient", "chart", "rect", "spread"],
       "kind": "other",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -3131,6 +3267,7 @@
         "spread"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -3156,6 +3293,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -3181,6 +3319,7 @@
       "grammar": "gofish",
       "constructs": ["Unit", "Unit.time", "chart", "ribbon"],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "similar": [
@@ -3207,6 +3346,7 @@
       "grammar": "gofish",
       "constructs": ["Unit", "Unit.time", "chart", "ribbon", "stack"],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": ["stack"],
       "upper": [],
       "similar": [
@@ -3232,6 +3372,7 @@
       "grammar": "gofish",
       "constructs": ["Unit", "Unit.time", "chart", "group", "ribbon"],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "similar": [
@@ -3257,6 +3398,7 @@
       "grammar": "gofish",
       "constructs": [".layer()", "chart", "circle", "line", "scatter"],
       "kind": "chart",
+      "dataRooms": [],
       "also": ["line"],
       "upper": [],
       "similar": [
@@ -3298,6 +3440,7 @@
         "ribbon"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": ["ribbon"],
       "upper": [],
       "similar": [
@@ -3345,6 +3488,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution", "time"],
       "also": ["ribbon"],
       "upper": [],
       "similar": [
@@ -3387,6 +3531,7 @@
         "text"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution", "time"],
       "also": ["ribbon"],
       "upper": [],
       "similar": [
@@ -3413,6 +3558,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "circle", "scatter", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -3440,6 +3586,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "line", "scatter", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": ["scatter"],
       "upper": [],
       "similar": [
@@ -3464,6 +3611,7 @@
       "grammar": "gofish",
       "constructs": [".label()", "chart", "circle", "scatter"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -3498,6 +3646,7 @@
         "line"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -3532,6 +3681,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": ["stack"],
       "upper": ["label"],
       "similar": [
@@ -3567,6 +3717,7 @@
         "selectAll"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -3591,6 +3742,7 @@
       "grammar": "gofish",
       "constructs": ["Coord", "Coord.clock", "chart", "rect", "stack"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -3616,6 +3768,7 @@
       "grammar": "gofish",
       "constructs": ["Coord", "Coord.clock", "chart", "rect", "stack"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -3651,6 +3804,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -3684,6 +3838,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -3717,6 +3872,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -3742,6 +3898,7 @@
       "grammar": "gofish",
       "constructs": ["Color", "Color.gradient", "chart", "circle", "scatter"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -3777,6 +3934,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Pattern", "Color"],
       "similar": [
@@ -3811,6 +3969,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Pattern", "Color"],
       "similar": [
@@ -3845,6 +4004,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Pattern"],
       "similar": [
@@ -3881,6 +4041,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Pattern"],
       "similar": [
@@ -3921,6 +4082,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -3955,6 +4117,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -3991,6 +4154,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "variantOf": "stacked-monthly-sales-on-a-time-axis",
@@ -4030,6 +4194,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "variantOf": "stacked-monthly-sales-on-a-time-axis",
@@ -4065,6 +4230,7 @@
         "rect"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -4103,6 +4269,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "similar": [
@@ -4141,6 +4308,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "variantOf": "stacked-monthly-sales-on-a-time-axis",
@@ -4177,6 +4345,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "variantOf": "seattle-winter-weather-by-month",
@@ -4214,6 +4383,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["label"],
       "variantOf": "seattle-winter-weather-by-month",
@@ -4251,6 +4421,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["label"],
       "variantOf": "seattle-winter-weather-by-month",
@@ -4289,6 +4460,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "similar": [
@@ -4325,6 +4497,7 @@
         "rect"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "variantOf": "seattle-winter-weather-by-month",
@@ -4361,6 +4534,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "similar": [
@@ -4381,11 +4555,12 @@
         "stack": 2.83
       },
       "coord": "none",
-      "data": ["distribution", "categories", "quantities"],
+      "data": ["categories", "quantities"],
       "dressing": [],
       "grammar": "gofish",
       "constructs": [".normalize()", "chart", "field", "rect", "stack"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -4424,6 +4599,7 @@
         "ribbon"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": ["ribbon"],
       "upper": [],
       "similar": [
@@ -4449,6 +4625,7 @@
       "grammar": "gofish",
       "constructs": ["Color", "Color.palette", "chart", "rect", "spread"],
       "kind": "other",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -4473,6 +4650,7 @@
       "grammar": "gofish",
       "constructs": ["Color", "Color.palette", "chart", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -4509,6 +4687,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": ["ribbon"],
       "upper": ["Color"],
       "similar": [
@@ -4544,6 +4723,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color", "Coord"],
       "similar": [
@@ -4569,6 +4749,7 @@
       "grammar": "gofish",
       "constructs": ["Unit", "Unit.time", "chart", "line"],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -4594,6 +4775,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "line"],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "similar": [
@@ -4619,6 +4801,7 @@
       "grammar": "gofish",
       "constructs": [".label()", "chart", "rect", "spread", "stack"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "variantOf": "stacked-bar-chart-with-labels",
@@ -4656,6 +4839,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -4692,6 +4876,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": ["ribbon"],
       "upper": [],
       "similar": [
@@ -4729,6 +4914,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Pattern", "Effect"],
       "similar": [
@@ -4767,6 +4953,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Pattern", "Effect"],
       "similar": [
@@ -4806,6 +4993,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["Effect", "Coord"],
       "similar": [
@@ -4841,6 +5029,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": ["ribbon"],
       "upper": [],
       "similar": [
@@ -4877,6 +5066,7 @@
         "region"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -4911,6 +5101,7 @@
         "text"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -4948,6 +5139,7 @@
         "struct"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -4970,7 +5162,7 @@
         "scatter": 2.0
       },
       "coord": "none",
-      "data": ["geography", "distribution", "categories", "quantities"],
+      "data": ["geography", "categories", "quantities"],
       "dressing": ["color"],
       "grammar": "gofish",
       "constructs": [
@@ -4990,6 +5182,7 @@
         "struct"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Color"],
       "similar": [
@@ -5012,7 +5205,7 @@
         "scatter": 2.0
       },
       "coord": "none",
-      "data": ["distribution", "categories", "quantities"],
+      "data": ["categories", "quantities"],
       "dressing": [],
       "grammar": "gofish",
       "constructs": [
@@ -5028,6 +5221,7 @@
         "struct"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5068,6 +5262,7 @@
         "struct"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": ["label", "Color"],
       "similar": [
@@ -5101,6 +5296,7 @@
         "text"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -5126,6 +5322,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5159,6 +5356,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5183,6 +5381,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5208,6 +5407,7 @@
       "grammar": "gofish",
       "constructs": ["chart", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "variantOf": "bar-chart",
@@ -5235,6 +5435,7 @@
       "grammar": "gofish",
       "constructs": [".label()", "chart", "rect", "spread", "stack"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -5269,6 +5470,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -5301,6 +5503,7 @@
         "spread"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5335,6 +5538,7 @@
         "tile"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5368,6 +5572,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5402,6 +5607,7 @@
         "table"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5427,6 +5633,7 @@
       "grammar": "atom",
       "constructs": ["Color", "Color.palette", "chart", "circle", "spread"],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -5473,6 +5680,7 @@
         "scatter"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -5515,6 +5723,7 @@
         "v"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label", "Effect"],
       "similar": [
@@ -5539,6 +5748,7 @@
       "grammar": "vega-lite",
       "constructs": ["chart", "circle", "log", "scatter"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5559,11 +5769,12 @@
         "scatter": 2.0
       },
       "coord": "none",
-      "data": ["time", "distribution", "categories", "quantities"],
+      "data": ["distribution", "categories", "quantities"],
       "dressing": [],
       "grammar": "vega-lite",
       "constructs": ["chart", "rect", "scatter"],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -5589,6 +5800,7 @@
       "grammar": "vega-lite",
       "constructs": [".resolve()", "chart", "circle", "layer", "scatter"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -5614,6 +5826,7 @@
       "grammar": "vega-lite",
       "constructs": ["chart", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "variantOf": "bar-chart",
@@ -5639,6 +5852,7 @@
       "grammar": "vega-lite",
       "constructs": ["chart", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "variantOf": "bar-chart",
@@ -5675,6 +5889,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "variantOf": "stacked-bar-chart",
@@ -5699,7 +5914,7 @@
         "spread": 2.12
       },
       "coord": "none",
-      "data": ["time", "categories", "quantities"],
+      "data": ["categories", "quantities"],
       "dressing": [],
       "grammar": "vega-lite",
       "constructs": [
@@ -5719,6 +5934,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": ["ribbon"],
       "upper": [],
       "similar": [
@@ -5754,6 +5970,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": [],
       "variantOf": "stacked-bar-chart",
@@ -5788,6 +6005,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "variantOf": "stacked-bar-chart",
@@ -5814,6 +6032,7 @@
       "grammar": "vega-lite",
       "constructs": [".bin()", ".count()", "chart", "field", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": [],
       "similar": [
@@ -5853,6 +6072,7 @@
         "text"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Coord"],
       "variantOf": "bird-migration-e-controls",
@@ -5889,6 +6109,7 @@
         "timer"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["timer", "Coord"],
       "variantOf": "bird-migration-e-controls",
@@ -5937,6 +6158,7 @@
         "timer"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["timer", "Coord"],
       "similar": [
@@ -5974,6 +6196,7 @@
         "timer"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["timer"],
       "similar": [
@@ -6009,6 +6232,7 @@
         "scatter"
       ],
       "kind": "chart",
+      "dataRooms": ["time"],
       "also": [],
       "upper": ["Coord"],
       "variantOf": "bird-migration-e-controls",
@@ -6045,6 +6269,7 @@
         "spreadY"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6080,6 +6305,7 @@
         "rect"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -6118,6 +6344,7 @@
         "v"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6157,6 +6384,7 @@
         "v"
       ],
       "kind": "chart",
+      "dataRooms": ["distribution"],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -6191,6 +6419,7 @@
         "spreadY"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6225,6 +6454,7 @@
         "tile"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -6258,6 +6488,7 @@
         "stack"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6290,6 +6521,7 @@
         "tile"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -6332,6 +6564,7 @@
         "spreadY"
       ],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6352,7 +6585,7 @@
         "spread": 1.5
       },
       "coord": "none",
-      "data": ["hierarchy", "distribution", "quantities"],
+      "data": ["hierarchy", "quantities"],
       "dressing": [],
       "grammar": "gofish",
       "constructs": [
@@ -6368,6 +6601,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6392,6 +6626,7 @@
       "grammar": "gofish",
       "constructs": [".tooltip()", "chart", "rect", "spread"],
       "kind": "chart",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6427,6 +6662,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6463,6 +6699,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6507,6 +6744,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6540,6 +6778,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -6573,6 +6812,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "variantOf": "three-point-set-topologies",
@@ -6598,6 +6838,7 @@
       "grammar": "bluefish",
       "constructs": ["ellipse", "map", "spread"],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6633,6 +6874,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": ["label"],
       "similar": [
@@ -6676,6 +6918,7 @@
         "text"
       ],
       "kind": "diagram",
+      "dataRooms": [],
       "also": [],
       "upper": [],
       "similar": [
@@ -6689,8 +6932,8 @@
       ]
     },
     "gotree-readable-tree-layout": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -6706,6 +6949,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6719,8 +6963,8 @@
       ]
     },
     "gotree-h-tree-layout": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 5.41
       },
@@ -6737,6 +6981,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6750,8 +6995,8 @@
       ]
     },
     "gotree-orthogonal-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -6767,6 +7012,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6781,8 +7027,8 @@
       ]
     },
     "gotree-spiral-layout": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -6802,6 +7048,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -6816,8 +7063,8 @@
       ]
     },
     "gotree-slice-treemap": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -6827,6 +7074,7 @@
       "grammar": "gotree",
       "constructs": ["rect", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6841,8 +7089,8 @@
       ]
     },
     "gotree-dendrogram": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -6858,6 +7106,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6872,8 +7121,8 @@
       ]
     },
     "gotree-barcode-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -6883,6 +7132,7 @@
       "grammar": "gotree",
       "constructs": ["rect", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6897,8 +7147,8 @@
       ]
     },
     "gotree-garden-layout": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -6914,6 +7164,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6927,8 +7178,8 @@
       ]
     },
     "gotree-radial-deep-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {},
       "coord": "polar",
       "data": ["hierarchy", "relations"],
@@ -6936,6 +7187,7 @@
       "grammar": "gotree",
       "constructs": [".clock()"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -6950,8 +7202,8 @@
       ]
     },
     "gotree-oval-treemap": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 5.41
       },
@@ -6961,6 +7213,7 @@
       "grammar": "gotree",
       "constructs": ["ellipse", "tree.alternate", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -6975,8 +7228,8 @@
       ]
     },
     "gotree-polar-icicle": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -6993,6 +7246,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -7007,8 +7261,8 @@
       ]
     },
     "gotree-hv-drawing": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 5.83
       },
@@ -7025,6 +7279,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -7038,8 +7293,8 @@
       ]
     },
     "gotree-cartesian-deep-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -7055,6 +7310,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -7068,8 +7324,8 @@
       ]
     },
     "gotree-multilevel-silhouette-tree": {
-      "operator": "tree",
-      "operators": ["tree", "line", "layer"],
+      "operator": "line",
+      "operators": ["line", "layer"],
       "scores": {
         "layer": 0.71,
         "line": 2.0
@@ -7089,13 +7345,14 @@
         "rect"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
         "balloon-chart",
-        "grouped-box-and-whisker-plot",
-        "icicle-chart",
-        "treemap"
+        "gotree-radial-deep-tree",
+        "gotree-spiral-layout",
+        "grouped-box-and-whisker-plot"
       ],
       "pc": [
         0.2058, -0.0454, 0.1975, -0.0399, -0.1931, 0.1549, 0.0341, -0.1732,
@@ -7103,8 +7360,8 @@
       ]
     },
     "gotree-hierarchical-sector-chart": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -7121,6 +7378,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -7135,8 +7393,8 @@
       ]
     },
     "gotree-treemap": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 5.41
       },
@@ -7146,6 +7404,7 @@
       "grammar": "gotree",
       "constructs": ["rect", "tree.alternate", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -7160,8 +7419,8 @@
       ]
     },
     "gotree-indented-pixel-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -7171,6 +7430,7 @@
       "grammar": "gotree",
       "constructs": ["rect", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -7184,8 +7444,8 @@
       ]
     },
     "gotree-tyre-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -7202,6 +7462,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -7216,8 +7477,8 @@
       ]
     },
     "gotree-sector-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -7234,6 +7495,7 @@
         "tree.tree"
       ],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": ["Coord"],
       "similar": [
@@ -7248,8 +7510,8 @@
       ]
     },
     "gotree-indented-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.0
       },
@@ -7259,6 +7521,7 @@
       "grammar": "gotree",
       "constructs": ["rect", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "variantOf": "gotree-indented-pixel-tree",
@@ -7273,8 +7536,8 @@
       ]
     },
     "gotree-nested-pie-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 5.41
       },
@@ -7284,6 +7547,7 @@
       "grammar": "gotree",
       "constructs": ["rect", "tree.alternate", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -7297,8 +7561,8 @@
       ]
     },
     "gotree-stair-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
@@ -7308,6 +7572,7 @@
       "grammar": "gotree",
       "constructs": ["rect", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -7321,8 +7586,8 @@
       ]
     },
     "gotree-cascaded-treemap": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 5.41
       },
@@ -7332,6 +7597,7 @@
       "grammar": "gotree",
       "constructs": ["rect", "tree.alternate", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -7345,17 +7611,18 @@
       ]
     },
     "gotree-elastic-hierarchy": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 4.41
       },
       "coord": "none",
-      "data": ["hierarchy", "distribution", "quantities"],
+      "data": ["hierarchy", "quantities"],
       "dressing": [],
       "grammar": "gotree",
       "constructs": ["rect", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [
@@ -7370,8 +7637,8 @@
       ]
     },
     "gotree-beam-tree": {
-      "operator": "tree",
-      "operators": ["tree"],
+      "operator": "none",
+      "operators": [],
       "scores": {
         "tree": 5.41
       },
@@ -7381,6 +7648,7 @@
       "grammar": "gotree",
       "constructs": ["rect", "tree.alternate", "tree.combine", "tree.tree"],
       "kind": "chart",
+      "dataRooms": ["tree"],
       "also": [],
       "upper": [],
       "similar": [

@@ -4,8 +4,11 @@ Reads features.json (construct use per work, from features.mts), the PCA
 positions in analysis.json and each story's source and folder, and writes
 tags.json: for each work
 
-  operator    the ONE layout operator that most decides the picture
+  operator    the ONE layout operator that most decides the picture (none
+              for a GoTree tree, which hangs only in the Tree room)
   operators   every layout operator it uses, heaviest first
+  dataRooms   the upper floor's Data rooms it also hangs in: tree (the
+              works GoTree lays out), distribution, time
   coord       none, polar, wavy or geo
   data        what kind of data it shows (one or more)
   dressing    what is laid over the picture (zero or more)
@@ -92,7 +95,11 @@ SIGNALS = {
     "spread": {"c:spread": 1.5, "c:spreadX": 1.5, "c:spreadY": 1.5},
 }
 # The rooms are named by the construct itself, as it is written in code.
-OPERATOR_NAMES = {op: op.title() for op in ["spread", "stack", "scatter", "partition", "table", "tile", "line", "ribbon", "layer", "tree"]}
+# `tree` (GoTree's layout) is no ground-floor room: a tree's works hang in
+# the upper floor's Tree room, and on the ground floor under the construct
+# that leads once tree is set aside (none for most).
+OPERATOR_NAMES = {op: op.title() for op in ["spread", "stack", "scatter", "partition", "table", "tile", "line", "ribbon", "layer"]}
+OPERATOR_NAMES["none"] = "None"
 
 # Works that hang in a second ground-floor room as well, because a second
 # construct is as visible in the picture as the first.
@@ -125,6 +132,34 @@ ALSO = {
 # The upper floor: what cuts across the layout constructs. Each room is named
 # by the GoFish word for it; a work here also hangs in its ground-floor room.
 UPPER = ["label", "Pattern", "Effect", "Color", "timer", "Coord"]
+# and, sharing the upper floor, the rooms by what the data is
+DATA_ROOMS = ["tree", "distribution", "time"]
+# The groups of rooms, each with its word: on the directory board, over the
+# doors, in the Rooms list and on the map.
+GROUPS = [
+    {"word": "Operators", "floor": 0, "rooms": list(OPERATOR_NAMES)[:-1]},
+    {"word": "Customization", "floor": 1, "rooms": UPPER},
+    {"word": "Data", "floor": 1, "rooms": DATA_ROOMS},
+]
+
+# The data rule tags a work `distribution` or `time` on any sign of it; the
+# Data rooms (and the index's Data facet) take only the works whose picture
+# is about it. These are taken out, each with why.
+DATA_OUT = {
+    "distribution": {
+        "quantum-circuit-equivalence": "a circuit diagram; the overlap strategy only places its gates",
+        "penguins-four-shapes": "outlines around each species: groups, not how values spread",
+        "mosaic-chart": "shares of a whole, not a spread of values",
+        "us-airports-by-nearest-hub": "regions by nearest hub, not a density",
+        "voronoi-cells-of-a-scatterplot": "cells around points, not a density",
+        "nested-boxes-tree": "a hierarchy of boxes",
+        "gotree-elastic-hierarchy": "a hierarchy whose node widths carry values",
+    },
+    "time": {
+        "1d-strip-plot": "daily rain as one strip of values: the dates are not shown",
+        "layered-bars-and-area": "two years as two categories, not a time axis",
+    },
+}
 
 
 def upper_rooms(t):
@@ -260,6 +295,21 @@ def main():
             t["kind"] = OVERRIDES.get(p["id"], {}).get("kind") or kind_of(p, t["operator"], grammar, p["hall"])
         if marks:
             over_marks[p["id"]] = {"facets": marks, "why": o["why"]}
+        # a tree laid out by GoTree goes to the Tree room; on the ground floor
+        # it hangs under the construct that leads without tree, if any
+        is_tree = t["operator"] == "tree"
+        if is_tree:
+            t["operators"] = [x for x in t["operators"] if x != "tree"]
+            t["operator"] = t["operators"][0] if t["operators"] else "none"
+        else:
+            t["operators"] = [x for x in t["operators"] if x != "tree"]
+        for d, out_ids in DATA_OUT.items():
+            if p["id"] in out_ids and d in t["data"]:
+                t["data"] = [x for x in t["data"] if x != d]
+                over_marks.setdefault(p["id"], {"facets": [], "why": ""})
+                over_marks[p["id"]]["facets"].append("data")
+                over_marks[p["id"]]["why"] = "; ".join(x for x in (over_marks[p["id"]]["why"], f"not {d}: {out_ids[p['id']]}") if x)
+        t["dataRooms"] = (["tree"] if is_tree else []) + [d for d in ("distribution", "time") if d in t["data"]]
         t["also"] = [o for o in ALSO.get(p["id"], []) if o != t["operator"]]
         t["upper"] = upper_rooms(t)
         out[p["id"]] = t
@@ -332,7 +382,7 @@ def main():
     counts = {}
     for f in ["operator", "coord", "grammar", "kind"]:
         counts[f] = dict(Counter(t[f] for t in out.values()).most_common())
-    for f in ["data", "dressing"]:
+    for f in ["data", "dressing", "dataRooms"]:
         counts[f] = dict(Counter(v for t in out.values() for v in t[f]).most_common())
     # ---- variants follow their lead in a short path ---------------------------
     for g in variant_groups:
@@ -387,7 +437,9 @@ def main():
     res = {
         "note": "Facets per work, made by tags.py. 'overrides' lists the facets set by hand and why.",
         "operator_names": OPERATOR_NAMES,
-        "floors": {"ground": list(OPERATOR_NAMES), "upper": UPPER},
+        "floors": {"ground": [o for o in OPERATOR_NAMES if o != "none"], "upper": UPPER + DATA_ROOMS},
+        "groups": GROUPS,
+        "data_out": DATA_OUT,
         "counts": counts,
         "overrides": over_marks,
         "variant_groups": variant_groups,
@@ -407,7 +459,7 @@ def main():
     for i, t in out.items():
         for o in t["also"]:
             by[o].append(i)
-        for o in t["upper"]:
+        for o in t["upper"] + t["dataRooms"]:
             by[o].append(i)
     for op, ids in by.items():
         lead = [i for i in ids if "variantOf" not in out[i]]
@@ -420,10 +472,11 @@ def counts_of(out, f):
 
 DOCS = "https://gofish.graphics/js/examples/"
 FACET_DOC = {
-    "operator": "the one layout operator that most decides the picture",
+    "operator": "the one layout operator that most decides the picture (none for a tree GoTree lays out with nothing else)",
     "operators": "every layout operator the work uses, heaviest first",
     "also": "other ground-floor rooms the work also hangs in, when a second construct is as visible in the picture",
-    "upper": "the upper-floor rooms it also hangs in: label, Pattern, Effect, Color, timer, Coord",
+    "upper": "the upper-floor Customization rooms it also hangs in: label, Pattern, Effect, Color, timer, Coord",
+    "dataRooms": "the upper-floor Data rooms it also hangs in: tree (laid out by GoTree), distribution, time",
     "coord": "the coordinate transform: none, polar, wavy or geo",
     "data": "what kind of data it shows (one or more)",
     "dressing": "what is laid over the picture: annotations, patterns, effects, color, axes and legends, motion, interaction (zero or more)",
@@ -446,7 +499,7 @@ def llm_index(res, halls):
                 "title": meta[i]["title"],
                 "description": meta[i].get("description", ""),
                 "url": DOCS + i,
-                **{k: t[k] for k in ("operator", "operators", "also", "upper", "coord", "data", "dressing", "grammar", "kind", "constructs")},
+                **{k: t[k] for k in ("operator", "operators", "also", "upper", "dataRooms", "coord", "data", "dressing", "grammar", "kind", "constructs")},
                 "variantOf": t.get("variantOf"),
                 "variants": next((g["members"] for g in res["variant_groups"] if g["lead"] == i), []),
                 "similar": t["similar"],
@@ -467,15 +520,19 @@ def llm_index(res, halls):
         "Facets:",
         "",
     ]
-    for k in ("operator", "coord", "data", "dressing", "grammar", "kind", "constructs", "variantOf"):
+    for k in ("operator", "dataRooms", "coord", "data", "dressing", "grammar", "kind", "constructs", "variantOf"):
         lines.append(f"- `{k}`: {FACET_DOC[k]}")
     for op, ids in res["index_order"]["operator"]:
-        lines += ["", f"## {res['operator_names'][op]} (`{op}`)", ""]
+        head = f"## {res['operator_names'][op]} (`{op}`)"
+        if op == "none":
+            head += ": trees laid out by GoTree, with no other operator; they hang in the upper floor's Tree room"
+        lines += ["", head, ""]
         for i in ids:
             for j in [i] + byid[i]["variants"]:
                 r = byid[j]
                 tags = ["also=" + ",".join(r["also"])] if r["also"] else []
                 tags += ["upper=" + ",".join(r["upper"])] if r["upper"] else []
+                tags += ["dataRooms=" + ",".join(r["dataRooms"])] if r["dataRooms"] else []
                 tags += [f"coord={r['coord']}"] if r["coord"] != "none" else []
                 tags += ["data=" + ",".join(r["data"])] if r["data"] else []
                 tags += ["dressing=" + ",".join(r["dressing"])] if r["dressing"] else []

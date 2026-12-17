@@ -448,12 +448,27 @@
       @media (max-width: 640px) {
         .atr-hint {
           bottom: 88px;
+          font-size: 0.9rem;
+          left: 12px;
+          right: 12px;
+          width: fit-content;
+          margin: 0 auto;
+          transform: none;
+          white-space: normal;
+          text-wrap: balance;
+          text-align: center;
         }
         .atr-hint .wide {
           display: none;
         }
         .atr-hint .narrow {
           display: inline;
+        }
+        /* on the landing the stairs fill the foot of a phone: the line
+           goes up under the top strip, over the ceiling */
+        .atr-hint.on-landing {
+          bottom: auto;
+          top: 66px;
         }
       }
       .atr-hint.gone {
@@ -2144,14 +2159,14 @@
           right: -8vw;
         }
         .ent-planter {
-          width: 32px;
-          height: 32px;
+          width: 26px;
+          height: 28px;
         }
         .ent-planter.l {
-          left: -40px;
+          left: -34px;
         }
         .ent-planter.r {
-          right: -40px;
+          right: -34px;
         }
         .ent-pavement {
           height: 10%;
@@ -2206,8 +2221,9 @@
           font-size: 10px;
           letter-spacing: 0.14em;
         }
+        /* clear of the right planter, at the street's edge */
         .ent-index {
-          right: 5%;
+          right: 4%;
           bottom: 3%;
         }
         .ei-sign {
@@ -3067,6 +3083,7 @@
             name: r.name,
             blurb: r.blurb,
             floor: r.floor,
+            group: r.group,
             index: r.ring_index, // around its own floor's ring
             plan: r,
             pieces: r.members
@@ -3082,12 +3099,18 @@
           (f) => data.rooms.filter((r) => r.floor === f).length
         );
         data.roomById = new Map(data.rooms.map((r) => [r.id, r]));
-        // a work's own room is the one of its leading construct
+        data.groups = plan.groups.map((g) => ({
+          ...g,
+          rooms: g.rooms.map((id) => data.roomById.get(id)).filter(Boolean),
+        }));
+        // a work's own room is the one of its leading construct, or (a tree
+        // GoTree lays out, with none) its first Data room
         data.roomOfPiece = new Map();
         for (const [id, t] of Object.entries(data.tags.works)) {
-          const r = data.roomById.get(t.operator);
-          if (r && r.pieces.some((p) => p.id === id))
-            data.roomOfPiece.set(id, r);
+          const r = [t.operator, ...(t.dataRooms || [])]
+            .map((k) => data.roomById.get(k))
+            .find((q) => q && q.pieces.some((p) => p.id === id));
+          if (r) data.roomOfPiece.set(id, r);
         }
       }
       // the works shown for a room outside it, beside each of its doors and
@@ -3643,10 +3666,11 @@
       // the eye looks up a little in the atrium, so both floors show
       const STAND_PITCH = 5;
       const PLAN_FILE = "./plan-museum.json";
-      // the floors' category words, on the directory board, the walls, the
-      // top strip and the map
-      const FLOOR_WORDS = ["Operators", "Customization"];
+      // The groups of rooms, each with its word (plan.py, from tags.py
+      // GROUPS): on the directory board, over the doors, in the Rooms list
+      // and on the map. A floor can hold more than one group.
       const floorName = (f) => (f ? "Upper floor" : "Ground floor");
+      const groupsOn = (f) => data.groups.filter((g) => g.floor === f);
       const FOG_NEAR = 6000,
         FOG_FAR = 26000;
       let T = null; // the three module
@@ -3754,6 +3778,7 @@
           Lh,
           aFoot,
           aTop,
+          aLand: aTop + 1.2 * U, // the landing, where the eye arrives
           at: along(es, ec),
         };
         es.openings.push({
@@ -3876,7 +3901,7 @@
         G.line = { pts: line, cum };
         const B = P(-h - 0.25 * U, 0);
         G.bstand = { x: B[0], z: B[1], yaw: G.stand.yaw, pitch: -13 };
-        const L = P(E.aTop + 1.2 * U, 0);
+        const L = P(E.aLand, 0);
         G.landing = { x: L[0], z: L[1], yaw: G.stand.yaw, pitch: ARRIVE_PITCH };
         const O = P(E.Lh - 0.3 * U, 0); // just inside the front doors
         G.outside = { x: O[0], z: O[1], yaw: G.stand.yaw, pitch: 0 };
@@ -4832,6 +4857,7 @@
             doors.filter((d) => d.side === s && d.floor === f);
           const g = mine(0),
             u = mine(1);
+          const groundWord = (groupsOn(0)[0]?.word || "").toUpperCase();
           const bal = s.balcony;
           const mid = s.L / 2;
           // the ground word
@@ -4842,9 +4868,7 @@
               letters(
                 S,
                 s,
-                s === E.side
-                  ? "STAIRS TO THE UPPER FLOOR"
-                  : FLOOR_WORDS[0].toUpperCase(),
+                s === E.side ? "STAIRS TO THE UPPER FLOOR" : groundWord,
                 mid,
                 UP_FLOOR - SLAB / 2 - 4,
                 BALCONY_D + 2,
@@ -4852,33 +4876,28 @@
               );
             else if (s !== E.side) {
               const top = Math.max(...g.map((d) => d.signTop));
+              letters(S, s, groundWord, mid, top + 0.55 * U, 3, 0.36 * U);
+            }
+          }
+          // over the upper signs, smaller than the ground word: each group's
+          // word at the middle of its doors on this wall
+          for (const grp of groupsOn(1)) {
+            const gu = u.filter((d) => d.room.group === grp.word);
+            if (!gu.length) continue;
+            const top = Math.max(...gu.map((d) => d.signTop));
+            const at = gu.reduce((a, d) => a + d.at, 0) / gu.length;
+            if (top + 0.6 * U < CEIL)
               letters(
                 S,
                 s,
-                FLOOR_WORDS[0].toUpperCase(),
-                mid,
-                top + 0.55 * U,
+                grp.word.toUpperCase(),
+                clamp(at, 3 * U, s.L - 3 * U),
+                Math.min(top + 0.4 * U, CEIL - 0.35 * U),
                 3,
-                0.36 * U
+                0.24 * U,
+                { color: "#8a7a64" }
               );
-            }
           }
-          if (!u.length) continue;
-          // over the upper signs, smaller than the ground word, at the
-          // middle of the upper doors on this wall
-          const top = Math.max(...u.map((d) => d.signTop));
-          const at = u.reduce((a, d) => a + d.at, 0) / u.length;
-          if (top + 0.6 * U < CEIL)
-            letters(
-              S,
-              s,
-              FLOOR_WORDS[1].toUpperCase(),
-              clamp(at, 3 * U, s.L - 3 * U),
-              Math.min(top + 0.4 * U, CEIL - 0.35 * U),
-              3,
-              0.24 * U,
-              { color: "#8a7a64" }
-            );
         }
       }
       function baseboard(VC, a0, a1, y = FLOOR) {
@@ -5055,10 +5074,52 @@
           grp.add(fl);
         }
         VC.matrix(grp.matrixWorld);
-        // the outer doors: two glass leaves in a dark frame
-        for (const x of [-DW2, 0, DW2 - 14])
+        // the outer doors: a dark frame, and two glass leaves in it, hung
+        // at its sides, that swing out on to the street as the visitor
+        // walks out (C3.frontLeaves; not in the bake, so it holds open or
+        // shut)
+        for (const x of [-DW2, DW2 - 14])
           VC.box(x, x + 14, up, dTop, -L - 6, -L + 6, () => 0x3a3028);
         VC.box(-DW2, DW2, dTop - 14, dTop, -L - 6, -L + 6, () => 0x3a3028);
+        {
+          const LW = DW2 - 14,
+            LH = dTop - 14 - up;
+          const frame = basic({ color: 0x3a3028, fog: false });
+          const brass = basic({ color: 0xc79a3e, fog: false });
+          const glass = basic({
+            color: 0xdfeaee,
+            transparent: true,
+            opacity: 0.16,
+            depthWrite: false,
+            fog: false,
+            side: T.DoubleSide,
+          });
+          const box = (m, x0, x1, y0, y1, d) => {
+            const b = new T.Mesh(new T.BoxGeometry(x1 - x0, y1 - y0, d), m);
+            b.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0);
+            b.userData.exact = true;
+            return b;
+          };
+          C3.frontLeaves = [-1, 1].map((sx) => {
+            const g = new T.Group();
+            g.position.set(sx * LW, up, -L);
+            // in the leaf's frame: x from the hinge (0) to the meeting edge
+            const o = -sx; // the way to the middle
+            const X = (a, b) => (o > 0 ? [a, b] : [-b, -a]);
+            g.add(box(frame, ...X(0, 10), 0, LH, 10));
+            g.add(box(frame, ...X(LW - 7, LW), 0, LH, 10));
+            g.add(box(frame, ...X(0, LW), LH - 10, LH, 10));
+            g.add(box(frame, ...X(0, LW), 0, 26, 10));
+            g.add(box(brass, ...X(LW - 22, LW - 16), 0.42 * LH, 0.62 * LH, 14));
+            const pane = quadMesh(LW - 17, LH - 36, glass);
+            pane.position.set((o * (10 + LW - 7)) / 2, (26 + LH - 10) / 2, 0);
+            pane.userData.exact = true;
+            g.add(pane);
+            g.userData.sx = sx;
+            grp.add(g);
+            return g;
+          });
+        }
         // the walks either side of the stairs, solid to the floor: from
         // the landing to the balcony, with a railing over the stairs
         const sw = E.sw;
@@ -5306,10 +5367,12 @@
       // the landing, high enough to walk under.
       function directoryBoard(S, VC, grp) {
         const { E } = G;
-        const a = E.Lh - 1.3 * U - 4.8 * U; // ahead of where the eye arrives
-        const BW = 2.7 * U,
-          BH = 1.6 * U;
-        const y0 = FLOOR + STORY + 1.85 * U,
+        // ahead of where the eye arrives on the landing, all of it in view
+        // there below the top strip, the stairs still seen under it
+        const a = E.aLand - 6.2 * U;
+        const BW = 3.6 * U,
+          BH = 1.02 * U;
+        const y0 = FLOOR + STORY + 2.05 * U,
           y1 = y0 + BH;
         const px = 2;
         const [c, x] = canvas2d(BW * px, BH * px);
@@ -5319,44 +5382,87 @@
         x.strokeStyle = "#c79a3e";
         x.lineWidth = 3;
         x.strokeRect(9, 9, BW - 18, BH - 18);
-        const floors = [0, 1].map((f) => ({
-          head: floorName(f),
-          word: FLOOR_WORDS[f],
-          names: data.rooms.filter((r) => r.floor === f).map((r) => r.name),
+        // a column for each group, as wide as its names need: its floor,
+        // its word, its rooms in rows
+        const PAD = 28,
+          GAP = 30;
+        const cols = data.groups.map((g) => ({
+          head: floorName(g.floor).toUpperCase(),
+          word: g.word,
+          names: g.rooms.map((r) => r.name),
         }));
-        const PAD = 30;
-        let y = PAD + 6;
-        for (const f of floors) {
+        x.font = '500 20px "Spline Sans Mono", monospace';
+        const nameW = (n) => x.measureText(n).width;
+        // names per row: three for a long list, fewer for a short one
+        for (const k of cols)
+          k.per = Math.min(3, Math.ceil(k.names.length / 2));
+        const colW = cols.map((k) => {
+          let w = 0;
+          for (let r = 0; r < k.names.length; r += k.per)
+            w = Math.max(w, nameW(k.names.slice(r, r + k.per).join("  ")));
+          return w;
+        });
+        const free = BW - 2 * PAD - GAP * (cols.length - 1);
+        const sc = Math.min(1, free / colW.reduce((p, q) => p + q, 0));
+        let cx = PAD;
+        cols.forEach((k, n) => {
+          const w =
+            colW[n] * sc +
+            (free - colW.reduce((p, q) => p + q, 0) * sc) / cols.length;
+          let y = PAD + 4;
           x.textBaseline = "alphabetic";
           x.textAlign = "left";
           x.fillStyle = "#e3c27a";
-          x.font = '600 15px "Spline Sans Mono", monospace';
-          const head = f.head.toUpperCase();
-          x.fillText(head, PAD, y + 24);
-          const hw = x.measureText(head).width;
+          x.font = '600 13px "Spline Sans Mono", monospace';
+          x.fillText(k.head, cx, y + 12);
           x.fillStyle = "#fbf3e1";
-          x.font = '600 30px "Fraunces", Georgia, serif';
-          x.fillText(f.word, PAD + hw + 16, y + 26);
-          y += 40;
-          x.font = '500 21px "Spline Sans Mono", monospace';
+          x.font = '600 28px "Fraunces", Georgia, serif';
+          x.fillText(k.word, cx, y + 44);
+          y += 58;
           x.fillStyle = "#efe5d0";
-          // the names in rows, as many to a row as fit
-          let line = [],
-            rows = [];
-          for (const n of f.names) {
-            const t = [...line, n].join("   ");
-            if (line.length && x.measureText(t).width > BW - 2 * PAD) {
-              rows.push(line);
-              line = [n];
-            } else line.push(n);
+          x.font = `500 ${Math.round(20 * sc)}px "Spline Sans Mono", monospace`;
+          for (let r = 0; r < k.names.length; r += k.per) {
+            x.fillText(k.names.slice(r, r + k.per).join("  "), cx, y + 20);
+            y += 27;
           }
-          if (line.length) rows.push(line);
-          for (const r of rows) {
-            x.fillText(r.join("   "), PAD, y + 22);
-            y += 29;
+          // a rule between columns
+          if (n < cols.length - 1) {
+            x.fillStyle = "rgba(199,154,62,0.45)";
+            x.fillRect(cx + w + GAP / 2 - 1, PAD, 2, BH - 2 * PAD);
           }
-          y += 14;
-        }
+          cx += w + GAP;
+        });
+        // its back, seen from the atrium floor: the museum's name, framed
+        const [cb, xb] = canvas2d(BW * px, BH * px);
+        xb.scale(px, px);
+        xb.fillStyle = "#2c2620";
+        xb.fillRect(0, 0, BW, BH);
+        xb.strokeStyle = "#c79a3e";
+        xb.lineWidth = 3;
+        xb.strokeRect(9, 9, BW - 18, BH - 18);
+        xb.textAlign = "center";
+        xb.textBaseline = "middle";
+        xb.fillStyle = "#fbf3e1";
+        xb.font = '600 64px "Fraunces", Georgia, serif';
+        const nm = "GoFish ",
+          it = "gallery";
+        const w1 = xb.measureText(nm).width;
+        xb.font = 'italic 600 64px "Fraunces", Georgia, serif';
+        const w2 = xb.measureText(it).width;
+        const sx0 = BW / 2 - (w1 + w2) / 2;
+        xb.textAlign = "left";
+        xb.font = '600 64px "Fraunces", Georgia, serif';
+        xb.fillText(nm, sx0, BH / 2 + 2);
+        xb.fillStyle = "#e3c27a";
+        xb.font = 'italic 600 64px "Fraunces", Georgia, serif';
+        xb.fillText(it, sx0 + w1, BH / 2 + 2);
+        const back = quadMesh(
+          BW,
+          BH,
+          basic({ map: texture(cb, S), side: T.FrontSide })
+        );
+        back.position.set(0, (y0 + y1) / 2, -a + 14); // facing the atrium
+        grp.add(back);
         const face = quadMesh(
           BW,
           BH,
@@ -7703,6 +7809,12 @@
       // Out through the front doors: the visitor turns to them and walks
       // out, and the entrance closes in around the doors (the walk in,
       // reversed), landing on the entrance page.
+      // the front doors' glass leaves, open by k (0 shut, 1 out on to the
+      // street)
+      function swingFrontDoors(k) {
+        for (const g of C3.frontLeaves || [])
+          g.rotation.y = -g.userData.sx * k * rad(78);
+      }
       async function walkOut() {
         if (state.busy || cam.anim) return;
         state.busy = true;
@@ -7756,6 +7868,7 @@
         performance.mark("walk-out"); // a test hook
         try {
           await runCam(path, ARRIVE_MS * ANIM_SCALE, false, (t) => {
+            swingFrontDoors(smooth(clamp((t - 0.12) / 0.4, 0, 1)));
             const k = smooth(clamp((t - 0.55) / 0.45, 0, 1));
             ev.style.transform = `scale(${4 - 3 * k})`;
             ev.style.opacity = String(k);
@@ -7770,7 +7883,9 @@
             ev.style.pointerEvents =
             ev.style.transformOrigin =
               "";
-          // back at the landing, facing in, for the next walk in
+          // back at the landing, facing in, for the next walk in, the
+          // doors shut behind
+          swingFrontDoors(0);
           if (shown) showAtriumAt();
         }
       }
@@ -7798,6 +7913,7 @@
             : state.at === "balcony"
               ? "Tap a doorway, or the stairs back to the landing."
               : "Tap a doorway, or the stairs up to the landing.";
+        hint.classList.toggle("on-landing", state.at === "landing");
         if (state.at === "landing") hint.classList.remove("gone");
         if (map.open) markMap();
       }
@@ -10053,6 +10169,12 @@
           map.open ? closeMap() : openMap()
         );
         $("map-close").addEventListener("click", () => closeMap(true));
+        for (const b of document.querySelectorAll("[data-floor]")) {
+          const f = +b.dataset.floor;
+          b.textContent = `${floorName(f)}: ${groupsOn(f)
+            .map((g) => g.word.toLowerCase())
+            .join(" and ")}`;
+        }
         for (const b of document.querySelectorAll("[data-floor]"))
           b.addEventListener("click", () => {
             map.floor = +b.dataset.floor;
@@ -10583,6 +10705,23 @@
         ["atrium", "Atrium", "The ground floor's middle"],
         ["index", "Index", "Every work, with filters"],
       ];
+      // The picture beside a room's name in the Rooms list, 52 by 40
+      // pixels: its first door pick, unless that one is too faint, thin or
+      // tall to read that small. Then a bold, wide one of its works, by hand.
+      const TOC_PICK = {
+        scatter: "colored-scatter-plot", // a few faint dots in facets
+        line: "bump-chart", // one thin gray line
+        layer: "hyperedges-over-a-graph", // pale boxes of text
+        timer: "gapminder-animated", // a faint map
+        label: "stacked-bar-chart-with-labels", // a faint line with a tag
+        effect: "paper-cutout-streamgraph", // gray hatched bars
+        pattern: "color-and-pattern", // gray hatched bars, as Effect
+        distribution: "ridgeline-chart", // one strip of thin ticks
+        tree: "gotree-sunburst", // thin steps
+      };
+      const tocPickOf = (r) =>
+        r.pieces.find((p) => p.id === TOC_PICK[r.id] && p.hasThumb)?.id ||
+        r.picks[0]?.id;
       function buildDirectory() {
         tocPanel.innerHTML = "";
         const item = (box, key, name, sub) => {
@@ -10605,21 +10744,21 @@
         };
         const [pg, places] = group("Places", "toc-places");
         for (const [k, n, sub] of PLACES_TOC) item(places, k, n, sub);
-        // each floor, by its word (FLOOR_WORDS), its rooms in ring order
-        const floors = [...new Set(data.rooms.map((r) => r.floor))];
-        for (const f of floors) {
-          const [g, box] = group(FLOOR_WORDS[f]);
+        // each group, by its word, its rooms in ring order
+        for (const grp of data.groups) {
+          const [g, box] = group(grp.word);
           const h = el("div", "toc-head", g);
           h.setAttribute("aria-hidden", "true");
-          h.innerHTML = `<small>${esc(floorName(f))}</small>${esc(FLOOR_WORDS[f])}`;
+          h.innerHTML = `<small>${esc(floorName(grp.floor))}</small>${esc(grp.word)}`;
           g.insertBefore(h, box);
-          for (const r of data.rooms.filter((q) => q.floor === f)) {
+          for (const r of grp.rooms) {
             const n = r.pieces.length;
             const b = item(box, r.id, r.name, `${n} work${n === 1 ? "" : "s"}`);
             const img = el("img", "toc-thumb");
             img.alt = "";
             img.decoding = "async";
-            if (r.picks[0]) img.dataset.small = r.picks[0].id;
+            const pick = tocPickOf(r);
+            if (pick) img.dataset.small = pick;
             b.prepend(img);
           }
         }

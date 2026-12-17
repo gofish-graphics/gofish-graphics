@@ -304,6 +304,7 @@
           <select id="tag-group">
             <option value="">nothing</option>
             <option value="operator" selected>operator</option>
+            <option value="dataRooms">Data room</option>
             <option value="data">data</option>
             <option value="coord">coordinates</option>
             <option value="dressing">dressing</option>
@@ -1067,13 +1068,14 @@
       // ---- the tags table --------------------------------------------------
       const FACETS = [
         "operator",
+        "dataRooms",
         "coord",
         "data",
         "dressing",
         "grammar",
         "kind",
       ];
-      const facetLabel = { coord: "coordinates" };
+      const facetLabel = { coord: "coordinates", dataRooms: "Data room" };
       const valuesOf = (w, f) => (Array.isArray(w[f]) ? w[f] : [w[f]]);
       function buildTags() {
         $("#tag-counts").innerHTML = FACETS.map(

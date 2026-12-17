@@ -69,6 +69,7 @@
       ],
       "name": "Bars",
       "blurb": "Bars placed side by side, stacked, grouped and mirrored.",
+      "group": null,
       "polygon": [
         [-24, 28],
         [-32, 28],
@@ -147,6 +148,7 @@
       ],
       "name": "Lines and Areas",
       "blurb": "Lines, areas, ribbons and streams that connect one mark to the next.",
+      "group": null,
       "polygon": [
         [-17, -13],
         [-17, -28],
@@ -219,6 +221,7 @@
       ],
       "name": "Points and Distributions",
       "blurb": "Scatter plots, swarms, violins, croissants, box plots and histograms.",
+      "group": null,
       "polygon": [
         [-32, -28],
         [-17, -28],
@@ -291,6 +294,7 @@
       ],
       "name": "Grids and Mosaics",
       "blurb": "Mosaics, waffles, unit charts, heatmaps and binned cells.",
+      "group": null,
       "polygon": [
         [-17, -8],
         [-17, 8],
@@ -370,6 +374,7 @@
       ],
       "name": "Time",
       "blurb": "Dates on an axis, months in bins, and calendars.",
+      "group": null,
       "polygon": [
         [12, -28],
         [12, -13],
@@ -438,6 +443,7 @@
       ],
       "name": "Coordinate Transforms",
       "blurb": "Visualizations bent into polar, wavy and bottle-shaped space.",
+      "group": null,
       "polygon": [
         [-12, 28],
         [-12, 13],
@@ -507,6 +513,7 @@
       ],
       "name": "Trees",
       "blurb": "Treemaps, icicles, node-link trees and the GoTree collection.",
+      "group": null,
       "polygon": [
         [17, -13],
         [25, -13],
@@ -609,6 +616,7 @@
       ],
       "name": "Diagrams",
       "blurb": "Diagrams built from the same operators: memory, circuits, graphs and sets.",
+      "group": null,
       "polygon": [
         [25, -28],
         [25, -13],
@@ -674,6 +682,7 @@
       ],
       "name": "Annotations",
       "blurb": "Labels, callouts and enclosures drawn over a visualization.",
+      "group": null,
       "polygon": [
         [5, 28],
         [5, 13],
@@ -748,6 +757,7 @@
       ],
       "name": "Motion and Interaction",
       "blurb": "Animated transitions, trails, hover and tooltips.",
+      "group": null,
       "polygon": [
         [22, 28],
         [12, 28],
@@ -820,6 +830,7 @@
       ],
       "name": "Color and Pattern",
       "blurb": "Palettes, gradients, hatching and paper effects.",
+      "group": null,
       "polygon": [
         [-12, 13],
         [-12, 28],

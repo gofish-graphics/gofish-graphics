@@ -70,6 +70,7 @@
       ],
       "name": "Calendars and Months",
       "blurb": "Dates cut into months, weeks and years.",
+      "group": null,
       "polygon": [
         [-8, -32],
         [-8, -17],
@@ -159,6 +160,7 @@
       ],
       "name": "Points",
       "blurb": "Circles scattered on two measures, swarms, strips and slopes.",
+      "group": null,
       "polygon": [
         [-28, 12],
         [-28, -1],
@@ -230,6 +232,7 @@
       "neighbors": [],
       "name": "GoTree",
       "blurb": "Trees drawn with the GoTree grammar of parent and sibling rules.",
+      "group": null,
       "polygon": [
         [13, 32],
         [13, 5],
@@ -316,6 +319,7 @@
       ],
       "name": "Areas over Time",
       "blurb": "Lines, areas and streams over a time axis, labeled at their ends.",
+      "group": null,
       "polygon": [
         [-13, -12],
         [-28, -12],
@@ -399,6 +403,7 @@
       ],
       "name": "Color, Pattern and Units",
       "blurb": "Palettes, hatching and one-mark-per-person unit grids.",
+      "group": null,
       "polygon": [
         [4, 17],
         [4, 32],
@@ -503,6 +508,7 @@
       ],
       "name": "Diagrams",
       "blurb": "Named shapes related, aligned and arrowed to each other.",
+      "group": null,
       "polygon": [
         [28, -32],
         [28, -26],
@@ -595,6 +601,7 @@
       ],
       "name": "Polar",
       "blurb": "Stacks bent into pies, donuts and roses.",
+      "group": null,
       "polygon": [
         [-28, 19],
         [-28, 12],
@@ -676,6 +683,7 @@
       ],
       "name": "Bins",
       "blurb": "Histograms, hexbins, croissants and other counts in bins.",
+      "group": null,
       "polygon": [
         [-8, -17],
         [-8, -32],
@@ -766,6 +774,7 @@
       ],
       "name": "Nesting",
       "blurb": "Shapes nested in shapes: treemaps, icicles, planets and set outlines.",
+      "group": null,
       "polygon": [
         [28, -26],
         [28, -12],
@@ -850,6 +859,7 @@
       ],
       "name": "Motion",
       "blurb": "Animated trails, races and hover on a timer.",
+      "group": null,
       "polygon": [
         [13, -5],
         [13, -12],
@@ -930,6 +940,7 @@
       ],
       "name": "Stacks",
       "blurb": "Stacks in two directions: mosaics, ribbons, violins and ridgelines.",
+      "group": null,
       "polygon": [
         [-28, -1],
         [-28, -12],
@@ -1007,6 +1018,7 @@
       ],
       "name": "Bars",
       "blurb": "Plain bars spread side by side.",
+      "group": null,
       "polygon": [
         [13, 32],
         [4, 32],

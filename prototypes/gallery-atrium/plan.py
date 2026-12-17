@@ -106,7 +106,6 @@ OPERATOR_BLURBS = {
     "line": "Lines through ordered points: series, slopes, bumps.",
     "ribbon": "Bands between two edges: areas, streams, violins, sankey flows.",
     "layer": "Pictures put together by hand, with constraints, names and arrows.",
-    "tree": "Hierarchies laid out by GoTree.",
 }
 UPPER_BLURBS = {
     "label": "Text and marks drawn over a picture to point at its parts: labels, callouts, outlines.",
@@ -115,6 +114,9 @@ UPPER_BLURBS = {
     "Color": "Palettes, gradients and highlights that carry the data.",
     "timer": "Pictures that move: races, trails and animated points.",
     "Coord": "Pictures bent into another space: polar, wavy, a map projection.",
+    "tree": "Hierarchies laid out by GoTree: node-link trees, treemaps, icicles, sunbursts.",
+    "distribution": "How values spread: histograms, densities, swarms, violins, boxes, bins in two dimensions.",
+    "time": "Data over time: series, calendars, months and days.",
 }
 
 
@@ -136,6 +138,7 @@ def operator_groups():
                 "blurb": OPERATOR_BLURBS[op],
                 "members": mem,
                 "home": [m for m in mem if W[m]["operator"] == op],
+                "group": "Operators",
                 "lead": [],
                 "cluster": None,
                 "distinctive": [],
@@ -146,12 +149,15 @@ def operator_groups():
 
 
 def upper_groups():
-    """Upper floor: what cuts across the constructs (tags.py `upper`)."""
+    """Upper floor: what cuts across the constructs (tags.py `upper`), and
+    the rooms by what the data is (tags.py `dataRooms`), each room in its
+    group (tags.py GROUPS)."""
     tags = json.loads((HERE / "tags.json").read_text())
     W = tags["works"]
+    word = {r: g["word"] for g in tags["groups"] for r in g["rooms"]}
     out = []
     for name in tags["floors"]["upper"]:
-        mem = [p["id"] for p in HALLS["pieces"] if name in W[p["id"]].get("upper", []) and "variantOf" not in W[p["id"]]]
+        mem = [p["id"] for p in HALLS["pieces"] if name in W[p["id"]].get("upper", []) + W[p["id"]].get("dataRooms", []) and "variantOf" not in W[p["id"]]]
         if not mem:
             continue
         out.append(
@@ -161,6 +167,7 @@ def upper_groups():
                 "blurb": UPPER_BLURBS[name],
                 "members": mem,
                 "home": mem,
+                "group": word[name],
                 "lead": [],
                 "cluster": None,
                 "distinctive": [],
@@ -250,9 +257,13 @@ def shortest_tour(points):
     return path[::-1]
 
 
-def make_plan(groups, label, fixed=None, shape="full"):
+def make_plan(groups, label, fixed=None, shape="full", ret=15, wings=None, min_depth=0):
     """A ring of rooms around the atrium. `fixed` (DEPTH and ROT of the
-    ground floor) makes an upper floor over the same footprint."""
+    ground floor) makes an upper floor over the same footprint. `ret` is how
+    far a "near" floor runs up the side walls. `wings` (a group word for
+    each side) puts each group's rooms together on its own side of the
+    entrance. `min_depth`: the ring at least this deep (so a floor above,
+    with more rooms over a shorter ring, fits over it)."""
     K = len(groups)
     # ---- room sizes -----------------------------------------------------------
     M2_PER_WORK = 14.0  # floor area per work
@@ -335,7 +346,7 @@ def make_plan(groups, label, fixed=None, shape="full"):
     ATRIUM_W, ATRIUM_H = 34, 26
     ENTRY_W = 10
     MIN_DEPTH = 7
-    RET = 15
+    RET = ret
     T = sum(c["target"] for c in groups)
     G = ATRIUM_W + 2 * (fixed["depth"] if fixed else 22) + 8
     GH = ATRIUM_H + 2 * (fixed["depth"] if fixed else 22) + 8
@@ -377,7 +388,7 @@ def make_plan(groups, label, fixed=None, shape="full"):
         return grid, slices, corners, breaks
 
     # each floor's ring is as deep as its own rooms need
-    DEPTH = next(D for D in range(MIN_DEPTH, 60) if len(ring(D)[1]) * D >= T)
+    DEPTH = fixed["depth"] if fixed else max(min_depth, next(D for D in range(MIN_DEPTH, 60) if len(ring(D)[1]) * D >= T))
     if not fixed:
         G = max(ATRIUM_W, ATRIUM_H) + 2 * DEPTH + 8
         OFF = G // 2
@@ -386,7 +397,9 @@ def make_plan(groups, label, fixed=None, shape="full"):
         ex0 = OFF - ENTRY_W // 2
         ex1 = ex0 + ENTRY_W
 
-    def build(order):
+    def build(order, split=None):
+        """`split`: how many rooms go before the floor's break (the first
+        wing), when the floor is in two wings."""
         Dp = DEPTH
         grid, slices, corners, breaks = ring(Dp)
         L = len(slices)
@@ -417,6 +430,8 @@ def make_plan(groups, label, fixed=None, shape="full"):
             want = groups[order[k - 1]]["target"] * scale
             for c in range(1, L + 1):
                 bonus = -0.03 if (c in turns and k < Kn) else 0.0
+                if split is not None and k == split and c != breaks[0]:
+                    continue
                 for p in range(c):
                     if cost[k - 1][p] == INF or any(p < b < c for b in breaks) or facing(p, c) < MIN_FACE:
                         continue
@@ -449,21 +464,30 @@ def make_plan(groups, label, fixed=None, shape="full"):
 
 
     angles = np.arctan2(-Pn[:, 1], Pn[:, 0])  # screen y down, so PC2 points up
+    if wings:
+        # each wing's rooms in the order of the shortest path through their
+        # centroids; which wing goes on which side, and each path's
+        # direction, as near as can be to the rooms' PCA directions
+        paths = []
+        for w in wings:
+            idx = [str(i) for i in range(K) if groups[i]["group"] == w]
+            paths.append([int(i) for i in tour_path(idx, {i: Pn[int(i)].tolist() for i in idx})])
+        cands = [(ra + rb, len(ra)) for a, b in (paths, paths[::-1]) for ra in (a, a[::-1]) for rb in (b, b[::-1])]
+    else:
+        cands = [(direction[s:] + direction[:s], None) for direction in (cycle, cycle[::-1]) for s in range(K)]
     best = None
-    for direction in (cycle, cycle[::-1]):
-        for s in range(K):
-            order = direction[s:] + direction[:s]
-            g, st = build(order)
-            if g is None:
-                continue
-            for rot in [fixed["rot"]] if fixed else range(4):
-                pa = plan_angles(g, rot)
-                d = (pa - angles + math.pi) % (2 * math.pi) - math.pi
-                cost = float((sizes * d * d).sum())
-                if best is None or cost < best[0]:
-                    best = (cost, order, rot)
-    _, ring_order, ROT = best
-    grid, stairs = build(ring_order)
+    for order, split in cands:
+        g, st = build(order, split)
+        if g is None:
+            continue
+        for rot in [fixed["rot"]] if fixed else range(4):
+            pa = plan_angles(g, rot)
+            d = (pa - angles + math.pi) % (2 * math.pi) - math.pi
+            cost = float((sizes * d * d).sum())
+            if best is None or cost < best[0]:
+                best = (cost, order, rot, split)
+    _, ring_order, ROT, SPLIT = best
+    grid, stairs = build(ring_order, SPLIT)
     side = "SENW"[ROT]
     if ROT:
         # rotate the grid and the stairs rectangle with it
@@ -717,6 +741,7 @@ def make_plan(groups, label, fixed=None, shape="full"):
                 "neighbors": neighbors_of(i),
                 "name": c["name"],
                 "blurb": c["blurb"],
+                "group": c.get("group"),
                 "polygon": poly,
                 "holes": len(loops) - 1,
                 "area": area(i),
@@ -802,8 +827,17 @@ def museum():
     upper floor's rooms over the entrance end (the entrance wall and the
     side walls' stretches nearest it), written to plan-museum.json."""
     gshape, ushape, out, layout = "full", "near", "plan-museum.json", "near"
-    ground = make_plan(operator_groups(), f"ground floor ({layout})", shape=gshape)
-    upper = make_plan(upper_groups(), f"upper floor ({layout})", fixed=ground["_fixed"], shape=ushape)
+    tags = json.loads((HERE / "tags.json").read_text())
+    # the upper floor runs the whole way up both side walls, a group of
+    # rooms (a wing) each side of the entrance
+    RET_UP = 26  # ATRIUM_H in make_plan
+    wings = [g["word"] for g in tags["groups"] if g["floor"] == 1]
+    # the ring as deep as the upper floor needs (over its shorter ring)
+    ups = upper_groups()
+    T_up = sum(max(90, round(14.0 * len(c["members"]))) for c in ups)
+    D_up = next(D for D in range(7, 60) if (34 - 10 + 2 * D + 2 * RET_UP) * D >= T_up)
+    ground = make_plan(operator_groups(), f"ground floor ({layout})", shape=gshape, min_depth=D_up)
+    upper = make_plan(ups, f"upper floor ({layout})", fixed=ground["_fixed"], shape=ushape, ret=RET_UP, wings=wings)
     for r in ground["rooms"]:
         r["floor"] = 0
     for r in upper["rooms"]:
@@ -816,7 +850,12 @@ def museum():
     plan["grouping"] = "museum"
     plan["layout"] = layout
     plan["shapes"] = [gshape, ushape]
-    plan["near_return"] = 15  # RET in make_plan
+    plan["near_return"] = RET_UP  # RET in make_plan
+    # the groups of rooms, each with its word and floor, rooms in ring order
+    plan["groups"] = [
+        {"word": g["word"], "floor": g["floor"], "rooms": [i for f in (ground, upper) for i in f["ring_order"] if next(r for r in f["rooms"] if r["id"] == i)["group"] == g["word"]]}
+        for g in tags["groups"]
+    ]
     plan["floors"] = [
         {"name": "Ground floor", "ring_order": ground["ring_order"], "stats": ground["stats"], "adjacency": ground["adjacency"]},
         {"name": "Upper floor", "ring_order": upper["ring_order"], "stats": upper["stats"], "adjacency": upper["adjacency"]},
