@@ -2472,20 +2472,26 @@ export class GoFishNode {
   }
 
   /** Whether this node is placed at a datum on `axis` in a unit other than
-   *  `unit` (#972): by its own value position there (its `min`, `center`
-   *  or `max`), or by the parent that places it at a datum there
-   *  ({@link datumPlacement}). */
+   *  `unit` (#972): by its own value position there, or by the parent that
+   *  places it at a datum there ({@link datumPlacement}). An own end (`min`
+   *  or `max`) places the node only where it is given no data size on
+   *  `axis`: an end and a data size on one axis are one span, `[x, x + w]`,
+   *  so the size is a length from the end, in the end's unit, as a Gantt
+   *  bar's `w` is a length of its `x`. Its `center` places it at its
+   *  middle either way. */
   private placedElsewhere(axis: 0 | 1, unit: UnitVar): boolean {
     const other = (v: unknown): boolean => {
       const q = getQuantity(v);
       return q === undefined || !sameUnitVar(unitOf(q), unit);
     };
     const d = this.ownDims?.[axis];
-    if (
-      d !== undefined &&
-      [d.min, d.center, d.max].some((pos) => isValue(pos) && other(pos))
-    )
-      return true;
+    const positions =
+      d === undefined
+        ? []
+        : isValue(sizeForType(d.size))
+          ? [d.center]
+          : [d.min, d.center, d.max];
+    if (positions.some((pos) => isValue(pos) && other(pos))) return true;
     const at = this.datumPlacement(axis, unit);
     if (at === undefined) return false;
     const datum = datumOn(at.parent.constraints, axis);

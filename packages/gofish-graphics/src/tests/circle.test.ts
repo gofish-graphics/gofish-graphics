@@ -904,6 +904,37 @@ console.log("# #972: a size's kind belongs to its unit in its scale scope");
   );
 }
 
+console.log("# #972: a size given with its own start is a length from it");
+{
+  const { rect } = GoFish as any;
+  // A Gantt bar: `x` and `w` on one axis are one span, `[start, start +
+  // days]`, so `days` is a length of x, though it is another field than
+  // `start`. x spans 0 to 10 over 100 px: 10 px a day.
+  const bars = kindsOf(
+    await chart(
+      [
+        { task: "a", start: 0, days: 5 },
+        { task: "b", start: 4, days: 6 },
+      ],
+      { w: 100, h: 50, axes: false }
+    )
+      .flow(spread({ by: "task", dir: "y", spacing: 0 }))
+      .mark(rect({ x: "start", w: "days", h: 10 }))
+      .toDisplayList(),
+    ["rect"]
+  ).map((b) => [b.x, Math.abs(b.w ?? b.width)]);
+  const want = [
+    [0, 50],
+    [40, 60],
+  ];
+  check(
+    "rect({ x: start, w: days }) spans its days on x: [[0, 50], [40, 60]]",
+    bars.length === 2 &&
+      bars.every((r, i) => r.every((v, j) => Math.abs(v - want[i][j]) < 1e-6)),
+    JSON.stringify(bars)
+  );
+}
+
 console.log("# a dims option takes a datum only in a slot");
 {
   // Each channel kind reads a wrapped value itself; a dims bag is axis

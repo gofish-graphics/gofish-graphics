@@ -1665,7 +1665,12 @@ the size's unit in its scale scope, not to the mark that draws it.
   in the scope is given a size in the unit on an axis where a datum in
   another unit places the node. Its parent places it there (at a point or
   in a cell, when the parent's axis is in another unit), or its own value
-  position does (a `cx` or `x` in another unit). Then every size in that
+  position does (a `cx` in another unit, or an `x` in another unit on an
+  axis where it is given no data size). An `x` and a `w` on one axis are
+  one span, `[x, x + w]`, so the `w` is a length from the `x`, in the
+  `x`'s unit, though the two are different fields: a Gantt bar's
+  `rect({ x: "start", w: "days" })` is a length of x
+  (`GoFishNode.placedElsewhere`). Then every size in that
   unit in that scope is a glyph size (`GoFishNode.isGlyph`), whatever
   holds it: a bubble in a scatter, and a circle of the same field in a
   `group`, in a `spread`, or in a `scatter` at a pixel beside it, which is
