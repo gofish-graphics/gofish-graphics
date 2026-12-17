@@ -3,8 +3,7 @@
 // </gofish-wiki>
 
 import { CoordinateTransform, type Coordinate } from "./coord";
-import { PIXEL } from "../measure";
-import type { HasUnit } from "../schema";
+import { AREA_SHARE, PIXEL, SPAN_SHARE } from "../measure";
 import { withWire, type CoordWire } from "../wire";
 import { placePlane, flipToPlane } from "./operand";
 import type { PlanePoint } from "../geometry/plane";
@@ -25,14 +24,6 @@ export type EnvelopeOptions = {
 
 /** How many levels a shape is cut into to read its silhouette. */
 const LEVELS = 512;
-
-/** The unit of the envelope's coordinate along the cut: a share of each
- *  level's span, its budget the shape's box. A pixel of it is a pixel only
- *  where the shape is widest. */
-const SPAN_SHARE = { unit: "share of a span", traits: {} } satisfies HasUnit;
-/** The unit of the envelope's coordinate across the cut when it measures
- *  area: a share of the shape's area, its budget the shape's box. */
-const AREA_SHARE = { unit: "share of the area", traits: {} } satisfies HasUnit;
 
 /**
  * Coordinates inside a closed shape: the shape cut into rows (or, with

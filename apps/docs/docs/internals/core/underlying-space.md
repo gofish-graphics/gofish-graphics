@@ -1777,20 +1777,20 @@ share this rule (`lockAspect` in `dims.ts`).
 
 Each coordinate of a space says what it is measured in
 (`Coordinate.unit`, required): a `HasUnit`, the same record a column's
-values carry. The space hands its two units to its interior with its
-declaration (`SpaceDeclaration.units`), and a node reads the innermost one
+values carry. The space hands its coordinates to its interior with its
+declaration (`SpaceDeclaration.coordinates`), and a node reads the innermost one
 around it (`GoFishNode.measuredIn`; outside every space it is `PIXEL`).
 
-| Space              | Its coordinates' units                                           | Why                                                   |
-| ------------------ | ---------------------------------------------------------------- | ----------------------------------------------------- |
-| no coord, `linear` | `pixel`, `pixel`                                                 | the plane                                             |
-| `wavy`             | `pixel`, `pixel`                                                 | it bends the plane but keeps its lengths              |
-| `along`            | `pixel`, `pixel`                                                 | a lane's run and its offset from the path are lengths |
-| `polar`, `clock`   | `radian` (θ), `pixel` (r)                                        | a radius is a length, an angle is not                 |
-| `spiral`           | `radian`, `pixel`                                                | as polar                                              |
-| `envelope`         | `share of a span` across, `pixel` (or `share of the area`) along | the operand's span and its run                        |
-| `geo`              | `degree`, `degree`                                               | longitude and latitude                                |
-| `ternary`          | `percent` for each share                                         | a share of a whole                                    |
+| Space              | Its coordinates' units                                                      | Why                                                   |
+| ------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------- |
+| no coord, `linear` | `pixel`, `pixel`                                                            | the plane                                             |
+| `wavy`             | `pixel`, `pixel`                                                            | it bends the plane but keeps its lengths              |
+| `along`            | `pixel`, `pixel`                                                            | a lane's run and its offset from the path are lengths |
+| `polar`, `clock`   | `radian` (θ), `pixel` (r)                                                   | a radius is a length, an angle is not                 |
+| `spiral`           | `radian`, `pixel`                                                           | as polar                                              |
+| `envelope`         | `pixel` (or `share of the area`) across the cut, `share of a span` along it | a level's run and the operand's span at it            |
+| `geo`              | `degree`, `degree`                                                          | longitude and latitude                                |
+| `ternary`          | `percent` for each share                                                    | a share of a whole                                    |
 
 A size in pixels is a length only on a coordinate measured in pixels. On
 any other a leaf whose size there is pixels (its claim has no σ in it: a

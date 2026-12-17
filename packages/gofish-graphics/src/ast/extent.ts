@@ -227,6 +227,10 @@ export const shiftExtent = (extent: Extent, by: Pwl.Value): Extent =>
         Pwl.add(extent.descent, Pwl.negate(by))
       );
 
+/** Where the middle of a claim's box sits from its origin. */
+export const extentMiddle = (extent: Extent): Pwl.Pwl =>
+  Pwl.scale(0.5, Pwl.add(extent.ascent, Pwl.negate(extent.descent)));
+
 /** A claim grown by `padding` pixels on each side (a nest's inset). */
 export const padExtent = (extent: Extent, padding: number): Extent =>
   Extent(
@@ -335,10 +339,7 @@ const widenTo = <S extends UnderlyingSpace | undefined>(
   // Centered on the claim's middle, `to` reaches half its width each way;
   // each side reaches the farther of the claim and that end, so a claim
   // already as wide (one widened before) is left as it is.
-  const middle = Pwl.scale(
-    0.5,
-    Pwl.add(extent.ascent, Pwl.negate(extent.descent))
-  );
+  const middle = extentMiddle(extent);
   const reach = Pwl.affine(width(to) / 2, 0);
   return [
     widenedSpace,

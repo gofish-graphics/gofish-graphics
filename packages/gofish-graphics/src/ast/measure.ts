@@ -148,6 +148,21 @@ export const PERCENT = {
   traits: { CanSum: {} },
 } satisfies HasUnit;
 
+/** The unit of `Coord.envelope`'s coordinate along the cut: a share of
+ *  each level's span, its budget the shape's box. A pixel of it is a pixel
+ *  only where the shape is widest. */
+export const SPAN_SHARE = {
+  unit: "share of a span",
+  traits: {},
+} satisfies HasUnit;
+
+/** The unit of `Coord.envelope`'s coordinate across the cut when it
+ *  measures area: a share of the shape's area, its budget the shape's box. */
+export const AREA_SHARE = {
+  unit: "share of the area",
+  traits: {},
+} satisfies HasUnit;
+
 /** Whether `a` and `b` are one unit, so amounts in them compare: a length
  *  in one is a length in the other. */
 export const sameUnit = (a: HasUnit, b: HasUnit): boolean => a.unit === b.unit;

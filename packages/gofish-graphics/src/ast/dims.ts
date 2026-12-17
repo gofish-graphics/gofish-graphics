@@ -1,4 +1,5 @@
 import { Frontend } from "gofish-ir";
+import type { Coordinate } from "./coordinateTransforms/coord";
 import type { HasUnit } from "./schema";
 import { PIXEL, sameUnit } from "./measure";
 import { isValue, scaleValue, type MaybeValue } from "./data";
@@ -195,15 +196,12 @@ export type PointCoordinates = {
 /** The scope outside every coordinate space. */
 export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
 
-/** What a `coord` node declares about the space it opens: the names of
- *  its coordinates, in order (`x` and `y` for a space that names none of
- *  its own), what its axes are measured in, and the transform's type. */
+/** What a `coord` node declares about the space it opens: its
+ *  coordinates, in order (`x` and `y` for a space that names none of its
+ *  own), each with what it is measured in (a node reads that through
+ *  `GoFishNode.measuredIn`), and the transform's type. */
 export type SpaceDeclaration = {
-  coordinates?: readonly string[];
-  /** What the box's two axes are measured in inside the space
-   *  (`Coordinate.unit`): a node reads it through
-   *  `GoFishNode.measuredIn`. */
-  units: readonly [HasUnit, HasUnit];
+  coordinates: readonly Coordinate[];
   /** Set when the coordinates are not each an axis (three of a plane):
    *  then a point is written in all of them. */
   point?: PointCoordinates;
@@ -225,7 +223,8 @@ export const axisScopeFor = (
   space: SpaceDeclaration,
   outer: AxisScope
 ): AxisScope => {
-  const { coordinates = [], point } = space;
+  const { point } = space;
+  const coordinates = space.coordinates.map((c) => c.name);
   const warpedBy = space.type === "linear" ? outer.warpedBy : space.type;
   if (point !== undefined)
     return { names: BASE_AXIS_SCOPE.names, warpedBy, point };

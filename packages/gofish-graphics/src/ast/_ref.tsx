@@ -1050,9 +1050,9 @@ const translateUpTo = (
   return sum;
 };
 
-/** The coordinate spaces `node` is drawn through, from its parent up to
- *  `stop` (left out): each ancestor with an `interiorTransform` whose
- *  interior holds `node`. A space's operand (the shape it reads, as
+/** The coordinate spaces `node` is drawn through, innermost first, from its
+ *  parent up to `stop` (left out): each ancestor that opens a space
+ *  (`_space`) whose interior holds `node`. A space's operand (the shape it reads, as
  *  `Coord.envelope(ref(glass))` reads the glass) is its child but not in
  *  its interior: it is read in the space's own frame. */
 export const spacesAbove = (
@@ -1065,8 +1065,7 @@ export const spacesAbove = (
     n && n !== stop;
     child = n, n = n.parent
   )
-    if (n.interiorTransform !== undefined && n._space?.operand !== child)
-      spaces.push(n);
+    if (n._space !== undefined && n._space.operand !== child) spaces.push(n);
   return spaces;
 };
 
@@ -1074,7 +1073,9 @@ export const spacesAbove = (
  *  coordinate space on `axis`: the box it is drawn at says it does not
  *  embed there (see `GoFishNode.resolveEmbedding`): a mark sized in pixels,
  *  a placed text or image. A node whose box says nothing (a group) is an
- *  extent of the space. */
+ *  extent of the space. It holds on a pixel axis too (polar's r), where
+ *  the mark still takes room; `GoFishNode.pointOn` is the part of it on
+ *  an axis not measured in pixels, where the mark takes none. */
 const inkOn = (node: GoFishNode, axis: 0 | 1): boolean =>
   node.drawnDims()?.[axis]?.embedded === false;
 
@@ -1105,7 +1106,7 @@ function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
   const ends = ([0, 1] as const).map((axis) => {
     const { min = 0, size = 0 } = local[axis];
     const lo = translateUpTo(target, space, axis) + min;
-    if (!inkOn(target, axis)) return { lo, hi: lo + size, ink: 0 };
+    if (local[axis].embedded !== false) return { lo, hi: lo + size, ink: 0 };
     const mid = lo + size / 2;
     return { lo: mid, hi: mid, ink: size };
   });
@@ -1117,7 +1118,7 @@ function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
     space.interiorTransform!().transform
   );
   const thickness = Math.max(ends[0].ink, ends[1].ink) / 2;
-  const pad: [number, number] = drawnAsPoint(target)
+  const pad: [number, number] = local.every((d) => d.embedded === false)
     ? [ends[0].ink / 2, ends[1].ink / 2]
     : [thickness, thickness];
   const axisDims = (lo: number, hi: number, p: number) => ({

@@ -80,7 +80,7 @@ import { walkItems } from "../interaction/runtime";
 import { readLive, sharedDecision } from "../interaction/live";
 import type { LiveValue } from "../interaction/live";
 import type { AnimationRule } from "../animation/paint";
-import { GoFishRef } from "./_ref";
+import { GoFishRef, spacesAbove } from "./_ref";
 import { getScopeRegistry, type GlyphRoom } from "./solver/scopes";
 import { GoFishAST } from "./_ast";
 import { CoordinateTransform } from "./coordinateTransforms/coord";
@@ -146,6 +146,7 @@ import {
   Extent,
   padExtent,
   scalesWithSigma,
+  extentMiddle,
 } from "./extent";
 import * as Pwl from "./solver/pwl";
 import {
@@ -2527,35 +2528,23 @@ export class GoFishNode {
    * not in its interior: it is measured as the space itself is.
    */
   public measuredIn(dim: 0 | 1): HasUnit {
-    for (
-      let child: GoFishNode = this, n = this.parent;
-      n;
-      child = n, n = n.parent
-    )
-      if (n._space !== undefined && n._space.operand !== child)
-        return n._space.units[dim];
-    return PIXEL;
+    return (
+      spacesAbove(this, undefined)[0]?._space!.coordinates[dim].unit ?? PIXEL
+    );
   }
-
-  /** Per axis, whether this mark is a point there ({@link pointOn}),
-   *  decided by its claim. */
-  private _pointOn: [boolean, boolean] = [false, false];
 
   /**
-   * Whether this mark is a point of the space it sits in on `dim`. A pixel
-   * size is a length only on an axis measured in pixels
-   * ({@link measuredIn}). On any other (polar's angle, in radians; a geo
-   * space's degrees), a leaf whose size there is pixels (its claim has no σ
-   * in it: a literal size, a measured text, a glyph at a point) claims
+   * Per axis, whether this mark is a point of the space it sits in there,
+   * decided by its claim. A pixel size is a length only on an axis measured
+   * in pixels ({@link measuredIn}). On any other (polar's angle, in radians;
+   * a geo space's degrees), a leaf whose size there is pixels (its claim has
+   * no σ in it: a literal size, a measured text, a glyph at a point) claims
    * nothing: it lays out at size 0 at the middle of its box (its origin
    * moved there), and is drawn at its pixel size about the point the space
-   * maps that middle to
-   * ({@link drawnDims}). A size made a length of the space by hand
-   * (`emX`, `embedded: true`) is one.
+   * maps that middle to ({@link drawnDims}). A size made a length of the
+   * space by hand (`emX`, `embedded: true`) is one.
    */
-  public pointOn(dim: 0 | 1): boolean {
-    return this._pointOn[dim];
-  }
+  public pointOn: [boolean, boolean] = [false, false];
 
   /** `claim` with each axis it is a point on ({@link pointOn}) collapsed
    *  to the middle of its box, less the middle's pixel offset from its
@@ -2564,8 +2553,8 @@ export class GoFishNode {
     claim: Size<Extent | undefined>
   ): Size<Extent | undefined> {
     return claim.map((e, dim) => {
-      if (e === undefined || !this._pointOn[dim]) return e;
-      const middle = Pwl.scale(0.5, Pwl.add(e.ascent, Pwl.negate(e.descent)));
+      if (e === undefined || !this.pointOn[dim]) return e;
+      const middle = extentMiddle(e);
       const at = Pwl.addConstant(middle, -Pwl.at(middle, 0));
       return Extent(at, Pwl.negate(at));
     }) as Size<Extent | undefined>;
@@ -2581,16 +2570,12 @@ export class GoFishNode {
   /** The box it draws: its laid-out box, widened on each axis it is a
    *  point on ({@link pointOn}) to its pixel size about the point. */
   public drawnDims(): Dimensions | undefined {
-    const dims = this.intrinsicDims;
-    if (dims === undefined) return undefined;
-    if (this._inkSize[0] === undefined && this._inkSize[1] === undefined)
-      return dims;
-    return dims.map((d, dim) => {
+    return this.intrinsicDims?.map((d, dim) => {
       const ink = this._inkSize[dim];
       if (ink === undefined) return d;
       const mid = d.min ?? 0;
       return { ...d, min: mid - ink / 2, size: ink };
-    }) as Dimensions;
+    }) as Dimensions | undefined;
   }
 
   /** One run of {@link resolveExtent}. */
@@ -2607,7 +2592,7 @@ export class GoFishNode {
     );
     const glyph = this.glyphClaim(own);
     const dims = this.args?.dims as OwnDims<unknown> | undefined;
-    this._pointOn = ([0, 1] as const).map(
+    this.pointOn = ([0, 1] as const).map(
       (dim) =>
         this.children.length === 0 &&
         dims?.[dim]?.embedded !== true &&
@@ -3752,7 +3737,7 @@ export class GoFishNode {
     this._inkSize = [undefined, undefined];
     for (const dim of [0, 1] as const) {
       const d = this.intrinsicDims[dim];
-      if (!this._pointOn[dim] || d?.size === undefined) continue;
+      if (!this.pointOn[dim] || d?.size === undefined) continue;
       this._inkSize[dim] = d.size;
       const middle = (d.min ?? 0) + d.size / 2;
       this.intrinsicDims[dim] = { ...d, min: 0, size: 0 };

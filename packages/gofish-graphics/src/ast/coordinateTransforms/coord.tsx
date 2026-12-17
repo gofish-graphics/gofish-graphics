@@ -466,8 +466,7 @@ export const coord = createNodeOperator(
     // Its own `axes` and `grid` are keyed in that scope, as a mark's `dims`
     // inside it are.
     const spaceDeclaration: SpaceDeclaration = {
-      coordinates: coordinates.map((c) => c.name),
-      units: [coordinates[0].unit, coordinates[1].unit],
+      coordinates,
       // Coordinates that are not each an axis take a point in all of them.
       point:
         map.dependency === undefined

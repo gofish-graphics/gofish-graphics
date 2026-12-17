@@ -29,7 +29,8 @@ import { Extent, impliedExtent, niceScope } from "../ast/extent";
 import { ScopeRegistry, seatInScope } from "../ast/solver/scopes";
 import { pxOf } from "../ast/domain";
 import { debugUnderlyingSpaceTree, GoFishNode } from "../ast/_node";
-import { sameUnitVar, type UnitVar } from "../ast/measure";
+import { PIXEL, RADIAN, sameUnitVar, type UnitVar } from "../ast/measure";
+import { PIXEL_COORDINATES } from "../ast/coordinateTransforms/coord";
 import { valueUnits } from "../ast/underlyingSpace";
 import { DatumValueImpl } from "../ast/data";
 import {
@@ -49,6 +50,12 @@ import { positionNode } from "../ast/graphicalOperators/positionNode";
 import { value } from "../ast/data";
 import { declared } from "./testHelpers";
 import { resolveLayerBaseSpaces } from "../ast/constraints/compose";
+
+/** A polar space's coordinates, as `Coord.polar()` declares them. */
+const POLAR_COORDINATES = [
+  { name: "theta", unit: RADIAN },
+  { name: "r", unit: PIXEL },
+];
 
 let passed = 0;
 let failed = 0;
@@ -323,9 +330,9 @@ console.log("# space: an axis is named by the innermost coordinate space");
   });
   const leaf = new GoFishNode({ type: "leaf", layout }, []);
   const linear = new GoFishNode({ type: "coord", layout }, [leaf]);
-  linear._space = { type: "linear" };
+  linear._space = { type: "linear", coordinates: PIXEL_COORDINATES };
   const polar = new GoFishNode({ type: "coord", layout }, [linear]);
-  polar._space = { type: "polar", coordinates: ["theta", "r"] };
+  polar._space = { type: "polar", coordinates: POLAR_COORDINATES };
   ok(
     "inside polar, the axes are theta and r",
     linear.parent === polar &&
@@ -733,7 +740,7 @@ console.log("# space: a measure clash says what to do");
     },
     [overlayNode]
   );
-  polar._space = { coordinates: ["theta", "r"], type: "polar" };
+  polar._space = { coordinates: POLAR_COORDINATES, type: "polar" };
   const inPolar = throws(() => overlayNode.resolveUnderlyingSpace());
   ok(
     "inside a coordinate space the axis takes the space's name",

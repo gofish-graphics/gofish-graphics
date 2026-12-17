@@ -206,17 +206,22 @@ const orthogonalRouter: Router = (b0, b1, { dir, opts }) => {
         ? 0
         : 1
       : dir;
-  const turn =
-    opts?.turn === "start"
-      ? c0[axis]
-      : opts?.turn === "end"
-        ? c1[axis]
-        : (c0[axis] + c1[axis]) / 2;
-  const bend0 = byAxis(axis, turn, c0[1 - axis]);
-  const bend1 = byAxis(axis, turn, c1[1 - axis]);
-  if (opts?.turn === "start") return [segment(c0, bend1), segment(bend1, c1)];
-  if (opts?.turn === "end") return [segment(c0, bend0), segment(bend0, c1)];
-  return [segment(c0, bend0), segment(bend0, bend1), segment(bend1, c1)];
+  switch (opts?.turn) {
+    case "start": {
+      const bend = byAxis(axis, c0[axis], c1[1 - axis]);
+      return [segment(c0, bend), segment(bend, c1)];
+    }
+    case "end": {
+      const bend = byAxis(axis, c1[axis], c0[1 - axis]);
+      return [segment(c0, bend), segment(bend, c1)];
+    }
+    default: {
+      const mid = (c0[axis] + c1[axis]) / 2;
+      const bend0 = byAxis(axis, mid, c0[1 - axis]);
+      const bend1 = byAxis(axis, mid, c1[1 - axis]);
+      return [segment(c0, bend0), segment(bend0, bend1), segment(bend1, c1)];
+    }
+  }
 };
 
 /**
