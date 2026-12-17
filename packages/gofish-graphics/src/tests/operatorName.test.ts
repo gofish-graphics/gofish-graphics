@@ -12,6 +12,7 @@ import {
   chart,
   layer,
   line,
+  polygon,
   rect,
   ref,
   selectAll,
@@ -172,6 +173,39 @@ async function main() {
       sitesOf(refs) === "Morris+Morris,Crookston+Crookston",
       sitesOf(refs)
     );
+  }
+
+  // A field-bound polygon's row node takes the operator's name in the tree,
+  // as a rect's does, so `ref(name)` finds it (#1070).
+  for (const [what, mark] of [
+    ["rect", rect({ w: 10, h: "v" })],
+    ["field-bound polygon", polygon({ points: "ring" })],
+  ] as const) {
+    const one = [
+      {
+        n: "a",
+        v: 2,
+        ring: [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ],
+      },
+    ];
+    let error = "";
+    try {
+      await layer([
+        chart(one)
+          .flow(spread({ by: "n", dir: "x" }).name("cells"))
+          .mark(mark),
+        rect({ x: 50, y: 50, w: 5, h: 5 }).name("b"),
+      ])
+        .relate(() => [line({}, [ref("cells"), ref("b")])])
+        .toDisplayList(size);
+    } catch (e: any) {
+      error = String(e?.message);
+    }
+    check(`ref(name) finds a ${what} named by its operator`, !error, error);
   }
 
   report();
