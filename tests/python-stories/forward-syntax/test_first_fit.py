@@ -132,7 +132,7 @@ def story_label_record_hidden():
         .flow(spread(by="fruit", dir="x", spacing=2))
         .mark(rect(h="boxes", fill="#76b7b2"))
     )
-    return (spec, {"w": 120, "h": 200})
+    return (spec, {"w": 90, "h": 200})
 
 
 # ─── A grouped axis ──────────────────────────────────────────────────────
@@ -187,3 +187,54 @@ def story_none_passes():
         first_fit([dict(w=360, h=180, axes=True), dict(w=260, h=140, axes=True)]),
     ).mark(_visits_line())
     return (spec, {"w": 200, "h": 120})
+
+
+# ─── Ticks thin with height ──────────────────────────────────────────────
+
+# Visitors at one store, by the hour of a long day.
+HOURLY = [
+    {
+        "hour": 6 + i,
+        "visitors": math.floor(22 + 18 * math.sin((i / 15) * math.pi) + 0.5),
+    }
+    for i in range(16)
+]
+
+
+def _thinning():
+    return (
+        chart(HOURLY)
+        .flow(spread(by="hour", dir="x", spacing=2))
+        .mark(rect(h="visitors", fill="#4e79a7"))
+    )
+
+
+def story_ticks_tall():
+    return (_thinning(), {"w": 360, "h": 420})
+
+
+def story_ticks_short():
+    return (_thinning(), {"w": 360, "h": 150})
+
+
+# ─── Automatic label angle ───────────────────────────────────────────────
+
+
+def _auto_angle():
+    return (
+        chart(FRUIT, axes={"x": {"label": {"angle": "auto"}}})
+        .flow(spread(by="fruit", dir="x", spacing=6))
+        .mark(rect(h="boxes"))
+    )
+
+
+def story_auto_wide():
+    return (_auto_angle(), {"w": 560, "h": 260})
+
+
+def story_auto_narrow():
+    return (_auto_angle(), {"w": 300, "h": 260})
+
+
+def story_auto_narrower():
+    return (_auto_angle(), {"w": 180, "h": 260})

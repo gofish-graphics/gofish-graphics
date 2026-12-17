@@ -106,7 +106,7 @@ const labelRecord = () =>
     .mark(rect({ h: "boxes", fill: "#76b7b2" }));
 
 export const LabelRecordHidden: StoryObj = {
-  render: show(labelRecord, 120, 200),
+  render: show(labelRecord, 90, 200),
 };
 
 // ─── A grouped axis ──────────────────────────────────────────────────────
@@ -174,3 +174,34 @@ const nonePasses = () =>
   ).mark(line({ x: "day", y: "visitors", stroke: "#4e79a7", strokeWidth: 2 }));
 
 export const NonePasses: StoryObj = { render: show(nonePasses, 200, 120) };
+
+// ─── Ticks thin with height ──────────────────────────────────────────────
+// No choice is written: a number axis draws the densest 1-2-5 step of
+// ticks whose labels do not overlap. The same chart, tall and short.
+
+/** Visitors at one store, by the hour of a long day. */
+const hourly = Array.from({ length: 16 }, (_, i) => ({
+  hour: 6 + i,
+  visitors: Math.round(22 + 18 * Math.sin((i / 15) * Math.PI)),
+}));
+
+const thinning = () =>
+  chart(hourly)
+    .flow(spread({ by: "hour", dir: "x", spacing: 2 }))
+    .mark(rect({ h: "visitors", fill: "#4e79a7" }));
+
+export const TicksTall: StoryObj = { render: show(thinning, 360, 420) };
+export const TicksShort: StoryObj = { render: show(thinning, 360, 150) };
+
+// ─── Automatic label angle ───────────────────────────────────────────────
+// `label.angle: "auto"` tries 0, -45 and -90 degrees, then hides the row.
+// A turned label reads up and ends at its tick.
+
+const autoAngle = () =>
+  chart(fruit, { axes: { x: { label: { angle: "auto" } } } })
+    .flow(spread({ by: "fruit", dir: "x", spacing: 6 }))
+    .mark(rect({ h: "boxes" }));
+
+export const AutoWide: StoryObj = { render: show(autoAngle, 560, 260) };
+export const AutoNarrow: StoryObj = { render: show(autoAngle, 300, 260) };
+export const AutoNarrower: StoryObj = { render: show(autoAngle, 180, 260) };
