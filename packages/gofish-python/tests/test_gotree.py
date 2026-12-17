@@ -128,10 +128,15 @@ class TestTree:
         assert time.perf_counter() - start < 5
         assert isinstance(t, Mark)
 
-    def test_coord_wraps_the_tree_in_a_layer(self):
+    def test_coord_holds_the_nodes_and_the_links_are_outside_it(self):
+        # The nodes are laid out inside the coord; the links are drawn on the
+        # screen, outside it, between where the nodes are drawn.
         t = tree(DATA, coord=Coord.polar())
-        assert ir(t)["options"] == {"coord": {"type": "polar"}}
-        assert ir(t)["children"][0]["type"] == "layer"
+        space = ir(t)["children"][0]
+        assert space["options"] == {"coord": {"type": "polar"}}
+        assert space["children"][0]["type"] == "layer"
+        assert len(links(t)) == 4
+        assert "relate" not in space
 
 
 class TestLinks:
@@ -200,6 +205,12 @@ class TestLinks:
         line = links(tree(DATA, link={"curve": Curve.orthogonal}, parent_child=diagonal))[0]
         assert line["options"]["curve"] == {"kind": "orthogonal", "bend": "auto"}
         assert "dir" not in line["options"]
+
+    def test_orthogonal_bends_automatically_under_a_coord(self):
+        # The growth axis is an axis of the coord's frame, not of the screen
+        # the links are drawn on.
+        line = links(tree(DATA, link={"curve": Curve.orthogonal}, coord=Coord.polar()))[0]
+        assert line["options"]["curve"] == {"kind": "orthogonal", "bend": "auto"}
 
     def test_orthogonal_keeps_the_growth_axis(self):
         line = links(tree(DATA, link={"curve": Curve.orthogonal}))[0]

@@ -417,13 +417,23 @@ def _link_mark(opts: Dict[str, Any], source: str, target: str, growth_dir: Optio
     ).z_order(-1)
 
 
-def _edges(root: _Node, link: Any, parent_child: CombinerSpec) -> List[Mark]:
+def _edges(
+    root: _Node, link: Any, parent_child: CombinerSpec, in_coord: bool
+) -> List[Mark]:
     if link == "none":
         return []
     edges = []
     for node in root.breadth_first():
         # The growth axis of the parent_child combiner at the parent's depth.
-        growth_dir = getattr(_resolve(parent_child, node.depth), "growth_dir", None)
+        # It is an axis of the layout's frame. The links are drawn on the
+        # screen (outside the coord, see `tree`), which is that frame only
+        # when there is no coord; under one it names no screen axis, so the
+        # link reads its bend from the endpoints.
+        growth_dir = (
+            None
+            if in_coord
+            else getattr(_resolve(parent_child, node.depth), "growth_dir", None)
+        )
         for child in node.children:
             opts = _link_options(link, node, child)
             if opts is not None:
@@ -481,10 +491,12 @@ def tree(
     node_tree = _render_tree(
         root, _or(node, _default_node), parent_child, _or(sibling, _DEFAULT_SIBLING)
     )
-    edges = _edges(root, link, parent_child)
+    edges = _edges(root, link, parent_child, coord is not None)
     # The edges are relate clauses over the node tree's names, so each reads
-    # the final positions of the two nodes it connects.
-    composed = layer([node_tree]).relate(lambda: edges)
+    # the final positions of the two nodes it connects. Under a coord the
+    # nodes are laid out inside it and the edges are drawn outside it, on the
+    # screen, between where the nodes are drawn, so a straight link is a
+    # straight chord.
     if coord is not None:
-        return layer([composed], coord=coord)
-    return composed
+        return layer([layer([node_tree], coord=coord)]).relate(lambda: edges)
+    return layer([node_tree]).relate(lambda: edges)

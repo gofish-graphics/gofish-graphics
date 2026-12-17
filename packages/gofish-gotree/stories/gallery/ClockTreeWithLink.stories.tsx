@@ -23,10 +23,10 @@ import { combine, byDepth, mount, flareVis, gotreeBlues } from "./_shared";
 // NOTES:
 //  - Link: curveStepBefore. GoTree draws each link as a step in SCREEN space
 //    (a vertical trunk under the root and horizontal branches across the hub).
-//    GoFish draws a link inside the coord, so it is warped with the space; there
-//    is no way to ask for a link drawn straight on the screen between two
-//    warped anchors. The links are linear chords, and each runs between
-//    neighboring wedges, so they are mostly hidden.
+//    tree() draws its links on the screen too, between where the wedges are
+//    drawn, so each link is a straight chord across the disc. A step that
+//    turns at one end is still missing (`Curve.orthogonal` turns at the
+//    middle), so the links stay linear.
 const meta: Meta = { title: "GoTree / Gallery / ClockTreeWithLink" };
 export default meta;
 
