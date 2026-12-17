@@ -34,13 +34,6 @@ import {
   roleFor,
 } from "../displayList/lowerHelpers";
 import { DEFAULT_TONE } from "../roles";
-import { imageCentroid } from "../coordinateTransforms/coordUtils";
-/** PROTOTYPE (proposals/point-nodes): per space drawn in one lowering, the
- *  one ink σ of its data-radius circles and the items it sizes. */
-const inkFits = new WeakMap<
-  object,
-  { sigma: number; items: { item: DisplayList.EllipseItem; n: number }[] }
->();
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Ellipse = ({
   fill = DEFAULT_TONE.accent,
@@ -49,15 +42,8 @@ export const Ellipse = ({
   opacity = 1,
   fillOpacity,
   aspectRatio,
-  ink,
   ...fancyDims
 }: {
-  /** PROTOTYPE (proposals/point-nodes, not for merge): a circle's ink. The
-   *  circle's box is its room; its ink is a round circle at the center of
-   *  the room as drawn. `radius` is the ink radius when given (pixels, or
-   *  data read on the picture's length scale); with none, the ink is the
-   *  largest circle centered in the room as drawn on screen. */
-  ink?: { radius?: MaybeValue<number> };
   fill?: PaintValue;
   stroke?: PaintValue;
   strokeWidth?: number;
@@ -74,8 +60,6 @@ export const Ellipse = ({
   const { dims, dataSize } = own;
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
-  // PROTOTYPE: the σs the room was laid out at, for a data ink radius.
-  let sigmas: [number | undefined, number | undefined] = [undefined, undefined];
   const node: GoFishNode = new GoFishNode(
     {
       type: "ellipse",
@@ -116,13 +100,7 @@ export const Ellipse = ({
           ? getValue(hSize)! * scales[1]?.sigma!
           : (hSize ?? size[1]);
 
-        // PROTOTYPE: a circle's room keeps each axis's own data size at its
-        // own σ. Its round ink is drawn in `lower`, so the box is not
-        // aspect-locked across axes whose units differ (θ and r in polar).
-        const roomUnlocked =
-          ink !== undefined && isValue(dims[0].size) && isValue(dims[1].size);
-        sigmas = [scales[0]?.sigma, scales[1]?.sigma];
-        if (!roomUnlocked && aspectRatio !== undefined && aspectRatio > 0) {
+        if (aspectRatio !== undefined && aspectRatio > 0) {
           const wIsData = isValue(dims[0].size);
           const hIsData = isValue(dims[1].size);
 
@@ -200,83 +178,6 @@ export const Ellipse = ({
             role: roleFor(node.datum),
           };
         };
-
-        // PROTOTYPE (proposals/point-nodes): a circle draws round ink at the
-        // center of its room as drawn, in any space.
-        if (ink !== undefined) {
-          const x0 = displayDims[0].min ?? 0;
-          const x1 = x0 + (displayDims[0].size ?? 0);
-          const y0 = displayDims[1].min ?? 0;
-          const y1 = y0 + (displayDims[1].size ?? 0);
-          // The room as drawn: an extent of the space where an axis embeds,
-          // else the point at its middle.
-          const [ex0, ex1] = isXEmbedded
-            ? [x0, x1]
-            : [(x0 + x1) / 2, (x0 + x1) / 2];
-          const [ey0, ey1] = isYEmbedded
-            ? [y0, y1]
-            : [(y0 + y1) / 2, (y0 + y1) / 2];
-          // Its center is the centroid of the room as drawn.
-          const [cx, cy] =
-            space.type === "linear"
-              ? [(ex0 + ex1) / 2, (ey0 + ey1) / 2]
-              : imageCentroid(ex0, ex1, ey0, ey1, (p) => space.transform(p));
-          // How long one coordinate unit is on screen at the room's center.
-          const mid: [number, number] = [(x0 + x1) / 2, (y0 + y1) / 2];
-          const localScale = (axis: 0 | 1): number => {
-            if (space.type === "linear") return 1;
-            const eps = axis === 0 ? 1e-4 : 1e-2;
-            const a = space.transform(mid);
-            const q: [number, number] = [mid[0], mid[1]];
-            q[axis] += eps;
-            const b = space.transform(q);
-            return Math.hypot(b[0] - a[0], b[1] - a[1]) / eps;
-          };
-          // A side on screen: an embedded axis is its room's length there; an
-          // axis that does not embed is pixels already.
-          const side = (axis: 0 | 1, embedded: boolean) =>
-            (displayDims[axis].size ?? 0) * (embedded ? localScale(axis) : 1);
-          let radius: number;
-          const given = ink.radius;
-          if (given !== undefined && !isValue(given)) {
-            radius = given as number;
-          } else if (given !== undefined) {
-            const n = getValue(given) as number;
-            const rule = (globalThis as any).__pointInkRule ?? "fit";
-            if (rule === "radial" || space.type === "linear") {
-              // (b) A data radius on the picture's length scale: in polar
-              // the radial σ (its one axis whose unit is a screen length);
-              // in a linear space the smaller σ, as the aspect lock reads it.
-              const sigma =
-                space.type === "linear"
-                  ? Math.min(sigmas[0] ?? Infinity, sigmas[1] ?? Infinity)
-                  : (sigmas[1] ?? 0);
-              radius = n * sigma;
-            } else {
-              // (c) A data radius is a glyph in its room (#972's glyph in a
-              // cell): one σ for every circle drawn through this space, the
-              // largest at which each circle fits its room as drawn. Each
-              // circle bounds it; the items lowered so far are resized to
-              // the running minimum, so all end at the smallest bound.
-              const bound =
-                Math.min(side(0, !!isXEmbedded), side(1, !!isYEmbedded)) /
-                (2 * n);
-              let fit = inkFits.get(space);
-              if (fit === undefined)
-                inkFits.set(space, (fit = { sigma: Infinity, items: [] }));
-              fit.sigma = Math.min(fit.sigma, bound);
-              const item = ellipseItem(cx, cy, 0, 0);
-              fit.items.push({ item, n });
-              for (const it of fit.items)
-                it.item.rx = it.item.ry = it.n * fit.sigma;
-              return [item];
-            }
-          } else {
-            radius =
-              Math.min(side(0, !!isXEmbedded), side(1, !!isYEmbedded)) / 2;
-          }
-          return [ellipseItem(cx, cy, radius, radius)];
-        }
 
         // Both dimensions aesthetic — transformed point.
         if (!isXEmbedded && !isYEmbedded) {
@@ -408,9 +309,6 @@ export const Ellipse = ({
     []
   );
   own.bind(node);
-  // PROTOTYPE: a ref across a coordinate space reads this circle at its
-  // ink center (`drawnBox` in _ref.tsx).
-  if (ink !== undefined) (node as any).inkPoint = true;
   return node;
 };
 

@@ -478,14 +478,8 @@ const DISC_PER_SQUARE = 2 / Math.sqrt(Math.PI);
  */
 export const circle = createMark(
   ({ r, area, w, h, opacity, ...rest }: CircleProps) => {
-    // PROTOTYPE (proposals/point-nodes, not for merge): `r` may come with a
-    // box (`w`, `h`): the box is the circle's room and `r` its ink radius.
-    // `w` and `h` together are a box whose ink is the largest circle in it.
-    const roomAndInk =
-      (r !== undefined && (w !== undefined || h !== undefined)) ||
-      (w !== undefined && h !== undefined);
     const given = [r, area, w, h].filter((v) => v !== undefined).length;
-    if (given > 1 && !(roomAndInk && area === undefined)) {
+    if (given > 1) {
       throw new Error(
         "circle: pass one of r, area, w, or h. Each one sets the diameter."
       );
@@ -494,9 +488,8 @@ export const circle = createMark(
     const follow = (d: MaybeValue<number> | undefined) =>
       d !== undefined && isValue(d) ? undefined : d;
     const both = (d: MaybeValue<number>) => ({ w: d, h: d });
-    const diameter = roomAndInk
-      ? { w, h }
-      : r !== undefined
+    const diameter =
+      r !== undefined
         ? both(scaleValue(2, r))
         : area !== undefined
           ? both(scaleValue(DISC_PER_SQUARE, area))
@@ -506,10 +499,7 @@ export const circle = createMark(
     return Ellipse({
       ...rest,
       ...diameter,
-      // PROTOTYPE: a box given with the ink is a free room, not locked.
-      aspectRatio: roomAndInk ? undefined : 1,
-      // PROTOTYPE: round ink at the center of the room (see `Ellipse`).
-      ink: { radius: r },
+      aspectRatio: 1,
       // `opacity` is a RAW channel, so a per-datum accessor has already been
       // evaluated against the row and wrapped; `Ellipse` paints a plain number.
       opacity: opacity === undefined ? undefined : getValue(opacity),

@@ -23,10 +23,7 @@ import { ORDINAL, UNDEFINED, UnderlyingSpace } from "./underlyingSpace";
 import type { Extent } from "./extent";
 import type { Placeable, RenderSession } from "./_node";
 import { boxOfDims, boxOutline, type Geometry } from "./geometry";
-import {
-  boundaryImageBox,
-  imageCentroid,
-} from "./coordinateTransforms/coordUtils";
+import { boundaryImageBox } from "./coordinateTransforms/coordUtils";
 import type { DisplayList } from "gofish-ir";
 type DisplayListItem = DisplayList.DisplayItem;
 import { isToken, Token } from "./createName";
@@ -1103,19 +1100,6 @@ function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
     const mid = lo + size / 2;
     return { lo: mid, hi: mid, ink: size };
   });
-  // PROTOTYPE (proposals/point-nodes): a circle's ink sits at the centroid
-  // of its room as drawn, and a ref reads it there.
-  if ((target as any).inkPoint === true) {
-    const [px, py] = imageCentroid(
-      ends[0].lo,
-      ends[0].hi,
-      ends[1].lo,
-      ends[1].hi,
-      space.interiorTransform!().transform
-    );
-    const at = (v: number) => ({ min: v, size: 0, center: v, max: v });
-    return [at(px), at(py)];
-  }
   const image = boundaryImageBox(
     ends[0].lo,
     ends[0].hi,
