@@ -133,7 +133,6 @@
         font-style: normal;
         color: var(--accent-deep);
       }
-      .chip,
       .dir-atrium {
         flex: none;
         display: inline-flex;
@@ -155,11 +154,9 @@
         cursor: pointer;
         transition: border-color 0.2s ease;
       }
-      .chip:hover,
       .dir-atrium:hover {
         border-color: var(--accent);
       }
-      .chip[aria-current="page"],
       .dir-atrium[aria-current="page"] {
         background: var(--accent);
         border-color: var(--accent-deep);
@@ -169,55 +166,165 @@
         font-family: "Fraunces", serif;
         font-size: 14px;
       }
-      .chips {
+      /* ---- the contents: a button in the strip, and a board under it
+         listing the places and each floor's rooms, like the directory
+         board over the stairs ---- */
+      .toc {
+        position: relative;
         flex: 1;
         min-width: 0;
-        display: flex;
-        gap: 6px;
-        overflow-x: auto;
-        overflow-y: hidden;
-        scrollbar-width: none;
-        padding: 8px 4px;
-        -webkit-mask-image: linear-gradient(
-          90deg,
-          transparent 0,
-          #000 10px,
-          #000 calc(100% - 14px),
-          transparent
-        );
-        mask-image: linear-gradient(
-          90deg,
-          transparent 0,
-          #000 10px,
-          #000 calc(100% - 14px),
-          transparent
-        );
       }
-      .chips::-webkit-scrollbar {
-        display: none;
+      .toc-btn {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
-      /* the rooms are named by GoFish constructs, set as code */
-      .chip {
+      .toc-btn .toc-here {
         font-family: "Spline Sans Mono", monospace;
         font-weight: 500;
         font-size: 12.5px;
       }
-      .chips .floor-mark:first-child {
-        margin-left: 0;
-        padding-left: 0;
-        border-left: 0;
-      }
-      .chips .floor-mark {
-        flex: none;
+      .toc-btn::after {
+        content: "";
         align-self: center;
-        margin: 0 4px 0 8px;
-        padding-left: 10px;
-        border-left: 1px solid rgba(120, 95, 55, 0.4);
+        width: 6px;
+        height: 6px;
+        margin: -3px 0 0 2px;
+        border: solid currentColor;
+        border-width: 0 1.6px 1.6px 0;
+        transform: rotate(45deg);
+      }
+      .toc-btn[aria-expanded="true"]::after {
+        transform: translateY(3px) rotate(225deg);
+      }
+      .toc-panel {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        z-index: 60;
+        width: min(660px, calc(100vw - 28px));
+        max-height: calc(100vh - var(--dir-h) - 24px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 14px 16px 16px;
+        background: #2e2924;
+        color: #f2e8d4;
+        border: 3px solid #b8955a;
+        border-radius: 4px;
+        box-shadow:
+          inset 0 0 0 1px rgba(0, 0, 0, 0.5),
+          0 14px 34px rgba(20, 12, 4, 0.45);
+      }
+      .toc-panel[hidden] {
+        display: none;
+      }
+      .toc-group {
+        margin: 0 0 10px;
+      }
+      .toc-head {
+        margin: 2px 2px 6px;
+        padding-bottom: 4px;
+        border-bottom: 1px solid rgba(232, 200, 120, 0.35);
         font-family: "Fraunces", Georgia, serif;
+        font-weight: 700;
+        font-size: 15px;
+        color: #e8c878;
+      }
+      .toc-head small {
+        font-family: "Spline Sans Mono", monospace;
+        font-weight: 400;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #b9ab92;
+        margin-right: 8px;
+      }
+      .toc-items {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 4px;
+      }
+      .toc-places {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .toc-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 48px;
+        padding: 4px 8px 4px 4px;
+        border: 1px solid transparent;
+        border-radius: 3px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .toc-item:hover,
+      .toc-item:focus-visible {
+        background: rgba(255, 236, 190, 0.1);
+        border-color: rgba(232, 200, 120, 0.55);
+        outline: none;
+      }
+      .toc-item:focus-visible {
+        box-shadow: 0 0 0 2px #e8c878;
+      }
+      .toc-item[aria-current] {
+        background: rgba(47, 158, 110, 0.32);
+        border-color: #2f9e6e;
+      }
+      .toc-thumb {
+        flex: none;
+        width: 52px;
+        height: 40px;
+        border-radius: 2px;
+        background: #f6f1e6;
+        object-fit: contain;
+        box-shadow: 0 0 0 2px #6b5236;
+      }
+      .toc-places .toc-item {
+        padding-left: 10px;
+      }
+      .toc-name {
+        display: block;
+        font-family: "Spline Sans Mono", monospace;
+        font-size: 13.5px;
         font-weight: 600;
-        font-size: 11px;
-        color: var(--ink-soft);
-        white-space: nowrap;
+        color: #fbf4e4;
+      }
+      .toc-places .toc-name {
+        font-family: "Fraunces", Georgia, serif;
+        font-size: 14px;
+      }
+      .toc-count {
+        display: block;
+        font-size: 11.5px;
+        color: #b9ab92;
+      }
+      @media (max-width: 640px) {
+        .directory #go-atrium {
+          display: none;
+        }
+        .toc-panel {
+          position: fixed;
+          top: var(--dir-h);
+          left: 0;
+          width: 100vw;
+          max-height: calc(100dvh - var(--dir-h));
+          border-width: 0 0 3px;
+          border-radius: 0;
+          padding: 10px 10px 14px;
+        }
+        .toc-items {
+          grid-template-columns: 1fr 1fr;
+        }
+        .toc-places {
+          grid-template-columns: 1fr 1fr;
+        }
+        .toc-item {
+          min-height: 52px;
+        }
       }
       .search {
         flex: none;
@@ -853,17 +960,26 @@
         border: 11px solid #5e4127;
         border-bottom: 0;
         border-image: linear-gradient(135deg, #8a6440, #5e4127 45%, #3f2914) 1;
+        /* the next room glimpsed, lit as the atrium's rooms are: its
+           ceiling light, plaster walls going back, a wood floor */
         background:
           radial-gradient(
-            70% 40% at 50% 100%,
-            rgba(255, 214, 140, 0.95) 0%,
-            rgba(232, 168, 82, 0.55) 40%,
-            rgba(120, 80, 40, 0) 80%
+            70% 32% at 50% 0%,
+            rgba(255, 242, 210, 0.9) 0%,
+            rgba(255, 242, 210, 0) 75%
           ),
-          linear-gradient(180deg, #1d1813, #2e2216 70%, #4a3420);
+          linear-gradient(
+            90deg,
+            rgba(110, 80, 48, 0.38),
+            rgba(110, 80, 48, 0) 20%,
+            rgba(110, 80, 48, 0) 80%,
+            rgba(110, 80, 48, 0.38)
+          ),
+          linear-gradient(180deg, transparent 0 80%, #a98259 80%, #8c6a48 100%),
+          linear-gradient(180deg, #ecdfc8, #dccbae 80%);
         box-shadow:
-          inset 0 10px 16px rgba(0, 0, 0, 0.55),
-          inset 10px 0 12px rgba(0, 0, 0, 0.3),
+          inset 0 10px 14px rgba(60, 40, 20, 0.32),
+          inset 10px 0 12px rgba(60, 40, 20, 0.16),
           0 0 22px rgba(38, 28, 18, 0.2);
         transition: filter 0.25s ease;
       }
@@ -1432,18 +1548,100 @@
          ===================================================================== */
       .entrance-view {
         z-index: 8;
-        background: linear-gradient(
-          180deg,
-          #dfe7e8 0%,
-          #ebece6 40%,
-          #f1ebdf 100%
-        );
+        /* the open air: the same sky as through the atrium's glass */
+        background:
+          radial-gradient(
+            9% 3% at 6% 12%,
+            rgba(255, 255, 255, 0.8),
+            transparent
+          ),
+          radial-gradient(
+            7% 2.4% at 10% 15%,
+            rgba(255, 255, 255, 0.7),
+            transparent
+          ),
+          radial-gradient(
+            10% 3% at 93% 8%,
+            rgba(255, 255, 255, 0.75),
+            transparent
+          ),
+          radial-gradient(
+            6% 2% at 89% 11%,
+            rgba(255, 255, 255, 0.6),
+            transparent
+          ),
+          radial-gradient(
+            12% 3% at 50% 2%,
+            rgba(255, 255, 255, 0.55),
+            transparent
+          ),
+          linear-gradient(180deg, #6fa3d2 0%, #9cc4e4 45%, #d7e8f2 82%);
         transform-origin: 50% 70%;
       }
       .entrance-view.opening {
         transform: scale(1.7);
         transition: transform 0.55s cubic-bezier(0.45, 0, 0.8, 0.5);
         will-change: transform, opacity;
+      }
+      /* trees behind the building's corners */
+      .ent-tree {
+        position: absolute;
+        bottom: 12%;
+        width: 15vw;
+        height: 44vh;
+        pointer-events: none;
+      }
+      .ent-tree.l {
+        left: -2vw;
+      }
+      .ent-tree.r {
+        right: -2vw;
+      }
+      .ent-tree svg {
+        width: 100%;
+        height: 100%;
+      }
+      /* the street in front: the pavement, a curb, the road */
+      .ent-pavement::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 30%;
+        border-top: 4px solid #b9b0a0;
+        background:
+          repeating-linear-gradient(
+              90deg,
+              #f2ecd8 0 44px,
+              transparent 44px 110px
+            )
+            0 55% / 100% 3px no-repeat,
+          #7d7a76;
+      }
+      /* planters either side of the doors */
+      .ent-planter {
+        position: absolute;
+        bottom: 0;
+        width: 58px;
+        height: 54px;
+        pointer-events: none;
+        background:
+          radial-gradient(28% 34% at 26% 30%, #6f9a55 98%, transparent),
+          radial-gradient(30% 38% at 56% 22%, #5f8a4a 98%, transparent),
+          radial-gradient(26% 32% at 80% 34%, #4f7a40 98%, transparent),
+          linear-gradient(
+            180deg,
+            transparent 0 46%,
+            #a39176 46% 54%,
+            #b8a68a 54%
+          );
+      }
+      .ent-planter.l {
+        left: -96px;
+      }
+      .ent-planter.r {
+        right: -96px;
       }
       .ent-pavement {
         position: absolute;
@@ -1471,9 +1669,9 @@
       }
       .ent-building {
         position: absolute;
-        left: 3%;
-        right: 3%;
-        top: 5%;
+        left: 6%;
+        right: 6%;
+        top: 7%;
         bottom: 13%;
         display: flex;
         flex-direction: column;
@@ -1929,10 +2127,31 @@
       }
       @media (max-width: 640px) {
         .ent-building {
-          left: 2%;
-          right: 2%;
-          top: 3%;
+          left: 4%;
+          right: 4%;
+          top: 4%;
           bottom: 10%;
+        }
+        .ent-tree {
+          width: 22vw;
+          height: 26vh;
+          bottom: 9%;
+        }
+        .ent-tree.l {
+          left: -8vw;
+        }
+        .ent-tree.r {
+          right: -8vw;
+        }
+        .ent-planter {
+          width: 32px;
+          height: 32px;
+        }
+        .ent-planter.l {
+          left: -40px;
+        }
+        .ent-planter.r {
+          right: -40px;
         }
         .ent-pavement {
           height: 10%;
@@ -2389,7 +2608,25 @@
       <a class="dir-review" href="./index.html#plan">Review</a>
       <button class="dir-atrium" id="go-index" type="button">Index</button>
       <button class="dir-atrium" id="go-atrium" type="button">Atrium</button>
-      <nav class="chips" id="chips" aria-label="Rooms"></nav>
+      <div class="toc" id="toc">
+        <button
+          class="dir-atrium toc-btn"
+          id="toc-btn"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="toc-panel"
+        >
+          Rooms<span class="toc-here" id="toc-here"></span>
+        </button>
+        <div
+          class="toc-panel"
+          id="toc-panel"
+          role="menu"
+          aria-label="The museum's places and rooms"
+          hidden
+        ></div>
+      </div>
       <input
         class="search"
         id="search"
@@ -2429,6 +2666,28 @@
         aria-label="The gallery's front entrance"
       >
         <div class="ent-pavement"></div>
+        <div class="ent-tree l" aria-hidden="true">
+          <svg viewBox="0 0 100 160" preserveAspectRatio="xMidYMax meet">
+            <rect x="45" y="80" width="10" height="80" fill="#6b5440" />
+            <g fill="#5f8a4a">
+              <circle cx="50" cy="52" r="34" />
+              <circle cx="28" cy="70" r="22" fill="#6f9a55" />
+              <circle cx="72" cy="68" r="24" fill="#4f7a40" />
+              <circle cx="50" cy="26" r="22" fill="#6f9a55" />
+            </g>
+          </svg>
+        </div>
+        <div class="ent-tree r" aria-hidden="true">
+          <svg viewBox="0 0 100 160" preserveAspectRatio="xMidYMax meet">
+            <rect x="45" y="70" width="10" height="90" fill="#6b5440" />
+            <g fill="#4f7a40">
+              <circle cx="50" cy="48" r="30" />
+              <circle cx="30" cy="62" r="22" fill="#5f8a4a" />
+              <circle cx="70" cy="58" r="22" fill="#6f9a55" />
+              <circle cx="48" cy="24" r="20" fill="#5f8a4a" />
+            </g>
+          </svg>
+        </div>
         <div class="ent-building">
           <h1 class="ent-name">GoFish <em>gallery</em></h1>
           <p class="ent-sub">
@@ -2451,6 +2710,8 @@
                   ><span class="ed-leaf r"></span></span
               ></span>
               <span class="ed-steps"></span>
+              <span class="ent-planter l"></span>
+              <span class="ent-planter r"></span>
               <span class="ent-wait">Opening the doors</span>
             </button>
             <div class="ent-wall right" id="ent-right"></div>
@@ -2703,7 +2964,8 @@
       const indexView = $("index-view");
       const indexBtn = $("go-index");
       const searchInput = $("search");
-      const chipsNav = $("chips");
+      const tocBtn = $("toc-btn"),
+        tocPanel = $("toc-panel");
       const atriumBtn = $("go-atrium");
       // =======================================================================
       // SMALL HELPERS
@@ -3396,8 +3658,13 @@
         yaw: 0,
         pitch: 0,
         yawTarget: 0,
+        pitchTarget: 0,
         anim: null,
       };
+      // how far the eye looks up (to the skylight) and down (into the
+      // atrium from upstairs), degrees
+      const PITCH_MIN = -35,
+        PITCH_MAX = 60;
       const C3 = { ready: false, hits: [], arts: [], visitors: [], doors: [] };
       const use3D = () => !LITE && C3.ready;
       const phone = () =>
@@ -3476,7 +3743,8 @@
           [st.x + st.w, st.y + st.h],
         ].map(([x, y]) => (x * U - ec[0]) * up[0] + (y * U - ec[1]) * up[1]);
         const aFoot = Math.max(0, Math.min(...corners)); // the first step
-        const aTop = Math.min(Lh - 1.6 * U, Math.max(...corners) - 1.6 * U);
+        // (a landing deep enough to stand on and turn to the front doors)
+        const aTop = Math.min(Lh - 4 * U, Math.max(...corners) - 1.6 * U);
         const E = {
           side: es,
           c: ec,
@@ -3608,7 +3876,7 @@
         G.line = { pts: line, cum };
         const B = P(-h - 0.25 * U, 0);
         G.bstand = { x: B[0], z: B[1], yaw: G.stand.yaw, pitch: -13 };
-        const L = P(E.Lh - 1.3 * U, 0);
+        const L = P(E.aTop + 1.2 * U, 0);
         G.landing = { x: L[0], z: L[1], yaw: G.stand.yaw, pitch: ARRIVE_PITCH };
         const O = P(E.Lh - 0.3 * U, 0); // just inside the front doors
         G.outside = { x: O[0], z: O[1], yaw: G.stand.yaw, pitch: 0 };
@@ -4152,59 +4420,89 @@
             )
           );
         const yS = CEIL + WELL;
-        for (const [a, b] of [
-          [
-            [k0, m0],
-            [k1, m0],
-          ],
-          [
-            [k1, m0],
-            [k1, m1],
-          ],
-          [
-            [k1, m1],
-            [k0, m1],
-          ],
-          [
-            [k0, m1],
-            [k0, m0],
-          ],
-        ])
-          VC.quad(
-            [a[0], CEIL, a[1]],
-            [b[0], CEIL, b[1]],
-            [b[0], yS, b[1]],
-            [a[0], yS, a[1]],
-            0xe2d8c5,
-            0xe2d8c5,
-            0xfaf6ee,
-            0xfaf6ee
+        // the well's sides, lit by the sky over them: drawn as they are, a
+        // soft rise to the glass (baked, the bars' fine shadows on them
+        // were finer than the lightmap and came out as streaks)
+        {
+          const pos = [],
+            col = [];
+          const lo = new T.Color(0xdcd2bf),
+            hi = new T.Color(0xf3ede1);
+          for (const [a, b] of [
+            [
+              [k0, m0],
+              [k1, m0],
+            ],
+            [
+              [k1, m0],
+              [k1, m1],
+            ],
+            [
+              [k1, m1],
+              [k0, m1],
+            ],
+            [
+              [k0, m1],
+              [k0, m0],
+            ],
+          ]) {
+            const v = [
+              [a[0], CEIL, a[1]],
+              [b[0], CEIL, b[1]],
+              [b[0], yS, b[1]],
+              [a[0], yS, a[1]],
+            ];
+            for (const k of [0, 1, 2, 0, 2, 3]) {
+              pos.push(...v[k]);
+              const c = k < 2 ? lo : hi;
+              col.push(c.r, c.g, c.b);
+            }
+          }
+          const g = new T.BufferGeometry();
+          g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+          g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+          const w = new T.Mesh(
+            g,
+            basic({ vertexColors: true, side: T.DoubleSide })
           );
+          w.userData.exact = true;
+          S.add(w);
+        }
+        // the sky over the glass, well above it, wider than the opening:
+        // it shifts behind the bars as the eye moves
+        const SKY_UP = 6 * U;
         const sky = quadMesh(
-          k1 - k0,
-          m1 - m0,
+          k1 - k0 + 4 * SKY_UP,
+          m1 - m0 + 4 * SKY_UP,
           basic({ map: texture(skyCanvas(), S), fog: false })
         );
         sky.rotation.x = Math.PI / 2;
-        sky.position.set((k0 + k1) / 2, yS, (m0 + m1) / 2);
+        sky.position.set((k0 + k1) / 2, yS + SKY_UP, (m0 + m1) / 2);
         sky.userData.exact = true; // its own color, not lit
         S.add(sky);
         C3.skylight = { k0, k1, m0, m1, yS };
-        // the glazing bars: a fine grid, every third bar a deeper beam
+        // the glazing bars: a grid of real depth, every third bar a
+        // deeper beam with a flange under it
         const PANE = 2 * U;
         const nx = Math.max(2, Math.round((k1 - k0) / PANE)),
           nz = Math.max(2, Math.round((m1 - m0) / PANE));
         const bar = (p, f) =>
-          f === "y-" ? 0x51463d : p[1] > yS - 6 ? 0x6b5f55 : 0x5b5048;
+          f === "y-" ? 0x4a4038 : p[1] > yS - 10 ? 0x7a6d60 : 0x62564b;
         for (let i = 0; i <= nx; i++) {
           const x = lerp(k0, k1, i / nx),
-            deep = i % 3 === 0 ? 46 : 16;
-          VC.box(x - 7, x + 7, yS - deep, yS - 1, m0, m1, bar);
+            main = i % 3 === 0,
+            deep = main ? 0.45 * U : 0.16 * U;
+          VC.box(x - 6, x + 6, yS - deep, yS - 1, m0, m1, bar);
+          if (main)
+            VC.box(x - 16, x + 16, yS - deep - 8, yS - deep, m0, m1, bar);
         }
         for (let j = 0; j <= nz; j++) {
           const z = lerp(m0, m1, j / nz),
-            deep = j % 3 === 0 ? 46 : 16;
-          VC.box(k0, k1, yS - deep, yS - 1, z - 7, z + 7, bar);
+            main = j % 3 === 0,
+            deep = main ? 0.45 * U : 0.16 * U;
+          VC.box(k0, k1, yS - deep, yS - 1, z - 6, z + 6, bar);
+          if (main)
+            VC.box(k0, k1, yS - deep - 8, yS - deep, z - 16, z + 16, bar);
         }
         // sunlight through the panes: patches on the floor and up the wall
         // it falls toward, slanted by the sun's angle
@@ -4618,6 +4916,62 @@
       // The entrance hall: an opening in one wall the height of the hall,
       // its stairs climbing away from the atrium to a landing one story up,
       // and the outer doors beyond the landing. Its frame: local x across
+      // Outside the front doors, in the hall's frame (z = -L at the doors):
+      // pavement, a curb, the road, planters and trees in layers (so they
+      // shift as the eye turns), and the sky. All as they are, not lit.
+      function outdoors(S, grp, L, up) {
+        const add = (m) => {
+          m.userData.exact = true;
+          grp.add(m);
+          return m;
+        };
+        const mat = (c, o) => basic({ map: texture(c, S), fog: false, ...o });
+        // the sky, far and wide
+        const sky = add(quadMesh(60 * U, 18 * U, mat(outdoorCanvas())));
+        sky.position.set(0, up + 5 * U, -L - 24 * U);
+        // the street, 22 units deep from the doors
+        const st = quadMesh(60 * U, 22 * U, mat(streetCanvas()));
+        st.material.map.wrapS = T.RepeatWrapping;
+        st.material.map.repeat.set(40, 1);
+        st.rotation.x = -Math.PI / 2;
+        st.position.set(0, up - 4, -L - 11 * U);
+        add(st);
+        // a far bank of trees along the street's other side
+        const tree = mat(treeCanvas("tree"), {
+          transparent: true,
+          alphaTest: 0.3,
+        });
+        for (let i = -6; i <= 6; i++) {
+          const t = add(quadMesh(5 * U, 5 * U, tree));
+          t.position.set(
+            i * 4.6 * U + (i % 2) * U,
+            up + 2.3 * U,
+            -L - 21.5 * U
+          );
+        }
+        // nearer: two trees and two planters either side of the doors
+        for (const sx of [-1, 1]) {
+          const t = add(quadMesh(5.5 * U, 5.5 * U, tree));
+          t.position.set(sx * 4.2 * U, up + 2.6 * U, -L - 5 * U);
+          const pl = add(
+            quadMesh(
+              2.4 * U,
+              2.4 * U,
+              mat(treeCanvas("planter"), { transparent: true, alphaTest: 0.3 })
+            )
+          );
+          pl.position.set(sx * 2.4 * U, up + 1.05 * U, -L - 1.6 * U);
+        }
+        // a lamp post at the curb
+        const post = add(
+          quadMesh(0.12 * U, 4 * U, basic({ color: 0x4a4440, fog: false }))
+        );
+        post.position.set(-6.5 * U, up + 2 * U, -L - 7.6 * U);
+        const lamp = add(
+          quadMesh(0.5 * U, 0.3 * U, basic({ color: 0x4a4440, fog: false }))
+        );
+        lamp.position.set(-6.5 * U, up + 4 * U, -L - 7.6 * U);
+      }
       // the hall, z toward the atrium (so z = -a, a the distance in).
       function elevAt(a) {
         const { aFoot, aTop } = G.E;
@@ -4656,14 +5010,7 @@
         );
         back.position.z = -L;
         grp.add(back);
-        const out = quadMesh(
-          2 * DW2 + 2 * U,
-          dTop - up + 2 * U,
-          basic({ map: texture(outdoorCanvas(), S), fog: false })
-        );
-        out.position.set(0, up + (dTop - up) / 2, -L - 1.2 * U);
-        out.userData.exact = true;
-        grp.add(out);
+        outdoors(S, grp, L, up);
         C3.hall = { grp, L, up, DW2, dTop };
         // the hall's ceiling, under beams across it
         const ceil = new T.Mesh(
@@ -4842,7 +5189,7 @@
         ];
         const hm = hitMat();
         const hit = quad(tread(0.25 * U, -sw, sw), hm);
-        hit.userData.stairs = true;
+        hit.userData.move = "stairs";
         C3.hits.push(hit);
         const glowMat = basic({
           color: 0xffc070,
@@ -4874,7 +5221,63 @@
         for (const m of parts) glow.add(m);
         grp.add(glow);
         glow.visible = false;
-        C3.stairsGlow = glow;
+        C3.moveGlows = { stairs: glow };
+        // the other moves from the landing and back to it: the walks on to
+        // the balcony (and its bridge), the landing itself, the front doors
+        const hw = E.Wh / 2,
+          up = FLOOR + STORY,
+          L = E.Lh,
+          DW2 = 1.7 * U,
+          dTop = up + 3.2 * U;
+        const flat = (x0, x1, z0, z1, y) => [
+          [x0, y, z0],
+          [x1, y, z0],
+          [x1, y, z1],
+          [x0, y, z1],
+        ];
+        const thing = (move, sheets, glowSheets = sheets) => {
+          for (const q of sheets) {
+            const m = quad(q, hitMat());
+            m.material.side = T.DoubleSide; // (seen from either side)
+            m.userData.move = move;
+            C3.hits.push(m);
+          }
+          const gm = glowMat.clone();
+          gm.opacity = 0.3;
+          const g = new T.Group();
+          for (const q of glowSheets) g.add(quad(q, gm));
+          grp.add(g);
+          g.visible = false;
+          C3.moveGlows[move] = g;
+        };
+        const ws = [-1, 1].map((sx) =>
+          flat(
+            Math.min(sx * (sw + 14), sx * (hw - 4)),
+            Math.max(sx * (sw + 14), sx * (hw - 4)),
+            -E.aTop,
+            0,
+            up + 2
+          )
+        );
+        const walks = [...ws, flat(-hw, hw, 0, BALCONY_D, up + 2)]; // + the bridge
+        // and the bridge ahead across the stairwell, its edge and railing
+        // seen from the landing: a large target (just in front of the
+        // edge, which blocks picks), lit by the walks' glow
+        const rail = [
+          [-hw, up - 0.6 * U, -4],
+          [hw, up - 0.6 * U, -4],
+          [hw, up + 1.2 * U, -4],
+          [-hw, up + 1.2 * U, -4],
+        ];
+        thing("walks", [...walks, rail], walks);
+        thing("landing", [flat(-hw + 4, hw - 4, -L + 8, -E.aTop, up + 2)]);
+        const door = (z) => [
+          [-DW2, up, z],
+          [DW2, up, z],
+          [DW2, dTop, z],
+          [-DW2, dTop, z],
+        ];
+        thing("doors", [door(-L + 10)], [door(-L + 9)]);
         // the atrium floor, picked from upstairs
         const { A } = G;
         const fm = hitMat();
@@ -4893,7 +5296,7 @@
         );
         g.setIndex([0, 1, 2, 0, 2, 3]);
         const floor = new T.Mesh(g, fm);
-        floor.userData.floor = true;
+        floor.userData.move = "floor";
         S.add(floor);
         C3.hits.push(floor);
       }
@@ -5438,8 +5841,8 @@
           const m = o.material;
           if (m.colorWrite === false) return; // click targets
           if (kinds.has(m)) out.charts.push({ mesh: o, kind: kinds.get(m) });
-          else if (m.vertexColors && !m.map) out.vcs.push(o);
           else if (arts.has(o) || o.userData.exact) out.exact.push(o);
+          else if (m.vertexColors && !m.map) out.vcs.push(o);
           else if (m.map && m.blending !== T.AdditiveBlending)
             out.probes.push(o);
         });
@@ -6779,18 +7182,61 @@
         (C3.scene.userData.textures ||= []).push(rt);
       }
 
+      // The open air, the same outside every window: a blue sky, deeper
+      // overhead, with soft clouds. `seed` varies the clouds.
+      const OUT = {
+        zenith: "#6fa3d2",
+        sky: "#9cc4e4",
+        horizon: "#d7e8f2",
+        cloud: "255,255,255",
+        leaf: ["#5f8a4a", "#6f9a55", "#4f7a40"],
+        trunk: "#6b5440",
+        pave: "#d9d1c1",
+        curb: "#b9b0a0",
+        road: "#7d7a76",
+        line: "#f2ecd8",
+      };
+      function clouds(x, w, h, seed, n, y0, y1) {
+        let r = seed;
+        const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < n; i++) {
+          const cx = rnd(),
+            cy = lerp(y0, y1, rnd()),
+            s = lerp(0.05, 0.13, rnd());
+          // a cloud: a few soft puffs, flatter underneath
+          for (let k = 0; k < 5; k++)
+            radial(
+              x,
+              w,
+              h,
+              cx + (rnd() - 0.5) * s * 1.6,
+              cy + (rnd() - 0.6) * s * 0.4,
+              s * lerp(0.6, 1, rnd()),
+              s * 0.42,
+              [
+                [0, `rgba(${OUT.cloud},0.62)`],
+                [0.6, `rgba(${OUT.cloud},0.22)`],
+                [1, `rgba(${OUT.cloud},0)`],
+              ]
+            );
+        }
+      }
+      // overhead, through the skylight
       function skyCanvas() {
-        const [c, x] = canvas2d(256, 256);
-        x.fillStyle = "#e4eef3";
-        x.fillRect(0, 0, 256, 256);
-        radial(x, 256, 256, 0.42, 0.4, 0.7, 0.7, [
-          [0, "rgba(255,255,255,0.95)"],
-          [1, "rgba(255,255,255,0)"],
+        const [c, x] = canvas2d(512, 512);
+        x.fillStyle = OUT.sky;
+        x.fillRect(0, 0, 512, 512);
+        radial(x, 512, 512, 0.5, 0.5, 0.62, 0.62, [
+          [0, OUT.zenith],
+          [1, "rgba(111,163,210,0)"],
         ]);
+        clouds(x, 512, 512, 7, 9, 0.05, 0.95);
         return c;
       }
+      // beyond the front doors: sky to a low horizon (the ground is its own
+      // geometry, in front)
       function outdoorCanvas() {
-        const [c, x] = canvas2d(256, 256);
+        const [c, x] = canvas2d(512, 256);
         linear(
           x,
           0,
@@ -6798,14 +7244,73 @@
           0,
           256,
           [
-            [0, "#e8f1f6"],
-            [0.62, "#fbfdfe"],
-            [0.63, "#e6dfcf"],
-            [1, "#d3c8b2"],
+            [0, OUT.zenith],
+            [0.55, OUT.sky],
+            [1, OUT.horizon],
           ],
-          256,
+          512,
           256
         );
+        clouds(x, 512, 256, 3, 6, 0.12, 0.6);
+        return c;
+      }
+      // a tree (or, short and wide, a shrub in its planter), on clear
+      function treeCanvas(kind) {
+        const [c, x] = canvas2d(256, 256);
+        let r = kind === "tree" ? 11 : 5;
+        const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+        if (kind === "tree") {
+          x.fillStyle = OUT.trunk;
+          x.fillRect(120, 120, 16, 136);
+          for (let i = 0; i < 26; i++) {
+            x.fillStyle = OUT.leaf[i % 3];
+            x.beginPath();
+            x.arc(
+              128 + (rnd() - 0.5) * 140,
+              92 + (rnd() - 0.5) * 120,
+              lerp(26, 44, rnd()),
+              0,
+              2 * Math.PI
+            );
+            x.fill();
+          }
+        } else {
+          // the planter, and the shrub over it
+          x.fillStyle = "#b8a68a";
+          x.fillRect(40, 176, 176, 80);
+          x.fillStyle = "#a39176";
+          x.fillRect(40, 176, 176, 10);
+          for (let i = 0; i < 18; i++) {
+            x.fillStyle = OUT.leaf[i % 3];
+            x.beginPath();
+            x.arc(
+              128 + (rnd() - 0.5) * 150,
+              150 + (rnd() - 0.5) * 50,
+              lerp(18, 30, rnd()),
+              0,
+              2 * Math.PI
+            );
+            x.fill();
+          }
+        }
+        return c;
+      }
+      // the street: pavement, a curb, the road with its dashed line
+      function streetCanvas() {
+        const [c, x] = canvas2d(64, 512);
+        // along v: 0 at the far side, 1 at the doors
+        x.fillStyle = OUT.pave;
+        x.fillRect(0, 0, 64, 512);
+        x.fillStyle = OUT.road;
+        x.fillRect(0, 60, 64, 260);
+        x.fillStyle = OUT.curb;
+        x.fillRect(0, 318, 64, 10);
+        x.fillRect(0, 52, 64, 8);
+        x.fillStyle = OUT.line;
+        x.fillRect(0, 186, 30, 6);
+        // the pavement's joints
+        x.fillStyle = "rgba(120,105,85,0.25)";
+        for (let v = 360; v < 512; v += 48) x.fillRect(0, v, 64, 2);
         return c;
       }
       // A teaser's picture, drawn on white into a canvas whose longer side is
@@ -7033,19 +7538,24 @@
           if (t >= 1) {
             cam.anim = null;
             cam.yawTarget = cam.yaw;
+            cam.pitchTarget = cam.pitch;
             lastTick = 0;
             a.done();
             return;
           }
         } else {
-          // turning in place, eased toward the target
+          // turning and tilting in place, eased toward the targets
+          const k = 1 - Math.pow(1 - 0.16, dt / 16.7);
           const diff = cam.yawTarget - cam.yaw;
           if (reduceMotion || Math.abs(diff) < 0.04) cam.yaw = cam.yawTarget;
-          else cam.yaw += diff * (1 - Math.pow(1 - 0.16, dt / 16.7));
+          else cam.yaw += diff * k;
+          const dp = cam.pitchTarget - cam.pitch;
+          if (reduceMotion || Math.abs(dp) < 0.04) cam.pitch = cam.pitchTarget;
+          else cam.pitch += dp * k;
           applyCam();
           if (Math.abs(turn(G.stand.yaw, cam.yaw)) > 25)
             hint.classList.add("gone");
-          if (cam.yaw === cam.yawTarget) {
+          if (cam.yaw === cam.yawTarget && cam.pitch === cam.pitchTarget) {
             lastTick = 0;
             return;
           }
@@ -7060,6 +7570,11 @@
       function turnBy(dy) {
         if (!use3D() || cam.anim) return;
         cam.yawTarget += dy;
+        kickCam();
+      }
+      function tiltTo(p) {
+        if (!use3D() || cam.anim) return;
+        cam.pitchTarget = clamp(p, PITCH_MIN, PITCH_MAX);
         kickCam();
       }
       // stand where the visitor is in the atrium (state.at), looking
@@ -7080,6 +7595,7 @@
           yaw,
           yawTarget: yaw,
           pitch: pl.pitch ?? STAND_PITCH,
+          pitchTarget: pl.pitch ?? STAND_PITCH,
         });
         applyCam();
         markPlace();
@@ -7119,6 +7635,7 @@
         };
         Object.assign(cam, path(0));
         cam.yawTarget = cam.yaw;
+        cam.pitchTarget = cam.pitch;
         applyCam();
         await nextFrame();
         performance.mark("arrive"); // a test hook: where the step in starts
@@ -7126,11 +7643,43 @@
         arrival.running = false;
         markPlace();
       }
-      // A walk between the places in the atrium: up the stairs to the
-      // balcony, or down them to the floor.
+      // The places are a chain, each one move from the next: the floor, the
+      // landing at the head of the stairs, the balcony; and from the landing,
+      // out through the front doors. MOVES[place][thing] is where picking
+      // that thing goes from that place (the things: the stairs, the atrium
+      // floor below, the walks to the balcony, the landing, the front doors).
+      const MOVES = {
+        floor: { stairs: "landing" },
+        landing: {
+          stairs: "floor",
+          floor: "floor",
+          walks: "balcony",
+          doors: "out",
+        },
+        balcony: { stairs: "landing", landing: "landing" },
+      };
+      // the keys: up (Up, W) and down (Down, S) the chain
+      const UP = { floor: "landing", landing: "balcony" },
+        DOWN = { balcony: "landing", landing: "floor" };
+      // what the pointer says over a move, and its key's label
+      const moveTip = (to) =>
+        to === "floor"
+          ? "Walk down to the atrium"
+          : to === "balcony"
+            ? "On to the balcony"
+            : to === "out"
+              ? "Out to the entrance"
+              : state.at === "floor"
+                ? "Walk up to the landing"
+                : "Back to the landing";
+      // the way to face, to see a move's thing from where one stands
+      const moveYaw = (to) =>
+        to === "floor" || to === "balcony" ? G.stand.yaw : G.stand.yaw + 180;
+      // A walk between the places: one step along the chain.
       async function walkTo(at) {
         if (!use3D() || state.view !== null || state.overlay) return;
         if (state.busy || cam.anim || at === state.at) return;
+        if (at === "out") return walkOut();
         state.busy = true;
         setHover(null);
         const to = PLACES()[at];
@@ -7142,35 +7691,113 @@
         );
         performance.mark("stairs-walk"); // a test hook
         try {
-          await runCam(path, walkMs(path), false);
+          // one step along the chain: brisk, at most 2 s
+          const ms = clamp(500 + (path.len / (18 * U)) * 1000, 900, 2000);
+          await runCam(path, ms * ANIM_SCALE, false);
         } finally {
           state.busy = false;
         }
         state.at = at;
         markPlace();
       }
-      const otherLevel = () => (state.at === "floor" ? "balcony" : "floor");
-      // what the hint, the stairs' key and the map say depends on the place
+      // Out through the front doors: the visitor turns to them and walks
+      // out, and the entrance closes in around the doors (the walk in,
+      // reversed), landing on the entrance page.
+      async function walkOut() {
+        if (state.busy || cam.anim) return;
+        state.busy = true;
+        setHover(null);
+        const o = G.outside,
+          f = { x: cam.x, z: cam.z, yaw: cam.yaw, pitch: cam.pitch };
+        const dyaw = turn(f.yaw, G.stand.yaw + 180);
+        const path = (t) => {
+          const u = easeInOut(t),
+            g = smooth(clamp(t * 2.2, 0, 1));
+          return {
+            x: lerp(f.x, o.x, u),
+            y: STORY,
+            z: lerp(f.z, o.z, u),
+            yaw: f.yaw + dyaw * g,
+            pitch: lerp(f.pitch, 0, g),
+          };
+        };
+        // the entrance, laid out unseen before the walk (so the walk has
+        // no long frame), its doors where the walk will end
+        const ev = entranceView;
+        ev.style.transition = "none";
+        // (not 0: a layer at 0 is not drawn, and would be drawn only when
+        // it shows, mid walk; at 0.001 it is drawn now, unseen)
+        ev.style.opacity = "0.001";
+        // (one layer, scaled on the compositor: never painted again)
+        ev.style.willChange = "transform, opacity";
+        // (and deaf until it is there: a tap's click lands just after)
+        ev.style.pointerEvents = "none";
+        location.hash = "#lobby";
+        while (ev.hidden) await nextFrame();
+        await nextFrame();
+        const r = $("walk-in").getBoundingClientRect(),
+          s = ev.getBoundingClientRect();
+        ev.style.transformOrigin = `${r.left + r.width / 2 - s.left}px ${r.top + r.height * 0.45 - s.top}px`;
+        // its pictures decoded before the walk, not as they come into view
+        await Promise.race([
+          Promise.all(
+            [...ev.querySelectorAll("img")].map((i) =>
+              i.decode().catch(() => {})
+            )
+          ),
+          wait(500),
+        ]);
+        // drawn once at its own size; then only scaled
+        await nextFrame();
+        await nextFrame();
+        ev.style.transform = "scale(4)";
+        await nextFrame();
+        const shown = true;
+        performance.mark("walk-out"); // a test hook
+        try {
+          await runCam(path, ARRIVE_MS * ANIM_SCALE, false, (t) => {
+            const k = smooth(clamp((t - 0.55) / 0.45, 0, 1));
+            ev.style.transform = `scale(${4 - 3 * k})`;
+            ev.style.opacity = String(k);
+          });
+        } finally {
+          state.busy = false;
+          await nextFrame();
+          ev.style.transform =
+            ev.style.opacity =
+            ev.style.transition =
+            ev.style.willChange =
+            ev.style.pointerEvents =
+            ev.style.transformOrigin =
+              "";
+          // back at the landing, facing in, for the next walk in
+          if (shown) showAtriumAt();
+        }
+      }
+      // what the hint, the moves' keys and the map say depends on the place
       function markPlace() {
-        const up = state.at !== "floor";
         document.body.dataset.at = state.at;
-        const k = $("stairs-key");
-        if (k)
-          k.textContent = up
-            ? "Walk down the stairs to the ground floor"
-            : "Walk up the stairs to the upper floor";
+        const to = new Set(Object.values(MOVES[state.at] || {}));
+        for (const k of document.querySelectorAll("[data-move]")) {
+          k.hidden = !to.has(k.dataset.move);
+          k.textContent = moveTip(k.dataset.move);
+        }
+        const LOOK = "Drag, or Page Up and Page Down, to look up and down.";
         hint.querySelector(".wide").textContent =
           state.at === "landing"
-            ? "Pick the stairs, or press the down arrow, to walk down into the atrium. Drag to look around."
-            : up
-              ? "Drag to look around. Pick a doorway, or the stairs to walk down."
-              : "Drag to look around. Pick a doorway, or the stairs to go up.";
+            ? "Pick the stairs down into the atrium, a walk on to the balcony, or the front doors behind you to go out. " +
+              LOOK
+            : state.at === "balcony"
+              ? "Drag to look around. Pick a doorway, or the stairs back to the landing. " +
+                LOOK
+              : "Drag to look around. Pick a doorway, or the stairs up to the landing. " +
+                LOOK;
         hint.querySelector(".narrow").textContent =
           state.at === "landing"
-            ? "Tap the stairs to walk down."
-            : up
-              ? "Tap a doorway, or the stairs to go down."
-              : "Tap a doorway, or the stairs to go up.";
+            ? "Tap the stairs, the balcony, or the doors behind you."
+            : state.at === "balcony"
+              ? "Tap a doorway, or the stairs back to the landing."
+              : "Tap a doorway, or the stairs up to the landing.";
         if (state.at === "landing") hint.classList.remove("gone");
         if (map.open) markMap();
       }
@@ -7182,6 +7809,7 @@
         cam.anim = null;
         Object.assign(cam, a.at(1));
         cam.yawTarget = cam.yaw;
+        cam.pitchTarget = cam.pitch;
         lastTick = 0;
         applyCam();
         a.done();
@@ -7207,11 +7835,15 @@
             ),
             C3.camera
           );
-          const hit = ray.intersectObjects(C3.hits, false)[0];
-          const u = hit ? hit.object.userData : {};
-          // a room id, or the stairs (the floor below, from upstairs)
-          if (u.room) return u.room;
-          if (u.stairs || (u.floor && state.at !== "floor")) return ":stairs";
+          // a room id, or a move (":" and where it goes); a thing that is
+          // no move from here lets the pick through
+          for (const hit of ray.intersectObjects(C3.hits, false)) {
+            const u = hit.object.userData;
+            if (u.room) return u.room;
+            const to = u.move && MOVES[state.at]?.[u.move];
+            if (to) return ":" + to;
+            if (!u.move) return null;
+          }
           return null;
         };
         cv.addEventListener("pointerdown", (ev) => {
@@ -7222,6 +7854,7 @@
             x: ev.clientX,
             y: ev.clientY,
             yaw0: cam.yawTarget,
+            pitch0: cam.pitchTarget,
             drag: false,
           };
           try {
@@ -7230,14 +7863,20 @@
         });
         cv.addEventListener("pointermove", (ev) => {
           if (down && down.id === ev.pointerId) {
-            const dx = ev.clientX - down.x;
-            if (!down.drag && Math.hypot(dx, ev.clientY - down.y) > 8) {
+            const dx = ev.clientX - down.x,
+              dy = ev.clientY - down.y;
+            if (!down.drag && Math.hypot(dx, dy) > 8) {
               down.drag = true;
               setHover(null);
             }
             if (down.drag) {
-              // the world follows the finger
+              // the world follows the finger, across and up and down
               cam.yawTarget = down.yaw0 - dx * (G.hfov / G.vw);
+              cam.pitchTarget = clamp(
+                down.pitch0 + dy * (G.vfov / G.vh),
+                PITCH_MIN,
+                PITCH_MAX
+              );
               kickCam();
             }
             return;
@@ -7262,21 +7901,20 @@
           down = null;
           if (!d || !click || d.drag || cam.anim || state.busy) return;
           const id = pick(ev.clientX, ev.clientY);
-          if (id === ":stairs") walkTo(otherLevel());
+          if (id?.[0] === ":") walkTo(id.slice(1));
           else if (id) go(id);
         };
         cv.addEventListener("pointerup", (ev) => end(ev, true));
         cv.addEventListener("pointercancel", (ev) => end(ev, false));
       }
-      // over the stairs, the pointer says where they go
+      // over a move, the pointer says where it goes
       function stairsTip(x, y) {
         const tip = $("stairs-tip");
-        const on = C3.hover === ":stairs" && x !== undefined;
+        const on = C3.hover?.[0] === ":" && x !== undefined;
         tip.hidden = !on;
         if (!on) return;
         const r = C3.canvas.getBoundingClientRect();
-        tip.textContent =
-          state.at === "floor" ? "Walk up the stairs" : "Walk down the stairs";
+        tip.textContent = moveTip(C3.hover.slice(1));
         tip.style.left = x - r.left + "px";
         tip.style.top = y - r.top + "px";
       }
@@ -7286,7 +7924,7 @@
         if (id === C3.hover) return;
         C3.hover = id;
         if (C3.canvas) C3.canvas.style.cursor = id ? "pointer" : "";
-        if (id !== ":stairs") $("stairs-tip").hidden = true;
+        if (id?.[0] !== ":") $("stairs-tip").hidden = true;
         lightGroups();
       }
       function setFocusRing(target) {
@@ -7302,8 +7940,11 @@
           d.glow.visible = on;
           for (const o of d.outlines) o.visible = on;
         }
-        if (C3.stairsGlow)
-          C3.stairsGlow.visible = C3.stairsFocused || C3.hover === ":stairs";
+        // a move lights every thing that makes it from here
+        const lit = C3.moveFocus || C3.hover;
+        for (const [thing, glow] of Object.entries(C3.moveGlows || {}))
+          glow.visible =
+            lit?.[0] === ":" && MOVES[state.at]?.[thing] === lit.slice(1);
         requestRender();
       }
       // The canvas is not keyboard accessible, so each doorway has a visually
@@ -7312,20 +7953,23 @@
       function buildDoorKeys() {
         const box = $("door-keys");
         box.innerHTML = "";
-        const k = el("button", "", box);
-        k.type = "button";
-        k.id = "stairs-key";
-        k.addEventListener("click", () => walkTo(otherLevel()));
-        k.addEventListener("focus", () => {
-          skipArrival();
-          turnTo(state.at === "floor" ? G.stand.yaw + 180 : G.stand.yaw);
-          C3.stairsFocused = true;
-          lightGroups();
-        });
-        k.addEventListener("blur", () => {
-          C3.stairsFocused = false;
-          lightGroups();
-        });
+        // a key for each move (only the moves from here show)
+        for (const to of ["landing", "floor", "balcony", "out"]) {
+          const k = el("button", "", box);
+          k.type = "button";
+          k.dataset.move = to;
+          k.addEventListener("click", () => walkTo(to));
+          k.addEventListener("focus", () => {
+            skipArrival();
+            turnTo(moveYaw(to));
+            C3.moveFocus = ":" + to;
+            lightGroups();
+          });
+          k.addEventListener("blur", () => {
+            C3.moveFocus = null;
+            lightGroups();
+          });
+        }
         for (const d of G.doors) {
           const b = el("button", "", box);
           b.type = "button";
@@ -9801,7 +10445,12 @@
           here == null
             ? +(state.at !== "floor")
             : (data.roomById.get(here)?.floor ?? 0);
-        if (hereFloor !== map.floor) return;
+        // (the landing is between the floors: on both plans)
+        if (
+          hereFloor !== map.floor &&
+          !(here == null && state.at === "landing")
+        )
+          return;
         let p;
         if (here === null || here === undefined) {
           const pl = PLACES()[state.at] || G.stand;
@@ -9923,26 +10572,171 @@
       // =======================================================================
       // DIRECTORY: the rooms of each floor
       // =======================================================================
+      // The contents: the places (the entrance, the landing, the atrium,
+      // the index), then each floor's rooms under its word, each room with
+      // one picture (its first door pick, from the small thumbnails), its
+      // name and its count of works. A menu: arrows move, Enter picks, a
+      // letter jumps to the next entry starting with it, Esc closes.
+      const PLACES_TOC = [
+        ["entrance", "Entrance", "The front of the museum"],
+        ["landing", "Landing", "Inside the front doors"],
+        ["atrium", "Atrium", "The ground floor's middle"],
+        ["index", "Index", "Every work, with filters"],
+      ];
       function buildDirectory() {
-        chipsNav.innerHTML = "";
-        // the ground floor first, then the upper floor after a rule
-        for (const r of data.rooms) {
-          // each floor's rooms under its word
-          if (r === data.rooms.find((q) => q.floor === r.floor))
-            el("span", "floor-mark", chipsNav, FLOOR_WORDS[r.floor] + ":");
-          const a = el("a", "chip", chipsNav, esc(r.name));
-          a.href = "#" + r.id;
-          a.dataset.id = r.id;
-          a.addEventListener("click", (ev) => {
-            if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.button !== 0)
-              return;
-            ev.preventDefault();
-            go(r.id);
-          });
+        tocPanel.innerHTML = "";
+        const item = (box, key, name, sub) => {
+          const b = el("button", "toc-item", box);
+          b.type = "button";
+          b.setAttribute("role", "menuitem");
+          b.tabIndex = -1;
+          b.dataset.key = key;
+          const t = el("span", "", b);
+          el("span", "toc-name", t, esc(name));
+          el("span", "toc-count", t, esc(sub));
+          b.addEventListener("click", () => tocPick(key));
+          return b;
+        };
+        const group = (label, cls) => {
+          const g = el("div", "toc-group", tocPanel);
+          g.setAttribute("role", "group");
+          g.setAttribute("aria-label", label);
+          return [g, el("div", "toc-items " + (cls || ""), g)];
+        };
+        const [pg, places] = group("Places", "toc-places");
+        for (const [k, n, sub] of PLACES_TOC) item(places, k, n, sub);
+        // each floor, by its word (FLOOR_WORDS), its rooms in ring order
+        const floors = [...new Set(data.rooms.map((r) => r.floor))];
+        for (const f of floors) {
+          const [g, box] = group(FLOOR_WORDS[f]);
+          const h = el("div", "toc-head", g);
+          h.setAttribute("aria-hidden", "true");
+          h.innerHTML = `<small>${esc(floorName(f))}</small>${esc(FLOOR_WORDS[f])}`;
+          g.insertBefore(h, box);
+          for (const r of data.rooms.filter((q) => q.floor === f)) {
+            const n = r.pieces.length;
+            const b = item(box, r.id, r.name, `${n} work${n === 1 ? "" : "s"}`);
+            const img = el("img", "toc-thumb");
+            img.alt = "";
+            img.decoding = "async";
+            if (r.picks[0]) img.dataset.small = r.picks[0].id;
+            b.prepend(img);
+          }
+        }
+        void pg;
+      }
+      // the pictures, once: from the small thumbnails (never a room's pack)
+      function tocThumbs() {
+        for (const img of tocPanel.querySelectorAll("img[data-small]")) {
+          const id = img.dataset.small;
+          img.removeAttribute("data-small");
+          thumbs.small(id).then((u) => u && (img.src = u));
+        }
+      }
+      const tocItems = () => [...tocPanel.querySelectorAll(".toc-item")];
+      function openToc(focusFirst) {
+        if (!tocPanel.hidden) return;
+        if (map.open) closeMap();
+        tocThumbs();
+        tocPanel.hidden = false;
+        tocBtn.setAttribute("aria-expanded", "true");
+        const items = tocItems();
+        const cur = items.find((b) => b.hasAttribute("aria-current"));
+        (focusFirst ? items[0] : cur || items[0]).focus({
+          preventScroll: false,
+        });
+      }
+      function closeToc(refocus) {
+        if (tocPanel.hidden) return;
+        tocPanel.hidden = true;
+        tocBtn.setAttribute("aria-expanded", "false");
+        if (refocus) tocBtn.focus();
+      }
+      function tocPick(key) {
+        closeToc(false);
+        tocBtn.blur();
+        if (key === "entrance") location.hash = "#lobby";
+        else if (key === "index") enterIndex();
+        else if (key === "atrium") go(null);
+        else if (key === "landing") toLanding();
+        else go(key);
+      }
+      // to the landing from anywhere: into the atrium, then the walk there
+      async function toLanding() {
+        if (state.view !== null || state.overlay) {
+          go(null);
+          const t0 = performance.now();
+          while (
+            (state.view !== null || state.overlay || state.busy || cam.anim) &&
+            performance.now() - t0 < 8000
+          )
+            await wait(100);
+        }
+        if (state.at !== "landing") walkTo("landing");
+      }
+      // keys in the open menu
+      const tocType = { s: "", t: 0 };
+      function tocKey(ev) {
+        const items = tocItems();
+        const i = items.indexOf(document.activeElement);
+        const k = ev.key;
+        let next = null;
+        if (k === "Escape" || k === "Tab") {
+          if (k === "Escape") ev.preventDefault();
+          closeToc(k === "Escape");
+          return;
+        }
+        if (k === "ArrowDown" || k === "ArrowRight")
+          next = items[(i + 1) % items.length];
+        else if (k === "ArrowUp" || k === "ArrowLeft")
+          next = items[(i - 1 + items.length) % items.length];
+        else if (k === "Home") next = items[0];
+        else if (k === "End") next = items[items.length - 1];
+        else if (k.length === 1 && /\S/.test(k)) {
+          // typeahead: the letters typed within a moment, from the entry
+          // after this one (or this one, as the word grows)
+          const now = performance.now();
+          tocType.s =
+            (now - tocType.t < 700 ? tocType.s : "") + k.toLowerCase();
+          tocType.t = now;
+          const from = tocType.s.length > 1 ? 0 : 1;
+          for (let n = from; n < items.length + from; n++) {
+            const b = items[(i + n) % items.length];
+            if (b.textContent.trim().toLowerCase().startsWith(tocType.s)) {
+              next = b;
+              break;
+            }
+          }
+          ev.preventDefault();
+        }
+        if (next) {
+          ev.preventDefault();
+          next.focus();
         }
       }
       function bindDirectory() {
         atriumBtn.addEventListener("click", () => go(null));
+        tocBtn.addEventListener("click", () =>
+          tocPanel.hidden ? openToc() : closeToc(true)
+        );
+        tocBtn.addEventListener("keydown", (ev) => {
+          if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+            ev.preventDefault();
+            openToc();
+          }
+        });
+        tocPanel.addEventListener("keydown", (ev) => {
+          ev.stopPropagation();
+          tocKey(ev);
+        });
+        addEventListener(
+          "pointerdown",
+          (ev) => {
+            if (!tocPanel.hidden && !$("toc").contains(ev.target))
+              closeToc(false);
+          },
+          true
+        );
         indexBtn.addEventListener("click", () =>
           state.overlay === "index" ? leaveIndex() : enterIndex()
         );
@@ -9962,23 +10756,21 @@
         indexBtn.toggleAttribute("aria-current", false);
         if (state.overlay === "index")
           indexBtn.setAttribute("aria-current", "page");
-        for (const a of chipsNav.children) {
-          const on = !searching && a.dataset.id === target;
-          if (on) {
-            a.setAttribute("aria-current", "page");
-            const r = a.getBoundingClientRect(),
-              n = chipsNav.getBoundingClientRect();
-            if (r.left < n.left || r.right > n.right)
-              chipsNav.scrollTo({
-                left:
-                  a.offsetLeft -
-                  chipsNav.offsetLeft -
-                  n.width / 2 +
-                  r.width / 2,
-                behavior: reduceMotion ? "auto" : "smooth",
-              });
-          } else a.removeAttribute("aria-current");
-        }
+        // the contents: where the visitor is
+        const r = target != null && data.roomById.get(target);
+        $("toc-here").textContent = r && !searching ? ": " + r.name : "";
+        const here =
+          state.overlay === "entrance"
+            ? "entrance"
+            : state.overlay === "index"
+              ? "index"
+              : r
+                ? r.id
+                : state.at === "landing"
+                  ? "landing"
+                  : "atrium";
+        for (const b of tocItems())
+          b.toggleAttribute("aria-current", b.dataset.key === here);
       }
       // =======================================================================
       // ROUTING: #<room-id> is a room, #atrium the atrium, #index the
@@ -10107,6 +10899,14 @@
             } else if (printable) searchInput.focus(); // the key types there
             return;
           }
+          // T: the Rooms list (in the museum; at the entrance and the index a
+          // letter types a search)
+          if ((ev.key === "t" || ev.key === "T") && !typing) {
+            ev.preventDefault();
+            if (tocPanel.hidden) openToc();
+            else closeToc(true);
+            return;
+          }
           if ((ev.key === "i" || ev.key === "I") && !typing && !map.open) {
             ev.preventDefault();
             enterIndex();
@@ -10147,14 +10947,22 @@
             case "W":
             case "s":
             case "S":
-              // up or down the stairs
+              // one place up or down the chain
               if (atriumActive && use3D()) {
                 const down = ev.key === "ArrowDown" || /s/i.test(ev.key);
-                const to = down ? "floor" : "balcony";
-                if (state.at !== to && !(down && state.at === "floor")) {
+                const to = (down ? DOWN : UP)[state.at];
+                if (to) {
                   ev.preventDefault();
                   walkTo(to);
                 }
+              }
+              break;
+            case "PageUp":
+            case "PageDown":
+              // look up or down
+              if (atriumActive && use3D()) {
+                ev.preventDefault();
+                tiltTo(cam.pitchTarget + (ev.key === "PageUp" ? 15 : -15));
               }
               break;
             case "ArrowLeft":

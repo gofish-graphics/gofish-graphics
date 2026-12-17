@@ -120,7 +120,7 @@ async function hoverStairs(p, size) {
   for (let y = height * 0.95; y > height * 0.3; y -= height * 0.04) {
     await p.mouse.move(width / 2, y);
     await p.waitForTimeout(60);
-    if (await p.evaluate(() => window.__gallery.C3.hover === ":stairs"))
+    if (await p.evaluate(() => window.__gallery.C3.hover?.[0] === ":"))
       return [width / 2, y];
   }
   return null;
@@ -297,6 +297,15 @@ for (const size of ["desk", "phone"]) {
   await idle(p);
   traces[`stairs up ${size}`] = await traceEnd(p, "stairs-walk");
   await settle(p, 500);
+  // on from the landing to the balcony, by the key
+  await traceStart(p);
+  await p.keyboard.press("ArrowUp");
+  await p
+    .waitForFunction(() => window.__gallery.state.busy, null, { timeout: 5000 })
+    .catch(() => {});
+  await idle(p);
+  traces[`landing to balcony ${size}`] = await traceEnd(p, "stairs-walk");
+  await settle(p, 500);
   await shot(p, `balcony-forward-${size}`);
   for (const dy of [-70, 70]) {
     await p.evaluate((dy) => {
@@ -333,12 +342,16 @@ for (const size of ["desk", "phone"]) {
   await shot(p, `out-of-timer-${size}`);
   const where = await p.evaluate(() => window.__gallery.state.at);
   if (where !== "balcony") errors.push(`${size}: out of Timer onto ${where}`);
-  // down by the keys, the map on the floor
-  await p.keyboard.press("ArrowDown");
-  await p
-    .waitForFunction(() => window.__gallery.state.busy, null, { timeout: 5000 })
-    .catch(() => {});
-  await idle(p);
+  // down by the keys (to the landing, then the floor), the map on the floor
+  for (let i = 0; i < 2; i++) {
+    await p.keyboard.press("ArrowDown");
+    await p
+      .waitForFunction(() => window.__gallery.state.busy, null, {
+        timeout: 5000,
+      })
+      .catch(() => {});
+    await idle(p);
+  }
   await p.evaluate(() => window.__gallery.openMap());
   await settle(p, 900);
   await shot(p, `map-ground-${size}`);
