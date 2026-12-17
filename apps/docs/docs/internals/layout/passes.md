@@ -926,7 +926,7 @@ fixed-size nodes report their size).
   or a partition inside another's cell, reads the parent's frame), and a
   node of pinned data in a slot (a facet panel). On an axis where nothing in
   a scope is sized or placed by data (`GoFishNode.carriesData`, which does
-  not look inside a nested scope), σ has no data unit to be the pixels of,
+  not look inside a nested scope or a glyph), σ has no data unit to be the pixels of,
   so it is the room a node with no size of its own takes
   (`GoFishNode.sharesRoom`): a node that fills (a leaf with no size of its
   own, or a node with no size of its own that is a scope or whose children
