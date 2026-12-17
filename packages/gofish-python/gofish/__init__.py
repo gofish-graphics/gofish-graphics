@@ -81,6 +81,7 @@ from . import dist as Dist
 from . import domain as Domain
 from . import effect as Effect
 from . import font as Font
+from . import legend as Legend
 from . import merge as Merge
 from . import overlap as Overlap
 from . import pattern as Pattern
@@ -107,6 +108,7 @@ __all__ = [
     "Cell",
     "typed",
     "Domain",
+    "Legend",
     "Trait",
     "Merge",
     "Tone",

@@ -1,0 +1,789 @@
+/**
+ * Legends (#1322): the rows of a chart of `domain(field)`, and the rule
+ * guides follow, as axes do: the data marks fix the domains, a guide is
+ * made from them (its rows are inside them, so it changes no domain or
+ * order), and then it is an ordinary part of the one layout, sharing the
+ * pixels per unit of the scope it sits in, both ways.
+ * Run: `tsx src/tests/legends.test.ts` (wired into `pnpm test` as
+ * `test:legends`).
+ */
+// The library first, so its modules initialize in their usual order.
+import {
+  chart,
+  spread,
+  stack,
+  scatter,
+  rect,
+  circle,
+  text,
+  domain,
+  legend,
+  Legend,
+  derive,
+  layer,
+  group,
+  Constraint,
+  Baseline,
+  typed,
+} from "../lib";
+import { DEGREE } from "../ast/measure";
+import { check, items, report, textsOf } from "./testHelpers";
+
+const DATA = [
+  { lake: "A", species: "Bass", count: 10 },
+  { lake: "A", species: "Trout", count: 20 },
+  { lake: "B", species: "Bass", count: 15 },
+  { lake: "B", species: "Perch", count: 5 },
+];
+
+const bars = () =>
+  chart(DATA, { w: 200, h: 150 })
+    .flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
+    .mark(rect({ h: "count", fill: "species" }));
+
+/** A legend of the species scale, one label per row. */
+const labels = (field = "species") =>
+  chart(domain(field))
+    .flow(spread({ dir: "y", spacing: 4 }))
+    .mark(text({ text: field }));
+
+/** The fills of the bars, in paint order (the bars are the rects that are
+ *  taller than a swatch). */
+const barFills = (dl: unknown) =>
+  items(dl)
+    .filter((i) => i.kind === "rect" && (i.h ?? 0) > 10.5)
+    .map((i) => JSON.stringify(i.style?.fill ?? i.fill));
+
+const NO_LEGEND = { legend: false } as any;
+
+async function main() {
+  console.log("\n# a chart of domain(field) has one row per value");
+  {
+    const dl = await spread({ dir: "x", spacing: 20 }, [
+      bars(),
+      labels(),
+    ]).toDisplayList(NO_LEGEND);
+    check(
+      "its rows are the scale's values, in the scale's order",
+      JSON.stringify(textsOf(dl).filter((t) => /^[A-Z][a-z]/.test(t))) ===
+        JSON.stringify(["Bass", "Trout", "Perch"]),
+      textsOf(dl)
+    );
+  }
+
+  console.log("\n# a guide changes no domain or order");
+  {
+    const alone = barFills(await bars().toDisplayList(NO_LEGEND));
+    const first = barFills(
+      await spread({ dir: "x", spacing: 20 }, [labels(), bars()]).toDisplayList(
+        NO_LEGEND
+      )
+    );
+    check(
+      "a legend placed before the plot does not recolor it",
+      JSON.stringify(first) === JSON.stringify(alone),
+      { alone, first }
+    );
+    // A swatch filled by the field is drawn with the plot's color.
+    const swatched = await spread({ dir: "x", spacing: 20 }, [
+      chart(domain("species"))
+        .flow(spread({ dir: "y" }))
+        .mark(rect({ w: 10, h: 10, fill: "species" })),
+      bars(),
+    ]).toDisplayList(NO_LEGEND);
+    const swatchFills = items(swatched)
+      .filter((i) => i.kind === "rect" && i.w === 10 && i.h === 10)
+      .map((i) => JSON.stringify(i.style?.fill ?? i.fill));
+    check(
+      "its swatches take the plot's colors",
+      new Set(swatchFills).size === 3 &&
+        swatchFills.every((f) => alone.includes(f)),
+      { swatchFills, alone }
+    );
+  }
+
+  console.log("\n# a continuous scale: ticks and samples");
+  {
+    const pts = [
+      { x: 1, y: 1, v: 3 },
+      { x: 2, y: 2, v: 47 },
+      { x: 3, y: 1, v: 21 },
+    ];
+    const plot = () =>
+      chart(pts, { w: 150, h: 100 })
+        .flow(scatter({ x: "x", y: "y" }))
+        .mark(circle({ r: 4, fill: "v" }));
+    const fills = (dl: unknown) =>
+      items(dl)
+        .filter((i) => i.kind === "ellipse" || i.kind === "circle")
+        .map((i) => JSON.stringify(i.style?.fill ?? i.fill));
+    const alone = fills(await plot().toDisplayList(NO_LEGEND));
+    const ticked = await spread({ dir: "x", spacing: 20 }, [
+      chart(domain("v").ticks(5))
+        .flow(spread({ dir: "y" }))
+        .mark(text({ text: "v" })),
+      plot(),
+    ]).toDisplayList(NO_LEGEND);
+    // The legend's texts come first; the plot's axis labels follow.
+    const ticks = textsOf(ticked);
+    check(
+      ".ticks(n) reads round values inside the domain",
+      JSON.stringify(ticks.slice(0, 4)) ===
+        JSON.stringify(["10", "20", "30", "40"]) &&
+        !ticks.includes("0") &&
+        !ticks.includes("50"),
+      ticks
+    );
+    check(
+      "the ticks do not move the gradient",
+      JSON.stringify(fills(ticked)) === JSON.stringify(alone),
+      { alone, ticked: fills(ticked) }
+    );
+    const sampled = await spread({ dir: "x", spacing: 20 }, [
+      plot(),
+      chart(domain("v").sample(5))
+        .flow(spread({ dir: "y" }))
+        .mark(text({ text: "v" })),
+    ]).toDisplayList(NO_LEGEND);
+    const samples = textsOf(sampled).filter((t) => /^[\d.]+$/.test(t));
+    check(
+      ".sample(n) reads n values from the bottom of the domain to its top",
+      samples.length >= 5 &&
+        samples.includes("3") &&
+        samples.includes("47"),
+      samples
+    );
+    // The legend's five texts come last, after the plot's axis labels.
+    const rows = samples.slice(-5).map(Number);
+    check(
+      "every row of domain(...) is inside the domain",
+      rows.length === 5 && rows.every((v) => v >= 3 && v <= 47),
+      rows
+    );
+    check(
+      "the samples do not move the gradient",
+      JSON.stringify(fills(sampled)) === JSON.stringify(alone),
+      { alone, sampled: fills(sampled) }
+    );
+  }
+
+  console.log("\n# legend members and errors");
+  {
+    const dl = await bars().toDisplayList({
+      legend: { title: "Key", side: "bottom" },
+    } as any);
+    check(
+      "the block's title is drawn",
+      textsOf(dl).includes("Key"),
+      textsOf(dl)
+    );
+    const titled = await chart(DATA, {
+      w: 200,
+      h: 150,
+      scales: {
+        species: { legend: Legend.swatches({ title: "Fish" }) },
+      },
+    })
+      .flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
+      .mark(rect({ h: "count", fill: "species" }))
+      .toDisplayList({});
+    check(
+      "a member's title heads its legend",
+      textsOf(titled).includes("Fish"),
+      textsOf(titled)
+    );
+    const placed = await spread({ dir: "x", spacing: 20 }, [
+      bars(),
+      legend("species"),
+    ]).toDisplayList(NO_LEGEND);
+    check(
+      "legend(field) draws the field's swatches where it is placed",
+      ["Bass", "Trout", "Perch"].every((s) => textsOf(placed).includes(s)),
+      textsOf(placed)
+    );
+    let alone = "";
+    try {
+      await labels().toDisplayList({});
+    } catch (e) {
+      alone = String(e);
+    }
+    check(
+      "a chart of domain(...) with no scale to read is an error",
+      alone.includes("domain"),
+      alone
+    );
+    let wrong = "";
+    try {
+      await chart(DATA, {
+        w: 200,
+        h: 150,
+        scales: { species: { legend: Legend.ramp() } },
+      })
+        .flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
+        .mark(rect({ h: "count", fill: "species" }))
+        .toDisplayList({});
+    } catch (e) {
+      wrong = String(e);
+    }
+    check(
+      "Legend.ramp() over a palette is an error",
+      wrong.includes("Legend.ramp()"),
+      wrong
+    );
+  }
+
+  console.log("\n# a chart of domain(field) over a length draws through it");
+  {
+    // The bars' tallest stack is 30 count in 150 px: 5 px a count.
+    const guide = chart(domain("count").ticks(4), { axes: false })
+      .flow(spread({ dir: "x", spacing: 2 }))
+      .mark(rect({ w: 7, h: "count" }));
+    const guideHeights = (dl: unknown) =>
+      items(dl)
+        .filter((i) => i.kind === "rect" && i.w === 7)
+        .map((i) => Math.round(i.h ?? 0));
+    const same = await spread({ dir: "x", spacing: 20 }, [
+      bars(),
+      guide,
+    ]).toDisplayList(NO_LEGEND);
+    check(
+      "its lengths are drawn at the plot's scale",
+      JSON.stringify(guideHeights(same)) ===
+        JSON.stringify([0, 50, 100, 150]),
+      guideHeights(same)
+    );
+  }
+
+  console.log("\n# a guide shares the pixels per unit of its scope, both ways");
+  {
+    // The plot has no size of its own: the render's 300 px tall slot is
+    // fit to everything in its scope, the guide included.
+    const unsized = () =>
+      chart(DATA)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y" })
+        )
+        .mark(rect({ h: "count", fill: "species" }));
+    const guide = (
+      options: object = {},
+      rows: (r: Record<string, unknown>[]) => unknown[] = (r) => r
+    ) =>
+      chart(domain("count").ticks(3), { axes: false, ...options })
+        .flow(derive(rows as any), spread({ dir: "x", spacing: 2 }))
+        .mark(rect({ w: 7, h: "count" }));
+    const R = { legend: false, w: 400, h: 300 } as any;
+    // The height of the plot's tallest stack (30 count), and of each of
+    // the guide's rects.
+    const tallest = (dl: unknown) =>
+      Math.round(
+        Math.max(
+          ...items(dl)
+            .filter((i) => i.kind === "rect" && i.w !== 7 && i.w !== 30)
+            .map((i) => i.h ?? 0)
+        )
+      );
+    const guideHeights = (dl: unknown) =>
+      items(dl)
+        .filter((i) => i.kind === "rect" && i.w === 7)
+        .map((i) => Math.round(i.h ?? 0));
+    const alone = await unsized().toDisplayList(R);
+    const ticks = await spread({ dir: "x", spacing: 20 }, [
+      unsized(),
+      guide(),
+    ]).toDisplayList(R);
+    check(
+      "a guide of the domain's ticks leaves the plot's scale as it was",
+      tallest(ticks) === tallest(alone) &&
+        Math.max(...guideHeights(ticks)) === tallest(alone),
+      { alone: tallest(alone), ticks: tallest(ticks), guide: guideHeights(ticks) }
+    );
+    // The guide stands on a 150 px block: the scope's one σ shrinks to fit
+    // both, and the guide's 30 is still as tall as the plot's 30.
+    const squeezed = await spread({ dir: "x", spacing: 20, alignment: "end" }, [
+      unsized(),
+      spread({ dir: "y", spacing: 4 }, [guide(), rect({ w: 30, h: 150 })]),
+    ]).toDisplayList(R);
+    check(
+      "squeezing the guide shrinks the scale it shares with the plot",
+      tallest(squeezed) < tallest(alone) - 50 &&
+        Math.max(...guideHeights(squeezed)) === tallest(squeezed),
+      { alone: tallest(alone), squeezed: tallest(squeezed), guide: guideHeights(squeezed) }
+    );
+    // Rows written past the domain (three times each tick) are lengths of
+    // the scope like any sibling's: they take room, and the plot shrinks.
+    const past = await spread({ dir: "x", spacing: 20 }, [
+      unsized(),
+      guide({}, (r) => r.map((d) => ({ count: (d.count as number) * 3 }))),
+    ]).toDisplayList(R);
+    check(
+      "a guide's lengths past the domain take room from the shared scale",
+      Math.abs(Math.max(...guideHeights(past)) - 3 * tallest(past)) <= 1 &&
+        tallest(past) < tallest(alone) / 2,
+      { alone: tallest(alone), past: tallest(past), guide: guideHeights(past) }
+    );
+    const apart = await spread({ dir: "x", spacing: 20 }, [
+      unsized(),
+      guide(
+        { scales: { count: { domain: "independent" } } },
+        (r) => r.map((d) => ({ count: (d.count as number) * 3 }))
+      ),
+    ]).toDisplayList(R);
+    check(
+      'a guide whose scales are "independent" fits its own and leaves the plot\'s',
+      tallest(apart) === tallest(alone),
+      { alone: tallest(alone), apart: tallest(apart), guide: guideHeights(apart) }
+    );
+  }
+
+  console.log("\n# Legend.ramp({ dir: 'x' }) lies along x");
+  {
+    const dl = await chart(DATA, {
+      w: 200,
+      h: 150,
+      scales: { count: { legend: Legend.ramp({ dir: "x" }) } },
+    })
+      .flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
+      .mark(rect({ h: "count", fill: "count" }))
+      .toDisplayList({});
+    const samples = items(dl).filter(
+      (i) => i.kind === "rect" && i.h === 14
+    );
+    const xs = samples.map((i) => i.x ?? 0);
+    const ys = new Set(samples.map((i) => Math.round(i.y ?? 0)));
+    check(
+      "its samples share one row, left to right",
+      samples.length === 40 &&
+        ys.size === 1 &&
+        xs.every((x, k) => k === 0 || x > xs[k - 1]),
+      { n: samples.length, ys: [...ys], xs }
+    );
+  }
+
+  console.log("\n# a guide's glyphs share the plot's glyph sizes (#972)");
+  {
+    // At points, the plot's largest bubble (100) is 30 px across, so 25 is
+    // 15 px: diameters go as √value.
+    const P = [
+      { x: 1, y: 1, v: 25 },
+      { x: 2, y: 2, v: 100 },
+    ];
+    const plot = () =>
+      chart(P, { w: 200, h: 150 })
+        .flow(scatter({ x: "x", y: "y" }))
+        .mark(circle({ area: "v" }));
+    // The guide's rows: the domain's values 25 and 100 (an area's domain
+    // runs from 0, so `.sample(5)` reads 0, 25, 50, 75 and 100), in a row.
+    const guide = (mark: any = circle({ area: "v" })) =>
+      chart(domain("v").sample(5), { axes: false, w: 200, h: 80 })
+        .flow(
+          derive((rows: any[]) =>
+            rows
+              .filter((r) => r.v === 25 || r.v === 100)
+              .map((r, i) => ({ ...r, i }))
+          ),
+          scatter({ x: "i", y: 0 })
+        )
+        .mark(mark);
+    // Each circle's center and diameter, by its value; the plot's first.
+    const circles = (dl: unknown) =>
+      items(dl)
+        .filter((i) => i.kind === "ellipse")
+        .map((i) => ({
+          v: i.datum[0].v as number,
+          plot: "x" in i.datum[0],
+          at: [i.cx, i.cy].map((c: number) => +c.toFixed(3)),
+          d: +(2 * i.rx).toFixed(3),
+        }));
+    const plotOf = (dl: unknown) => circles(dl).filter((c) => c.plot);
+    const guideOf = (dl: unknown) =>
+      circles(dl)
+        .filter((c) => !c.plot)
+        .map((c) => c.d);
+    const alone = plotOf(await plot().toDisplayList(NO_LEGEND));
+    check(
+      "the fixture: the plot's bubbles of 25 and 100 are 15 and 30 px across",
+      JSON.stringify(alone.map((c) => c.d)) === JSON.stringify([15, 30]),
+      alone
+    );
+    const beside = await spread({ dir: "x", spacing: 20 }, [
+      plot(),
+      guide(),
+    ]).toDisplayList(NO_LEGEND);
+    check(
+      "a guide's bubbles of the domain's values are the plot's sizes",
+      JSON.stringify(guideOf(beside)) === JSON.stringify([15, 30]),
+      guideOf(beside)
+    );
+    check(
+      "and the plot's bubbles keep their places and sizes",
+      JSON.stringify(plotOf(beside)) === JSON.stringify(alone),
+      { alone, beside: plotOf(beside) }
+    );
+    const labeled = await spread({ dir: "x", spacing: 20 }, [
+      plot(),
+      guide(layer([circle({ area: "v" }), text({ text: "v" })])),
+    ]).toDisplayList(NO_LEGEND);
+    check(
+      "a guide's circle in a layer with its label keeps its size",
+      JSON.stringify(guideOf(labeled)) === JSON.stringify([15, 30]),
+      guideOf(labeled)
+    );
+
+    // Two panels that each own their sizes: 100 is 30 px across in the
+    // first and 60 px in the second, and each guide follows its own.
+    const panel = (size: number) =>
+      layer({ scales: { v: { domain: "independent", size } } } as any, [
+        spread({ dir: "y", spacing: 10 }, [plot(), guide()]),
+      ]);
+    const panels = circles(
+      await spread({ dir: "x", spacing: 20 }, [
+        panel(30),
+        panel(60),
+      ]).toDisplayList(NO_LEGEND)
+    ).map((c) => c.d);
+    check(
+      "each guide shares the sizes of the panel it is in",
+      JSON.stringify(panels) ===
+        JSON.stringify([15, 30, 15, 30, 30, 60, 30, 60]),
+      panels
+    );
+  }
+
+  console.log("\n# a length guide away from the plot");
+  {
+    // The bars' tallest stack is 30 count in 150 px: 5 px a count. A
+    // guide that is not the plot's sibling still draws through the plot's
+    // scale. TODO(#1322): a guide with a size of its own (`h: 60`, or in
+    // a sized layer) fits its own σ to that size instead.
+    const guide = chart(domain("count").ticks(3), { axes: false })
+      .flow(spread({ dir: "x", spacing: 2 }))
+      .mark(rect({ w: 7, h: "count" }));
+    const heights = items(
+      await spread({ dir: "x", spacing: 20 }, [
+        bars(),
+        spread({ dir: "y", spacing: 5 }, [rect({ w: 20, h: 20 }), guide]),
+      ]).toDisplayList(NO_LEGEND)
+    )
+      .filter((i) => i.kind === "rect" && i.w === 7)
+      .map((i) => Math.round(i.h ?? 0));
+    check(
+      "a length guide nested under another parent draws 10 count at 50 px",
+      JSON.stringify(heights) === JSON.stringify([0, 50, 100, 150]),
+      heights
+    );
+  }
+
+  console.log("\n# legend: { example } hangs the guides on one mark");
+  {
+    // The rects drawn over the chart's rows: the plot's, then the example's.
+    const dataRects = (dl: any) =>
+      items(dl).filter(
+        (i) => i.kind === "rect" && Array.isArray(i.datum) && "lake" in i.datum[0]
+      );
+    const plain = await bars().toDisplayList({});
+    const withExample = (example: unknown) =>
+      chart(DATA, { w: 200, h: 150, legend: { example } } as any)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y" })
+        )
+        .mark(rect({ h: "count", fill: "species" }))
+        .toDisplayList({});
+    const dl = await withExample({
+      where: { lake: "B", species: "Perch" },
+      h: 100,
+    });
+    const before = dataRects(plain);
+    const after = dataRects(dl);
+    // Each rect's box, from the first one's corner.
+    const boxes = (rs: any[]) =>
+      rs.map((r) => [r.x - rs[0].x, r.y - rs[0].y, r.w, r.h]);
+    const perch = before.find((r) => r.datum[0].species === "Perch");
+    const drawn = after.filter((r) => r.datum[0].species === "Perch");
+    check(
+      "the example is painted with the plot's color for its species",
+      drawn.length === 2 &&
+        drawn.every((r) => r.style.fill === perch?.style.fill),
+      drawn.map((r) => r.style.fill)
+    );
+    const unsized = dataRects(
+      await withExample({ where: { lake: "B", species: "Perch" } })
+    ).filter(
+      (r) => r.datum[0].species === "Perch"
+    );
+    check(
+      "with no room stated, the example's bar is drawn at the plot's pixels per count",
+      unsized.length === 2 && unsized[0].h === unsized[1].h,
+      unsized.map((r) => r.h)
+    );
+    check(
+      "with a room stated, it owns its scale: its one bar fills the room",
+      drawn.length === 2 && Math.abs((drawn[1].h ?? 0) - 100) < 0.5,
+      drawn.map((r) => r.h)
+    );
+    check(
+      "the plot's scales are as without the example",
+      JSON.stringify(boxes(before)) ===
+        JSON.stringify(boxes(after.slice(0, before.length))),
+      { before: before.map((r) => [r.x, r.y, r.w, r.h]), after: after.map((r) => [r.x, r.y, r.w, r.h]) }
+    );
+    const texts = textsOf(dl);
+    check(
+      "its guides are titled from their bindings and read its value",
+      ["height = count", "5 count", "fill = species"].every((t) =>
+        texts.includes(t)
+      ),
+      texts
+    );
+    let error = "";
+    try {
+      await withExample({ where: { lake: "Z" } });
+    } catch (e) {
+      error = String(e);
+    }
+    check(
+      "a where that picks no row is an error",
+      error.includes("picks none"),
+      error
+    );
+    const middle = textsOf(await withExample(true));
+    // Trout at A: the most count (1, half off), the middle species (0).
+    check(
+      "example: true picks the mark nearest the middle of each field",
+      middle.includes("20 count"),
+      middle
+    );
+  }
+
+  console.log("\n# layer and group align their children on both axes");
+  {
+    const rectBoxes = (dl: unknown) =>
+      items(dl)
+        .filter((i) => i.kind === "rect")
+        .map((i) => [i.x, i.y, i.w, i.h]);
+    const twoRects = () => [
+      rect({ w: 40, h: 20, fill: "red" }).name("a"),
+      rect({ w: 80, h: 60, fill: "blue" }).name("b"),
+    ];
+    const option = rectBoxes(
+      await layer(
+        { alignment: { x: "middle", y: "start" } },
+        twoRects()
+      ).toDisplayList(NO_LEGEND)
+    );
+    const relate = rectBoxes(
+      await layer(twoRects())
+        .relate(({ a, b }) => [
+          Constraint.align({ x: "middle", y: "start" }, [a, b]),
+        ])
+        .toDisplayList(NO_LEGEND)
+    );
+    check(
+      "layer({ alignment }) draws the boxes .relate with Constraint.align draws",
+      JSON.stringify(option) === JSON.stringify(relate) && option.length === 2,
+      { option, relate }
+    );
+    const [a, b] = option as number[][];
+    check(
+      "the boxes share a center on x and their start on y",
+      a[0] + a[2] / 2 === b[0] + b[2] / 2 && a[1] === b[1],
+      option
+    );
+    const xOnly = rectBoxes(
+      await layer({ alignment: { x: "end" } }, twoRects()).toDisplayList(
+        NO_LEGEND
+      )
+    );
+    const plain = rectBoxes(await layer(twoRects()).toDisplayList(NO_LEGEND));
+    check(
+      "one axis only: the boxes share an end on x and keep their y",
+      xOnly[0][0] + xOnly[0][2] === xOnly[1][0] + xOnly[1][2] &&
+        xOnly[0][1] === plain[0][1] &&
+        xOnly[1][1] === plain[1][1],
+      { xOnly, plain }
+    );
+    const grouped = rectBoxes(
+      await chart([
+        { w: 40, h: 20 },
+        { w: 80, h: 60 },
+      ], { axes: false })
+        .flow(group({ alignment: { x: "middle", y: "end" } }))
+        .mark(rect({ w: "w", h: "h" }))
+        .toDisplayList(NO_LEGEND)
+    );
+    // A chart draws y up, so its end, the top, is the least y on the page.
+    const near = (p: number, q: number) => Math.abs(p - q) < 1e-6;
+    check(
+      "group with no by draws one child per row, aligned on both axes",
+      grouped.length === 2 &&
+        near(
+          grouped[0][0] + grouped[0][2] / 2,
+          grouped[1][0] + grouped[1][2] / 2
+        ) &&
+        near(grouped[0][1], grouped[1][1]) &&
+        grouped[0][3] !== grouped[1][3],
+      grouped
+    );
+  }
+
+  console.log("\n# a node in a field's legend slot");
+  {
+    const keyed = (legend: object) =>
+      chart(DATA, {
+        w: 200,
+        h: 150,
+        ...legend,
+        scales: {
+          species: {
+            legend: chart(domain("species"))
+              .flow(spread({ dir: "y", spacing: 4 }))
+              .mark(text({ text: (d: any) => `${d.species}!` })),
+          },
+        },
+      } as any)
+        .flow(spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
+        .mark(rect({ h: "count", fill: "species" }))
+        .toDisplayList({});
+    const listed = textsOf(await keyed({}));
+    check(
+      "a chart in the slot is drawn as the field's legend",
+      ["Bass!", "Trout!", "Perch!"].every((t) => listed.includes(t)),
+      listed
+    );
+    const hung = textsOf(await keyed({ legend: { example: true } }));
+    check(
+      "and beside an example",
+      ["Bass!", "Trout!", "Perch!"].every((t) => hung.includes(t)),
+      hung
+    );
+    let wrong = "";
+    try {
+      chart(DATA, { scales: { species: { legend: { title: "x" } } } } as any);
+    } catch (e) {
+      wrong = String(e);
+    }
+    check(
+      "a record that is no Legend member is still an error",
+      wrong.includes("species.legend"),
+      wrong
+    );
+  }
+
+  console.log("\n# a field that drives a color and a length states one member");
+  {
+    // `count` paints the bars and is their length in a stream, which has
+    // no origin, so the field has a ramp and a bracket. Each reads the
+    // member of its kind and draws its default for the other's.
+    const stream = (member: unknown) =>
+      chart(DATA, {
+        w: 200,
+        h: 150,
+        scales: { count: { legend: member } },
+      } as any)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y", baseline: Baseline.middle() })
+        )
+        .mark(rect({ h: "count", fill: "count" }))
+        .toDisplayList({});
+    const ramp = await stream(Legend.ramp({ dir: "x" }));
+    check(
+      "Legend.ramp() draws the color's ramp, and the length its bracket",
+      items(ramp).filter((i) => i.kind === "rect" && i.h === 14).length ===
+        40 && textsOf(ramp).includes("10 count"),
+      textsOf(ramp)
+    );
+    const bracket = textsOf(await stream(Legend.bracket({ title: "fish" })));
+    check(
+      "Legend.bracket() titles the length's bracket, and the color draws its ramp",
+      bracket.includes("10 fish") && bracket.includes("30"),
+      bracket
+    );
+  }
+
+  console.log("\n# a length in a declared unit is keyed by the unit's name");
+  {
+    const kg = typed(
+      DATA.map(({ lake, species, count }) => ({ lake, species, v: count })),
+      { values: { v: "kg" } } as any
+    );
+    const stream = (options: object) =>
+      chart(kg, { w: 200, h: 150, ...options } as any)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y", baseline: Baseline.middle() })
+        )
+        .mark(rect({ h: "v", fill: "species" }))
+        .toDisplayList({});
+    const drawn = textsOf(await stream({}));
+    const off = textsOf(await stream({ scales: { kg: { legend: false } } }));
+    check(
+      "scales: { kg: { legend: false } } turns its bracket off",
+      drawn.includes("10 v (kg)") && !off.some((t) => t.startsWith("10 ")),
+      { drawn, off }
+    );
+    const titled = textsOf(
+      await stream({ scales: { kg: { legend: Legend.bracket({ title: "KG" }) } } })
+    );
+    check("and a member stated there titles it", titled.includes("10 KG"), titled);
+    const hung = textsOf(
+      await stream({
+        legend: { example: true },
+        scales: { kg: { legend: Legend.bracket({ title: "KG" }) } },
+      })
+    );
+    check(
+      "as it titles the bracket seated on an example",
+      hung.includes("KG") && !hung.includes("height = v"),
+      hung
+    );
+  }
+
+  console.log("\n# a legend ticks on its unit's steps, as an axis does");
+  {
+    const rows = [
+      { lat: -62, v: 1 },
+      { lat: 71, v: 2 },
+      { lat: 10, v: 3 },
+    ];
+    // The plot's y axis over the same values in degrees goes by 15.
+    const dl = await spread({ dir: "x", spacing: 20 }, [
+      chart(typed(rows, { values: { lat: { HasUnit: DEGREE } } } as any), {
+        w: 150,
+        h: 300,
+      })
+        .flow(scatter({ x: "v", y: "lat" }))
+        .mark(circle({ r: 3, fill: "lat" })),
+      chart(domain("degree").ticks(10), { axes: false })
+        .flow(spread({ dir: "y" }))
+        .mark(text({ text: (d: any) => `${d.degree}°` })),
+    ]).toDisplayList(NO_LEGEND);
+    const ticks = textsOf(dl).filter((t) => t.endsWith("°"));
+    check(
+      "domain(...).ticks(n) over degrees goes by 15, not 10",
+      JSON.stringify(ticks) ===
+        JSON.stringify(
+          ["-60", "-45", "-30", "-15", "0", "15", "30", "45", "60"].map(
+            (t) => `${t}°`
+          )
+        ),
+      ticks
+    );
+  }
+
+  console.log("\n# group() takes no options");
+  {
+    const grouped = items(
+      await chart(DATA, { axes: false })
+        .flow(group())
+        .mark(rect({ w: 10, h: "count" }))
+        .toDisplayList(NO_LEGEND)
+    ).filter((i) => i.kind === "rect");
+    check("group() draws one child per row", grouped.length === 4, grouped);
+  }
+
+  report();
+}
+
+main();

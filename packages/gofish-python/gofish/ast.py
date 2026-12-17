@@ -1912,7 +1912,7 @@ def layer(
         ]).relate(lambda a, b: [Constraint.align([a, b], x="end")])
 
     The options are the JS ``layer(options, children)`` options (box dims,
-    ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
+    ``alignment``, ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
     arguments: ``layer([chart1, chart2], coord=Coord.clock())``. Render
     options such as ``legend`` go to ``.render(...)``, as in JS.
 
@@ -2150,22 +2150,26 @@ def derive(fn: Callable) -> DeriveOperator:
     return DeriveOperator(fn)
 
 
-def group(*, by: Union[str, "FieldAccessor"], **options: Any) -> Operator:
+def group(
+    *, by: Optional[Union[str, "FieldAccessor"]] = None, **options: Any
+) -> Operator:
     """
     Group operator — partition data by `by` and draw the groups in one
-    layer, which places nothing.
+    layer, which overlays them.
 
     Args:
         by: Field name to group by, or a ``field(...)`` accessor carrying
-            domain ops (``field("site").sort("yield")``).
-        **options: The layer's box, as spread's: ``x``, ``y``, ``w``, ``h``
-            (``w`` and ``h`` may be a field name, sizing it from data).
+            domain ops (``field("site").sort("yield")``). Omitted, each row
+            is its own group.
+        **options: ``alignment``, the groups' anchor on each axis
+            (``alignment={"x": "middle", "y": "start"}``), and the layer's
+            box, as spread's: ``x``, ``y``, ``w``, ``h`` (``w`` and ``h`` may
+            be a field name, sizing it from data).
 
     Returns:
         Operator object
     """
-    options["by"] = by
-    return Operator("group", **_group_opts(**options))
+    return Operator("group", **_group_opts(by=by, **options))
 
 
 def partition(

@@ -21,6 +21,7 @@ from gofish import (
     spread,
     stack,
     Baseline,
+    Legend,
     Placement,
     Unit,
     typed,
@@ -120,10 +121,20 @@ LARGEST_INDUSTRIES = [
 def story_streamgraph_interior_labels():
     rows = [d for d in UNEMPLOYMENT if d["series"] in LARGEST_INDUSTRIES]
     return (
-        chart(typed(rows, values={"date": Unit.time()}), w=560, h=360)
+        chart(
+            typed(rows, values={"date": Unit.time()}),
+            w=560,
+            h=360,
+            scales={
+                "series": {"legend": False},
+                "count": {
+                    "legend": Legend.bracket(title="unemployed (thousands)")
+                },
+            },
+        )
         .flow(stack(by="series", dir="y", baseline=Baseline.wiggle()))
         .mark(ribbon(x="date", h="count", fill="series").label("series")),
-        {"legend": {"color": False, "y": {"title": "unemployed (thousands)"}}},
+        {},
     )
 
 

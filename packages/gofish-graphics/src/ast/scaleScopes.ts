@@ -32,6 +32,7 @@
 // error, and so is a key that names a column in a declared unit, and a
 // plain column named as a unit it is not in.
 
+import { Frontend } from "gofish-ir";
 import {
   isCONTINUOUS,
   unitKeyOf,
@@ -48,6 +49,7 @@ import { getQuantity, getValueField, getValueFieldType, isValue } from "./data";
 import { ROLE_UNIT_NAMES } from "./roles";
 import type { Size } from "./dims";
 import type { Font as FontRange } from "../families/font";
+import type { LegendSlot } from "./legends/members";
 import type {
   Color as ColorRange,
   GradientScale,
@@ -103,6 +105,11 @@ export type ScaleEntry = {
   /** How long, in pixels, the top of the unit's domain is drawn: it fixes
    *  the unit's pixels per unit of data in the scope that owns the unit. */
   size?: number;
+  /** The unit's legend (#1322): `false` for none, a `Legend` member
+   *  (`Legend.swatches({ dir: "x" })`), or any node or chart to draw in its
+   *  place. Omitted, the member its scale's kind draws by default. Drawn by
+   *  the chart that owns the unit's scale, in its legend block. */
+  legend?: LegendSlot;
 };
 
 /** The color range of every unit of a kind of values that states no color
@@ -127,7 +134,7 @@ const KIND_KEYS: ReadonlySet<string> = new Set(["discrete", "continuous"]);
 /** Whether a key of `scales` names a kind of values, not a unit. */
 export const isKindKey = (key: string): boolean => KIND_KEYS.has(key);
 
-const ENTRY_KEYS = ["domain", "color", "font", "size"];
+const ENTRY_KEYS = ["domain", "color", "font", "size", "legend"];
 
 /**
  * Check the shape of a `scales` option before anything reads it, with an
@@ -162,7 +169,7 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
           `${at} has the key "${part}". An entry takes ` +
             `${ENTRY_KEYS.map((k) => `"${k}"`).join(", ")}.`
         );
-    const { domain, color, font, size } = entry as ScaleEntry;
+    const { domain, color, font, size, legend } = entry as ScaleEntry;
     if (
       size !== undefined &&
       !(typeof size === "number" && Number.isFinite(size) && size > 0)
@@ -172,6 +179,12 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
           `pixels above 0: how long the top of the domain is drawn.`
       );
     if (isKindKey(key)) {
+      if (legend !== undefined)
+        throw new Error(
+          `${at} states a legend. "${key}" names a kind of values, not a ` +
+            `unit, so it takes only a color. A legend is one field's: ` +
+            `state it on the field's own entry, { <field>: { legend } }.`
+        );
       if (size !== undefined)
         throw new Error(
           `${at} states a size. "${key}" names a kind of values, not a ` +
@@ -200,6 +213,37 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
         );
     } else if (domain !== undefined) checkDomain(domain, `${at}.domain`);
   }
+};
+
+/** Whether a `legend` slot holds a node or a chart to draw in the member's
+ *  place: an instance of a class, where a `Legend` member is a `{ kind }`. */
+const holdsNode = (slot: unknown): boolean =>
+  typeof slot === "object" &&
+  slot !== null &&
+  Object.getPrototypeOf(slot) !== Object.prototype &&
+  typeof (slot as { kind?: unknown }).kind !== "string";
+
+/**
+ * Check a `scales` option: its shape ({@link checkScalesShape}), then its
+ * declared type (`Frontend.checkOption`), naming `at` where it was written.
+ * A legend that is a node is JS only: the declared type, which is the wire
+ * form, has none yet (TODO(#1322)), so it is left out of the type check
+ * and checked where it is drawn.
+ */
+export const checkScales = (scales: unknown, where: string, at: string) => {
+  checkScalesShape(scales, where);
+  const wire =
+    typeof scales === "object" && scales !== null && !Array.isArray(scales)
+      ? Object.fromEntries(
+          Object.entries(scales).map(([key, entry]) => {
+            if (!holdsNode((entry as ScaleEntry | undefined)?.legend))
+              return [key, entry];
+            const { legend: _node, ...rest } = entry as ScaleEntry;
+            return [key, rest];
+          })
+        )
+      : scales;
+  Frontend.checkOption("Scales", wire, at);
 };
 
 /** Check a `scales` entry's `domain` ({@link DomainStatement}). */
@@ -260,9 +304,9 @@ export const domainRule = (
 export const statedEntry = (
   scales: Scales | undefined,
   names: Iterable<string>,
-  part: "domain" | "size"
+  part: "domain" | "size" | "legend"
 ): { entry: ScaleEntry; name: string } | undefined => {
-  if (typeof scales !== "object") return undefined;
+  if (typeof scales !== "object" || scales === null) return undefined;
   for (const name of names) {
     if (isKindKey(name)) continue;
     const entry = scales[name];
@@ -371,8 +415,13 @@ export const ownsSpace = (
   space: UnderlyingSpace | undefined
 ): boolean => {
   const v = unitVarOf(space);
-  return v !== undefined && ownsNames(scales, unitVarNames(v));
+  return v !== undefined && ownsUnit(scales, v);
 };
+
+/** Whether a chart with `scales` owns the scale of unit `v`: it names that
+ *  unit, or owns every unit. */
+export const ownsUnit = (scales: Scales | undefined, v: UnitVar): boolean =>
+  scales !== undefined && ownsNames(scales, unitVarNames(v));
 
 /** The class of a mark's color or font value as a key of `scales` reads
  *  it: the declared unit its column's schema (or its quantity) puts it in,

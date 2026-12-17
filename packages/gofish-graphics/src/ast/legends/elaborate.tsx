@@ -3,50 +3,39 @@
 // </gofish-wiki>
 
 import { breadthFirst, GoFishNode } from "../_node";
-import { Rect } from "../shapes/rect";
 import { Text } from "../shapes/text";
-import { Spread } from "../graphicalOperators/spread";
 import { layer } from "../graphicalOperators/layer";
 import { Constraint } from "../constraints";
 import { slotOf } from "../constraints/shared";
-import { fmtNum, type ChromeRing } from "../elaborationUtils";
-import { ticks as d3Ticks, tickStep } from "d3-array";
-import { datum } from "../data";
-import type { CategoricalScale, ColorScale } from "../gofish";
+import type { ChromeRing } from "../elaborationUtils";
+import type { ColorUnit } from "../_node";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
 import {
   isPattern,
   resolvedPattern,
-  type PaintValue,
   type ResolvedPattern,
+  type PaintValue,
   type PalettePaint,
   type ScalePatterns,
 } from "../paint";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
+import { formatRgb, parse as parseColor } from "../../colorModes";
 
 /**
- * Legend elaboration: turn the resolved color scale into ordinary GoFish shapes
- * + constraints, the same way axes/elaborate.tsx turns an axis into
- * Rect/Text/Spread/Layer nodes. The legend is the outermost ring of its
- * owner's chrome (`legendRing`, placed by `elaborateChrome`), so it takes
- * part in normal layout and its extent is measured, not reserved as a
- * constant. The color scale is resolved once for the whole render, from the
- * root, so the root owns the legend.
- *
- * A **categorical** scale yields a swatch column (`legendColumn`); a
- * **continuous** (gradient) scale yields a colorbar (`legendColorbar`) — a
- * sampled gradient bar with tick labels pinned at d3 tick values. Both are pure
- * builders (the customization seam): a future public API can override how a
- * legend renders.
+ * Legend elaboration: the legend block of a chart, the outermost ring of
+ * its owner's chrome (`legendRing`, placed by `elaborateChrome`), so it
+ * takes part in normal layout and its extent is measured, not reserved as
+ * a constant. Each legend in it is the node its field's `Legend` member
+ * draws (`legends/members.ts`). The order and the sample size
+ * `Legend.swatches()` reads are here, and a legend's title
+ * (`titleText`).
  */
 
-// Visual constants — chosen to match the previous bespoke legend styling.
 const SWATCH_SIZE = 10;
-const SWATCH_LABEL_GAP = 5; // gap between a swatch and its label
-const ROW_GAP = 8; // vertical gap between legend rows
-const LABEL_COLOR = DEFAULT_TONE.muted;
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
+// An example is a mark like the plot's, so it is set farther apart.
+const EXAMPLE_CONTENT_GAP = 56;
 
 const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way
 
@@ -68,6 +57,27 @@ function builtPattern(
   return built;
 }
 
+/** What a swatch of `value` is filled with when its scale's palette holds
+ *  patterns: the paint the scale maps the value to, written so it is drawn
+ *  as itself. A pattern is the one the scale built, but anchored to the
+ *  box of the swatch rather than to the page, so each sample starts with a
+ *  whole tile at its corner wherever it sits, while the marks keep the
+ *  palette's own anchor. A color is written in `rgb()`, a literal color
+ *  (a named one, `"steelblue"`, would read as a category). */
+export function swatchPaint(unit: ColorUnit, value: unknown): PaintValue {
+  const paint = unit.color?.get(value);
+  const built =
+    paint === undefined ? undefined : builtPattern(paint, unit.patterns);
+  if (built === undefined) {
+    const color = typeof paint === "string" ? parseColor(paint) : undefined;
+    return (color === undefined ? paint : formatRgb(color)) as PaintValue;
+  }
+  return resolvedPattern({
+    ...built,
+    pattern: { ...built.pattern, anchor: "box" },
+  });
+}
+
 /** The size a swatch needs: a color's (`built` undefined) is `SWATCH_SIZE`
  *  square; a pattern's grows to show at least `SWATCH_TILES` of its tiles
  *  each way, so a coarse pattern reads as a pattern and not as a glyph. */
@@ -79,68 +89,18 @@ function swatchSize(built: ResolvedPattern | undefined): Size {
   };
 }
 
-/** What a swatch is filled with: the paint its scale maps the entry to. A
- *  color is drawn as it is (the legend reads its own scale, so it needs no
- *  binding); a pattern is the one the scale built for the entry, anchored
- *  to the swatch's own box, as a mark's `anchor: "box"` pattern is, so
- *  every swatch starts with a whole tile at its corner. */
-function swatchFill(
-  paint: PalettePaint,
-  built: ResolvedPattern | undefined
-): PaintValue {
-  if (built === undefined) return paint as string;
-  return resolvedPattern({
-    ...built,
-    pattern: { ...built.pattern, anchor: "box" },
-  });
-}
-
-/** One entry: a swatch of `size` filled with `fill`, and its label after
- *  it. */
-function legendRow(key: any, fill: PaintValue, size: Size): GoFishNode {
-  return (Spread as any)(
-    { dir: "x", spacing: SWATCH_LABEL_GAP, alignment: "middle" },
-    [
-      Rect({ ...size, fill }),
-      Text({
-        text: String(key),
-        font: DEFAULT_STYLE.caption,
-        fill: LABEL_COLOR,
-      }),
-    ]
-  ) as GoFishNode;
-}
-
-/**
- * The swatch column: one row per entry of `colorMap`, in that order, top to
- * bottom (a `Spread({dir:"y"})` reads top-down). Every swatch of the column
- * is one size, the largest any entry needs each way (`swatchSize`), so the
- * swatches line up and the labels start at one x.
- */
-export async function legendColumn(
-  colorMap: Map<any, PalettePaint>,
-  patterns?: ScalePatterns
-): Promise<GoFishNode> {
-  const entries = [...colorMap].map(([key, paint]) => ({
-    key,
-    paint,
-    built: builtPattern(paint, patterns),
-  }));
-  const sizes = entries.map((e) => swatchSize(e.built));
+/** The size of every sample of a palette's swatches: the largest any
+ *  value needs each way (`swatchSize`), so the samples line up and their
+ *  text starts at one x. */
+export function swatchSizeOf(unit: ColorUnit): Size {
+  const sizes = [...(unit.color?.values() ?? [])].map((paint) =>
+    swatchSize(builtPattern(paint, unit.patterns))
+  );
   // With SWATCH_SIZE in the max, an empty column is not -Infinity wide.
-  const size = {
+  return {
     w: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.w)),
     h: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.h)),
   };
-  const rows = entries.map(({ key, paint, built }) =>
-    legendRow(key, swatchFill(paint, built), size)
-  );
-  // `Spread` returns a PromiseWithRender — await the real node.
-  const col = (await (Spread as any)(
-    { dir: "y", spacing: ROW_GAP, alignment: "start" },
-    rows
-  )) as GoFishNode;
-  return col;
 }
 
 /**
@@ -166,256 +126,154 @@ function seriesDownTheScreen(
   return undefined;
 }
 
-/** The categorical legend's entries in the order the column lists them, top
- *  to bottom: the order the plot lays them down the screen (see
- *  {@link seriesDownTheScreen}), else the color scale's order. */
-function legendEntries(
-  scale: CategoricalScale,
-  content: GoFishNode
-): Map<any, PalettePaint> {
-  const colorMap = scale.color;
-  const order = seriesDownTheScreen(content, scale.fields ?? new Set());
-  if (order === undefined) return colorMap;
-  const byKey = new Map([...colorMap.keys()].map((k) => [String(k), k]));
-  const keys = [
+/** A palette's values in the order its swatches list them, top to
+ *  bottom: the order the plot lays them down the screen (see
+ *  {@link seriesDownTheScreen}), else the scale's order. */
+export function legendOrder(unit: ColorUnit, content: GoFishNode): unknown[] {
+  const values = [...unit.color!.keys()];
+  const order = seriesDownTheScreen(content, unit.fields ?? new Set());
+  if (order === undefined) return values;
+  const byKey = new Map(values.map((k) => [String(k), k]));
+  return [
     ...order.filter((k) => byKey.has(k)).map((k) => byKey.get(k)),
-    ...[...colorMap.keys()].filter((k) => !order.includes(String(k))),
+    ...values.filter((k) => !order.includes(String(k))),
   ];
-  return new Map(keys.map((k) => [k, colorMap.get(k)!]));
 }
 
-// Colorbar constants.
-const BAR_WIDTH = 14;
-const BAR_HEIGHT = 120;
-const BAND_COUNT = 40; // gradient sampling resolution (≈3px bands → reads smooth)
-const BAND_OVERLAP = 1; // px each band overhangs the next, so no sub-pixel seam shows
-const COLORBAR_TICK_COUNT = 5;
-const TICK_MARK_LEN = 4;
-const BAR_LABEL_GAP = 4; // gap between a tick mark and its label
+/** A legend's or a legend block's title: `title` in the label style and
+ *  the muted tone. */
+export const titleText = (title: string): GoFishNode =>
+  Text({ text: title, font: DEFAULT_STYLE.label, fill: DEFAULT_TONE.muted });
 
-/**
- * The colorbar: a vertical gradient bar sampled from `scaleFn` over `domain`,
- * with tick labels pinned at the domain endpoints plus d3 "nice" ticks between
- * them. The bar is a continuous value axis: a `layer` `BAR_HEIGHT` px tall
- * whose shapes are pinned at DATA values (`datum(v)`), so its y is continuous
- * and grows upward (see `axisDirection.ts`), and the domain max is at the top.
- * It holds `BAND_COUNT` thin band `Rect`s, each pinned by its bottom edge (the
- * `start` of the upward y) at its slice's low value and showing the value at
- * its center, plus a tick mark + label per tick. Each band overhangs the next
- * by `BAND_OVERLAP` px (the next band, drawn on top, hides the seam) so the
- * bar reads as a smooth gradient rather than discrete bands. The layer's bbox
- * is the union of these, so the colorbar is measured by normal layout exactly
- * like the swatch column.
- */
-export async function legendColorbar(
-  scaleFn: (v: number) => string,
-  domain: [number, number]
-): Promise<GoFishNode> {
-  const [min, max] = domain;
-  // A one-value domain still needs a span to lay the bar out over.
-  const span = max === min ? 1 : max - min;
-  const bandSpan = span / BAND_COUNT;
+const LEGEND_GAP = 14; // gap between the legends of a column
+const ENTRY_ROW_GAP = 24; // gap between the legends of a row
 
-  const bandH = BAR_HEIGHT / BAND_COUNT;
-  const bands = Array.from({ length: BAND_COUNT }, (_, i) =>
-    Rect({
-      w: BAR_WIDTH,
-      h: bandH + BAND_OVERLAP,
-      fill: scaleFn(min + (i + 0.5) * bandSpan),
-    })
-  );
+/** Where a chart's legend block sits: the `side` of the box it is seated
+ *  past, and how it is aligned along that side (`start` is the top of a
+ *  side column and the left of a row), with an optional title above its
+ *  legends. */
+export type LegendBlock = {
+  side: "right" | "left" | "top" | "bottom";
+  align: "start" | "center" | "end";
+  title?: string;
+  /** Hang the guides on one example of the chart's own mark
+   *  (`legends/example.ts`) instead of listing them. */
+  example?: true | LegendExample;
+};
 
-  // Always show the domain endpoints; fill in d3 "nice" ticks strictly between.
-  const tickValues =
-    max === min
-      ? [min]
-      : [
-          min,
-          ...d3Ticks(min, max, COLORBAR_TICK_COUNT).filter(
-            (t) => t > min && t < max
-          ),
-          max,
-        ];
-  const tickMarks = tickValues.map(() =>
-    Rect({ w: TICK_MARK_LEN, h: 1, fill: LABEL_COLOR })
-  );
-  const tickLabels = tickValues.map((v) =>
-    Text({
-      text: fmtNum(v),
-      font: DEFAULT_STYLE.caption,
-      fill: LABEL_COLOR,
-    })
-  );
+/** `legend: { example }`: the rows the example is drawn over, and its
+ *  room. `true` is `{}`: GoFish picks the rows. */
+export type LegendExample = {
+  /** The rows of the chart the example draws: those that hold each of the
+   *  record's values. Omitted, the rows of the mark whose bound values sit
+   *  nearest the middle of each field. TODO(#1322): a predicate, which
+   *  needs Python's function bridge. */
+  where?: Record<string, unknown>;
+  /** The example's width in pixels. A room stated (`w`, `h`) gives the
+   *  example scales of its own, so its lengths fit it; its colors are the
+   *  plot's. Omitted with `h`, it is drawn at the plot's scales. */
+  w?: number;
+  /** The example's height in pixels, as `w`. */
+  h?: number;
+};
 
-  const root = (await (layer as any)({ h: BAR_HEIGHT }, [
-    ...bands,
-    ...tickMarks,
-    ...tickLabels,
-  ])) as GoFishNode;
+export const DEFAULT_BLOCK: LegendBlock = { side: "right", align: "start" };
 
-  const at = slotOf(root);
-  const cs: any[] = [];
-  // Bands: centered in the bar column (x), pinned by their bottom edge at
-  // their slice's low value (y) and stacked bottom→top to fill the bar.
-  // Each band overhangs upward by BAND_OVERLAP; the next band (drawn on
-  // top) covers that overhang, so no sub-pixel seam shows between bands.
-  // (x uses anchor "middle", y uses "start" — separate constraints since
-  // one shared anchor can't do both.)
-  bands.forEach((band, i) => {
-    cs.push(
-      Constraint.position({ x: BAR_WIDTH / 2, anchor: "middle" }, [at(band)])
-    );
-    cs.push(
-      Constraint.position({ y: datum(min + i * bandSpan), anchor: "start" }, [
-        at(band),
-      ])
-    );
-  });
-  // Ticks + labels pinned at their value. x and y are pinned by separate
-  // position constraints so the label can sit start-aligned in x while
-  // staying middle-aligned in y (one shared anchor can't do both).
-  tickValues.forEach((v, i) => {
-    cs.push(
-      Constraint.position(
-        { x: BAR_WIDTH + TICK_MARK_LEN / 2, y: datum(v), anchor: "middle" },
-        [at(tickMarks[i])]
-      )
-    );
-    cs.push(
-      Constraint.position({ y: datum(v), anchor: "middle" }, [
-        at(tickLabels[i]),
-      ])
-    );
-    cs.push(
-      Constraint.position(
-        { x: BAR_WIDTH + TICK_MARK_LEN + BAR_LABEL_GAP, anchor: "start" },
-        [at(tickLabels[i])]
-      )
-    );
-  });
-  await root.INTERNAL_relate(cs);
-
-  return root;
-}
-
-/** A length scale's entry: the axis its lengths lie along, a round amount
- *  of it, and its label. */
-export type LengthEntry = { dim: 0 | 1; amount: number; label: string };
-
-/** The amount a length entry shows for a length scale of width `width`: a
- *  round number near a quarter of it, the step d3 ticks the width at in
- *  about four steps (`tickStep`, the nicing numeric ticks use). */
-export const entryAmount = (width: number): number =>
-  width > 0 ? tickStep(0, width, 4) : 0;
-
-const ENTRY_TICK = 6; // length of the tick at each end of the bracket
-const ENTRY_LABEL_GAP = 4; // gap between the bracket and its label
-const ENTRY_SWATCH_GAP = 14; // gap between the entry and the swatches below
-
-/**
- * A length entry: a bracket (a line with a short tick at each end) whose
- * length is the entry's amount as DATA, `datum(amount)`, and its label.
- * The bracket is an ordinary shape with a data length: it takes the σ of
- * the scope it sits in, as every data-sized shape does, and claims that
- * many pixels, so the legend column's claim is a claim in σ and the fit
- * solves the plot's room and the entry's length together.
- */
-async function lengthEntryNode(e: LengthEntry): Promise<GoFishNode> {
-  const along = e.dim === 1 ? "y" : "x";
-  const across = e.dim === 1 ? "x" : "y";
-  const line = Rect(
-    e.dim === 1
-      ? { w: 1, h: datum(e.amount), fill: LABEL_COLOR }
-      : { w: datum(e.amount), h: 1, fill: LABEL_COLOR }
-  );
-  const ticks = [0, 1].map(() =>
-    Rect(
-      e.dim === 1
-        ? { w: ENTRY_TICK, h: 1, fill: LABEL_COLOR }
-        : { w: 1, h: ENTRY_TICK, fill: LABEL_COLOR }
-    )
-  );
-  const bracket = (await (layer as any)([line, ...ticks])) as GoFishNode;
-  const at = slotOf(bracket);
-  await bracket.INTERNAL_relate([
-    // The ticks hang from the line, one at each end, on the side the label
-    // is on.
-    Constraint.align({ [across]: "start" } as any, [
-      at(line),
-      at(ticks[0]),
-      at(ticks[1]),
-    ]),
-    Constraint.align({ [along]: "start" } as any, [at(line), at(ticks[0])]),
-    Constraint.align({ [along]: "end" } as any, [at(line), at(ticks[1])]),
-  ]);
-  const text = Text({
-    text: e.label,
-    font: DEFAULT_STYLE.caption,
-    fill: LABEL_COLOR,
-  });
-  // The label sits past the bracket's ticks, across from its middle.
-  return (await (Spread as any)(
-    { dir: "x", spacing: ENTRY_LABEL_GAP, alignment: "middle" },
-    [bracket, text]
-  )) as GoFishNode;
-}
+/** Whether a block on `side` lays its legends out down the screen. */
+export const blockDir = (side: LegendBlock["side"]): "x" | "y" =>
+  side === "left" || side === "right" ? "y" : "x";
 
 /**
  * The legend ring of `owner`'s chrome (see `elaborateChrome` in
- * axes/elaborate.tsx): one column of entries, one per scale that has no
- * place in the plot, seated just right of the box inside the ring (the
- * owner with its axes and titles) and top-aligned with it. Length entries
- * head the column (`lengthEntryNode`), and each color scale's swatch
- * column, or its colorbar for a continuous (gradient) scale, hangs below
- * them, in the order the scales were first seen.
+ * axes/elaborate.tsx): its legends, one node each, in a block seated past
+ * the box inside the ring (the owner with its axes and titles), on the
+ * block's `side`, aligned along it by `align`. A block beside the box is a
+ * column of legends, start-aligned (end-aligned on the left, so it hugs
+ * the box); one above or below it is a row, aligned at its top. The title,
+ * if any, heads the block.
  *
- * `owner` is the node the legend describes, without its chrome: a
- * categorical legend lists its entries in the order `owner` lays them down
- * the screen, when it does (see `seriesDownTheScreen`), and "top" is read in
- * the axis order of the rings around it.
+ * `owner` is the node the legend describes, without its chrome; "top" is
+ * read in the axis order of the rings around it.
  */
 export async function legendRing(
-  scales: {
-    colors: ColorScale[];
-    lengths: LengthEntry[];
-  },
-  owner: GoFishNode
+  legends: GoFishNode[],
+  owner: GoFishNode,
+  block: LegendBlock
 ): Promise<ChromeRing | undefined> {
-  const { colors, lengths } = scales;
-  const entries = await Promise.all(lengths.map(lengthEntryNode));
-  // One entry per color scale: a scope keys a scale per unit.
-  for (const color of colors)
-    entries.push(
-      "scaleFn" in color
-        ? await legendColorbar(color.scaleFn, color.domain)
-        : await legendColumn(legendEntries(color, owner), color.patterns)
-    );
-  if (entries.length === 0) return undefined;
-  // The legend tops out with the content.
+  if (legends.length === 0) return undefined;
+  const entries = [...legends];
+  // An example's title heads the example itself (`exampleNode`).
+  if (block.title !== undefined && block.example === undefined)
+    entries.unshift(titleText(block.title));
+  const dir = blockDir(block.side);
+  // The top of the box, in the axis order of the ring.
   const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
-  // Down the screen is toward the start of a y that grows upward.
-  const down = top === "end" ? [...entries].reverse() : entries;
+  const bottom = top === "start" ? "end" : "start";
+  const node = await blockNode(entries, block.side, top);
+  const along =
+    dir === "y"
+      ? { y: { start: top, center: "middle", end: bottom }[block.align] }
+      : { x: { start: "start", center: "middle", end: "end" }[block.align] };
+  // The block's side that faces the box is seated GAP past it.
+  const [before, after] =
+    block.side === "right"
+      ? (["inner", "block"] as const)
+      : block.side === "left"
+        ? (["block", "inner"] as const)
+        : (block.side === "top") === (top === "end")
+          ? (["inner", "block"] as const)
+          : (["block", "inner"] as const);
   return {
-    nodes: entries,
-    constraints: (at, inner) => [
-      // Seat the column just right of the full box inside (incl. axis labels
-      // and titles).
-      Constraint.distribute({ dir: "x", spacing: LEGEND_CONTENT_GAP }, [
-        inner,
-        at(entries[0]),
-      ]),
-      // Top-align the column with the box's top.
-      Constraint.align({ y: top }, [inner, at(entries[0])]),
-      // The rest of the column, start-aligned under the first entry.
-      ...(entries.length > 1
-        ? [
-            Constraint.align({ x: "start" }, entries.map(at)),
-            Constraint.distribute(
-              { dir: "y", spacing: ENTRY_SWATCH_GAP },
-              down.map(at)
-            ),
-          ]
-        : []),
-    ],
+    nodes: [node],
+    constraints: (at, inner) => {
+      const pick = (k: "inner" | "block") => (k === "inner" ? inner : at(node));
+      return [
+        Constraint.distribute(
+          {
+            dir: dir === "y" ? "x" : "y",
+            spacing:
+              block.example === undefined
+                ? LEGEND_CONTENT_GAP
+                : EXAMPLE_CONTENT_GAP,
+          },
+          [pick(before), pick(after)]
+        ),
+        Constraint.align(along as any, [inner, at(node)]),
+      ];
+    },
   };
+}
+
+/** The legends of a block as one node: a column down the screen, each
+ *  legend start-aligned (end-aligned on the left, so the column hugs the
+ *  box), or a row aligned at its top. The block is a `layer` whose legends
+ *  are seated by `distribute` and `align`, so it lays out in the frame of
+ *  the box it is beside, as one legend alone is: `top` is that frame's top
+ *  (a spread down the screen would read top-down, and a bracket along x,
+ *  which hangs its ticks toward the start of y, would flip in it). */
+export async function blockNode(
+  entries: GoFishNode[],
+  side: LegendBlock["side"],
+  top: "start" | "end"
+): Promise<GoFishNode> {
+  if (entries.length === 1) return entries[0];
+  const dir = blockDir(side);
+  const root = (await (layer as any)(entries)) as GoFishNode;
+  const at = slotOf(root);
+  // Down the screen is toward the start of a y that grows upward.
+  const inOrder =
+    dir === "y" && top === "end" ? [...entries].reverse() : entries;
+  await root.INTERNAL_relate([
+    Constraint.distribute(
+      { dir, spacing: dir === "y" ? LEGEND_GAP : ENTRY_ROW_GAP },
+      inOrder.map(at)
+    ),
+    dir === "y"
+      ? Constraint.align(
+          { x: side === "left" ? "end" : "start" },
+          entries.map(at)
+        )
+      : Constraint.align({ y: top }, entries.map(at)),
+  ]);
+  return root;
 }

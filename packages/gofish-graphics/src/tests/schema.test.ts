@@ -1043,7 +1043,10 @@ async function main() {
       drawn(chunked) ===
         drawn(await grid((_r: unknown, i: number) => Math.floor(i / 3)))
     );
-    const cells = rectsOf(chunked).filter((r: any) => r.datum !== undefined);
+    // The marks: the legend's swatches carry their rows of the scale too.
+    const cells = rectsOf(chunked).filter(
+      (r: any) => r.datum?.[0]?.i !== undefined
+    );
     const ys = [...new Set(cells.map((r) => r.y))];
     check(
       "`chunk(3)` over 7 rows makes 3 rows of rects",

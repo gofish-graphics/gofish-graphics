@@ -398,16 +398,14 @@ function walkFieldType(
       return;
     case "literal":
       if (value !== type.value)
-        fail(
-          `expected ${JSON.stringify(type.value)}, got ${JSON.stringify(value)}`
-        );
+        fail(`expected ${JSON.stringify(type.value)}, got ${shown(value)}`);
       return;
     case "any":
       return;
     case "enum":
       if (typeof value !== "string" || !type.values.includes(value)) {
         fail(
-          `expected one of ${type.values.map((v) => JSON.stringify(v)).join(", ")}, got ${JSON.stringify(value)}`
+          `expected one of ${type.values.map((v) => JSON.stringify(v)).join(", ")}, got ${shown(value)}`
         );
       }
       return;
@@ -466,9 +464,7 @@ function walkFieldType(
         ctx.errors.push(...ofKind[0].errors);
         return;
       }
-      fail(
-        `value did not match any of the expected shapes: ${JSON.stringify(value)}`
-      );
+      fail(`value did not match any of the expected shapes: ${shown(value)}`);
       return;
     }
     case "array":
@@ -1782,6 +1778,21 @@ function expectObject(value: unknown, path: string, ctx: Context): void {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `value` as an error message shows it: JSON, with an instance of a
+ *  class (an authored node or chart) shown by its class's name. Its own
+ *  `toJSON`, which may be async and reject, is never called. */
+function shown(value: unknown): string {
+  const plain = (v: unknown): unknown => {
+    if (typeof v !== "object" || v === null) return v;
+    if (Array.isArray(v)) return v.map(plain);
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null)
+      return `<${proto.constructor?.name ?? "object"}>`;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]));
+  };
+  return JSON.stringify(plain(value));
 }
 
 function typeNameOf(value: unknown): string {

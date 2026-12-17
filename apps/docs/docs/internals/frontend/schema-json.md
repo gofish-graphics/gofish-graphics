@@ -1424,9 +1424,9 @@ for the API.
       }
     },
     "GroupOperator": {
-      "description": "Partition rows by `by` into one `layer` of the groups (no layout beyond grouping). Its box takes spread's `x`, `y`, `w` and `h`.",
+      "description": "Partition rows by `by` into one `layer` of the groups, overlaid, and aligned on both axes by `alignment`. Its box takes spread's `x`, `y`, `w` and `h`.",
       "type": "object",
-      "required": ["type", "by"],
+      "required": ["type"],
       "additionalProperties": true,
       "properties": {
         "type": {
@@ -1444,7 +1444,19 @@ for the API.
               "$ref": "#/$defs/ChunkKey"
             }
           ],
-          "description": "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows."
+          "description": "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows. Without `by`, each row is its own group."
+        },
+        "alignment": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "enum": ["start", "middle", "end", "baseline"]
+            },
+            "y": {
+              "enum": ["start", "middle", "end", "baseline"]
+            }
+          },
+          "description": "Aligns the children on both axes, one anchor per axis (\"start\" | \"middle\" | \"end\" | \"baseline\"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there."
         },
         "x": {
           "$ref": "#/$defs/ChannelValue",
@@ -4438,46 +4450,52 @@ for the API.
         {
           "type": "object",
           "properties": {
-            "color": {
-              "type": "boolean",
-              "description": "The color scale's entry: its swatches, or its colorbar for a gradient."
+            "side": {
+              "enum": ["right", "left", "top", "bottom"],
+              "description": "The side of the chart the block is seated past. A block on the top or the bottom lays its legends and their items out in a row."
             },
-            "x": {
-              "$ref": "#/$defs/LengthEntryOptions",
-              "description": "The length entry of the scales along x that have no origin."
+            "align": {
+              "enum": ["start", "center", "end"],
+              "description": "Where the block sits along its side: start is the top of a side column and the left of a row."
             },
-            "y": {
-              "$ref": "#/$defs/LengthEntryOptions",
-              "description": "The length entry of the scales along y that have no origin."
-            }
-          }
-        }
-      ],
-      "description": "Which legend entries to draw: a boolean for every entry; an object sets each on its own, and an entry left out keeps its default (the color entry is drawn, and a length entry is drawn along a dimension whose axes are drawn)."
-    },
-    "LengthEntryOptions": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "object",
-          "properties": {
             "title": {
+              "type": "string",
+              "description": "A line of text that heads the block."
+            },
+            "example": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "const": true
                 },
                 {
-                  "const": false
+                  "$ref": "#/$defs/LegendExample"
                 }
               ],
-              "description": "The name after the amount, as in 2000 unemployed (thousands). A string sets it; false drops it. Omitted, the measure's name, as an axis title is."
+              "description": "Hang the guides on one example of the chart's own mark instead of listing them: the chart's own mark drawn again over some of its rows, at the plot's scales, or in a room of its own (`w`, `h`) with scales of its own, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` lets GoFish pick the rows: those of the mark whose bound values sit nearest the middle of each field."
             }
           }
         }
       ],
-      "description": "One length entry's options: a boolean draws it or not; an object sets its title."
+      "description": "A chart's legend block: a boolean draws it or not; an object places it. Each field's legend in it is stated in the field's `scales` entry (`legend`)."
+    },
+    "LegendExample": {
+      "type": "object",
+      "properties": {
+        "where": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "The chart's rows the example draws: those that hold each of the record's values. Omitted, the rows of the mark whose bound values sit nearest the middle of each field. None is an error."
+        },
+        "w": {
+          "$ref": "#/$defs/Number",
+          "description": "The example's width in pixels. A room stated (`w`, `h`, or both) gives the example its own scales, as a chart with a size and `scales: \"independent\"` has, so its lengths fit the room; its colors are the plot's, and its fixed sizes and glyph areas stay as they are. Omitted with `h`, the example is drawn at the plot's scales."
+        },
+        "h": {
+          "$ref": "#/$defs/Number",
+          "description": "The example's height in pixels, as `w`."
+        }
+      },
+      "description": "The example a legend block hangs its guides on (`legend: { example }`): the rows it is drawn over, and its room."
     },
     "AxisInterval": {
       "type": "object",
@@ -4650,6 +4668,17 @@ for the API.
           "$ref": "#/$defs/Font",
           "description": "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none."
         },
+        "legend": {
+          "anyOf": [
+            {
+              "const": false
+            },
+            {
+              "$ref": "#/$defs/Legend"
+            }
+          ],
+          "description": "The unit's legend: false for none, or a member of the Legend family (Legend.swatches(), Legend.ramp(), Legend.bracket()). In JS, a node to draw in its place. Omitted, the member its scale's kind draws by default. The chart that owns the unit's scale draws it in its legend block."
+        },
         "size": {
           "type": "number",
           "exclusiveMinimum": 0,
@@ -4792,7 +4821,7 @@ for the API.
         },
         "legend": {
           "$ref": "#/$defs/LegendOptions",
-          "description": "Draw this chart's legend: a boolean for every entry, or per-entry options {color?, x?, y?}. A legend holds the guides of the scales that have no place in the plot: the color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness), which gets a bracket of a round amount. Scales that have positions get axes instead. Omitted, the color entry is drawn, and a length entry is drawn along a dimension whose axes the chart draws (`axes`): it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the entry is dropped."
+          "description": "This chart's legend block: false draws none, and { side, align, title } places it; { example } hangs its guides on one example of the chart's mark. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped."
         },
         "padding": {
           "$ref": "#/$defs/Number",
@@ -6043,6 +6072,84 @@ for the API.
         }
       ],
       "description": "Where a label goes on the mark it labels: the value of `.label()`'s `placement` option, beside the position strings. Each kind reads one kind of geometry from the mark's outline and proposes spots in order. The labels of one `.label()` call take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden."
+    },
+    "Legend": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "swatches"
+            },
+            "dir": {
+              "enum": ["x", "y"],
+              "description": "The direction the items are laid out in: \"y\", a column, or \"x\", a row. Omitted, along the legend block: a column beside the plot, a row above or below it."
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "A line of text above the legend, or false for none. Omitted, none."
+            },
+            "mark": {
+              "$ref": "#/$defs/MarkIR",
+              "description": "The sample each item is drawn with: a mark over one row of `domain(field)`, which fills itself by the field. Omitted, a 10 by 10 square filled by the field."
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "ramp"
+            },
+            "dir": {
+              "enum": ["x", "y"],
+              "description": "The direction the strip runs: \"y\", up the screen with its ticks on its right, or \"x\", along it with its ticks below.",
+              "default": "y"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "A line of text above the legend, or false for none. Omitted, none."
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "bracket"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "The name after the amount, as in \"2000 unemployed (thousands)\", or false for the amount alone. Omitted, the measure's name, as an axis title is."
+            }
+          },
+          "required": ["kind"]
+        }
+      ],
+      "description": "What a field's legend is: the value of the `legend` part of the field's `scales` entry. Each member is an ordinary chart over the field's scale, made once the render has fixed the scale, so it reads the scale and adds nothing to it. Omitted, the member the field's scale draws by default: `ramp` for a gradient, `swatches` for any other color scale, and `bracket` for a length with no origin."
     },
     "Baseline": {
       "anyOf": [

@@ -372,7 +372,13 @@ export interface GroupOperator
   label?: LabelIR;
   /** See `SpreadOperator.name`. */
   name?: string;
-  by: string | FieldAccessor | ChunkKeyIR;
+  /** Omitted, each row is its own group. */
+  by?: string | FieldAccessor | ChunkKeyIR;
+  /** The groups' anchor on each axis, as `Constraint.align` takes one. */
+  alignment?: {
+    x?: "start" | "middle" | "end" | "baseline";
+    y?: "start" | "middle" | "end" | "baseline";
+  };
 }
 
 export interface ScatterOperator
@@ -856,6 +862,19 @@ export type PlacementDirectionIR =
   | "left"
   | "top"
   | "bottom";
+
+/** What a field's legend is, made by a call in the `Legend` family
+ *  (`Legend.swatches()`, `Legend.ramp()`, `Legend.bracket()`): the value of
+ *  the `legend` part of a `scales` entry. */
+export type LegendIR =
+  | {
+      kind: "swatches";
+      dir?: "x" | "y";
+      title?: string | false;
+      mark?: MarkIR;
+    }
+  | { kind: "ramp"; dir?: "x" | "y"; title?: string | false }
+  | { kind: "bracket"; title?: string | false };
 
 /** A side of an outline, for `Placement.along`. */
 export type PlacementSideIR =

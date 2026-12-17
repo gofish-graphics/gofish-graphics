@@ -4,12 +4,12 @@ order: 50
 
 # group
 
-Partitions data by a field and draws each partition's mark in one [`layer`](/js/api/operators/layer), which places nothing. Useful when you want a per-group enclosure that you can then style or reference, without imposing any spread/stack layout.
+Partitions data by a field and draws each partition's mark in one [`layer`](/js/api/operators/layer), which overlays them. Without `by`, each row is its own group. `alignment` aligns the groups on both axes, as [`layer`'s](/js/api/operators/layer#alignment) does: `spread`, `stack` and `scatter` take `alignment` for the one axis they do not place, and `group` places neither. Useful when you want a per-group enclosure that you can then style or reference, without imposing any spread/stack layout.
 
 ## Signature
 
 ```ts
-group({ by, x?, y?, w?, h? });
+group({ by?, alignment?, x?, y?, w?, h? });
 ```
 
 ## Parameters
@@ -23,6 +23,12 @@ group({ by, x?, y?, w?, h? });
 // One group per species, with the per-species mark inside.
 .flow(group({ by: "species" }))
 .mark(ribbon({ opacity: 0.7 }))
+```
+
+```ts
+// One circle per row, all sharing a center on x and a bottom on y.
+.flow(group({ alignment: { x: "middle", y: "start" } }))
+.mark(circle({ area: "population", fill: "none", stroke: "black" }))
 ```
 
 For the simple case — one ribbon or stream band per group, re-partitioning the

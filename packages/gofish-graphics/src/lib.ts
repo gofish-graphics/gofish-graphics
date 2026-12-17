@@ -86,7 +86,6 @@ export {
 export type {
   GoFishRenderOptions,
   LegendOptions,
-  LengthEntryOptions,
   GoFishExportOptions,
   View,
 } from "./ast/gofish";
@@ -251,6 +250,12 @@ export type { EncloseOptions } from "./ast/graphicalOperators/enclose";
 export type { Nodes } from "./ast/nodeSelection";
 export * as Shape from "./families/shape";
 export * as Placement from "./families/placement";
+// Legends (#1322): `domain(name)` is a chart's data read off a scale, the
+// `Legend` family is what a field's legend is (`scales: { f: { legend } }`),
+// and `legend(field)` is that legend as a node to place by hand.
+export * as Legend from "./families/legend";
+export { domain } from "./ast/legends/domainSource";
+export { legend } from "./ast/legends/members";
 export { group } from "./ast/graphicalOperators/group";
 export { position } from "./ast/graphicalOperators/position";
 export { arrow } from "./ast/graphicalOperators/arrow";

@@ -894,6 +894,8 @@ function describeType(type: FieldType): string {
       return type.options.map(describeType).join(" or ");
     case "ref":
       return `a ${checkedClass(type.name)}`;
+    case "literal":
+      return pyLiteral(type.value);
     default:
       throw new Error(`no Python check for a ${type.kind} strategy param`);
   }
@@ -921,6 +923,8 @@ function pyTypeTest(type: FieldType, v: string): string {
       return `isinstance(${v}, (list, tuple))`;
     case "ref":
       return `isinstance(${v}, ${checkedClass(type.name)})`;
+    case "literal":
+      return `${v} is ${pyLiteral(type.value)}`;
     default:
       throw new Error(`no Python check for a ${type.kind} strategy param`);
   }
