@@ -21,6 +21,8 @@ import {
   Legend,
   derive,
   layer,
+  group,
+  Constraint,
 } from "../lib";
 import { check, items, report, textsOf } from "./testHelpers";
 
@@ -548,6 +550,77 @@ async function main() {
       "example: true picks the mark nearest the middle of each field",
       middle.includes("20 count"),
       middle
+    );
+  }
+
+  console.log("\n# layer and group align their children on both axes");
+  {
+    const rectBoxes = (dl: unknown) =>
+      items(dl)
+        .filter((i) => i.kind === "rect")
+        .map((i) => [i.x, i.y, i.w, i.h]);
+    const twoRects = () => [
+      rect({ w: 40, h: 20, fill: "red" }).name("a"),
+      rect({ w: 80, h: 60, fill: "blue" }).name("b"),
+    ];
+    const option = rectBoxes(
+      await layer(
+        { alignment: { x: "middle", y: "start" } },
+        twoRects()
+      ).toDisplayList(NO_LEGEND)
+    );
+    const relate = rectBoxes(
+      await layer(twoRects())
+        .relate(({ a, b }) => [
+          Constraint.align({ x: "middle", y: "start" }, [a, b]),
+        ])
+        .toDisplayList(NO_LEGEND)
+    );
+    check(
+      "layer({ alignment }) draws the boxes .relate with Constraint.align draws",
+      JSON.stringify(option) === JSON.stringify(relate) && option.length === 2,
+      { option, relate }
+    );
+    const [a, b] = option as number[][];
+    check(
+      "the boxes share a center on x and their start on y",
+      a[0] + a[2] / 2 === b[0] + b[2] / 2 && a[1] === b[1],
+      option
+    );
+    const xOnly = rectBoxes(
+      await layer({ alignment: { x: "end" } }, twoRects()).toDisplayList(
+        NO_LEGEND
+      )
+    );
+    const plain = rectBoxes(await layer(twoRects()).toDisplayList(NO_LEGEND));
+    check(
+      "one axis only: the boxes share an end on x and keep their y",
+      xOnly[0][0] + xOnly[0][2] === xOnly[1][0] + xOnly[1][2] &&
+        xOnly[0][1] === plain[0][1] &&
+        xOnly[1][1] === plain[1][1],
+      { xOnly, plain }
+    );
+    const grouped = rectBoxes(
+      await chart([
+        { w: 40, h: 20 },
+        { w: 80, h: 60 },
+      ], { axes: false })
+        .flow(group({ alignment: { x: "middle", y: "end" } }))
+        .mark(rect({ w: "w", h: "h" }))
+        .toDisplayList(NO_LEGEND)
+    );
+    // A chart draws y up, so its end, the top, is the least y on the page.
+    const near = (p: number, q: number) => Math.abs(p - q) < 1e-6;
+    check(
+      "group with no by draws one child per row, aligned on both axes",
+      grouped.length === 2 &&
+        near(
+          grouped[0][0] + grouped[0][2] / 2,
+          grouped[1][0] + grouped[1][2] / 2
+        ) &&
+        near(grouped[0][1], grouped[1][1]) &&
+        grouped[0][3] !== grouped[1][3],
+      grouped
     );
   }
 

@@ -817,11 +817,12 @@ def _scatter_opts(*, by: Optional[str | FieldAccessor | ChunkKey] = None, x: Opt
             opts[_k] = _v
     return opts
 
-def _group_opts(*, by: str | FieldAccessor | ChunkKey, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, h: Optional[int | float | str | LengthValue] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
-    """Partition rows by `by` into one `layer` of the groups (no layout beyond grouping). Its box takes spread's `x`, `y`, `w` and `h`.
+def _group_opts(*, by: Optional[str | FieldAccessor | ChunkKey] = None, alignment: Optional[dict] = None, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, h: Optional[int | float | str | LengthValue] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
+    """Partition rows by `by` into one `layer` of the groups, overlaid, and aligned on both axes by `alignment`. Its box takes spread's `x`, `y`, `w` and `h`.
 
     Args:
-        by: Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows.
+        by: Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows. Without `by`, each row is its own group.
+        alignment: Aligns the children on both axes, one anchor per axis ("start" | "middle" | "end" | "baseline"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there.
         x: Left edge of this operator's box, in the parent's space (pixels). Omitted, the parent places it.
         y: Start edge on y (top where y reads top-down, bottom where it grows upward) of this operator's box, in the parent's space (pixels). Omitted, the parent places it.
         w: Width of this operator's box: pixels, or a field name sizing it from data. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
@@ -831,6 +832,7 @@ def _group_opts(*, by: str | FieldAccessor | ChunkKey, x: Optional[int | float |
     opts: Dict[str, Any] = {}
     for _k, _v in [
         ("by", by),
+        ("alignment", _to_wire(("object", {"x": ("x", None), "y": ("y", None)}), alignment, "alignment")),
         ("x", _channel(x)),
         ("y", _channel(y)),
         ("w", _channel(_to_wire(("ref", "Length"), w, "w"))),
@@ -1264,7 +1266,7 @@ def _enclose_opts(*, effect: Optional[dict | list] = None, padding: Optional[int
             opts[_k] = _v
     return opts
 
-def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, coord: Optional[Any] = None, scales: Optional[str | dict] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, transform: Optional[dict] = None, box: Optional[bool] = None) -> Dict[str, Any]:
+def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, alignment: Optional[dict] = None, coord: Optional[Any] = None, scales: Optional[str | dict] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, transform: Optional[dict] = None, box: Optional[bool] = None) -> Dict[str, Any]:
     """Compose children on the same canvas at (0, 0) unless placed by constraints. Also accepts explicit box dims when given a self-scaling size.
 
     Args:
@@ -1281,6 +1283,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         dims: Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}.
         effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         key: Internal per-node key override.
+        alignment: Aligns the children on both axes, one anchor per axis ("start" | "middle" | "end" | "baseline"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there.
         coord: Coordinate transform (`Coord.polar()`, `Coord.clock()`, `Coord.wavy()`, ...) the children are drawn in. Given one, the layer becomes that coordinate boundary.
         scales: This layer's scales, as a chart's `scales`: an entry's `domain` ("independent", a pair [low, high], or Domain.extent()) makes the layer own that unit's domain, take it over its own children only unless it states it, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range. Default "shared".
         axes: Draw the axes of this layer's `coord`, keyed by its coordinates' names (theta and r under Coord.polar()) or x and y, or of the scales it owns (`scales`). Ignored on a layer with neither.
@@ -1306,6 +1309,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         ("dims", _channel(_to_wire(("record", ("ref", "AxisDimsValue")), dims, "dims"))),
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("key", key),
+        ("alignment", _to_wire(("object", {"x": ("x", None), "y": ("y", None)}), alignment, "alignment")),
         ("coord", coord),
         ("scales", _channel(_to_wire(("ref", "Scales"), scales, "scales"))),
         ("axes", _to_wire(("ref", "CoordAxesOptions"), axes, "axes")),

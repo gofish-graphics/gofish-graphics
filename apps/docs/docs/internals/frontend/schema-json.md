@@ -1424,9 +1424,9 @@ for the API.
       }
     },
     "GroupOperator": {
-      "description": "Partition rows by `by` into one `layer` of the groups (no layout beyond grouping). Its box takes spread's `x`, `y`, `w` and `h`.",
+      "description": "Partition rows by `by` into one `layer` of the groups, overlaid, and aligned on both axes by `alignment`. Its box takes spread's `x`, `y`, `w` and `h`.",
       "type": "object",
-      "required": ["type", "by"],
+      "required": ["type"],
       "additionalProperties": true,
       "properties": {
         "type": {
@@ -1444,7 +1444,19 @@ for the API.
               "$ref": "#/$defs/ChunkKey"
             }
           ],
-          "description": "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows."
+          "description": "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows. Without `by`, each row is its own group."
+        },
+        "alignment": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "enum": ["start", "middle", "end", "baseline"]
+            },
+            "y": {
+              "enum": ["start", "middle", "end", "baseline"]
+            }
+          },
+          "description": "Aligns the children on both axes, one anchor per axis (\"start\" | \"middle\" | \"end\" | \"baseline\"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there."
         },
         "x": {
           "$ref": "#/$defs/ChannelValue",

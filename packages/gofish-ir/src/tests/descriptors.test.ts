@@ -125,7 +125,7 @@ const SCHEMA_OPERATOR_KEYS: Record<string, readonly string[]> = {
     "h",
     "size",
   ],
-  group: ["by", "x", "y", "w", "h"],
+  group: ["by", "alignment", "x", "y", "w", "h"],
   scatter: [
     "by",
     "x",

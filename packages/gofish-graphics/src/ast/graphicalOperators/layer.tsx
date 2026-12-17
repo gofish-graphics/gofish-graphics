@@ -64,6 +64,8 @@ import {
   gridCellSizesAt,
   cellBoxesOf,
   cellsOf,
+  Constraint,
+  childSlots,
   type ConstraintSpec,
   type ZOrderConstraint,
 } from "../constraints";
@@ -82,6 +84,7 @@ import {
   axisName,
   isPointAlign,
   directSlot,
+  type AlignAnchor,
   type ConstraintPosScales,
   type ResolvedOperands,
 } from "../constraints/shared";
@@ -306,6 +309,12 @@ export type LayerOptions = {
   background?: Background;
   transform?: { scale?: { x?: number; y?: number } };
   box?: boolean;
+  /** Aligns the children on `x`, `y` or both, as the anchor each axis
+   *  names. Shorthand for `.relate((all) => [Constraint.align(alignment,
+   *  all)])` over the children: it is installed as that relate, so a later
+   *  `.relate()` replaces it. An omitted axis leaves each child at its own
+   *  origin. */
+  alignment?: { x?: AlignAnchor; y?: AlignAnchor };
 } & WithEffect &
   FancyDims;
 
@@ -368,8 +377,17 @@ export const layer = createNodeOperatorSequential(
         scales: _scales,
         legend,
         background,
+        alignment,
         ...rest
       } = options;
+      // A coordinate space lays out its children itself, and only a layer
+      // takes `.relate()` constraints, which `alignment` is.
+      if (alignment !== undefined)
+        throw new Error(
+          "layer({ coord, alignment }): a coordinate space does not align " +
+            "its children. Put the alignment on a layer inside it: " +
+            "layer({ coord }, [layer({ alignment }, children)])."
+        );
       // A coordinate space lays out nodes. A `ref` stand-in's place is its
       // target's, which only a layer plans (`planPlacement`), so the space
       // gets the nodes alone.
@@ -2091,6 +2109,11 @@ export const layer = createNodeOperatorSequential(
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).
     node._paintDefaults = applyRelationalZBelowDefaults(node, children);
+    // `alignment` is the relate it stands for: one align over every child.
+    if (options.alignment !== undefined)
+      await node.INTERNAL_relate([
+        Constraint.align(options.alignment, childSlots(node)),
+      ]);
     return applyFilter(node, filter);
   }
 );

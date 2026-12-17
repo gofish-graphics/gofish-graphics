@@ -2123,6 +2123,19 @@ export const SHARED_FIELD_GROUPS: ReadonlyArray<{
   { label: "Paint", fields: paint },
 ];
 
+/** `alignment` of the operators that place neither axis (`group`,
+ *  `layer`): one anchor per axis, the values `Constraint.align` takes on
+ *  one axis. */
+const overlayAlignmentField: FieldGroup = {
+  alignment: {
+    type: t.object({
+      x: { type: t.enum("start", "middle", "end", "baseline") },
+      y: { type: t.enum("start", "middle", "end", "baseline") },
+    }),
+    doc: 'Aligns the children on both axes, one anchor per axis ("start" | "middle" | "end" | "baseline"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there.',
+  },
+};
+
 /** The box fields `spread`, `stack` (a re-tagged `spread({glue: true})`) and
  *  `group` share. `x`/`y` place the operator's box in the parent's space:
  *  `Spread` spreads its `FancyDims` into the box, like `tile`'s. `w`/`h` are
@@ -2349,12 +2362,12 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
   }),
 
   group: operator("group", {
-    doc: "Partition rows by `by` into one `layer` of the groups (no layout beyond grouping). Its box takes spread's `x`, `y`, `w` and `h`.",
+    doc: "Partition rows by `by` into one `layer` of the groups, overlaid, and aligned on both axes by `alignment`. Its box takes spread's `x`, `y`, `w` and `h`.",
     fields: {
       by: splitBy(
-        "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows.",
-        true
+        "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows. Without `by`, each row is its own group."
       ),
+      ...overlayAlignmentField,
       ...operatorBoxFields,
     },
   }),
@@ -3023,6 +3036,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
     include: [lengthBoxDims, withEffect],
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
+      ...overlayAlignmentField,
       w: lengthSize(
         "Width of the layer's box: pixels, or a field name sizing it from data, as on spread." +
           PERCENT_FR
