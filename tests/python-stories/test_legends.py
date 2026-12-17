@@ -120,8 +120,8 @@ def flower(radius):
 
 
 def story_flower_on_example():
-    """The flower chart with its two guides hung on Lake B's flower, drawn
-    300 px tall: a bracket along its stem, and the species' swatches beside
+    """The flower chart with its two guides hung on Lake F's flower, magnified
+    to 300 px tall: a bracket along its stem, and the species' swatches beside
     its head."""
     return (
         chart(
@@ -141,7 +141,7 @@ def story_flower_on_example():
             },
             legend={
                 "title": "one flower = one lake",
-                "example": {"where": {"lake": "Lake B"}, "h": 300},
+                "example": {"where": {"lake": "Lake F"}, "h": 300},
             },
         )
         .flow(scatter(by="lake", x="x"))
@@ -164,7 +164,7 @@ def story_bubble_on_example():
                 },
                 "Region": {"legend": Legend.swatches(title="color = region")},
             },
-            legend={"example": {"where": {"Country": "China"}}},
+            legend={"example": {"where": {"Country": "China"}, "w": 90}},
         )
         .flow(scatter(by="Country", x="FertilityRate", y="LifeExpectancy"))
         .mark(circle(area="Population", fill="Region", opacity=0.7)),
