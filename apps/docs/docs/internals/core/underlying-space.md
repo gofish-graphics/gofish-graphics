@@ -1806,6 +1806,28 @@ radii, and a pixel circle stacked on r still takes its diameter there. A
 size made a length of the space by hand (`embedded: true`) is exempt. The
 rule is the node's, decided once in `claimOnce`, for every leaf.
 
+Two facts about a size meet here, and they are not one. Whether a mark is
+drawn through the space or flat at its point is `embedded` (authored by
+`resolveEmbedding` on a shape's `dims`, and recorded on the box it lays out,
+which is where a ref reads it). Whether its size takes room is the unit
+rule above. They differ on an axis measured in pixels: a pixel circle in
+polar is drawn flat on r, yet its diameter is a length of r and takes room
+there. So a point is ink on an axis not measured in pixels, and ink on a
+pixel axis is still a length. `pointOn` asks the room question from the
+claim (a claim with no σ), not from `embedded`, because a text or an image
+states its ink only in the box its layout returns, after the claim walk.
+
+A point's box is 0 wide in the space's own frame, and its pixel size is
+kept beside it (`_inkSize`). The readers that draw it or read it from
+outside the space read `drawnDims`, and they see the ink. A reader inside
+the space sees the 0. That is right for the layout and for a line between
+two points, which meets their centers. It is wrong for `enclose` inside the
+space: an oval around two pixel circles in polar does not hold their
+discs. The ink cannot simply go in the box, since the box is
+measured in the space's units (radians on θ) and a disc's angular width
+depends on its radius. An `enclose` that must hold the discs would have to
+read its members on the screen, as a ref across the space does.
+
 ## Layout dispatch
 
 After both walks, layout proceeds on a single principle:
