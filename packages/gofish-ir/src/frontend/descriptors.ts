@@ -940,7 +940,7 @@ export const STRATEGIES = {
         params: {
           bend: {
             type: t.enum("auto", "x", "y"),
-            doc: 'The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. "auto" picks the axis that separates the two points more (y on a tie). Omitted, it is the line\'s `dir` when the line has one, else "auto".',
+            doc: 'The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. "auto" picks the axis that separates the two points more (y on a tie). Omitted, it is the line\'s `dir`, or else the axis the line\'s flow runs along (a line over years spread on x), or else "auto".',
           },
           turn: {
             type: t.enum("start", "center", "end"),
@@ -2801,7 +2801,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       },
       dir: {
         type: t.enum("x", "y"),
-        doc: "Connection axis. Omitted, x, except that a Curve.orthogonal() with no `bend` then reads its axis off its two ends.",
+        doc: "Connection axis. Omitted, x, except that a Curve.orthogonal() with no `bend` takes the axis the line's flow runs along, or reads its axis off its two ends when there is none.",
       },
       source: {
         type: t.any,

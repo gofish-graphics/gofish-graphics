@@ -75,9 +75,10 @@ export const bezier = bareKind(
  * along at its two ends: it leaves the start along `bend`, crosses on the
  * other axis, and runs along `bend` into the end. `{ bend: "auto" }` picks
  * the axis that separates the two points more; omitted, it is the line's
- * `dir`, or `"auto"` when the line has none. `turn` is where on `bend` it
- * crosses: midway (`"center"`), or at the start's own coordinate (`"start"`,
- * d3 `curveStepBefore`) or the end's (`"end"`, `curveStepAfter`).
+ * `dir`, or else the axis its flow runs along, or else `"auto"`. `turn` is
+ * where on `bend` it crosses: midway (`"center"`), or at the start's own
+ * coordinate (`"start"`, d3 `curveStepBefore`) or the end's (`"end"`,
+ * `curveStepAfter`).
  */
 export const orthogonal = bareKind(
   "Curve.orthogonal",

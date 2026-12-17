@@ -39,9 +39,10 @@ import {
 
 /** Context handed to a router for one endpoint pair. */
 export type RouteContext = {
-  /** The line's connection axis (`dir`): 0 = x, 1 = y. Undefined when the
-   *  line declares none; a router that needs one then takes x, except the
-   *  orthogonal elbow, which reads its axis off the points (`bend`). */
+  /** The line's connection axis: 0 = x, 1 = y. Its `dir`, or else the axis
+   *  its flow runs along. Undefined when it has neither; a router that needs
+   *  one then takes x, except the orthogonal elbow, which reads its axis off
+   *  the points (`bend`). */
   dir?: 0 | 1;
   /** Active coordinate transform, for coordinate-aware routes. */
   coord?: CoordinateTransform;
@@ -199,10 +200,11 @@ const orthogonalRouter: Router = (b0, b1, { dir, opts }) => {
   const c0 = centerPoint(b0);
   const c1 = centerPoint(b1);
   // The curve names its axis (`bend: "x" | "y"`), or leaves it to the line's
-  // `dir`. With neither, or `bend: "auto"`, it is the axis that separates the
-  // two endpoints more, so a link tracks the growth direction of a layout
-  // that names none (a gotree diagonal cascade, a tree under a coord). Ties
-  // take the vertical axis (y = 1), as a top-down tree does.
+  // (its `dir`, or the axis its flow runs along). With neither, or `bend:
+  // "auto"`, it is the axis that separates the two endpoints more, so a link
+  // tracks the growth direction of a layout that names none (a gotree
+  // diagonal cascade, a tree under a coord). Ties take the vertical axis
+  // (y = 1), as a top-down tree does.
   const named: 0 | 1 | undefined =
     opts?.bend === "x"
       ? 0

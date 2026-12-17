@@ -654,9 +654,11 @@ export const connect = createNodeOperator(
             for (const [b0, b1] of bboxPairs) {
               paths.push(
                 router(b0, b1, {
-                  // The axis the line declares, if any: an orthogonal
-                  // elbow with none reads its axis off the points.
-                  dir: direction === undefined ? undefined : (dir as 0 | 1),
+                  // The axis the line declares, or else the one its flow
+                  // runs along (`parameterAxis`). With neither (a link
+                  // between two refs), an orthogonal elbow reads its axis
+                  // off the points.
+                  dir: direction === undefined ? drawnAxis : (dir as 0 | 1),
                   opts: routeOpts,
                 })
               );
