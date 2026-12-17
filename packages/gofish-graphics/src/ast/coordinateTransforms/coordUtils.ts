@@ -87,6 +87,35 @@ function edgeBox(
 }
 
 /**
+ * The bounding box of the image of the box's boundary under `transform`: its
+ * four edges, each measured exactly ({@link edgeBox}). A box collapsed on an
+ * axis is a segment, and one collapsed on both is a point. For the affine
+ * and polar warps this is the box of the whole image unless the box holds a
+ * point where the transform folds (the polar center), which
+ * {@link computeTransformedBoundingBox} adds.
+ */
+export function boundaryImageBox(
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  transform: (p: [number, number]) => [number, number]
+): BoundingBox {
+  const edges = [
+    edgeBox(transform, [minX, minY], [maxX, minY]),
+    edgeBox(transform, [minX, maxY], [maxX, maxY]),
+    edgeBox(transform, [minX, minY], [minX, maxY]),
+    edgeBox(transform, [maxX, minY], [maxX, maxY]),
+  ];
+  return {
+    minX: Math.min(...edges.map((b) => b.minX)),
+    maxX: Math.max(...edges.map((b) => b.maxX)),
+    minY: Math.min(...edges.map((b) => b.minY)),
+    maxY: Math.max(...edges.map((b) => b.maxY)),
+  };
+}
+
+/**
  * Computes the transformed bounding box of a given bounding box using a
  * coordinate transform: the bounding box, in screen space, of the image of
  * the box.
@@ -130,4 +159,49 @@ export function computeTransformedBoundingBox(
   if (coordTransform.polar) addPoint(transform([(minX + maxX) / 2, 0]));
 
   return { ...box, width: box.maxX - box.minX, height: box.maxY - box.minY };
+}
+
+/**
+ * PROTOTYPE (proposals/point-nodes, not for merge): the centroid of the
+ * image of the box `[minX, maxX] × [minY, maxY]` under `transform`, from its
+ * sampled boundary (the shoelace formula). It is the center of a room as
+ * drawn: a thin polar wedge's centroid is next to the image of its middle,
+ * and a full turn that starts at r = 0 (a disc) has its centroid at the
+ * pole. A box collapsed on an axis has no area; its centroid is the image
+ * of its middle.
+ */
+export function imageCentroid(
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  transform: (p: [number, number]) => [number, number],
+  samples = 96
+): [number, number] {
+  const mid = transform([(minX + maxX) / 2, (minY + maxY) / 2]);
+  if (!(maxX > minX) || !(maxY > minY)) return mid;
+  const pts: [number, number][] = [];
+  const edge = (a: [number, number], b: [number, number]) => {
+    for (let i = 0; i < samples; i++) {
+      const t = i / samples;
+      pts.push(transform([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]));
+    }
+  };
+  edge([minX, minY], [maxX, minY]);
+  edge([maxX, minY], [maxX, maxY]);
+  edge([maxX, maxY], [minX, maxY]);
+  edge([minX, maxY], [minX, minY]);
+  let a2 = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[(i + 1) % pts.length];
+    const c = x0 * y1 - x1 * y0;
+    a2 += c;
+    cx += (x0 + x1) * c;
+    cy += (y0 + y1) * c;
+  }
+  if (Math.abs(a2) < 1e-9) return mid;
+  return [cx / (3 * a2), cy / (3 * a2)];
 }

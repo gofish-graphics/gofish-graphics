@@ -1712,6 +1712,28 @@ export const coord = createNodeOperator(
     }
 
     coordNode._space = spaceDeclaration;
+    // PROTOTYPE (from origin/withbounds-prototype 01b3c983d, "Refs across a
+    // coordinate space"; not for merge): how it draws its interior into its
+    // own frame, so a mark outside the space reads a mark inside it where
+    // the space draws it (`GoFishRef`).
+    coordNode.interiorTransform = () => {
+      const offset = coordNode.renderData?.contentOffset as
+        | [number, number]
+        | undefined;
+      if (offset === undefined)
+        throw new Error(
+          `[gofish] a mark outside a coordinate space read a mark inside it ` +
+            `before the space was laid out.`
+        );
+      const pixel = inPixels(transformRef.current);
+      return {
+        ...pixel,
+        transform: (p: [number, number]) => {
+          const [x, y] = pixel.transform(p);
+          return [offset[0] + x, offset[1] + y] as [number, number];
+        },
+      };
+    };
     // The coord's own box lives in its parent's space, so its `dims` option
     // resolves against the parent's names (the hook's `outer` scope).
     own.bind(coordNode);

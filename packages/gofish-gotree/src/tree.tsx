@@ -22,10 +22,14 @@ export function tree(spec: GoTreeSpec, data: TreeData): any {
   // clauses after the tree, so edges draw on top of nodes (each edge carries
   // `zOrder(-1)`) — that's fine for thin connector strokes passing through
   // node bodies.
-  const composed = layer([nodeTree]).relate(() => edges);
-
+  // PROTOTYPE (proposals/point-nodes, not for merge): under a coord, the
+  // nodes are laid out inside it and the links are drawn outside it, on
+  // screen, between where the nodes are drawn (refs across a coordinate
+  // space), so a straight link stays straight.
   if (filledSpec.coord !== undefined) {
-    return layer({ coord: filledSpec.coord as any }, [composed]);
+    return layer([
+      layer({ coord: filledSpec.coord as any }, [nodeTree]),
+    ]).relate(() => edges);
   }
-  return composed;
+  return layer([nodeTree]).relate(() => edges);
 }
