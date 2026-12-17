@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "plan": "80dc1d5e",
+  "sig": "a7e495a7",
+  "W": 1024,
+  "H": 624,
+  "Ha": 548,
+  "emax": 4,
+  "quality": "full",
+  "texels": 311824,
+  "vertices": 38521,
+  "probes": 29,
+  "triangles": 42258,
+  "ms": 28856
+}

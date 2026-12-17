@@ -44,6 +44,7 @@ Resizing uses sips (macOS) when present, else PIL.
 import base64
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -139,6 +140,18 @@ def main() -> None:
         shutil.copy(HERE / f, PUB / f)
     for f in ["halls.json", "manifest.json"]:
         shutil.copy(HALLS / f, PUB / f)
+
+    # the lighting, baked offline by bake.mjs; it must be of this plan and
+    # of this page's lights, or the page would bake again at load
+    meta = json.loads((HERE / "lightmap.json").read_text())
+    plan_hash = 0x811C9DC5
+    for b in (HERE / "plan-museum.json").read_bytes():
+        plan_hash = ((plan_hash ^ b) * 0x01000193) & 0xFFFFFFFF
+    version = re.search(r"const LIT_VERSION = (\d+);", atrium)
+    if meta.get("plan") != f"{plan_hash:08x}" or not version or meta.get("version") != int(version.group(1)):
+        sys.exit("lightmap.json is stale; run node prototypes/gallery-atrium/bake.mjs first.")
+    for f in ["lightmap.json", "lightmap.png"]:
+        shutil.copy(HERE / f, PUB / f)
 
     # the works shown outside the rooms: each room's door picks, beside
     # every door into it (from the atrium, the balcony and its neighbors)

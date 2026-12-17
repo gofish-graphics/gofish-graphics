@@ -19,11 +19,11 @@ const URL_ =
   args.find((a) => !a.startsWith("--")) ||
   "http://127.0.0.1:8762/gallery-atrium/atrium.html";
 const PUB = URL_.includes("/pub/");
-const OUT = resolve(
-  ROOT,
-  "tests/tmp/gallery-atrium-entrance",
-  PUB ? "pub" : ""
-);
+// --out=<dir> (under tests/tmp/) for another set, e.g. the lit mode's
+const OUTSET =
+  args.find((a) => a.startsWith("--out="))?.slice(6) ||
+  "gallery-atrium-entrance";
+const OUT = resolve(ROOT, "tests/tmp", OUTSET, PUB ? "pub" : "");
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({
   headless: true,

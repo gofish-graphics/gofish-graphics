@@ -938,8 +938,15 @@
         background: var(--ink);
         color: var(--paper);
       }
+      .dir-light button {
+        padding: 3px 8px;
+      }
+      .lite .dir-light {
+        display: none;
+      }
       @media (max-width: 640px) {
-        .directory .dir-review {
+        .directory .dir-review,
+        .dir-light .dl-label {
           display: none;
         }
       }
@@ -1792,6 +1799,22 @@
         transform: rotateY(78deg);
       }
       /* the index: a card catalog cabinet on the pavement, signed */
+      /* beside the pointer while it is over the stairs */
+      .stairs-tip {
+        position: absolute;
+        z-index: 3;
+        pointer-events: none;
+        padding: 4px 10px 5px;
+        border-radius: 999px;
+        background: rgba(47, 40, 32, 0.86);
+        color: #f4ead6;
+        font:
+          600 13px/1.2 "Fraunces",
+          Georgia,
+          serif;
+        white-space: nowrap;
+        transform: translate(14px, -130%);
+      }
       .ent-index {
         position: absolute;
         right: 4.5%;
@@ -1964,15 +1987,18 @@
           letter-spacing: 0.14em;
         }
         .ent-index {
-          right: 3%;
-          bottom: 1.5%;
+          right: 5%;
+          bottom: 3%;
         }
         .ei-sign {
           font-size: 15px;
           padding: 4px 10px 5px;
         }
         .ei-sub {
-          display: none;
+          font-size: 8px;
+          letter-spacing: 0.08em;
+          max-width: 64px;
+          text-align: center;
         }
         .ei-cabinet {
           width: 70px;
@@ -2360,6 +2386,17 @@
     <header class="directory" id="directory">
       <a class="dir-brand" href="#lobby">GoFish <em>gallery</em></a>
       <a class="dir-review" href="./index.html#plan">Review</a>
+      <span class="grouping dir-light">
+        <span class="dl-label">Lighting:</span>
+        <span class="seg" role="group" aria-label="Lighting">
+          <button type="button" data-light="drawn" aria-pressed="false">
+            drawn
+          </button>
+          <button type="button" data-light="lit" aria-pressed="true">
+            lit
+          </button>
+        </span>
+      </span>
       <button class="dir-atrium" id="go-index" type="button">Index</button>
       <button class="dir-atrium" id="go-atrium" type="button">Atrium</button>
       <nav class="chips" id="chips" aria-label="Rooms"></nav>
@@ -2378,6 +2415,7 @@
       <section class="view atrium-view" id="atrium-view" aria-label="Atrium">
         <div class="atr-scene" id="atr-scene">
           <div class="atr-loading" id="atr-loading">Opening the atrium</div>
+          <div class="stairs-tip" id="stairs-tip" hidden></div>
         </div>
         <div
           class="door-keys"
@@ -2711,6 +2749,12 @@
           return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
       }
+      // FNV-1a over bytes, as hex (build-pub.py computes the same)
+      function fnv1a(bytes) {
+        let h = 0x811c9dc5;
+        for (const b of bytes) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+        return h.toString(16).padStart(8, "0");
+      }
       const FRAMES = ["f-walnut", "f-brass", "f-ink", "f-float"];
 
       // =======================================================================
@@ -2760,8 +2804,10 @@
 
       async function loadPlan() {
         // the rooms on both floors, their doors and hanging order (plan.py)
-        const plan = await fetch(PLAN_FILE).then((r) => r.json());
+        const text = await fetch(PLAN_FILE).then((r) => r.text());
+        const plan = JSON.parse(text);
         data.plan = plan;
+        data.planHash = fnv1a(new TextEncoder().encode(text)); // the bake's key
         data.rooms = [...plan.rooms]
           .sort((a, b) => a.floor - b.floor || a.ring_index - b.ring_index)
           .map((r) => ({
@@ -3602,6 +3648,7 @@
           buildScene();
           buildDoorKeys();
           C3.ready = true;
+          litAfterBuild();
           loadArts();
           $("atr-loading")?.remove();
           if (arrival.pending) arrive();
@@ -3656,6 +3703,7 @@
         disposeTree(C3.scene);
         buildScene();
         buildDoorKeys();
+        litAfterBuild();
         loadArts();
       }
       function fallBackToLite() {
@@ -4074,6 +4122,13 @@
           ao: decal(texture(aoCanvas(), S)),
           outline: basic({ color: 0x2f9e6e }),
         };
+        // the light painted on (the lit mode hides it and lights the scene)
+        C3.painted = new Set([
+          lights.pool,
+          lights.wash,
+          lights.shadow,
+          lights.ao,
+        ]);
 
         // the floor: planks, darker along the walls
         const fromWall = (x, z) =>
@@ -4159,7 +4214,9 @@
         );
         sky.rotation.x = Math.PI / 2;
         sky.position.set((k0 + k1) / 2, yS, (m0 + m1) / 2);
+        sky.userData.exact = true; // its own color in the lit mode too
         S.add(sky);
+        C3.skylight = { k0, k1, m0, m1, yS };
         // the glazing bars: a fine grid, every third bar a deeper beam
         const PANE = 2 * U;
         const nx = Math.max(2, Math.round((k1 - k0) / PANE)),
@@ -4639,7 +4696,9 @@
           basic({ map: texture(outdoorCanvas(), S), fog: false })
         );
         out.position.set(0, up + (dTop - up) / 2, -L - 1.2 * U);
+        out.userData.exact = true;
         grp.add(out);
+        C3.hall = { grp, L, up, DW2, dTop };
         // the hall's ceiling: darker the deeper into the hall, under beams
         // across it, so from the atrium it reads as a ceiling, not a flat
         // grey shape
@@ -5077,6 +5136,7 @@
         rfl.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
         rfl.position.set((x0 + x1) / 2, F0 + 0.3, (zr + zb) / 2);
         grp.add(rfl);
+        back.userData.exact = rfl.userData.exact = true;
         // casing: three boards standing proud of the wall
         const wood = (p, f) => {
           if (f !== "z+") return 0x3f2914;
@@ -5401,6 +5461,7 @@
             sc
           );
         const fl = quadMesh(Wd, Dd, decal(texture(fc, S)));
+        C3.painted.add(fl.material);
         fl.rotation.x = -Math.PI / 2;
         fl.position.set(A.cx, FLOOR + 2.4, A.cz);
         S.add(fl);
@@ -5445,9 +5506,1294 @@
               (op.top - op.y0) * ws
             );
           const q = quadMesh(s.L, ATR_H, decal(texture(wc, S)));
+          C3.painted.add(q.material);
           q.position.set(s.L / 2, FLOOR + ATR_H / 2, 2.6);
           s.grp.add(q);
         }
+      }
+
+      // =======================================================================
+      // LIGHTING: the lit mode (a prototype, beside the drawn one).
+      // The drawn atrium paints its light on: pools, washes, sun patches and
+      // shadows as decals, and shading in its vertex colors. The lit mode
+      // hides that paint and lights the same scene with the light that is in
+      // the building, baked once:
+      //   the sky and the sun through the skylight (its bars cast the pattern)
+      //   a spotlight over each door's works
+      //   the rooms' warm light out of each doorway
+      //   daylight through the front doors
+      //   one bounce, gathered from the first pass (ambient occlusion and
+      //   the color of what is nearby come out of it)
+      // Walls, floors and ceilings get a lightmap. The vertex-colored parts
+      // (casings, frames, rails, stairs, slabs, the bench) get the light at
+      // their vertices, cut finer, each side its own. Signs, lettering and
+      // visitors get one probe's light as a tint. Pictures, the sky, the
+      // street and the rooms seen through the doors keep their exact colors
+      // (no light, no tone map).
+      // The bake is lightmap.png + lightmap.json, written by bake.mjs with
+      // this same code. When they do not fit this scene (the plan changed
+      // since), the page bakes here, in workers, with fewer samples.
+      //   setLighting(mode)   "drawn" or "lit"
+      //   litBake(quality)    the bake: {meta, canvas}
+      // =======================================================================
+      const LIT_VERSION = 1; // bump when the lights or the bake change
+      const LIT_EMAX = 4; // the lightmap holds irradiance up to this
+      const LIT_W = 1024; // the lightmap's width in texels
+      const LIT_PAD = 2; // texels around each chart
+      const LIT_TEXEL = { floor: 16, wall: 20, ceil: 40 }; // units a texel
+      const LIT_EDGE = 100; // vertex-lit parts are cut finer than this
+      const LIT_GAIN = 1.35; // the bounce, and a little for the bounces after
+      // the light, linear RGB. Irradiance 1 shows a surface as drawn.
+      const LIT_LIGHT = {
+        sky: [0.68, 0.71, 0.76], // radiance of the sky in the skylight
+        sun: [1.9, 1.74, 1.46], // irradiance of the sun, face on
+        sunSpread: 0.012, // the sun's angular radius: soft bar shadows
+        door: [0.95, 0.64, 0.36], // radiance of a lit room in its doorway
+        front: [1.5, 1.55, 1.62], // radiance of the street in the front doors
+        spot: [4.2, 3.5, 2.5], // a picture light's intensity
+        spotCone: [30, 58], // full light inside, none outside (degrees)
+      };
+      // albedo (linear) of the lightmapped surfaces, for the bounce
+      const LIT_ALBEDO = {
+        wall: [0.93, 0.888, 0.815],
+        floor: [0.1, 0.066, 0.04],
+        ceil: [0.879, 0.831, 0.737],
+      };
+      const LIT_Q = {
+        full: { sun: 16, sky: 6, area: 3, spot: 3, gather: 10 },
+        quick: { sun: 2, sky: 3, area: 1, spot: 1, gather: 4 },
+      };
+      const LIT = { mode: "lit", file: undefined, bake: null, gen: -1 };
+      const LIT_TONE = `vec3 CustomToneMapping( vec3 color ) {
+        color *= toneMappingExposure;
+        const float k = 0.78;
+        vec3 over = max( color - k, 0.0 );
+        return min( color, vec3( k ) ) + ( 1.0 - k ) * ( 1.0 - exp( - over / ( 1.0 - k ) ) );
+      }`;
+
+      // ---- the scene, as the bake sees it ----
+      // every mesh in a fixed order, by what the lit mode does with it
+      function litCollect() {
+        const S = C3.scene;
+        S.updateMatrixWorld(true);
+        const arts = new Set(C3.arts.map((a) => a.mesh));
+        const kinds = new Map([
+          [C3.mats.wall, "wall"],
+          [C3.mats.floor, "floor"],
+          [C3.mats.ceil, "ceil"],
+        ]);
+        const out = { charts: [], vcs: [], probes: [], exact: [], painted: [] };
+        S.traverse((o) => {
+          if (!o.isMesh || o.userData.litBack) return;
+          const m = o.userData.drawn ? o.userData.drawn.material : o.material;
+          if (m.colorWrite === false) return; // click targets
+          if (C3.painted.has(m)) out.painted.push(o);
+          else if (kinds.has(m))
+            out.charts.push({ mesh: o, kind: kinds.get(m) });
+          else if (m.vertexColors && !m.map) out.vcs.push(o);
+          else if (arts.has(o) || o.userData.exact) out.exact.push(o);
+          else if (m.map && m.blending !== T.AdditiveBlending)
+            out.probes.push(o);
+        });
+        return out;
+      }
+      const v3 = (a) => new T.Vector3(a[0], a[1], a[2]);
+      // each lightmapped mesh is flat: its chart is its plane's rectangle
+      function litCharts(sc) {
+        const { A } = G,
+          hall = C3.hall;
+        const inAtrium = v3([A.cx, FLOOR + 2 * U, A.cz]);
+        const inHall = new T.Vector3(
+          0,
+          FLOOR + STORY,
+          -hall.L / 2
+        ).applyMatrix4(hall.grp.matrixWorld);
+        return sc.charts.map(({ mesh, kind }) => {
+          const P = mesh.geometry.attributes.position.array;
+          const lo = [Infinity, Infinity, Infinity],
+            hi = [-Infinity, -Infinity, -Infinity];
+          for (let i = 0; i < P.length; i += 3)
+            for (let a = 0; a < 3; a++) {
+              lo[a] = Math.min(lo[a], P[i + a]);
+              hi[a] = Math.max(hi[a], P[i + a]);
+            }
+          const ext = hi.map((h, a) => h - lo[a]);
+          const flat = ext.indexOf(Math.min(...ext));
+          const [a1, a2] = [0, 1, 2].filter((a) => a !== flat);
+          const M = mesh.matrixWorld;
+          const axis = (a) =>
+            new T.Vector3(a === 0 ? 1 : 0, a === 1 ? 1 : 0, a === 2 ? 1 : 0)
+              .transformDirection(M)
+              .toArray();
+          const origin = v3(lo).applyMatrix4(M);
+          const u = axis(a1),
+            v = axis(a2);
+          const n = new T.Vector3().crossVectors(v3(u), v3(v)).normalize();
+          // the side the visitor sees
+          const mid = origin
+            .clone()
+            .addScaledVector(v3(u), ext[a1] / 2)
+            .addScaledVector(v3(v), ext[a2] / 2);
+          const want =
+            kind === "floor"
+              ? new T.Vector3(0, 1, 0)
+              : kind === "ceil"
+                ? new T.Vector3(0, -1, 0)
+                : (mesh.parent === hall.grp ? inHall : inAtrium)
+                    .clone()
+                    .sub(mid);
+          if (n.dot(want) < 0) n.negate();
+          const den = LIT_TEXEL[kind];
+          return {
+            mesh,
+            kind,
+            a1,
+            a2,
+            lo,
+            su: ext[a1],
+            sv: ext[a2],
+            origin: origin.toArray(),
+            u,
+            v,
+            n: n.toArray(),
+            tw: Math.max(2, Math.ceil(ext[a1] / den)),
+            th: Math.max(2, Math.ceil(ext[a2] / den)),
+          };
+        });
+      }
+      // shelves, tallest first; returns the atlas height
+      function litPack(charts) {
+        const order = charts
+          .map((c, i) => i)
+          .sort((i, j) => charts[j].th - charts[i].th || i - j);
+        let x = 0,
+          y = 0,
+          rowH = 0;
+        for (const i of order) {
+          const c = charts[i];
+          const w = c.tw + 2 * LIT_PAD,
+            h = c.th + 2 * LIT_PAD;
+          if (w > LIT_W) throw new Error("a chart is wider than the lightmap");
+          if (x + w > LIT_W) {
+            x = 0;
+            y += rowH;
+            rowH = 0;
+          }
+          c.x = x;
+          c.y = y;
+          x += w;
+          rowH = Math.max(rowH, h);
+        }
+        return Math.ceil((y + rowH) / 4) * 4;
+      }
+      // A vertex-colored mesh (quads: a b c, a c d) cut into a grid per quad,
+      // so the light can change along a long face. Local positions, linear
+      // albedo, and per vertex the world point to sample (pulled in from the
+      // quad's edges) and its world normal.
+      function litTess(mesh) {
+        const P = mesh.geometry.attributes.position.array,
+          C = mesh.geometry.attributes.color.array;
+        const M = mesh.matrixWorld,
+          N3 = new T.Matrix3().getNormalMatrix(M);
+        const pos = [],
+          col = [],
+          idx = [],
+          spos = [],
+          snrm = [];
+        const w = new T.Vector3(),
+          nn = new T.Vector3();
+        const at = (A, q, k) => [
+          A[q + 3 * k],
+          A[q + 3 * k + 1],
+          A[q + 3 * k + 2],
+        ];
+        const bil = (a, b, c, d, s, t, o) => {
+          for (let k = 0; k < 3; k++)
+            o[k] =
+              a[k] * (1 - s) * (1 - t) +
+              b[k] * s * (1 - t) +
+              c[k] * s * t +
+              d[k] * (1 - s) * t;
+          return o;
+        };
+        const p = [0, 0, 0],
+          cc = [0, 0, 0];
+        for (let q = 0; q + 18 <= P.length; q += 18) {
+          const a = at(P, q, 0),
+            b = at(P, q, 1),
+            c = at(P, q, 2),
+            d = at(P, q, 5);
+          const ca = at(C, q, 0),
+            cb = at(C, q, 1),
+            ccl = at(C, q, 2),
+            cd = at(C, q, 5);
+          const eu = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+            ev = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+          nn.crossVectors(v3(eu), v3(ev));
+          if (nn.lengthSq() < 1e-6) continue;
+          nn.applyMatrix3(N3).normalize();
+          const lu = Math.hypot(...eu),
+            lv = Math.hypot(...ev);
+          const nu = clamp(Math.ceil(lu / LIT_EDGE), 1, 48),
+            nv = clamp(Math.ceil(lv / LIT_EDGE), 1, 48);
+          const eU = Math.min(0.49, 2 / lu),
+            eV = Math.min(0.49, 2 / lv);
+          const base = pos.length / 3;
+          for (let j = 0; j <= nv; j++)
+            for (let i = 0; i <= nu; i++) {
+              const s = i / nu,
+                t = j / nv;
+              pos.push(...bil(a, b, c, d, s, t, p));
+              col.push(...bil(ca, cb, ccl, cd, s, t, cc));
+              bil(a, b, c, d, clamp(s, eU, 1 - eU), clamp(t, eV, 1 - eV), p);
+              w.set(p[0], p[1], p[2]).applyMatrix4(M);
+              spos.push(w.x, w.y, w.z);
+              snrm.push(nn.x, nn.y, nn.z);
+            }
+          for (let j = 0; j < nv; j++)
+            for (let i = 0; i < nu; i++) {
+              const k = base + j * (nu + 1) + i;
+              idx.push(k, k + 1, k + nu + 2, k, k + nu + 2, k + nu + 1);
+            }
+        }
+        return {
+          pos: new Float32Array(pos),
+          col: new Float32Array(col),
+          idx: new Uint32Array(idx),
+          spos: new Float32Array(spos),
+          snrm: new Float32Array(snrm),
+        };
+      }
+      // one probe a sign, a lettering, a visitor: its middle, facing out
+      function litProbe(o) {
+        const p = o.getWorldPosition(new T.Vector3());
+        let n;
+        if (C3.visitors.includes(o)) {
+          n = new T.Vector3(G.stand.x - p.x, 0, G.stand.z - p.z).normalize();
+          p.y = FLOOR + 1.2 * U;
+        } else n = new T.Vector3(0, 0, 1).transformDirection(o.matrixWorld);
+        return [p.x + 3 * n.x, p.y + 3 * n.y, p.z + 3 * n.z, n.x, n.y, n.z];
+      }
+      // everything the bake and the lit scene share, in one fixed layout
+      function litLayout() {
+        const sc = litCollect();
+        const charts = litCharts(sc);
+        const Ha = litPack(charts);
+        const tess = sc.vcs.map(litTess);
+        let nt = 0;
+        for (const c of charts) nt += c.tw * c.th;
+        const nv = tess.reduce((a, t) => a + t.pos.length / 3, 0);
+        const np = sc.probes.length;
+        const sig = fnv1a(
+          new TextEncoder().encode(
+            JSON.stringify([
+              LIT_VERSION,
+              charts.map((c) => [c.kind, c.tw, c.th]),
+              tess.map((t) => t.idx.length),
+              np,
+            ])
+          )
+        );
+        const H = Ha + Math.ceil((2 * nv + np) / LIT_W);
+        return { sc, charts, Ha, H, tess, nt, nv, np, sig };
+      }
+
+      // ---- the lights, in world units ----
+      function litLights() {
+        const { E, doors } = G;
+        const L = LIT_LIGHT,
+          sk = C3.skylight,
+          hall = C3.hall;
+        const o = [
+          -E.up[0] * 0.62 + E.across[0] * 0.3,
+          -1,
+          -E.up[1] * 0.62 + E.across[1] * 0.3,
+        ];
+        const sun = v3(o).negate().normalize().toArray();
+        const rect = (M, x0, x1, y0, y1, z, color, sky) => {
+          const p = (x, y) => new T.Vector3(x, y, z).applyMatrix4(M);
+          const p0 = p(x0, y0);
+          return {
+            p0: p0.toArray(),
+            eu: p(x1, y0).sub(p0).toArray(),
+            ev: p(x0, y1).sub(p0).toArray(),
+            n: new T.Vector3(0, 0, 1).transformDirection(M).toArray(),
+            L: color,
+            sky: !!sky,
+          };
+        };
+        const areas = [
+          {
+            p0: [sk.k0, sk.yS - 0.5, sk.m0],
+            eu: [sk.k1 - sk.k0, 0, 0],
+            ev: [0, 0, sk.m1 - sk.m0],
+            n: [0, -1, 0],
+            L: L.sky,
+            sky: true,
+          },
+        ];
+        const spots = [];
+        for (const d of doors) {
+          const M = d.side.grp.matrixWorld;
+          areas.push(
+            rect(
+              M,
+              d.at - d.w / 2,
+              d.at + d.w / 2,
+              d.base,
+              d.base + d.h,
+              -2,
+              L.door
+            )
+          );
+          // the fixture under the cornice (doorLight), aimed at the works
+          const mid = (d.span[0] + d.span[1]) / 2;
+          const at = new T.Vector3(mid, d.ceil - 64, 0.55 * U).applyMatrix4(M);
+          const aim = new T.Vector3(mid, d.base + d.h * 0.5, 0).applyMatrix4(M);
+          spots.push({
+            p: at.toArray(),
+            axis: aim.sub(at).normalize().toArray(),
+            cos0: Math.cos(rad(L.spotCone[0])),
+            cos1: Math.cos(rad(L.spotCone[1])),
+            I: L.spot,
+            r: 12,
+          });
+        }
+        areas.push(
+          rect(
+            hall.grp.matrixWorld,
+            -hall.DW2,
+            hall.DW2,
+            hall.up,
+            hall.dTop,
+            -hall.L + 8,
+            L.front
+          )
+        );
+        return {
+          sun: { dir: sun, E: L.sun, spread: L.sunSpread },
+          areas,
+          spots,
+        };
+      }
+
+      // ---- the bake ----
+      async function litBake(quality = "full") {
+        const t0 = performance.now();
+        const lay = litLayout();
+        const { sc, charts, tess, nt, nv, np } = lay;
+        const N = nt + 2 * nv + np;
+        // the points to light: texels, then each vertex front and back,
+        // then the probes
+        const pts = new Float32Array(6 * N);
+        const chartData = new Float32Array(17 * charts.length);
+        let k = 0;
+        charts.forEach((c, ci) => {
+          chartData.set(
+            [...c.origin, ...c.u, ...c.v, ...c.n, c.su, c.sv, c.tw, c.th, k],
+            17 * ci
+          );
+          for (let j = 0; j < c.th; j++)
+            for (let i = 0; i < c.tw; i++, k++) {
+              const lu = clamp(((i + 0.5) / c.tw) * c.su, 2, c.su - 2),
+                lv = clamp(((j + 0.5) / c.th) * c.sv, 2, c.sv - 2);
+              for (let a = 0; a < 3; a++) {
+                pts[6 * k + a] =
+                  c.origin[a] + c.u[a] * lu + c.v[a] * lv + 1.5 * c.n[a];
+                pts[6 * k + 3 + a] = c.n[a];
+              }
+            }
+        });
+        const vBase = k;
+        for (const t of tess)
+          for (let i = 0; i < t.spos.length / 3; i++)
+            for (const sgn of [1, -1]) {
+              for (let a = 0; a < 3; a++) {
+                const nA = sgn * t.snrm[3 * i + a];
+                pts[6 * k + a] = t.spos[3 * i + a] + nA;
+                pts[6 * k + 3 + a] = nA;
+              }
+              k++;
+            }
+        for (const o of sc.probes) pts.set(litProbe(o), 6 * k++);
+        // what blocks the light: the lightmapped planes, the vertex-lit
+        // parts (cut as drawn), the signs, the rooms beyond the doors, the
+        // street, and a column for each visitor
+        const tris = [],
+          tkind = [],
+          tref = [],
+          talb = [];
+        const pushTri = (a, b, c, kind, r0, r1, r2, alb) => {
+          tris.push(
+            ...a,
+            b[0] - a[0],
+            b[1] - a[1],
+            b[2] - a[2],
+            c[0] - a[0],
+            c[1] - a[1],
+            c[2] - a[2]
+          );
+          tkind.push(kind);
+          tref.push(r0, r1, r2);
+          talb.push(...alb);
+        };
+        const w = new T.Vector3();
+        const world = (M, A, i) =>
+          w
+            .set(A[3 * i], A[3 * i + 1], A[3 * i + 2])
+            .applyMatrix4(M)
+            .toArray();
+        const meshTris = (o, kind, ref, alb) => {
+          const g = o.userData.drawn ? o.userData.drawn.geometry : o.geometry;
+          const P = g.attributes.position.array,
+            I = g.index ? g.index.array : null;
+          const n = I ? I.length : P.length / 3;
+          for (let i = 0; i < n; i += 3) {
+            const [a, b, c] = [0, 1, 2].map((j) =>
+              world(o.matrixWorld, P, I ? I[i + j] : i + j)
+            );
+            pushTri(a, b, c, kind, ref, 0, 0, alb);
+          }
+        };
+        charts.forEach((c, ci) => meshTris(c.mesh, 1, ci, LIT_ALBEDO[c.kind]));
+        let vk = vBase;
+        sc.vcs.forEach((o, m) => {
+          const t = tess[m];
+          const P = t.pos;
+          for (let i = 0; i < t.idx.length; i += 3) {
+            const id = [0, 1, 2].map((j) => t.idx[i + j]);
+            const [a, b, c] = id.map((j) => world(o.matrixWorld, P, j));
+            const alb = [0, 1, 2].map(
+              (ch) =>
+                (t.col[3 * id[0] + ch] +
+                  t.col[3 * id[1] + ch] +
+                  t.col[3 * id[2] + ch]) /
+                3
+            );
+            pushTri(
+              a,
+              b,
+              c,
+              2,
+              vk + 2 * id[0],
+              vk + 2 * id[1],
+              vk + 2 * id[2],
+              alb
+            );
+          }
+          vk += (2 * P.length) / 3;
+        });
+        // (the rooms beyond the doors; not the sky or the street, which
+        // stand for the open air, nor the pictures, flat on the wall)
+        for (const o of sc.exact)
+          if (o.material.fog !== false && !C3.arts.some((a) => a.mesh === o))
+            meshTris(o, 0, 0, [0.05, 0.04, 0.03]);
+        for (const o of sc.probes)
+          if (o.userData.room) meshTris(o, 0, 0, [0.6, 0.58, 0.52]);
+        for (const v of C3.visitors) {
+          const h = v.geometry.parameters.height,
+            r = h * 0.13;
+          const { x, z } = v.position;
+          const B = vcBuilder();
+          B.box(x - r, x + r, FLOOR, FLOOR + h * 0.9, z - r, z + r, () => 0);
+          const m = B.mesh();
+          meshTris(m, 0, 0, [0.02, 0.02, 0.02]);
+          m.geometry.dispose();
+          m.material.dispose();
+        }
+        const job = {
+          U,
+          tris: new Float32Array(tris),
+          tkind: new Uint8Array(tkind),
+          tref: new Int32Array(tref),
+          talb: new Float32Array(talb),
+          charts: chartData,
+          pts,
+          lights: litLights(),
+          q: LIT_Q[quality],
+        };
+        const D1 = await litRun(job, "pass1", N);
+        const soft = new Float32Array(3 * N),
+          sun = new Float32Array(3 * N),
+          E1 = new Float32Array(3 * N);
+        for (let i = 0; i < N; i++)
+          for (let a = 0; a < 3; a++) {
+            soft[3 * i + a] = D1[6 * i + a];
+            sun[3 * i + a] = D1[6 * i + 3 + a];
+            E1[3 * i + a] = soft[3 * i + a] + sun[3 * i + a];
+          }
+        const E2 = await litRun(job, "pass2", N, E1);
+        // in the charts, the sampling's grain out of the soft light (5 x 5)
+        // and the bounce (9 x 9); the sun's edges stay sharp
+        for (const c of charts) {
+          const base = chartData[17 * charts.indexOf(c) + 16];
+          litBlur(soft, base, c.tw, c.th, 2);
+          litBlur(E2, base, c.tw, c.th, 4);
+        }
+        const Etot = new Float32Array(3 * N);
+        for (let i = 0; i < 3 * N; i++)
+          Etot[i] = soft[i] + sun[i] + LIT_GAIN * E2[i];
+        // into the image: the charts with their padding, then the vertices
+        // and probes in rows under them
+        const [cv, cx] = canvas2d(LIT_W, lay.H);
+        const img = cx.createImageData(LIT_W, lay.H),
+          D = img.data;
+        const put = (x, y, q) => {
+          const o = 4 * (y * LIT_W + x);
+          for (let a = 0; a < 3; a++) D[o + a] = litByte(Etot[3 * q + a]);
+          D[o + 3] = 255;
+        };
+        charts.forEach((c, ci) => {
+          const base = chartData[17 * ci + 16];
+          for (let j = -LIT_PAD; j < c.th + LIT_PAD; j++)
+            for (let i = -LIT_PAD; i < c.tw + LIT_PAD; i++)
+              put(
+                c.x + LIT_PAD + i,
+                c.y + LIT_PAD + j,
+                base + clamp(j, 0, c.th - 1) * c.tw + clamp(i, 0, c.tw - 1)
+              );
+        });
+        for (let q = vBase; q < N; q++) {
+          const r = q - vBase;
+          put(r % LIT_W, lay.Ha + Math.floor(r / LIT_W), q);
+        }
+        cx.putImageData(img, 0, 0);
+        const ms = Math.round(performance.now() - t0);
+        const meta = {
+          version: LIT_VERSION,
+          plan: data.planHash,
+          sig: lay.sig,
+          W: LIT_W,
+          H: lay.H,
+          Ha: lay.Ha,
+          emax: LIT_EMAX,
+          quality,
+          texels: nt,
+          vertices: nv,
+          probes: np,
+          triangles: tkind.length,
+          ms,
+        };
+        return { meta, canvas: cv };
+      }
+      // a box blur of a chart's texels, r each way, separable
+      function litBlur(E, base, tw, th, r) {
+        const tmp = new Float32Array(3 * tw * th);
+        for (const [dx, dy] of [
+          [1, 0],
+          [0, 1],
+        ]) {
+          for (let j = 0; j < th; j++)
+            for (let i = 0; i < tw; i++) {
+              let n = 0,
+                s0 = 0,
+                s1 = 0,
+                s2 = 0;
+              for (let k = -r; k <= r; k++) {
+                const ii = i + k * dx,
+                  jj = j + k * dy;
+                if (ii < 0 || jj < 0 || ii >= tw || jj >= th) continue;
+                const q = 3 * (base + jj * tw + ii);
+                s0 += E[q];
+                s1 += E[q + 1];
+                s2 += E[q + 2];
+                n++;
+              }
+              const o = 3 * (j * tw + i);
+              tmp[o] = s0 / n;
+              tmp[o + 1] = s1 / n;
+              tmp[o + 2] = s2 / n;
+            }
+          E.set(tmp, 3 * base);
+        }
+      }
+      const litByte = (e) => {
+        const x = clamp(e / LIT_EMAX, 0, 1);
+        const s =
+          x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+        return Math.round(255 * s);
+      };
+      const LIT_FROM = Array.from({ length: 256 }, (_, b) => {
+        const s = b / 255;
+        return (
+          LIT_EMAX *
+          (s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4))
+        );
+      });
+      // run a pass over every point in workers, a chunk at a time
+      async function litRun(job, pass, N, E1) {
+        const n = clamp(navigator.hardwareConcurrency || 4, 2, 8);
+        LIT.src ||= URL.createObjectURL(
+          new Blob([`(${litWorker.toString()})()`], { type: "text/javascript" })
+        );
+        const k = pass === "pass1" ? 6 : 3;
+        const out = new Float32Array(k * N);
+        const CH = 2048;
+        let next = 0;
+        await Promise.all(
+          Array.from({ length: n }, () => {
+            const wk = new Worker(LIT.src);
+            return new Promise((ok, fail) => {
+              const take = () => {
+                if (next >= N) {
+                  wk.terminate();
+                  return ok();
+                }
+                const a = next;
+                next = Math.min(N, next + CH);
+                wk.postMessage({ type: "run", pass, a, b: next });
+              };
+              wk.onmessage = (ev) => {
+                if (ev.data.type === "done") out.set(ev.data.E, k * ev.data.a);
+                take();
+              };
+              wk.onerror = (e) => {
+                wk.terminate();
+                fail(e);
+              };
+              wk.postMessage({ type: "job", job, E1 });
+            });
+          })
+        );
+        return out;
+      }
+      // The worker: a bounding volume hierarchy over the triangles, and the
+      // two passes. It stands alone (it is sent as its own source).
+      function litWorker() {
+        let J, E1, tri, nt, ids, nb, nl, nc, stack;
+        let hitT = 0,
+          hitU = 0,
+          hitV = 0;
+        const EPS = 0.5;
+        function build() {
+          tri = J.tris;
+          nt = J.tkind.length;
+          ids = new Uint32Array(nt);
+          const cen = new Float32Array(3 * nt),
+            tb = new Float32Array(6 * nt);
+          for (let i = 0; i < nt; i++) {
+            ids[i] = i;
+            const o = 9 * i;
+            for (let a = 0; a < 3; a++) {
+              const p0 = tri[o + a],
+                p1 = p0 + tri[o + 3 + a],
+                p2 = p0 + tri[o + 6 + a];
+              tb[6 * i + a] = Math.min(p0, p1, p2);
+              tb[6 * i + 3 + a] = Math.max(p0, p1, p2);
+              cen[3 * i + a] = (p0 + p1 + p2) / 3;
+            }
+          }
+          const max = 2 * nt + 1;
+          nb = new Float32Array(6 * max);
+          nl = new Int32Array(max); // first child, or the first triangle
+          nc = new Int32Array(max); // triangles in a leaf, 0 inside
+          let count = 1;
+          const todo = [[0, 0, nt]];
+          while (todo.length) {
+            const [node, s, e] = todo.pop();
+            const lo = [Infinity, Infinity, Infinity],
+              hi = [-Infinity, -Infinity, -Infinity],
+              clo = [Infinity, Infinity, Infinity],
+              chi = [-Infinity, -Infinity, -Infinity];
+            for (let k = s; k < e; k++) {
+              const t = ids[k];
+              for (let a = 0; a < 3; a++) {
+                lo[a] = Math.min(lo[a], tb[6 * t + a]);
+                hi[a] = Math.max(hi[a], tb[6 * t + 3 + a]);
+                clo[a] = Math.min(clo[a], cen[3 * t + a]);
+                chi[a] = Math.max(chi[a], cen[3 * t + a]);
+              }
+            }
+            for (let a = 0; a < 3; a++) {
+              nb[6 * node + a] = lo[a];
+              nb[6 * node + 3 + a] = hi[a];
+            }
+            if (e - s <= 4) {
+              nl[node] = s;
+              nc[node] = e - s;
+              continue;
+            }
+            const ax = [0, 1, 2].reduce((b, a) =>
+              chi[a] - clo[a] > chi[b] - clo[b] ? a : b
+            );
+            const sub = ids.subarray(s, e);
+            sub.sort((x, y) => cen[3 * x + ax] - cen[3 * y + ax]);
+            const m = (s + e) >> 1;
+            nl[node] = count;
+            nc[node] = 0;
+            todo.push([count, s, m], [count + 1, m, e]);
+            count += 2;
+          }
+          stack = new Int32Array(128);
+        }
+        // the nearest hit (or any, with `any`) along o + t d, t < tmax
+        function trace(ox, oy, oz, dx, dy, dz, tmax, any) {
+          const ix = 1 / (Math.abs(dx) > 1e-12 ? dx : 1e-12),
+            iy = 1 / (Math.abs(dy) > 1e-12 ? dy : 1e-12),
+            iz = 1 / (Math.abs(dz) > 1e-12 ? dz : 1e-12);
+          let sp = 0,
+            best = tmax,
+            hit = -1;
+          stack[sp++] = 0;
+          while (sp) {
+            const n = stack[--sp],
+              b = 6 * n;
+            let t0 = (nb[b] - ox) * ix,
+              t1 = (nb[b + 3] - ox) * ix;
+            let lo = Math.min(t0, t1),
+              hi = Math.max(t0, t1);
+            t0 = (nb[b + 1] - oy) * iy;
+            t1 = (nb[b + 4] - oy) * iy;
+            lo = Math.max(lo, Math.min(t0, t1));
+            hi = Math.min(hi, Math.max(t0, t1));
+            t0 = (nb[b + 2] - oz) * iz;
+            t1 = (nb[b + 5] - oz) * iz;
+            lo = Math.max(lo, Math.min(t0, t1));
+            hi = Math.min(hi, Math.max(t0, t1));
+            if (hi < lo || hi < 0 || lo > best) continue;
+            if (nc[n] === 0) {
+              stack[sp++] = nl[n];
+              stack[sp++] = nl[n] + 1;
+              continue;
+            }
+            for (let k = nl[n], e = k + nc[n]; k < e; k++) {
+              const t = ids[k],
+                o = 9 * t;
+              const e1x = tri[o + 3],
+                e1y = tri[o + 4],
+                e1z = tri[o + 5],
+                e2x = tri[o + 6],
+                e2y = tri[o + 7],
+                e2z = tri[o + 8];
+              const px = dy * e2z - dz * e2y,
+                py = dz * e2x - dx * e2z,
+                pz = dx * e2y - dy * e2x;
+              const det = e1x * px + e1y * py + e1z * pz;
+              if (det > -1e-9 && det < 1e-9) continue;
+              const inv = 1 / det;
+              const sx = ox - tri[o],
+                sy = oy - tri[o + 1],
+                sz = oz - tri[o + 2];
+              const u = (sx * px + sy * py + sz * pz) * inv;
+              if (u < 0 || u > 1) continue;
+              const qx = sy * e1z - sz * e1y,
+                qy = sz * e1x - sx * e1z,
+                qz = sx * e1y - sy * e1x;
+              const v = (dx * qx + dy * qy + dz * qz) * inv;
+              if (v < 0 || u + v > 1) continue;
+              const tt = (e2x * qx + e2y * qy + e2z * qz) * inv;
+              if (tt > EPS && tt < best) {
+                if (any) return t;
+                best = tt;
+                hit = t;
+                hitU = u;
+                hitV = v;
+              }
+            }
+          }
+          hitT = best;
+          return hit;
+        }
+        function rng(a) {
+          return function () {
+            a |= 0;
+            a = (a + 0x6d2b79f5) | 0;
+            let t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+        // two unit vectors across n
+        function across(n) {
+          const a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
+          let t = [
+            a[1] * n[2] - a[2] * n[1],
+            a[2] * n[0] - a[0] * n[2],
+            a[0] * n[1] - a[1] * n[0],
+          ];
+          const l = Math.hypot(...t);
+          t = t.map((x) => x / l);
+          const b = [
+            n[1] * t[2] - n[2] * t[1],
+            n[2] * t[0] - n[0] * t[2],
+            n[0] * t[1] - n[1] * t[0],
+          ];
+          return [t, b];
+        }
+        // direct light at a point
+        function direct(i, r, out) {
+          const P = J.pts,
+            L = J.lights,
+            q = J.q,
+            U = J.U;
+          const ox = P[6 * i],
+            oy = P[6 * i + 1],
+            oz = P[6 * i + 2],
+            nx = P[6 * i + 3],
+            ny = P[6 * i + 4],
+            nz = P[6 * i + 5];
+          let R = 0,
+            Gc = 0,
+            B = 0;
+          // the sun, a small disk
+          const s = L.sun.dir;
+          const ns = nx * s[0] + ny * s[1] + nz * s[2];
+          if (ns > 0) {
+            const [t, b] = L.sun.tb;
+            let vis = 0;
+            for (let k = 0; k < q.sun; k++) {
+              const ang = 2 * Math.PI * r(),
+                rad = L.sun.spread * Math.sqrt(r());
+              const ca = rad * Math.cos(ang),
+                sa = rad * Math.sin(ang);
+              const dx = s[0] + t[0] * ca + b[0] * sa,
+                dy = s[1] + t[1] * ca + b[1] * sa,
+                dz = s[2] + t[2] * ca + b[2] * sa;
+              if (trace(ox, oy, oz, dx, dy, dz, 1e7, true) < 0) vis++;
+            }
+            const f = (ns * vis) / q.sun;
+            out[3] = L.sun.E[0] * f;
+            out[4] = L.sun.E[1] * f;
+            out[5] = L.sun.E[2] * f;
+          } else out[3] = out[4] = out[5] = 0;
+          // the skylight, the doorways, the front doors: lit rectangles
+          for (const A of L.areas) {
+            const g = A.sky ? q.sky : q.area;
+            // in front of it at all?
+            const cxp = A.p0[0] + (A.eu[0] + A.ev[0]) / 2 - ox,
+              cyp = A.p0[1] + (A.eu[1] + A.ev[1]) / 2 - oy,
+              czp = A.p0[2] + (A.eu[2] + A.ev[2]) / 2 - oz;
+            const d2c = (cxp * cxp + cyp * cyp + czp * czp) / (U * U);
+            const area = A.area;
+            if (!A.sky && (area / Math.max(d2c, 0.05)) * A.Lmax < 0.004)
+              continue;
+            let r0 = 0,
+              r1 = 0;
+            for (let a = 0; a < g; a++)
+              for (let c = 0; c < g; c++) {
+                const su = (a + r()) / g,
+                  sv = (c + r()) / g;
+                const wx = A.p0[0] + A.eu[0] * su + A.ev[0] * sv - ox,
+                  wy = A.p0[1] + A.eu[1] * su + A.ev[1] * sv - oy,
+                  wz = A.p0[2] + A.eu[2] * su + A.ev[2] * sv - oz;
+                const d = Math.hypot(wx, wy, wz);
+                const dx = wx / d,
+                  dy = wy / d,
+                  dz = wz / d;
+                const c1 = nx * dx + ny * dy + nz * dz,
+                  c2 = -(A.n[0] * dx + A.n[1] * dy + A.n[2] * dz);
+                if (c1 <= 0 || c2 <= 0) continue;
+                if (trace(ox, oy, oz, dx, dy, dz, d - 1, true) >= 0) continue;
+                const dm2 = Math.max((d * d) / (U * U), 0.05);
+                r0 += (c1 * c2) / dm2;
+                r1++;
+              }
+            const f = (r0 * area) / (g * g);
+            R += A.L[0] * f;
+            Gc += A.L[1] * f;
+            B += A.L[2] * f;
+          }
+          // the picture lights
+          for (const S of L.spots) {
+            const wx0 = S.p[0] - ox,
+              wy0 = S.p[1] - oy,
+              wz0 = S.p[2] - oz;
+            const d0 = Math.hypot(wx0, wy0, wz0);
+            const dm2 = Math.max((d0 * d0) / (U * U), 0.3);
+            if (S.Imax / dm2 < 0.004) continue;
+            const c1 = (nx * wx0 + ny * wy0 + nz * wz0) / d0;
+            if (c1 <= 0) continue;
+            const ca =
+              -(S.axis[0] * wx0 + S.axis[1] * wy0 + S.axis[2] * wz0) / d0;
+            let cone = (ca - S.cos1) / (S.cos0 - S.cos1);
+            if (cone <= 0) continue;
+            cone = cone >= 1 ? 1 : cone * cone * (3 - 2 * cone);
+            let vis = 0;
+            for (let k = 0; k < q.spot; k++) {
+              const jx = S.p[0] + (r() - 0.5) * 2 * S.r - ox,
+                jy = S.p[1] + (r() - 0.5) * S.r - oy,
+                jz = S.p[2] + (r() - 0.5) * 2 * S.r - oz;
+              const d = Math.hypot(jx, jy, jz);
+              if (trace(ox, oy, oz, jx / d, jy / d, jz / d, d - 1, true) < 0)
+                vis++;
+            }
+            const f = (cone * c1 * vis) / q.spot / dm2;
+            R += S.I[0] * f;
+            Gc += S.I[1] * f;
+            B += S.I[2] * f;
+          }
+          out[0] = R;
+          out[1] = Gc;
+          out[2] = B;
+        }
+        // light from the first pass, gathered over the hemisphere
+        function bounce(i, r, out) {
+          const P = J.pts,
+            C = J.charts,
+            q = J.q;
+          const ox = P[6 * i],
+            oy = P[6 * i + 1],
+            oz = P[6 * i + 2];
+          const n = [P[6 * i + 3], P[6 * i + 4], P[6 * i + 5]];
+          const [t, b] = across(n);
+          let R = 0,
+            Gc = 0,
+            B = 0;
+          const g = q.gather;
+          for (let a = 0; a < g; a++)
+            for (let c = 0; c < g; c++) {
+              const u1 = (a + r()) / g,
+                u2 = (c + r()) / g;
+              const ph = 2 * Math.PI * u1,
+                rr = Math.sqrt(u2),
+                z = Math.sqrt(1 - u2);
+              const lx = rr * Math.cos(ph),
+                ly = rr * Math.sin(ph);
+              const dx = t[0] * lx + b[0] * ly + n[0] * z,
+                dy = t[1] * lx + b[1] * ly + n[1] * z,
+                dz = t[2] * lx + b[2] * ly + n[2] * z;
+              const h = trace(ox, oy, oz, dx, dy, dz, 1e7, false);
+              if (h < 0) continue;
+              const kind = J.tkind[h];
+              let er = 0,
+                eg = 0,
+                eb = 0;
+              if (kind === 1) {
+                const k = 17 * J.tref[3 * h];
+                if (dx * C[k + 9] + dy * C[k + 10] + dz * C[k + 11] >= 0)
+                  continue;
+                const hx = ox + dx * hitT - C[k],
+                  hy = oy + dy * hitT - C[k + 1],
+                  hz = oz + dz * hitT - C[k + 2];
+                const lu = hx * C[k + 3] + hy * C[k + 4] + hz * C[k + 5],
+                  lv = hx * C[k + 6] + hy * C[k + 7] + hz * C[k + 8];
+                const tw = C[k + 14],
+                  th = C[k + 15];
+                const ii = Math.min(
+                    tw - 1,
+                    Math.max(0, Math.floor((lu / C[k + 12]) * tw))
+                  ),
+                  jj = Math.min(
+                    th - 1,
+                    Math.max(0, Math.floor((lv / C[k + 13]) * th))
+                  );
+                const e = 3 * (C[k + 16] + jj * tw + ii);
+                er = E1[e];
+                eg = E1[e + 1];
+                eb = E1[e + 2];
+              } else if (kind === 2) {
+                // which side of it the ray came to
+                const o9 = 9 * h;
+                const e1 = [tri[o9 + 3], tri[o9 + 4], tri[o9 + 5]],
+                  e2 = [tri[o9 + 6], tri[o9 + 7], tri[o9 + 8]];
+                const fx = e1[1] * e2[2] - e1[2] * e2[1],
+                  fy = e1[2] * e2[0] - e1[0] * e2[2],
+                  fz = e1[0] * e2[1] - e1[1] * e2[0];
+                const side = dx * fx + dy * fy + dz * fz < 0 ? 0 : 1;
+                const w0 = 1 - hitU - hitV;
+                for (const [wt, ref] of [
+                  [w0, J.tref[3 * h]],
+                  [hitU, J.tref[3 * h + 1]],
+                  [hitV, J.tref[3 * h + 2]],
+                ]) {
+                  const e = 3 * (ref + side);
+                  er += wt * E1[e];
+                  eg += wt * E1[e + 1];
+                  eb += wt * E1[e + 2];
+                }
+              } else continue;
+              R += J.talb[3 * h] * er;
+              Gc += J.talb[3 * h + 1] * eg;
+              B += J.talb[3 * h + 2] * eb;
+            }
+          out[0] = R / (g * g);
+          out[1] = Gc / (g * g);
+          out[2] = B / (g * g);
+        }
+        onmessage = (ev) => {
+          const m = ev.data;
+          if (m.type === "job") {
+            J = m.job;
+            E1 = m.E1;
+            const L = J.lights;
+            L.sun.tb = across(L.sun.dir);
+            for (const A of L.areas) {
+              const cr = [
+                A.eu[1] * A.ev[2] - A.eu[2] * A.ev[1],
+                A.eu[2] * A.ev[0] - A.eu[0] * A.ev[2],
+                A.eu[0] * A.ev[1] - A.eu[1] * A.ev[0],
+              ];
+              A.area = Math.hypot(...cr) / (J.U * J.U);
+              A.Lmax = Math.max(...A.L);
+            }
+            for (const S of L.spots) S.Imax = Math.max(...S.I);
+            build();
+            postMessage({ type: "ready" });
+            return;
+          }
+          // pass 1: the soft light (sky, doors, spots), then the sun's;
+          // pass 2: the bounce
+          const k = m.pass === "pass1" ? 6 : 3;
+          const E = new Float32Array(k * (m.b - m.a)),
+            o = [0, 0, 0, 0, 0, 0];
+          for (let i = m.a; i < m.b; i++) {
+            const r = rng(i * 7919 + (m.pass === "pass1" ? 1 : 2));
+            if (m.pass === "pass1") direct(i, r, o);
+            else bounce(i, r, o);
+            for (let j = 0; j < k; j++) E[k * (i - m.a) + j] = o[j];
+          }
+          postMessage({ type: "done", a: m.a, E }, [E.buffer]);
+        };
+      }
+
+      // ---- the lit scene ----
+      // the shipped bake, if it fits this scene; else one made here
+      async function litEnsure() {
+        if (LIT.bake && LIT.gen === C3.gen) return LIT.bake;
+        const gen = C3.gen;
+        const lay = litLayout();
+        // (?bake=here ignores the shipped bake: to time the bake at load)
+        if (LIT.file === undefined)
+          LIT.file = /[?&]bake=here/.test(location.search)
+            ? null
+            : await litLoadFile();
+        const f = LIT.file;
+        let bake;
+        if (
+          f &&
+          f.meta.version === LIT_VERSION &&
+          f.meta.sig === lay.sig &&
+          f.meta.plan === data.planHash
+        )
+          bake = f;
+        else {
+          console.info("The lightmap does not fit this scene: baking it here.");
+          performance.mark("lit-bake-start");
+          const b = await litBake("quick");
+          performance.mark("lit-bake-end");
+          bake = litDecode(b.meta, b.canvas);
+        }
+        if (gen !== C3.gen) return null; // the scene was built again meanwhile
+        LIT.bake = bake;
+        LIT.gen = gen;
+        LIT.tex = null;
+        return bake;
+      }
+      function litLoadFile() {
+        LIT.fileP ||= Promise.all([
+          fetch("./lightmap.json").then((r) => (r.ok ? r.json() : null)),
+          loadImage("./lightmap.png"),
+        ])
+          .then(([meta, img]) => {
+            if (!meta) return null;
+            const [c, x] = canvas2d(img.width, img.height);
+            x.drawImage(img, 0, 0);
+            return litDecode(meta, c);
+          })
+          .catch(() => null);
+        return LIT.fileP;
+      }
+      function litDecode(meta, canvas) {
+        const px = canvas
+          .getContext("2d", { willReadFrequently: true })
+          .getImageData(0, 0, canvas.width, canvas.height).data;
+        return { meta, canvas, px };
+      }
+      // irradiance of point q under the charts (vertices, then probes)
+      function litRow(b, q) {
+        const o = 4 * (b.meta.Ha * LIT_W + q);
+        return [
+          LIT_FROM[b.px[o]],
+          LIT_FROM[b.px[o + 1]],
+          LIT_FROM[b.px[o + 2]],
+        ];
+      }
+      function litApply() {
+        const b = LIT.bake;
+        if (!b || LIT.gen !== C3.gen || !C3.ready) return;
+        litRemove(true);
+        const lay = litLayout();
+        const { sc, charts, tess } = lay;
+        const S = C3.scene;
+        if (!T.ShaderChunk.tonemapping_pars_fragment.includes(LIT_TONE))
+          T.ShaderChunk.tonemapping_pars_fragment =
+            T.ShaderChunk.tonemapping_pars_fragment.replace(
+              "vec3 CustomToneMapping( vec3 color ) { return color; }",
+              LIT_TONE
+            );
+        if (!LIT.tex) {
+          const t = new T.CanvasTexture(b.canvas);
+          t.colorSpace = T.SRGBColorSpace;
+          t.channel = 1;
+          t.generateMipmaps = false;
+          t.minFilter = t.magFilter = T.LinearFilter;
+          (S.userData.textures ||= []).push(t);
+          LIT.tex = t;
+          // the walls without their painted shading, the floor and ceilings
+          // without their vertex shade
+          const wallT = texture(
+            paperCanvas(256, 1024, [247, 242, 233], 9),
+            S,
+            true
+          );
+          wallT.wrapT = T.ClampToEdgeWrapping;
+          const lm = { lightMap: t, lightMapIntensity: LIT_EMAX * Math.PI };
+          LIT.mats = {
+            wall: basic({ map: wallT, ...lm }),
+            floor: basic({ map: C3.mats.floor.map, ...lm }),
+            ceil: basic({ map: C3.mats.ceil.map, ...lm }),
+          };
+        }
+        const H = b.meta.H;
+        for (const c of charts) {
+          const o = c.mesh,
+            g = o.geometry,
+            P = g.attributes.position.array;
+          const uv = new Float32Array((P.length / 3) * 2);
+          for (let i = 0; i < P.length / 3; i++) {
+            const lu = P[3 * i + c.a1] - c.lo[c.a1],
+              lv = P[3 * i + c.a2] - c.lo[c.a2];
+            uv[2 * i] = (c.x + LIT_PAD + (lu / c.su) * c.tw) / LIT_W;
+            uv[2 * i + 1] = 1 - (c.y + LIT_PAD + (lv / c.sv) * c.th) / H;
+          }
+          g.setAttribute("uv1", new T.BufferAttribute(uv, 2));
+          o.userData.drawn = { material: o.material, geometry: g };
+          o.material = LIT.mats[c.kind];
+        }
+        let q = 0;
+        sc.vcs.forEach((o, m) => {
+          const t = tess[m],
+            nvx = t.pos.length / 3;
+          const geo = (side) => {
+            const g = new T.BufferGeometry();
+            const col = new Float32Array(3 * nvx);
+            for (let i = 0; i < nvx; i++) {
+              const e = litRow(b, q + 2 * i + side);
+              for (let a = 0; a < 3; a++)
+                col[3 * i + a] = t.col[3 * i + a] * e[a];
+            }
+            g.setAttribute("position", new T.BufferAttribute(t.pos, 3));
+            g.setAttribute("color", new T.BufferAttribute(col, 3));
+            g.setIndex(new T.BufferAttribute(t.idx, 1));
+            return g;
+          };
+          o.userData.drawn = { material: o.material, geometry: o.geometry };
+          o.geometry = geo(0);
+          o.material = o.material.clone();
+          o.material.side = T.FrontSide;
+          // a bench is closed boxes; the rest shows either side
+          if (!C3.benches.includes(o)) {
+            const back = new T.Mesh(geo(1), o.material.clone());
+            back.material.side = T.BackSide;
+            back.userData.litBack = true;
+            o.add(back);
+            if (C3.hits.includes(o)) C3.hits.push(back);
+          }
+          q += 2 * nvx;
+        });
+        for (const o of sc.probes) {
+          const e = litRow(b, q++);
+          o.userData.drawnColor = o.material.color.clone();
+          o.material.color.setRGB(
+            ...e.map((x) => Math.min(x, 1.6)),
+            T.LinearSRGBColorSpace
+          );
+        }
+        for (const o of sc.exact) o.material.toneMapped = false;
+        for (const o of sc.painted) o.visible = false;
+        C3.renderer.toneMapping = T.CustomToneMapping;
+        C3.renderer.toneMappingExposure = 1;
+        litSheen(charts);
+        // the lit materials' shaders now, not on the walk in's first frame
+        C3.renderer.compile(C3.scene, C3.camera);
+        LIT.applied = true;
+        requestRender();
+        requestAnimationFrame(() => performance.mark("lit-frame"));
+      }
+      // The floor's soft sheen: the lit atrium seen from the middle of its
+      // floor, small (so it blurs), added faintly to the boards.
+      function litSheen(charts) {
+        const floors = charts.filter((c) => c.kind === "floor");
+        for (const c of floors) {
+          const g = c.mesh.geometry;
+          if (g.attributes.normal) continue;
+          const n = new Float32Array(g.attributes.position.count * 3);
+          for (let i = 1; i < n.length; i += 3) n[i] = 1;
+          g.setAttribute("normal", new T.BufferAttribute(n, 3));
+        }
+        const m = LIT.mats.floor;
+        if (m.envMap) return;
+        const rt = new T.WebGLCubeRenderTarget(32, { type: T.HalfFloatType });
+        const cc = new T.CubeCamera(20, 40000, rt);
+        cc.position.set(G.A.cx, FLOOR + 0.6 * U, G.A.cz);
+        C3.scene.add(cc);
+        cc.update(C3.renderer, C3.scene);
+        C3.scene.remove(cc);
+        m.envMap = rt.texture;
+        m.combine = T.AddOperation;
+        m.reflectivity = 0.035;
+        m.needsUpdate = true;
+        (C3.scene.userData.textures ||= []).push(rt);
+      }
+      // back to the drawn atrium (quiet: about to light it again)
+      function litRemove(quiet) {
+        if (!C3.ready || !LIT.applied) return;
+        C3.scene.traverse((o) => {
+          if (o.userData.drawnColor) {
+            o.material.color.copy(o.userData.drawnColor);
+            delete o.userData.drawnColor;
+          }
+        });
+        const backs = [];
+        C3.scene.traverse((o) => {
+          if (o.userData.litBack) backs.push(o);
+          const d = o.userData.drawn;
+          if (!d) return;
+          if (o.geometry !== d.geometry) o.geometry.dispose();
+          if (
+            o.material !== d.material &&
+            !Object.values(LIT.mats || {}).includes(o.material)
+          )
+            o.material.dispose();
+          o.geometry = d.geometry;
+          o.material = d.material;
+          delete o.userData.drawn;
+        });
+        for (const o of backs) {
+          o.parent.remove(o);
+          o.geometry.dispose();
+          o.material.dispose();
+          const i = C3.hits.indexOf(o);
+          if (i >= 0) C3.hits.splice(i, 1);
+        }
+        for (const m of C3.painted) m.visible = true;
+        C3.scene.traverse((o) => {
+          if (o.isMesh && C3.painted.has(o.material)) o.visible = true;
+        });
+        C3.renderer.toneMapping = T.NoToneMapping;
+        LIT.applied = false;
+        if (!quiet) requestRender();
+      }
+      async function setLighting(mode) {
+        LIT.mode = mode;
+        for (const bt of document.querySelectorAll("[data-light]"))
+          bt.setAttribute("aria-pressed", String(bt.dataset.light === mode));
+        if (!C3.ready) return;
+        if (mode === "drawn") return litRemove();
+        if (await litEnsure()) if (LIT.mode === "lit") litApply();
+      }
+      // after the scene is built (or built again for late fonts)
+      function litAfterBuild() {
+        LIT.applied = false;
+        LIT.tex = null;
+        if (LIT.mode === "lit") setLighting("lit");
+      }
+      function bindLighting() {
+        const want = new URLSearchParams(location.search).get("light");
+        if (want === "drawn" || want === "lit") LIT.mode = want;
+        for (const bt of document.querySelectorAll("[data-light]"))
+          bt.addEventListener("click", () => setLighting(bt.dataset.light));
+        setLighting(LIT.mode);
       }
 
       // ---- the atrium's own painted textures ----
@@ -6063,9 +7409,13 @@
           requestAnimationFrame(() => {
             pending = false;
             if (!cam.anim && !state.busy) setHover(pick(px, py));
+            stairsTip(px, py);
           });
         });
-        cv.addEventListener("pointerleave", () => setHover(null));
+        cv.addEventListener("pointerleave", () => {
+          setHover(null);
+          stairsTip();
+        });
         const end = (ev, click) => {
           const d = down;
           down = null;
@@ -6077,12 +7427,25 @@
         cv.addEventListener("pointerup", (ev) => end(ev, true));
         cv.addEventListener("pointercancel", (ev) => end(ev, false));
       }
+      // over the stairs, the pointer says where they go
+      function stairsTip(x, y) {
+        const tip = $("stairs-tip");
+        const on = C3.hover === ":stairs" && x !== undefined;
+        tip.hidden = !on;
+        if (!on) return;
+        const r = C3.canvas.getBoundingClientRect();
+        tip.textContent =
+          state.at === "floor" ? "Walk up the stairs" : "Walk down the stairs";
+        tip.style.left = x - r.left + "px";
+        tip.style.top = y - r.top + "px";
+      }
       // A room's doorway, sign and works are one thing: hovering any of
       // them (or focusing the door's key) lights them all, the same way.
       function setHover(id) {
         if (id === C3.hover) return;
         C3.hover = id;
         if (C3.canvas) C3.canvas.style.cursor = id ? "pointer" : "";
+        if (id !== ":stairs") $("stairs-tip").hidden = true;
         lightGroups();
       }
       function setFocusRing(target) {
@@ -7490,6 +8853,7 @@
         await thumbs.teasersReady();
         if (!LITE) await startAtrium();
         if (ent.walking && !arrival.running) leaveEntrance(true);
+        performance.mark("atrium-ready");
         window.__atriumReady = true;
       }
 
@@ -9001,7 +10365,12 @@
           buildLiteAtrium();
         }
         bindInput();
+        bindLighting();
         window.__gallery = {
+          LIT,
+          setLighting,
+          litBake,
+          litLayout,
           showInMuseum,
           ix,
           ent,
