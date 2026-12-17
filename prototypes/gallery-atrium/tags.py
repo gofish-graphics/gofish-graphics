@@ -470,7 +470,7 @@ def llm_index(res, halls):
     for k in ("operator", "coord", "data", "dressing", "grammar", "kind", "constructs", "variantOf"):
         lines.append(f"- `{k}`: {FACET_DOC[k]}")
     for op, ids in res["index_order"]["operator"]:
-        lines += ["", f"## `{op}`", ""]
+        lines += ["", f"## {res['operator_names'][op]} (`{op}`)", ""]
         for i in ids:
             for j in [i] + byid[i]["variants"]:
                 r = byid[j]

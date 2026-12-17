@@ -171,16 +171,17 @@ def upper_groups():
 
 
 TITLES = {p["id"]: p["title"] for p in HALLS["pieces"]}
+TAGS = json.loads((HERE / "tags.json").read_text())["works"]
 MANIFEST = json.loads((ROOT / "prototypes/gallery-halls/manifest.json").read_text())
 
 
 def door_picks(c, k=3):
     """The works that show what a room is, for the previews beside its doors:
-    near the middle of the room in the PCA space and unlike each other.
-    Greedy: the work nearest the room's 9-D centroid, then each next one the
-    farthest from those already picked, less how far it is from the centroid,
-    among the nearer half of the room. Works whose leading room is this one
-    come first."""
+    first the room's core work (the one whose GoFish constructs most of the
+    room's works also use: Spread's is a plain bar chart), then
+    each next one the farthest from those already picked, less how far it is
+    from the centroid, among the nearer half of the room. Works whose
+    leading room is this one come first."""
     cen = np.array(c["centroid9"])
     ids = [m for m in c["members"] if m in MANIFEST]
     home = [m for m in ids if m in c.get("home", ids)] or ids
@@ -191,7 +192,12 @@ def door_picks(c, k=3):
     stop = {"a", "of", "the", "and", "on", "by", "with", "chart", "plot", "in", "to", "an", "gotree", "layout"}
     tw = {m: set(TITLES[m].lower().replace("-", " ").split()) - stop for m in ids}
     jac = lambda a, b: len(tw[a] & tw[b]) / max(1, len(tw[a] | tw[b]))
-    picked = [pool[0]] if pool else []
+    # the room's core: the work whose constructs most of the room's works
+    # also use (ties: fewer constructs, then nearer the centroid)
+    cs = {m: set(TAGS[m]["constructs"]) if m in TAGS else {m} for m in c["members"]}
+    core = lambda m: (-sum(cs[m] <= cs[j] for j in c["members"]), len(cs[m]), dc[m])
+    picked = [min(home, key=core)] if home else []
+    pool = picked + [m for m in pool if m not in picked]
     while len(picked) < min(k, len(pool)):
         best = max((m for m in pool if m not in picked), key=lambda m: min(np.linalg.norm(Zc[m] - Zc[q]) - 0.4 * jac(m, q) for q in picked) - 0.5 * dc[m])
         picked.append(best)
@@ -244,7 +250,7 @@ def shortest_tour(points):
     return path[::-1]
 
 
-def make_plan(groups, label, fixed=None):
+def make_plan(groups, label, fixed=None, shape="full"):
     """A ring of rooms around the atrium. `fixed` (DEPTH and ROT of the
     ground floor) makes an upper floor over the same footprint."""
     K = len(groups)
@@ -318,70 +324,126 @@ def make_plan(groups, label, fixed=None):
     cycle = shortest_tour(Pn)
 
     # ---- grid and ring ---------------------------------------------------------------
-    # The building is a rectangular atrium wrapped in one ring of rooms of equal
+    # The building is a rectangular atrium wrapped in a ring of rooms of equal
     # depth. Walking the ring from the entrance, each room takes a run of 1 m
-    # slices proportional to its floor area, so a room that turns a corner is
-    # L-shaped. The entrance hall cuts through the ring on the south side and
-    # holds the stairs down into the atrium.
+    # slices, so a room that turns a corner is L-shaped. The entrance hall cuts
+    # through the ring on the south side and holds the stairs down into the
+    # atrium. `shape` says which parts of the ring this floor uses:
+    #   full   all of it
+    #   near   the south wall and the south `RET` meters of the side walls
+    #   sides  the south and side walls (the north wall is a mezzanine's)
+    #   far    the north wall only, onto a mezzanine of MEZZ meters at the
+    #          atrium's north end
+    # A room never spans a break between two separate runs of the ring.
     ATRIUM_W, ATRIUM_H = 34, 26
     ENTRY_W = 10
+    MIN_DEPTH = 7
+    RET = 15
+    MEZZ = 7  # the mezzanine and its steps (atrium.html: MEZ_D and the steps' run)
     T = sum(c["target"] for c in groups)
-    # ring area 4D^2 + 2(W+H)D, minus the entrance cut E*D, equals the room area T
-    a_, b_ = 4, 2 * (ATRIUM_W + ATRIUM_H) - ENTRY_W
-    DEPTH = fixed["depth"] if fixed else int(round((-b_ + math.sqrt(b_ * b_ + 16 * T)) / 8))
-    G = ATRIUM_W + 2 * DEPTH + 8
-    GH = ATRIUM_H + 2 * DEPTH + 8
-    G = max(G, GH)
+    G = ATRIUM_W + 2 * (fixed["depth"] if fixed else 22) + 8
+    GH = ATRIUM_H + 2 * (fixed["depth"] if fixed else 22) + 8
+    G = max(G, GH) if not fixed else fixed["G"]
     OFF = G // 2
+    MIN_FACE = 5  # slices of atrium wall a room must have, for its door
+    ax0, ay0 = OFF - ATRIUM_W // 2, OFF - ATRIUM_H // 2
+    ax1, ay1 = ax0 + ATRIUM_W, ay0 + ATRIUM_H
+    ex0 = OFF - ENTRY_W // 2
+    ex1 = ex0 + ENTRY_W
 
+    def ring(Dp):
+        """The ring's slices (lists of cells across its depth, in walking
+        order), its turns, its breaks, and the empty grid around it."""
+        grid = np.full((G, G), -1, int)  # -1 outside, -2 atrium, -3 entrance, -4 atrium not faced, else room
+        grid[ay0:ay1, ax0:ax1] = -2
+        if shape == "sides":
+            grid[ay0 : ay0 + MEZZ, ax0:ax1] = -4
+        if shape == "far":
+            grid[ay0 + MEZZ : ay1, ax0:ax1] = -4
+        grid[ay1 : ay1 + Dp, ex0:ex1] = -3
+        slices, corners, breaks = [], [], []
+        if shape != "far":
+            for x in range(ex0 - 1, ax0 - Dp - 1, -1):  # south strip, west of the entrance
+                slices.append([(y, x) for y in range(ay1, ay1 + Dp)])
+            corners.append(len(slices))
+            ys = range(ay1 - 1, ay1 - 1 - RET, -1) if shape == "near" else range(ay1 - 1, ay0 - 1, -1)
+            for y in ys:  # west strip, going north
+                slices.append([(y, x) for x in range(ax0 - Dp, ax0)])
+            corners.append(len(slices))
+            if shape != "full":
+                breaks.append(len(slices))
+        if shape in ("full", "far"):
+            for x in range(ax0 - Dp, ax1 + Dp):  # north strip, going east
+                slices.append([(y, x) for y in range(ay0 - Dp, ay0)])
+            corners.append(len(slices))
+        if shape != "far":
+            ys = range(ay1 - RET, ay1) if shape == "near" else range(ay0, ay1)
+            for y in ys:  # east strip, going south
+                slices.append([(y, x) for x in range(ax1, ax1 + Dp)])
+            corners.append(len(slices))
+            for x in range(ax1 + Dp - 1, ex1 - 1, -1):  # south strip, east of the entrance
+                slices.append([(y, x) for y in range(ay1, ay1 + Dp)])
+        corners = sorted(set(c for c in corners if 0 < c < len(slices)))
+        return grid, slices, corners, breaks
 
-    def build(order):
-        grid = np.full((G, G), -1, int)  # -1 outside, -2 atrium, -3 entrance, else room
+    # each floor's ring is as deep as its own rooms need
+    DEPTH = next(D for D in range(MIN_DEPTH, 60) if len(ring(D)[1]) * D >= T)
+    if not fixed:
+        G = max(ATRIUM_W, ATRIUM_H) + 2 * DEPTH + 8
+        OFF = G // 2
         ax0, ay0 = OFF - ATRIUM_W // 2, OFF - ATRIUM_H // 2
         ax1, ay1 = ax0 + ATRIUM_W, ay0 + ATRIUM_H
-        grid[ay0:ay1, ax0:ax1] = -2
         ex0 = OFF - ENTRY_W // 2
         ex1 = ex0 + ENTRY_W
-        grid[ay1 : ay1 + DEPTH, ex0:ex1] = -3
+
+    def build(order):
         Dp = DEPTH
-        # slices: each is a list of cells across the ring's depth, in walking order
-        slices, corners = [], []
-        for x in range(ex0 - 1, ax0 - Dp - 1, -1):  # bottom strip, west of the entrance
-            slices.append([(y, x) for y in range(ay1, ay1 + Dp)])
-        corners.append(len(slices))
-        for y in range(ay1 - 1, ay0 - 1, -1):  # west strip, going north
-            slices.append([(y, x) for x in range(ax0 - Dp, ax0)])
-        corners.append(len(slices))
-        for x in range(ax0 - Dp, ax1 + Dp):  # north strip, going east
-            slices.append([(y, x) for y in range(ay0 - Dp, ay0)])
-        corners.append(len(slices))
-        for y in range(ay0, ay1):  # east strip, going south
-            slices.append([(y, x) for x in range(ax1, ax1 + Dp)])
-        corners.append(len(slices))
-        for x in range(ax1 + Dp - 1, ex1 - 1, -1):  # bottom strip, east of the entrance
-            slices.append([(y, x) for y in range(ay1, ay1 + Dp)])
+        grid, slices, corners, breaks = ring(Dp)
         L = len(slices)
-        # Corner blocks: the D slices at the ends of the north and south strips.
+        # Cut the ring into runs of slices, one per room in order. Every room
+        # must face the atrium along at least MIN_FACE slices of one straight
+        # wall, room enough for its door; the corner blocks, which face
+        # nothing, go to whichever room fits them best. Within that rule the
+        # cuts keep each room's area near its target, and a cut that falls on
+        # a strip turn (so neither room is L-shaped there) earns a small
+        # bonus. Dynamic program over the cuts.
         tot = sum(groups[i]["target"] for i in order)
-        cuts, acc = [0], 0.0
-        for i in order:
-            acc += groups[i]["target"]
-            cuts.append(int(round(acc / tot * L)))
-        # snap cuts that fall just short of or past a strip turn onto the turn
-        # when both rooms on either side of the cut stay within 15% of their area
-        slice_area = tot / L
-        for k in range(1, len(cuts) - 1):
-            for t in corners:
-                if abs(cuts[k] - t) <= 3 and cuts[k - 1] < t < cuts[k + 1]:
-                    a = (t - cuts[k - 1]) * slice_area / groups[order[k - 1]]["target"]
-                    b = (cuts[k + 1] - t) * slice_area / groups[order[k]]["target"]
-                    if 0.85 <= a <= 1.15 and 0.85 <= b <= 1.15:
-                        cuts[k] = t
+        scale = tot / (L * Dp)  # target areas scaled to the ring's area
+        face = [0]
+        for s in slices:
+            face.append(face[-1] + any(grid[y + dy, x + dx] == -2 for y, x in s for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1))))
+        turns = set(corners)
+        bounds = [0] + corners + [L]
+
+        def facing(p, c):
+            return max(face[min(c, b1)] - face[max(p, b0)] for b0, b1 in zip(bounds, bounds[1:]) if b0 < c and b1 > p)
+
+        Kn = len(order)
+        INF = float("inf")
+        cost = [[INF] * (L + 1) for _ in range(Kn + 1)]
+        back = [[0] * (L + 1) for _ in range(Kn + 1)]
+        cost[0][0] = 0.0
+        for k in range(1, Kn + 1):
+            want = groups[order[k - 1]]["target"] * scale
+            for c in range(1, L + 1):
+                bonus = -0.03 if (c in turns and k < Kn) else 0.0
+                for p in range(c):
+                    if cost[k - 1][p] == INF or any(p < b < c for b in breaks) or facing(p, c) < MIN_FACE:
+                        continue
+                    v = cost[k - 1][p] + ((c - p) * Dp / want - 1) ** 2 + bonus
+                    if v < cost[k][c]:
+                        cost[k][c], back[k][c] = v, p
+        if cost[Kn][L] == INF:
+            return None, None
+        cuts = [L]
+        for k in range(Kn, 0, -1):
+            cuts.append(back[k][cuts[-1]])
+        cuts = cuts[::-1]
         for k, i in enumerate(order):
             for s in slices[cuts[k] : cuts[k + 1]]:
                 for y, x in s:
                     grid[y, x] = i
-        stairs = {"x": ex0, "y": ay1 + 2, "w": ENTRY_W, "h": DEPTH - 2, "down": "N"}
+        stairs = {"x": ex0, "y": ay1 + 2, "w": ENTRY_W, "h": (fixed["depth"] if fixed else DEPTH) - 2, "down": "N"}
         return grid, stairs
 
 
@@ -402,6 +464,8 @@ def make_plan(groups, label, fixed=None):
         for s in range(K):
             order = direction[s:] + direction[:s]
             g, st = build(order)
+            if g is None:
+                continue
             for rot in [fixed["rot"]] if fixed else range(4):
                 pa = plan_angles(g, rot)
                 d = (pa - angles + math.pi) % (2 * math.pi) - math.pi
@@ -678,7 +742,7 @@ def make_plan(groups, label, fixed=None):
                 "halls": c["halls"],
             }
         )
-    atrium_loops = outline(grid == -2)
+    atrium_loops = outline((grid == -2) | (grid == -4))
     entrance_loops = outline(grid == -3)
 
     # ---- distortion ------------------------------------------------------------------
@@ -722,14 +786,14 @@ def make_plan(groups, label, fixed=None):
         },
         "stats": stats,
     }
-    plan["_fixed"] = {"depth": DEPTH, "rot": ROT}
+    plan["_fixed"] = {"depth": DEPTH, "rot": ROT, "G": G}
 
     # ---- console picture --------------------------------------------------------------
     ys, xs = np.where(grid != -1)
     y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
     sym = "0123456789ab"
     for y in range(y0, y1 + 1):
-        print("".join({-1: " ", -2: ".", -3: "="}.get(v, sym[v] if v >= 0 else "?") for v in grid[y, x0 : x1 + 1]))
+        print("".join({-1: " ", -2: ".", -3: "=", -4: ","}.get(v, sym[v] if v >= 0 else "?") for v in grid[y, x0 : x1 + 1]))
     for i, r in enumerate(out_rooms):
         print(r["id"], sym[i], r["name"], r["area"], "/", r["target"], "cap", r["wall_capacity"], "works", len(r["members"]), "holes", r["holes"])
     print(json.dumps(stats, indent=1))
@@ -743,11 +807,22 @@ def write(plan, out_name):
     (HERE / out_name).write_text(json.dumps(plan, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
 
 
-def museum():
-    """The museum: the construct rooms on the ground floor and, over the same
-    footprint, the upper floor's rooms around a balcony. One plan file."""
-    ground = make_plan(operator_groups(), "ground floor")
-    upper = make_plan(upper_groups(), "upper floor", fixed=ground["_fixed"])
+# The museum's layouts: which parts of the ring each floor uses, and the
+# plan file each is written to. The ground floor is the same in the first two.
+LAYOUTS = {
+    "rings": ("full", "full", "plan-operators.json"),
+    "near": ("full", "near", "plan-near.json"),
+    "mezzanine": ("sides", "far", "plan-mezzanine.json"),
+}
+
+
+def museum(layout="rings"):
+    """The museum: the construct rooms on the ground floor and the upper
+    floor's rooms over the same footprint, as `layout` places them. One plan
+    file per layout."""
+    gshape, ushape, out = LAYOUTS[layout]
+    ground = make_plan(operator_groups(), f"ground floor ({layout})", shape=gshape)
+    upper = make_plan(upper_groups(), f"upper floor ({layout})", fixed=ground["_fixed"], shape=ushape)
     for r in ground["rooms"]:
         r["floor"] = 0
     for r in upper["rooms"]:
@@ -758,19 +833,24 @@ def museum():
         d["floor"] = 1
     plan = dict(ground)
     plan["grouping"] = "museum"
+    plan["layout"] = layout
+    plan["shapes"] = [gshape, ushape]
+    plan["mezzanine_depth"] = 7 if ushape == "far" else 0
+    plan["near_return"] = 15  # RET in make_plan
     plan["floors"] = [
         {"name": "Ground floor", "ring_order": ground["ring_order"], "stats": ground["stats"], "adjacency": ground["adjacency"]},
         {"name": "Upper floor", "ring_order": upper["ring_order"], "stats": upper["stats"], "adjacency": upper["adjacency"]},
     ]
     plan["rooms"] = ground["rooms"] + upper["rooms"]
     plan["doors"] = ground["doors"] + upper["doors"]
-    write(plan, "plan-operators.json")
-    print("DOOR PICKS")
+    write(plan, out)
+    print("DOOR PICKS", layout)
     for r in plan["rooms"]:
-        print(" ", r["floor"], r["name"], len(r["members"]), r["door_picks"])
+        print(" ", r["floor"], r["name"], len(r["members"]), r["door_picks"], "atrium door" if r["atrium_door"] else "NO ATRIUM DOOR")
 
 
 if __name__ == "__main__":
     write(make_plan(computed_groups(), "computed"), "plan.json")
     write(make_plan(curated_groups(), "curated"), "plan-curated.json")
-    museum()
+    for layout in LAYOUTS:
+        museum(layout)

@@ -13,7 +13,7 @@ Facets:
 - `constructs`: the GoFish constructs, families and builder methods its code uses
 - `variantOf`: the lead of its group of near-duplicates, when it is one
 
-## `tree`
+## Tree (`tree`)
 
 - **GoTree: Sector Tree** (`gotree-sector-tree`): A polar sector tree nesting child wedges within parent arcs across radial levels. [upper=Coord; coord=polar; data=hierarchy,quantities; grammar=gotree; kind=chart; uses=Coord,Coord.clock,datum,rect,tree.combine,tree.tree]
 - **GoTree: Hierarchical Sector Chart** (`gotree-hierarchical-sector-chart`): A hierarchical sector chart drawing the tree as concentric polar wedges sized by subtree. [upper=Coord; coord=polar; data=hierarchy,quantities; grammar=gotree; kind=chart; uses=Coord,Coord.clock,datum,rect,tree.combine,tree.tree]
@@ -43,7 +43,7 @@ Facets:
 - **GoTree: Multilevel Silhouette Tree** (`gotree-multilevel-silhouette-tree`): A multi-template radial tree: a filled-wedge silhouette for most branches with a few node-link fans, radiating from one central disc. [upper=Coord; coord=polar; data=hierarchy,relations; grammar=gotree; kind=chart; uses=Coord,Coord.clock,Curve,Curve.linear,ellipse,layer,line,rect]
 - **GoTree: Radial Deep Tree** (`gotree-radial-deep-tree`): A deep radial node-link tree fanning many hierarchy levels outward from the center. [upper=Coord; coord=polar; data=hierarchy,relations; grammar=gotree; kind=chart; uses=.clock()]
 
-## `partition`
+## Partition (`partition`)
 
 - **Croissant** (`croissant`): A croissant chart of the standard normal distribution: the density curve cut at its quintiles into five slices of equal probability, each with a dot at its median, in the colors of the paper's anatomy figure. [also=ribbon; data=distribution,categories,quantities; dressing=axes and legends; grammar=gofish; kind=chart; uses=.bin(),.density(),.domain(),Binning,Binning.quantiles,Dist,Dist.normal,chart,circle,layer,partition,ribbon]
 - **Croissant Ridgeline of Seattle Highs by Month** (`croissant-ridgeline-of-seattle-highs-by-month`): A ridgeline of croissant charts, one per month of Seattle's daily high temperatures, each month's density cut at its own quintiles into five equal-probability slices. [also=ribbon; data=time,distribution,categories,quantities; dressing=axes and legends; grammar=gofish; kind=chart; uses=.bin(),.density(),.domain(),Binning,Binning.quantiles,Dist,Dist.normal,Spacing,Spacing.pitch,chart,circle,derive,field,kde,layer,partition,ribbon,spread]
@@ -64,14 +64,14 @@ Facets:
 - **Stacked Monthly Sales** (`stacked-monthly-sales`): Monthly sales stacked by region, with daily sales binned into calendar months as equal-width bars. [data=time,categories,quantities; grammar=gofish; kind=chart; uses=.bin(),Calendar,Calendar.month,Calendar.year,Unit,Unit.time,chart,field,rect,spread,stack; variantOf=stacked-monthly-sales-on-a-time-axis]
 - **Seattle Highs Cut by Month** (`seattle-highs-cut-by-month`): A 15-day rolling mean of Seattle's daily highs in 2012, drawn as an area and cut into calendar months, each month a slice as wide as its days with its initial at its median day. [also=ribbon; data=time,distribution,categories,quantities; dressing=axes and legends; grammar=gofish; kind=chart; uses=.bin(),Calendar,Calendar.month,Calendar.year,Dist,Dist.normal,Unit,Unit.time,chart,field,layer,partition,ribbon,text]
 
-## `table`
+## Table (`table`)
 
 - **Seattle Highs Calendar Heatmap** (`seattle-highs-calendar-heatmap`): Four years of Seattle weather, one square per day in a column per week and a row per day of the week, shaded by the day's high temperature, with each week under the month it starts in. [upper=Color; data=time,categories,quantities; dressing=color,axes and legends; grammar=gofish; kind=chart; uses=.bin(),Calendar,Calendar.month,Calendar.week,Calendar.weekday,Calendar.year,Color,Color.gradient,Unit,Unit.time,chart,field,rect,table]
 - **Activity Heatmap** (`activity-heatmap`): A day-by-hour grid of activity values where each cell is shaded along a yellow-to-red intensity gradient. [upper=Color; data=categories,quantities; dressing=color; grammar=gofish; kind=chart; uses=Color,Color.gradient,chart,rect,table]
 - **Titanic Survival Unit Grid** (`titanic-survival-unit-grid`): A faceted grid of unit dots showing each Titanic passenger colored by survival, broken out by passenger class and sex. [data=categories,quantities; grammar=atom; kind=chart; uses=Color,Color.palette,chart,circle,derive,spread,table]
 - **Labeled Heatmap** (`labeled-heatmap`): A day-by-hour heatmap shaded along a blue gradient with each cell's value labeled in auto-contrasting text. [upper=label,Color; data=categories,quantities; dressing=annotations,color; grammar=gofish; kind=chart; uses=.label(),Color,Color.gradient,chart,rect,table]
 
-## `tile`
+## Tile (`tile`)
 
 - **Circle Treemap** (`circle-treemap`): Movie counts by major genre shown as a bubble chart of nested circles sized by each genre's frequency. [upper=label; data=hierarchy,categories,quantities; dressing=annotations; grammar=gofish; kind=chart; uses=.dropNulls(),.label(),chart,circle,field,gray,tile]
 - **Treemap** (`treemap`): Movie counts by major genre laid out as a treemap of nested rectangles whose areas encode each genre's frequency. [upper=label; data=hierarchy,categories,quantities; dressing=annotations; grammar=gofish; kind=chart; uses=.dropNulls(),.label(),Tiling,Tiling.squarify,chart,field,gray,rect,tile]
@@ -79,7 +79,7 @@ Facets:
 - **Voronoi Treemap** (`voronoi-treemap`): Seventy countries as cells of a circle with areas proportional to population, nested in a cell for each region and a larger cell for each continent. [data=hierarchy,categories,quantities; grammar=gofish; kind=chart; uses=Shape,Shape.oval,Tiling,Tiling.voronoi,chart,enclose,region,tile]
 - **Titanic Fare Circle Treemap** (`titanic-fare-circle-treemap`): Each Titanic passenger drawn as a circle sized by fare paid and colored by survival, packed into a squarified treemap and faceted by passenger class. [data=hierarchy,categories,quantities; grammar=atom; kind=chart; uses=.facet(),Color,Color.palette,Tiling,Tiling.squarify,chart,circle,tile]
 
-## `spread`
+## Spread (`spread`)
 
 - **Diverging Likert Chart With Gaps** (`diverging-likert-chart-with-gaps`): Survey answers laid out with a small gap between each response, every row centered on the middle of its Neutral bar. [data=categories,quantities; grammar=gofish; kind=chart; uses=Baseline,Baseline.at,Color,Color.palette,chart,rect,spread]
 - **Waffle Chart** (`waffle-chart`): A waffle chart of fish catch across six lakes, where each catch becomes a colored square tiled into per-lake columns so the species mix reads as a grid of unit cells. [data=categories,quantities; dressing=axes and legends; grammar=gofish; kind=chart; uses=chart,chunk,derive,rect,repeat,spread]
@@ -121,7 +121,7 @@ Facets:
 - **Bar Chart with Value Labels** (`bar-chart-with-value-labels`): A bar chart of total fish catch per lake with each bar's total annotated above it. [upper=label; data=categories,quantities; dressing=annotations; grammar=gofish; kind=chart; uses=.layer(),chart,group,rect,spread,sumBy,text]
 - **Layered Bars and Area** (`layered-bars-and-area`): Barley yield across all six field sites: stacked bars per variety and year, overlaid with translucent areas connecting each site's yield across the two years. Morris and Grand Rapids are colored and raised above the gray remaining sites via a data-driven paint order. [also=ribbon; data=time,categories,quantities; grammar=vega-lite; kind=chart; uses=.name(),.zOrder(),Color,Color.palette,chart,field,group,layer,project,rect,ribbon,selectAll,spread,stack]
 
-## `stack`
+## Stack (`stack`)
 
 - **Nested Mosaic Chart** (`nested-mosaic-chart`): Titanic survival broken down by passenger class as a mosaic plot, where each cell's width and height encode the proportions of a two-way contingency table. [data=categories,quantities; grammar=gofish; kind=chart; uses=.normalize(),chart,color6,field,gray,rect,stack]
 - **Mosaic Chart** (`mosaic-chart`): A mosaic plot of car counts by region of origin and cylinder count, where column widths show each region's share and stacked segments show the cylinder distribution within it. [data=distribution,categories,quantities; grammar=gofish; kind=chart; uses=.normalize(),chart,field,rect,stack]
@@ -148,7 +148,7 @@ Facets:
 - **Diverging Likert Chart** (`diverging-likert-chart`): Survey answers stacked in the order of the response scale, with every row centered on the middle of its Neutral bar. [upper=Color; data=categories,quantities; dressing=color,axes and legends; grammar=gofish; kind=chart; uses=Color,Color.palette,Domain,Domain.discrete,Trait,Trait.diverging,Unit,chart,rect,spread,stack]
 - **Population Pyramid** (`population-pyramid`): Women and men in each age band drawn outward from a shared center, so the two sides of the population compare at a glance. [upper=Color; data=categories,quantities; dressing=color,axes and legends; grammar=gofish; kind=chart; uses=Color,Color.palette,Domain,Domain.discrete,Trait,Trait.diverging,Unit,chart,field,rect,spread,stack]
 
-## `ribbon`
+## Ribbon (`ribbon`)
 
 - **Paper Cutout Streamgraph** (`paper-cutout-streamgraph`): Unemployment in the six largest US industries from 2000 to 2010 as a streamgraph whose bands each cast a soft shadow, as if cut from colored paper and layered. [also=stack; upper=Effect; data=time,categories,quantities; dressing=effects,axes and legends; grammar=gofish; kind=chart; uses=Baseline,Baseline.wiggle,Color,Color.palette,Effect,Effect.shadow,Unit,Unit.time,chart,ribbon,stack]
 - **Streamgraph** (`streamgraph`): Unemployment in the six largest US industries from 2000 to 2010 as a streamgraph, the bands stacked about a baseline that moves to keep them as flat as it can. [also=stack; data=time,categories,quantities; dressing=axes and legends; grammar=gofish; kind=chart; uses=Baseline,Baseline.wiggle,Unit,Unit.time,chart,ribbon,stack]
@@ -162,7 +162,7 @@ Facets:
 - **Polar Ribbon Chart** (`polar-ribbon-chart`): The lake-by-lake fish catch ribbons wrapped around a polar layout, coiling each species into a swirling spiral of nested colored bands. [also=stack; upper=Coord; coord=polar; data=categories,quantities; grammar=gofish; kind=chart; uses=.name(),.translate(),Coord,Coord.clock,chart,field,group,layer,rect,ribbon,scatter,selectAll,stack]
 - **Sankey Tree** (`sankey-tree`): A branching flow diagram where the width of each tapering band encodes the magnitude of a quantity as it splits across successive tiers. [data=hierarchy,quantities; grammar=gofish; kind=chart; uses=.name(),.relate(),.sumBy(),Curve,Curve.bezier,color6,gray,layer,map,neutral,rect,ribbon,spreadX,spreadY]
 
-## `line`
+## Line (`line`)
 
 - **Stringline Chart** (`stringline-chart`): A Marey train schedule plotting Caltrain stations against time, with each colored diagonal line tracing a single northbound or southbound run. [data=quantities; grammar=gofish; kind=chart; uses=.name(),.orderBy(),.relate(),ellipse,layer,line,map,rect,spreadY,v]
 - **Bump Chart** (`bump-chart`): A bump chart tracing the popularity ranking of new-car colors from 2000 to 2015, with one colored line per color rising and falling through the yearly rank positions. [upper=Color; data=quantities; dressing=color; grammar=gofish; kind=chart; uses=.name(),.relate(),.sortBy(),ellipse,layer,line,map,spread,v]
@@ -174,7 +174,7 @@ Facets:
 - **Line Chart** (`line-chart`): A line chart tracing the average US price of gasoline year by year from 1956 to 2010, with the line ascending in chronological order to show how prices rose and fell over time. [data=time,quantities; grammar=gofish; kind=chart; uses=chart,line]
 - **Barley slope chart** (`barley-slope-chart`): Barley yield change from 1931 to 1932 at six field sites, with one colored slope per variety showing which sites gained and which declined. [also=scatter; data=categories,quantities; grammar=gofish; kind=chart; uses=chart,line,scatter,spread]
 
-## `scatter`
+## Scatter (`scatter`)
 
 - **Penguin Mass Sina Plot** (`penguin-mass-sina-plot`): Penguin body mass for each species as a sina plot: one dot per bird, spread inside the smooth violin outline of that species' mass distribution. [data=distribution,categories,quantities; grammar=gofish; kind=chart; uses=Overlap,Overlap.sina,chart,circle,scatter,spread]
 - **Penguin Mass Noise** (`penguin-mass-noise`): Penguin body mass for each species as an evenly spread cloud of dots, one dot per bird, whose outline swells where many birds share a similar mass. [data=distribution,categories,quantities; grammar=gofish; kind=chart; uses=Overlap,Overlap.noise,chart,circle,scatter,spread]
@@ -201,7 +201,7 @@ Facets:
 - **Scatter Plot with Pie Glyphs** (`scatter-plot-with-pie-glyphs`): A scatter plot placing each lake at its geographic location and drawing a miniature pie chart of its species composition as the point glyph. [upper=Coord; coord=polar; data=geography,categories,quantities; grammar=gofish; kind=chart; uses=.normalize(),Coord,Coord.clock,chart,field,join,rect,scatter,stack]
 - **Flower Chart** (`flower-chart`): A distribution rendered as a meadow, where each binned count grows a layered flower of colored petals atop a green stem. [upper=Coord; coord=polar; data=distribution,categories,quantities; grammar=gofish; kind=chart; uses=.name(),.normalize(),.relate(),Constraint,Constraint.align,Coord,Coord.polar,chart,color,field,layer,petal,rect,scatter,stack]
 
-## `layer`
+## Layer (`layer`)
 
 - **Hyperedges over a Graph** (`hyperedges-over-a-graph`): A small node-link graph with three overlapping sets, each drawn as a smooth band along its own nodes and edges that steers around the nodes outside the set. [data=relations; grammar=gofish; kind=diagram; uses=.name(),.relate(),Shape,Shape.spine,circle,enclose,layer,line]
 - **Munkres Three Point Sets** (`munkres-three-point-sets`): Three points in a row with four of their subsets drawn as outlines: ellipses around all three and around each neighboring pair, and a spine that holds the outer two while routing under the middle one. [data=relations; grammar=gofish; kind=diagram; uses=.name(),.relate(),Shape,Shape.oval,Shape.spine,circle,enclose,layer,spread]

@@ -202,12 +202,47 @@
         font-weight: 500;
         font-size: 12.5px;
       }
+      .chips .floor-mark:first-child {
+        margin-left: 0;
+        padding-left: 0;
+        border-left: 0;
+      }
+      /* PROTOTYPE: the layout switch */
+      .layout-pick {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: 11px;
+        color: var(--ink-soft);
+        white-space: nowrap;
+      }
+      .layout-pick button {
+        font:
+          600 11px/1 "Spline Sans Mono",
+          monospace;
+        min-width: 22px;
+        height: 22px;
+        padding: 0 4px;
+        border: 1px solid rgba(120, 95, 55, 0.35);
+        border-radius: 5px;
+        background: transparent;
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .layout-pick button[aria-pressed="true"] {
+        background: var(--accent-deep);
+        border-color: var(--accent-deep);
+        color: #fff;
+      }
       .chips .floor-mark {
         flex: none;
         align-self: center;
         margin: 0 4px 0 8px;
         padding-left: 10px;
         border-left: 1px solid rgba(120, 95, 55, 0.4);
+        font-family: "Fraunces", Georgia, serif;
+        font-weight: 600;
         font-size: 11px;
         color: var(--ink-soft);
         white-space: nowrap;
@@ -932,6 +967,15 @@
         color: var(--paper);
       }
       @media (max-width: 640px) {
+        .layout-pick .lp-word {
+          display: none;
+        }
+        .layout-pick button {
+          min-width: 17px;
+          height: 20px;
+          padding: 0 2px;
+          font-size: 10px;
+        }
         .directory .dir-review {
           display: none;
         }
@@ -1946,6 +1990,17 @@
     <header class="directory" id="directory">
       <a class="dir-brand" href="#lobby">GoFish <em>gallery</em></a>
       <a class="dir-review" href="./index.html#plan">Review</a>
+      <span
+        class="layout-pick"
+        id="layout-pick"
+        role="group"
+        aria-label="Layout (prototype)"
+        ><span class="lp-word">Layout</span>
+        <button type="button" data-layout="A" aria-pressed="true">A</button
+        ><button type="button" data-layout="B" aria-pressed="false">B</button
+        ><button type="button" data-layout="C" aria-pressed="false">C</button
+        ><button type="button" data-layout="D" aria-pressed="false">D</button>
+      </span>
       <button class="dir-atrium" id="go-index" type="button">Index</button>
       <button class="dir-atrium" id="go-atrium" type="button">Atrium</button>
       <nav class="chips" id="chips" aria-label="Rooms"></nav>
@@ -2033,7 +2088,10 @@
     <section class="lobby-view" id="lobby-view" hidden aria-label="Lobby">
       <div class="lobby-head" id="lobby-head">
         <h1>GoFish <em>gallery</em></h1>
-        <p>Visualizations made with GoFish, hung by how they are built.</p>
+        <p>
+          Visualizations made with GoFish, hung by the operator that builds
+          them.
+        </p>
       </div>
       <div class="lobby-row" id="lobby-row"></div>
       <div class="lobby-doors" id="lobby-doors">
@@ -2160,10 +2218,10 @@
           <span class="grouping" data-floors>
             <span class="seg" role="group" aria-label="Floor">
               <button type="button" data-floor="0" aria-pressed="true">
-                Ground floor
+                Ground floor: operators
               </button>
               <button type="button" data-floor="1" aria-pressed="false">
-                Upper floor
+                Upper floor: customization
               </button>
             </span>
           </span>
@@ -2188,8 +2246,6 @@
       // page in pub/
       const SHARED = THUMB_PACKS ? "./" : "../gallery-halls/";
       const THUMB_DIR = "../gallery-halls/thumbs/";
-      // the rooms on both floors, their doors and hanging order (plan.py)
-      const PLAN_FILE = "./plan-operators.json";
       const DEFAULT_SIZE = { w: 400, h: 300 }; // a piece with no manifest entry
       const ARRIVE_MS = 2500; // down the stairs into the atrium
       const WALK_MS = 900; // atrium -> room through its door
@@ -2303,7 +2359,9 @@
       }
 
       async function loadPlan() {
-        const plan = await fetch(PLAN_FILE).then((r) => r.json());
+        // the rooms on both floors, their doors and hanging order (plan.py),
+        // for the layout chosen
+        const plan = await fetch(LAY.plan).then((r) => r.json());
         data.plan = plan;
         data.rooms = [...plan.rooms]
           .sort((a, b) => a.floor - b.floor || a.ring_index - b.ring_index)
@@ -2881,12 +2939,73 @@
       // landing to the balcony.
       const UP_FLOOR = FLOOR + STORY;
       const DOOR_H_UP = 2.9 * U;
-      const BALCONY_D = 2.6 * U; // from the wall to the railing
+      let BALCONY_D = 2.6 * U; // from the wall to the railing (per layout)
       const SLAB = 0.45 * U; // the balcony's thickness
       const RAIL_H = 1.05 * U;
       const WALK_W = 1.8 * U; // each walk beside the stairs
       // the eye looks up a little in the atrium, so both floors show
-      const STAND_PITCH = 8;
+      let STAND_PITCH = 8;
+      // a mezzanine (layout D): a platform at the far end, up broad steps
+      const MEZ_H = 1.2 * U,
+        MEZ_D = 4.4 * U,
+        MEZ_STEPS = 7;
+      const MEZ_RUN = 0.37 * U; // each step's tread
+
+      // PROTOTYPE: the layouts the maintainer can walk, switched in the top
+      // strip. Each has its own plan file (plan.py's LAYOUTS).
+      //   balcony   ring: all round; near: the entrance wall and the side
+      //             walls' returns near it; none
+      //   parapet   a solid parapet lettered with the upper rooms' names
+      //   quietUpper  upper doors unlit, smaller signs, one work each
+      //   pitch     the eye's tilt standing in the atrium
+      const LAYOUTS = {
+        A: {
+          label: "Two rings",
+          plan: "./plan-operators.json",
+          balcony: "ring",
+          balconyD: 2.6,
+          pitch: 8,
+        },
+        B: {
+          label: "Deep parapet",
+          plan: "./plan-operators.json",
+          balcony: "ring",
+          balconyD: 4.6,
+          parapet: true,
+          quietUpper: true,
+          groundSign: 0.72,
+          pitch: 3,
+        },
+        C: {
+          label: "Gallery behind you",
+          plan: "./plan-near.json",
+          balcony: "near",
+          balconyD: 2.6,
+          pitch: 5,
+        },
+        D: {
+          label: "Far mezzanine",
+          plan: "./plan-mezzanine.json",
+          balcony: "none",
+          balconyD: 0,
+          mezzanine: true,
+          quietUpper: true,
+          groundSign: 0.72,
+          pitch: 4,
+        },
+      };
+      let layoutKey = "A";
+      let LAY = LAYOUTS.A;
+      function applyLayoutConsts() {
+        LAY = LAYOUTS[layoutKey];
+        BALCONY_D = LAY.balconyD * U;
+        STAND_PITCH = LAY.pitch;
+      }
+      // the floors' category words, on the directory board, the walls, the
+      // top strip and the map
+      const FLOOR_WORDS = ["Operators", "Customization"];
+      const floorName = (f) =>
+        f ? (LAY.mezzanine ? "Mezzanine" : "Upper floor") : "Ground floor";
       const FOG_NEAR = 6000,
         FOG_FAR = 26000;
       let T = null; // the three module
@@ -3009,19 +3128,29 @@
             along(s, [d.wall[0] * U, d.wall[1] * U]),
             along(s, [d.wall[2] * U, d.wall[3] * U]),
           ].sort((a, b) => a - b);
-          const base = r.floor ? UP_FLOOR : FLOOR;
+          // an upper door is on the balcony, or (layout D) up on the
+          // mezzanine, a half level over the floor
+          const mez = r.floor && LAY.mezzanine;
+          const base = !r.floor ? FLOOR : mez ? FLOOR + MEZ_H : UP_FLOOR;
           const door = {
             room: r,
             floor: r.floor,
+            mez,
+            up: r.floor && !mez, // on the balcony
             side: s,
             at: along(s, c),
             c,
             run,
             w: 2.4 * U,
             base, // its floor
-            h: r.floor ? DOOR_H_UP : DOOR_H,
-            // the ceiling over it: the balcony's underside, or the roof
-            ceil: r.floor ? CEIL : UP_FLOOR - SLAB,
+            h: r.floor && !mez ? DOOR_H_UP : DOOR_H,
+            // the ceiling over it: the balcony's underside, or the roof (a
+            // mezzanine door's light hangs at the height a balcony's would)
+            ceil: !r.floor
+              ? UP_FLOOR - SLAB
+              : mez
+                ? FLOOR + MEZ_H + STORY - SLAB
+                : CEIL,
           };
           s.openings.push({
             a0: door.at - door.w / 2,
@@ -3034,6 +3163,25 @@
         for (const s of Object.values(sides))
           s.openings.sort((a, b) => a.a0 - b.a0);
 
+        // the balcony's run along each wall, in the wall's frame, or none:
+        // all round; or (layout C) the entrance wall and, on the two side
+        // walls, the stretch nearest it, as deep as the upper rooms reach
+        const far = Object.values(sides).find(
+          (s) => s.n[0] * up[0] + s.n[1] * up[1] > 0.9
+        );
+        const RET = (data.plan.near_return || 15) * U;
+        for (const s of Object.values(sides)) {
+          if (LAY.balcony === "ring") s.balcony = [0, s.L];
+          else if (LAY.balcony === "near" && s !== far) {
+            if (s === es) s.balcony = [0, s.L];
+            else {
+              // the end of this wall nearer the entrance wall
+              const p0 = s.O,
+                toE = (p0[0] - ec[0]) * up[0] + (p0[1] - ec[1]) * up[1];
+              s.balcony = Math.abs(toE) < 1 ? [0, RET] : [s.L - RET, s.L];
+            }
+          } else s.balcony = null;
+        }
         // the visitor stands in the middle, facing away from the stairs
         const stand = { x: A.cx, z: A.cz, yaw: yawOf(-up[0], -up[1]) };
         E.sw = Wh / 2 - WALK_W; // the stairs' half width
@@ -3043,7 +3191,7 @@
           d.order = (turn(stand.yaw, d.yaw) + 360) % 360;
         }
         doors.sort((a, b) => a.order - b.order);
-        Object.assign(G, { A, sides, E, doors, stand, along });
+        Object.assign(G, { A, sides, E, doors, stand, along, far });
         fitView();
       }
       function fitView() {
@@ -3672,11 +3820,25 @@
         };
         const signScale = clamp(dpr * 0.6, 0.6, 1.1);
         for (const d of doors) {
+          const quiet = d.floor && LAY.quietUpper;
           buildDoor(S, VC, d, roomMats);
           buildSign(S, d, signScale, lights);
           hangPreviews(S, VC, d, lights);
-          doorLight(S, VC, d, lights);
+          if (!quiet) doorLight(S, VC, d, lights);
         }
+        // the balconies' railings, their posts clear of the upper doors'
+        // works and signs seen from the floor
+        for (const s of Object.values(sides)) {
+          if (!s.rail) continue;
+          const avoid = doors
+            .filter((d) => d.side === s && d.up)
+            .map((d) => [d.span[0] - 0.25 * U, d.span[1] + 0.25 * U]);
+          VC.matrix(s.grp.matrixWorld);
+          railing(VC, S, s.grp, s.rail, BALCONY_D, lights, avoid);
+          VC.matrix(null);
+          s.rail = null;
+        }
+        wayfinding(S);
 
         // visitors: a few standing before the works, one sitting
         const byFar = [...doors].sort(
@@ -3809,39 +3971,77 @@
         grp.add(wall);
         C3.hits.push(wall);
         VC.matrix(grp.matrixWorld);
-        // baseboards on each floor, between the openings on it
-        for (const y of [FLOOR, UP_FLOOR]) {
-          let a = 0;
-          const on = s.openings.filter((o) => o.y0 <= y && o.top > y);
+        // baseboards on each floor, between the openings on it (upstairs
+        // only along the balcony)
+        const bal = s.balcony;
+        for (const [y, r0, r1] of [
+          [FLOOR, 0, s.L],
+          ...(bal ? [[UP_FLOOR, ...bal]] : []),
+        ]) {
+          let a = r0;
+          const on = s.openings.filter(
+            (o) => o.y0 <= y && o.top > y && o.a1 > r0 && o.a0 < r1
+          );
           for (const o of [...on, null]) {
-            const b = o ? o.a0 : s.L;
+            const b = o ? o.a0 : r1;
             if (b > a) baseboard(VC, a, b, y);
             if (o) a = o.a1;
           }
         }
-        // the balcony along this wall: a slab and its railing. The north and
-        // south slabs run the full length, the east and west ones between
-        // them.
-        const ew = s.name === "E" || s.name === "W";
-        const b0 = ew ? BALCONY_D : 0,
-          b1 = ew ? s.L - BALCONY_D : s.L;
-        VC.box(b0, b1, UP_FLOOR - SLAB, UP_FLOOR, 0, BALCONY_D, (p, f) =>
-          f === "y+"
-            ? 0xb08a60
-            : f === "y-"
-              ? 0xe2d8c5
-              : p[1] > UP_FLOOR - 10
-                ? 0x8a6a45
-                : 0xefe7d6
-        );
-        railing(VC, S, grp, [0, s.L], BALCONY_D, lights);
-        // across the entrance the balcony is a bridge between the walks:
-        // a second railing over the stairwell
-        const ent = s.openings.find((o) => o.entrance);
-        if (ent) {
-          const sw = G.E.sw;
-          railing(VC, S, grp, [G.E.at - sw, G.E.at + sw], 6, lights);
+        if (bal) {
+          // the balcony along this wall: a slab and its railing (or
+          // parapet). Where two walls' balconies meet, the north and south
+          // slabs run into the corner and the east and west ones stop short.
+          const ew = s.name === "E" || s.name === "W";
+          const b0 = ew && bal[0] < 1 ? BALCONY_D : bal[0],
+            b1 = ew && bal[1] > s.L - 1 ? s.L - BALCONY_D : bal[1];
+          VC.box(b0, b1, UP_FLOOR - SLAB, UP_FLOOR, 0, BALCONY_D, (p, f) =>
+            f === "y+"
+              ? 0xb08a60
+              : f === "y-"
+                ? 0xe2d8c5
+                : p[1] > UP_FLOOR - 10
+                  ? 0x8a6a45
+                  : 0xefe7d6
+          );
+          const r0 = ew && bal[0] < 1 ? BALCONY_D : bal[0],
+            r1 = ew && bal[1] > s.L - 1 ? s.L - BALCONY_D : bal[1];
+          if (LAY.parapet) parapet(VC, S, s, [r0, r1], BALCONY_D);
+          // the railing waits for the doors: its posts stand between them
+          else s.rail = [r0, r1];
+          // a balcony that stops short of the wall's end: a railing across
+          for (const [a, on] of [
+            [bal[0], bal[0] > 1],
+            [bal[1], bal[1] < s.L - 1],
+          ]) {
+            if (!on) continue;
+            VC.box(
+              a - 8,
+              a + 8,
+              UP_FLOOR - SLAB,
+              UP_FLOOR,
+              0,
+              BALCONY_D,
+              () => 0x8a6a45
+            );
+            const g = new T.Group();
+            g.position.set(a, 0, 0);
+            g.rotation.y = -Math.PI / 2;
+            grp.add(g);
+            g.updateMatrixWorld(true);
+            VC.matrix(g.matrixWorld);
+            railing(VC, S, g, [0, BALCONY_D], 0, lights);
+            VC.matrix(grp.matrixWorld);
+          }
+          // across the entrance the balcony is a bridge between the walks:
+          // a second railing over the stairwell
+          const ent = s.openings.find((o) => o.entrance);
+          if (ent) {
+            const sw = G.E.sw;
+            railing(VC, S, grp, [G.E.at - sw, G.E.at + sw], 6, lights);
+          }
         }
+        if (LAY.mezzanine && s === G.far) buildMezzanine(VC, s);
         VC.matrix(null);
         // soft shadows into the corners
         for (const end of [0, 1]) {
@@ -3854,7 +4054,7 @@
       // A railing along local x from r[0] to r[1], at z out from the wall:
       // wood posts and a top rail over a pane of glass. Drawn into the open
       // vertex batch (VC, in the group's frame) and the group.
-      function railing(VC, S, grp, r, z, lights) {
+      function railing(VC, S, grp, r, z, lights, avoid = []) {
         const [x0, x1] = r,
           y0 = UP_FLOOR,
           y1 = UP_FLOOR + RAIL_H;
@@ -3862,9 +4062,15 @@
           f === "y+" ? 0xc4a37c : f === "y-" ? 0x6e5134 : 0x9a7a56;
         VC.box(x0, x1, y1 - 9, y1, z - 8, z + 8, wood);
         VC.box(x0, x1, y0, y0 + 9, z - 5, z + 5, wood);
+        // posts every 1.7 m or so, none in front of a door's works
+        // (`avoid`): there, one post at each side of it instead
         const n = Math.max(1, Math.round((x1 - x0) / (1.7 * U)));
-        for (let i = 0; i <= n; i++) {
-          const x = lerp(x0 + 4, x1 - 4, i / n);
+        const inside = (x) => avoid.some(([a, b]) => x > a && x < b);
+        const posts = [];
+        for (let i = 0; i <= n; i++) posts.push(lerp(x0 + 4, x1 - 4, i / n));
+        for (const [a, b] of avoid) posts.push(a, b);
+        for (const x of posts) {
+          if (x < x0 || x > x1 || inside(x)) continue;
           VC.box(x - 4, x + 4, y0, y1 - 9, z - 4, z + 4, wood);
         }
         C3.glass ||= new T.MeshBasicMaterial({
@@ -3877,6 +4083,193 @@
         const g = quadMesh(x1 - x0, RAIL_H - 18, C3.glass);
         g.position.set((x0 + x1) / 2, y0 + 9 + (RAIL_H - 18) / 2, z);
         grp.add(g);
+      }
+      // Layout B: a solid parapet along the balcony's edge instead of the
+      // glass railing, paper with a wood cap, so from the floor the upper
+      // doors are out of sight. It is lettered (see wayfinding) with the
+      // names of the rooms behind it.
+      function parapet(VC, S, s, r, z) {
+        const [x0, x1] = r,
+          y0 = UP_FLOOR,
+          y1 = UP_FLOOR + RAIL_H,
+          t = 0.16 * U;
+        VC.box(x0, x1, y0, y1 - 10, z - t, z, (p, f) =>
+          f === "z+" ? 0xf1e9da : f === "z-" ? 0xe9e0cf : 0xe2d8c5
+        );
+        VC.box(x0 - 4, x1 + 4, y1 - 10, y1, z - t - 5, z + 5, (p, f) =>
+          f === "y+" ? 0xc4a37c : f === "y-" ? 0x6e5134 : 0x9a7a56
+        );
+        s.parapet = { r, z };
+      }
+      // Layout D: the mezzanine, a platform along the far wall a half level
+      // up, the full width of the atrium, with broad steps across its front.
+      // In the far wall's frame (the vertex batch is in it).
+      function buildMezzanine(VC, s) {
+        const top = FLOOR + MEZ_H;
+        VC.box(0, s.L, FLOOR, top, 0, MEZ_D, (p, f) =>
+          f === "y+" ? 0xb08a60 : f === "z+" ? 0xefe7d6 : 0xe9e0cf
+        );
+        for (let i = 0; i < MEZ_STEPS - 1; i++) {
+          const h = (MEZ_H * (MEZ_STEPS - 1 - i)) / MEZ_STEPS;
+          const z0 = MEZ_D + i * MEZ_RUN,
+            z1 = z0 + MEZ_RUN;
+          VC.box(0, s.L, FLOOR, FLOOR + h, z0 - 2, z1, (p, f) =>
+            f === "y+"
+              ? 0xa07c56
+              : f === "z+"
+                ? p[1] > FLOOR + h - 8
+                  ? 0x6e5134
+                  : 0xece3d2
+                : 0xd3c6ad
+          );
+        }
+        baseboard(VC, 0, s.L, top);
+      }
+      // the eye's rise over the atrium floor at a point: up on the
+      // mezzanine and its steps (layout D), else none
+      function floorAt(x, z) {
+        if (!LAY.mezzanine || !G.far) return 0;
+        const s = G.far;
+        const out = (x - s.O[0]) * s.n[0] + (z - s.O[1]) * s.n[1];
+        // over the steps, the line of their nosings, for a smooth climb
+        return MEZ_H * clamp(1 - (out - MEZ_D) / (MEZ_STEPS * MEZ_RUN), 0, 1);
+      }
+      // Wayfinding lettered on the building: the ground floor's word on the
+      // balcony's fascia over the ground doors (or, with no balcony there,
+      // on the wall over their signs), and the upper floor's on the wall
+      // over the upper signs, smaller, or on the parapet with the upper
+      // rooms' names. Painted letters, no light of their own.
+      function letters(S, s, text, at, y, z, size, opts = {}) {
+        const font = opts.mono
+          ? `500 ${size}px "Spline Sans Mono", monospace`
+          : `600 ${size}px "Fraunces", Georgia, serif`;
+        const [, mx] = canvas2d(1, 1);
+        mx.font = font;
+        const track = opts.track ?? 0.18;
+        const chars = [...text];
+        const widths = chars.map((ch) => mx.measureText(ch).width);
+        const W = Math.ceil(
+          widths.reduce((a, b) => a + b, 0) + track * size * (chars.length - 1)
+        );
+        const H = Math.ceil(size * 1.3);
+        const px = clamp(220 / size, 0.6, 1.6); // texture pixels per unit
+        const [c, x] = canvas2d(Math.ceil(W * px) + 4, Math.ceil(H * px) + 4);
+        x.scale(px, px);
+        x.font = font;
+        x.fillStyle = opts.color || "#5b4a36";
+        x.textBaseline = "alphabetic";
+        let cx = 1;
+        chars.forEach((ch, i) => {
+          x.fillText(ch, cx, size * 1.0);
+          cx += widths[i] + track * size;
+        });
+        const m = quadMesh(
+          W,
+          H,
+          basic({ map: texture(c, S), transparent: true, depthWrite: false })
+        );
+        // `at` may be a function of the lettering's width
+        m.position.set(typeof at === "function" ? at(W) : at, y, z);
+        s.grp.add(m);
+        return W;
+      }
+      function wayfinding(S) {
+        const { sides, doors, E } = G;
+        for (const s of Object.values(sides)) {
+          const mine = (f) =>
+            doors.filter((d) => d.side === s && d.floor === f);
+          const g = mine(0),
+            u = mine(1);
+          const bal = s.balcony;
+          const mid = s.L / 2;
+          // the ground word
+          if (g.length) {
+            const under = bal && bal[0] <= mid && bal[1] >= mid;
+            if (under)
+              letters(
+                S,
+                s,
+                FLOOR_WORDS[0].toUpperCase(),
+                mid,
+                UP_FLOOR - SLAB / 2 - 4,
+                BALCONY_D + 2,
+                0.3 * U
+              );
+            else if (s !== E.side) {
+              const top = Math.max(...g.map((d) => d.signTop));
+              letters(
+                S,
+                s,
+                FLOOR_WORDS[0].toUpperCase(),
+                mid,
+                top + 0.55 * U,
+                3,
+                0.36 * U
+              );
+            }
+          }
+          if (!u.length) continue;
+          if (LAY.parapet && s.parapet) {
+            // the parapet: each upper room's name before its door, and the
+            // floor's word in the widest gap between them
+            const y = UP_FLOOR + RAIL_H / 2 - 6,
+              z = s.parapet.z + 2;
+            const marks = [];
+            for (const d of u) {
+              const [r0, r1] = s.parapet.r;
+              let cx = d.at;
+              const w = letters(
+                S,
+                s,
+                d.room.name,
+                (W) => (cx = clamp(d.at, r0 + W / 2 + 20, r1 - W / 2 - 20)),
+                y,
+                z,
+                0.34 * U,
+                {
+                  mono: true,
+                  track: 0.04,
+                  color: "#3a3028",
+                }
+              );
+              marks.push([cx - w / 2, cx + w / 2]);
+            }
+            marks.sort((a, b) => a[0] - b[0]);
+            const edges = [s.parapet.r[0], ...marks.flat(), s.parapet.r[1]];
+            let best = null;
+            for (let k = 0; k < edges.length; k += 2) {
+              const gap = edges[k + 1] - edges[k];
+              if (!best || gap > best[1] - best[0])
+                best = [edges[k], edges[k + 1]];
+            }
+            if (best && best[1] - best[0] > 5 * U)
+              letters(
+                S,
+                s,
+                FLOOR_WORDS[1].toUpperCase(),
+                (best[0] + best[1]) / 2,
+                y,
+                z,
+                0.26 * U
+              );
+            continue;
+          }
+          // over the upper signs, smaller than the ground word, at the
+          // middle of the upper doors on this wall
+          const top = Math.max(...u.map((d) => d.signTop));
+          const at = u.reduce((a, d) => a + d.at, 0) / u.length;
+          if (top + 0.6 * U < CEIL)
+            letters(
+              S,
+              s,
+              FLOOR_WORDS[1].toUpperCase(),
+              clamp(at, 3 * U, s.L - 3 * U),
+              Math.min(top + 0.4 * U, CEIL - 0.35 * U),
+              3,
+              0.24 * U,
+              { color: "#8a7a64" }
+            );
+        }
       }
       function baseboard(VC, a0, a1, y = FLOOR) {
         const z = 4,
@@ -3958,20 +4351,37 @@
         );
         out.position.set(0, up + (dTop - up) / 2, -L - 1.2 * U);
         grp.add(out);
-        // the hall's ceiling
+        // the hall's ceiling: darker the deeper into the hall, under beams
+        // across it, so from the atrium it reads as a ceiling, not a flat
+        // grey shape
         const ceil = new T.Mesh(
           sheet(
             [-hw, HALL_TOP, 0],
             [2 * hw, 0, 0],
             [0, 0, -L],
             4,
-            4,
+            8,
             (p) => [p[0] / 300, p[2] / 300],
-            () => 0.9
+            (p) => lerp(0.97, 0.7, clamp(-p[2] / L, 0, 1))
           ),
           C3.mats.ceil
         );
         grp.add(ceil);
+        VC.matrix(grp.matrixWorld);
+        const nb = Math.max(2, Math.round(L / (2.4 * U)));
+        for (let i = 0; i <= nb; i++) {
+          const z = -lerp(0.1 * U, L - 0.1 * U, i / nb);
+          VC.box(
+            -hw,
+            hw,
+            HALL_TOP - 0.28 * U,
+            HALL_TOP,
+            z - 14,
+            z + 14,
+            (p, f) => (f === "y-" ? 0xcbbd9f : f === "z+" ? 0xe4d9c3 : 0xb7a888)
+          );
+        }
+        VC.matrix(null);
         // the floor at the foot of the stairs and on the landing
         for (const [a0, a1, y] of [
           [0, E.aFoot, FLOOR],
@@ -4095,6 +4505,101 @@
           railing(VC, S, g, [0, E.aTop], -sx * 6);
           VC.matrix(null);
         }
+        // with no balcony to step onto, the walks end in a railing
+        if (!E.side.balcony) {
+          VC.matrix(grp.matrixWorld);
+          for (const sx of [-1, 1])
+            railing(VC, S, grp, sx < 0 ? [-hw, -E.sw] : [E.sw, hw], -6);
+          VC.matrix(null);
+        }
+        directoryBoard(S, VC, grp);
+      }
+      // The floor directory: a board hung from the hall's ceiling over the
+      // head of the stairs, facing the visitor who arrives on the landing,
+      // listing each floor's rooms under its word. Low enough to read from
+      // the landing, high enough to walk under.
+      function directoryBoard(S, VC, grp) {
+        const { E } = G;
+        const a = E.Lh - 1.3 * U - 4.8 * U; // ahead of where the eye arrives
+        const BW = 2.7 * U,
+          BH = 1.6 * U;
+        const y0 = FLOOR + STORY + 1.85 * U,
+          y1 = y0 + BH;
+        const px = 2;
+        const [c, x] = canvas2d(BW * px, BH * px);
+        x.scale(px, px);
+        x.fillStyle = "#2c2620";
+        x.fillRect(0, 0, BW, BH);
+        x.strokeStyle = "#c79a3e";
+        x.lineWidth = 3;
+        x.strokeRect(9, 9, BW - 18, BH - 18);
+        const floors = [0, 1].map((f) => ({
+          head: floorName(f),
+          word: FLOOR_WORDS[f],
+          names: data.rooms.filter((r) => r.floor === f).map((r) => r.name),
+        }));
+        const PAD = 30;
+        let y = PAD + 6;
+        for (const f of floors) {
+          x.textBaseline = "alphabetic";
+          x.textAlign = "left";
+          x.fillStyle = "#e3c27a";
+          x.font = '600 15px "Spline Sans Mono", monospace';
+          const head = f.head.toUpperCase();
+          x.fillText(head, PAD, y + 24);
+          const hw = x.measureText(head).width;
+          x.fillStyle = "#fbf3e1";
+          x.font = '600 30px "Fraunces", Georgia, serif';
+          x.fillText(f.word, PAD + hw + 16, y + 26);
+          y += 40;
+          x.font = '500 21px "Spline Sans Mono", monospace';
+          x.fillStyle = "#efe5d0";
+          // the names in rows, as many to a row as fit
+          let line = [],
+            rows = [];
+          for (const n of f.names) {
+            const t = [...line, n].join("   ");
+            if (line.length && x.measureText(t).width > BW - 2 * PAD) {
+              rows.push(line);
+              line = [n];
+            } else line.push(n);
+          }
+          if (line.length) rows.push(line);
+          for (const r of rows) {
+            x.fillText(r.join("   "), PAD, y + 22);
+            y += 29;
+          }
+          y += 14;
+        }
+        const face = quadMesh(
+          BW,
+          BH,
+          basic({ map: texture(c, S), side: T.FrontSide })
+        );
+        face.rotation.y = Math.PI; // facing the landing
+        face.position.set(0, (y0 + y1) / 2, -a - 4);
+        grp.add(face);
+        VC.matrix(grp.matrixWorld);
+        VC.box(
+          -BW / 2 - 6,
+          BW / 2 + 6,
+          y0 - 6,
+          y1 + 6,
+          -a,
+          -a + 10,
+          () => 0x3a3028
+        );
+        for (const sx of [-1, 1])
+          VC.box(
+            sx * (BW / 2 - 0.3 * U) - 3,
+            sx * (BW / 2 - 0.3 * U) + 3,
+            y1,
+            HALL_TOP,
+            -a + 2,
+            -a + 8,
+            () => 0x3a332c
+          );
+        VC.matrix(null);
       }
       // a baseboard up the walk's side wall, in the hall's frame (x across)
       function baseboardAcross(VC, x, z0, z1) {
@@ -4254,14 +4759,23 @@
         const grp = d.side.grp;
         const B = 7,
           PADX = 40,
-          PADT = d.floor ? 26 : 16;
+          PADT = d.up ? 26 : 16;
         const runW = d.run[1] - d.run[0];
         const maxW = clamp(runW - 0.6 * U, 3.4 * U, 7.6 * U);
-        const bottom = d.base + d.h + (d.floor ? 0.3 : 0.2) * U;
-        const maxH = d.ceil - (d.floor ? 0.5 : 0.12) * U - bottom;
+        const bottom = d.base + d.h + (d.up ? 0.3 : 0.2) * U;
+        const maxH = d.ceil - (d.up ? 0.5 : 0.12) * U - bottom;
         const [, mx] = canvas2d(1, 1);
         const inner = maxW - 2 * (PADX + B);
-        let NAME = (d.floor ? 0.82 : 0.6) * U,
+        // upstairs larger, to be read from the floor; quieter (layout B)
+        // smaller; a mezzanine door's like a ground one's
+        let NAME =
+            (d.floor
+              ? LAY.quietUpper
+                ? 0.5
+                : d.mez
+                  ? 0.6
+                  : 0.82
+              : (LAY.groundSign ?? 0.6)) * U,
           lines,
           h;
         for (;;) {
@@ -4329,12 +4843,12 @@
       // The largest size at which three fit wins; else two, else one.
       function hangPreviews(S, VC, d, lights) {
         const grp = d.side.grp;
-        const pool = previewsOf(d.room, 3);
+        const pool = previewsOf(d.room, d.floor && LAY.quietUpper ? 1 : 3);
         const MAT = 0.09 * U,
           GAPX = 0.34 * U,
           // upstairs they hang high, clear of the railing seen from below
-          BOT = d.base + (d.floor ? 1.3 : 0.8) * U,
-          TOP = d.base + d.h + (d.floor ? 0.25 * U : 0);
+          BOT = d.base + (d.up ? 1.3 : 0.8) * U,
+          TOP = d.base + d.h + (d.up ? 0.25 * U : 0);
         const bw = (p) => FRAME_STYLE[p.frameClass].b * 2.6;
         const rim = (p) => 2 * (MAT + bw(p));
         const asp = (p) => clamp(p.w / p.h, 0.62, 2.1);
@@ -4456,10 +4970,10 @@
         wash.position.set(mid, d.base + hgt / 2, 1.8);
         grp.add(wash);
         // on the balcony the pool stays on its boards
-        const pd = d.floor ? 2.2 * U : 2.8 * U;
+        const pd = d.up ? 2.2 * U : 2.8 * U;
         const pool = quadMesh(w + 1.4 * U, pd, lights.pool);
         pool.rotation.x = -Math.PI / 2;
-        pool.position.set(mid, d.base + 1.8, d.floor ? 1.2 * U : 1.6 * U);
+        pool.position.set(mid, d.base + 1.8, d.up ? 1.2 * U : 1.6 * U);
         grp.add(pool);
         VC.matrix(grp.matrixWorld);
         const z = 0.55 * U;
@@ -4737,10 +5251,21 @@
         m.rotation.y = theta;
         S.add(m);
         C3.benches.push(m);
-        const s = quadMesh(L * 1.45, D * 2.1, lights.shadow);
-        s.rotation.set(-Math.PI / 2, 0, theta);
-        s.position.set(x, G.FLOOR + 1, z);
-        S.add(s);
+        // a soft shadow under the seat, a closer, darker one, and a contact
+        // shadow where each leg meets the floor
+        const ca = Math.cos(theta),
+          sa = Math.sin(theta);
+        for (const [w, d, off, k] of [
+          [L * 1.45, D * 2.1, 0, 0],
+          [L * 1.05, D * 1.3, 0, 1],
+          [0.42 * U, D * 1.1, -(L / 2 - 36), 2],
+          [0.42 * U, D * 1.1, L / 2 - 36, 3],
+        ]) {
+          const s = quadMesh(w, d, lights.shadow);
+          s.rotation.set(-Math.PI / 2, 0, theta);
+          s.position.set(x + off * ca, G.FLOOR + 1 + k * 0.3, z - off * sa);
+          S.add(s);
+        }
       }
       // the wall paper, tiled from the shared wall canvas (300 x 760 units)
       function tilePaper(x, w, h, u) {
@@ -5011,6 +5536,9 @@
       // walk down to the standing point. Any input skips it; it is skipped
       // under reduced motion and when the page opens on a room.
       const arrival = { pending: false, running: false };
+      // the first frame: down the stairs into the ground floor, the floor
+      // directory overhead
+      const ARRIVE_PITCH = -6;
       function arrivePath() {
         const { E, stand } = G;
         const a0 = E.Lh - 1.3 * U;
@@ -5025,7 +5553,11 @@
             z,
             y: elevAt(a),
             yaw: stand.yaw,
-            pitch: lerp(-14, STAND_PITCH, smooth(clamp(t * 1.2 - 0.1, 0, 1))),
+            pitch: lerp(
+              ARRIVE_PITCH,
+              STAND_PITCH,
+              smooth(clamp(t * 1.2 - 0.1, 0, 1))
+            ),
           };
         };
       }
@@ -5193,10 +5725,12 @@
             3 * m * u * u * F[i] +
             u * u * u * E[i];
           const g = smooth(clamp(t * 1.7, 0, 1));
+          const x = bz(0),
+            z = bz(1);
           return {
-            x: bz(0),
-            y: 0,
-            z: bz(1),
+            x,
+            y: floorAt(x, z), // up the mezzanine's steps (layout D)
+            z,
             yaw: from.yaw + dyaw * g,
             pitch: (from.pitch ?? STAND_PITCH) * (1 - g),
           };
@@ -5351,9 +5885,10 @@
         return f;
       }
       // how long a walk takes: the doorway walk, or longer for the stairs
+      // (the stairs' walk is long, so it goes briskly: at most 2.7 s)
       const walkMs = (path) =>
         path.len
-          ? clamp((path.len / (13 * U)) * 1000, 2200, 4200) * ANIM_SCALE
+          ? clamp((path.len / (17 * U)) * 1000, 2200, 2700) * ANIM_SCALE
           : WALK_MS * ANIM_SCALE;
       function runCam(at, dur, reverse, onFrame) {
         return new Promise((done) => {
@@ -6036,7 +6571,7 @@
           back.push({
             to: "atrium",
             exit: true,
-            label: "Exit to atrium",
+            label: "Exit to Atrium",
             aria: "Back to the atrium",
             go: () => go(null),
           });
@@ -6177,9 +6712,9 @@
         state.fromMap = false;
         // a turn left over from a drag is folded into the walk
         const from = { x: cam.x, z: cam.z, yaw: cam.yaw, pitch: cam.pitch };
-        const path = d.floor ? upperPath(d, from, false) : doorPath(d, from);
+        const path = d.up ? upperPath(d, from, false) : doorPath(d, from);
         // the room fades up in the door
-        const [f0, f1] = d.floor ? [0.88, 0.1] : [0.62, 0.3];
+        const [f0, f1] = d.up ? [0.88, 0.1] : [0.62, 0.3];
         performance.mark("door-walk"); // a test hook: where the walk starts
         await runCam(path, walkMs(path), false, (t) => {
           hallView.style.opacity = String(smooth(clamp((t - f0) / f1, 0, 1)));
@@ -6198,7 +6733,7 @@
         atriumView.classList.add("moving");
         const stand = { x: G.stand.x, z: G.stand.z, yaw: d.yaw };
         // from upstairs the visitor walks out and down, facing the way
-        const path = d.floor
+        const path = d.up
           ? upperPath(d, { ...stand, yaw: G.stand.yaw }, true)
           : doorPath(d, stand);
         Object.assign(cam, path(1));
@@ -6206,13 +6741,13 @@
         await nextFrame();
         await runCam(path, walkMs(path), true, (t) => {
           hallView.style.opacity = String(
-            1 - smooth(clamp(t / (d.floor ? 0.12 : 0.28), 0, 1))
+            1 - smooth(clamp(t / (d.up ? 0.12 : 0.28), 0, 1))
           );
         });
         hallView.hidden = true;
         hallView.style.opacity = "";
         resetRoom();
-        showAtriumAt(d.floor ? G.stand.yaw : d.yaw);
+        showAtriumAt(d.up ? G.stand.yaw : d.yaw);
         atriumView.classList.remove("moving");
       }
 
@@ -6658,20 +7193,41 @@
         const v = data.tags.works[id][f];
         return Array.isArray(v) ? v : [v];
       };
+      // everything a visitor reads is in title case
       function valueName(f, v) {
         if (f === "operator") return data.tags.operator_names[v] || v;
         if (f === "grammar") return GRAMMAR_NAMES[v] || v;
-        return v;
+        if (f === "coord" && v === "none") return "None";
+        return titleCase(v);
       }
       function groupName(f, v) {
-        if (f === "operator") return valueName(f, v);
-        if (f === "grammar") return valueName(f, v);
-        if (f === "coord")
-          return v === "none" ? "No coordinate transform" : cap(v);
+        if (f === "coord" && v === "none") return "No Coordinate Transform";
         if (f === "dressing" && v === "none") return "Plain";
-        return cap(v);
+        return valueName(f, v);
       }
-      const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+      const SMALL_WORDS = new Set([
+        "a",
+        "an",
+        "and",
+        "as",
+        "at",
+        "by",
+        "for",
+        "in",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "with",
+      ]);
+      const titleCase = (s) =>
+        String(s)
+          .split(" ")
+          .map((w, i) =>
+            i && SMALL_WORDS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)
+          )
+          .join(" ");
       function ixHay() {
         if (ix.hay) return ix.hay;
         ix.hay = new Map();
@@ -7162,14 +7718,23 @@
         const a0 = [Math.min(...ax), Math.min(...ay)],
           a1 = [Math.max(...ax), Math.max(...ay)];
         const sk = 2.6;
-        // upstairs the atrium is open below a balcony around its walls
-        if (F) {
-          const bd = BALCONY_D / U;
+        // a band along a wall of the atrium, out to `out` meters from it
+        const band = (s, r0, r1, out) =>
+          [
+            [r0, 0],
+            [r1, 0],
+            [r1, out],
+            [r0, out],
+          ].map(([a, z]) => [
+            (s.O[0] + s.d[0] * a * U + s.n[0] * z * U) / U,
+            (s.O[1] + s.d[1] * a * U + s.n[1] * z * U) / U,
+          ]);
+        // upstairs the atrium is open below the balcony along its walls
+        if (F && !LAY.mezzanine) {
           svg(
             "polygon",
             {
-              class: "balcony",
-              "stroke-width": wallW * 0.3,
+              class: "void",
               points: pts([
                 [a0[0], a0[1]],
                 [a1[0], a0[1]],
@@ -7179,19 +7744,49 @@
             },
             atr
           );
+          for (const s of Object.values(G.sides))
+            if (s.balcony)
+              svg(
+                "polygon",
+                {
+                  class: "balcony",
+                  "stroke-width": wallW * 0.3,
+                  points: pts(
+                    band(s, s.balcony[0] / U, s.balcony[1] / U, BALCONY_D / U)
+                  ),
+                },
+                atr
+              );
+        }
+        // the mezzanine (layout D): a platform up steps at the far end
+        if (LAY.mezzanine && G.far) {
+          const s = G.far,
+            L = s.L / U;
           svg(
             "polygon",
             {
-              class: "void",
-              points: pts([
-                [a0[0] + bd, a0[1] + bd],
-                [a1[0] - bd, a0[1] + bd],
-                [a1[0] - bd, a1[1] - bd],
-                [a0[0] + bd, a1[1] - bd],
-              ]),
+              class: F ? "balcony" : "atrium-fill",
+              "stroke-width": wallW * 0.3,
+              points: pts(band(s, 0, L, MEZ_D / U)),
             },
             atr
           );
+          for (let i = 0; i <= MEZ_STEPS; i++) {
+            const z = (MEZ_D + i * MEZ_RUN) / U;
+            const [p, q] = [band(s, 0, L, z)[2], band(s, 0, L, z)[3]].map(R);
+            svg(
+              "line",
+              {
+                class: "step",
+                x1: p[0],
+                y1: p[1],
+                x2: q[0],
+                y2: q[1],
+                "stroke-width": wallW * 0.3,
+              },
+              atr
+            );
+          }
         }
         svg(
           "polygon",
@@ -7221,7 +7816,7 @@
             "font-size": af,
           },
           atr
-        ).textContent = F ? "BALCONY" : "ATRIUM";
+        ).textContent = !F ? "ATRIUM" : LAY.mezzanine ? "MEZZANINE" : "BALCONY";
         bindMapButton(atr, null);
         map.atrium = atr;
         svg(
@@ -7585,8 +8180,9 @@
         chipsNav.innerHTML = "";
         // the ground floor first, then the upper floor after a rule
         for (const r of data.rooms) {
-          if (r.floor && r === data.rooms.find((q) => q.floor === r.floor))
-            el("span", "floor-mark", chipsNav, "Upper floor");
+          // each floor's rooms under its word
+          if (r === data.rooms.find((q) => q.floor === r.floor))
+            el("span", "floor-mark", chipsNav, FLOOR_WORDS[r.floor] + ":");
           const a = el("a", "chip", chipsNav, esc(r.name));
           a.href = "#" + r.id;
           a.dataset.id = r.id;
@@ -7679,6 +8275,13 @@
       // INPUT
       // =======================================================================
       function bindInput() {
+        // any key, click or touch during a walk ends it at once (the walk
+        // finishes where it was going)
+        const skipWalk = () => {
+          if (cam.anim && !arrival.running) cam.anim.skip = true;
+        };
+        addEventListener("keydown", skipWalk, true);
+        addEventListener("pointerdown", skipWalk, true);
         // turn in the atrium: wheel or trackpad (the drag is on the canvas)
         atriumView.addEventListener(
           "wheel",
@@ -7836,6 +8439,45 @@
         });
       }
 
+      // PROTOTYPE: switch the layout. The plan, the directory and the
+      // atrium are built again; a visitor in a room comes out to the atrium.
+      function markLayout() {
+        for (const b of document.querySelectorAll("[data-layout]")) {
+          b.setAttribute(
+            "aria-pressed",
+            String(b.dataset.layout === layoutKey)
+          );
+          b.title = LAYOUTS[b.dataset.layout].label;
+        }
+        const f = document.querySelectorAll("[data-floor]");
+        f.forEach((b, i) => {
+          b.textContent = `${floorName(i)}: ${FLOOR_WORDS[i].toLowerCase()}`;
+        });
+      }
+      async function setLayout(k) {
+        if (k === layoutKey || state.busy || cam.anim) return;
+        layoutKey = k;
+        applyLayoutConsts();
+        await loadPlan();
+        buildDirectory();
+        atriumGeometry();
+        if (LITE) buildLiteAtrium();
+        else if (C3.ready) rebuildScene();
+        markLayout();
+        if (map.open) {
+          drawMap();
+          markMap();
+        }
+        if (state.view != null) go(null);
+        else if (C3.ready) showAtriumAt(G.stand.yaw);
+        markDirectory();
+      }
+      function bindLayout() {
+        for (const b of document.querySelectorAll("[data-layout]"))
+          b.addEventListener("click", () => setLayout(b.dataset.layout));
+        markLayout();
+      }
+
       // =======================================================================
       // BOOT
       // =======================================================================
@@ -7844,6 +8486,7 @@
         await loadPlan();
         bindDirectory();
         buildDirectory();
+        bindLayout();
         buildMap();
         atriumGeometry();
         if (LITE) {
@@ -7868,6 +8511,8 @@
           arrival,
           arrivePath,
           upperPath,
+          setLayout,
+          LAYOUTS,
           applyCam,
           openMap,
           closeMap,

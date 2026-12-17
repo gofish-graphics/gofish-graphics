@@ -199,7 +199,15 @@ for (const size of ["desk", "phone"]) {
     const gr = G.doors.find((d) => !d.floor);
     await traceStart(p);
     await p.evaluate((id) => window.__gallery.go(id), gr.id);
-    await idle(p);
+    // the walk starts on the hash change, after this returns
+    await p.waitForFunction(
+      (id) =>
+        window.__gallery.state.view === id &&
+        !window.__gallery.state.busy &&
+        !window.__gallery.cam.anim,
+      gr.id,
+      { timeout: 20000 }
+    );
     traces[`door walk to ${gr.id} ${size}`] = await traceEnd(p, "door-walk");
     // the map, both floors
     await p.evaluate(() => window.__gallery.go(null));

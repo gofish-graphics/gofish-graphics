@@ -2,6 +2,8 @@
   "grouping": "museum",
   "units": "meters; x east, y south (screen coordinates)",
   "ring_order": [
+    "partition",
+    "layer",
     "tree",
     "stack",
     "spread",
@@ -9,50 +11,48 @@
     "scatter",
     "table",
     "ribbon",
-    "line",
-    "partition",
-    "layer"
+    "line"
   ],
   "atrium": {
     "polygon": [
-      [-13, -17],
-      [13, -17],
-      [13, 17],
-      [-13, 17]
+      [-17, 13],
+      [-17, -13],
+      [17, -13],
+      [17, 13]
     ],
     "area": 884
   },
   "entrance": {
     "polygon": [
-      [28, 5],
-      [13, 5],
-      [13, -5],
-      [28, -5]
+      [-5, -13],
+      [-5, -28],
+      [5, -28],
+      [5, -13]
     ],
-    "side": "E"
+    "side": "N"
   },
   "stairs": {
-    "x": 15,
-    "y": -5,
-    "w": 13,
-    "h": 10,
-    "down": "W",
+    "x": -5,
+    "y": -28,
+    "w": 10,
+    "h": 13,
+    "down": "S",
     "note": "the visitor walks down these stairs into the atrium, in direction 'down'"
   },
   "rooms": [
     {
       "id": "spread",
       "cluster": null,
-      "ring_index": 2,
+      "ring_index": 4,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "spread",
         "kind": "atrium",
-        "x": -13,
-        "y": 10.5,
-        "orient": "v",
-        "wall": [-13, 4, -13, 17],
+        "x": -7.5,
+        "y": 13,
+        "orient": "h",
+        "wall": [-17, 13, 2, 13],
         "floor": 0
       },
       "neighbors": [
@@ -60,28 +60,28 @@
           "room": "stack",
           "offset": -1,
           "door": {
-            "x": -13,
-            "y": 24.5,
+            "x": 2,
+            "y": 20.5,
             "orient": "v",
-            "wall": [-13, 17, -13, 32]
+            "wall": [2, 13, 2, 28]
           }
         }
       ],
       "name": "Spread",
       "blurb": "Things set side by side: bars, swatches, small multiples, bottles, an icicle of nested spreads.",
       "polygon": [
-        [-28, 4],
-        [-13, 4],
-        [-13, 32],
-        [-28, 32]
+        [2, 13],
+        [2, 28],
+        [-32, 28],
+        [-32, 13]
       ],
       "holes": 0,
-      "area": 420,
+      "area": 510,
       "target": 448,
-      "perimeter": 86,
-      "wall_capacity": 30,
-      "centroid": [-20.5, 18.0],
-      "label_box": [-28, 4, 15, 28],
+      "perimeter": 98,
+      "wall_capacity": 35,
+      "centroid": [-15.0, 20.5],
+      "label_box": [-32, 13, 34, 15],
       "pca_centroid": [-0.195403125, 0.130246875],
       "members": [
         "layered-bars-and-area",
@@ -118,9 +118,9 @@
         "seattle-highs-by-day-of-the-week"
       ],
       "door_picks": [
-        "waffle-chart",
+        "bar-chart-with-negative-values",
         "icicle-chart",
-        "bar-chart-with-value-labels"
+        "sequential-color-gradient"
       ],
       "distinctive": [],
       "halls": [],
@@ -129,16 +129,16 @@
     {
       "id": "stack",
       "cluster": null,
-      "ring_index": 1,
+      "ring_index": 3,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "stack",
         "kind": "atrium",
-        "x": 0.0,
-        "y": 17,
+        "x": 9.5,
+        "y": 13,
         "orient": "h",
-        "wall": [-13, 17, 13, 17],
+        "wall": [2, 13, 17, 13],
         "floor": 0
       },
       "neighbors": [
@@ -146,28 +146,28 @@
           "room": "spread",
           "offset": 1,
           "door": {
-            "x": -13,
-            "y": 24.5,
+            "x": 2,
+            "y": 20.5,
             "orient": "v",
-            "wall": [-13, 17, -13, 32]
+            "wall": [2, 13, 2, 28]
           }
         }
       ],
       "name": "Stack",
       "blurb": "Things piled end to end: stacked bars, pies, mosaics, streams.",
       "polygon": [
-        [13, 17],
-        [13, 32],
-        [-13, 32],
-        [-13, 17]
+        [2, 28],
+        [2, 13],
+        [27, 13],
+        [27, 28]
       ],
       "holes": 0,
-      "area": 390,
+      "area": 375,
       "target": 350,
-      "perimeter": 82,
+      "perimeter": 80,
       "wall_capacity": 28,
-      "centroid": [0.0, 24.5],
-      "label_box": [-13, 17, 26, 15],
+      "centroid": [14.5, 20.5],
+      "label_box": [2, 13, 25, 15],
       "pca_centroid": [-0.190856, 0.12968000000000002],
       "members": [
         "streamgraph-with-band-labels",
@@ -197,9 +197,9 @@
         "stacked-bar-chart"
       ],
       "door_picks": [
-        "population-pyramid",
-        "mosaic-chart",
-        "nightingale-rose-chart"
+        "stacked-bar-chart",
+        "nested-mosaic-chart",
+        "vintage-nightingale-rose"
       ],
       "distinctive": [],
       "halls": [],
@@ -208,16 +208,16 @@
     {
       "id": "scatter",
       "cluster": null,
-      "ring_index": 4,
+      "ring_index": 6,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "scatter",
         "kind": "atrium",
-        "x": -13,
-        "y": -9.5,
+        "x": -17,
+        "y": 0.0,
         "orient": "v",
-        "wall": [-13, -17, -13, -2],
+        "wall": [-17, -8, -17, 8],
         "floor": 0
       },
       "neighbors": [
@@ -225,28 +225,28 @@
           "room": "tile",
           "offset": -1,
           "door": {
-            "x": -20.5,
-            "y": -2,
+            "x": -24.5,
+            "y": 8,
             "orient": "h",
-            "wall": [-28, -2, -13, -2]
+            "wall": [-32, 8, -17, 8]
           }
         }
       ],
       "name": "Scatter",
       "blurb": "Things placed by their values: points, glyphs, maps, moving dots.",
       "polygon": [
-        [-13, -22],
-        [-13, -2],
-        [-28, -2],
-        [-28, -22]
+        [-17, -8],
+        [-17, 8],
+        [-32, 8],
+        [-32, -8]
       ],
       "holes": 0,
-      "area": 300,
+      "area": 240,
       "target": 294,
-      "perimeter": 70,
-      "wall_capacity": 24,
-      "centroid": [-20.5, -12.0],
-      "label_box": [-28, -22, 15, 20],
+      "perimeter": 62,
+      "wall_capacity": 21,
+      "centroid": [-24.5, 0.0],
+      "label_box": [-32, -8, 15, 16],
       "pca_centroid": [-0.07150952380952381, 0.03763809523809523],
       "members": [
         "sunflower-equal-scale",
@@ -272,9 +272,9 @@
         "gapminder-animated"
       ],
       "door_picks": [
-        "point-labels-avoiding-a-trend-line",
-        "penguin-mass-noise",
-        "chartaccent-sub-saharan-africa"
+        "faceted-scatter-plot",
+        "penguins-four-shapes",
+        "connected-scatter-plot"
       ],
       "distinctive": [],
       "halls": [],
@@ -283,36 +283,45 @@
     {
       "id": "partition",
       "cluster": null,
-      "ring_index": 8,
-      "touches_atrium": false,
-      "atrium_door": null,
+      "ring_index": 0,
+      "touches_atrium": true,
+      "atrium_door": {
+        "a": "atrium",
+        "b": "partition",
+        "kind": "atrium",
+        "x": 11.0,
+        "y": -13,
+        "orient": "h",
+        "wall": [5, -13, 17, -13],
+        "floor": 0
+      },
       "neighbors": [
         {
           "room": "layer",
           "offset": 1,
           "door": {
-            "x": 20.5,
-            "y": -19,
-            "orient": "h",
-            "wall": [13, -19, 28, -19]
+            "x": 21,
+            "y": -20.5,
+            "orient": "v",
+            "wall": [21, -28, 21, -13]
           }
         }
       ],
       "name": "Partition",
       "blurb": "A space cut by the data: bins, hexagons, Voronoi cells, months on a time axis.",
       "polygon": [
-        [28, -32],
-        [28, -19],
-        [13, -19],
-        [13, -32]
+        [21, -28],
+        [21, -13],
+        [5, -13],
+        [5, -28]
       ],
       "holes": 0,
-      "area": 195,
+      "area": 240,
       "target": 196,
-      "perimeter": 56,
-      "wall_capacity": 20,
-      "centroid": [20.5, -25.5],
-      "label_box": [13, -32, 15, 13],
+      "perimeter": 62,
+      "wall_capacity": 21,
+      "centroid": [13.0, -20.5],
+      "label_box": [5, -28, 16, 15],
       "pca_centroid": [-0.05904285714285714, -0.31903571428571426],
       "members": [
         "stacked-monthly-sales-on-a-time-axis",
@@ -331,9 +340,9 @@
         "marginal-histogram-jointplot"
       ],
       "door_picks": [
-        "penguin-counts-by-flipper-length-and-body-mass",
+        "hexbin-of-car-mileage-and-weight",
         "croissant",
-        "hexbin-of-car-mileage-and-weight"
+        "rating-histogram-on-a-continuous-axis"
       ],
       "distinctive": [],
       "halls": [],
@@ -342,36 +351,47 @@
     {
       "id": "table",
       "cluster": null,
-      "ring_index": 5,
-      "touches_atrium": false,
-      "atrium_door": null,
+      "ring_index": 7,
+      "touches_atrium": true,
+      "atrium_door": {
+        "a": "atrium",
+        "b": "table",
+        "kind": "atrium",
+        "x": -17,
+        "y": -9.899999999999999,
+        "orient": "v",
+        "wall": [-17, -13, -17, -8],
+        "floor": 0
+      },
       "neighbors": [
         {
           "room": "ribbon",
           "offset": 1,
           "door": {
-            "x": -20.5,
-            "y": -29,
-            "orient": "h",
-            "wall": [-28, -29, -13, -29]
+            "x": -31,
+            "y": -20.5,
+            "orient": "v",
+            "wall": [-31, -28, -31, -13]
           }
         }
       ],
       "name": "Table",
       "blurb": "Cells in rows and columns: heatmaps, calendars, a grid of unit charts.",
       "polygon": [
-        [-13, -29],
-        [-13, -22],
-        [-28, -22],
-        [-28, -29]
+        [-31, -13],
+        [-17, -13],
+        [-17, -8],
+        [-32, -8],
+        [-32, -28],
+        [-31, -28]
       ],
       "holes": 0,
-      "area": 105,
+      "area": 90,
       "target": 90,
-      "perimeter": 44,
-      "wall_capacity": 15,
-      "centroid": [-20.5, -25.5],
-      "label_box": [-28, -29, 15, 7],
+      "perimeter": 70,
+      "wall_capacity": 24,
+      "centroid": [-25.666666666666664, -12.166666666666668],
+      "label_box": [-32, -13, 15, 5],
       "pca_centroid": [-0.15915, -0.02537500000000001],
       "members": [
         "seattle-highs-calendar-heatmap",
@@ -391,16 +411,16 @@
     {
       "id": "tile",
       "cluster": null,
-      "ring_index": 3,
+      "ring_index": 5,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "tile",
         "kind": "atrium",
-        "x": -13,
-        "y": -0.10000000000000142,
+        "x": -17,
+        "y": 9.899999999999999,
         "orient": "v",
-        "wall": [-13, -2, -13, 4],
+        "wall": [-17, 8, -17, 13],
         "floor": 0
       },
       "neighbors": [
@@ -408,28 +428,28 @@
           "room": "scatter",
           "offset": 1,
           "door": {
-            "x": -20.5,
-            "y": -2,
+            "x": -24.5,
+            "y": 8,
             "orient": "h",
-            "wall": [-28, -2, -13, -2]
+            "wall": [-32, 8, -17, 8]
           }
         }
       ],
       "name": "Tile",
       "blurb": "Treemaps: an area divided among the leaves of a hierarchy.",
       "polygon": [
-        [-13, -2],
-        [-13, 4],
-        [-28, 4],
-        [-28, -2]
+        [-32, 13],
+        [-32, 8],
+        [-17, 8],
+        [-17, 13]
       ],
       "holes": 0,
-      "area": 90,
+      "area": 75,
       "target": 90,
-      "perimeter": 42,
-      "wall_capacity": 13,
-      "centroid": [-20.5, 1.0],
-      "label_box": [-28, -2, 15, 6],
+      "perimeter": 40,
+      "wall_capacity": 12,
+      "centroid": [-24.5, 10.5],
+      "label_box": [-32, 8, 15, 5],
       "pca_centroid": [-0.07794, 0.03930000000000001],
       "members": [
         "circle-treemap",
@@ -439,7 +459,7 @@
         "bubble-treemap"
       ],
       "door_picks": [
-        "voronoi-treemap",
+        "bubble-treemap",
         "circle-treemap",
         "titanic-fare-circle-treemap"
       ],
@@ -450,16 +470,16 @@
     {
       "id": "line",
       "cluster": null,
-      "ring_index": 7,
+      "ring_index": 9,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "line",
         "kind": "atrium",
-        "x": 7.5,
-        "y": -17,
+        "x": -6.899999999999999,
+        "y": -13,
         "orient": "h",
-        "wall": [2, -17, 13, -17],
+        "wall": [-12, -13, -5, -13],
         "floor": 0
       },
       "neighbors": [
@@ -467,28 +487,28 @@
           "room": "ribbon",
           "offset": -1,
           "door": {
-            "x": 2,
-            "y": -24.5,
+            "x": -12,
+            "y": -20.5,
             "orient": "v",
-            "wall": [2, -32, 2, -17]
+            "wall": [-12, -28, -12, -13]
           }
         }
       ],
       "name": "Line",
       "blurb": "Lines through ordered points: series, slopes, bumps.",
       "polygon": [
-        [2, -32],
-        [13, -32],
-        [13, -17],
-        [2, -17]
+        [-5, -13],
+        [-12, -13],
+        [-12, -28],
+        [-5, -28]
       ],
       "holes": 0,
-      "area": 165,
+      "area": 105,
       "target": 154,
-      "perimeter": 52,
-      "wall_capacity": 17,
-      "centroid": [7.5, -24.5],
-      "label_box": [2, -32, 11, 15],
+      "perimeter": 44,
+      "wall_capacity": 14,
+      "centroid": [-8.5, -20.5],
+      "label_box": [-12, -28, 7, 15],
       "pca_centroid": [-0.02696363636363637, -0.0803818181818182],
       "members": [
         "surplus-and-deficit-line",
@@ -515,16 +535,16 @@
     {
       "id": "ribbon",
       "cluster": null,
-      "ring_index": 6,
+      "ring_index": 8,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "ribbon",
         "kind": "atrium",
-        "x": -5.5,
-        "y": -17,
+        "x": -13.899999999999999,
+        "y": -13,
         "orient": "h",
-        "wall": [-13, -17, 2, -17],
+        "wall": [-17, -13, -12, -13],
         "floor": 0
       },
       "neighbors": [
@@ -532,40 +552,38 @@
           "room": "table",
           "offset": -1,
           "door": {
-            "x": -20.5,
-            "y": -29,
-            "orient": "h",
-            "wall": [-28, -29, -13, -29]
+            "x": -31,
+            "y": -20.5,
+            "orient": "v",
+            "wall": [-31, -28, -31, -13]
           }
         },
         {
           "room": "line",
           "offset": 1,
           "door": {
-            "x": 2,
-            "y": -24.5,
+            "x": -12,
+            "y": -20.5,
             "orient": "v",
-            "wall": [2, -32, 2, -17]
+            "wall": [-12, -28, -12, -13]
           }
         }
       ],
       "name": "Ribbon",
       "blurb": "Bands between two edges: areas, streams, violins, sankey flows.",
       "polygon": [
-        [-28, -29],
-        [-28, -32],
-        [2, -32],
-        [2, -17],
-        [-13, -17],
-        [-13, -29]
+        [-31, -13],
+        [-31, -28],
+        [-12, -28],
+        [-12, -13]
       ],
       "holes": 0,
-      "area": 270,
+      "area": 285,
       "target": 266,
-      "perimeter": 90,
-      "wall_capacity": 30,
-      "centroid": [-8.0, -25.5],
-      "label_box": [-13, -32, 15, 15],
+      "perimeter": 68,
+      "wall_capacity": 22,
+      "centroid": [-21.5, -20.5],
+      "label_box": [-31, -28, 19, 15],
       "pca_centroid": [-0.12118947368421053, -0.09331052631578948],
       "members": [
         "croissant-ridgeline-of-seattle-highs-by-month",
@@ -589,8 +607,8 @@
         "sankey-tree"
       ],
       "door_picks": [
-        "ridgeline-chart",
-        "paper-cutout-streamgraph",
+        "area-chart",
+        "violin-plot",
         "streamgraph-with-band-labels"
       ],
       "distinctive": [],
@@ -600,16 +618,16 @@
     {
       "id": "layer",
       "cluster": null,
-      "ring_index": 9,
+      "ring_index": 1,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "layer",
         "kind": "atrium",
-        "x": 13,
-        "y": -11.0,
+        "x": 17,
+        "y": -9.899999999999999,
         "orient": "v",
-        "wall": [13, -17, 13, -5],
+        "wall": [17, -13, 17, -8],
         "floor": 0
       },
       "neighbors": [
@@ -617,48 +635,60 @@
           "room": "partition",
           "offset": -1,
           "door": {
-            "x": 20.5,
-            "y": -19,
+            "x": 21,
+            "y": -20.5,
+            "orient": "v",
+            "wall": [21, -28, 21, -13]
+          }
+        },
+        {
+          "room": "tree",
+          "offset": 1,
+          "door": {
+            "x": 24.5,
+            "y": -8,
             "orient": "h",
-            "wall": [13, -19, 28, -19]
+            "wall": [17, -8, 32, -8]
           }
         }
       ],
       "name": "Layer",
       "blurb": "Pictures put together by hand, with constraints, names and arrows.",
       "polygon": [
-        [28, -19],
-        [28, -5],
-        [13, -5],
-        [13, -19]
+        [17, -8],
+        [17, -13],
+        [21, -13],
+        [21, -28],
+        [32, -28],
+        [32, -8]
       ],
       "holes": 0,
-      "area": 210,
+      "area": 240,
       "target": 196,
-      "perimeter": 58,
-      "wall_capacity": 19,
-      "centroid": [20.5, -12.0],
-      "label_box": [13, -19, 15, 14],
+      "perimeter": 70,
+      "wall_capacity": 22,
+      "centroid": [25.875, -17.375],
+      "label_box": [21, -28, 11, 20],
       "pca_centroid": [0.07096428571428572, -0.1758142857142857],
       "members": [
-        "balloon-chart",
-        "three-point-set-topologies",
-        "annotated-planets",
-        "insertion-sort",
-        "nested-boxes-tree",
-        "dfscq-file-system-log",
-        "quantum-circuit-equivalence",
-        "pulley-diagram",
-        "node-link-diagram",
-        "baking-recipes",
-        "ohm-parse-tree",
-        "python-tutor-memory-diagram",
+        "hyperedges-over-a-graph",
         "munkres-three-point-sets",
-        "hyperedges-over-a-graph"
+        "python-tutor-memory-diagram",
+        "ohm-parse-tree",
+        "baking-recipes",
+        "node-link-diagram",
+        "pulley-diagram",
+        "quantum-circuit-equivalence",
+        "dfscq-file-system-log",
+        "nested-boxes-tree",
+        "insertion-sort",
+        "annotated-planets",
+        "three-point-set-topologies",
+        "balloon-chart"
       ],
       "door_picks": [
+        "baking-recipes",
         "python-tutor-memory-diagram",
-        "quantum-circuit-equivalence",
         "insertion-sort"
       ],
       "distinctive": [],
@@ -668,37 +698,49 @@
     {
       "id": "tree",
       "cluster": null,
-      "ring_index": 0,
+      "ring_index": 2,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "tree",
         "kind": "atrium",
-        "x": 13,
-        "y": 11.0,
+        "x": 17,
+        "y": 2.5,
         "orient": "v",
-        "wall": [13, 5, 13, 17],
+        "wall": [17, -8, 17, 13],
         "floor": 0
       },
-      "neighbors": [],
+      "neighbors": [
+        {
+          "room": "layer",
+          "offset": -1,
+          "door": {
+            "x": 24.5,
+            "y": -8,
+            "orient": "h",
+            "wall": [17, -8, 32, -8]
+          }
+        }
+      ],
       "name": "Tree",
       "blurb": "Hierarchies laid out by GoTree.",
       "polygon": [
-        [13, 32],
-        [13, 5],
-        [28, 5],
-        [28, 32]
+        [17, -8],
+        [32, -8],
+        [32, 28],
+        [27, 28],
+        [27, 13],
+        [17, 13]
       ],
       "holes": 0,
-      "area": 405,
+      "area": 390,
       "target": 364,
-      "perimeter": 84,
-      "wall_capacity": 30,
-      "centroid": [20.5, 18.5],
-      "label_box": [13, 5, 15, 27],
+      "perimeter": 102,
+      "wall_capacity": 36,
+      "centroid": [25.46153846153846, 5.96153846153846],
+      "label_box": [17, -8, 15, 21],
       "pca_centroid": [0.6424307692307694, 0.12218076923076923],
       "members": [
-        "gotree-multilevel-silhouette-tree",
         "gotree-radial-deep-tree",
         "gotree-spiral-layout",
         "gotree-orthogonal-tree",
@@ -719,15 +761,16 @@
         "gotree-stair-tree",
         "gotree-indented-pixel-tree",
         "gotree-oval-treemap",
-        "gotree-tyre-tree",
-        "gotree-sunburst",
-        "gotree-polar-icicle",
+        "gotree-sector-tree",
         "gotree-hierarchical-sector-chart",
-        "gotree-sector-tree"
+        "gotree-polar-icicle",
+        "gotree-sunburst",
+        "gotree-tyre-tree",
+        "gotree-multilevel-silhouette-tree"
       ],
       "door_picks": [
+        "gotree-stair-tree",
         "gotree-oval-treemap",
-        "gotree-indented-pixel-tree",
         "gotree-orthogonal-tree"
       ],
       "distinctive": [],
@@ -737,72 +780,55 @@
     {
       "id": "label",
       "cluster": null,
-      "ring_index": 4,
+      "ring_index": 0,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "label",
         "kind": "atrium",
-        "x": 0.0,
-        "y": -17,
-        "orient": "h",
-        "wall": [-13, -17, 13, -17],
+        "x": 17,
+        "y": -2.5,
+        "orient": "v",
+        "wall": [17, -13, 17, 8],
         "floor": 1
       },
       "neighbors": [
         {
-          "room": "color",
-          "offset": -1,
-          "door": {
-            "x": -20.5,
-            "y": -25,
-            "orient": "h",
-            "wall": [-28, -25, -13, -25]
-          }
-        },
-        {
           "room": "timer",
           "offset": 1,
           "door": {
-            "x": 20.5,
-            "y": -18,
+            "x": 21.5,
+            "y": 8,
             "orient": "h",
-            "wall": [13, -18, 28, -18]
+            "wall": [17, 8, 26, 8]
           }
         }
       ],
       "name": "Label",
       "blurb": "Text and marks drawn over a picture to point at its parts: labels, callouts, outlines.",
       "polygon": [
-        [-13, -17],
-        [-13, -25],
-        [-28, -25],
-        [-28, -32],
-        [28, -32],
-        [28, -18],
-        [13, -18],
-        [13, -17]
+        [17, -13],
+        [5, -13],
+        [5, -22],
+        [26, -22],
+        [26, 8],
+        [17, 8]
       ],
       "holes": 0,
-      "area": 705,
+      "area": 378,
       "target": 322,
-      "perimeter": 142,
-      "wall_capacity": 50,
-      "centroid": [3.0531914893617014, -25.24468085106383],
-      "label_box": [-13, -32, 41, 14],
+      "perimeter": 102,
+      "wall_capacity": 36,
+      "centroid": [18.5, -10.0],
+      "label_box": [17, -22, 9, 30],
       "pca_centroid": [-0.026408695652173915, -0.09652608695652173],
       "members": [
-        "labeled-heatmap",
-        "airport-counts-in-hexagons",
-        "normalized-stacked-bar-with-labels",
-        "stacked-bar-chart-with-labels",
-        "bar-chart-with-value-labels",
-        "grouped-box-and-whisker-plot",
-        "three-point-set-topologies",
-        "annotated-planets",
-        "bottle-fill-chart",
-        "what-s-in-a-bottle-of-wine",
         "pulley-diagram",
+        "what-s-in-a-bottle-of-wine",
+        "bottle-fill-chart",
+        "annotated-planets",
+        "three-point-set-topologies",
+        "grouped-box-and-whisker-plot",
         "penguins-four-shapes",
         "chartaccent-sub-saharan-africa",
         "point-labels-avoiding-a-trend-line",
@@ -812,14 +838,19 @@
         "line-chart-with-inline-labels",
         "streamgraph-with-band-labels",
         "ridgeline-chart",
-        "treemap",
         "circle-treemap",
+        "treemap",
+        "labeled-heatmap",
+        "airport-counts-in-hexagons",
+        "normalized-stacked-bar-with-labels",
+        "stacked-bar-chart-with-labels",
+        "bar-chart-with-value-labels",
         "bar-chart-race"
       ],
       "door_picks": [
-        "chartaccent-sub-saharan-africa",
-        "bar-chart-with-value-labels",
-        "line-chart-with-end-labels"
+        "daily-price-line",
+        "three-point-set-topologies",
+        "labeled-heatmap"
       ],
       "distinctive": [],
       "halls": [],
@@ -828,16 +859,16 @@
     {
       "id": "pattern",
       "cluster": null,
-      "ring_index": 1,
+      "ring_index": 3,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "pattern",
         "kind": "atrium",
-        "x": -6.0,
-        "y": 17,
+        "x": -13.899999999999999,
+        "y": 13,
         "orient": "h",
-        "wall": [-13, 17, 1, 17],
+        "wall": [-17, 13, -12, 13],
         "floor": 1
       },
       "neighbors": [
@@ -845,30 +876,28 @@
           "room": "effect",
           "offset": 1,
           "door": {
-            "x": -20.5,
-            "y": 30,
+            "x": -21.5,
+            "y": 13,
             "orient": "h",
-            "wall": [-28, 30, -13, 30]
+            "wall": [-26, 13, -17, 13]
           }
         }
       ],
       "name": "Pattern",
       "blurb": "Fills drawn with hatching, dots and pictures instead of flat color.",
       "polygon": [
-        [-28, 32],
-        [-28, 30],
-        [-13, 30],
-        [-13, 17],
-        [1, 17],
-        [1, 32]
+        [-12, 13],
+        [-12, 22],
+        [-26, 22],
+        [-26, 13]
       ],
       "holes": 0,
-      "area": 240,
+      "area": 126,
       "target": 112,
-      "perimeter": 88,
-      "wall_capacity": 31,
-      "centroid": [-7.8125, 25.3125],
-      "label_box": [-13, 17, 14, 15],
+      "perimeter": 46,
+      "wall_capacity": 15,
+      "centroid": [-19.0, 17.5],
+      "label_box": [-26, 13, 14, 9],
       "pca_centroid": [-0.21566249999999998, 0.26313749999999997],
       "members": [
         "scanned-pattern-bars",
@@ -881,9 +910,9 @@
         "fish-pictogram-bars"
       ],
       "door_picks": [
+        "pattern-palette",
         "actual-versus-projected",
-        "color-and-pattern",
-        "sketched-pattern-bars"
+        "color-and-pattern"
       ],
       "distinctive": [],
       "halls": [],
@@ -892,46 +921,55 @@
     {
       "id": "effect",
       "cluster": null,
-      "ring_index": 2,
+      "ring_index": 4,
       "touches_atrium": true,
-      "atrium_door": null,
+      "atrium_door": {
+        "a": "atrium",
+        "b": "effect",
+        "kind": "atrium",
+        "x": -17,
+        "y": 8.0,
+        "orient": "v",
+        "wall": [-17, 3, -17, 13],
+        "floor": 1
+      },
       "neighbors": [
         {
           "room": "pattern",
           "offset": -1,
           "door": {
-            "x": -20.5,
-            "y": 30,
+            "x": -21.5,
+            "y": 13,
             "orient": "h",
-            "wall": [-28, 30, -13, 30]
+            "wall": [-26, 13, -17, 13]
           }
         },
         {
           "room": "color",
           "offset": 1,
           "door": {
-            "x": -20.5,
-            "y": 16,
+            "x": -21.5,
+            "y": 3,
             "orient": "h",
-            "wall": [-28, 16, -13, 16]
+            "wall": [-26, 3, -17, 3]
           }
         }
       ],
       "name": "Effect",
       "blurb": "Paper, ink and print: filters that change how a picture is drawn.",
       "polygon": [
-        [-28, 16],
-        [-13, 16],
-        [-13, 30],
-        [-28, 30]
+        [-26, 3],
+        [-17, 3],
+        [-17, 13],
+        [-26, 13]
       ],
       "holes": 0,
-      "area": 210,
+      "area": 90,
       "target": 90,
-      "perimeter": 58,
-      "wall_capacity": 19,
-      "centroid": [-20.5, 23.0],
-      "label_box": [-28, 16, 15, 14],
+      "perimeter": 38,
+      "wall_capacity": 10,
+      "centroid": [-21.5, 8.0],
+      "label_box": [-26, 3, 9, 10],
       "pca_centroid": [-0.17778, 0.15274],
       "members": [
         "scanned-pattern-bars",
@@ -941,7 +979,7 @@
         "bottle-fill-chart"
       ],
       "door_picks": [
-        "vintage-nightingale-rose",
+        "sketched-pattern-bars",
         "bottle-fill-chart",
         "paper-cutout-streamgraph"
       ],
@@ -952,16 +990,16 @@
     {
       "id": "color",
       "cluster": null,
-      "ring_index": 3,
+      "ring_index": 5,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "color",
         "kind": "atrium",
-        "x": -13,
-        "y": -0.5,
+        "x": -17,
+        "y": -5.0,
         "orient": "v",
-        "wall": [-13, -17, -13, 16],
+        "wall": [-17, -13, -17, 3],
         "floor": 1
       },
       "neighbors": [
@@ -969,38 +1007,30 @@
           "room": "effect",
           "offset": -1,
           "door": {
-            "x": -20.5,
-            "y": 16,
+            "x": -21.5,
+            "y": 3,
             "orient": "h",
-            "wall": [-28, 16, -13, 16]
-          }
-        },
-        {
-          "room": "label",
-          "offset": 1,
-          "door": {
-            "x": -20.5,
-            "y": -25,
-            "orient": "h",
-            "wall": [-28, -25, -13, -25]
+            "wall": [-26, 3, -17, 3]
           }
         }
       ],
       "name": "Color",
       "blurb": "Palettes, gradients and highlights that carry the data.",
       "polygon": [
-        [-13, -25],
-        [-13, 16],
-        [-28, 16],
-        [-28, -25]
+        [-5, -13],
+        [-17, -13],
+        [-17, 3],
+        [-26, 3],
+        [-26, -22],
+        [-5, -22]
       ],
       "holes": 0,
-      "area": 615,
+      "area": 333,
       "target": 280,
-      "perimeter": 112,
-      "wall_capacity": 39,
-      "centroid": [-20.5, -4.5],
-      "label_box": [-28, -25, 15, 41],
+      "perimeter": 92,
+      "wall_capacity": 32,
+      "centroid": [-18.094594594594593, -12.094594594594593],
+      "label_box": [-26, -22, 9, 25],
       "pca_centroid": [-0.17313499999999998, 0.047659999999999994],
       "members": [
         "color-and-pattern",
@@ -1015,19 +1045,19 @@
         "activity-heatmap",
         "sunflower-equal-scale",
         "us-airports-by-nearest-hub",
-        "airport-counts-in-hexagons",
         "hexbin-of-us-airports",
         "hexbin-of-car-mileage-and-weight",
         "2d-histogram-of-movie-ratings",
-        "seattle-highs-calendar-heatmap",
+        "airport-counts-in-hexagons",
         "labeled-heatmap",
         "highlighted-ribbon-chart",
-        "bump-chart"
+        "bump-chart",
+        "seattle-highs-calendar-heatmap"
       ],
       "door_picks": [
-        "activity-heatmap",
+        "categorical-color-palette",
         "airport-counts-in-hexagons",
-        "categorical-color-palette"
+        "sunflower-equal-scale"
       ],
       "distinctive": [],
       "halls": [],
@@ -1036,16 +1066,16 @@
     {
       "id": "timer",
       "cluster": null,
-      "ring_index": 5,
+      "ring_index": 1,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "timer",
         "kind": "atrium",
-        "x": 13,
-        "y": -11.0,
+        "x": 17,
+        "y": 9.899999999999999,
         "orient": "v",
-        "wall": [13, -17, 13, -5],
+        "wall": [17, 8, 17, 13],
         "floor": 1
       },
       "neighbors": [
@@ -1053,28 +1083,40 @@
           "room": "label",
           "offset": -1,
           "door": {
-            "x": 20.5,
-            "y": -18,
+            "x": 21.5,
+            "y": 8,
             "orient": "h",
-            "wall": [13, -18, 28, -18]
+            "wall": [17, 8, 26, 8]
+          }
+        },
+        {
+          "room": "coord",
+          "offset": 1,
+          "door": {
+            "x": 21,
+            "y": 17.5,
+            "orient": "v",
+            "wall": [21, 13, 21, 22]
           }
         }
       ],
       "name": "Timer",
       "blurb": "Pictures that move: races, trails and animated points.",
       "polygon": [
-        [13, -5],
-        [13, -18],
-        [28, -18],
-        [28, -5]
+        [21, 13],
+        [17, 13],
+        [17, 8],
+        [26, 8],
+        [26, 22],
+        [21, 22]
       ],
       "holes": 0,
-      "area": 195,
+      "area": 90,
       "target": 90,
-      "perimeter": 56,
-      "wall_capacity": 18,
-      "centroid": [20.5, -11.5],
-      "label_box": [13, -18, 15, 13],
+      "perimeter": 46,
+      "wall_capacity": 13,
+      "centroid": [22.5, 14.0],
+      "label_box": [21, 8, 5, 14],
       "pca_centroid": [0.06444, -0.08756],
       "members": [
         "bar-chart-race",
@@ -1095,46 +1137,47 @@
     {
       "id": "coord",
       "cluster": null,
-      "ring_index": 0,
+      "ring_index": 2,
       "touches_atrium": true,
       "atrium_door": {
         "a": "atrium",
         "b": "coord",
         "kind": "atrium",
-        "x": 13,
-        "y": 11.0,
-        "orient": "v",
-        "wall": [13, 5, 13, 17],
+        "x": 2.5,
+        "y": 13,
+        "orient": "h",
+        "wall": [-12, 13, 17, 13],
         "floor": 1
       },
-      "neighbors": [],
+      "neighbors": [
+        {
+          "room": "timer",
+          "offset": -1,
+          "door": {
+            "x": 21,
+            "y": 17.5,
+            "orient": "v",
+            "wall": [21, 13, 21, 22]
+          }
+        }
+      ],
       "name": "Coord",
       "blurb": "Pictures bent into another space: polar, wavy, a map projection.",
       "polygon": [
-        [1, 32],
-        [1, 17],
-        [13, 17],
-        [13, 5],
-        [28, 5],
-        [28, 32]
+        [-12, 22],
+        [-12, 13],
+        [21, 13],
+        [21, 22]
       ],
       "holes": 0,
-      "area": 585,
+      "area": 297,
       "target": 266,
-      "perimeter": 108,
-      "wall_capacity": 40,
-      "centroid": [16.346153846153847, 20.346153846153847],
-      "label_box": [13, 5, 15, 27],
+      "perimeter": 84,
+      "wall_capacity": 29,
+      "centroid": [4.5, 17.5],
+      "label_box": [-12, 13, 33, 9],
       "pca_centroid": [0.1475157894736842, 0.09876315789473684],
       "members": [
-        "gotree-sector-tree",
-        "gotree-hierarchical-sector-chart",
-        "gotree-polar-icicle",
-        "gotree-sunburst",
-        "gotree-tyre-tree",
-        "gotree-spiral-layout",
-        "gotree-radial-deep-tree",
-        "balloon-chart",
         "bird-migration-e-controls",
         "gotree-multilevel-silhouette-tree",
         "flower-chart",
@@ -1145,11 +1188,19 @@
         "donut-chart",
         "nightingale-rose-chart",
         "nightingale-rose-diagram",
-        "vintage-nightingale-rose"
+        "vintage-nightingale-rose",
+        "balloon-chart",
+        "gotree-radial-deep-tree",
+        "gotree-spiral-layout",
+        "gotree-tyre-tree",
+        "gotree-sunburst",
+        "gotree-polar-icicle",
+        "gotree-hierarchical-sector-chart",
+        "gotree-sector-tree"
       ],
       "door_picks": [
-        "gotree-multilevel-silhouette-tree",
-        "nightingale-rose-diagram",
+        "donut-chart",
+        "gotree-spiral-layout",
         "polar-ribbon-chart"
       ],
       "distinctive": [],
@@ -1162,220 +1213,260 @@
       "a": "atrium",
       "b": "spread",
       "kind": "atrium",
-      "x": -13,
-      "y": 10.5,
-      "orient": "v",
-      "wall": [-13, 4, -13, 17],
+      "x": -7.5,
+      "y": 13,
+      "orient": "h",
+      "wall": [-17, 13, 2, 13],
       "floor": 0
     },
     {
       "a": "atrium",
       "b": "stack",
       "kind": "atrium",
-      "x": 0.0,
-      "y": 17,
+      "x": 9.5,
+      "y": 13,
       "orient": "h",
-      "wall": [-13, 17, 13, 17],
+      "wall": [2, 13, 17, 13],
       "floor": 0
     },
     {
       "a": "atrium",
       "b": "scatter",
       "kind": "atrium",
-      "x": -13,
-      "y": -9.5,
+      "x": -17,
+      "y": 0.0,
       "orient": "v",
-      "wall": [-13, -17, -13, -2],
+      "wall": [-17, -8, -17, 8],
+      "floor": 0
+    },
+    {
+      "a": "atrium",
+      "b": "partition",
+      "kind": "atrium",
+      "x": 11.0,
+      "y": -13,
+      "orient": "h",
+      "wall": [5, -13, 17, -13],
+      "floor": 0
+    },
+    {
+      "a": "atrium",
+      "b": "table",
+      "kind": "atrium",
+      "x": -17,
+      "y": -9.899999999999999,
+      "orient": "v",
+      "wall": [-17, -13, -17, -8],
       "floor": 0
     },
     {
       "a": "atrium",
       "b": "tile",
       "kind": "atrium",
-      "x": -13,
-      "y": -0.10000000000000142,
+      "x": -17,
+      "y": 9.899999999999999,
       "orient": "v",
-      "wall": [-13, -2, -13, 4],
+      "wall": [-17, 8, -17, 13],
       "floor": 0
     },
     {
       "a": "atrium",
       "b": "line",
       "kind": "atrium",
-      "x": 7.5,
-      "y": -17,
+      "x": -6.899999999999999,
+      "y": -13,
       "orient": "h",
-      "wall": [2, -17, 13, -17],
+      "wall": [-12, -13, -5, -13],
       "floor": 0
     },
     {
       "a": "atrium",
       "b": "ribbon",
       "kind": "atrium",
-      "x": -5.5,
-      "y": -17,
+      "x": -13.899999999999999,
+      "y": -13,
       "orient": "h",
-      "wall": [-13, -17, 2, -17],
+      "wall": [-17, -13, -12, -13],
       "floor": 0
     },
     {
       "a": "atrium",
       "b": "layer",
       "kind": "atrium",
-      "x": 13,
-      "y": -11.0,
+      "x": 17,
+      "y": -9.899999999999999,
       "orient": "v",
-      "wall": [13, -17, 13, -5],
+      "wall": [17, -13, 17, -8],
       "floor": 0
     },
     {
       "a": "atrium",
       "b": "tree",
       "kind": "atrium",
-      "x": 13,
-      "y": 11.0,
+      "x": 17,
+      "y": 2.5,
       "orient": "v",
-      "wall": [13, 5, 13, 17],
+      "wall": [17, -8, 17, 13],
       "floor": 0
     },
     {
       "a": "spread",
       "b": "stack",
       "kind": "neighbors",
-      "x": -13,
-      "y": 24.5,
+      "x": 2,
+      "y": 20.5,
       "orient": "v",
-      "wall": [-13, 17, -13, 32],
+      "wall": [2, 13, 2, 28],
       "floor": 0
     },
     {
       "a": "scatter",
       "b": "tile",
       "kind": "neighbors",
-      "x": -20.5,
-      "y": -2,
+      "x": -24.5,
+      "y": 8,
       "orient": "h",
-      "wall": [-28, -2, -13, -2],
+      "wall": [-32, 8, -17, 8],
       "floor": 0
     },
     {
       "a": "partition",
       "b": "layer",
       "kind": "neighbors",
-      "x": 20.5,
-      "y": -19,
-      "orient": "h",
-      "wall": [13, -19, 28, -19],
+      "x": 21,
+      "y": -20.5,
+      "orient": "v",
+      "wall": [21, -28, 21, -13],
       "floor": 0
     },
     {
       "a": "table",
       "b": "ribbon",
       "kind": "neighbors",
-      "x": -20.5,
-      "y": -29,
-      "orient": "h",
-      "wall": [-28, -29, -13, -29],
+      "x": -31,
+      "y": -20.5,
+      "orient": "v",
+      "wall": [-31, -28, -31, -13],
       "floor": 0
     },
     {
       "a": "line",
       "b": "ribbon",
       "kind": "neighbors",
-      "x": 2,
-      "y": -24.5,
+      "x": -12,
+      "y": -20.5,
       "orient": "v",
-      "wall": [2, -32, 2, -17],
+      "wall": [-12, -28, -12, -13],
+      "floor": 0
+    },
+    {
+      "a": "layer",
+      "b": "tree",
+      "kind": "neighbors",
+      "x": 24.5,
+      "y": -8,
+      "orient": "h",
+      "wall": [17, -8, 32, -8],
       "floor": 0
     },
     {
       "a": "atrium",
       "b": "label",
       "kind": "atrium",
-      "x": 0.0,
-      "y": -17,
-      "orient": "h",
-      "wall": [-13, -17, 13, -17],
+      "x": 17,
+      "y": -2.5,
+      "orient": "v",
+      "wall": [17, -13, 17, 8],
       "floor": 1
     },
     {
       "a": "atrium",
       "b": "pattern",
       "kind": "atrium",
-      "x": -6.0,
-      "y": 17,
+      "x": -13.899999999999999,
+      "y": 13,
       "orient": "h",
-      "wall": [-13, 17, 1, 17],
+      "wall": [-17, 13, -12, 13],
+      "floor": 1
+    },
+    {
+      "a": "atrium",
+      "b": "effect",
+      "kind": "atrium",
+      "x": -17,
+      "y": 8.0,
+      "orient": "v",
+      "wall": [-17, 3, -17, 13],
       "floor": 1
     },
     {
       "a": "atrium",
       "b": "color",
       "kind": "atrium",
-      "x": -13,
-      "y": -0.5,
+      "x": -17,
+      "y": -5.0,
       "orient": "v",
-      "wall": [-13, -17, -13, 16],
+      "wall": [-17, -13, -17, 3],
       "floor": 1
     },
     {
       "a": "atrium",
       "b": "timer",
       "kind": "atrium",
-      "x": 13,
-      "y": -11.0,
+      "x": 17,
+      "y": 9.899999999999999,
       "orient": "v",
-      "wall": [13, -17, 13, -5],
+      "wall": [17, 8, 17, 13],
       "floor": 1
     },
     {
       "a": "atrium",
       "b": "coord",
       "kind": "atrium",
-      "x": 13,
-      "y": 11.0,
-      "orient": "v",
-      "wall": [13, 5, 13, 17],
-      "floor": 1
-    },
-    {
-      "a": "label",
-      "b": "color",
-      "kind": "neighbors",
-      "x": -20.5,
-      "y": -25,
+      "x": 2.5,
+      "y": 13,
       "orient": "h",
-      "wall": [-28, -25, -13, -25],
+      "wall": [-12, 13, 17, 13],
       "floor": 1
     },
     {
       "a": "label",
       "b": "timer",
       "kind": "neighbors",
-      "x": 20.5,
-      "y": -18,
+      "x": 21.5,
+      "y": 8,
       "orient": "h",
-      "wall": [13, -18, 28, -18],
+      "wall": [17, 8, 26, 8],
       "floor": 1
     },
     {
       "a": "pattern",
       "b": "effect",
       "kind": "neighbors",
-      "x": -20.5,
-      "y": 30,
+      "x": -21.5,
+      "y": 13,
       "orient": "h",
-      "wall": [-28, 30, -13, 30],
+      "wall": [-26, 13, -17, 13],
       "floor": 1
     },
     {
       "a": "effect",
       "b": "color",
       "kind": "neighbors",
-      "x": -20.5,
-      "y": 16,
+      "x": -21.5,
+      "y": 3,
       "orient": "h",
-      "wall": [-28, 16, -13, 16],
+      "wall": [-26, 3, -17, 3],
+      "floor": 1
+    },
+    {
+      "a": "timer",
+      "b": "coord",
+      "kind": "neighbors",
+      "x": 21,
+      "y": 17.5,
+      "orient": "v",
+      "wall": [21, 13, 21, 22],
       "floor": 1
     }
   ],
@@ -1433,29 +1524,33 @@
     }
   },
   "stats": {
-    "spearman_plan_vs_pca2d": 0.657947628757659,
-    "spearman_plan_vs_pca2d_unscaled": 0.6524131203643441,
-    "spearman_plan_vs_pca9d": 0.286608470368097,
+    "spearman_plan_vs_pca2d": 0.5235350310821306,
+    "spearman_plan_vs_pca2d_unscaled": 0.5497546035460399,
+    "spearman_plan_vs_pca9d": 0.3048189994736401,
     "spearman_pca2d_vs_pca9d": 0.7878787878787877,
     "pca_edges": 12,
     "pca_edges_sharing_wall": 6,
-    "pca_edges_with_door": 5,
-    "wall_neighbors": 11,
+    "pca_edges_with_door": 6,
+    "wall_neighbors": 9,
     "wall_neighbors_not_pca": [
       [0, 5],
       [1, 9],
-      [2, 4],
-      [2, 7],
-      [3, 6]
+      [2, 4]
     ],
-    "rooms_on_atrium": 8,
+    "rooms_on_atrium": 10,
     "unreached": [],
-    "entrance_side": "E"
+    "entrance_side": "N"
   },
+  "layout": "rings",
+  "shapes": ["full", "full"],
+  "mezzanine_depth": 0,
+  "near_return": 15,
   "floors": [
     {
       "name": "Ground floor",
       "ring_order": [
+        "partition",
+        "layer",
         "tree",
         "stack",
         "spread",
@@ -1463,29 +1558,25 @@
         "scatter",
         "table",
         "ribbon",
-        "line",
-        "partition",
-        "layer"
+        "line"
       ],
       "stats": {
-        "spearman_plan_vs_pca2d": 0.657947628757659,
-        "spearman_plan_vs_pca2d_unscaled": 0.6524131203643441,
-        "spearman_plan_vs_pca9d": 0.286608470368097,
+        "spearman_plan_vs_pca2d": 0.5235350310821306,
+        "spearman_plan_vs_pca2d_unscaled": 0.5497546035460399,
+        "spearman_plan_vs_pca9d": 0.3048189994736401,
         "spearman_pca2d_vs_pca9d": 0.7878787878787877,
         "pca_edges": 12,
         "pca_edges_sharing_wall": 6,
-        "pca_edges_with_door": 5,
-        "wall_neighbors": 11,
+        "pca_edges_with_door": 6,
+        "wall_neighbors": 9,
         "wall_neighbors_not_pca": [
           [0, 5],
           [1, 9],
-          [2, 4],
-          [2, 7],
-          [3, 6]
+          [2, 4]
         ],
-        "rooms_on_atrium": 8,
+        "rooms_on_atrium": 10,
         "unreached": [],
-        "entrance_side": "E"
+        "entrance_side": "N"
       },
       "adjacency": {
         "pca_plane": [
@@ -1543,11 +1634,11 @@
     },
     {
       "name": "Upper floor",
-      "ring_order": ["coord", "pattern", "effect", "color", "label", "timer"],
+      "ring_order": ["label", "timer", "coord", "pattern", "effect", "color"],
       "stats": {
-        "spearman_plan_vs_pca2d": 0.6357142857142856,
-        "spearman_plan_vs_pca2d_unscaled": 0.6321428571428571,
-        "spearman_plan_vs_pca9d": 0.3714285714285714,
+        "spearman_plan_vs_pca2d": 0.575,
+        "spearman_plan_vs_pca2d_unscaled": 0.6,
+        "spearman_plan_vs_pca9d": 0.4392857142857142,
         "spearman_pca2d_vs_pca9d": 0.6,
         "pca_edges": 7,
         "pca_edges_sharing_wall": 4,
@@ -1556,7 +1647,7 @@
         "wall_neighbors_not_pca": [[1, 5]],
         "rooms_on_atrium": 6,
         "unreached": [],
-        "entrance_side": "E"
+        "entrance_side": "N"
       },
       "adjacency": {
         "pca_plane": [
