@@ -16,7 +16,7 @@ the edge.
 ```js
 gf.attach({ at: "x-end", alignment: "middle" }, [
   gf.rect({ w: 40, h: 120, fill: gf.color.blue[2] }),
-  gf.stack({ dir: "y" }, [
+  gf.spread({ dir: "y", spacing: 4 }, [
     gf.rect({ w: 10, h: 30, fill: gf.color.orange[2] }),
     gf.rect({ w: 10, h: 50, fill: gf.color.green[2] }),
   ]),

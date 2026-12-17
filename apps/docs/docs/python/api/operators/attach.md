@@ -14,12 +14,16 @@ width across it, and sits on the edge. `alignment` places it in the length of
 the edge.
 
 ```python
-from gofish import attach, rect, stack
+from gofish import attach, rect, spread
 
 attach(
     [
         rect(w=40, h=120, fill="#9ecae1"),
-        stack([rect(w=10, h=30, fill="#fdae6b"), rect(w=10, h=50, fill="#a1d99b")], dir="y"),
+        spread(
+            [rect(w=10, h=30, fill="#fdae6b"), rect(w=10, h=50, fill="#a1d99b")],
+            dir="y",
+            spacing=4,
+        ),
     ],
     at="x-end",
     alignment="middle",
