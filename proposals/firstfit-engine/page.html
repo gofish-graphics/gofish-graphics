@@ -193,6 +193,9 @@
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
         gap: 24px;
       }
+      .cards.one {
+        grid-template-columns: 1fr;
+      }
       .card {
         border: 1px solid var(--line);
         border-radius: 6px;
@@ -346,9 +349,15 @@
       .hljs-property {
         color: light-dark(#0e7490, #67e8f9);
       }
+      table.survey td,
+      table.survey th {
+        text-align: left;
+        white-space: normal;
+        vertical-align: top;
+      }
       .grid4 {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
         gap: 16px;
         margin: 16px 0;
       }
@@ -374,8 +383,8 @@
         result. On the NUM_STORIES stories that meet a choice, this takes
         NUM_LOCAL layouts where the literal engine takes NUM_LITERAL, and it
         draws the literal pick on NUM_SAME of them. A number axis no longer
-        turns its labels. It draws fewer ticks, and that changes NUM_THINNED
-        existing stories.
+        turns its labels. It draws fewer ticks, and that changes NUM_THINNED_PR
+        stories that exist on the PR branch.
       </p>
       <p>
         This note follows the choice and cost proposal (<a
@@ -410,8 +419,9 @@
           alternatives 0&deg;, 45&deg;, 90&deg; and, for <code>"auto"</code>,
           hidden. The engine takes the row's labels from the first layout, turns
           each about the point that sits on its tick, and runs the check on
-          them. The first angle that passes is the pick. If none passes, the row
-          is hidden.
+          them. The first angle that passes is the pick. If none passes, an
+          <code>"auto"</code> row is hidden, and a list without hidden takes its
+          last angle.
         </li>
         <li>
           <b>A number row</b> never turns its labels. Its alternatives are tick
@@ -482,17 +492,18 @@
       <h2 id="ticks">Fewer ticks on number axes</h2>
       <p>
         The axis keeps the range it was given, rounded to 10 ticks as before, so
-        the marks do not move. When the labels at that density overlap, it draws
-        every second, fifth or tenth tick in that range instead: the next step
-        on the 1, 2, 5 ladder that still leaves at least two ticks. A label that
-        does not fit at any step is drawn at the sparsest one.
+        the marks do not move. When the labels at that density overlap, it moves
+        to the next step on the 1, 2, 5 ladder (from 5 to 10, or from 20 to 50)
+        and draws only the ticks in that range that land on the new step. It
+        stops at the last step that still leaves two ticks. A label that does
+        not fit at any step is drawn at the sparsest one.
       </p>
       <p>
-        NUM_THINNED existing stories change because their default ticks now
-        thin. Here are TICK_PAIRS_N of them, before (the PR branch) and after
-        (the prototype).
+        NUM_THINNED_PR stories on the PR branch change because their default
+        ticks now thin, and so do 4 of this note's own stories. Here are
+        TICK_PAIRS_N of them, before (the PR branch) and after (the prototype).
       </p>
-      <div class="cards">TICK_PAIRS</div>
+      <div class="cards one">TICK_PAIRS</div>
       <details>
         <summary>All NUM_THINNED stories whose ticks thin</summary>
         <ul class="cols">
@@ -506,13 +517,28 @@
         not a decision. GoFish has no tick option today.
       </p>
 
+      <h3>A wall: panels that share one tick choice</h3>
+      <p>
+        The tick choice is named by its axis and depth. In a chart of small
+        panels every panel's y axis has the same name, so all panels share one
+        choice, although each panel has its own range and its own ladder. The
+        same pick then means a different step in each panel, and the row test
+        fits one line through labels from several panels. It still passed in
+        every such story. In CorpusInsetShared and CorpusMargins the two engines
+        disagreed (above); I suspect the sharing, but did not confirm it. The
+        smallest case is CorpusInsetShared. The fix is to name a tick choice by
+        the axis it belongs to, so each panel gets its own, which needs an
+        identity for an axis that elaboration does not keep today. I stopped
+        there rather than patch it.
+      </p>
+
       <h2 id="hard">The hard cases, re-rendered</h2>
       <p>
         The grouped axis with a y axis, at four sizes, on the PR branch and with
         the prototype. The spec gives <code>"auto"</code> to both axes. The y
         axis is a number axis, so it now thins its ticks instead of turning.
       </p>
-      <div class="cards">HARD_CARDS</div>
+      <div class="cards one">HARD_CARDS</div>
       <pre><code class="language-javascript">CODE:auto</code></pre>
       <h3>The trading room</h3>
       <p>
@@ -540,10 +566,10 @@
       </p>
       <div class="figure">DIAGRAM</div>
       <p class="cap">
-        Real label boxes from AutoGroupedWithY ("Laptops", 12 px high with the
-        gap, ticks 18.8 px apart), drawn 4 times larger. The thick line is the
-        distance across from one label to the next. At asin it is exactly 14 px.
-        At Plotly's angle it is 10.1 px, so each label covers the next.
+        Real label boxes from AutoGroupedWithY ("Laptops", 12 px high, 14 with
+        the gap, ticks 18.8 px apart), drawn 4 times larger. The thick line is
+        the distance across from one label to the next. At asin it is exactly 14
+        px. At Plotly's angle it is 10.1 px, so each label covers the next.
       </p>
       <p>
         Plotly computes cos &alpha; = d / &radic;(d&sup2; + h&sup2;), so &alpha;
@@ -599,7 +625,7 @@
         text sits at the tick and the text reads upward.
       </p>
       <div class="scroll">
-        <table>
+        <table class="survey">
           <thead>
             <tr>
               <th>Tool</th>
@@ -669,7 +695,9 @@
         proved the jump was the literal pick. These drew the literal pick, but
         they needed a hidden form for number rows, a law about room that is only
         observed, and a formula baked into the engine. The row test needs none
-        of these. Its layouts came out lower than all of them.
+        of these. On the 19 angle stories it takes 36 layouts. Solving with a
+        certificate took 68. Solving without one took 33 but did not always draw
+        the literal pick, and those counts had no tick choices.
       </p>
 
       <h2 id="background">The literal engine, measured</h2>

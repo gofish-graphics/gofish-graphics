@@ -1,0 +1,14 @@
+The prototype draws the same picks as the literal engine for every user choice
+and every <code>"auto"</code> row on all 31. Two stories needed a repeat. In
+AutoGroupedWithYShort, turning the product names to 90&deg; made the plot
+shorter, so the y labels chosen from the first layout overlapped, and the y row
+moved to the next step. In CaptionsAxesAngle, the lake labels at 45&deg; still
+overlapped once the captions took room; the row moved to 90&deg;, which failed
+too, and the next straightline spec (no captions) passed at 45&deg;, as in the
+literal order. In NonePasses nothing passes under either engine, so each draws
+its own least score, and their y tick steps differ. PerItem4, 6 and 8 still take
+16, 64 and 256 layouts. Their choices are a user's
+<code>firstFit</code> repeated per item, which stays literal (<a
+  href="https://github.com/gofish-graphics/gofish-graphics/issues/1490"
+  >#1490</a
+>).

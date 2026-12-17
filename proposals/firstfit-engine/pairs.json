@@ -1,0 +1,76 @@
+{
+  "ticks": [
+    {
+      "title": "Vega-Lite/Aggregate Bar Chart",
+      "before": "tb-aggregate-bar-chart--default",
+      "after": "ta-aggregate-bar-chart--default",
+      "note": "The people labels ran together at a step of 2,000,000; now the step is 5,000,000."
+    },
+    {
+      "title": "Forward Syntax/Scatter/Connected",
+      "before": "tb-scatter--connected",
+      "after": "ta-scatter--connected",
+      "note": "The miles labels touched; now every second tick. The y axis already passed and is unchanged."
+    },
+    {
+      "title": "Forward Syntax/Faceted Chart/FacetedScatterDriving",
+      "before": "tb-faceted-chart--faceted-scatter-driving",
+      "after": "ta-faceted-chart--faceted-scatter-driving",
+      "note": "Each panel's year labels thin to every 10 years. The panels share one tick choice."
+    },
+    {
+      "title": "Forward Syntax/Circle Area/ByRadius",
+      "before": "tb-circle-area--by-radius",
+      "after": "ta-circle-area--by-radius",
+      "note": "A short y axis drops from 15 labels to 6."
+    },
+    {
+      "title": "Forward Syntax/Scale Scopes/BarPanelsShared",
+      "before": "tb-scale-scopes--bar-panels-shared",
+      "after": "ta-scale-scopes--bar-panels-shared",
+      "note": "The y labels thin from every 10 to every 20."
+    },
+    {
+      "title": "Proposals/Scale Ranges Themes/RowFit",
+      "before": "tb-scale-ranges-themes--row-fit",
+      "after": "ta-scale-ranges-themes--row-fit",
+      "note": "A square root axis thins from every 1 to every 5, counted in the axis's own units."
+    },
+    {
+      "title": "Low Level Syntax/Name Scope/ClauseWithDefaultAxes",
+      "before": "tb-name-scope--clause-with-default-axes",
+      "after": "ta-name-scope--clause-with-default-axes",
+      "note": "Two axes are drawn on top of each other here, an existing problem, so their labels overlap at every step. Nothing passes, and the sparsest layout tried is drawn."
+    }
+  ],
+  "hard": [
+    {
+      "title": "420 by 260",
+      "before": "tb-first-fit--auto-grouped-with-y",
+      "after": "ta-first-fit--auto-grouped-with-y",
+      "beforeCap": "products hidden, y upright at every 5.",
+      "afterCap": "products at 90&deg;, y every 10. 2 layouts (literal engine: 34)."
+    },
+    {
+      "title": "420 by 160",
+      "before": "tb-first-fit--auto-grouped-with-yshort",
+      "after": "ta-first-fit--auto-grouped-with-yshort",
+      "beforeCap": "nothing passed; both x rows hidden, y slanted and overlapping.",
+      "afterCap": "products at 90&deg;, y at 0 and 50. 3 layouts with 1 repeat (literal engine: 36)."
+    },
+    {
+      "title": "420 by 400",
+      "before": "tb-first-fit--auto-grouped-with-ytall",
+      "after": "ta-first-fit--auto-grouped-with-ytall",
+      "beforeCap": "products at 90&deg;.",
+      "afterCap": "the same picture. 2 layouts (literal engine: 33)."
+    },
+    {
+      "title": "900 by 400",
+      "before": "tb-first-fit--auto-grouped-with-ywide",
+      "after": "ta-first-fit--auto-grouped-with-ywide",
+      "beforeCap": "products at 45&deg;.",
+      "afterCap": "the same picture. 2 layouts (literal engine: 17)."
+    }
+  ]
+}

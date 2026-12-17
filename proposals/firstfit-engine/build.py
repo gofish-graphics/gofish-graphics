@@ -26,6 +26,7 @@ num = {
     "NUM_LITERAL": str(sum(r["literal"] for r in S)),
     "NUM_SAME": str(sum(1 for r in prows if r["same"])),
     "NUM_THINNED": str(len(thinned)),
+    "NUM_THINNED_PR": str(len([t for t in thinned if not t.startswith("Engine Note")])),
     "NUM_REPEATS": str(sum(r["repeats"] for r in S) + sum(t["repeats"] for t in T)),
     "NUM_TICKONLY_LIT": str(sum(t["literal"] for t in T)),
     "NUM_TICKONLY_LOC": str(sum(t["local"] for t in T)),
