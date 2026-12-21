@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect, datum, Coord } from "gofish-graphics";
+import { rect, datum, percent, Coord } from "gofish-graphics";
 import { combine, byDepth, mount } from "./_shared";
 
 // GoTree gallery port — ClockTree (nodes arranged around a clock-face ring).
@@ -25,7 +25,7 @@ import { combine, byDepth, mount } from "./_shared";
 // furthest), leaves the shortest. Color:depth → byDepth() ramp, root darkest.
 //
 // NOW EXPRESSIBLE (parameterized polar(), #620):
-//  - InnerRadius: 0.72 — APPLIED via `polar({ innerRadius: 0.72 })`. The disc is
+//  - InnerRadius: 0.72 — APPLIED via `polar({ innerRadius: percent(72) })`. The disc is
 //    hollow from r=0 to r=0.72·R and the wedges live in the outer rim — the true
 //    clock face the dsl asks for. This was the single biggest fidelity gap and is
 //    now closed.
@@ -123,7 +123,7 @@ export const ClockTree: StoryObj = {
         }),
         // InnerRadius:0.72 — the hollow clock rim (nodes live in the outer band,
         // the disc is empty from the center out to 0.72·R). Now expressible.
-        coord: Coord.clock({ innerRadius: 0.72 }),
+        coord: Coord.clock({ innerRadius: percent(72) }),
       },
       { w: 540, h: 540 },
       clockTree

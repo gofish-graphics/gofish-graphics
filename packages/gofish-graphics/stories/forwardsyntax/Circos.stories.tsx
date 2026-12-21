@@ -14,7 +14,7 @@ import {
   stack,
   typed,
   Color,
-  Coord,
+  percent, Coord,
 } from "../../src/lib";
 
 const meta: Meta = {
@@ -123,7 +123,7 @@ export const Sectors: StoryObj = {
   render: () => {
     const container = initializeContainer();
     chart(chromosomes, {
-      coord: Coord.clock({ innerRadius: 0.6 }),
+      coord: Coord.clock({ innerRadius: percent(60) }),
       scales: { discrete: { color: CHROMS } },
       axes: false,
       legend: false,
@@ -174,7 +174,7 @@ const sector = (rings: ReturnType<typeof chart>[]) =>
 /** The genome under the clock: one sector per chromosome. */
 const genome = () =>
   chart(typed(chromosomes, { values }), {
-    coord: Coord.clock({ innerRadius: 0.35 }),
+    coord: Coord.clock({ innerRadius: percent(35) }),
     axes: false,
     legend: false,
     w: 560,

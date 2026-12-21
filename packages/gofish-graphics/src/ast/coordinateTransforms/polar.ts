@@ -2,8 +2,8 @@ import { Frontend } from "gofish-ir";
 import { CoordinateTransform } from "./coord";
 
 export type PolarOptions = {
-  /** Donut hole as a fraction [0,1) of the outer radius. Default 0 (filled disc). */
-  innerRadius?: number;
+  /** Hole radius in pixels or percent(n) of the outer radius. Default 0 (filled disc). */
+  innerRadius?: CoordinateTransform["innerRadius"];
   /** Total angular sweep in radians. Default 2π (full circle). */
   centralAngle?: number;
   /**

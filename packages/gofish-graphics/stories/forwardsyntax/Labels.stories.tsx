@@ -12,7 +12,7 @@ import {
   layer,
   field,
   Color,
-  Coord,
+  percent, Coord,
 } from "../../src/lib";
 import type { LabelPosition } from "../../src/ast/labels/labelPlacement";
 import data from "vega-datasets";
@@ -574,7 +574,7 @@ export const ClockDefault: StoryObj<Args> = {
   render: (args) => {
     const container = initializeContainer();
     chart(wedges, {
-      coord: Coord.clock({ innerRadius: 0.3 }),
+      coord: Coord.clock({ innerRadius: percent(30) }),
       w: args.w,
       h: args.h,
     })
@@ -591,7 +591,7 @@ export const ClockOutset: StoryObj<Args> = {
   render: (args) => {
     const container = initializeContainer();
     chart(wedges, {
-      coord: Coord.clock({ innerRadius: 0.3 }),
+      coord: Coord.clock({ innerRadius: percent(30) }),
       w: args.w,
       h: args.h,
     })
@@ -608,7 +608,7 @@ export const ClockCenter: StoryObj<Args> = {
   render: (args) => {
     const container = initializeContainer();
     chart(wedges, {
-      coord: Coord.clock({ innerRadius: 0.3 }),
+      coord: Coord.clock({ innerRadius: percent(30) }),
       w: args.w,
       h: args.h,
     })

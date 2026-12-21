@@ -15,7 +15,7 @@ import {
   Size,
   type SpaceDeclaration,
 } from "../dims";
-import { rejectLength, type LengthValue } from "../length";
+import { rejectLength, type Length, type LengthValue } from "../length";
 import { bakeChildren } from "./bake";
 import * as IntervalLib from "../../util/interval";
 import { computeSize } from "../../util";
@@ -128,10 +128,10 @@ export type CoordinateTransform = {
    */
   polar?: true;
   /**
-   * Donut-hole radius as a fraction [0,1) of the outer radius (polar family).
+   * Hole radius in pixels or a percentage of the outer radius (polar family).
    * Default 0 (filled disc). `coord.layout` insets the radial range by this.
    */
-  innerRadius?: number;
+  innerRadius?: number | Length | LengthValue;
   /**
    * How the space turns its pixel allocation into the coordinate budget its
    * children lay out in. Absent ⇒ the polar-family rule: an angular budget
@@ -664,7 +664,7 @@ export const coord = createNodeOperator(
             drawsGuides() ||
             dims[0].size !== undefined ||
             dims[1].size !== undefined ||
-            (coordTransform.innerRadius ?? 0) > 0
+            (coordTransform.innerRadius ?? 0) !== 0
           )
             return [undefined, undefined];
           const claim = (axis: 0 | 1) =>
@@ -1066,7 +1066,24 @@ export const coord = createNodeOperator(
         };
       } else {
         const outerR = Math.min(origW, origH) / 2 - padding;
-        const innerR = (coordTransform.innerRadius ?? 0) * outerR;
+        const radius = coordTransform.innerRadius ?? 0;
+        let innerR: number;
+        if (typeof radius === "number") {
+          innerR = radius;
+        } else if ("percent" in radius && radius.percent !== undefined) {
+          innerR = (radius.percent / 100) * outerR + (radius.px ?? 0);
+        } else {
+          throw new Error("innerRadius takes pixels or percent(n).");
+        }
+        if (
+          !Number.isFinite(innerR) ||
+          innerR < 0 ||
+          (innerR > 0 && innerR >= outerR)
+        ) {
+          throw new Error(
+            "innerRadius must be nonnegative and smaller than the outer radius."
+          );
+        }
         budget = [
           coordTransform.domain[0].size ?? 2 * Math.PI,
           outerR - innerR,

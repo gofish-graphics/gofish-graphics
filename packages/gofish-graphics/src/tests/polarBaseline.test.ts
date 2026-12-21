@@ -219,6 +219,22 @@ async function main() {
     JSON.stringify(nested)
   );
 
+  for (const preset of ["polar", "clock"]) {
+    const paths = async (innerRadius: unknown, h: number) => {
+      const doc = await centered(Coord[preset]({ innerRadius })).toDisplayList({ w: 400, h });
+      return items(doc).filter(it => it.kind === "path").map((it: any) => it.d).join("");
+    };
+    const fixed = await paths(20, 200);
+    check(preset + " measures percent against the smaller half-dimension",
+      fixed.length > 0 && fixed === await paths(GoFish.percent(20), 200) && fixed !== await paths(0, 200));
+    check(preset + " recomputes percent and adds pixel offsets on resize",
+      await paths(45, 400) === await paths(GoFish.percent(20).offset(5), 400));
+    for (const invalid of [GoFish.fr(1), -1, GoFish.percent(100)]) {
+      let rejected = false;
+      try { await paths(invalid, 200); } catch (error) { rejected = String(error).includes("innerRadius"); }
+      check(preset + " rejects " + JSON.stringify(invalid), rejected);
+    }
+  }
   report();
 }
 

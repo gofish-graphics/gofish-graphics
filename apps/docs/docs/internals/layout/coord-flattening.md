@@ -616,8 +616,8 @@ The bake is still evolving. The source carries TODOs, and the surrounding
 `coord` layout still carries some polar-specific assumptions. The angular extent is no
 longer the bare `2π` literal it once was: `coord.layout` reads the **angular budget**
 from the transform's `domain[0].size` (so `Coord.polar({ centralAngle })` gives a partial fan)
-and insets the radial range by the transform's **`innerRadius`** (a donut hole as a
-fraction of the outer radius), building an `effectiveTransform` that shifts `r` by the
+and insets the radial range by the transform's **`innerRadius`** (a hole measured in
+pixels or as a percentage of the outer radius after padding), building an `effectiveTransform` that shifts `r` by the
 inner radius; the axis/grid renderers read the same budget instead of `2π`. What remains
 polar-shaped is the assumption, in the no-`fit` branch and in the axis and grid
 renderers, that axis 0 is angular and axis 1 radial. The

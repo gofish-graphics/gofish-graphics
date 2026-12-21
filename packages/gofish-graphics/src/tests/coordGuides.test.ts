@@ -20,7 +20,7 @@ import {
   type Pt,
 } from "./testHelpers";
 
-const { chart, layer, scatter, spread, circle, rect, polygon, Coord } =
+const { chart, layer, scatter, spread, circle, rect, polygon, percent, Coord } =
   GoFish as any;
 import { linear } from "../ast/coordinateTransforms/linear";
 
@@ -435,7 +435,7 @@ async function nestedAxes() {
     { k: "b", s: 20 },
   ];
   const render = (axes: unknown) =>
-    chart(sectors, { coord: Coord.clock({ innerRadius: 0.5 }), axes: false })
+    chart(sectors, { coord: Coord.clock({ innerRadius: percent(50) }), axes: false })
       .flow(spread({ by: "k", dir: "theta", spacing: 0.05 }))
       .mark((d: any[]) =>
         chart(cells.filter((c) => c.k === d[0].k), { axes })
@@ -472,7 +472,7 @@ async function nestedAxes() {
   // ticks that value, as a coord's own axis over one value does.
   const one = textsOf(
     await chart(sectors, {
-      coord: Coord.clock({ innerRadius: 0.5 }),
+      coord: Coord.clock({ innerRadius: percent(50) }),
       axes: false,
     })
       .flow(spread({ by: "k", dir: "theta", spacing: 0.05 }))
@@ -500,7 +500,7 @@ async function nestedAxes() {
   // of them be dropped. So every sector draws all three labels.
   const keyed = await chart(
     ["1", "2", "3"].map((k) => ({ k })),
-    { coord: Coord.clock({ innerRadius: 0.3 }), axes: false }
+    { coord: Coord.clock({ innerRadius: percent(30) }), axes: false }
   )
     .flow(spread({ by: "k", dir: "theta", spacing: 0.05 }))
     .mark(() =>
