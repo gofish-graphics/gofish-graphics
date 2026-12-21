@@ -144,6 +144,81 @@ async function main() {
     );
   }
 
+  for (const [label, coord, sweep] of [
+    ["clock", Coord.clock(), 2 * Math.PI],
+    ["polar", Coord.polar(), 2 * Math.PI],
+    ["half turn", Coord.polar({ centralAngle: Math.PI }), Math.PI],
+  ] as const) {
+    for (const n of [3, 6]) {
+      const spans = await wedgeSpans(
+        chart(
+          Array.from({ length: n }, (_, lake) => ({ lake, n: 1 })),
+          { coord, axes: false }
+        )
+          .flow(
+            GoFish.spread({ by: "lake", dir: "theta", spacing: GoFish.fr(3) })
+          )
+          .mark(rect({ h: "n" }))
+      );
+      const closed = sweep === 2 * Math.PI;
+      const unit = sweep / (n + 3 * (closed ? n : n - 1));
+      const centers = spans.map(mid).sort((a, b) => a - b);
+      check(
+        `${label}: ${n} bands each take one share, with three per gap`,
+        spans.length === n &&
+          spans.every(([a, b]) => Math.abs(b - a - unit) < 1e-3),
+        JSON.stringify(spans)
+      );
+      if (closed)
+        check(
+          `${label}: equal pitch including the seam for ${n} bands`,
+          centers.every((c, i) =>
+            sameAngle(c + 4 * unit, centers[(i + 1) % n])
+          ),
+          JSON.stringify(centers)
+        );
+    }
+  }
+
+  // A box gap reserves the seam. A pitch already fixes the distance
+  // between starts, leaving the remainder of the turn for the last bar.
+  for (const [label, spacing, width] of [
+    ["fixed gap", Math.PI / 6, Math.PI / 2],
+    ["pitch", GoFish.Spacing.pitch((3 * Math.PI) / 4), Math.PI / 2],
+  ] as const) {
+    const spans = await wedgeSpans(
+      chart(rows, { coord: Coord.clock(), axes: false })
+        .flow(GoFish.spread({ by: "r", dir: "x", spacing }))
+        .mark(rect({ h: "n" }))
+    );
+    check(
+      `clock: ${label} gives the expected bar width`,
+      spans.length === 3 &&
+        spans.every(([a, b]) => Math.abs(b - a - width) < 1e-3),
+      JSON.stringify(spans)
+    );
+  }
+
+  // The two bars within each sector form an open row. Only the three
+  // sectors share a closing gap: 3 × (bar + gap + bar + gap).
+  const nested = await wedgeSpans(
+    chart(
+      rows.flatMap(({ r }) => [0, 1].map((k) => ({ r, k, n: 1 }))),
+      { coord: Coord.clock(), axes: false }
+    )
+      .flow(
+        GoFish.spread({ by: "r", dir: "x", spacing: GoFish.fr(1) }),
+        GoFish.spread({ by: "k", dir: "x", spacing: GoFish.fr(1) })
+      )
+      .mark(rect({ h: "n" }))
+  );
+  check(
+    "a nested spread uses only the gaps inside its sector",
+    nested.length === 6 &&
+      nested.every(([a, b]) => Math.abs(b - a - Math.PI / 6) < 1e-3),
+    JSON.stringify(nested)
+  );
+
   report();
 }
 

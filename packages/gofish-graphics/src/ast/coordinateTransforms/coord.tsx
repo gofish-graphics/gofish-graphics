@@ -451,6 +451,13 @@ export const coord = createNodeOperator(
     // Its own `axes` and `grid` are keyed in that scope, as a mark's `dims`
     // inside it are.
     const spaceDeclaration: SpaceDeclaration = {
+      fullCycles: AXES.filter((axis) => {
+        const cycle = coordinates[axis].traits?.HasCycle;
+        return (
+          cycle !== undefined &&
+          coordTransform.domain[axis].size === cycle.period
+        );
+      }),
       coordinates: coordTransform.coordinates?.map((c) => c.name),
       // Coordinates that are not each an axis take a point in all of them.
       point:

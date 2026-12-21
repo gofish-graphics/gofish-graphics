@@ -319,6 +319,11 @@ starts at 0, like a pie's, does not move. The rule is a property of the scope,
 so every reader of it agrees (the children's frame and the scope dump): `fitAxis` passes it to `solveScope` as the scope's
 `dataZero: "start"`, and `solveScope` seats data 0 at the box's low edge.
 
+When the angular budget equals the period, the coordinate space records
+that axis in `fullCycles`. An angular spread can then reserve a gap across
+the seam. A partial arc still has `HasCycle` for its baseline, but its ends
+are distinct.
+
 **`HasZero`: literal offsets are distances from 0.** On an axis whose 0 is a
 fixed point (the polar center), the content's data starts at 0, whatever
 value it starts at: a radius of 30 to 90 runs from the center, with no hole the author

@@ -1,18 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { seafood } from "../../src/data/catch";
-import {
-  chart,
-  spread,
-  scatter,
-  rect,
-  stack,
-  layer,
-  selectAll,
-  field,
-  Coord,
-} from "../../src/lib";
-import { ribbon, group } from "../../src/lib";
+import { chart, spread, stack, rect, ribbon, field, fr, Coord } from "../../src/lib";
 
 const meta: Meta = {
   title: "Forward Syntax/Ribbon",
@@ -30,7 +19,7 @@ export default meta;
 type Args = { w: number; h: number };
 
 export const Basic: StoryObj<Args> = {
-  args: { h: 400 },
+  args: { w: 400, h: 400 },
   tags: ["gallery"],
   parameters: {
     gallery: {
@@ -42,9 +31,9 @@ export const Basic: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(seafood, { h: args.h })
+    chart(seafood, { w: args.w, h: args.h })
       .flow(
-        spread({ by: "lake", dir: "x", spacing: 64 }),
+        spread({ by: "lake", dir: "x", spacing: fr(3) }),
         stack({ by: field("species").sort("count"), dir: "y" })
       )
       .mark(rect({ h: "count", fill: "species" }))
@@ -56,7 +45,7 @@ export const Basic: StoryObj<Args> = {
 };
 
 export const Polar: StoryObj<Args> = {
-  args: { w: 500, h: 500 },
+  args: { w: 400, h: 400 },
   tags: ["gallery"],
   parameters: {
     gallery: {
@@ -68,21 +57,14 @@ export const Polar: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    layer({ coord: Coord.clock(), w: args.w, h: args.h }, [
-      chart(seafood)
-        .flow(
-          scatter({
-            by: "lake",
-            x: "lake",
-            w: 2 * Math.PI,
-          }).translate({ y: 50 }),
-          stack({ by: field("species").sort("count"), dir: "y", label: false })
-        )
-        .mark(rect({ w: 0.1, h: "count", fill: "species" }).name("bars")),
-      chart(selectAll("bars"))
-        .flow(group({ by: "species" }))
-        .mark(ribbon({ opacity: 0.8 })),
-    ]).render(container, { axes: true });
+    chart(seafood, { w: args.w, h: args.h, coord: Coord.clock({ innerRadius: 0.2 }) })
+      .flow(
+        spread({ by: "lake", dir: "x", spacing: fr(3) }),
+        stack({ by: field("species").sort("count"), dir: "y" })
+      )
+      .mark(rect({ h: "count", fill: "species" }))
+      .layer(ribbon({ opacity: 0.8 }))
+      .render(container);
 
     return container;
   },

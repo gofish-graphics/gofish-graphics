@@ -24,6 +24,28 @@ import {
 } from "../constraints/claimPlacement";
 import { type ConstraintSpec } from "../constraints";
 import type { ResolvedOperands } from "../constraints/shared";
+import { chainOn } from "../layoutWarnings";
+
+// A spread that spans a cycle needs room after the last band, too. Reserve
+// it in the claim only: the placement chain still has n - 1 edges.
+function closingGap(node: GoFishNode, axis: 0 | 1): Pwl.Value | undefined {
+  const chain = chainOn(node, axis);
+  if (
+    !chain ||
+    chain.glue ||
+    chain.spacing.kind !== "box" ||
+    chain.children.length < 2
+  )
+    return;
+  // A row within a sector has two distinct ends, even on a full turn.
+  let scope = node;
+  while (scope.parent && !scope.isScope(axis)) {
+    if (scope.inSlot(axis) || scope.givenRoom(axis)) return;
+    scope = scope.parent;
+  }
+  if (!scope._space?.fullCycles?.includes(axis)) return;
+  return node.gapOf(chain, axis);
+}
 
 /** What a child is to its parent's plan on one axis, about its data 0, in
  *  the parent's axis order. */
@@ -441,8 +463,15 @@ export function buildPlan(
     plot[1].push(pLo);
     roomOn(plot);
   }
-  const env = ([up, down]: [Pwl.Value[], Pwl.Value[]]) =>
-    up.length === 0 ? undefined : Extent(Pwl.envelope(up), Pwl.envelope(down));
+  const gap = closingGap(node, axis);
+  const env = ([up, down]: [Pwl.Value[], Pwl.Value[]]) => {
+    if (up.length === 0) return undefined;
+    const end = Pwl.envelope(up);
+    return Extent(
+      gap === undefined ? end : Pwl.add(end, gap),
+      Pwl.envelope(down)
+    );
+  };
   const sBox = env(box);
   const sWhole = env(whole);
   // A `transform.scale` draws the content scaled about the layer's data 0.
