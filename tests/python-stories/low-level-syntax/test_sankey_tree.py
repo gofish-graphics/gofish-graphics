@@ -6,7 +6,22 @@ hierarchical tokens, and `connect` ribbons link each source to its target by
 `ref`. The bar tiers and the ribbons all live in one `layer`.
 """
 
-from gofish import layer, spread, ribbon, rect, ref, Curve
+from gofish import (
+    Color,
+    Curve,
+    anchors,
+    chart,
+    flow,
+    fr,
+    group,
+    layer,
+    rect,
+    ref,
+    ribbon,
+    select_all,
+    spread,
+    stack,
+)
 from python_stories.data import TITANIC, COLORS
 from python_stories._lowlevel_helpers import group_by, sum_by
 
@@ -178,4 +193,84 @@ def story_default():
     return (
         layer([bars]).relate(lambda: ribbons),
         {"axes": True},
+    )
+
+
+def story_anchors():
+    def from_(by):
+        return flow(stack(by=by, dir="y")).anchor(at="x-end", size="count")
+
+    to = flow().anchor(at="x-start", size=fr(1))
+
+    tiers = {"dir": "x", "spacing": 64, "alignment": "middle"}
+
+    def branches(by, spacing):
+        return spread(by=by, dir="y", spacing=spacing, reverse=True)
+
+    bar = {"w": 40, "h": "count"}
+
+    def fate(d):
+        return _tgt_color(d["sex"], d["survived"])
+
+    total = rect(**bar, fill=_NEUTRAL).anchors(**{"class": from_("class")}).name("bars")
+    cls = (
+        rect(**bar, fill="class")
+        .anchors(**{"class": to, "sex": from_("sex")})
+        .name("bars")
+    )
+    sex = (
+        rect(**bar, fill="sex")
+        .anchors(sex=to, survived=from_("survived"))
+        .name("bars")
+    )
+    survived = rect(**bar, fill=fate).anchors(survived=to).name("bars")
+
+    sexes = (
+        chart(axes=False)
+        .flow(branches("sex", 4))
+        .mark(
+            spread(
+                [
+                    sex,
+                    chart(axes=False).flow(branches("survived", 8)).mark(survived),
+                ],
+                **tiers,
+            )
+        )
+    )
+    classes = (
+        chart(axes=False)
+        .flow(branches("class", 2))
+        .mark(spread([cls, sexes], **tiers))
+    )
+
+    band = {"opacity": 0.7, "blend_mode": "multiply"}
+    bars = select_all("bars")
+    sex_color = {"Female": _C6[4], "Male": _C6[5]}
+
+    return (
+        layer(
+            [
+                chart(TITANIC).mark(spread([total, classes], **tiers)),
+                chart(bars)
+                .flow(anchors("class"), group(by="class"))
+                .mark(ribbon(**band, fill="class")),
+                chart(bars)
+                .flow(anchors("sex"), group(by="class"), group(by="sex"))
+                .mark(ribbon(**band, fill="sex")),
+                chart(bars)
+                .flow(
+                    anchors("survived"),
+                    group(by="class"),
+                    group(by="sex"),
+                    group(by="survived"),
+                )
+                .mark(ribbon(**band, fill=fate)),
+            ],
+            scales={
+                "class": {"color": Color.palette(_CLASS_COLOR)},
+                "sex": {"color": Color.palette(sex_color)},
+            },
+        ),
+        {"h": 306.1, "axes": False, "legend": False},
     )

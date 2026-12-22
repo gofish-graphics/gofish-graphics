@@ -1,0 +1,100 @@
+[
+  {
+    "id": "iPhone to Net sales",
+    "source": "iPhone",
+    "target": "Net sales",
+    "value": 201183,
+    "kind": "revenue"
+  },
+  {
+    "id": "Mac to Net sales",
+    "source": "Mac",
+    "target": "Net sales",
+    "value": 29984,
+    "kind": "revenue"
+  },
+  {
+    "id": "iPad to Net sales",
+    "source": "iPad",
+    "target": "Net sales",
+    "value": 26694,
+    "kind": "revenue"
+  },
+  {
+    "id": "Wearables & home to Net sales",
+    "source": "Wearables & home",
+    "target": "Net sales",
+    "value": 37005,
+    "kind": "revenue"
+  },
+  {
+    "id": "Services to Net sales",
+    "source": "Services",
+    "target": "Net sales",
+    "value": 96169,
+    "kind": "revenue"
+  },
+  {
+    "id": "Net sales to Gross margin",
+    "source": "Net sales",
+    "target": "Gross margin",
+    "value": 180683,
+    "kind": "profit"
+  },
+  {
+    "id": "Net sales to Cost of sales",
+    "source": "Net sales",
+    "target": "Cost of sales",
+    "value": 210352,
+    "kind": "cost"
+  },
+  {
+    "id": "Other income to Income before tax",
+    "source": "Other income",
+    "target": "Income before tax",
+    "value": 269,
+    "kind": "profit"
+  },
+  {
+    "id": "Gross margin to Operating income",
+    "source": "Gross margin",
+    "target": "Operating income",
+    "value": 123216,
+    "kind": "profit"
+  },
+  {
+    "id": "Gross margin to R&D",
+    "source": "Gross margin",
+    "target": "R&D",
+    "value": 31370,
+    "kind": "cost"
+  },
+  {
+    "id": "Gross margin to Selling & admin",
+    "source": "Gross margin",
+    "target": "Selling & admin",
+    "value": 26097,
+    "kind": "cost"
+  },
+  {
+    "id": "Operating income to Income before tax",
+    "source": "Operating income",
+    "target": "Income before tax",
+    "value": 123216,
+    "kind": "profit"
+  },
+  {
+    "id": "Income before tax to Net income",
+    "source": "Income before tax",
+    "target": "Net income",
+    "value": 93736,
+    "kind": "profit"
+  },
+  {
+    "id": "Income before tax to Income tax",
+    "source": "Income before tax",
+    "target": "Income tax",
+    "value": 29749,
+    "kind": "cost"
+  }
+]

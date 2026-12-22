@@ -324,3 +324,8 @@ SOIL_SAMPLES = load_json("soil_samples")
 # target, value, sourceOrder, targetOrder}.
 ENERGY_NODES = load_json("energy_nodes")
 ENERGY_LINKS = load_json("energy_links")
+
+# Apple's fiscal 2024 income statement as a sankey's nodes and links. Mirrors
+# packages/gofish-graphics/src/data/appleIncome.ts (dumped from it).
+INCOME_NODES = load_json("income_nodes")
+INCOME_LINKS = load_json("income_links")
