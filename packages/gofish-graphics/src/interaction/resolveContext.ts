@@ -21,7 +21,7 @@
  * be handed the registrar in. This is the domain's one special case, and it is
  * the pattern Solid uses for its tracked reads (its `Listener`): a dynamic
  * scope. Where GoFish calls into user code, it calls it SYNCHRONOUSLY inside
- * `inBuildScope(context, fn)`, which sets the scope for that one
+ * `withRegistrar(context.registrar, fn)`, which sets the scope for that one
  * call and restores it before returning. The scope is set only while such a
  * call is on the stack, so it can never name another chart: JavaScript does
  * not interleave synchronous code, and two charts resolving at once take
@@ -55,7 +55,6 @@
  * that readable schedule a full re-run of every chart that read it.
  */
 import type { InputPrimitive, SpecInvalidator } from "./types";
-import type { Straightline } from "../ast/choice/firstFit";
 
 /** The registration surface library inputs see. It is also a
  *  {@link SpecInvalidator}: a spec-read (outside `live()`) adds THIS registrar
@@ -66,30 +65,24 @@ export interface Registrar extends SpecInvalidator {
   registerInput(input: InputPrimitive): void;
 }
 
-/** What a build carries to every call into user code: the chart's registrar,
- *  and the straightline spec it builds (`choice/firstFit.ts`), which a
- *  `firstFit` met in the call reads. A `LayerContext` is one. */
-export type BuildScope = {
-  readonly registrar: Registrar | undefined;
-  readonly straightline: Straightline | undefined;
-};
-
-/** The build scope of the synchronous user call in progress, if any. Set
- *  only by {@link inBuildScope}, for the length of one synchronous call. */
-let scoped: BuildScope | undefined;
+/** The registrar of the synchronous user call in progress, if any. Set only by
+ *  {@link withRegistrar}, for the length of one synchronous call. */
+let scoped: Registrar | undefined;
 
 /**
- * Call `fn`, user code reached from a resolve, in `scope`: its input reads
- * register with the scope's registrar, and a root `LayerContext` it builds
- * takes the scope's registrar and straightline. The scope is the context the
- * call is made in, or none. Synchronous: the scope ends when `fn` returns,
- * so a promise `fn` returns is not in it (see the module header). Call it at
- * the one place GoFish calls each kind of user code.
+ * Call `fn`, user code reached from a resolve, with `registrar` as the scope
+ * its input reads register with: the registrar of the context the call is
+ * made in, or none. Synchronous: the scope ends when `fn` returns, so a
+ * promise `fn` returns is not in it (see the module header). Call it at the
+ * one place GoFish calls each kind of user code.
  */
-export function inBuildScope<T>(scope: BuildScope | undefined, fn: () => T): T {
-  if (scope === scoped) return fn();
+export function withRegistrar<T>(
+  registrar: Registrar | undefined,
+  fn: () => T
+): T {
+  if (registrar === scoped) return fn();
   const prev = scoped;
-  scoped = scope;
+  scoped = registrar;
   try {
     return fn();
   } finally {
@@ -100,13 +93,7 @@ export function inBuildScope<T>(scope: BuildScope | undefined, fn: () => T): T {
 /** The registrar of the synchronous user call in progress, if any. A root
  *  `LayerContext` built with no registrar of its own (a node operator called
  *  in a component thunk) takes it from here, and carries it on from then on. */
-export const scopedRegistrar = (): Registrar | undefined => scoped?.registrar;
-
-/** The straightline of the synchronous user call in progress, if any, which
- *  a root `LayerContext` built with none of its own takes, as it takes the
- *  registrar. */
-export const scopedStraightline = (): Straightline | undefined =>
-  scoped?.straightline;
+export const scopedRegistrar = (): Registrar | undefined => scoped;
 
 let liveEvalDepth = 0;
 

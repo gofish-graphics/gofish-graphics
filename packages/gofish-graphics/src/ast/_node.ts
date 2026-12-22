@@ -9,6 +9,7 @@
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
 import type { Straightline } from "./choice/firstFit";
+import type { TickRow } from "./axes/thinTicks";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
@@ -600,14 +601,9 @@ export type RenderSession = {
   /** The category label rows `label.angle: "auto"` hid in this render, and
    *  the field each labels (`axes/autoLabelAngle.ts`). */
   hiddenLabelRows?: { row: LabelRow; field?: string }[];
-  /** Whether the render can lay its tree out again as another straightline
-   *  spec (`GoFishNode.rebuild`). A tree it cannot has no choice of tick
-   *  step, and draws its default ticks. */
-  relayable?: boolean;
-  /** The numeric axes elaborated in this render, in order: each one's
-   *  choice of tick step is keyed by its place here, which is the same in
-   *  every straightline spec of one tree. */
-  numericAxes?: Map<GoFishNode, number>;
+  /** The ticks of each numeric axis elaborated in this render, thinned once
+   *  the layout has placed them (`axes/thinTicks.ts`). */
+  tickRows?: TickRow[];
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1558,23 +1554,9 @@ export class GoFishNode {
   /** Set on a tick or category label `Text` made by axis elaboration: the
    *  label row it belongs to — which axis (`dim`), whether it labels
    *  categories or continuous ticks (`kind`), and its level's depth among
-   *  the levels of the dim (0 = nearest the plot) — and, for a category
-   *  row, the data field it labels (its ordinal space's measure).
-   *  The choices of labels read these tags after layout to test a row's
-   *  labels on their own (see choice/labelRows.ts). */
-  public axisLabel?: LabelRow & {
-    field?: string;
-    /** The screen side of the plot the row is on: top or left is
-     *  `"start"`. */
-    side: "start" | "end";
-    /** `"start"` for a label placed at the start of the run it labels
-     *  (`label.align`); else it is placed at its tick. */
-    align?: "start";
-    /** A numeric axis's label: its tick's value, and the key of its axis's
-     *  choice of tick step, if it has one. */
-    value?: number;
-    ticks?: string;
-  };
+   *  the levels of the dim (0 = nearest the plot).
+   *  The check of a laid-out result reads them (`choice/score.ts`). */
+  public axisLabel?: LabelRow;
   /** Per axis, whether this node reads its place there from refs (an
    *  ordinal axis's label span, which lies along the slots it spans): where
    *  it lands only layout knows, so it is ink there. It draws its box, but

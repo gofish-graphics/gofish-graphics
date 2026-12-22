@@ -21,8 +21,7 @@ import {
   markContext,
   resolveMarkResult,
 } from "./marks/markResult";
-import { inBuildScope } from "../interaction/resolveContext";
-import type { Choosable } from "./choice/firstFit";
+import { withRegistrar } from "../interaction/resolveContext";
 import { collectNotes, keepNotes } from "./diagnostics";
 import {
   CHANNEL_INFER,
@@ -374,10 +373,7 @@ export function createNodeOperatorSequential<T extends Record<string, any>, R>(
  */
 export type NameableMark<T> = Mark<T> & {
   name(layerName: string | Token): NameableMark<T>;
-  label(
-    accessor: LabelAccessor,
-    options?: Choosable<LabelOptions>
-  ): NameableMark<T>;
+  label(accessor: LabelAccessor, options?: LabelOptions): NameableMark<T>;
   zOrder(value: ZOrderValue<T>): NameableMark<T>;
   /** Lay the mark out and paint nothing (`GoFishNode.hidden`). */
   hidden(value?: HiddenValue<T>): NameableMark<T>;
@@ -555,7 +551,7 @@ function buildCreatedMark(
     // The notes the channels find (a sum of a column whose merge is not
     // declared) are kept on the node built (`GoFishNode.notes`).
     const [pendingRaw, notes] = collectNotes(() =>
-      inBuildScope(_layerContext, () => {
+      withRegistrar(_layerContext.registrar, () => {
         for (const propName of Object.keys(resolvedOpts)) {
           if (propName === "debug") continue;
           const channelSpec = channels[propName];

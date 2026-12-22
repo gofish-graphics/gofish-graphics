@@ -45,8 +45,7 @@ import {
   resolveMarkResult,
   stashLayerName,
 } from "./markResult";
-import { inBuildScope } from "../../interaction/resolveContext";
-import { FirstFit, straightline, type Choosable } from "../choice/firstFit";
+import { withRegistrar } from "../../interaction/resolveContext";
 import { collectNotes, keepNotes, type Diagnostic } from "../diagnostics";
 import {
   CHANNEL_INFER,
@@ -547,16 +546,8 @@ const groupNameModifier = {
  */
 function labelIRField(
   accessor: LabelAccessor,
-  options?: Choosable<LabelOptions>
+  options?: LabelOptions
 ): Record<string, unknown> | undefined {
-  if (options instanceof FirstFit) {
-    options.alternatives.forEach((o) =>
-      rejectRemovedFontOptions(o as Record<string, unknown>, ".label()")
-    );
-    // A choice of options is kept as is; the emitter decides its wire form
-    // (`wireLabels` in serialize/toJSON.ts).
-    return { accessor, options };
-  }
   rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
   if (typeof accessor === "string") {
     return {
@@ -617,12 +608,9 @@ function pushLabelField(
  * layers are known.
  */
 const labelOptionsIn = (
-  given: Choosable<LabelOptions> | undefined,
+  options: LabelOptions | undefined,
   layerContext: LayerContext | undefined
 ): LabelOptions | undefined => {
-  // A `firstFit` among the options, or in them, is the alternative this
-  // build's straightline spec gives it (`choice/firstFit.ts`).
-  const options = straightline(given, layerContext?.straightline);
   const avoiding = options?.avoiding;
   return avoiding instanceof GoFishRef &&
     avoiding.multiplicity === "all" &&
@@ -646,7 +634,7 @@ export const labelModifier = {
     });
   },
 } satisfies ModifierConfig<
-  [accessor: LabelAccessor, options?: Choosable<LabelOptions>, call?: object]
+  [accessor: LabelAccessor, options?: LabelOptions, call?: object]
 >;
 
 /**
@@ -674,7 +662,9 @@ function datumValueModifier<V extends number | boolean>(
       // The one call of the callback, after the mark's own `await`.
       set(
         node,
-        typeof v === "function" ? inBuildScope(layerContext, () => v(datum)) : v
+        typeof v === "function"
+          ? withRegistrar(layerContext.registrar, () => v(datum))
+          : v
       );
     },
     resolveArgs: (value) =>
@@ -1022,7 +1012,7 @@ export type TranslatableOperator<T, U> = Operator<T, U> & {
   name(layerName: string | Token): TranslatableOperator<T, U>;
   label(
     accessor: LabelAccessor,
-    options?: Choosable<LabelOptions>
+    options?: LabelOptions
   ): TranslatableOperator<T, U>;
   /** How this operator's CHILDREN are arranged in time in each phase of an
    *  animation: `time.stagger({ ... })` or `time.parallel()`. */
@@ -1099,7 +1089,7 @@ function translateOperator<T, U>(
     attachChainedMethod(
       withTranslate,
       "label",
-      (accessor: LabelAccessor, options?: Choosable<LabelOptions>) => {
+      (accessor: LabelAccessor, options?: LabelOptions) => {
         (operator as any).label(accessor, options);
         const tag = wireOf(translated);
         if (tag) {
@@ -1348,7 +1338,7 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
   // The one call of an operator's channel functions, with the notes they
   // find (a sum of a column whose merge is not declared).
   const [withChannels, notes] = collectNotes(() =>
-    inBuildScope(layerContext, () =>
+    withRegistrar(layerContext.registrar, () =>
       applyChannels(resolved, channels, d, entries, operator)
     )
   );
@@ -1369,7 +1359,7 @@ async function layOut<Options>(
   notes: readonly Diagnostic[]
 ): Promise<GoFishNode> {
   const [pending, more] = collectNotes(() =>
-    inBuildScope(layerContext, () => layout(opts, nodes))
+    withRegistrar(layerContext.registrar, () => layout(opts, nodes))
   );
   const node = (await pending) as GoFishNode;
   keepNotes(node, [...notes, ...more]);
@@ -1680,7 +1670,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
     attachChainedMethod(
       withTranslate,
       "label",
-      (accessor: LabelAccessor, options?: Choosable<LabelOptions>) => {
+      (accessor: LabelAccessor, options?: LabelOptions) => {
         groupModifiers = [
           ...groupModifiers,
           {

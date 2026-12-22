@@ -1,17 +1,28 @@
 /**
- * Unit tests for `label.angle: "auto"`: one choice per label row
+ * Unit tests for `label.angle: "auto"`: a choice for the category label row
+ * nearest the plot
  * (`src/ast/axes/autoLabelAngle.ts`) on the render's choice engine
  * (`src/ast/choice/firstFit.ts`), with its check (`src/ast/choice/score.ts`),
  * and the option's validation. Run: `tsx src/tests/autoLabelAngle.test.ts`
  * (wired into `pnpm test` as `test:auto-label-angle`).
  *
- * The contract: each label row (axis depth) is a choice among 0°, -45°, -90°
- * (and, for a category row, hidden), in that order. The render draws the
+ * The contract: the category row nearest the plot is a choice among 0°, -45°,
+ * -90° and hidden, in that order; every other row is upright. The render draws the
  * first straightline spec whose labels do not overlap; when none passes, the
  * one with the least overlap, ties going to the earlier.
  */
 // The library first, so its modules initialize in their usual order.
-import { chart, spread, rect, field, scatter, line, Unit, typed } from "../lib";
+import {
+  chart,
+  spread,
+  rect,
+  field,
+  scatter,
+  line,
+  circle,
+  Unit,
+  typed,
+} from "../lib";
 import * as Serialize from "../serialize";
 import { inferColor } from "../ast/channels";
 import { datum } from "../ast/data";
@@ -99,8 +110,9 @@ ok(
 // --- choosing a setting on synthetic label geometry --------------------------
 
 // A labels-only "chart" with an inner row (depth 0) and an outer row (depth
-// 1, far enough below that no turn reaches it), each its own choice
-// (`autoRowSetting`), laid out by the engine. A
+// 1, far enough below that no turn reaches it), set by `autoRowSetting` and
+// laid out by the engine. Only the category row nearest the plot is a choice:
+// a row outside it has no setting (`undefined`), which draws it upright. A
 // hidden row draws no labels. The angle Text receives is counterclockwise;
 // the screen-clockwise user angle is its negation.
 const pickRows = async (
@@ -115,8 +127,17 @@ const pickRows = async (
   const { result } = await firstPassing(
     async (line) => {
       const session = { straightline: line } as RenderSession;
-      const a = autoRowSetting({ dim: 0, kind: innerKind, depth: 0 }, session);
-      const b = autoRowSetting({ dim: 0, kind: "ordinal", depth: 1 }, session);
+      const field = undefined;
+      const categories = innerKind === "ordinal";
+      const a = autoRowSetting(
+        { dim: 0, kind: innerKind, depth: 0 },
+        session,
+        categories ? { field, nearest: true } : undefined
+      );
+      const b = autoRowSetting({ dim: 0, kind: "ordinal", depth: 1 }, session, {
+        field,
+        nearest: !categories,
+      });
       return {
         result: {
           picks: [a, b],
@@ -132,15 +153,18 @@ const pickRows = async (
 };
 
 console.log("choosing a setting per row");
-ok("0° fits → 0°", (await pickRows([20, 30], [30, 100])).join() === "0,0");
 ok(
-  "inner collides at 0°, outer fits → inner -45°, outer 0°",
-  (await pickRows([60, 20], [30, 100])).join() === "-45,0",
+  "0° fits → 0°, and the outer row has no setting",
+  (await pickRows([20, 30], [30, 100])).join() === "0,"
+);
+ok(
+  "inner collides at 0°, outer fits → inner -45°, outer upright",
+  (await pickRows([60, 20], [30, 100])).join() === "-45,",
   (await pickRows([60, 20], [30, 100])).join()
 );
 ok(
-  "inner fits only at -90°, outer fits → inner -90°, outer 0°",
-  (await pickRows([60, 13], [30, 100])).join() === "-90,0",
+  "inner fits only at -90°, outer fits → inner -90°, outer upright",
+  (await pickRows([60, 13], [30, 100])).join() === "-90,",
   (await pickRows([60, 13], [30, 100])).join()
 );
 {
@@ -148,7 +172,7 @@ ok(
   const again = await pickRows([60, 4], [30, 100]);
   ok(
     "a category row colliding at 0°, -45° and -90° is hidden, deterministically",
-    first.join() === "hidden,0" && again.join() === "hidden,0",
+    first.join() === "hidden," && again.join() === "hidden,",
     first.join()
   );
 }
@@ -164,7 +188,10 @@ ok(
 {
   let threw = "";
   try {
-    autoRowSetting({ dim: 0, kind: "ordinal", depth: 0 }, {} as RenderSession);
+    autoRowSetting({ dim: 0, kind: "ordinal", depth: 0 }, {} as RenderSession, {
+      field: undefined,
+      nearest: true,
+    });
   } catch (e) {
     threw = (e as Error).message;
   }
@@ -245,16 +272,21 @@ const groupedProducts = () =>
     )
     .mark(rect({ h: "sales", fill: "product" }));
 
+/** One panel: sales by row, over a numeric x axis. */
+const scatterPanel = () =>
+  chart()
+    .flow(scatter({ by: "i", x: "i", y: "sales" }))
+    .mark(circle({ r: 2 })) as any;
+
 /** The distinct rotations of the inner (product) and outer (region) rows.
- *  The y axis is off: at this height its tick labels sit closer than the
- *  check's clearance, so no straightline spec would pass (see
- *  `choice/score.ts`). */
+ *  The y axis is on: at this height its usual ticks would sit too close, and
+ *  it draws fewer (`axes/thinTicks.ts`), so its labels never fail the check. */
 const rowAngles = async (w: number): Promise<[number[], number[]]> => {
   const doc = await groupedProducts().toDisplayList({
     w,
     h: 210,
     legend: false,
-    axes: { x: { label: { angle: "auto" } }, y: false },
+    axes: { x: { label: { angle: "auto" } } },
   });
   const inner = new Set<number>();
   const outer = new Set<number>();
@@ -290,7 +322,14 @@ console.log("end to end");
   );
 
   // The chosen layout passes the check: no two of its labels overlap.
-  for (const w of [900, 400, 220, 90]) {
+  // At 90 px the outer names overlap too. Only the row nearest the plot is a
+  // choice, so it is hidden, they stay, and the one overlap left is theirs.
+  for (const [w, pairs] of [
+    [900, 0],
+    [400, 0],
+    [220, 0],
+    [90, 1],
+  ]) {
     const builder = groupedProducts();
     const options = {
       w,
@@ -303,8 +342,10 @@ console.log("end to end");
     const data = await runLayout(options, node);
     const score = scoreLayout(data);
     ok(
-      `w=${w}: the chosen layout passes the check`,
-      layoutPasses(score),
+      pairs === 0
+        ? `w=${w}: the chosen layout passes the check`
+        : `w=${w}: only the outer names overlap`,
+      pairs === 0 ? layoutPasses(score) : score[2] === pairs,
       score.join()
     );
   }
@@ -369,6 +410,28 @@ console.log("end to end");
     ticks.length > 0 && ticks.every((a) => a === 0),
     ticks.join()
   );
+
+  // Panels with a numeric x axis: the panel names are the category row
+  // nearest the plot, though the ticks are nearer, so they turn.
+  const panels = await chart(
+    regionProduct.map((d, i) => ({ ...d, i })),
+    { axes: { x: { label: { angle: "auto" } } } }
+  )
+    .flow(spread({ by: "product", dir: "x", spacing: 12 }))
+    .mark(scatterPanel())
+    .toDisplayList({ w: 260, h: 260 });
+  const names: number[] = [];
+  const find = (it: any) => {
+    if (it.kind === "text" && it.text === "Smartphones")
+      names.push(it.rotate ?? 0);
+    (it.children ?? []).forEach(find);
+  };
+  panels.items.forEach(find);
+  ok(
+    "panel names over numeric axes turn",
+    names.length === 1 && names[0] === -45,
+    names.join()
+  );
 }
 
 // --- the unlabeled-categories warning ----------------------------------------
@@ -406,12 +469,7 @@ const warningsOf = async (
   } finally {
     console.warn = warn;
   }
-  // Only the product row's warning: at w=90 the legend does not fit, so no
-  // straightline spec passes and the least bad one hides the region row too
-  // (the check is one score for the whole chart).
-  return warnings.filter(
-    (w) => w.includes('label.angle: "auto"') && w.includes("product")
-  );
+  return warnings.filter((w) => w.includes('label.angle: "auto"'));
 };
 
 console.log("unlabeled-categories warning");

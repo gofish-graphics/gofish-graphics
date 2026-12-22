@@ -31,7 +31,7 @@ export type {
 export { slider, button } from "./widgets";
 export type { Control, SliderOptions, ButtonOptions } from "./widgets";
 export { InteractionRuntime } from "./runtime";
-export { inBuildScope, inLiveEval, runInLiveEval } from "./resolveContext";
+export { withRegistrar, inLiveEval, runInLiveEval } from "./resolveContext";
 export type { Registrar } from "./resolveContext";
 export { frameConversions, invertAffine } from "./frameScales";
 export type { FrameConversions } from "./frameScales";

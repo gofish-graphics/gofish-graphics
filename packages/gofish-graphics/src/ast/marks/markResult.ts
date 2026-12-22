@@ -18,8 +18,7 @@ import { isToken } from "../createName";
 import type { Mark, MarkChild } from "../types";
 import {
   scopedRegistrar,
-  scopedStraightline,
-  inBuildScope,
+  withRegistrar,
   type Registrar,
 } from "../../interaction/resolveContext";
 import { FirstFit, straightline, type Straightline } from "../choice/firstFit";
@@ -73,8 +72,8 @@ export class LayerContext {
    * nested registry has its parent's. A root has the one it was given: a
    * render's root gets its chart's (`RenderPass.registrar`), and a name
    * boundary (a `createMark` body) gets the registrar of the scope it bounds
-   * (`new LayerContext(undefined, ctx.registrar, ctx.straightline)`). A root built with none
-   * takes the registrar of the synchronous user call it is built in, if any
+   * (`new LayerContext(undefined, ctx.registrar, ctx.straightline)`). A root
+   * built with none takes the registrar of the synchronous user call it is built in, if any
    * (a node operator called in a component thunk, or a mark user code calls
    * directly, {@link markContext}), and carries it on from then on. This is the one fallback to the scope.
    */
@@ -83,8 +82,9 @@ export class LayerContext {
   /**
    * The straightline spec this registry is built as (`choice/firstFit.ts`):
    * which alternative each `firstFit` met in its scope takes. It is carried
-   * as the registrar is: a nested registry has its parent's, a root has the
-   * one it was given (a render's build), or the one in scope.
+   * as the registrar is, except that no scope supplies it: a nested registry
+   * has its parent's, and a root has the one it was given (a render's
+   * build), or none, where a `firstFit` is an error.
    */
   readonly straightline: Straightline | undefined;
 
@@ -97,9 +97,7 @@ export class LayerContext {
     this.registrar = parent
       ? parent.registrar
       : (registrar ?? scopedRegistrar());
-    this.straightline = parent
-      ? parent.straightline
-      : (straightline ?? scopedStraightline());
+    this.straightline = parent ? parent.straightline : straightline;
     parent?.kids.push(this);
   }
 
@@ -293,7 +291,9 @@ export function callMark(
   key: string | number | undefined,
   layerContext: LayerContext
 ): ReturnType<Mark<any>> {
-  return inBuildScope(layerContext, () => mark(rows as any, key, layerContext));
+  return withRegistrar(layerContext.registrar, () =>
+    mark(rows as any, key, layerContext)
+  );
 }
 
 /**

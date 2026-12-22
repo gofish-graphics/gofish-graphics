@@ -143,7 +143,7 @@ export function attachBuilderTerminals(
       value: function (this: unknown, ...args: any[]) {
         const resolveHere = async (
           pass?: RenderPass,
-          line: Straightline = Straightline.first()
+          line: Straightline = new Straightline()
         ): Promise<ResolvedSurface> => {
           const surface = await resolve.call(
             this,

@@ -18,11 +18,8 @@ import { labelNodes } from "../labels/labelNode";
 import { turnPoint, turnedBox } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
 import type { Score } from "./firstFit";
-import type { ResolvedFont } from "../font";
 
-/** Clearance (px) two labels need to count as not overlapping. Default
- *  y-axis tick labels are often closer than this at ordinary heights, so a
- *  spec with them fails every straightline spec (#1487). */
+/** Clearance (px) two labels need to count as not overlapping. */
 const LABEL_GAP = 2;
 
 /** Extents smaller than this are rounding noise, not overlap. */
@@ -37,10 +34,6 @@ export type LabelBox = {
   pivot: [number, number];
   rotate: number;
   rel: BoundingBox;
-  /** An axis label's tag (`GoFishNode.axisLabel`) and the font it is
-   *  drawn in. */
-  row?: NonNullable<GoFishNode["axisLabel"]>;
-  font?: ResolvedFont;
 };
 
 /** Where `n`'s local origin is in the root's frame, plus `local`. */
@@ -102,11 +95,7 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
       }
     } else if (n.axisLabel) {
       const layout = n.renderData?.layout as
-        | {
-            bbox: BoundingBox;
-            anchor: { x: number; y: number };
-            font: ResolvedFont;
-          }
+        | { bbox: BoundingBox; anchor: { x: number; y: number } }
         | undefined;
       if (layout) {
         // The pivot is the glyph anchor, which sits `glyphDy` below the
@@ -117,8 +106,6 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
             (n.renderData?.glyphDy as number | undefined) ?? 0,
           ]),
           rotate: (n.args?.rotate as number | undefined) ?? 0,
-          row: n.axisLabel,
-          font: layout.font,
           rel: {
             minX: layout.bbox.minX - layout.anchor.x,
             maxX: layout.bbox.maxX - layout.anchor.x,
@@ -146,7 +133,7 @@ const overlap1 = (a0: number, a1: number, b0: number, b1: number, pad = 0) =>
 
 /** `b`'s box, turned by `turn` about the frame's origin first: in the
  *  frame where labels at angle `-turn` are upright. */
-export const boxIn = (b: LabelBox, turn: number): BoundingBox => {
+const boxIn = (b: LabelBox, turn: number): BoundingBox => {
   const [px, py] = turnPoint(b.pivot, turn);
   const r = turnedBox(b.rel, b.rotate + turn);
   return {

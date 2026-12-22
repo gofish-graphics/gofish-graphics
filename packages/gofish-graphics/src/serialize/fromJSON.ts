@@ -522,12 +522,6 @@ function relateCallback(relate: RelateIR, ctx: IRContext): RelateFn {
   };
 }
 
-/** Build a single mark from its IR spec. Recurses into combinator children.
- *  `ctx.inputRefs`, when supplied, is the array of real `GoFishRef`s a mark-fn's
- *  input held — an `{__inputRef: i}` sentinel anywhere in the (possibly
- *  Python-returned) mark tree resolves back to `inputRefs[i]`, letting a
- *  Python mark-fn embed the ref it was handed directly in its returned
- *  layout (mirrors JS `spread({...}, [d[0], text(...)])`). */
 /** `value` with every `firstFit` choice in it (`Frontend.FirstFitIR`, in an
  *  option field whose type declares one) read back as a choice. */
 function choicesFromIR<T>(value: T): T {
@@ -540,6 +534,12 @@ function choicesFromIR<T>(value: T): T {
   ) as T;
 }
 
+/** Build a single mark from its IR spec. Recurses into combinator children.
+ *  `ctx.inputRefs`, when supplied, is the array of real `GoFishRef`s a mark-fn's
+ *  input held — an `{__inputRef: i}` sentinel anywhere in the (possibly
+ *  Python-returned) mark tree resolves back to `inputRefs[i]`, letting a
+ *  Python mark-fn embed the ref it was handed directly in its returned
+ *  layout (mirrors JS `spread({...}, [d[0], text(...)])`). */
 export function mapMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
   const mark = buildMark(markSpec, ctx);
   if (!("__datum" in markSpec)) return mark;

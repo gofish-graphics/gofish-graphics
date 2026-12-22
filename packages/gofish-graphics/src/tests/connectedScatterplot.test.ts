@@ -260,9 +260,6 @@ async function main(): Promise<void> {
     await settle();
     const d = () => container.querySelector("path")?.getAttribute("d") ?? "";
     const before = d();
-    // The render itself may lay out more than once (its axes choose a tick
-    // step); moving the playhead must not run the pipeline again.
-    const rendered = resolves;
     clock.set(1979.25);
     await nextTick();
     const after = d();
@@ -277,11 +274,7 @@ async function main(): Promise<void> {
         lineSegments(docs.get(1979.25))
       ) === undefined
     );
-    ok(
-      "with no pipeline re-run",
-      resolves === rendered,
-      `resolves=${resolves}, ${rendered} at render`
-    );
+    ok("with no pipeline re-run", resolves === 1, `resolves=${resolves}`);
     container.remove();
   }
 

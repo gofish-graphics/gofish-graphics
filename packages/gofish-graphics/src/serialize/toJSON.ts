@@ -178,25 +178,13 @@ function wireLabels(
   label: NonNullable<SerializeTag["label"]>,
   held: HeldMarks
 ): Frontend.LabelSpecIR[] {
-  return label.flatMap(({ accessor, ...opts }) => {
-    if (opts.options instanceof FirstFit) {
-      // TODO(#1484): a choice of `.label()` options has no wire form
-      // yet: a label spec on the wire is flat (`Frontend.LabelSpecIR`), and
-      // where its choice goes is a design question. Like a function
-      // accessor, the label is left out of the IR.
-      console.warn(
-        "[gofish-ir] .label(accessor, firstFit([...])): a choice of label " +
-          "options has no IR form yet; the label is omitted from the IR."
-      );
-      return [];
-    }
-    return [
-      {
+  return label.map(
+    ({ accessor, ...opts }) =>
+      ({
         accessor,
         ...wireFields(Frontend.LABEL_OPTIONS, opts, held),
-      } as Frontend.LabelSpecIR,
-    ];
-  });
+      }) as Frontend.LabelSpecIR
+  );
 }
 
 /**
