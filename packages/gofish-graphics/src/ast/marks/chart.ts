@@ -1234,7 +1234,8 @@ function shapeForm(
   return withWire(nameableMark(mark), { type, opts: options });
 }
 
-/** A line's swatch: a short line across the swatch's box. */
+/** A line's swatch: a short line across the swatch's box, in its stroke, or
+ *  in `fill` where it is given one. */
 const lineSwatch: DrawSwatch = ({ w, h, fill, stroke, ...pen }) =>
   ((rows: any[], key: any, context: any) =>
     (Layer as any)({ w: 1.6 * w, h }, [
@@ -1243,7 +1244,7 @@ const lineSwatch: DrawSwatch = ({ w, h, fill, stroke, ...pen }) =>
         y: () => 0,
         curve: linear(),
         ...pen,
-        stroke: stroke === "none" ? fill : stroke,
+        stroke: fill ?? stroke,
       } as any)(
         [0, 1].map((x) => ({ ...rows[0], x })),
         key,

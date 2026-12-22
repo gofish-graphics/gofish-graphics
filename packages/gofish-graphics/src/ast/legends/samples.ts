@@ -23,7 +23,12 @@ import {
 import isEqual from "lodash/isEqual";
 import { getValueField, isValue } from "../data";
 import { isUnitValue } from "../schema";
-import { isPattern, isResolvedPattern, type PaintValue } from "../paint";
+import {
+  isPattern,
+  isResolvedPattern,
+  type PaintValue,
+  type ResolvedPattern,
+} from "../paint";
 import { squareSwatch } from "../shapes/rect";
 import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
 import type { Mark } from "../types";
@@ -52,25 +57,30 @@ export function paintedMarks(root: GoFishNode): PaintedMarks {
   return marks;
 }
 
-/** `paint` of a mark, as the sample for `unit` is written with it: a paint
- *  the unit's scale draws is the row's own, one read from other data is
- *  none, and a fixed color or pattern is itself. A pattern that reads its
- *  colors from `column` reads them again from the legend's row. */
+/** `paint` of a mark, as the sample for `unit` is written with it, and
+ *  whether it shows the row's value: a paint the unit's scale draws is the
+ *  row's own, one read from other data is none, and a fixed color or
+ *  pattern is itself. A pattern that reads its colors from `column` reads
+ *  them again from the legend's row. */
 function samplePaint(
   node: GoFishNode,
   paint: PaintValue | undefined,
   unit: ColorUnit,
   column: string
-): unknown {
+): { paint: unknown; shows: boolean } {
   if (isResolvedPattern(paint)) {
     const read = [
       paint.background,
       ...[...breadthFirst(paint.unit)].flatMap((n) => n.dataPaints()),
     ].filter((p) => isValue(p) && !isUnitValue(p));
-    return read.every((p) => getValueField(p) === column) ? paint.given : OWN;
+    return read.every((p) => getValueField(p) === column)
+      ? { paint: paint.given, shows: read.length > 0 }
+      : { paint: OWN, shows: true };
   }
-  if (!isValue(paint) || isUnitValue(paint)) return paint;
-  return node.colorScaleOf(paint as DataPaint) === unit ? OWN : "none";
+  if (!isValue(paint) || isUnitValue(paint)) return { paint, shows: false };
+  return node.colorScaleOf(paint as DataPaint) === unit
+    ? { paint: OWN, shows: true }
+    : { paint: "none", shows: false };
 }
 
 /** The sample of a color scale the plot draws `marks` with, as a mark over
@@ -85,25 +95,33 @@ export function sampleOf(
   const swatches = marks.map((n) => n.swatch ?? SQUARE);
   const oneKind = new Set(swatches.map((s) => s.draw)).size === 1;
   const { draw } = oneKind ? swatches[0] : SQUARE;
+  const agreed = <V>(values: V[]) =>
+    values.every((v) => isEqual(v, values[0])) ? values[0] : undefined;
   // Each part of the style on its own: what every mark has, if they agree.
-  const shared: Record<string, unknown> = {};
-  const keys = new Set(swatches.flatMap((s) => Object.keys(s.style)));
-  for (const key of oneKind ? keys : []) {
-    const [first, ...rest] = swatches.map((s, i) => {
-      const part = s.style[key as keyof SwatchStyle];
-      return key === "fill" || key === "stroke"
-        ? samplePaint(marks[i], part as PaintValue, unit, column)
-        : part;
-    });
-    if (rest.every((v) => isEqual(v, first))) shared[key] = first;
+  const style: Record<string, unknown> = {};
+  const patterns: ResolvedPattern[] = [];
+  let shows = false;
+  for (const key of oneKind
+    ? new Set(swatches.flatMap((s) => Object.keys(s.style)))
+    : []) {
+    const parts = swatches.map((s) => s.style[key as keyof SwatchStyle]);
+    if (key !== "fill" && key !== "stroke") {
+      style[key] = agreed(parts);
+      continue;
+    }
+    const sample = agreed(
+      parts.map((p, i) => samplePaint(marks[i], p as PaintValue, unit, column))
+    );
+    shows ||= sample?.shows === true;
+    if (isPattern(sample?.paint)) {
+      // It starts at each sample's corner, so all of them look alike.
+      style[key] = { ...sample.paint, anchor: "box" };
+      patterns.push(...marks.flatMap((n) => n.patterns));
+    } else if (sample === undefined) style[key] = "none";
+    else style[key] = sample.paint === OWN ? own : sample.paint;
   }
-  // A pattern starts at each sample's corner, so all of them look alike.
-  const drawnWith = (p: unknown) =>
-    p === OWN ? own : isPattern(p) ? { ...p, anchor: "box" } : p;
-  const { fill, stroke, ...pen } = shared;
-  const paints = [fill, stroke].some((p) => p === OWN || isPattern(p))
-    ? { fill: drawnWith(fill) ?? "none", stroke: drawnWith(stroke) ?? "none" }
-    : { fill: own, stroke: "none" };
-  const patterns = marks.flatMap((n) => (isPattern(fill) ? n.patterns : []));
-  return draw({ ...swatchSizeOf(unit, patterns), ...pen, ...paints });
+  // Every sample shows its value: as its fill, when no paint the marks
+  // share does (a connector that borrows its color).
+  if (!shows) style.fill = own;
+  return draw({ ...swatchSizeOf(unit, patterns), ...style });
 }

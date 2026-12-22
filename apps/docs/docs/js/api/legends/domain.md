@@ -57,7 +57,7 @@ Pass the result as the data of a [`chart()`](/js/api/core/chart):
 
 | Scale      | Source                   | Rows                                                                                  |
 | ---------- | ------------------------ | ------------------------------------------------------------------------------------- |
-| discrete   | `domain(name)`           | one per value, in the scale's order                                                   |
+| discrete   | `domain(name)`           | one per value, in the order the plot lays them down the screen, else the scale's      |
 | continuous | `domain(name)`           | the scale's round ticks, about as many as an axis draws                               |
 | continuous | `domain(name).ticks(n)`  | about `n` round values inside the domain                                              |
 | continuous | `domain(name).sample(n)` | `n` evenly spaced values from the low end of the domain to the high end, both ends in |

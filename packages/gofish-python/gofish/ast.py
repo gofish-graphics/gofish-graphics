@@ -1718,6 +1718,8 @@ class ChartBuilder(_Root):
             data_ir: Any = {"type": "previous-tier"}
         elif isinstance(self.data, _RefProxy):
             data_ir = _select_ref(self.data)
+        elif isinstance(self.data, DomainSource):
+            data_ir = self.data.to_dict()
         else:
             data_ir = payload.table(self.data)
 
@@ -1767,9 +1769,9 @@ class ChartBuilder(_Root):
             h: Height of the whole graphic in pixels, axes and legend included
             axes: Draw axes (the JS render option ``axes``). Leave unset to
                 use the chart's own ``axes`` option.
-            legend: Which legend entries to draw (the JS render option
-                ``legend``): ``True``, ``False``, or a dict such as
-                ``{"color": False, "y": {"title": "fish"}}``.
+            legend: The legend block (the JS render option ``legend``):
+                ``True``, ``False``, or a dict such as
+                ``{"side": "top", "title": "Catch"}``.
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode
@@ -4423,6 +4425,62 @@ def offset(
     return OffsetMark("offset", child=child, x=x, y=y)
 
 
+class DomainSource:
+    """Chart data read off a scale, made by :func:`domain`. Mirrors JS
+    ``DomainSource``."""
+
+    def __init__(self, field: str, **reading: int):
+        self._field = field
+        self._reading = reading
+
+    def ticks(self, count: int = 10) -> "DomainSource":
+        """About ``count`` round values inside a continuous domain."""
+        return DomainSource(self._field, ticks=count)
+
+    def sample(self, count: int) -> "DomainSource":
+        """``count`` evenly spaced values of a continuous domain, 2 or more,
+        both ends included."""
+        return DomainSource(self._field, sample=count)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"type": "domain", "field": self._field, **self._reading}
+
+
+def domain(field: str) -> DomainSource:
+    """
+    Chart data read off a scale: one row per value of the scale the scope
+    around the chart has for ``field``, each value under ``field``.
+
+        chart(domain("species")).flow(spread(dir="y")).mark(...)
+        chart(domain("count").ticks(3))
+
+    Args:
+        field: A key of ``scales``: a declared unit's name, or the name of a
+            column in no declared unit.
+    """
+    return DomainSource(field)
+
+
+def legend(field: str, legend: Optional[Dict[str, Any]] = None) -> Mark:
+    """
+    The legend a color field's scale draws, as a node to place by hand. The
+    chart's own legend block does not draw it again.
+
+        layer([plot.name("plot"), legend("species").name("key")]).relate(...)
+
+    Args:
+        field: A key of ``scales``: a declared unit's name, or the name of a
+            column in no declared unit.
+        legend: A member of the ``Legend`` family (``Legend.swatches(dir="x")``).
+            Omitted, ``Legend.ramp`` for a gradient, else ``Legend.swatches``.
+    """
+    from ._generated import _to_wire
+
+    if legend is None:
+        return Mark("legend", field=field)
+    return Mark("legend", field=field, legend=_to_wire(("ref", "Legend"), legend, "legend"))
+
+
 def chart(
     data: Any = _PREVIOUS_LAYER_MARKS,
     **options: Any,
@@ -4801,9 +4859,9 @@ class LayerBuilder(_Root):
             h: Height of the whole graphic in pixels, axes and legend included
             axes: Draw axes (the JS render option ``axes``). Leave unset to
                 use the root tier's own ``axes`` option.
-            legend: Which legend entries to draw (the JS render option
-                ``legend``): ``True``, ``False``, or a dict such as
-                ``{"color": False, "y": {"title": "fish"}}``.
+            legend: The legend block (the JS render option ``legend``):
+                ``True``, ``False``, or a dict such as
+                ``{"side": "top", "title": "Catch"}``.
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode

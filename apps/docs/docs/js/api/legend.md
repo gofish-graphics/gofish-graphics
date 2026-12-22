@@ -56,7 +56,7 @@ import { swatches } from "gofish-graphics/legend"; // the same value as Legend.s
 
 | Member              | What it draws                                                        | Default for             |
 | ------------------- | -------------------------------------------------------------------- | ----------------------- |
-| `Legend.swatches()` | One sample per value, filled through the scale, beside its text.     | a palette               |
+| `Legend.swatches()` | One sample per value, painted through the scale, beside its text.    | a palette               |
 | `Legend.ramp()`     | A strip of the gradient over the whole domain, with its round ticks. | a gradient              |
 | `Legend.bracket()`  | A bracket of one round amount of a length, with the amount's text.   | a length with no origin |
 
@@ -66,15 +66,20 @@ the scale: `Legend.swatches()` is a chart of
 `Legend.ramp()` a chart of `domain(field).sample(40)` beside a chart of
 `domain(field).ticks()`. Its rows read the scale and add nothing to it.
 
+The sample of `Legend.swatches()` follows the plot. When every mark the field's
+scale paints is a circle, it is a circle, and when every one is a line, a short
+line, painted on the channel the marks are (a hollow circle stays hollow) in the
+fixed style they share: a stroke's width and dash, an opacity, a pattern. For
+any other mark, or marks of two kinds, it is a square. `mark` replaces it.
+
 With no `legend` in the field's entry, the field gets the member its scale's
 kind gives. `legend: false` draws none, and the marks keep their colors and
 sizes. In place of a member, the slot also takes any node or chart, which is
 drawn where the member would be. A node in the slot has no wire form yet.
 
-A field that drives both a color and a length (a stream colored by its
-lengths) takes one member: the color draws it when it is a color's member,
-and the length when it is `Legend.bracket()`. Each draws its default where
-the member is of the other kind.
+A field states one legend. When it drives both a color and a length (a stream
+colored by its lengths), the member stated is the only one drawn, for the
+scale of its kind. A member with no scale of its kind to draw is an error.
 
 ```ts
 chart(rows, {

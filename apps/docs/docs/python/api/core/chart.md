@@ -264,9 +264,10 @@ for none, or a member of the [`Legend`](/python/api/legend) family
 (`Legend.swatches()`, `Legend.ramp()`, `Legend.bracket()`), each of which
 takes a `title`. A length scale is keyed as its unit is in any `scales` entry: by the name
 of its declared unit (`kg`), else by its column (`count`). A color scale is
-keyed by its field (`species`). A field that drives both a color and a length
-takes one member: each draws the member of its own kind, and its default
-where the member is of the other kind. A stated member is drawn even where the
+keyed by its field (`species`). A field states one legend: when it drives both
+a color and a length, the member stated is the only one drawn, for the scale of
+its kind, and a node is drawn once. A member with no scale of its kind to draw
+is an error. A stated member is drawn even where the
 default would not be. The chart's own `legend` places the block that holds
 them, or turns it off. The marks keep their colors and sizes; only the
 legend goes away.
@@ -289,13 +290,13 @@ chart(data, legend={"side": "top"})
 The length entry's title is set on its `legend`, not on `axes`: a dimension
 with no origin draws no axis, so `axes={"y": ...}` does not apply there.
 
-With `"example"`, the block draws the chart's own mark again over some of
-its rows, at the plot's scales, and seats each field's legend on the part of
+With `"example"`, the block draws one of the chart's marks again, at the
+plot's scales, and seats each field's legend on the part of
 the mark the field drives: a length gets a bracket along its part, and a
 color its swatches or ramp beside the example, with a leader to the part.
-`"example": True` takes the rows of the mark whose values sit nearest the
-middle of each field; `{"where": ..., "w": ..., "h": ...}` names the rows by
-their values. A room stated with `"w"` or `"h"` gives the example scales of
+`"example": True` takes the chart's first mark; `{"where": ..., "w": ...,
+"h": ...}` takes the first mark whose rows all hold the values of `"where"`. A
+room stated with `"w"` or `"h"` gives the example scales of
 its own, so its lengths fit the room; its colors stay the plot's, and fixed
 sizes and areas do not grow. With no room, it is drawn at the plot's scales.
 
@@ -310,10 +311,10 @@ chart(
 )
 ```
 
-A legend placed by hand, as a chart of `domain(field)` or the node
-`legend(field)`, has no Python spelling yet; see
-[`domain`](/python/api/legends/domain) and
-[`legend`](/python/api/legends/legend).
+A legend can also be placed by hand:
+[`legend(field)`](/python/api/legends/legend) is the node a field's legend is,
+and a chart of [`domain(field)`](/python/api/legends/domain) is a legend
+written from the scale's values.
 
 ## Scales
 

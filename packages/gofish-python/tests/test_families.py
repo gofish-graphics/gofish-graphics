@@ -625,3 +625,24 @@ def test_font_family_builds_its_wire_objects():
         "size": {"type": "length", "em": 1.5},
         "weight": 600,
     }
+
+
+def test_domain_and_legend_are_functions_beside_their_families():
+    """`gofish.domain` and `gofish.legend` are functions, also after the
+    family modules of the same names are imported."""
+    from gofish.domain import discrete
+    from gofish.legend import swatches
+
+    importlib.import_module("gofish.legend")
+    from gofish import Domain, Legend, domain, legend, rect
+
+    assert Domain.discrete is discrete and Legend.swatches is swatches
+    rows = lambda source: ir(chart(source).mark(rect()))["data"]
+    assert rows(domain("s")) == {"type": "domain", "field": "s"}
+    assert rows(domain("n").ticks(3)) == {"type": "domain", "field": "n", "ticks": 3}
+    assert rows(domain("n").sample(9)) == {"type": "domain", "field": "n", "sample": 9}
+    assert ir(legend("s").name("key")) == {"type": "legend", "field": "s", "name": "key"}
+    # A member may be used bare, and a sample crosses as its mark's IR.
+    assert ir(legend("n", Legend.ramp))["legend"] == {"kind": "ramp"}
+    sample = ir(legend("s", Legend.swatches(mark=circle(r=5, fill="s"))))["legend"]
+    assert sample["mark"]["type"] == "circle"

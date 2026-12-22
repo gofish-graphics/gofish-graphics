@@ -25,12 +25,12 @@ __all__ = ["swatches", "ramp", "bracket"]
 
 @bare_kind("Legend")
 def swatches(*, dir: Optional[str] = None, title: Optional[str | Literal[False]] = None, mark: Optional[Mark] = None) -> Dict[str, Any]:
-    """One item per value of the field, in the scale's order: a sample filled through the field's scale, with the value's text beside it. A chart of `domain(field)`.
+    """One item per value of the field, in the order the plot lays them down the screen, else the scale's: a sample painted through the field's scale, with the value's text beside it. A chart of `domain(field)`.
 
     Args:
         dir: The direction the items are laid out in: "y", a column, or "x", a row. Omitted, along the legend block: a column beside the plot, a row above or below it.
         title: A line of text above the legend, or false for none. Omitted, none.
-        mark: The sample each item is drawn with: a mark over one row of `domain(field)`, which fills itself by the field. Omitted, a 10 by 10 square filled by the field.
+        mark: The sample each item is drawn with: a mark over one row of `domain(field)`, which paints itself by the field. Omitted, the plot's own mark, 10 pixels tall: if every mark the field's scale paints is a circle, a circle, and if every one is a line, a short line, painted where the plot's marks are (a `fill` or a `stroke`) and in the fixed style they share (a stroke's width and dash, an opacity, a pattern). For any other mark, or marks of two kinds, a square.
     """
     if dir is not None:
         if not isinstance(dir, str):

@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Legends — /internals/frontend/legends
+// </gofish-wiki>
+
 /**
  * A mark's swatch: how a legend's sample of one value looks when the mark
  * is what the value's color paints (`Legend.swatches()`, `legends/samples.ts`).

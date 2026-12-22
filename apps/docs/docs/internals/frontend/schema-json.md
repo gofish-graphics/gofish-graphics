@@ -114,6 +114,25 @@ for the API.
             }
           },
           "description": "An empty chart() scope, whose rows are the enclosing scope's: inside a .layer(...) chain the immediately preceding tier's marks; in a mark position the rows of the partition it sits in."
+        },
+        {
+          "type": "object",
+          "required": ["type", "field"],
+          "properties": {
+            "type": {
+              "const": "domain"
+            },
+            "field": {
+              "type": "string"
+            },
+            "ticks": {
+              "type": "number"
+            },
+            "sample": {
+              "type": "number"
+            }
+          },
+          "description": "domain(field): the values of the scale around the chart, one row each; for a continuous scale, about `ticks` round values, or `sample` evenly spaced ones."
         }
       ]
     },
@@ -3553,6 +3572,73 @@ for the API.
         }
       }
     },
+    "LegendMark": {
+      "description": "`legend(field, legend?)`: the legend a color field's scale draws, as a node to place by hand. The chart's own legend block does not draw it again.",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "const": "legend"
+        },
+        "field": {
+          "type": "string",
+          "description": "A key of `scales`: a declared unit's name, or the name of a column in no declared unit."
+        },
+        "legend": {
+          "$ref": "#/$defs/Legend",
+          "description": "A member of the `Legend` family. Omitted, `Legend.ramp()` for a gradient, else `Legend.swatches()`."
+        },
+        "name": {
+          "type": "string"
+        },
+        "label": {
+          "$ref": "#/$defs/LabelIR"
+        },
+        "relate": {
+          "$ref": "#/$defs/RelateIR"
+        },
+        "zOrder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Number"
+            },
+            {
+              "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "hidden": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/BridgeLambdaSentinel"
+            }
+          ]
+        },
+        "tooltip": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "debug": {
+          "type": "boolean"
+        },
+        "translate": {
+          "$ref": "#/$defs/Translate"
+        }
+      }
+    },
     "RegionMark": {
       "description": "Draws the cell it is in, such as a partition's cell. It has no size or position of its own: on each axis where it is in a cell, it is that cell, placed by its data through the partition's scale, and on an axis where it is in no cell, it fills the space it is given. It draws the cell's outline when the cell has one (a hexagon of Binning.hex, a cell of Binning.voronoi), and a rectangle otherwise.",
       "type": "object",
@@ -4219,6 +4305,9 @@ for the API.
           "$ref": "#/$defs/BlankMark"
         },
         {
+          "$ref": "#/$defs/LegendMark"
+        },
+        {
           "$ref": "#/$defs/RegionMark"
         },
         {
@@ -4471,7 +4560,7 @@ for the API.
                   "$ref": "#/$defs/LegendExample"
                 }
               ],
-              "description": "Hang the guides on one example of the chart's own mark instead of listing them: the chart's own mark drawn again over some of its rows, at the plot's scales, or in a room of its own (`w`, `h`) with scales of its own, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` lets GoFish pick the rows: those of the mark whose bound values sit nearest the middle of each field."
+              "description": "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, or in a room of its own (`w`, `h`) with scales of its own, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` draws the chart's first mark again."
             }
           }
         }
@@ -4484,7 +4573,7 @@ for the API.
         "where": {
           "type": "object",
           "additionalProperties": {},
-          "description": "The chart's rows the example draws: those that hold each of the record's values. Omitted, the rows of the mark whose bound values sit nearest the middle of each field. None is an error."
+          "description": "Values that pick the mark to draw again: the first mark whose rows all hold them. Omitted, the chart's first mark. None is an error."
         },
         "w": {
           "$ref": "#/$defs/Number",
@@ -4495,7 +4584,7 @@ for the API.
           "description": "The example's height in pixels, as `w`."
         }
       },
-      "description": "The example a legend block hangs its guides on (`legend: { example }`): the rows it is drawn over, and its room."
+      "description": "The example a legend block hangs its guides on (`legend: { example }`): the mark it is, and its room."
     },
     "AxisInterval": {
       "type": "object",
@@ -6098,7 +6187,7 @@ for the API.
             },
             "mark": {
               "$ref": "#/$defs/MarkIR",
-              "description": "The sample each item is drawn with: a mark over one row of `domain(field)`, which fills itself by the field. Omitted, a 10 by 10 square filled by the field."
+              "description": "The sample each item is drawn with: a mark over one row of `domain(field)`, which paints itself by the field. Omitted, the plot's own mark, 10 pixels tall: if every mark the field's scale paints is a circle, a circle, and if every one is a line, a short line, painted where the plot's marks are (a `fill` or a `stroke`) and in the fixed style they share (a stroke's width and dash, an opacity, a pattern). For any other mark, or marks of two kinds, a square."
             }
           },
           "required": ["kind"]

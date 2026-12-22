@@ -4,10 +4,10 @@ title: legend
 
 # legend
 
-`legend(field, member?)` is the legend a field's scale would draw, as a node
+`legend(field, legend?)` is the legend a field's scale would draw, as a node
 to place by hand: beside the plot in a `spread`, or by a `.relate()` on a
 layer around it. It reads the scale of the scope around it, as a chart of
-[`domain(field)`](/js/api/legends/domain) does, and draws `member`, by
+[`domain(field)`](/js/api/legends/domain) does, and draws the member given, by
 default the member the field's scale gives.
 
 ::: gofish
@@ -28,7 +28,7 @@ gf.layer([
     gf.Constraint.distribute({ dir: "x", spacing: 24 }, [key, plot]),
     gf.Constraint.align({ y: "start" }, [key, plot]),
   ])
-  .render(root, { legend: false });
+  .render(root);
 ```
 
 :::
@@ -36,25 +36,21 @@ gf.layer([
 ## Signature
 
 ```ts
-legend(field: string, member?: Legend.Legend): LegendBuilder;
+legend(field: string, legend?: Legend.Legend): Mark;
 ```
 
 ## Parameters
 
-| Parameter | Type            | Description                                                                                                           |
-| --------- | --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `field`   | `string`        | A key of `scales`: a declared unit's name, or the name of a column in no declared unit.                               |
-| `member`  | `Legend.Legend` | A member of the [`Legend`](/js/api/legend) family. Omitted, `Legend.ramp()` for a gradient, else `Legend.swatches()`. |
+::: gofish-ref legend
+:::
 
-Returns a node builder with `.name(name)`, which names the node for a
-`.relate()` on a layer around it.
+Returns a mark. `.name(name)` names it for a `.relate()` on a layer around it.
 
 `field` must name a color scale. A length's legend as a node is not
 supported yet
 ([#1322](https://github.com/gofish-graphics/gofish-graphics/issues/1322)).
 
-The render root still draws its own legend block, so a figure that places a
-field's legend by hand renders with `legend: false`.
+The chart's own legend block does not draw the field's legend again.
 
 ## See also
 

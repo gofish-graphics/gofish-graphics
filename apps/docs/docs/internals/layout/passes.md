@@ -349,10 +349,10 @@ if (!isValue(dims[0].min) && !isValue(dims[0].size)) {
 
 **Location**: `src/ast/gofish.tsx` (`layout()`), `src/ast/axes/elaborate.tsx`
 
-`layout()` first fills the stand-ins of every chart of `domain(...)` and
-every `legend(field)` (`expandLateNodes`, after `fitColorDomains` and
-`layoutPatterns`), so a guide is in the tree when axes are assigned and adds
-to no domain (see
+`layout()` first makes every guide in one step (`makeGuides`, after
+`fitColorDomains` and `layoutPatterns`): the charts of `domain(...)` and the
+nodes of `legend(field)` in the tree, and each legend block. So a guide is
+made when axes are assigned, and adds to no domain (see
 [Legends](/internals/frontend/legends#late-nodes-domain-and-the-read-only-rule)).
 `resolveAxes` walks the tree top-down flagging which node _owns_ an axis on
 each dimension, and draws it where the nearest chart's `axes` option turns

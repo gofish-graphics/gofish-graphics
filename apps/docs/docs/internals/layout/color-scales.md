@@ -302,8 +302,9 @@ Tone("accent") })`) is resolved in the scale's scope before the scale is
 made (`resolveRoleEntries`, `roleColor`), and a loop of roles is an error.
 
 The chrome, the labels and the guides are made after the pass, so their
-paints are bound before lowering (`bindLatePaints`, called by
-`lowerToDisplayList`). A role reads the statements of its node's parent,
+paints are bound later (`bindLatePaints`): a guide's when it is made, since a
+pattern in it is laid out right after, and the rest before lowering, by
+`lowerToDisplayList`. A role reads the statements of its node's parent,
 its own `scales` first. A data paint takes the drawn scale of the nearest
 scope around it that holds its column; with none it is an error, since a
 guide paints only by a field a mark around it is colored by. A ring of

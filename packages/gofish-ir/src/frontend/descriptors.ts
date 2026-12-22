@@ -1268,7 +1268,7 @@ export const STRATEGIES = {
     doc: "What a field's legend is: the value of the `legend` part of the field's `scales` entry. Each member is an ordinary chart over the field's scale, made once the render has fixed the scale, so it reads the scale and adds nothing to it. Omitted, the member the field's scale draws by default: `ramp` for a gradient, `swatches` for any other color scale, and `bracket` for a length with no origin.",
     kinds: {
       swatches: {
-        doc: "One item per value of the field, in the scale's order: a sample filled through the field's scale, with the value's text beside it. A chart of `domain(field)`.",
+        doc: "One item per value of the field, in the order the plot lays them down the screen, else the scale's: a sample painted through the field's scale, with the value's text beside it. A chart of `domain(field)`.",
         params: {
           dir: {
             type: t.enum("x", "y"),
@@ -1277,7 +1277,7 @@ export const STRATEGIES = {
           title: legendTitle,
           mark: {
             type: t.ref("MarkIR"),
-            doc: "The sample each item is drawn with: a mark over one row of `domain(field)`, which fills itself by the field. Omitted, a 10 by 10 square filled by the field.",
+            doc: "The sample each item is drawn with: a mark over one row of `domain(field)`, which paints itself by the field. Omitted, the plot's own mark, 10 pixels tall: if every mark the field's scale paints is a circle, a circle, and if every one is a line, a short line, painted where the plot's marks are (a `fill` or a `stroke`) and in the fixed style they share (a stroke's width and dash, an opacity, a pattern). For any other mark, or marks of two kinds, a square.",
           },
         },
       },
@@ -1712,17 +1712,17 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         },
         example: {
           type: t.union(t.literal(true), t.ref("LegendExample")),
-          doc: "Hang the guides on one example of the chart's own mark instead of listing them: the chart's own mark drawn again over some of its rows, at the plot's scales, or in a room of its own (`w`, `h`) with scales of its own, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` lets GoFish pick the rows: those of the mark whose bound values sit nearest the middle of each field.",
+          doc: "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, or in a room of its own (`w`, `h`) with scales of its own, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` draws the chart's first mark again.",
         },
       })
     ),
   },
   LegendExample: {
-    doc: "The example a legend block hangs its guides on (`legend: { example }`): the rows it is drawn over, and its room.",
+    doc: "The example a legend block hangs its guides on (`legend: { example }`): the mark it is, and its room.",
     type: t.object({
       where: {
         type: t.record(t.any),
-        doc: "The chart's rows the example draws: those that hold each of the record's values. Omitted, the rows of the mark whose bound values sit nearest the middle of each field. None is an error.",
+        doc: "Values that pick the mark to draw again: the first mark whose rows all hold them. Omitted, the chart's first mark. None is an error.",
       },
       w: {
         type: t.number,
@@ -2816,6 +2816,21 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       debug: {
         type: t.boolean,
         doc: "Dev-only flag: logs this mark's key and datum to the console as it is built. It changes nothing about what is drawn.",
+      },
+    },
+  }),
+
+  legend: leafMark("legend", {
+    doc: "`legend(field, legend?)`: the legend a color field's scale draws, as a node to place by hand. The chart's own legend block does not draw it again.",
+    fields: {
+      field: {
+        type: t.string,
+        required: true,
+        doc: "A key of `scales`: a declared unit's name, or the name of a column in no declared unit.",
+      },
+      legend: {
+        type: t.ref("Legend"),
+        doc: "A member of the `Legend` family. Omitted, `Legend.ramp()` for a gradient, else `Legend.swatches()`.",
       },
     },
   }),

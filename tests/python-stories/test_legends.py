@@ -1,30 +1,37 @@
 """Equivalent of Legends.stories.tsx — Legends.
 
-A field's legend is stated under its `scales` entry, and the chart's
-`legend` places the block. The stories that write a legend by hand, as a
-chart of `domain(field)` or as `legend(field)`, are exempt
-(`tests/.python-sync-exempt`).
+A field's legend is stated under its `scales` entry, the chart's `legend`
+places the block, and a legend can be written by hand as a chart of
+`domain(field)` or placed as `legend(field)`.
 """
 
 from gofish import (
+    Binning,
     Color,
     Constraint,
     Coord,
     Legend,
     chart,
     circle,
+    derive,
+    domain,
     field,
+    group,
     layer,
+    legend,
+    partition,
     petal,
     rect,
     scatter,
     spread,
     stack,
+    text,
 )
 from python_stories.data import (
     CATCH_LOCATIONS,
     COLORS,
     GAPMINDER_COUNTRIES,
+    PENGUINS,
     SEAFOOD,
 )
 
@@ -61,6 +68,196 @@ def story_swatches_on_top():
     )
 
 
+# The render root owns every scale, so the default block of a figure that
+# places its legend by hand is turned off where it is rendered.
+HAND_PLACED = {"legend": False}
+
+
+def hand_legend():
+    """A legend written by hand: a chart of the species scale's values, one
+    circle and label each."""
+    return (
+        chart(domain("species"))
+        .flow(spread(dir="y", spacing=6, alignment="start"))
+        .mark(
+            spread(
+                [
+                    circle(r=5, fill="species"),
+                    text(text="species", fill="#555"),
+                ],
+                dir="x",
+                spacing=6,
+                alignment="middle",
+            )
+        )
+    )
+
+
+def story_hand_written_beside():
+    """The hand-written legend beside the plot, placed with spread."""
+    return (
+        spread([bars(), hand_legend()], dir="x", spacing=24, alignment="start"),
+        HAND_PLACED,
+    )
+
+
+def story_hand_written_first():
+    """The same legend placed before the plot: its rows are read off the
+    scale and add nothing to it, so the plot keeps its colors."""
+    return (
+        spread([hand_legend(), bars()], dir="x", spacing=24, alignment="start"),
+        HAND_PLACED,
+    )
+
+
+def story_ramp_and_samples():
+    """A gradient's ramp, and under the plot a strip of 24 samples of the
+    same scale drawn by hand."""
+    return (
+        spread(
+            [
+                chart(PENGUINS, w=300, h=220)
+                .flow(scatter(x="Flipper Length (mm)", y="Body Mass (g)"))
+                .mark(circle(r=3, fill="Body Mass (g)")),
+                chart(domain("Body Mass (g)").sample(24))
+                .flow(spread(dir="x", spacing=0))
+                .mark(rect(w=12, h=12, fill="Body Mass (g)")),
+            ],
+            dir="y",
+            spacing=16,
+            alignment="start",
+        ),
+        {},
+    )
+
+
+def story_placed_by_relate():
+    """`legend("species")` placed by hand with `.relate`: left of the plot,
+    aligned with its top."""
+    return (
+        layer([bars().name("plot"), legend("species").name("key")]).relate(
+            lambda plot, key: [
+                Constraint.distribute([key, plot], dir="x", spacing=24),
+                Constraint.align([key, plot], y="start"),
+            ]
+        ),
+        {},
+    )
+
+
+def story_hand_written_length():
+    """A length legend written by hand: a chart of round values of the count
+    scale, each a bar drawn through the plot's own scale, beside the plot,
+    its zero level with the plot's."""
+    return (
+        spread(
+            [
+                bars(),
+                chart(domain("count").ticks(3), axes=False)
+                .flow(
+                    derive(lambda rows: [d for d in rows if d["count"] > 0]),
+                    spread(dir="x", spacing=10, alignment="start"),
+                )
+                .mark(
+                    spread(
+                        [
+                            rect(w=8, h="count", fill="#bbb"),
+                            text(text="count", fill="#555"),
+                        ],
+                        dir="x",
+                        spacing=4,
+                        alignment="end",
+                    )
+                ),
+            ],
+            dir="x",
+            spacing=24,
+            alignment="baseline",
+        ),
+        HAND_PLACED,
+    )
+
+
+def bubbles():
+    """A bubble chart of the countries, each circle's area its population."""
+    return (
+        chart(GAPMINDER_COUNTRIES, w=420, h=300)
+        .flow(scatter(by="Country", x="FertilityRate", y="LifeExpectancy"))
+        .mark(circle(area="Population", fill="Region", opacity=0.7))
+    )
+
+
+def compact(n):
+    """`n` as `Intl.NumberFormat("en-US", {notation: "compact"})` writes a
+    round population."""
+    return f"{n / 1e9:g}B" if n >= 1e9 else f"{n / 1e6:g}M"
+
+
+def populations(rows):
+    """The rows above zero, each with its value written out: Python's
+    `.label()` takes a field, not a function."""
+    return [
+        {**d, "label": compact(d["Population"])} for d in rows if d["Population"] > 0
+    ]
+
+
+def ring(placement, **label):
+    """A circle as large as the plot draws its population, labeled with it."""
+    return circle(
+        area="Population", fill="none", stroke="#555", stroke_width=1
+    ).label("label", placement=placement, color="#555", **label)
+
+
+def story_size_legend():
+    """A size legend written by hand beside a bubble chart: a chart of round
+    values of the population scale, each a circle drawn at the plot's own
+    size for that value, labeled with its value on its right."""
+    return (
+        spread(
+            [
+                bubbles(),
+                chart(domain("Population").ticks(3), axes=False)
+                .flow(
+                    derive(populations),
+                    spread(dir="y", spacing=8),
+                )
+                .mark(ring("outset-right")),
+            ],
+            dir="x",
+            spacing=24,
+            alignment="start",
+        ),
+        HAND_PLACED,
+    )
+
+
+def story_nested_circles():
+    """A nested size legend: circles of round values of the population scale
+    that share one center and one bottom, each labeled inside its top."""
+    return (
+        layer(
+            [
+                spread(
+                    [
+                        bubbles(),
+                        chart(domain("Population").ticks(3), axes=False)
+                        .flow(
+                            derive(populations),
+                            group(alignment={"x": "middle", "y": "start"}),
+                        )
+                        .mark(ring("inset-top", font={"size": 10})),
+                    ],
+                    dir="x",
+                    spacing=24,
+                    alignment="start",
+                )
+            ],
+            scales={"Population": {"size": 70}},
+        ),
+        HAND_PLACED,
+    )
+
+
 BLUES = Color.gradient(["#deebf7", "#08306b"])
 
 # The catch, its count of fish named `fish`, so it is not read in the unit
@@ -91,6 +288,56 @@ def story_ramp_on_top():
             scales={"fish": {"color": BLUES, "legend": Legend.ramp(dir="x")}},
         ),
         {},
+    )
+
+
+def story_ramp_with_histogram():
+    """The gradient's ramp written by hand, with a histogram of the plot's
+    counts above it: the two charts are spread along y, so they share one map
+    along x."""
+    return (
+        layer(
+            [
+                spread(
+                    [
+                        heatmap(),
+                        spread(
+                            [
+                                chart(CATCHES, w=160, h=50, axes=False)
+                                .flow(
+                                    partition(
+                                        by=field("fish").bin(Binning.step(5)),
+                                        dir="x",
+                                    )
+                                )
+                                .mark(
+                                    rect(
+                                        h=field("fish").count(),
+                                        fill="#bbb",
+                                        inset=0.5,
+                                    )
+                                ),
+                                chart(
+                                    domain("fish").sample(40),
+                                    w=160,
+                                    axes={"x": {"title": "fish"}, "y": False},
+                                )
+                                .flow(scatter(x="fish"))
+                                .mark(rect(w=5, h=12, fill="fish")),
+                            ],
+                            dir="y",
+                            spacing=2,
+                            alignment="start",
+                        ),
+                    ],
+                    dir="x",
+                    spacing=24,
+                    alignment="start",
+                )
+            ],
+            scales={"fish": {"color": BLUES}},
+        ),
+        HAND_PLACED,
     )
 
 
@@ -173,8 +420,8 @@ def story_bubble_on_example():
 
 
 def story_bars_on_example():
-    """Stacked bars with the guides hung on the bar GoFish picks: the one
-    nearest the middle of the counts and of the species."""
+    """Stacked bars with the guides hung on the first bar the
+    chart draws."""
     return bars(legend={"example": True}), {}
 
 

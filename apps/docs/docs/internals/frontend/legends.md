@@ -4,6 +4,9 @@ section: Frontend
 order: 51
 status: draft
 covers:
+  - packages/gofish-graphics/src/ast/legends/guides.ts
+  - packages/gofish-graphics/src/ast/legends/samples.ts
+  - packages/gofish-graphics/src/ast/swatch.ts
   - packages/gofish-graphics/src/ast/legends/elaborate.tsx
   - packages/gofish-graphics/src/ast/legends/members.ts
   - packages/gofish-graphics/src/ast/legends/domainSource.ts
@@ -36,51 +39,86 @@ functions a future public API can override.
 
 ## The elaboration pass
 
-A legend is the outermost ring of the chrome of the node that owns the color
-encoding (see [Axes](/internals/frontend/axes#the-elaboration-pass) for how
-`elaborateChrome` builds the rings). The color scales are resolved once for
-the whole render, by a walk from the chart root (`resolveColorScale`), and the
-root owns every scale no chart below it owns, one per column its values come
-from (see [Color Scales](/internals/layout/color-scales)). `layout()` builds
-one legend node per scale the root owns that has something to show (a
-non-empty categorical color map, or a resolved continuous color scale), and
-`legendRing(legends, root, block)` stamps them on the root's chrome request,
-before chrome elaboration wraps any node of the tree; `elaborateChrome` seats
-it as the root's outermost ring. The `axes` option plays no part in a color
-legend, so one appears whenever a color encoding resolved. A length entry
-does follow `axes` ([below](#length-entries)).
+A legend block is the outermost ring of the chrome of the node that owns the
+scales it shows (see [Axes](/internals/frontend/axes#the-elaboration-pass) for
+how `elaborateChrome` builds the rings). Information flows one way:
 
-What each legend is comes from the field's `scales` entry: its `legend` is
-`false`, a member of the `Legend` family (`families/legend.ts`), or a node to
-draw in its place (`legendSlot` in `legends/members.ts` reads the records
-around the owner, nearest first, the render root's `scales` last). Left out,
-it is the member the scale's kind gives (`defaultColorMember`: swatches for a
-palette, a ramp for a gradient). A member is checked against its kind in
-the `Legend` entry of `STRATEGIES` where `legendSlot` finds it, and crosses
-the wire as the plain `{ kind, ...params }` it is, its `mark` as that mark's
-IR. A node in the slot has no wire form yet: beside a member, a mark's IR
-would be a second branch of the same shape, so the descriptor takes `false`
-or a member, and the node is a JS-only spelling. The chart option `legend` places the block
-(`{ side, align, title }`, read by `readLegendOptions`), or with `false`
-draws none. With no legends the root gets no legend ring, and nothing
-reserves its width. The scale still colors the marks.
+1. The plot's marks fix every domain: the color pass
+   (`resolveColorScale`, see [Color Scales](/internals/layout/color-scales)),
+   the type walk, the keyed domains, and `fitColorDomains`.
+2. One step, `makeGuides` (`legends/guides.ts`), makes every guide from those
+   domains: it fills the charts of `domain(field)` and the nodes of
+   `legend(field)` in the tree, then builds the block of each node that owns
+   scales.
+3. Axes are assigned, to the plot, to the charts just filled in, and to the
+   charts in each block. A block is no part of its owner's type, so its charts
+   draw their own axes.
+4. `elaborateChrome` dresses all of them, and `legendRing` seats each block
+   beside its owner. One solve lays the figure out.
 
-The members are built in `legends/members.ts`. `Legend.swatches()` is a chart
-of the scale's values (`swatchesNode`): a `spread` of one item per value, each
-a sample and the value's text in the caption style and the muted tone, laid
-out along the block's direction unless the member gives a `dir`. The sample
-is the member's `mark`, or a square filled by the field. `Legend.ramp()`
-(`rampNode`) is two charts in a `spread` across the ramp, 120 px along it: a
-strip of `domain(field).sample(40)`, each sample a rect filled by the field,
-and the scale's ticks, `domain(field).ticks(5)`, each a short mark and its
-text. Both place their rows with `scatter` along the ramp's `dir` (`"y"`, the
-default, or `"x"`), so they share one map along it. The labels are the
-scale's round values inside its domain; its ends are labeled only where they
-are round. `Legend.bracket()` (`bracketNode`) is a chart of one row, a round
-amount of a length scale, drawn as a bracket of that length. A member's
-`title` heads its legend; a bracket's names its amount instead. A member is
-built with its scale in hand, so it reads its rows with `DomainSource` from
-that scale.
+`makeGuides` lists what each owner has to show as `Guide`s: one per length
+scale the render root maps ([below](#length-entries)), and one per color scale
+the owner owns that has colors from data. The `axes` option plays no part in
+a color legend, so one appears whenever a color encoding resolved. With
+nothing to show, there is no block and nothing reserves its width.
+
+What each guide draws comes from the field's `scales` entry: its `legend` is
+`false`, a member of the `Legend` family (`families/legend.ts`), or a node.
+The entry is read from the records around the owner, nearest first
+(`slotsAround`). A field states one legend (`listGuides`):
+
+- With nothing stated, each of the field's scales draws its default: swatches
+  for a palette, a ramp for a gradient, a bracket for a length.
+- A member draws the field's scale of its kind, and it is the only legend of
+  the field. When the field has no scale of that kind, it is an error.
+- A node is drawn once.
+- `false` draws none. The scale still colors the marks.
+
+`legend(field)` in the figure is the field's legend too, so a block does not
+draw that scale's default again (`ColorUnit.handPlaced`). A chart of
+`domain(field)` is a chart like any other and suppresses nothing. A member
+crosses the wire as the plain `{ kind, ...params }` it is, its `mark` as that
+mark's IR. A node in the slot has no wire form yet (TODO(#1322)). The chart
+option `legend` places the block (`{ side, align, title }`, read by
+`readLegendOptions`), or with `false` draws none.
+
+The members are built in `legends/members.ts` with the public operators, each
+an ordinary chart over the scale's rows. `Legend.swatches()` is a `spread` of
+one item per value, a sample and the value's text, laid out along the block's
+direction unless the member gives a `dir`. `Legend.ramp()` is two charts in a
+`spread` across the ramp, 120 px along it: a strip of
+`domain(field).sample(40)`, each sample a rect filled through the scale, and the
+scale's round ticks, `domain(field).ticks(5)`. Both place their rows with
+`scatter`, so they share one map along the ramp. Its ends are labeled only
+where they are round. `Legend.bracket()` is a chart of one row, a round amount
+of a length scale, drawn as a line of that length with a tick at each end. A
+member's `title` heads its legend; a bracket's names its amount instead.
+A legend has no title unless one is given.
+
+### The default sample
+
+The sample of `Legend.swatches()` is its `mark`, or else what the plot draws
+the field with, when that is one kind of mark (`legends/samples.ts`). Each mark
+says how its swatch looks where the mark is built, by setting
+`GoFishNode.swatch` (`ast/swatch.ts`): a function that writes the sample as an
+ordinary mark, and the mark's own style. A circle or an ellipse gives a circle,
+either form of `line` a short line, and a mark that fills an area (`rect`,
+`region`, `polygon`, `ribbon`) a square. A mark that sets none, such as a text
+or a composite, has the square with none of its style.
+
+`makeGuides` reads the marks each color scale paints off the built plot, before
+any guide is made, so a guide's own marks are none of them (`paintedMarks`). A
+`blank()` and a hidden mark do not count, and a connector with no paint of its
+own counts for the scale of the color it borrows (`GoFishNode.lender`). Then
+`sampleOf` applies one rule:
+
+- If the marks have one kind of swatch, the sample is that kind. It is painted
+  on the channel the scale paints, so a hollow circle stays hollow, and it
+  has each part of the style that all the marks share: a stroke's width, a
+  dash, an opacity, a fixed outline, a pattern. A part they differ in, such as
+  an opacity read from data, is left out, and so is a paint read from another
+  field. Its size is the swatch's own.
+- With two kinds, it is a square filled by the field.
 
 The ring holds the box inside it (the root with its axes and titles) plus the
 legend block:
@@ -89,23 +127,21 @@ legend block:
 root = Layer([ titled, block ])
 ```
 
-A sample filled by the field reads the color scale after it is fixed
-([below](#late-nodes-guides-follow-the-axis-rule)), so it takes the plot's
-color and adds none. When the palette holds patterns, a swatch is filled
-with the value's paint directly (`swatchPaint`), the pattern anchored to the
-swatch's own box, so each swatch starts with a whole tile at its corner
-while the marks keep the palette's own anchor. A chart of `domain(...)`
-written by hand draws them anchored as the palette says. A ramp's samples
-are filled by the field, through the scale, as any mark is.
+A sample is painted with the value's paint directly (`swatchPaint`), so it takes
+the plot's color and adds none. When that paint is a pattern, it is anchored to
+the sample's own box, so each sample starts with a whole tile at its corner
+while the marks keep the palette's own anchor. A chart of `domain(...)` written
+by hand draws them anchored as the palette says.
 
 Every sample of a swatch legend is one size (`swatchSizeOf`): the largest any
 value needs each way. A value's need is its paint's (`swatchSize`): 10×10 px
 for a color, and for a pattern at least two of its tiles each way, so a coarse
 pattern still reads as a pattern. The tile is known only once the pattern is
-laid out; `layoutPatterns` lays out every pattern a scale maps a value to once
-the gradients are fit, before any legend is built.
+laid out; `layoutPatterns` lays out every pattern of the plot once the gradients
+are fit, before any legend is built, and the patterns of the guides right
+after they are made.
 
-The order of the swatches (`legendOrder`) is the one the plot lays its color series out in down the screen,
+The order of the swatches, and of the rows of `domain(field)` (`legendOrder`), is the one the plot lays its color series out in down the screen,
 when it lays them out along y, and the color scale's own otherwise. The legend
 does not work that out from the shape of the plot. Each operator that chains its parts
 along y (a stack or a spread, a `distribute` on y) reports the keys of its parts
@@ -123,10 +159,7 @@ stacked bar chart lists its last series first, the one at the top of each bar. T
 reads the legend.
 
 A continuous (gradient) colorbar is a continuous value axis, so it grows upward:
-the domain max is at the top. `Legend.ramp()` draws it as two charts that share
-the position along the strip (`rampNode`): a scatter of the rows of
-`domain(field).sample(40)`, each a short rect filled through the scale, and a
-scatter of the rows of `domain(field).ticks(5)`, each a tick and its label.
+the domain max is at the top.
 
 ### The constraints
 
@@ -189,15 +222,10 @@ its color legend is still drawn. A member stated under the measure's name
 and `legend: false` there drops it. A length scale is found under the names
 its unit answers to as a key of `scales` (`lengthScales`' `names`: a declared
 unit's name, else its column's), then the names of its measure (`spaceUnit`).
-A member of the other kind stated for a field that also drives a color (a
-`Legend.ramp()`) is the color's: the entry draws its default bracket
-(`lengthMember`), as the color draws its default for a `Legend.bracket()`
-(`colorMember`).
 
-Each length scale gets one entry (`lengthMemberNode`, which draws
-`bracketNode`): a thin bracket, a line with a short tick at each end, and one
+Each length scale gets one entry (`lengthGuides`, which draws `bracket`): a thin bracket, a line with a short tick at each end, and one
 label beside it. Its length is a round
-amount near a quarter of the scale's widest extent (`entryAmount`, d3's
+amount near a quarter of the scale's widest extent (d3's
 `tickStep(0, width, 4)`), and the label is that amount and the measure's name
 (`fmtNum`, as an axis labels its ticks), or the member's title
 (`Legend.bracket({ title })`). Titles do not flow from `axes`: a dimension with
@@ -210,7 +238,7 @@ amount under a name the scale's unit answers to (the first of `lengthScales`'
 scale's axis is that field, so the solver sizes it as it sizes a mark: the
 ring's claim is the hull of what it holds, and the entry adds an ordinary
 term in σ to the root's claim. The entry is built after the keyed domains,
-so its row joins none of them (`guideIn`). The root maps the scale's
+so its row joins none of them. The root maps the scale's
 domain at the plot's σ: when it fits its content to the render's size, the
 entry shares the σ it solves, and when a node with a size of its own maps the
 domain (`chart({ w, h })`), the root takes that node's σ
@@ -234,9 +262,8 @@ option (`_chartLegend`, on a chart or a `layer`). A scope draws one legend per
 range each of its domains is drawn in (see
 [Color scales](/internals/layout/color-scales#color-resolution-node-ts-resolvecolorscale)),
 so a nested chart that states only a range adds a legend to the block of the
-chart that owns the domain, not a block of its own. Each such legend's paints
-are bound to the one drawn scale it shows: `guideIn` states that range on
-the legend's own `scales`, so the scope picks it when the paints are bound. The
+chart that owns the domain, not a block of its own. A member is made with the drawn scale it shows in
+hand and paints its samples through it, so it needs no scope to pick the range. The
 render's `legend: false` turns every block off. A nested chart's own
 `legend: false` does not reach a scale the render root owns
 (TODO(#1322)), and whether panels that own the same scale share one legend is
@@ -245,7 +272,8 @@ open too.
 ## Late nodes: guides follow the axis rule
 
 `domain(field)` (`legends/domainSource.ts`) is a chart's data read off a
-scale: one row per value of a palette in the scale's order, or for a gradient
+scale: one row per value of a palette in the order the plot lays them down the
+screen, or for a gradient
 `.ticks(n)` (round values inside the domain on the unit's steps, as an axis
 over it ticks: `ticksIn`, about 10 by default) or `.sample(n)`
 (n values from the bottom of the domain to its top). A row holds the value
@@ -263,7 +291,7 @@ through:
    the keyed domains and the glyph domains are collected from the plot's
    marks only. A stand-in holds no rows yet, so it adds nothing.
 2. **The guides are made from the domains.** The render fills each stand-in
-   (`expandLateNodes`) after `fitColorDomains` and `layoutPatterns`, and
+   (`expandLateNodes`, called by `makeGuides`) after `fitColorDomains` and `layoutPatterns`, and
    re-resolves the tree. The keyed domains are not built again, so a guide
    cannot change a domain or an order: a legend placed before its plot does
    not recolor it. The rows of `domain(...)` are inside the domain anyway.
@@ -289,9 +317,9 @@ through:
 A guide's paints are bound before lowering (`bindLatePaints`), once the
 color scales are fixed: each data paint takes the drawn scale of the
 nearest scope around it that holds the paint's column, and none is added to
-any domain. Axis ownership (`resolveAxes`) runs after the stand-ins are
-filled, so a guide chart draws its own axes as any chart does; the legend
-block, built after it, draws none.
+any domain. Axis ownership (`resolveAxes`) runs after every guide is made, so a
+guide chart draws its own axes as any chart does, in the tree or in a legend
+block.
 
 Guides and axes still differ in two ways. An axis places its ticks with
 `position` constraints at data values in its content's frame, while a
@@ -308,20 +336,15 @@ since their σ depends on the frame of each cell (TODO(#1322)).
 ## Guides on an example
 
 `legend: { example }` (`legends/example.ts`) hangs a block's guides on one
-example of the chart's own mark instead of listing them. The chart node keeps
-a way to draw itself again (`_chartOver`, set in `ChartBuilder.frameNodes`):
-`overExampleRows(rows)` is the same flow and mark over some of its rows, with
-no size, axes, legend or `scales`, and a name registry of its own. The block
-builds it when the legend step runs (`blockLegends` in `gofish.tsx`), and
-`guideIn` places it in the owner's scope, so the mark is laid out at the
-plot's scales, as any guide is.
+example of the chart's own mark instead of listing them. The chart node keeps the
+marks it drew and a way to draw one again (`_drawnMarks`, set in
+`ChartBuilder.frameNodes`): the chart's mark over the rows of the mark that was
+picked, with no flow, so what the flow derived is in the rows already. It has
+a name registry of its own. `exampleNode` builds it in the guide step, in the
+owner's scope, so it is laid out at the plot's scales.
 
-`where` picks the rows: those that hold each of its values. `true`
-picks among the chart's marks, read off a copy of the chart built apart
-(`ChartBuilder.exampleMarks`, which names the mark as a `.layer()` tier
-does): the mark whose lengths and paints sit nearest the middle of their
-ranges, written as the values of the fields the chart split by down to it.
-Rows that match nothing are an error.
+The mark is the first the chart drew, or with `where` the first whose rows all
+hold each of its values. None is an error.
 
 The example and the brackets on it are one `layer`, the example's room.
 With no room stated, it is an ordinary node of the owner's scope, so its
@@ -335,31 +358,26 @@ the areas of glyphs, which the glyph fit sizes for the whole render, do not
 grow with the room. The block's title is drawn centered above the example,
 and the example is set farther from the plot than a listed block is.
 
-Each guide is the member body the listed block draws, seated on the part of
-the example its field drives, found from the part's own values (`ownDims`,
-`paints`):
+Each guide is seated on the part of the example its field drives, found from
+the part's own values (`ownDims`, `paints`):
 
-- A length (`h`, `w`): `Legend.bracket()` over the part's own value
-  (`bracketNode`), beside the part. Its line is a `rect` as long as the
-  value, drawn in the room's scale, so it is as long as the part. Its
-  caption is the guide's title and the value read (three significant
-  digits, compact, and the measure's name: "137 count").
-- An area: the same caption, under the part, or, where a paint's leader
-  runs to the part, level with it on its far side from the guides, as a
-  bracket on such a part is, so the leader does not cross it. TODO(#1322): a bracket across
+- A length (`h`, `w`): a bracket over the part's own value, level with the part
+  and past the edge of the whole mark, beside it for a height and below it for
+  a width. Its line is a `rect` as long as the value, drawn in the room's
+  scale, so it is as long as the part. Its text is the value read (three
+  significant digits, compact) and the measure's name, "137 count", or after
+  the title of the field's `Legend.bracket()`, "stem height: 137". Guides on
+  one side stack outward.
+- An area: the same text, level with the part. TODO(#1322): a bracket across
   it. The size an area is drawn at comes from the glyph fit, and a `rect`
   reads a length, so no bracket can be drawn as long as the part.
 - A paint: its swatches or ramp in a column beside the example, with a
   leader (an `arrow` drawn as a relate clause, after the solve) from the row
   of the example's own value to the part, or from the whole guide.
 
-The brackets are moved onto their parts by constraints in the room. A
-constraint moves a child of the layer it is in and measures a node inside
-one through its translates (`NestedOperand`), so the bracket's own box is
-aligned with the part. The column is centered on the first part a leader
-reaches.
-
-A title left out is made from the binding, "height = count".
+The brackets are seated by constraints in the room, which measure the part
+through its translates (`NodeOperand`). The column is centered on the first
+part a leader reaches.
 
 ## Sizing: the legend takes room
 

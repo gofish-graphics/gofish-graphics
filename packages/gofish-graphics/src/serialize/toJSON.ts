@@ -19,6 +19,7 @@
  * essay at `apps/docs/docs/internals/frontend/serialization.md`.
  */
 
+import { DomainSource } from "../ast/legends/domainSource";
 import { Frontend } from "gofish-ir";
 import type { Mark, Operator } from "./registry";
 import {
@@ -418,11 +419,18 @@ function dataToIR(data: unknown, tables: TableIds): Frontend.DataIR {
   // Only string-layer references serialize; `multiplicity` ("one" | "all")
   // becomes the wire `mode` (emitted unconditionally so JS and Python IR agree).
   if (data instanceof GoFishRef) return selectRefIR(data);
+  if (data instanceof DomainSource)
+    return {
+      type: "domain",
+      field: data.name,
+      ...(data.reading && { [data.reading.kind]: data.reading.count }),
+    };
   if (Array.isArray(data))
     return { ...tables.add(data as AnyObject[]), ...typesToWire(data) };
   throw new Error(
     "toJSON: a chart's data must be an array of rows, a string-layer ref " +
-      "(ref(name) / selectAll(name)), or an empty chart() scope; got " +
+      "(ref(name) / selectAll(name)), domain(field), or an empty chart() " +
+      "scope; got " +
       `${typeof data}.`
   );
 }

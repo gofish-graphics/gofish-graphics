@@ -18,6 +18,7 @@
 // so importing back through `lib.ts` would create a cycle that resolves at
 // module-load. Importing directly from each source module keeps the
 // dependency graph acyclic.
+import { legend } from "../ast/legends/guides";
 import {
   ribbon,
   enclose,
@@ -310,6 +311,7 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   image,
   polygon,
   blank,
+  legend: ({ field, legend: member }) => legend(field, member),
   region,
   // Relational marks: a leaf in a chart's `.mark(...)`, a combinator over
   // explicit children.

@@ -143,7 +143,7 @@ export interface LayerChainIR extends BaseIRNode {
 
 /**
  * The data field on a chart. Every chart says where its rows come from, in
- * one of three ways, wherever the chart sits (the root, a mark position, a
+ * one of four ways, wherever the chart sits (the root, a mark position, a
  * tier of a `.layer(...)` chain):
  *
  * - **Table**: `{type: "table", id}` names rows of the chart's own. The rows
@@ -163,8 +163,15 @@ export interface LayerChainIR extends BaseIRNode {
  *   `selectAll(name)`) runs JS-side. In a mark position
  *   (`.mark(chart().flow(...))`) it is the rows of the partition the chart
  *   sits in.
+ * - **Domain**: `{type: "domain", field, ticks?, sample?}` is
+ *   `domain(field)`: the values of the scale around the chart, with
+ *   `.ticks(n)` or `.sample(n)` of a continuous one.
  */
-export type DataIR = TableRef | SelectRefIR | { type: "previous-tier" };
+export type DataIR =
+  | TableRef
+  | SelectRefIR
+  | { type: "previous-tier" }
+  | { type: "domain"; field: string; ticks?: number; sample?: number };
 
 /** A reference to one of a document's `tables`, by id: a chart's rows of
  *  its own. A bridge call's reply names the rows a callback returned the
@@ -945,6 +952,7 @@ export type LeafMarkType =
   | "ribbon"
   | "enclose"
   | "blank"
+  | "legend"
   | "region"
   | "ellipse"
   | "petal"
@@ -1505,6 +1513,7 @@ export const LEAF_MARK_TYPES: readonly LeafMarkType[] = [
   "ribbon",
   "enclose",
   "blank",
+  "legend",
   "region",
   "ellipse",
   "petal",

@@ -52,21 +52,26 @@ from gofish.legend import swatches  # the same function as Legend.swatches
 
 | Member              | What it draws                                                        | Default for             |
 | ------------------- | -------------------------------------------------------------------- | ----------------------- |
-| `Legend.swatches()` | One sample per value, filled through the scale, beside its text.     | a palette               |
+| `Legend.swatches()` | One sample per value, painted through the scale, beside its text.    | a palette               |
 | `Legend.ramp()`     | A strip of the gradient over the whole domain, with its round ticks. | a gradient              |
 | `Legend.bracket()`  | A bracket of one round amount of a length, with the amount's text.   | a length with no origin |
 
 Each member is a chart over the field's scale, made once the render has fixed
 the scale. Its rows read the scale and add nothing to it.
 
+The sample of `Legend.swatches()` follows the plot. When every mark the field's
+scale paints is a circle, it is a circle, and when every one is a line, a short
+line, painted on the channel the marks are (a hollow circle stays hollow) in the
+fixed style they share: a stroke's width and dash, an opacity, a pattern. For
+any other mark, or marks of two kinds, it is a square. `mark` replaces it.
+
 With no `"legend"` in the field's entry, the field gets the member its
 scale's kind gives. `"legend": False` draws none, and the marks keep their
 colors and sizes.
 
-A field that drives both a color and a length (a stream colored by its
-lengths) takes one member: the color draws it when it is a color's member,
-and the length when it is `Legend.bracket()`. Each draws its default where
-the member is of the other kind.
+A field states one legend. When it drives both a color and a length (a stream
+colored by its lengths), the member stated is the only one drawn, for the
+scale of its kind. A member with no scale of its kind to draw is an error.
 
 ```python
 chart(
@@ -95,6 +100,7 @@ chart(
 
 ## See also
 
-- [`domain`](/python/api/legends/domain) and
-  [`legend`](/python/api/legends/legend), a legend placed by hand, which have
-  no Python spelling yet.
+- [`legend(field)`](/python/api/legends/legend), a field's legend as a node to
+  place by hand.
+- [`domain(field)`](/python/api/legends/domain), the rows of a scale, for a
+  legend written as a chart.

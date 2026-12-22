@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Legends — /internals/frontend/legends
+// </gofish-wiki>
+
 /**
  * The step of the render that makes guides from the final domains (#1322).
  * It fills every stand-in the figure holds (`chart(domain(f))`,
@@ -6,6 +10,7 @@
  * runs before axes are assigned, so a guide is an ordinary node from then
  * on: it draws its own axes, and it is laid out as any node is.
  */
+import { createMark } from "../withGoFish";
 import { tickStep } from "d3-array";
 import { Frontend } from "gofish-ir";
 import { breadthFirst, GoFishNode, type ColorUnit } from "../_node";
@@ -15,7 +20,7 @@ import { statedEntry, type Scales } from "../scaleScopes";
 import { spaceTitle, spaceUnit } from "../underlyingSpace";
 import { width } from "../../util/interval";
 import { fmtNum } from "../elaborationUtils";
-import { chart, RenderableBuilder } from "../marks/chartBuilder";
+import { RenderableBuilder } from "../marks/chartBuilder";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { paintedMarks, type PaintedMarks } from "./samples";
 import { colorRead, expandLateNodes, lateNode, scaleAt } from "./domainSource";
@@ -238,14 +243,8 @@ export async function makeGuides(args: {
   return { filled, blocks, fields };
 }
 
-/**
- * `legend(field, member?)`: the field's legend as a node to place by hand
- * (`.relate`, a `spread` beside the plot): `member`, by default the one the
- * field's scale draws. It is the field's one legend, so the chart's block
- * does not draw it again.
- */
-export const legend = (field: string, member?: Legend) =>
-  chart([{}], { axes: false }).mark((() =>
+const legendMark = createMark(
+  ({ field, legend: member }: { field: string; legend?: Legend }) =>
     lateNode(async (stand, painted) => {
       const read = scaleAt(stand, field);
       // TODO(#1322): legend(field) of a length.
@@ -256,4 +255,16 @@ export const legend = (field: string, member?: Legend) =>
         );
       read.color.handPlaced = true;
       return colorGuide(member, read, "y", painted.get(read.color) ?? []);
-    })) as any);
+    }),
+  undefined,
+  "legend"
+);
+
+/**
+ * `legend(field, legend?)`: the field's legend as a node to place by hand
+ * (`.relate`, a `spread` beside the plot): the member given, by default the one the
+ * field's scale draws. It is the field's one legend, so the chart's block
+ * does not draw it again.
+ */
+export const legend = (field: string, member?: Legend) =>
+  legendMark({ field, legend: member });

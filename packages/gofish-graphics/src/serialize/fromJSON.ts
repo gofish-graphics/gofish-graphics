@@ -13,6 +13,7 @@
  */
 
 // Source-module imports — see the note in registry.ts.
+import { domain } from "../ast/legends/domainSource";
 import {
   chart,
   selectAll,
@@ -833,6 +834,11 @@ function dataFromIR(data: Frontend.DataIR, ctx: IRContext): unknown {
       return refOfSelect(data);
     case "previous-tier":
       return PREVIOUS_LAYER_MARKS;
+    case "domain": {
+      const source = domain(data.field);
+      if (data.ticks !== undefined) return source.ticks(data.ticks);
+      return data.sample === undefined ? source : source.sample(data.sample);
+    }
     default:
       throw new Error(
         `unknown chart data type ${JSON.stringify((data as any).type)}`

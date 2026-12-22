@@ -478,7 +478,9 @@ for (const [family, spec] of Object.entries(STRATEGIES)) {
  * nested objects, and allows the role-named slots in `ROLE_NAMED_SLOTS`.
  */
 console.log("\n# Strategy families follow the naming rule");
-const CONSTRUCT_TABLES = { OPERATORS, LEAF_MARKS, COMBINATOR_MARKS };
+// A family is never an operator's own name. A mark may share one, as
+// `legend(field)`, a member of `Legend` as a node, does.
+const CONSTRUCT_TABLES = { OPERATORS, COMBINATOR_MARKS };
 for (const family of Object.keys(STRATEGIES)) {
   const lower = family.toLowerCase();
   for (const [table, entries] of Object.entries(CONSTRUCT_TABLES)) {

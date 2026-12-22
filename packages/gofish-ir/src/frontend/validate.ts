@@ -275,10 +275,18 @@ function walkData(node: unknown, path: string, ctx: Context): void {
     case "previous-tier":
       rejectUnknown(node, ["type"], path, ctx);
       return;
+    case "domain":
+      expectField(node, "field", path, ctx, (v, p) => expectString(v, p, ctx));
+      for (const reading of ["ticks", "sample"])
+        optionalField(node, reading, path, ctx, (v, p) =>
+          walkFieldType(t.number, v, p, ctx)
+        );
+      rejectUnknown(node, ["type", "field", "ticks", "sample"], path, ctx);
+      return;
     default:
       ctx.errors.push({
         path: `${path}.type`,
-        message: `data type must be "table" | "select" | "previous-tier", got ${JSON.stringify(
+        message: `data type must be "table" | "select" | "previous-tier" | "domain", got ${JSON.stringify(
           node.type
         )}`,
       });

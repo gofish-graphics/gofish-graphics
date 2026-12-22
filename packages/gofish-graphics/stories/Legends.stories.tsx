@@ -382,8 +382,7 @@ export const BubbleOnExample: StoryObj = {
     ),
 };
 
-/** Stacked bars with the guides hung on the bar GoFish picks: the one
- *  nearest the middle of the counts and of the species. */
+/** Stacked bars with the guides hung on the first bar the chart draws. */
 export const BarsOnExample: StoryObj = {
   render: () => show(bars({ legend: { example: true } })),
 };
