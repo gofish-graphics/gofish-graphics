@@ -20,12 +20,14 @@ const {
   Binning,
   chart,
   Coord,
+  Curve,
   datum,
   Effect,
   enclose,
   field,
   fr,
   layer,
+  line,
   offset,
   partition,
   percent,
@@ -33,6 +35,7 @@ const {
   polygon,
   rect,
   ref,
+  scatter,
   Shape,
   spread,
   value,
@@ -80,6 +83,19 @@ const groupsOf = (list: any[]): any[] =>
   list.flatMap((it) =>
     it.kind === "group" ? [it, ...groupsOf(it.children)] : []
   );
+
+/** What laying `b` out warns about. */
+const warned = async (b: any): Promise<string[]> => {
+  const seen: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void seen.push(args.join(" "));
+  try {
+    await b.toDisplayList();
+  } finally {
+    console.warn = warn;
+  }
+  return seen;
+};
 
 async function main() {
   console.log("\n# a coordinate not in pixels says what it is measured in");
@@ -261,17 +277,6 @@ async function main() {
     );
   }
   {
-    const warned = async (b: any): Promise<string[]> => {
-      const seen: string[] = [];
-      const warn = console.warn;
-      console.warn = (...args: unknown[]) => void seen.push(args.join(" "));
-      try {
-        await b.toDisplayList();
-      } finally {
-        console.warn = warn;
-      }
-      return seen;
-    };
     const tooMuch = await warned(ringOf(10));
     check(
       "gaps past the end of the turn warn once, in radians",
@@ -496,6 +501,72 @@ async function main() {
       "polygons side by side on an angle do not overlap",
       ends.length === 3 &&
         ends.every((a, i) => Math.abs(a - (1 + 1.1 * i)) < 1e-3),
+      JSON.stringify(ends)
+    );
+  }
+
+  // The rounding a fit allows is small in a turn of 6.28, so a warning's
+  // parts add up to its total.
+  {
+    const said = await warned(
+      layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+      spread(
+        { dir: "x", spacing: 1.4 },
+        [1, 2, 3, 4, 5].map(() => rect({ w: 0.08, h: 20, emX: true }))
+      ),
+    ]));
+    check(
+      "a warning names every part that is more than rounding",
+      said.length === 1 && said[0].includes("0.4 radians"),
+      said.join("\n")
+    );
+  }
+
+  console.log("\n# a line runs along one axis");
+
+  const pathsOf = async (node: any) =>
+    (items(await node.toDisplayList({ w: 300, h: 200 })) as any[])
+      .filter((it) => it.d)
+      .map((it) => it.d as string);
+  {
+    const rows = [
+      [0, 0],
+      [1, 10],
+      [2, 11],
+      [3, 0],
+    ].map(([a, b], id) => ({ id, a, b }));
+    const [d] = await pathsOf(
+      chart(rows, { axes: false })
+        .flow(scatter({ by: "id", x: "a", y: "b" }))
+        .mark(line({ curve: Curve.bezier() }))
+    );
+    const p = pointsOf(d);
+    // Each inner point lies between its two control points on one line.
+    const smooth = [3, 6].every((i) => {
+      const [a, b, c] = [p[i - 1], p[i], p[i + 1]];
+      return (
+        Math.abs(
+          (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+        ) < 1e-6
+      );
+    });
+    check("a bezier line has no corners at its points", smooth, d);
+  }
+  {
+    // Radians and pixels do not compare, so a radius does not turn the link.
+    const link = async (r: number) => {
+      const [a, b] = [circle({ r: 1, x: 0, y: 80 }), circle({ r: 1, x: 1.5, y: r })];
+      return pathsOf(
+        layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+          line({ curve: Curve.bezier() }, [a, b]),
+        ])
+      );
+    };
+    const ends = [await link(80.5), await link(84)].map(([d]) => pointsOf(d));
+    check(
+      "a link inside a clock does not turn with a small change of radius",
+      ends[0].length === ends[1].length &&
+        ends[0].every(([x, y], i) => Math.hypot(x - ends[1][i][0], y - ends[1][i][1]) < 6),
       JSON.stringify(ends)
     );
   }

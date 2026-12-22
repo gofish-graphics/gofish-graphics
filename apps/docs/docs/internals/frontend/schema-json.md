@@ -3729,7 +3729,7 @@ for the API.
         },
         "dir": {
           "enum": ["x", "y"],
-          "description": "Connection axis. Omitted, it is the axis the line's flow runs along. A line with no flow, such as a link between two refs, runs each Curve.bezier() and Curve.orthogonal() along the axis that separates its two points more (y on a tie)."
+          "description": "Connection axis. Omitted, a Curve.bezier() and a Curve.orthogonal() run along the axis the line's flow orders it on (a line over years spread on x), or else the axis its points spread over more (y on a tie), or x in a space whose axes are in different units."
         },
         "source": {
           "description": "Anchor-mode start point: a normalized [fx, fy] on the mark's bbox, or a start/middle/end keyword."
@@ -5442,7 +5442,7 @@ for the API.
             },
             "bend": {
               "enum": ["auto", "x", "y"],
-              "description": "The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. \"auto\" picks the axis that separates the two points more (y on a tie). Omitted, it is the line's `dir`, or else the axis the line's flow runs along (a line over years spread on x), or else \"auto\"."
+              "description": "The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. \"auto\" picks the axis that separates the two points more (y on a tie). Omitted, it is the line's `dir`, or else the axis the line's flow runs along (a line over years spread on x), or else the axis its points spread over more."
             },
             "turn": {
               "enum": ["start", "center", "end"],

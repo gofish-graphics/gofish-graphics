@@ -123,12 +123,13 @@ on the screen. It can overshoot between two points.
 `Curve.bezier()`, `Curve.orthogonal()`, `Curve.arc()` and
 `Curve.perfect_arrows()` route each pair of neighboring points on their own.
 `Curve.bezier()` runs along the line's `dir`, or else the axis the line's flow
-runs along, or else the axis that separates the two points more. The
+runs along, or else the axis its points spread over more. In a space whose axes
+are in different units, such as `Coord.polar()`, that last one is x. The
 `Curve.orthogonal()` elbow runs along its `bend` axis at both ends and crosses
 on the other axis midway between them. `Curve.orthogonal(bend="x")` leaves the
 start and enters the end along x, and `bend="y"` along y. `bend="auto"` takes
-the axis that separates the two points more. Omitted, `bend` is the line's
-`dir`, or else the axis the line's flow runs along, or else `"auto"`. `Curve.orthogonal(turn="start")`
+the axis that separates the two points more. Omitted, `bend` is
+the axis a `Curve.bezier()` would run along. `Curve.orthogonal(turn="start")`
 crosses at the start's own coordinate on the `bend` axis instead of midway, as
 d3's `curveStepBefore` does, and `turn="end"` at the end's, as
 `curveStepAfter` does. `Curve.arc()` bulges up by default;

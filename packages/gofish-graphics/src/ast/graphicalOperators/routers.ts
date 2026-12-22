@@ -40,8 +40,9 @@ import {
 /** Context handed to a router for one endpoint pair. */
 export type RouteContext = {
   /** The axis the line runs along: 0 = x, 1 = y. Its `dir`, or else the axis
-   *  its flow runs along, or else the one that separates the two points more
-   *  ({@link widerAxis}). */
+   *  its flow runs along, or else the one its points spread over more
+   *  ({@link widerAxis}). It is one axis for the whole line, so a bezier
+   *  leaves each point the way it arrived. */
   dir: 0 | 1;
   /** Active coordinate transform, for coordinate-aware routes. */
   coord?: CoordinateTransform;
@@ -156,15 +157,17 @@ export const centerPoint = (b: Dimensions): Point => [
   center(b, 1),
 ];
 
-/** The axis that separates two endpoints more, so a link tracks the growth
- *  direction of a layout that names none (a gotree diagonal cascade, a tree
- *  under a coord). Ties take the vertical axis (y = 1), as a top-down tree
- *  does. */
-export const widerAxis = (b0: Dimensions, b1: Dimensions): 0 | 1 =>
-  Math.abs(center(b1, 0) - center(b0, 0)) >
-  Math.abs(center(b1, 1) - center(b0, 1))
-    ? 0
-    : 1;
+/** The axis the centers of `boxes` spread over more, so a link tracks the
+ *  growth direction of a layout that names none (a gotree diagonal cascade,
+ *  a tree under a coord). Ties take the vertical axis (y = 1), as a top-down
+ *  tree does. */
+export const widerAxis = (boxes: readonly Dimensions[]): 0 | 1 => {
+  const spread = (axis: 0 | 1): number => {
+    const at = boxes.map((b) => center(b, axis));
+    return Math.max(...at) - Math.min(...at);
+  };
+  return spread(0) > spread(1) ? 0 : 1;
+};
 
 /** Build a point from a main-axis and cross-axis coordinate. */
 const byAxis = (dir: 0 | 1, mainVal: number, crossVal: number): Point => {
@@ -216,7 +219,7 @@ const orthogonalRouter: Router = (b0, b1, { dir, opts }) => {
       : opts?.bend === "y"
         ? 1
         : opts?.bend === "auto"
-          ? widerAxis(b0, b1)
+          ? widerAxis([b0, b1])
           : dir;
   switch (opts?.turn) {
     case "start": {

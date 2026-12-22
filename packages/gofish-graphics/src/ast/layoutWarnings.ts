@@ -270,7 +270,7 @@ function fixedParts(
  */
 function groupedPart(key: string, sizes: number[], amount: Amount): string {
   if (sizes.length === 1) return key;
-  const same = sizes.every((s) => !Pwl.overflows(Math.abs(s - sizes[0]), 0));
+  const same = !Pwl.overflows(Math.max(...sizes), Math.min(...sizes));
   if (same) return `${key}, ×${sizes.length}`;
   if (sizes.length <= 4) return `${key}, ${sizes.map(amount).join(" + ")}`;
   return (

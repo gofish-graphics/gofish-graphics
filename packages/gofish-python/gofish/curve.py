@@ -64,7 +64,7 @@ def orthogonal(*, bend: Optional[str] = None, turn: Optional[str] = None) -> Dic
     """Right-angle elbow between each pair of points (GoTree orthogonal).
 
     Args:
-        bend: The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. "auto" picks the axis that separates the two points more (y on a tie). Omitted, it is the line's `dir`, or else the axis the line's flow runs along (a line over years spread on x), or else "auto".
+        bend: The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. "auto" picks the axis that separates the two points more (y on a tie). Omitted, it is the line's `dir`, or else the axis the line's flow runs along (a line over years spread on x), or else the axis its points spread over more.
         turn: Where on the `bend` axis the elbow crosses: midway between the two points, or at the start's or the end's own coordinate, which leaves out the leg along `bend` at that end. "start" crosses first and then runs along to the end (d3 `curveStepBefore`), so the links out of one parent share their first leg; "end" runs along first and crosses last (d3 `curveStepAfter`). Default "center".
     """
     if bend is not None:

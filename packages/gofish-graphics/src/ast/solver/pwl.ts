@@ -426,13 +426,14 @@ export const rising = (v: Value): Affine | undefined => {
   return slope > 0 && Number.isFinite(slope) ? affine(slope, 0) : undefined;
 };
 
-/** Pixels a layout reads as the same when they differ by rounding. */
-const ROUNDING_PX = 0.5;
+/** What a layout reads as rounding in a room of `room`: half a pixel, or half
+ *  a percent of a small room, such as a turn of 6.28 radians. */
+const rounding = (room: number): number => Math.min(0.5, room / 200);
 
-/** Whether `needed` pixels are more than `px` by more than rounding: a
- *  claim past its slot, the one test of an overflow. */
-export const overflows = (needed: number, px: number): boolean =>
-  needed > px + ROUNDING_PX;
+/** Whether `needed` is more than `room` by more than rounding: a claim past
+ *  its slot, the one test of an overflow. Both are in the axis's unit. */
+export const overflows = (needed: number, room: number): boolean =>
+  needed > room + rounding(room);
 
 /**
  * The σ ≥ 0 at which a claim `v` fills a slot of `target` pixels: the one
