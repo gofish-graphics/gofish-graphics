@@ -49,7 +49,10 @@ alternatives is an error.
 A relational mark that connects a chart's items (a `line` or a `ribbon`
 that a chart fuses with its items) cannot be an alternative of
 `.mark(firstFit([...]))`: it is an error. A choice between whole charts can hold
-one: `layer([firstFit([chart(...), chart(...)])])`.
+one: `layer([firstFit([chart(...), chart(...)])])`. The same holds for a `cut`
+mark, which draws several nodes. When a chart has a `.layer(...)` after
+`.mark(firstFit([...]))`, its alternatives must all have the same `.name(...)`
+or none.
 
 ## The check
 
@@ -84,7 +87,9 @@ among those, the earlier.
   render.
 - **`label.angle: "auto"`.** On an axis with `label.angle: "auto"`, the
   category labels nearest the plot are one choice, among 0, -45 and -90
-  degrees and hidden (see [chart](/js/api/core/chart#axes)).
+  degrees and hidden. With no `firstFit` in the spec, only label overlap is
+  checked, since a turned label cannot mend a graphic that draws past its
+  size (see [chart](/js/api/core/chart#axes)).
 - **Serialization.** A `firstFit` crosses to the IR as
   `{ type: "firstFit", alternatives }`. The IR form has no identity, so one `firstFit` value used
   in two places reads back as two choices ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).

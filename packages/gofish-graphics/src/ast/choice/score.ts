@@ -9,15 +9,17 @@
  * `[pixels drawn past the size, label overlap area, overlapping pairs]`,
  * lower is better, and it passes when the first and the last are zero.
  *
- * The check reads the finished layout, not a choice: one score for the whole
- * result, whatever made it.
+ * The check reads the finished layout: one score for the whole result. A spec
+ * whose only choice is `label.angle: "auto"` is checked for overlap alone. Its
+ * graphic may draw past its size for a reason no label angle mends, and hiding
+ * the labels would then always score best.
  */
 import { GoFishNode } from "../_node";
 import type { LayoutWarning } from "../layoutWarnings";
 import { labelNodes } from "../labels/labelNode";
 import { turnPoint, turnedBox } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
-import type { Score } from "./firstFit";
+import type { Score, Straightline } from "./firstFit";
 
 /** Clearance (px) two labels need to count as not overlapping. */
 const LABEL_GAP = 2;
@@ -76,8 +78,7 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
       // Not painted (it, its mark or an ancestor is hidden): not read.
     } else if (label !== undefined) {
       if (!label.state.hidden && !label.onPage && n.transform !== undefined) {
-        const hx = label.metrics.w / 2 + label.metrics.pad[0];
-        const hy = label.metrics.h / 2 + label.metrics.pad[1];
+        const { hx, hy } = label.halfSize(0);
         // The box's center is its extent's middle, as the label node lowers
         // it: a placement that turns the label resizes its extent about the
         // laid-out `min` (`setExtent`), so the center is not the origin.
@@ -208,12 +209,12 @@ export function overflowOf(warnings: readonly LayoutWarning[]): number {
 }
 
 /** The score of a laid-out result (see the module header). */
-export function scoreLayout(data: {
-  child: GoFishNode;
-  warnings: readonly LayoutWarning[];
-}): Score {
+export function scoreLayout(
+  data: { child: GoFishNode; warnings: readonly LayoutWarning[] },
+  line: Straightline
+): Score {
   const [area, pairs] = scoreLabels(collectLabelBoxes(data.child));
-  return [overflowOf(data.warnings), area, pairs];
+  return [line.authored ? overflowOf(data.warnings) : 0, area, pairs];
 }
 
 /** The check: nothing past the size, and no two labels overlapping. */

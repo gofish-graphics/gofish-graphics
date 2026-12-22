@@ -598,9 +598,9 @@ export type RenderSession = {
    *  one its tree was built as, which a choice made during layout (a label
    *  row of `label.angle: "auto"`) is added to. */
   straightline?: Straightline;
-  /** The category label rows `label.angle: "auto"` hid in this render, and
-   *  the field each labels (`axes/autoLabelAngle.ts`). */
-  hiddenLabelRows?: { row: LabelRow; field?: string }[];
+  /** The axes whose category labels `label.angle: "auto"` hid in this render,
+   *  and the field each labels (`axes/autoLabelAngle.ts`). */
+  hiddenLabelRows?: Map<0 | 1, string | undefined>;
   /** The ticks of each numeric axis elaborated in this render, thinned once
    *  the layout has placed them (`axes/thinTicks.ts`). */
   tickRows?: TickRow[];
@@ -1552,11 +1552,10 @@ export class GoFishNode {
    * operators (e.g. table) whose domain keys differ from children's .key. */
   public _ordinalKeyMap?: Record<string, GoFishNode>;
   /** Set on a tick or category label `Text` made by axis elaboration: the
-   *  label row it belongs to — which axis (`dim`), whether it labels
-   *  categories or continuous ticks (`kind`), and its level's depth among
-   *  the levels of the dim (0 = nearest the plot).
+   *  axis it belongs to (`dim`), and whether it labels categories or
+   *  continuous ticks (`kind`).
    *  The check of a laid-out result reads them (`choice/score.ts`). */
-  public axisLabel?: LabelRow;
+  public axisLabel?: Pick<LabelRow, "dim" | "kind">;
   /** Per axis, whether this node reads its place there from refs (an
    *  ordinal axis's label span, which lies along the slots it spans): where
    *  it lands only layout knows, so it is ink there. It draws its box, but

@@ -249,8 +249,7 @@ gf.chart(cityYear, { axes: { x: { label: { angle: [45] } } } }) // year rotated,
 
 `label: { angle: "auto" }` rotates only when it has to. It applies to the
 category labels nearest the plot. GoFish tries 0°, then -45°, then -90°, and
-keeps the first angle at which the chart draws nothing past its size and no two
-labels overlap or come closer than 2px. If no angle works, GoFish hides those
+keeps the first angle at which no two labels overlap or come closer than 2px. If no angle works, GoFish hides those
 labels instead of drawing them on top of each other, and the rows and title
 outside them move in to take their place. The rows outside stay upright, so in
 a grouped bar chart the crowded inner row can slant while the outer row, which
@@ -290,10 +289,7 @@ A few rules:
   function (`fill: (d) => ...`), which does not tell GoFish which field it
   reads. Coloring by the same field (`fill: "product"`) with the legend on
   keeps the categories named, so there is no warning.
-- GoFish lays the chart out once for each angle it tries. That needs a chart it
-  can build again, which is what `chart(...)` and a component function passed to
-  `gofish()` are. A node built ahead of time and passed to `gofish()` can be laid
-  out only once, so `"auto"` there is an error.
+- GoFish lays the chart out once for each angle it tries.
 
 `axes` is most naturally a `chart()` option (e.g.
 `gf.chart(data, { axes: true })`); it is also accepted directly on `.render()`, as

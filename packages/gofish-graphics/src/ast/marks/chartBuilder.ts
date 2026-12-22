@@ -981,7 +981,18 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
           "mark to the previous tier, or give the layer's Chart() its own data."
       );
     }
-    const existing = layerKey((this.state.finalMark as any)?.__layerName);
+    // The alternatives of a choice are one tier's mark, so they share a name.
+    const { finalMark: given } = this.state;
+    const names = (
+      given instanceof FirstFit ? given.alternatives : [given]
+    ).map((m) => layerKey((m as any)?.__layerName));
+    if (new Set(names).size > 1)
+      throw new Error(
+        "[gofish] firstFit: the alternatives of a layered chart's mark have " +
+          "different names, so the next .layer(...) could not find them. " +
+          "Give each the same .name(...)."
+      );
+    const existing = names[0];
     if (existing !== undefined) {
       return { builder: this, name: existing };
     }

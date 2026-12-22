@@ -12,7 +12,9 @@
  *
  * Axis labels resolve to an UNDEFINED underlying space, so a label's angle
  * never changes σ (bar widths). It changes how deep the row is, which takes
- * room from the plot, so each setting is laid out and checked whole.
+ * room from the plot, so each setting is laid out and checked whole. The check
+ * is of overlap only: with no `firstFit` in the spec, a graphic that draws past
+ * its size for another reason does not turn its labels (`scoreLayout`).
  */
 import type { RenderSession } from "../_node";
 import type { LabelRow, LabelRowSetting } from "./elaborate";
@@ -36,8 +38,8 @@ export const ORDINAL_CANDIDATES: readonly LabelRowSetting[] = [
  * The setting of `row` on an axis whose angle is `"auto"`: for the category
  * row nearest the plot, the alternative of {@link ORDINAL_CANDIDATES} the
  * render's straightline spec gives it, however many nodes draw a piece of it.
- * Every other row is upright. A hidden row is recorded on the session with the field it labels, for
- * {@link warnUnlabeledRows}.
+ * Every other row is upright. A hidden row is recorded on the session with the
+ * field it labels, for {@link warnUnlabeledRows}.
  */
 export function autoRowSetting(
   row: LabelRow,
@@ -53,9 +55,8 @@ export function autoRowSetting(
     );
   const setting = line.pick(`label.angle auto ${row.dim}`, ORDINAL_CANDIDATES);
   if (setting === "hidden") {
-    const hidden = (session.hiddenLabelRows ??= []);
-    if (!hidden.some((h) => h.row.dim === row.dim))
-      hidden.push({ row, field: category.field });
+    const hidden = (session.hiddenLabelRows ??= new Map());
+    if (!hidden.has(row.dim)) hidden.set(row.dim, category.field);
   }
   return setting;
 }
@@ -68,12 +69,12 @@ export function autoRowSetting(
  * Called once per render, on the chosen layout only.
  */
 export function warnUnlabeledRows(
-  hidden: readonly { row: LabelRow; field?: string }[],
+  hidden: ReadonlyMap<0 | 1, string | undefined>,
   legendFields: ReadonlySet<string>
 ): void {
-  for (const { row, field } of hidden) {
+  for (const [dim, field] of hidden) {
     if (field !== undefined && legendFields.has(field)) continue;
-    const axis = row.dim === 0 ? "x" : "y";
+    const axis = dim === 0 ? "x" : "y";
     console.warn(
       field !== undefined
         ? `label.angle: "auto": hid the ${axis}-axis "${field}" labels because ` +

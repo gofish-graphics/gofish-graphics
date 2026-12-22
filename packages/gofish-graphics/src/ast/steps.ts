@@ -69,12 +69,16 @@ export function niceIn(
   return [lo, hi];
 }
 
-/** The multiples of `step` in `[lo, hi]`. */
+/** The multiples of a decimal `step` in `[lo, hi]`, computed as d3 computes
+ *  its ticks: below 1 by dividing by the whole number `1 / step`, so a tick is
+ *  the float nearest its decimal, however large it is beside the step. */
 export function ticksAtStep(lo: number, hi: number, step: number): number[] {
+  const inverse = step < 1 ? Math.round(1 / step) : undefined;
+  const at = (k: number) => (inverse === undefined ? k * step : k / inverse);
   const out: number[] = [];
-  const last = Math.floor(hi / step + 1e-9);
-  for (let k = Math.ceil(lo / step - 1e-9); k <= last; k++)
-    out.push(+(k * step).toPrecision(12));
+  const end = Math.round(hi / step);
+  for (let k = Math.round(lo / step); k <= end; k++)
+    if (at(k) >= lo && at(k) <= hi) out.push(at(k));
   return out;
 }
 
@@ -88,11 +92,9 @@ export function ticksAtStep(lo: number, hi: number, step: number): number[] {
 export function tickLadder(lo: number, hi: number, count: number): number[] {
   const first = tickStep(lo, hi, count);
   if (!(first > 0) || !Number.isFinite(first)) return [];
-  const out = [first];
-  for (let s = first; ; ) {
-    const e = Math.floor(Math.log10(s) + 1e-9);
-    const m = Math.round(s / 10 ** e);
-    s = +((m === 1 ? 2 : m === 2 ? 5 : 10) * 10 ** e).toPrecision(12);
+  const out: number[] = [first];
+  // d3's one tick over twice a step is the next step.
+  for (let s = tickStep(0, 2 * first, 1); ; s = tickStep(0, 2 * s, 1)) {
     if (ticksAtStep(lo, hi, s).length < 2) return out;
     out.push(s);
   }

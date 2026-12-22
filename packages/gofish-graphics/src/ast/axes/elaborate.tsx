@@ -252,23 +252,12 @@ const tickRect = (dim: 0 | 1, len = TICK_LEN): GoFishNode =>
  *  does. */
 function tickMark(
   dim: 0 | 1,
-  label: string,
+  text: GoFishNode,
+  tick: GoFishNode,
   side: "start" | "end",
-  crossDirection: AxisDirection,
-  labelAngle: number | undefined,
-  tag: NonNullable<GoFishNode["axisLabel"]>,
-  drawn: GoFishNode[]
+  crossDirection: AxisDirection
 ): GoFishNode {
   const atPixelStart = side === orientSide("start", crossDirection);
-  const text = Text({
-    text: label,
-    font: DEFAULT_STYLE.caption,
-    fill: AXIS_COLOR,
-    rotate: labelAngle,
-  });
-  text.axisLabel = tag;
-  const tick = tickRect(dim);
-  drawn.push(text, tick);
   return (Spread as any)(
     {
       dir: crossName(dim),
@@ -486,7 +475,6 @@ function elaborateContinuousAxis(
   crossDirection: AxisDirection,
   labelRotation: LabelRotation | undefined,
   mirrored: boolean,
-  depth: number,
   steps: readonly number[] | undefined,
   tickRows: TickRow[]
 ): AxisElaboration {
@@ -507,40 +495,28 @@ function elaborateContinuousAxis(
   const nodes = new Map(tickValues.map((v): [number, GoFishNode[]] => [v, []]));
   tickRows.push({ steps: byStep, nodes });
   const oblique = (labelRotation?.anchor ?? "middle") !== "middle";
-  const tickText = (v: number) => fmtNum(mirrored ? Math.abs(v) : v);
-  // A numeric axis is one level, at `depth` among the levels of the dim.
-  const tag = { dim, kind: "continuous", depth } as const;
   const drawnBy = (v: number, n: GoFishNode) => (nodes.get(v)!.push(n), n);
+  const tickOf = (v: number) => drawnBy(v, tickRect(dim));
+  const labelOf = (v: number) => {
+    const label = Text({
+      text: fmtNum(mirrored ? Math.abs(v) : v),
+      font: DEFAULT_STYLE.caption,
+      fill: AXIS_COLOR,
+      rotate: labelRotation?.rotate,
+      textAnchor: labelRotation?.textAnchor,
+    });
+    label.axisLabel = { dim, kind: "continuous" };
+    return drawnBy(v, label);
+  };
   return positionAxis({
     dim,
     lineMin: niceMin,
     lineMax: niceMax,
     tickValues,
     tickNode: oblique
-      ? (v) => drawnBy(v, tickRect(dim))
-      : (v) =>
-          tickMark(
-            dim,
-            tickText(v),
-            side,
-            crossDirection,
-            labelRotation?.rotate,
-            tag,
-            nodes.get(v)!
-          ),
-    tickLabel: oblique
-      ? (v) => {
-          const label = Text({
-            text: tickText(v),
-            font: DEFAULT_STYLE.caption,
-            fill: AXIS_COLOR,
-            rotate: labelRotation!.rotate,
-            textAnchor: labelRotation!.textAnchor,
-          });
-          label.axisLabel = tag;
-          return drawnBy(v, label);
-        }
-      : undefined,
+      ? tickOf
+      : (v) => tickMark(dim, labelOf(v), tickOf(v), side, crossDirection),
+    tickLabel: oblique ? labelOf : undefined,
     labelRotation,
     side,
   });
@@ -847,7 +823,7 @@ function elaborateOrdinalAxis(
   space: Extract<UnderlyingSpace, { kind: "ordinal" }>,
   keyMap: Record<string, GoFishNode>,
   side: "start" | "end",
-  levelAt: (depth: number) => LevelSetting,
+  levelAt: (depth: number, drawn: boolean) => LevelSetting,
   entries: readonly (LevelEntry | undefined)[],
   outermost: boolean,
   below: DimFold,
@@ -890,7 +866,7 @@ function elaborateOrdinalAxis(
   );
   const levels = drawn.map((d) => d.level);
   const settings = drawn.map((d, k) => {
-    const s = levelAt(depth0 + k);
+    const s = levelAt(depth0 + k, !d.hidden);
     return { ...s, hidden: s.hidden || d.hidden };
   });
 
@@ -1049,7 +1025,6 @@ function elaborateOrdinalAxis(
       label.axisLabel = {
         dim,
         kind: "ordinal",
-        depth: depth0 + k,
       };
       if (aligns[k] === "start") {
         const box = runStartBox({
@@ -1218,6 +1193,9 @@ export function collectKeyMap(node: GoFishNode): Record<string, GoFishNode> {
 export type DimFold = {
   names: string[];
   ordinal: boolean;
+  /** Whether a drawn category row is among the levels, so one farther out is
+   *  not the nearest (`LabelRowSettings`). */
+  labeled: boolean;
   rowEnd: number;
   column: string | undefined;
 };
@@ -1229,6 +1207,7 @@ export type LevelFold = { dims: [DimFold, DimFold]; issues: LevelIssue[] };
 const emptyDimFold = (): DimFold => ({
   names: [],
   ordinal: false,
+  labeled: false,
   rowEnd: 0,
   column: undefined,
 });
@@ -1417,19 +1396,21 @@ function elaborationsFor(
     axisSide(dim) === orientSide("start", crossDirection(dim))
       ? "start"
       : "end";
+  // Only a category row can be hidden: a legend can carry categories, but
+  // nothing else can carry a continuous axis's tick values.
+  const cannotHide = (dim: 0 | 1) =>
+    new Error(
+      `axes.${"xy"[dim]}.label.hidden: only a category axis's labels can be ` +
+        `hidden, and this axis is continuous. To hide the whole axis, set it ` +
+        `to false.`
+    );
   // How a row's labels are turned and placed at their ticks (see
   // `LabelRotation`), not just the angle.
   const labelRotation = (
     row: LabelRow,
     setting: LabelRowSetting
   ): LabelRotation | undefined => {
-    if (setting === "hidden") {
-      // Only a category row can be hidden: a legend can carry categories, but
-      // nothing else can carry a continuous axis's tick values.
-      throw new Error(
-        `axis elaboration: a ${row.kind} label row cannot be hidden`
-      );
-    }
+    if (setting === "hidden") throw cannotHide(row.dim);
     return labelPlacement(
       row.dim,
       setting,
@@ -1483,6 +1464,10 @@ function elaborationsFor(
     const depth0 = d.names.length;
     if (kind === "absolute" && isCONTINUOUS(s) && spaceZone(s) !== undefined) {
       const rows = times[dim]!;
+      if (
+        labelSettings({ dim, kind: "continuous", depth: depth0 }) === "hidden"
+      )
+        throw cannotHide(dim);
       // A time axis does not rotate its labels yet (see `elaborateTimeAxis`).
       rows.forEach((_, k) =>
         optionAt(dim, "label.angle", depth0 + k, (a) =>
@@ -1517,7 +1502,6 @@ function elaborationsFor(
           crossDirection(dim),
           labelRotation(row, labelSettings(row)),
           s.mirrored === true,
-          depth0,
           steps,
           (node.getRenderSession().tickRows ??= [])
         ),
@@ -1527,7 +1511,7 @@ function elaborationsFor(
       keyMap ??= collectKeyMap(node);
       // A hidden level draws nothing and takes no space, but the node still
       // claims the axis (and its depth), so no ancestor draws it instead.
-      const levelAt = (depth: number): LevelSetting => {
+      const levelAt = (depth: number, drawn: boolean): LevelSetting => {
         const row: LabelRow = { dim, kind: "ordinal", depth };
         const align = optionAt(dim, "label.align", depth);
         const explicit = {
@@ -1536,8 +1520,9 @@ function elaborationsFor(
         };
         const setting = labelSettings(row, {
           field: spaceTitle(s),
-          nearest: depth === depth0 && !d.ordinal,
+          nearest: drawn && !d.labeled,
         });
+        d.labeled ||= drawn;
         return setting === "hidden"
           ? { hidden: true, ...explicit }
           : {
@@ -1709,6 +1694,7 @@ export async function elaborateChrome(
         if (r.ordinal)
           b.column = !b.ordinal || b.column === r.column ? r.column : undefined;
         b.ordinal ||= r.ordinal;
+        b.labeled ||= r.labeled;
         b.rowEnd = Math.max(b.rowEnd, r.rowEnd);
       }
       below.issues.push(...res.fold.issues);

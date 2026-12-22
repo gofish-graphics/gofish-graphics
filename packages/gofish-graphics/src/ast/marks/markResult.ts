@@ -21,7 +21,13 @@ import {
   withRegistrar,
   type Registrar,
 } from "../../interaction/resolveContext";
-import { FirstFit, straightline, type Straightline } from "../choice/firstFit";
+import {
+  FirstFit,
+  scopedStraightline,
+  straightline,
+  withStraightline,
+  type Straightline,
+} from "../choice/firstFit";
 
 /** The marks one name stands for in a registry: the nodes, and the datum of
  *  each, in registration order. */
@@ -82,9 +88,9 @@ export class LayerContext {
   /**
    * The straightline spec this registry is built as (`choice/firstFit.ts`):
    * which alternative each `firstFit` met in its scope takes. It is carried
-   * as the registrar is, except that no scope supplies it: a nested registry
-   * has its parent's, and a root has the one it was given (a render's
-   * build), or none, where a `firstFit` is an error.
+   * as the registrar is: a nested registry has its parent's, and a root has
+   * the one it was given (a render's build), or the one of the mark call it is
+   * built in (a node operator called in a component thunk).
    */
   readonly straightline: Straightline | undefined;
 
@@ -97,7 +103,9 @@ export class LayerContext {
     this.registrar = parent
       ? parent.registrar
       : (registrar ?? scopedRegistrar());
-    this.straightline = parent ? parent.straightline : straightline;
+    this.straightline = parent
+      ? parent.straightline
+      : (straightline ?? scopedStraightline());
     parent?.kids.push(this);
   }
 
@@ -291,8 +299,10 @@ export function callMark(
   key: string | number | undefined,
   layerContext: LayerContext
 ): ReturnType<Mark<any>> {
-  return withRegistrar(layerContext.registrar, () =>
-    mark(rows as any, key, layerContext)
+  return withStraightline(layerContext.straightline, () =>
+    withRegistrar(layerContext.registrar, () =>
+      mark(rows as any, key, layerContext)
+    )
   );
 }
 
@@ -321,13 +331,20 @@ export async function resolveMarkResult(
   }
   // A choice in a mark position is the alternative this build's straightline
   // spec gives it, which resolves as any mark position does.
-  if (raw instanceof FirstFit)
+  if (raw instanceof FirstFit) {
+    if (raw.alternatives.some((a) => (a as any)?.__kind === "expand"))
+      throw new Error(
+        "[gofish] firstFit: a cut(...) mark draws several nodes, so it cannot " +
+          "be an alternative. Put it in a combinator, or choose between whole " +
+          "charts: firstFit([chart(...), chart(...)])."
+      );
     return resolveMarkResult(
       straightline<MarkChild>(raw, layerContext.straightline),
       layerContext,
       rows,
       key
     );
+  }
   // A `.relate()` operand in term position (a child of a drawing clause) is
   // a string ref to the node it names, resolved from the layer that bound it.
   if (raw instanceof RelateOperand) return raw.toRef() as unknown as GoFishNode;

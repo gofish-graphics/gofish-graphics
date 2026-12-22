@@ -13,10 +13,12 @@ import {
   MAX_TRIES,
   Straightline,
   straightline,
+  type Score,
 } from "../ast/choice/firstFit";
 import { scoreLabels, type LabelBox } from "../ast/choice/score";
 import {
   chart,
+  circle,
   createMark,
   derive,
   firstFit,
@@ -30,6 +32,7 @@ import {
   spread,
   stack,
 } from "../lib";
+import { tickLadder, ticksAtStep } from "../ast/steps";
 import * as Serialize from "../serialize";
 import { Frontend } from "gofish-ir";
 import { check, items, report } from "./testHelpers";
@@ -142,33 +145,48 @@ async function main() {
 
   console.log("\n# the engine");
   {
-    const c = firstFit([3, 1, 2, 1]);
-    const run = async (l: Straightline) => ({
-      result: straightline<number>(c, l),
-      line: l,
-    });
-    const passing = await firstPassing(
-      run,
-      (r) => [r],
-      (s) => s[0] <= 1
-    );
+    /** The result of `run` over `alternatives`, and how many were tried. */
+    const pick = async (
+      alternatives: number[],
+      passes: (s: Score) => boolean
+    ) => {
+      const c = firstFit(alternatives);
+      let tries = 0;
+      const result = await firstPassing(
+        new Straightline(),
+        async (l) => (tries++, straightline<number>(c, l)),
+        (r) => [r],
+        passes
+      );
+      return { result, tries };
+    };
+    const passing = await pick([3, 1, 2, 1], (s) => s[0] <= 1);
     check(
       "it draws the first that passes, and stops there",
       passing.result === 1 && passing.tries === 2,
       passing
     );
+    const taken: string[] = [];
+    const c = firstFit([3, 1, 2, 1]);
     const none = await firstPassing(
-      run,
-      (r) => [r],
+      new Straightline(),
+      async (l) => {
+        const v = straightline<number>(c, l);
+        taken.push(l.taken.join());
+        return { v, at: l.taken.join() };
+      },
+      (r) => [r.v],
       () => false
     );
     check(
       "none passes: the least score, the earlier on a tie",
-      none.result === 1 && none.line.taken.join() === "1" && none.tries === 4,
+      none.v === 1 && none.at === "1" && taken.length === 4,
       none
     );
-    const plain = await firstPassing(
-      async (l) => ({ result: "only", line: l }),
+    let plain = 0;
+    const only = await firstPassing(
+      new Straightline(),
+      async () => (plain++, "only"),
       () => {
         throw new Error("scored");
       },
@@ -176,7 +194,7 @@ async function main() {
     );
     check(
       "a spec with no choice is laid out once and not scored",
-      plain.tries === 1 && plain.result === "only"
+      plain === 1 && only === "only"
     );
     check(
       "scores compare in order",
@@ -193,22 +211,22 @@ async function main() {
     const warn = console.warn;
     console.warn = (m: string) => warned.push(m);
     let runs = 0;
-    const { result, tries } = await firstPassing(
+    const result = await firstPassing(
+      new Straightline(),
       async (l) => {
         cs.forEach((c) => straightline(c, l));
-        return { result: ++runs, line: l };
+        return ++runs;
       },
       (r) => [Math.abs(r - 10) + 1],
       (s) => s[0] === 0
     ).finally(() => (console.warn = warn));
     check(
       "past the limit it stops, warns, and draws the best so far",
-      tries === MAX_TRIES &&
-        runs === MAX_TRIES &&
+      runs === MAX_TRIES &&
         result === 10 &&
         warned.length === 1 &&
         warned[0].includes(`first ${MAX_TRIES} straightline specs`),
-      [tries, runs, result, warned]
+      [runs, result, warned]
     );
   }
 
@@ -237,6 +255,10 @@ async function main() {
     check(
       "parallel slanted labels are compared exactly",
       scoreLabels([box(0, 0, 45, 40), box(20, 0, 45, 40)])[1] === 0
+    );
+    check(
+      "labels of different rows are checked too",
+      scoreLabels([box(0, 0), box(30, 0), box(0, 4), box(30, 4)])[1] === 2
     );
   }
 
@@ -501,6 +523,121 @@ async function main() {
       "a firstFit in .label() options is an error at the call",
       errs.every((e) => e?.includes("the options of .label()")),
       errs
+    );
+  }
+
+  {
+    // The fixed bars overflow x at every setting, which no angle mends, so
+    // the y labels, which clear upright, stay upright.
+    const rows = Array.from({ length: 20 }, (_, i) => ({
+      c: `c${i}`,
+      r: ["North", "South"][i % 2],
+    }));
+    const doc = await chart(rows, {
+      axes: { x: false, y: { label: { angle: "auto" } } },
+    })
+      .flow(
+        spread({ by: "r", dir: "y", spacing: 10 }),
+        spread({ by: "c", dir: "x", spacing: 4 })
+      )
+      .mark(rect({ w: 30, h: 20 }))
+      .toDisplayList({ w: 200, h: 100 });
+    const names = items(doc).filter((i: any) => i.text === "North");
+    check(
+      "overflow that is not the labels' does not turn or hide them",
+      names.length === 1 && !(names[0] as any).rotate,
+      names
+    );
+  }
+  {
+    // A choice's name survives a next tier.
+    const named = (a: string, b: string) =>
+      chart(visits.slice(0, 5), { axes: false })
+        .flow(spread({ by: "day", dir: "x" }))
+        .mark(
+          firstFit([
+            rect({ h: "visitors" }).name(a),
+            rect({ h: "visitors", fill: "red" }).name(b),
+          ])
+        )
+        .layer(chart(selectAll("bars")).mark(circle({ r: 2 })))
+        .toDisplayList({ w: 200, h: 60 });
+    const dots = items(await named("bars", "bars")).filter(
+      (i: any) => i.kind === "ellipse" || i.kind === "circle"
+    );
+    check("a named choice is found by a later tier", dots.length > 0, dots);
+    check(
+      "alternatives with different names there are an error",
+      (await thrown(() => named("bars", "other")))?.includes(
+        "different names"
+      ) === true
+    );
+  }
+  check(
+    "a cut as an alternative is an error",
+    (
+      await thrown(() =>
+        chart([
+          { k: "a", n: 1 },
+          { k: "b", n: 2 },
+        ])
+          .flow(spread({ dir: "x" }))
+          .mark(
+            firstFit([
+              rect({ h: "n" }),
+              (rect({ w: 20, h: 40 }) as any).cut({ dir: "x", size: "n" }),
+            ])
+          )
+          .toDisplayList({ w: 200, h: 60 })
+      )
+    )?.includes("cut(...)") === true
+  );
+  for (const time of [false, true])
+    check(
+      `hiding the labels of a ${time ? "time" : "number"} axis is an error`,
+      (
+        await thrown(() =>
+          chart(
+            [1, 2, 3].map((i) => ({
+              t: time ? new Date(2024, i, 1) : i,
+              v: i,
+            })),
+            { axes: { x: { label: { hidden: true } } } }
+          )
+            .mark(line({ x: "t", y: "v" }))
+            .toDisplayList({ w: 300, h: 100 })
+        )
+      )?.includes("axes.x.label.hidden") === true
+    );
+  {
+    // Whole numbers near 2^51: a tick is exact and inside the axis.
+    const lo = 1700000000004000;
+    check(
+      "ticks of a coarser step are exact on large values",
+      ticksAtStep(lo, lo + 10000, 2000).join() ===
+        [0, 2, 4, 6, 8, 10].map((k) => lo + k * 1000).join() &&
+        ticksAtStep(0, 1, 0.2).join() === "0,0.2,0.4,0.6,0.8,1" &&
+        tickLadder(0, 1, 10).join() === "0.1,0.2,0.5,1",
+      [ticksAtStep(lo, lo + 10000, 2000), tickLadder(0, 1, 10)]
+    );
+  }
+  {
+    // A node operator in a component thunk is built anew for each try.
+    const body = () =>
+      position({ x: 0, y: 0 }, [
+        firstFit([
+          rect({ w: 400, h: 20, fill: "red" }),
+          rect({ w: 40, h: 20, fill: "blue" }),
+        ]) as any,
+      ]);
+    const Figure = createMark(() => layer([body() as any]));
+    const drawn = items(
+      await (Figure({}) as any).toDisplayList({ w: 100, h: 40 })
+    );
+    check(
+      "a choice under position in a component body is made",
+      JSON.stringify(drawn).includes("blue"),
+      drawn
     );
   }
 

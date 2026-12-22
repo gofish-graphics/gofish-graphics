@@ -348,8 +348,8 @@ the input registers itself, since no spec code reads it, and the chart becomes
 a reader of its key. The tooltip's lowering (`ast/tooltip/tooltip.ts`) hands
 the focus the marks with a tooltip in the whole render (`focus.use(marks)`).
 A resolve can lay its chart out
-more than once and paint an earlier run than the last (`label.angle:
-"auto"` tries an angle per run), so the focus keeps the marks of
+more than once and paint an earlier run than the last (a spec
+with choices is laid out once per straightline spec tried), so the focus keeps the marks of
 every lowering since the last frame, and the next frame reads them all: only
 the painted run's nodes have items in it. One focus lives per chart
 (`focusOf`), for every `.tooltip()` in it, so one pointer opens one box, and

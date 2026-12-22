@@ -174,7 +174,7 @@ export function pyKwarg(fieldName: string): string {
 }
 
 /** The wire form of a `firstFit` choice among values of `type`. */
-const firstFitOf = (type: FieldType): FieldType => ({
+export const firstFitOf = (type: FieldType): FieldType => ({
   kind: "object",
   fields: {
     type: { type: { kind: "literal", value: "firstFit" }, required: true },

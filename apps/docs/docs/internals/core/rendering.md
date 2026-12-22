@@ -578,8 +578,8 @@ alternatives. One
 the one written later gives way first: `[a, b]` then `[x, y]` is tried as ax,
 ay, bx, by.
 
-**The engine.** `firstPassing(run, score, passes)` runs one straightline spec
-at a time, as a `Straightline`: the alternatives taken by the choices met so
+**The engine.** `firstPassing(start, run, score, passes)` runs one straightline
+spec at a time, from the one the tree in hand was built as, as a `Straightline`: the alternatives taken by the choices met so
 far, in the order they were met. A build or a layout meets a choice and asks
 the `Straightline` for its alternative (`pick`), the first one unless the
 current spec names another. After a run, `next()` advances the last choice met
@@ -600,7 +600,11 @@ it replaced: a mark position (`resolveMarkResult`), a chart's options
 category row of an `"auto"` axis (`autoRowSetting`). The build-time places
 read the `Straightline` from the build's
 `LayerContext.straightline`, which each child context inherits, and the
-layout-time places from `RenderSession.straightline`. A choice met with
+layout-time places from `RenderSession.straightline`. A root context made
+inside a user call (a node operator in a component thunk or a `createMark`
+body) takes the one of that call, which `withStraightline` scopes as
+`withRegistrar` scopes the registrar (see
+[Reactivity](/internals/frontend/reactivity#the-registrar-scope)). A choice met with
 neither throws: it is outside a render.
 
 **The check.** `runLayout` lays out each straightline spec on a fresh tree,
@@ -615,7 +619,10 @@ read off the layout's warnings and the box of every painted label (axis labels
 and the text of `.label()`, `collectLabelBoxes`; a label node's box is centered
 on the middle of its extent, as it is lowered). The first spec with no pixels
 past the size and no overlapping pair is drawn; when none passes, the one with
-the least score, the earlier on a tie. Each try is a full build
+the least score, the earlier on a tie. When the spec has no `firstFit` the
+author wrote, the pixels past the size are not counted: its only choice is an
+`"auto"` angle, and hiding the labels would otherwise win whenever the graphic
+draws past its size for a reason of its own. Each try is a full build
 and layout, with no work shared between tries. A node built before the render
 has no `rebuild`, and a rebuild may hold a node laid out before (a part built
 once, outside the render, such as `position`'s children), which layout cannot

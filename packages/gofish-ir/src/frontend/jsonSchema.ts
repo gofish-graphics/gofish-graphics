@@ -33,6 +33,7 @@ import {
   OPERATORS,
   OPTION_TYPES,
   resolveFields,
+  firstFitOf,
   t,
   type FieldGroup,
   type FieldType,
@@ -602,16 +603,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
     FirstFitMarkIR: {
       description:
         "A firstFit choice among marks: the alternatives, in the order they are tried. The render draws the first straightline spec whose layout fits its size with no two labels overlapping.",
-      type: "object",
-      required: ["type", "alternatives"],
-      properties: {
-        type: { const: "firstFit" },
-        alternatives: {
-          type: "array",
-          minItems: 1,
-          items: { $ref: "#/$defs/MarkIR" },
-        },
-      },
+      ...fieldTypeToSchema(firstFitOf(t.ref("MarkIR"))),
       additionalProperties: false,
     },
     MarkIR: {

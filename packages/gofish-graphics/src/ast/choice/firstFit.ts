@@ -189,40 +189,58 @@ export function rejectChoices(value: unknown, what: string): void {
   });
 }
 
+/** The straightline spec of the synchronous mark call in progress, if any. */
+let scoped: Straightline | undefined;
+
+/** Call `fn`, user code reached from a build, with `line` as the straightline
+ *  spec a root registry made in it is built as. Synchronous, like
+ *  `withRegistrar` (`interaction/resolveContext.ts`). */
+export function withStraightline<T>(
+  line: Straightline | undefined,
+  fn: () => T
+): T {
+  const prev = scoped;
+  scoped = line;
+  try {
+    return fn();
+  } finally {
+    scoped = prev;
+  }
+}
+
+export const scopedStraightline = (): Straightline | undefined => scoped;
+
 /** How many straightline specs a render tries, at most. A count, not a time,
  *  so a spec draws the same on every machine. */
 export const MAX_TRIES = 64;
 
 /**
- * Lay out the straightline specs of a spec in order and keep the first that
- * passes: `run` builds and lays out one straightline spec, `score` scores
- * its result, and `passes` is the check. When none passes, the result with
- * the least score, the earlier on a tie. `run` gives `undefined` when it cannot lay
- * out another, and the best so far is taken. A spec with no choice is laid out
- * once and not scored. At most {@link MAX_TRIES} are laid out.
+ * Lay out the straightline specs of a spec in order, from `start`, and take
+ * the first that passes: `run` builds and lays out one straightline spec,
+ * `score` scores its result, and `passes` is the check. When none passes, the
+ * result with the least score, the earlier on a tie. `run` gives `undefined`
+ * when it cannot lay out another, and the best so far is taken. A spec with no
+ * choice is laid out once and not scored. At most {@link MAX_TRIES} are laid
+ * out.
  */
 export async function firstPassing<R>(
-  run: (
-    line: Straightline
-  ) => Promise<{ result: R; line: Straightline } | undefined>,
-  score: (result: R) => Score,
+  start: Straightline,
+  run: (line: Straightline) => Promise<R | undefined>,
+  score: (result: R, line: Straightline) => Score,
   passes: (score: Score) => boolean
-): Promise<{ result: R; line: Straightline; tries: number }> {
-  let next: Straightline | undefined = new Straightline();
-  let best: { result: R; line: Straightline; score: Score } | undefined;
-  let tries = 0;
-  while (next !== undefined) {
-    const laid = await run(next);
-    if (laid === undefined) break;
-    const { result, line } = laid;
-    tries++;
-    if (!line.hasChoices) return { result, line, tries };
-    const s = score(result);
-    if (passes(s)) return { result, line, tries };
+): Promise<R> {
+  let line: Straightline | undefined = start;
+  let best: { result: R; score: Score } | undefined;
+  for (let tries = 1; line !== undefined; tries++) {
+    const result = await run(line);
+    if (result === undefined) break;
+    if (!line.hasChoices) return result;
+    const s = score(result, line);
+    if (passes(s)) return result;
     if (best === undefined || compareScores(s, best.score) < 0)
-      best = { result, line, score: s };
-    next = line.next();
-    if (tries === MAX_TRIES && next !== undefined) {
+      best = { result, score: s };
+    line = line.next();
+    if (tries === MAX_TRIES && line !== undefined) {
       console.warn(
         `[gofish:layout] firstFit: none of the first ${MAX_TRIES} straightline ` +
           `specs fits, and the rest are not tried; the best of them is drawn. ` +
@@ -232,5 +250,5 @@ export async function firstPassing<R>(
       break;
     }
   }
-  return { result: best!.result, line: best!.line, tries };
+  return best!.result;
 }

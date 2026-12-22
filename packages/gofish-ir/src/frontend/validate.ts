@@ -37,6 +37,7 @@ import {
   isTaggedInfinity,
 } from "./nonFinite.js";
 import {
+  firstFitOf,
   isChoiceBranch,
   AUTHORED_REFS,
   BINNING_KINDS,
@@ -1290,7 +1291,7 @@ function walkMark(node: unknown, path: string, ctx: Context): void {
     return;
   }
   if (t === "firstFit") {
-    walkFirstFitMark(node, path, ctx);
+    walkFieldType(FIRST_FIT_MARK, node, path, ctx);
     return;
   }
   if (t === "offset") {
@@ -1325,21 +1326,8 @@ function walkMark(node: unknown, path: string, ctx: Context): void {
   });
 }
 
-/** A `firstFit` choice among marks: a non-empty list of marks. */
-function walkFirstFitMark(
-  node: Record<string, unknown>,
-  path: string,
-  ctx: Context
-): void {
-  expectField(node, "alternatives", path, ctx, (v, p) => {
-    if (!Array.isArray(v) || v.length === 0) {
-      ctx.errors.push({ path: p, message: "expected a non-empty array" });
-      return;
-    }
-    walkArray(v, p, ctx, walkMark);
-  });
-  rejectUnknown(node, ["type", "alternatives"], path, ctx);
-}
+/** A `firstFit` choice among marks. */
+const FIRST_FIT_MARK = firstFitOf(t.ref("MarkIR"));
 
 /** The `MARK_BASE_FIELDS` a mark node of each kind carries beside its own
  *  keys. `name` is not among them: a mark's name may be a hygienic-name token,

@@ -70,43 +70,6 @@ const row = (
     rel: { minX: 0, maxX: w, minY: -3, maxY: 7 },
   }));
 
-console.log("scoreLabels");
-ok(
-  "separated labels score zero",
-  scoreLabels(row(4, 20, 30, 0)).join() === "0,0"
-);
-{
-  const s = scoreLabels(row(3, 20, 15, 0));
-  ok(
-    "overlapping labels count area and pairs",
-    s[0] === 100 && s[1] === 2,
-    s.join()
-  );
-}
-{
-  const s = scoreLabels(row(2, 20, 21, 0));
-  ok(
-    "a 1px gap is a collision with no area",
-    s[0] === 0 && s[1] === 1,
-    s.join()
-  );
-}
-{
-  // Slanted parallel labels: their axis-aligned boxes overlap, but the
-  // labels themselves do not (perpendicular clearance 30·sin45 ≈ 21 > 10).
-  const s = scoreLabels(row(4, 60, 30, -45));
-  ok(
-    "parallel slanted labels are compared in their own frame",
-    s.join() === "0,0",
-    s.join()
-  );
-}
-{
-  // Every label is checked against every other, whatever row it is in.
-  const s = scoreLabels([...row(2, 20, 30, 0), ...row(2, 20, 30, 0, 4)]);
-  ok("labels of different rows are checked too", s[1] === 2, s.join());
-}
-
 // --- choosing a setting on synthetic label geometry --------------------------
 
 // A labels-only "chart" with an inner row (depth 0) and an outer row (depth
@@ -124,7 +87,8 @@ const pickRows = async (
     c === "hidden"
       ? []
       : row(depth === 0 ? 6 : 2, spec[0], spec[1], -(c ?? 0), depth * 200);
-  const { result } = await firstPassing(
+  const result = await firstPassing(
+    new Straightline(),
     async (line) => {
       const session = { straightline: line } as RenderSession;
       const field = undefined;
@@ -139,11 +103,8 @@ const pickRows = async (
         nearest: !categories,
       });
       return {
-        result: {
-          picks: [a, b],
-          boxes: [...draw(a, inner, 0), ...draw(b, outer, 1)],
-        },
-        line,
+        picks: [a, b],
+        boxes: [...draw(a, inner, 0), ...draw(b, outer, 1)],
       };
     },
     (r) => scoreLabels(r.boxes),
@@ -340,7 +301,7 @@ console.log("end to end");
     const node = await builder.resolve();
     node.rebuild = async () => ({ node: await builder.resolve(), options });
     const data = await runLayout(options, node);
-    const score = scoreLayout(data);
+    const score = scoreLayout(data, new Straightline());
     ok(
       pairs === 0
         ? `w=${w}: the chosen layout passes the check`

@@ -993,6 +993,6 @@ export function renderIR(
   renderOptions: RenderIROptions,
   bridge?: DeriveBridge
 ): Promise<View> {
-  const options: any = definedFields({ ...renderOptions });
+  const options: any = choicesFromIR(definedFields({ ...renderOptions }));
   return buildIR(doc, bridge).render(container, options);
 }

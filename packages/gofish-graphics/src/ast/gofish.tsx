@@ -304,8 +304,8 @@ export type AxisLabelOptions = {
    *  the right, `90` reads top-to-bottom).
    *
    *  **`"auto"`** picks the setting of the category level nearest the plot:
-   *  the first of 0°, -45°, -90° and hidden with which the chart fits its
-   *  size and no two labels collide (at least 2px apart). Every other
+   *  the first of 0°, -45°, -90° and hidden with which no two labels
+   *  collide (at least 2px apart). Every other
    *  level is upright, and a number axis draws fewer ticks instead
    *  (`axes/thinTicks.ts`). It is a choice, as a `firstFit` is, so the
    *  chart is laid out once per setting tried and must be rebuildable: a
@@ -1339,17 +1339,13 @@ export async function runLayout(
   child: GoFishNode | Promise<GoFishNode>
 ): Promise<LayoutData> {
   const first = await child;
-  // The first straightline spec is the tree the render was handed, with
-  // the options it was handed.
-  let handed: { node: GoFishNode; options: GoFishRenderOptions } | undefined = {
-    node: first,
-    options,
-  };
-  const { result } = await firstPassing(
+  // The first straightline spec is the tree the render was handed.
+  const start = first.straightline ?? new Straightline();
+  const result = await firstPassing(
+    start,
     async (line) => {
-      let surface = handed;
-      handed = undefined;
-      if (surface === undefined) {
+      let surface = { node: first, options };
+      if (line !== start) {
         if (!first.rebuild)
           return cannotLayOutAgain(
             line,
@@ -1357,11 +1353,11 @@ export async function runLayout(
               "a chart builder or a mark (.render(...)), or pass a component " +
               "thunk to gofish()"
           );
-        const rebuilt = await first.rebuild(line);
+        surface = await first.rebuild(line);
         // A part built once, outside the render (a node operator's children,
         // such as `position`'s), is in every build. It was laid out with the
         // last, and layout writes a node once.
-        const shared = laidOutParts(rebuilt.node);
+        const shared = laidOutParts(surface.node);
         if (shared.size > 0) {
           // The first tree is the one drawn, so it takes its parts back.
           readopt(first, shared);
@@ -1371,30 +1367,22 @@ export async function runLayout(
               "position, offset, arrow or table) (#1497)"
           );
         }
-        // The render's interaction runtime is not part of the spec: the
-        // render terminal adds it to the options after the first resolve
-        // (`renderWithInteraction`), so every straightline spec keeps it.
-        surface = {
-          node: rebuilt.node,
-          options: { ...rebuilt.options, interaction: options.interaction },
-        };
       }
-      const tree = surface.node;
-      // A node built by hand met no choice while it was built; a choice
-      // made in its layout is still one of its straightline spec.
-      const built = tree.straightline ?? line;
-      const data = await layoutOnce(
-        straightline(surface.options, built),
-        tree,
-        built
+      // The render's interaction runtime is not part of the spec: the render
+      // terminal adds it to the options after the first resolve
+      // (`renderWithInteraction`), so every straightline spec keeps it.
+      const { interaction } = options;
+      return layoutOnce(
+        straightline({ ...surface.options, interaction }, line),
+        surface.node,
+        line
       );
-      return { result: data, line: built };
     },
     scoreLayout,
     layoutPasses
   );
   warnUnlabeledRows(
-    result.child.tryGetRenderSession()?.hiddenLabelRows ?? [],
+    result.child.tryGetRenderSession()?.hiddenLabelRows ?? new Map(),
     result.legendFields
   );
   return result;
@@ -1441,7 +1429,7 @@ function readopt(tree: GoFishNode, parts: ReadonlySet<GoFishNode>): void {
  *  straightline spec `line`. */
 async function layoutOnce(
   options: GoFishRenderOptions,
-  child: GoFishNode | Promise<GoFishNode>,
+  child: GoFishNode,
   line: Straightline
 ): Promise<LayoutData> {
   const {
