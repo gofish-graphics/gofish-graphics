@@ -469,6 +469,11 @@ export const coord = createNodeOperator(
     // inside it are.
     const spaceDeclaration: SpaceDeclaration = {
       coordinates,
+      sweep: AXES.map((axis) =>
+        coordinates[axis].traits?.HasCycle === undefined
+          ? undefined
+          : coordTransform.domain[axis].size
+      ) as Size<number | undefined>,
       fullCycles: AXES.filter((axis) => {
         const period = coordinates[axis].traits?.HasCycle?.period;
         const { size } = coordTransform.domain[axis];

@@ -3067,7 +3067,8 @@ export class GoFishNode {
    * plot: its chrome adds outside it). A node whose room is a share of the
    * scope around it and that its content does not size (a band: an overlay
    * of parts that fill one share) has `σ` as its room. The render root has
-   * the canvas. A node that hugs its content has no room of its own, so it
+   * the canvas, and a coordinate that cycles has its sweep (a full turn),
+   * in its own units. A node that hugs its content has no room of its own, so it
    * passes the question to its parent (the Typst rule): no length is ever a
    * share of a box its own content sizes, so no fixed point is solved.
    *
@@ -3080,6 +3081,8 @@ export class GoFishNode {
    */
   public roomFor(axis: 0 | 1, what: string): Pwl.Value {
     for (let n: GoFishNode = this; ; n = n.parent!) {
+      const sweep = n._space?.sweep?.[axis];
+      if (sweep !== undefined) return Pwl.constant(sweep);
       const len = n.lengthOn(axis);
       if (len !== undefined) {
         const px = n.lengthPx(axis);
@@ -3474,12 +3477,15 @@ export class GoFishNode {
         if (dim.embedded === true) continue;
         // A length embeds as the size it fixes (`fixedSize`): its pixels
         // never do, and a share of its scope does, as a box with no size.
+        // On an axis not in pixels it is a share of the space (a percent of
+        // the turn), which does too.
         const box = isLength(dim.size) ? this.fixedBox(dir) : dim;
         // Inside a coord, a glyph size (`isGlyph`: placed at a datum in
         // another unit, by its parent or by its own position) is ink.
         const embedded =
-          baseEmbedded(box as Dimensions[number]) &&
-          !(within && this.isGlyph(dir));
+          (isLength(dim.size) && !measuredInPixels(this.measuredIn(dir))) ||
+          (baseEmbedded(box as Dimensions[number]) &&
+            !(within && this.isGlyph(dir)));
         dims[dir] = { ...dim, embedded };
       }
     }

@@ -34,8 +34,7 @@ import { initializeContainer } from "../helper";
 //    GoTree fills each wedge to the rim and splits it by value inside.
 //  - The dsl's Margin (0.20 of a slice, 0.15 of a dice) and the angular
 //    Padding are shares of the data, and a gap in a coord can be pixels or
-//    `fr`, not data units (`fr` beside data weights warns, and a percent in a
-//    coord is #1238). So siblings touch on the angle, a white stroke parts
+//    `fr`, not data units (`fr` beside data weights warns). So siblings touch on the angle, a white stroke parts
 //    them, and only the radial gaps between bands (pixels) are drawn.
 //  - The reference's dark rim at the root's edge and hub is a radial nest
 //    pad, but the polar fit does not count a nest pad on r: a 4 px pad drew
