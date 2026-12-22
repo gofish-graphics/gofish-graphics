@@ -23,14 +23,18 @@ import {
   type Placement,
 } from "../constraints/claimPlacement";
 import { type ConstraintSpec } from "../constraints";
-import type { ResolvedOperands } from "../constraints/shared";
-import { chainOn } from "../layoutWarnings";
+import type { DistributeConstraint } from "../constraints/distribute";
+import { axisIndex, type ResolvedOperands } from "../constraints/shared";
 
-/** The room `node` takes on `axis` past its last band: one gap, where it is
- *  a spread around a full turn, whose first and last bands are neighbors;
- *  else 0. The placement chain still has n - 1 gaps. */
+/** The room `node` takes on `axis` past its last band: one gap, where it
+ *  spaces its children around a full turn (a `spread`, or any layer with a
+ *  `distribute` there), so its first and last bands are neighbors; else 0.
+ *  The placement chain still has n - 1 gaps. */
 const closingGap = (node: GoFishNode, axis: 0 | 1): Pwl.Value => {
-  const chain = chainOn(node, axis);
+  const chain = node.constraints.find(
+    (c): c is DistributeConstraint =>
+      c.type === "distribute" && axisIndex(c.dir) === axis
+  );
   return chain !== undefined &&
     !chain.glue &&
     chain.spacing.kind === "box" &&

@@ -23,13 +23,13 @@ const TURN = 2 * Math.PI;
 const clockAngle = ([x, y]: Pt): number =>
   (Math.atan2(x - 150, 150 - y) + TURN) % TURN;
 
-/** Whether `angles` step by a turn / (N - 1) from 0: `N` points with `N - 1`
- *  equal gaps fill the turn, the last back at the first. */
+/** Whether `angles` step by a turn / N from 0: `N` points and `N` equal gaps
+ *  fill the turn, one gap closing it. */
 const evenSteps = (angles: number[]): boolean =>
   angles.every(
     (a, i) =>
       Math.abs(
-        ((a - (i * TURN) / (angles.length - 1) + TURN + 1e-9) % TURN) - 1e-9
+        ((a - (i * TURN) / angles.length + TURN + 1e-9) % TURN) - 1e-9
       ) < 1e-6
   );
 
@@ -80,8 +80,8 @@ async function main() {
   console.log("\n# a pixel size is a point on an axis not in pixels");
 
   // On θ (radians) a mark sized in pixels claims nothing, so with a gap of
-  // one share between neighbors the coord fits N - 1 shares to the turn:
-  // the marks are a turn / (N - 1) apart, whatever their size. The rule is the
+  // one share between neighbors the coord fits N shares to the turn: the
+  // marks are a turn / N apart, whatever their size. The rule is the
   // node's, so a circle and a rect both keep it.
   {
     const dl = await around((i) =>
@@ -94,7 +94,7 @@ async function main() {
       .filter((it) => it.kind === "ellipse")
       .map((it) => it.rx);
     check(
-      "pixel circles a share apart in polar are a turn / (N - 1) apart",
+      "pixel circles a share apart in polar are a turn / N apart",
       centers.length === N && evenSteps(centers.map(clockAngle)),
       JSON.stringify(centers.map(clockAngle))
     );
@@ -117,7 +117,7 @@ async function main() {
         : ([NaN, NaN] as Pt)
     );
     check(
-      "pixel rects a share apart in polar are a turn / (N - 1) apart",
+      "pixel rects a share apart in polar are a turn / N apart",
       centers.length === N && evenSteps(centers.map(clockAngle)),
       JSON.stringify(centers.map(clockAngle))
     );
