@@ -25,7 +25,7 @@ gf.chart(seafood, { coord: gf.Coord.polar() })
 
 ```ts
 Coord.polar(options?: {
-  innerRadius?: number; // donut hole, fraction [0,1) of outer radius. Default 0
+  innerRadius?: number | LengthValue; // pixels or percent(n) of the outer radius. Default 0
   centralAngle?: number; // total sweep in radians. Default 2π
   baselineAngle?: number; // angle (radians) where θ's 0 sits, from 3 o'clock. Default 0
   direction?: 1 | -1; // +1 CCW, -1 CW. Default 1 (counter-clockwise)
@@ -132,7 +132,7 @@ chart(data, { coord: Coord.polar() })
   .mark(rect({ w: 1, h: "value" }));
 
 // Donut: a hollow center (inner radius = 50% of the outer radius)
-chart(data, { coord: Coord.polar({ innerRadius: 0.5 }) })
+chart(data, { coord: Coord.polar({ innerRadius: percent(50) }) })
   .flow(stack({ by: "category", dir: "x" }))
   .mark(rect({ w: "value" }));
 

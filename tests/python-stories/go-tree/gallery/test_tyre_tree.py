@@ -1,6 +1,6 @@
 """Equivalent of gofish-gotree/stories/gallery/TyreTree.stories.tsx."""
 
-from gofish import Coord, datum, rect
+from gofish import percent, Coord, datum, rect
 from gofish.gotree import combine, tree
 from python_stories.gotree_data import by_depth
 
@@ -59,7 +59,7 @@ def story_tyre_tree():
                 x={"kind": "distribute", "spacing": 0},
                 y={"kind": "align", "alignment": "start"},
             ),
-            coord=Coord.clock(inner_radius=0.25),
+            coord=Coord.clock(inner_radius=percent(25)),
         ),
         {"w": 560, "h": 560},
     )

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect, datum, Coord, Curve } from "gofish-graphics";
+import { rect, datum, percent, Coord, Curve } from "gofish-graphics";
 import { combine, byDepth, mount } from "./_shared";
 
 // GoTree gallery port — ClockTreeWithLink (a clock-face ring of nodes whose
@@ -31,7 +31,7 @@ import { combine, byDepth, mount } from "./_shared";
 // tiles the full 2π exactly (N · leafTheta = 2π).
 //
 // NOW EXPRESSIBLE (parameterized polar(), #620):
-//  - InnerRadius: 0.79 — APPLIED via `polar({ innerRadius: 0.79 })`. The thin
+//  - InnerRadius: 0.79 — APPLIED via `polar({ innerRadius: percent(79) })`. The thin
 //    outer clock rim with an empty center that the links route through, instead
 //    of a full pie ring filling the disc from r=0. This was the headline gap.
 //  - Direction / StartAngle / CentralAngle: polar() now has these knobs; kept at
@@ -110,7 +110,7 @@ export const ClockTreeWithLink: StoryObj = {
         }),
         // InnerRadius:0.79 — the thin outer clock rim with an empty center that
         // the step/arc links route through. Now expressible.
-        coord: Coord.clock({ innerRadius: 0.79 }),
+        coord: Coord.clock({ innerRadius: percent(79) }),
       },
       { w: 520, h: 520 },
       clockData

@@ -2,7 +2,7 @@
 
 import math
 
-from gofish import chart, circle, polygon, rect, scatter, spread, Coord
+from gofish import chart, circle, polygon, rect, scatter, spread, percent, Coord
 from python_stories.bird_data import WORLD_110M
 
 _POINTS = [
@@ -32,7 +32,7 @@ def story_clock_points():
     return (
         chart(
             _POINTS,
-            coord=Coord.clock(inner_radius=0.3),
+            coord=Coord.clock(inner_radius=percent(30)),
             axes=True,
             grid=True,
             w=360,
@@ -48,7 +48,7 @@ def story_clock_bars():
     return (
         chart(
             _BARS,
-            coord=Coord.clock(inner_radius=0.3),
+            coord=Coord.clock(inner_radius=percent(30)),
             axes=True,
             grid=True,
             w=360,

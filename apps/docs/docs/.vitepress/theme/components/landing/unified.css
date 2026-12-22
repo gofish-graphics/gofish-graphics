@@ -1,0 +1,427 @@
+.unified {
+  --line: rgba(92, 73, 45, 0.24);
+}
+.unified .sheet > section {
+  margin: 0 5%;
+  padding: 52px 0;
+}
+.unified .sheet > section + section {
+  border-top: 2px dashed var(--line);
+  padding-top: clamp(22px, 2.2vw, 28px);
+}
+.unified .intro {
+  display: grid;
+  grid-template-columns: 49% 46%;
+  gap: 5%;
+  align-items: center;
+}
+.unified .sheet > .intro {
+  padding-top: clamp(24px, 2.6vw, 36px);
+}
+.unified .hero-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.12em;
+  margin-bottom: 0.38em;
+  font:
+    800 clamp(36px, 3.7vw, 50px) / 1 "Fraunces",
+    serif;
+  letter-spacing: -0.025em;
+  color: var(--accent-deep);
+}
+.unified .hero-brand img {
+  /* Align the visible fish inside the padded logo image. */
+  width: 1.65em;
+  height: auto;
+  margin-left: -0.24em;
+  /* Center the tip of the mouth on the wordmark’s midline. */
+  transform: translateY(0.025em);
+}
+.unified .intro h1 {
+  font-size: clamp(38px, 4.6vw, 61px);
+  text-wrap: balance;
+}
+.unified .intro p {
+  font-size: clamp(18px, 1.5vw, 21px);
+  line-height: 1.5;
+  margin: 23px 0 30px;
+  max-width: 500px;
+}
+.unified .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.unified .btn {
+  padding: 10px 22px;
+  line-height: 1.5;
+}
+.unified h2 {
+  font-weight: 700;
+  font-size: clamp(31px, 3.2vw, 45px);
+  letter-spacing: -0.025em;
+  line-height: 1.14;
+  text-wrap: balance;
+}
+.unified h3 {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  line-height: 1.15;
+  margin: 20px 0 10px;
+}
+.unified .columns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  column-gap: 5%;
+}
+.unified .demo-grip {
+  display: grid;
+  align-items: center;
+  position: absolute;
+  top: 30%;
+  height: 40%;
+  width: 15%;
+  padding: 0 1% 0 3%;
+  border-radius: 0 7px 7px 0;
+  background: linear-gradient(#1f7a52, #36a273 30%, #36a273 70%, #1f7a52);
+  box-shadow: 1px 3px 5px #261c123b;
+}
+.unified .demo-grip svg {
+  width: 100%;
+  display: block;
+}
+.unified .sketch:hover .demo-grip {
+  filter: brightness(1.08);
+}
+.unified .columns .sketch {
+  display: block;
+  width: min(100%, 255px);
+  aspect-ratio: 270 / 104;
+  margin-top: 22px;
+}
+.unified .columns h2 {
+  grid-column: 1/-1;
+  margin-bottom: 12px;
+}
+.unified p {
+  font-size: 18px;
+  line-height: 1.5;
+  margin: 0;
+}
+.unified .sampler > .btn {
+  display: block;
+  width: fit-content;
+  margin-inline: auto;
+}
+.unified .sheet > .sampler {
+  padding-bottom: 80px;
+}
+@media (min-width: 701px) {
+  .unified .sampler {
+    display: grid;
+    grid-template-columns: 33% 29% 31%;
+    grid-template-rows: auto 1fr;
+    gap: 44px 3.5%;
+  }
+  .unified .sampler > header {
+    grid-column: 1 / 3;
+    width: 112%;
+  }
+  .unified .piles {
+    display: contents;
+  }
+  .unified .pile:nth-child(2) {
+    grid-area: 2 / 2;
+    padding-bottom: 48px;
+  }
+  .unified .sampler > .btn {
+    grid-area: 2 / 2;
+    align-self: end;
+    margin-bottom: clamp(8px, 7vw - 50px, 40px);
+    white-space: nowrap;
+  }
+  .unified .pile:last-child {
+    grid-area: 1 / 3 / 3 / 4;
+    align-self: start;
+  }
+  .unified .sampler .pile:last-child .pic:first-child {
+    width: 82%;
+    margin-right: -2%;
+    align-self: flex-end;
+  }
+}
+@media (min-width: 701px) and (max-width: 929px) {
+  .unified .sampler > .btn {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .unified .sampler > header {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+  .unified .pile:last-child {
+    grid-area: 2 / 3;
+    margin-top: -44px;
+  }
+}
+.unified .pile {
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+  align-items: center;
+  justify-content: center;
+}
+.unified .pile:nth-child(2) {
+  padding-top: 32px;
+  gap: 54px;
+}
+.unified .pile:first-child .pic:first-child {
+  width: 84%;
+  margin-right: 10%;
+  --tilt: -4deg !important;
+}
+.unified .pile:first-child .pic:nth-child(2) {
+  width: 104%;
+  margin-left: 5%;
+}
+.unified .pile:first-child .pic:last-child {
+  width: 92%;
+  margin-right: 9%;
+  --tilt: -2deg !important;
+}
+.unified .pile:nth-child(2) .pic:first-child {
+  width: 81%;
+  margin-right: 7%;
+  --tilt: 4.5deg !important;
+}
+.unified .pile:nth-child(2) .pic:last-child {
+  width: 96%;
+}
+.unified .pile:last-child .pic:first-child {
+  width: 98%;
+  margin-left: 6%;
+  --tilt: 3deg !important;
+}
+.unified .pile:last-child .pic:nth-child(2) {
+  width: 79%;
+  margin-right: 8%;
+}
+.unified .pile:last-child .pic:last-child {
+  width: 109%;
+  margin-left: 6%;
+  --tilt: 2.5deg !important;
+}
+.unified .pic.waiting {
+  animation: none;
+  opacity: 0;
+}
+.unified .pic.waiting:focus-within {
+  opacity: 1;
+}
+.unified .pic:not(.waiting) .tape {
+  animation: press-tape 0.27s ease-out calc(var(--drop-delay, 0ms) + 0.25s)
+    backwards;
+}
+@keyframes press-tape {
+  from {
+    opacity: 0;
+    translate: 0 -9px;
+    scale: 1.1;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+.unified .walkthrough > p {
+  max-width: 790px;
+  margin: 18px 0 42px;
+}
+.unified .steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 52px 30px;
+}
+.unified .steps .pic img {
+  height: clamp(245px, 24vw, 325px);
+  aspect-ratio: auto !important;
+}
+.unified .steps .pic {
+  width: 96%;
+  margin: 0 auto 31px;
+}
+.unified .steps article p {
+  min-height: 3em;
+  font-size: 17px;
+}
+.unified pre {
+  margin: 18px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fffefa;
+  font:
+    clamp(12px, 1vw, 14px) / 1.7 "Spline Sans Mono",
+    monospace;
+  padding: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.unified pre code {
+  font: inherit;
+  color: var(--ink);
+}
+/* Keep syntax legible on both the paper and the green additions. */
+.unified .walkthrough pre {
+  --leaf: #135b39;
+  --bluep: #2345a5;
+  --gold: #784403;
+}
+.unified ins {
+  background: #c6edd5;
+  text-decoration: none;
+  color: #104c34;
+}
+.unified #get-started {
+  scroll-margin-top: 80px;
+}
+.unified .quickstart-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-bottom: 8px;
+}
+.unified .quickstart {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 0 5%;
+}
+.unified .quickstart > div {
+  min-width: 0;
+}
+.unified .quickstart pre {
+  margin: 0;
+}
+.unified .quickstart pre a {
+  color: var(--accent-deep);
+  text-decoration: underline;
+}
+.unified .quickstart pre.install {
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 12px;
+}
+.unified .quickstart button,
+.unified a.guide {
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-deep);
+}
+.unified .quickstart button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  margin-top: 4px;
+}
+.unified .quickstart button:hover,
+.unified .guide:hover {
+  text-decoration: underline;
+}
+@media (max-width: 960px) {
+  .unified .sheet > section {
+    padding: 36px 0;
+  }
+  .unified .intro,
+  .unified .columns,
+  .unified .steps,
+  .unified .quickstart {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .unified .intro .demo-figure {
+    width: min(100%, 530px);
+    margin: 42px auto 4px;
+  }
+  .unified .intro h1 {
+    font-size: clamp(34px, 8vw, 54px);
+  }
+  .unified .intro p {
+    max-width: 630px;
+  }
+  .unified .steps {
+    row-gap: 44px;
+  }
+  .unified .steps article p {
+    min-height: auto;
+  }
+  .unified .btn {
+    padding: 9px 13px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 700px) {
+  .unified .band-foot {
+    margin-top: 48px;
+    padding-inline: 0;
+    font-size: 1rem;
+  }
+  .unified .quickstart pre.install {
+    font-size: clamp(11px, 3.4vw, 12px);
+    padding-inline: 8px;
+  }
+  .unified .sheet > .sampler {
+    padding-bottom: 36px;
+  }
+  .unified .sampler > .btn {
+    margin-top: 12px;
+  }
+  .unified .piles {
+    margin-top: 32px;
+  }
+  .unified .sampler .pile {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 20px 6%;
+    padding: 0 0 24px;
+  }
+  .unified .sampler .pile .pic:nth-child(n) {
+    width: 46%;
+    margin: 0;
+  }
+  .unified .sampler .pile .pic:nth-child(3) {
+    width: 80%;
+  }
+  .unified .sampler .pile .card {
+    padding: 7px;
+  }
+  .unified .sampler .pic .cap {
+    font-size: 14px;
+  }
+  .unified .actions {
+    gap: 8px;
+  }
+  .unified .btn {
+    padding: 8px 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unified .pic:not(.waiting) .tape {
+    animation: none;
+  }
+}
+
+@media (min-width: 960px) and (max-width: 1719px) {
+  .unified .sheet {
+    margin-top: 86px;
+  }
+}
+/* Below 960px VitePress puts the navigation in the document flow. */
+@media (max-width: 959px) {
+  .unified .sheet {
+    margin-top: 12px;
+  }
+}

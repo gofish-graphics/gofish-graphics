@@ -1158,7 +1158,7 @@ It emits:
   strategy factory does (`Coord.geo("robinson")` raises a `ValueError`), takes
   the descriptor's `positional` field as a positional-only parameter and
   every other option as keyword-only, as JS does
-  (`Coord.geo("mercator", lon=(-170, -30))`, `Coord.polar(inner_radius=0.5)`),
+  (`Coord.geo("mercator", lon=(-170, -30))`, `Coord.polar(inner_radius=percent(50))`),
   and puts a tuple on the wire as a list.
 
 `derive`/`resolve`/`join`/`filter` (real RPC-bridge/ref-shape/DataFrame/
