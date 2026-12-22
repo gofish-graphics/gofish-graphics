@@ -125,7 +125,8 @@ import { rejectChoices } from "../choice/firstFit";
 import { withKindValues } from "../strategyKind";
 import { Position } from "../graphicalOperators/position";
 import { Offset } from "../graphicalOperators/offset";
-import { Arrow } from "../graphicalOperators/arrow";
+import type { PositionNodeOptions } from "../graphicalOperators/positionNode";
+import { Arrow, type ArrowOpts } from "../graphicalOperators/arrow";
 import {
   LayerContext,
   datumOfInput,
@@ -833,13 +834,10 @@ export function createRelationalMark<O extends Record<string, unknown>>(
 ) {
   function relational(
     options: O | undefined,
-    children: GoFishAST[]
-  ): GoFishNode;
+    children: GoFishChildrenInput
+  ): RelatableMark<any>;
   function relational(options?: O): RelationalMark;
-  function relational(
-    options?: O,
-    children?: GoFishAST[]
-  ): GoFishNode | Mark<any> {
+  function relational(options?: O, children?: GoFishChildrenInput): Mark<any> {
     // `live(...)` channels on a connector are ALSO registered as paint slots:
     // the paint layer calls the thunk in attribute position on every paint, so
     // a later pulse patches the attribute without a re-resolve. That is what
@@ -947,12 +945,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
         opts,
         children
       );
-      return tagCombinator(
-        connector,
-        type,
-        opts,
-        children
-      ) as unknown as GoFishNode;
+      return tagCombinator(connector, type, opts, children);
     }
 
     // Pairwise `{ from, to }` form: one connector per row. The SPATIAL
@@ -1271,13 +1264,13 @@ export function line(
 ): NameableMark<any>;
 export function line(
   options: LineOptions | undefined,
-  children: GoFishAST[]
-): GoFishNode;
+  children: GoFishChildrenInput
+): RelatableMark<any>;
 export function line(options?: LineOptions): RelationalMark;
 export function line(
   options?: LineOptions,
-  children?: GoFishAST[]
-): GoFishNode | Mark<any> {
+  children?: GoFishChildrenInput
+): Mark<any> {
   if (options?.x === undefined && options?.y === undefined)
     return children === undefined
       ? lineConnector(options)
@@ -1378,13 +1371,13 @@ export function ribbon(
 ): NameableMark<any>;
 export function ribbon(
   options: RibbonOptions | undefined,
-  children: GoFishAST[]
-): GoFishNode;
+  children: GoFishChildrenInput
+): RelatableMark<any>;
 export function ribbon(options?: RibbonOptions): RelationalMark;
 export function ribbon(
   options?: RibbonOptions,
-  children?: GoFishAST[]
-): GoFishNode | Mark<any> {
+  children?: GoFishChildrenInput
+): Mark<any> {
   if (options?.x === undefined && options?.y === undefined) {
     for (const [key, at] of [
       ["h", "x"],
@@ -1445,14 +1438,14 @@ const encloseMark = createRelationalMark<EncloseOptions>(
 );
 export function enclose(
   options: EncloseOptions | undefined,
-  children: GoFishAST[]
-): GoFishNode;
+  children: GoFishChildrenInput
+): RelatableMark<any>;
 /** The bag form in `.mark(...)`, the flow step in `.flow(...)`. */
 export function enclose(options?: EncloseOptions): FlowStepMark;
 export function enclose(
   options?: EncloseOptions,
-  children?: GoFishAST[]
-): GoFishNode | FlowStepMark {
+  children?: GoFishChildrenInput
+): FlowStepMark | RelatableMark<any> {
   return children === undefined
     ? (encloseMark(options) as unknown as FlowStepMark)
     : encloseMark(options, children);
@@ -1561,9 +1554,15 @@ function combinator(
   children: GoFishChildrenInput
 ): RelatableMark<any> {
   rejectChoices(opts, `${type}()`);
-  return makeRelatableMark(async (d, key, given) =>
-    lay(await reifyChildren(children, markContext(given), d, key))
-  );
+  return makeRelatableMark(async (d, key, given) => {
+    const node = await lay(
+      await reifyChildren(children, markContext(given), d, key)
+    );
+    // A connector has the datum of its operands. Any other node has the rows
+    // it is built over, as in every combinator.
+    node.datum ??= datumOfInput(d);
+    return node;
+  });
 }
 
 /** The mark form of a node operator (`position`, `offset`, `arrow`):
@@ -1585,9 +1584,15 @@ const nodeOperatorMark =
     );
   };
 
-export const position = nodeOperatorMark(Position, "position");
-export const offset = nodeOperatorMark(Offset, "offset");
-export const arrow = nodeOperatorMark(Arrow, "arrow");
+export const position = nodeOperatorMark<PositionNodeOptions>(
+  Position,
+  "position"
+);
+export const offset = nodeOperatorMark<{ x?: number; y?: number }>(
+  Offset,
+  "offset"
+);
+export const arrow = nodeOperatorMark<ArrowOpts>(Arrow, "arrow");
 
 /** The channels of a layer's options (its box), from its descriptor. */
 const LAYER_CHANNELS = MARK_CHANNELS.layer as Record<

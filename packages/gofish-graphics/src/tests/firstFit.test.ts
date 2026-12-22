@@ -788,6 +788,32 @@ async function main() {
     );
   }
 
+  {
+    // A combinator over rows is applied to them, and its node has them.
+    const seen: unknown[] = [];
+    await chart([
+      { k: "a", n: 3 },
+      { k: "b", n: 5 },
+    ])
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(position({ x: 0 }, [rect({ h: "n" })]).name("bars") as any)
+      .layer(
+        chart(selectAll("bars"))
+          .flow(
+            derive(
+              (d: any) => (seen.push(...d.map((r: any) => r.datum?.[0].n)), d)
+            )
+          )
+          .mark(line({ stroke: "black" }))
+      )
+      .toDisplayList({ w: 100, h: 100 });
+    check(
+      "a position() over rows has them as its datum",
+      seen.join() === "3,5",
+      seen
+    );
+  }
+
   console.log("\n# where a choice does not go");
   {
     const no = firstFit([1, 2]) as any;
@@ -803,6 +829,10 @@ async function main() {
       ],
       ['"spacing" of spread()', () => spread({ dir: "x", spacing: no }, [])],
       ['"padding" of enclose()', () => enclose({ padding: no }, [])],
+      [
+        '"axes.x.label.angle" of chart()',
+        () => chart(rows, { axes: { x: { label: { angle: [no, 0] } } } }),
+      ],
       ['"stroke" of line()', () => line({ x: "n", y: "n", stroke: no })],
       ['"x" of position()', () => position({ x: no }, [])],
       ['"w" of chart()', () => chart(rows, { w: no })],

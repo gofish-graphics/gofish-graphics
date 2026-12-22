@@ -225,8 +225,15 @@ export function rejectChoices(
   value: unknown,
   what: string,
   type?: Frontend.FieldType,
-  path: readonly string[] = []
+  path: readonly string[] = [],
+  seen: Set<unknown> = new Set()
 ): void {
+  if (typeof value !== "object" || value === null) return;
+  if (!(value instanceof FirstFit)) {
+    // The author's data in an option (`join`'s rows) may refer to itself.
+    if (seen.has(value)) return;
+    seen.add(value);
+  }
   const branches = branchesOf(type);
   if (value instanceof FirstFit) {
     if (!branches.some(Frontend.isChoiceBranch)) {
@@ -239,12 +246,9 @@ export function rejectChoices(
           `firstFit([rect(...), rect(...)]).`
       );
     }
-    for (const v of value.values) rejectChoices(v, what, type, path);
+    for (const v of value.values) rejectChoices(v, what, type, path, seen);
   } else if (Array.isArray(value)) {
-    // Not below its items: a list may be the author's data (`join`'s rows),
-    // which can be long, or refer to itself.
-    for (const v of value)
-      if (v instanceof FirstFit) rejectChoices(v, what, undefined, path);
+    for (const v of value) rejectChoices(v, what, undefined, path, seen);
   } else if (Frontend.isPlainObject(value)) {
     for (const [k, v] of Object.entries(value)) {
       const field = branches.flatMap((b) =>
@@ -254,7 +258,7 @@ export function rejectChoices(
             ? [b.fields[k].type]
             : []
       )[0];
-      rejectChoices(v, what, field, [...path, k]);
+      rejectChoices(v, what, field, [...path, k], seen);
     }
   }
 }
