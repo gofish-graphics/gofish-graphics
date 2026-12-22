@@ -1,5 +1,5 @@
-import { ref } from "vue";
-import { withBase } from "vitepress";
+import { computed, onMounted, ref } from "vue";
+import { useRoute, withBase } from "vitepress";
 
 // Shared documentation-language state. The source of truth is the
 // `<html data-docs-lang>` attribute, set before first paint by the inline
@@ -25,7 +25,7 @@ function fromAttr(): DocsLang {
   return DEFAULT_LANG;
 }
 
-export const docsLang = ref<DocsLang>(fromAttr());
+const docsLang = ref<DocsLang>(fromAttr());
 
 function preference(): DocsLang | null {
   if (typeof localStorage === "undefined") return null;
@@ -33,12 +33,30 @@ function preference(): DocsLang | null {
   return v === "js" || v === "python" ? v : null;
 }
 
+// The language of the section a route is in, if it is in one.
+function sectionLang(path: string): DocsLang | null {
+  if (path.startsWith("/python/") || path === "/python") return "python";
+  if (path.startsWith("/js/") || path === "/js") return "js";
+  return null;
+}
+
 // Effective language for a route: a `/js/` or `/python/` section wins; the
 // home page (and anything else) falls back to the saved preference.
 export function effectiveLang(path: string): DocsLang {
-  if (path.startsWith("/python/") || path === "/python") return "python";
-  if (path.startsWith("/js/") || path === "/js") return "js";
-  return preference() ?? DEFAULT_LANG;
+  return sectionLang(path) ?? preference() ?? DEFAULT_LANG;
+}
+
+// The language for a component to render. The prerendered HTML cannot know the
+// saved preference, and Vue does not repair attributes that differ from it
+// during hydration, so render what the route alone implies until mounted, then
+// follow the preference and the language switcher.
+export function useDocsLang() {
+  const route = useRoute();
+  const mounted = ref(false);
+  onMounted(() => (mounted.value = true));
+  return computed(() =>
+    mounted.value ? docsLang.value : (sectionLang(route.path) ?? DEFAULT_LANG)
+  );
 }
 
 function writeAttr(lang: DocsLang): void {

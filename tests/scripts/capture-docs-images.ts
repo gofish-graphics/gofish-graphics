@@ -44,7 +44,7 @@
  * sync): the gallery examples (`id` / `storyId`) from `loadStoryExamples()`, the
  * gallery and docs config's loader; the story images from `findImageStoryIds()`,
  * which reads the docs markdown through the `::: gofish` plugin itself; the
- * landing cards from `LANDING_CARDS`, the list LandingPage.vue renders; and the
+ * landing cards from `LANDING_CARDS`, the list UnifiedLanding.vue renders; and the
  * picture paths from storyImages.ts, which the pages use too.
  *
  * Output:
@@ -104,7 +104,7 @@ const { STORY_IMAGES_DIR, storyImagePath, exampleImagePath } =
     "storyImagePath",
     "exampleImagePath",
   ]);
-// The landing page's picture cards (LandingPage.vue renders the same list).
+// The landing page's picture cards (UnifiedLanding.vue renders the same list).
 const { LANDING_CARDS } = await importModule<{
   LANDING_CARDS: { id: string }[];
 }>(`${DOCS_VITEPRESS}/theme/components/landing/landingCards.ts`, [

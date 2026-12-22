@@ -1,22 +1,23 @@
 <script setup lang="ts">
 /**
- * One taped, tilted picture card of the landing page (a floating hero card, a
- * hero collage card or a spectrum card): the picture of a gallery example,
- * captured at docs-build time, with a handwritten caption if it has one,
- * linking to the example's page in the reader's language. Sizes that differ
- * between the places are set in landing.css by context (.float-card /
- * .collage / .specimens).
+ * One taped, tilted picture card of the landing page: the picture of a gallery
+ * example, captured at docs-build time, with a handwritten caption if it has
+ * one, linking to the example's page in the reader's language. Sizes that
+ * differ between the places are set in unified.css by context (.pile / .steps).
  */
 import { computed } from "vue";
 import GoFishImage from "../../../../../components/GoFishImage.vue";
-import { docsLang, exampleHref } from "../../docsLang";
+import { exampleHref, useDocsLang } from "../../docsLang";
 import { exampleImagePath } from "../../../storyImages";
 import type { LandingCard } from "./landingCards";
 
+const docsLang = useDocsLang();
 const props = defineProps<{
   card: LandingCard;
   /** Lift the card on hover. */
   lift?: boolean;
+  /** A variant of the linked example, such as the sorted stack. */
+  source?: string;
 }>();
 
 const href = computed(() => exampleHref(docsLang.value, props.card.id));
@@ -31,8 +32,7 @@ const liftRest = computed(() => {
 </script>
 
 <template>
-  <!-- The tilted root is the element a layout places (a floating card, a
-       collage grid cell, a spectrum snap target); the link fills it. -->
+  <!-- The tilted root is the element a layout places; the link fills it. -->
   <div
     class="pic"
     :style="{
@@ -47,11 +47,8 @@ const liftRest = computed(() => {
         <span class="shade" aria-hidden="true"></span>
         <span class="card" :class="{ lift }">
           <span class="tape" aria-hidden="true"></span>
-          <!-- lazy: the collage is display:none on wide screens and the
-               floating cards on narrow ones, and Chrome does not fetch a
-               lazy image inside a display:none ancestor -->
           <GoFishImage
-            :src="exampleImagePath(card.id)"
+            :src="source ?? exampleImagePath(card.id)"
             :alt="card.alt"
             :style="{ aspectRatio: card.aspect }"
             loading="lazy"
