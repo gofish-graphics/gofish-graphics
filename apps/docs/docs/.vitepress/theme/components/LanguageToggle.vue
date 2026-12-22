@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
 import { useData, useRoute, useRouter } from "vitepress";
-import { docsLang, setDocsLang, syncDocsLang } from "../docsLang";
+import { setDocsLang, syncDocsLang, useDocsLang } from "../docsLang";
 
 const props = withDefaults(
   defineProps<{ placement?: "nav" | "sidebar" | "localnav" }>(),
@@ -12,6 +12,7 @@ const props = withDefaults(
 
 const route = useRoute();
 const router = useRouter();
+const docsLang = useDocsLang();
 const { theme } = useData();
 
 // The nav-bar copy of the toggle shows only on the home page — every doc page

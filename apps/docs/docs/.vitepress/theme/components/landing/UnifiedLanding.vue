@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { h, computed, ref, onMounted, onBeforeUnmount, watch } from "vue";
 import { withBase } from "vitepress";
-import { useLandingLang } from "./useLandingLang";
-import { examplesHref } from "../../docsLang";
-import { HERO, MIGRATION, SPECTRUM } from "./landingCards";
+import { examplesHref, useDocsLang } from "../../docsLang";
+import { injectLandingFonts } from "../../landingFonts";
+import { PILES, SPECTRUM } from "./landingCards";
 import { changes } from "./sequence";
 import PictureCard from "./PictureCard.vue";
 import HeroDemo from "./HeroDemo.vue";
@@ -14,23 +14,9 @@ import sorted from "./hero/sorted.svg";
 import "./landing.css";
 import "./unified.css";
 
-const docsLang = useLandingLang();
-const GFONTS_ID = "gofish-landing-fonts";
-const GFONTS_HREF =
-  "https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Fraunces:ital,opsz,wght@0,9..144,400..900;1,9..144,400..700&family=Spline+Sans+Mono:wght@400;500&family=Spline+Sans:wght@400;500;600&display=swap";
+const docsLang = useDocsLang();
 
-function injectFonts(): void {
-  if (document.getElementById(GFONTS_ID)) return;
-  // The site-wide preconnects to fonts.googleapis.com / fonts.gstatic.com are
-  // already emitted by config.mts; we only need the stylesheet link here.
-  const sheet = document.createElement("link");
-  sheet.id = GFONTS_ID;
-  sheet.rel = "stylesheet";
-  sheet.href = GFONTS_HREF;
-  document.head.append(sheet);
-}
-
-// Reuse the original landing page's syntax colors. Each run is already
+// Syntax colors for one run of a snippet. Each run is already
 // bounded by the edit, so punctuation outside an edit stays unhighlighted.
 function CodeRun({ run }: { run: string }) {
   const added = run.startsWith("+");
@@ -69,6 +55,7 @@ const solar = ref(false);
 
 const page = ref<HTMLElement>();
 const python = computed(() => docsLang.value === "python");
+// The nightly / dev builds: the stable release lags behind the API shown here.
 const installation = computed(() =>
   python.value
     ? "pip install --pre gofish-graphics"
@@ -100,18 +87,11 @@ async function copy(index: number, event: MouseEvent) {
   }
 }
 watch(docsLang, () => (copied.value = -1));
-// A mix of tall, wide and square cards in each loose stack.
-const byId = new Map([...HERO, MIGRATION].map((card) => [card.id, card]));
-const piles = [
-  ["flower-chart", "croissant", "chartaccent-sub-saharan-africa"],
-  ["bottle-fill-chart", "bubble-treemap"],
-  ["pulley-diagram", "bird-migration-a-static", "python-tutor-memory-diagram"],
-].map((ids) => ids.map((id) => byId.get(id)!));
 let reveal: IntersectionObserver;
 onMounted(() => {
-  document.documentElement.classList.add("landing-page", "unified-page");
+  document.documentElement.classList.add("landing-page");
   solar.value = new URLSearchParams(location.search).get("demo") === "planets";
-  injectFonts();
+  injectLandingFonts();
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
     reveal = new IntersectionObserver(
       (entries) => {
@@ -133,7 +113,7 @@ onMounted(() => {
   }
 });
 onBeforeUnmount(() => {
-  document.documentElement.classList.remove("landing-page", "unified-page");
+  document.documentElement.classList.remove("landing-page");
   reveal?.disconnect();
   clearTimeout(timeout);
 });
@@ -174,7 +154,7 @@ onBeforeUnmount(() => {
           <h2 id="examples">A few things you can make with GoFish</h2>
         </header>
         <div class="piles">
-          <div v-for="(pile, i) in piles" :key="i" class="pile">
+          <div v-for="(pile, i) in PILES" :key="i" class="pile">
             <PictureCard
               v-for="card in pile"
               :key="card.id"
@@ -228,7 +208,7 @@ onBeforeUnmount(() => {
         <div class="steps">
           <article v-for="(card, i) in SPECTRUM" :key="card.id">
             <PictureCard
-              :card="{ ...card, caption: undefined }"
+              :card="card"
               :source="i === 1 ? sorted : undefined"
               lift
             />

@@ -41,7 +41,7 @@ const repaired = ref(false);
           />
         </svg>
       </span>
-      <span class="sr-only" aria-live="polite">{{
+      <span class="visually-hidden" aria-live="polite">{{
         repaired ? reason : ""
       }}</span>
     </button>

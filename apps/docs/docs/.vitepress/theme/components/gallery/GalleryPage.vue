@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter, withBase } from "vitepress";
 import { effectiveLang, exampleHref as exampleHrefOf } from "../../docsLang";
+import { injectLandingFonts } from "../../landingFonts";
 import { data as examplesData } from "../../../data/storyExamples.data.js";
 import "./gallery.css";
 
@@ -51,22 +52,9 @@ const backstartEl = ref<HTMLElement | null>(null);
 
 const cleanups: Array<() => void> = [];
 
-const GFONTS_ID = "gofish-landing-fonts";
-const GFONTS_HREF =
-  "https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Fraunces:ital,opsz,wght@0,9..144,400..900;1,9..144,400..700&family=Spline+Sans+Mono:wght@400;500&family=Spline+Sans:wght@400;500;600&display=swap";
-
-function injectFonts(): void {
-  if (document.getElementById(GFONTS_ID)) return;
-  const sheet = document.createElement("link");
-  sheet.id = GFONTS_ID;
-  sheet.rel = "stylesheet";
-  sheet.href = GFONTS_HREF;
-  document.head.append(sheet);
-}
-
 onMounted(() => {
   document.documentElement.classList.add("gallery-page");
-  injectFonts();
+  injectLandingFonts();
 
   const scene = sceneEl.value!;
   const hall = hallEl.value!;
