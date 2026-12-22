@@ -774,8 +774,8 @@ async function charts() {
       months.map((m, i) => ({ m, v: 5 + i })),
       { coord: Coord.spiral(), axes: true }
     )
-      .flow(spread({ by: "m", dir: "x", spacing: 1 }))
-      .mark(rect({ h: "v", w: 1 }))
+      .flow(spread({ by: "m", dir: "x", spacing: 0.9 }))
+      .mark(rect({ h: "v", w: GoFish.datum(1) }))
       .toDisplayList({ w: 400, h: 400 });
   } finally {
     console.warn = warn;
@@ -788,7 +788,7 @@ async function charts() {
     .map((i: any) => i.text);
   check(
     "a spiral ticks the key of a bar only partly past its end",
-    straddleBars === 4 && straddleTicked.length === straddleBars,
+    straddleBars === 5 && straddleTicked.length === straddleBars,
     { straddleTicked, straddleBars }
   );
 
