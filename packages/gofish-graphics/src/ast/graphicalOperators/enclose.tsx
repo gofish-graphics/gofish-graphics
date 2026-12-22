@@ -39,6 +39,7 @@ import {
   rectItemFromBox,
 } from "../displayList/lowerHelpers";
 import type { GoFishAST } from "../_ast";
+import { measuredInPixels, unitPlural } from "../measure";
 import { GoFishRef } from "../_ref";
 import { gray } from "../../color";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
@@ -190,7 +191,17 @@ function Enclose(
             return undefined;
           return padExtent(hullExtent(...(own as Extent[])), padding);
         }) as [Extent | undefined, Extent | undefined],
-      layout: (size, scales, children, _node, space) => {
+      layout: (size, scales, children, node, space) => {
+        for (const axis of [0, 1] as const) {
+          const unit = node.measuredIn(axis);
+          if (!measuredInPixels(unit))
+            throw new Error(
+              `[gofish] enclose draws on the screen, but it is inside a ` +
+                `coordinate space whose ${node.axisName(axis)} is in ` +
+                `${unitPlural(unit)}. Name the members and enclose refs to them ` +
+                `outside the space.`
+            );
+        }
         // An avoided node that is also a member is left out of the avoided
         // ones: the children after the members that are not members.
         const memberNodes = new Set(
@@ -213,9 +224,6 @@ function Enclose(
         // does). Where it lies is up to the parent: a spread places it by its
         // box, a layer by its origin (#1446). An avoided node is a ref,
         // which keeps its target's box whatever size it is handed.
-        // TODO(#1449): under a coord the size is in the coord's units (an
-        // angle in radians under polar), so this pixel padding is read in
-        // them, as `spread`'s pixel `spacing` is.
         // TODO(#1451): a length in a member (`percent(100)`) still reads the
         // room outside the padding.
         const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;

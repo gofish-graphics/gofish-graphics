@@ -169,9 +169,14 @@ export const sameUnit = (a: HasUnit, b: HasUnit): boolean => a.unit === b.unit;
 
 /** Whether an axis measured in `unit` is measured in pixels, so a pixel
  *  size is a length there. On any other axis a pixel size is ink: a mark
- *  sized in pixels is a point of the axis (`GoFishNode.pointOn`). */
+ *  sized in pixels is a point of the space (`GoFishNode.pointSize`). */
 export const measuredInPixels = (unit: HasUnit): boolean =>
   sameUnit(unit, PIXEL);
+
+/** `unit` as a message names amounts of it: "radians", "shares of a span",
+ *  "percent". */
+export const unitPlural = ({ unit }: HasUnit): string =>
+  unit === "percent" ? unit : unit.replace(/^\w+/, "$&s");
 
 /** The unit `.count()` and `.distinct()` declare. Counts add up. */
 export const COUNT = {
