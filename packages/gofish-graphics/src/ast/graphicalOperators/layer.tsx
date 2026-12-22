@@ -1627,7 +1627,7 @@ export const layer = createNodeOperatorSequential(
               // The operand sits at a fixed pixel offset inside its container
               // (`nestedGap`), in this layer's axis order.
               const containerPx = rawPlaceable(childPlaceables[op.child]);
-              refuseAcrossSpace(op.name, op.node, node);
+              refuseAcrossSpace(op, node);
               const gapPx = nestedGap(op.node, node.children[op.child]);
               const operand = new NestedOperand(
                 op.name,
@@ -2050,21 +2050,17 @@ export const layer = createNodeOperatorSequential(
   }
 );
 
-/** A constraint places a nested operand by holding it at a fixed offset in
- *  the child that contains it, the sum of the translates between them
- *  (`nestedGap`). A coordinate space between them draws its interior
- *  through its transform, not a translate (`interiorTransform`), so there
- *  is no such offset: placing against a mark inside a space from outside
- *  it is an error, not a silent misplacement. */
+/** A nested operand is held at a fixed offset in the child that contains it
+ *  (`nestedGap`). There is none across a coordinate space, which draws its
+ *  interior through its transform, so that is an error. */
 function refuseAcrossSpace(
-  name: string,
-  operand: GoFishAST,
+  op: { name: string; node: GoFishAST },
   layer: GoFishAST
 ): void {
-  const [space] = spacesAbove(operand, layer);
+  const [space] = spacesAbove(op.node, layer);
   if (space !== undefined)
     throw new Error(
-      `[gofish] a constraint in a layer places "${name}", a mark inside a ` +
+      `[gofish] a constraint in a layer places "${op.name}", a mark inside a ` +
         `${space._space?.type ?? space.type} coordinate space the layer is ` +
         `not inside. A constraint places marks by translates, and the space ` +
         `draws its interior through its transform, so no translate puts ` +
