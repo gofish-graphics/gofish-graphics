@@ -390,6 +390,32 @@ async function main() {
     );
   }
 
+  {
+    // The check reads what is painted. A hidden mark's label is not, so its
+    // overlap does not reject the alternative.
+    const rows = ["a", "b", "c", "d"].map((k, i) => ({
+      k,
+      n: 5 + i,
+      caption: i === 1 || i === 2 ? "a long caption" : "",
+    }));
+    const drawsFirst = async (hidden: boolean) =>
+      items(
+        await chart(rows, { axes: false })
+          .flow(spread({ by: "k", dir: "x" }))
+          .mark(
+            firstFit([
+              rect({ h: "n", fill: "red" }).label("caption").hidden(hidden),
+              rect({ h: "n", fill: "blue" }),
+            ])
+          )
+          .toDisplayList({ w: 200, h: 100 })
+      ).every((i: any) => i.style?.fill !== "blue");
+    check(
+      "overlapping labels reject an alternative, hidden ones do not",
+      !(await drawsFirst(false)) && (await drawsFirst(true))
+    );
+  }
+
   console.log("\n# on the wire");
   {
     const specs: [string, () => any][] = [

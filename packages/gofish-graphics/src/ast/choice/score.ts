@@ -72,7 +72,9 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
   };
   const visit = (n: GoFishNode) => {
     const label = labelNodes.get(n);
-    if (label !== undefined) {
+    if ((label !== undefined || n.axisLabel) && n.visibility() !== "shown") {
+      // Not painted (it, its mark or an ancestor is hidden): not read.
+    } else if (label !== undefined) {
       if (!label.state.hidden && !label.onPage && n.transform !== undefined) {
         const hx = label.metrics.w / 2 + label.metrics.pad[0];
         const hy = label.metrics.h / 2 + label.metrics.pad[1];
