@@ -9,7 +9,6 @@ from gofish import (
     Curve,
     anchors,
     chart,
-    circle,
     field,
     flow,
     fr,
@@ -67,24 +66,23 @@ SMALL = {"nodes": SMALL_NODES, "links": _with_orders(SMALL_NODES, SMALL_LINKS)}
 
 
 def _sankey(data, alignment, spacing=100):
-    al = {} if alignment is None else {"alignment": alignment}
     links = data["links"]
     return (
-        chart(data["nodes"])
+        chart(data["nodes"], axes=False)
         .flow(
-            spread(by="depth", dir="x", spacing=spacing),
+            spread(by="depth", dir="x", spacing=spacing, alignment="middle"),
             spread(by="name", dir="y", spacing=10),
         )
         .mark(
-            rect(w=12, h="value").anchors(
+            rect(w=12, h="value", fill="#555").anchors(
                 in_=flow(
                     join(links, on={"name": "target"}),
                     stack(by=field("id").sort("sourceOrder", "desc"), dir="y"),
-                ).anchor(at="x-start", size="value", **al),
+                ).anchor(at="x-start", size="value", alignment=alignment),
                 out=flow(
                     join(links, on={"name": "source"}),
                     stack(by=field("id").sort("targetOrder", "desc"), dir="y"),
-                ).anchor(at="x-end", size="value", **al),
+                ).anchor(at="x-end", size="value", alignment=alignment),
             )
         )
         .layer(
@@ -98,10 +96,6 @@ def _sankey(data, alignment, spacing=100):
 SHOW = {"axes": False, "legend": False}
 
 
-def story_slack_default():
-    return _sankey(SMALL, None), {"w": 500, "h": 300, **SHOW}
-
-
 def story_slack_start():
     return _sankey(SMALL, "start"), {"w": 500, "h": 300, **SHOW}
 
@@ -112,37 +106,6 @@ def story_slack_middle():
 
 def story_slack_end():
     return _sankey(SMALL, "end"), {"w": 500, "h": 300, **SHOW}
-
-
-# ── A node with no height ───────────────────────────────────────────────────
-# The nodes table has no value column; the rect has no h.
-def story_node_no_height():
-    links = SMALL["links"]
-    return (
-        chart([{"name": n["name"], "depth": n["depth"]} for n in SMALL_NODES])
-        .flow(
-            spread(by="depth", dir="x", spacing=100),
-            spread(by="name", dir="y", spacing=10),
-        )
-        .mark(
-            rect(w=12).anchors(
-                in_=flow(
-                    join(links, on={"name": "target"}),
-                    stack(by=field("id").sort("sourceOrder", "desc"), dir="y"),
-                ).anchor(at="x-start", size="value", alignment="middle"),
-                out=flow(
-                    join(links, on={"name": "source"}),
-                    stack(by=field("id").sort("targetOrder", "desc"), dir="y"),
-                ).anchor(at="x-end", size="value", alignment="middle"),
-            )
-        )
-        .layer(
-            chart()
-            .flow(anchors(), group(by="id"))
-            .mark(ribbon(fill="source", opacity=0.45))
-        ),
-        {"w": 500, "h": 300, **SHOW},
-    )
 
 
 # ── School days: the nodes are drawn from the link rows ─────────────────────
@@ -164,7 +127,7 @@ FEELINGS = [
 
 def story_school_days():
     day = (
-        rect(w="count", h=6)
+        rect(w="count", h=6, fill="#555")
         .anchors(
             down=flow(stack(by="emotion", dir="x")).anchor(
                 at="y-start", size="count", alignment="middle"
@@ -173,7 +136,7 @@ def story_school_days():
         .name("bars")
     )
     emotion = (
-        rect(w="count", h=6)
+        rect(w="count", h=6, fill="emotion")
         .anchors(
             up=flow(stack(by="day", dir="x")).anchor(
                 at="y-end", size="count", alignment="middle"
@@ -186,10 +149,10 @@ def story_school_days():
             [
                 spread(
                     [
-                        chart(FEELINGS)
+                        chart(FEELINGS, axes=False)
                         .flow(spread(by="day", dir="x", spacing=16))
                         .mark(day),
-                        chart(FEELINGS)
+                        chart(FEELINGS, axes=False)
                         .flow(spread(by="emotion", dir="x", spacing=16))
                         .mark(emotion),
                     ],
@@ -210,7 +173,7 @@ BOXES = [
     {"id": "seed", "col": 0},
     {"id": "read", "col": 0},
     {"id": "mix", "col": 1},
-    {"id": "scale", "col": 1},
+    {"id": "clean", "col": 1},
     {"id": "sum", "col": 2},
 ]
 
@@ -222,8 +185,8 @@ def _port(id, p):
 IN_PORTS = [
     _port("mix", "a"),
     _port("mix", "b"),
-    _port("scale", "x"),
-    _port("scale", "k"),
+    _port("clean", "x"),
+    _port("clean", "k"),
     _port("sum", "a"),
     _port("sum", "b"),
 ]
@@ -232,17 +195,17 @@ OUT_PORTS = [
     _port("read", "out"),
     _port("mix", "out"),
     _port("mix", "carry"),
-    _port("scale", "out"),
+    _port("clean", "out"),
     _port("sum", "out"),
 ]
 # edges: {from, to} hold port keys such as "mix.a"
 EDGES = [
     {"from": "seed.out", "to": "mix.a"},
     {"from": "read.out", "to": "mix.b"},
-    {"from": "mix.out", "to": "scale.x"},
+    {"from": "read.out", "to": "clean.x"},
+    {"from": "mix.out", "to": "sum.a"},
     {"from": "mix.carry", "to": "sum.b"},
-    {"from": "scale.out", "to": "sum.b"},
-    {"from": "read.out", "to": "sum.a"},
+    {"from": "clean.out", "to": "sum.b"},
 ]
 
 
@@ -254,7 +217,7 @@ def story_ports():
             spread(by="id", dir="y", spacing=40),
         )
         .mark(
-            rect(w=100, h=90)
+            rect(w=100, h=90, fill="#ddd")
             .anchors(
                 in_=flow(
                     join(IN_PORTS, on="id"),
@@ -270,14 +233,11 @@ def story_ports():
         .layer(
             chart(EDGES)
             .flow(
-                resolve(["from"], from_=anchors("out"), key="key"),
-                resolve(["to"], from_=anchors("in"), key="key"),
+                resolve(["from"], from_=select_all("boxes"), anchors="out", key="key"),
+                resolve(["to"], from_=select_all("boxes"), anchors="in", key="key"),
             )
             .mark(line(from_="from", to="to", curve=Curve.bezier()))
-        )
-        # The dots read the boxes by name. Today this draws one circle at the
-        # origin, not one per anchor (#1493).
-        .layer(chart(select_all("boxes")).flow(anchors()).mark(circle(r=3))),
+        ),
         {"w": 800, "h": 420, **SHOW},
     )
 

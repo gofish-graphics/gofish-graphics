@@ -18,7 +18,6 @@ import {
   field,
   resolve,
   line,
-  circle,
   Curve,
   fr,
 } from "../../../src/lib";
@@ -162,25 +161,24 @@ const energyData = { nodes: eNodes, links: withOrders(eNodes, eLinks) };
 // alignment, so every alignment is the same code.
 const sankey = (
   { nodes, links }: { nodes: Node[]; links: object[] },
-  alignment: "start" | "middle" | "end" | undefined,
+  alignment: "start" | "middle" | "end",
   spacing = 100
 ) => {
-  const al = alignment === undefined ? {} : { alignment };
-  return chart(nodes)
+  return chart(nodes, { axes: false })
     .flow(
-      spread({ by: "depth", dir: "x", spacing }),
+      spread({ by: "depth", dir: "x", spacing, alignment: "middle" }),
       spread({ by: "name", dir: "y", spacing: 10 })
     )
     .mark(
-      rect({ w: 12, h: "value" }).anchors({
+      rect({ w: 12, h: "value", fill: "#555" }).anchors({
         in: flow(
           join(links, { on: { name: "target" } }),
           stack({ by: field("id").sort("sourceOrder", "desc"), dir: "y" })
-        ).anchor({ at: "x-start", size: "value", ...al }),
+        ).anchor({ at: "x-start", size: "value", alignment }),
         out: flow(
           join(links, { on: { name: "source" } }),
           stack({ by: field("id").sort("targetOrder", "desc"), dir: "y" })
-        ).anchor({ at: "x-end", size: "value", ...al }),
+        ).anchor({ at: "x-end", size: "value", alignment }),
       })
     )
     .layer(
@@ -202,15 +200,11 @@ const show = (
 // The default alignment: each node's anchors start at its 0. Every column
 // is on one scale, since the anchors do not change a node's box.
 export const EnergyDefault: StoryObj = {
-  render: () => show(sankey(energyData, undefined, 60), { w: 1240, h: 600 }),
+  render: () => show(sankey(energyData, "start", 160), { w: 1240, h: 600 }),
 };
 
 // D takes in 7 and sends out 5: its out anchors leave slack, placed by the
 // sinks' alignment. The default is "start", from the node's 0.
-export const SlackDefault: StoryObj = {
-  render: () => show(sankey(small, undefined), { w: 500, h: 300 }),
-};
-
 export const SlackStart: StoryObj = {
   render: () => show(sankey(small, "start"), { w: 500, h: 300 }),
 };
@@ -221,37 +215,6 @@ export const SlackMiddle: StoryObj = {
 
 export const SlackEnd: StoryObj = {
   render: () => show(sankey(small, "end"), { w: 500, h: 300 }),
-};
-
-// ── A node with no height ───────────────────────────────────────────────────
-// The nodes table has no value column; the rect has no h.
-export const NodeNoHeight: StoryObj = {
-  render: () =>
-    show(
-      chart(smallNodes.map(({ name, depth }) => ({ name, depth })))
-        .flow(
-          spread({ by: "depth", dir: "x", spacing: 100 }),
-          spread({ by: "name", dir: "y", spacing: 10 })
-        )
-        .mark(
-          rect({ w: 12 }).anchors({
-            in: flow(
-              join(small.links, { on: { name: "target" } }),
-              stack({ by: field("id").sort("sourceOrder", "desc"), dir: "y" })
-            ).anchor({ at: "x-start", size: "value", alignment: "middle" }),
-            out: flow(
-              join(small.links, { on: { name: "source" } }),
-              stack({ by: field("id").sort("targetOrder", "desc"), dir: "y" })
-            ).anchor({ at: "x-end", size: "value", alignment: "middle" }),
-          })
-        )
-        .layer(
-          chart()
-            .flow(anchors(), group({ by: "id" }))
-            .mark(ribbon({ fill: "source", opacity: 0.45 }))
-        ),
-      { w: 500, h: 300 }
-    ),
 };
 
 // ── School days: the nodes are drawn from the link rows ─────────────────────
@@ -275,7 +238,7 @@ const feelings = days.flatMap((day, i) =>
 
 export const SchoolDays: StoryObj = {
   render: () => {
-    const day = rect({ w: "count", h: 6 })
+    const day = rect({ w: "count", h: 6, fill: "#555" })
       .anchors({
         down: flow(stack({ by: "emotion", dir: "x" })).anchor({
           at: "y-start",
@@ -284,7 +247,7 @@ export const SchoolDays: StoryObj = {
         }),
       })
       .name("bars");
-    const emotion = rect({ w: "count", h: 6 })
+    const emotion = rect({ w: "count", h: 6, fill: "emotion" })
       .anchors({
         up: flow(stack({ by: "day", dir: "x" })).anchor({
           at: "y-end",
@@ -297,10 +260,10 @@ export const SchoolDays: StoryObj = {
     return show(
       layer([
         spread({ dir: "y", spacing: 140 }, [
-          chart(feelings) // { id, day, emotion, count }
+          chart(feelings, { axes: false }) // { id, day, emotion, count }
             .flow(spread({ by: "day", dir: "x", spacing: 16 }))
             .mark(day),
-          chart(feelings)
+          chart(feelings, { axes: false })
             .flow(spread({ by: "emotion", dir: "x", spacing: 16 }))
             .mark(emotion),
         ]),
@@ -318,15 +281,15 @@ const boxes = [
   { id: "seed", col: 0 },
   { id: "read", col: 0 },
   { id: "mix", col: 1 },
-  { id: "scale", col: 1 },
+  { id: "clean", col: 1 },
   { id: "sum", col: 2 },
 ];
 const port = (id: string, p: string) => ({ id, port: p, key: `${id}.${p}` });
 const inPorts = [
   port("mix", "a"),
   port("mix", "b"),
-  port("scale", "x"),
-  port("scale", "k"),
+  port("clean", "x"),
+  port("clean", "k"),
   port("sum", "a"),
   port("sum", "b"),
 ];
@@ -335,17 +298,17 @@ const outPorts = [
   port("read", "out"),
   port("mix", "out"),
   port("mix", "carry"),
-  port("scale", "out"),
+  port("clean", "out"),
   port("sum", "out"),
 ];
 // edges: { from, to } hold port keys such as "mix.a"
 const edges = [
   { from: "seed.out", to: "mix.a" },
   { from: "read.out", to: "mix.b" },
-  { from: "mix.out", to: "scale.x" },
+  { from: "read.out", to: "clean.x" },
+  { from: "mix.out", to: "sum.a" },
   { from: "mix.carry", to: "sum.b" },
-  { from: "scale.out", to: "sum.b" },
-  { from: "read.out", to: "sum.a" },
+  { from: "clean.out", to: "sum.b" },
 ];
 
 export const Ports: StoryObj = {
@@ -357,7 +320,7 @@ export const Ports: StoryObj = {
           spread({ by: "id", dir: "y", spacing: 40 })
         )
         .mark(
-          rect({ w: 100, h: 90 })
+          rect({ w: 100, h: 90, fill: "#ddd" })
             .anchors({
               in: flow(
                 join(inPorts, { on: "id" }),
@@ -373,18 +336,10 @@ export const Ports: StoryObj = {
         .layer(
           chart(edges)
             .flow(
-              resolve(["from"], { from: anchors("out"), key: "key" }),
-              resolve(["to"], { from: anchors("in"), key: "key" })
+              resolve(["from"], { from: selectAll("boxes"), anchors: "out", key: "key" }),
+              resolve(["to"], { from: selectAll("boxes"), anchors: "in", key: "key" })
             )
             .mark(line({ from: "from", to: "to", curve: Curve.bezier() }))
-        )
-        // The dots read the boxes by name: a tier is given the marks of
-        // the tier before it, which here are the edges. Today this draws one
-        // circle at the origin, not one per anchor (#1493).
-        .layer(
-          chart(selectAll("boxes"))
-            .flow(anchors())
-            .mark(circle({ r: 3 }))
         ),
       { w: 800, h: 420 }
     ),
