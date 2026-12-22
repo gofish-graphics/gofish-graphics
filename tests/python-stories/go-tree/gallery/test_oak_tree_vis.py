@@ -1,6 +1,6 @@
 """Equivalent of gofish-gotree/stories/gallery/OakTreeVis.stories.tsx."""
 
-from gofish import Coord, Curve, Spacing, circle, fr
+from gofish import Coord, Curve, circle, fr
 from gofish.gotree import combine, tree
 from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES
 
@@ -32,7 +32,7 @@ def story_oak_tree_vis():
                 x={"kind": "distribute", "spacing": fr(1)},
                 # A share out from center to center, so the nodes' pixel
                 # sizes do not sum along a level's 16 siblings.
-                y={"kind": "distribute", "spacing": Spacing.pitch(fr(1), at="middle")},
+                y={"kind": "distribute", "spacing": fr(1)},
             ),
             coord=Coord.clock(),
         ),

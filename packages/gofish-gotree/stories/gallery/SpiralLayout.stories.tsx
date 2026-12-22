@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { circle, Coord, Curve, fr, Spacing } from "gofish-graphics";
+import { circle, Coord, Curve, fr } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { flareVis, gotreeBlues } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — SpiralLayout (polar spiral node-link).
@@ -11,8 +11,8 @@ import { initializeContainer } from "../helper";
 //   parentChild = (x: distribute, y: distribute)
 //   sibling     = (x: distribute, y: distribute)
 // Every relation steps one share around and one share out, so the nodes walk
-// a spiral. Circles sized in pixels are points on the angle, so the shares
-// around fill the turn. GoTree winds the other way round, so the steps
+// a spiral. Circles sized in pixels are points, so the shares fill the turn
+// and the radius. GoTree winds the other way round, so the steps
 // around run in reverse.
 const meta: Meta = { title: "GoTree / Gallery / SpiralLayout" };
 export default meta;
@@ -22,13 +22,7 @@ const around = {
   spacing: fr(1),
   order: "reverse" as const,
 };
-// A share out from center to center: the nodes' pixel sizes would sum past
-// the radius along a chain of 48 siblings, so they are not stacked edge to
-// edge.
-const out = {
-  kind: "distribute" as const,
-  spacing: Spacing.pitch(fr(1), { at: "middle" }),
-};
+const out = { kind: "distribute" as const, spacing: fr(1) };
 
 export const SpiralLayout: StoryObj = {
   tags: ["gallery"],
@@ -46,7 +40,7 @@ export const SpiralLayout: StoryObj = {
         node: (d) =>
           circle({
             r: 9,
-            fill: gotreeBlues[Math.min(d.depth, 2)],
+            fill: byDepth(gotreeBlues)(d),
             stroke: "white",
             strokeWidth: 1,
           }),

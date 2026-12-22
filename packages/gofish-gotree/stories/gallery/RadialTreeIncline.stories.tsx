@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Coord, Curve, fr } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { flareVis, gotreeBlues } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — RadialTreeIncline (radial node-link tree whose
@@ -11,7 +11,7 @@ import { initializeContainer } from "../helper";
 //   parentChild = (x: distribute, y: distribute) ← juxtapose / juxtapose
 //   sibling     = (x: distribute, y: align start) ← flatten / align
 // The parent steps one share around from its children as well as one share
-// out, so each fan inclines. Circles sized in pixels are points on the angle,
+// out, so each fan inclines. Circles sized in pixels are points,
 // so every `fr(1)` gap is one share of the turn.
 const meta: Meta = { title: "GoTree / Gallery / RadialTreeIncline" };
 export default meta;
@@ -24,7 +24,7 @@ export const RadialTreeIncline: StoryObj = {
         node: (d) =>
           circle({
             r: 9.5,
-            fill: gotreeBlues[Math.min(d.depth, 2)],
+            fill: byDepth(gotreeBlues)(d),
             stroke: "white",
             strokeWidth: 1,
           }),

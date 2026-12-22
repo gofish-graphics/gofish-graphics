@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Coord, Curve, fr } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { flareVis, gotreeBlues } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — OrthogonalGridEmbedding (radial layout, step links on
@@ -11,8 +11,8 @@ import { initializeContainer } from "../helper";
 //          Y (= r): Root juxtapose / Subtree align.
 //   parentChild = (x: align middle, y: distribute) ← within / juxtapose
 //   sibling     = (x: distribute, y: align start)  ← flatten / align
-// The layout is RadialTree's: circles sized in pixels are points on the
-// angle, so the `fr(1)` gaps fill the turn. The links are drawn on the
+// The layout is RadialTree's: circles sized in pixels are points,
+// so the `fr(1)` gaps fill the turn. The links are drawn on the
 // screen: GoTree's orthogonal link runs across the parent's y first and then
 // along to the child, so the links out of one parent share a horizontal bus.
 // That is `Curve.orthogonal({ turn: "start", bend: "y" })`.
@@ -27,7 +27,7 @@ export const OrthogonalGridEmbedding: StoryObj = {
         node: (d) =>
           circle({
             r: 7,
-            fill: gotreeBlues[Math.min(d.depth, 2)],
+            fill: byDepth(gotreeBlues)(d),
             stroke: "white",
             strokeWidth: 1,
           }),

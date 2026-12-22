@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Coord, Curve, fr } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { flareVis, gotreeBlues } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — radial-deep (radial node-link tree with tapering
@@ -12,7 +12,7 @@ import { initializeContainer } from "../helper";
 //   parentChild = (x: nest, y: distribute)       ← include / juxtapose
 //   sibling     = (x: distribute, y: align start) ← flatten / align
 // `nest` on the angle centers a parent within its children's span. Circles
-// sized in pixels are points on the angle, so every `fr(1)` gap is one share
+// sized in pixels are points, so every `fr(1)` gap is one share
 // of the turn. The links are drawn on the screen, so GoTree's `curve` link is
 // a screen bezier that bends along the line between its ends, not GoTree's
 // radial curve.
@@ -35,7 +35,7 @@ export const RadialDeep: StoryObj = {
         node: (d) =>
           circle({
             r: 12.5,
-            fill: gotreeBlues[Math.min(d.depth, 2)],
+            fill: byDepth(gotreeBlues)(d),
             stroke: "white",
             strokeWidth: 1,
           }),

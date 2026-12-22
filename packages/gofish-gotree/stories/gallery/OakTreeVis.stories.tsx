@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { circle, Coord, Curve, fr, Spacing } from "gofish-graphics";
+import { circle, Coord, Curve, fr } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { flareVis, gotreeBlues } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — OakTreeVis (polar node-link with step links).
@@ -13,7 +13,7 @@ import { initializeContainer } from "../helper";
 //   parentChild = (x: align start, y: nest)
 //   sibling     = (x: distribute,  y: distribute)
 // Siblings step around and out, so each level winds outward. Circles sized in
-// pixels are points on the angle, so the `fr(1)` gaps fill the turn; on the
+// pixels are points, so the `fr(1)` gaps fill the turn and the radius; on the
 // radius `nest` sets a parent in the middle of its children's span. The links
 // are drawn on the screen: curveStepBefore runs along the parent's x first
 // and then across to the child, so the links out of one parent share a
@@ -36,7 +36,7 @@ export const OakTreeVis: StoryObj = {
         node: (d) =>
           circle({
             r: 8,
-            fill: gotreeBlues[Math.min(d.depth, 2)],
+            fill: byDepth(gotreeBlues)(d),
             stroke: "white",
             strokeWidth: 1,
           }),
@@ -51,12 +51,7 @@ export const OakTreeVis: StoryObj = {
         }),
         sibling: combine({
           x: { kind: "distribute", spacing: fr(1) },
-          // A share out from center to center, so the nodes' pixel sizes
-          // do not sum along a level's 16 siblings.
-          y: {
-            kind: "distribute",
-            spacing: Spacing.pitch(fr(1), { at: "middle" }),
-          },
+          y: { kind: "distribute", spacing: fr(1) },
         }),
         coord: Coord.clock(),
       },

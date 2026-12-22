@@ -1,13 +1,13 @@
 """Equivalent of gofish-gotree/stories/gallery/SpiralLayout.stories.tsx."""
 
-from gofish import Coord, Curve, Spacing, circle, fr
+from gofish import Coord, Curve, circle, fr
 from gofish.gotree import combine, tree
 from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES
 
 AROUND = {"kind": "distribute", "spacing": fr(1), "order": "reverse"}
 # A share out from center to center: the nodes' pixel sizes would sum past the
 # radius along a chain of 48 siblings, so they are not stacked edge to edge.
-OUT = {"kind": "distribute", "spacing": Spacing.pitch(fr(1), at="middle")}
+OUT = {"kind": "distribute", "spacing": fr(1)}
 
 
 def node(d):
