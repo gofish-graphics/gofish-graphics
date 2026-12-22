@@ -217,7 +217,7 @@ console.log("\n# an inset shape's box anchor is the box it draws");
 
 console.log("\n# a field color in the unit is read over the mark's rows");
 {
-  const dl = await chart(rows, { w: 200, h: 200, axes: false })
+  const dl = await chart(rows, { w: 200, h: 200, axes: false, legend: false })
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
     .mark(
       rect({
@@ -989,7 +989,10 @@ console.log("\n# a constant stroke beside a data fill is drawn as it is");
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
     .mark(rect({ h: "count", fill: "sex", stroke: "black", strokeWidth: 1 }))
     .toDisplayList();
-  const bars = rectsOf(dl).filter((r: any) => r.style?.strokeWidth === 1);
+  // The legend's samples have the outline too, at the swatch's size.
+  const bars = rectsOf(dl).filter(
+    (r: any) => r.style?.strokeWidth === 1 && r.w > 12
+  );
   check(
     "a constant stroke beside a data fill is drawn as it is",
     bars.length === 4 && bars.every((r: any) => r.style.stroke === "black"),
@@ -1022,7 +1025,10 @@ console.log("\n# a data stroke beside a data fill takes a scale of its own");
       })
     )
     .toDisplayList();
-  const bars = rectsOf(dl).filter((r: any) => r.style?.strokeWidth === 1);
+  // The legend's samples have the outline too, at the swatch's size.
+  const bars = rectsOf(dl).filter(
+    (r: any) => r.style?.strokeWidth === 1 && r.w > 12
+  );
   check(
     "the stroke's value maps through its scale",
     bars.length === 4 &&

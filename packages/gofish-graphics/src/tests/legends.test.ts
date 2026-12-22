@@ -26,6 +26,7 @@ import {
   Baseline,
   typed,
   line,
+  live,
   blank,
   selectAll,
   Pattern,
@@ -1036,6 +1037,18 @@ async function main() {
       plot(circle({ r: 3, fill: "s", opacity: 0.5 }))
     );
     check("a fixed opacity is copied", clear.style.opacity === 0.5, clear);
+    const thread = await sampleIn(
+      chart(ROWS, { w: 200, h: 150, axes: false })
+        .flow(group({ by: "s" }))
+        .mark(
+          line({ x: "x", y: "y", stroke: "s", strokeWidth: live(() => 0.1) })
+        )
+    );
+    check(
+      "a width read with live() is left out",
+      thread.kind === "path" && thread.style.strokeWidth === 1,
+      thread
+    );
     const dashed = await sampleIn(
       chart(ROWS, { w: 200, h: 150, axes: false })
         .flow(group({ by: "s" }))

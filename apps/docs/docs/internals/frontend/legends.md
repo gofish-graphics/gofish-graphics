@@ -116,8 +116,8 @@ own counts for the scale of the color it borrows (`GoFishNode.lender`). Then
   on the channel the scale paints, so a hollow circle stays hollow, and it
   has each part of the style that all the marks share: a stroke's width, a
   dash, an opacity, a fixed outline, a pattern. A part they differ in, such as
-  an opacity read from data, is left out, and so is a paint read from another
-  field. Its size is the swatch's own.
+  an opacity read from data, is left out, and so are a channel read with
+  `live()` and a paint read from another field. Its size is the swatch's own.
 - With two kinds, it is a square filled by the field.
 
 The ring holds the box inside it (the root with its axes and titles) plus the

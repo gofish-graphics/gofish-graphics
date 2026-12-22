@@ -249,7 +249,7 @@ console.log("# an outset label on a dot under clock clears the dot");
     .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
     .mark(circle({ r: R, fill: "k" }).label("k", { placement: "outset" }))
     .resolve()) as GoFishNode;
-  const all = items(await node.toDisplayList({ w: 200, h: 200 }));
+  const all = items(await node.toDisplayList({ w: 200, h: 200, legend: false }));
   const dots = all.filter((i) => i.kind === "ellipse");
   const labels = all.filter((i) => i.kind === "text").slice(0, wedges.length);
   ok("four dots, four labels", dots.length === 4 && labels.length === 4);

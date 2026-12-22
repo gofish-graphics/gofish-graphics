@@ -1891,6 +1891,8 @@ async function main() {
     await chart(rows, {
       coord: Coord.geo("equalEarth", { lon: [-170, -30], lat: [-60, 75] }),
       axes: false,
+      // Its samples are lines too, which would count as threads.
+      legend: false,
     })
       .flow(
         group({ by: "species" }),
@@ -1930,7 +1932,7 @@ async function main() {
         .join(",")
     );
 
-    // Text before hovering: the legend's entries only — the readout is empty.
+    // Text before hovering: none, the readout is empty.
     const restingText = readout();
     const target = threads()[0];
     target.dispatchEvent(

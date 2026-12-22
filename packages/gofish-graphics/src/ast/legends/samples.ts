@@ -34,7 +34,7 @@ import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
 import type { Mark } from "../types";
 import { swatchSizeOf } from "./elaborate";
 
-const SQUARE: Swatch = { draw: squareSwatch, style: {} };
+const square = (): Swatch => ({ draw: squareSwatch, style: {} });
 
 /** Stands in a style for the paint of the row's own value. */
 const OWN = Symbol("the field's paint");
@@ -92,12 +92,13 @@ export function sampleOf(
   column: string,
   own: (row: Record<string, unknown>) => PaintValue
 ): Mark<any> {
-  const swatches = marks.map((n) => n.swatch ?? SQUARE);
+  const swatches = marks.map((n) => n.swatch ?? square());
   const oneKind = new Set(swatches.map((s) => s.draw)).size === 1;
-  const { draw } = oneKind ? swatches[0] : SQUARE;
+  const { draw } = oneKind ? swatches[0] : square();
   const agreed = <V>(values: V[]) =>
     values.every((v) => isEqual(v, values[0])) ? values[0] : undefined;
   // Each part of the style on its own: what every mark has, if they agree.
+  // One a mark reads with `live()` is not fixed, so they do not.
   const style: Record<string, unknown> = {};
   const patterns: ResolvedPattern[] = [];
   let shows = false;
@@ -105,13 +106,18 @@ export function sampleOf(
     ? new Set(swatches.flatMap((s) => Object.keys(s.style)))
     : []) {
     const parts = swatches.map((s) => s.style[key as keyof SwatchStyle]);
+    const live = marks.some((n) => n.__gfLive?.[key] !== undefined);
     if (key !== "fill" && key !== "stroke") {
-      style[key] = agreed(parts);
+      if (!live) style[key] = agreed(parts);
       continue;
     }
-    const sample = agreed(
-      parts.map((p, i) => samplePaint(marks[i], p as PaintValue, unit, column))
-    );
+    const sample = live
+      ? undefined
+      : agreed(
+          parts.map((p, i) =>
+            samplePaint(marks[i], p as PaintValue, unit, column)
+          )
+        );
     shows ||= sample?.shows === true;
     if (isPattern(sample?.paint)) {
       // It starts at each sample's corner, so all of them look alike.
