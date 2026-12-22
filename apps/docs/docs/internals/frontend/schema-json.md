@@ -3729,7 +3729,7 @@ for the API.
         },
         "dir": {
           "enum": ["x", "y"],
-          "description": "Connection axis. Omitted, x, except that a Curve.orthogonal() with no `bend` takes the axis the line's flow runs along, or reads its axis off its two ends when there is none."
+          "description": "Connection axis. Omitted, it is the axis the line's flow runs along. A line with no flow, such as a link between two refs, runs each Curve.bezier() and Curve.orthogonal() along the axis that separates its two points more (y on a tie)."
         },
         "source": {
           "description": "Anchor-mode start point: a normalized [fx, fy] on the mark's bbox, or a start/middle/end keyword."
