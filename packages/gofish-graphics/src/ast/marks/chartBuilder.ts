@@ -52,6 +52,7 @@ import {
 import { wireOf } from "../wire";
 import {
   FirstFit,
+  rejectChoices,
   straightline,
   type Choosable,
   type Straightline,
@@ -556,7 +557,7 @@ function rejectUnfusedOptions(fusable: RelationalFusable | undefined): void {
 
 /** The chart-level config a builder threads through to every terminal. */
 type RenderMeta = {
-  axes?: AxesOptions;
+  axes?: Choosable<AxesOptions>;
   legend?: LegendOptions;
   /** The root tier's coordinate space, read by `LayerBuilder.resolve` so it can
    *  HOIST it over every tier rather than let the root tier keep it. */
@@ -687,6 +688,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     op7: Operator<T6, T7>
   ): ChartBuilder<TInput, T7>;
   flow(...ops: Operator<any, any>[]): ChartBuilder<TInput, any> {
+    ops.forEach((op) => rejectChoices(op, "a .flow(...) step"));
     return this.with({
       operators: [
         ...this.state.operators,
@@ -766,9 +768,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       if (
         this.hasOwnFlow() &&
         !this.usesPreviousLayerMarks() &&
-        mark.alternatives.some(
-          (a) => (a as any)?.__relationalFusable !== undefined
-        )
+        mark.values.some((a) => (a as any)?.__relationalFusable !== undefined)
       )
         throw new Error(
           "[gofish] firstFit: a relational mark (line, ribbon, ...) connects " +
@@ -983,9 +983,9 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     }
     // The alternatives of a choice are one tier's mark, so they share a name.
     const { finalMark: given } = this.state;
-    const names = (
-      given instanceof FirstFit ? given.alternatives : [given]
-    ).map((m) => layerKey((m as any)?.__layerName));
+    const names = (given instanceof FirstFit ? given.values : [given]).map(
+      (m) => layerKey((m as any)?.__layerName)
+    );
     if (new Set(names).size > 1)
       throw new Error(
         "[gofish] firstFit: the alternatives of a layered chart's mark have " +
@@ -1031,7 +1031,9 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       // A chart draws its axes unless told not to. A bare node rendered
       // without a chart (`gofish(...)`, a combinator's `.render`) keeps the
       // render default of no axes (see `layout` in gofish.tsx).
-      axes: options?.axes ?? true,
+      // A choice of options is kept as a choice of axes: the render reads
+      // every alternative's (`runLayout`), then takes the same one.
+      axes: axesOf(this.state.options),
       legend: options?.legend,
       coord: options?.coord,
       padding: options?.padding,
@@ -1239,6 +1241,8 @@ export function chart<T>(
   // array or a ref, never a bare options-shaped object, so a lone first arg
   // whose keys are all ChartOptions keys is options for an empty scope. (No
   // real call passes a single plain datum object as data.)
+  if (dataOrOptions instanceof FirstFit && !isChartOptions(dataOrOptions))
+    rejectChoices(dataOrOptions, "the data of chart()");
   const emptyScope =
     arguments.length === 0 ||
     (options === undefined && isChartOptions(dataOrOptions));
@@ -1259,6 +1263,14 @@ export function chart<T>(
   });
 }
 
+/** The `axes` of a chart's options, which draws both by default. */
+const axesOf = (
+  options: Choosable<ChartOptions> | undefined
+): Choosable<AxesOptions> =>
+  options instanceof FirstFit
+    ? options.map((o) => o?.axes ?? true)
+    : (options?.axes ?? true);
+
 const CHART_OPTION_KEYS = new Set([
   "w",
   "h",
@@ -1278,6 +1290,7 @@ function checkedChartOptions(
   options: ChartOptions | undefined
 ): ChartOptions | undefined {
   const opts = withKindValues(options);
+  rejectChoices(opts, "chart()", Frontend.t.ref("ChartOptions"));
   // The chart's color goes in `scales` (#1324).
   if (opts !== undefined && "color" in opts)
     throw new Error(
@@ -1299,7 +1312,7 @@ function checkedChartOptions(
  *  from `chart(data)` — see the disambiguation note in `chart`). An empty
  *  object reads as (empty) options. */
 function isChartOptions(x: unknown): x is Choosable<ChartOptions> {
-  if (x instanceof FirstFit) return x.alternatives.every(isChartOptions);
+  if (x instanceof FirstFit) return x.values.every(isChartOptions);
   if (x === null || typeof x !== "object") return false;
   if (Array.isArray(x) || x instanceof GoFishRef) return false;
   return Object.keys(x).every((k) => CHART_OPTION_KEYS.has(k));

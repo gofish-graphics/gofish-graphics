@@ -360,7 +360,10 @@ of the row, so a grouped bar chart's product row slants as
 one row in every region group. A manual `label.angle` becomes a settings
 function via `labelRowSettingsFromAngles`, and `label.hidden` hides every row.
 A hidden ordinal row is simply not elaborated: the node still claims the axis
-and its depth, but adds no labels, so the row takes no space. `"auto"` inside a
+and its depth, but adds no labels, so the row takes no space. Hiding the labels
+of a continuous axis is an error, thrown before the axes are assigned
+(`GoFishNode.checkHiddenLabels`): when some alternative of a `firstFit` hides
+them, the spec throws whichever alternative is laid out. `"auto"` inside a
 per-level array is an error.
 
 ### Tick steps

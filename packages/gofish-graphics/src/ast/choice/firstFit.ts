@@ -49,11 +49,24 @@ export class FirstFit<T> {
   }
 
   /** The same choice with `f` applied to each alternative: a check or a
-   *  normalization a factory runs on the value it is given. */
+   *  normalization a factory runs on the value it is given. A choice among
+   *  the alternatives is mapped too. */
   map<U>(f: (alternative: T) => U): FirstFit<U> {
-    const mapped = new FirstFit(this.alternatives.map(f));
+    const mapped = new FirstFit(
+      this.alternatives.map((a) =>
+        a instanceof FirstFit ? (a.map(f) as unknown as U) : f(a)
+      )
+    );
     mapped.key = this.key;
     return mapped;
+  }
+
+  /** The values it can come to: its alternatives, and those of a choice
+   *  among them. */
+  get values(): T[] {
+    return this.alternatives.flatMap((a) =>
+      a instanceof FirstFit ? (a.values as T[]) : [a]
+    );
   }
 
   /** What makes two choices one: a choice and its `map`s are one choice. */
@@ -87,7 +100,12 @@ export class Straightline {
 
   constructor(
     private readonly prefix: readonly number[] = [],
-    authored = false
+    authored = false,
+    /** Whether the spec was built before, as another straightline or as this
+     *  one. The first build reads the parts of a spec at the same time. A later
+     *  one reads them in the order they are written, and takes no node that was
+     *  laid out before (`resolveMarkResult`). */
+    readonly again = false
   ) {
     this.authored = authored;
   }
@@ -117,13 +135,20 @@ export class Straightline {
 
   /** The straightline after this one in the list: the last choice met that
    *  has an alternative left takes it, and every choice after it starts
-   *  over. `undefined` after the last. */
+   *  over. `undefined` after the last.
+   *
+   *  The first build of a spec meets its choices in the order its async parts
+   *  finish, so when it met more than one, the straightline after it is itself,
+   *  built again in the written order. */
   next(): Straightline | undefined {
+    if (!this.again && this.authored && this.counts.length > 1)
+      return new Straightline(this.picks, true, true);
     for (let i = this.counts.length - 1; i >= 0; i--)
       if (this.picks[i] + 1 < this.counts[i])
         return new Straightline(
           [...this.picks.slice(0, i), this.picks[i] + 1],
-          this.authored
+          this.authored,
+          true
         );
     return undefined;
   }
@@ -176,17 +201,70 @@ export function straightline<T>(
   return value as T;
 }
 
-/** Throw when a choice sits in `value`, the options of `what`, which take
- *  none: untyped code would have it ignored. */
-export function rejectChoices(value: unknown, what: string): void {
-  Frontend.walk(value, (v) => {
-    if (v instanceof FirstFit)
+/** Whether some way to take the choices in `value` gives a value at `path`
+ *  that passes `test`. */
+export function someAlternative(
+  value: unknown,
+  path: readonly string[],
+  test: (v: unknown) => boolean
+): boolean {
+  if (value instanceof FirstFit)
+    return value.values.some((a) => someAlternative(a, path, test));
+  if (path.length === 0) return test(value);
+  return (
+    Frontend.isPlainObject(value) &&
+    someAlternative(value[path[0]], path.slice(1), test)
+  );
+}
+
+/** Throw when a choice sits in `value`, the options of `what`, where their
+ *  declared `type` does not take one (`t.choosable` in gofish-ir's descriptor
+ *  table, the one list of the options that do; none by default): untyped code
+ *  would have it ignored, or read as something else. */
+export function rejectChoices(
+  value: unknown,
+  what: string,
+  type?: Frontend.FieldType,
+  path: readonly string[] = []
+): void {
+  const branches = branchesOf(type);
+  if (value instanceof FirstFit) {
+    if (!branches.some(Frontend.isChoiceBranch)) {
+      const where =
+        path.length === 0 ? what : `the option "${path.join(".")}" of ${what}`;
       throw new Error(
-        `[gofish] ${what} does not take a firstFit. Choose between whole ` +
-          `marks: firstFit([rect(...).label(...), rect(...)]).`
+        `[gofish] firstFit: ${where} does not take a choice. A firstFit goes ` +
+          `in a chart's options, a mark position, or an axis's label or ` +
+          `label.angle. Choose between whole marks instead: ` +
+          `firstFit([rect(...), rect(...)]).`
       );
-    return undefined;
-  });
+    }
+    for (const v of value.values) rejectChoices(v, what, type, path);
+  } else if (Array.isArray(value)) {
+    for (const v of value) rejectChoices(v, what, undefined, path);
+  } else if (Frontend.isPlainObject(value)) {
+    for (const [k, v] of Object.entries(value)) {
+      const field = branches.flatMap((b) =>
+        b.kind === "record"
+          ? [b.valueType]
+          : b.kind === "object" && Object.hasOwn(b.fields, k)
+            ? [b.fields[k].type]
+            : []
+      )[0];
+      rejectChoices(v, what, field, [...path, k]);
+    }
+  }
+}
+
+/** The types a value of `type` may have: a union's options, and what a named
+ *  option type stands for. */
+function branchesOf(
+  type: Frontend.FieldType | undefined
+): Frontend.FieldType[] {
+  if (type?.kind === "union") return type.options.flatMap(branchesOf);
+  if (type?.kind === "ref" && Object.hasOwn(Frontend.OPTION_TYPES, type.name))
+    return branchesOf(Frontend.OPTION_TYPES[type.name].type);
+  return type === undefined ? [] : [type];
 }
 
 /** The straightline spec of the synchronous mark call in progress, if any. */

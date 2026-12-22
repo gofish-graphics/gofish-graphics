@@ -332,7 +332,7 @@ export async function resolveMarkResult(
   // A choice in a mark position is the alternative this build's straightline
   // spec gives it, which resolves as any mark position does.
   if (raw instanceof FirstFit) {
-    if (raw.alternatives.some((a) => (a as any)?.__kind === "expand"))
+    if (raw.values.some((a) => (a as any)?.__kind === "expand"))
       throw new Error(
         "[gofish] firstFit: a cut(...) mark draws several nodes, so it cannot " +
           "be an alternative. Put it in a combinator, or choose between whole " +
@@ -363,5 +363,37 @@ export async function resolveMarkResult(
       callMark(raw as Mark<any>, rows, key, layerContext),
       layerContext
     );
-  return raw as unknown as GoFishNode;
+  // A ref in a spec is a value. A tree laid out before may be the one that is
+  // drawn, so a later build places a copy and leaves that tree its own.
+  if (raw instanceof GoFishRef)
+    return (raw.laidOut ? raw.copy() : raw) as unknown as GoFishNode;
+  // A node was built once, outside the build that meets it. Layout writes a
+  // node once, so a build after the first cannot take one that was laid out.
+  // It stops here, before it writes anything on the node.
+  const node = raw as unknown as GoFishNode;
+  if (layerContext.straightline?.again && node.laidOut) throw new BuiltOnce();
+  return node;
+}
+
+/** A build cannot lay out a part of its spec, which was built once, before the
+ *  render, and laid out in an earlier build (`runLayout`). */
+export class BuiltOnce extends Error {
+  constructor() {
+    super("[gofish] a part of this chart was built once, before the render");
+  }
+}
+
+/** `items` resolved by `f`, in their order. At the same time in the first
+ *  build of a spec, so a slow part (a Python `derive`) does not hold up the
+ *  others. One at a time in a later one, whose choices must be met in the
+ *  order they are written (`Straightline.again`). */
+export async function resolveEach<T, R>(
+  items: readonly T[],
+  layerContext: LayerContext,
+  f: (item: T, i: number) => R | Promise<R>
+): Promise<R[]> {
+  if (!layerContext.straightline?.again) return Promise.all(items.map(f));
+  const out: R[] = [];
+  for (const [i, item] of items.entries()) out.push(await f(item, i));
+  return out;
 }

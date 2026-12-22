@@ -2028,3 +2028,57 @@ def test_label_options_take_no_first_fit():
         rect(h="n").label("n", placement=choice)
     with pytest.raises(TypeError, match="does not take a first_fit"):
         spread(by="k", dir="x").label("k", placement=choice)
+
+
+NO_CHOICE = "does not take a first_fit"
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda c: rect(h=c),
+        lambda c: rect(rx=c),
+        lambda c: spread(by="k", dir="x", spacing=c),
+        lambda c: chart([], w=c),
+        lambda c: chart([], padding=c),
+        lambda c: chart([], axes={"x": {"side": c}}),
+        lambda c: chart([], first_fit([dict(w=c)])),
+        lambda c: chart([]).flow(c),
+        lambda c: chart([]).mark(rect()).render(axes={"x": c}),
+    ],
+)
+def test_first_fit_where_no_choice_goes(build):
+    with pytest.raises(TypeError, match=NO_CHOICE):
+        build(first_fit([1, 2]))
+
+
+def test_first_fit_in_options_and_nested():
+    choice = first_fit([dict(axes=True), first_fit([dict(axes=False), dict(w=40)])])
+    options = chart([], choice).mark(rect()).to_ir()["root"]["options"]
+    assert options == {
+        "type": "firstFit",
+        "alternatives": [
+            {"axes": True},
+            {"type": "firstFit", "alternatives": [{"axes": False}, {"w": 40}]},
+        ],
+    }
+
+
+def test_first_fit_in_render_options():
+    # `.render(axes=...)` reaches the widget beside the document, in the same
+    # wire form as `chart(axes=...)`.
+    axes = {"x": {"label": first_fit([{"angle": first_fit([0, 90])}, {"hidden": True}])}}
+    wire = {
+        "x": {
+            "label": {
+                "type": "firstFit",
+                "alternatives": [
+                    {"angle": {"type": "firstFit", "alternatives": [0, 90]}},
+                    {"hidden": True},
+                ],
+            }
+        }
+    }
+    assert chart([]).mark(rect()).render(axes=axes).axes == wire
+    options = chart([], axes=axes).mark(rect()).to_ir()["root"]["options"]
+    assert options["axes"] == wire

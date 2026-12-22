@@ -28,7 +28,7 @@ import type { PaintsFound, PalettePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
-import { LayerContext, resolveMarkResult } from "./marks/markResult";
+import { BuiltOnce, LayerContext, resolveMarkResult } from "./marks/markResult";
 import type { Size } from "./dims";
 import {
   continuousInterval,
@@ -71,11 +71,13 @@ import { fmtNum } from "./elaborationUtils";
 import { width as intervalWidth } from "../util/interval";
 import { autoRowSetting, warnUnlabeledRows } from "./axes/autoLabelAngle";
 import {
+  FirstFit,
   firstPassing,
+  rejectChoices,
+  someAlternative,
   straightline,
   Straightline,
   type Choosable,
-  type FirstFit,
 } from "./choice/firstFit";
 import { layoutPasses, scoreLayout } from "./choice/score";
 import { thinTicks } from "./axes/thinTicks";
@@ -473,6 +475,7 @@ export async function layout(
     legend,
     interaction,
     paints,
+    hides = [],
   }: {
     w?: number;
     h?: number;
@@ -489,6 +492,8 @@ export async function layout(
      *  once the gradients they may draw in are fit (`layoutPatterns`). A
      *  pattern's unit, laid out by this pipeline too, has none. */
     paints?: PaintsFound;
+    /** The dims whose axis labels some alternative of the spec hides. */
+    hides?: readonly (0 | 1)[];
   },
   child: GoFishNode | Promise<GoFishNode>,
   contexts: {
@@ -592,6 +597,7 @@ export async function layout(
     read[1].perLevel,
   ];
   const enabled = axesEnabled(axes);
+  for (const dim of hides) child.checkHiddenLabels(dim, enabled);
   child.resolveAxes(new Map(), enabled);
   keyedDomains.refreshDemand();
   // A gradient's domain is its field's one domain in its scope: the values
@@ -1353,14 +1359,10 @@ export async function runLayout(
               "a chart builder or a mark (.render(...)), or pass a component " +
               "thunk to gofish()"
           );
-        surface = await first.rebuild(line);
-        // A part built once, outside the render (a node operator's children,
-        // such as `position`'s), is in every build. It was laid out with the
-        // last, and layout writes a node once.
-        const shared = laidOutParts(surface.node);
-        if (shared.size > 0) {
-          // The first tree is the one drawn, so it takes its parts back.
-          readopt(first, shared);
+        try {
+          surface = await first.rebuild(line);
+        } catch (e) {
+          if (!(e instanceof BuiltOnce)) throw e;
           return cannotLayOutAgain(
             line,
             "part of it was built once, before the render (the children of " +
@@ -1372,10 +1374,20 @@ export async function runLayout(
       // terminal adds it to the options after the first resolve
       // (`renderWithInteraction`), so every straightline spec keeps it.
       const { interaction } = options;
+      const { axes } = surface.options;
+      for (const a of axes instanceof FirstFit ? axes.values : [axes])
+        rejectChoices(a, "the render's axes", Frontend.t.ref("AxesOptions"));
       return layoutOnce(
         straightline({ ...surface.options, interaction }, line),
         surface.node,
-        line
+        line,
+        ([0, 1] as const).filter((dim) =>
+          someAlternative(
+            axes,
+            ["xy"[dim], "label", "hidden"],
+            (v) => v === true
+          )
+        )
       );
     },
     scoreLayout,
@@ -1403,34 +1415,14 @@ function cannotLayOutAgain(line: Straightline, why: string): undefined {
   );
 }
 
-/** The topmost nodes of `tree` that were laid out before. */
-function laidOutParts(
-  tree: GoFishNode,
-  out = new Set<GoFishNode>()
-): Set<GoFishNode> {
-  if (tree.laidOut) out.add(tree);
-  else
-    for (const c of tree.children)
-      if (c instanceof GoFishNode) laidOutParts(c, out);
-  return out;
-}
-
-/** Make each of `parts` a child of its holder in `tree` again: a tree built
- *  later over the same nodes made itself their parent. */
-function readopt(tree: GoFishNode, parts: ReadonlySet<GoFishNode>): void {
-  for (const c of tree.children)
-    if (c instanceof GoFishNode) {
-      if (parts.has(c)) c.parent = tree;
-      else readopt(c, parts);
-    }
-}
-
 /** One pass of the pipeline over `child`, which it lays out in place, as the
- *  straightline spec `line`. */
+ *  straightline spec `line`. Some alternative of the render's `axes` hides the
+ *  labels on each of the dims `hides`. */
 async function layoutOnce(
   options: GoFishRenderOptions,
   child: GoFishNode,
-  line: Straightline
+  line: Straightline,
+  hides: readonly (0 | 1)[]
 ): Promise<LayoutData> {
   const {
     w,
@@ -1493,6 +1485,7 @@ async function layoutOnce(
         legend,
         interaction: options.interaction,
         paints,
+        hides,
       },
       root,
       contexts

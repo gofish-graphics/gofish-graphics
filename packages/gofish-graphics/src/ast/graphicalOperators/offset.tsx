@@ -59,5 +59,6 @@ export const offset = createNodeOperator<{ x?: number; y?: number }, GoFishAST>(
       },
       children
     );
-  }
+  },
+  "offset"
 );

@@ -180,6 +180,24 @@ export class GoFishRef {
     });
   }
 
+  /** Whether a tree was laid out with this ref in it (`GoFishNode.laidOut`). */
+  public get laidOut(): boolean {
+    return this.lca !== undefined;
+  }
+
+  /** This ref as another place holds it: its target as written, and its
+   *  name. A ref to a ref is a ref to what that one names. */
+  public copy(): GoFishRef {
+    const alias = this.directNode;
+    if (alias instanceof GoFishRef) return alias.copy().name(this._name);
+    return new GoFishRef({
+      name: this._name,
+      selection: this.selection,
+      node: alias,
+      multiplicity: this.multiplicity,
+    });
+  }
+
   /** A ref holds its target's box, so it has its target's y frame (see
    *  `axisDirection.ts`). */
   public get yFrame(): YFrame {
@@ -188,7 +206,7 @@ export class GoFishRef {
 
   /** Chainable: name this ref so a relate clause can reference it (mirrors
    * GoFishNode.name()). Returns `this` so `ref(token).name("x")` works. */
-  public name(name: string | Token): this {
+  public name(name: string | Token | undefined): this {
     this._name = name;
     return this;
   }

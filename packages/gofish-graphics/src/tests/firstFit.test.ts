@@ -20,18 +20,25 @@ import {
   chart,
   circle,
   createMark,
+  createName,
   derive,
+  enclose,
   firstFit,
   group,
   layer,
   line,
   position,
   rect,
+  ref,
   ribbon,
   selectAll,
   spread,
   stack,
 } from "../lib";
+import { runLayout } from "../ast/gofish";
+import { GoFishNode } from "../ast/_node";
+import { isInside } from "../ast/_ref";
+import { LayerContext, resolveMarkResult } from "../ast/marks/markResult";
 import { tickLadder, ticksAtStep } from "../ast/steps";
 import * as Serialize from "../serialize";
 import { Frontend } from "gofish-ir";
@@ -53,7 +60,8 @@ const thrown = async (f: () => unknown) => {
  *  `build` meets its choices through `line`. */
 const allOrders = (build: (line: Straightline) => string): string[] => {
   const out: string[] = [];
-  let next: Straightline | undefined = new Straightline();
+  // As built again, so in the written order from the start.
+  let next: Straightline | undefined = new Straightline([], false, true);
   while (next) {
     out.push(build(next));
     next = next.next();
@@ -557,7 +565,10 @@ async function main() {
         .mark(
           firstFit([
             rect({ h: "visitors" }).name(a),
-            rect({ h: "visitors", fill: "red" }).name(b),
+            firstFit([
+              rect({ h: "visitors", fill: "red" }).name(b),
+              rect({ h: "visitors" }).name(a),
+            ]) as any,
           ])
         )
         .layer(chart(selectAll("bars")).mark(circle({ r: 2 })))
@@ -638,6 +649,182 @@ async function main() {
       "a choice under position in a component body is made",
       JSON.stringify(drawn).includes("blue"),
       drawn
+    );
+  }
+
+  console.log("\n# what a try leaves behind");
+  {
+    /** The tree the render of `spec` draws. */
+    const drawnTree = async (spec: any, options: any) => {
+      const build = async (at: Straightline) => {
+        const node = await resolveMarkResult(
+          spec,
+          new LayerContext(undefined, undefined, at)
+        );
+        node.straightline = at;
+        return { node, options };
+      };
+      const { node } = await build(new Straightline());
+      node.rebuild = build;
+      return (await runLayout(options, node)).child;
+    };
+    /** Whether `tree` is whole: each child's parent is the node that holds it,
+     *  and each ref points into it. */
+    const whole = (tree: GoFishNode): boolean => {
+      let refs = 0;
+      const visit = (n: GoFishNode): boolean =>
+        n.children.every((c) => {
+          if (c.parent !== n) return false;
+          if (c instanceof GoFishNode) return visit(c);
+          refs++;
+          return isInside(c.targetNode!, tree);
+        });
+      return visit(tree) && refs > 0;
+    };
+    const T = createName("target");
+    const r = ref(T);
+    const wide = (w: number) => rect({ w, h: 20 }).name(T as any);
+    const spec = (part: any) => layer([part, spread({ dir: "x" }, [r as any])]);
+    check(
+      "none passes: the earlier try that is drawn keeps a ref every try places",
+      whole(
+        await drawnTree(spec(firstFit([wide(300), wide(400)])), {
+          w: 100,
+          h: 60,
+        })
+      )
+    );
+    const names = ["Strawberries", "Blueberries", "Watermelons"];
+    const labels = position({ x: 40, y: 20 }, [
+      chart(names.map((f, i) => ({ f, n: 10 + i })))
+        .flow(spread({ by: "f", dir: "x" }))
+        .mark(rect({ h: "n" })),
+    ]) as any;
+    const warn = console.warn;
+    const warned: string[] = [];
+    console.warn = (m: string) => warned.push(m);
+    try {
+      const Outline = createMark(() => enclose({ padding: 4 }, [r as any]));
+      check(
+        "auto falls back: the first tree keeps its parts and refs",
+        whole(
+          await drawnTree(layer([wide(20), Outline({}) as any, labels]), {
+            w: 160,
+            h: 200,
+            axes: { x: { label: { angle: "auto" } } },
+          })
+        ) && warned.some((m) => m.includes("built once")),
+        warned
+      );
+    } finally {
+      console.warn = warn;
+    }
+  }
+  {
+    // The choice written later gives way first, however long the earlier takes
+    // to build: 60 and 10 fit, 10 and 60 fit too.
+    const part = (fill: string, ms: number) =>
+      (async () => {
+        await new Promise((done) => setTimeout(done, ms));
+        return firstFit([
+          rect({ w: 60, h: 10, fill }),
+          rect({ w: 10, h: 10, fill }),
+        ]);
+      }) as any;
+    const widths = async (red: number, blue: number) =>
+      items(
+        await (
+          spread({ dir: "x", spacing: 0 }, [
+            part("red", red),
+            part("blue", blue),
+          ]) as any
+        ).toDisplayList({ w: 100, h: 20 })
+      )
+        .filter((i: any) => i.kind === "rect" || i.w !== undefined)
+        .map((i: any) => i.w ?? i.width);
+    const [slowFirst, slowLast] = [await widths(20, 0), await widths(0, 20)];
+    check(
+      "choices give way in the written order, not the order they are built",
+      slowFirst.join() === "60,10" && slowLast.join() === "60,10",
+      [slowFirst, slowLast]
+    );
+  }
+
+  console.log("\n# where a choice does not go");
+  {
+    const no = firstFit([1, 2]) as any;
+    const rows = [
+      { k: "a", n: 1 },
+      { k: "b", n: 2 },
+    ];
+    const calls: [string, () => unknown][] = [
+      ['"h" of rect()', () => rect({ h: no })],
+      [
+        '"spacing" of spread()',
+        () => spread({ by: "k", dir: "x", spacing: no }),
+      ],
+      ['"spacing" of spread()', () => spread({ dir: "x", spacing: no }, [])],
+      ['"padding" of enclose()', () => enclose({ padding: no }, [])],
+      ['"stroke" of line()', () => line({ x: "n", y: "n", stroke: no })],
+      ['"x" of position()', () => position({ x: no }, [])],
+      ['"w" of chart()', () => chart(rows, { w: no })],
+      [
+        '"axes.x.side" of chart()',
+        () => chart(rows, { axes: { x: { side: no } } }),
+      ],
+      ["the data of chart()", () => chart(no)],
+      [".flow(...)", () => chart(rows).flow(no)],
+      [
+        '"x" of the render',
+        () =>
+          chart(rows)
+            .mark(line({ x: "n", y: "n" }))
+            .toDisplayList({ w: 50, h: 50, axes: { x: no } }),
+      ],
+    ];
+    for (const [where, call] of calls) {
+      const message = await thrown(call);
+      check(
+        `an error that names it: ${where}`,
+        message?.includes(where) === true && message.includes("firstFit"),
+        message
+      );
+    }
+  }
+  {
+    // Hidden labels on a number axis: the error of the plain option, at every
+    // width, wherever in the choice they are.
+    const rows = [1, 2, 3].map((i) => ({ t: i, v: i }));
+    const message = (options: any, render: any = {}) =>
+      thrown(() =>
+        chart(rows, options)
+          .mark(line({ x: "t", y: "v" }))
+          .toDisplayList({ w: 600, h: 300, ...render })
+      );
+    const hidden = { axes: { x: { label: { hidden: true } } } };
+    const plain = await message(hidden);
+    const label = firstFit([{ angle: 0 }, { hidden: true }]) as any;
+    const all = await Promise.all([
+      message({ axes: { x: { label } } }),
+      message({}, { axes: { x: { label } } }),
+      message(firstFit([{ axes: true }, hidden])),
+      message(firstFit([{ axes: false }, hidden])),
+      message(firstFit([firstFit([{ axes: true }, hidden]), {}]) as any),
+    ]);
+    check(
+      "a choice that hides a number axis's labels throws at every width",
+      plain?.includes("axes.x.label.hidden") === true &&
+        all.every((m) => m === plain),
+      all
+    );
+    check(
+      "a choice that hides a category axis's labels does not",
+      (await thrown(() =>
+        chart(visits.slice(0, 5), firstFit([{ axes: false }, hidden]) as any)
+          .flow(spread({ by: "day", dir: "x" }))
+          .mark(rect({ h: "visitors" }))
+          .toDisplayList({ w: 300, h: 100 })
+      )) === undefined
     );
   }
 

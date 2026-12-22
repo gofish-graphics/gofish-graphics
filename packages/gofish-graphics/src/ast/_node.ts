@@ -3587,6 +3587,33 @@ export class GoFishNode {
     });
   }
 
+  /** Throw when an axis this tree would draw on `dim` is continuous: its
+   *  labels cannot be hidden, since nothing else carries its tick values (a
+   *  legend can carry categories). Asked before the axes are assigned, of a dim
+   *  whose labels some alternative of the spec hides, so a choice throws
+   *  whichever alternative is laid out. */
+  public checkHiddenLabels(
+    dim: 0 | 1,
+    enabled: Map<0 | 1, AxisTicks | false>
+  ): void {
+    this.resolveAxes(
+      new Map(),
+      new Map([...enabled, [dim, DEFAULT_AXIS_TICKS]])
+    );
+    for (const n of breadthFirst(this)) {
+      const owns = dim === 0 ? n.axis.x : n.axis.y;
+      const space = n.scopeSpaces()?.[dim];
+      n.axis = {};
+      n.axisDemand = [undefined, undefined];
+      if (owns && space && axisOver(n.placedSpace(space, dim)) !== undefined)
+        throw new Error(
+          `axes.${"xy"[dim]}.label.hidden: only a category axis's labels can ` +
+            `be hidden, and this axis is continuous. To hide the whole axis, ` +
+            `set it to false.`
+        );
+    }
+  }
+
   /** The axes this node draws, given its parent's (`enabled`): its own
    *  chart's `axes` option when it is a chart, else its parent's. */
   private axesBelow(

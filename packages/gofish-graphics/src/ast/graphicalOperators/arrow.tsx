@@ -256,7 +256,8 @@ export const arrow = createNodeOperator(
       },
       children
     );
-  }
+  },
+  "arrow"
 );
 
 export default arrow;

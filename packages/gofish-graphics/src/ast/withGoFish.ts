@@ -19,10 +19,11 @@ import {
   LayerContext,
   datumOfInput,
   markContext,
+  resolveEach,
   resolveMarkResult,
 } from "./marks/markResult";
 import { withRegistrar } from "../interaction/resolveContext";
-import { withStraightline } from "./choice/firstFit";
+import { rejectChoices, withStraightline } from "./choice/firstFit";
 import { collectNotes, keepNotes } from "./diagnostics";
 import {
   CHANNEL_INFER,
@@ -275,10 +276,12 @@ function parseOperatorArgs<T extends Record<string, any>, C>(
 /**
  * Turn a low-level `(opts, children) => node` function into an operator that
  * flattens deeply nested children, awaits promises anywhere in them, and lets
- * `opts` be omitted.
+ * `opts` be omitted. `name` is what a user calls it by, when a user can: a
+ * `firstFit` in its options is an error, as in those of a mark (`withWire`).
  */
 export function createNodeOperator<T extends Record<string, any>, R>(
-  func: (opts: T, children: GoFishAST[]) => R
+  func: (opts: T, children: GoFishAST[]) => R,
+  name?: string
 ): {
   (opts?: T, children?: GoFishChildrenInput): PromiseWithRender<Awaited<R>>;
   (children: GoFishChildrenInput): PromiseWithRender<Awaited<R>>;
@@ -289,6 +292,7 @@ export function createNodeOperator<T extends Record<string, any>, R>(
         args,
         "createNodeOperator"
       );
+      if (name !== undefined) rejectChoices(opts, `${name}()`);
       return func(opts, await reifyChildren(children ?? null));
     })();
     return addRenderMethod(promise) as PromiseWithRender<Awaited<R>>;
@@ -314,8 +318,8 @@ export async function reifyChildren(
     | LayerBuilder
     | Mark<any>
   >(children);
-  const resolvedAll = await Promise.all(
-    flattened.map((child) => reifyChild(child, layerContext))
+  const resolvedAll = await resolveEach(flattened, layerContext, (child) =>
+    reifyChild(child, layerContext)
   );
   return resolvedAll.filter(
     (child): child is GoFishAST => child != null && !(child instanceof Promise)
@@ -611,8 +615,8 @@ function buildCreatedMark(
       _layerContext.straightline
     );
     if (kind === "expand") {
-      const result = await Promise.all(
-        (raw as MarkChild[]).map((slice) => resolveMarkResult(slice, boundary))
+      const result = await resolveEach(raw as MarkChild[], boundary, (slice) =>
+        resolveMarkResult(slice, boundary)
       );
       // Expand path: stamp each slice with its own datum, a one-row group
       // `[row]` tagged with the column types like any split leaf. A slice

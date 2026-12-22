@@ -42,6 +42,7 @@ import {
   layerKey,
   LayerContext,
   markContext,
+  resolveEach,
   resolveMarkResult,
   stashLayerName,
 } from "./markResult";
@@ -1405,10 +1406,10 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           // matches the operator form: a nested grouping's keys are scoped to
           // its own subtree, so ordinal axis labels read locally and per-layer
           // uniqueness suffices.
-          const nodes = await Promise.all(
-            resolvedMarks.map((mark, i) =>
-              resolveMarkResult(mark, layerContext, d, i)
-            )
+          const nodes = await resolveEach(
+            resolvedMarks,
+            layerContext,
+            (mark, i) => resolveMarkResult(mark, layerContext, d, i)
           );
           const [lowOpts, notes] = await buildLayoutOpts(
             cfg.channels,
@@ -1518,8 +1519,10 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         // Route each leaf through applyMark so expand-kind marks (e.g. `cut`)
         // can return arrays that we flatten across leaves. A per-item mark is
         // called once per leaf and applyMark wraps its node in a singleton.
-        const nodesPerLeaf = await Promise.all(
-          [...entries.entries()].map(async ([i, leaf]) => {
+        const nodesPerLeaf = await resolveEach(
+          [...entries.entries()],
+          layerContext,
+          async ([i, leaf]) => {
             // Local group key — NOT parent-prefixed. A nested grouping's keys
             // (e.g. species under a lake) are scoped to their own subtree, so
             // the ordinal axis labels read `Bass` not `Lake A-Bass`, and each
@@ -1595,7 +1598,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
               }
             }
             return leafNodes;
-          })
+          }
         );
         const nodes = nodesPerLeaf.flat();
         const [lowOpts, notes] = await buildLayoutOpts(

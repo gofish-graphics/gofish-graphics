@@ -121,8 +121,14 @@ import {
   getColumnTypes,
 } from "../schema";
 import { withWire } from "../wire";
+import { rejectChoices } from "../choice/firstFit";
 import { withKindValues } from "../strategyKind";
-import { LayerContext, datumOfInput, markContext } from "./markResult";
+import {
+  LayerContext,
+  datumOfInput,
+  markContext,
+  resolveEach,
+} from "./markResult";
 import { withRegistrar } from "../../interaction/resolveContext";
 import { withFlowStep } from "./compose";
 export { ChartBuilder, LayerBuilder, chart, PREVIOUS_LAYER_MARKS };
@@ -934,6 +940,9 @@ export function createRelationalMark<O extends Record<string, unknown>>(
       // what this form already returned (`produce` is itself async).
       // The combinator form carries its IR tag (`tagCombinator`), so a
       // chart that holds it serializes it with its children.
+      // Its children start to build here, before the tag's own check
+      // (`withWire`), so its options are checked first.
+      rejectChoices(opts, `${type}()`);
       const built = addRenderMethod(
         (async () => {
           // The same child list every combinator takes: marks, promises and
@@ -1644,8 +1653,8 @@ function makeCompositeCombinator<O extends object>(
       (children: readonly MarkChild[]): Mark<T> =>
       async (d, key, given) => {
         const layerContext = markContext(given);
-        const operands = await Promise.all(
-          children.map((m) => resolveMarkResult(m, layerContext, d, key))
+        const operands = await resolveEach(children, layerContext, (m) =>
+          resolveMarkResult(m, layerContext, d, key)
         );
         // Its paint (`fill` and `stroke`) is read off its input, as a
         // connector's is off the group it threads.

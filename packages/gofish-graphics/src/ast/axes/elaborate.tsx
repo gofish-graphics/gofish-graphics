@@ -1396,21 +1396,14 @@ function elaborationsFor(
     axisSide(dim) === orientSide("start", crossDirection(dim))
       ? "start"
       : "end";
-  // Only a category row can be hidden: a legend can carry categories, but
-  // nothing else can carry a continuous axis's tick values.
-  const cannotHide = (dim: 0 | 1) =>
-    new Error(
-      `axes.${"xy"[dim]}.label.hidden: only a category axis's labels can be ` +
-        `hidden, and this axis is continuous. To hide the whole axis, set it ` +
-        `to false.`
-    );
   // How a row's labels are turned and placed at their ticks (see
   // `LabelRotation`), not just the angle.
   const labelRotation = (
     row: LabelRow,
     setting: LabelRowSetting
   ): LabelRotation | undefined => {
-    if (setting === "hidden") throw cannotHide(row.dim);
+    // A continuous row is never hidden (`GoFishNode.checkHiddenLabels`).
+    if (setting === "hidden") return undefined;
     return labelPlacement(
       row.dim,
       setting,
@@ -1464,10 +1457,6 @@ function elaborationsFor(
     const depth0 = d.names.length;
     if (kind === "absolute" && isCONTINUOUS(s) && spaceZone(s) !== undefined) {
       const rows = times[dim]!;
-      if (
-        labelSettings({ dim, kind: "continuous", depth: depth0 }) === "hidden"
-      )
-        throw cannotHide(dim);
       // A time axis does not rotate its labels yet (see `elaborateTimeAxis`).
       rows.forEach((_, k) =>
         optionAt(dim, "label.angle", depth0 + k, (a) =>

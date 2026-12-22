@@ -588,10 +588,18 @@ met only under one alternative of another is tried only there. A run whose
 `Straightline` met no choice is the only one, and it is not scored. At most
 `MAX_TRIES` (64) specs are laid out: past that the render warns and draws the
 best of those tried. The limit is a count and not a time, so a spec draws the
-same on every machine. The order
-choices are met in is the order they are written in: a chart builder reads its
-options before its flow and its mark (`resolveNodes`), and marks are built in
-order.
+same on every machine.
+
+Choices are met in the order they are written in: a chart builder reads its
+options before its flow and its mark (`resolveNodes`), and a combinator builds
+its children in order (`resolveEach`). The exception is the first build of a
+spec, which builds children at the same time, so that a slow one (a Python
+`derive`) does not hold up the others. It takes the first alternative of every
+choice, so its result is the first spec's whatever the order. But the picks it
+records may be in another order, so when the first spec does not pass and it met
+several choices, `next()` gives the same spec again, built in the written order,
+and the search goes on from there. That is one more layout, and the same spec
+draws the same whatever finishes first.
 
 **Where a choice is replaced.** A choice is replaced where its value is read,
 by `straightline(value, line)`, which copies a plain value with each choice in
@@ -624,12 +632,22 @@ author wrote, the pixels past the size are not counted: its only choice is an
 `"auto"` angle, and hiding the labels would otherwise win whenever the graphic
 draws past its size for a reason of its own. Each try is a full build
 and layout, with no work shared between tries. A node built before the render
-has no `rebuild`, and a rebuild may hold a node laid out before (a part built
+has no `rebuild`, and a rebuild may meet a node laid out before (a part built
 once, outside the render, such as `position`'s children), which layout cannot
-write again. Then no other spec can be laid out. If the spec has a `firstFit`
+write again. The build stops there (`BuiltOnce`, in `resolveMarkResult`), before
+it writes on the node, so the tree laid out before stays whole and can still be
+drawn. A ref is a value and not a part: a later build places a copy of it. When
+a node was built once, no other spec can be laid out. If the spec has a `firstFit`
 the author wrote, `runLayout` throws. If its only choice is an `"auto"` axis
 (`Straightline.authored` is false), it warns and draws the layout in hand, so
 a responsive chart does not fail when it gets narrow (#1497).
+
+**What is checked in every alternative.** An error in one alternative should
+not wait for the size that draws it. A choice where no option takes one is an
+error at the call (`rejectChoices`, which reads the option's type in the
+descriptor table), and `label.hidden` on a continuous axis is an error when any
+alternative of the render's `axes` has it (`checkHiddenLabels`), as it is with no
+choice.
 
 **What is not a choice.** A numeric axis draws fewer ticks when its labels
 would overlap, but that needs no second layout: every step's ticks are laid

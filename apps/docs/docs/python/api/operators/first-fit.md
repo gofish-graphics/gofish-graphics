@@ -47,6 +47,10 @@ chart's `.mark(...)`, a child of a combinator such as
 [`layer`](/python/api/operators/layer), or a tier of `.layer(...)`. A list
 with no alternatives raises `ValueError`.
 
+In any other option, such as a mark's `h` or a spread's `spacing`, a `first_fit`
+raises `TypeError`. Hiding the labels of a number axis is an error,
+so a choice with such an alternative is one at every size.
+
 A relational mark that connects a chart's items (a `line` or a `ribbon`
 that a chart fuses with its items) cannot be an alternative of
 `.mark(first_fit([...]))`: it is an error. A choice between whole charts can hold
@@ -79,8 +83,10 @@ among those, the earlier.
 ## Notes
 
 - **Layouts.** Each straightline spec tried is built and laid out on its own,
-  so a spec with choices costs one layout for each one tried. At most 64 are
-  tried. Past that the best of the 64 is drawn, with a warning.
+  so a spec with choices costs one layout for each one tried. A spec with
+  several choices whose first straightline spec does not pass costs one more.
+  At most 64 are laid out. Past that the best of the 64 is drawn, with a
+  warning.
 - **One value, two places.** In Python a `first_fit` value used in two places
   is two choices, one per place ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).
 - **`label.angle: "auto"`.** On an axis with `"angle": "auto"`, the

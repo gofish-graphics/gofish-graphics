@@ -203,6 +203,8 @@ def _expand_composed(op: Union[Operator, Composed, "_FlowStepMark"]) -> tuple:
     flow step, ``enclose(...)``: see ``_FlowStepMark``). Mirrors JS
     ``expandComposedOperator`` (ast/marks/compose.ts). Any other mark is an
     error: it belongs in ``.mark(...)``."""
+    if isinstance(op, FirstFit):
+        raise _no_choice("a .flow(...) step")
     if isinstance(op, Mark) and not isinstance(op, _FlowStepMark):
         raise TypeError(
             f"{op.mark_type}(...) is a mark, not a flow step: pass it to "
@@ -381,6 +383,15 @@ def _channel(v: Any) -> Any:
     )
 
 
+def _no_choice(where: str) -> TypeError:
+    """The error of a ``first_fit`` where the IR takes no choice."""
+    return TypeError(
+        f"{where} does not take a first_fit. A first_fit goes in a chart's "
+        f"options, a mark position, or an axis's label or label angle. Choose "
+        f"between whole marks instead: first_fit([rect(...), rect(...)])."
+    )
+
+
 def _scan_options(construct: str, options: Dict[str, Any]) -> Dict[str, List["_PendingAccessor"]]:
     """The accessors in a construct's options, by option key, in one walk.
 
@@ -396,6 +407,8 @@ def _scan_options(construct: str, options: Dict[str, Any]) -> Dict[str, List["_P
         accessors: List[_PendingAccessor] = []
 
         def visit(x: Any, key: str = key, accessors: list = accessors) -> Any:
+            if isinstance(x, FirstFit):
+                raise _no_choice(f"{construct}: {key}")
             if isinstance(x, _PendingAccessor):
                 accessors.append(x)
                 return x
@@ -1075,10 +1088,7 @@ def _label_spec(accessor: Union[str, "FieldAccessor"], options: Dict[str, Any]) 
     `Mark.label` and `Operator.label`."""
     for key, value in options.items():
         if isinstance(value, FirstFit):
-            raise TypeError(
-                f".label({key}=...) does not take a first_fit. Choose between "
-                "whole marks: first_fit([rect(...).label(...), rect(...)])."
-            )
+            raise _no_choice(f".label({key}=...)")
     return {
         "accessor": dict(accessor) if isinstance(accessor, FieldAccessor) else accessor,
         **_label_opts(**options),
@@ -4539,10 +4549,18 @@ def chart(
                 "chart(data, choice): the second argument is a first_fit([...]) "
                 "of option dicts, given instead of keyword options"
             )
-        return ChartBuilder(
-            data, choice.to_wire(lambda alt: _chart_opts(**alt) or {})
-        )
-    return ChartBuilder(data, _chart_opts(**options) or None)
+        return ChartBuilder(data, _chart_options(choice))
+    return ChartBuilder(data, _chart_options(options) or None)
+
+
+def _chart_options(options: Union[Dict[str, Any], FirstFit]) -> Dict[str, Any]:
+    """A chart's options in wire form, or those of each alternative of a
+    choice of them."""
+    if isinstance(options, FirstFit):
+        return options.to_wire(_chart_options)
+    opts = _chart_opts(**options)
+    _scan_options("chart", opts)
+    return opts
 
 
 # A callback, as a payload records it: the rows JS calls it with and the

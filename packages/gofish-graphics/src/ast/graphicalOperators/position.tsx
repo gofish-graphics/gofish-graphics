@@ -12,5 +12,6 @@ export const position = createNodeOperator(
       ? childrenOrOptions
       : maybeChildren || [];
     return positionNode(options, children);
-  }
+  },
+  "position"
 );
