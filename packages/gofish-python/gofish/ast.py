@@ -2636,15 +2636,15 @@ def flow(*ops: Union[Operator, Composed]) -> ChartBuilder:
     return chart().flow(*ops)
 
 
-def anchors(name: Optional[str] = None) -> Operator:
+def anchors(set: Optional[str] = None) -> Operator:
     """From marks to their anchors: for each incoming ref to a mark built
-    with ``.anchors(...)``, the refs to its anchors (all of them, or the set
-    ``name``), mark by mark. Mirrors JS ``anchors(name?)``.
+    with ``.anchors(...)``, the refs to its anchors (all of them, or those
+    of one set), mark by mark. Mirrors JS ``anchors(set?)``.
 
     Returns:
-        Operator object — IR ``{type: "anchors", name?}``.
+        Operator object — IR ``{type: "anchors", set?}``.
     """
-    return Operator("anchors") if name is None else Operator("anchors", name=name)
+    return Operator("anchors") if set is None else Operator("anchors", set=set)
 
 
 def log(prefix: Optional[str] = None) -> Operator:

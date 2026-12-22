@@ -1,11 +1,19 @@
 /**
- * From marks to their anchors (#47): the part of `anchors(name?)` (see
- * anchors.ts) that `resolve` reads too, kept apart so chart.ts can import it
- * without the `chart` that anchors.ts builds on.
+ * From marks to their anchors (#47): what `anchors(set?)` and `resolve`'s
+ * `anchors` option (chart.ts) both read.
  */
 import { GoFishNode } from "../_node";
 import { GoFishRef, tagsInScope } from "../_ref";
-import { ref } from "../shapes/ref";
+import { selectNode } from "./resolveRefData";
+
+/** The component `node` is, or is a `.translate(...)` of (a `position` node
+ *  around it). */
+function componentOf(node: GoFishNode): GoFishNode {
+  let n = node;
+  while (n.type === "position" && n.children[0] instanceof GoFishNode)
+    n = n.children[0];
+  return n;
+}
 
 /**
  * The anchors of each mark in `items` (refs to marks built with `.anchors`
@@ -30,12 +38,12 @@ export function anchorsOf(
         `${where}: each item is a mark (a ref to one, as a .layer(...) tier ` +
           `or a selectAll gives it); got ${typeof item}.`
       );
-    attached ||= node.type === "attach";
-    for (const { tag, node: n } of tagsInScope(node)) {
+    const component = componentOf(node);
+    attached ||= component.type === "attach";
+    for (const { tag, node: n } of tagsInScope(component)) {
       if (n.type !== "anchor") continue;
       names.add(tag);
-      if (name === undefined || tag === name)
-        out.push(ref({ __ref: n }) as unknown as GoFishRef);
+      if (name === undefined || tag === name) out.push(selectNode(n));
     }
   }
   if (!attached && names.size === 0)

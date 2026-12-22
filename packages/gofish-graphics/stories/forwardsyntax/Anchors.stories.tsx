@@ -48,7 +48,6 @@ export const EnergySankey: StoryObj = {
       )
       .mark(
         rect({ w: 12, h: "value", fill: "#555" })
-          .label("name", { placement: "outset-right", font: { size: 10 } })
           .anchors({
             in: flow(
               join(energyLinks, { on: { name: "target" } }),
@@ -59,6 +58,7 @@ export const EnergySankey: StoryObj = {
               stack({ by: field("id").sort("targetOrder", "desc"), dir: "y" })
             ).anchor({ at: "x-end", size: "value" }),
           })
+          .label("name", { placement: "outset-right", font: { size: 10 } })
       )
       .layer(
         chart() // the nodes from the tier before

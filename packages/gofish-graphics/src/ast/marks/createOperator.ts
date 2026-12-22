@@ -97,7 +97,7 @@ import { isThenable } from "../../util";
 import { withKindValues } from "../strategyKind";
 import { resolveRefData } from "./resolveRefData";
 import { GoFishRef } from "../_ref";
-import { isToken, type Token } from "../createName";
+import type { Token } from "../createName";
 import { anchorsMark } from "./attach";
 import type { AnchorSink } from "./chartBuilder";
 import { rejectRemovedFontOptions } from "../font";
@@ -431,16 +431,26 @@ export function translateMark<T>(
     });
   }
   const out = nameableMark(wrapped) as Mark<T>;
-  // A tooltip describes the mark drawn, not where it is placed: it goes on
-  // the base mark, which carries the wire (its channels) and draws the node
-  // a line's rows are read from (`throughRows`), so `.translate().tooltip()`
-  // is `.tooltip().translate()`. The modifiers that act on the placed node
-  // (`.name()` names it for a ref, `.zOrder()` orders it among its
-  // siblings) stay on the wrapper.
-  if (typeof (base as any).tooltip === "function")
+  return tooltipOnBase(out, base, (b) => translateMark(b, opts));
+}
+
+/**
+ * Send `out`'s `.tooltip()` to `base`, the mark that `out` wraps. A tooltip
+ * describes the mark drawn, not where it is placed or what is attached to
+ * it: it goes on the base mark, which carries the wire (its channels) and
+ * draws the node a line's rows are read from (`throughRows`), so
+ * `.translate().tooltip()` is `.tooltip().translate()`. The modifiers that
+ * act on the placed node (`.name()` names it for a ref, `.zOrder()` orders
+ * it among its siblings) stay on the wrapper.
+ */
+export function tooltipOnBase<M extends Mark<any>>(
+  out: M,
+  base: unknown,
+  rewrap: (base: any) => M
+): M {
+  if (typeof (base as any)?.tooltip === "function")
     Object.defineProperty(out, "tooltip", {
-      value: (...args: unknown[]) =>
-        translateMark((base as any).tooltip(...args), opts),
+      value: (...args: unknown[]) => rewrap((base as any).tooltip(...args)),
       writable: true,
       configurable: true,
     });
@@ -515,12 +525,11 @@ export const nameModifier = {
     // a string, or a `createName` token, which toJSON writes as a token
     // sentinel. Also stash the name for `LayerBuilder`'s producer lookup.
     propagateSerialize(base, wrapped, (tag) => {
-      if (typeof layerName === "string" || isToken(layerName))
-        tag.name = layerName;
+      tag.name = layerName;
     });
     stashLayerName(wrapped, layerName);
   },
-} satisfies ModifierConfig<[layerName: string | symbol]>;
+} satisfies ModifierConfig<[layerName: string | Token]>;
 
 /** The names the chart's registration walk files a node under
  *  (`registerLayerNode` in chartBuilder.ts). */

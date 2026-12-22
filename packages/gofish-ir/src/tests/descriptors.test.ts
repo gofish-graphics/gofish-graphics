@@ -142,7 +142,7 @@ const SCHEMA_OPERATOR_KEYS: Record<string, readonly string[]> = {
   ],
   table: ["by", "spacing", "numCols"],
   log: ["prefix"],
-  anchors: ["name"],
+  anchors: ["set"],
   tile: [
     "x",
     "y",

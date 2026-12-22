@@ -524,8 +524,8 @@ def anchor(*, debug: Optional[bool] = None, w: Optional[int | float | str | Leng
 
     Args:
         debug: Dev-only flag: on the shape marks (rect, circle, ellipse, petal, text, image, polygon, blank) it logs the mark's key and datum to the console as the mark is built. It changes nothing about what is drawn; the connector marks accept it and ignore it.
-        w: Width: pixels, or a field name sizing it from data. Default 0. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
-        h: Height: pixels, or a field name sizing it from data. Default 0. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
+        w: Width: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0.
+        h: Height: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0.
     """
     _kw: Dict[str, Any] = {}
     for _k, _v in [
@@ -723,7 +723,7 @@ def attach(children: List["Mark"], *, at: str, alignment: Optional[str] = None) 
 
     Args:
         at: The edge of the first child the others are laid out along. Start and end follow the mark's axis order: on a quantity y, which counts up, `"y-start"` is the bottom. Each content is given a room as long as the edge, and sits on it. A data size in a content is on the mark's scale when the mark has a data size along the edge. When neither the mark nor its siblings have one, the content shares the edge's length in proportion.
-        alignment: Where each content sits in the length of the edge: its start at the edge's start (on a data axis, the mark's 0), its middle at the edge's middle, or its end at the edge's end. Default "start".
+        alignment: Where each content sits in the length of the edge: its start at the edge's start (the lower end of the mark's box), its middle at the edge's middle, or its end at the edge's end. Default "start".
     """
     kwargs: Dict[str, Any] = {}
     for _k, _v in [

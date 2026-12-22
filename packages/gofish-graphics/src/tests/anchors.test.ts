@@ -5,8 +5,9 @@
  * all of it crosses the wire. Run via `tsx` (`pnpm test:anchors`).
  */
 import { Frontend } from "gofish-ir";
-import { energy } from "../data/energy";
+import { energyLinks, energyNodes } from "../data/energySankey";
 import {
+
   anchor,
   anchors,
   attach,
@@ -20,6 +21,8 @@ import {
   join,
   layer,
   line,
+  pack,
+  percent,
   rect,
   ref,
   resolve,
@@ -29,7 +32,7 @@ import {
   spread,
   stack,
 } from "../lib";
-import { check, items, report, textsOf } from "./testHelpers";
+import { check, items, pointsOf, report, textsOf } from "./testHelpers";
 
 const links = [
   { id: "a-c", source: "A", target: "C", value: 5, so: 0, to: 0 },
@@ -115,12 +118,6 @@ const rectsOf = (dl: unknown) =>
     .filter((it) => it.kind === "rect" && it.w! > 0 && it.h! > 0)
     .map((it) => [it.x!, it.y!, it.w!, it.h!]);
 
-/** The points of a drawn path, as `[x, y]`. */
-const pointsOf = (d: string): [number, number][] =>
-  [...d.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((m) => [
-    +m[1],
-    +m[2],
-  ]);
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 const geometry = async (b: { toDisplayList: (o: object) => unknown }) =>
@@ -149,30 +146,9 @@ async function main() {
 
   console.log("\n# the anchors change neither the mark's box nor the scale");
   {
-    const names = energy.nodes.map((n) => n.name);
-    const eLinks = energy.links.map((l, i) => ({
-      id: `l${i}`,
-      source: names[l.source],
-      target: names[l.target],
-      value: l.value,
-    }));
-    const depth = new Map(names.map((n) => [n, 0]));
-    for (let pass = 0; pass < names.length; pass++)
-      for (const l of eLinks)
-        depth.set(
-          l.target,
-          Math.max(depth.get(l.target)!, depth.get(l.source)! + 1)
-        );
-    const total = (name: string, end: "source" | "target") =>
-      eLinks.filter((l) => l[end] === name).reduce((s, l) => s + l.value, 0);
-    const eNodes = names.map((name) => ({
-      name,
-      depth: depth.get(name)!,
-      value: Math.max(total(name, "source"), total(name, "target")),
-    }));
     const energyChart = (withAnchors: boolean) => {
       const node = rect({ w: 12, h: "value" });
-      return chart(eNodes)
+      return chart(energyNodes)
         .flow(
           spread({ by: "depth", dir: "x", spacing: 60 }),
           spread({ by: "name", dir: "y", spacing: 10 })
@@ -181,11 +157,11 @@ async function main() {
           withAnchors
             ? node.anchors({
                 in: flow(
-                  join(eLinks, { on: { name: "target" } }),
+                  join(energyLinks, { on: { name: "target" } }),
                   stack({ by: "id", dir: "y" })
                 ).anchor({ at: "x-start", size: "value" }),
                 out: flow(
-                  join(eLinks, { on: { name: "source" } }),
+                  join(energyLinks, { on: { name: "source" } }),
                   stack({ by: "id", dir: "y" })
                 ).anchor({ at: "x-end", size: "value" }),
               })
@@ -203,7 +179,7 @@ async function main() {
     );
     // One scale: sorted heights over sorted values is one ratio.
     const hs = anchored.map((r) => r[3]).sort((a, b) => a - b);
-    const vs = eNodes.map((n) => n.value).sort((a, b) => a - b);
+    const vs = energyNodes.map((n) => n.value).sort((a, b) => a - b);
     const ratios = hs.map((h, i) => h / vs[i]).filter((_, i) => vs[i] > 1);
     check(
       "energy, default alignment: one pixel-per-unit across every column",
@@ -710,6 +686,147 @@ async function main() {
       "resolve({ from, anchors }) reads back the same",
       a === b && JSON.parse(a).length === links.length,
       { here: a.slice(0, 300), back: b.slice(0, 300) }
+    );
+  }
+
+  console.log("\n# what is attached changes nothing about the mark");
+  {
+    const size = { w: 200, h: 200, axes: false } as const;
+    const two = [
+      { name: "A", value: 8 },
+      { name: "B", value: 6 },
+    ];
+    const parts = two.flatMap(({ name, value }) =>
+      [1, 2].map((id) => ({ name, id, value }))
+    );
+    const point = () => flow().anchor({ at: "x-end" });
+    const data = () =>
+      flow(
+        join(parts, { on: "name" }),
+        stack({ by: "id", dir: "y" })
+      ).anchor({ at: "x-end", size: "value" });
+    const column = (mark: any) =>
+      chart(two)
+        .flow(spread({ by: "name", dir: "y", spacing: 10 }))
+        .mark(mark);
+    const rects = async (b: any) =>
+      JSON.stringify(rectsOf(await b.toDisplayList(size)));
+
+    const free = () => rect({ w: 12 });
+    check(
+      "a mark that fills its room fills it with data-sized anchors on it",
+      (await rects(column(free()))) ===
+        (await rects(column(free().anchors({ o: data() })))),
+      await rects(column(free().anchors({ o: data() })))
+    );
+
+    const circles = async (anchored: boolean) =>
+      items(
+        await (
+          pack(
+            {},
+            [0, 1, 2].map(() => {
+              const c = circle({ r: 20 });
+              return anchored ? c.anchors({ o: point() }) : c;
+            })
+          ) as any
+        ).toDisplayList(size)
+      )
+        .filter((it) => it.kind === "ellipse")
+        .map((it: any) => [it.cx, it.cy]);
+    check(
+      "a circle packs by its circle, not its box",
+      JSON.stringify(await circles(true)) ===
+        JSON.stringify(await circles(false)) && (await circles(true)).length === 3,
+      { anchored: await circles(true), plain: await circles(false) }
+    );
+
+    let message = "";
+    try {
+      await (
+        attach({ at: "x-end" }, [
+          rect({ w: 12, h: 100 }),
+          rect({ w: 5, h: percent(50) }),
+        ]) as any
+      ).toDisplayList(size);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    check(
+      "a percent of the edge is an error that names the edge",
+      message.includes("the edge it is attached to"),
+      message
+    );
+
+    const moved = items(
+      await column(
+        rect({ w: 12, h: "value" })
+          .anchors({ o: point() })
+          .translate({ x: 20 })
+      )
+        .layer(chart().flow(anchors("o")).mark(line({ stroke: "black" })))
+        .toDisplayList(size)
+    );
+    const bar0 = moved.find((it) => it.kind === "rect" && it.w! > 0)!;
+    const joined = moved.filter((it) => it.kind === "path");
+    check(
+      "anchors() finds the anchors of a translated mark, on its edge",
+      joined.length === 1 &&
+        pointsOf(joined[0].d!).every(([x]) => near(x, bar0.x! + bar0.w!)),
+      joined.map((it) => it.d)
+    );
+
+    // Each bar sums two rows, so only a channel of the mark can say `value`.
+    const titles = async (mark: any) =>
+      JSON.stringify(
+        items(
+          await chart(parts)
+            .flow(spread({ by: "name", dir: "y" }))
+            .mark(mark)
+            .toDisplayList(size)
+        )
+      ).match(/value: \d+/g);
+    const bar = () => rect({ w: "value", h: 6 });
+    check(
+      ".tooltip() after .anchors() is the mark's",
+      JSON.stringify(
+        await titles((bar().anchors({ o: point() }) as any).tooltip(["value"]))
+      ) === JSON.stringify(await titles((bar() as any).tooltip(["value"]))),
+      await titles((bar().anchors({ o: point() }) as any).tooltip(["value"]))
+    );
+
+    let cutError = "";
+    try {
+      (rect({ w: 40, h: 20 }) as any)
+        .cut({ dir: "x", size: "value" })
+        .anchors({ o: point() });
+    } catch (e) {
+      cutError = (e as Error).message;
+    }
+    check("a cut mark takes no anchors yet, and says so", cutError.includes(".cut("), cutError);
+
+    const labeled = column(
+      rect({ w: 12, h: "value" }).anchors({ o: point() }).label("name")
+    );
+    const back = await overTheWire(labeled);
+    check(
+      ".label() after .anchors() crosses the wire",
+      (await geometry(labeled)) === (await geometry(back)) &&
+        textsOf((await back.toDisplayList(size)) as any).join() === "A,B",
+      textsOf((await back.toDisplayList(size)) as any)
+    );
+
+    const one = () =>
+      column(
+        rect({ w: 12, h: "value" }).anchors({
+          a: point(),
+          b: flow().anchor({ at: "x-start" }),
+        })
+      ).layer(chart().flow(anchors("b")).mark(line({ stroke: "black" })));
+    check(
+      "anchors(set) reads back as that set",
+      (await geometry(one())) === (await geometry(await overTheWire(one()))),
+      await geometry(await overTheWire(one()))
     );
   }
 

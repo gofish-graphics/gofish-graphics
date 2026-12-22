@@ -35,7 +35,6 @@ def story_energy_sankey():
         )
         .mark(
             rect(w=12, h="value", fill="#555")
-            .label("name", placement="outset-right", font={"size": 10})
             .anchors(
                 in_=flow(
                     join(ENERGY_LINKS, on={"name": "target"}),
@@ -46,6 +45,7 @@ def story_energy_sankey():
                     stack(by=field("id").sort("targetOrder", "desc"), dir="y"),
                 ).anchor(at="x-end", size="value"),
             )
+            .label("name", placement="outset-right", font={"size": 10})
         )
         .layer(
             chart()  # the nodes from the tier before

@@ -19,6 +19,7 @@
 // module-load. Importing directly from each source module keeps the
 // dependency graph acyclic.
 import {
+  anchors,
   ribbon,
   enclose,
   atop,
@@ -57,7 +58,6 @@ import { tile } from "../ast/graphicalOperators/tile";
 import { pack } from "../ast/graphicalOperators/pack";
 import { partition } from "../ast/graphicalOperators/partition";
 import { anchor, attach } from "../ast/marks/attach";
-import { anchors } from "../ast/marks/anchors";
 // `cut` (the pure slice primitive, returns an array of slice node promises)
 // and `cutMark` (the expand-mark form) — the deserializer dispatches
 // between them by context: a `cut` IR node used as a chart `.mark(...)` →

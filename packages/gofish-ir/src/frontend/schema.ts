@@ -486,9 +486,10 @@ export interface TableOperator
 }
 
 /**
- * `anchors(name?)` — from marks to their anchors: for each incoming ref to a
+ * `anchors(set?)` — from marks to their anchors: for each incoming ref to a
  * mark built with `.anchors({ ... })`, the refs to its anchors (all of them,
- * or the set `name`).
+ * or one set). The set is not `name`: an operator's `name` is its chained
+ * `.name()`.
  */
 export interface AnchorsOperator
   extends BaseIRNode,
@@ -496,7 +497,7 @@ export interface AnchorsOperator
     OperatorFlagsIR {
   type: "anchors";
   /** The set of anchors to take. Omitted, every set's. */
-  name?: string;
+  set?: string;
 }
 
 export interface LogOperator

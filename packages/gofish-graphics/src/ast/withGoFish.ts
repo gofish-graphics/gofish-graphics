@@ -36,6 +36,7 @@ import {
 import {
   withMarkKind,
   getMarkKind,
+  tooltipOnBase,
   nameableMark,
   forwardInputsResolver,
   type TranslateModifierOptions,
@@ -490,7 +491,7 @@ export function createMark(
  * the names inside it stay hygienic, and mark it a component, where string-name
  * lookup and z-order flattening stop. `_isComponent` is separate from
  * `_isScope` so an operator that scopes for token reasons does not also stop
- * `ref("name")` lookups. Shared by `createMark` and the deserializer's
+ * `ref("name")` lookups. Shared by `createMark` and
  * {@link componentMark} (the Python `@mark` decorator, `.anchors`), so all
  * build the same node.
  */
@@ -526,7 +527,7 @@ export function componentMark(inner: Mark<any>): NameableMark<any> {
   );
   const wire = wireOf(inner);
   if (wire !== undefined) withWire(mark, { ...wire, scope: true });
-  return mark as NameableMark<any>;
+  return tooltipOnBase(mark as NameableMark<any>, inner, componentMark);
 }
 
 function buildCreatedMark(

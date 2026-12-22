@@ -146,7 +146,7 @@ export type TweenOptions = {
  *  keyframe's own drawing (string, font, paint), the way a box leaf keeps the
  *  source keyframe's color. A build-in `grow` collapses the same box shapes
  *  (`src/animation/effects.ts`). */
-export const BOX_SHAPES = new Set(["ellipse", "rect", "blank"]);
+export const BOX_SHAPES = new Set(["ellipse", "rect", "blank", "anchor"]);
 const RIGID_SHAPES = new Set(["text", "label"]);
 
 /**

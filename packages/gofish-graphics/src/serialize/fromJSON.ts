@@ -557,6 +557,25 @@ function withMarkMeta<M>(
   return out;
 }
 
+/** `mark` with a `.label(accessor, opts)` chained per entry of its IR's
+ *  `label` list, in order. */
+function withLabels(
+  mark: Mark<any>,
+  labels: LabelSpec[] | undefined,
+  ctx: IRContext
+): Mark<any> {
+  let out: any = mark;
+  if (typeof out.label !== "function") return out;
+  for (const { accessor, ...opts } of labels ?? [])
+    out = out.label(
+      accessor,
+      Object.keys(opts).length > 0
+        ? resolveHeldNodes(Frontend.LABEL_OPTIONS, opts, ctx)
+        : undefined
+    );
+  return out;
+}
+
 /** {@link mapMark}, before a mark is applied to its input. */
 function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
   const { bridge, resolveToken, inputRefs } = ctx;
@@ -712,6 +731,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
     if (spec.__scope) {
       mark = componentMark(mark);
     }
+    if (Array.isArray(spec.label)) mark = withLabels(mark, spec.label, ctx);
     return withMarkMeta(mark, spec, ctx);
   }
 
@@ -750,17 +770,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
   if (mark === undefined) {
     throw new Error(`Unknown mark type: ${String(type)}`);
   }
-  if (labelSpecs && typeof (mark as any).label === "function") {
-    for (const labelObj of labelSpecs) {
-      const { accessor, ...labelOpts } = labelObj;
-      mark = (mark as any).label(
-        accessor,
-        Object.keys(labelOpts).length > 0
-          ? resolveHeldNodes(Frontend.LABEL_OPTIONS, labelOpts, ctx)
-          : undefined
-      );
-    }
-  }
+  mark = withLabels(mark, labelSpecs, ctx);
   if (spec.__scope) {
     mark = componentMark(mark);
   }

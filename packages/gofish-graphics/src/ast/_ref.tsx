@@ -806,27 +806,25 @@ export function tagsInScope(
 }
 
 /** Register the token name of every node under `node`, pre-order, in
- *  `tokens` and in its nearest scope root. A token is plural: each node that
+ *  `tokens`, and in its nearest scope root ({@link tagsInScope}). A token is plural: each node that
  *  carries it joins its list. */
 function registerTokens(
   node: GoFishNode,
   tokens: Map<Token, GoFishNode[]>
 ): void {
-  if (node._isScope) node._scopeMap = new Map();
+  if (node._isScope) {
+    const map = (node._scopeMap = new Map<string, GoFishNode[]>());
+    for (const { tag, node: named } of tagsInScope(node)) {
+      const tagged = map.get(tag);
+      if (tagged === undefined) map.set(tag, [named]);
+      else tagged.push(named);
+    }
+  }
   if (node._name !== undefined && isToken(node._name)) {
     const token = node._name;
     const list = tokens.get(token);
     if (list === undefined) tokens.set(token, [node]);
     else list.push(node);
-    for (let a = node.parent; a; a = a.parent) {
-      if (a._isScope) {
-        const map = (a._scopeMap ??= new Map());
-        const tagged = map.get(token.__tag);
-        if (tagged === undefined) map.set(token.__tag, [node]);
-        else tagged.push(node);
-        break;
-      }
-    }
   }
   for (const child of node.children)
     if (child instanceof GoFishNode) registerTokens(child, tokens);

@@ -19,7 +19,7 @@
  */
 import { GoFishNode } from "../_node";
 import { createName } from "../createName";
-import { Rect } from "../shapes/rect";
+import { Blank } from "../shapes/rect";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { componentMark, createMark, type NameableMark } from "../withGoFish";
 import type { MaybeValue } from "../data";
@@ -29,8 +29,10 @@ import type { AnchorSink } from "./chartBuilder";
 import { Attach, type AttachOptions } from "../graphicalOperators/attach";
 import {
   forwardInputsResolver,
+  getMarkKind,
   nameableMark,
   tagCombinator,
+  tooltipOnBase,
 } from "./createOperator";
 import { datumOfInput, markContext, resolveMarkResult } from "./markResult";
 
@@ -48,13 +50,18 @@ export function attach(
   opts: AttachOptions,
   marks: MarkChild[]
 ): NameableMark<any> {
+  if (getMarkKind(marks[0] as Mark<any>) === "expand")
+    throw new Error(
+      `attach: the first child draws one mark per row (a .cut(...)), and ` +
+        `attach takes one mark. Attach to each slice is not supported yet.`
+    );
   const withChildren =
     (children: readonly MarkChild[]): Mark<any> =>
     async (d, key, given) => {
       const layerContext = markContext(given);
-      const nodes: GoFishNode[] = [];
-      for (const m of children)
-        nodes.push(await resolveMarkResult(m, layerContext, d, key));
+      const nodes = await Promise.all(
+        children.map((m) => resolveMarkResult(m, layerContext, d, key))
+      );
       const node = await Attach(opts, nodes);
       node.datum = datumOfInput(d as unknown[]);
       return node;
@@ -63,12 +70,16 @@ export function attach(
   const base = forwardInputsResolver(withChildren(marks), marks, (children) =>
     withChildren(children as MarkChild[])
   );
-  return tagCombinator(nameableMark(base), "attach", opts, marks);
+  return tooltipOnBase(
+    tagCombinator(nameableMark(base), "attach", opts, marks),
+    marks[0],
+    (m) => attach(opts, [m, ...marks.slice(1)])
+  );
 }
 
 /* ---- anchor ---- */
 
-/** An anchor's node: a hidden `rect` of type `anchor`, 0 where it is given
+/** An anchor's node: a `blank` of type `anchor`, 0 where it is given
  *  no size. */
 const Anchor = ({
   w = 0,
@@ -77,9 +88,8 @@ const Anchor = ({
   w?: MaybeValue<number> | LengthValue;
   h?: MaybeValue<number> | LengthValue;
 }): GoFishNode => {
-  const node = Rect({ w, h });
+  const node = Blank({ w, h });
   node.type = "anchor";
-  node._neverPaints = true;
   return node;
 };
 

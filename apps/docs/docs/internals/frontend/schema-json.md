@@ -1701,7 +1701,7 @@ for the API.
       }
     },
     "AnchorsOperator": {
-      "description": "From marks to their anchors: for each incoming ref to a mark built with `.anchors({ ... })`, the refs to the anchors in that mark (all of them, or those of the set `name`), mark by mark.",
+      "description": "From marks to their anchors: for each incoming ref to a mark built with `.anchors({ ... })`, the refs to the anchors in that mark (all of them, or those of the set `set`), mark by mark.",
       "type": "object",
       "required": ["type"],
       "additionalProperties": true,
@@ -1709,7 +1709,7 @@ for the API.
         "type": {
           "const": "anchors"
         },
-        "name": {
+        "set": {
           "type": "string",
           "description": "The set of anchors to take, a key of the mark's `.anchors({ ... })`. Omitted, every set's."
         },
@@ -3511,7 +3511,7 @@ for the API.
               "$ref": "#/$defs/Length"
             }
           ],
-          "description": "Width: pixels, or a field name sizing it from data. Default 0. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
+          "description": "Width: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0."
         },
         "h": {
           "anyOf": [
@@ -3522,7 +3522,7 @@ for the API.
               "$ref": "#/$defs/Length"
             }
           ],
-          "description": "Height: pixels, or a field name sizing it from data. Default 0. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
+          "description": "Height: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0."
         },
         "name": {
           "type": "string"

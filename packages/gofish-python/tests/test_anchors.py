@@ -88,7 +88,7 @@ def test_anchor_size_runs_along_the_edge():
 
 def test_anchors_operator_and_resolve_anchors():
     assert ir(anchors()) == {"type": "anchors"}
-    assert ir(anchors("out")) == {"type": "anchors", "name": "out"}
+    assert ir(anchors("out")) == {"type": "anchors", "set": "out"}
     op = ir(resolve(["from"], from_=select_all("boxes"), anchors="out", key="key"))
     assert op["from"] == "boxes" and op["anchors"] == "out"
     assert "anchors" not in ir(resolve(["from"], from_=select_all("boxes")))

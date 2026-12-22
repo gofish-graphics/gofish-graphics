@@ -334,7 +334,7 @@ over the mark's own rows. A trailing underscore is dropped from a name, so
 `in_=` names the set `"in"`. Each set is laid out along the mark's edge `at`,
 as [`attach`](/python/api/operators/attach) does, and changes nothing about the
 mark.
-[`anchors(name)`](/python/api/operators/anchors) reads them back.
+[`anchors(set)`](/python/api/operators/anchors) reads them back.
 
 ```python
 rect(w=12, h="value").anchors(

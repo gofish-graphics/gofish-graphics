@@ -304,7 +304,8 @@ export type { RelatableMark, KdeOptions } from "./ast/marks/chart";
 // Anchors (#47): marks laid out along a mark's edge with `attach`, and
 // `anchor` marks hung off a mark with `.anchors({ ... })`, written as
 // `flow(...).anchor({ at, size })` and reached with `anchors()`.
-export { anchors, flow } from "./ast/marks/anchors";
+export { anchors } from "./ast/marks/chart";
+export { flow } from "./ast/marks/chartBuilder";
 export { anchor, attach } from "./ast/marks/attach";
 export type { AnchorSink, AnchorSinkOptions } from "./ast/marks/chartBuilder";
 export type {

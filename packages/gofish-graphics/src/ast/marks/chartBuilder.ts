@@ -1232,6 +1232,12 @@ export function chart<T>(
   });
 }
 
+/** `flow(...ops)` is `chart().flow(...ops)`: a chart with no data of its
+ *  own, which takes the rows of the place it sits in. */
+export function flow(...ops: Operator<any, any>[]): ChartBuilder<any, any> {
+  return (chart() as any).flow(...ops);
+}
+
 const CHART_OPTION_KEYS = new Set([
   "w",
   "h",

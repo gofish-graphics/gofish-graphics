@@ -113,8 +113,11 @@ import {
 } from "./chartBuilder";
 import { resolveRefData } from "./resolveRefData";
 import { anchorsOf } from "./anchorRefs";
-import type { AnchorSink } from "./chartBuilder";
-import type { ChartOptions, RelationalFusable } from "./chartBuilder";
+import type {
+  AnchorSink,
+  ChartOptions,
+  RelationalFusable,
+} from "./chartBuilder";
 import { projectByValues, projectPath, rowsReached } from "../datumProjection";
 import {
   applySchema,
@@ -395,6 +398,22 @@ export function resolve(
 }
 
 /**
+ * `anchors(set?)`: from each incoming mark (a ref to one built with
+ * `.anchors`), the refs to its anchors (all of them, or one set's,
+ * `anchorsOf`), typed as a selection's refs are: their columns are the rows
+ * of the anchors. On the wire the set is `set`: an operator's `name` there
+ * is its chained `.name()`.
+ */
+export function anchors(set?: string): Operator<any[], any[]> {
+  const where = set === undefined ? "anchors()" : `anchors("${set}")`;
+  return mapOperator<any[], any[]>(
+    (marks) => anchorsOf(marks, set, where),
+    { type: "anchors", opts: set === undefined ? {} : { set } },
+    (refs) => applySchema(refs, undefined, rowsReached(refs))
+  );
+}
+
+/**
  * Equi-join the incoming rows against another data table on a shared key — a
  * one-to-many left join (SQL `JOIN ... USING (on)`, pandas/polars
  * `.merge(right, on=...)`, dplyr `left_join(right, by = on)`). For each
@@ -424,15 +443,12 @@ export function join<
   opts: { on: string | Record<string, string> }
 ): Operator<L[], (L & R)[]> {
   const [leftKey, rightKey] = joinKeys(opts.on);
+  // Built at the first split and kept: the operator runs once per split.
+  let index: Map<unknown, R[]> | undefined;
+  const byRightKey = () => (index ??= Map.groupBy(right, (r) => r[rightKey]));
   return mapOperator<L[], (L & R)[]>(
     (left) => {
-      const rightByKey = new Map<unknown, R[]>();
-      for (const r of right) {
-        const k = r[rightKey];
-        const bucket = rightByKey.get(k);
-        if (bucket) bucket.push(r);
-        else rightByKey.set(k, [r]);
-      }
+      const rightByKey = byRightKey();
       const joined: (L & R)[] = [];
       for (const l of left) {
         for (const r of rightByKey.get(l[leftKey]) ?? []) {
@@ -1548,7 +1564,7 @@ export type RelatableMark<T> = Mark<T> & {
   hidden(value?: HiddenValue<T>): RelatableMark<T>;
   relate(fn: RelateFn): RelatableMark<T>;
   /** See `NameableMark.anchors`. */
-  anchors(sets: Record<string, AnchorSink>): RelatableMark<T>;
+  anchors(sets: Record<string, AnchorSink>): NameableMark<T>;
   render(
     container: Parameters<GoFishNode["render"]>[0],
     options: Parameters<GoFishNode["render"]>[1]

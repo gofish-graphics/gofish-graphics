@@ -193,7 +193,7 @@ off a mark, for connectors to end on. Each key is a set's name, and its value
 is a [`flow(...).anchor({ at, size?, alignment? })`](/js/api/core/flow#anchor)
 over the mark's own rows. Each set is laid out along the mark's edge `at`, as
 [`attach`](/js/api/operators/attach) does, and changes nothing about the mark.
-[`anchors(name?)`](/js/api/operators/anchors) reads them back.
+[`anchors(set?)`](/js/api/operators/anchors) reads them back.
 
 ```ts
 rect({ w: 12, h: "value" }).anchors({

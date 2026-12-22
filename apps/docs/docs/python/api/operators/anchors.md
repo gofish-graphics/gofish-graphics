@@ -6,7 +6,7 @@ order: 145
 
 Goes from marks to their anchors. For each incoming ref to a mark built with
 [`.anchors(...)`](/python/api/core/mark#anchors), it gives the refs to the
-anchors in that mark: all of them, or those of the set `name`. The refs keep
+anchors in that mark: all of them, or those of the set `set`. The refs keep
 the order of the marks and, within a mark, the order of the anchors.
 
 ```python
@@ -39,7 +39,7 @@ Here each link has an anchor in its source's `out` set and one in its target's
 ## Signature
 
 ```python
-anchors(name=None) -> Operator
+anchors(set=None) -> Operator
 ```
 
 ## Parameters
@@ -55,7 +55,7 @@ Returns an `Operator` for use inside [`.flow()`](/python/api/core/flow).
   in a `.layer(...)` tier with no data of its own, or a
   [`select_all(name)`](/python/api/selection/ref).
 - **Marks with no anchors** — it is an error when none of the marks was built
-  with `.anchors`, or when none has the set `name`.
+  with `.anchors`, or when none has the set `set`.
 - **In `resolve`** — [`resolve`](/python/api/operators/resolve) takes the name of
   a set as its `anchors` option, e.g.,
   `resolve(["from"], from_=select_all("boxes"), anchors="out", key="key")`,

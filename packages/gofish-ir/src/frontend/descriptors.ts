@@ -2372,10 +2372,10 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
   }),
 
   anchors: operator("anchors", {
-    doc: "From marks to their anchors: for each incoming ref to a mark built with `.anchors({ ... })`, the refs to the anchors in that mark (all of them, or those of the set `name`), mark by mark.",
-    positional: "name",
+    doc: "From marks to their anchors: for each incoming ref to a mark built with `.anchors({ ... })`, the refs to the anchors in that mark (all of them, or those of the set `set`), mark by mark.",
+    positional: "set",
     fields: {
-      name: {
+      set: {
         type: t.string,
         doc: "The set of anchors to take, a key of the mark's `.anchors({ ... })`. Omitted, every set's.",
       },
@@ -2747,12 +2747,10 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     doc: "A hidden mark that connectors end on. It draws nothing. A size it is not given is 0, so with neither it is a point.",
     fields: {
       w: lengthSize(
-        "Width: pixels, or a field name sizing it from data. Default 0." +
-          PERCENT_FR
+        "Width: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0."
       ),
       h: lengthSize(
-        "Height: pixels, or a field name sizing it from data. Default 0." +
-          PERCENT_FR
+        "Height: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0."
       ),
     },
   }),
@@ -3069,7 +3067,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       alignment: {
         type: t.enum("start", "middle", "end"),
         default: "start",
-        doc: "Where each content sits in the length of the edge: its start at the edge's start (on a data axis, the mark's 0), its middle at the edge's middle, or its end at the edge's end.",
+        doc: "Where each content sits in the length of the edge: its start at the edge's start (the lower end of the mark's box), its middle at the edge's middle, or its end at the edge's end.",
       },
     },
   }),
