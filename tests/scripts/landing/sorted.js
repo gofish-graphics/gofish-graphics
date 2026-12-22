@@ -8,11 +8,12 @@ import {
   rect,
 } from "../../../packages/gofish-graphics/dist/index.js";
 import { seafood } from "../../../packages/gofish-graphics/src/data/catch";
-window.sortedChart = () =>
-  chart(seafood, { w: 400, h: 400 })
+window.render = async () => ({
+  "sorted.svg": await chart(seafood, { w: 400, h: 400 })
     .flow(
       spread({ by: "lake", dir: "x" }),
       stack({ by: field("species").sort("count"), dir: "y" })
     )
     .mark(rect({ h: "count", fill: "species" }))
-    .toSVG();
+    .toSVG(),
+});

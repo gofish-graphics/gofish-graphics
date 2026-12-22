@@ -1,15 +1,13 @@
-// Render both demos with node tests/scripts/render-landing.mjs
 import {
   chart,
   spread,
   rect,
-  layer,
   ellipse,
   circle,
-  text,
   image,
   Color,
 } from "../../../packages/gofish-graphics/dist/index.js";
+import { frame, label, scene, toFrames } from "./shared.js";
 
 // Radius in kilometers. The SVG textures are the original prototype illustrations.
 const data = [
@@ -39,7 +37,6 @@ const data = [
   ],
 ];
 
-const frame = { w: 560, h: 345 };
 const planets = data.map(([name, radius, color, texture], i) => ({
   name,
   radius,
@@ -55,23 +52,8 @@ const planets = data.map(([name, radius, color, texture], i) => ({
   <path fill="#2c1d36" opacity=".13" d="M14 -50Q67 22 -15 50L50 50V-50Z"/></g></svg>`),
 }));
 
-const label = (value, cx, cy, size = 18) =>
-  text({
-    text: value,
-    cx,
-    cy,
-    textAnchor: "middle",
-    font: { size },
-    fill: "#362d29",
-  });
 const globe = (planet, cx, cy, diameter) =>
   image({ href: planet.href, cx, cy, w: diameter, h: diameter });
-
-// Give every layer the same drawing area, including the margins for labels.
-const scene = (...marks) =>
-  layer([rect({ x: 0, y: 0, ...frame, fill: "transparent" }), ...marks]).toSVG(
-    frame
-  );
 
 async function radiusChart() {
   const bars = await chart(planets, {
@@ -173,5 +155,8 @@ function scaleDiagram() {
   );
 }
 
-window.buildScenes = async () =>
-  Promise.all([radiusChart(), orbitalMap(), scaleDiagram()]);
+window.render = async () => ({
+  "planets.json": toFrames(
+    await Promise.all([radiusChart(), orbitalMap(), scaleDiagram()])
+  ),
+});

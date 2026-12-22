@@ -217,4 +217,8 @@ async function safety() {
   );
   return [stacked, grouped].map((svg) => svg.innerHTML);
 }
-window.pillars = () => Promise.all([compose(), layout(), safety()]);
+window.render = async () => ({
+  "composition.svg": await compose(),
+  "layouts.json": await layout(),
+  "safety.json": await safety(),
+});

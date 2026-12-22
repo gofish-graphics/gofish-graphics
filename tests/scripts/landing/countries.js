@@ -1,9 +1,7 @@
-// Render both demos with node tests/scripts/render-landing.mjs
 import {
   chart,
   spread,
   rect,
-  layer,
   circle,
   text,
   polygon,
@@ -11,6 +9,7 @@ import {
   Coord,
   Color,
 } from "../../../packages/gofish-graphics/dist/index.js";
+import { frame, label, scene, toFrames } from "./shared.js";
 import { world110m } from "../../../packages/gofish-graphics/src/data/world110m";
 import { countryPopulations } from "../../../packages/gofish-graphics/src/data/countryPopulations";
 
@@ -33,23 +32,8 @@ const countries = [
   color,
   pop: countryPopulations.find((p) => p.country === name).pop,
 }));
-const frame = { w: 560, h: 345 };
 const palette = Color.palette(countries.map((p) => p.color));
 const scales = { discrete: { color: palette } };
-const label = (value, cx, cy, size = 18) =>
-  text({
-    text: value,
-    cx,
-    cy,
-    textAnchor: "middle",
-    font: { size },
-    fill: "#362d29",
-  });
-const scene = (...marks) =>
-  layer([rect({ x: 0, y: 0, ...frame, fill: "transparent" }), ...marks]).toSVG(
-    frame
-  );
-
 async function populationChart() {
   const bars = await chart(countries, { axes: false, legend: false, scales })
     .flow(spread({ by: "name", dir: "x", spacing: 42 }))
@@ -154,4 +138,8 @@ function borders() {
     ...countries.map((p) => label(p.name, p.x, p.y + radius(p) + 21))
   );
 }
-window.buildScenes = () => Promise.all([populationChart(), map(), borders()]);
+window.render = async () => ({
+  "countries.json": toFrames(
+    await Promise.all([populationChart(), map(), borders()])
+  ),
+});
