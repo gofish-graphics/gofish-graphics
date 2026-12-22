@@ -35,7 +35,7 @@ import { setColumnTypes, type ColumnType } from "../schema";
 import { DEFAULT_AXIS_TICKS } from "../underlyingSpace";
 import { ticksIn } from "../steps";
 import { legendOrder } from "./elaborate";
-import type { PaintedMarks } from "./samples";
+import type { GuideContext } from "./guides";
 
 /** How a continuous scale's values are read as rows. */
 type Reading =
@@ -80,7 +80,7 @@ export class DomainSource {
   }
 
   /** The values this source reads off `scale`, in order. */
-  values(scale: ScaleRead): unknown[] {
+  private values(scale: ScaleRead): unknown[] {
     if (scale.values !== undefined) {
       if (this.reading !== undefined)
         throw new Error(
@@ -131,11 +131,10 @@ export function domain(name: string): DomainSource {
 }
 
 /** What fills a stand-in once its scales are fixed: the node, given the
- *  stand-in (whose scopes it reads) and the plot's marks, by the color
- *  scale that paints them. */
+ *  stand-in (whose scopes it reads) and what the figure's guides share. */
 export type LateBuild = (
   stand: GoFishNode,
-  painted: PaintedMarks
+  context: GuideContext
 ) => Promise<GoFishNode>;
 
 /** A stand-in for a node made once the scales are fixed: an empty `layer`,
@@ -151,19 +150,16 @@ export async function lateNode(build: LateBuild): Promise<GoFishNode> {
 
 /** What `domain(name)` reads of a scale: a discrete scale's `values` in
  *  its order, or a continuous one's `interval`; the type of the column its
- *  values were read from; the scope that owns it; and the color scale,
- *  when the scale is one. */
+ *  values were read from; and the color scale, when the scale is one. */
 export type ScaleRead = {
-  owner: GoFishNode;
   values?: readonly unknown[];
   interval?: readonly [number, number];
   fieldType?: ColumnType;
   color?: ColorUnit;
 };
 
-/** A color scale as {@link ScaleRead} reads it. */
+/** A color scale of the scope `owner`, as {@link ScaleRead} reads it. */
 export const colorRead = (unit: ColorUnit, owner: GoFishNode): ScaleRead => ({
-  owner,
   color: unit,
   fieldType: unit.fieldType,
   ...(unit.color !== undefined
@@ -172,7 +168,7 @@ export const colorRead = (unit: ColorUnit, owner: GoFishNode): ScaleRead => ({
 });
 
 /**
- * The scale a stand-in reads for `name`, and the scope that owns it: the
+ * The scale a stand-in reads for `name`: the
  * color scale the nearest color scope around it draws for `name`, else the
  * domain the nearest scope around it that maps `name` holds of it on any
  * channel, a length, a size or a position (`KeyedDomains.unitDomain`). A
@@ -187,7 +183,6 @@ export function scaleAt(stand: GoFishNode, name: string): ScaleRead {
     const iv = keyed.unitDomain(n, new Set([name]));
     if (iv === undefined) continue;
     return {
-      owner: n,
       interval: [iv.min, iv.max],
       fieldType: keyed.columnType(n, name),
     };
@@ -208,7 +203,7 @@ export function scaleAt(stand: GoFishNode, name: string): ScaleRead {
  */
 export async function expandLateNodes(
   root: GoFishNode,
-  painted: PaintedMarks
+  context: GuideContext
 ): Promise<boolean> {
   let any = false;
   // Only the nodes just filled in can hold stand-ins not yet seen.
@@ -222,7 +217,7 @@ export async function expandLateNodes(
     for (const stand of stands) {
       const build = stand._lateBuild!;
       stand._lateBuild = undefined;
-      const node = await build(stand, painted);
+      const node = await build(stand, context);
       stand.children = [node];
       node.parent = stand;
       under.push(node);

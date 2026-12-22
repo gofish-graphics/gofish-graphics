@@ -10,6 +10,7 @@ import {
 import { GoFishNode } from "../_node";
 import {
   getValue,
+  isLiteral,
   isValue,
   scaleValue,
   value,
@@ -717,6 +718,7 @@ async function resolveGroupPaint<O extends Record<string, unknown>>(
   let resolved = isThenable(pending) ? await pending : pending;
   for (const key of Object.keys(paint)) {
     const raw = (resolved as any)[key];
+    if (isLiteral(raw)) resolved = { ...resolved, [key]: raw.value };
     if (typeof raw !== "string" && typeof raw !== "function") continue;
     const values = projectByValues(group, raw);
     if (values.length === 0) {
@@ -1237,20 +1239,23 @@ function shapeForm(
 /** A line's swatch: a short line across the swatch's box, in its stroke, or
  *  in `fill` where it is given one. */
 const lineSwatch: DrawSwatch = ({ w, h, fill, stroke, ...pen }) =>
-  ((rows: any[], key: any, context: any) =>
-    (Layer as any)({ w: 1.6 * w, h }, [
+  ((rows: any[], key: any, context: any) => {
+    // The line's two points are one row, whose paint is read once.
+    const paint = fill ?? stroke;
+    return (Layer as any)({ w: 1.6 * w, h }, [
       line({
         x: "x",
         y: () => 0,
         curve: linear(),
         ...pen,
-        stroke: fill ?? stroke,
+        stroke: typeof paint === "function" ? paint(rows[0]) : paint,
       } as any)(
         [0, 1].map((x) => ({ ...rows[0], x })),
         key,
         context
       ),
-    ])) as unknown as Mark<any>;
+    ]);
+  }) as unknown as Mark<any>;
 
 /** The swatch of either form of `line`, drawn in its stroke, or in its fill
  *  color when it sets none. */

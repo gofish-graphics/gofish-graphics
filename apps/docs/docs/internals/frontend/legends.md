@@ -71,14 +71,17 @@ The entry is read from the records around the owner, nearest first
   for a palette, a ramp for a gradient, a bracket for a length.
 - A member draws the field's scale of its kind, and it is the only legend of
   the field. When the field has no scale of that kind, it is an error.
-- A node is drawn once.
+- A chart, a mark or a node, whatever a combinator takes as a child
+  (`holdsNode`), is drawn once.
 - `false` draws none. The scale still colors the marks.
 
-`legend(field)` in the figure is the field's legend too, so a block does not
-draw that scale's default again (`ColorUnit.handPlaced`). A chart of
+`legend(field)` in the figure is the field's legend too. It draws the member
+the field's entry states, unless it is given one, and the block does not draw
+the field's legend again (`GuideContext.placed`). A chart of
 `domain(field)` is a chart like any other and suppresses nothing. A member
 crosses the wire as the plain `{ kind, ...params }` it is, its `mark` as that
-mark's IR. A node in the slot has no wire form yet (TODO(#1322)). The chart
+mark's IR. A chart, a mark or a node in the slot has no wire form yet
+(TODO(#1322)), so `toJSON` refuses one. The chart
 option `legend` places the block (`{ side, align, title }`, read by
 `readLegendOptions`), or with `false` draws none.
 
@@ -90,10 +93,16 @@ direction unless the member gives a `dir`. `Legend.ramp()` is two charts in a
 `domain(field).sample(40)`, each sample a rect filled through the scale, and the
 scale's round ticks, `domain(field).ticks(5)`. Both place their rows with
 `scatter`, so they share one map along the ramp. Its ends are labeled only
-where they are round. `Legend.bracket()` is a chart of one row, a round amount
+where they are round. A domain of one value is a strip of one color with one
+tick. `Legend.bracket()` is a chart of one row, a round amount
 of a length scale, drawn as a line of that length with a tick at each end. A
 member's `title` heads its legend; a bracket's names its amount instead.
 A legend has no title unless one is given.
+
+A legend is chrome, so its marks stand for no datum, as an axis's do not:
+`pointer().datum()` over a swatch is undefined. A mark with a `live()` channel
+keeps its row, which the channel reads. A chart of `domain(field)` is a chart of
+the user's, and its marks have their rows.
 
 ### The default sample
 
@@ -115,9 +124,10 @@ own counts for the scale of the color it borrows (`GoFishNode.lender`). Then
 - If the marks have one kind of swatch, the sample is that kind. It is painted
   on the channel the scale paints, so a hollow circle stays hollow, and it
   has each part of the style that all the marks share: a stroke's width, a
-  dash, an opacity, a fixed outline, a pattern. A part they differ in, such as
-  an opacity read from data, is left out, and so are a channel read with
-  `live()` and a paint read from another field. Its size is the swatch's own.
+  dash, an opacity, a fixed outline, a pattern. A fill they differ in is the
+  field's color. Any other part they differ in, such as an opacity read from
+  data, is left out, and so is a paint read from another field. A channel read
+  with `live()` counts as one they differ in. Its size is the swatch's own.
 - With two kinds, it is a square filled by the field.
 
 The ring holds the box inside it (the root with its axes and titles) plus the
@@ -127,15 +137,15 @@ legend block:
 root = Layer([ titled, block ])
 ```
 
-A sample is painted with the value's paint directly (`swatchPaint`), so it takes
-the plot's color and adds none. When that paint is a pattern, it is anchored to
+A sample is painted with the value's paint directly, as a `literal`
+(`swatchPaint`), so it takes the plot's color and adds none, whatever CSS the
+palette is written in. When that paint is a pattern, it is anchored to
 the sample's own box, so each sample starts with a whole tile at its corner
 while the marks keep the palette's own anchor. A chart of `domain(...)` written
 by hand draws them anchored as the palette says.
 
-Every sample of a swatch legend is one size (`swatchSizeOf`): the largest any
-value needs each way. A value's need is its paint's (`swatchSize`): 10×10 px
-for a color, and for a pattern at least two of its tiles each way, so a coarse
+Every sample of a swatch legend is one size (`swatchSizeOf`): 10×10 px, or
+large enough to show two tiles of each of its patterns each way, so a coarse
 pattern still reads as a pattern. The tile is known only once the pattern is
 laid out; `layoutPatterns` lays out every pattern of the plot once the gradients
 are fit, before any legend is built, and the patterns of the guides right
@@ -163,8 +173,8 @@ the domain max is at the top.
 
 ### The constraints
 
-The legends of a block are one node (`blockNode`): a `layer` whose legends are
-seated by `distribute` and `align`, down the screen for a block beside the box (14 px apart, start-aligned, or end-aligned on the
+The legends of a block are one node (`blockNode`, over `seat`): a `layer` whose
+legends are seated by `distribute` and `align`, down the screen for a block beside the box (14 px apart, start-aligned, or end-aligned on the
 left so it hugs the box), or across it for one above or below (24 px apart,
 aligned at their tops). A block title, if any, is its first item. The ring is
 wired with three constraints, and **the order matters** because the first one
@@ -225,8 +235,8 @@ unit's name, else its column's), then the names of its measure (`spaceUnit`).
 
 Each length scale gets one entry (`lengthGuides`, which draws `bracket`): a thin bracket, a line with a short tick at each end, and one
 label beside it. Its length is a round
-amount near a quarter of the scale's widest extent (d3's
-`tickStep(0, width, 4)`), and the label is that amount and the measure's name
+amount near a quarter of the scale's widest extent (the first tick `ticksIn`
+takes after 0 of about 4, on the unit's steps), and the label is that amount and the measure's name
 (`fmtNum`, as an axis labels its ticks), or the member's title
 (`Legend.bracket({ title })`). Titles do not flow from `axes`: a dimension with
 no origin draws no axis, so `axes.y` does not apply there.
@@ -317,7 +327,8 @@ through:
 A guide's paints are bound before lowering (`bindLatePaints`), once the
 color scales are fixed: each data paint takes the drawn scale of the
 nearest scope around it that holds the paint's column, and none is added to
-any domain. Axis ownership (`resolveAxes`) runs after every guide is made, so a
+any domain. A range stated on the guide itself is an error when the plot draws
+no scale with it (`drawnScaleOf`). TODO(#1322): make that scale. Axis ownership (`resolveAxes`) runs after every guide is made, so a
 guide chart draws its own axes as any chart does, in the tree or in a legend
 block.
 
@@ -349,17 +360,15 @@ hold each of its values. None is an error.
 The example and the brackets on it are one `layer`, the example's room.
 With no room stated, it is an ordinary node of the owner's scope, so its
 lengths share pixels per unit with the plot: the example is the plot's mark
-at the plot's size. A room stated (`w`, `h`, or both) makes it what any
-chart with a size and `scales: "independent"` is: a scale scope of its own,
-which fits its lengths to the room. Its colors are still the plot's: the
-room is made after the color pass, so it holds no color domain, and its
-paints are bound to the plot's scope (`bindLatePaints`). Literal sizes, and
-the areas of glyphs, which the glyph fit sizes for the whole render, do not
-grow with the room. The block's title is drawn centered above the example,
+at the plot's size. A room stated (`w`, `h`, or both) makes it a chart with
+that size that owns the scale of each length the example reads, so its lengths
+fit the room. Every other scale is still the plot's: its colors, its areas and
+its positions. Literal sizes do not grow with the room either. The block's title is drawn centered above the example,
 and the example is set farther from the plot than a listed block is.
 
 Each guide is seated on the part of the example its field drives, found from
-the part's own values (`ownDims`, `paints`):
+the part's own values (`ownDims`, `paints`). A field that states a legend other
+than a bracket has that one, and no guide on the part's size:
 
 - A length (`h`, `w`): a bracket over the part's own value, level with the part
   and past the edge of the whole mark, beside it for a height and below it for

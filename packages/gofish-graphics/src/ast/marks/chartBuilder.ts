@@ -1556,6 +1556,21 @@ export class LayerBuilder extends RenderableBuilder {
             "sure the previous tier actually produced nodes."
         );
       }
+      // A chart of `domain(...)` has no marks until its rows are known, so a
+      // tier has none to read of the one before it. TODO(#1322): build the
+      // tiers from it on in one stand-in, as a chain that starts on it is.
+      const next = this.tiers[i + 1];
+      if (
+        tier instanceof ChartBuilder &&
+        tier.domainSource() !== undefined &&
+        next !== undefined &&
+        !(next instanceof RenderableBuilder && !next.usesPreviousLayerMarks())
+      )
+        throw new Error(
+          "[gofish] a tier follows a chart of domain(...), whose marks are " +
+            "made later: put .layer(chart(domain(...))) last, or chain the " +
+            "tiers that read it on that chart itself."
+        );
       // Bound here, not as a mark position binds (`inScope`): what it binds
       // is marks, not rows, so a relational mark in it connects them.
       if (tier instanceof RenderableBuilder && tier.usesPreviousLayerMarks())

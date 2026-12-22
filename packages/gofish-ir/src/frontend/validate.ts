@@ -34,6 +34,7 @@ import {
 import {
   decodeNonFinite,
   isNonFiniteNumberIR,
+  isPlainObject,
   isTaggedInfinity,
 } from "./nonFinite.js";
 import {
@@ -1795,9 +1796,7 @@ function shown(value: unknown): string {
   const plain = (v: unknown): unknown => {
     if (typeof v !== "object" || v === null) return v;
     if (Array.isArray(v)) return v.map(plain);
-    const proto = Object.getPrototypeOf(v);
-    if (proto !== Object.prototype && proto !== null)
-      return `<${proto.constructor?.name ?? "object"}>`;
+    if (!isPlainObject(v)) return `<${v.constructor?.name ?? "object"}>`;
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]));
   };
   return JSON.stringify(plain(value));

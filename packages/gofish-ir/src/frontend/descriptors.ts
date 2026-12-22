@@ -1712,7 +1712,7 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         },
         example: {
           type: t.union(t.literal(true), t.ref("LegendExample")),
-          doc: "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, or in a room of its own (`w`, `h`) with scales of its own, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` draws the chart's first mark again.",
+          doc: "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, or in a room of its own (`w`, `h`), which its lengths fill, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` draws the chart's first mark again.",
         },
       })
     ),
@@ -1726,7 +1726,7 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
       },
       w: {
         type: t.number,
-        doc: "The example's width in pixels. A room stated (`w`, `h`, or both) gives the example its own scales, as a chart with a size and `scales: \"independent\"` has, so its lengths fit the room; its colors are the plot's, and its fixed sizes and glyph areas stay as they are. Omitted with `h`, the example is drawn at the plot's scales.",
+        doc: "The example's width in pixels. A room stated (`w`, `h`, or both) gives the lengths the example reads scales of their own, so they fit the room; its colors, areas and positions are at the plot's scales, and its fixed sizes stay as they are. Omitted with `h`, the example is drawn at the plot's scales.",
       },
       h: {
         type: t.number,
@@ -2129,8 +2129,8 @@ export const SHARED_FIELD_GROUPS: ReadonlyArray<{
 const overlayAlignmentField: FieldGroup = {
   alignment: {
     type: t.object({
-      x: { type: t.enum("start", "middle", "end", "baseline") },
-      y: { type: t.enum("start", "middle", "end", "baseline") },
+      x: { type: t.enum(...ALIGN_ANCHORS) },
+      y: { type: t.enum(...ALIGN_ANCHORS) },
     }),
     doc: 'Aligns the children on both axes, one anchor per axis ("start" | "middle" | "end" | "baseline"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there.',
   },
@@ -2821,7 +2821,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
   }),
 
   legend: leafMark("legend", {
-    doc: "`legend(field, legend?)`: the legend a color field's scale draws, as a node to place by hand. The chart's own legend block does not draw it again.",
+    doc: "`legend(field, legend?)`: the legend of a color field, as a node to place by hand: the one its `scales` entry states, else the one its scale draws. The chart's own legend block does not draw it again.",
     fields: {
       field: {
         type: t.string,
@@ -2830,7 +2830,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       },
       legend: {
         type: t.ref("Legend"),
-        doc: "A member of the `Legend` family. Omitted, `Legend.ramp()` for a gradient, else `Legend.swatches()`.",
+        doc: "A member of the `Legend` family. Omitted, the one the field's `scales` entry states, else `Legend.ramp()` for a gradient and `Legend.swatches()` for a palette.",
       },
     },
   }),

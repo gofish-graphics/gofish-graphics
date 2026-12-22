@@ -36,7 +36,7 @@
 
 import type { GoFishAST } from "../_ast";
 import type { Cell } from "../cells";
-import { getValue } from "../data";
+import { getValue, isValue } from "../data";
 import { Size } from "../dims";
 import {
   UNDEFINED,
@@ -377,8 +377,9 @@ export type SharingPlan = {
    *  with content a σ-scope of its own (`GoFishNode.isScope`). None when
    *  absent. */
   rooms?: [Set<number>, Set<number>];
-  /** Per axis: children a datum `position` places. None when absent. */
-  datumPlaced?: [Set<number>, Set<number>];
+  /** Per axis: children a datum `position` places, each with the datum, a
+   *  datum interval's first. None when absent. */
+  datumPlaced?: [Map<number, unknown>, Map<number, unknown>];
   /** Per axis: the data width of the cell a datum interval places a child
    *  across (an interval coordinate, or a region's span), by child: a
    *  glyph's room there (#972). A datum-placed child with no entry is
@@ -413,7 +414,7 @@ export const childRole = (
  *  The layer's own union leaves those out, since their own extent is nested
  *  at the datum. */
 export type LayerSharingPlan = SharingPlan & {
-  datumPlaced: [Set<number>, Set<number>];
+  datumPlaced: [Map<number, unknown>, Map<number, unknown>];
   cells: [Map<number, number>, Map<number, number>];
 };
 
@@ -430,7 +431,7 @@ export function planSharing(
       .map((r) => directSlot(resolved, r))
       .filter((i): i is number => i !== undefined);
 
-  const datumPlaced: [Set<number>, Set<number>] = [new Set(), new Set()];
+  const datumPlaced: LayerSharingPlan["datumPlaced"] = [new Map(), new Map()];
   const cells: [Map<number, number>, Map<number, number>] = [
     new Map(),
     new Map(),
@@ -464,7 +465,11 @@ export function planSharing(
             c.in !== undefined && coordKind !== undefined ? "pixel" : coordKind;
           if (kind === "pixel") detach(axis, idx);
           if (kind === "datum") {
-            idx.forEach((i) => datumPlaced[axis].add(i));
+            const [at] = coords;
+            const datum = isPositionInterval(at) ? at.find(isValue) : at;
+            idx.forEach((i) => {
+              if (!datumPlaced[axis].has(i)) datumPlaced[axis].set(i, datum);
+            });
             nest(axis, idx);
             // The cell it is placed across: its interval, or its region's
             // span, in data.

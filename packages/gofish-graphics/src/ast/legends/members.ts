@@ -12,7 +12,7 @@
  */
 import type { ColorUnit, GoFishNode } from "../_node";
 import type { Legend } from "../../families/legend";
-import { chart, RenderableBuilder } from "../marks/chartBuilder";
+import { chart } from "../marks/chartBuilder";
 import { layer, rect } from "../marks/chart";
 import { spread } from "../graphicalOperators/spread";
 import { scatter } from "../graphicalOperators/scatter";
@@ -53,11 +53,9 @@ export const guideText = (
     fill: DEFAULT_TONE.muted,
   } as any);
 
-/** A chart, or a mark drawn once with no data, as a node. */
+/** A chart, a mark drawn once with no data, or a node, as a node. */
 export const drawn = (mark: unknown): Promise<GoFishNode> =>
-  mark instanceof RenderableBuilder
-    ? mark.withLayerContext(new LayerContext()).resolve()
-    : resolveMarkResult(mark as any, new LayerContext(), [{}]);
+  resolveMarkResult(mark as any, new LayerContext(), [{}]);
 
 const untitled = { axes: false } as const;
 
@@ -93,13 +91,17 @@ const ramp = (
   const [long, wide, across] =
     dir === "y" ? (["h", "w", "x"] as const) : (["w", "h", "y"] as const);
   const step = RAMP_LENGTH / (RAMP_SAMPLES - 1) + RAMP_OVERLAP;
-  const along = (source: DomainSource) =>
-    chart(source.rows(read), untitled).flow(scatter({ [dir]: column } as any));
+  const along = (source: DomainSource, from = read) =>
+    chart(source.rows(from), untitled).flow(scatter({ [dir]: column } as any));
   const source = new DomainSource(column);
+  // A domain of one value is a strip of its one color, ticked at the value.
+  const [lo, hi] = read.interval!;
+  const span: ScaleRead =
+    lo === hi ? { ...read, interval: [lo - 0.5, hi + 0.5] } : read;
   return spread(
     { dir: across, [long]: RAMP_LENGTH, spacing: 0, alignment: "start" } as any,
     [
-      along(source.sample(RAMP_SAMPLES)).mark(
+      along(source.sample(RAMP_SAMPLES), span).mark(
         rect({
           [wide]: RAMP_WIDTH,
           [long]: step,
@@ -208,11 +210,3 @@ export function colorGuide(
     )
   );
 }
-
-/** A legend slot that holds a node or a builder, as a node. */
-export const slotNode = async (
-  slot: RenderableBuilder | GoFishNode
-): Promise<GoFishNode> =>
-  slot instanceof RenderableBuilder
-    ? slot.withLayerContext(new LayerContext()).resolve()
-    : slot;

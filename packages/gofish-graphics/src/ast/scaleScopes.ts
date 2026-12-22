@@ -33,6 +33,7 @@
 // plain column named as a unit it is not in.
 
 import { Frontend } from "gofish-ir";
+import type { MarkChild } from "./types";
 import {
   isCONTINUOUS,
   unitKeyOf,
@@ -215,13 +216,12 @@ export const checkScalesShape = (scales: unknown, where: string): void => {
   }
 };
 
-/** Whether a `legend` slot holds a node or a chart to draw in the member's
- *  place: an instance of a class, where a `Legend` member is a `{ kind }`. */
-const holdsNode = (slot: unknown): boolean =>
-  typeof slot === "object" &&
-  slot !== null &&
-  Object.getPrototypeOf(slot) !== Object.prototype &&
-  typeof (slot as { kind?: unknown }).kind !== "string";
+/** Whether a `legend` slot holds what a child slot of a combinator takes, a
+ *  chart, a mark or a node, to draw in the member's place: a function or an
+ *  instance of a class, where a `Legend` member is a plain `{ kind }`. */
+export const holdsNode = (slot: unknown): slot is MarkChild =>
+  typeof slot === "function" ||
+  (typeof slot === "object" && slot !== null && !Frontend.isPlainObject(slot));
 
 /**
  * Check a `scales` option: its shape ({@link checkScalesShape}), then its
@@ -232,17 +232,16 @@ const holdsNode = (slot: unknown): boolean =>
  */
 export const checkScales = (scales: unknown, where: string, at: string) => {
   checkScalesShape(scales, where);
-  const wire =
-    typeof scales === "object" && scales !== null && !Array.isArray(scales)
-      ? Object.fromEntries(
-          Object.entries(scales).map(([key, entry]) => {
-            if (!holdsNode((entry as ScaleEntry | undefined)?.legend))
-              return [key, entry];
-            const { legend: _node, ...rest } = entry as ScaleEntry;
-            return [key, rest];
-          })
-        )
-      : scales;
+  const wire = Frontend.isPlainObject(scales)
+    ? Object.fromEntries(
+        Object.entries(scales).map(([key, entry]) => {
+          if (!holdsNode((entry as ScaleEntry | undefined)?.legend))
+            return [key, entry];
+          const { legend: _node, ...rest } = entry as ScaleEntry;
+          return [key, rest];
+        })
+      )
+    : scales;
   Frontend.checkOption("Scales", wire, at);
 };
 

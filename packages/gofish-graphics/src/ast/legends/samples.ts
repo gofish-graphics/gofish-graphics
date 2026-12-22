@@ -10,8 +10,9 @@
  * - The marks painted by the field's scale are read off the built plot. If
  *   they all have one kind of swatch (`GoFishNode.swatch`), the sample is
  *   that kind, painted on the channel the field paints, with every part of
- *   the style that all of them share. A part they differ in, such as an
- *   opacity read from data, is left out.
+ *   the style that all of them share. A fill they differ in is the field's
+ *   color, and any other part they differ in, such as an opacity read from
+ *   data, is left out.
  * - Otherwise the sample is a square filled by the field.
  */
 import {
@@ -90,7 +91,7 @@ export function sampleOf(
   marks: readonly GoFishNode[],
   unit: ColorUnit,
   column: string,
-  own: (row: Record<string, unknown>) => PaintValue
+  own: (row: Record<string, unknown>) => unknown
 ): Mark<any> {
   const swatches = marks.map((n) => n.swatch ?? square());
   const oneKind = new Set(swatches.map((s) => s.draw)).size === 1;
@@ -111,20 +112,22 @@ export function sampleOf(
       if (!live) style[key] = agreed(parts);
       continue;
     }
-    const sample = live
+    const sample = (live
       ? undefined
       : agreed(
           parts.map((p, i) =>
             samplePaint(marks[i], p as PaintValue, unit, column)
           )
-        );
-    shows ||= sample?.shows === true;
-    if (isPattern(sample?.paint)) {
+        )) ?? {
+      paint: key === "fill" ? OWN : "none",
+      shows: key === "fill",
+    };
+    shows ||= sample.shows;
+    if (isPattern(sample.paint)) {
       // It starts at each sample's corner, so all of them look alike.
       style[key] = { ...sample.paint, anchor: "box" };
       patterns.push(...marks.flatMap((n) => n.patterns));
-    } else if (sample === undefined) style[key] = "none";
-    else style[key] = sample.paint === OWN ? own : sample.paint;
+    } else style[key] = sample.paint === OWN ? own : sample.paint;
   }
   // Every sample shows its value: as its fill, when no paint the marks
   // share does (a connector that borrows its color).

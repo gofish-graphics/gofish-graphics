@@ -382,10 +382,7 @@ export interface GroupOperator
   /** Omitted, each row is its own group. */
   by?: string | FieldAccessor | ChunkKeyIR;
   /** The groups' anchor on each axis, as `Constraint.align` takes one. */
-  alignment?: {
-    x?: "start" | "middle" | "end" | "baseline";
-    y?: "start" | "middle" | "end" | "baseline";
-  };
+  alignment?: { x?: AlignAnchorIR; y?: AlignAnchorIR };
 }
 
 export interface ScatterOperator

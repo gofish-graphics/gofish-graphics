@@ -16,7 +16,8 @@
  *
  * Options enter through a few doors, and each replaces a bare kind by its
  * value once, there, at any depth ({@link kindValue},
- * {@link withKindValues}): a chart's options (`chart(data, options)`), an
+ * {@link withKindValues}): a chart's options (`chart(data, options)`), a
+ * `layer`'s `scales`, an
  * operator's and a mark's options (`createOperator`, `createMark`,
  * `createRelationalMark`), a `.bin(...)` partition (`checkBinStep`), and an
  * axis's `levels` (`levelsFromOption`, which render options reach without

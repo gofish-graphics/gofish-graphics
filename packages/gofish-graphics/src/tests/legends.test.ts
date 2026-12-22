@@ -30,7 +30,10 @@ import {
   blank,
   selectAll,
   Pattern,
+  Color,
+  field,
 } from "../lib";
+import { toJSON } from "../serialize/toJSON";
 import { DEGREE } from "../ast/measure";
 import { check, items, report, textsOf } from "./testHelpers";
 
@@ -1129,6 +1132,209 @@ async function main() {
         .toDisplayList(NO_LEGEND)
     ).filter((i) => i.kind === "rect");
     check("group() draws one child per row", grouped.length === 4, grouped);
+  }
+
+  console.log("\n# unusual paints, slots and examples");
+  {
+    const ROWS = [
+      { s: "a", v: 3, g: 5, x: 1, y: 1 },
+      { s: "b", v: 7, g: 5, x: 2, y: 2 },
+    ];
+    const plot = (mark: any, options: object = {}) =>
+      chart(ROWS, { w: 200, h: 150, axes: false, ...options })
+        .flow(scatter({ x: "x", y: "y" }))
+        .mark(mark);
+    const errorOf = async (run: () => unknown): Promise<string> => {
+      try {
+        await run();
+        return "";
+      } catch (e) {
+        return String(e);
+      }
+    };
+    const dot = (o: object = {}) => circle({ r: 3, fill: "s", ...o } as any);
+    const count = (dl: unknown, t: string) =>
+      textsOf(dl).filter((x) => x === t).length;
+
+    const css = items(
+      await plot(dot(), {
+        scales: {
+          s: { color: Color.palette(["var(--a)", "color(display-p3 1 0 0)"]) },
+        },
+      }).toDisplayList({})
+    ).filter((i) => i.kind === "ellipse" && i.rx === 5);
+    check(
+      "a palette of CSS colors the parser cannot read is drawn as it is",
+      css.length === 2 && css[0].style.fill === "var(--a)",
+      css.map((i) => i.style)
+    );
+
+    const flat = await plot(circle({ r: 3, fill: "g" })).toDisplayList({});
+    const strip = items(flat).filter((i) => i.kind === "rect" && i.w === 14);
+    const ys = strip.flatMap((r) => [r.y!, r.y! + r.h!]);
+    check(
+      "a gradient of one value is a whole strip, ticked at the value",
+      Math.max(...ys) - Math.min(...ys) > 100 && count(flat, "5") === 1,
+      { ys, texts: textsOf(flat) }
+    );
+
+    const stated = {
+      scales: { s: { legend: Legend.swatches({ title: "Stated" }) } },
+    };
+    const shared = chart(ROWS, {
+      w: 200,
+      h: 150,
+      axes: false,
+      ...stated,
+    } as any)
+      .flow(spread({ dir: "x" }))
+      .mark(rect({ h: "v", fill: "s" }))
+      .layer(legend("s") as any);
+    const one = await shared.toDisplayList({});
+    check(
+      "legend(field) is the member the field states, drawn once",
+      count(one, "Stated") === 1 && count(one, "a") === 1,
+      textsOf(one)
+    );
+
+    for (const [what, slot] of [
+      ["a spread", spread({ dir: "y" }, [text({ text: "note" })] as any)],
+      ["a layer", layer([text({ text: "note" })])],
+      ["a mark", text({ text: "note" })],
+      ["legend(field)", layer([text({ text: "note" }), legend("s")])],
+    ] as const) {
+      const dl = await plot(dot(), {
+        scales: { s: { legend: slot } },
+      }).toDisplayList({});
+      check(
+        `${what} is taken in a field's legend slot`,
+        count(dl, "note") === 1 &&
+          count(dl, "a") === (what === "legend(field)" ? 1 : 0),
+        textsOf(dl)
+      );
+    }
+    const bareKind = await layer(
+      { scales: { s: { legend: Legend.swatches } } } as any,
+      [plot(dot())]
+    ).toDisplayList({});
+    check("a bare Legend.swatches is a member", count(bareKind, "a") === 1);
+
+    const exampleOf = async (mark: any, options: object = {}) =>
+      plot(mark, { legend: { example: true }, ...options }).toDisplayList({});
+    for (const [what, mark, label] of [
+      ["r", circle({ r: "v" }), "3 v"],
+      ["area", circle({ area: "v" }), "3 v"],
+      ["a mean", circle({ area: field("v").mean() } as any), "3 v"],
+    ] as const) {
+      const dl = await exampleOf(mark);
+      check(
+        `an example's circle is labeled with its value (${what})`,
+        count(dl, label) === 1,
+        textsOf(dl)
+      );
+    }
+    const both = await exampleOf(rect({ w: 6, h: "v", fill: "v" }), {
+      scales: { v: { legend: Legend.ramp() } },
+    });
+    check(
+      "a field that states a ramp gets no bracket on the example",
+      !textsOf(both).some((t) => t.endsWith(" v")),
+      textsOf(both)
+    );
+    const radii = async (example: unknown) =>
+      items(
+        await chart(ROWS, {
+          w: 200,
+          h: 150,
+          axes: false,
+          legend: { example },
+        } as any)
+          .flow(scatter({ x: "x", y: "y" }))
+          .mark(circle({ area: "v" }))
+          .toDisplayList({})
+      )
+        .filter((i) => i.kind === "ellipse")
+        .map((i) => i.rx!);
+    const roomy = await radii({ h: 120 });
+    check(
+      "a room does not grow an example's area",
+      roomy.length === 3 && Math.abs(roomy[0] - roomy[2]) < 0.01,
+      roomy
+    );
+    check(
+      "an example asked of the render says where it goes",
+      (
+        await errorOf(() =>
+          plot(dot()).toDisplayList({ legend: { example: true } } as any)
+        )
+      ).includes("not of a render")
+    );
+
+    check(
+      "a legend that is a chart is refused by toJSON, by name",
+      (
+        await errorOf(() =>
+          toJSON(plot(dot(), { scales: { s: { legend: labels("s") } } }) as any)
+        )
+      ).includes("scales.s.legend")
+    );
+
+    const rowsOfLegend = items(await plot(dot()).toDisplayList({})).filter(
+      (i: any) => i.datum !== undefined && i.kind !== "ellipse"
+    );
+    const swatches = items(await plot(dot()).toDisplayList({})).filter(
+      (i) => i.kind === "ellipse" && i.rx === 5
+    );
+    check(
+      "the marks of a legend stand for no datum",
+      rowsOfLegend.length === 0 && swatches.every((i: any) => i.datum == null),
+      { rowsOfLegend, swatches }
+    );
+
+    const late = (scales: object) =>
+      spread({ dir: "x" }, [
+        plot(dot()),
+        chart(domain("s"), { scales } as any)
+          .flow(spread({ dir: "y" }))
+          .mark(rect({ w: 4, h: 4, fill: "s" })),
+      ]).toDisplayList({});
+    check(
+      "a color stated on a chart of domain() is an error, not ignored",
+      (
+        await errorOf(() =>
+          late({ s: { color: Color.palette(["red", "green"]) } })
+        )
+      ).includes("chart around both")
+    );
+    check(
+      "a tier that reads a chart of domain() layered before it is an error",
+      (
+        await errorOf(() =>
+          plot(dot())
+            .layer(
+              chart(domain("s"))
+                .flow(spread({ dir: "y" }))
+                .mark(circle({ r: 2 })) as any
+            )
+            .layer(line())
+            .toDisplayList({})
+        )
+      ).includes("a tier follows")
+    );
+
+    // Two charts paint `s`, one in its color and one in a pattern of it.
+    const mixedFill = items(
+      await layer({ axes: false } as any, [
+        plot(rect({ w: 9, h: 9, fill: "s" })),
+        plot(rect({ w: 9, h: 9, fill: Pattern.lines({ color: "s" }) } as any)),
+      ]).toDisplayList({})
+    ).filter((i) => i.kind === "rect" && i.w === 10);
+    check(
+      "marks that differ in their fill give the field's color",
+      mixedFill.length === 2 &&
+        mixedFill.every((i) => String(i.style.fill).startsWith("#")),
+      mixedFill.map((i) => i.style)
+    );
   }
 
   report();

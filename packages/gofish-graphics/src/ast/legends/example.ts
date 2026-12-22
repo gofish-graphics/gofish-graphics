@@ -22,10 +22,17 @@ import { ref } from "../shapes/ref";
 import { findLeastCommonAncestor, findPathToRoot } from "../_ref";
 import { Constraint } from "../constraints";
 import { NodeOperand, slotOf } from "../constraints/shared";
-import { getQuantity, getValue, isValue, sameValue } from "../data";
-import { colorNames } from "../scaleScopes";
+import {
+  getQuantity,
+  getValue,
+  getValueScale,
+  isValue,
+  sameValue,
+} from "../data";
+import { rowsOfDatum } from "../tooltip/content";
+import { colorNames, holdsNode } from "../scaleScopes";
 import { unitOf, unitVarNames, withUnits } from "../measure";
-import { blockNode, type LegendBlock } from "./elaborate";
+import { blockNode, seat, type LegendBlock } from "./elaborate";
 import { bracket, drawn, guideText } from "./members";
 import { listGuides, type Guide, type LegendSlot, type SlotOf } from "./guides";
 
@@ -48,8 +55,7 @@ const compact = new Intl.NumberFormat("en-US", {
   maximumSignificantDigits: 3,
 });
 
-const rowsIn = (n: GoFishNode): Row[] =>
-  n.datum === undefined ? [] : ([n.datum].flat() as Row[]);
+const rowsIn = (n: GoFishNode): Row[] => rowsOfDatum(n.datum) as Row[];
 
 /** The part of the example `unit` paints, whole: the node around every
  *  part it paints, outside any coordinate space (a part inside one has no
@@ -122,9 +128,10 @@ type SizePart = {
 
 /** Each column's first size in the example, outermost first. A part inside
  *  a coordinate space has its size in the space's units, not in pixels of
- *  the page, so it is left out. An area reads its value off `rows`: its box
- *  holds the diameter it is drawn at. */
-function sizeParts(ex: GoFishNode, rows: readonly Row[]): SizePart[] {
+ *  the page, so it is left out. A size may hold a multiple of its channel's
+ *  value (`getValueScale`: a circle's box is `2r` wide), and an area's holds
+ *  the value's square root. */
+function sizeParts(ex: GoFishNode): SizePart[] {
   const out = new Map<string, SizePart>();
   const visit = (part: GoFishNode): void => {
     for (const axis of [0, 1] as const) {
@@ -135,6 +142,7 @@ function sizeParts(ex: GoFishNode, rows: readonly Row[]): SizePart[] {
       const { column: from, name: measure } = q.rootOf ?? q;
       const column = from ?? measure;
       if (column === undefined || out.has(column)) continue;
+      const held = (getValue(size as any) as number) / getValueScale(size);
       out.set(column, {
         part,
         axis,
@@ -142,9 +150,7 @@ function sizeParts(ex: GoFishNode, rows: readonly Row[]): SizePart[] {
         column,
         measure: measure ?? column,
         names: [...unitVarNames(unitOf(q)), column],
-        value: area
-          ? rows.reduce((sum, r) => sum + Number(r[column]), 0)
-          : (getValue(size as any) as number),
+        value: area ? held ** 2 : held,
       });
     }
     if (part._space === undefined)
@@ -173,7 +179,8 @@ export async function exampleNode(args: {
   if (owner._drawnMarks === undefined)
     throw new Error(
       "[gofish] legend: { example } draws a chart's own mark again, so it " +
-        "is an option of a chart."
+        "is an option of that chart, chart(data, { legend: { example } }), " +
+        "and not of a render or a layer."
     );
   const mark = pickMark(owner._drawnMarks.nodes, where);
   const rows = rowsIn(mark);
@@ -185,18 +192,15 @@ export async function exampleNode(args: {
   const seated = new Set<LegendSlot>();
   const columns = new Set<string>();
   const seats: { node: GoFishNode; at: SizePart }[] = [];
-  const sizes = withUnits(owner.getRenderSession().units!, () =>
-    sizeParts(ex, rows)
-  );
+  const sizes = withUnits(owner.getRenderSession().units!, () => sizeParts(ex));
   for (const at of sizes) {
     const slot = legendOf(at.names);
-    if (slot === false) continue;
+    // A field that states another legend has that one and no bracket.
+    if (slot === false || holdsNode(slot)) continue;
+    if (slot !== undefined && slot.kind !== "bracket") continue;
     columns.add(at.column);
-    let title: string | false | undefined;
-    if (typeof slot === "object" && "kind" in slot && slot.kind === "bracket") {
-      seated.add(slot);
-      title = slot.title;
-    }
+    if (slot !== undefined) seated.add(slot);
+    const title = slot?.title;
     const value = compact.format(at.value);
     const label =
       title === false
@@ -218,10 +222,14 @@ export async function exampleNode(args: {
     );
     seats.push({ node, at });
   }
-  // A room stated is a chart with a size and scales of its own.
-  const sized = w !== undefined || h !== undefined;
+  // A room stated is a chart with a size, and scales of its own for the
+  // lengths the example reads, which fill it. An area keeps the plot's.
+  const fits = sizes.filter((at) => !at.area).map((at) => at.names[0]);
+  const scales = Object.fromEntries(
+    fits.map((name) => [name, { domain: "independent" }])
+  );
   let room = (await (Layer as any)(
-    sized ? { w, h, scales: "independent" } : {},
+    w !== undefined || h !== undefined ? { w, h, scales } : {},
     [ex, ...seats.map((s) => s.node)]
   )) as GoFishNode;
   const inRoom = slotOf(room);
@@ -246,23 +254,21 @@ export async function exampleNode(args: {
   );
   if (block.title !== undefined) {
     const title = await drawn(guideText(block.title, "label"));
-    const under = room;
-    room = (await (Layer as any)([title, under])) as GoFishNode;
-    const at = slotOf(room);
-    await room.INTERNAL_relate([
-      Constraint.distribute(
-        { dir: "y", spacing: TITLE_GAP },
-        top === "end" ? [at(under), at(title)] : [at(title), at(under)]
-      ),
-      Constraint.align({ x: "middle" }, [at(title), at(under)]),
-    ]);
+    room = await seat([title, room], {
+      dir: "y",
+      spacing: TITLE_GAP,
+      align: "middle",
+      top,
+    });
   }
 
   // The other guides, each color's led to the part it paints.
   const leaders: { from: GoFishNode; to: GoFishNode }[] = [];
   const nodes = await listGuides(
     guides
-      .filter((g) => g.kind === "color" || !g.names.some((n) => columns.has(n)))
+      .filter(
+        (g) => g.color !== undefined || !g.names.some((n) => columns.has(n))
+      )
       .map((g) => ({
         ...g,
         draw: async (member) => {

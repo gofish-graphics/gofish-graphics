@@ -105,7 +105,6 @@ import {
   withUnits,
   type UnitVar,
 } from "./measure";
-import { axisCoordinates, isPositionInterval } from "./constraints/position";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import {
   isUnitValue,
@@ -262,8 +261,6 @@ export type ColorUnit = {
   /** The type of the column the domain's first value was read from, so
    *  rows made of its values (`domain(name)`) read as that column does. */
   fieldType?: ColumnType;
-  /** Set when a `legend(field)` in the figure draws its legend. */
-  handPlaced?: boolean;
 };
 
 /** The domain of a color scale: the values of one unit ({@link colorKey})
@@ -1138,36 +1135,11 @@ export function* breadthFirst(root: GoFishNode): Generator<GoFishNode> {
 /** The glyph units of each scale scope in the tree under `root`, by the
  *  node that owns the scope (`GoFishNode.glyphUnitsIn`, #972): every unit
  *  some node there gives a size in where a datum in another unit places
- *  it (`GoFishNode.glyphSeeds`). */
+ *  it (`GoFishNode.seedGlyphUnits`). */
 const collectGlyphUnits = (root: GoFishNode): Map<GoFishNode, UnitVar[]> => {
   const byScope = new Map<GoFishNode, UnitVar[]>();
-  for (const n of breadthFirst(root))
-    for (const { scope, unit } of n.glyphSeeds()) {
-      const units = byScope.get(scope);
-      if (units === undefined) byScope.set(scope, [unit]);
-      else if (!units.some((u) => sameUnitVar(u, unit))) units.push(unit);
-    }
+  for (const n of breadthFirst(root)) n.seedGlyphUnits(byScope);
   return byScope;
-};
-
-/** The first datum the `position` constraints in `constraints` place a
- *  child at on `axis` (an interval's first datum end): what the layer's
- *  datum positions there are in. A datum read in another node's frame
- *  (`in`) places by that frame, so it is not one. */
-const datumOn = (
-  constraints: readonly ConstraintSpec[],
-  axis: 0 | 1
-): unknown => {
-  for (const c of constraints) {
-    if (c.type !== "position" || c.in !== undefined) continue;
-    for (const coord of axisCoordinates(c, axis)) {
-      const datum = isPositionInterval(coord)
-        ? coord.find((e) => isValue(e))
-        : coord;
-      if (isValue(datum)) return datum;
-    }
-  }
-  return undefined;
 };
 
 /** Make every item in `items`, the items of groups and of composites'
@@ -2162,14 +2134,29 @@ export class GoFishNode {
   }
 
   /** The scale of `domain` this node draws with: the one drawn under the
-   *  range its statements give, else the first one drawn over the domain
-   *  (a node made after the pass cannot add a scale to it). */
+   *  range its statements give, else, where only marks further in draw it,
+   *  the first one drawn over the domain. A node made after the pass (a
+   *  chart of `domain(...)`) draws a scale the plot has, so a range stated
+   *  on one is an error when the plot draws no scale with it. */
   private drawnScaleOf(domain: ColorDomain): ColorUnit | undefined {
-    const statements = this.statements();
-    const key = rangeKey(
-      resolveRoleEntries(rangeAround(statements, domain), statements)
-    );
-    return domain.drawn.get(key) ?? domain.drawn.values().next().value;
+    const keyAt = (n: GoFishNode): string => {
+      const statements = n.statements();
+      return rangeKey(
+        resolveRoleEntries(rangeAround(statements, domain), statements)
+      );
+    };
+    const key = keyAt(this);
+    const drawn = domain.drawn.get(key);
+    if (drawn !== undefined) return drawn;
+    let made: GoFishNode = this;
+    while (made._colorScopes === undefined && made.parent) made = made.parent;
+    if (keyAt(made) !== key)
+      throw new Error(
+        `[gofish] a chart of domain(...) states a color for ` +
+          `"${[...domain.names][0]}" in its \`scales\`, but it draws the ` +
+          `scale the plot has. State the color on the chart around both.`
+      );
+    return domain.drawn.values().next().value;
   }
 
   /**
@@ -2519,14 +2506,12 @@ export class GoFishNode {
           : [d.min, d.center, d.max];
     if (positions.some((pos) => isValue(pos) && other(pos))) return true;
     const at = this.datumPlacement(axis, unit);
-    if (at === undefined) return false;
-    const datum = datumOn(at.parent.constraints, axis);
-    return datum === undefined || other(datum);
+    return at !== undefined && other(at.datum);
   }
 
   /** Where a datum places this node's size of `unit` on `axis` (#972): the
    *  parent that places it, or the node around it whose type its size is
-   *  part of there, at a datum, and that node's index in it. Its size
+   *  part of there, that node's index in it, and the datum. Its size
    *  reaches up through each parent that shares the axis with it (its own
    *  set, not nested), and stops at a slot, a node placed elsewhere, a
    *  coordinate space, a node with a size of its own there (its content
@@ -2535,14 +2520,14 @@ export class GoFishNode {
   private datumPlacement(
     axis: 0 | 1,
     unit: UnitVar | undefined
-  ): { parent: GoFishNode; index: number } | undefined {
+  ): { parent: GoFishNode; index: number; datum: unknown } | undefined {
     for (let n: GoFishNode = this; ; ) {
       const p = n.parent;
       const i = p?.indexOfChild(n);
       if (p === undefined || i === undefined) return undefined;
       const plan = p.sharing();
       if (plan.datumPlaced?.[axis].has(i) === true)
-        return { parent: p, index: i };
+        return { parent: p, index: i, datum: plan.datumPlaced[axis].get(i) };
       if (childRole(plan, i, axis) !== "shared") return undefined;
       if (p._space !== undefined || p.ownDims?.[axis]?.size !== undefined)
         return undefined;
@@ -2575,18 +2560,21 @@ export class GoFishNode {
     return n;
   }
 
-  /** The glyph units this node adds to its scopes ({@link glyphUnitsIn}):
-   *  the unit of each data size it is given on an axis where a datum in
-   *  another unit places it, with the scope that owns the unit. */
-  public glyphSeeds(): { scope: GoFishNode; unit: UnitVar }[] {
-    const seeds: { scope: GoFishNode; unit: UnitVar }[] = [];
+  /** Adds to `byScope` the glyph units this node gives its scopes
+   *  ({@link glyphUnitsIn}): the unit of each data size it has on an axis
+   *  where a datum in another unit places it, under the scope that owns the
+   *  unit. A unit its scope holds already needs no such test. */
+  public seedGlyphUnits(byScope: Map<GoFishNode, UnitVar[]>): void {
     for (const axis of [0, 1] as const) {
       if (this.aspectLock?.derived(axis) === true) continue;
       const unit = this.ownSizeUnit(axis);
-      if (unit !== undefined && this.placedElsewhere(axis, unit))
-        seeds.push({ scope: this.scaleScopeOf(unit), unit });
+      if (unit === undefined) continue;
+      const scope = this.scaleScopeOf(unit);
+      const units = byScope.get(scope) ?? [];
+      if (units.some((u) => sameUnitVar(u, unit))) continue;
+      if (this.placedElsewhere(axis, unit))
+        byScope.set(scope, [...units, unit]);
     }
-    return seeds;
   }
 
   /** The key of this node's unit on `dim` (`unitKeyOf`), or undefined when

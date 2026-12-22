@@ -14,11 +14,10 @@ import {
   isPattern,
   resolvedPattern,
   type ResolvedPattern,
-  type PaintValue,
   type PalettePaint,
   type ScalePatterns,
 } from "../paint";
-import { formatRgb, parse as parseColor } from "../../colorModes";
+import { literal } from "../data";
 
 /**
  * Legend elaboration: the legend block of a chart, the outermost ring of
@@ -36,8 +35,6 @@ const EXAMPLE_CONTENT_GAP = 56;
 
 const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way
 
-type Size = { w: number; h: number };
-
 /** The pattern the scale built for a palette entry whose paint is a
  *  pattern, or undefined for a color. The scale builds every pattern its
  *  palette holds (`layoutPatterns`), so one it did not build fails here. */
@@ -54,56 +51,39 @@ function builtPattern(
   return built;
 }
 
-/** What a swatch of `value` is filled with when its scale's palette holds
- *  patterns: the paint the scale maps the value to, written so it is drawn
- *  as itself. A pattern is the one the scale built, but anchored to the
- *  box of the swatch rather than to the page, so each sample starts with a
- *  whole tile at its corner wherever it sits, while the marks keep the
- *  palette's own anchor. A color is written in `rgb()`, a literal color
- *  (a named one, `"steelblue"`, would read as a category). */
-export function swatchPaint(unit: ColorUnit, value: unknown): PaintValue {
+/** What a swatch of `value` is filled with: the paint the scale maps the
+ *  value to, a `literal`, so it is drawn as itself. A pattern is the one the
+ *  scale built, but anchored to the box of the swatch rather than to the
+ *  page, so each sample starts with a whole tile at its corner wherever it
+ *  sits, while the marks keep the palette's own anchor. */
+export function swatchPaint(unit: ColorUnit, value: unknown): unknown {
   const paint = unit.color?.get(value);
   const built =
     paint === undefined ? undefined : builtPattern(paint, unit.patterns);
-  if (built === undefined) {
-    if (typeof paint === "string" && paint.startsWith("#")) return paint;
-    const color = typeof paint === "string" ? parseColor(paint) : undefined;
-    return (color === undefined ? paint : formatRgb(color)) as PaintValue;
-  }
+  if (built === undefined) return literal(paint);
   return resolvedPattern({
     ...built,
     pattern: { ...built.pattern, anchor: "box" },
   });
 }
 
-/** The size a swatch needs: a color's (`built` undefined) is `SWATCH_SIZE`
- *  square; a pattern's grows to show at least `SWATCH_TILES` of its tiles
- *  each way, so a coarse pattern reads as a pattern and not as a glyph. */
-function swatchSize(built: ResolvedPattern | undefined): Size {
-  const tile = built?.tile;
-  return {
-    w: Math.max(SWATCH_SIZE, SWATCH_TILES * (tile?.w ?? 0)),
-    h: Math.max(SWATCH_SIZE, SWATCH_TILES * (tile?.h ?? 0)),
-  };
-}
-
-/** The size of every sample of a palette's swatches: the largest any
- *  value needs each way (`swatchSize`), so the samples line up and their
- *  text starts at one x. */
+/** The size of every sample of a palette's swatches, so the samples line up
+ *  and their text starts at one x: `SWATCH_SIZE` square, or large enough to
+ *  show `SWATCH_TILES` tiles of each pattern each way, so a coarse pattern
+ *  reads as a pattern and not as a glyph. */
 export function swatchSizeOf(
   unit: ColorUnit,
   patterns: readonly ResolvedPattern[]
-): Size {
-  const sizes = [
+): { w: number; h: number } {
+  const tiles = [
     ...[...(unit.color?.values() ?? [])].map((paint) =>
       builtPattern(paint, unit.patterns)
     ),
     ...patterns,
-  ].map(swatchSize);
-  // With SWATCH_SIZE in the max, an empty column is not -Infinity wide.
+  ].flatMap((built) => built?.tile ?? []);
   return {
-    w: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.w)),
-    h: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.h)),
+    w: Math.max(SWATCH_SIZE, ...tiles.map((t) => SWATCH_TILES * t.w)),
+    h: Math.max(SWATCH_SIZE, ...tiles.map((t) => SWATCH_TILES * t.h)),
   };
 }
 
@@ -168,8 +148,8 @@ export type LegendExample = {
    *  which needs Python's function bridge. */
   where?: Record<string, unknown>;
   /** The example's width in pixels. A room stated (`w`, `h`) gives the
-   *  example scales of its own, so its lengths fit it; its colors are the
-   *  plot's. Omitted with `h`, it is drawn at the plot's scales. */
+   *  lengths the example reads scales of their own, so they fit it; the rest
+   *  is at the plot's scales. Omitted with `h`, it is drawn at the plot's scales. */
   w?: number;
   /** The example's height in pixels, as `w`. */
   h?: number;
@@ -233,13 +213,43 @@ export function legendRing(
   };
 }
 
-/** The legends of a block as one node: a column down the screen, each
- *  legend start-aligned (end-aligned on the left, so the column hugs the
- *  box), or a row aligned at its top. The block is a `layer` whose legends
- *  are seated by `distribute` and `align`, so it lays out in the frame of
- *  the box it is beside, as one legend alone is: `top` is that frame's top
- *  (a spread down the screen would read top-down, and a bracket along x,
- *  which hangs its ticks toward the start of y, would flip in it). */
+/** `nodes` as one node: a column down the screen or a row, `spacing`
+ *  apart, aligned across it by `align`. It is a `layer` whose nodes are
+ *  seated by `distribute` and `align`, so it lays out in the frame of the
+ *  box it is beside: `top` is that frame's top (a spread down the screen
+ *  would read top-down, and a bracket along x, which hangs its ticks toward
+ *  the start of y, would flip in it). */
+export async function seat(
+  nodes: GoFishNode[],
+  {
+    dir,
+    spacing,
+    align,
+    top,
+  }: {
+    dir: "x" | "y";
+    spacing: number;
+    align: "start" | "middle" | "end";
+    top: "start" | "end";
+  }
+): Promise<GoFishNode> {
+  const root = (await (layer as any)(nodes)) as GoFishNode;
+  const at = slotOf(root);
+  // Down the screen is toward the start of a y that grows upward.
+  const inOrder = dir === "y" && top === "end" ? nodes.toReversed() : nodes;
+  await root.INTERNAL_relate([
+    Constraint.distribute({ dir, spacing }, inOrder.map(at)),
+    Constraint.align(
+      { [dir === "y" ? "x" : "y"]: align } as any,
+      nodes.map(at)
+    ),
+  ]);
+  return root;
+}
+
+/** The legends of a block as one node: a column, each legend start-aligned
+ *  (end-aligned on the left, so the column hugs the box), or a row aligned
+ *  at its top. */
 export async function blockNode(
   entries: GoFishNode[],
   side: LegendBlock["side"],
@@ -247,22 +257,10 @@ export async function blockNode(
 ): Promise<GoFishNode> {
   if (entries.length === 1) return entries[0];
   const dir = blockDir(side);
-  const root = (await (layer as any)(entries)) as GoFishNode;
-  const at = slotOf(root);
-  // Down the screen is toward the start of a y that grows upward.
-  const inOrder =
-    dir === "y" && top === "end" ? [...entries].reverse() : entries;
-  await root.INTERNAL_relate([
-    Constraint.distribute(
-      { dir, spacing: dir === "y" ? LEGEND_GAP : ENTRY_ROW_GAP },
-      inOrder.map(at)
-    ),
-    dir === "y"
-      ? Constraint.align(
-          { x: side === "left" ? "end" : "start" },
-          entries.map(at)
-        )
-      : Constraint.align({ y: top }, entries.map(at)),
-  ]);
-  return root;
+  return seat(entries, {
+    dir,
+    spacing: dir === "y" ? LEGEND_GAP : ENTRY_ROW_GAP,
+    align: dir === "x" ? top : side === "left" ? "end" : "start",
+    top,
+  });
 }

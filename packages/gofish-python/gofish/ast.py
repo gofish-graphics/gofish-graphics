@@ -4463,8 +4463,8 @@ def domain(field: str) -> DomainSource:
 
 def legend(field: str, legend: Optional[Dict[str, Any]] = None) -> Mark:
     """
-    The legend a color field's scale draws, as a node to place by hand. The
-    chart's own legend block does not draw it again.
+    The legend of a color field, as a node to place by hand. The chart's own
+    legend block does not draw it again.
 
         layer([plot.name("plot"), legend("species").name("key")]).relate(...)
 
@@ -4472,7 +4472,8 @@ def legend(field: str, legend: Optional[Dict[str, Any]] = None) -> Mark:
         field: A key of ``scales``: a declared unit's name, or the name of a
             column in no declared unit.
         legend: A member of the ``Legend`` family (``Legend.swatches(dir="x")``).
-            Omitted, ``Legend.ramp`` for a gradient, else ``Legend.swatches``.
+            Omitted, the one the field's ``scales`` entry states, else
+            ``Legend.ramp`` for a gradient and ``Legend.swatches`` for a palette.
     """
     from ._generated import _to_wire
 

@@ -36,6 +36,7 @@ import { flowStepMarkOf } from "../ast/marks/compose";
 import { nodeSelectionOf } from "../ast/nodeSelection";
 import { typesToWire } from "../ast/schema";
 import { hasNoWireForm } from "../ast/groupExpr";
+import { holdsNode } from "../ast/scaleScopes";
 
 // The widget IR uses these symbol-loose shapes; toJSON returns them as-is.
 // The validator in `gofish-ir` accepts these shapes in permissive mode.
@@ -112,6 +113,13 @@ function wireFields(
 ): AnyObject {
   const out: AnyObject = {};
   const heldToIR = holdInto(held);
+  // TODO(#1322): a wire form for a chart or a mark drawn as a legend.
+  for (const [name, entry] of Object.entries(opts.scales ?? {}))
+    if (holdsNode((entry as { legend?: unknown }).legend))
+      throw new Error(
+        `toJSON: scales.${name}.legend is a chart or a mark, which has no ` +
+          `IR form yet. A \`Legend\` member has one.`
+      );
   for (const [key, value] of Object.entries(opts)) {
     // A mark held as a value is a function, and crosses as its IR.
     if (

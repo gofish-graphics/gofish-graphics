@@ -8,7 +8,8 @@ title: legend
 to place by hand: beside the plot in a `spread`, or by a `.relate()` on a
 layer around it. It reads the scale of the scope around it, as a chart of
 [`domain(field)`](/python/api/legends/domain) does, and draws the member given, by
-default the member the field's scale gives.
+default the one the field's `scales` entry states, else the one its scale
+gives.
 
 ```python
 from gofish import Constraint, chart, layer, legend, rect, spread, stack
