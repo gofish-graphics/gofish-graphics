@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Axes — /internals/frontend/axes
+// </gofish-wiki>
+
 /**
  * Tick thinning: a numeric axis is laid out with the ticks of every step it
  * may take (`tickLadder`), and paints those of the densest step whose labels

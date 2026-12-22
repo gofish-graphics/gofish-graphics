@@ -283,7 +283,7 @@ Walking `withGoFish.ts:431-477`:
    path a combinator uses for each child, with a fresh name context because the
    component is a naming boundary (a root `LayerContext` that keeps the
    chart's registrar). The body, like the channel functions, is called in the
-   build scope of the mark's context (`inBuildScope`, see
+   registrar scope of the mark's context (`withRegistrar`, see
    [Reactivity](/internals/frontend/reactivity)). So a component is written with the same
    lowercase operators as a chart, and there is no separate node-level
    spelling to reach for. An expand mark's array of slice nodes passes through

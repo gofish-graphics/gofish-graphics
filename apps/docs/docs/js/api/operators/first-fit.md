@@ -35,13 +35,12 @@ firstFit([alternative, ...]);
 
 `firstFit` returns a value. It goes where one of its alternatives would go:
 
-| Where                     | Example                                                                                  |
-| ------------------------- | ---------------------------------------------------------------------------------------- |
-| A chart's options         | `chart(data, firstFit([{ axes: true }, { axes: false }]))`                               |
-| A mark position           | `.mark(firstFit([rect({ h: "n" }).label("caption"), rect({ h: "n" })]))`                 |
-| `axes.<axis>.label`       | `{ axes: { x: { label: firstFit([{ angle: 0 }, { hidden: true }]) } } }`                 |
-| `axes.<axis>.label.angle` | `{ axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } }`                           |
-| The options of `.label()` | `.label("caption", firstFit([{ placement: "outset-top" }, { placement: "inset-top" }]))` |
+| Where                     | Example                                                                  |
+| ------------------------- | ------------------------------------------------------------------------ |
+| A chart's options         | `chart(data, firstFit([{ axes: true }, { axes: false }]))`               |
+| A mark position           | `.mark(firstFit([rect({ h: "n" }).label("caption"), rect({ h: "n" })]))` |
+| `axes.<axis>.label`       | `{ axes: { x: { label: firstFit([{ angle: 0 }, { hidden: true }]) } } }` |
+| `axes.<axis>.label.angle` | `{ axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } }`           |
 
 A mark position is a chart's `.mark(...)`, a child of a combinator such as
 [`layer`](/js/api/operators/layer), or a tier of `.layer(...)`. A list with no
@@ -77,20 +76,15 @@ among those, the earlier.
 ## Notes
 
 - **Layouts.** Each straightline spec tried is built and laid out on its own,
-  so a spec with choices costs up to one layout per straightline spec. A
-  choice of axis labels (an angle under `label`, or `label` whose
-  alternatives set only `angle` and `hidden`) is not in that count: each
-  label row is checked on its own and moves to its next alternative until
-  its labels fit, at most 8 more layouts.
+  so a spec with choices costs one layout for each one tried. At most 64 are
+  tried. Past that the best of the 64 is drawn, with a warning.
 - **Rendering.** A spec with choices is built again for each straightline spec
   it tries, so it must be rendered from a chart, a mark, or a component thunk
   passed to [`gofish()`](/js/api/core/render), not from a node built before the
   render.
-- **`label.angle: "auto"`.** An axis with `label.angle: "auto"` has one choice
-  per label row, among 0, -45 and -90 degrees and hidden, for a category row only
-  (see [chart](/js/api/core/chart#axes)).
+- **`label.angle: "auto"`.** On an axis with `label.angle: "auto"`, the
+  category labels nearest the plot are one choice, among 0, -45 and -90
+  degrees and hidden (see [chart](/js/api/core/chart#axes)).
 - **Serialization.** A `firstFit` crosses to the IR as
-  `{ type: "firstFit", alternatives }`, except in the options of `.label()`,
-  which have no IR form yet: such a label is left out of the IR, with a
-  warning ([#1484](https://github.com/gofish-graphics/gofish-graphics/issues/1484)). The IR form has no identity, so one `firstFit` value used
+  `{ type: "firstFit", alternatives }`. The IR form has no identity, so one `firstFit` value used
   in two places reads back as two choices ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).

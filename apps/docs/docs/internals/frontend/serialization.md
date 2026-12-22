@@ -304,9 +304,7 @@ choice is a value, and crosses as `{ type: "firstFit", alternatives }`
 in an option field whose declared type takes one (`t.choosable`:
 `axes.<axis>.label`, `label.angle`), where the emitter (`choicesToIR`) and the
 reader (`choicesFromIR`) convert it at any depth. One choice used in two places
-crosses as two, since the wire form has no identity; and a choice of
-`.label()` options has no wire form yet (the label spec is flat), so the
-emitter warns and leaves that label out. A nested chart
+crosses as two, since the wire form has no identity. A nested chart
 is a pure spec, so it needs no call back into Python, and the notebook widget
 draws it.
 `position` sets a single child's min-corner `(x, y)` in the parent's

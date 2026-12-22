@@ -8,8 +8,6 @@ covers:
   - packages/gofish-graphics/src/ast/gofish.tsx
   - packages/gofish-graphics/src/ast/choice/firstFit.ts
   - packages/gofish-graphics/src/ast/choice/score.ts
-  - packages/gofish-graphics/src/ast/choice/labelChoice.ts
-  - packages/gofish-graphics/src/ast/choice/labelRows.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
   - packages/gofish-graphics/src/ast/displayList/paintSVG.tsx
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
@@ -572,10 +570,10 @@ scheduling, event dispatch, and hit-testing only.
 
 Every render path reaches layout through `runLayout`, and a spec without
 choices is laid out once (`layoutOnce`). A choice is a `firstFit([a, b, c])`
-value (`choice/firstFit.ts`), a label row of an axis whose `label.angle` is
-`"auto"`, or the tick step of a numeric axis, which every rebuildable render
-has. A spec with choices stands for the ordered list of straightline
-specs, the specs with each choice replaced by one of its alternatives. One
+value (`choice/firstFit.ts`), or the category row nearest the plot on an axis
+whose `label.angle` is `"auto"`. A spec with choices stands for the ordered
+list of straightline specs, the specs with each choice replaced by one of its
+alternatives. One
 `firstFit` value is one choice wherever it appears, and with several choices
 the one written later gives way first: `[a, b]` then `[x, y]` is tried as ax,
 ay, bx, by.
@@ -587,7 +585,10 @@ the `Straightline` for its alternative (`pick`), the first one unless the
 current spec names another. After a run, `next()` advances the last choice met
 that has alternatives left and forgets every choice met after it, so a choice
 met only under one alternative of another is tried only there. A run whose
-`Straightline` met no choice is the only one, and it is not scored. The order
+`Straightline` met no choice is the only one, and it is not scored. At most
+`MAX_TRIES` (64) specs are laid out: past that the render warns and draws the
+best of those tried. The limit is a count and not a time, so a spec draws the
+same on every machine. The order
 choices are met in is the order they are written in: a chart builder reads its
 options before its flow and its mark (`resolveNodes`), and marks are built in
 order.
@@ -595,9 +596,9 @@ order.
 **Where a choice is replaced.** A choice is replaced where its value is read,
 by `straightline(value, line)`, which copies a plain value with each choice in
 it replaced: a mark position (`resolveMarkResult`), a chart's options
-(`ChartBuilder.options`), a `.label()` call's options (`labelOptionsIn`), the
-render options (`runLayout`), and a label row of an `"auto"` axis
-(`autoRowSetting`). The build-time places read the trace from the build's
+(`ChartBuilder.options`), the render options (`runLayout`), and the nearest
+category row of an `"auto"` axis (`autoRowSetting`). The build-time places
+read the `Straightline` from the build's
 `LayerContext.straightline`, which each child context inherits, and the
 layout-time places from `RenderSession.straightline`. A choice met with
 neither throws: it is outside a render.
@@ -610,34 +611,23 @@ render's. The render's interaction runtime, which the render terminal adds to
 the options after the first resolve, is carried into every try.
 `scoreLayout` (`choice/score.ts`) scores the finished layout:
 `[pixels drawn past the size, label overlap area, overlapping label pairs]`,
-read off the layout's warnings and every label's box (axis labels and the text
-of `.label()`, `collectLabelBoxes`; a label node's box is centered on the
-middle of its extent, as it is lowered). The first spec with no pixels past the
-size and no overlapping pair is drawn; when none passes, the one with the
-least score, the earlier on a tie, laid out once more unless it was the last
-laid out (two trees can share a part built once). Each try is a full build
+read off the layout's warnings and the box of every painted label (axis labels
+and the text of `.label()`, `collectLabelBoxes`; a label node's box is centered
+on the middle of its extent, as it is lowered). The first spec with no pixels
+past the size and no overlapping pair is drawn; when none passes, the one with
+the least score, the earlier on a tie. Each try is a full build
 and layout, with no work shared between tries. A node built before the render
 has no `rebuild`, so if its first spec does not pass and another must be
 tried, `runLayout` throws. So does a rebuild that holds a node laid out
 before (a part built once, outside the render, such as `position`'s
 children), since layout writes a node once.
 
-**Choices of labels are settled apart.** An angle of a label row and a
-numeric axis's tick step are choices of labels (`choice/labelChoice.ts`;
-`labelsAt` says which `firstFit` in the options is one, by where it sits:
-`axes.<x|y>.label.angle`, or `axes.<x|y>.label` whose alternatives set only
-`angle` and `hidden`). The render's first `Straightline` (`Straightline.first()`)
-keeps them out of its order: each straightline spec is laid out with every
-choice of labels at its first alternative. If that fails,
-`firstPassing`'s `tests` (`labelTests` in `choice/labelRows.ts`) read each
-choice of labels off the layout and solve it on its own labels, and the spec
-is laid out again with the picks; while a choice's own labels fail there, it
-moves to its next alternative, at most `MAX_RELAYOUTS` times. A spec that
-cannot be built again keeps the layout in hand, with a warning. So an
-`"auto"` chart with three rows needs a few layouts, not one per combination
-of their settings. `runLayout(options, child, "literal")` puts every choice
-in the order instead, which picks the same; the tests use it as their
-oracle. See [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto).
+**What is not a choice.** A numeric axis draws fewer ticks when its labels
+would overlap, but that needs no second layout: every step's ticks are laid
+out, and `thinTicks` (`axes/thinTicks.ts`), run right after the layout, stops
+all but one step's from painting. So a chart with no choice is built and laid
+out once, and the check reads only the ticks that paint. See
+[Tick steps](/internals/frontend/axes#tick-steps).
 
 After the choice, `warnUnlabeledRows` warns about the hidden category rows of
 the chosen layout (see

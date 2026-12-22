@@ -76,15 +76,10 @@ among those, the earlier.
 ## Notes
 
 - **Layouts.** Each straightline spec tried is built and laid out on its own,
-  so a spec with choices costs up to one layout per straightline spec. A
-  choice of axis labels (an angle under `label`, or `label` whose
-  alternatives set only `angle` and `hidden`) is not in that count: each
-  label row is checked on its own and moves to its next alternative until
-  its labels fit, at most 8 more layouts.
+  so a spec with choices costs one layout for each one tried. At most 64 are
+  tried. Past that the best of the 64 is drawn, with a warning.
 - **One value, two places.** In Python a `first_fit` value used in two places
   is two choices, one per place ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).
-- **`label.angle: "auto"`.** An axis with `"angle": "auto"` has one choice per
-  label row, among 0, -45 and -90 degrees and hidden, for a category row only (see
-  [chart](/python/api/core/chart#axes)).
-- **`.label()` options.** A choice among the options of `.label()` is
-  JavaScript-only for now ([#1484](https://github.com/gofish-graphics/gofish-graphics/issues/1484)).
+- **`label.angle: "auto"`.** On an axis with `"angle": "auto"`, the
+  category labels nearest the plot are one choice, among 0, -45 and -90
+  degrees and hidden (see [chart](/python/api/core/chart#axes)).

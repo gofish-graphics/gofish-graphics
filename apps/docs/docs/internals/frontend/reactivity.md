@@ -78,11 +78,9 @@ The last hop cannot be explicit. A user callback reads an input through a
 zero-argument accessor (`n()`, `p.datum()`), so there is no argument to hand the
 registrar in. This is the one special case, and it is the one Solid has for its
 tracked reads (its `Listener`): a dynamic scope. `resolveContext.ts` holds one
-module variable, and `inBuildScope(context, fn)` sets it for one
+module variable, and `withRegistrar(registrar, fn)` sets it for one
 SYNCHRONOUS call and restores it after (it calls `fn` straight through when
-`context` is already the one in scope). The scope is the call's
-`LayerContext`: its registrar, and the straightline spec the build builds
-(`choice/firstFit.ts`), which a `firstFit` met in the call reads. One rule says where: `callMark`
+`registrar` is already the one in scope). One rule says where: `callMark`
 scopes the synchronous part of every mark call (a component thunk, a widget,
 a mark's resolve-time `live()` evaluation, which comes before its first
 `await`), and every user callback GoFish calls after an `await` is wrapped

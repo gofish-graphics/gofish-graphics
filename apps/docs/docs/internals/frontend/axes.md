@@ -9,6 +9,7 @@ covers:
   - packages/gofish-graphics/src/ast/axes/levels.ts
   - packages/gofish-graphics/src/ast/axes/timeRows.ts
   - packages/gofish-graphics/src/ast/axes/autoLabelAngle.ts
+  - packages/gofish-graphics/src/ast/axes/thinTicks.ts
   - packages/gofish-graphics/src/ast/axes/coordGuides.tsx
   - packages/gofish-graphics/src/ast/steps.ts
   - packages/gofish-graphics/src/ast/_node.ts
@@ -218,14 +219,14 @@ same way `side` is —
 `elaborateChrome → elaborationsFor → elaborate{Continuous,Ordinal}Axis → tickMark` /
 `elaborateOrdinalAxis` — landing on the `Text` mark's `rotate` prop, which is
 SVG's rotation, clockwise on screen, so it passes through unchanged. A number or
-array is a manual, always-on angle; `"auto"` picks one per category row (see
+array is a manual, always-on angle; `"auto"` picks one for the category row nearest the plot (see
 [Automatic label angle](#automatic-label-angle-label-angle-auto) below).
 
 **One placement rule.** `labelPlacement` (`axes/elaborate.tsx`) turns the
 authored angle into a `LabelRotation`: `rotate` (the value passed to `Text`),
 `textAnchor` (which end of the text is its origin, the point `Text` turns it
-about), `along` (what of the label sits at the tick, along the axis) and
-`anchor` (`along` as a `Constraint.align` anchor). One rule serves every side:
+about) and `anchor` (what of the label sits at the tick along the axis, as a
+`Constraint.align` anchor). One rule serves every side:
 
 - Upright, text along the axis, or text square across it (0°, ±90° on x;
   0°, ±90° on y): the label is centered on its tick, the path with no
@@ -239,8 +240,8 @@ about), `along` (what of the label sits at the tick, along the axis) and
 - On an x axis the tick pins the text's origin (`"baseline"`, which pins a
   node's own local origin; a text's x origin is its `textAnchor` point, the
   pivot). On a y axis a text's y origin is its box's top edge, not its
-  pivot, so the tick pins the box edge the near end is at (`"low"` or
-  `"high"`, mapped through the node's direction on y).
+  pivot, so the tick pins the box edge the near end is at (`"start"`
+  or `"end"`, by the node's direction on y).
 
 Across the axis every label is seated by its box's edge nearest the axis.
 Accepted approximation: on x the point at the tick is the near end's
@@ -319,17 +320,20 @@ error lists every level of the chart's dim, not only the axis that found it.
 
 ### Automatic label angle (`label.angle: "auto"`)
 
-`label.angle: "auto"` makes each category row a choice of its own among 0°,
-−45°, −90° and hidden, in that order. Angles are screen-clockwise, so the
+`label.angle: "auto"` makes the category row nearest the plot a choice among
+0°, −45°, −90° and hidden, in that order. The rows outside it name runs of its
+slots, so they have more room, and they stay upright. The nearest category row
+is the first one on its dim, whatever its depth: panel names over numeric axes
+are at depth 1, and they turn. Angles are screen-clockwise, so the
 turned defaults read up: by the placement rule above, a bottom row's label
 rises to its tick from the lower left and ends there, and at −90° it reads
 bottom to top, ending under its tick. An explicit angle means what it says:
 `angle: 45` or `firstFit([0, 45, 90])` turns clockwise and starts at the
 tick. A numeric row is never turned or hidden:
 `"auto"` there is upright, and the axis draws fewer ticks instead (see
-[Tick steps](#tick-steps) below). A `firstFit` of angles on a numeric axis
-is an error for the same reason, while a fixed angle there still turns its
-labels as written.
+[Tick steps](#tick-steps) below). A fixed angle or a `firstFit` of
+angles on a numeric axis turns its labels as written. The ticks thin before
+the check reads them, so there the first angle nearly always passes.
 
 **Why the whole chart is laid out again.** Turning a row changes more than
 how far the labels hang into the margin. A deeper row takes room from the
@@ -339,30 +343,20 @@ writes each node's box once (the bbox ledger), so a subtree cannot be laid
 out again with a different angle. So the render lays out the whole chart
 once per setting it tries, on a freshly built tree each time.
 
-**A row is settled apart.** A row's angle is a choice of labels
-(`choice/labelChoice.ts`), and so is a numeric axis's tick step. These are
-not in the render's list of straightline specs (see
-[Choices](/internals/core/rendering#choices)). A spec is laid out with every
-row at its first setting. Each row is then checked on its own labels
-(`choice/labelRows.ts`): no two overlap, and none whose tick is on the canvas
-reaches past it. A row that fails moves to its next setting, every failing
-row at once, and the spec is laid out again, at most `MAX_RELAYOUTS` (8)
-times, with a `[gofish:layout]` warning past that. Rows are checked apart,
-so a chart with three rows needs a few layouts, not one per combination of
-their settings. The drawn result is still checked as a whole. Laying every
-choice out in order (`runLayout(..., "literal")`) picks the same settings;
-the unit tests use it as their oracle.
+The choice is one of the render's choices, like any `firstFit`, so its
+settings are tried in the render's list of straightline specs (see
+[Choices](/internals/core/rendering#choices)): an `"auto"` axis alone needs at
+most four layouts. A setting is not predicted from the layout in hand: a turn
+changes the plot's width, so labels turned on paper in this layout would be
+compared at the wrong spacing.
 
-A row is not predicted from the layout in hand: a turn changes the plot's
-width, so labels turned on paper in this layout would be compared at the
-wrong spacing.
-
-**One choice per row.** Axis elaboration takes a `LabelRowSettings` function,
-`(row, field) => angle | "hidden" | undefined`, asked once per row. For an
+**One choice per axis.** Axis elaboration takes a `LabelRowSettings` function,
+`(row, category) => angle | "hidden" | undefined`, asked once per row;
+`category` gives a category row's field and whether it is the `nearest`. For an
 `"auto"` axis it is `autoRowSetting` (`axes/autoLabelAngle.ts`), which asks the
 render's straightline spec (`RenderSession.straightline`) for the row's
-alternative. A row is one choice, keyed by its axis, kind and depth, however
-many nodes draw a piece of it, so a grouped bar chart's product row slants as
+alternative. The choice is keyed by its dim, however many nodes draw a piece
+of the row, so a grouped bar chart's product row slants as
 one row in every region group. A manual `label.angle` becomes a settings
 function via `labelRowSettingsFromAngles`, and `label.hidden` hides every row.
 A hidden ordinal row is simply not elaborated: the node still claims the axis
@@ -371,29 +365,29 @@ per-level array is an error.
 
 ### Tick steps
 
-A numeric axis's ticks are a choice of labels too, made by default. The
-alternatives are the steps of a 1-2-5 ladder from the axis's usual step
-(`tickLadder` in `steps.ts`): the usual step, then each coarser one, so the
-axis takes the densest step whose labels do not overlap. Overlap alone
-moves a step: a label that hangs past the canvas is the layout's room to
-give, and dropping an end label to clear it would thin one axis and not
-its twin. The step is
-solved on the layout in hand: the labels each step would draw are made again
-where the axis would place them, by the same placement rule, without laying
-anything out. A tick step does not change the plot, so this prediction
-holds; the drawn result checks it.
+A numeric axis draws the densest of its steps whose labels do not overlap.
+The steps are a 1-2-5 ladder from the axis's usual step (`tickLadder` in
+`steps.ts`): the usual step, then each coarser one that leaves at least two
+ticks. This is not a choice of the render, because it needs no second layout.
+A tick label takes no room between the marks, so the axis lays out the ticks
+of every step at once. After the layout, `thinTicks` (`axes/thinTicks.ts`)
+reads each tick label's box where it landed, finds the first step whose
+labels clear each other, and hides the ticks of the others (`hidden()`, which
+keeps a node's place and stops its paint). So nothing moves, and the chart is
+built once. A tick's mark and its label are hidden together.
 
-Each axis is its own choice, keyed by its owner's place in the render's
-order of elaboration (`RenderSession.numericAxes`), which is the same in
-every build of one tree. So panels with their own ranges choose their steps
-apart. An axis with its own ticks (a unit with steps of its own, such as
-degrees), an axis whose ladder has one step, and a chart that cannot be laid
-out again get no choice. A tree with a part built once, before the render
-(the children of `position`, `offset`, `arrow` or `table`), cannot be laid
-out again: its labels keep their first setting, with a warning.
+Overlap alone moves a step: a label that hangs past the canvas is the
+layout's room to give, and dropping an end label to clear it would thin one
+axis and not its twin. When no step clears, the coarsest is drawn.
+
+Each axis elaborated in the render has its own `TickRow` on the session, so
+panels with their own ranges take their steps apart. A coord's guides
+(`axes/coordGuides.tsx`) are not thinned: they draw their grid lines and their
+labels from one list of ticks. Nor is an axis whose unit has steps of its own,
+such as degrees, or a time axis.
 
 **Tagging and reading labels.** Axis elaboration tags every tick and category
-label `Text` with `axisLabel = { dim, kind, depth, field }` (`kind` is
+label `Text` with `axisLabel = { dim, kind, depth }` (`kind` is
 `"ordinal"` or `"continuous"`; `depth` is the label's level depth on its dim,
 see [Levels](#levels)). The check reads them, with the text of `.label()`,
 through `collectLabelBoxes` (`choice/score.ts`), which puts every label in the

@@ -316,7 +316,8 @@ check a `firstFit` choice runs on a laid-out result reads each label's box
 from there (`collectLabelBoxes` in `choice/score.ts`; see
 [Choices](/internals/core/rendering#choices)). A label placed on the page
 inside a coordinate space is placed only when it is lowered, so the check
-does not read it.
+does not read it. Nor does it read a label that is not painted, such as the
+label of a hidden mark.
 
 Its size is known before layout, so its claim (`resolveExtent`) is its box at
 its base angle, centered on its origin, as a `Text` claims its own box. A label

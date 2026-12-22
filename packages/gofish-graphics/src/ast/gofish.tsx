@@ -303,17 +303,14 @@ export type AxisLabelOptions = {
    *  — matches Vega-Lite's `labelAngle` (e.g. `45` slants a label down to
    *  the right, `90` reads top-to-bottom).
    *
-   *  **`"auto"`** picks the angle for you, separately for each label row
-   *  (each level of the axis): the first of 0°, 45°, 90° at
-   *  which no two labels in that row collide (at least 2px apart). A
-   *  category row that collides at every angle is hidden and takes no
-   *  space; a continuous tick row cannot be hidden and keeps the angle
-   *  with the least overlap. So a grouped bar chart's crowded inner row
-   *  can slant (or disappear) while its roomy outer row stays upright.
-   *  Collisions are counted across the whole chart. The chart is
-   *  laid out once per angle tried, so it must be rebuildable: a chart
-   *  builder or a component thunk, not a prebuilt node (see
-   *  axes/autoLabelAngle.ts). "auto" cannot be an entry of a per-level
+   *  **`"auto"`** picks the setting of the category level nearest the plot:
+   *  the first of 0°, -45°, -90° and hidden with which the chart fits its
+   *  size and no two labels collide (at least 2px apart). Every other
+   *  level is upright, and a number axis draws fewer ticks instead
+   *  (`axes/thinTicks.ts`). It is a choice, as a `firstFit` is, so the
+   *  chart is laid out once per setting tried and must be rebuildable: a
+   *  chart builder or a component thunk, not a prebuilt node (see
+   *  `axes/autoLabelAngle.ts`). "auto" cannot be an entry of a per-level
    *  array.
    *
    *  A plain **number** applies to every level of the axis (e.g. both
@@ -1330,8 +1327,7 @@ type LayoutData = {
  * the live `gofish()` render path and the `gofishToSVG*` export paths.
  *
  * A spec with `firstFit` choices (`choice/firstFit.ts`), in it or in the
- * render's options, or an axis whose `label.angle` is `"auto"` (one choice
- * per label row), stands for a list of straightline specs. They are laid out
+ * render's options, or an axis whose `label.angle` is `"auto"`, stands for a list of straightline specs. They are laid out
  * in order, each on a tree built fresh as that straightline spec
  * (`GoFishNode.rebuild`), until one passes the check (`choice/score.ts`);
  * when none passes, the one with the least score is drawn. A spec with no
