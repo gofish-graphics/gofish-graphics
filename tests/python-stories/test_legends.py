@@ -5,6 +5,8 @@ places the block, and a legend can be written by hand as a chart of
 `domain(field)` or placed as `legend(field)`.
 """
 
+import statistics
+
 from gofish import (
     Binning,
     Color,
@@ -428,3 +430,192 @@ def story_bars_on_example():
 def story_bars_on_example_left():
     """The same, the block left of the plot, the example 160 px tall."""
     return bars(legend={"side": "left", "example": {"h": 160}}), {}
+
+
+# Each penguin's thirds of beak depth and beak length, as one value: "0 2"
+# is the shallowest third and the longest.
+BEAKS = [
+    d
+    for d in PENGUINS
+    if d["Beak Length (mm)"] is not None and d["Beak Depth (mm)"] is not None
+]
+
+
+def third(column):
+    cuts = statistics.quantiles(
+        [d[column] for d in BEAKS], n=3, method="inclusive"
+    )
+    return lambda x: sum(x >= c for c in cuts)
+
+
+depth_third = third("Beak Depth (mm)")
+length_third = third("Beak Length (mm)")
+BEAK_THIRDS = [
+    {
+        **d,
+        "thirds": f"{depth_third(d['Beak Depth (mm)'])} "
+        f"{length_third(d['Beak Length (mm)'])}",
+    }
+    for d in BEAKS
+]
+
+BIVARIATE = Color.palette(
+    {
+        "0 0": "#e8e8e8",
+        "0 1": "#ace4e4",
+        "0 2": "#5ac8c8",
+        "1 0": "#dfb0d6",
+        "1 1": "#a5add3",
+        "1 2": "#5698b9",
+        "2 0": "#be64ac",
+        "2 1": "#8c62aa",
+        "2 2": "#3b4994",
+    }
+)
+
+
+def note(s, **options):
+    """An annotation's text."""
+    return text(text=s, font={"size": 10}, fill="#444", **options)
+
+
+def split_thirds(rows):
+    """Each value split into its two parts, the deepest first, so it is on
+    top."""
+    parts = [
+        {**d, "depth": d["thirds"].split(" ")[0], "length": d["thirds"].split(" ")[1]}
+        for d in rows
+    ]
+    return sorted(parts, key=lambda d: (-int(d["depth"]), int(d["length"])))
+
+
+def story_bivariate():
+    """A color of two fields at once, and its legend: the values of the one
+    color scale, split back into their two parts and laid out as a grid."""
+    return (
+        layer(
+            [
+                spread(
+                    [
+                        chart(BEAK_THIRDS, w=320, h=260)
+                        .flow(scatter(x="Beak Length (mm)", y="Beak Depth (mm)"))
+                        .mark(circle(r=3.5, fill="thirds")),
+                        layer(
+                            [
+                                chart(domain("thirds"), axes=False)
+                                .flow(
+                                    derive(split_thirds),
+                                    spread(by="length", dir="x", spacing=1),
+                                    spread(by="depth", dir="y", spacing=1),
+                                )
+                                .mark(rect(w=22, h=22, fill="thirds"))
+                                .name("grid"),
+                                note("longer beak →").name("xTitle"),
+                                note("deeper beak →", rotate=-90).name("yTitle"),
+                            ]
+                        ).relate(
+                            lambda grid, xTitle, yTitle: [
+                                Constraint.distribute(
+                                    [xTitle, grid], dir="y", spacing=4
+                                ),
+                                Constraint.align([grid, xTitle], x="middle"),
+                                Constraint.distribute(
+                                    [yTitle, grid], dir="x", spacing=4
+                                ),
+                                Constraint.align([grid, yTitle], y="middle"),
+                            ]
+                        ),
+                    ],
+                    dir="x",
+                    spacing=24,
+                    alignment="start",
+                )
+            ],
+            scales={"thirds": {"color": BIVARIATE}},
+        ),
+        HAND_PLACED,
+    )
+
+
+def five_numbers(xs):
+    xs = sorted(x for x in xs if x is not None)
+    q1, median, q3 = statistics.quantiles(xs, n=4, method="inclusive")
+    return {"lo": xs[0], "q1": q1, "median": median, "q3": q3, "hi": xs[-1]}
+
+
+def box_glyph():
+    """The box plot's glyph, as the BoxPlot story draws it."""
+    mass = field("Body Mass (g)").reduce(five_numbers, unit="g")
+    return layer(
+        [
+            rect(x=11.5, w=1, y=mass.lo(), y2=mass.hi(), fill="gray").name(
+                "whisker"
+            ),
+            rect(w=24, y=mass.q1(), y2=mass.q3(), fill="Species").name("box"),
+            rect(w=24, h=1.5, y=mass.median(), fill="white").name("median"),
+        ]
+    )
+
+
+def tick(w):
+    """A thin line from a part to its note."""
+    return rect(w=w, h=0.75, fill="#999")
+
+
+def box_notes(whisker, box, median, tHi, tQ3, tMed, tQ1, tLo, nHi, nQ3, nMed, nQ1, nLo):
+    parts = [
+        (whisker, "end", tHi, nHi),
+        (box, "end", tQ3, nQ3),
+        (median, "middle", tMed, nMed),
+        (box, "start", tQ1, nQ1),
+        (whisker, "start", tLo, nLo),
+    ]
+    return [
+        constraint
+        for part, edge, line, label in parts
+        for constraint in (
+            Constraint.distribute([part, line], dir="x", spacing=1),
+            Constraint.distribute([line, label], dir="x", spacing=4),
+            Constraint.align([part, line, label], y=[edge, "middle", "middle"]),
+        )
+    ]
+
+
+def story_how_to_read_box_plot():
+    """How to read a box plot: the Gentoo box drawn again by the same glyph,
+    taller, on a scale of its own, with a note on each of its parts."""
+    return (
+        spread(
+            [
+                chart(PENGUINS, h=300)
+                .flow(spread(by="Species", dir="x", spacing=40))
+                .mark(box_glyph()),
+                chart(
+                    [d for d in PENGUINS if d["Species"] == "Gentoo"],
+                    axes=False,
+                    h=320,
+                    scales={"g": {"domain": "independent"}},
+                ).mark(
+                    layer(
+                        [
+                            box_glyph(),
+                            tick(41.5).name("tHi"),
+                            tick(30).name("tQ3"),
+                            tick(30).name("tMed"),
+                            tick(30).name("tQ1"),
+                            tick(41.5).name("tLo"),
+                            note("largest value").name("nHi"),
+                            note("75% of penguins weigh less").name("nQ3"),
+                            note("median").name("nMed"),
+                            note("25% of penguins weigh less").name("nQ1"),
+                            note("smallest value").name("nLo"),
+                        ]
+                    ).relate(box_notes)
+                ),
+            ],
+            dir="x",
+            spacing=40,
+            alignment="end",
+        ),
+        HAND_PLACED,
+    )

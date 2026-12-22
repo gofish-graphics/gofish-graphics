@@ -31,6 +31,7 @@ import { seafood, catchLocations } from "../src/data/catch";
 import { penguins } from "../src/data/penguins";
 import { gapminderCountries } from "../src/data/gapminderCountries";
 import { color } from "../src/color";
+import { quantileSorted } from "d3-array";
 
 const meta: Meta = {
   title: "Legends",
@@ -391,4 +392,160 @@ export const BarsOnExample: StoryObj = {
 export const BarsOnExampleLeft: StoryObj = {
   render: () =>
     show(bars({ legend: { side: "left", example: { h: 160 } } })),
+};
+
+// ─── Two legends the members do not draw ─────────────────────────────────────
+
+// Each penguin's thirds of beak depth and beak length, as one value: "0 2"
+// is the shallowest third and the longest.
+const beaks = penguins.filter(
+  (d) => d["Beak Length (mm)"] !== null && d["Beak Depth (mm)"] !== null
+);
+const third = (column: "Beak Length (mm)" | "Beak Depth (mm)") => {
+  const xs = beaks.map((d) => d[column]!).sort((a, b) => a - b);
+  const cuts = [1 / 3, 2 / 3].map((q) => quantileSorted(xs, q)!);
+  return (x: number) => cuts.filter((c) => x >= c).length;
+};
+const depthThird = third("Beak Depth (mm)");
+const lengthThird = third("Beak Length (mm)");
+const beakThirds = beaks.map((d) => ({
+  ...d,
+  thirds: `${depthThird(d["Beak Depth (mm)"]!)} ${lengthThird(d["Beak Length (mm)"]!)}`,
+}));
+
+const bivariate = Color.palette({
+  "0 0": "#e8e8e8",
+  "0 1": "#ace4e4",
+  "0 2": "#5ac8c8",
+  "1 0": "#dfb0d6",
+  "1 1": "#a5add3",
+  "1 2": "#5698b9",
+  "2 0": "#be64ac",
+  "2 1": "#8c62aa",
+  "2 2": "#3b4994",
+});
+
+/** An annotation's text. */
+const note = (s: string, options: object = {}) =>
+  text({ text: s, font: { size: 10 }, fill: "#444", ...options });
+
+/** A color of two fields at once, and its legend: the values of the one
+ *  color scale, split back into their two parts and laid out as a grid. */
+export const Bivariate: StoryObj = {
+  render: () =>
+    show(
+      layer({ scales: { thirds: { color: bivariate } } }, [
+        spread({ dir: "x", spacing: 24, alignment: "start" }, [
+          chart(beakThirds, { w: 320, h: 260 })
+            .flow(scatter({ x: "Beak Length (mm)", y: "Beak Depth (mm)" }))
+            .mark(circle({ r: 3.5, fill: "thirds" })),
+          layer([
+            chart(domain("thirds"), { axes: false })
+              .flow(
+                derive((rows) =>
+                  rows
+                    .map((d) => {
+                      const [depth, length] = String(d.thirds).split(" ");
+                      return { ...d, depth, length };
+                    })
+                    // Deepest first, so it is on top.
+                    .sort(
+                      (a, b) => +b.depth - +a.depth || +a.length - +b.length
+                    )
+                ),
+                spread({ by: "length", dir: "x", spacing: 1 }),
+                spread({ by: "depth", dir: "y", spacing: 1 })
+              )
+              .mark(rect({ w: 22, h: 22, fill: "thirds" }))
+              .name("grid"),
+            note("longer beak →").name("xTitle"),
+            note("deeper beak →", { rotate: -90 }).name("yTitle"),
+          ]).relate(({ grid, xTitle, yTitle }: any) => [
+            Constraint.distribute({ dir: "y", spacing: 4 }, [xTitle, grid]),
+            Constraint.align({ x: "middle" }, [grid, xTitle]),
+            Constraint.distribute({ dir: "x", spacing: 4 }, [yTitle, grid]),
+            Constraint.align({ y: "middle" }, [grid, yTitle]),
+          ]),
+        ]),
+      ]),
+      handPlaced
+    ),
+};
+
+const fiveNumbers = (xs: (number | null)[]) => {
+  const s = xs.filter((x): x is number => x !== null).sort((a, b) => a - b);
+  return {
+    lo: s[0],
+    q1: quantileSorted(s, 0.25)!,
+    median: quantileSorted(s, 0.5)!,
+    q3: quantileSorted(s, 0.75)!,
+    hi: s[s.length - 1],
+  };
+};
+const mass = field("Body Mass (g)").reduce(fiveNumbers, { unit: "g" });
+
+/** The box plot's glyph, as the BoxPlot story draws it. */
+const boxGlyph = () =>
+  layer([
+    rect({ x: 11.5, w: 1, y: mass.lo(), y2: mass.hi(), fill: "gray" }).name(
+      "whisker"
+    ),
+    rect({ w: 24, y: mass.q1(), y2: mass.q3(), fill: "Species" }).name("box"),
+    rect({ w: 24, h: 1.5, y: mass.median(), fill: "white" }).name("median"),
+  ]);
+
+/** A thin line from a part to its note. */
+const tick = (w: number) => rect({ w, h: 0.75, fill: "#999" });
+
+/** How to read a box plot: the Gentoo box drawn again by the same glyph,
+ *  taller, on a scale of its own, with a note on each of its parts. An
+ *  `example` hangs a guide on a field; a note on a part of a mark that
+ *  shows a statistic is written by hand. */
+export const HowToReadBoxPlot: StoryObj = {
+  render: () =>
+    show(
+      spread({ dir: "x", spacing: 40, alignment: "end" }, [
+        chart(penguins, { h: 300 })
+          .flow(spread({ by: "Species", dir: "x", spacing: 40 }))
+          .mark(boxGlyph()),
+        chart(
+          penguins.filter((d) => d.Species === "Gentoo"),
+          { axes: false, h: 320, scales: { g: { domain: "independent" } } }
+        ).mark(
+          layer([
+            boxGlyph(),
+            // The whisker sits 12.5 px into the box, so its lines are longer.
+            tick(41.5).name("tHi"),
+            tick(30).name("tQ3"),
+            tick(30).name("tMed"),
+            tick(30).name("tQ1"),
+            tick(41.5).name("tLo"),
+            note("largest value").name("nHi"),
+            note("75% of penguins weigh less").name("nQ3"),
+            note("median").name("nMed"),
+            note("25% of penguins weigh less").name("nQ1"),
+            note("smallest value").name("nLo"),
+          ]).relate((n: any) =>
+            (
+              [
+                [n.whisker, "end", n.tHi, n.nHi],
+                [n.box, "end", n.tQ3, n.nQ3],
+                [n.median, "middle", n.tMed, n.nMed],
+                [n.box, "start", n.tQ1, n.nQ1],
+                [n.whisker, "start", n.tLo, n.nLo],
+              ] as const
+            ).flatMap(([part, edge, line, label]) => [
+              Constraint.distribute({ dir: "x", spacing: 1 }, [part, line]),
+              Constraint.distribute({ dir: "x", spacing: 4 }, [line, label]),
+              Constraint.align({ y: [edge, "middle", "middle"] }, [
+                part,
+                line,
+                label,
+              ]),
+            ])
+          )
+        ),
+      ]),
+      handPlaced
+    ),
 };

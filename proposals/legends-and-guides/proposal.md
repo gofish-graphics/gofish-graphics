@@ -918,4 +918,4 @@ The prototypes found these. Each is a place where today's engine treats a second
 
 - [`research/prior-work.md`](research/prior-work.md): 30 systems in four groups (grammars, maps, UI frameworks, papers), eight architectural models, and a vocabulary count.
 - [`research/infographic-legends.md`](research/infographic-legends.md): the 34-piece corpus, a taxonomy of 21 patterns, practitioner quotes, and image credits. Reference images are third-party work, shown as cited precedent on the review page only. They are not committed to the repository, so five of the pictures near the top of this file load only on the artifact page. The Du Bois plate and the weather keys are public domain and are committed.
-- Prototype stories: `packages/gofish-graphics/stories/_proposals/LegendsGuides.stories.tsx` (18 stories and 2 bug repros).
+- Prototype stories: replaced by `packages/gofish-graphics/stories/Legends.stories.tsx`, drawn with the built API.
