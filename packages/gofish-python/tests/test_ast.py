@@ -2043,6 +2043,8 @@ NO_CHOICE = "does not take a first_fit"
         lambda c: chart([], padding=c),
         lambda c: chart([], axes={"x": {"side": c}}),
         lambda c: chart([], first_fit([dict(w=c)])),
+        lambda c: spread(by="k", dir="x", axes={"x": {"label": {"angle": c}}}),
+        lambda c: layer([rect()], axes={"x": {"label": c}}),
         lambda c: chart([]).flow(c),
         lambda c: chart([]).mark(rect()).render(axes={"x": c}),
     ],

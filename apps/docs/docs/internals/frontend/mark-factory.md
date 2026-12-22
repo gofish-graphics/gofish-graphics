@@ -324,7 +324,9 @@ TYPE: it returns `StripLive<O>`, which is why `line`/`ribbon`'s `produce` reads
 The other half of `withGoFish.ts` is `createNodeOperator` /
 `createNodeOperatorSequential`, which every low-level operator (`layer`,
 `spreadX`, `Frame`, …) is built from, and `reifyChildren`, which
-`createNodeOperator` and `createRelationalMark`'s combinator form share. They
+`createNodeOperator` and `combinator` (`marks/chart.ts`) share. `combinator`
+makes the mark a user writes from a function of the built children: `position`,
+`offset`, `arrow` and the combinator form of a relational mark. They
 flatten the children array, await its promises, and then reify each child into a `GoFishAST`, through one `reifyChild`
 shared by both loops: every child goes to `resolveMarkResult`
 (`marks/markResult.ts`), the single place that knows all the shapes. Five get in:

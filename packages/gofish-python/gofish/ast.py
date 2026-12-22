@@ -392,7 +392,9 @@ def _no_choice(where: str) -> TypeError:
     )
 
 
-def _scan_options(construct: str, options: Dict[str, Any]) -> Dict[str, List["_PendingAccessor"]]:
+def _scan_options(
+    construct: str, options: Dict[str, Any], choices: bool = False
+) -> Dict[str, List["_PendingAccessor"]]:
     """The accessors in a construct's options, by option key, in one walk.
 
     A Python callable crosses to JS only as a channel accessor, which the
@@ -401,13 +403,17 @@ def _scan_options(construct: str, options: Dict[str, Any]) -> Dict[str, List["_P
     would reach JS as an RPC handle it never resolves, so it fails loudly
     here. The `Mark` / `Operator` keeps the result, so serializing and
     registering its accessors never walks large options (`join`'s rows) again.
+
+    A ``first_fit`` fails here too. Only a chart's options hold ``choices``,
+    in the fields whose type takes one (``_to_wire`` wrote those): an operator
+    or a layer shares the type of ``axes``, but reads no choice in it.
     """
     found: Dict[str, List[_PendingAccessor]] = {}
     for key, value in options.items():
         accessors: List[_PendingAccessor] = []
 
         def visit(x: Any, key: str = key, accessors: list = accessors) -> Any:
-            if isinstance(x, FirstFit):
+            if isinstance(x, FirstFit) or (not choices and isinstance(x, _Choice)):
                 raise _no_choice(f"{construct}: {key}")
             if isinstance(x, _PendingAccessor):
                 accessors.append(x)
@@ -4435,6 +4441,10 @@ def offset(
     return OffsetMark("offset", child=child, x=x, y=y)
 
 
+class _Choice(dict):
+    """The wire form of a ``FirstFit``."""
+
+
 class FirstFit:
     """A ``first_fit([a, b, c])`` choice: the alternatives, in order. Mirrors
     JS ``firstFit`` (``packages/gofish-graphics/src/ast/choice/firstFit.ts``).
@@ -4461,10 +4471,9 @@ class FirstFit:
 
     def to_wire(self, write: Callable[[Any], Any]) -> dict:
         """The choice's wire form, each alternative written by ``write``."""
-        return {
-            "type": "firstFit",
-            "alternatives": [write(a) for a in self.alternatives],
-        }
+        return _Choice(
+            type="firstFit", alternatives=[write(a) for a in self.alternatives]
+        )
 
     def to_dict(self, payload: "_Payload") -> dict:
         """A choice in a mark position: the choice of its marks' IR."""
@@ -4559,7 +4568,7 @@ def _chart_options(options: Union[Dict[str, Any], FirstFit]) -> Dict[str, Any]:
     if isinstance(options, FirstFit):
         return options.to_wire(_chart_options)
     opts = _chart_opts(**options)
-    _scan_options("chart", opts)
+    _scan_options("chart", opts, choices=True)
     return opts
 
 

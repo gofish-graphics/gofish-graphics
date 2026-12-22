@@ -80,8 +80,8 @@ export class LayerContext {
    * boundary (a `createMark` body) gets the registrar of the scope it bounds
    * (`new LayerContext(undefined, ctx.registrar, ctx.straightline)`). A root
    * built with none takes the registrar of the synchronous user call it is built in, if any
-   * (a node operator called in a component thunk, or a mark user code calls
-   * directly, {@link markContext}), and carries it on from then on. This is the one fallback to the scope.
+   * (a mark user code calls directly, {@link markContext}, or a node
+   * operator called in the body of a component), and carries it on from then on. This is the one fallback to the scope.
    */
   readonly registrar: Registrar | undefined;
 
@@ -90,7 +90,7 @@ export class LayerContext {
    * which alternative each `firstFit` met in its scope takes. It is carried
    * as the registrar is: a nested registry has its parent's, and a root has
    * the one it was given (a render's build), or the one of the mark call it is
-   * built in (a node operator called in a component thunk).
+   * built in.
    */
   readonly straightline: Straightline | undefined;
 

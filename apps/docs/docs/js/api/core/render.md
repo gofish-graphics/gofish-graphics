@@ -279,8 +279,7 @@ A few rules:
 - `"auto"` cannot be an entry of a per-level array. To set the outer rows'
   angles too, write the whole array.
 - A chart that cannot be laid out again keeps upright labels, with a console
-  warning. That is a node built before the render, or a chart inside
-  `position`, `offset`, `arrow` or `table`.
+  warning. That is a chart with a node built before the render in it.
 - Each axis has its own choice, so `x` and `y` can both be `"auto"`.
 - When a category row is hidden and no legend shows its field, GoFish logs a
   console warning, because nothing on the chart names those categories any

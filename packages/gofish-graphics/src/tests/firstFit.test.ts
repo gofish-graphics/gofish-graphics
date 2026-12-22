@@ -25,6 +25,7 @@ import {
   enclose,
   firstFit,
   group,
+  join,
   layer,
   line,
   position,
@@ -478,46 +479,55 @@ async function main() {
   }
 
   {
-    // "auto" under position: the children are built once, so the chart cannot
-    // be laid out again. It is drawn upright, as `angle: 0` draws it.
+    // A chart built before the render is a node, and cannot be laid out again.
+    // "auto" draws it upright, as `angle: 0` does. A chart in a combinator is
+    // built with the spec that holds it, so its labels turn as they do alone.
     const fruit = ["Strawberries", "Blueberries", "Watermelons", "Pineapples"];
-    const figure = (angle: unknown) =>
+    const bars = () =>
+      chart(fruit.map((f, i) => ({ f, n: 10 + i })))
+        .flow(spread({ by: "f", dir: "x" }))
+        .mark(rect({ h: "n" }));
+    const figure = async (angle: unknown, built: boolean) =>
       layer([
         position({ x: 40, y: 20 }, [
-          chart(fruit.map((f, i) => ({ f, n: 10 + i })))
-            .flow(spread({ by: "f", dir: "x" }))
-            .mark(rect({ h: "n" })),
+          built ? await (bars() as any).resolve() : bars(),
         ]),
       ]).toDisplayList({
         w: 160,
         h: 200,
         axes: { x: { label: { angle } } },
       } as any);
+    const draw = async (angle: unknown, built = false) =>
+      JSON.stringify(items(await figure(angle, built)), noIds);
     const warned: string[] = [];
     const warn = console.warn;
     console.warn = (m: string) => warned.push(m);
     try {
-      const drawn = JSON.stringify(items(await figure("auto")), noIds);
+      const drawn = await draw("auto", true);
       const auto = warned.filter((m) => m.includes('label.angle: "auto"'));
-      const upright = JSON.stringify(items(await figure(0)), noIds);
       check(
-        "auto under position keeps its labels upright, and says so once",
-        drawn === upright &&
+        "auto over a built chart keeps its labels upright, and says so once",
+        drawn === (await draw(0, true)) &&
           drawn.includes("Strawberries") &&
           auto.length === 1 &&
           auto[0].startsWith("[gofish:layout]") &&
           auto[0].includes("built once"),
         auto
       );
+      check(
+        "a firstFit there is an error",
+        (await thrown(() => draw(firstFit([0, 90]), true)))?.includes(
+          "built once"
+        ) === true
+      );
+      check(
+        "a chart in position turns its labels, by auto and by firstFit",
+        (await draw(firstFit([0, 90]))) === (await draw(90)) &&
+          (await draw("auto")) !== (await draw(0))
+      );
     } finally {
       console.warn = warn;
     }
-    check(
-      "a firstFit there is an error",
-      (await thrown(() => figure(firstFit([0, 90]))))?.includes(
-        "built once"
-      ) === true
-    );
   }
   {
     const placement = firstFit(["outset-top", "inset-top"]) as any;
@@ -695,11 +705,15 @@ async function main() {
       )
     );
     const names = ["Strawberries", "Blueberries", "Watermelons"];
-    const labels = position({ x: 40, y: 20 }, [
+    const bars = () =>
       chart(names.map((f, i) => ({ f, n: 10 + i })))
         .flow(spread({ by: "f", dir: "x" }))
-        .mark(rect({ h: "n" })),
-    ]) as any;
+        .mark(rect({ h: "n" })) as any;
+    // Two of them: the second is met after the first stops the build.
+    const labels = [
+      position({ x: 40, y: 20 }, [await bars().resolve()]),
+      position({ x: 40, y: 20 }, [await bars().resolve()]),
+    ];
     const warn = console.warn;
     const warned: string[] = [];
     console.warn = (m: string) => warned.push(m);
@@ -708,7 +722,7 @@ async function main() {
       check(
         "auto falls back: the first tree keeps its parts and refs",
         whole(
-          await drawnTree(layer([wide(20), Outline({}) as any, labels]), {
+          await drawnTree(layer([wide(20), Outline({}) as any, ...labels]), {
             w: 160,
             h: 200,
             axes: { x: { label: { angle: "auto" } } },
@@ -747,6 +761,30 @@ async function main() {
       "choices give way in the written order, not the order they are built",
       slowFirst.join() === "60,10" && slowLast.join() === "60,10",
       [slowFirst, slowLast]
+    );
+  }
+
+  {
+    // The same in a combinator with a node of its own, at any depth: the
+    // picks of the tries, in the order they are drawn.
+    const tried: string[] = [];
+    const part = (name: string) =>
+      firstFit(
+        [1, 2].map((n) => () => {
+          tried.push(name + n);
+          return rect({ w: 100, h: 10 });
+        }) as any
+      ) as any;
+    const count = tried.length;
+    await layer([
+      position({ x: 0 }, [spread({ dir: "x" }, [part("a")])]) as any,
+      position({ x: 50 }, [part("b")]) as any,
+    ]).toDisplayList({ w: 50, h: 50 });
+    const specs = tried.slice(count + 2).join(" ");
+    check(
+      "choices inside sibling position()s give way in the written order",
+      specs === "a1 b1 a1 b2 a2 b1 a2 b2",
+      specs
     );
   }
 
@@ -790,6 +828,15 @@ async function main() {
         message
       );
     }
+  }
+  {
+    // The rows of a join are data, which may refer to themselves.
+    const row: any = { k: "a", n: 1 };
+    row.self = row;
+    check(
+      "the data in an operator's options is not searched",
+      (await thrown(() => join([row], { on: "k" }))) === undefined
+    );
   }
   {
     // Hidden labels on a number axis: the error of the plain option, at every

@@ -23,7 +23,7 @@ import {
   resolveMarkResult,
 } from "./marks/markResult";
 import { withRegistrar } from "../interaction/resolveContext";
-import { rejectChoices, withStraightline } from "./choice/firstFit";
+import { withStraightline } from "./choice/firstFit";
 import { collectNotes, keepNotes } from "./diagnostics";
 import {
   CHANNEL_INFER,
@@ -146,10 +146,15 @@ function hasRenderMethod(value: any): value is GoFishNode {
  */
 async function reifyChild(
   child: unknown,
-  layerContext: LayerContext
+  layerContext: LayerContext,
+  rows?: unknown,
+  key?: string | number
 ): Promise<GoFishAST | undefined> {
   if (child == null) return undefined;
-  return (await resolveMarkResult(child as any, layerContext)) ?? undefined;
+  return (
+    (await resolveMarkResult(child as any, layerContext, rows, key)) ??
+    undefined
+  );
 }
 
 /** The GoFishNode methods `addRenderMethod` republishes on a promise: each one
@@ -276,12 +281,12 @@ function parseOperatorArgs<T extends Record<string, any>, C>(
 /**
  * Turn a low-level `(opts, children) => node` function into an operator that
  * flattens deeply nested children, awaits promises anywhere in them, and lets
- * `opts` be omitted. `name` is what a user calls it by, when a user can: a
- * `firstFit` in its options is an error, as in those of a mark (`withWire`).
+ * `opts` be omitted. It builds its node when it is called, so it is for
+ * operators called while a build runs; what a user writes in a spec is a mark,
+ * which each build builds (`combinator` in marks/chart.ts).
  */
 export function createNodeOperator<T extends Record<string, any>, R>(
-  func: (opts: T, children: GoFishAST[]) => R,
-  name?: string
+  func: (opts: T, children: GoFishAST[]) => R
 ): {
   (opts?: T, children?: GoFishChildrenInput): PromiseWithRender<Awaited<R>>;
   (children: GoFishChildrenInput): PromiseWithRender<Awaited<R>>;
@@ -292,7 +297,6 @@ export function createNodeOperator<T extends Record<string, any>, R>(
         args,
         "createNodeOperator"
       );
-      if (name !== undefined) rejectChoices(opts, `${name}()`);
       return func(opts, await reifyChildren(children ?? null));
     })();
     return addRenderMethod(promise) as PromiseWithRender<Awaited<R>>;
@@ -306,11 +310,13 @@ export function createNodeOperator<T extends Record<string, any>, R>(
  * a child list means the same thing to all of them.
  */
 export async function reifyChildren(
-  children: GoFishChildrenInput
+  children: GoFishChildrenInput,
+  // Built before the first `await`, so a node operator called in a user call
+  // (a `createMark` body) takes that call's registrar (`LayerContext.registrar`).
+  layerContext: LayerContext = new LayerContext(),
+  rows?: unknown,
+  key?: string | number
 ): Promise<GoFishAST[]> {
-  // Built before the first `await`, so a combinator called in a user call (a
-  // component thunk) takes that call's registrar (`LayerContext.registrar`).
-  const layerContext = new LayerContext();
   const flattened = await flattenAndAwaitPromises<
     | GoFishAST
     | Promise<GoFishAST>
@@ -319,7 +325,7 @@ export async function reifyChildren(
     | Mark<any>
   >(children);
   const resolvedAll = await resolveEach(flattened, layerContext, (child) =>
-    reifyChild(child, layerContext)
+    reifyChild(child, layerContext, rows, key)
   );
   return resolvedAll.filter(
     (child): child is GoFishAST => child != null && !(child instanceof Promise)

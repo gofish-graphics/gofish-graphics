@@ -90,8 +90,8 @@ a mark's and an operator's channel functions, a `createMark` body, a
 operator's layout function (`time.sequence` reads its clock as the first
 statement of its layout, and `time.transition` reads its playhead in its
 `produce`). A root `LayerContext` built with no registrar of its own takes the
-one in scope (`scopedRegistrar`); that is how a node operator, which builds
-when it is called, finds its chart when it is called in a component thunk.
+one in scope (`scopedRegistrar`); that is how a mark user code calls directly, or a
+node operator, which builds when it is called, finds its chart.
 `callMark` and `resolveMarkResult` take the context as a required argument,
 so a call site with no context is a type error rather than a read that
 registers with nothing. User code may still call a mark directly
@@ -156,7 +156,7 @@ tick of the value. If nothing registers during a resolve, the runtime reports
 > A node operator (`Layer`, `Spread`, ...) builds when it is called, not when
 > its chart resolves, so one called outside every scope (at the top level of a
 > module) has no chart to register with. The public combinators (`layer([...])`,
-> `spread(opts, [...])`) are marks, which resolve in their caller's context, so
+> `spread(opts, [...])`, `position(opts, [...])`, `line(opts, [...])`) are marks, which resolve in their caller's context, so
 > this reaches only the internal node operators. Making those lazy too would
 > let the constructor fallback above go.
 

@@ -1365,8 +1365,8 @@ export async function runLayout(
           if (!(e instanceof BuiltOnce)) throw e;
           return cannotLayOutAgain(
             line,
-            "part of it was built once, before the render (the children of " +
-              "position, offset, arrow or table) (#1497)"
+            "part of it is a node, which was built once, before the render. " +
+              "Put the chart or the mark there instead"
           );
         }
       }

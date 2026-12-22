@@ -32,8 +32,8 @@ import {
 export type RenderOptions = Record<string, unknown>;
 
 /** A surface resolved to the node to export and the options to export it
- *  with. `built` marks a node built before the render (a node operator
- *  builds when it is called), which the render cannot build again. */
+ *  with. `built` marks a node built before the render (an internal
+ *  node operator builds when it is called), which the render cannot build again. */
 export type ResolvedSurface = {
   node: GoFishNode;
   options: RenderOptions;

@@ -241,7 +241,10 @@ export function rejectChoices(
     }
     for (const v of value.values) rejectChoices(v, what, type, path);
   } else if (Array.isArray(value)) {
-    for (const v of value) rejectChoices(v, what, undefined, path);
+    // Not below its items: a list may be the author's data (`join`'s rows),
+    // which can be long, or refer to itself.
+    for (const v of value)
+      if (v instanceof FirstFit) rejectChoices(v, what, undefined, path);
   } else if (Frontend.isPlainObject(value)) {
     for (const [k, v] of Object.entries(value)) {
       const field = branches.flatMap((b) =>

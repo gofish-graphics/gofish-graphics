@@ -609,8 +609,8 @@ category row of an `"auto"` axis (`autoRowSetting`). The build-time places
 read the `Straightline` from the build's
 `LayerContext.straightline`, which each child context inherits, and the
 layout-time places from `RenderSession.straightline`. A root context made
-inside a user call (a node operator in a component thunk or a `createMark`
-body) takes the one of that call, which `withStraightline` scopes as
+inside a user call (a mark the code of a component calls directly) takes the
+one of that call, which `withStraightline` scopes as
 `withRegistrar` scopes the registrar (see
 [Reactivity](/internals/frontend/reactivity#the-registrar-scope)). A choice met with
 neither throws: it is outside a render.
@@ -632,15 +632,15 @@ author wrote, the pixels past the size are not counted: its only choice is an
 `"auto"` angle, and hiding the labels would otherwise win whenever the graphic
 draws past its size for a reason of its own. Each try is a full build
 and layout, with no work shared between tries. A node built before the render
-has no `rebuild`, and a rebuild may meet a node laid out before (a part built
-once, outside the render, such as `position`'s children), which layout cannot
-write again. The build stops there (`BuiltOnce`, in `resolveMarkResult`), before
+has no `rebuild`, and a rebuild may meet a node laid out before (`await
+chart(...).resolve()`, put in a spec), which layout cannot write again. The build stops there (`BuiltOnce`, in `resolveMarkResult`), before
 it writes on the node, so the tree laid out before stays whole and can still be
 drawn. A ref is a value and not a part: a later build places a copy of it. When
 a node was built once, no other spec can be laid out. If the spec has a `firstFit`
 the author wrote, `runLayout` throws. If its only choice is an `"auto"` axis
 (`Straightline.authored` is false), it warns and draws the layout in hand, so
-a responsive chart does not fail when it gets narrow (#1497).
+a responsive chart does not fail when it gets narrow. A combinator is a mark, so its
+children are built with the spec that holds it, and none of them is such a node.
 
 **What is checked in every alternative.** An error in one alternative should
 not wait for the size that draws it. A choice where no option takes one is an

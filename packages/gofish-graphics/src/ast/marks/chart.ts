@@ -41,10 +41,10 @@ import { Ellipse } from "../shapes/ellipse";
 import type { XYWHDims } from "../dims";
 import { Mark, MarkChild, Operator } from "../types";
 import {
-  addRenderMethod,
   createMark,
   reifyChildren,
   sealComponent,
+  type GoFishChildrenInput,
   type NameableMark,
 } from "../withGoFish";
 import { Band, bandOfFunctions, bandOfRows } from "../shapes/band";
@@ -123,6 +123,9 @@ import {
 import { withWire } from "../wire";
 import { rejectChoices } from "../choice/firstFit";
 import { withKindValues } from "../strategyKind";
+import { Position } from "../graphicalOperators/position";
+import { Offset } from "../graphicalOperators/offset";
+import { Arrow } from "../graphicalOperators/arrow";
 import {
   LayerContext,
   datumOfInput,
@@ -932,33 +935,20 @@ export function createRelationalMark<O extends Record<string, unknown>>(
 
     // Low-level combinator form: connect the given children directly.
     if (children !== undefined) {
-      // The children may be a PROMISE of an array rather than an array: `map`
-      // is async, so the low-level `line(opts, map(rows, ...))` form hands one
-      // in. `produce` awaits it internally; the group datum and the operand
-      // tagging are read off the children too, so they have to await it as
-      // well. The result stays a thenable carrying the node methods, which is
-      // what this form already returned (`produce` is itself async).
-      // The combinator form carries its IR tag (`tagCombinator`), so a
-      // chart that holds it serializes it with its children.
-      // Its children start to build here, before the tag's own check
-      // (`withWire`), so its options are checked first.
-      rejectChoices(opts, `${type}()`);
-      const built = addRenderMethod(
-        (async () => {
-          // The same child list every combinator takes: marks, promises and
-          // nested arrays reify to nodes (`reifyChildren`).
-          const operands = await reifyChildren(children);
+      // It is a mark, as every combinator is, so each build of the spec builds
+      // its children (`firstFit`), and it carries its IR tag. The children may
+      // be a PROMISE of an array: `map` is async, so the low-level
+      // `line(opts, map(rows, ...))` form hands one in.
+      const connector = combinator(
+        (operands) =>
           // The connector's paint is read off its operands' data.
-          return build(
-            opts,
-            rowsOf(operands),
-            operands,
-            groupDatumOf(operands)
-          );
-        })()
+          build(opts, rowsOf(operands), operands, groupDatumOf(operands)),
+        type,
+        opts,
+        children
       );
       return tagCombinator(
-        built,
+        connector,
         type,
         opts,
         children
@@ -1561,6 +1551,43 @@ function makeRelatableMark<T>(base: Mark<T>): RelatableMark<T> {
     hiddenModifier,
   ]) as unknown as RelatableMark<T>;
 }
+
+/** A combinator with a node of its own over its children: `lay` makes the node
+ *  from them. Each child is a mark position over the combinator's own input. */
+function combinator(
+  lay: (children: GoFishAST[]) => GoFishNode | Promise<GoFishNode>,
+  type: string,
+  opts: object,
+  children: GoFishChildrenInput
+): RelatableMark<any> {
+  rejectChoices(opts, `${type}()`);
+  return makeRelatableMark(async (d, key, given) =>
+    lay(await reifyChildren(children, markContext(given), d, key))
+  );
+}
+
+/** The mark form of a node operator (`position`, `offset`, `arrow`):
+ *  `position({ x, y }, [child])`, or with the options left out. */
+const nodeOperatorMark =
+  <O extends object>(
+    lowLevel: (opts: O, children: GoFishAST[]) => PromiseLike<GoFishAST>,
+    type: string
+  ) =>
+  (
+    ...args: [O, GoFishChildrenInput] | [GoFishChildrenInput]
+  ): RelatableMark<any> => {
+    const [opts, children] = args.length === 2 ? args : [{} as O, args[0]];
+    return combinator(
+      async (nodes) => (await lowLevel(opts, nodes)) as GoFishNode,
+      type,
+      opts,
+      children
+    );
+  };
+
+export const position = nodeOperatorMark(Position, "position");
+export const offset = nodeOperatorMark(Offset, "offset");
+export const arrow = nodeOperatorMark(Arrow, "arrow");
 
 /** The channels of a layer's options (its box), from its descriptor. */
 const LAYER_CHANNELS = MARK_CHANNELS.layer as Record<
