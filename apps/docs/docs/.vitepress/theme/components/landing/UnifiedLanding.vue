@@ -51,7 +51,6 @@ const steps = [
   ],
   ["4. Wrap the ribbons around a circle", "Add a clock coordinate transform."],
 ];
-const solar = ref(false);
 
 const page = ref<HTMLElement>();
 const python = computed(() => docsLang.value === "python");
@@ -90,7 +89,6 @@ watch(docsLang, () => (copied.value = -1));
 let reveal: IntersectionObserver;
 onMounted(() => {
   document.documentElement.classList.add("landing-page");
-  solar.value = new URLSearchParams(location.search).get("demo") === "planets";
   injectLandingFonts();
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
     reveal = new IntersectionObserver(
@@ -147,7 +145,7 @@ onBeforeUnmount(() => {
             >
           </div>
         </div>
-        <HeroDemo :solar="solar" />
+        <HeroDemo />
       </section>
       <section class="sampler" aria-labelledby="examples">
         <header>

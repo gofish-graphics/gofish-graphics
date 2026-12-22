@@ -1,24 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
-import countries from "./hero/countries.json";
-import planets from "./hero/planets.json";
+import { ref, watch, onMounted, onBeforeUnmount } from "vue";
+import frames from "./hero/countries.json";
 
-const props = defineProps<{ solar: boolean }>();
-const frames = computed(() => (props.solar ? planets : countries));
 const names = ["Chart", "Map", "Diagram"];
-const notes = computed(() =>
-  props.solar
-    ? [
-        "Compare the four planets by radius.",
-        "Trace their orbits around the Sun. Positions are illustrative.",
-        "Compare their sizes at the same scale.",
-      ]
-    : [
-        "Compare population estimates for 2023.",
-        "Find the same five countries on a Mercator map.",
-        "Lines show shared borders. Circle area shows population.",
-      ]
-);
+const notes = [
+  "Compare population estimates for 2023.",
+  "Find the same five countries on a Mercator map.",
+  "Lines show shared borders. Circle area shows population.",
+];
 const view = ref(0);
 const playing = ref(false);
 const visible = ref(false);
@@ -87,8 +76,8 @@ watch([playing, visible], ([play, inView], _, cleanup) => {
           >
             <rect
               class="body"
-              :fill="frames[0].marks[i].fill!"
-              :stroke="view === 1 && !solar ? 'white' : 'none'"
+              :fill="frames[0].marks[i].fill"
+              :stroke="view === 1 ? 'white' : 'none'"
               stroke-width="2"
               :style="{
                 x: m.x + 'px',
@@ -96,16 +85,6 @@ watch([playing, visible], ([play, inView], _, cleanup) => {
                 width: m.w + 'px',
                 height: m.h + 'px',
                 rx: (view ? m.w / 2 : 3) + 'px',
-              }"
-            />
-            <image
-              v-if="solar"
-              :href="frames[1].marks[i].image!"
-              width="100"
-              height="100"
-              :style="{
-                transform: `translate(${m.x + m.w / 2}px,${m.y + m.h / 2}px) scale(${m.w / 100}) translate(-50px,-50px)`,
-                opacity: view ? 1 : 0,
               }"
             />
             <text
@@ -161,7 +140,6 @@ watch([playing, visible], ([play, inView], _, cleanup) => {
   transition: opacity 0.3s 0.54s;
 }
 .body,
-image,
 .name {
   transition: all 0.72s cubic-bezier(0.65, 0, 0.22, 1) var(--delay);
 }

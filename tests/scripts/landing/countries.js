@@ -2,6 +2,7 @@ import {
   chart,
   spread,
   rect,
+  layer,
   circle,
   text,
   polygon,
@@ -9,7 +10,6 @@ import {
   Coord,
   Color,
 } from "../../../packages/gofish-graphics/dist/index.js";
-import { frame, label, scene, toFrames } from "./shared.js";
 import { world110m } from "../../../packages/gofish-graphics/src/data/world110m";
 import { countryPopulations } from "../../../packages/gofish-graphics/src/data/countryPopulations";
 
@@ -32,6 +32,21 @@ const countries = [
   color,
   pop: countryPopulations.find((p) => p.country === name).pop,
 }));
+const frame = { w: 560, h: 345 };
+const label = (value, cx, cy) =>
+  text({
+    text: value,
+    cx,
+    cy,
+    textAnchor: "middle",
+    font: { size: 18 },
+    fill: "#362d29",
+  });
+// Give every layer the same drawing area, including the margins for labels.
+const scene = (...marks) =>
+  layer([rect({ x: 0, y: 0, ...frame, fill: "transparent" }), ...marks]).toSVG(
+    frame
+  );
 const palette = Color.palette(countries.map((p) => p.color));
 const scales = { discrete: { color: palette } };
 async function populationChart() {
@@ -138,6 +153,46 @@ function borders() {
     ...countries.map((p) => label(p.name, p.x, p.y + radius(p) + 21))
   );
 }
+// Split each scene into the marks the page animates and the static background.
+// A scene draws its marks last, then one label for each mark.
+function toFrames(scenes) {
+  const svg = scenes.map(
+    (s) => new DOMParser().parseFromString(s, "image/svg+xml").documentElement
+  );
+  const count = svg[2].querySelectorAll("text").length;
+  return svg.map((scene, i) => {
+    const labels = [...scene.querySelectorAll("text")].slice(-count);
+    const shapes = [...scene.querySelectorAll(i ? "ellipse" : "rect")].slice(
+      -count
+    );
+    if (shapes.length !== count || !count)
+      throw Error("Expected one mark for each label");
+    const marks = shapes.map((node, j) => {
+      const label = labels[j],
+        circle = node.tagName === "ellipse";
+      const n = (k) => Number(node.getAttribute(k));
+      const w = circle ? 2 * n("rx") : n("width"),
+        h = circle ? 2 * n("ry") : n("height");
+      node.remove();
+      label.remove();
+      return {
+        name: label.textContent,
+        x: circle ? n("cx") - w / 2 : n("x"),
+        y: circle ? n("cy") - h / 2 : n("y"),
+        w,
+        h,
+        tx: +label.getAttribute("x"),
+        ty: +label.getAttribute("y"),
+        fill: node.getAttribute("fill"),
+      };
+    });
+    return {
+      marks,
+      background: scene.innerHTML.replace(/(\d+\.\d{2})\d+/g, "$1"),
+    };
+  });
+}
+
 window.render = async () => ({
   "countries.json": toFrames(
     await Promise.all([populationChart(), map(), borders()])

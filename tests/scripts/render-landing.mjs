@@ -16,9 +16,7 @@ const dir = new URL(
 const only = process.argv.slice(2);
 const browser = await chromium.launch();
 try {
-  for (const name of only.length
-    ? only
-    : ["countries", "planets", "sorted", "pillars"]) {
+  for (const name of only.length ? only : ["countries", "sorted", "pillars"]) {
     const bundle = await build({
       configFile: false,
       logLevel: "error",
