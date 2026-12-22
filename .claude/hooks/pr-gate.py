@@ -9,9 +9,12 @@ It enforces two rules for pull requests opened by Claude in this repo:
    the current session, after the last successful `gh pr ready` of that same
    PR. A skill run is a Skill tool call (its `args`) or the user typing the
    slash command (`<command-name>/simplify</command-name>` with its
-   `<command-args>`); both are read from the session transcript. A run
-   targets PR N when its args contain `#N`, the number N as a word, or the
-   PR's head branch name.
+   `<command-args>`). Skill calls and `gh pr ready` are read from the session
+   transcript and from the transcripts of its subagents
+   (`<session>/subagents/**/agent-*.jsonl`), ordered by timestamp. A slash
+   command counts only in the session transcript: the user text in a
+   subagent's is a prompt Claude wrote. A run targets PR N when its args
+   contain `#N`, the number N as a word, or the PR's head branch name.
 
 `gh pr ready` must name its PR (a number, a URL or a branch). With no
 argument it means the PR of the current branch, but the hook cannot tell
@@ -20,9 +23,12 @@ the hook runs in the session's directory. So it is denied, with a request to
 name the PR. The hook asks `gh pr view` for the PR's number and head branch,
 so a review that names either counts.
 
-Fails open: any error exits 0 with no output.
+Fails open: any error exits 0 with no output. The exception is a subagent
+transcript that cannot be read, which is skipped.
 """
+import glob
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -40,6 +46,9 @@ SLASH_RE = re.compile(r"<command-name>/(?:[\w.-]+:)?(%s)</command-name>" % "|".j
 SLASH_ARGS_RE = re.compile(r"<command-args>(.*?)</command-args>", re.S)
 PR_URL_RE = re.compile(r"/pull/(\d+)")
 GH_TIMEOUT_S = 6
+# Every skill call, `gh pr ready` and slash command has one of these in its line.
+EVENT_MARKS = ('"Skill"', "ready", "<command-name>")
+NEVER = ("", -1)  # sorts before every event's (timestamp, line number)
 
 
 def deny(reason):
@@ -179,17 +188,38 @@ def is_same_pr(target, ident):
     return target == ident.get("branch")
 
 
-def missing_skills(transcript_path, ident):
-    """Skills not run on the PR since its last successful `gh pr ready` in the transcript."""
-    last_skill = {}  # skill -> last line number
-    last_ready = -1
-    pending = {}  # tool_use_id -> (skill name or "ready", line number)
+def time_at(lines, i):
+    """The timestamp of line i, or of the nearest line before it that has one."""
+    for line in reversed(lines[:i + 1]):
+        try:
+            return str(json.loads(line)["timestamp"])
+        except (ValueError, KeyError, TypeError):
+            continue
+    return ""
+
+
+def pr_events(transcript_path, ident, typed):
+    """The PR's successful skill runs and `gh pr ready`s in one transcript.
+
+    Each is (skill name or "ready", (timestamp, line number)). A typed slash
+    command is a run only if `typed`.
+    """
+    events = []
+    pending = {}  # tool_use_id -> event
+    stamp = ""
     with open(transcript_path, encoding="utf-8", errors="replace") as fh:
-        for i, line in enumerate(fh):
+        lines = list(fh)
+        for i, line in enumerate(lines):
+            # Parsing every line of a long session could outlast the hook's timeout.
+            if not (any(mark in line for mark in EVENT_MARKS)
+                    or any(str(tid) in line for tid in pending)):
+                continue
             try:
                 entry = json.loads(line)
             except ValueError:
                 continue
+            # The time never goes back, so events in one file keep their file order.
+            stamp = max(stamp, time_at(lines, i))
             msg = entry.get("message")
             if not isinstance(msg, dict):
                 continue
@@ -209,29 +239,41 @@ def missing_skills(transcript_path, ident):
                     if name == "Skill":
                         m = SKILL_RE.match(str(inp.get("skill", "")))
                         if m and names_pr(str(inp.get("args", "")), ident):
-                            pending[block.get("id")] = (m.group(1), i)
+                            pending[block.get("id")] = (m.group(1), (stamp, i))
                     elif name == "Bash" and any(
                             is_same_pr(t, ident)
                             for t in ready_targets(str(inp.get("command", "")))):
-                        pending[block.get("id")] = ("ready", i)
-                elif role == "user" and btype == "text":
+                        pending[block.get("id")] = ("ready", (stamp, i))
+                elif typed and role == "user" and btype == "text":
                     text = str(block.get("text", ""))
                     args = SLASH_ARGS_RE.search(text)
                     if args and names_pr(args.group(1), ident):
                         for m in SLASH_RE.finditer(text):
-                            last_skill[m.group(1)] = i
+                            events.append((m.group(1), (stamp, i)))
                 elif role == "user" and btype == "tool_result":
                     # A skill run or mark-ready counts only once its result is in and
                     # is not an error, so the pending call (whose tool_use may already
                     # be in the transcript) is ignored.
                     use = pending.pop(block.get("tool_use_id"), None)
                     if use and not block.get("is_error"):
-                        kind, ln = use
-                        if kind == "ready":
-                            last_ready = max(last_ready, ln)
-                        else:
-                            last_skill[kind] = max(last_skill.get(kind, -1), ln)
-    return [s for s in SKILLS if last_skill.get(s, -1) <= last_ready]
+                        events.append(use)
+    return events
+
+
+def missing_skills(transcript_path, ident):
+    """Skills not run on the PR since its last successful `gh pr ready` in the session."""
+    events = pr_events(transcript_path, ident, typed=True)
+    session_dir = glob.escape(os.path.splitext(transcript_path)[0])
+    for path in glob.glob(os.path.join(session_dir, "subagents", "**", "agent-*.jsonl"),
+                          recursive=True):
+        try:
+            events += pr_events(path, ident, typed=False)
+        except Exception:
+            continue
+    last = {}  # skill name or "ready" -> (timestamp, line number)
+    for kind, at in events:
+        last[kind] = max(last.get(kind, NEVER), at)
+    return [s for s in SKILLS if last.get(s, NEVER) <= last.get("ready", NEVER)]
 
 
 def check_ready(payload, targets, view=gh_pr_view):

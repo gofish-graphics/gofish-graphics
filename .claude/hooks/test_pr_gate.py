@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import tempfile
 import unittest
 
@@ -29,6 +30,21 @@ class Transcript:
     def __init__(self):
         self.lines = []
         self.n = 0
+        self.agents = {}  # path under subagents/ -> Transcript, or None if unreadable
+
+    def at(self, time):
+        """Stamp the last tool call; its result line gets no timestamp."""
+        self.lines[-2]["timestamp"] = "2026-12-21T%s:00.000Z" % time
+        return self
+
+    def unfinished(self):
+        """Drop the last tool call's result."""
+        self.lines.pop()
+        return self
+
+    def agent(self, transcript, path="agent-a1.jsonl"):
+        self.agents[path] = transcript
+        return self
 
     def _tool(self, name, inp, error=False):
         self.n += 1
@@ -39,8 +55,8 @@ class Transcript:
             {"type": "tool_result", "tool_use_id": tid, "is_error": error, "content": "ok"}]}})
         return self
 
-    def skill(self, name, args=""):
-        return self._tool("Skill", {"skill": name, "args": args})
+    def skill(self, name, args="", error=False):
+        return self._tool("Skill", {"skill": name, "args": args}, error)
 
     def bash(self, command, error=False):
         return self._tool("Bash", {"command": command}, error)
@@ -51,12 +67,19 @@ class Transcript:
             "<command-args>%s</command-args>" % (name, name, args)}})
         return self
 
-    def write(self):
-        f = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False)
-        for line in self.lines:
-            f.write(json.dumps(line) + "\n")
-        f.close()
-        return f.name
+    def write(self, path=None):
+        path = path or os.path.join(tempfile.mkdtemp(), "session.jsonl")
+        with open(path, "w") as f:
+            for line in self.lines:
+                f.write(json.dumps(line) + "\n")
+        for name, transcript in self.agents.items():
+            agent_path = os.path.join(path[:-len(".jsonl")], "subagents", name)
+            os.makedirs(os.path.dirname(agent_path), exist_ok=True)
+            if transcript:
+                transcript.write(agent_path)
+            else:
+                os.symlink("missing", agent_path)
+        return path
 
 
 def decide(transcript, command):
@@ -70,7 +93,7 @@ def decide(transcript, command):
                 gate.check_ready(payload, targets, view)
         except SystemExit:
             pass
-    os.unlink(payload["transcript_path"])
+    shutil.rmtree(os.path.dirname(payload["transcript_path"]))
     text = out.getvalue()
     return json.loads(text)["hookSpecificOutput"]["permissionDecisionReason"] if text else "allow"
 
@@ -122,6 +145,50 @@ class GateTest(unittest.TestCase):
         t2 = Transcript().slash("simplify", "PR #1220").slash("code-review", "high 1220")
         self.assertIn("missing", decide(t2, "gh pr ready 1261"))
 
+    def test_subagent_review_counts(self):
+        t = (Transcript().agent(Transcript().skill("simplify", "#1261"))
+             .agent(Transcript().skill("code-review", "high 1261"), "nested/agent-b2.jsonl"))
+        self.assertEqual(decide(t, "gh pr ready 1261"), "allow")
+        # They name #1261, so they do not count for another PR.
+        self.assertIn("missing: simplify, code-review", decide(t, "gh pr ready 1220"))
+
+    def test_failed_or_unfinished_subagent_review_does_not_count(self):
+        t = Transcript().agent(Transcript().skill("simplify", "#1261", error=True)
+                               .skill("code-review", "#1261").unfinished())
+        self.assertIn("missing: simplify, code-review", decide(t, "gh pr ready 1261"))
+
+    def test_subagent_review_and_ready_order_by_time(self):
+        def session(ready, review):
+            # The two `ls` calls make the line numbers disagree with the times.
+            main = Transcript().bash("ls").bash("ls").bash("gh pr ready 1261").at(ready)
+            return main.agent(Transcript().skill("simplify", "#1261").at(review)
+                              .skill("code-review", "#1261"))
+        self.assertEqual(decide(session("10:00", "11:00"), "gh pr ready 1261"), "allow")
+        self.assertIn("missing: simplify, code-review",
+                      decide(session("11:00", "10:00"), "gh pr ready 1261"))
+        # A ready made by a subagent resets the session's own earlier reviews.
+        t = (Transcript().bash("ls").skill("simplify", "#1261").at("10:00")
+             .skill("code-review", "#1261")
+             .agent(Transcript().bash("gh pr ready 1261").at("11:00")))
+        self.assertIn("missing: simplify, code-review", decide(t, "gh pr ready 1261"))
+
+    def test_same_file_keeps_file_order(self):
+        # The timestamps go back between the ready and the reviews.
+        t = (Transcript().bash("gh pr ready 1261").at("11:00")
+             .skill("simplify", "#1261").at("10:00").skill("code-review", "#1261").at("10:01"))
+        self.assertEqual(decide(t, "gh pr ready 1261"), "allow")
+
+    def test_slash_command_in_subagent_does_not_count(self):
+        t = Transcript().agent(
+            Transcript().slash("simplify", "#1261").slash("code-review", "#1261"))
+        self.assertIn("missing: simplify, code-review", decide(t, "gh pr ready 1261"))
+
+    def test_unreadable_subagent_file_is_skipped(self):
+        t = Transcript().agent(None, "agent-a0.jsonl")
+        self.assertIn("missing: simplify, code-review", decide(t, "gh pr ready 1261"))
+        t.agent(Transcript().skill("simplify", "#1261").skill("code-review", "#1261"))
+        self.assertEqual(decide(t, "gh pr ready 1261"), "allow")
+
     def test_no_argument_is_denied(self):
         t = Transcript().skill("simplify", "#1261").skill("code-review", "#1261")
         self.assertIn("Name the PR explicitly", decide(t, "gh pr ready"))
@@ -137,7 +204,7 @@ class GateTest(unittest.TestCase):
         ident = gate.pr_identity("77", view=lambda _t: None)
         self.assertEqual(ident, {"number": "77", "branch": None})
         self.assertEqual(gate.missing_skills(payload["transcript_path"], ident), [])
-        os.unlink(payload["transcript_path"])
+        shutil.rmtree(os.path.dirname(payload["transcript_path"]))
 
 
 if __name__ == "__main__":
