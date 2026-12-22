@@ -131,14 +131,14 @@ tree(
 tree(data, node=None, link=None, parent_child=None, sibling=None, coord=None)
 ```
 
-| Argument       | Value                                                           | Default                                       |
-| -------------- | --------------------------------------------------------------- | --------------------------------------------- |
-| `data`         | A nested dict: `{"name": ..., "children": [...]}`               | (required)                                    |
-| `node`         | `(d) -> Mark`                                                   | a 12 px blue square                           |
-| `link`         | `"none"`, a dict of link options, or `(source, target) -> dict` | straight gray lines, 1 px wide                |
-| `parent_child` | a combiner                                                      | the parent 32 px above its children, centered |
-| `sibling`      | a combiner                                                      | side by side, 16 px apart, top-aligned        |
-| `coord`        | a `Coord` member, such as `Coord.polar()`                       | Cartesian                                     |
+| Argument       | Value                                                           | Default                                                                      |
+| -------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `data`         | A nested dict: `{"name": ..., "children": [...]}`               | (required)                                                                   |
+| `node`         | `(d) -> Mark`                                                   | a 12 px blue square                                                          |
+| `link`         | `"none"`, a dict of link options, or `(source, target) -> dict` | straight gray lines, 1 px wide                                               |
+| `parent_child` | a combiner                                                      | the parent 32 px above its children, centered; `fr(1)` apart under a `coord` |
+| `sibling`      | a combiner                                                      | side by side, 16 px apart, top-aligned; `fr(1)` apart under a `coord`        |
+| `coord`        | a `Coord` member, such as `Coord.polar()`                       | Cartesian                                                                    |
 
 A node whose `children` is missing or empty is a leaf.
 
@@ -249,9 +249,9 @@ sibling = lambda children: layer(children)
 ## `coord`
 
 `coord=Coord.polar()` draws the whole tree in polar coordinates, with x as the
-angle and y as the radius. Nodes drawn as circles are points there, so give
-their combiners a middle pitch, `Spacing.pitch(angle, at="middle")`, with the
-angle in radians.
+angle and y as the radius. Nodes sized in pixels, such as circles, are points
+there and take no room. A number as a gap is radians on the angle and pixels
+on the radius, and `fr(1)` is one share of the room.
 Wedges that should sweep around the circle are rects with `em_x=True` and
 `em_y=True`. The [JavaScript page](/js/gotree#coord-coordinate-transform) has
 the details.

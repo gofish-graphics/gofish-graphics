@@ -137,6 +137,16 @@ chart(country_populations, axes=False, w=480, h=480).flow(
 ).mark(region(fill="continent"))
 ```
 
+An outline is drawn on the screen. Inside a coordinate space with an axis that
+is not in pixels, such as [`polar`](/python/api/coords/polar), `enclose` is an
+error. Put it outside the space, over refs to the marks inside:
+
+```python
+layer([layer([circles], coord=Coord.clock())]).relate(
+    lambda **_: [enclose([ref("b"), ref("c")], shape=Shape.oval(), padding=6)]
+)
+```
+
 ## Parameters
 
 ::: gofish-ref enclose

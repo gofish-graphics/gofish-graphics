@@ -100,6 +100,24 @@ chart(trips, { coord: Coord.polar() })
   .mark(circle({ r: 4 }));
 ```
 
+## Units
+
+A position and a gap are in the axis's own unit: radians on the angle, pixels
+on the radius. `x: 1.2` is 1.2 radians, and `spacing: 0.1` along the angle is
+a gap of 0.1 radians. `fr(k)` and `percent(n)` work on the angle too, where a
+percent is of the whole sweep. Gaps that need more than the sweep give a
+warning.
+
+A mark's plain size is pixels. A mark sized only in pixels, such as
+`circle({ r: 6 })` or a text, is a point: it takes no room on either axis, and
+it is drawn at its size around the point. A mark with one size in the space
+and one in pixels, such as an arc 12 pixels thick, takes its thickness on the
+radius.
+
+[`offset`](/js/api/operators/offset) moves a mark in pixels on the screen, and
+[`enclose`](/js/api/operators/enclose) goes outside the space, over refs to the
+marks inside it.
+
 ## Usage
 
 Pass the coordinate transform to `chart()` via the `coord` option:

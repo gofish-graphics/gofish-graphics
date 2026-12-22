@@ -286,10 +286,14 @@ budget, so the children fill the ring, and, for a pinned axis, the map onto
 the budget that its children share. A free child is seated at the scope's
 `originPx`. A claim with no σ in it (a pie of literal angles) maps no data,
 so it is not solved and the coord hands no σ down. A claim whose fixed parts
-need more than the budget gets the fit's one fallback, as at the root, but
-no warning: the budget is in coordinate units (radians on a polar θ axis),
-so comparing the claim's fixed pixels with it would warn falsely. Whether a
-coord's budget is a limit, and in which units, is still open.
+need more than the budget gets the fit's one fallback, as at the root. The
+claim and the budget are in one unit, the coordinate's, since a mark sized in
+pixels claims nothing in such a space
+([Units of a coordinate](/internals/core/underlying-space#units-of-a-coordinate)).
+On a coordinate not in pixels the budget is all the space has (a full turn),
+so it is a limit, and gaps that need more warn in that unit. On a coordinate
+in pixels it is not: the coord's box grows to hold what it draws, as an
+unsized canvas does.
 
 The fit departs from the root only where the coordinate space's domain has
 structure that layout must keep. The transform declares it per coordinate,
@@ -707,9 +711,11 @@ them, but without the polar center that box adds for a whole space.
 A coord's own `w`/`h` may be a length (#1176 step 6): it is laid out in its
 parent's room like any node's size, and a coord with a length size reports no
 claim of its own (`resolveExtent` returns undefined), so its parent's room
-decides it. Inside a coord, a percent has no room: the coord's budget is in
-coordinate units (#1238), so a percent under it throws, and so does a percent
-`padding`.
+decides it. Inside a coord, a percent on a coordinate that cycles is a share of
+the space's sweep, in its own units (`SpaceDeclaration.sweep`, a clock's 2π
+radians), which is known before layout. On any other coordinate it has no
+room until the drawing is sized (a disc's radius), so it throws, and so does a
+percent `padding` (#1238).
 
 See [Layout & Render Passes](/internals/layout/passes) for how `coord` fits into the
 larger pipeline, and [Authoring Coordinate Transforms](/internals/layout/coordinate-transforms)

@@ -163,6 +163,16 @@ chart(countryPopulations, { axes: false, w: 480, h: 480 })
   .mark(region({ fill: "continent" }));
 ```
 
+An outline is drawn on the screen. Inside a coordinate space with an axis that
+is not in pixels, such as [`polar`](/js/api/coords/polar), `enclose` is an
+error. Put it outside the space, over refs to the marks inside:
+
+```ts
+layer([layer({ coord: Coord.clock() }, [circles])]).relate(() => [
+  enclose({ shape: Shape.oval(), padding: 6 }, [ref("b"), ref("c")]),
+]);
+```
+
 ## Parameters
 
 ::: gofish-ref enclose

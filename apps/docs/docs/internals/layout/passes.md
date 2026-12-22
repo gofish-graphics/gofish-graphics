@@ -447,7 +447,8 @@ coord boundary. Next to σ, the fit returns the box it laid the claim out in
 (`Fitted.box`): the slot, or the claim at its σ where that is longer, and a
 claim that is only pixels is its own box. Only a slot that is a limit (the
 render's size, a layer's own size) warns; the default canvas grows to hold
-the claim, and a coord's budget does not warn. The root's size is that box,
+the claim. A coord's budget is a limit on an axis that is not in pixels (a
+turn, in radians), and not on one in pixels. The root's size is that box,
 so a root whose claim overflows the render's size is its claim, seated at
 the canvas's top-left: a y-up root overflows past the bottom, not the top. A
 layer with a size of its own is that size whatever its content claims, so it
@@ -1177,8 +1178,9 @@ fixed-size nodes report their size).
   past the padded inner's plot (`applyNestExtentPlan`). Inside a coordinate
   space claims are in the space's units, so they are not widened: the space
   fits its content inside its box and widens the box it measures by the
-  largest outline inside it (`outline` in `coord.tsx`), so its box holds its
-  outlines. A space that frames its own window (geo) clips them, as it clips
+  largest reach inside it (`outline` in `coord.tsx`), so its box holds its
+  outlines. A mark's reach (`GoFishNode.reach`) is its stroke's overhang, plus
+  half its larger side where it is a point of the space. A space that frames its own window (geo) clips them, as it clips
   the rest of what its window leaves out. A painted region composite
   (`intersect` and the rest, with a stroke) strokes its own outline, so it
   widens its claim the same way. A shape that fills a cell has no claim of
@@ -1233,8 +1235,9 @@ those lines, so `pnpm capture-one` prints them under the story.
   size), whether or not the content solves a domain on that axis (panels
   and gaps with fixed sizes, a `percent(30)` and a `percent(70)` part with a
   12 px gap), since a length has no content minimum. The node still claims
-  its size. A coord boundary fits through it too but does not warn, since its
-  budget is in coordinate units, not pixels (an open question). The
+  its size. A coord boundary fits through it too, and warns on an axis that is
+  not in pixels, with a message of its own: what the gaps need and what the
+  space has, in the axis's unit (`overBudget`). The pixel
   warning names the
   node that holds the fixed parts: down from where the check failed through
   each node whose fixed pixels are mostly one child's (rings, label

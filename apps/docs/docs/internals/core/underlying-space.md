@@ -699,10 +699,11 @@ each inherent to what the origin states are:
   `isScope`). `percent(p)` is `(p/100)·room`, where the room is found by
   `GoFishNode.roomFor`, walking up from the node that asks: a node with a
   literal or percent size of its own, the canvas at the root (the render
-  size, or 400 px), or a band (`isBand`: a share whose content fills it),
+  size, or 400 px), a coordinate that cycles (its sweep, in its own units:
+  a clock's 2π), or a band (`isBand`: a share whose content fills it),
   whose room is `σ`. A node with no size of its own hugs its content, so it
   passes the question to its parent; a room-given node (a facet panel, a
-  cell, a tile, a coord) is not asked, and a percent under one throws. So a
+  cell, a tile, a coord on any other axis) is not asked, and a percent under one throws. So a
   percent is a constant at a scope, which acts as pixels, or a σ term in a
   band, which is a share. (`em(k)` is a length only in a font scale; any
   other slot rejects it with `rejectEm`.) The length stays in the node's own box as its
@@ -1795,42 +1796,36 @@ around it (`GoFishNode.measuredIn`; outside every space it is `PIXEL`).
 | `geo`              | `degree`, `degree`                                                          | longitude and latitude                                |
 | `ternary`          | `percent` for each share                                                    | a share of a whole                                    |
 
-A size in pixels is a length only on a coordinate measured in pixels. On
-any other a leaf whose size there is pixels (its claim has no σ in it: a
-literal size, a measured text, a glyph at a point) is a point of the space
-(`GoFishNode.pointOn`). It claims nothing there: its claim collapses to the
-middle of its box, less the middle's pixel offset from its origin, so it
-sits where its data puts it or at its origin. It lays out at size 0 there,
-its origin moved to its box's middle, and it is drawn at its pixel size
-about the point the space maps that middle to (`GoFishNode.drawnDims`,
-which `lower`, `pageBox` and a ref across the space read). So pixel
-circles a gap of `fr(1)` apart in polar fill the turn whatever their
-radii, and a pixel circle stacked on r still takes its diameter there. A
-size made a length of the space by hand (`embedded: true`) is exempt. The
-rule is the node's, decided once in `claimOnce`, for every leaf.
+A position and a gap are amounts of the axis, in its own unit: `x: 1.2` in a
+clock is 1.2 radians, and `spacing: 0.1` on θ is 0.1 radians. A mark's plain
+size is pixels.
 
-Two facts about a size meet here, and they are not one. Whether a mark is
-drawn through the space or flat at its point is `embedded` (authored by
-`resolveEmbedding` on a shape's `dims`, and recorded on the box it lays out,
-which is where a ref reads it). Whether its size takes room is the unit
-rule above. They differ on an axis measured in pixels: a pixel circle in
-polar is drawn flat on r, yet its diameter is a length of r and takes room
-there. So a point is ink on an axis not measured in pixels, and ink on a
-pixel axis is still a length. `pointOn` asks the room question from the
-claim (a claim with no σ), not from `embedded`, because a text or an image
-states its ink only in the box its layout returns, after the claim walk.
+A leaf whose sizes are pixels (its claims have no σ in them: a literal size, a
+measured text), with one on an axis not in pixels, is a glyph: a point of the
+space on both axes. It claims nothing: its claim collapses to the middle of
+its box, less the middle's pixel offset from its origin, so it sits where its
+data puts it or at its origin. It lays out at size 0, with its origin at the
+point, and it is drawn at its pixel size about where the space maps that
+point. A position of its own names the point, whichever part of its box it
+is written for. So pixel circles a gap of `fr(1)` apart in polar fill the
+turn, and rings of them divide the radius evenly from the center, whatever
+their radii. A larger circle changes no angle and no ratio of rings. The
+space only keeps more room at its rim (`GoFishNode.reach`).
 
-A point's box is 0 wide in the space's own frame, and its pixel size is
-kept beside it (`_inkSize`). The readers that draw it or read it from
-outside the space read `drawnDims` (its shape is `drawnGeometry`), and they
-see the ink, so an oval over refs into the space holds the drawn discs. A reader inside
-the space sees the 0. That is right for the layout and for a line between
-two points, which meets their centers. It is wrong for `enclose` inside the
-space: an oval around two pixel circles in polar does not hold their
-discs. The ink cannot simply go in the box, since the box is
-measured in the space's units (radians on θ) and a disc's angular width
-depends on its radius. An `enclose` that must hold the discs would have to
-read its members on the screen, as a ref across the space does.
+A size in pixels beside one in the space is not a glyph's. An arc 12 px thick
+sweeps an angle, and its thickness is a length of r, which is in pixels, so
+it takes 12 px there. On an axis not in pixels such a thickness claims
+nothing. A size made a length of the space by hand (`embedded: true`) is one.
+
+`GoFishNode.pointSize` is the one record of the rule: per axis, the pixel size
+a point is drawn at. It is decided once, from the claim (`claimOnce`), for
+every leaf. The layout reads it, and so do the readers that draw the mark or
+read it from outside the space: `drawnDims` (which `lower`, `pageBox` and a
+ref across the space read), and `drawnGeometry` for its shape. A reader inside
+the space sees a box of size 0, which is right for a line between two points,
+since it meets their centers. An outline around discs is measured on the
+screen, so it goes outside the space over refs, and `enclose` inside is an
+error.
 
 ## Layout dispatch
 
