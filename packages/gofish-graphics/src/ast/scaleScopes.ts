@@ -420,7 +420,7 @@ export const ownsSpace = (
 /** Whether a chart with `scales` owns the scale of unit `v`: it names that
  *  unit, or owns every unit. */
 export const ownsUnit = (scales: Scales | undefined, v: UnitVar): boolean =>
-  scales !== undefined && ownsNames(scales, unitVarNames(v));
+  startsScope(scales) && ownsNames(scales, unitVarNames(v));
 
 /** The class of a mark's color or font value as a key of `scales` reads
  *  it: the declared unit its column's schema (or its quantity) puts it in,

@@ -13,6 +13,7 @@
 import { createMark } from "../withGoFish";
 import { Frontend } from "gofish-ir";
 import { breadthFirst, GoFishNode, type ColorUnit } from "../_node";
+import { findPathToRoot } from "../_ref";
 import type { Legend } from "../../families/legend";
 import type { KeyedDomains } from "../keyedDomains";
 import { holdsNode, statedEntry, type Scales } from "../scaleScopes";
@@ -52,9 +53,9 @@ const slotsAround =
   (owner: GoFishNode, rootScales: Scales | undefined): SlotOf =>
   (names) => {
     const keys = [...names];
-    const records: (Scales | undefined)[] = [];
-    for (let n: GoFishNode | undefined = owner; n; n = n.parent)
-      records.push(n._scales);
+    const records = (findPathToRoot(owner) as GoFishNode[]).map(
+      (n) => n._scales
+    );
     for (const scales of [...records, rootScales]) {
       const stated = statedEntry(scales, keys, "legend");
       if (stated === undefined) continue;

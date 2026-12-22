@@ -18,7 +18,7 @@ import type { GridOptions } from "../axes/coordGuides";
 import { Mark, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
-import { findPathToRoot, GoFishRef, visibleNodes } from "../_ref";
+import { GoFishRef, isInside, visibleNodes } from "../_ref";
 import { ref } from "../shapes/ref";
 import { fieldNameOf, isField } from "../data";
 import {
@@ -1132,7 +1132,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       node._drawnMarks = {
         // The name may be the user's, and another chart's marks share it.
         nodes: (this.state.layerContext.get(name!)?.nodes ?? []).filter((n) =>
-          findPathToRoot(n).includes(node)
+          isInside(n, node)
         ),
         again: (datum) => {
           const { coord } = this.state.options!;

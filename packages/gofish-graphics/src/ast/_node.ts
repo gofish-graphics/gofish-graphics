@@ -948,6 +948,13 @@ export type Background = PaintValue | { fill: PaintValue; padding?: number };
  *  reaches on each side. */
 export type Page = { fill: PaintValue; padding: number };
 
+/** The patterns `nodes` paint with, each before the ones its unit paints
+ *  with. */
+const patternsOf = (nodes: readonly GoFishNode[]): ResolvedPattern[] =>
+  nodes.flatMap((n) =>
+    n.patterns.flatMap((p) => [p, ...p.unit.patternsUnder()])
+  );
+
 /** The paints and patterns of a node that has none, shared. */
 const NO_PAINTS: readonly (PaintValue | undefined)[] = Object.freeze([]);
 const NO_PATTERNS: readonly ResolvedPattern[] = Object.freeze([]);
@@ -1987,10 +1994,10 @@ export class GoFishNode {
    * patterns are built per scale.
    */
   public resolveColorScale(): PaintsFound {
-    const found: PaintsFound = { patterns: this.patternsUnder(), scales: [] };
     // Every domain exists before any value is read, so each value is read
     // into the domain of the scope that owns it.
     const nodes = [...breadthFirst(this)];
+    const found: PaintsFound = { patterns: patternsOf(nodes), scales: [] };
     for (const n of nodes) {
       const parent = n === this ? undefined : n.parent!;
       const outer = parent?._colorScopes ?? [];
@@ -2061,10 +2068,8 @@ export class GoFishNode {
    * elaboration adds (an axis's ticks and text, a `.label()`'s text), and
    * the guides made once the domains are fixed (a chart of `domain(...)`,
    * a legend; `legends/domainSource.ts`). Run once, on the final tree,
-   * before lowering, and on the guides when they are made, whose patterns
-   * are laid out then: it returns the ones with no tile yet. A node the
-   * pass did not visit takes the color scopes
-   * and statements of the nodes around it, its own `scales` first; a ring
+   * before lowering, and on the guides when they are made. A node the pass
+   * did not visit takes the color scopes and statements of the nodes around it, its own `scales` first; a ring
    * of chrome takes its content's (`INTERNAL_dress`).
    *
    * A value of a unit written by hand (`Tone("muted")`) never joins a
@@ -2077,7 +2082,7 @@ export class GoFishNode {
    * a value it misses, and a paint by a field no scope around the node
    * has a domain of is an error.
    */
-  public bindLatePaints(): ResolvedPattern[] {
+  public bindLatePaints(): void {
     for (const n of breadthFirst(this))
       for (const h of n.paintHolders())
         for (const paint of h.heldDataPaints()) {
@@ -2121,15 +2126,12 @@ export class GoFishNode {
             );
           (h._paintScales ??= new Map()).set(paint, unit);
         }
-    return this.patternsUnder().filter((p) => p.tile === undefined);
   }
 
   /** Every pattern this subtree paints with, each before the ones its unit
    *  paints with. */
-  private patternsUnder(): ResolvedPattern[] {
-    return [...breadthFirst(this)].flatMap((n) =>
-      n.patterns.flatMap((p) => [p, ...p.unit.patternsUnder()])
-    );
+  public patternsUnder(): ResolvedPattern[] {
+    return patternsOf([...breadthFirst(this)]);
   }
 
   /** The color scopes around this node, nearest first, as the color pass
@@ -2557,6 +2559,7 @@ export class GoFishNode {
     let root: GoFishNode = this;
     while (root.parent !== undefined) root = root.parent;
     const byScope = (root._glyphUnits ??= collectGlyphUnits(root));
+    if (byScope.size === 0) return [];
     return byScope.get(this.scaleScopeOf(unit)) ?? [];
   }
 

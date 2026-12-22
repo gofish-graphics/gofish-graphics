@@ -694,6 +694,12 @@ const lineParams = {
   anchor: patternAnchor,
 } satisfies Record<string, FieldSpec>;
 
+/** The `title` every `Legend` member takes. */
+const legendTitle: FieldSpec = {
+  type: t.union(t.string, t.literal(false)),
+  doc: "A line of text above the legend, or false for none. Omitted, none.",
+};
+
 /**
  * The strategy families whose values cross the Python↔JS wire, by family
  * name. A strategy is a plain object `{ kind, ...params }`, the same in JS
@@ -711,12 +717,6 @@ const lineParams = {
  * `type`-tagged config (`COORDS` above), and a color scale is tagged by
  * `_tag` and takes its one argument by position.
  */
-/** The `title` every `Legend` member takes. */
-const legendTitle: FieldSpec = {
-  type: t.union(t.string, t.literal(false)),
-  doc: "A line of text above the legend, or false for none. Omitted, none.",
-};
-
 export const STRATEGIES = {
   Effect: {
     doc: "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape.",

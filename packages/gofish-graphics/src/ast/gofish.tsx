@@ -510,8 +510,8 @@ export async function layout(
   // target here, or layout throws "Selected node not found"), and because
   // `resolveUnderlyingSpace` memoizes while a rewrite moves keys onto fresh
   // wrappers, every cached space is cleared and recomputed from scratch. The
-  // color scale is NOT re-resolved: it was final before chrome was elaborated
-  // (the legend shows it), and chrome adds no data colors.
+  // color scales are NOT re-resolved: they were final before any guide or
+  // chrome was made, and `bindLatePaints` draws the guides' paints with them.
   const reresolve = async (n: GoFishNode) => {
     n.setRenderSession(contexts.session);
     // The inserted chrome is built from operators (Spread) whose constraints
@@ -559,11 +559,13 @@ export async function layout(
   for (const made of [
     ...(guides.filled ? [child] : []),
     ...guides.blocks.map((b) => b.node),
-  ])
+  ]) {
+    made.bindLatePaints();
     await layoutPatterns(
-      { patterns: made.bindLatePaints(), scales: [] },
+      { patterns: made.patternsUnder(), scales: [] },
       layOutUnit
     );
+  }
   if (guides.filled) await reresolve(child);
   // A block is no part of its owner's type, so the charts in it draw their
   // own axes.
@@ -599,10 +601,9 @@ export async function layout(
   // `axes` option, wherever it sits (#1170): the render's at the root, which
   // is the outermost chart's own unless the render gives one, and each
   // chart's own below it (`GoFishNode._chartAxes`). Its options are stamped
-  // on it as its request. The root also carries the legend, because the
-  // color scale is resolved once, from the root, for the whole render. The
-  // legend is built here, from the root as it is laid out, before any
-  // chrome wraps the nodes inside it.
+  // on it as its request. Each legend block was made above
+  // (`makeGuides`): it gets its own chrome here, and is requested as a ring
+  // of its owner.
   //
   // Which guide a scale gets follows from its kind (`domainOver`): a scale
   // that maps data to positions in the plot is drawn in place, as an axis
@@ -611,8 +612,8 @@ export async function layout(
   // and each length scale the root maps (`KeyedDomains.lengthScales`).
   // A length entry stands in for the axis its dim would have, so it is
   // drawn by default where the root's axes are (`enabled`, the one decision
-  // both read), and `legend` turns entries on or off; the scales still paint
-  // the marks.
+  // both read), and the `legend` of its field's `scales` entry turns it off;
+  // the scales still paint the marks.
   // The entries are drawn at the root's σ, which is the plot's: the root
   // maps a domain its sized nodes map at their σ (`rootSizes` below).
   // TODO(#1322): a length scale that a coordinate transform maps (a polar

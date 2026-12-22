@@ -280,7 +280,7 @@ function walkData(node: unknown, path: string, ctx: Context): void {
       expectField(node, "field", path, ctx, (v, p) => expectString(v, p, ctx));
       for (const reading of ["ticks", "sample"])
         optionalField(node, reading, path, ctx, (v, p) =>
-          walkFieldType(t.number, v, p, ctx)
+          expectNumber(v, p, ctx)
         );
       rejectUnknown(node, ["type", "field", "ticks", "sample"], path, ctx);
       return;

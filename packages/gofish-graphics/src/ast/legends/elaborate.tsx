@@ -179,37 +179,28 @@ export function legendRing(
   // The top of the box, in the axis order of the ring.
   const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
   const bottom = top === "start" ? "end" : "start";
-  const along =
-    dir === "y"
-      ? { y: { start: top, center: "middle", end: bottom }[block.align] }
-      : { x: { start: "start", center: "middle", end: "end" }[block.align] };
+  const [start, end] = dir === "y" ? [top, bottom] : ["start", "end"];
+  const along = { [dir]: { start, center: "middle", end }[block.align] };
   // The block's side that faces the box is seated GAP past it.
-  const [before, after] =
-    block.side === "right"
-      ? (["inner", "block"] as const)
-      : block.side === "left"
-        ? (["block", "inner"] as const)
-        : (block.side === "top") === (top === "end")
-          ? (["inner", "block"] as const)
-          : (["block", "inner"] as const);
+  const boxFirst =
+    dir === "y"
+      ? block.side === "right"
+      : (block.side === "top") === (top === "end");
   return {
     nodes: [node],
-    constraints: (at, inner) => {
-      const pick = (k: "inner" | "block") => (k === "inner" ? inner : at(node));
-      return [
-        Constraint.distribute(
-          {
-            dir: dir === "y" ? "x" : "y",
-            spacing:
-              block.example === undefined
-                ? LEGEND_CONTENT_GAP
-                : EXAMPLE_CONTENT_GAP,
-          },
-          [pick(before), pick(after)]
-        ),
-        Constraint.align(along as any, [inner, at(node)]),
-      ];
-    },
+    constraints: (at, inner) => [
+      Constraint.distribute(
+        {
+          dir: dir === "y" ? "x" : "y",
+          spacing:
+            block.example === undefined
+              ? LEGEND_CONTENT_GAP
+              : EXAMPLE_CONTENT_GAP,
+        },
+        boxFirst ? [inner, at(node)] : [at(node), inner]
+      ),
+      Constraint.align(along as any, [inner, at(node)]),
+    ],
   };
 }
 

@@ -12,7 +12,6 @@ import {
   blend,
   converter,
   formatHex,
-  formatRgb,
   modeHsl,
   modeLab65,
   modeLch65,
@@ -29,7 +28,7 @@ useMode(modeOklch);
 useMode(modeLab65);
 useMode(modeLch65);
 
-export { blend, formatHex, formatRgb, parse };
+export { blend, formatHex, parse };
 export type { Color, Rgb };
 
 export const toRgb = converter("rgb");
