@@ -441,25 +441,18 @@ export const OPERATOR_BUILDERS: Record<
     // Data always flows as a list, so the lambda gets the list itself.
     return derive((d: any[]) => callForRows(bridge, lambdaId, d));
   },
-  // The IR names what to resolve against: a layer by its name, or
-  // `{ type: "anchors", name? }`; the factory takes a selection or an
-  // `anchors(name?)` step.
+  // The IR names the layer to resolve against as a string; the factory takes
+  // a selection.
   resolve: (opts) => {
-    const from = opts.from;
-    const step =
-      typeof from === "string"
-        ? selectAll(from)
-        : from?.type === "anchors"
-          ? anchors(from.name)
-          : undefined;
-    if (step === undefined) {
+    if (typeof opts.from !== "string") {
       throw new Error(
-        "resolve operator IR is missing its `from`: a layer name, or " +
-          '{ type: "anchors", name? } — the Python/JS emitters always include it.'
+        "resolve operator IR is missing a string `from` (the layer name to " +
+          "resolve against) — the Python/JS emitters always include it."
       );
     }
     return resolveOp(opts.cols as string[], {
-      from: step,
+      from: selectAll(opts.from),
+      anchors: opts.anchors as string | undefined,
       key: opts.key as string | undefined,
     });
   },

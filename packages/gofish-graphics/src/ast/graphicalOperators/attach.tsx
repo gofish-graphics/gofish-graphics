@@ -8,14 +8,16 @@
  * nor the scale its parent solves. Each content is then laid out in the
  * space of the mark's edge named by `at`:
  *
- * - along the edge, a room as long as the edge, on the scale the mark was
- *   laid out with, so a data size there is on the mark's scale and an `fr`
- *   share divides the edge's length;
+ * - along the edge, a room as long as the edge. A data size there is on the
+ *   scale the mark was laid out with: the mark's own when it has a data size
+ *   along the edge, and its siblings' when only they have. Where nothing
+ *   there has a data size there is no scale to share, so a content of data
+ *   sizes takes the edge's length in proportion. An `fr` share divides the
+ *   edge's length;
  * - across the edge, no room: the content sits on the edge.
  *
- * The edge is a stretch of the mark's outline (`geometry/stretch.ts`): the
- * part its outline names for `at`, read in this node's axis order, so the
- * mark must be one with straight named edges (a box).
+ * The edge is a side of the mark's box, read in this node's axis order. So a
+ * rounded rect's edge is its whole height, and a circle's is its box's.
  *
  * In the room, `alignment` places the content: `"start"` (the default) puts
  * its start at the edge's start, which on a data axis is the mark's 0,
@@ -24,8 +26,6 @@
  */
 import { GoFishNode, placeUnplacedChild } from "../_node";
 import type { Anchor, Size } from "../dims";
-import { placedOutlines } from "../geometry/outline";
-import { partNamed, pointAt, stretchOf } from "../geometry/stretch";
 import { createNodeOperator } from "../withGoFish";
 
 export const ATTACH_EDGES = ["x-start", "x-end", "y-start", "y-end"] as const;
@@ -37,18 +37,6 @@ export type AttachOptions = {
   /** Where each content sits in the edge's length. Default `"start"`. */
   alignment?: "start" | "middle" | "end";
 };
-
-/** The outline part each edge names: `start` and `end` are the low and
- *  high ends of the axis, in the mark's axis order. */
-const EDGE_PART: Record<AttachEdge, string> = {
-  "x-start": "x-min",
-  "x-end": "x-max",
-  "y-start": "y-min",
-  "y-end": "y-max",
-};
-
-/** How far a mark's sampled outline may stray from it, in pixels. */
-const OUTLINE_TOLERANCE = 0.25;
 
 const ALIGN_ANCHOR: Record<
   NonNullable<AttachOptions["alignment"]>,
@@ -80,7 +68,7 @@ export const Attach = createNodeOperator<AttachOptions, GoFishNode>(
         )}.`
       );
     const dir = opts.at.split("-")[0] as "x" | "y";
-    const partName = EDGE_PART[opts.at];
+    const atEnd = opts.at.endsWith("-end");
     // The axis the edge runs along, and the one it sits on.
     const across: 0 | 1 = dir === "x" ? 0 : 1;
     const along: 0 | 1 = across === 0 ? 1 : 0;
@@ -95,25 +83,12 @@ export const Attach = createNodeOperator<AttachOptions, GoFishNode>(
           const mark = markAst.layout(size, scales);
           placeUnplacedChild(mark);
           const box = mark.dims;
-          // The edge, a stretch of the mark's outline in this node's
-          // axis order: where it starts along its axis, how long it is, and
+          // The edge: where it starts along its axis, how long it is, and
           // where it sits across.
-          const named = partNamed(
-            placedOutlines(mark, OUTLINE_TOLERANCE),
-            partName
-          );
-          if (named === undefined)
-            throw new Error(
-              `[gofish] attach({ at: "${opts.at}" }): the mark needs ` +
-                `straight named edges (a box, such as a rect) for now; ` +
-                `${markAst.type} has no edge "${partName}".`
-            );
-          const stretch = stretchOf(named.outline, named.part);
-          const a = pointAt(stretch.path, stretch.from);
-          const b = pointAt(stretch.path, stretch.to);
-          const length = stretch.to - stretch.from;
-          const start = Math.min(a[along], b[along]);
-          const edge = a[across];
+          const start = box[along].min ?? 0;
+          const length = box[along].size ?? 0;
+          const edge =
+            (box[across].min ?? 0) + (atEnd ? (box[across].size ?? 0) : 0);
           const room: Size = along === 0 ? [length, 0] : ([0, length] as Size);
           for (const content of contents) {
             // `attach` places its contents: a content that placed itself

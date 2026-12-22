@@ -5,13 +5,13 @@
  * all of it crosses the wire. Run via `tsx` (`pnpm test:anchors`).
  */
 import { Frontend } from "gofish-ir";
-import { componentMark } from "../ast/withGoFish";
 import { energy } from "../data/energy";
 import {
   anchor,
   anchors,
   attach,
   chart,
+  circle,
   createName,
   field,
   flow,
@@ -85,8 +85,9 @@ const sugared = (alignment?: Alignment) => {
 };
 
 /** The same sankey with `.anchors` written out: one `attach` per set, each
- *  wrapping the one before, each set's chart `axes: false`, and the whole
- *  made a component (`componentMark`, which a Python `@mark` makes). */
+ *  wrapping the one before, each set's chart `axes: false`. All of it is
+ *  public. `.anchors` also seals the whole, which keeps the sets' names
+ *  private and draws nothing different. */
 const written = (alignment?: Alignment) => {
   const al = alignment === undefined ? {} : { alignment };
   const glyph = attach({ at: "x-end", ...al }, [
@@ -94,13 +95,13 @@ const written = (alignment?: Alignment) => {
       rect({ w: 12, h: "value" }),
       chart({ axes: false })
         .flow(...inOps())
-        .mark(anchor({ size: "value" }).name(createName("in"))),
+        .mark(anchor({ h: "value" }).name(createName("in"))),
     ]),
     chart({ axes: false })
       .flow(...outOps())
-      .mark(anchor({ size: "value" }).name(createName("out"))),
+      .mark(anchor({ h: "value" }).name(createName("out"))),
   ]);
-  return nodesChart().mark(componentMark(glyph)).layer(ribbons());
+  return nodesChart().mark(glyph).layer(ribbons());
 };
 
 /** `b` sent over the wire and read back. */
@@ -322,7 +323,7 @@ async function main() {
                 in: flow(...ops()).anchor({ at: "x-start", size: fr(1) }),
               })
             : spread({ dir: "x", spacing: 0 }, [
-                flow(...ops()).mark(anchor({ size: fr(1) })),
+                flow(...ops()).mark(anchor({ h: fr(1) })),
                 rect({ w: 20, h: 40 }),
               ])
         ),
@@ -476,6 +477,142 @@ async function main() {
     );
   }
 
+  {
+    const errorOf = async (chain: any) => {
+      try {
+        await chain.toDisplayList({ w: 400, h: 300, axes: false });
+      } catch (e) {
+        return String(e);
+      }
+      return "";
+    };
+    const bars = () => rect({ w: 12, h: "value" }).name("bars");
+    const step = await errorOf(
+      nodesChart().mark(bars()).layer(ribbons())
+    );
+    check(
+      "anchors() over marks with no anchors is an error",
+      /anchors\(\): none of the marks has anchors/.test(step),
+      step
+    );
+    const inResolve = await errorOf(
+      nodesChart()
+        .mark(bars())
+        .layer(
+          chart(links)
+            .flow(
+              resolve(["source"], {
+                from: selectAll("bars"),
+                anchors: "out",
+                key: "name",
+              })
+            )
+            .mark(line({ from: "source", to: "source" }))
+        )
+    );
+    check(
+      "so is resolve({ anchors }) over them",
+      /resolve\(.*none of the marks has anchors/.test(inResolve),
+      inResolve
+    );
+    const none = await errorOf(
+      nodesChart()
+        .mark(
+          rect({ w: 12, h: "value" }).anchors({
+            out: flow(
+              join([], { on: { name: "source" } }),
+              stack({ by: "id", dir: "y" })
+            ).anchor({ at: "x-end", size: "value" }),
+          })
+        )
+        .layer(
+          chart()
+            .flow(anchors())
+            .mark(line({ stroke: "black" }))
+        )
+    );
+    check("a mark whose sets hold no rows is fine", none === "", none);
+  }
+
+  console.log("\n# the edge is a side of the mark's box, on its scale");
+  {
+    // The ends of a single part of 4, on a mark of 10, as heights on screen.
+    const parts = [
+      { id: "p", source: "N", value: 3 },
+      { id: "q", source: "N", value: 4 },
+    ];
+    const spans = async (base: any) => {
+      const drawn = items(
+        await chart([{ name: "N", value: 10 }])
+          .mark(
+            base.anchors({
+              out: flow(
+                join(parts, { on: { name: "source" } }),
+                stack({ by: "id", dir: "y" })
+              ).anchor({ at: "x-end", size: "value" }),
+            })
+          )
+          .layer(
+            chart()
+              .flow(anchors())
+              .mark(line({ stroke: "black" }))
+          )
+          .toDisplayList({ w: 100, h: 200, axes: false })
+      );
+      return pointsOf(drawn.find((it) => it.kind === "path")?.d ?? "");
+    };
+    const at = (pts: [number, number][], want: [number, number][]) =>
+      pts.length === want.length &&
+      pts.every(([x, y], i) => near(x, want[i][0]) && near(y, want[i][1]));
+    // 20 pixels a unit, up from 200: centers at 1.5 and 5 units.
+    const square = await spans(rect({ w: 12, h: "value" }));
+    check(
+      "a rect with a data height: its scale",
+      at(square, [
+        [12, 170],
+        [12, 100],
+      ]),
+      square
+    );
+    const rounded = await spans(rect({ w: 12, h: "value", rx: 6, ry: 6 }));
+    check(
+      "a rounded rect has the same edge",
+      JSON.stringify(rounded) === JSON.stringify(square),
+      rounded
+    );
+    // 80 pixels for 3 + 4: each part its share, centers at 3/14 and 5/7.
+    const round = await spans(circle({ r: 40 }));
+    const ys = round.map(([, y]) => y).sort((a, b) => b - a);
+    check(
+      "a circle sized in pixels: its box's side, shared in proportion",
+      round.every(([x]) => near(x, 80)) &&
+        ys.length === 2 &&
+        near(ys[0] - ys[1], 40),
+      round
+    );
+    // A pixel mark beside a bar of 20 over 200 pixels: 10 pixels a unit.
+    const beside = items(
+      await spread({ dir: "x", spacing: 10 }, [
+        attach({ at: "x-end" }, [
+          rect({ w: 12, h: 100 }),
+          chart(parts, { axes: false })
+            .flow(stack({ by: "id", dir: "y" }))
+            .mark(rect({ w: 5, h: "value" })),
+        ]),
+        chart([{ value: 20 }], { axes: false }).mark(
+          rect({ w: 12, h: "value" })
+        ),
+      ]).toDisplayList({ w: 200, h: 200, axes: false })
+    )
+      .filter((it) => it.kind === "rect" && it.w === 5)
+      .map((it) => it.h!);
+    check(
+      "a rect sized in pixels beside data bars: the bars' scale",
+      beside.length === 2 && near(beside[0], 30) && near(beside[1], 40),
+      beside
+    );
+  }
+
   console.log("\n# join on a key with a different name on each side");
   {
     const capture = async (on: any) => {
@@ -520,10 +657,13 @@ async function main() {
     const ir = await Serialize.toJSON(sugared("middle"));
     const written_ = await Serialize.toJSON(written("middle"));
     const strip = (x: unknown) =>
-      JSON.stringify(x).replace(/"__gofish_token":"[^"]*"/g, "");
+      JSON.stringify(x)
+        .replace(/"__gofish_token":"[^"]*"/g, "")
+        .replace(/,"__scope":true/g, "");
     check(
-      ".anchors writes the IR of its written-out form",
-      strip(ir) === strip(written_),
+      ".anchors writes the IR of its written-out form, sealed",
+      strip(ir) === strip(written_) &&
+        JSON.stringify(ir).includes('"__scope":true'),
       { sugared: strip(ir).slice(0, 400), written: strip(written_).slice(0, 400) }
     );
     check(
@@ -553,8 +693,8 @@ async function main() {
         .layer(
           chart(links.map((l) => ({ start: l.id, end: l.id })))
             .flow(
-              resolve(["start"], { from: anchors("out"), key: "id" }),
-              resolve(["end"], { from: anchors("in"), key: "id" })
+              resolve(["start"], { from: selectAll("nodes"), anchors: "out", key: "id" }),
+              resolve(["end"], { from: selectAll("nodes"), anchors: "in", key: "id" })
             )
             .mark(line({ from: "start", to: "end", stroke: "black" }))
         );
@@ -567,7 +707,7 @@ async function main() {
     const a = await paths(resolved());
     const b = await paths(await overTheWire(resolved()));
     check(
-      "resolve({ from: anchors(name) }) reads back the same",
+      "resolve({ from, anchors }) reads back the same",
       a === b && JSON.parse(a).length === links.length,
       { here: a.slice(0, 300), back: b.slice(0, 300) }
     );

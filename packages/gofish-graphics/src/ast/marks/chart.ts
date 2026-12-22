@@ -112,8 +112,7 @@ import {
   PREVIOUS_LAYER_MARKS,
 } from "./chartBuilder";
 import { resolveRefData } from "./resolveRefData";
-import { anchorsOf, givenMarksOf, isAnchorsStep } from "./anchorRefs";
-import type { AnchorsStep } from "./anchorRefs";
+import { anchorsOf } from "./anchorRefs";
 import type { AnchorSink } from "./chartBuilder";
 import type { ChartOptions, RelationalFusable } from "./chartBuilder";
 import { projectByValues, projectPath, rowsReached } from "../datumProjection";
@@ -337,26 +336,19 @@ export function log<T>(prefix?: string): Operator<T, T> {
  */
 export function resolve(
   cols: string[],
-  opts: { from: GoFishRef | AnchorsStep; key?: string }
+  opts: { from: GoFishRef; anchors?: string; key?: string }
 ): Operator<any[], any[]> {
-  const { from } = opts;
-  // What `from` names, for messages.
-  const fromName = isAnchorsStep(from)
-    ? from.anchorsName === undefined
-      ? "anchors()"
-      : `anchors("${from.anchorsName}")`
-    : JSON.stringify(from.selection);
+  // What the columns are matched against, for messages.
+  const fromName =
+    JSON.stringify(opts.from.selection) +
+    (opts.anchors === undefined ? "" : `, anchors: "${opts.anchors}"`);
   return mapOperator<any[], any[]>(
     (rows, layerContext) => {
-      // `anchors(name)` is the anchors of the marks the `.layer(...)` tier
-      // was given (anchorRefs.ts).
-      const refs = isAnchorsStep(from)
-        ? anchorsOf(
-            givenMarksOf(layerContext, "resolve"),
-            from.anchorsName,
-            `resolve({ from: ${fromName} })`
-          )
-        : resolveRefData(from, layerContext);
+      const marks = resolveRefData(opts.from, layerContext);
+      const refs =
+        opts.anchors === undefined
+          ? marks
+          : anchorsOf(marks, opts.anchors, `resolve({ from: ${fromName} })`);
       const matchField = (r: GoFishRef): string => {
         const field = opts.key ?? (r.targetNode as any)?.__splitBy;
         if (typeof field !== "string") {
@@ -390,20 +382,11 @@ export function resolve(
       type: "resolve",
       opts: {
         cols,
-        // `from` is a selectAll(layerName), written as the layer name it
-        // selects, or an `anchors(name?)` step, written as its own wire.
-        ...(isAnchorsStep(from)
-          ? {
-              from: {
-                type: "anchors",
-                ...(from.anchorsName !== undefined && {
-                  name: from.anchorsName,
-                }),
-              },
-            }
-          : typeof from.selection === "string"
-            ? { from: from.selection }
-            : {}),
+        // `from` is a selectAll(layerName); serialize the layer name it selects.
+        ...(typeof opts.from.selection === "string"
+          ? { from: opts.from.selection }
+          : {}),
+        ...(opts.anchors !== undefined ? { anchors: opts.anchors } : {}),
         ...(opts.key !== undefined ? { key: opts.key } : {}),
       },
     },

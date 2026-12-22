@@ -6,7 +6,6 @@ import { CoordinateTransform } from "./coord";
 import { withWire, type CoordWire } from "../wire";
 import { placePlane, flipToPlane } from "./operand";
 import type { PlanePoint } from "../geometry/plane";
-import { polyline } from "../geometry/stretch";
 import { hasVector } from "../underlyingSpace";
 
 export type AlongOptions = {
@@ -145,14 +144,13 @@ export const pathBand = (
   const m = P.length - 1;
   const closed =
     input.length > 2 && Math.hypot(P[0][0] - P[m][0], P[0][1] - P[m][1]) < 1e-9;
-  // Arc lengths as a stretch measures them (`geometry/stretch.ts`); the
-  // normals and their miters are the band's own.
-  const { cum } = polyline(P, false);
+  const cum = [0];
   const normals: PlanePoint[] = [];
   for (let i = 0; i < m; i++) {
     const dx = P[i + 1][0] - P[i][0];
     const dy = P[i + 1][1] - P[i][1];
     const len = Math.hypot(dx, dy);
+    cum.push(cum[i] + len);
     // The left normal of travel, in a frame whose y runs up.
     normals.push([-dy / len, dx / len]);
   }

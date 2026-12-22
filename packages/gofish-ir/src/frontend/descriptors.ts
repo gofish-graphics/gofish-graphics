@@ -2176,14 +2176,12 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         doc: "Local columns holding references to resolve in place.",
       },
       from: {
-        type: t.union(
-          t.string,
-          t.object({
-            type: { type: t.literal("anchors"), required: true },
-            name: { type: t.string },
-          })
-        ),
-        doc: 'What the columns are matched against: the name of a prior layer, `selectAll(layerName)`, whose nodes are matched, or `{ type: "anchors", name? }`, `anchors(name?)`, whose anchors are matched: those of the marks the `.layer(...)` tier was given.',
+        type: t.string,
+        doc: "The `selectAll(layerName)` of a prior layer whose nodes the columns are matched against.",
+      },
+      anchors: {
+        type: t.string,
+        doc: "The name of a set of anchors of those nodes, a key of their `.anchors({ ... })`. The columns are matched against these anchors instead of the nodes.",
       },
       key: {
         type: t.string,
@@ -2746,10 +2744,14 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
   }),
 
   anchor: leafMark("anchor", {
-    doc: "A hidden mark that connectors end on. It draws nothing. It has a length along the direction of the operator that lays it out (a spread or a stack), and none across it.",
+    doc: "A hidden mark that connectors end on. It draws nothing. A size it is not given is 0, so with neither it is a point.",
     fields: {
-      size: lengthSize(
-        "Its length along the direction of the spread or stack that lays it out: pixels, or a field name sizing it from data. Omitted, the anchor is a point." +
+      w: lengthSize(
+        "Width: pixels, or a field name sizing it from data. Default 0." +
+          PERCENT_FR
+      ),
+      h: lengthSize(
+        "Height: pixels, or a field name sizing it from data. Default 0." +
           PERCENT_FR
       ),
     },
@@ -3057,12 +3059,12 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
   }),
 
   attach: combinatorMark("attach", {
-    doc: "Lay marks out along an edge of a mark. The first child is the mark: it is laid out alone, and makes the space. The others are laid out along its edge `at`, on its scale, and change nothing about it: the result's box, space and claim are the mark's.",
+    doc: "Lay marks out along an edge of a mark. The first child is the mark: it is laid out alone, and makes the space. The others are laid out along its edge `at`, and change nothing about it: the result's box, space and claim are the mark's.",
     fields: {
       at: {
         type: t.enum("x-start", "x-end", "y-start", "y-end"),
         required: true,
-        doc: 'The edge of the first child the others are laid out along. Start and end follow the mark\'s axis order: on a quantity y, which counts up, `"y-start"` is the bottom. Each content is given a room as long as the edge, and sits on it.',
+        doc: "The edge of the first child the others are laid out along. Start and end follow the mark's axis order: on a quantity y, which counts up, `\"y-start\"` is the bottom. Each content is given a room as long as the edge, and sits on it. A data size in a content is on the mark's scale when the mark has a data size along the edge. When neither the mark nor its siblings have one, the content shares the edge's length in proportion.",
       },
       alignment: {
         type: t.enum("start", "middle", "end"),

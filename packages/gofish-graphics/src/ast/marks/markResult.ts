@@ -80,11 +80,7 @@ export class LayerContext {
 
   constructor(
     readonly parent?: LayerContext,
-    registrar?: Registrar,
-    /** The marks a `.layer(...)` tier is given: refs to the marks of the
-     *  tier before it (see {@link givenMarks}). Set on the registry of each
-     *  tier after the first. */
-    private readonly given?: readonly GoFishRef[]
+    registrar?: Registrar
   ) {
     this.depth = parent ? parent.depth + 1 : 0;
     this.registrar = parent
@@ -93,21 +89,9 @@ export class LayerContext {
     parent?.kids.push(this);
   }
 
-  /** A fresh registry nested in this one. A `.layer(...)` tier resolves in
-   *  one whose `given` is the marks of the tier before it. */
-  child(given?: readonly GoFishRef[]): LayerContext {
-    return new LayerContext(this, undefined, given);
-  }
-
-  /** The marks the `.layer(...)` tier this registry is in was given, the
-   *  marks of the tier before it: the `given` of the nearest registry, this
-   *  one or an ancestor, that has one. `undefined` outside such a tier.
-   *  An empty `chart()` tier binds them as its data; any tier reads them
-   *  through `anchors(name)` as the source of a `resolve`. */
-  givenMarks(): readonly GoFishRef[] | undefined {
-    for (let s: LayerContext | undefined = this; s; s = s.parent)
-      if (s.given !== undefined) return s.given;
-    return undefined;
+  /** A fresh registry nested in this one. */
+  child(): LayerContext {
+    return new LayerContext(this);
   }
 
   /** The marks filed under `key` in this registry itself, not widened. */

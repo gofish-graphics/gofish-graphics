@@ -9,15 +9,15 @@
  *   (`axes: false`): hidden marks have nothing to label.
  * - `anchors(name?)` is a flow step from marks to their anchors: for each
  *   item, a ref to a mark built with `.anchors`, the refs to the anchors in
- *   that mark's scope (all of them, or the set `name`). As the `from` of a
- *   `resolve` it reads the marks the `.layer(...)` tier was given.
+ *   that mark (all of them, or the set `name`). `resolve`'s `anchors`
+ *   option takes the same step from the marks of its `from`.
  */
 import { applySchema } from "../schema";
 import { rowsReached } from "../datumProjection";
 import { withWire } from "../wire";
 import type { Mark, Operator } from "../types";
 import { chart, type ChartBuilder } from "./chartBuilder";
-import { anchorsOf, type AnchorsStep } from "./anchorRefs";
+import { anchorsOf } from "./anchorRefs";
 import { LayerContext, markContext, resolveMarkResult } from "./markResult";
 
 /* ---- flow ---- */
@@ -33,10 +33,9 @@ export function flow(...ops: Operator<any, any>[]): ChartBuilder<any, any> {
 /**
  * `anchors(name?)`: from each incoming mark, the refs to its anchors (all
  * of them, or the set `name`, `anchorsOf`), typed as a selection's refs are:
- * their columns are the rows of the anchors. As the `from` of a `resolve`,
- * the anchors of the marks the `.layer(...)` tier was given.
+ * their columns are the rows of the anchors.
  */
-export function anchors(name?: string): AnchorsStep {
+export function anchors(name?: string): Operator<any[], any[]> {
   const where = name === undefined ? "anchors()" : `anchors("${name}")`;
   const op = (async (mark: Mark<any>) =>
     (async (d: unknown[], key?: string | number, given?: LayerContext) => {
@@ -47,8 +46,7 @@ export function anchors(name?: string): AnchorsStep {
         rowsReached(refs)
       );
       return resolveMarkResult(mark, markContext(given), typed, key);
-    }) as Mark<any>) as AnchorsStep;
-  Object.defineProperty(op, "anchorsName", { value: name });
+    }) as Mark<any>) as Operator<any[], any[]>;
   withWire(op, { type: "anchors", opts: name === undefined ? {} : { name } });
   return op;
 }

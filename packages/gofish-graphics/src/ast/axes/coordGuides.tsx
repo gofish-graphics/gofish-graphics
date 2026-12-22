@@ -98,8 +98,7 @@ import {
 } from "./elaborate";
 import { empty, type BoundingBox } from "../../util/bbox";
 import { segDist } from "../geometry/plane";
-import { halfAlong } from "../labels/collide";
-import { pathLength } from "../geometry/stretch";
+import { halfAlong, pathLength } from "../labels/collide";
 
 /** A chart's `grid` option: `true` for a grid line at every tick of every
  *  continuous axis, or per coordinate, keyed by the coordinate's name. */

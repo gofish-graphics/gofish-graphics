@@ -220,10 +220,10 @@ export interface DeriveOperator
 }
 
 /**
- * `resolve(cols, { from, key? })` — dereference reference columns into the
+ * `resolve(cols, { from, anchors?, key? })` — dereference reference columns into the
  * drawn nodes they name. Each listed column's value is matched against the
- * keyed nodes of `from` (a layer selected by name, or the anchors of the
- * marks the `.layer(...)` tier was given) and replaced in place with
+ * keyed nodes of `from` (a layer selected by name), or against their
+ * `anchors` of one set, and replaced in place with
  * the matching node ref (many-to-one, grain preserved). Backs node-link edges
  * and label anchoring. The match key defaults to the field `from`'s nodes were
  * grouped by; `key` overrides it.
@@ -235,10 +235,10 @@ export interface ResolveOperator
   type: "resolve";
   /** Local columns holding references to resolve in place. */
   cols: string[];
-  /** Layer name whose nodes the columns are resolved against (a
-   *  `selectAll`), or `anchors(name?)`: the anchors of the marks the
-   *  `.layer(...)` tier was given. */
-  from?: string | { type: "anchors"; name?: string };
+  /** Layer name whose nodes the columns are resolved against (a `selectAll`). */
+  from?: string;
+  /** A set of anchors of those nodes to match instead of the nodes. */
+  anchors?: string;
   /** Explicit match field; defaults to the producing operator's `by`. */
   key?: string;
 }
