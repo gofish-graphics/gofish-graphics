@@ -1,82 +1,69 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { circle, Coord, Curve, Spacing } from "gofish-graphics";
-import { combine, byDepth, mount, sampleTree } from "./_shared";
+import { circle, rect, fr, percent, Coord } from "gofish-graphics";
+import { combine, mount, flareVis, gotreeBlues } from "./_shared";
+import { perDepth } from "../../src";
 
-// GoTree gallery port — FlowerTree (polar circle clusters / "petals").
-// dsl: Layout Mode bottom-up; X = { Subtree: flatten, Root: include };
+// GoTree gallery port — FlowerTree (a ring of leaves, each parent a circle
+// around its own, the root the whole disc).
+// dsl: Layout bottom-up; X = { Subtree: flatten, Root: include };
 //      Y = { Subtree: align, Root: within }; CoordinateSystem polar;
 //      Element { Node: circle, Link: straight }.
 //
-// Relation → combine kind (see _shared.ts):
-//   include → nest ; flatten → distribute ; within/align → align.
-// So, decomposing X (=θ under polar) and Y (=r under polar):
-//   parentChild = (x: nest,        y: align)   ← Root: include / within
-//   sibling     = (x: distribute,  y: align)   ← Subtree: flatten / align
+// Under polar x = θ and y = r. The leaves are even steps around the turn, each
+// parent sits at the middle of its children on both axes, and the ring is
+// halfway out.
 //
-// The "flower" comes from `nest` on θ: each parent's angular wedge ENCLOSES
-// the angular span of its child group, while `align` on r keeps parent and
-// children on the SAME radial band (no radial growth between levels). Parents
-// are sized larger than their children (radius scaled by subtree leaf count),
-// so a parent circle visibly wraps its cluster of child circles — the petal.
-// Siblings distribute angularly (θ spacing in radians) on a shared radius.
+// SIZES. GoTree lays the tree out flat, in a box 1.5 times as wide as it is
+// high, and draws each node round, half the smaller side of its flat box as
+// radius. A leaf's box is 1/37 of the width and a parent's is its leaves', so
+// these radii are arithmetic on the leaf counts and the disc's radius. They
+// are pixels, so a circle takes no room in the space. The root's box is the
+// whole height, so it is the disc: here a wedge that is a full turn.
 //
-// POLAR LIMITATIONS (no hacks — flagged):
-//  - polar() now takes options — { innerRadius, centralAngle, baselineAngle,
-//    direction, center } since #620 — so the dsl's InnerRadius, Direction and
-//    CentralAngle are now expressible via polar({ ... }) since #620 (not yet
-//    applied here). The PolarAxis θ/r assignment (swap) is still NOT
-//    expressible; x stays hard-wired to θ∈[0,2π] and y to r.
-//  - No angular auto-fit for POINT nodes. Sibling θ spacing is a fixed per-level
-//    constant; it does not shrink with node count, so wide groups can overflow
-//    the 2π budget and wrap. GoTree allocates θ by subtree leaf-count. Wedge
-//    (rect) nodes now auto-fit via a data-sized θ extent since #622; this point/circle-node
-//    gap is tracked in #627 (data-position workaround shown in
-//    RadialDeep.stories.tsx).
-//  - `nest` on θ (an embedded/periodic dimension) is geometrically odd: nest's
-//    padding is a flat radian pad, not a true wedge inset, and enclosure is
-//    only "visible" because parents are hand-sized bigger than children. With
-//    a uniform-size node the nest would not read as a petal at all.
-//  - Link "straight" maps to curve:"linear", but with parentChild
-//    aligned on r the parent/child radii coincide, so links are short chords
-//    inside each petal rather than radial spokes.
+// GoTree's picture shows no links, though the dsl asks for straight ones.
 const meta: Meta = { title: "GoTree / Gallery / FlowerTree" };
 export default meta;
 
-// Radius scaled by subtree leaf count (d.width) so parents enclose their
-// children — the petal. Leaves (width 1) are the small dark dots.
+const LEAVES = 37; // flare-vis
+const R = 260; // the disc's radius
+const LEAF = (1.5 * R) / LEAVES; // a leaf's radius: its flat box is 3R / 37 wide
+const STROKE = 2;
+// The disc keeps room at its rim for the largest circle, a parent of 4.
+const SIZE = 2 * (R + 4 * LEAF + STROKE / 2);
+
+// GoTree colors a node by its height: a leaf is dark at either depth.
+const byHeight = (d: any) => gotreeBlues[d.height];
+
 const node = (d: any) =>
-  circle({
-    r: 35 + Math.sqrt(d.width ?? 1) * 35,
-    fill: byDepth()(d),
-    stroke: "white",
-    strokeWidth: 2,
-  });
+  d.depth === 0
+    ? rect({ w: percent(100), fill: byHeight(d) })
+    : circle({
+        r: d.width * LEAF,
+        fill: byHeight(d),
+        stroke: "white",
+        strokeWidth: STROKE,
+      });
 
 export const FlowerTree: StoryObj = {
   render: () =>
     mount(
       {
         node,
-        link: { curve: Curve.linear(), stroke: "#90a4ae", strokeWidth: 1.5 },
-        parentChild: combine({
-          // θ: parent wedge encloses (nests) the child group's angular span.
-          x: { kind: "nest", pad: 0.04 },
-          // r: parent on the same radial band as its children (no growth).
-          y: { kind: "align", alignment: "middle" },
-        }),
+        link: "none",
+        parentChild: perDepth((depth) =>
+          combine({
+            x: { kind: "align", alignment: depth === 0 ? "start" : "middle" },
+            y: { kind: "align", alignment: "middle" },
+          })
+        ),
         sibling: combine({
-          // θ: spread siblings angularly (spacing in radians, center mode so
-          // point-like circles don't accumulate bboxes around the ring).
-          x: {
-            kind: "distribute",
-            spacing: Spacing.pitch((2 * Math.PI) / 7, { at: "middle" }),
-          },
-          // r: siblings share a radius band.
+          x: { kind: "distribute", spacing: fr(1) },
           y: { kind: "align", alignment: "middle" },
         }),
-        coord: Coord.clock(),
+        // Counter-clockwise from half a step past 12 o'clock.
+        coord: Coord.polar({ baselineAngle: Math.PI / 2 + Math.PI / LEAVES }),
       },
-      {},
-      sampleTree
+      { w: SIZE, h: SIZE },
+      flareVis
     ),
 };
