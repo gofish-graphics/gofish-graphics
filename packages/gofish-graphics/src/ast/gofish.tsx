@@ -15,7 +15,6 @@ import {
   debugUnderlyingSpaceTree,
   GoFishNode,
   OUTERMOST_STATEMENTS,
-  type ColorUnit,
   type RenderSession,
 } from "./_node";
 import type { GoFishAST } from "./_ast";
@@ -33,8 +32,6 @@ import type { Size } from "./dims";
 import {
   continuousInterval,
   DEFAULT_AXIS_TICKS,
-  spaceTitle,
-  spaceUnit,
   type AxisTicks,
   type UnderlyingSpace,
 } from "./underlyingSpace";
@@ -51,9 +48,8 @@ import { room } from "../util";
 import { KeyedDomains } from "./keyedDomains";
 import {
   fromFrameStart,
-  orientScales,
   orientSide,
-  wrapperDirection,
+  orientScales,
   yDirection,
 } from "./axisDirection";
 import {
@@ -68,7 +64,6 @@ import {
   labelRowSettingsFromAngles,
   type LabelRowSettings,
 } from "./axes/elaborate";
-import { width as intervalWidth } from "../util/interval";
 import { layoutWithAutoLabelAngles } from "./axes/autoLabelAngle";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
 import {
@@ -88,28 +83,11 @@ import {
   type ScopeSolution,
 } from "./solver/scopes";
 import {
-  blockDir,
   DEFAULT_BLOCK,
   legendRing,
   type LegendBlock,
 } from "./legends/elaborate";
-import {
-  colorMember,
-  colorMemberNode,
-  entryAmount,
-  legendSlot,
-  lengthMember,
-  lengthMemberNode,
-  slotNode,
-  guideIn,
-  isLegendMember,
-} from "./legends/members";
-import type { Scales } from "./scaleScopes";
-import { expandLateNodes } from "./legends/domainSource";
-import { exampleNode } from "./legends/example";
-import type { LegendSlot } from "./legends/members";
-import type { Legend } from "../families/legend";
-import type { RenderableBuilder } from "./marks/chartBuilder";
+import { makeGuides } from "./legends/guides";
 import { labelLayer } from "./labels/elaborate";
 import { lowerSelectionLayers, type SelectionLayer } from "./selectionLayer";
 import { tooltipLayer } from "./tooltip/tooltip";
@@ -179,18 +157,6 @@ export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
  *  `y`, or under a coord its coordinates' names (`theta`, `r`; `lon`,
  *  `lat`), which `axes/coordGuides.tsx` reads. */
 export type CoordAxesOptions = boolean | Partial<Record<string, AxisOptions>>;
-
-/** Whether a color scale has anything for a legend to show: keys, or a
- *  gradient's extent, over a domain that came from data (a scale of only
- *  values of a unit written by hand, `Tone("muted")`, gets no legend). */
-const drawsLegend = (scale: ColorUnit): scale is ColorUnit & ColorScale =>
-  scale.declared !== true &&
-  ((scale.color !== undefined && scale.color.size > 0) ||
-    scale.scaleFn !== undefined);
-
-/** The color scales a node owns that its legend draws. */
-const legendScales = (node: GoFishNode): (ColorUnit & ColorScale)[] =>
-  node.ownColorScales().filter(drawsLegend);
 
 /**
  * A chart's legend block (#1322). A legend is the guide of a scale that
@@ -431,6 +397,9 @@ export const axesEnabled = (
   return enabled;
 };
 
+/** `axes: false`, read ({@link axesEnabled}). */
+const NO_AXES = axesEnabled(false);
+
 /** A pattern's unit, laid out by this same pipeline in `session` (which
  *  shares the render's paint bindings) and lowered
  *  (`ast/patternUnits.ts`). */
@@ -577,7 +546,21 @@ export async function layout(
   // once the scales it reads are fixed and before any chrome is
   // elaborated (`legends/domainSource.ts`): after every pass that collects
   // a domain, so its rows add to none.
-  if (await expandLateNodes(child)) await reresolve(child);
+  const enabled = axesEnabled(axes);
+  const guides = await makeGuides({
+    root: child,
+    blockOf: (n) => readLegendOptions(n === child ? legend : n._chartLegend),
+    keyed: keyedDomains,
+    axisOn: (dim) => Boolean(enabled.get(dim)),
+    rootScales: rootScaleOption,
+  });
+  if (guides.filled) await reresolve(child);
+  // A block is no part of its owner's type, so the charts in it draw their
+  // own axes.
+  for (const { node } of guides.blocks) {
+    await reresolve(node);
+    node.resolveAxes(new Map(), node.axesBelow(NO_AXES));
+  }
 
   // Axis ownership: which node draws each axis (`resolveAxes`), once the
   // charts of `domain(...)` are made, so a guide draws its axes as any
@@ -596,7 +579,6 @@ export async function layout(
     read[0].perLevel,
     read[1].perLevel,
   ];
-  const enabled = axesEnabled(axes);
   child.resolveAxes(new Map(), enabled);
   keyedDomains.refreshDemand();
 
@@ -629,142 +611,11 @@ export async function layout(
   // one domain at different σs: the root then fits its own. Each wants
   // its entry owned by the node at the root of its scale.
   const root0 = child;
-  // Each legend is the node its field's `Legend` member draws (or the node
-  // its `scales` entry gives), stated in the `scales` records around the
-  // scope that owns the field's scale, nearest first; the render root's
-  // record was taken off it above.
-  const recordsAround = (n: GoFishNode): (Scales | undefined)[] => {
-    const out: (Scales | undefined)[] = [];
-    for (let m: GoFishNode | undefined = n; m; m = m.parent)
-      out.push(m._scales);
-    out.push(rootScaleOption);
-    return out;
-  };
-  // The legends of `owner`'s block: its `lengths` (the root's), then a
-  // legend per color scale it owns, in the order the scales were first
-  // seen. Listed, or with `example`, hung on an example of the chart's own
-  // mark (`legends/example.ts`), which draws the same members.
-  const blockLegends = async (
-    owner: GoFishNode,
-    block: LegendBlock,
-    lengths: { names: readonly string[]; node: GoFishNode }[]
-  ): Promise<GoFishNode[]> => {
-    const records = recordsAround(owner);
-    const colors = legendScales(owner).flatMap((unit) => {
-      const slot = legendSlot(records, unit.names ?? []);
-      return slot === false ? [] : [{ unit, slot }];
-    });
-    drawnColorScales.push(...colors.map((c) => c.unit));
-    const draw = async (unit: ColorUnit & ColorScale, member: Legend) =>
-      guideIn(
-        await colorMemberNode(member, unit, owner, blockDir(block.side)),
-        owner,
-        unit
-      );
-    // A node stated in a color's slot, drawn in that color's range.
-    const slotGuide = async (unit: ColorUnit, slot: LegendSlot) =>
-      guideIn(
-        await slotNode(slot as RenderableBuilder | GoFishNode),
-        owner,
-        unit
-      );
-    if (block.example === undefined) {
-      const out = lengths.map((l) => l.node);
-      for (const { unit, slot } of colors)
-        out.push(
-          isLegendMember(slot)
-            ? await draw(unit, colorMember(slot, unit))
-            : await slotGuide(unit, slot)
-        );
-      return out;
-    }
-    const listed = [...lengths];
-    for (const { unit, slot } of colors)
-      if (!isLegendMember(slot))
-        listed.push({ names: [], node: await slotGuide(unit, slot) });
-    const example = await exampleNode({
-      owner,
-      example: block.example,
-      paints: colors.flatMap(({ unit, slot }) =>
-        isLegendMember(slot)
-          ? [{ unit, member: slot, draw: (m: Legend) => draw(unit, m) }]
-          : []
-      ),
-      listed,
-      lengthSlot: (names) => legendSlot(records, names),
-      side: block.side,
-      top: orientSide<"start" | "end">("start", wrapperDirection(owner)),
-      title: block.title,
-    });
-    return [await guideIn(example, owner)];
-  };
-  // Every color scale a drawn legend shows, the root's and each nested
-  // owner's.
-  const drawnColorScales: ColorScale[] = [];
-  const block = readLegendOptions(legend);
-  if (block !== false) {
-    const records = recordsAround(root0);
-    // A length's legend, by default, stands in for the axis its dim would
-    // have, so it is drawn where the root draws that dim's axes; a member
-    // stated for it draws it anyway.
-    const lengths: { names: readonly string[]; node: GoFishNode }[] = [];
-    for (const dim of [0, 1] as const)
-      for (const { interval, space, names } of keyedDomains.lengthScales(
-        root0,
-        dim
-      )) {
-        const r = spaceUnit(space);
-        // A declared unit is keyed by its name, a plain column by its own.
-        const slot = legendSlot(records, [...names, ...(r?.titles ?? [])]);
-        if (slot === false || (slot === undefined && !enabled.get(dim)))
-          continue;
-        // The amount is read under the first name its unit answers to as
-        // a key of `scales`, or under one of its own where none does.
-        const column = names[0] ?? "value";
-        lengths.push({
-          names: [...names, ...(r?.titles ?? [])],
-          node: await guideIn(
-            isLegendMember(slot)
-              ? await lengthMemberNode(lengthMember(slot), {
-                  dim,
-                  amount: entryAmount(intervalWidth(interval)),
-                  column,
-                  fieldType: keyedDomains.columnType(root0, column),
-                  inferred: spaceTitle(space),
-                })
-              : await slotNode(slot),
-            root0
-          ),
-        });
-      }
-    // Length legends head the block, then the color legends, in the order
-    // the scales were first seen.
-    child._chromeRequest = {
-      legend: await legendRing(
-        await blockLegends(child, block, lengths),
-        child,
-        block
-      ),
-    };
-    // A nested chart or layer that owns color scales (`scales`) draws their
-    // legends beside itself, in a block its own `legend` option places.
-    // TODO(#1322): whether panels that own one scale share one legend. A
-    // nested chart's `legend: false` reaches only the scales it owns: the
-    // render root's block draws the rest, so a figure that places its
-    // legend by hand turns that block off where it is rendered.
-    for (const n of breadthFirst(child)) {
-      if (n === child) continue;
-      const own = readLegendOptions(n._chartLegend);
-      // A node that owns no color scale and hangs no example draws none.
-      if (
-        own === false ||
-        (own.example === undefined && legendScales(n).length === 0)
-      )
-        continue;
-      const legends = await blockLegends(n, own, []);
-      if (legends.length === 0) continue;
-      n._chromeRequest = { legend: await legendRing(legends, n, own) };
-    }
+  for (const { owner, node, block } of guides.blocks) {
+    for (const n of breadthFirst(node))
+      if (n._chartAxes !== undefined) n._chromeRequest = { axes: n._chartAxes };
+    const dressed = (await elaborateChrome(node)).node;
+    owner._chromeRequest = { legend: legendRing(dressed, owner, block) };
   }
   // Each node titles only the axes it draws.
   for (const n of breadthFirst(child)) {
@@ -1229,9 +1080,7 @@ export async function layout(
     // The fields a rendered legend shows, the root's or a nested owner's:
     // the fields of the color scales whose legends were drawn, none where
     // a legend was suppressed or had nothing to show.
-    legendFields: new Set(
-      drawnColorScales.flatMap((s) => [...(s.fields ?? [])])
-    ),
+    legendFields: guides.fields,
     warnings: contexts.session.warnings ?? [],
     diagnostics: diagnostics.list,
   };

@@ -145,19 +145,17 @@ export const PlacedByRelate: StoryObj = {
           Constraint.distribute({ dir: "x", spacing: 24 }, [key, plot]),
           Constraint.align({ y: "start" }, [key, plot]),
         ]
-      ),
-      handPlaced
+      )
     ),
 };
 
 /** A length legend written by hand: a chart of round values of the count
- *  scale, each a bar drawn through the plot's own scale, beside the plot.
- *  The guide stands on the bottom of the plot's box, which holds its axis,
- *  not on the plot's zero. */
+ *  scale, each a bar drawn through the plot's own scale, beside the plot,
+ *  its zero level with the plot's (`alignment: "baseline"`). */
 export const HandWrittenLength: StoryObj = {
   render: () =>
     show(
-      spread({ dir: "x", spacing: 24, alignment: "start" }, [
+      spread({ dir: "x", spacing: 24, alignment: "baseline" }, [
         bars(),
         chart(domain("count").ticks(3), { axes: false })
           .flow(
@@ -214,39 +212,36 @@ export const SizeLegend: StoryObj = {
 };
 
 /**
- * A nested size legend beside a bubble chart: circles of round values of
- * the population scale, sharing one center and one bottom, each labeled
- * with its value on its right. The plot draws `Population` as bubbles,
- * placed at datums, so `Population` is a glyph unit of the scale scope the
- * plot and the key share, and every circle sized by it there is drawn by
- * the plot's size scale, here in a `group` that lays them over each other.
+ * A nested size legend, as printed maps of proportional symbols draw it:
+ * circles of round values of the population scale that share one center and
+ * one bottom, each labeled inside its top. The largest country is drawn 70
+ * px across, stated on the layer around the plot and the legend, so every
+ * circle sized by `Population` in it is drawn by one size scale.
  */
 export const NestedCircles: StoryObj = {
   render: () =>
     show(
-      spread({ dir: "x", spacing: 24, alignment: "start" }, [
-        bubbles(),
-        // TODO(#1322): the labels belong in one column right of the largest
-        // ring, each with a line to its ring's top; that waits on the
-        // annotations work (a ref to a part of a mark, a label that is its
-        // own node with a leader).
-        chart(domain("Population").ticks(3), { axes: false })
-          .flow(
-            derive((rows) => rows.filter((d) => d.Population > 0)),
-            group({ alignment: { x: "middle", y: "start" } })
-          )
-          .mark(
-            circle({
-              area: "Population",
-              fill: "none",
-              stroke: "#555",
-              strokeWidth: 1,
-            }).label((d) => compact.format(d[0].Population), {
-              placement: "outset-right",
-              color: "#555",
-              font: { size: 9 },
-            })
-          ),
+      layer({ scales: { Population: { size: 70 } } }, [
+        spread({ dir: "x", spacing: 24, alignment: "start" }, [
+          bubbles(),
+          chart(domain("Population").ticks(3), { axes: false })
+            .flow(
+              derive((rows) => rows.filter((d) => d.Population > 0)),
+              group({ alignment: { x: "middle", y: "start" } })
+            )
+            .mark(
+              circle({
+                area: "Population",
+                fill: "none",
+                stroke: "#555",
+                strokeWidth: 1,
+              }).label((d) => compact.format(d[0].Population), {
+                placement: "inset-top",
+                color: "#555",
+                font: { size: 10 },
+              })
+            ),
+        ]),
       ]),
       handPlaced
     ),

@@ -1,6 +1,6 @@
 # A column of notes beside a group, each level with its own mark
 
-A scoped API proposal for one piece of the annotations work, asked for by the legends effort ([#1322](https://github.com/gofish-graphics/gofish-graphics/issues/1322), draft PR [#1494](https://github.com/gofish-graphics/gofish-graphics/pull/1494)): notes lined up in one column beside a group of marks, each note level with a part of its own mark, with a thin line from the part to the note. Nothing here is built in the library. The pictures are real renders of prototype stories in `packages/gofish-graphics/stories/_proposals/LabelColumn.stories.tsx`, written in today's API.
+A scoped API proposal for one piece of the annotations work, asked for by the legends effort ([#1322](https://github.com/gofish-graphics/gofish-graphics/issues/1322), draft PR [#1494](https://github.com/gofish-graphics/gofish-graphics/pull/1494)): notes lined up in one column beside a group of marks, each note level with a part of its own mark, with a thin line from the part to the note. Nothing here is built in the library. The pictures are real renders of prototype stories written in today's API; the story file was removed from the branch and is in its history (commit 10e1fd124, `stories/_proposals/LabelColumn.stories.tsx`).
 
 <div class="summary" markdown="1">
 
@@ -410,7 +410,7 @@ Dodging is the line it does not cross. Line-end and donut columns need it, and `
 
 ## Pictures and stories
 
-All in `packages/gofish-graphics/stories/_proposals/LabelColumn.stories.tsx` (title `Proposals/Label Column`), rendered with `pnpm capture-one` and cropped into `img/label-column/`:
+All in `stories/_proposals/LabelColumn.stories.tsx` at commit 10e1fd124 (title `Proposals/Label Column`), rendered with `pnpm capture-one` and cropped into `img/label-column/`:
 
 - `AllDirectChildren` (`nested-column.png`, own scale scope, 1 billion is 120 px across, enlarged 2 times)
 - `BesidePlot` (`nested-column-beside-plot.png`, and `nested-column-plot-scale-zoom.png` enlarged 3 times)

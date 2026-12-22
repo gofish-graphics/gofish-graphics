@@ -3,7 +3,6 @@
 // </gofish-wiki>
 
 import { breadthFirst, GoFishNode } from "../_node";
-import { Text } from "../shapes/text";
 import { layer } from "../graphicalOperators/layer";
 import { Constraint } from "../constraints";
 import { slotOf } from "../constraints/shared";
@@ -19,17 +18,15 @@ import {
   type PalettePaint,
   type ScalePatterns,
 } from "../paint";
-import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import { formatRgb, parse as parseColor } from "../../colorModes";
 
 /**
  * Legend elaboration: the legend block of a chart, the outermost ring of
  * its owner's chrome (`legendRing`, placed by `elaborateChrome`), so it
  * takes part in normal layout and its extent is measured, not reserved as
- * a constant. Each legend in it is the node its field's `Legend` member
- * draws (`legends/members.ts`). The order and the sample size
- * `Legend.swatches()` reads are here, and a legend's title
- * (`titleText`).
+ * a constant. The legends in it are made by `legends/guides.ts`. The order
+ * a palette's values are listed in and the size and paint of its samples
+ * are here too.
  */
 
 const SWATCH_SIZE = 10;
@@ -69,6 +66,7 @@ export function swatchPaint(unit: ColorUnit, value: unknown): PaintValue {
   const built =
     paint === undefined ? undefined : builtPattern(paint, unit.patterns);
   if (built === undefined) {
+    if (typeof paint === "string" && paint.startsWith("#")) return paint;
     const color = typeof paint === "string" ? parseColor(paint) : undefined;
     return (color === undefined ? paint : formatRgb(color)) as PaintValue;
   }
@@ -140,11 +138,6 @@ export function legendOrder(unit: ColorUnit, content: GoFishNode): unknown[] {
   ];
 }
 
-/** A legend's or a legend block's title: `title` in the label style and
- *  the muted tone. */
-export const titleText = (title: string): GoFishNode =>
-  Text({ text: title, font: DEFAULT_STYLE.label, fill: DEFAULT_TONE.muted });
-
 const LEGEND_GAP = 14; // gap between the legends of a column
 const ENTRY_ROW_GAP = 24; // gap between the legends of a row
 
@@ -162,12 +155,11 @@ export type LegendBlock = {
 };
 
 /** `legend: { example }`: the rows the example is drawn over, and its
- *  room. `true` is `{}`: GoFish picks the rows. */
+ *  room. `true` is `{}`. */
 export type LegendExample = {
-  /** The rows of the chart the example draws: those that hold each of the
-   *  record's values. Omitted, the rows of the mark whose bound values sit
-   *  nearest the middle of each field. TODO(#1322): a predicate, which
-   *  needs Python's function bridge. */
+  /** Picks the mark to draw: the first whose rows hold each of the
+   *  record's values. Omitted, the first mark's. TODO(#1322): a predicate,
+   *  which needs Python's function bridge. */
   where?: Record<string, unknown>;
   /** The example's width in pixels. A room stated (`w`, `h`) gives the
    *  example scales of its own, so its lengths fit it; its colors are the
@@ -185,31 +177,22 @@ export const blockDir = (side: LegendBlock["side"]): "x" | "y" =>
 
 /**
  * The legend ring of `owner`'s chrome (see `elaborateChrome` in
- * axes/elaborate.tsx): its legends, one node each, in a block seated past
- * the box inside the ring (the owner with its axes and titles), on the
- * block's `side`, aligned along it by `align`. A block beside the box is a
- * column of legends, start-aligned (end-aligned on the left, so it hugs
- * the box); one above or below it is a row, aligned at its top. The title,
- * if any, heads the block.
+ * axes/elaborate.tsx): `node`, its legend block, seated past the box inside
+ * the ring (the owner with its axes and titles), on the block's `side`,
+ * aligned along it by `align`.
  *
  * `owner` is the node the legend describes, without its chrome; "top" is
  * read in the axis order of the rings around it.
  */
-export async function legendRing(
-  legends: GoFishNode[],
+export function legendRing(
+  node: GoFishNode,
   owner: GoFishNode,
   block: LegendBlock
-): Promise<ChromeRing | undefined> {
-  if (legends.length === 0) return undefined;
-  const entries = [...legends];
-  // An example's title heads the example itself (`exampleNode`).
-  if (block.title !== undefined && block.example === undefined)
-    entries.unshift(titleText(block.title));
+): ChromeRing {
   const dir = blockDir(block.side);
   // The top of the box, in the axis order of the ring.
   const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
   const bottom = top === "start" ? "end" : "start";
-  const node = await blockNode(entries, block.side, top);
   const along =
     dir === "y"
       ? { y: { start: top, center: "middle", end: bottom }[block.align] }

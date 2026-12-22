@@ -49,7 +49,7 @@ import { getQuantity, getValueField, getValueFieldType, isValue } from "./data";
 import { ROLE_UNIT_NAMES } from "./roles";
 import type { Size } from "./dims";
 import type { Font as FontRange } from "../families/font";
-import type { LegendSlot } from "./legends/members";
+import type { LegendSlot } from "./legends/guides";
 import type {
   Color as ColorRange,
   GradientScale,

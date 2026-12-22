@@ -359,10 +359,9 @@ export class KeyedDomains {
   columnType(spaceRoot: KeyedNode, name: string): ColumnType | undefined {
     for (const domains of this.domains.get(spaceRoot) ?? [])
       for (const d of domains.values())
-        if (isCONTINUOUS(d.space))
+        if (isCONTINUOUS(d.space) && domainNames(d).includes(name))
           for (const q of d.space.measure?.summands ?? [])
-            if ((q.column ?? q.name) === name && q.unit !== undefined)
-              return { HasUnit: q.unit };
+            if (q.unit !== undefined) return { HasUnit: q.unit };
     return undefined;
   }
 

@@ -18,7 +18,7 @@ import type { GridOptions } from "../axes/coordGuides";
 import { Mark, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
-import { GoFishRef, visibleNodes } from "../_ref";
+import { findPathToRoot, GoFishRef, visibleNodes } from "../_ref";
 import { ref } from "../shapes/ref";
 import { fieldNameOf, isField } from "../data";
 import {
@@ -42,6 +42,7 @@ import {
   resolveMarkResult,
   stashLayerName,
   LayerContext,
+  datumOfInput,
   markContext,
 } from "./markResult";
 import { markDataTime, chainedUpdates } from "../../animation/transition";
@@ -967,13 +968,17 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     const nameable =
       typeof finalMark === "function" && typeof finalMark.name === "function"
         ? finalMark
-        : nameableMark(((d, key, layerContext) =>
-            resolveMarkResult(
+        : nameableMark((async (d, key, layerContext) => {
+            const node = await resolveMarkResult(
               finalMark,
               markContext(layerContext),
               d,
               key
-            )) as Mark<TOutput>);
+            );
+            // The rows it is drawn from, as a factory's mark records them.
+            node.datum ??= datumOfInput(d as unknown[]);
+            return node;
+          }) as Mark<TOutput>);
     const named = nameable.name(autoName) as Mark<TOutput>;
     // Swap the mark in directly instead of re-entering `mark()`: `named` can
     // still carry `__relationalFusable`, and fusion was already decided (and
@@ -1008,7 +1013,9 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       return this.dressNode(
         await lateNode((stand) => this.overDomainRows(stand).resolve())
       );
-    return this.frameNodes(await this.resolveNodes());
+    // The example picks among the nodes the mark drew, which a name lists.
+    const self = this.hangsExample() ? this.ensureNamedMark().builder : this;
+    return self.frameNodes(await self.resolveNodes());
   }
 
   /** The `domain(...)` this chart is drawn over, if it is one: its rows
@@ -1120,46 +1127,31 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     const node = this.dressNode(
       await frameChart(this.state.options ?? {}, nodes)
     );
-    // The chart can be drawn again over some of its rows, as the example
-    // its legend block hangs its guides on (`legend: { example }`).
-    node._chartOver = {
-      rows: this.state.data,
-      over: (rows) => this.overExampleRows(rows),
-      marks: () => this.exampleMarks(),
-    };
+    if (this.hangsExample()) {
+      const name = layerKey((this.state.finalMark as any)?.__layerName);
+      node._drawnMarks = {
+        // The name may be the user's, and another chart's marks share it.
+        nodes: (this.state.layerContext.get(name!)?.nodes ?? []).filter((n) =>
+          findPathToRoot(n).includes(node)
+        ),
+        again: (datum) => {
+          const { coord } = this.state.options!;
+          return this.undressed({
+            data: datum as TInput,
+            operators: [],
+            options: { coord, axes: false, legend: false },
+            layerContext: new LayerContext(),
+          }).resolve();
+        },
+      };
+    }
     return node;
   }
 
-  /** The nodes this chart's `.mark()` draws, one per group of rows, from a
-   *  copy of the chart built apart, with its own registry (what
-   *  `legend: { example: true }` picks its example among). */
-  async exampleMarks(): Promise<GoFishNode[]> {
-    const { builder, name } = this.with({
-      layerContext: new LayerContext(),
-    }).ensureNamedMark();
-    await builder.resolveNamed(name);
-    return [...(builder.state.layerContext.get(name)?.nodes ?? [])];
-  }
-
-  /** This chart over `rows`, as its legend draws its example
-   *  (`legends/example.ts`): the same flow and mark, with no size, axes,
-   *  legend or `scales` of its own, so its lengths fit the example's room
-   *  and its paints are bound to the plot's scales. It carries no name,
-   *  z-order or hiding, and names its marks in a registry of its own. */
-  overExampleRows(rows: Record<string, unknown>[]): ChartBuilder<any, any> {
-    const {
-      w: _w,
-      h: _h,
-      legend: _legend,
-      scales: _scales,
-      background: _background,
-      ...rest
-    } = this.state.options ?? {};
-    return this.undressed({
-      data: rows as unknown as TInput,
-      options: { ...rest, axes: false, legend: false },
-      layerContext: new LayerContext(),
-    });
+  /** Whether this chart's legend block is hung on an example of its mark. */
+  private hangsExample(): boolean {
+    const legend = this.state.options?.legend;
+    return typeof legend === "object" && legend.example !== undefined;
   }
 
   /** `result` with this chart's z-order, hiding and name. */

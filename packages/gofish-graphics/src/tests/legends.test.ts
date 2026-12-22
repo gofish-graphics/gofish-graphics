@@ -64,9 +64,9 @@ async function main() {
       labels(),
     ]).toDisplayList(NO_LEGEND);
     check(
-      "its rows are the scale's values, in the scale's order",
+      "its rows are the scale's values, in the order the plot stacks them down the screen",
       JSON.stringify(textsOf(dl).filter((t) => /^[A-Z][a-z]/.test(t))) ===
-        JSON.stringify(["Bass", "Trout", "Perch"]),
+        JSON.stringify(["Trout", "Bass", "Perch"]),
       textsOf(dl)
     );
   }
@@ -530,10 +530,9 @@ async function main() {
     );
     const texts = textsOf(dl);
     check(
-      "its guides are titled from their bindings and read its value",
-      ["height = count", "5 count", "fill = species"].every((t) =>
-        texts.includes(t)
-      ),
+      "its guides read its value, under no title of their own",
+      ["5 count", "Bass", "Trout", "Perch"].every((t) => texts.includes(t)) &&
+        !texts.some((t) => t.includes("=")),
       texts
     );
     let error = "";
@@ -543,16 +542,73 @@ async function main() {
       error = String(e);
     }
     check(
-      "a where that picks no row is an error",
-      error.includes("picks none"),
+      "a where that no mark's rows hold is an error",
+      error.includes("no mark"),
       error
     );
-    const middle = textsOf(await withExample(true));
-    // Trout at A: the most count (1, half off), the middle species (0).
+    const first = textsOf(await withExample(true));
     check(
-      "example: true picks the mark nearest the middle of each field",
-      middle.includes("20 count"),
-      middle
+      "example: true draws the chart's first mark",
+      first.includes("10 count"),
+      first
+    );
+    // The plot splits by a column only its own derive adds.
+    const derived = textsOf(
+      await chart(DATA, { w: 200, h: 150, legend: { example: true } })
+        .flow(
+          derive((rows: any[]) =>
+            rows.map((d) => ({ ...d, kind: `${d.species}!` }))
+          ),
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "kind" as any, dir: "y" })
+        )
+        .mark(rect({ h: "count", fill: "kind" as any }))
+        .toDisplayList({})
+    );
+    check(
+      "the example is drawn after the flow's derive",
+      derived.includes("10 count") && derived.includes("Bass!"),
+      derived
+    );
+    const plain2 = await chart(DATA, {
+      w: 200,
+      h: 150,
+      axes: false,
+      legend: { example: { where: { lake: "B", species: "Perch" } } },
+    })
+      .flow(spread({ dir: "x" }))
+      .mark(((d: any[]) =>
+        rect({ w: 9, h: d[0].count, fill: "red" })) as any)
+      .toDisplayList({});
+    const bars9 = items(plain2).filter((i) => i.kind === "rect" && i.w === 9);
+    check(
+      "a mark that is a plain function is drawn again too",
+      bars9.length === 5 && bars9[4].h === 5,
+      bars9.map((i) => i.h)
+    );
+    // A stem under a wider head: the stem's bracket is past the head.
+    const headed = items(
+      await chart([{ n: 10 }], {
+        w: 100,
+        h: 100,
+        axes: false,
+        legend: { example: true },
+      })
+        .flow(spread({ dir: "x" }))
+        .mark(
+          layer({ alignment: { x: "middle", y: "end" } }, [
+            rect({ w: 4, h: "n", fill: "green" }),
+            rect({ w: 40, h: 30, fill: "red" }),
+          ])
+        )
+        .toDisplayList({})
+    ).filter((i) => i.kind === "rect");
+    const head = headed.filter((i) => i.w === 40)[1];
+    const line = headed.find((i) => i.w === 1);
+    check(
+      "a guide of a part is past the edge of the whole mark",
+      line.x + line.w <= head.x,
+      { line, head }
     );
   }
 
@@ -673,8 +729,8 @@ async function main() {
   console.log("\n# a field that drives a color and a length states one member");
   {
     // `count` paints the bars and is their length in a stream, which has
-    // no origin, so the field has a ramp and a bracket. Each reads the
-    // member of its kind and draws its default for the other's.
+    // no origin, so with nothing stated it has a ramp and a bracket. A
+    // field states one legend: a member stated is the only one drawn.
     const stream = (member: unknown) =>
       chart(DATA, {
         w: 200,
@@ -687,18 +743,54 @@ async function main() {
         )
         .mark(rect({ h: "count", fill: "count" }))
         .toDisplayList({});
+    const both = textsOf(await stream(undefined));
+    check(
+      "with nothing stated, the color has its ramp and the length its bracket",
+      both.includes("10 count") && both.includes("30"),
+      both
+    );
     const ramp = await stream(Legend.ramp({ dir: "x" }));
     check(
-      "Legend.ramp() draws the color's ramp, and the length its bracket",
+      "Legend.ramp() draws the ramp alone",
       items(ramp).filter((i) => i.kind === "rect" && i.h === 14).length ===
-        40 && textsOf(ramp).includes("10 count"),
+        40 && !textsOf(ramp).includes("10 count"),
       textsOf(ramp)
     );
     const bracket = textsOf(await stream(Legend.bracket({ title: "fish" })));
     check(
-      "Legend.bracket() titles the length's bracket, and the color draws its ramp",
-      bracket.includes("10 fish") && bracket.includes("30"),
+      "Legend.bracket() draws the bracket alone",
+      bracket.includes("10 fish") && !bracket.includes("30"),
       bracket
+    );
+    const node = textsOf(
+      await stream(
+        chart(domain("count").ticks(3))
+          .flow(spread({ dir: "y" }))
+          .mark(text({ text: (d: any) => `N${d.count}` }))
+      )
+    );
+    check(
+      "a chart in the slot is drawn once",
+      node.filter((t) => t === "N10").length === 1,
+      node
+    );
+    let error = "";
+    try {
+      await chart(DATA, {
+        w: 200,
+        h: 150,
+        scales: { species: { legend: Legend.bracket() } },
+      })
+        .flow(spread({ by: "lake", dir: "x" }))
+        .mark(rect({ h: "count", fill: "species" }))
+        .toDisplayList({});
+    } catch (e) {
+      error = String(e);
+    }
+    check(
+      "a member with no scale of its kind to draw is an error",
+      error.includes("scales.species.legend"),
+      error
     );
   }
 
@@ -735,8 +827,38 @@ async function main() {
     );
     check(
       "as it titles the bracket seated on an example",
-      hung.includes("KG") && !hung.includes("height = v"),
+      hung.includes("KG: 10"),
       hung
+    );
+  }
+
+  console.log("\n# a legend turned off under one column of a scale is off under all");
+  {
+    // `a` and `b` are lengths of one axis, so they are one scale.
+    const two = async (scales: object) =>
+      textsOf(
+        await chart([{ g: 1, a: 10, b: 20 }], {
+          w: 100,
+          h: 100,
+          axes: false,
+          legend: { example: true },
+          scales,
+        } as any)
+          .flow(spread({ by: "g", dir: "x" }))
+          .mark(
+            layer([
+              rect({ x: 0, w: 5, h: "a" }),
+              rect({ x: 9, w: 5, h: "b" }),
+            ])
+          )
+          .toDisplayList({})
+      );
+    const on = await two({});
+    const off = await two({ b: { legend: false } });
+    check(
+      "neither column's length has a guide on the example",
+      on.includes("10 a") && on.includes("20 b") && off.length === 0,
+      { on, off }
     );
   }
 
@@ -760,6 +882,24 @@ async function main() {
         .mark(text({ text: (d: any) => `${d.degree}°` })),
     ]).toDisplayList(NO_LEGEND);
     const ticks = textsOf(dl).filter((t) => t.endsWith("°"));
+    const lengths = textsOf(
+      await spread({ dir: "x", spacing: 20 }, [
+        chart(
+          typed(rows, { values: { lat: { HasUnit: DEGREE } } } as any),
+          { w: 150, h: 300 }
+        )
+          .flow(scatter({ x: "v", y: "lat" }))
+          .mark(circle({ r: 3 })),
+        chart(domain("degree").ticks(10), { axes: false })
+          .flow(spread({ dir: "y" }))
+          .mark(text({ text: (d: any) => `${d.degree}°` })),
+      ]).toDisplayList(NO_LEGEND)
+    ).filter((t) => t.endsWith("°"));
+    check(
+      "also where the field drives no color",
+      lengths.includes("15°") && !lengths.includes("10°"),
+      lengths
+    );
     check(
       "domain(...).ticks(n) over degrees goes by 15, not 10",
       JSON.stringify(ticks) ===
@@ -769,6 +909,53 @@ async function main() {
           )
         ),
       ticks
+    );
+  }
+
+  console.log("\n# a guide draws its own axes, wherever it is");
+  {
+    const key = () =>
+      chart(domain("v").sample(5), {
+        h: 100,
+        axes: { x: false, y: { title: "KEY" } },
+      })
+        .flow(scatter({ y: "v" }))
+        .mark(rect({ w: 10, h: 4, fill: "v" }));
+    const plot = (options: object) =>
+      chart(
+        [
+          { x: 1, y: 2, v: 3 },
+          { x: 2, y: 3, v: 47 },
+        ],
+        { w: 200, h: 150, axes: false, ...options }
+      )
+        .flow(scatter({ x: "x", y: "y" }))
+        .mark(circle({ r: 3, fill: "v" }));
+    const slot = textsOf(
+      await plot({ scales: { v: { legend: key() } } }).toDisplayList({})
+    );
+    const byHand = textsOf(
+      await spread({ dir: "x" }, [plot({}), key()]).toDisplayList(NO_LEGEND)
+    );
+    check(
+      "a chart in a legend slot has the axis it has when placed by hand",
+      slot.includes("KEY") && JSON.stringify(slot) === JSON.stringify(byHand),
+      { slot, byHand }
+    );
+  }
+
+  console.log("\n# legend(field) is the field's one legend");
+  {
+    const placed = textsOf(
+      await spread({ dir: "x", spacing: 20 }, [
+        bars(),
+        legend("species"),
+      ]).toDisplayList({})
+    );
+    check(
+      "the block does not draw it again",
+      placed.filter((t) => t === "Bass").length === 1,
+      placed
     );
   }
 

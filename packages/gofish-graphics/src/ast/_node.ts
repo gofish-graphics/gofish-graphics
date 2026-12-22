@@ -261,6 +261,8 @@ export type ColorUnit = {
   /** The type of the column the domain's first value was read from, so
    *  rows made of its values (`domain(name)`) read as that column does. */
   fieldType?: ColumnType;
+  /** Set when a `legend(field)` in the figure draws its legend. */
+  handPlaced?: boolean;
 };
 
 /** The domain of a color scale: the values of one unit ({@link colorKey})
@@ -1559,15 +1561,11 @@ export class GoFishNode {
    *  of `domain(...)`, `legend(field)`; `legends/domainSource.ts`): what
    *  fills it. Cleared once it is filled. */
   public _lateBuild?: LateBuild;
-  /** On a chart's node: the chart's rows, and the chart drawn again over
-   *  some of them, which its legend block draws as its example
-   *  (`legend: { example }`, `legends/example.ts`). */
-  public _chartOver?: {
-    rows: unknown;
-    over: (rows: Record<string, unknown>[]) => {
-      resolve(): Promise<GoFishNode>;
-    };
-    marks: () => Promise<GoFishNode[]>;
+  /** On a chart that hangs its guides on an example of its mark: the
+   *  nodes its mark drew, and the mark drawn again over one's rows. */
+  public _drawnMarks?: {
+    nodes: readonly GoFishNode[];
+    again: (datum: unknown) => Promise<GoFishNode>;
   };
   /**
    * Set by chrome elaboration (`elaborateChrome` in axes/elaborate.tsx) on
@@ -3840,7 +3838,7 @@ export class GoFishNode {
 
   /** The axes this node draws, given its parent's (`enabled`): its own
    *  chart's `axes` option when it is a chart, else its parent's. */
-  private axesBelow(
+  public axesBelow(
     enabled: Map<0 | 1, AxisTicks | false>
   ): Map<0 | 1, AxisTicks | false> {
     return this._chartAxes === undefined

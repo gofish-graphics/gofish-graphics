@@ -255,7 +255,7 @@ export * as Placement from "./families/placement";
 // and `legend(field)` is that legend as a node to place by hand.
 export * as Legend from "./families/legend";
 export { domain } from "./ast/legends/domainSource";
-export { legend } from "./ast/legends/members";
+export { legend } from "./ast/legends/guides";
 export { group } from "./ast/graphicalOperators/group";
 export { position } from "./ast/graphicalOperators/position";
 export { arrow } from "./ast/graphicalOperators/arrow";

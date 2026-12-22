@@ -34,6 +34,7 @@ import { findPathToRoot } from "../_ref";
 import { setColumnTypes, type ColumnType } from "../schema";
 import { DEFAULT_AXIS_TICKS } from "../underlyingSpace";
 import { ticksIn } from "../steps";
+import { legendOrder } from "./elaborate";
 
 /** How a continuous scale's values are read as rows. */
 type Reading =
@@ -161,7 +162,7 @@ export const colorRead = (unit: ColorUnit, owner: GoFishNode): ScaleRead => ({
   color: unit,
   fieldType: unit.fieldType,
   ...(unit.color !== undefined
-    ? { values: [...unit.color.keys()] }
+    ? { values: legendOrder(unit, owner) }
     : { interval: unit.domain! }),
 });
 
