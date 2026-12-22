@@ -10,7 +10,7 @@ Transforms Cartesian coordinates into a polar coordinate system. The x-axis maps
 :::
 
 ```python
-from gofish import chart, stack, rect, Coord
+from gofish import chart, stack, rect, percent, Coord
 
 chart(seafood, coord=Coord.polar()) \
     .flow(stack(by="species", dir="x")) \
@@ -23,7 +23,7 @@ chart(seafood, coord=Coord.polar()) \
 ```python
 Coord.polar(
     *,
-    inner_radius: float | None = None,   # donut hole, fraction [0,1) of outer radius
+    inner_radius: float | LengthValue | None = None,   # pixels or percent(n) of the outer radius
     central_angle: float | None = None,  # total sweep in radians (default 2π)
     baseline_angle: float | None = None,  # angle (radians) where θ's 0 sits, from 3 o'clock (default 0)
     direction: int | None = None,        # +1 CCW, -1 CW (default 1)
@@ -117,7 +117,7 @@ chart(data, coord=Coord.polar()) \
     .mark(rect(w=1, h="value"))
 
 # Donut: a hollow center (inner radius = 50% of the outer radius)
-chart(data, coord=Coord.polar(inner_radius=0.5)) \
+chart(data, coord=Coord.polar(inner_radius=percent(50))) \
     .flow(stack(by="category", dir="x")) \
     .mark(rect(w="value"))
 

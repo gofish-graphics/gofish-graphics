@@ -13,6 +13,7 @@ from gofish import (
     table,
     text,
     Color,
+    percent,
     Coord,
 )
 from python_stories.data import SEAFOOD
@@ -456,7 +457,7 @@ WEDGES = [
 
 def _clock_labels(**label_options):
     return (
-        chart(WEDGES, coord=Coord.clock(inner_radius=0.3), w=200, h=200)
+        chart(WEDGES, coord=Coord.clock(inner_radius=percent(30)), w=200, h=200)
         .flow(spread(by="k", dir="x", spacing=0.1))
         .mark(rect(h="v", fill="k").label("k", **label_options)),
         {},

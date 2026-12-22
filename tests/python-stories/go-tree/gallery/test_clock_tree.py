@@ -1,6 +1,6 @@
 """Equivalent of gofish-gotree/stories/gallery/ClockTree.stories.tsx."""
 
-from gofish import Coord, datum, rect
+from gofish import percent, Coord, datum, rect
 from gofish.gotree import combine, tree
 from python_stories.gotree_data import by_depth
 
@@ -61,7 +61,7 @@ def story_clock_tree():
                 x={"kind": "distribute", "spacing": 0},
                 y={"kind": "align", "alignment": "middle"},
             ),
-            coord=Coord.clock(inner_radius=0.72),
+            coord=Coord.clock(inner_radius=percent(72)),
         ),
         {"w": 540, "h": 540},
     )
