@@ -20,6 +20,8 @@ const {
   Coord,
   createName,
   Curve,
+  enclose,
+  fr,
   layer,
   line,
   polygon,
@@ -27,6 +29,8 @@ const {
   ref,
   scatter,
   selectAll,
+  Shape,
+  spread,
 } = GoFish as any;
 
 const near = (a: Pt, b: Pt, eps = 0.01) =>
@@ -223,6 +227,58 @@ async function main() {
       "a reader inside a space reading a mark outside it is an error",
       /inverse of the space's transform/.test(message),
       message || "no error"
+    );
+  }
+
+  // An oval around two pixel circles in polar holds the discs as they are
+  // drawn, though each is a point on θ in the space, and moves neither.
+  {
+    const R = 14;
+    const ring = () =>
+      layer({ coord: Coord.clock(), w: W, h: W }, [
+        spread(
+          { dir: "x", spacing: fr(1) },
+          ["a", "b", "c", "d", "e"].map((k) =>
+            circle({ r: R, y: 90, fill: "black" }).name(k)
+          )
+        ),
+      ]);
+    const plain = centersOf(await layer([ring()]).toDisplayList());
+    const dl = await layer([ring()])
+      .relate(() => [
+        enclose({ shape: Shape.oval(), padding: 6, stroke: "red" }, [
+          ref("b"),
+          ref("c"),
+        ]),
+      ])
+      .toDisplayList();
+    const centers = centersOf(dl);
+    const [oval] = pathsIn(dl, "red");
+    // Every point of a disc's rim is inside the oval's outline.
+    const inside = ([x, y]: Pt) =>
+      oval.reduce((odd, [x1, y1], i) => {
+        const [x2, y2] = oval[(i + 1) % oval.length];
+        return y1 > y !== y2 > y && x < x1 + ((y - y1) / (y2 - y1)) * (x2 - x1)
+          ? !odd
+          : odd;
+      }, false);
+    const rim = ([cx, cy]: Pt): Pt[] =>
+      Array.from({ length: 36 }, (_, i) => {
+        const a = (i * Math.PI) / 18;
+        return [cx + R * Math.cos(a), cy + R * Math.sin(a)];
+      });
+    const holds = [1, 2].map((i) => rim(centers[i]).every(inside));
+    check(
+      "an oval over refs into polar holds the drawn discs",
+      oval !== undefined && holds.every(Boolean),
+      `${JSON.stringify(holds)} ${oval && show(oval)}`
+    );
+    const shift = (ps: Pt[]) =>
+      ps.map(([x, y]): Pt => [x - ps[0][0], y - ps[0][1]]);
+    check(
+      "the oval moves no disc",
+      runs(shift(centers), shift(plain)),
+      `${show(centers)}; without it ${show(plain)}`
     );
   }
 

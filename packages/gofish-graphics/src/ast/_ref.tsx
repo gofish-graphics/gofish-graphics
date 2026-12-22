@@ -455,10 +455,11 @@ export class GoFishRef {
   public geometry(): Geometry {
     if (!this.selectedNode)
       throw new Error("[gofish] geometry() called on an unresolved ref");
+    if (this.crossing() === undefined) return this.selectedNode.geometry();
     // Across a coordinate space, a point mark is drawn unwarped at its
-    // mapped center, so its shape is its own; a mark with an extent is
-    // read as its drawn box (`intrinsicDims`).
-    if (this.crossing() !== undefined && !drawnAsPoint(this.selectedNode)) {
+    // mapped center, so its shape is its own, as drawn; a mark with an
+    // extent is read as its drawn box (`intrinsicDims`).
+    if (!drawnAsPoint(this.selectedNode)) {
       const box = boxOfDims(this.intrinsicDims!, "ref");
       const direction = this.yFrame.direction;
       return {
@@ -466,7 +467,7 @@ export class GoFishRef {
         outline: () => [{ ...boxOutline(box, direction), bounds: true }],
       };
     }
-    return this.selectedNode.geometry();
+    return this.selectedNode.drawnGeometry();
   }
 
   /** The ref's origin as a `Placeable.projectedTranslate`. A ref has no

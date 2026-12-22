@@ -1822,7 +1822,8 @@ states its ink only in the box its layout returns, after the claim walk.
 
 A point's box is 0 wide in the space's own frame, and its pixel size is
 kept beside it (`_inkSize`). The readers that draw it or read it from
-outside the space read `drawnDims`, and they see the ink. A reader inside
+outside the space read `drawnDims` (its shape is `drawnGeometry`), and they
+see the ink, so an oval over refs into the space holds the drawn discs. A reader inside
 the space sees the 0. That is right for the layout and for a line between
 two points, which meets their centers. It is wrong for `enclose` inside the
 space: an oval around two pixel circles in polar does not hold their

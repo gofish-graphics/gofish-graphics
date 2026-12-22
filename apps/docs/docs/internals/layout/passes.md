@@ -1369,6 +1369,9 @@ helper, which falls back to the box when the node does not answer, except
   `layout()`, and any later write to the local box (`place` recording a local
   `min`, `setExtent`, `setSizeOnly`), clears it. Calling `geometry()` before
   layout throws.
+- `drawnGeometry()` is the same shape in the box a node is drawn at. The two
+  differ for a point of a coordinate space, which has no width in the space
+  but is drawn at its pixel size. A `ref` from outside the space reads it.
 - A `ref` and a nested constraint operand return their target's geometry,
   because they share its local frame.
 

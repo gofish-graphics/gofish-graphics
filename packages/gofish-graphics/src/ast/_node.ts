@@ -3797,39 +3797,50 @@ export class GoFishNode {
       throw new Error(
         `[gofish] geometry() called on ${this.type} before it was laid out`
       );
-    if (this._geometry === undefined) {
-      const g = (this._geometryFn ?? defaultGeometry)(
+    return (this._geometry ??= this.geometryOf(this.intrinsicDims));
+  }
+
+  /** Its shape at the size it is drawn ({@link drawnDims}), which a reader
+   *  outside its coordinate space reads. A reader inside the space reads
+   *  {@link geometry}, where a point of the space has no width. */
+  public drawnGeometry(): Geometry {
+    return this.pointOn.some(Boolean)
+      ? this.geometryOf(this.drawnDims()!)
+      : this.geometry();
+  }
+
+  /** Its shape in the local box `intrinsicDims`. */
+  private geometryOf(intrinsicDims: Dimensions): Geometry {
+    const g = (this._geometryFn ?? defaultGeometry)(
+      {
+        intrinsicDims,
+        transform: this.transform,
+        renderData: this.renderData,
+      },
+      this.children,
+      this
+    );
+    // A node whose definition gives no outline is read as its box, its
+    // edges named in its own axis order. The box only bounds its ink
+    // (`Outline.bounds`). Its samples are kept per tolerance, for every
+    // reader of this layout.
+    const outline =
+      g.outline ??
+      (() => [
         {
-          intrinsicDims: this.intrinsicDims,
-          transform: this.transform,
-          renderData: this.renderData,
+          ...boxOutline(g.box, this.yFrame.direction),
+          bounds: true as const,
         },
-        this.children,
-        this
-      );
-      // A node whose definition gives no outline is read as its box, its
-      // edges named in its own axis order. The box only bounds its ink
-      // (`Outline.bounds`). Its samples are kept per tolerance, for every
-      // reader of this layout.
-      const outline =
-        g.outline ??
-        (() => [
-          {
-            ...boxOutline(g.box, this.yFrame.direction),
-            bounds: true as const,
-          },
-        ]);
-      const sampled = new Map<number, Outline[]>();
-      this._geometry = {
-        ...g,
-        outline: (tolerance) => {
-          let o = sampled.get(tolerance);
-          if (o === undefined) sampled.set(tolerance, (o = outline(tolerance)));
-          return o;
-        },
-      };
-    }
-    return this._geometry;
+      ]);
+    const sampled = new Map<number, Outline[]>();
+    return {
+      ...g,
+      outline: (tolerance) => {
+        let o = sampled.get(tolerance);
+        if (o === undefined) sampled.set(tolerance, (o = outline(tolerance)));
+        return o;
+      },
+    };
   }
 
   public get dims(): Dimensions {
