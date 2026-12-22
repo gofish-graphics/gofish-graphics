@@ -35,7 +35,7 @@ import type { AxisMap } from "../domain";
 import { envFlag, room } from "../../util";
 import type { GoFishNode, RenderSession } from "../_node";
 import type { GlyphScale } from "../keyedDomains";
-import { fixedOverflow, warnLayout } from "../layoutWarnings";
+import { fixedOverflow, roundingIn, warnLayout } from "../layoutWarnings";
 import type { HasUnit } from "../schema";
 import { reachPast, type PlotForms } from "./plotForms";
 import { fromFrameStart, type AxisDirection } from "../axisDirection";
@@ -574,6 +574,7 @@ export class ScopeRegistry {
   ): Fitted | undefined {
     if (claim === undefined) return undefined;
     const { px, limit } = slot;
+    const rounding = roundingIn(slot);
     const maps = mapsDomain(space, claim);
     if (maps && stated !== undefined) {
       const scope = this.scopeAt(meta, space, claim, stated);
@@ -583,7 +584,7 @@ export class ScopeRegistry {
           node,
           fixedOverflow(node, meta.axis, Extent(Pwl.constant(at)), slot)
         );
-      return { scope, box: Pwl.overflows(at, px) ? at : px };
+      return { scope, box: Pwl.overflows(at, px, rounding) ? at : px };
     }
     let scope = maps ? this.solveScope(meta, space, claim, px) : undefined;
     if (scope === undefined) {
@@ -591,7 +592,7 @@ export class ScopeRegistry {
       // No σ solves the claim in the slot: the rest of the one rule
       // (`Pwl.fill`, whose first step `solveScope` just took). Its solve
       // runs again only here, where it failed.
-      const sigma = maps ? Pwl.fill(claim.width, px) : undefined;
+      const sigma = maps ? Pwl.fill(claim.width, px, rounding) : undefined;
       if (sigma !== undefined) scope = this.scopeAt(meta, space, claim, sigma);
     }
     // The box holds the claim: the slot, or the claim at its σ where that
@@ -600,7 +601,7 @@ export class ScopeRegistry {
       scope === undefined ? undefined : Pwl.at(claim.width, scope.sigma);
     const box =
       grown !== undefined
-        ? Pwl.overflows(grown, px)
+        ? Pwl.overflows(grown, px, rounding)
           ? grown
           : px
         : Pwl.isConstant(claim.width)

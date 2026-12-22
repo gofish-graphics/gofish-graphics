@@ -235,6 +235,12 @@ console.log("# pwl: fill, the one rule for a claim in its slot");
       Pwl.fill(affine(10, 150), 100) === 10
   );
   ok(
+    "the tolerance is the same in a small slot, and is the caller's to set",
+    Pwl.fill(affine(10, 20.3), 20) === 0 &&
+      Pwl.fill(affine(10, 6.5), 6.28, 0.03) === 0.628,
+    `${Pwl.fill(affine(10, 20.3), 20)} ${Pwl.fill(affine(10, 6.5), 6.28, 0.03)}`
+  );
+  ok(
     "the tolerance is the overflow test's",
     !Pwl.overflows(100.5, 100) && Pwl.overflows(100.6, 100)
   );

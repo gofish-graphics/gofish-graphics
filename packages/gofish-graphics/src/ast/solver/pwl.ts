@@ -426,14 +426,17 @@ export const rising = (v: Value): Affine | undefined => {
   return slope > 0 && Number.isFinite(slope) ? affine(slope, 0) : undefined;
 };
 
-/** What a layout reads as rounding in a room of `room`: half a pixel, or half
- *  a percent of a small room, such as a turn of 6.28 radians. */
-const rounding = (room: number): number => Math.min(0.5, room / 200);
+/** Pixels a layout reads as the same when they differ by rounding. */
+export const ROUNDING_PX = 0.5;
 
-/** Whether `needed` is more than `room` by more than rounding: a claim past
- *  its slot, the one test of an overflow. Both are in the axis's unit. */
-export const overflows = (needed: number, room: number): boolean =>
-  needed > room + rounding(room);
+/** Whether `needed` is more than `room` by more than `rounding`: a claim past
+ *  its slot, the one test of an overflow. All are in the axis's unit, pixels
+ *  unless the axis is in another (`roundingIn` in `layoutWarnings.ts`). */
+export const overflows = (
+  needed: number,
+  room: number,
+  rounding = ROUNDING_PX
+): boolean => needed > room + rounding;
 
 /**
  * The σ ≥ 0 at which a claim `v` fills a slot of `target` pixels: the one
@@ -451,11 +454,15 @@ export const overflows = (needed: number, room: number): boolean =>
  * Undefined when none of these does (a claim that does not grow and is
  * shorter than the slot).
  */
-export const fill = (v: Value, target: number): number | undefined => {
+export const fill = (
+  v: Value,
+  target: number,
+  rounding = ROUNDING_PX
+): number | undefined => {
   const sigma = solve(v, target);
   if (sigma !== undefined) return sigma;
   const fixed = at(v, 0);
-  if (fixed >= target && !overflows(fixed, target)) return 0;
+  if (fixed >= target && !overflows(fixed, target, rounding)) return 0;
   const grows = rising(v);
   return grows && solve(grows, target);
 };

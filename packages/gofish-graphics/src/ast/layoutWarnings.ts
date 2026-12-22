@@ -79,6 +79,14 @@ const LAYOUT_WARNING_PREFIX = "[gofish:layout]";
 
 const px = (v: number) => `${Math.round(v * 10) / 10} px`;
 
+/** What is rounding in `slot`, in its unit: half a pixel, or half a percent of
+ *  the room where that is not in pixels (0.03 of a turn's 6.28 radians). */
+export const roundingIn = ({ px: room, unit = PIXEL }: Slot): number =>
+  measuredInPixels(unit) ? Pwl.ROUNDING_PX : room / 200;
+
+/** How a slot's amounts are written, and what is rounding among them. */
+type Written = { amount: Amount; rounding: number };
+
 /** An amount as a message writes it, in `unit`. */
 type Amount = (v: number) => string;
 const amountIn = (unit: HasUnit): Amount =>
@@ -212,7 +220,7 @@ function fixedParts(
   axis: 0 | 1,
   total: number,
   ofContent: boolean,
-  amount: Amount
+  { amount, rounding }: Written
 ): { part: string; px: number }[] {
   // Each description's parts, by their pixels: parts of one description
   // can differ (two panels of one kind, a percent spacing in two slots).
@@ -251,11 +259,11 @@ function fixedParts(
     return [{ part: "its own size", px: total }];
   visit(node);
   const parts = [...groups].map(([key, sizes]) => ({
-    part: groupedPart(key, sizes, amount),
+    part: groupedPart(key, sizes, { amount, rounding }),
     px: sizes.reduce((a, s) => a + s, 0),
   }));
   const named = parts.reduce((a, p) => a + p.px, 0);
-  if (Pwl.overflows(total, named))
+  if (Pwl.overflows(total, named, rounding))
     parts.push({
       part: "other fixed sizes (text, literal sizes and positions, chrome)",
       px: total - named,
@@ -268,9 +276,13 @@ function fixedParts(
  * the description; parts of one size are `×count`; parts of differing sizes
  * list them, `216 px + 504 px`, or past four give their range.
  */
-function groupedPart(key: string, sizes: number[], amount: Amount): string {
+function groupedPart(
+  key: string,
+  sizes: number[],
+  { amount, rounding }: Written
+): string {
   if (sizes.length === 1) return key;
-  const same = !Pwl.overflows(Math.max(...sizes), Math.min(...sizes));
+  const same = !Pwl.overflows(Math.max(...sizes), Math.min(...sizes), rounding);
   if (same) return `${key}, ×${sizes.length}`;
   if (sizes.length <= 4) return `${key}, ${sizes.map(amount).join(" + ")}`;
   return (
@@ -293,20 +305,35 @@ export function fixedOverflow(
   start: GoFishNode,
   axis: 0 | 1,
   claim: Extent,
-  { px: available, unit = PIXEL }: Slot
+  slot: Slot
 ): LayoutWarning | undefined {
+  const { px: available, unit = PIXEL } = slot;
   if (!Number.isFinite(available)) return undefined;
+  const rounding = roundingIn(slot);
   const needed = room(Pwl.at(claim.width, 0));
-  if (!Pwl.overflows(needed, available)) return undefined;
+  if (!Pwl.overflows(needed, available, rounding)) return undefined;
   if (!measuredInPixels(unit))
-    return overBudget(start, axis, needed, available, unit);
+    return overBudget(
+      start,
+      axis,
+      needed,
+      available,
+      {
+        amount: amountIn(unit),
+        rounding,
+      },
+      unit
+    );
   const at = culprit(start, axis, available, needed);
   return fixedWarning(
     at.node,
     axis,
     at.px,
     at.available,
-    fixedParts(at.node, axis, at.px, at.node === start, px)
+    fixedParts(at.node, axis, at.px, at.node === start, {
+      amount: px,
+      rounding,
+    })
   );
 }
 
@@ -318,12 +345,13 @@ function overBudget(
   axis: 0 | 1,
   needed: number,
   available: number,
+  written: Written,
   unit: HasUnit
 ): LayoutWarning {
   const space = coord._space!;
   const { name } = space.coordinates[axis];
-  const amount = amountIn(unit);
-  const parts = fixedParts(coord, axis, needed, true, amount);
+  const { amount } = written;
+  const parts = fixedParts(coord, axis, needed, true, written);
   return {
     kind: "fixed-overflow",
     node: describeNode(coord),
