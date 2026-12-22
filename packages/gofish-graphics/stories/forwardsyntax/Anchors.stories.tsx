@@ -1,8 +1,7 @@
-// Anchors (#47): `.anchors({ ... })` on a mark, `flow(...).anchor(...)`, and
-// `anchors()`, in the syntax decided 2026-12-16. Proposal stories: each one
-// is written in that syntax, with no helpers standing in for it.
+// Anchors: `.anchors({ ... })` hangs named sets of hidden marks off a mark, for
+// connectors to end on, and `anchors()` goes from marks to their anchors.
 import type { Meta, StoryObj } from "@storybook/html";
-import { initializeContainer } from "../../helper";
+import { initializeContainer } from "../helper";
 import {
   chart,
   flow,
@@ -20,11 +19,57 @@ import {
   line,
   Curve,
   fr,
-} from "../../../src/lib";
-import { energy } from "../../../src/data/energy";
+} from "../../src/lib";
+import { energyNodes, energyLinks } from "../../src/data/energySankey";
 
-const meta: Meta = { title: "Proposals/Stacked Ribbons/Anchors" };
+const meta: Meta = { title: "Forward Syntax/Anchors" };
 export default meta;
+
+// ── The energy sankey ───────────────────────────────────────────────────────
+// Nodes { name, depth, value } and links { id, source, target, value,
+// sourceOrder, targetOrder }, in d3-sankey's column layout. A y stack counts up,
+// so its links are sorted from the bottom row to the top one.
+export const EnergySankey: StoryObj = {
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Energy Sankey",
+      description:
+        "Where the UK's energy could come from and go in 2050, with each flow as a ribbon as wide as its energy, stacked on the nodes it leaves and enters.",
+    },
+  },
+  render: () => {
+    const container = initializeContainer();
+
+    chart(energyNodes, { axes: false, legend: false })
+      .flow(
+        spread({ by: "depth", dir: "x", spacing: 110, alignment: "middle" }),
+        spread({ by: "name", dir: "y", spacing: 10 })
+      )
+      .mark(
+        rect({ w: 12, h: "value", fill: "#555" })
+          .label("name", { placement: "outset-right", font: { size: 10 } })
+          .anchors({
+            in: flow(
+              join(energyLinks, { on: { name: "target" } }),
+              stack({ by: field("id").sort("sourceOrder", "desc"), dir: "y" })
+            ).anchor({ at: "x-start", size: "value" }),
+            out: flow(
+              join(energyLinks, { on: { name: "source" } }),
+              stack({ by: field("id").sort("targetOrder", "desc"), dir: "y" })
+            ).anchor({ at: "x-end", size: "value" }),
+          })
+      )
+      .layer(
+        chart() // the nodes from the tier before
+          .flow(anchors(), group({ by: "id" }))
+          .mark(ribbon({ fill: "source", opacity: 0.45 }))
+      )
+      .render(container, { w: 1100, h: 600 });
+
+    return container;
+  },
+};
 
 const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 
@@ -81,84 +126,9 @@ const smallNodes: Node[] = Object.keys(smallDepth).map((name) => ({
 }));
 const small = { nodes: smallNodes, links: withOrders(smallNodes, smallLinks) };
 
-// d3-sankey's energy.json. Column = longest path from a source, sinks pushed
-// to the last column; rows ordered by a few barycenter sweeps.
-function sankeyDepths(names: string[], ls: Link[]) {
-  const depth = new Map(names.map((n) => [n, 0]));
-  for (let pass = 0; pass < names.length; pass++) {
-    let changed = false;
-    for (const l of ls) {
-      const d = depth.get(l.source)! + 1;
-      if (d > depth.get(l.target)!) {
-        depth.set(l.target, d);
-        changed = true;
-      }
-    }
-    if (!changed) break;
-  }
-  const max = Math.max(...depth.values());
-  const hasOut = new Set(ls.map((l) => l.source));
-  for (const n of names) if (!hasOut.has(n)) depth.set(n, max);
-  return depth;
-}
-function orderColumns(
-  names: string[],
-  ls: Link[],
-  depth: Map<string, number>,
-  sweeps = 4
-) {
-  const max = Math.max(...depth.values());
-  const cols: string[][] = Array.from({ length: max + 1 }, () => []);
-  for (const n of names) cols[depth.get(n)!].push(n);
-  const rank = new Map<string, number>();
-  const setRanks = () =>
-    cols.forEach((c) =>
-      c.forEach((n, i) => rank.set(n, c.length > 1 ? i / (c.length - 1) : 0.5))
-    );
-  setRanks();
-  const bary = (n: string, dir: "in" | "out") => {
-    const es = ls.filter((l) => (dir === "in" ? l.target : l.source) === n);
-    if (es.length === 0) return rank.get(n)!;
-    const wt = es.reduce((s, l) => s + l.value, 0);
-    return (
-      es.reduce(
-        (s, l) => s + l.value * rank.get(dir === "in" ? l.source : l.target)!,
-        0
-      ) / wt
-    );
-  };
-  for (let s = 0; s < sweeps; s++) {
-    for (let d = 1; d <= max; d++) {
-      const b = new Map(cols[d].map((n) => [n, bary(n, "in")]));
-      cols[d].sort((a, z) => b.get(a)! - b.get(z)!);
-      setRanks();
-    }
-    for (let d = max - 1; d >= 0; d--) {
-      const b = new Map(cols[d].map((n) => [n, bary(n, "out")]));
-      cols[d].sort((a, z) => b.get(a)! - b.get(z)!);
-      setRanks();
-    }
-  }
-  return cols.flat();
-}
-const eNames = energy.nodes.map((n) => n.name);
-const eLinks: Link[] = energy.links.map((l, i) => ({
-  id: `l${i}`,
-  source: eNames[l.source],
-  target: eNames[l.target],
-  value: l.value,
-}));
-const eDepth = sankeyDepths(eNames, eLinks);
-const eNodes: Node[] = orderColumns(eNames, eLinks, eDepth).map((name) => ({
-  name,
-  depth: eDepth.get(name)!,
-  value: nodeValue(name, eLinks),
-}));
-const energyData = { nodes: eNodes, links: withOrders(eNodes, eLinks) };
-
 // ── Sankeys ─────────────────────────────────────────────────────────────────
-// The decided spelling, as one function of its data and of the sinks'
-// alignment, so every alignment is the same code.
+// One function of its data and of the sinks' alignment, so every alignment is
+// the same code.
 const sankey = (
   { nodes, links }: { nodes: Node[]; links: object[] },
   alignment: "start" | "middle" | "end",
@@ -195,12 +165,6 @@ const show = (
   const container = initializeContainer();
   builder.render(container, { ...size, axes: false, legend: false });
   return container;
-};
-
-// The default alignment: each node's anchors start at its 0. Every column
-// is on one scale, since the anchors do not change a node's box.
-export const EnergyDefault: StoryObj = {
-  render: () => show(sankey(energyData, "start", 160), { w: 1240, h: 600 }),
 };
 
 // D takes in 7 and sends out 5: its out anchors leave slack, placed by the

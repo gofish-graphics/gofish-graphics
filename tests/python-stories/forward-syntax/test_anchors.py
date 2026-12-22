@@ -1,8 +1,6 @@
-"""Equivalent of Anchors.stories.tsx — Proposals/Stacked Ribbons/Anchors.
+"""Equivalent of Anchors.stories.tsx — Forward Syntax/Anchors.
 
-Anchors (#47): ``.anchors(...)`` on a mark, ``flow(...).anchor(...)``, and
-``anchors()``. Every story is ported but the energy sankey, whose dataset
-has no Python copy; it uses the same constructs as the small sankeys.
+``.anchors(...)`` on a mark, ``flow(...).anchor(...)``, and ``anchors()``.
 """
 
 from gofish import (
@@ -23,6 +21,40 @@ from gofish import (
     spread,
     stack,
 )
+
+from python_stories.data import ENERGY_LINKS, ENERGY_NODES
+
+
+# ── The energy sankey ───────────────────────────────────────────────────────
+def story_energy_sankey():
+    return (
+        chart(ENERGY_NODES, axes=False, legend=False)
+        .flow(
+            spread(by="depth", dir="x", spacing=110, alignment="middle"),
+            spread(by="name", dir="y", spacing=10),
+        )
+        .mark(
+            rect(w=12, h="value", fill="#555")
+            .label("name", placement="outset-right", font={"size": 10})
+            .anchors(
+                in_=flow(
+                    join(ENERGY_LINKS, on={"name": "target"}),
+                    stack(by=field("id").sort("sourceOrder", "desc"), dir="y"),
+                ).anchor(at="x-start", size="value"),
+                out=flow(
+                    join(ENERGY_LINKS, on={"name": "source"}),
+                    stack(by=field("id").sort("targetOrder", "desc"), dir="y"),
+                ).anchor(at="x-end", size="value"),
+            )
+        )
+        .layer(
+            chart()  # the nodes from the tier before
+            .flow(anchors(), group(by="id"))
+            .mark(ribbon(fill="source", opacity=0.45))
+        ),
+        {"w": 1100, "h": 600},
+    )
+
 
 # ── Data ────────────────────────────────────────────────────────────────────
 # The small lossy graph: D takes in 7 and sends out 5.

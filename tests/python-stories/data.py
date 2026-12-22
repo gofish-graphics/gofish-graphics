@@ -318,3 +318,9 @@ HEATMAP_DATA = [
 # soil samples.
 SOIL_CLASSES = load_json("soil_classes")
 SOIL_SAMPLES = load_json("soil_samples")
+
+# The energy flows of d3-sankey's energy.json, laid out in columns for a sankey
+# (src/data/energySankey.ts): nodes {name, depth, value} and links {id, source,
+# target, value, sourceOrder, targetOrder}.
+ENERGY_NODES = load_json("energy_nodes")
+ENERGY_LINKS = load_json("energy_links")
