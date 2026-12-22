@@ -9,14 +9,18 @@
  */
 import { computed } from "vue";
 import GoFishImage from "../../../../../components/GoFishImage.vue";
-import { docsLang, exampleHref } from "../../docsLang";
+import { useLandingLang } from "./useLandingLang";
+import { exampleHref } from "../../docsLang";
 import { exampleImagePath } from "../../../storyImages";
 import type { LandingCard } from "./landingCards";
 
+const docsLang = useLandingLang();
 const props = defineProps<{
   card: LandingCard;
   /** Lift the card on hover. */
   lift?: boolean;
+  /** A variant of the linked example, such as the sorted stack. */
+  source?: string;
 }>();
 
 const href = computed(() => exampleHref(docsLang.value, props.card.id));
@@ -51,7 +55,7 @@ const liftRest = computed(() => {
                floating cards on narrow ones, and Chrome does not fetch a
                lazy image inside a display:none ancestor -->
           <GoFishImage
-            :src="exampleImagePath(card.id)"
+            :src="source ?? exampleImagePath(card.id)"
             :alt="card.alt"
             :style="{ aspectRatio: card.aspect }"
             loading="lazy"

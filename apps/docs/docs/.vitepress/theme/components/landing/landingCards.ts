@@ -168,5 +168,14 @@ export const SPECTRUM: LandingCard[] = [
   },
 ];
 
+export const MIGRATION: LandingCard = {
+  id: "bird-migration-a-static",
+  caption: "bird migration",
+  alt: "Migration paths of 72 bird species across the Americas",
+  aspect: 1,
+  tilt: -3.7,
+  tape: 7,
+};
+
 /** Every landing card, for the capture script. */
-export const LANDING_CARDS: LandingCard[] = [...HERO, ...SPECTRUM];
+export const LANDING_CARDS: LandingCard[] = [...HERO, MIGRATION, ...SPECTRUM];
