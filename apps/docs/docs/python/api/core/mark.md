@@ -332,7 +332,8 @@ name, and its value is a
 [`flow(...).anchor(at=, size=, alignment=)`](/python/api/core/flow#anchor)
 over the mark's own rows. A trailing underscore is dropped from a name, so
 `in_=` names the set `"in"`. Each set is laid out along the mark's edge `at`,
-on the mark's scale, and changes nothing about the mark.
+as [`attach`](/python/api/operators/attach) does, and changes nothing about the
+mark.
 [`anchors(name)`](/python/api/operators/anchors) reads them back.
 
 ```python
@@ -348,8 +349,8 @@ rect(w=12, h="value").anchors(
 
 It is short for one [`attach`](/python/api/operators/attach) per set, each
 around the one before, of the mark so far and the set's
-`flow.mark(anchor(size=...).name(create_name(key)))`, sealed as an `@mark`
-component. The sets' names are local to the mark, so two charts with the same
+`flow.mark(anchor(h=size).name(create_name(key)))` (`w` on a y edge), sealed as
+an `@mark` component. The seal changes no drawing. The sets' names are local to the mark, so two charts with the same
 set names do not see each other's anchors. A name set on the mark before
 `.anchors` is local too; chain `.name()` after it to name the result.
 

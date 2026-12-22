@@ -1118,24 +1118,12 @@ for the API.
           "description": "Local columns holding references to resolve in place."
         },
         "from": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "const": "anchors"
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "required": ["type"]
-            }
-          ],
-          "description": "What the columns are matched against: the name of a prior layer, `selectAll(layerName)`, whose nodes are matched, or `{ type: \"anchors\", name? }`, `anchors(name?)`, whose anchors are matched: those of the marks the `.layer(...)` tier was given."
+          "type": "string",
+          "description": "The `selectAll(layerName)` of a prior layer whose nodes the columns are matched against."
+        },
+        "anchors": {
+          "type": "string",
+          "description": "The name of a set of anchors of those nodes, a key of their `.anchors({ ... })`. The columns are matched against these anchors instead of the nodes."
         },
         "key": {
           "type": "string",
@@ -3506,7 +3494,7 @@ for the API.
       }
     },
     "AnchorMark": {
-      "description": "A hidden mark that connectors end on. It draws nothing. It has a length along the direction of the operator that lays it out (a spread or a stack), and none across it.",
+      "description": "A hidden mark that connectors end on. It draws nothing. A size it is not given is 0, so with neither it is a point.",
       "type": "object",
       "required": ["type"],
       "additionalProperties": true,
@@ -3514,7 +3502,7 @@ for the API.
         "type": {
           "const": "anchor"
         },
-        "size": {
+        "w": {
           "anyOf": [
             {
               "$ref": "#/$defs/ChannelValue"
@@ -3523,7 +3511,18 @@ for the API.
               "$ref": "#/$defs/Length"
             }
           ],
-          "description": "Its length along the direction of the spread or stack that lays it out: pixels, or a field name sizing it from data. Omitted, the anchor is a point. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
+          "description": "Width: pixels, or a field name sizing it from data. Default 0. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
+        },
+        "h": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Length"
+            }
+          ],
+          "description": "Height: pixels, or a field name sizing it from data. Default 0. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
         },
         "name": {
           "type": "string"

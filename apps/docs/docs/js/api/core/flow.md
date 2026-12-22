@@ -74,7 +74,7 @@ rect({ w: 12, h: "value" }).anchors({
 | Parameter   | Type                                           | Description                                                                                     |
 | ----------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `at`        | `"x-start" \| "x-end" \| "y-start" \| "y-end"` | The edge of the mark the anchors are laid out along, as in [`attach`](/js/api/operators/attach) |
-| `size`      | `number \| string \| fr`                       | Each anchor's length along the flow's direction, as in [`anchor`](/js/api/marks/anchor)         |
+| `size`      | `number \| string \| fr`                       | Each anchor's length along the edge: its `h` on an x edge, its `w` on a y edge                  |
 | `alignment` | `"start" \| "middle" \| "end"`                 | Where the anchors sit in the length of the edge, as in `attach`. Default `"start"`              |
 
 The flow's chart draws no axes.

@@ -50,7 +50,7 @@ gf.chart(nodes)
 ## Signature
 
 ```ts
-resolve(cols, { from, key? });
+resolve(cols, { from, anchors?, key? });
 ```
 
 ## Parameters
@@ -69,9 +69,9 @@ Returns an `Operator` for use inside [`.flow()`](/js/api/core/flow).
 - **Default key** — when `key` is omitted, the match field is the one the `from`
   nodes were grouped by (`scatter({ by: "id" })` ⇒ match on `id`). If those nodes
   were grouped by a function (no field name), pass an explicit `key`.
-- **Anchors** — `from: anchors(name?)` matches the columns against the
-  [anchors](/js/api/operators/anchors) of the marks the `.layer(...)` tier was
-  given, so an edge table can name the anchors its lines end on.
+- **Anchors** — `anchors: "out"` matches the columns against the
+  [anchors](/js/api/operators/anchors) in the set `out` of the nodes `from`
+  selects, so an edge table can name the anchors its lines end on.
 - **Errors** — a reference with no matching node throws, naming the column and
   value, rather than silently dropping the row.
 

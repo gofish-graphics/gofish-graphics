@@ -531,9 +531,9 @@ A mark's anchors (#47) use the same scope maps. `.anchors({ in, out })` names
 each anchor with a token tagged by its set's name and makes the mark's node a
 scope root, so `ref(token).out` is a path through the mark's scope, and no
 string `selectAll("out")` reaches it. The `anchors(name?)` step runs before
-any round, so it reads a mark's scope off the tree with `tagsInScope`, the
-rule `registerTokens` files nodes by: the token-named nodes under the scope
-root whose nearest scope ancestor it is.
+any round, so it reads the names off the tree with `tagsInScope`, the rule
+`registerTokens` files nodes by: the token-named nodes under the mark, down
+to any scope root inside it.
 
 ## Open questions
 

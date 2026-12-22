@@ -47,14 +47,16 @@ anchors(name=None) -> Operator
 ::: gofish-ref anchors
 :::
 
-Returns an `Operator` for use inside [`.flow()`](/python/api/core/flow), or as
-the `from_` of [`resolve`](/python/api/operators/resolve).
+Returns an `Operator` for use inside [`.flow()`](/python/api/core/flow).
 
 ## Semantics
 
 - **The marks it reads** are the incoming rows: the marks of the tier before,
   in a `.layer(...)` tier with no data of its own, or a
   [`select_all(name)`](/python/api/selection/ref).
-- **In `resolve`**, `resolve(["from"], from_=anchors("out"), key="key")`
-  matches the column against the anchors of those marks, so an edge table can
-  name the anchors its lines end on.
+- **Marks with no anchors** — it is an error when none of the marks was built
+  with `.anchors`, or when none has the set `name`.
+- **In `resolve`** — [`resolve`](/python/api/operators/resolve) takes the name of
+  a set as its `anchors` option, e.g.,
+  `resolve(["from"], from_=select_all("boxes"), anchors="out", key="key")`,
+  so an edge table can name the anchors its lines end on.

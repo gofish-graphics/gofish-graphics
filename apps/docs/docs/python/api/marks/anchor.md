@@ -4,9 +4,8 @@ order: 95
 
 # anchor
 
-A hidden mark that connectors end on. It draws nothing. It has a length along
-the direction of the operator that lays it out (a spread or a stack), and none
-across it.
+A hidden mark that connectors end on. It draws nothing. A size it is not
+given is 0, so with neither it is a point.
 
 An anchor is most often made by
 [`flow(...).anchor(...)`](/python/api/core/flow#anchor) inside
@@ -19,7 +18,7 @@ from gofish import anchor, attach, flow, rect, stack
 attach(
     [
         rect(w=12, h="value"),
-        flow(stack(by="id", dir="y")).mark(anchor(size="value").name("ends")),
+        flow(stack(by="id", dir="y")).mark(anchor(h="value").name("ends")),
     ],
     at="x-end",
 )
@@ -28,7 +27,7 @@ attach(
 ## Signature
 
 ```python
-anchor(*, size=None) -> Mark
+anchor(*, w=None, h=None) -> Mark
 ```
 
 ## Parameters
