@@ -325,12 +325,12 @@ no groups and raises on `.name()`.
 
 ## Anchors {#anchors}
 
-`.anchors(**sets)` hangs named sets of [`anchor`](/python/api/marks/anchor)
-marks off a mark, for connectors to end on, mirroring JS's
+`.anchors(**sets)` hangs named sets of anchors, hidden marks, off a mark, for
+connectors to end on, mirroring JS's
 [`.anchors({ ... })`](/js/api/core/mark#anchors). Each keyword is a set's
-name, and its value is a
-[`flow(...).anchor(at=, size=, alignment=)`](/python/api/core/flow#anchor)
-over the mark's own rows. A trailing underscore is dropped from a name, so
+name, and its value is an
+[`anchor(at=, size=, alignment=)`](/python/api/core/flow#anchor), or a
+`flow(...).anchor(...)` over the mark's own rows for several anchors. A trailing underscore is dropped from a name, so
 `in_=` names the set `"in"`. Each set is laid out along the mark's edge `at`,
 as [`attach`](/python/api/operators/attach) does, and changes nothing about the
 mark.
@@ -350,7 +350,7 @@ rect(w=12, h="value").anchors(
 
 It is short for one [`attach`](/python/api/operators/attach) per set, each
 around the one before, of the mark so far and the set's
-`flow.mark(anchor(h=size).name(create_name(key)))` (`w` on a y edge), sealed as
+`flow.mark(blank(h=size).name(create_name(key)))` (`w` on a y edge), sealed as
 an `@mark` component. The seal changes no drawing. The sets' names are local to the mark, so two charts with the same
 set names do not see each other's anchors. A name set on the mark before
 `.anchors` is local too; chain `.name()` after it to name the result.

@@ -60,7 +60,7 @@ import { createName } from "../createName";
  */
 export const PREVIOUS_LAYER_MARKS = Symbol("gofish-previous-layer-marks");
 
-/** The options of `flow(...).anchor(...)`: `attach`'s, the edge of the
+/** The options of `anchor(...)`: `attach`'s, the edge of the
  *  mark the anchors go on (`at`) and where they sit in its length
  *  (`alignment`), and each anchor's `size`. */
 export type AnchorSinkOptions = AttachOptions & {
@@ -69,8 +69,8 @@ export type AnchorSinkOptions = AttachOptions & {
   size?: unknown;
 };
 
-/** A flow that ends in anchors (`flow(...).anchor(...)`), the value of one
- *  key of a mark's `.anchors({ ... })`. */
+/** Anchors to hang on an edge (`anchor(...)`, `flow(...).anchor(...)`): the
+ *  chart that makes them, and where they go. The value of one key of a mark's `.anchors({ ... })`. */
 export type AnchorSink = AnchorSinkOptions & {
   flow: ChartBuilder<any, any>;
 };
@@ -806,7 +806,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   /**
    * End this flow in anchors, for a mark's `.anchors({ ... })`:
    * `flow(...).anchor({ at, size, alignment })` is `chart({ axes: false })
-   * .flow(...).mark(anchor({ h: size }))` (`w` on a y edge), with the edge
+   * .flow(...).mark(blank({ h: size }))` (`w` on a y edge), with the edge
    * of the mark the anchors are laid out along (`at`) and where they sit in
    * its length (`alignment`), as `attach` takes them. The chart draws no
    * axes: a row of hidden marks has nothing to label. `.anchors` reads it
@@ -1237,6 +1237,12 @@ export function chart<T>(
  *  own, which takes the rows of the place it sits in. */
 export function flow(...ops: Operator<any, any>[]): ChartBuilder<any, any> {
   return (chart() as any).flow(...ops);
+}
+
+/** `anchor({ at, size, alignment })` is `flow().anchor(...)`: one anchor for
+ *  the whole mark. */
+export function anchor(sink: AnchorSinkOptions): AnchorSink {
+  return flow().anchor(sink);
 }
 
 const CHART_OPTION_KEYS = new Set([

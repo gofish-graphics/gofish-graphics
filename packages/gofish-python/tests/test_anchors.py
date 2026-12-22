@@ -6,6 +6,7 @@ import pytest
 from gofish import (
     anchor,
     attach,
+    blank,
     chart,
     create_name,
     flow,
@@ -46,7 +47,7 @@ def test_anchors_is_attach_written_out():
             rect(w=12, h="value"),
             chart(axes=False)
             .flow(join(LINKS, on={"name": "target"}), stack(by="id", dir="y"))
-            .mark(anchor(h="value").name(create_name("in"))),
+            .mark(blank(h="value").name(create_name("in"))),
         ],
         at="x-start",
         alignment="middle",
@@ -71,8 +72,14 @@ def test_anchors_ir():
     sink = inner["children"][1]
     assert sink["mark"]["h"] == "value"
     assert sink["options"] == {"axes": False}
-    assert sink["mark"]["type"] == "anchor"
+    assert sink["mark"]["type"] == "blank"
     assert sink["mark"]["name"]["__tag"] == "in"
+
+
+def test_bare_anchor_is_an_empty_flow():
+    bare = rect(w=12).anchors(o=anchor(at="x-start", size=4))
+    flowed = rect(w=12).anchors(o=flow().anchor(at="x-start", size=4))
+    assert _strip_token_ids(ir(bare)) == _strip_token_ids(ir(flowed))
 
 
 def test_anchors_needs_a_sink():
@@ -135,7 +142,7 @@ def test_anchors_tooltip_in_any_order():
     # The tooltip is on the whole mark's IR whatever is chained around it; the
     # JS reads it as the tooltip of the mark inside (anchors.test.ts).
     def bars():
-        return rect(w="value", h=6).anchors(o=flow().anchor(at="x-end"))
+        return rect(w="value", h=6).anchors(o=anchor(at="x-end"))
 
     first = ir(bars().tooltip(["value"]).label("name").name("bars"))
     last = ir(bars().label("name").name("bars").tooltip(["value"]))

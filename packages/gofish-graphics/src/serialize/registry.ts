@@ -55,7 +55,7 @@ import { position } from "../ast/graphicalOperators/position";
 import { tile } from "../ast/graphicalOperators/tile";
 import { pack } from "../ast/graphicalOperators/pack";
 import { partition } from "../ast/graphicalOperators/partition";
-import { anchor, attach } from "../ast/marks/attach";
+import { attach } from "../ast/marks/attach";
 // `cut` (the pure slice primitive, returns an array of slice node promises)
 // and `cutMark` (the expand-mark form) — the deserializer dispatches
 // between them by context: a `cut` IR node used as a chart `.mark(...)` →
@@ -310,7 +310,6 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   image,
   polygon,
   blank,
-  anchor,
   region,
   // Relational marks: a leaf in a chart's `.mark(...)`, a combinator over
   // explicit children.

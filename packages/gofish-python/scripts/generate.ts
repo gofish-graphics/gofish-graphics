@@ -684,7 +684,6 @@ const GENERATED_LEAF_MARKS = [
   "image",
   "polygon",
   "blank",
-  "anchor",
   "region",
 ];
 

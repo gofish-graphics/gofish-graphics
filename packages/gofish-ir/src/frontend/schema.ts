@@ -937,7 +937,6 @@ export type LeafMarkType =
   | "ribbon"
   | "enclose"
   | "blank"
-  | "anchor"
   | "region"
   | "ellipse"
   | "petal"
@@ -1499,7 +1498,6 @@ export const LEAF_MARK_TYPES: readonly LeafMarkType[] = [
   "ribbon",
   "enclose",
   "blank",
-  "anchor",
   "region",
   "ellipse",
   "petal",

@@ -7,6 +7,7 @@ the left side of each sex bar.
 
 from gofish import (
     Color,
+    anchor,
     chart,
     flow,
     fr,
@@ -31,7 +32,7 @@ def story_default():
     def split_by(by):
         return flow(stack(by=by, dir="y")).anchor(at="x-end", size="count")
 
-    whole_side = flow().anchor(at="x-start", size=fr(1))
+    whole_side = anchor(at="x-start", size=fr(1))
 
     tiers = {"dir": "x", "spacing": 64, "alignment": "middle"}
 

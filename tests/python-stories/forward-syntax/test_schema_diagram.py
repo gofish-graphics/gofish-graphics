@@ -2,8 +2,8 @@
 
 from gofish import (
     Curve,
+    anchor,
     chart,
-    flow,
     line,
     rect,
     resolve,
@@ -103,8 +103,8 @@ def story_shop():
     row = (
         rect(w=190, h=26, fill="#eef2f6")
         .anchors(
-            in_=flow().anchor(at="x-start", alignment="middle"),
-            out=flow().anchor(at="x-end", alignment="middle"),
+            in_=anchor(at="x-start", alignment="middle"),
+            out=anchor(at="x-end", alignment="middle"),
         )
         .label("column", placement="inset-left", offset=12, font={"size": 13})
         .label(

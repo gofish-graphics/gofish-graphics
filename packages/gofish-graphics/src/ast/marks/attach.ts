@@ -5,11 +5,9 @@
  *   is one-sided: the first child, the mark, is laid out alone and makes
  *   the space; the others are laid out along its edge `at` and change
  *   nothing about it (`Attach`, graphicalOperators/attach.tsx).
- * - `anchor({ w, h })` is a hidden mark that connectors end on. A size it
- *   is not given is 0, so with neither it is a point.
  * - `mark.anchors({ in: ..., out: ... })` is short for an `attach` per set,
  *   each wrapping the one before, of the set's chart,
- *   `flow(...).mark(anchor({ h: size }).name(createName(key)))` (`w` on a
+ *   `flow(...).mark(blank({ h: size }).name(createName(key)))` (`w` on a
  *   y edge), and the mark made a component (`componentMark`), so the sets'
  *   names are its own:
  *   `ref(token).out` reaches its one `out` anchor, and nothing outside it
@@ -17,13 +15,9 @@
  *
  * `createOperator.ts` gives every mark its `.anchors` from here.
  */
-import { GoFishNode } from "../_node";
 import { createName } from "../createName";
-import { Blank } from "../shapes/rect";
-import { MARK_CHANNELS } from "../markChannels.generated";
-import { componentMark, createMark, type NameableMark } from "../withGoFish";
-import type { MaybeValue } from "../data";
-import type { LengthValue } from "../length";
+import { baseBlank } from "../shapes/rect";
+import { componentMark, type NameableMark } from "../withGoFish";
 import type { Mark, MarkChild } from "../types";
 import type { AnchorSink } from "./chartBuilder";
 import { Attach, type AttachOptions } from "../graphicalOperators/attach";
@@ -72,38 +66,11 @@ export function attach(
   return tagCombinator(nameableMark(base), "attach", opts, marks);
 }
 
-/* ---- anchor ---- */
-
-/** An anchor's node: a `blank` of type `anchor`, 0 where it is given
- *  no size. */
-const Anchor = ({
-  w = 0,
-  h = 0,
-}: {
-  w?: MaybeValue<number> | LengthValue;
-  h?: MaybeValue<number> | LengthValue;
-}): GoFishNode => {
-  const node = Blank({ w, h });
-  node.type = "anchor";
-  return node;
-};
-
-/**
- * `anchor({ w, h })`: a hidden mark that connectors end on. Each size is a
- * field, a number of pixels, or a length (`fr(1)`), and 0 when left out.
- */
-export const anchor = createMark(Anchor, MARK_CHANNELS.anchor, "anchor") as <
-  T extends Record<string, any>,
->(opts?: {
-  w?: number | (keyof T & string) | object;
-  h?: number | (keyof T & string) | object;
-}) => NameableMark<T[]>;
-
 /* ---- .anchors({ ... }) ---- */
 
 /**
  * What `mark.anchors(sets)` means: for each set, in order, an `attach` of
- * the mark so far and the set's chart, `flow.mark(anchor({ h: size })
+ * the mark so far and the set's chart, `flow.mark(blank({ h: size })
  * .name(createName(name)))` (its flow already `axes: false`; `w` when the
  * edge runs along x, as the y edges do), at the set's
  * edge with its `alignment`; then the whole made a component. The mark's
@@ -124,14 +91,12 @@ export function anchorsMark(
       typeof (sink as any).flow?.mark !== "function"
     )
       throw new Error(
-        `.anchors({ ${name} }): each value is a flow(...).anchor({ at, size }).`
+        `.anchors({ ${name} }): each value is an anchor({ at, size }) or a flow(...).anchor({ at, size }).`
       );
     // The sink's `size` runs along the edge: an x edge runs along y.
     const along = sink.at?.startsWith("x") ? "h" : "w";
     const anchors = sink.flow.mark(
-      anchor(sink.size === undefined ? {} : { [along]: sink.size as any }).name(
-        createName(name)
-      )
+      baseBlank({ w: 0, h: 0, [along]: sink.size ?? 0 }).name(createName(name))
     );
     mark = attach(
       {

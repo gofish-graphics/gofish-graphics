@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { titanic } from "../../src/data/titanic";
 import {
+  anchor,
   chart,
   Color,
   flow,
@@ -49,7 +50,7 @@ export const Default: StoryObj = {
 
     const splitBy = (by: string) =>
       flow(stack({ by, dir: "y" })).anchor({ at: "x-end", size: "count" });
-    const wholeSide = flow().anchor({ at: "x-start", size: fr(1) });
+    const wholeSide = anchor({ at: "x-start", size: fr(1) });
 
     const tiers = { dir: "x", spacing: 64, alignment: "middle" } as const;
     const branches = (by: string, spacing: number) =>

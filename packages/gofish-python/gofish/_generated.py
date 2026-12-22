@@ -519,24 +519,6 @@ def blank(*, debug: Optional[bool] = None, em_x: Optional[bool] = None, em_y: Op
             _kw[_k] = _v
     return Mark("blank", **_kw)
 
-def anchor(*, debug: Optional[bool] = None, w: Optional[int | float | str | LengthValue] = None, h: Optional[int | float | str | LengthValue] = None) -> Mark:
-    """A hidden mark that connectors end on. It draws nothing. A size it is not given is 0, so with neither it is a point.
-
-    Args:
-        debug: Dev-only flag: on the shape marks (rect, circle, ellipse, petal, text, image, polygon, blank) it logs the mark's key and datum to the console as the mark is built. It changes nothing about what is drawn; the connector marks accept it and ignore it.
-        w: Width: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0.
-        h: Height: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0.
-    """
-    _kw: Dict[str, Any] = {}
-    for _k, _v in [
-        ("debug", debug),
-        ("w", _channel(_to_wire(("ref", "Length"), w, "w"))),
-        ("h", _channel(_to_wire(("ref", "Length"), h, "h"))),
-    ]:
-        if _v is not None:
-            _kw[_k] = _v
-    return Mark("anchor", **_kw)
-
 def region(*, debug: Optional[bool] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None, effect: Optional[dict | list] = None, inset: Optional[float] = None) -> Mark:
     """Draws the cell it is in, such as a partition's cell. It has no size or position of its own: on each axis where it is in a cell, it is that cell, placed by its data through the partition's scale, and on an axis where it is in no cell, it fills the space it is given. It draws the cell's outline when the cell has one (a hexagon of Binning.hex, a cell of Binning.voronoi), and a rectangle otherwise.
 

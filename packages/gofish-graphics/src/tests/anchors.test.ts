@@ -9,6 +9,7 @@ import { energyLinks, energyNodes } from "../data/energySankey";
 import {
   anchor,
   attach,
+  blank,
   chart,
   circle,
   createMark,
@@ -102,11 +103,11 @@ const writtenNodes = (alignment?: Alignment) => {
       rect({ w: 12, h: "value" }),
       chart({ axes: false })
         .flow(...inOps())
-        .mark(anchor({ h: "value" }).name(inName)),
+        .mark(blank({ h: "value" }).name(inName)),
     ]),
     chart({ axes: false })
       .flow(...outOps())
-      .mark(anchor({ h: "value" }).name(outName)),
+      .mark(blank({ h: "value" }).name(outName)),
   ]);
   return nodesChart().mark(glyph.name("nodes"));
 };
@@ -346,7 +347,7 @@ async function main() {
                 in: flow(...ops()).anchor({ at: "x-start", size: fr(1) }),
               })
             : spread({ dir: "x", spacing: 0 }, [
-                flow(...ops()).mark(anchor({ h: fr(1) })),
+                flow(...ops()).mark(blank({ h: fr(1) })),
                 rect({ w: 20, h: 40 }),
               ])
         ),
@@ -374,8 +375,8 @@ async function main() {
       chart([{ k: 1, v: 20 }]).mark(
         rect({ w: 20, h: "v" })
           .anchors({
-            top: flow().anchor({ at: "y-end" }),
-            bottom: flow().anchor({ at: "y-start" }),
+            top: anchor({ at: "y-end" }),
+            bottom: anchor({ at: "y-start" }),
           })
           .name(box)
       ),
@@ -526,7 +527,7 @@ async function main() {
       chart([{ k: 1 }]).mark(
         rect({ w: 10, h: 10 })
           .anchors({
-            [set]: flow().anchor({ at: set === "in" ? "x-start" : "x-end" }),
+            [set]: anchor({ at: set === "in" ? "x-start" : "x-end" }),
           })
           .name(name)
       );
@@ -793,7 +794,7 @@ async function main() {
     const parts = two.flatMap(({ name, value }) =>
       [1, 2].map((id) => ({ name, id, value }))
     );
-    const point = () => flow().anchor({ at: "x-end" });
+    const point = () => anchor({ at: "x-end" });
     const data = () =>
       flow(join(parts, { on: "name" }), stack({ by: "id", dir: "y" })).anchor({
         at: "x-end",
@@ -834,6 +835,17 @@ async function main() {
         JSON.stringify(await circles(false)) &&
         (await circles(true)).length === 3,
       { anchored: await circles(true), plain: await circles(false) }
+    );
+
+    const ends = (sink: () => any) =>
+      column(
+        rect({ w: 12, h: "value" }).anchors({ o: sink() }).name("bars")
+      ).layer(chart(selectAll("bars").o).mark(line({ stroke: "black" })));
+    check(
+      "anchor(...) is flow().anchor(...)",
+      (await geometry(ends(() => anchor({ at: "x-end", size: 10 })))) ===
+        (await geometry(ends(() => flow().anchor({ at: "x-end", size: 10 })))),
+      ""
     );
 
     let message = "";
@@ -1020,7 +1032,7 @@ async function main() {
         rect({ w: 12, h: "value" })
           .anchors({
             a: point(),
-            b: flow().anchor({ at: "x-start" }),
+            b: anchor({ at: "x-start" }),
           })
           .name("bars")
       ).layer(chart(selectAll("bars").b).mark(line({ stroke: "black" })));

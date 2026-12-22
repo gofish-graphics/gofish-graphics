@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import {
+  anchor,
   chart,
   spread,
-  flow,
   resolve,
   selectAll,
   rect,
@@ -115,8 +115,8 @@ export const Shop: StoryObj = {
     });
     const row = rect({ w: 190, h: 26, fill: "#eef2f6" })
       .anchors({
-        in: flow().anchor({ at: "x-start", alignment: "middle" }),
-        out: flow().anchor({ at: "x-end", alignment: "middle" }),
+        in: anchor({ at: "x-start", alignment: "middle" }),
+        out: anchor({ at: "x-end", alignment: "middle" }),
       })
       .label("column", { placement: "inset-left", offset: 12, font: { size: 13 } })
       .label("type", {

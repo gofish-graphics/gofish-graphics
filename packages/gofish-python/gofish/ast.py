@@ -847,14 +847,15 @@ class Mark(_Root):
 
     def anchors(self, **sets: "AnchorSink") -> "Mark":
         """Hang named sets of anchors off this mark. Each keyword is a set's
-        name, and its value a ``flow(...).anchor(at=..., size=...)`` over the
+        name, and its value an ``anchor(at=..., size=...)`` or a
+        ``flow(...).anchor(at=..., size=...)`` over the
         mark's own rows. A trailing underscore is dropped from a name, so
         ``in_=`` names the set ``"in"``. Mirrors JS
         ``mark.anchors({ in: ..., out: ... })``.
 
         It is short for an ``attach`` per set, each wrapping the one before,
         of the mark so far and the set's chart,
-        ``flow.mark(anchor(h=size).name(create_name(name)))`` (``w`` on a y
+        ``flow.mark(blank(h=size).name(create_name(name)))`` (``w`` on a y
         edge), made a component as ``@mark`` makes one, so the sets' names
         are its own.
 
@@ -865,14 +866,15 @@ class Mark(_Root):
         for key, sink in sets.items():
             if not isinstance(sink, AnchorSink):
                 raise TypeError(
-                    f".anchors({key}=...): each value is a "
+                    f".anchors({key}=...): each value is an "
+                    "anchor(at=..., size=...) or a "
                     "flow(...).anchor(at=..., size=...)."
                 )
             name = key[:-1] if key.endswith("_") else key
             # The sink's size runs along the edge: an x edge runs along y.
             along = "h" if str(sink.at).startswith("x") else "w"
             size = {} if sink.size is None else {along: sink.size}
-            hung = sink.flow.mark(anchor(**size).name(create_name(name)))
+            hung = sink.flow.mark(blank(**size).name(create_name(name)))
             result = attach([result, hung], at=sink.at, alignment=sink.alignment)
         result._is_scope = True
         return result
@@ -1076,7 +1078,6 @@ from ._generated import (  # noqa: E402
     image,
     polygon,
     blank,
-    anchor,
     region,
     union,
     intersect,
@@ -1687,7 +1688,7 @@ class ChartBuilder(_Root):
     ) -> "AnchorSink":
         """End this flow in anchors, for a mark's ``.anchors(...)``:
         ``flow(...).anchor(at=..., size=..., alignment=...)`` is
-        ``chart(axes=False).flow(...).mark(anchor(h=size))`` (``w`` on a y
+        ``chart(axes=False).flow(...).mark(blank(h=size))`` (``w`` on a y
         edge), with the edge of the mark the anchors are laid out along (``at``) and where they
         sit in its length (``alignment``), as ``attach`` takes them. The
         chart draws no axes. It is not a chart on its own. Mirrors JS
@@ -2617,9 +2618,9 @@ def table(
 
 
 class AnchorSink:
-    """A flow that ends in anchors, ``flow(...).anchor(at=..., size=...)``:
-    the value of one keyword of a mark's ``.anchors(...)``. Mirrors the JS
-    ``AnchorSink``."""
+    """Anchors to hang on an edge, made by ``anchor(at=..., size=...)`` or
+    ``flow(...).anchor(at=..., size=...)``: the value of one keyword of a
+    mark's ``.anchors(...)``. Mirrors the JS ``AnchorSink``."""
 
     def __init__(
         self,
@@ -2640,6 +2641,15 @@ def flow(*ops: Union[Operator, Composed]) -> ChartBuilder:
     own, which takes the rows of the place it sits in. Mirrors JS
     ``flow(...ops)``."""
     return chart().flow(*ops)
+
+
+def anchor(
+    *, at: str, size: Optional[Any] = None, alignment: Optional[str] = None
+) -> AnchorSink:
+    """``anchor(at=..., size=..., alignment=...)`` is ``flow().anchor(...)``:
+    one anchor for the whole mark, a value of a mark's ``.anchors(...)``.
+    Mirrors JS ``anchor({ at, size, alignment })``."""
+    return flow().anchor(at=at, size=size, alignment=alignment)
 
 
 def log(prefix: Optional[str] = None) -> Operator:

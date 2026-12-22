@@ -388,7 +388,7 @@ export type NameableMark<T> = Mark<T> & {
   tooltip(fields?: readonly string[]): NameableMark<T>;
   translate(opts: TranslateModifierOptions): NameableMark<T>;
   /** Hang named sets of anchors off the mark: each key is a set's name, and
-   *  its value a `flow(...).anchor({ at, size })` over the mark's own rows.
+   *  its value an `anchor({ at, size })` or a `flow(...).anchor(...)` over the mark's own rows.
    *  Short for an `attach` of the mark and each set's chart, made a
    *  component (`anchorsMark` in marks/attach.ts). */
   anchors(sets: Record<string, AnchorSink>): NameableMark<T>;

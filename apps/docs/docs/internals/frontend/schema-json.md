@@ -3517,87 +3517,6 @@ for the API.
         }
       }
     },
-    "AnchorMark": {
-      "description": "A hidden mark that connectors end on. It draws nothing. A size it is not given is 0, so with neither it is a point.",
-      "type": "object",
-      "required": ["type"],
-      "additionalProperties": true,
-      "properties": {
-        "type": {
-          "const": "anchor"
-        },
-        "w": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ChannelValue"
-            },
-            {
-              "$ref": "#/$defs/Length"
-            }
-          ],
-          "description": "Width: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0."
-        },
-        "h": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ChannelValue"
-            },
-            {
-              "$ref": "#/$defs/Length"
-            }
-          ],
-          "description": "Height: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0."
-        },
-        "name": {
-          "type": "string"
-        },
-        "label": {
-          "$ref": "#/$defs/LabelIR"
-        },
-        "relate": {
-          "$ref": "#/$defs/RelateIR"
-        },
-        "zOrder": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Number"
-            },
-            {
-              "$ref": "#/$defs/BridgeLambdaSentinel"
-            }
-          ]
-        },
-        "hidden": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "$ref": "#/$defs/BridgeLambdaSentinel"
-            }
-          ]
-        },
-        "tooltip": {
-          "anyOf": [
-            {
-              "const": true
-            },
-            {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          ]
-        },
-        "debug": {
-          "type": "boolean"
-        },
-        "translate": {
-          "$ref": "#/$defs/Translate"
-        }
-      }
-    },
     "BlankMark": {
       "description": "An invisible sizing/positioning guide — a rect that emits no display items at all, with a restricted channel set (no x/y/cx/cy/x2/y2/theta/r — position it via a layout operator).",
       "type": "object",
@@ -4354,9 +4273,6 @@ for the API.
         },
         {
           "$ref": "#/$defs/PolygonMark"
-        },
-        {
-          "$ref": "#/$defs/AnchorMark"
         },
         {
           "$ref": "#/$defs/BlankMark"

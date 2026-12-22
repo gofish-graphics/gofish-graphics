@@ -2731,18 +2731,6 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     },
   }),
 
-  anchor: leafMark("anchor", {
-    doc: "A hidden mark that connectors end on. It draws nothing. A size it is not given is 0, so with neither it is a point.",
-    fields: {
-      w: lengthSize(
-        "Width: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0."
-      ),
-      h: lengthSize(
-        "Height: pixels, a field name sizing it from data, or `fr(k)`, k shares of the edge it is attached to. Default 0."
-      ),
-    },
-  }),
-
   blank: leafMark("blank", {
     doc: "An invisible sizing/positioning guide — a rect that emits no display items at all, with a restricted channel set (no x/y/cx/cy/x2/y2/theta/r — position it via a layout operator).",
     fields: {

@@ -524,9 +524,10 @@ independent from the wrapped mark's channel grammar.
 `marks/attach.ts`). It is short for the public `attach` combinator: each set
 becomes an `attach({ at, alignment }, [...])` (an `Attach` node,
 `graphicalOperators/attach.tsx`) of the mark so far and the set's chart,
-`flow(...).mark(anchor({ h: size }).name(createName(key)))` (`w` on a y
+`flow(...).mark(blank({ h: size }).name(createName(key)))` (`w` on a y
 edge), which `flow(...).anchor(...)` makes `axes: false`, since hidden marks
-have nothing to label. `attach` is one-sided: it lays its first child, the
+have nothing to label. An anchor is a `blank`: there is no mark of its own for
+it. `anchor(...)` is `flow().anchor(...)`. `attach` is one-sided: it lays its first child, the
 mark, out alone, so its box, space and claim are the mark's, then lays each
 other child out in the space of the mark's edge `at`: as long as the edge,
 with the scales the mark got, and with no room across. The others change

@@ -188,10 +188,10 @@ chart(data)
 
 ### `.anchors({ ... })` — named sets of anchors {#anchors}
 
-`.anchors(sets)` hangs named sets of [`anchor`](/js/api/marks/anchor) marks
-off a mark, for connectors to end on. Each key is a set's name, and its value
-is a [`flow(...).anchor({ at, size?, alignment? })`](/js/api/core/flow#anchor)
-over the mark's own rows. Each set is laid out along the mark's edge `at`, as
+`.anchors(sets)` hangs named sets of anchors, hidden marks, off a mark, for
+connectors to end on. Each key is a set's name, and its value is an
+[`anchor({ at, size?, alignment? })`](/js/api/core/flow#anchor), or a
+`flow(...).anchor(...)` over the mark's own rows for several anchors. Each set is laid out along the mark's edge `at`, as
 [`attach`](/js/api/operators/attach) does, and changes nothing about the mark.
 [`selectAll(name).in`](/js/api/selection/ref#paths) reads the set `in` of every
 mark with that name.
@@ -211,7 +211,7 @@ rect({ w: 12, h: "value" }).anchors({
 
 It is short for one [`attach`](/js/api/operators/attach) per set, each around
 the one before, of the mark so far and the set's
-`flow.mark(anchor({ h: size }).name(createName(key)))` (`w` on a y edge),
+`flow.mark(blank({ h: size }).name(createName(key)))` (`w` on a y edge),
 sealed as a component. The seal changes no drawing. The sets' names are local to the mark, so two charts with the same set names
 do not see each other's anchors. A name set on the mark before `.anchors` is
 local too; chain `.name()` after it to name the result.
