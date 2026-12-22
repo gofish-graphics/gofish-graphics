@@ -198,15 +198,22 @@ export async function exampleNode(args: {
   const seated = new Set<LegendSlot>();
   const columns = new Set<string>();
   const seats: { node: GoFishNode; at: SizePart }[] = [];
-  // The fields of sizes that state another legend, listed with the rest.
-  const others: Guide[] = [];
   const sizes = withUnits(owner.getRenderSession().units!, () => sizeParts(ex));
   for (const at of sizes) {
     const slot = legendOf(at.names);
     if (slot === false) continue;
-    const other =
-      holdsNode(slot) || (slot !== undefined && slot.kind !== "bracket");
-    const title = other ? undefined : slot?.title;
+    const stated = !holdsNode(slot) && slot?.kind === "bracket";
+    // A field that states another legend has it in the list, when one of
+    // its scales is listed here, and no bracket.
+    if (
+      slot !== undefined &&
+      !stated &&
+      guides.some((g) => g.names.some((n) => at.names.includes(n)))
+    )
+      continue;
+    columns.add(at.column);
+    if (stated) seated.add(slot);
+    const title = stated ? slot.title : undefined;
     const value = compact.format(at.value);
     const label =
       title === false
@@ -214,36 +221,27 @@ export async function exampleNode(args: {
         : title === undefined
           ? `${value} ${at.measure}`
           : `${title}: ${value}`;
-    const draw = () =>
-      drawn(
-        at.area
-          ? guideText(label)
-          : bracket({
-              dim: at.axis,
-              amount: at.value,
-              column: at.column,
-              fieldType: undefined,
-              label,
-              mirrored: at.axis === 1 && !listLeft,
-            })
-      );
-    if (other) {
-      others.push({ names: at.names, byDefault: false, draw });
-      continue;
-    }
-    columns.add(at.column);
-    if (slot !== undefined) seated.add(slot);
-    seats.push({ node: asGuide(await draw()), at });
+    const node = await drawn(
+      at.area
+        ? guideText(label)
+        : bracket({
+            dim: at.axis,
+            amount: at.value,
+            column: at.column,
+            fieldType: undefined,
+            label,
+            mirrored: at.axis === 1 && !listLeft,
+          })
+    );
+    seats.push({ node: asGuide(node), at });
   }
-  // A room stated is a chart with a size and scales of its own. An area is
-  // drawn at the plot's, so beside one the room owns only its lengths.
-  const scales = sizes.some((at) => at.area)
-    ? Object.fromEntries(
-        sizes
-          .filter((at) => !at.area)
-          .map((at) => [at.names[0], { domain: "independent" }])
-      )
-    : "independent";
+  // A room stated is a chart with a size, and scales of its own for the
+  // lengths the example names, which fill it.
+  const scales = Object.fromEntries(
+    sizes
+      .filter((at) => !at.area)
+      .map((at) => [at.names[0], { domain: "independent" }])
+  );
   let room = (await (Layer as any)(
     w !== undefined || h !== undefined ? { w, h, scales } : {},
     [ex, ...seats.map((s) => s.node)]
@@ -281,7 +279,7 @@ export async function exampleNode(args: {
   // The other guides, each color's led to the part it paints.
   const leaders: { from: GoFishNode; to: GoFishNode }[] = [];
   const nodes = await listGuides(
-    [...guides, ...others]
+    guides
       .filter(
         (g) => g.color !== undefined || !g.names.some((n) => columns.has(n))
       )

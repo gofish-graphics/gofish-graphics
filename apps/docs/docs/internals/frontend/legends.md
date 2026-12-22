@@ -361,15 +361,16 @@ The example and the brackets on it are one `layer`, the example's room.
 With no room stated, it is an ordinary node of the owner's scope, so its
 lengths share pixels per unit with the plot: the example is the plot's mark
 at the plot's size. A room stated (`w`, `h`, or both) makes it a chart with a
-size and `scales: "independent"`, so its lengths fit the room. Its colors are
-still the plot's: the room is made after the color pass, so it holds no color
-domain. An area is drawn at the plot's scale too, so beside one the room owns
-only the lengths the example names. Literal sizes do not grow with the room. The block's title is drawn centered above the example,
+size that owns the scale of each length the example names, so those lengths fit
+the room. Everything else is drawn as in the plot: its colors, its areas, its
+positions, its literal sizes, and a length read through a function, which has no
+name to own. The block's title is drawn centered above the example,
 and the example is set farther from the plot than a listed block is.
 
 Each guide is seated on the part of the example its field drives, found from
 the part's own values (`ownDims`, `paints`). A field that states a legend other
-than a bracket has that one in the list, and no guide on the part's size:
+than a bracket has that one in the list, when one of its scales is
+listed there, and no guide on the part's size:
 
 - A length (`h`, `w`): a bracket over the part's own value, level with the part
   and past the edge of the whole mark, beside it for a height and below it for

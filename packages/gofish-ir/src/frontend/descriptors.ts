@@ -1726,7 +1726,7 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
       },
       w: {
         type: t.number,
-        doc: "The example's width in pixels. A room stated (`w`, `h`, or both) gives the lengths the example reads scales of their own, so they fit the room; its colors and areas are at the plot's scales, and its fixed sizes stay as they are. Omitted with `h`, the example is drawn at the plot's scales.",
+        doc: "The example's width in pixels. A room stated (`w`, `h`, or both) gives the lengths the example reads by name scales of their own, so they fit the room; the rest is drawn at the plot's scales. Omitted with `h`, the example is drawn at the plot's scales.",
       },
       h: {
         type: t.number,

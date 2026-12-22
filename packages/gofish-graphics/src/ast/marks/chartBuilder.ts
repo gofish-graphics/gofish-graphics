@@ -1557,15 +1557,15 @@ export class LayerBuilder extends RenderableBuilder {
         );
       }
       // A chart of `domain(...)` has no marks until its rows are known, so a
-      // tier has none to read of the one before it. TODO(#1322): build the
+      // tier has none to read of the one before it, and only a chart with
+      // data of its own is known to read none. TODO(#1322): build the
       // tiers from it on in one stand-in, as a chain that starts on it is.
       const next = this.tiers[i + 1];
       if (
         tier instanceof ChartBuilder &&
         tier.domainSource() !== undefined &&
-        (next instanceof RenderableBuilder
-          ? next.usesPreviousLayerMarks()
-          : (next as any)?.__relationalFusable !== undefined)
+        next !== undefined &&
+        !(next instanceof RenderableBuilder && !next.usesPreviousLayerMarks())
       )
         throw new Error(
           "[gofish] a tier follows a chart of domain(...), whose marks are " +

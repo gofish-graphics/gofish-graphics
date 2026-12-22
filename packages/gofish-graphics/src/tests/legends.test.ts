@@ -31,6 +31,7 @@ import {
   selectAll,
   Pattern,
   Color,
+  Coord,
   field,
 } from "../lib";
 import { toJSON } from "../serialize/toJSON";
@@ -1279,22 +1280,38 @@ async function main() {
       !textsOf(both).some((t) => t.endsWith(" v")),
       textsOf(both)
     );
-    const read = await exampleOf(rect({ w: 6, h: (d: any) => d.v } as any), {
-      legend: { example: { h: 120 } },
-    });
-    check(
-      "a length read through a function fits the example's room",
-      items(read).some((i) => i.kind === "rect" && Math.abs(i.h! - 120) < 0.5),
-      items(read).map((i) => i.h)
-    );
+    // A length with an axis is in no block, so a node it states is not drawn.
     const noted = await exampleOf(rect({ w: 6, h: "v", fill: "s" }), {
       scales: { v: { legend: text({ text: "note" }) } },
     });
     check(
-      "a node a length states is drawn beside the example, for its bracket",
-      count(noted, "note") === 1 &&
-        !textsOf(noted).some((t) => t.endsWith(" v")),
+      "a field with no listed scale keeps its bracket",
+      textsOf(noted).includes("3 v"),
       textsOf(noted)
+    );
+    const outer = await layer(
+      { scales: { v: { legend: Legend.ramp() } } } as any,
+      [
+        plot(rect({ w: 6, h: "v", fill: "v" }), {
+          legend: { example: true },
+        }),
+      ]
+    )
+      .toDisplayList({})
+      .catch(String);
+    check(
+      "a color the example reads may belong to a chart around it",
+      typeof outer !== "string",
+      outer
+    );
+    const polar = await exampleOf(circle({ area: "v", fill: "s" }), {
+      coord: Coord.polar(),
+      legend: { example: { h: 120 } },
+    }).catch(String);
+    check(
+      "an area in a coordinate space takes a room",
+      typeof polar !== "string",
+      polar
     );
     const seated = await exampleOf(rect({ w: 6, h: "v" }));
     check(
@@ -1367,14 +1384,6 @@ async function main() {
           late({ s: { color: Color.palette(["red", "green"]) } })
         )
       ).includes("chart around both")
-    );
-    const after = await plot(dot())
-      .layer(chart(domain("s")).flow(spread({ dir: "y" })).mark(circle({ r: 2 })) as any)
-      .layer(text({ text: "note" }) as any)
-      .toDisplayList(NO_LEGEND);
-    check(
-      "a tier that reads no marks may follow a chart of domain()",
-      count(after, "note") === 1
     );
     check(
       "a tier that reads a chart of domain() layered before it is an error",
