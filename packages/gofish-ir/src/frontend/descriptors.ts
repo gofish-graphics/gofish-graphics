@@ -3244,9 +3244,9 @@ const polarFields = (defaults: {
 }): FieldGroup =>
   group({
     innerRadius: {
-      type: t.number,
+      type: t.union(t.number, t.ref("Length")),
       default: 0,
-      doc: "Donut hole as a fraction [0,1) of the outer radius.",
+      doc: "Radius of the hole in pixels or `percent(n)` of the outer radius. A hole that leaves no room for the plot gives a layout warning.",
     },
     centralAngle: {
       type: t.number,

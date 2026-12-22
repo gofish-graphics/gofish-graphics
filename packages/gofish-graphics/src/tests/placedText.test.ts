@@ -19,7 +19,7 @@ import { pointInRing } from "../ast/geometry/plane";
 import {
   chart,
   circle,
-  Coord,
+  percent, Coord,
   createMark,
   rect,
   scatter,
@@ -206,7 +206,7 @@ console.log("# an outset label under clock clears its wedge by its gap");
   // The default gap is 6 px. The wedge's outline is sampled, so the
   // distance to its points is a little over the distance to the curve,
   // more so the larger the wedge (a 200 px disc, with no padding).
-  const gaps = await labelGaps(Coord.clock({ innerRadius: 0.3 }), "outset");
+  const gaps = await labelGaps(Coord.clock({ innerRadius: percent(30) }), "outset");
   ok("four labels", gaps.length === 4, JSON.stringify(gaps));
   for (const { text, gap } of gaps)
     ok(
@@ -231,7 +231,7 @@ console.log("# an outset label under wavy clears its bar where it leaves it");
 
 console.log("# a centered label under clock is inside its wedge");
 {
-  const gaps = await labelGaps(Coord.clock({ innerRadius: 0.3 }), "center");
+  const gaps = await labelGaps(Coord.clock({ innerRadius: percent(30) }), "center");
   for (const { text, inside } of gaps)
     ok(`label ${text}'s center is inside its wedge`, inside);
 }
@@ -242,7 +242,7 @@ console.log("# an outset label on a dot under clock clears the dot");
   // circle it draws by the gap, along the direction "out" takes there.
   const R = 5;
   const node = (await chart(wedges, {
-    coord: Coord.clock({ innerRadius: 0.3 }),
+    coord: Coord.clock({ innerRadius: percent(30) }),
     w: 200,
     h: 200,
   })
@@ -296,7 +296,7 @@ console.log(
     ["outset-right", 1, 10],
   ] as const) {
     const node = (await chart(rows, {
-      coord: Coord.clock({ innerRadius: 0.3 }),
+      coord: Coord.clock({ innerRadius: percent(30) }),
       w: 200,
       h: 200,
     })
@@ -402,7 +402,7 @@ console.log("# a label on a glyph under clock clears what the glyph drew");
     ])
   );
   const node = (await chart(groups, {
-    coord: Coord.clock({ innerRadius: 0.2 }),
+    coord: Coord.clock({ innerRadius: percent(20) }),
     w: 240,
     h: 240,
   })
@@ -451,7 +451,7 @@ console.log(
   // The bar is a length of the radius and 8 px wide: it draws a stroked
   // line out along the radius, and its label sits 6 px past its outer end.
   const node = (await chart(wedges, {
-    coord: Coord.clock({ innerRadius: 0.3 }),
+    coord: Coord.clock({ innerRadius: percent(30) }),
     w: 200,
     h: 200,
   })
@@ -569,7 +569,7 @@ console.log("# a label under a coord takes no room in the coord's units");
   const sectors = async (labeled: boolean) => {
     const mark = rect({ w: "length", h: 14 });
     const doc = await chart(chroms, {
-      coord: Coord.clock({ innerRadius: 0.8 }),
+      coord: Coord.clock({ innerRadius: percent(80) }),
       w: 300,
       h: 300,
     })

@@ -684,7 +684,9 @@ each inherent to what the origin states are:
   and it is the room a node with no size of its own takes
   (`GoFishNode.sharesRoom`). Such a leaf in a slot, or inside a node in a
   slot, claims one σ, so a spread of `n`
-  bands with spacing `g` claims `n·σ + (n − 1)·g`, and whatever hangs off a
+  bands with spacing `g` claims `n·σ + (n − 1)·g`. Around a full turn,
+  two or more bands claim `n·σ + n·g` to leave the same gap at the seam.
+  Whatever hangs off a
   band (a value label, the half of a category label past the last band)
   takes room in the same claim, which narrows the bands. A share is a σ
   weight in its nearest scope, and a node whose room is given (a facet

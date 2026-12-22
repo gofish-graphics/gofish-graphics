@@ -24,6 +24,21 @@ import {
 } from "../constraints/claimPlacement";
 import { type ConstraintSpec } from "../constraints";
 import type { ResolvedOperands } from "../constraints/shared";
+import { chainOn } from "../layoutWarnings";
+
+/** The room `node` takes on `axis` past its last band: one gap, where it is
+ *  a spread around a full turn, whose first and last bands are neighbors;
+ *  else 0. The placement chain still has n - 1 gaps. */
+const closingGap = (node: GoFishNode, axis: 0 | 1): Pwl.Value => {
+  const chain = chainOn(node, axis);
+  return chain !== undefined &&
+    !chain.glue &&
+    chain.spacing.kind === "box" &&
+    chain.children.length > 1 &&
+    node.unnestedScope(axis)?._space?.fullCycles?.includes(axis)
+    ? node.gapOf(chain, axis)
+    : Pwl.ZERO;
+};
 
 /** What a child is to its parent's plan on one axis, about its data 0, in
  *  the parent's axis order. */
@@ -441,10 +456,17 @@ export function buildPlan(
     plot[1].push(pLo);
     roomOn(plot);
   }
-  const env = ([up, down]: [Pwl.Value[], Pwl.Value[]]) =>
-    up.length === 0 ? undefined : Extent(Pwl.envelope(up), Pwl.envelope(down));
+  const env = (
+    [up, down]: [Pwl.Value[], Pwl.Value[]],
+    past: Pwl.Value = Pwl.ZERO
+  ) =>
+    up.length === 0
+      ? undefined
+      : Extent(Pwl.add(Pwl.envelope(up), past), Pwl.envelope(down));
+  // A closing gap is room the layer takes, not part of its box.
+  const gap = closingGap(node, axis);
   const sBox = env(box);
-  const sWhole = env(whole);
+  const sWhole = env(whole, gap);
   // A `transform.scale` draws the content scaled about the layer's data 0.
   const summary =
     sBox === undefined || sWhole === undefined
@@ -467,7 +489,7 @@ export function buildPlan(
       ? summary?.whole
       : plotWhole[0].length === 0
         ? undefined
-        : scaleExtent(scale, env(plotWhole)!),
+        : scaleExtent(scale, env(plotWhole, gap)!),
   };
 }
 
