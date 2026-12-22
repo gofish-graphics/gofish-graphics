@@ -14,7 +14,8 @@ import {
   stack,
   typed,
   Color,
-  percent, Coord,
+  percent,
+  Coord,
 } from "../../src/lib";
 
 const meta: Meta = {

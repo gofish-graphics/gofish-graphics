@@ -1,7 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { seafood } from "../../src/data/catch";
-import { chart, spread, stack, rect, ribbon, field, fr, percent, Coord } from "../../src/lib";
+import {
+  chart,
+  spread,
+  stack,
+  rect,
+  ribbon,
+  field,
+  fr,
+  percent,
+  Coord,
+} from "../../src/lib";
 
 const meta: Meta = {
   title: "Forward Syntax/Ribbon",
@@ -57,7 +67,11 @@ export const Polar: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(seafood, { w: args.w, h: args.h, coord: Coord.clock({ innerRadius: percent(20) }) })
+    chart(seafood, {
+      w: args.w,
+      h: args.h,
+      coord: Coord.clock({ innerRadius: percent(20) }),
+    })
       .flow(
         spread({ by: "lake", dir: "x", spacing: fr(3) }),
         stack({ by: field("species").sort("count"), dir: "y" })

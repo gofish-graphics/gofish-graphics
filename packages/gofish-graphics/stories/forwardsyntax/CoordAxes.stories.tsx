@@ -13,7 +13,8 @@ import {
   rect,
   scatter,
   spread,
-  percent, Coord,
+  percent,
+  Coord,
 } from "../../src/lib";
 
 const meta: Meta = {
