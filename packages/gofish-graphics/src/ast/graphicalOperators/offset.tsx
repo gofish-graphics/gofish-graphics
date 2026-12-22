@@ -17,7 +17,9 @@ import { lowerChildrenOffset } from "../displayList/lowerHelpers";
  * translate the parent assigns, inside `render`. Never collapse the
  * `undefined`s to `0`; doing so would steal placement from the parent.
  *
- * The shift is in pixels: a positive `y` moves the content down the screen.
+ * The shift is in pixels on the screen, inside a coordinate space too: a
+ * positive `y` moves the content down the screen, wherever the space draws
+ * it.
  *
  * Exactly one child is required.
  */
@@ -52,10 +54,18 @@ export const offset = createNodeOperator<{ x?: number; y?: number }, GoFishAST>(
             transform: { translate: [undefined, undefined] },
           };
         },
-        // IR lowering — mirror of render: shift the single child by the
-        // parent translate + the render-time (dx, dy), folded into `toPixel`.
-        lower: ({ transform, coordinateTransform }, _children, node) =>
-          lowerChildrenOffset(node, transform, coordinateTransform, dx, dy),
+        // The shift comes after the space's map: with no space, that is the
+        // child's own translate.
+        lower: ({ transform, coordinateTransform: space }, _children, node) =>
+          space === undefined
+            ? lowerChildrenOffset(node, transform, undefined, dx, dy)
+            : lowerChildrenOffset(node, transform, {
+                ...space,
+                transform: (p) => {
+                  const [x, y] = space.transform(p);
+                  return [x + dx, y + dy];
+                },
+              }),
       },
       children
     );
