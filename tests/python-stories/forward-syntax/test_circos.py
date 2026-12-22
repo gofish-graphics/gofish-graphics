@@ -8,6 +8,7 @@ import math
 
 from gofish import (
     Color,
+    percent,
     Coord,
     chart,
     join,
@@ -129,7 +130,7 @@ def story_sectors():
     return (
         chart(
             CHROMOSOMES,
-            coord=Coord.clock(inner_radius=0.6),
+            coord=Coord.clock(inner_radius=percent(60)),
             scales={"discrete": {"color": CHROMS}},
             axes=False,
             legend=False,
@@ -183,7 +184,7 @@ def _sector(rings):
 def _genome():
     return chart(
         typed(CHROMOSOMES, values=VALUES),
-        coord=Coord.clock(inner_radius=0.35),
+        coord=Coord.clock(inner_radius=percent(35)),
         axes=False,
         legend=False,
         w=560,

@@ -197,6 +197,8 @@ export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
  *  its coordinates, in order (none for most spaces, which have only `x` and
  *  `y`), and the transform's type. */
 export type SpaceDeclaration = {
+  /** Axes whose budget covers exactly one full period. */
+  fullCycles?: readonly Direction[];
   coordinates?: readonly string[];
   /** Set when the coordinates are not each an axis (three of a plane):
    *  then a point is written in all of them. */

@@ -13,6 +13,7 @@ import {
   rect,
   scatter,
   spread,
+  percent,
   Coord,
 } from "../../src/lib";
 
@@ -52,7 +53,7 @@ export const ClockPoints: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(points, {
-      coord: Coord.clock({ innerRadius: 0.3 }),
+      coord: Coord.clock({ innerRadius: percent(30) }),
       axes: true,
       grid: true,
       w: args.w,
@@ -70,7 +71,7 @@ export const ClockBars: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(bars, {
-      coord: Coord.clock({ innerRadius: 0.3 }),
+      coord: Coord.clock({ innerRadius: percent(30) }),
       axes: true,
       grid: true,
       w: args.w,

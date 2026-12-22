@@ -1,28 +1,14 @@
 """Equivalent of Ribbon.stories.tsx — Forward Syntax/Ribbon."""
 
-import math
-
-from gofish import (
-    layer,
-    ribbon,
-    chart,
-    field,
-    group,
-    rect,
-    scatter,
-    select_all,
-    spread,
-    stack,
-    Coord,
-)
+from gofish import percent, Coord, chart, field, fr, rect, ribbon, spread, stack
 from python_stories.data import SEAFOOD
 
 
 def story_basic():
     return (
-        chart(SEAFOOD, h=400)
+        chart(SEAFOOD, w=400, h=400)
         .flow(
-            spread(by="lake", dir="x", spacing=64),
+            spread(by="lake", dir="x", spacing=fr(3)),
             stack(by=field("species").sort("count"), dir="y"),
         )
         .mark(rect(h="count", fill="species"))
@@ -32,24 +18,13 @@ def story_basic():
 
 
 def story_polar():
-    bars = (
-        chart(SEAFOOD)
+    return (
+        chart(SEAFOOD, w=400, h=400, coord=Coord.clock(inner_radius=percent(20)))
         .flow(
-            scatter(
-                by="lake",
-                x="lake",
-                w=2 * math.pi,
-            ).translate(y=50),
+            spread(by="lake", dir="x", spacing=fr(3)),
             stack(by=field("species").sort("count"), dir="y"),
         )
-        .mark(rect(w=0.1, h="count", fill="species").name("bars"))
-    )
-    overlay = (
-        chart(select_all("bars"))
-        .flow(group(by="species"))
-        .mark(ribbon(opacity=0.8))
-    )
-    return (
-        layer([bars, overlay], coord=Coord.clock(), w=500, h=500),
-        {"axes": True},
+        .mark(rect(h="count", fill="species"))
+        .layer(ribbon(opacity=0.8)),
+        {},
     )

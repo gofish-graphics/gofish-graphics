@@ -14,26 +14,29 @@ Mirrors JS ``gofish-graphics/coord``.
 import math
 from typing import Any, Dict, Optional
 
-from .ast import Mark
+from .ast import LengthValue, Mark
 
 __all__ = ["polar", "clock", "wavy", "geo", "along", "envelope", "spiral", "ternary"]
 
 
-def polar(*, inner_radius: Optional[float] = None, central_angle: Optional[float] = None, baseline_angle: Optional[float] = None, direction: Optional[float] = None, center: Optional[tuple] = None) -> Dict[str, Any]:
+def polar(*, inner_radius: Optional[float | LengthValue] = None, central_angle: Optional[float] = None, baseline_angle: Optional[float] = None, direction: Optional[float] = None, center: Optional[tuple] = None) -> Dict[str, Any]:
     """Maps (θ, r) → screen in the math convention: θ=0 at 3 o'clock, increasing counter-clockwise. θ is axis 0 (x, or the declared name theta), r is axis 1 (y, or r); `dims` and `dir` inside it may use theta/r.
 
     Args:
-        inner_radius: Donut hole as a fraction [0,1) of the outer radius. Default 0.
+        inner_radius: Radius of the hole in pixels or `percent(n)` of the outer radius. A hole that leaves no room for the plot gives a layout warning. Default 0.
         central_angle: Total angular sweep in radians. Default 6.283185307179586.
         baseline_angle: The angle where the angular axis's 0 sits: radians, measured counter-clockwise from 3 o'clock. Data 0 on θ maps here for every θ range and every sweep. Default 0.
         direction: +1 counter-clockwise, -1 clockwise (numeric ±1). Default 1.
         center: Screen-space center offset. Default [0,0].
     """
     if inner_radius is not None:
-        if not (isinstance(inner_radius, (int, float)) and not isinstance(inner_radius, bool)):
-            raise TypeError(f"Coord.polar(inner_radius=...) must be a number, got {type(inner_radius).__name__}")
-        if math.isnan(inner_radius):
-            raise ValueError(f"Coord.polar(inner_radius=...) must not be NaN, got {inner_radius!r}")
+        if isinstance(inner_radius, (int, float)) and not isinstance(inner_radius, bool):
+            if math.isnan(inner_radius):
+                raise ValueError(f"Coord.polar(inner_radius=...) must not be NaN, got {inner_radius!r}")
+        elif isinstance(inner_radius, LengthValue):
+            pass
+        else:
+            raise TypeError(f"Coord.polar(inner_radius=...) must be a number or a LengthValue, got {type(inner_radius).__name__}")
     if central_angle is not None:
         if not (isinstance(central_angle, (int, float)) and not isinstance(central_angle, bool)):
             raise TypeError(f"Coord.polar(central_angle=...) must be a number, got {type(central_angle).__name__}")
@@ -78,21 +81,24 @@ def polar(*, inner_radius: Optional[float] = None, central_angle: Optional[float
     return out
 
 
-def clock(*, inner_radius: Optional[float] = None, central_angle: Optional[float] = None, baseline_angle: Optional[float] = None, direction: Optional[float] = None, center: Optional[tuple] = None) -> Dict[str, Any]:
+def clock(*, inner_radius: Optional[float | LengthValue] = None, central_angle: Optional[float] = None, baseline_angle: Optional[float] = None, direction: Optional[float] = None, center: Optional[tuple] = None) -> Dict[str, Any]:
     """The polar transform in the clock convention: θ=0 at 12 o'clock, increasing clockwise. It differs from `Coord.polar()` only in the `baselineAngle` and `direction` defaults.
 
     Args:
-        inner_radius: Donut hole as a fraction [0,1) of the outer radius. Default 0.
+        inner_radius: Radius of the hole in pixels or `percent(n)` of the outer radius. A hole that leaves no room for the plot gives a layout warning. Default 0.
         central_angle: Total angular sweep in radians. Default 6.283185307179586.
         baseline_angle: The angle where the angular axis's 0 sits: radians, measured counter-clockwise from 3 o'clock. Data 0 on θ maps here for every θ range and every sweep. Default 1.5707963267948966.
         direction: +1 counter-clockwise, -1 clockwise (numeric ±1). Default -1.
         center: Screen-space center offset. Default [0,0].
     """
     if inner_radius is not None:
-        if not (isinstance(inner_radius, (int, float)) and not isinstance(inner_radius, bool)):
-            raise TypeError(f"Coord.clock(inner_radius=...) must be a number, got {type(inner_radius).__name__}")
-        if math.isnan(inner_radius):
-            raise ValueError(f"Coord.clock(inner_radius=...) must not be NaN, got {inner_radius!r}")
+        if isinstance(inner_radius, (int, float)) and not isinstance(inner_radius, bool):
+            if math.isnan(inner_radius):
+                raise ValueError(f"Coord.clock(inner_radius=...) must not be NaN, got {inner_radius!r}")
+        elif isinstance(inner_radius, LengthValue):
+            pass
+        else:
+            raise TypeError(f"Coord.clock(inner_radius=...) must be a number or a LengthValue, got {type(inner_radius).__name__}")
     if central_angle is not None:
         if not (isinstance(central_angle, (int, float)) and not isinstance(central_angle, bool)):
             raise TypeError(f"Coord.clock(central_angle=...) must be a number, got {type(central_angle).__name__}")

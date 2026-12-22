@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect, datum, Coord } from "gofish-graphics";
+import { rect, datum, percent, Coord } from "gofish-graphics";
 import { tree, combine } from "../../src";
 import { byDepth } from "../data";
 import { initializeContainer } from "../helper";
@@ -67,7 +67,7 @@ const sampleTree = (() => {
 // agree, and the parent wedge spans exactly its subtree's arc (RootWidth=value).
 //
 // ── POLAR LIMITATIONS (no hacks; flagged, not faked) ─────────────────────────
-//  - InnerRadius 0.25 — APPLIED via `polar({ innerRadius: 0.25 })`: the donut
+//  - InnerRadius 0.25 — APPLIED via `polar({ innerRadius: percent(25) })`: the donut
 //    hub. The concentric depth bands now ring a 25%-radius hollow center instead
 //    of filling to r=0 (the headline "tyre" gap, now closed).
 //  - Still NOT expressible (flagged, not faked):
@@ -155,7 +155,7 @@ export const TyreTree: StoryObj = {
           y: { kind: "align", alignment: "start" },
         }),
         // InnerRadius:0.25 — the donut hole (tyre hub). Now expressible.
-        coord: Coord.clock({ innerRadius: 0.25 }),
+        coord: Coord.clock({ innerRadius: percent(25) }),
       },
       sampleTree
     ).render(container, { w: 560, h: 560 });
