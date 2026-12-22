@@ -863,6 +863,13 @@ fixed-size nodes report their size).
   runs once in formulas (`Tape`), so each box's edges are piecewise-linear
   in σ, and the hull is their envelope (`buildPlan` in `solver/plan.ts`). A ring is such a layer, so its claim holds its axis, titles or
   legend around what it wraps, and so does a scatter's around its marks.
+- **A spread around a full turn reserves its closing gap.** For two or
+  more bands, `buildPlan` adds one box gap to the high end of the claim
+  when the spread spans a full cycle: it lays its bands out in the frame of a
+  coord whose budget is one full period (`GoFishNode.unnestedScope`). Placement
+  still links only adjacent bands. The last gap is room the spread takes, not
+  part of its box, and adds no placement constraint. A pitch, a stack, and a
+  spread in a sector or placed at a datum keep their ordinary claims.
 - **Frames read across layers.** A `position` with `in: ref` places a
   datum in the frame of the node `ref` names (#1257). The claim walk reads
   that frame's data 0 and one data unit up the plans from the node to the
@@ -1236,7 +1243,9 @@ those lines, so `pnpm capture-one` prints them under the story.
   they differ, `216 px + 504 px = 720 px`), and the rest of the fixed
   pixels.
   The scope then maps its data at the σ where the parts that grow with σ
-  fill the slot, as if the fixed parts took no room.
+  fill the slot, as if the fixed parts took no room. A polar space whose
+  `innerRadius` leaves no ring inside the outer radius of its plot gives this
+  warning too (`noRing`).
 - **Data-driven and flexible sizes in one chain (`mixed-sizes`).** A part
   with no size of its own beside parts sized by data has a flexible size,
   which is a data type with no name: no one scale fits it and the data. The

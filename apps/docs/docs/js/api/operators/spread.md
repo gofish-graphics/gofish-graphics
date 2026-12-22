@@ -62,6 +62,13 @@ chart(data, { coord: Coord.polar() })
 enclosing space does not declare throws an error that lists the names it does.
 [`stack`](./stack) takes the same `dir`.
 
+On a full turn in `Coord.clock()` or `Coord.polar()`, an angular spread
+with two or more groups reserves one more gap between the last group and
+the first. With `spacing: fr(3)` and no explicit bar width, each bar takes
+one quarter of its sector. A partial arc or a spread inside a sector has
+gaps only between neighbors. An explicit `Spacing.pitch` sets the distance
+between anchors directly.
+
 ## Path-aware `by` {#path-aware-by}
 
 `by` accepts a **field name**, a **lodash path string**, a **function**, a

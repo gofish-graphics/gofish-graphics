@@ -144,6 +144,267 @@ async function main() {
     );
   }
 
+  for (const [label, coord, sweep] of [
+    ["clock", Coord.clock(), 2 * Math.PI],
+    ["polar", Coord.polar(), 2 * Math.PI],
+    ["half turn", Coord.polar({ centralAngle: Math.PI }), Math.PI],
+  ] as const) {
+    for (const n of [3, 6]) {
+      const spans = await wedgeSpans(
+        chart(
+          Array.from({ length: n }, (_, lake) => ({ lake, n: 1 })),
+          { coord, axes: false }
+        )
+          .flow(
+            GoFish.spread({ by: "lake", dir: "theta", spacing: GoFish.fr(3) })
+          )
+          .mark(rect({ h: "n" }))
+      );
+      const closed = sweep === 2 * Math.PI;
+      const unit = sweep / (n + 3 * (closed ? n : n - 1));
+      const centers = spans.map(mid).sort((a, b) => a - b);
+      check(
+        `${label}: ${n} bands each take one share, with three per gap`,
+        spans.length === n &&
+          spans.every(([a, b]) => Math.abs(b - a - unit) < 1e-3),
+        JSON.stringify(spans)
+      );
+      if (closed)
+        check(
+          `${label}: equal pitch including the seam for ${n} bands`,
+          centers.every((c, i) =>
+            sameAngle(c + 4 * unit, centers[(i + 1) % n])
+          ),
+          JSON.stringify(centers)
+        );
+    }
+  }
+
+  // A box gap reserves the seam. A pitch already fixes the distance
+  // between starts, leaving the remainder of the turn for the last bar.
+  for (const [label, spacing, width] of [
+    ["fixed gap", Math.PI / 6, Math.PI / 2],
+    ["pitch", GoFish.Spacing.pitch((3 * Math.PI) / 4), Math.PI / 2],
+  ] as const) {
+    const spans = await wedgeSpans(
+      chart(rows, { coord: Coord.clock(), axes: false })
+        .flow(GoFish.spread({ by: "r", dir: "x", spacing }))
+        .mark(rect({ h: "n" }))
+    );
+    check(
+      `clock: ${label} gives the expected bar width`,
+      spans.length === 3 &&
+        spans.every(([a, b]) => Math.abs(b - a - width) < 1e-3),
+      JSON.stringify(spans)
+    );
+  }
+
+  // The two bars within each sector form an open row. Only the three
+  // sectors share a closing gap: 3 × (bar + gap + bar + gap).
+  const nested = await wedgeSpans(
+    chart(
+      rows.flatMap(({ r }) => [0, 1].map((k) => ({ r, k, n: 1 }))),
+      { coord: Coord.clock(), axes: false }
+    )
+      .flow(
+        GoFish.spread({ by: "r", dir: "x", spacing: GoFish.fr(1) }),
+        GoFish.spread({ by: "k", dir: "x", spacing: GoFish.fr(1) })
+      )
+      .mark(rect({ h: "n" }))
+  );
+  check(
+    "a nested spread uses only the gaps inside its sector",
+    nested.length === 6 &&
+      nested.every(([a, b]) => Math.abs(b - a - Math.PI / 6) < 1e-3),
+    JSON.stringify(nested)
+  );
+
+  // A sweep summed from its parts is a full turn, up to rounding.
+  const summed = Array(12)
+    .fill(Math.PI / 6)
+    .reduce((a, b) => a + b, 0);
+  const summedSpans = await wedgeSpans(
+    chart(rows, { coord: Coord.clock({ centralAngle: summed }), axes: false })
+      .flow(GoFish.spread({ by: "r", dir: "x", spacing: GoFish.fr(1) }))
+      .mark(rect({ h: "n" }))
+  );
+  check(
+    "a full turn is read up to rounding",
+    summed !== 2 * Math.PI &&
+      summedSpans.every(([a, b]) => Math.abs(b - a - Math.PI / 3) < 1e-3),
+    JSON.stringify(summedSpans)
+  );
+
+  // A spread placed at a datum on θ lies in part of the turn, so it has no
+  // seam: the last glyph ends where the turn does. Three glyphs of two bars
+  // 0.2 wide, 0.2 apart, are 0.6 wide each, so two steps take the rest.
+  {
+    const spans = await wedgeSpans(
+      chart(
+        [1, 2, 3].flatMap((t) => ["a", "b"].map((k) => ({ t, k, n: 1 }))),
+        { coord: Coord.polar(), axes: false }
+      )
+        .flow(
+          GoFish.scatter({ by: "t", x: "t" }),
+          GoFish.spread({ by: "k", dir: "theta", spacing: 0.2 })
+        )
+        .mark(rect({ w: 0.2, h: "n" }))
+    );
+    const step = mid(spans[2]) - mid(spans[0]);
+    check(
+      "a spread placed at a datum on θ reserves no closing gap",
+      sameAngle(step, (2 * Math.PI - 0.6) / 2),
+      JSON.stringify(spans)
+    );
+  }
+
+  // A ring put at a pixel position still runs around the whole turn, so it
+  // keeps its seam: four bands and four gaps.
+  {
+    const ring = GoFish.spread(
+      { dir: "theta", spacing: 0.1 },
+      Array.from({ length: 4 }, () => rect({ h: 20 }))
+    ).name("ring");
+    const dl = await GoFish.layer({ coord: Coord.polar(), w: 200, h: 200 }, [
+      GoFish.layer([ring]).relate(({ ring }: any) => [
+        GoFish.Constraint.position({ x: 0, y: 50 }, [ring]),
+      ]),
+    ]).toDisplayList({ w: 200, h: 200 });
+    // The first band starts at 3 o'clock; the last ends one gap before it.
+    const ends = items(dl)
+      .filter((it) => it.kind === "path")
+      .map((it: any) => {
+        const angles = pointsOf(it.d).map(
+          ([x, y]) =>
+            (Math.atan2(-(y - 100), x - 100) + 2 * Math.PI + 1e-6) %
+            (2 * Math.PI)
+        );
+        return Math.max(...angles);
+      });
+    check(
+      "a ring at a pixel position keeps its closing gap",
+      ends.length === 4 &&
+        Math.abs(Math.max(...ends) - (2 * Math.PI - 0.1)) < 1e-3,
+      JSON.stringify(ends)
+    );
+  }
+
+  console.log("\n# innerRadius takes pixels or a percent of the outer radius");
+  /** The drawn paths and the layout warnings of `builder`. */
+  const drawn = async (builder: any, size: { w: number; h: number }) => {
+    const warnings: string[] = [];
+    const warn = console.warn;
+    console.warn = (m: unknown) => void warnings.push(String(m));
+    try {
+      const paths = items(await builder.toDisplayList(size))
+        .filter((it) => it.kind === "path")
+        .map((it: any) => it.d as string);
+      return { d: paths.join(""), warnings };
+    } finally {
+      console.warn = warn;
+    }
+  };
+  for (const preset of ["polar", "clock"]) {
+    const paths = async (innerRadius: unknown, h: number) =>
+      (await drawn(centered(Coord[preset]({ innerRadius })), { w: 400, h })).d;
+    const fixed = await paths(20, 200);
+    check(
+      `${preset} measures percent against the smaller half-dimension`,
+      fixed.length > 0 && fixed === (await paths(GoFish.percent(20), 200))
+    );
+    check(`${preset} draws a pixel hole`, fixed !== (await paths(0, 200)));
+    check(
+      `${preset} recomputes percent and adds pixel offsets on resize`,
+      (await paths(45, 400)) ===
+        (await paths(GoFish.percent(20).offset(5), 400))
+    );
+    for (const invalid of [GoFish.fr(1), -1, NaN, GoFish.percent(100)]) {
+      const error = await paths(invalid, 200).then(() => "", String);
+      check(
+        `${preset} rejects ${JSON.stringify(invalid)}`,
+        error.includes("innerRadius"),
+        error
+      );
+    }
+  }
+  {
+    // Long names shrink the plot by trial: a trial plot smaller than the
+    // hole is not an error.
+    const named = (innerRadius: unknown, length = 22) =>
+      chart(
+        ["a", "b", "c", "d"].map((c) => ({ c: c.repeat(length), n: 1 })),
+        { coord: Coord.clock({ innerRadius }), axes: true }
+      )
+        .flow(GoFish.spread({ by: "c", dir: "theta", spacing: 0.1 }))
+        .mark(rect({ h: "n" }));
+    const size = { w: 200, h: 200 };
+    check(
+      "a pixel hole draws beside long names",
+      (await drawn(named(30), size)).d.length > 0
+    );
+    // Names that leave no room for a ring say so.
+    check(
+      "names that leave a pixel hole no ring give a warning",
+      (await drawn(named(60, 35), size)).warnings.some((w) =>
+        w.includes("no room for its marks")
+      )
+    );
+    // With no size to fit, a pixel hole is still its pixels.
+    const unsized = async (innerRadius: unknown) =>
+      (
+        await GoFish.layer({ coord: Coord.clock({ innerRadius }) }, [
+          GoFish.spread(
+            { dir: "theta", spacing: 0.2 },
+            [1, 2, 3].map(() => rect({ w: 1, h: 20 }))
+          ),
+        ]).toDisplayList({})
+      ).viewport.h;
+    const [disc, donut] = [await unsized(0), await unsized(40)];
+    check(
+      "a pixel hole holds in a render with no size",
+      donut > disc + 40,
+      JSON.stringify({ disc, donut })
+    );
+    const { d, warnings } = await drawn(
+      centered(Coord.clock({ innerRadius: 150 })),
+      size
+    );
+    check(
+      "a hole larger than the plot draws and warns",
+      d.length > 0 && warnings.some((w) => w.includes("innerRadius is 150 px")),
+      warnings.join("\n")
+    );
+    // Padding can leave the plot no outer radius at all.
+    const padded = GoFish.layer(
+      {
+        coord: Coord.clock({ innerRadius: GoFish.percent(50) }),
+        padding: 20,
+        w: 30,
+        h: 30,
+      },
+      [GoFish.spread({ dir: "theta", spacing: 0 }, [rect({}), rect({})])]
+    );
+    const small = await drawn(padded, { w: 30, h: 30 }).then(() => "", String);
+    check(
+      "a percent hole in a plot with no room does not throw",
+      small === "",
+      small
+    );
+    // A glyph with no hole claims its own size, however the 0 is written.
+    const pies = (innerRadius: unknown) =>
+      chart([{ a: 1 }, { a: 2 }], { axes: false })
+        .flow(GoFish.scatter({ by: "a", x: "a", y: "a" }))
+        .mark(() =>
+          chart(rows, { coord: Coord.clock({ innerRadius }), axes: false })
+            .flow(GoFish.spread({ by: "r", dir: "theta", spacing: 0 }))
+            .mark(rect({ h: 20 }))
+        );
+    check(
+      "percent(0) is no hole",
+      (await drawn(pies(0), size)).d ===
+        (await drawn(pies(GoFish.percent(0)), size)).d
+    );
+  }
   report();
 }
 
