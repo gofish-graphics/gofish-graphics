@@ -477,7 +477,11 @@ async function main() {
     for (let i = 0; i < 3; i++) {
       const out = await node.toDisplayList({ w: 300, h: 100 });
       paths.push(
-        JSON.stringify(out.items.filter((it: any) => it.kind === "path"))
+        // Without the ids: the arrow is a mark, so each render builds its own.
+        JSON.stringify(
+          out.items.filter((it: any) => it.kind === "path"),
+          (k, v) => (k === "id" ? undefined : v)
+        )
       );
     }
     check(
