@@ -1,5 +1,7 @@
 """Equivalent of gofish-gotree/stories/gallery/OakTreeVis.stories.tsx."""
 
+import math
+
 from gofish import Coord, Curve, circle, fr
 from gofish.gotree import combine, tree
 from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES
@@ -14,6 +16,15 @@ def node(d):
     )
 
 
+def leaf_count(d):
+    return sum(map(leaf_count, d["children"])) if d.get("children") else 1
+
+
+# Half of one leaf's share of the turn: GoTree sets each leaf in the middle of
+# its share, which puts the trunk on the vertical through the pole.
+HALF_LEAF = math.pi / leaf_count(FLARE_VIS)
+
+
 def story_oak_tree_vis():
     return (
         tree(
@@ -24,17 +35,17 @@ def story_oak_tree_vis():
                 "stroke": "#5f5f5f",
                 "stroke_width": 1.5,
             },
+            # GoTree's X is the radius here and its Y the angle, so they are
+            # written as y and x. The root is at the rim.
             parent_child=combine(
-                x={"kind": "align", "alignment": "start"},
-                y="nest",
+                x="nest",
+                y={"kind": "align", "alignment": "end"},
             ),
             sibling=combine(
                 x={"kind": "distribute", "spacing": fr(1)},
-                # A share out from center to center, so the nodes' pixel
-                # sizes do not sum along a level's 16 siblings.
-                y={"kind": "distribute", "spacing": fr(1)},
+                y={"kind": "distribute", "spacing": fr(1), "order": "reverse"},
             ),
-            coord=Coord.clock(),
+            coord=Coord.clock(direction=1, baseline_angle=math.pi / 2 + HALF_LEAF),
         ),
         {"w": 500, "h": 500},
     )
