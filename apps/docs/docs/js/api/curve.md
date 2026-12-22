@@ -154,7 +154,9 @@ can overshoot between two points. It is not read over time: a
 its moving mark can sit slightly off a Catmull-Rom line.
 
 `Curve.bezier()`, `Curve.orthogonal()`, `Curve.arc()` and
-`Curve.perfectArrows()` route each pair of neighboring points on their own. The
+`Curve.perfectArrows()` route each pair of neighboring points on their own.
+`Curve.bezier()` runs along the line's `dir`, or else the axis the line's flow
+runs along, or else the axis that separates the two points more. The
 `Curve.orthogonal()` elbow runs along its `bend` axis at both ends and crosses
 on the other axis midway between them. `Curve.orthogonal({ bend: "x" })` leaves
 the start and enters the end along x, and `{ bend: "y" }` along y.

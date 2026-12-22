@@ -2801,7 +2801,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       },
       dir: {
         type: t.enum("x", "y"),
-        doc: "Connection axis. Omitted, x, except that a Curve.orthogonal() with no `bend` takes the axis the line's flow runs along, or reads its axis off its two ends when there is none.",
+        doc: "Connection axis. Omitted, it is the axis the line's flow runs along. A line with no flow, such as a link between two refs, runs each Curve.bezier() and Curve.orthogonal() along the axis that separates its two points more (y on a tie).",
       },
       source: {
         type: t.any,

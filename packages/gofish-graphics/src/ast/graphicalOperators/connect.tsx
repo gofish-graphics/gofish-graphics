@@ -45,6 +45,7 @@ import {
   sequenceCurve,
   sequenceCurveNames,
   curveName,
+  widerAxis,
   type RunParameter,
 } from "./routers";
 import {
@@ -655,10 +656,12 @@ export const connect = createNodeOperator(
               paths.push(
                 router(b0, b1, {
                   // The axis the line declares, or else the one its flow
-                  // runs along (`parameterAxis`). With neither (a link
-                  // between two refs), an orthogonal elbow reads its axis
-                  // off the points.
-                  dir: direction === undefined ? drawnAxis : (dir as 0 | 1),
+                  // runs along (`parameterAxis`), or else, for a link
+                  // between two refs, the one that separates them more.
+                  dir:
+                    direction !== undefined
+                      ? (dir as 0 | 1)
+                      : (drawnAxis ?? widerAxis(b0, b1)),
                   opts: routeOpts,
                 })
               );

@@ -418,8 +418,8 @@ def _link_mark(
     opts: Dict[str, Any], source: str, target: str, growth_dir: Optional[str]
 ) -> Mark:
     # The link runs along the tree's growth axis (its `dir`). With none (a
-    # diagonal cascade, or a tree under a coord), an orthogonal elbow reads
-    # its axis off its two ends, unless the curve names one (`bend`).
+    # diagonal cascade, or a tree under a coord), it runs along the axis that
+    # separates its two ends more, unless the curve names one (`bend`).
     return line(
         [ref(source), ref(target)],
         curve=_or(opts.get("curve"), Curve.linear),
@@ -444,7 +444,7 @@ def _edges(
         # It is an axis of the layout's frame. The links are drawn on the
         # screen (outside the coord, see `tree`), which is that frame only
         # when there is no coord; under one it names no screen axis, so the
-        # link reads its bend from the endpoints.
+        # link reads its axis from its two ends.
         growth_dir = (
             None
             if in_coord

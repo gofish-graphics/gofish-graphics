@@ -1,8 +1,8 @@
 import { line, ref, Curve } from "gofish-graphics";
 import type { HierarchyNode } from "d3-hierarchy";
-import type { GoTreeSpec, LinkOptions, LinkSpec } from "./spec";
+import type { LinkOptions, LinkSpec } from "./spec";
 import { nodePath, toDatum } from "./data";
-import { growthDirAtDepth } from "./recursion";
+import { growthDirAtDepth, type FilledSpec } from "./recursion";
 
 const DEFAULTS: Required<
   Pick<LinkOptions, "curve" | "stroke" | "strokeWidth">
@@ -34,9 +34,9 @@ function linkMark(
   // The link runs along the tree's growth axis: it is the connector's `dir`,
   // so a bezier's control points and an orthogonal elbow fold on the axis
   // the tree grows along. Where there is none (a diagonal cascade, or a tree
-  // under a coord, whose axes are not the screen's), `dir` is unset and an
-  // orthogonal elbow reads its axis off its two ends. A curve that names its
-  // own axis (`Curve.orthogonal({ bend: "x" })`) keeps it.
+  // under a coord, whose axes are not the screen's), `dir` is unset and the
+  // link runs along the axis that separates its two ends more. A curve that
+  // names its own axis (`Curve.orthogonal({ bend: "x" })`) keeps it.
   return line(
     {
       curve: opts.curve ?? DEFAULTS.curve,
@@ -58,7 +58,7 @@ function linkMark(
 
 export function collectEdges(
   root: HierarchyNode<any>,
-  spec: GoTreeSpec
+  spec: FilledSpec
 ): any[] {
   const link = spec.link;
   if (link === "none") return [];
@@ -70,7 +70,7 @@ export function collectEdges(
     // The growth axis is an axis of the layout's frame. The links are drawn
     // on the screen (outside the coord, see `tree`), which is that frame
     // only when there is no coord; under one (θ or r) it names no screen
-    // axis, so the link reads its bend from the endpoints.
+    // axis, so the link reads its axis from its two ends.
     const growthDir =
       spec.coord === undefined ? growthDirAtDepth(spec, node.depth) : undefined;
     for (const child of node.children) {

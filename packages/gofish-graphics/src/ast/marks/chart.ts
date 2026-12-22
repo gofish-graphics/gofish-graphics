@@ -1238,9 +1238,8 @@ const lineConnector = createRelationalMark<LineOptions>(
   (o, children, inferred) =>
     Connect(
       {
-        // Omitted, the connector takes x; an orthogonal elbow with no
-        // `bend` takes the flow's axis, or reads its axis off its two ends
-        // when there is none (routers.ts).
+        // Omitted, a route between two points runs along the axis that
+        // separates them more (`widerAxis`, routers.ts).
         direction: o.dir,
         mode: "center",
         fill: o.fill,

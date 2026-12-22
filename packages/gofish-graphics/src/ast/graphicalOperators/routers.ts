@@ -39,11 +39,10 @@ import {
 
 /** Context handed to a router for one endpoint pair. */
 export type RouteContext = {
-  /** The line's connection axis: 0 = x, 1 = y. Its `dir`, or else the axis
-   *  its flow runs along. Undefined when it has neither; a router that needs
-   *  one then takes x, except the orthogonal elbow, which reads its axis off
-   *  the points (`bend`). */
-  dir?: 0 | 1;
+  /** The axis the line runs along: 0 = x, 1 = y. Its `dir`, or else the axis
+   *  its flow runs along, or else the one that separates the two points more
+   *  ({@link widerAxis}). */
+  dir: 0 | 1;
   /** Active coordinate transform, for coordinate-aware routes. */
   coord?: CoordinateTransform;
   /** Free-form per-route options (e.g. `arcDirection`, perfect-arrows `bow`). */
@@ -157,6 +156,16 @@ export const centerPoint = (b: Dimensions): Point => [
   center(b, 1),
 ];
 
+/** The axis that separates two endpoints more, so a link tracks the growth
+ *  direction of a layout that names none (a gotree diagonal cascade, a tree
+ *  under a coord). Ties take the vertical axis (y = 1), as a top-down tree
+ *  does. */
+export const widerAxis = (b0: Dimensions, b1: Dimensions): 0 | 1 =>
+  Math.abs(center(b1, 0) - center(b0, 0)) >
+  Math.abs(center(b1, 1) - center(b0, 1))
+    ? 0
+    : 1;
+
 /** Build a point from a main-axis and cross-axis coordinate. */
 const byAxis = (dir: 0 | 1, mainVal: number, crossVal: number): Point => {
   const p: [number, number] = [0, 0];
@@ -178,7 +187,7 @@ const linearRouter: Router = (b0, b1) => [
  * This is the correct center-mode bezier (the old inline center-mode bezier
  * degraded to a straight line).
  */
-const bezierRouter: Router = (b0, b1, { dir = 0 }) => {
+const bezierRouter: Router = (b0, b1, { dir }) => {
   const c0 = centerPoint(b0);
   const c1 = centerPoint(b1);
   const mid = (c0[dir] + c1[dir]) / 2;
@@ -199,22 +208,16 @@ const bezierRouter: Router = (b0, b1, { dir = 0 }) => {
 const orthogonalRouter: Router = (b0, b1, { dir, opts }) => {
   const c0 = centerPoint(b0);
   const c1 = centerPoint(b1);
-  // The curve names its axis (`bend: "x" | "y"`), or leaves it to the line's
-  // (its `dir`, or the axis its flow runs along). With neither, or `bend:
-  // "auto"`, it is the axis that separates the two endpoints more, so a link
-  // tracks the growth direction of a layout that names none (a gotree
-  // diagonal cascade, a tree under a coord). Ties take the vertical axis
-  // (y = 1), as a top-down tree does.
-  const named: 0 | 1 | undefined =
+  // The curve names its axis (`bend: "x" | "y"`), asks for the one that
+  // separates the two points more ("auto"), or leaves it to the line's.
+  const axis: 0 | 1 =
     opts?.bend === "x"
       ? 0
       : opts?.bend === "y"
         ? 1
         : opts?.bend === "auto"
-          ? undefined
+          ? widerAxis(b0, b1)
           : dir;
-  const axis: 0 | 1 =
-    named ?? (Math.abs(c1[0] - c0[0]) > Math.abs(c1[1] - c0[1]) ? 0 : 1);
   switch (opts?.turn) {
     case "start": {
       const corner = byAxis(axis, c0[axis], c1[1 - axis]);

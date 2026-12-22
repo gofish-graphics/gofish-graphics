@@ -2,7 +2,7 @@ import type { HierarchyNode } from "d3-hierarchy";
 import type { Combiner, CombinerSpec, GoTreeSpec } from "./spec";
 import { distribute, type DistributeOptions } from "./helpers";
 import { nodePath, toDatum } from "./data";
-import { fr } from "gofish-graphics";
+import { fr, rect } from "gofish-graphics";
 
 // Resolve a CombinerSpec to a concrete Combiner for this depth. A plain combiner
 // is a function; a depth-indexed one is a branded { atDepth } object.
@@ -18,12 +18,23 @@ const parentAbove = (spacing: DistributeOptions["spacing"]): Combiner =>
 const sideBySide = (spacing: DistributeOptions["spacing"]): Combiner =>
   distribute({ dir: "x", spacing, alignment: "start" });
 
-// A flat tree's default gaps are pixels. Under a coord, whose axes may not be
-// in pixels, each is one share of the room.
-const parentChildOf = (spec: GoTreeSpec): CombinerSpec =>
-  spec.parentChild ?? parentAbove(spec.coord === undefined ? 32 : fr(1));
-const siblingOf = (spec: GoTreeSpec): CombinerSpec =>
-  spec.sibling ?? sideBySide(spec.coord === undefined ? 16 : fr(1));
+/** `spec` with what it leaves out filled in. A flat tree's default gaps are
+ *  pixels. Under a coord, whose axes may not be in pixels, each is one share
+ *  of the room. */
+export const filled = (spec: GoTreeSpec): FilledSpec => ({
+  node: () => rect({ w: 12, h: 12, fill: "#4682b4" }),
+  parentChild: parentAbove(spec.coord === undefined ? 32 : fr(1)),
+  sibling: sideBySide(spec.coord === undefined ? 16 : fr(1)),
+  ...definedOf(spec),
+});
+export type FilledSpec = GoTreeSpec &
+  Required<Pick<GoTreeSpec, "node" | "parentChild" | "sibling">>;
+
+/** The options of `spec` that are given: one written `undefined` is left out. */
+const definedOf = (spec: GoTreeSpec): GoTreeSpec =>
+  Object.fromEntries(
+    Object.entries(spec).filter(([, v]) => v !== undefined)
+  ) as GoTreeSpec;
 
 // The growth axis of the parent↔child relationship at a given depth — i.e. the
 // direction along which a parent and its children separate. Links read it to
@@ -32,28 +43,28 @@ const siblingOf = (spec: GoTreeSpec): CombinerSpec =>
 // combiner doesn't declare a single axis (a diagonal cascade, or a user-
 // supplied plain function), in which case links fall back to geometry.
 export const growthDirAtDepth = (
-  spec: GoTreeSpec,
+  spec: FilledSpec,
   depth: number
-): "x" | "y" | undefined => resolve(parentChildOf(spec), depth).growthDir;
+): "x" | "y" | undefined => resolve(spec.parentChild, depth).growthDir;
 
 const nameMark = (mark: any, pathName: string) => {
   if (mark && typeof mark.name === "function") return mark.name(pathName);
   return mark;
 };
 
-export function renderSubtree(node: HierarchyNode<any>, spec: GoTreeSpec): any {
+export function renderSubtree(node: HierarchyNode<any>, spec: FilledSpec): any {
   const datum = toDatum(node);
   const pathName = nodePath(node);
-  const nodeMark = nameMark(spec.node!(datum), pathName);
+  const nodeMark = nameMark(spec.node(datum), pathName);
 
   if (!node.children?.length) return nodeMark;
 
   const kids = node.children.map((c) => renderSubtree(c, spec));
   // Resolve both combiners at this node's depth, so a level's parentChild and
   // its children's sibling grouping alternate in sync (see `alternate`/`perDepth`).
-  const sibling = resolve(siblingOf(spec), node.depth);
+  const sibling = resolve(spec.sibling, node.depth);
   const childGroup = sibling(kids);
 
-  const parentChild = resolve(parentChildOf(spec), node.depth);
+  const parentChild = resolve(spec.parentChild, node.depth);
   return parentChild([nodeMark, childGroup]);
 }

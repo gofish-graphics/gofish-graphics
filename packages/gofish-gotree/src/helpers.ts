@@ -29,9 +29,9 @@ export type SpreadOptions = {
    * A bare amount (or `Spacing.box(amount)`) is a gap between facing edges, so
    * children's bbox widths sum into the stack span; `Spacing.pitch(n, { at:
    * "middle" })` places child centers `n` apart and ignores bbox widths.
-   * Use the pitch under polar (or any coord transform) where nodes render
-   * as points — bbox accumulation would otherwise overflow the transform's
-   * domain. Spacing is in domain units (radians for polar theta).
+   * A plain number is in the axis's own unit (radians on polar's angle),
+   * and `fr(1)` is one share of the room. Under such a coord a node sized
+   * in pixels takes no room.
    */
   spacing?: CoreDistributeOptions["spacing"];
   alignment?: Alignment;

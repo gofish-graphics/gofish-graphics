@@ -121,7 +121,9 @@ line picks the knots of its curve.
 on the screen. It can overshoot between two points.
 
 `Curve.bezier()`, `Curve.orthogonal()`, `Curve.arc()` and
-`Curve.perfect_arrows()` route each pair of neighboring points on their own. The
+`Curve.perfect_arrows()` route each pair of neighboring points on their own.
+`Curve.bezier()` runs along the line's `dir`, or else the axis the line's flow
+runs along, or else the axis that separates the two points more. The
 `Curve.orthogonal()` elbow runs along its `bend` axis at both ends and crosses
 on the other axis midway between them. `Curve.orthogonal(bend="x")` leaves the
 start and enters the end along x, and `bend="y"` along y. `bend="auto"` takes

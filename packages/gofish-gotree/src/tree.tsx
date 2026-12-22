@@ -2,17 +2,15 @@
 // primitives. Paper: https://doi.org/10.1145/3313831.3376297 — source, editor,
 // and gallery at https://github.com/BIT-VIS/gotree (https://bit-vis.github.io/gotree/).
 // See README.md for the concept mapping and citation.
-import { layer, rect } from "gofish-graphics";
-import type { GoTreeSpec, TreeData, NodeFactory } from "./spec";
+import { layer } from "gofish-graphics";
+import type { GoTreeSpec, TreeData } from "./spec";
 import { normalize } from "./data";
-import { renderSubtree } from "./recursion";
+import { filled, renderSubtree } from "./recursion";
 import { collectEdges } from "./links";
-
-const DEFAULT_NODE: NodeFactory = () => rect({ w: 12, h: 12, fill: "#4682b4" });
 
 export function tree(spec: GoTreeSpec, data: TreeData): any {
   const root = normalize(data);
-  const filledSpec: GoTreeSpec = { node: DEFAULT_NODE, ...spec };
+  const filledSpec = filled(spec);
 
   const nodeTree = renderSubtree(root, filledSpec);
   const edges = collectEdges(root, filledSpec);
