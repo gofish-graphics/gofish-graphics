@@ -2725,16 +2725,16 @@ export class GoFishNode {
   }
 
   /** The scope this node's content is in on `axis` ({@link scopeOf}), where
-   *  the node lays its parts out in that scope's own frame: every node from
-   *  it up to the scope shares its parent's. Undefined where one has a place
-   *  of its own there: a slot, a datum or pixel position, or a room it is
-   *  given ({@link givenRoom}). */
-  public sharedScope(axis: 0 | 1): GoFishNode | undefined {
+   *  the node has the whole of that scope to lay its parts out in. Undefined
+   *  where it or a node above it is nested in part of the scope: a slot, a
+   *  datum's place, or a room it is given ({@link givenRoom}). A pixel
+   *  position moves a node and nests it in nothing. */
+  public unnestedScope(axis: 0 | 1): GoFishNode | undefined {
     let n: GoFishNode = this;
     while (n.parent !== undefined && !n.isScope(axis)) {
       const p: GoFishNode = n.parent;
-      const role = childRole(p.sharing(), p.indexOfChild(n) ?? -1, axis);
-      if (role !== "shared" || n.givenRoom(axis)) return undefined;
+      const nested = p.sharing().nested[axis].has(p.indexOfChild(n) ?? -1);
+      if (nested || n.givenRoom(axis)) return undefined;
       n = p;
     }
     return n;

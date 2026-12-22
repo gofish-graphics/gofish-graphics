@@ -35,7 +35,7 @@ const closingGap = (node: GoFishNode, axis: 0 | 1): Pwl.Value => {
     !chain.glue &&
     chain.spacing.kind === "box" &&
     chain.children.length > 1 &&
-    node.sharedScope(axis)?._space?.fullCycles?.includes(axis)
+    node.unnestedScope(axis)?._space?.fullCycles?.includes(axis)
     ? node.gapOf(chain, axis)
     : Pwl.ZERO;
 };

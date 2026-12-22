@@ -866,7 +866,7 @@ fixed-size nodes report their size).
 - **A spread around a full turn reserves its closing gap.** For two or
   more bands, `buildPlan` adds one box gap to the high end of the claim
   when the spread spans a full cycle: it lays its bands out in the frame of a
-  coord whose budget is one full period (`GoFishNode.sharedScope`). Placement
+  coord whose budget is one full period (`GoFishNode.unnestedScope`). Placement
   still links only adjacent bands. The last gap is room the spread takes, not
   part of its box, and adds no placement constraint. A pitch, a stack, and a
   spread in a sector or placed at a datum keep their ordinary claims.

@@ -258,6 +258,37 @@ async function main() {
     );
   }
 
+  // A ring put at a pixel position still runs around the whole turn, so it
+  // keeps its seam: four bands and four gaps.
+  {
+    const ring = GoFish.spread(
+      { dir: "theta", spacing: 0.1 },
+      Array.from({ length: 4 }, () => rect({ h: 20 }))
+    ).name("ring");
+    const dl = await GoFish.layer({ coord: Coord.polar(), w: 200, h: 200 }, [
+      GoFish.layer([ring]).relate(({ ring }: any) => [
+        GoFish.Constraint.position({ x: 0, y: 50 }, [ring]),
+      ]),
+    ]).toDisplayList({ w: 200, h: 200 });
+    // The first band starts at 3 o'clock; the last ends one gap before it.
+    const ends = items(dl)
+      .filter((it) => it.kind === "path")
+      .map((it: any) => {
+        const angles = pointsOf(it.d).map(
+          ([x, y]) =>
+            (Math.atan2(-(y - 100), x - 100) + 2 * Math.PI + 1e-6) %
+            (2 * Math.PI)
+        );
+        return Math.max(...angles);
+      });
+    check(
+      "a ring at a pixel position keeps its closing gap",
+      ends.length === 4 &&
+        Math.abs(Math.max(...ends) - (2 * Math.PI - 0.1)) < 1e-3,
+      JSON.stringify(ends)
+    );
+  }
+
   console.log("\n# innerRadius takes pixels or a percent of the outer radius");
   /** The drawn paths and the layout warnings of `builder`. */
   const drawn = async (builder: any, size: { w: number; h: number }) => {
@@ -299,9 +330,9 @@ async function main() {
   {
     // Long names shrink the plot by trial: a trial plot smaller than the
     // hole is not an error.
-    const named = (innerRadius: unknown) =>
+    const named = (innerRadius: unknown, length = 22) =>
       chart(
-        ["a", "b", "c", "d"].map((c) => ({ c: c.repeat(22), n: 1 })),
+        ["a", "b", "c", "d"].map((c) => ({ c: c.repeat(length), n: 1 })),
         { coord: Coord.clock({ innerRadius }), axes: true }
       )
         .flow(GoFish.spread({ by: "c", dir: "theta", spacing: 0.1 }))
@@ -310,6 +341,29 @@ async function main() {
     check(
       "a pixel hole draws beside long names",
       (await drawn(named(30), size)).d.length > 0
+    );
+    // Names that leave no room for a ring say so.
+    check(
+      "names that leave a pixel hole no ring give a warning",
+      (await drawn(named(60, 35), size)).warnings.some((w) =>
+        w.includes("no room for its marks")
+      )
+    );
+    // With no size to fit, a pixel hole is still its pixels.
+    const unsized = async (innerRadius: unknown) =>
+      (
+        await GoFish.layer({ coord: Coord.clock({ innerRadius }) }, [
+          GoFish.spread(
+            { dir: "theta", spacing: 0.2 },
+            [1, 2, 3].map(() => rect({ w: 1, h: 20 }))
+          ),
+        ]).toDisplayList({})
+      ).viewport.h;
+    const [disc, donut] = [await unsized(0), await unsized(40)];
+    check(
+      "a pixel hole holds in a render with no size",
+      donut > disc + 40,
+      JSON.stringify({ disc, donut })
     );
     const { d, warnings } = await drawn(
       centered(Coord.clock({ innerRadius: 150 })),

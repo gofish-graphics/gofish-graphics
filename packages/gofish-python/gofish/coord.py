@@ -23,7 +23,7 @@ def polar(*, inner_radius: Optional[float | LengthValue] = None, central_angle: 
     """Maps (θ, r) → screen in the math convention: θ=0 at 3 o'clock, increasing counter-clockwise. θ is axis 0 (x, or the declared name theta), r is axis 1 (y, or r); `dims` and `dir` inside it may use theta/r.
 
     Args:
-        inner_radius: Radius of the hole in pixels or `percent(n)` of the outer radius. Must be nonnegative and smaller than the outer radius. Default 0.
+        inner_radius: Radius of the hole in pixels or `percent(n)` of the outer radius. A hole that leaves no room for the plot gives a layout warning. Default 0.
         central_angle: Total angular sweep in radians. Default 6.283185307179586.
         baseline_angle: The angle where the angular axis's 0 sits: radians, measured counter-clockwise from 3 o'clock. Data 0 on θ maps here for every θ range and every sweep. Default 0.
         direction: +1 counter-clockwise, -1 clockwise (numeric ±1). Default 1.
@@ -85,7 +85,7 @@ def clock(*, inner_radius: Optional[float | LengthValue] = None, central_angle: 
     """The polar transform in the clock convention: θ=0 at 12 o'clock, increasing clockwise. It differs from `Coord.polar()` only in the `baselineAngle` and `direction` defaults.
 
     Args:
-        inner_radius: Radius of the hole in pixels or `percent(n)` of the outer radius. Must be nonnegative and smaller than the outer radius. Default 0.
+        inner_radius: Radius of the hole in pixels or `percent(n)` of the outer radius. A hole that leaves no room for the plot gives a layout warning. Default 0.
         central_angle: Total angular sweep in radians. Default 6.283185307179586.
         baseline_angle: The angle where the angular axis's 0 sits: radians, measured counter-clockwise from 3 o'clock. Data 0 on θ maps here for every θ range and every sweep. Default 1.5707963267948966.
         direction: +1 counter-clockwise, -1 clockwise (numeric ±1). Default -1.

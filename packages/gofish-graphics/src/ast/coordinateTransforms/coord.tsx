@@ -480,16 +480,19 @@ export const coord = createNodeOperator(
     };
     const nameScope = axisScopeFor(spaceDeclaration, BASE_AXIS_SCOPE);
     // The radius of the hole (polar family), as a value in the outer radius.
-    const hole = lengthIn(coordTransform.innerRadius ?? 0, () =>
-      Pwl.affine(1, 0)
-    );
+    const holeIn = (outer: Pwl.Value) =>
+      lengthIn(coordTransform.innerRadius ?? 0, () => outer);
+    const hole = holeIn(Pwl.affine(1, 0));
     const hasHole = !(Pwl.isConstant(hole) && Pwl.at(hole, 0) === 0);
     /** The outer and inner radius of the disc a plot of this size holds
      *  (polar family). A hole of fixed pixels keeps them in any plot, so it
      *  can be the larger (`noRing`). */
     const radiiIn = ([w, h]: [number, number]) => {
       const outer = Math.max(0, Math.min(w, h) / 2 - padding);
-      return { outer, inner: Math.max(0, Pwl.at(hole, outer)) };
+      return {
+        outer,
+        inner: Math.max(0, Pwl.at(holeIn(Pwl.constant(outer)), 0)),
+      };
     };
     const guideRead = readGuideOptions(axes, grid, guideNames, nameScope);
     const guidesOn = guideRead.some((g) => g.on || g.grid);

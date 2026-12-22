@@ -3170,7 +3170,7 @@ const polarFields = (defaults: {
     innerRadius: {
       type: t.union(t.number, t.ref("Length")),
       default: 0,
-      doc: "Radius of the hole in pixels or `percent(n)` of the outer radius. Must be nonnegative and smaller than the outer radius.",
+      doc: "Radius of the hole in pixels or `percent(n)` of the outer radius. A hole that leaves no room for the plot gives a layout warning.",
     },
     centralAngle: {
       type: t.number,
