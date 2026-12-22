@@ -1902,6 +1902,8 @@ export const AUTHORED_REFS: Readonly<
   // pass it through; the code that reads the nodes checks them, and the
   // serializers write each node as its IR (`Mark.to_dict` in Python).
   NodeSelectionIR: { holdsNodes: true, takesList: true },
+  // One `ref(name)` or `selectAll(name)` (`resolve`'s `from`).
+  SelectRefIR: { holdsNodes: true, tag: "select" },
   // A mark held as an option's value (`Pattern.repeat`'s unit): in JS and
   // Python a mark, and on the wire its IR, the form of any mark position.
   MarkIR: { pyClass: "Mark", holdsNodes: true },
@@ -2176,12 +2178,9 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         doc: "Local columns holding references to resolve in place.",
       },
       from: {
-        type: t.string,
-        doc: "The `selectAll(layerName)` of a prior layer whose nodes the columns are matched against.",
-      },
-      anchors: {
-        type: t.string,
-        doc: "The name of a set of anchors of those nodes, a key of their `.anchors({ ... })`. The columns are matched against these anchors instead of the nodes.",
+        type: t.ref("SelectRefIR"),
+        required: true,
+        doc: "The `selectAll(name)` of a prior layer whose nodes the columns are matched against, with or without a path (`selectAll(name).out`).",
       },
       key: {
         type: t.string,
@@ -2367,17 +2366,6 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
       numCols: {
         type: t.number,
         doc: "Explicit column count (falls back to the number of distinct column keys).",
-      },
-    },
-  }),
-
-  anchors: operator("anchors", {
-    doc: "From marks to their anchors: for each incoming ref to a mark built with `.anchors({ ... })`, the refs to the anchors in that mark (all of them, or those of the set `set`), mark by mark.",
-    positional: "set",
-    fields: {
-      set: {
-        type: t.string,
-        doc: "The set of anchors to take, a key of the mark's `.anchors({ ... })`. Omitted, every set's.",
       },
     },
   }),

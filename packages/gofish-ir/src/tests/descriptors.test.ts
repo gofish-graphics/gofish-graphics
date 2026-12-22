@@ -93,7 +93,7 @@ const BASE_FIELDS = ["type", "translate", "origin", "meta", "debug"] as const;
  */
 const SCHEMA_OPERATOR_KEYS: Record<string, readonly string[]> = {
   derive: ["lambdaId"],
-  resolve: ["cols", "from", "anchors", "key"],
+  resolve: ["cols", "from", "key"],
   join: ["on", "right"],
   filter: ["predicate"],
   spread: [
@@ -142,7 +142,6 @@ const SCHEMA_OPERATOR_KEYS: Record<string, readonly string[]> = {
   ],
   table: ["by", "spacing", "numCols"],
   log: ["prefix"],
-  anchors: ["set"],
   tile: [
     "x",
     "y",

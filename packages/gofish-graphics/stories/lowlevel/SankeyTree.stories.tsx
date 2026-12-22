@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { titanic } from "../../src/data/titanic";
 import {
-  anchors,
   chart,
   Color,
   flow,
@@ -34,7 +33,7 @@ const sexColor: Record<string, string> = {
   Male: color6[5],
 };
 
-// A bar's anchor sets are named by the split they belong to: the set "sex" is
+// A bar's anchor sets are named by the split they belong to: the set `bySex` is
 // where a class bar splits by sex, and the left side of each sex bar.
 export const Default: StoryObj = {
   tags: ["gallery"],
@@ -48,9 +47,9 @@ export const Default: StoryObj = {
   render: () => {
     const container = initializeContainer();
 
-    const from = (by: string) =>
+    const splitBy = (by: string) =>
       flow(stack({ by, dir: "y" })).anchor({ at: "x-end", size: "count" });
-    const to = flow().anchor({ at: "x-start", size: fr(1) });
+    const wholeSide = flow().anchor({ at: "x-start", size: fr(1) });
 
     const tiers = { dir: "x", spacing: 64, alignment: "middle" } as const;
     const branches = (by: string, spacing: number) =>
@@ -61,16 +60,16 @@ export const Default: StoryObj = {
       d.survived === "No" ? gray : sexColor[d.sex];
 
     const total = rect({ ...bar, fill: neutral })
-      .anchors({ class: from("class") })
+      .anchors({ byClass: splitBy("class") })
       .name("bars");
     const cls = rect({ ...bar, fill: "class" })
-      .anchors({ class: to, sex: from("sex") })
+      .anchors({ byClass: wholeSide, bySex: splitBy("sex") })
       .name("bars");
     const sex = rect({ ...bar, fill: "sex" })
-      .anchors({ sex: to, survived: from("survived") })
+      .anchors({ bySex: wholeSide, bySurvived: splitBy("survived") })
       .name("bars");
     const survived = rect({ ...bar, fill: fate })
-      .anchors({ survived: to })
+      .anchors({ bySurvived: wholeSide })
       .name("bars");
 
     const sexes = chart({ axes: false })
@@ -86,7 +85,6 @@ export const Default: StoryObj = {
       .mark(spread(tiers, [cls, sexes]));
 
     const band = { opacity: 0.7, blendMode: "multiply" } as const;
-    const bars = () => chart(selectAll("bars"));
 
     layer(
       {
@@ -97,15 +95,14 @@ export const Default: StoryObj = {
       },
       [
         chart(titanic).mark(spread(tiers, [total, classes])),
-        bars()
-          .flow(anchors("class"), group({ by: "class" }))
+        chart(selectAll("bars").byClass)
+          .flow(group({ by: "class" }))
           .mark(ribbon({ ...band, fill: "class" })),
-        bars()
-          .flow(anchors("sex"), group({ by: "class" }), group({ by: "sex" }))
+        chart(selectAll("bars").bySex)
+          .flow(group({ by: "class" }), group({ by: "sex" }))
           .mark(ribbon({ ...band, fill: "sex" })),
-        bars()
+        chart(selectAll("bars").bySurvived)
           .flow(
-            anchors("survived"),
             group({ by: "class" }),
             group({ by: "sex" }),
             group({ by: "survived" })

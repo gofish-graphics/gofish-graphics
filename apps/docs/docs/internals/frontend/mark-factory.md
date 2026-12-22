@@ -539,10 +539,9 @@ middle or end. The whole is then made a component (`componentMark`, the mark
 a Python `@mark` makes), so the sets' names are its own. The seal draws
 nothing, so nested `attach`es a user writes out draw the same. The wire is
 that written-out form: nested `attach` combinators, the outermost with
-`__scope: true`, and each anchor named by a token sentinel. The
-`anchors(name?)` step reads a mark's anchors with `tagsInScope` (`_ref.tsx`),
-and `resolve(cols, { from, anchors: name })` takes the same step from the
-marks `from` selects (`anchorsOf`). `join`
+`__scope: true`, and each anchor named by a token sentinel. A set is read
+back by its name, as any scoped name is: `selectAll("nodes").in` is a path
+([names and scoping](/internals/core/names-and-scoping)). `join`
 takes its key as one shared field name or as one `{ left: "right" }` pair.
 
 ## Adding a new mark
@@ -777,8 +776,7 @@ propagates the tag through `.name()`/`.label()`/`.zOrder()` chaining so those
 still target the connector. The pairwise `{from, to}` form is never tagged.
 
 `ChartBuilder.mark()` only rewrites when the chart's own data still needs
-anchors drawn for it (`!usesPreviousLayerMarks() && !(data instanceof
-GoFishRef)`) — a relational mark applied directly to an already-drawn refs
+anchors drawn for it (`!usesPreviousLayerMarks() && !isSelection(data)`) — a relational mark applied directly to an already-drawn refs
 bag (`chart(selectAll("bars")).mark(ribbon(opts))`, or an empty-scope
 `chart()` tier inside `.layer(...)`) keeps its direct bag-form meaning
 unfused, since there's nothing to anchor; `along` or an anchor key on
@@ -847,9 +845,8 @@ builder has in hand. Two call sites run it:
 
 Both guard on the same "fuses over THIS chart's own flow" boundary
 `dataNeedsAnchors` already checks — `!usesPreviousLayerMarks() &&
-!(this.data instanceof GoFishRef)` — so a chart over a selection
-(`chart(ref(...))` or `chart(selectAll(...))`; the check reads the
-`chart(...)` argument, never the items of a list) or the
+!isSelection(this.data)` — so a chart over a selection
+(`chart(ref(...))`, `chart(selectAll(...))` or a list of `selectAll(...)`s) or the
 nested `chart().flow(group({by})).mark(line())` idiom never gets a default
 injected; both keep their pre-#752 meaning exactly, and using `along` on
 either throws instead (see the previous section).

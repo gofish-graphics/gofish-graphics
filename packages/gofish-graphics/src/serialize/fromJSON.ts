@@ -13,12 +13,7 @@
  */
 
 // Source-module imports — see the note in registry.ts.
-import {
-  chart,
-  selectAll,
-  LayerBuilder,
-  PREVIOUS_LAYER_MARKS,
-} from "../ast/marks/chart";
+import { chart, LayerBuilder, PREVIOUS_LAYER_MARKS } from "../ast/marks/chart";
 import type { AxesOptions, LegendOptions, View } from "../ast/gofish";
 import { createName, type Token } from "../ast/createName";
 import { RelateOperand } from "../ast/constraints";
@@ -28,7 +23,7 @@ import type {
   RelateFn,
 } from "../ast/constraints/relate";
 import type { GoFishNode } from "../ast/_node";
-import { ref } from "../ast/shapes/ref";
+import { ref, selectAll } from "../ast/shapes/ref";
 import { GoFishRef } from "../ast/_ref";
 import { componentMark } from "../ast/withGoFish";
 import { forwardInputsResolver } from "../ast/marks/createOperator";
@@ -276,8 +271,12 @@ function resolveCoordConfig(
 
 /** A `SelectRefIR` as the ref it stands for: `mode` "all" is
  *  `selectAll(layer)` (every node), "one" or absent is `ref(layer)` (one). */
-export const refOfSelect = (spec: { layer: string; mode?: string }) =>
-  spec.mode === "all" ? selectAll(spec.layer) : ref(spec.layer);
+const refOfSelect = (spec: Frontend.SelectRefIR, ctx: IRContext) => {
+  const name = resolveNameField(spec.layer, ctx.resolveToken)!;
+  return spec.mode === "all"
+    ? selectAll(name).path(...(spec.path ?? []))
+    : ref(name as string);
+};
 
 /**
  * The options of a construct with each field whose declared type names nodes
@@ -322,7 +321,7 @@ function resolveHeldNodes(
       ? mapMark(v, ctx)
       : Array.isArray(v)
         ? v.map((r) => refFromIR(r, ctx))
-        : refOfSelect(v);
+        : refOfSelect(v, ctx);
   const out: Record<string, any> = { ...opts };
   for (const [key, value] of Object.entries(opts)) {
     const field = accepted[key];
@@ -401,9 +400,12 @@ function operatorFromIR(
 ): Operator<any, any> | null {
   const { bridge } = ctx;
   const { type, translate, label, name, ...opts } = op as Record<string, any>;
-  let operator = rebuild("operator", type as string, unwrapOpts(opts, bridge), {
-    bridge,
-  });
+  let operator = rebuild(
+    "operator",
+    type as string,
+    resolveNodeRefs("operator", type as string, unwrapOpts(opts, bridge), ctx),
+    { bridge }
+  );
   if (operator === undefined) return null;
   if (
     operator &&
@@ -801,6 +803,7 @@ export function readIR<T = any>(json: T | string): T {
  * position) binds to the rows of the enclosing scope.
  */
 function dataFromIR(data: Frontend.DataIR, ctx: IRContext): unknown {
+  if (Array.isArray(data)) return data.map((d) => refOfSelect(d, ctx));
   switch (data.type) {
     case "table": {
       const rows = ctx.tables[data.id];
@@ -812,7 +815,7 @@ function dataFromIR(data: Frontend.DataIR, ctx: IRContext): unknown {
       return typedRows(rows, data);
     }
     case "select":
-      return refOfSelect(data);
+      return refOfSelect(data, ctx);
     case "previous-tier":
       return PREVIOUS_LAYER_MARKS;
     default:

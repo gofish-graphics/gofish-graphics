@@ -143,8 +143,8 @@ export const Shop: StoryObj = {
       .layer(
         chart(foreignKeys)
           .flow(
-            resolve(["from"], { from: selectAll("columns"), anchors: "out", key: "key" }),
-            resolve(["to"], { from: selectAll("columns"), anchors: "in", key: "key" })
+            resolve(["from"], { from: selectAll("columns").out, key: "key" }),
+            resolve(["to"], { from: selectAll("columns").in, key: "key" })
           )
           .mark(
             line({

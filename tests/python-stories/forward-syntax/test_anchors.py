@@ -1,12 +1,13 @@
 """Equivalent of Anchors.stories.tsx — Forward Syntax/Anchors.
 
-``.anchors(...)`` on a mark, ``flow(...).anchor(...)``, and ``anchors()``.
+``.anchors(...)`` on a mark, ``flow(...).anchor(...)``, and
+``select_all("nodes").path("in")``, which selects one set of them.
 """
 
 from gofish import (
     Curve,
-    anchors,
     chart,
+    create_name,
     field,
     flow,
     fr,
@@ -46,10 +47,11 @@ def story_energy_sankey():
                 ).anchor(at="x-end", size="value"),
             )
             .label("name", placement="outset-right", font={"size": 10})
+            .name("nodes")
         )
         .layer(
-            chart()  # the nodes from the tier before
-            .flow(anchors(), group(by="id"))
+            chart([select_all("nodes").out, select_all("nodes").path("in")])
+            .flow(group(by="id"))
             .mark(ribbon(fill="source", opacity=0.45))
         ),
         {"w": 1100, "h": 600},
@@ -98,6 +100,8 @@ SMALL = {"nodes": SMALL_NODES, "links": _with_orders(SMALL_NODES, SMALL_LINKS)}
 
 
 def _sankey(data, alignment, spacing=100):
+    # A token of its own, so two sankeys in one layer do not read each other's.
+    bars = create_name("bars")
     links = data["links"]
     return (
         chart(data["nodes"], axes=False)
@@ -106,7 +110,8 @@ def _sankey(data, alignment, spacing=100):
             spread(by="name", dir="y", spacing=10),
         )
         .mark(
-            rect(w=12, h="value", fill="#555").anchors(
+            rect(w=12, h="value", fill="#555")
+            .anchors(
                 in_=flow(
                     join(links, on={"name": "target"}),
                     stack(by=field("id").sort("sourceOrder", "desc"), dir="y"),
@@ -116,10 +121,11 @@ def _sankey(data, alignment, spacing=100):
                     stack(by=field("id").sort("targetOrder", "desc"), dir="y"),
                 ).anchor(at="x-end", size="value", alignment=alignment),
             )
+            .name(bars)
         )
         .layer(
-            chart()  # the nodes from the tier before
-            .flow(anchors(), group(by="id"))
+            chart([select_all(bars).out, select_all(bars).path("in")])
+            .flow(group(by="id"))
             .mark(ribbon(fill="source", opacity=0.45))
         )
     )
@@ -165,7 +171,7 @@ def story_school_days():
                 at="y-start", size="count", alignment="middle"
             )
         )
-        .name("bars")
+        .name("days")
     )
     emotion = (
         rect(w="count", h=6, fill="emotion")
@@ -174,7 +180,7 @@ def story_school_days():
                 at="y-end", size="count", alignment="middle"
             )
         )
-        .name("bars")
+        .name("emotions")
     )
     return (
         layer(
@@ -191,8 +197,8 @@ def story_school_days():
                     dir="y",
                     spacing=140,
                 ),
-                chart(select_all("bars"))
-                .flow(anchors(), group(by="id"))
+                chart([select_all("days").down, select_all("emotions").up])
+                .flow(group(by="id"))
                 .mark(ribbon(dir="y", fill="emotion", opacity=0.6)),
             ]
         ),
@@ -265,8 +271,8 @@ def story_ports():
         .layer(
             chart(EDGES)
             .flow(
-                resolve(["from"], from_=select_all("boxes"), anchors="out", key="key"),
-                resolve(["to"], from_=select_all("boxes"), anchors="in", key="key"),
+                resolve(["from"], from_=select_all("boxes").out, key="key"),
+                resolve(["to"], from_=select_all("boxes").path("in"), key="key"),
             )
             .mark(line(from_="from", to="to", curve=Curve.bezier()))
         ),
@@ -274,7 +280,7 @@ def story_ports():
     )
 
 
-# ── Two sankeys in one layer: the anchors do not leak ──────────────────────
+# ── Two sankeys side by side ───────────────────────────────────────────────
 SMALL2_LINKS = [
     {"id": "a-c", "source": "A", "target": "C", "value": 2},
     {"id": "a-d", "source": "A", "target": "D", "value": 6},

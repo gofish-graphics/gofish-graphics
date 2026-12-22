@@ -7,7 +7,7 @@ import {
   stack,
   flow,
   join,
-  anchors,
+  selectAll,
   group,
   rect,
   ribbon,
@@ -75,10 +75,11 @@ export const Apple: StoryObj = {
             font: { size: 12 },
             color: "#333",
           })
+          .name("nodes")
       )
       .layer(
-        chart()
-          .flow(anchors(), group({ by: "id" }))
+        chart([selectAll("nodes").out, selectAll("nodes").in])
+          .flow(group({ by: "id" }))
           .mark(ribbon({ fill: "kind", opacity: 0.4 }))
       )
       .render(container, { w: 1040, h: 560 });

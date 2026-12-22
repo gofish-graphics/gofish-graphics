@@ -19,7 +19,6 @@
 // module-load. Importing directly from each source module keeps the
 // dependency graph acyclic.
 import {
-  anchors,
   ribbon,
   enclose,
   atop,
@@ -29,7 +28,6 @@ import {
   filter,
   resolve as resolveOp,
   join as joinOp,
-  selectAll,
   intersect,
   layer,
   line,
@@ -330,8 +328,6 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   pack,
   // Operator-only: its children come from the cells of its key.
   partition,
-  // Operator-only: from marks to their anchors (`anchors(name?)`).
-  anchors,
   // Combinator-only marks.
   layer,
   position,
@@ -441,18 +437,10 @@ export const OPERATOR_BUILDERS: Record<
     // Data always flows as a list, so the lambda gets the list itself.
     return derive((d: any[]) => callForRows(bridge, lambdaId, d));
   },
-  // The IR names the layer to resolve against as a string; the factory takes
-  // a selection.
+  // The factory takes the columns as its first argument.
   resolve: (opts) => {
-    if (typeof opts.from !== "string") {
-      throw new Error(
-        "resolve operator IR is missing a string `from` (the layer name to " +
-          "resolve against) — the Python/JS emitters always include it."
-      );
-    }
     return resolveOp(opts.cols as string[], {
-      from: selectAll(opts.from),
-      anchors: opts.anchors as string | undefined,
+      from: opts.from as GoFishRef,
       key: opts.key as string | undefined,
     });
   },

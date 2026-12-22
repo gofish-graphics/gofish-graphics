@@ -1,12 +1,12 @@
 """Equivalent of lowlevel/SankeyTree.stories.tsx — Low Level Syntax/Sankey Tree.
 
-The Titanic cohort flowing class → sex → survival. Each bar has an anchor set
-per split it belongs to, and a ribbon joins the two ends of each part.
+The Titanic cohort flowing class → sex → survival. A bar's anchor sets are named
+by the split they belong to: ``by_sex`` is where a class bar splits by sex, and
+the left side of each sex bar.
 """
 
 from gofish import (
     Color,
-    anchors,
     chart,
     flow,
     fr,
@@ -28,10 +28,10 @@ _SEX_COLOR = {"Female": _C6[4], "Male": _C6[5]}
 
 
 def story_default():
-    def from_(by):
+    def split_by(by):
         return flow(stack(by=by, dir="y")).anchor(at="x-end", size="count")
 
-    to = flow().anchor(at="x-start", size=fr(1))
+    whole_side = flow().anchor(at="x-start", size=fr(1))
 
     tiers = {"dir": "x", "spacing": 64, "alignment": "middle"}
 
@@ -45,20 +45,20 @@ def story_default():
 
     total = (
         rect(**bar, fill=_NEUTRAL)
-        .anchors(**{"class": from_("class")})
+        .anchors(by_class=split_by("class"))
         .name("bars")
     )
     cls = (
         rect(**bar, fill="class")
-        .anchors(**{"class": to, "sex": from_("sex")})
+        .anchors(by_class=whole_side, by_sex=split_by("sex"))
         .name("bars")
     )
     sex = (
         rect(**bar, fill="sex")
-        .anchors(sex=to, survived=from_("survived"))
+        .anchors(by_sex=whole_side, by_survived=split_by("survived"))
         .name("bars")
     )
-    survived = rect(**bar, fill=fate).anchors(survived=to).name("bars")
+    survived = rect(**bar, fill=fate).anchors(by_survived=whole_side).name("bars")
 
     sexes = (
         chart(axes=False)
@@ -86,15 +86,14 @@ def story_default():
         layer(
             [
                 chart(TITANIC).mark(spread([total, classes], **tiers)),
-                chart(bars)
-                .flow(anchors("class"), group(by="class"))
+                chart(bars.by_class)
+                .flow(group(by="class"))
                 .mark(ribbon(**band, fill="class")),
-                chart(bars)
-                .flow(anchors("sex"), group(by="class"), group(by="sex"))
+                chart(bars.by_sex)
+                .flow(group(by="class"), group(by="sex"))
                 .mark(ribbon(**band, fill="sex")),
-                chart(bars)
+                chart(bars.by_survived)
                 .flow(
-                    anchors("survived"),
                     group(by="class"),
                     group(by="sex"),
                     group(by="survived"),

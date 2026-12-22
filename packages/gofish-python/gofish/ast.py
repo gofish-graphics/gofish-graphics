@@ -450,10 +450,11 @@ def _wire_options(
 def _select_ref(proxy: "_RefProxy") -> Dict[str, Any]:
     """A ref by a layer name (`ref(name)`, `select_all(name)`) as its wire
     form, `SelectRefIR`: `{"type": "select", "layer": name, "mode": "one" |
-    "all"}`, "one" for a singular `ref(name)`, "all" for `select_all(name)`.
+    "all"}`, "one" for a singular `ref(name)`, "all" for `select_all(name)`,
+    whose path, if it has one, is `path`.
     Chart data takes it, and so does an option that names nodes."""
-    selection = proxy._sel()
-    if len(selection) != 1 or not isinstance(selection[0], str):
+    layer, *path = proxy._sel()
+    if proxy.multiplicity != "all" and (path or isinstance(layer, Token)):
         raise ValueError(
             "a ref used as a layer selection must be a flat single-name "
             "selection (e.g. `ref(\"bars\")` / `select_all(\"bars\")`); "
@@ -461,9 +462,14 @@ def _select_ref(proxy: "_RefProxy") -> Dict[str, Any]:
         )
     return {
         "type": "select",
-        "layer": selection[0],
+        "layer": layer.to_dict() if isinstance(layer, Token) else layer,
+        **({"path": path} if path else {}),
         "mode": proxy.multiplicity or "one",
     }
+
+
+def _is_select_all(value: Any) -> bool:
+    return isinstance(value, _RefProxy) and value.multiplicity == "all"
 
 
 def _mark_in_option(m: "_Root", payload: "_Payload") -> Any:
@@ -473,7 +479,7 @@ def _mark_in_option(m: "_Root", payload: "_Payload") -> Any:
     `SelectRefIR` chart data takes; any other mark (a `ref(...)`, a
     `.relate()` operand) is its IR, and ``payload`` collects what ships
     beside it."""
-    if getattr(m, "multiplicity", None) == "all":
+    if _is_select_all(m):
         return _select_ref(m)
     return m.to_dict(payload)
 
@@ -1774,6 +1780,13 @@ class ChartBuilder(_Root):
             data_ir: Any = {"type": "previous-tier"}
         elif isinstance(self.data, _RefProxy):
             data_ir = _select_ref(self.data)
+        elif isinstance(self.data, list) and any(map(_is_select_all, self.data)):
+            # A list of `select_all(...)`s: their nodes, one after another.
+            if not all(map(_is_select_all, self.data)):
+                raise TypeError(
+                    "chart data that lists a select_all(...) lists only those"
+                )
+            data_ir = [_select_ref(item) for item in self.data]
         else:
             data_ir = payload.table(self.data)
 
@@ -2024,11 +2037,14 @@ class _RefProxy(Mark):
         if name.startswith("_") or name in _REF_PROXY_RESERVED:
             raise AttributeError(name)
         if name == "path":
-            return lambda *segs: _RefProxy(self._sel() + list(segs))
-        return _RefProxy(self._sel() + [name])
+            return self._extend
+        return self._extend(name)
 
     def __getitem__(self, idx):
-        return _RefProxy(self._sel() + [idx])
+        return self._extend(idx)
+
+    def _extend(self, *segs: Any) -> "_RefProxy":
+        return _RefProxy(self._sel() + list(segs), multiplicity=self.multiplicity)
 
     def translate(self, x: Optional[float] = None, y: Optional[float] = None) -> "_RefProxy":
         translated = _RefProxy(self._sel(), multiplicity=self.multiplicity)
@@ -2359,7 +2375,6 @@ def resolve(
     cols: List[str],
     *,
     from_: Any,
-    anchors: Optional[str] = None,
     key: Optional[str] = None,
 ) -> Operator:
     """Resolve reference columns into the drawn nodes they name.
@@ -2373,30 +2388,21 @@ def resolve(
     Args:
         cols: Column names holding references to resolve in place.
         from_: ``select_all(layer_name)`` (or a layer-name string) whose nodes the
-            columns are matched against.
-        anchors: Optional name of a set of anchors of those nodes, a keyword of
-            their ``.anchors(...)``. The columns are matched against these
-            anchors instead of the nodes.
+            columns are matched against. It may have a path:
+            ``select_all("boxes").out`` is the nodes named ``out`` in each box.
         key: Optional match field; defaults to the field those nodes were grouped
             by (e.g. ``scatter(by="id")`` ⇒ match on ``id``).
 
     Returns:
-        Operator object — IR ``{type: "resolve", cols, from, anchors?, key?}``.
+        Operator object — IR ``{type: "resolve", cols, from, key?}``.
     """
-    if isinstance(from_, _RefProxy):
-        selection = from_._sel()
-        if len(selection) != 1 or not isinstance(selection[0], str):
-            raise ValueError('resolve(from_=...) must be select_all("layer_name")')
-        from_name = selection[0]
-    elif isinstance(from_, str):
-        from_name = from_
-    else:
+    if isinstance(from_, str):
+        from_ = select_all(from_)
+    if not _is_select_all(from_):
         raise TypeError(
-            'resolve(from_=...) expects select_all(name) or a layer-name string'
+            "resolve(from_=...) expects select_all(name) or a layer-name string"
         )
-    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": from_name}
-    if anchors is not None:
-        op_kwargs["anchors"] = anchors
+    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": _select_ref(from_)}
     if key is not None:
         op_kwargs["key"] = key
     return Operator("resolve", **op_kwargs)
@@ -2634,17 +2640,6 @@ def flow(*ops: Union[Operator, Composed]) -> ChartBuilder:
     own, which takes the rows of the place it sits in. Mirrors JS
     ``flow(...ops)``."""
     return chart().flow(*ops)
-
-
-def anchors(set: Optional[str] = None) -> Operator:
-    """From marks to their anchors: for each incoming ref to a mark built
-    with ``.anchors(...)``, the refs to its anchors (all of them, or those
-    of one set), mark by mark. Mirrors JS ``anchors(set?)``.
-
-    Returns:
-        Operator object — IR ``{type: "anchors", set?}``.
-    """
-    return Operator("anchors") if set is None else Operator("anchors", set=set)
 
 
 def log(prefix: Optional[str] = None) -> Operator:
@@ -3441,7 +3436,7 @@ def assign_gradient_color(gradient_config: dict, t: float) -> str:
 # Layer selection
 
 
-def select_all(layer_name: str) -> _RefProxy:
+def select_all(layer_name: Union[str, Token]) -> _RefProxy:
     """
     Select all named nodes from a sibling chart — one ref per matching node.
 
@@ -3449,8 +3444,15 @@ def select_all(layer_name: str) -> _RefProxy:
     requires exactly one match). Used as the `chart(...)` data argument:
     `chart(select_all("bars"))`.
 
+    A path after it steps into each of those nodes, as a `ref`'s path steps
+    into one: `select_all("boxes").out` is every node named "out" inside a
+    box. `.path("in")` is the same for a name Python cannot write as an
+    attribute. A list of selections is their nodes, one selection after
+    another: `chart([select_all("days").down, select_all("moods").up])`.
+
     Args:
-        layer_name: Name of the layer to select (set via mark.name())
+        layer_name: Name of the layer to select (set via mark.name()), a
+            string or a `create_name(...)` token
 
     Returns:
         `_RefProxy` carrying `multiplicity="all"`.
@@ -4577,8 +4579,8 @@ def chart(
 
     Args:
         data: Input data (rows, or rows with their column types,
-            ``typed(...)``), or `ref(name)` / `select_all(name)` for
-            cross-chart layer references
+            ``typed(...)``), or `ref(name)` / `select_all(name)` (or a list of
+            ``select_all``s) for cross-chart layer references
         **options: Chart options as keywords — ``w``, ``h``, ``coord``,
             ``axes``, ``legend``, ``padding``, ``background``, ``scales``,
             ``effect``. Any other keyword raises TypeError.

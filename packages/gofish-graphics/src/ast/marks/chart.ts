@@ -111,8 +111,7 @@ import {
   chart,
   PREVIOUS_LAYER_MARKS,
 } from "./chartBuilder";
-import { resolveRefData } from "./resolveRefData";
-import { anchorsOf } from "./anchorRefs";
+import { resolveRefData, selectionText } from "./resolveRefData";
 import type {
   AnchorSink,
   ChartOptions,
@@ -332,26 +331,22 @@ export function log<T>(prefix?: string): Operator<T, T> {
  * matching ref — a many-to-one dereference (no fan-out, grain preserved).
  * The match key defaults to the field the `from` nodes were grouped by
  * (`scatter({ by: "id" })` ⇒ match on `id`); pass `key` to override, e.g.
- * when the producer used a function `by` (no field name to infer).
+ * when the producer used a function `by` (no field name to infer). `from` may
+ * have a path: `selectAll("boxes").out` matches the nodes named `out` in each
+ * box.
  *
  * Drives node-link / labeling: `.layer(edges).flow(resolve(["source",
  * "target"], { from: selectAll("nodes") })).mark(line({ from, to }))`.
  */
 export function resolve(
   cols: string[],
-  opts: { from: GoFishRef; anchors?: string; key?: string }
+  opts: { from: GoFishRef; key?: string }
 ): Operator<any[], any[]> {
   // What the columns are matched against, for messages.
-  const fromName =
-    JSON.stringify(opts.from.selection) +
-    (opts.anchors === undefined ? "" : `, anchors: "${opts.anchors}"`);
+  const fromName = selectionText(opts.from);
   return mapOperator<any[], any[]>(
     (rows, layerContext) => {
-      const marks = resolveRefData(opts.from, layerContext);
-      const refs =
-        opts.anchors === undefined
-          ? marks
-          : anchorsOf(marks, opts.anchors, `resolve({ from: ${fromName} })`);
+      const refs = resolveRefData(opts.from, layerContext);
       const matchField = (r: GoFishRef): string => {
         const field = opts.key ?? (r.targetNode as any)?.__splitBy;
         if (typeof field !== "string") {
@@ -385,31 +380,11 @@ export function resolve(
       type: "resolve",
       opts: {
         cols,
-        // `from` is a selectAll(layerName); serialize the layer name it selects.
-        ...(typeof opts.from.selection === "string"
-          ? { from: opts.from.selection }
-          : {}),
-        ...(opts.anchors !== undefined ? { anchors: opts.anchors } : {}),
+        from: opts.from,
         ...(opts.key !== undefined ? { key: opts.key } : {}),
       },
     },
     typeLikeChartData
-  );
-}
-
-/**
- * `anchors(set?)`: from each incoming mark (a ref to one built with
- * `.anchors`), the refs to its anchors (all of them, or one set's,
- * `anchorsOf`), typed as a selection's refs are: their columns are the rows
- * of the anchors. On the wire the set is `set`: an operator's `name` there
- * is its chained `.name()`.
- */
-export function anchors(set?: string): Operator<any[], any[]> {
-  const where = set === undefined ? "anchors()" : `anchors("${set}")`;
-  return mapOperator<any[], any[]>(
-    (marks) => anchorsOf(marks, set, where),
-    { type: "anchors", opts: set === undefined ? {} : { set } },
-    (refs) => applySchema(refs, undefined, rowsReached(refs))
   );
 }
 
@@ -552,25 +527,6 @@ export const circle = createMark(
   MARK_CHANNELS.circle,
   "circle"
 );
-
-// `ref(name)` is the universal singular reference — usable inline in a layout
-// (resolved at layout time) and as chart data (resolved at build time against
-// the per-chart layer registry, erroring unless exactly one named node
-// matches). `selectAll(name)` is the plural form: one ref per matching named
-// node, chart-data only; `name` is a string or a `createName` token, which
-// is plural too (a token on a repeated mark names every node it made). Both
-// defer layer lookup until resolution, so layers can be registered by
-// `.name()` on marks before the selector accesses them.
-export function selectAll(
-  layerName: string | Token
-): GoFishRef & { readonly multiplicity: "all" } {
-  return new GoFishRef({
-    selection: layerName,
-    multiplicity: "all",
-  }) as GoFishRef & {
-    readonly multiplicity: "all";
-  };
-}
 
 // A `RelationalMark` is a mark whose geometry is *derived* from other marks
 // via refs — i.e. a connector. Like `createMark` (leaf shapes) and

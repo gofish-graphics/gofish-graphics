@@ -34,6 +34,11 @@ import { RelateOperand } from "../ast/constraints/relate";
 import { wireOf, type CoordWire } from "../ast/wire";
 import { flowStepMarkOf } from "../ast/marks/compose";
 import { nodeSelectionOf } from "../ast/nodeSelection";
+import {
+  isSelection,
+  selectedName,
+  selectionsOf,
+} from "../ast/marks/resolveRefData";
 import { typesToWire } from "../ast/schema";
 import { hasNoWireForm } from "../ast/groupExpr";
 
@@ -146,6 +151,7 @@ type HeldMarks = { mark: unknown; ir: AnyObject }[];
 const holdInto =
   (held: HeldMarks) =>
   (value: unknown, ref: string): unknown => {
+    if (ref === "SelectRefIR") return selectRefIR(value as GoFishRef);
     if (ref !== "MarkIR") return nodesToIR(value);
     const ir: AnyObject = {};
     held.push({ mark: value, ir });
@@ -228,14 +234,21 @@ function nodeRefIR(item: unknown): Frontend.RefMarkIR {
 
 /** A ref by a layer name (`ref(name)`, `selectAll(name)`) as its wire form,
  *  `SelectRefIR`: `multiplicity` becomes `mode`, emitted always so JS and
- *  Python IR agree. Only a string-layer ref has one. */
+ *  Python IR agree, and a `selectAll`'s path is its `path`. Only a
+ *  string-layer ref has one. */
 function selectRefIR(r: GoFishRef): Frontend.SelectRefIR {
-  if (typeof r.selection !== "string")
+  const named = selectedName(r);
+  if (typeof named?.name !== "string")
     throw new Error(
       "Cannot serialize a token/path/node-backed ref as a layer selection; " +
         "only a string-layer ref (ref(name) / selectAll(name)) is serializable."
     );
-  return { type: "select", layer: r.selection, mode: r.multiplicity ?? "one" };
+  return {
+    type: "select",
+    layer: named.name,
+    ...(named.path.length > 0 ? { path: named.path } : {}),
+    mode: r.multiplicity ?? "one",
+  };
 }
 
 /**
@@ -437,6 +450,9 @@ function dataToIR(data: unknown, tables: TableIds): Frontend.DataIR {
   // Only string-layer references serialize; `multiplicity` ("one" | "all")
   // becomes the wire `mode` (emitted unconditionally so JS and Python IR agree).
   if (data instanceof GoFishRef) return selectRefIR(data);
+  // A list of `selectAll(...)`s: a list of the same.
+  if (isSelection(data))
+    return selectionsOf(data).map(selectRefIR) as Frontend.DataIR;
   if (Array.isArray(data))
     return { ...tables.add(data as AnyObject[]), ...typesToWire(data) };
   throw new Error(

@@ -1,11 +1,11 @@
 // Anchors: `.anchors({ ... })` hangs named sets of hidden marks off a mark, for
-// connectors to end on, and `anchors()` goes from marks to their anchors.
+// connectors to end on, and `selectAll("nodes").in` selects one set of them.
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import {
   chart,
+  createName,
   flow,
-  anchors,
   spread,
   stack,
   rect,
@@ -59,10 +59,11 @@ export const EnergySankey: StoryObj = {
             ).anchor({ at: "x-end", size: "value" }),
           })
           .label("name", { placement: "outset-right", font: { size: 10 } })
+          .name("nodes")
       )
       .layer(
-        chart() // the nodes from the tier before
-          .flow(anchors(), group({ by: "id" }))
+        chart([selectAll("nodes").out, selectAll("nodes").in])
+          .flow(group({ by: "id" }))
           .mark(ribbon({ fill: "source", opacity: 0.45 }))
       )
       .render(container, { w: 1100, h: 600 });
@@ -128,32 +129,36 @@ const small = { nodes: smallNodes, links: withOrders(smallNodes, smallLinks) };
 
 // ── Sankeys ─────────────────────────────────────────────────────────────────
 // One function of its data and of the sinks' alignment, so every alignment is
-// the same code.
+// the same code. Its nodes are named with a token of its own, so two sankeys
+// in one layer do not read each other's.
 const sankey = (
   { nodes, links }: { nodes: Node[]; links: object[] },
   alignment: "start" | "middle" | "end",
   spacing = 100
 ) => {
+  const bars = createName("bars");
   return chart(nodes, { axes: false })
     .flow(
       spread({ by: "depth", dir: "x", spacing, alignment: "middle" }),
       spread({ by: "name", dir: "y", spacing: 10 })
     )
     .mark(
-      rect({ w: 12, h: "value", fill: "#555" }).anchors({
-        in: flow(
-          join(links, { on: { name: "target" } }),
-          stack({ by: field("id").sort("sourceOrder", "desc"), dir: "y" })
-        ).anchor({ at: "x-start", size: "value", alignment }),
-        out: flow(
-          join(links, { on: { name: "source" } }),
-          stack({ by: field("id").sort("targetOrder", "desc"), dir: "y" })
-        ).anchor({ at: "x-end", size: "value", alignment }),
-      })
+      rect({ w: 12, h: "value", fill: "#555" })
+        .anchors({
+          in: flow(
+            join(links, { on: { name: "target" } }),
+            stack({ by: field("id").sort("sourceOrder", "desc"), dir: "y" })
+          ).anchor({ at: "x-start", size: "value", alignment }),
+          out: flow(
+            join(links, { on: { name: "source" } }),
+            stack({ by: field("id").sort("targetOrder", "desc"), dir: "y" })
+          ).anchor({ at: "x-end", size: "value", alignment }),
+        })
+        .name(bars)
     )
     .layer(
-      chart() // the nodes from the tier before
-        .flow(anchors(), group({ by: "id" }))
+      chart([selectAll(bars).out, selectAll(bars).in])
+        .flow(group({ by: "id" }))
         .mark(ribbon({ fill: "source", opacity: 0.45 }))
     );
 };
@@ -210,7 +215,7 @@ export const SchoolDays: StoryObj = {
           alignment: "middle",
         }),
       })
-      .name("bars");
+      .name("days");
     const emotion = rect({ w: "count", h: 6, fill: "emotion" })
       .anchors({
         up: flow(stack({ by: "day", dir: "x" })).anchor({
@@ -219,7 +224,7 @@ export const SchoolDays: StoryObj = {
           alignment: "middle",
         }),
       })
-      .name("bars");
+      .name("emotions");
 
     return show(
       layer([
@@ -231,8 +236,8 @@ export const SchoolDays: StoryObj = {
             .flow(spread({ by: "emotion", dir: "x", spacing: 16 }))
             .mark(emotion),
         ]),
-        chart(selectAll("bars"))
-          .flow(anchors(), group({ by: "id" }))
+        chart([selectAll("days").down, selectAll("emotions").up])
+          .flow(group({ by: "id" }))
           .mark(ribbon({ dir: "y", fill: "emotion", opacity: 0.6 })),
       ]),
       { w: 560, h: 320 }
@@ -300,8 +305,8 @@ export const Ports: StoryObj = {
         .layer(
           chart(edges)
             .flow(
-              resolve(["from"], { from: selectAll("boxes"), anchors: "out", key: "key" }),
-              resolve(["to"], { from: selectAll("boxes"), anchors: "in", key: "key" })
+              resolve(["from"], { from: selectAll("boxes").out, key: "key" }),
+              resolve(["to"], { from: selectAll("boxes").in, key: "key" })
             )
             .mark(line({ from: "from", to: "to", curve: Curve.bezier() }))
         ),
@@ -309,9 +314,9 @@ export const Ports: StoryObj = {
     ),
 };
 
-// ── Two sankeys in one layer: the anchors do not leak ──────────────────────
-// Before, `selectAll("end")` in each chart's ribbon tier found both charts'
-// ends. `anchors()` reads only the marks its tier was given.
+// ── Two sankeys side by side ───────────────────────────────────────────────
+// Each ribbon tier reads only its own chart's nodes: `sankey` names them with a
+// token it makes. A string name would find the nodes of both.
 const small2Links: Link[] = [
   { id: "a-c", source: "A", target: "C", value: 2 },
   { id: "a-d", source: "A", target: "D", value: 6 },

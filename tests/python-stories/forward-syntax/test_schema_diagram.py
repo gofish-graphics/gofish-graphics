@@ -139,8 +139,8 @@ def story_shop():
         .layer(
             chart(FOREIGN_KEYS)
             .flow(
-                resolve(["from"], from_=cols, anchors="out", key="key"),
-                resolve(["to"], from_=cols, anchors="in", key="key"),
+                resolve(["from"], from_=cols.out, key="key"),
+                resolve(["to"], from_=cols.path("in"), key="key"),
             )
             .mark(
                 line(

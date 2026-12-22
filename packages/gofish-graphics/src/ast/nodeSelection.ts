@@ -12,18 +12,15 @@ import { GoFishRef } from "./_ref";
 /** Nodes named inside an option (`enclose`'s and `.label()`'s `avoiding`):
  *  a list of nodes or refs (a `.relate()` operand, `ref(...)`), or one
  *  `selectAll(name)` selection, the value as a whole. */
-export type Nodes =
-  | GoFishAST[]
-  | (GoFishRef & { readonly multiplicity: "all" });
+export type Nodes = GoFishAST[] | SelectAllRef;
+
+/** The ref `selectAll(name)` makes. */
+export type SelectAllRef = GoFishRef & { readonly multiplicity: "all" };
 
 /** A node value, checked: every node of a layer, or a list of items. */
-export type NodeSelection =
-  | { all: GoFishRef & { readonly multiplicity: "all" } }
-  | { items: unknown[] };
+export type NodeSelection = { all: SelectAllRef } | { items: unknown[] };
 
-const isSelectAll = (
-  v: unknown
-): v is GoFishRef & { readonly multiplicity: "all" } =>
+export const isSelectAll = (v: unknown): v is SelectAllRef =>
   v instanceof GoFishRef && v.multiplicity === "all";
 
 /** Check `value` against the rule; `where` names the value in an error

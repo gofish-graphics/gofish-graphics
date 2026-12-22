@@ -1,16 +1,16 @@
-"""Anchors (#47): ``Mark.anchors``, ``flow(...).anchor(...)``, ``anchors()``,
-``attach``, and ``join``'s one-pair ``on``."""
+"""Anchors (#47): ``Mark.anchors``, ``flow(...).anchor(...)``, paths on
+``select_all(...)``, ``attach``, and ``join``'s one-pair ``on``."""
 
 import pytest
 
 from gofish import (
     anchor,
-    anchors,
     attach,
     chart,
     create_name,
     flow,
     join,
+    line,
     rect,
     resolve,
     select_all,
@@ -29,6 +29,10 @@ def _strip_token_ids(d):
     if isinstance(d, list):
         return [_strip_token_ids(v) for v in d]
     return d
+
+
+def _data(data):
+    return chart(data).mark(line()).to_ir()["root"]["data"]
 
 
 def test_anchors_is_attach_written_out():
@@ -86,12 +90,38 @@ def test_anchor_size_runs_along_the_edge():
     assert mark["w"] == "value" and "h" not in mark
 
 
-def test_anchors_operator_and_resolve_anchors():
-    assert ir(anchors()) == {"type": "anchors"}
-    assert ir(anchors("out")) == {"type": "anchors", "set": "out"}
-    op = ir(resolve(["from"], from_=select_all("boxes"), anchors="out", key="key"))
-    assert op["from"] == "boxes" and op["anchors"] == "out"
-    assert "anchors" not in ir(resolve(["from"], from_=select_all("boxes")))
+def test_select_all_path():
+    boxes = {"type": "select", "layer": "boxes", "mode": "all"}
+    assert _data(select_all("boxes")) == boxes
+    assert _data(select_all("boxes").out) == {**boxes, "path": ["out"]}
+    # A name that is a Python keyword needs `.path(...)`.
+    assert _data(select_all("boxes").path("in")) == {**boxes, "path": ["in"]}
+    assert _data(select_all("boxes").rows[0].tip) == {
+        **boxes,
+        "path": ["rows", 0, "tip"],
+    }
+    named = create_name("boxes")
+    assert _data(select_all(named).out)["layer"] == named.to_dict()
+
+
+def test_select_all_list():
+    both = _data([select_all("days").down, select_all("moods").up])
+    assert [(d["layer"], d["path"]) for d in both] == [
+        ("days", ["down"]),
+        ("moods", ["up"]),
+    ]
+    with pytest.raises(TypeError):
+        _data([select_all("days"), {"id": 1}])
+
+
+def test_resolve_from_a_path():
+    op = ir(resolve(["from"], from_=select_all("boxes").out, key="key"))
+    assert op["from"] == {
+        "type": "select",
+        "layer": "boxes",
+        "path": ["out"],
+        "mode": "all",
+    }
 
 
 def test_join_on_pair():

@@ -107,7 +107,7 @@ export { createMark } from "./ast/withGoFish";
 export { groupBy, sumBy, orderBy, meanBy };
 
 // Shapes
-export { ref } from "./ast/shapes/ref";
+export { ref, selectAll } from "./ast/shapes/ref";
 
 // The ref runtime class itself (not just the `ref(...)` factory) — needed by
 // consumers that must distinguish "a resolved node ref" from "a plain data
@@ -275,7 +275,6 @@ export {
   join,
   rect,
   circle,
-  selectAll,
   line,
   blank,
   ribbon,
@@ -303,8 +302,7 @@ export type {
 export type { RelatableMark, KdeOptions } from "./ast/marks/chart";
 // Anchors (#47): marks laid out along a mark's edge with `attach`, and
 // `anchor` marks hung off a mark with `.anchors({ ... })`, written as
-// `flow(...).anchor({ at, size })` and reached with `anchors()`.
-export { anchors } from "./ast/marks/chart";
+// `flow(...).anchor({ at, size })` and reached by name (`selectAll("x").in`).
 export { flow } from "./ast/marks/chartBuilder";
 export { anchor, attach } from "./ast/marks/attach";
 export type { AnchorSink, AnchorSinkOptions } from "./ast/marks/chartBuilder";

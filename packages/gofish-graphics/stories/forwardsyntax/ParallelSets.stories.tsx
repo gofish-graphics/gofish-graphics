@@ -6,8 +6,8 @@ import {
   spread,
   stack,
   flow,
-  anchors,
-  group,
+  resolve,
+  selectAll,
   rect,
   ribbon,
   field,
@@ -17,25 +17,32 @@ import {
 const meta: Meta = { title: "Forward Syntax/Parallel Sets" };
 export default meta;
 
-// The groups of passengers and crew, { class, sex, fate, count }, in the order
-// their ribbons sit in a bar: survivors first, and women first among them.
+// The groups of passengers and crew, { id, class, sex, fate, count }, in the
+// order they sit in a bar: survivors first, and women first among them.
 const groups = titanic
-  .map((d) => ({ ...d, fate: d.survived === "Yes" ? "Survived" : "Died" }))
+  .map((d) => {
+    const fate = d.survived === "Yes" ? "Survived" : "Died";
+    return { ...d, id: `${d.class} ${d.sex} ${fate}`, fate };
+  })
   .sort(
-    (a, b) =>
-      b.fate.localeCompare(a.fate) || a.sex.localeCompare(b.sex)
+    (a, b) => b.fate.localeCompare(a.fate) || a.sex.localeCompare(b.sex)
   );
 
-// Each group once per variable: { id, variable, category, fate, count }.
+// Each group once per variable: { key, variable, category, count }.
 const sets = (["class", "sex", "fate"] as const).flatMap((variable) =>
   groups.map((d) => ({
-    id: `${d.class} ${d.sex} ${d.fate}`,
+    key: `${d.id} ${variable}`,
     variable,
     category: d[variable],
-    fate: d.fate,
     count: d.count,
   }))
 );
+
+// Each group's two steps, class to sex and sex to fate: { from, to, fate }.
+const steps = groups.flatMap((d) => [
+  { from: `${d.id} class`, to: `${d.id} sex`, fate: d.fate },
+  { from: `${d.id} sex`, to: `${d.id} fate`, fate: d.fate },
+]);
 
 export const Titanic: StoryObj = {
   tags: ["gallery"],
@@ -49,7 +56,7 @@ export const Titanic: StoryObj = {
   render: () => {
     const container = initializeContainer();
 
-    const split = flow(stack({ by: "id", dir: "x" }));
+    const split = flow(stack({ by: "key", dir: "x" }));
 
     chart(sets, {
       axes: { x: false, y: { title: false } },
@@ -68,11 +75,15 @@ export const Titanic: StoryObj = {
           })
           .label("category", { placement: "inset-left", font: { size: 13, weight: 600 } })
           .label(field("count").sum(), { placement: "inset-right", font: { size: 13 } })
+          .name("bars")
       )
       .layer(
-        chart()
-          .flow(anchors(), group({ by: "id" }))
-          .mark(ribbon({ dir: "y", fill: "fate", opacity: 0.7 }))
+        chart(steps)
+          .flow(
+            resolve(["from"], { from: selectAll("bars").out }),
+            resolve(["to"], { from: selectAll("bars").in })
+          )
+          .mark(ribbon({ from: "from", to: "to", dir: "y", fill: "fate", opacity: 0.7 }))
       )
       .render(container, { w: 860, h: 370 });
 

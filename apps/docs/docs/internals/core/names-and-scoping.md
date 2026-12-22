@@ -527,13 +527,26 @@ before it resolves any ref, and each node that carries a token joins its
 list. A singular `ref(token)` that matches several nodes says how many it
 matched, and `selectAll(token)` gathers them all from the registry.
 
-A mark's anchors (#47) use the same scope maps. `.anchors({ in, out })` names
-each anchor with a token tagged by its set's name and makes the mark's node a
-scope root, so `ref(token).out` is a path through the mark's scope, and no
-string `selectAll("out")` reaches it. The `anchors(set?)` step runs before
-any round, so it reads the names off the tree with `tagsInScope`, the rule
-`registerTokens` files nodes by: the token-named nodes under the mark, down
-to any scope root inside it.
+A path steps by the same rule in the singular and the plural. Each step is
+`stepInto` (`_ref.tsx`): given the nodes so far, it gives what the segment
+names in each of them, a string by the names of the node's scope and a number
+by position. `ref(token).a` starts from one node and wants one back.
+`selectAll("x").a` starts from every node `x` names in the registry
+(`resolveRefData`) and keeps every match. A node without the name gives none,
+and it is an error when none of them has it. The two share the proxy that
+collects the path too (`pathRef` in `shapes/ref.tsx`), so the same property
+names are reserved. A `.translate(...)` around a component only moves it, so
+a step looks through it to the component's names.
+
+`selectAll` is resolved while the tree is built, before any round has filled
+`_scopeMap`. `scopeNames` then reads the names off the tree with
+`namesInScope`, which is also what `registerTokens` fills the map with: the
+token-named nodes under the scope root, down to any scope root inside it.
+
+A mark's anchors (#47) are such names. `.anchors({ in, out })` names each
+anchor with a token tagged by its set's name and makes the mark's node a
+scope root, so `ref(token).out` and `selectAll("nodes").out` are paths through
+the mark's scope, and no string `selectAll("out")` reaches it.
 
 ## Open questions
 

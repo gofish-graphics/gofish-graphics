@@ -34,7 +34,7 @@ import {
   type TerminalMethods,
 } from "./terminals";
 import { expandComposedOperator } from "./compose";
-import { resolveRefData } from "./resolveRefData";
+import { isSelection, resolveRefData, selectionsOf } from "./resolveRefData";
 import { nameableMark, type RegistrationTag } from "./createOperator";
 import type { RelationalMark } from "./chart";
 import {
@@ -919,11 +919,9 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  mark into an anchor + connector) and `.layer()`'s (compute the default
    *  split/travel-direction for a bare relational-mark tier). */
   private hasOwnFlow(): boolean {
-    // A selection is a `GoFishRef` argument (a refs bag a tier binds at
+    // A selection is what `isSelection` says (a refs bag a tier binds at
     // resolve time is caught by `usesPreviousLayerMarks()`).
-    return (
-      !this.usesPreviousLayerMarks() && !(this.state.data instanceof GoFishRef)
-    );
+    return !this.usesPreviousLayerMarks() && !isSelection(this.state.data);
   }
 
   /** A copy of this builder with its data replaced — used by `LayerBuilder` to
@@ -1144,7 +1142,8 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   }
 
   /** The data this chart's mark gets, resolved where it enters. A selection
-   *  (`ref`/`selectAll`) resolves to its list of refs. A list, of rows or of
+   *  (`ref`/`selectAll`, or a list of `selectAll`s, one after another)
+   *  resolves to its list of refs. A list, of rows or of
    *  those refs, is typed with the column types it carries (`typed`, plus the
    *  time columns inferred from `Date` values): a copy carrying them, which
    *  every operator reads off the data it splits. An empty scope has no data
@@ -1153,11 +1152,13 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  on its own, and its mark gets the empty scope as it is. */
   private async resolveData(): Promise<unknown> {
     if (this.usesPreviousLayerMarks()) return this.state.data;
-    if (!(this.state.data instanceof GoFishRef))
+    if (!isSelection(this.state.data))
       return applySchema(this.state.data as any);
     // A list of refs stands for the rows of the marks it names: its columns'
     // domains are over those rows.
-    const refs = resolveRefData(this.state.data, this.state.layerContext);
+    const refs = selectionsOf(this.state.data).flatMap((selection) =>
+      resolveRefData(selection, this.state.layerContext)
+    );
     return applySchema(refs as any, undefined, rowsReached(refs));
   }
 
@@ -1178,11 +1179,11 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
 
 // `ref(...)` and `selectAll(...)` are typed as a single `GoFishRef` but
 // resolve, as chart data, to a `GoFishRef[]` (one ref per matching named node;
-// exactly one for `ref`). This overload teaches the builder that selection data
+// exactly one for `ref`), and so does a list of `selectAll(...)`s. This overload teaches the builder that selection data
 // flows downstream as a list, so `chart(selectAll("bars"))` typechecks without
 // a cast.
 export function chart(
-  data: GoFishRef,
+  data: GoFishRef | GoFishRef[],
   options?: ChartOptions
 ): ChartBuilder<GoFishRef[], GoFishRef[]>;
 // Empty scope: `Chart()` / `Chart(options)` (no data) inherits its data from the

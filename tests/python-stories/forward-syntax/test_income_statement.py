@@ -2,13 +2,13 @@
 
 from gofish import (
     Color,
-    anchors,
     chart,
     flow,
     group,
     join,
     rect,
     ribbon,
+    select_all,
     spread,
     stack,
 )
@@ -62,10 +62,11 @@ def story_apple():
                 font={"size": 12},
                 color="#333",
             )
+            .name("nodes")
         )
         .layer(
-            chart()
-            .flow(anchors(), group(by="id"))
+            chart([select_all("nodes").out, select_all("nodes").path("in")])
+            .flow(group(by="id"))
             .mark(ribbon(fill="kind", opacity=0.4))
         ),
         {"w": 1040, "h": 560},
