@@ -291,7 +291,8 @@ claim and the budget are in one unit, the coordinate's, since a mark sized in
 pixels claims nothing in such a space
 ([Units of a coordinate](/internals/core/underlying-space#units-of-a-coordinate)).
 On a coordinate not in pixels the budget is all the space has (a full turn),
-so it is a limit, and gaps that need more warn in that unit. On a coordinate
+so it is a limit, and gaps and sizes that need more warn in that unit, each named
+(`overBudget` in `layoutWarnings.ts`). On a coordinate
 in pixels it is not: the coord's box grows to hold what it draws, as an
 unsized canvas does.
 
@@ -323,8 +324,8 @@ starts at 0, like a pie's, does not move. The rule is a property of the scope,
 so every reader of it agrees (the children's frame and the scope dump): `fitAxis` passes it to `solveScope` as the scope's
 `dataZero: "start"`, and `solveScope` seats data 0 at the box's low edge.
 
-When the angular budget equals the period (up to rounding), the coordinate space records
-that axis in `fullCycles`. An angular spread can then reserve a gap across
+When the angular budget equals the period (up to rounding), the axis is a full
+turn (`isFullTurn` in `dims.ts`). An angular spread can then reserve a gap across
 the seam. A partial arc still has `HasCycle` for its baseline, but its ends
 are distinct.
 
@@ -698,8 +699,8 @@ leaves them out, as a Cartesian plot's fit leaves out its data labels; one
 that lands past the canvas is warned about (`drawnOverflow`).
 
 A `coord` also tells the rest of the tree how it draws its interior
-(`GoFishNode.interiorTransform`): its coordinate transform in pixels, moved by
-its `contentOffset`, callable once it is laid out. Every other node only
+(`GoFishNode.drawInterior`): it maps a point through its coordinate transform, in
+pixels, moved by its `contentOffset`, and is callable once it is laid out. Every other node only
 translates its children, so it leaves the field undefined. A `ref` from
 outside the space to a mark inside it reads the mark through this map, so it
 sees the mark where it is drawn (see

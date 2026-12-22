@@ -67,7 +67,10 @@ import type { GoFishExportOptions, GoFishRenderOptions } from "./gofish";
 import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
 import { lowerChildrenOffset, pixelBox } from "./displayList/lowerHelpers";
-import { computeTransformedBoundingBox } from "./coordinateTransforms/coordUtils";
+import {
+  boundaryImageBox,
+  computeTransformedBoundingBox,
+} from "./coordinateTransforms/coordUtils";
 import { ringExtent } from "./geometry/box";
 import { filterOver, type NodeFilter } from "./drawEffect";
 import {
@@ -80,7 +83,8 @@ import { walkItems } from "../interaction/runtime";
 import { readLive, sharedDecision } from "../interaction/live";
 import type { LiveValue } from "../interaction/live";
 import type { AnimationRule } from "../animation/paint";
-import { GoFishRef, spacesAbove } from "./_ref";
+import { GoFishRef, innermostSpace } from "./_ref";
+import { unionAll, type BoundingBox } from "../util/bbox";
 import { getScopeRegistry, type GlyphRoom } from "./solver/scopes";
 import { GoFishAST } from "./_ast";
 import { CoordinateTransform } from "./coordinateTransforms/coord";
@@ -938,23 +942,29 @@ export type Page = { fill: PaintValue; padding: number };
 const NO_PAINTS: readonly (PaintValue | undefined)[] = Object.freeze([]);
 const NO_PATTERNS: readonly ResolvedPattern[] = Object.freeze([]);
 
-/** A node's box (`intrinsicDims` placed at `transform`) as it is drawn on
- *  the page: through its space's coordinate transform, when it is in one,
- *  then `toPixel`. A box a non-linear coord bends is bounded along its
- *  edges, so a polar wedge's box holds the whole wedge. */
+/** `node`'s box as it is drawn on the page when it is placed at
+ *  `transform`: where its space draws it ({@link GoFishNode.boxDrawnBy}),
+ *  when it is in one, then `toPixel`. */
 function pageBoxOf(
-  intrinsicDims: Dimensions,
+  node: GoFishNode,
   transform: Transform | undefined,
   coordinateTransform: CoordinateTransform | undefined,
   toPixel: ToPixel
 ): PageBox {
-  const [x, y] = displayDims(intrinsicDims, transform);
+  if (coordinateTransform !== undefined) {
+    const b = node.boxDrawnBy(
+      coordinateTransform.transform,
+      displayTranslate(transform)
+    );
+    return pixelBox([b.minX, b.minY], [b.maxX, b.maxY], toPixel);
+  }
+  const [x, y] = displayDims(node.intrinsicDims, transform);
   return placedPageBox(
     [
       [x.min, y.min],
       [x.min + x.size, y.min + y.size],
     ],
-    coordinateTransform,
+    undefined,
     toPixel
   );
 }
@@ -1615,6 +1625,10 @@ export class GoFishNode {
    *  composite clipped to its first child): what its content would draw
    *  past its box, an outline included, is not drawn. */
   public clipsToBox = false;
+  /** Whether its outline is written in its space's coordinates and drawn
+   *  through the space (a polygon, a region). So its size is a length of the
+   *  space on both axes, and it is never a point ({@link pointSize}). */
+  public readonly drawnThrough: boolean;
   /** Set on a node whose box is read off other nodes it holds as refs (an
    *  `enclose` around placed members): where it lands in `frame`'s frame on
    *  `axis`, when the claim walk knows where the refs' targets land there
@@ -1668,12 +1682,13 @@ export class GoFishNode {
   /**
    * How this node draws its children's frame into its own frame, when that
    * is more than a translate: a `coord` maps its interior through its
-   * coordinate transform (in pixels) and its content offset. Undefined for
+   * coordinate transform (in pixels) and its content offset. This draws one
+   * point of the frame. Undefined for
    * every node that only translates its children. A `ref` from outside the
    * node to a mark inside it reads the mark through this map, so it sees
    * the mark where it is drawn. Callable once the node is laid out.
    */
-  public interiorTransform?: () => CoordinateTransform;
+  public drawInterior?: (p: [number, number]) => [number, number];
   constructor(
     {
       key,
@@ -1690,6 +1705,7 @@ export class GoFishNode {
       strokeOverhang,
       labelPlacement,
       shearAxis,
+      drawnThrough,
     }: {
       key?: string;
       type: string;
@@ -1716,6 +1732,8 @@ export class GoFishNode {
       labelPlacement?: LabelPlacement | "outline";
       /** See {@link GoFishNode.shearAxis}. */
       shearAxis?: 0 | 1;
+      /** See {@link GoFishNode.drawnThrough}. */
+      drawnThrough?: boolean;
     },
     children: GoFishAST[]
   ) {
@@ -1744,6 +1762,7 @@ export class GoFishNode {
     this.strokeOverhang = strokeOverhang ?? 0;
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
+    this.drawnThrough = drawnThrough ?? false;
   }
 
   /** This node's sharing plan: its rule ({@link ResolveSharing}) applied to
@@ -2528,16 +2547,16 @@ export class GoFishNode {
    * not in its interior: it is measured as the space itself is.
    */
   public measuredIn(dim: 0 | 1): HasUnit {
-    return (
-      spacesAbove(this, undefined)[0]?._space!.coordinates[dim].unit ?? PIXEL
-    );
+    return innermostSpace(this)?._space!.coordinates[dim].unit ?? PIXEL;
   }
 
   /**
    * Per axis, the pixel size this mark is drawn at as a point of the space
    * it sits in; undefined where it is no point. It is the one record of
-   * that: decided by the mark's claim, read by its layout, its drawing
-   * ({@link drawnDims}) and the room at the space's rim ({@link reach}).
+   * that. The mark's claim decides it, with the size it claims, which the
+   * room at the space's rim reads ({@link reach}). Its layout then records
+   * the size it has (a bubble in a cell claims none), which its drawing
+   * reads ({@link drawnDims}).
    *
    * A pixel size is a length only on an axis measured in pixels ({@link
    * measuredIn}). A leaf whose sizes are pixels (their claims have no σ in
@@ -2547,7 +2566,8 @@ export class GoFishNode {
    * its box, and is drawn at its pixel size about the point the space maps
    * that middle to. A size in pixels beside one in the space (an arc 12 px
    * thick) is no glyph's: it is a length on an axis in pixels. A size made
-   * a length of the space by hand (`emX`, `embedded: true`) is one.
+   * a length of the space by hand (`emX`, `embedded: true`) is one, and so
+   * is the size of an outline drawn through the space ({@link drawnThrough}).
    */
   public pointSize: [number | undefined, number | undefined] = [
     undefined,
@@ -2578,12 +2598,77 @@ export class GoFishNode {
   /** The box it draws: its laid-out box, widened on each axis it is a
    *  point on ({@link pointSize}) to its pixel size about the point. */
   public drawnDims(): Dimensions | undefined {
+    if (!this.isPoint()) return this.intrinsicDims;
     return this.intrinsicDims?.map((d, dim) => {
       const ink = this.pointSize[dim];
       if (ink === undefined) return d;
       const mid = d.min ?? 0;
       return { ...d, min: mid - ink / 2, size: ink };
     }) as Dimensions | undefined;
+  }
+
+  /** Whether it is a point of its space ({@link pointSize}). */
+  private isPoint(): boolean {
+    return this.pointSize[0] !== undefined || this.pointSize[1] !== undefined;
+  }
+
+  /**
+   * The box of what it draws where its coordinate space draws it, when its
+   * frame sits at `at` in the space's interior and `map` is how the space
+   * draws a point of its interior. On each axis where it is ink (its box
+   * says it does not embed there), the box is its middle, and the ink is
+   * pixels around the mapped box: half its own size on each axis for a mark
+   * that is ink on both, and half its thickness all round for a warped line.
+   * A group's box holds what its own box maps to, and every point in it,
+   * whose ink its box leaves out. A box that bends is bounded along its
+   * edges, so a polar wedge's box holds the whole wedge.
+   */
+  public boxDrawnBy(
+    map: (p: [number, number]) => [number, number],
+    at: readonly [number, number]
+  ): BoundingBox {
+    const local = this.drawnDims()!;
+    const [x, y] = ([0, 1] as const).map((axis) => {
+      const { min = 0, size = 0, embedded } = local[axis];
+      const lo = at[axis] + min;
+      const mid = lo + size / 2;
+      return embedded === false
+        ? { lo: mid, hi: mid, ink: size / 2 }
+        : { lo, hi: lo + size, ink: undefined };
+    });
+    const image = boundaryImageBox(x.lo, x.hi, y.lo, y.hi, map);
+    const thickness = Math.max(x.ink ?? 0, y.ink ?? 0);
+    const flat = x.ink !== undefined && y.ink !== undefined;
+    const [px, py] = flat ? [x.ink!, y.ink!] : [thickness, thickness];
+    return unionAll(
+      {
+        minX: image.minX - px,
+        maxX: image.maxX + px,
+        minY: image.minY - py,
+        maxY: image.maxY + py,
+      },
+      ...this.pointsDrawnBy(map, at)
+    );
+  }
+
+  /** The boxes of the points of its space under it ({@link boxDrawnBy}).
+   *  A space inside it draws its own interior, so its marks are not of
+   *  this space. */
+  private pointsDrawnBy(
+    map: (p: [number, number]) => [number, number],
+    at: readonly [number, number]
+  ): BoundingBox[] {
+    if (this._space !== undefined) return [];
+    return this.children.flatMap((child) => {
+      if (!(child instanceof GoFishNode)) return [];
+      const to = [
+        at[0] + (child.projectedTranslate(0) ?? 0),
+        at[1] + (child.projectedTranslate(1) ?? 0),
+      ] as const;
+      return child.isPoint()
+        ? [child.boxDrawnBy(map, to)]
+        : child.pointsDrawnBy(map, to);
+    });
   }
 
   /** One run of {@link resolveExtent}. */
@@ -2606,6 +2691,7 @@ export class GoFishNode {
       // A length of the space by hand. A text's box has no size to embed.
       const embedded = box?.embedded === true && box.size !== undefined;
       return this.children.length === 0 &&
+        !this.drawnThrough &&
         !embedded &&
         claim !== undefined &&
         !scalesWithSigma(claim)
@@ -3778,6 +3864,7 @@ export class GoFishNode {
       const d = this.intrinsicDims[dim];
       if (this.pointSize[dim] === undefined || d?.size === undefined) continue;
       const { min = 0, size } = d;
+      this.pointSize[dim] = size;
       this.intrinsicDims[dim] = { ...d, min: 0, size: 0 };
       const at = this.transform.translate[dim];
       if (at === undefined) continue;
@@ -3833,7 +3920,7 @@ export class GoFishNode {
    *  outside its coordinate space reads. A reader inside the space reads
    *  {@link geometry}, where a point of the space has no width. */
   public drawnGeometry(): Geometry {
-    return this.pointSize.some((s) => s !== undefined)
+    return this.isPoint()
       ? this.geometryOf(this.drawnDims()!)
       : this.geometry();
   }
@@ -4539,12 +4626,7 @@ export class GoFishNode {
   ): () => PageBox {
     let box: PageBox | undefined;
     return () =>
-      (box ??= pageBoxOf(
-        this.drawnDims()!,
-        transform,
-        coordinateTransform,
-        toPixel
-      ));
+      (box ??= pageBoxOf(this, transform, coordinateTransform, toPixel));
   }
 
   /** The node's drawing under its `effect` option, which filters the whole

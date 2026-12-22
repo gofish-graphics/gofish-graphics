@@ -4,6 +4,7 @@
 
 import type { GoFishAST } from "../_ast";
 import type { Placeable } from "../_node";
+import { spacesAbove, translateUpTo } from "../_ref";
 import {
   localAnchorPoint,
   type Anchor,
@@ -101,21 +102,30 @@ export class NestedOperand implements Placeable {
 }
 
 /**
- * Offset of `node`'s box `min` from `container`'s box `min`, per axis, in the
- * container's frame: `node`'s own placed min in its parent, plus the
- * translates of every ancestor strictly between `node` and `container` (the
- * same accumulation `GoFishRef.layout` uses), minus the container's local min.
+ * Offset of the operand's box `min` from `container`'s box `min`, per axis, in
+ * the container's frame: its local min, plus the translates from it up to the
+ * container, minus the container's local min. There is none across a
+ * coordinate space, which draws its interior through its transform, so that
+ * is an error.
  */
 export function nestedGap(
-  node: GoFishAST,
+  { name, node }: { name: string; node: GoFishAST },
   container: GoFishAST
 ): [number, number] {
-  return ([0, 1] as const).map((i) => {
-    let min =
-      (node.localAnchor(i, "min") ?? 0) + (node.projectedTranslate(i) ?? 0);
-    for (let a = node.parent; a && a !== container; a = a.parent) {
-      min += a.projectedTranslate(i) ?? 0;
-    }
-    return min - (container.localAnchor(i, "min") ?? 0);
-  }) as [number, number];
+  const [space] = spacesAbove(node, container.parent);
+  if (space !== undefined)
+    throw new Error(
+      `[gofish] a constraint in a layer places "${name}", a mark inside a ` +
+        `${space._space!.type} coordinate space the layer is not inside. A ` +
+        `constraint places marks by translates, and the space draws its ` +
+        `interior through its transform, so no translate puts the mark at a ` +
+        `place outside it. Constrain the mark from inside the space, or ` +
+        `read where it is drawn with a ref (a line or a polygon over it).`
+    );
+  return ([0, 1] as const).map(
+    (i) =>
+      (node.localAnchor(i, "min") ?? 0) +
+      translateUpTo(node, container, i) -
+      (container.localAnchor(i, "min") ?? 0)
+  ) as [number, number];
 }

@@ -379,13 +379,13 @@ pin (`pinAnchor`) does.
 A nested operand's offset is a sum of translates, so a coordinate space between
 the operand and its container breaks it: a `coord` draws its interior through
 its transform, not a translate. A constraint over a mark inside a coordinate
-space the layer is not inside is an error (`refuseAcrossSpace` in
-`layer.tsx`), not a silent misplacement.
+space the layer is not inside is an error (`nestedGap` in
+`nestedOperand.ts`), not a silent misplacement.
 
 ### A ref across a coordinate space
 
 A ref reads its target across a coordinate space when a node with an
-`interiorTransform` (a `coord`) lies between the target and their common
+`_space` (a `coord`) lies between the target and their common
 ancestor. A radial tree is the case: its nodes sit in a polar space, and the
 links between them are drawn in a layer outside it, as straight lines on the
 screen (GoTree's `tree()` does this).
@@ -403,12 +403,13 @@ layer({ w: 320, h: 320 }, [
 
 The rule is that the outside reader sees the mark where it is drawn. The ref's
 local box is the target's box in the space's interior, mapped through
-`interiorTransform` into the space's own frame (`drawnBox` in `_ref.tsx`), and
+`drawInterior` into the space's own frame (`drawnBox` in `_ref.tsx`), and
 its translate walk starts at the space instead of at the target. The mapped box
 follows how the space draws the mark (the `embedded` flag of its drawn box,
 `GoFishNode.drawnDims`): on an axis that is not embedded the mark is ink of
 a fixed pixel size at a mapped point, and on an axis that is, it is an
-extent that warps. So a circle in polar gives its
+extent that warps. A group's box is its own box mapped, and the ink of every point
+inside it, which its own box leaves out (`GoFishNode.boxDrawnBy`). So a circle in polar gives its
 mapped center with its own radius, and a bar gives the bounding box of its
 warped shape. The middle of that box is not in general the image of the bar's
 own middle. The box is read each time the ref is read, as its translate is:

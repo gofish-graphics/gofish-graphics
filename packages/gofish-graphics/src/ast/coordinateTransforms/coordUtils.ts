@@ -1,5 +1,5 @@
 import { CoordinateTransform } from "./coord";
-import { BoundingBox } from "../../util/bbox";
+import { unionAll, type BoundingBox } from "../../util/bbox";
 
 export type TransformedBoundingBox = BoundingBox & {
   width: number;
@@ -105,18 +105,12 @@ export function boundaryImageBox(
     const [x, y] = transform([minX, minY]);
     return { minX: x, maxX: x, minY: y, maxY: y };
   }
-  const edges = [
+  return unionAll(
     edgeBox(transform, [minX, minY], [maxX, minY]),
     edgeBox(transform, [minX, maxY], [maxX, maxY]),
     edgeBox(transform, [minX, minY], [minX, maxY]),
-    edgeBox(transform, [maxX, minY], [maxX, maxY]),
-  ];
-  return {
-    minX: Math.min(...edges.map((b) => b.minX)),
-    maxX: Math.max(...edges.map((b) => b.maxX)),
-    minY: Math.min(...edges.map((b) => b.minY)),
-    maxY: Math.max(...edges.map((b) => b.maxY)),
-  };
+    edgeBox(transform, [maxX, minY], [maxX, maxY])
+  );
 }
 
 /**

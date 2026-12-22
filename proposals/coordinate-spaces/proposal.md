@@ -83,7 +83,7 @@ layer({ coord: Coord.clock() }, [spread({ dir: "x", spacing: 10 }, circles)]);
 
 Each gap is 10 radians, since a gap is in the axis's own unit. Ten radians is more than a turn, so the marks wrap around it in the wrong order. The space now warns:
 
-> the gaps on theta need 50 radians, but a full turn is 6.28, so the marks run past its end. A plain number as a gap on theta is in radians. Write a share of the room instead: fr(1), or percent(n).
+> the fixed gaps and sizes on theta need 50 radians, but a full turn is 6.28 radians, so the marks run past its end. Fixed parts: spread(dir: "x"): spacing 10 × 5 = 50 radians. A plain number as a gap on theta is in radians. For a share of the room, write fr(1) or percent(n).
 
 The draft made the bare number an error. It is kept because positions are native too, so one rule covers both, and because specs already write small gaps in radians.
 

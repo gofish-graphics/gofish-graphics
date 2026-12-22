@@ -111,6 +111,7 @@ export const Region = ({
     {
       key,
       type: "region",
+      drawnThrough: true,
       args: { key, fill, stroke, strokeWidth, opacity, inset },
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],

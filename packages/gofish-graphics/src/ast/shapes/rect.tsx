@@ -252,7 +252,7 @@ export const Rect = ({
           [sizeOn(0), sizeOn(1)],
           aspectRatio,
           [dims[0], dims[1]],
-          [node.measuredIn(0), node.measuredIn(1)]
+          (axis) => node.measuredIn(axis)
         );
 
         const x = positionOf(dims[0], pos[0], w / 2);

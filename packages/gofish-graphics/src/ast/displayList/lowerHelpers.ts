@@ -222,14 +222,26 @@ export const fadeItem = (
 export const lowerChildrenOffset = (
   node: GoFishNode,
   transform: Transform | undefined,
-  coordinateTransform: CoordinateTransform | undefined,
-  dx = 0,
-  dy = 0
-): DisplayList.DisplayItem[] => {
-  const [tx, ty] = displayTranslate(transform);
-  return bakeChildren(node, [tx + dx, ty + dy]).flatMap((d) =>
+  coordinateTransform: CoordinateTransform | undefined
+): DisplayList.DisplayItem[] =>
+  bakeChildren(node, displayTranslate(transform)).flatMap((d) =>
     d.node.INTERNAL_lower(coordinateTransform, d.transform)
   );
+
+/** What `lower` draws with `toPixel` as the pixel map of `node`'s render. */
+export const withToPixel = <T>(
+  node: GoFishNode,
+  toPixel: ToPixel,
+  lower: () => T
+): T => {
+  const session = node.getRenderSession();
+  const saved = session.toPixel;
+  session.toPixel = toPixel;
+  try {
+    return lower();
+  } finally {
+    session.toPixel = saved;
+  }
 };
 
 /** Lower one subtree, `child` and what it holds, at `translate`: flattened

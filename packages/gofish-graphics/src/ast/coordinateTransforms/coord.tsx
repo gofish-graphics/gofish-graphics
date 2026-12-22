@@ -377,6 +377,16 @@ export const whollyPastFrame = (
   size: number
 ): boolean => !IntervalLib.overlaps(iv, { min: 0, max: size });
 
+/** A point of the interior, in y-down pixels, through the math-handed `t`
+ *  ({@link inPixels}). */
+const pointInPixels = (
+  t: CoordinateTransform,
+  [x, y]: [number, number]
+): [number, number] => {
+  const [px, py] = t.transform([x, -y]);
+  return [px, -py];
+};
+
 /**
  * A math-handed transform as the coord's interior lowers through it: the
  * interior stores its geometry in y-down pixels (y = −coordinate y), and the
@@ -387,10 +397,7 @@ export const inPixels = (t: CoordinateTransform): CoordinateTransform => {
   const { facing, outline, frame } = t;
   return {
     ...t,
-    transform: ([x, y]) => {
-      const [px, py] = t.transform([x, -y]);
-      return [px, -py];
-    },
+    transform: (p) => pointInPixels(t, p),
     facing: facing && (([x, y]) => facing([x, -y])),
     outline: outline?.map(([x, y]) => [x, -y]),
     frame: frame && flipY(frame),
@@ -474,15 +481,6 @@ export const coord = createNodeOperator(
           ? undefined
           : coordTransform.domain[axis].size
       ) as Size<number | undefined>,
-      fullCycles: AXES.filter((axis) => {
-        const period = coordinates[axis].traits?.HasCycle?.period;
-        const { size } = coordTransform.domain[axis];
-        return (
-          period !== undefined &&
-          size !== undefined &&
-          Math.abs(size - period) <= 1e-9 * period
-        );
-      }),
       // Coordinates that are not each an axis take a point in all of them.
       point:
         map.dependency === undefined
@@ -1769,7 +1767,7 @@ export const coord = createNodeOperator(
     // the transform layout resolved, in pixels, then shifted by the content
     // offset. A mark outside the space reads a mark inside it through this
     // (`GoFishRef`).
-    coordNode.interiorTransform = () => {
+    coordNode.drawInterior = (p) => {
       const offset = coordNode.renderData?.contentOffset as
         | [number, number]
         | undefined;
@@ -1779,14 +1777,8 @@ export const coord = createNodeOperator(
             `space read a mark inside it before the space was laid out. ` +
             `Lay the space out first: put it before the reader in its layer.`
         );
-      const pixel = inPixels(transformRef.current);
-      return {
-        ...pixel,
-        transform: (p: [number, number]) => {
-          const [x, y] = pixel.transform(p);
-          return [offset[0] + x, offset[1] + y] as [number, number];
-        },
-      };
+      const [x, y] = pointInPixels(transformRef.current, p);
+      return [offset[0] + x, offset[1] + y];
     };
     // The coord's own box lives in its parent's space, so its `dims` option
     // resolves against the parent's names (the hook's `outer` scope).

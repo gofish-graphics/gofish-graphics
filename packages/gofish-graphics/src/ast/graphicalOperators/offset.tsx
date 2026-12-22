@@ -1,7 +1,7 @@
 import { GoFishAST } from "../_ast";
 import { GoFishNode } from "../_node";
 import { createNodeOperator } from "../withGoFish";
-import { lowerChildrenOffset } from "../displayList/lowerHelpers";
+import { lowerChildrenOffset, withToPixel } from "../displayList/lowerHelpers";
 
 /**
  * offset: shift a single child by `(x, y)` pixels **at render time only**.
@@ -54,18 +54,14 @@ export const offset = createNodeOperator<{ x?: number; y?: number }, GoFishAST>(
             transform: { translate: [undefined, undefined] },
           };
         },
-        // The shift comes after the space's map: with no space, that is the
-        // child's own translate.
-        lower: ({ transform, coordinateTransform: space }, _children, node) =>
-          space === undefined
-            ? lowerChildrenOffset(node, transform, undefined, dx, dy)
-            : lowerChildrenOffset(node, transform, {
-                ...space,
-                transform: (p) => {
-                  const [x, y] = space.transform(p);
-                  return [x + dx, y + dy];
-                },
-              }),
+        // The shift is the last step before the page: it comes after any
+        // space's map, so every mark is moved alike, however it is drawn.
+        lower: ({ transform, coordinateTransform, toPixel }, _children, node) =>
+          withToPixel(
+            node,
+            ([x, y]) => toPixel([x + dx, y + dy]),
+            () => lowerChildrenOffset(node, transform, coordinateTransform)
+          ),
       },
       children
     );

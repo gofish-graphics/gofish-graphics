@@ -13,17 +13,24 @@ import * as GoFish from "../lib";
 import { coordinatesOf } from "../ast/coordinateTransforms/coord";
 import { lockAspect } from "../ast/dims";
 import { DEGREE, PIXEL, RADIAN } from "../ast/measure";
-import { check, items, report, type Pt } from "./testHelpers";
+import { check, items, pointsOf, report, type Pt } from "./testHelpers";
 
 const {
   circle,
+  Binning,
+  chart,
   Coord,
   datum,
+  Effect,
   enclose,
+  field,
   fr,
   layer,
   offset,
+  partition,
   percent,
+  petal,
+  polygon,
   rect,
   ref,
   Shape,
@@ -67,6 +74,12 @@ const circles = (dl: any): Pt[] =>
   items(dl)
     .filter((it) => it.kind === "ellipse")
     .map((it) => [it.cx, it.cy] as Pt);
+
+/** The groups of a display list, outermost first. */
+const groupsOf = (list: any[]): any[] =>
+  list.flatMap((it) =>
+    it.kind === "group" ? [it, ...groupsOf(it.children)] : []
+  );
 
 async function main() {
   console.log("\n# a coordinate not in pixels says what it is measured in");
@@ -263,7 +276,9 @@ async function main() {
     check(
       "gaps past the end of the turn warn once, in radians",
       tooMuch.length === 1 &&
-        tooMuch[0].includes("a full turn is 6.28") &&
+        tooMuch[0].includes("need 50 radians") &&
+        tooMuch[0].includes("a full turn is 6.28 radians") &&
+        tooMuch[0].includes("spacing 10 × 5 = 50 radians") &&
         tooMuch[0].includes("fr(1)") &&
         tooMuch[0].includes("percent(n)"),
       JSON.stringify(tooMuch)
@@ -368,34 +383,153 @@ async function main() {
     );
   }
 
+  // A group's box is around the points of its marks, so a reader outside
+  // the space, and the region of an effect, take in what they draw.
+  {
+    const dl = await layer({ w: 300, h: 300 }, [
+      layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+        layer([circle({ r: 20, x: 0.5, y: 80 })]).name("group"),
+      ]),
+    ])
+      .relate(() => [
+        enclose({ shape: Shape.box(), padding: 2, fill: "red" }, [
+          ref("group"),
+        ]),
+      ])
+      .toDisplayList();
+    const box = items(dl).find((it) => it.style?.fill === "red") as any;
+    check(
+      "a box around a group of points holds them as drawn",
+      near(box.w, 44) && near(box.h, 44),
+      JSON.stringify(box)
+    );
+  }
+  {
+    const dl = await inClock([
+      layer({ effect: Effect.blur(1) }, [
+        spread(
+          { dir: "x", spacing: fr(1), y: 80 },
+          [1, 2, 3, 4].map(() => circle({ r: 20 }))
+        ),
+      ]),
+    ]);
+    const { region } = groupsOf(dl.items as any[]).find((g) => g.filter).filter;
+    check(
+      "an effect on a group of points holds them as drawn",
+      region.x <= 50 &&
+        region.y <= 50 &&
+        region.x + region.w >= 250 &&
+        region.y + region.h >= 250,
+      JSON.stringify(region)
+    );
+  }
+  // offset moves a mark however it is drawn: a petal, a nested space.
+  for (const [name, mark] of [
+    ["a petal", () => petal({ w: datum(1), h: 60, fill: "black" })],
+    [
+      "a nested space",
+      () =>
+        layer({ coord: Coord.clock(), w: 40, h: 40, x: 1, y: 60 }, [
+          rect({ w: datum(1), h: 20, fill: "black" }),
+        ]),
+    ],
+  ] as const) {
+    const d = async (by: object) =>
+      (items(await inClock([offset(by, [mark()])])) as any[])
+        .filter((it) => it.d)
+        .map((it) => /M(-?[\d.]+)[, ](-?[\d.]+)/.exec(it.d)!.slice(1).map(Number));
+    const [from, to] = [await d({}), await d({ x: 50 })];
+    check(
+      `offset moves ${name}`,
+      from.length > 0 &&
+        from.every(
+          ([x, y], i) =>
+            Math.abs(to[i][0] - x - 50) < 1e-3 && Math.abs(to[i][1] - y) < 1e-3
+        ),
+      JSON.stringify([from, to])
+    );
+  }
+
+  console.log("\n# a point has the size it is laid out at");
+
+  // A bubble in a cell claims nothing, and is drawn at its size.
+  {
+    const rows = [1, 2, 7, 8, 9, 14].map((t) => ({ t, n: t }));
+    const dl = await chart(rows, { coord: Coord.clock(), axes: false })
+      .flow(partition({ by: field("t").bin(Binning.step(6)), dir: "y" }))
+      .mark(circle({ r: field("n").sum() }))
+      .toDisplayList({ w: 300, h: 300 });
+    const rs = items(dl)
+      .filter((it) => it.kind === "ellipse")
+      .map((it) => [it.rx, it.ry] as [number, number]);
+    check(
+      "bubbles in the cells of a ring are round",
+      rs.length === 3 && rs.every(([rx, ry]) => rx > 0 && near(rx, ry)),
+      JSON.stringify(rs)
+    );
+  }
+  // A polygon's points are places in the space, so it has its lengths.
+  {
+    const wedge = () =>
+      polygon({
+        points: [
+          [0, 0],
+          [1, 0],
+          [1, 100],
+          [0, 100],
+        ],
+        fill: "black",
+      });
+    const dl = await inClock([
+      spread({ dir: "x", spacing: 0.1 }, [wedge(), wedge(), wedge()]),
+    ]);
+    const ends = (items(dl) as any[])
+      .filter((it) => it.d)
+      .map((it) =>
+        Math.max(
+          ...pointsOf(it.d)
+            .filter(([x, y]) => Math.hypot(x - 150, y - 150) > 50)
+            .map(clockAngle)
+        )
+      );
+    check(
+      "polygons side by side on an angle do not overlap",
+      ends.length === 3 &&
+        ends.every((a, i) => Math.abs(a - (1 + 1.1 * i)) < 1e-3),
+      JSON.stringify(ends)
+    );
+  }
+
   console.log("\n# the aspect lock holds between sizes in one unit");
 
+  const units = (w: unknown, h: unknown) => (axis: 0 | 1) =>
+    [w, h][axis] as any;
   const data = { size: value(1), embedded: true };
   const ink = { size: 10, embedded: false };
   check(
     "two data sizes in pixels are contained in the ratio",
-    JSON.stringify(lockAspect([40, 20], 1, [data, data], [PIXEL, PIXEL])) ===
+    JSON.stringify(lockAspect([40, 20], 1, [data, data], units(PIXEL, PIXEL))) ===
       "[20,20]"
   );
   check(
     "two data sizes in one data unit are contained in the ratio",
-    JSON.stringify(lockAspect([40, 20], 1, [data, data], [DEGREE, DEGREE])) ===
+    JSON.stringify(lockAspect([40, 20], 1, [data, data], units(DEGREE, DEGREE))) ===
       "[20,20]"
   );
   check(
     "a data size in radians and one in pixels are each kept",
-    JSON.stringify(lockAspect([0.3, 20], 1, [data, data], [RADIAN, PIXEL])) ===
+    JSON.stringify(lockAspect([0.3, 20], 1, [data, data], units(RADIAN, PIXEL))) ===
       "[0.3,20]"
   );
   check(
     "a data size in radians does not set a size in pixels",
     JSON.stringify(
-      lockAspect([0.3, 20], 1, [data, { embedded: true }], [RADIAN, PIXEL])
+      lockAspect([0.3, 20], 1, [data, { embedded: true }], units(RADIAN, PIXEL))
     ) === "[0.3,20]"
   );
   check(
     "ink is pixels on any axis, so two inks are held",
-    JSON.stringify(lockAspect([40, 20], 1, [ink, ink], [RADIAN, PIXEL])) ===
+    JSON.stringify(lockAspect([40, 20], 1, [ink, ink], units(RADIAN, PIXEL))) ===
       "[20,20]"
   );
 

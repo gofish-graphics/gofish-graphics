@@ -23,7 +23,6 @@ import { ORDINAL, UNDEFINED, UnderlyingSpace } from "./underlyingSpace";
 import type { Extent } from "./extent";
 import type { Placeable, RenderSession } from "./_node";
 import { boxOfDims, boxOutline, type Geometry } from "./geometry";
-import { boundaryImageBox } from "./coordinateTransforms/coordUtils";
 import type { DisplayList } from "gofish-ir";
 type DisplayListItem = DisplayList.DisplayItem;
 import { isToken, Token } from "./createName";
@@ -80,6 +79,10 @@ export class GoFishRef {
   /** The common ancestor of this ref and its target, set by `layout`: the
    *  ref stands where its target is, read through it (see `transform`). */
   private lca?: GoFishAST;
+  /** The coordinate space it reads its target across ({@link crossing}),
+   *  set by `layout`. Every read of a laid-out ref asks it, so it is not
+   *  walked for each time. */
+  private across?: GoFishNode;
   /** Per axis, a translate an authoritative pin (`pinAnchor`) set, which
    *  replaces the one read off the target. */
   private pinned: [number | undefined, number | undefined] = [
@@ -107,7 +110,7 @@ export class GoFishRef {
     // frame (`intrinsicDims`), so the walk starts at the space.
     return (
       this.pinned[dir] ??
-      translateUpTo(this.crossing() ?? this.selectedNode, this.lca, dir) -
+      translateUpTo(this.across ?? this.selectedNode, this.lca, dir) -
         translateUpTo(this.parent, this.lca, dir)
     );
   }
@@ -125,10 +128,9 @@ export class GoFishRef {
    */
   private get intrinsicDims(): Dimensions | undefined {
     if (this.lca === undefined || !this.selectedNode) return undefined;
-    const across = this.crossing();
-    return across === undefined
+    return this.across === undefined
       ? this.targetDims
-      : drawnBox(this.selectedNode, across);
+      : drawnBox(this.selectedNode, this.across);
   }
 
   public readonly selection?: string | Token | (Token | string | number)[];
@@ -434,6 +436,7 @@ export class GoFishRef {
     // The ref's own translate is never part of the walks, so laying the
     // ref out again reads the same place (#928).
     this.lca = findLeastCommonAncestor(this, this.selectedNode);
+    this.across = this.crossing();
     this.pinned = [undefined, undefined];
 
     this.targetDims = this.selectedNode.intrinsicDims;
@@ -455,7 +458,7 @@ export class GoFishRef {
   public geometry(): Geometry {
     if (!this.selectedNode)
       throw new Error("[gofish] geometry() called on an unresolved ref");
-    if (this.crossing() === undefined) return this.selectedNode.geometry();
+    if (this.across === undefined) return this.selectedNode.geometry();
     // Across a coordinate space, a point mark is drawn unwarped at its
     // mapped center, so its shape is its own, as drawn; a mark with an
     // extent is read as its drawn box (`intrinsicDims`).
@@ -496,7 +499,7 @@ export class GoFishRef {
     // Until the anchor's local point is determined, only the local min is
     // recordable (mirrors GoFishNode.place).
     if (!anchorDetermined(intrinsic, anchor)) {
-      if (anchor === "min" && this.crossing() === undefined)
+      if (anchor === "min" && this.across === undefined)
         this.targetDims![dir].min = value;
       return;
     }
@@ -1040,7 +1043,7 @@ export const findLeastCommonAncestor = (
 
 /** The sum of the translates from `from` up to `stop`, `stop`'s own left
  *  out: where `from`'s frame sits in `stop`'s interior. */
-const translateUpTo = (
+export const translateUpTo = (
   from: GoFishAST | undefined,
   stop: GoFishAST | undefined,
   dir: Direction
@@ -1070,66 +1073,43 @@ export const spacesAbove = (
   return spaces;
 };
 
-/** Whether `node` draws as ink of a fixed pixel size at one point of a
- *  coordinate space on `axis`: the box it is drawn at says it does not
- *  embed there (see `GoFishNode.resolveEmbedding`): a mark sized in pixels,
- *  a placed text or image. A node whose box says nothing (a group) is an
- *  extent of the space. It says how the mark is drawn, not whether it takes
- *  room: an arc 12 px thick draws its thickness as ink and takes 12 px of r
- *  (`GoFishNode.pointSize` is the mark that takes none). */
-const inkOn = (node: GoFishNode, axis: 0 | 1): boolean =>
-  node.drawnDims()?.[axis]?.embedded === false;
+/** The innermost coordinate space `node` is drawn through, the first of
+ *  {@link spacesAbove}, or undefined outside every space. */
+export const innermostSpace = (node: GoFishAST): GoFishNode | undefined => {
+  for (let child = node, n = node.parent; n; child = n, n = n.parent)
+    if (n._space !== undefined && n._space.operand !== child) return n;
+  return undefined;
+};
 
-/** Whether `node` draws as ink at one point of a coordinate space on both
- *  axes. */
+/** Whether `node` draws as ink of a fixed pixel size at one point of a
+ *  coordinate space, on both axes: the box it is drawn at says it embeds on
+ *  neither (see `GoFishNode.resolveEmbedding`): a mark sized in pixels, a
+ *  placed text or image. A node whose box says nothing (a group) is an
+ *  extent of the space. */
 const drawnAsPoint = (node: GoFishNode): boolean =>
-  inkOn(node, 0) && inkOn(node, 1);
+  node.drawnDims()!.every((d) => d.embedded === false);
 
 /**
  * Where `space` draws `target`, a node inside it, as a box in the space's
- * own frame (see `GoFishRef.intrinsicDims`). The target's box in the
- * space's interior is its local box moved by the translates from it up to
- * the space. On each axis it does not embed, the box collapses to its
- * middle and its size is pixels of ink around the mapped point. The rest is
- * mapped through the space's `interiorTransform`, and the image's bounding
- * box is widened by the ink: by half its own size on each axis for a point
- * mark, and all round by half the thickness of a warped line.
+ * own frame (see `GoFishRef.intrinsicDims`): the target sits in the space's
+ * interior at the translates from it up to the space, and the space draws
+ * the interior through its map (`GoFishNode.boxDrawnBy`).
  */
 function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
-  // The box it is drawn at: a point of the space (`GoFishNode.pointSize`)
-  // is drawn at its pixel size.
-  const local = target.drawnDims();
-  if (!local)
+  if (target.intrinsicDims === undefined)
     throw new Error(
       `[gofish] a mark outside a coordinate space read a mark inside it ` +
         `before the mark was laid out`
     );
-  const ends = ([0, 1] as const).map((axis) => {
-    const { min = 0, size = 0 } = local[axis];
-    const lo = translateUpTo(target, space, axis) + min;
-    if (local[axis].embedded !== false) return { lo, hi: lo + size, ink: 0 };
-    const mid = lo + size / 2;
-    return { lo: mid, hi: mid, ink: size };
+  const box = target.boxDrawnBy(space.drawInterior!, [
+    translateUpTo(target, space, 0),
+    translateUpTo(target, space, 1),
+  ]);
+  const axisDims = (min: number, max: number) => ({
+    min,
+    size: max - min,
+    center: (min + max) / 2,
+    max,
   });
-  const image = boundaryImageBox(
-    ends[0].lo,
-    ends[0].hi,
-    ends[1].lo,
-    ends[1].hi,
-    space.interiorTransform!().transform
-  );
-  const thickness = Math.max(ends[0].ink, ends[1].ink) / 2;
-  const pad: [number, number] = local.every((d) => d.embedded === false)
-    ? [ends[0].ink / 2, ends[1].ink / 2]
-    : [thickness, thickness];
-  const axisDims = (lo: number, hi: number, p: number) => ({
-    min: lo - p,
-    size: hi - lo + 2 * p,
-    center: (lo + hi) / 2,
-    max: hi + p,
-  });
-  return [
-    axisDims(image.minX, image.maxX, pad[0]),
-    axisDims(image.minY, image.maxY, pad[1]),
-  ];
+  return [axisDims(box.minX, box.maxX), axisDims(box.minY, box.maxY)];
 }

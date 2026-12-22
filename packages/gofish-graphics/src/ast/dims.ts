@@ -193,6 +193,18 @@ export type PointCoordinates = {
   readonly wrote: (k: number, value: MaybeValue<number>) => void;
 };
 
+/** Whether `space` spans exactly one full period on `axis`, so its two ends
+ *  there meet (a clock's θ). */
+export const isFullTurn = (space: SpaceDeclaration, axis: 0 | 1): boolean => {
+  const period = space.coordinates[axis].traits?.HasCycle?.period;
+  const sweep = space.sweep[axis];
+  return (
+    period !== undefined &&
+    sweep !== undefined &&
+    Math.abs(sweep - period) <= 1e-9 * period
+  );
+};
+
 /** The scope outside every coordinate space. */
 export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
 
@@ -205,9 +217,7 @@ export type SpaceDeclaration = {
   /** Per axis that cycles, the part of its period the space spans, in its
    *  own units (a clock: 2π radians on θ). It is known before layout, so it
    *  is the room a `percent` on that axis is a share of. */
-  sweep?: Size<number | undefined>;
-  /** Axes whose sweep is exactly one full period. */
-  fullCycles?: readonly Direction[];
+  sweep: Size<number | undefined>;
   /** Set when the coordinates are not each an axis (three of a plane):
    *  then a point is written in all of them. */
   point?: PointCoordinates;
@@ -579,7 +589,7 @@ export const positionOf = (
 /**
  * A box's sizes `[w, h]` held at `w / h = aspectRatio`, where the two sizes
  * are in units that compare. A size that is a length of its space
- * (`embedded`) is in the unit its axis is measured in (`units`,
+ * (`embedded`) is in the unit its axis is measured in (`unitOn`,
  * `GoFishNode.measuredIn`), and a size that is ink is in pixels. Two sizes
  * in one unit (both pixels, as on every axis outside a coordinate space,
  * or both degrees in a geo space) are held: a data size on one axis sets
@@ -595,11 +605,11 @@ export const lockAspect = (
     { size?: unknown; embedded?: boolean },
     { size?: unknown; embedded?: boolean },
   ],
-  units: readonly [HasUnit, HasUnit]
+  unitOn: (axis: 0 | 1) => HasUnit
 ): [number, number] => {
   if (aspectRatio === undefined || !(aspectRatio > 0)) return [w, h];
   const [wUnit, hUnit] = ([0, 1] as const).map((k) =>
-    dims[k].embedded === false ? PIXEL : units[k]
+    dims[k].embedded === false ? PIXEL : unitOn(k)
   );
   if (!sameUnit(wUnit, hUnit)) return [w, h];
   const wIsData = isValue(dims[0].size);

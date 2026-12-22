@@ -843,7 +843,7 @@ their titles in `lower` (see
 [Flattening the Scenegraph](/internals/layout/coord-flattening)). An UNDEFINED
 child carries no opinion in every fold, alignments included. A `ref` from
 outside the space to a mark inside it is a pixel box too: it reads the mark
-where the space draws it (`GoFishNode.interiorTransform`), so it reports
+where the space draws it (`GoFishNode.drawInterior`), so it reports
 UNDEFINED and claims nothing. A layer's constraint cannot place a mark inside
 a space it is not inside, since no translate puts it there, so that is an
 error.
@@ -1815,13 +1815,18 @@ space only keeps more room at its rim (`GoFishNode.reach`).
 A size in pixels beside one in the space is not a glyph's. An arc 12 px thick
 sweeps an angle, and its thickness is a length of r, which is in pixels, so
 it takes 12 px there. On an axis not in pixels such a thickness claims
-nothing. A size made a length of the space by hand (`embedded: true`) is one.
+nothing. A size made a length of the space by hand (`embedded: true`) is one. So
+is the size of a shape whose outline is written in the space's coordinates and
+drawn through it, a polygon or a region (`GoFishNode.drawnThrough`).
 
 `GoFishNode.pointSize` is the one record of the rule: per axis, the pixel size
-a point is drawn at. It is decided once, from the claim (`claimOnce`), for
-every leaf. The layout reads it, and so do the readers that draw the mark or
-read it from outside the space: `drawnDims` (which `lower`, `pageBox` and a
-ref across the space read), and `drawnGeometry` for its shape. A reader inside
+a point is drawn at. Whether a leaf is a point is decided once, from its claim
+(`claimOnce`), and the size is the one its layout gives it. The two differ for
+a bubble sized by data in a cell, which claims nothing. The readers that draw
+the mark or read it from outside the space use the size: `drawnDims` (which
+`lower` reads), `boxDrawnBy` for where the space draws a node's box (which
+`pageBox`, an effect's region and a ref across the space read), and
+`drawnGeometry` for its shape. A reader inside
 the space sees a box of size 0, which is right for a line between two points,
 since it meets their centers. An outline around discs is measured on the
 screen, so it goes outside the space over refs, and `enclose` inside is an

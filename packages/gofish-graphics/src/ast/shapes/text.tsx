@@ -309,14 +309,13 @@ export const Text = (
         ];
         // The glyph anchor in screen pixels below the origin: the box's top
         // in pixels, less the glyphs' top.
-        const top = orientDims(box, node.yFrame.direction)[1].min!;
-        const glyphDy = top - minY;
+        const glyphDy = orientDims(box, node.yFrame.direction)[1].min! - minY;
         return {
           intrinsicDims: box,
           transform: {
             translate: [positionX, positionY],
           },
-          renderData: { layout, glyphDy, corner: [minX, top] },
+          renderData: { layout, glyphDy },
         };
       },
       // IR lowering. The glyph anchor is the origin mapped through `toPixel`
@@ -350,15 +349,15 @@ export const Text = (
           y.center,
         ]);
         const [originX, originY] = displayTranslate(transform);
-        const { corner } = renderData as { corner: [number, number] };
-        const [anchorX, anchorY] = [
-          originX + shiftX + intrinsicDims![0].min! - corner[0],
-          originY + shiftY + intrinsicDims![1].min! - corner[1],
-        ];
         // `glyphDy` is in screen pixels (a text is drawn upright at its
         // point even inside a coordinate space), so it applies after the
         // origin maps through `toPixel`.
         const glyphDy = (renderData as { glyphDy?: number })?.glyphDy ?? 0;
+        const { minX, minY } = measure().rel;
+        const [anchorX, anchorY] = [
+          originX + shiftX + intrinsicDims![0].min! - minX,
+          originY + shiftY + intrinsicDims![1].min! - (glyphDy + minY),
+        ];
         const [px, originPy] = toPixel([anchorX, anchorY]);
         const py = originPy + glyphDy;
 

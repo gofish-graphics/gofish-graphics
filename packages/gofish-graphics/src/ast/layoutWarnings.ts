@@ -13,6 +13,7 @@ import * as Pwl from "./solver/pwl";
 import { measuredInPixels, PIXEL, unitPlural } from "./measure";
 import type { HasUnit } from "./schema";
 import type { Slot } from "./solver/scopes";
+import { isFullTurn } from "./dims";
 import { isFr, printLength, type Length, type LengthValue } from "./length";
 
 /**
@@ -78,18 +79,45 @@ const LAYOUT_WARNING_PREFIX = "[gofish:layout]";
 
 const px = (v: number) => `${Math.round(v * 10) / 10} px`;
 
+/** An amount as a message writes it, in `unit`. */
+type Amount = (v: number) => string;
+const amountIn = (unit: HasUnit): Amount =>
+  measuredInPixels(unit)
+    ? px
+    : (v) => `${Math.round(v * 100) / 100} ${unitPlural(unit)}`;
+
+/** The distribute `node` lays its children out with along `axis`, if any:
+ *  a spread's or a stack's, or one written on a layer. */
+export const distributeOn = (
+  node: GoFishNode,
+  axis: 0 | 1
+): DistributeConstraint | undefined =>
+  node.constraints.find(
+    (c): c is DistributeConstraint =>
+      c.type === "distribute" && axisIndex(c.dir) === axis
+  );
+
 /** The distribute of the spread or stack `node` is along `axis`, if it is
  *  one (a ring that seats its chrome with a distribute is not). */
 export const chainOn = (
   node: GoFishNode,
   axis: 0 | 1
 ): DistributeConstraint | undefined =>
-  node.axisDir !== axis
-    ? undefined
-    : node.constraints.find(
-        (c): c is DistributeConstraint =>
-          c.type === "distribute" && axisIndex(c.dir) === axis
-      );
+  node.axisDir !== axis ? undefined : distributeOn(node, axis);
+
+/** Whether `node`'s `chain` spaces its children around a full turn on
+ *  `axis`, so the first and the last are neighbors and one more gap parts
+ *  them. */
+export const closesTurn = (
+  node: GoFishNode,
+  chain: DistributeConstraint,
+  axis: 0 | 1
+): boolean => {
+  if (chain.glue || chain.spacing.kind !== "box" || chain.children.length < 2)
+    return false;
+  const space = node.unnestedScope(axis)?._space;
+  return space !== undefined && isFullTurn(space, axis);
+};
 
 /** `node` as its operator or mark and key: `spread(by: "site")`,
  *  `stack(by: "species")`, `chart`, `rect(key: "Lake A")`. */
@@ -177,12 +205,14 @@ function culprit(
  * the rest (text, literal sizes and positions, chrome). `ofContent` says
  * the pixels are those of the content `node` fits into its own size, not
  * its own claim, which for a node with a size of its own is that size.
+ * Parts are measured in the axis's unit, which `amount` writes.
  */
 function fixedParts(
   node: GoFishNode,
   axis: 0 | 1,
   total: number,
-  ofContent: boolean
+  ofContent: boolean,
+  amount: Amount
 ): { part: string; px: number }[] {
   // Each description's parts, by their pixels: parts of one description
   // can differ (two panels of one kind, a percent spacing in two slots).
@@ -200,9 +230,13 @@ function fixedParts(
       add(`${describeNode(n)}: its own size`, fixedPx(n, axis));
       return;
     }
-    const chain = chainOn(n, axis);
+    // Inside a coordinate space no ring seats chrome, so every distribute
+    // is the content's (a tree's gaps).
+    const chain =
+      node._space === undefined ? chainOn(n, axis) : distributeOn(n, axis);
     if (chain !== undefined && chain.spacing.kind === "box") {
-      const gaps = chain.children.length - 1;
+      const gaps =
+        chain.children.length - 1 + (closesTurn(n, chain, axis) ? 1 : 0);
       // A length spacing's fixed pixels are its gap at σ = 0.
       const each = Pwl.at(n.gapOf(chain, axis), 0);
       const gap = chain.spacing.gap;
@@ -217,7 +251,7 @@ function fixedParts(
     return [{ part: "its own size", px: total }];
   visit(node);
   const parts = [...groups].map(([key, sizes]) => ({
-    part: groupedPart(key, sizes),
+    part: groupedPart(key, sizes, amount),
     px: sizes.reduce((a, s) => a + s, 0),
   }));
   const named = parts.reduce((a, p) => a + p.px, 0);
@@ -234,14 +268,14 @@ function fixedParts(
  * the description; parts of one size are `×count`; parts of differing sizes
  * list them, `216 px + 504 px`, or past four give their range.
  */
-function groupedPart(key: string, sizes: number[]): string {
+function groupedPart(key: string, sizes: number[], amount: Amount): string {
   if (sizes.length === 1) return key;
   const same = sizes.every((s) => !Pwl.overflows(Math.abs(s - sizes[0]), 0));
   if (same) return `${key}, ×${sizes.length}`;
-  if (sizes.length <= 4) return `${key}, ${sizes.map(px).join(" + ")}`;
+  if (sizes.length <= 4) return `${key}, ${sizes.map(amount).join(" + ")}`;
   return (
-    `${key}, ×${sizes.length} from ${px(Math.min(...sizes))} ` +
-    `to ${px(Math.max(...sizes))}`
+    `${key}, ×${sizes.length} from ${amount(Math.min(...sizes))} ` +
+    `to ${amount(Math.max(...sizes))}`
   );
 }
 
@@ -272,13 +306,13 @@ export function fixedOverflow(
     axis,
     at.px,
     at.available,
-    fixedParts(at.node, axis, at.px, at.node === start)
+    fixedParts(at.node, axis, at.px, at.node === start, px)
   );
 }
 
 /** A `fixed-overflow` warning for the coordinate space `coord`, whose axis
- *  is in `unit`: pixels take no room there, so its fixed parts are the gaps
- *  written in that unit (`spacing: 10` in a clock is 10 radians). */
+ *  is in `unit`: its fixed parts are the gaps and sizes in that unit
+ *  (`spacing: 10` in a clock is 10 radians). */
 function overBudget(
   coord: GoFishNode,
   axis: 0 | 1,
@@ -288,20 +322,22 @@ function overBudget(
 ): LayoutWarning {
   const space = coord._space!;
   const { name } = space.coordinates[axis];
-  const amount = (v: number) => `${Math.round(v * 100) / 100}`;
-  const room = space.fullCycles?.includes(axis) ? "a full turn" : "the space";
+  const amount = amountIn(unit);
+  const parts = fixedParts(coord, axis, needed, true, amount);
   return {
     kind: "fixed-overflow",
     node: describeNode(coord),
     axis: axisName(axis),
     needed,
     available,
-    parts: [{ part: "gaps", px: needed }],
+    parts,
     message:
-      `the gaps on ${name} need ${amount(needed)} ${unitPlural(unit)}, but ${room} is ` +
-      `${amount(available)}, so the marks run past its end. A plain number ` +
-      `as a gap on ${name} is in ${unitPlural(unit)}. Write a share of the room ` +
-      `instead: fr(1), or percent(n).`,
+      `the fixed gaps and sizes on ${name} need ${amount(needed)}, but ` +
+      `${isFullTurn(space, axis) ? "a full turn" : "the space"} is ` +
+      `${amount(available)}, so the marks run past its end. Fixed parts: ` +
+      parts.map((p) => `${p.part} = ${amount(p.px)}`).join("; ") +
+      `. A plain number as a gap on ${name} is in ${unitPlural(unit)}. For ` +
+      `a share of the room, write fr(1) or percent(n).`,
   };
 }
 
