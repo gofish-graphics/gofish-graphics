@@ -41,9 +41,10 @@ SETS = [
 ]
 
 # Each group's two steps, class to sex and sex to fate: { from, to, fate }.
+# Later rows are drawn on top, so the survivors come last.
 STEPS = [
     {"from": f"{d['id']} {a}", "to": f"{d['id']} {b}", "fate": d["fate"]}
-    for d in GROUPS
+    for d in reversed(GROUPS)
     for a, b in (("class", "sex"), ("sex", "fate"))
 ]
 

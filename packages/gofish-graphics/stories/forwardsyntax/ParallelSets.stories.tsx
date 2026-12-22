@@ -39,7 +39,8 @@ const sets = (["class", "sex", "fate"] as const).flatMap((variable) =>
 );
 
 // Each group's two steps, class to sex and sex to fate: { from, to, fate }.
-const steps = groups.flatMap((d) => [
+// Later rows are drawn on top, so the survivors come last.
+const steps = [...groups].reverse().flatMap((d) => [
   { from: `${d.id} class`, to: `${d.id} sex`, fate: d.fate },
   { from: `${d.id} sex`, to: `${d.id} fate`, fate: d.fate },
 ]);
