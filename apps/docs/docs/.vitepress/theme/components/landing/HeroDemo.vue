@@ -96,7 +96,6 @@ watch([playing, visible], ([play, inView], _, cleanup) => {
                 width: m.w + 'px',
                 height: m.h + 'px',
                 rx: (view ? m.w / 2 : 3) + 'px',
-                ry: (view ? m.h / 2 : 3) + 'px',
               }"
             />
             <image

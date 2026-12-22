@@ -2,9 +2,8 @@
 import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import diagram from "./hero/composition.svg?raw";
 const open = ref(false);
-const drag = ref<number | null>(null);
+const dragging = ref(false);
 const progress = ref(0);
-const previous = ref(false);
 const travel = ref(115);
 let frame = 0;
 let narrow: MediaQueryList;
@@ -12,8 +11,6 @@ function resize() {
   travel.value = narrow.matches ? 105 : 115;
 }
 onMounted(() => {
-  previous.value =
-    new URLSearchParams(location.search).get("zipper") === "smooth";
   narrow = window.matchMedia("(max-width: 330px)");
   resize();
   narrow.addEventListener("change", resize);
@@ -45,8 +42,13 @@ function ease(t: number) {
   const u = Math.min(1, Math.max(0, t));
   return u * u * (3 - 2 * u);
 }
+// Overlap adjacent easing windows so the bars start moving right before the
+// groups finish fanning out, rounding the bend.
+const separate = computed(() => ease(progress.value / 0.29));
 const fan = computed(() => ease((progress.value - 0.17) / 0.4));
-const axis = computed(() => -28 - 20 * ease(progress.value / 0.29));
+const peel = computed(() => ease((progress.value - 0.4) / 0.43));
+const bars = computed(() => ease((progress.value - 0.69) / 0.31));
+const axis = computed(() => -28 - 20 * separate.value);
 const slider = computed(() => 131 + travel.value * progress.value);
 
 // Trace the tilted, 50 × 62 sheets in the chart's own coordinates.
@@ -105,17 +107,18 @@ function move(e: PointerEvent) {
   const dx = e.clientX - gesture.start;
   if (!moved && Math.abs(dx) < 4) return;
   moved = true;
-  progress.value = drag.value = Math.min(
+  dragging.value = true;
+  progress.value = Math.min(
     1,
     Math.max(0, gesture.initial + dx / gesture.travel)
   );
 }
 function finish(e: PointerEvent) {
   if (!gesture || e.pointerId !== gesture.id) return;
-  if (e.type === "pointerup" && drag.value !== null)
-    open.value = drag.value >= 0.5;
+  if (e.type === "pointerup" && dragging.value)
+    open.value = progress.value >= 0.5;
   gesture = undefined;
-  drag.value = null;
+  dragging.value = false;
   settle(880);
 }
 function toggle(e: MouseEvent) {
@@ -130,12 +133,14 @@ function toggle(e: MouseEvent) {
   <button
     type="button"
     class="sketch pull-chart"
-    :class="{ dragging: drag !== null }"
+    :class="{ dragging }"
     :aria-pressed="open"
     aria-label="Unzip the chart into axes, group spacing, bar spacing and individual bars"
     :style="{
-      '--pull': progress,
+      '--separate': separate,
       '--fan': fan,
+      '--peel': peel,
+      '--bars': bars,
       '--axes-x': axis,
       '--slider': (slider / 270) * 100 + '%',
     }"
@@ -147,7 +152,6 @@ function toggle(e: MouseEvent) {
     @click="toggle"
   >
     <svg
-      v-if="!previous"
       class="edge-rails"
       viewBox="0 0 270 104"
       aria-hidden="true"
@@ -162,14 +166,6 @@ function toggle(e: MouseEvent) {
         />
       </g>
     </svg>
-    <span v-else class="zipper-rails" aria-hidden="true">
-      <svg viewBox="0 0 220 20" preserveAspectRatio="none" fill="none">
-        <path d="M0 3 Q80 3 148 1 T220 10" />
-        <path d="M0 5 Q80 5 148 3 T220 12" class="teeth" />
-        <path d="M0 16 Q80 16 148 18 T220 14" />
-        <path d="M0 14 Q80 14 148 16 T220 12" class="teeth" />
-      </svg>
-    </span>
     <span class="grip" aria-hidden="true">
       <svg viewBox="0 0 46 36">
         <path
@@ -215,32 +211,19 @@ function toggle(e: MouseEvent) {
   width: 100%;
   height: auto;
 }
-/* Overlap adjacent easing windows so the bars start moving right
-   before the groups finish fanning out, rounding the bend. */
-.pull-chart {
-  --origin-x: -28;
-  --a: clamp(0, var(--pull) / 0.29, 1);
-
-  --c: clamp(0, (var(--pull) - 0.4) / 0.43, 1);
-  --d: clamp(0, (var(--pull) - 0.69) / 0.31, 1);
-  --separate: calc(var(--a) * var(--a) * (3 - 2 * var(--a)));
-
-  --peel: calc(var(--c) * var(--c) * (3 - 2 * var(--c)));
-  --bars: calc(var(--d) * var(--d) * (3 - 2 * var(--d)));
-}
 .drawing :deep(.axes) {
   transform: translateX(calc(var(--axes-x) * 1px));
 }
 .drawing :deep(.outer),
 .drawing :deep(.names) {
-  transform: translateX(calc(var(--origin-x) * 1px));
+  transform: translateX(-28px);
 }
 .drawing :deep(.inner),
 .drawing :deep(.front) {
   transform: translate(
       calc(
-        var(--origin-x) * 1px * (1 - var(--fan)) + (var(--dx) + 4px) *
-          var(--fan) + var(--lift, 0px) * var(--peel)
+        -28px * (1 - var(--fan)) + (var(--dx) + 4px) * var(--fan) +
+          var(--lift, 0px) * var(--peel)
       ),
       calc((var(--dy) * 1.13 - 2px) * var(--fan))
     )
@@ -283,20 +266,6 @@ function toggle(e: MouseEvent) {
 }
 /* Each rail is a continuous curve, ending just inside the slider.
    Its facing edge follows the fan while the teeth keep their pitch. */
-.zipper-rails {
-  position: absolute;
-  pointer-events: none;
-  left: calc((75 + var(--axes-x)) * 100% / 270);
-  right: calc(98% - var(--slider));
-  top: calc((46 - 6 * var(--fan)) * 100% / 104);
-  height: calc((10 + 10 * var(--fan)) * 100% / 104);
-}
-.zipper-rails svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
 .edge-rails {
   position: absolute;
   inset: 0;
@@ -304,13 +273,11 @@ function toggle(e: MouseEvent) {
   overflow: visible;
   pointer-events: none;
 }
-.edge-rails path,
-.zipper-rails path {
+.edge-rails path {
   stroke: #347658;
   vector-effect: non-scaling-stroke;
 }
-.edge-rails .teeth,
-.zipper-rails .teeth {
+.edge-rails .teeth {
   stroke-width: 2.5;
   stroke-dasharray: 2.5 2;
 }
