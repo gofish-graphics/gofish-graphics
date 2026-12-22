@@ -567,9 +567,7 @@ A `spiral` has no shape: it bisects for the largest radius whose image fits
 the room, so its turns stay round and its `y` stays in pixels.
 
 `along` builds a band around a polyline (`pathBand`): y is the distance along
-the miter normal to the left of travel, in a y-up frame. Its arc lengths are
-the ones a label's stretch measures (`polyline` in `geometry/stretch.ts`); its
-mitered normals and its extension past the ends are its own. It has two maps of x,
+the miter normal to the left of travel, in a y-up frame. It has two maps of x,
 and the coord picks one, in `fit`, by what its content holds on x (the `spaces`
 `fit` is handed); everything in the coord, marks, labels, guides and the
 window's image, goes through that one map.

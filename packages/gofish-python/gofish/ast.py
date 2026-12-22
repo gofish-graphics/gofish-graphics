@@ -848,8 +848,9 @@ class Mark(_Root):
 
         It is short for an ``attach`` per set, each wrapping the one before,
         of the mark so far and the set's chart,
-        ``flow.mark(anchor(size=...).name(create_name(name)))``, made a
-        component as ``@mark`` makes one, so the sets' names are its own.
+        ``flow.mark(anchor(h=size).name(create_name(name)))`` (``w`` on a y
+        edge), made a component as ``@mark`` makes one, so the sets' names
+        are its own.
 
         Returns:
             The component Mark.
@@ -862,11 +863,10 @@ class Mark(_Root):
                     "flow(...).anchor(at=..., size=...)."
                 )
             name = key[:-1] if key.endswith("_") else key
-            hung = sink.flow.mark(
-                (anchor() if sink.size is None else anchor(size=sink.size)).name(
-                    create_name(name)
-                )
-            )
+            # The sink's size runs along the edge: an x edge runs along y.
+            along = "h" if str(sink.at).startswith("x") else "w"
+            size = {} if sink.size is None else {along: sink.size}
+            hung = sink.flow.mark(anchor(**size).name(create_name(name)))
             result = attach([result, hung], at=sink.at, alignment=sink.alignment)
         result._is_scope = True
         return result
@@ -1681,8 +1681,8 @@ class ChartBuilder(_Root):
     ) -> "AnchorSink":
         """End this flow in anchors, for a mark's ``.anchors(...)``:
         ``flow(...).anchor(at=..., size=..., alignment=...)`` is
-        ``chart(axes=False).flow(...).mark(anchor(size=...))``, with the edge
-        of the mark the anchors are laid out along (``at``) and where they
+        ``chart(axes=False).flow(...).mark(anchor(h=size))`` (``w`` on a y
+        edge), with the edge of the mark the anchors are laid out along (``at``) and where they
         sit in its length (``alignment``), as ``attach`` takes them. The
         chart draws no axes. It is not a chart on its own. Mirrors JS
         ``.anchor({ at, size, alignment })``.
@@ -2355,7 +2355,13 @@ def partition(
     return Operator("partition", **_partition_opts(**options))
 
 
-def resolve(cols: List[str], *, from_: Any, key: Optional[str] = None) -> Operator:
+def resolve(
+    cols: List[str],
+    *,
+    from_: Any,
+    anchors: Optional[str] = None,
+    key: Optional[str] = None,
+) -> Operator:
     """Resolve reference columns into the drawn nodes they name.
 
     For each row, the values in ``cols`` are matched against the keyed nodes of
@@ -2367,30 +2373,30 @@ def resolve(cols: List[str], *, from_: Any, key: Optional[str] = None) -> Operat
     Args:
         cols: Column names holding references to resolve in place.
         from_: ``select_all(layer_name)`` (or a layer-name string) whose nodes the
-            columns are matched against, or ``anchors(name)``: the anchors of
-            the marks the ``.layer(...)`` tier was given.
+            columns are matched against.
+        anchors: Optional name of a set of anchors of those nodes, a keyword of
+            their ``.anchors(...)``. The columns are matched against these
+            anchors instead of the nodes.
         key: Optional match field; defaults to the field those nodes were grouped
             by (e.g. ``scatter(by="id")`` ⇒ match on ``id``).
 
     Returns:
-        Operator object — IR ``{type: "resolve", cols, from, key?}``.
+        Operator object — IR ``{type: "resolve", cols, from, anchors?, key?}``.
     """
-    from_ir: Any
     if isinstance(from_, _RefProxy):
         selection = from_._sel()
         if len(selection) != 1 or not isinstance(selection[0], str):
             raise ValueError('resolve(from_=...) must be select_all("layer_name")')
-        from_ir = selection[0]
+        from_name = selection[0]
     elif isinstance(from_, str):
-        from_ir = from_
-    elif isinstance(from_, Operator) and from_.op_type == "anchors":
-        from_ir = {"type": "anchors", **from_.kwargs}
+        from_name = from_
     else:
         raise TypeError(
-            "resolve(from_=...) expects select_all(name), a layer-name string, "
-            "or anchors(name)"
+            'resolve(from_=...) expects select_all(name) or a layer-name string'
         )
-    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": from_ir}
+    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": from_name}
+    if anchors is not None:
+        op_kwargs["anchors"] = anchors
     if key is not None:
         op_kwargs["key"] = key
     return Operator("resolve", **op_kwargs)
@@ -2633,8 +2639,7 @@ def flow(*ops: Union[Operator, Composed]) -> ChartBuilder:
 def anchors(name: Optional[str] = None) -> Operator:
     """From marks to their anchors: for each incoming ref to a mark built
     with ``.anchors(...)``, the refs to its anchors (all of them, or the set
-    ``name``), mark by mark. As ``resolve``'s ``from_``, the anchors of the
-    marks the ``.layer(...)`` tier was given. Mirrors JS ``anchors(name?)``.
+    ``name``), mark by mark. Mirrors JS ``anchors(name?)``.
 
     Returns:
         Operator object — IR ``{type: "anchors", name?}``.

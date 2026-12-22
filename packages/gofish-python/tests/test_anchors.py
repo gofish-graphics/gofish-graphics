@@ -13,6 +13,7 @@ from gofish import (
     join,
     rect,
     resolve,
+    select_all,
     stack,
 )
 from tests._ir import ir
@@ -41,7 +42,7 @@ def test_anchors_is_attach_written_out():
             rect(w=12, h="value"),
             chart(axes=False)
             .flow(join(LINKS, on={"name": "target"}), stack(by="id", dir="y"))
-            .mark(anchor(size="value").name(create_name("in"))),
+            .mark(anchor(h="value").name(create_name("in"))),
         ],
         at="x-start",
         alignment="middle",
@@ -64,6 +65,7 @@ def test_anchors_ir():
     assert inner["type"] == "attach" and inner["options"] == {"at": "x-start"}
     assert "__scope" not in inner
     sink = inner["children"][1]
+    assert sink["mark"]["h"] == "value"
     assert sink["options"] == {"axes": False}
     assert sink["mark"]["type"] == "anchor"
     assert sink["mark"]["name"]["__tag"] == "in"
@@ -74,12 +76,22 @@ def test_anchors_needs_a_sink():
         rect().anchors(in_=flow(stack(by="id", dir="y")))
 
 
-def test_anchors_operator_and_resolve_from():
+def test_anchor_size_runs_along_the_edge():
+    root = ir(
+        rect(h=6).anchors(
+            down=flow(stack(by="id", dir="x")).anchor(at="y-start", size="value")
+        )
+    )
+    mark = root["children"][1]["mark"]
+    assert mark["w"] == "value" and "h" not in mark
+
+
+def test_anchors_operator_and_resolve_anchors():
     assert ir(anchors()) == {"type": "anchors"}
     assert ir(anchors("out")) == {"type": "anchors", "name": "out"}
-    op = ir(resolve(["from"], from_=anchors("out"), key="key"))
-    assert op["from"] == {"type": "anchors", "name": "out"}
-    assert ir(resolve(["from"], from_=anchors()))["from"] == {"type": "anchors"}
+    op = ir(resolve(["from"], from_=select_all("boxes"), anchors="out", key="key"))
+    assert op["from"] == "boxes" and op["anchors"] == "out"
+    assert "anchors" not in ir(resolve(["from"], from_=select_all("boxes")))
 
 
 def test_join_on_pair():

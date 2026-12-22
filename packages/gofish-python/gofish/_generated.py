@@ -519,17 +519,19 @@ def blank(*, debug: Optional[bool] = None, em_x: Optional[bool] = None, em_y: Op
             _kw[_k] = _v
     return Mark("blank", **_kw)
 
-def anchor(*, debug: Optional[bool] = None, size: Optional[int | float | str | LengthValue] = None) -> Mark:
-    """A hidden mark that connectors end on. It draws nothing. It has a length along the direction of the operator that lays it out (a spread or a stack), and none across it.
+def anchor(*, debug: Optional[bool] = None, w: Optional[int | float | str | LengthValue] = None, h: Optional[int | float | str | LengthValue] = None) -> Mark:
+    """A hidden mark that connectors end on. It draws nothing. A size it is not given is 0, so with neither it is a point.
 
     Args:
         debug: Dev-only flag: on the shape marks (rect, circle, ellipse, petal, text, image, polygon, blank) it logs the mark's key and datum to the console as the mark is built. It changes nothing about what is drawn; the connector marks accept it and ignore it.
-        size: Its length along the direction of the spread or stack that lays it out: pixels, or a field name sizing it from data. Omitted, the anchor is a point. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
+        w: Width: pixels, or a field name sizing it from data. Default 0. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
+        h: Height: pixels, or a field name sizing it from data. Default 0. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
     """
     _kw: Dict[str, Any] = {}
     for _k, _v in [
         ("debug", debug),
-        ("size", _channel(_to_wire(("ref", "Length"), size, "size"))),
+        ("w", _channel(_to_wire(("ref", "Length"), w, "w"))),
+        ("h", _channel(_to_wire(("ref", "Length"), h, "h"))),
     ]:
         if _v is not None:
             _kw[_k] = _v
@@ -717,10 +719,10 @@ def arrow(children: List["Mark"], *, bow: Optional[float] = None, stretch: Optio
     return Mark("arrow", _children=list(children), **kwargs)
 
 def attach(children: List["Mark"], *, at: str, alignment: Optional[str] = None) -> Mark:
-    """Lay marks out along an edge of a mark. The first child is the mark: it is laid out alone, and makes the space. The others are laid out along its edge `at`, on its scale, and change nothing about it: the result's box, space and claim are the mark's.
+    """Lay marks out along an edge of a mark. The first child is the mark: it is laid out alone, and makes the space. The others are laid out along its edge `at`, and change nothing about it: the result's box, space and claim are the mark's.
 
     Args:
-        at: The edge of the first child the others are laid out along. Start and end follow the mark's axis order: on a quantity y, which counts up, `"y-start"` is the bottom. Each content is given a room as long as the edge, and sits on it.
+        at: The edge of the first child the others are laid out along. Start and end follow the mark's axis order: on a quantity y, which counts up, `"y-start"` is the bottom. Each content is given a room as long as the edge, and sits on it. A data size in a content is on the mark's scale when the mark has a data size along the edge. When neither the mark nor its siblings have one, the content shares the edge's length in proportion.
         alignment: Where each content sits in the length of the edge: its start at the edge's start (on a data axis, the mark's 0), its middle at the edge's middle, or its end at the edge's end. Default "start".
     """
     kwargs: Dict[str, Any] = {}

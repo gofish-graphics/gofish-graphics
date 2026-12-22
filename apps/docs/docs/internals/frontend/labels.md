@@ -14,7 +14,6 @@ covers:
   - packages/gofish-graphics/src/ast/labels/strategies.ts
   - packages/gofish-graphics/src/ast/labels/placeStep.ts
   - packages/gofish-graphics/src/ast/labels/collide.ts
-  - packages/gofish-graphics/src/ast/geometry/stretch.ts
   - packages/gofish-graphics/src/families/placement.ts
 ---
 
@@ -481,11 +480,7 @@ best first (`strategies.ts`):
   along the side's normal until its box clears the outline; a sloped one is
   turned to the chord across its width, and skipped where the outline
   strays from the chord by more than 0.3 of its height. `above` and `below`
-  have no spot where the outline is steeper than about 75°. The outline,
-  the part and the normals come from one stretch of the outline
-  (`stretchOf` in `geometry/stretch.ts`: a polyline by arc length, the span
-  `[from, to]`, the point, tangent and side normal there), which `within`
-  reads a box's edge with too.
+  have no spot where the outline is steeper than about 75°.
 - `start` and `end` put a level label just past the first or last point of
   an open path, on the side the path heads.
 - `interior` takes the spots inside a filled closed outline where the label's box
