@@ -59,6 +59,7 @@ import {
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { attachCut } from "../graphicalOperators/cut";
 import type { DisplayList } from "gofish-ir";
+import type { DrawSwatch } from "../swatch";
 import {
   cornerRadii,
   lowerStyle,
@@ -476,6 +477,10 @@ export const Rect = ({
     []
   );
   own.bind(node);
+  node.swatch = {
+    draw: squareSwatch,
+    style: { fill, stroke, strokeWidth, opacity },
+  };
   return node;
 };
 
@@ -483,6 +488,10 @@ const baseRect = createMark(Rect, MARK_CHANNELS.rect, "rect");
 
 export const rect: typeof baseRect = ((opts: any) =>
   attachCut(baseRect(opts))) as typeof baseRect;
+
+/** The swatch of a mark that fills an area (a bar, a region, a band): a
+ *  square. */
+export const squareSwatch: DrawSwatch = (options) => rect(options as any);
 
 /**
  * `blank()`'s node: a hidden rect (`GoFishNode.isHidden`). It is a rect in

@@ -17,6 +17,7 @@ import { width } from "../../util/interval";
 import { fmtNum } from "../elaborationUtils";
 import { chart, RenderableBuilder } from "../marks/chartBuilder";
 import { orientSide, wrapperDirection } from "../axisDirection";
+import { paintedMarks, type PaintedMarks } from "./samples";
 import { colorRead, expandLateNodes, lateNode, scaleAt } from "./domainSource";
 import { bracket, colorGuide, drawn, guideText, slotNode } from "./members";
 import { blockDir, blockNode, type LegendBlock } from "./elaborate";
@@ -150,7 +151,11 @@ const showsColors = (scale: ColorUnit): boolean =>
     scale.scaleFn !== undefined);
 
 /** The guides of the color scales `owner` owns, in first-seen order. */
-const colorGuides = (owner: GoFishNode, dir: "x" | "y"): Guide[] =>
+const colorGuides = (
+  owner: GoFishNode,
+  dir: "x" | "y",
+  painted: PaintedMarks
+): Guide[] =>
   owner
     .ownColorScales()
     .filter(showsColors)
@@ -159,7 +164,13 @@ const colorGuides = (owner: GoFishNode, dir: "x" | "y"): Guide[] =>
       kind: "color",
       color: unit,
       byDefault: unit.handPlaced !== true,
-      draw: (member) => colorGuide(member, colorRead(unit, owner), dir),
+      draw: (member) =>
+        colorGuide(
+          member,
+          colorRead(unit, owner),
+          dir,
+          painted.get(unit) ?? []
+        ),
     }));
 
 /** A legend block, made and not yet placed beside its owner. */
@@ -188,7 +199,9 @@ export async function makeGuides(args: {
   fields: ReadonlySet<string>;
 }> {
   const { root, blockOf, keyed, axisOn, rootScales } = args;
-  const filled = await expandLateNodes(root);
+  // Read before any guide is made, so a guide's marks are none of them.
+  const painted = paintedMarks(root);
+  const filled = await expandLateNodes(root, painted);
   const blocks: MadeBlock[] = [];
   const fields = new Set<string>();
   // The render's `legend: false` turns every block off. TODO(#1322):
@@ -200,7 +213,7 @@ export async function makeGuides(args: {
     if (block === false) continue;
     const guides = [
       ...(owner === root ? lengthGuides(root, keyed, axisOn) : []),
-      ...colorGuides(owner, blockDir(block.side)),
+      ...colorGuides(owner, blockDir(block.side), painted),
     ];
     if (guides.length === 0 && block.example === undefined) continue;
     const slotOf = slotsAround(owner, rootScales);
@@ -219,7 +232,7 @@ export async function makeGuides(args: {
       node = await blockNode(nodes, block.side, top);
     }
     node.parent = owner;
-    await expandLateNodes(node);
+    await expandLateNodes(node, painted);
     blocks.push({ owner, node, block });
   }
   return { filled, blocks, fields };
@@ -233,7 +246,7 @@ export async function makeGuides(args: {
  */
 export const legend = (field: string, member?: Legend) =>
   chart([{}], { axes: false }).mark((() =>
-    lateNode(async (stand) => {
+    lateNode(async (stand, painted) => {
       const read = scaleAt(stand, field);
       // TODO(#1322): legend(field) of a length.
       if (read.color === undefined)
@@ -242,5 +255,5 @@ export const legend = (field: string, member?: Legend) =>
             `around it is colored by "${field}".`
         );
       read.color.handPlaced = true;
-      return colorGuide(member, read, "y");
+      return colorGuide(member, read, "y", painted.get(read.color) ?? []);
     })) as any);

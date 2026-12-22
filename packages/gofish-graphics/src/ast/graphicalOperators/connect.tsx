@@ -275,7 +275,13 @@ export const connect = createNodeOperator(
       strokeWidth: strokeWidth ?? 0,
     });
 
-    const node = new GoFishNode(
+    /** The mark it borrows its color from when it sets none: its first
+     *  operand. The color is drawn in that mark's scale. */
+    const lender = (): GoFishNode | undefined => {
+      const [first] = node.children;
+      return first === undefined ? undefined : targetOf(first);
+    };
+    const node: GoFishNode = new GoFishNode(
       {
         type: "connect",
         // Labeled by its outline: a line at its end, a band inside itself.
@@ -299,8 +305,6 @@ export const connect = createNodeOperator(
         layout: (size, scales, children, node) => {
           // The color it borrows when it sets none: its first operand's,
           // drawn in the scale of the node it is borrowed from (`lender`).
-          const lender =
-            children[0] === undefined ? undefined : targetOf(children[0]);
           const defaultColor = children[0]?.color ?? "black";
 
           const paths: Path[] = [];
@@ -520,7 +524,7 @@ export const connect = createNodeOperator(
             return {
               intrinsicDims: boxDims(pathBounds(paths.flat())),
               transform: { translate: [0, 0] },
-              renderData: { paths, defaultColor, lender },
+              renderData: { paths, defaultColor },
             };
           }
           /** A line's path, one step from each point to the next: one
@@ -911,7 +915,6 @@ export const connect = createNodeOperator(
             renderData: {
               paths: mergedPaths,
               defaultColor,
-              lender,
               timeRun,
             },
           };
@@ -931,7 +934,7 @@ export const connect = createNodeOperator(
               ? resolvePaint(fill, node, pageBox)
               : resolvePaint(
                   renderData.defaultColor as MaybeValue<string>,
-                  renderData.lender ?? node,
+                  lender() ?? node,
                   pageBox
                 );
           const resolvedStroke = resolvePaint(stroke, node, pageBox);
@@ -1009,6 +1012,8 @@ export const connect = createNodeOperator(
     // It draws between the nodes it reads, where they landed: its layout
     // places it, on both axes.
     node.placedByLayout = [true, true];
+    if (fill === undefined && (mode !== "center" || stroke === undefined))
+      node.lender = lender;
     return node;
   }
 );

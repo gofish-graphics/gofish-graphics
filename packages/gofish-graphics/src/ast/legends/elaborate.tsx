@@ -90,10 +90,16 @@ function swatchSize(built: ResolvedPattern | undefined): Size {
 /** The size of every sample of a palette's swatches: the largest any
  *  value needs each way (`swatchSize`), so the samples line up and their
  *  text starts at one x. */
-export function swatchSizeOf(unit: ColorUnit): Size {
-  const sizes = [...(unit.color?.values() ?? [])].map((paint) =>
-    swatchSize(builtPattern(paint, unit.patterns))
-  );
+export function swatchSizeOf(
+  unit: ColorUnit,
+  patterns: readonly ResolvedPattern[]
+): Size {
+  const sizes = [
+    ...[...(unit.color?.values() ?? [])].map((paint) =>
+      builtPattern(paint, unit.patterns)
+    ),
+    ...patterns,
+  ].map(swatchSize);
   // With SWATCH_SIZE in the max, an empty column is not -Infinity wide.
   return {
     w: Math.max(SWATCH_SIZE, ...sizes.map((s) => s.w)),

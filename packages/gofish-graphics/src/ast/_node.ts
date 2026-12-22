@@ -219,6 +219,7 @@ import {
   type PalettePaint,
   type ScalePatterns,
 } from "./paint";
+import type { Swatch } from "./swatch";
 import { withKindValues } from "./strategyKind";
 import { packEnclose } from "d3-hierarchy";
 import type { KeyCell } from "./cells";
@@ -1431,6 +1432,12 @@ export class GoFishNode {
    *  scale (`resolveColorScale`), a pattern's data background and the data
    *  paints of its unit included ({@link dataPaints}). */
   public paints: readonly (PaintValue | undefined)[];
+  /** On a connector that sets no paint of its own: the node whose color it
+   *  is drawn in, its first operand's. */
+  public lender?: () => GoFishNode | undefined;
+  /** How a legend's sample of this mark looks (`ast/swatch.ts`), set by the
+   *  mark that built it. */
+  public swatch?: Swatch;
   /** The patterns among its paints, each built over its rows where its mark
    *  read its channels. Their units are part of its drawing: their data
    *  paints are bound in this node's scope ({@link dataPaints}), and
@@ -1947,6 +1954,21 @@ export class GoFishNode {
     return this._paintScales?.get(paint);
   }
 
+  /** The color scales this node's drawing is painted with: those of its
+   *  data paints ({@link dataPaints}), and the one of the color it borrows
+   *  ({@link lender}). */
+  public paintScales(): Set<ColorUnit> {
+    const units = this.paintHolders().flatMap((h) => [
+      ...(h._paintScales?.values() ?? []),
+    ]);
+    const lender = this.lender?.();
+    const lent = lender?.color;
+    const unit = isValue(lent)
+      ? lender!.colorScaleOf(lent as DataPaint)
+      : undefined;
+    return new Set(unit === undefined ? units : [...units, unit]);
+  }
+
   /**
    * Resolve the color scales of this subtree. A color scale is a domain
    * and a range, found apart.
@@ -1985,13 +2007,7 @@ export class GoFishNode {
    * patterns are built per scale.
    */
   public resolveColorScale(): PaintsFound {
-    const found: PaintsFound = { patterns: [], scales: [] };
-    const gather = (patterns: readonly ResolvedPattern[]) => {
-      for (const p of patterns) {
-        found.patterns.push(p);
-        for (const n of breadthFirst(p.unit)) gather(n.patterns);
-      }
-    };
+    const found: PaintsFound = { patterns: this.patternsUnder(), scales: [] };
     // Every domain exists before any value is read, so each value is read
     // into the domain of the scope that owns it.
     const nodes = [...breadthFirst(this)];
@@ -2004,7 +2020,6 @@ export class GoFishNode {
       // Made again each render: the parent's are already made (breadth first).
       n._statements = undefined;
       n.statements();
-      gather(n.patterns);
       for (const h of n.paintHolders()) {
         const held = h.heldDataPaints();
         h._paintDomains = held.length > 0 ? new Map() : undefined;
@@ -2066,7 +2081,9 @@ export class GoFishNode {
    * elaboration adds (an axis's ticks and text, a `.label()`'s text), and
    * the guides made once the domains are fixed (a chart of `domain(...)`,
    * a legend; `legends/domainSource.ts`). Run once, on the final tree,
-   * before lowering. A node the pass did not visit takes the color scopes
+   * before lowering, and on the guides when they are made, whose patterns
+   * are laid out then: it returns the ones with no tile yet. A node the
+   * pass did not visit takes the color scopes
    * and statements of the nodes around it, its own `scales` first; a ring
    * of chrome takes its content's (`INTERNAL_dress`).
    *
@@ -2080,7 +2097,7 @@ export class GoFishNode {
    * a value it misses, and a paint by a field no scope around the node
    * has a domain of is an error.
    */
-  public bindLatePaints(): void {
+  public bindLatePaints(): ResolvedPattern[] {
     for (const n of breadthFirst(this))
       for (const h of n.paintHolders())
         for (const paint of h.heldDataPaints()) {
@@ -2124,6 +2141,15 @@ export class GoFishNode {
             );
           (h._paintScales ??= new Map()).set(paint, unit);
         }
+    return this.patternsUnder().filter((p) => p.tile === undefined);
+  }
+
+  /** Every pattern this subtree paints with, each before the ones its unit
+   *  paints with. */
+  private patternsUnder(): ResolvedPattern[] {
+    return [...breadthFirst(this)].flatMap((n) =>
+      n.patterns.flatMap((p) => [p, ...p.unit.patternsUnder()])
+    );
   }
 
   /** The color scopes around this node, nearest first, as the color pass

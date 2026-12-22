@@ -554,6 +554,16 @@ export async function layout(
     axisOn: (dim) => Boolean(enabled.get(dim)),
     rootScales: rootScaleOption,
   });
+  // The guides' paints are bound and their patterns laid out now, as the
+  // color pass and `layoutPatterns` did the plot's.
+  for (const made of [
+    ...(guides.filled ? [child] : []),
+    ...guides.blocks.map((b) => b.node),
+  ])
+    await layoutPatterns(
+      { patterns: made.bindLatePaints(), scales: [] },
+      layOutUnit
+    );
   if (guides.filled) await reresolve(child);
   // A block is no part of its owner's type, so the charts in it draw their
   // own axes.

@@ -28,6 +28,7 @@ import { around } from "../../families/placement";
 import { literalBoxExtents } from "../extent";
 import { type LengthValue } from "../length";
 import type { DisplayList } from "gofish-ir";
+import type { DrawSwatch } from "../swatch";
 import {
   lowerStyle,
   pathToPixelSVG,
@@ -309,7 +310,14 @@ export const Ellipse = ({
     []
   );
   own.bind(node);
+  node.swatch = {
+    draw: circleSwatch,
+    style: { fill, stroke, strokeWidth, opacity, fillOpacity },
+  };
   return node;
 };
 
 export const ellipse = createMark(Ellipse, MARK_CHANNELS.ellipse, "ellipse");
+
+/** A dot's swatch: a circle. */
+const circleSwatch: DrawSwatch = (options) => ellipse(options as any);

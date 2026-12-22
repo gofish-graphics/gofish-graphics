@@ -2,6 +2,7 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
+import { squareSwatch } from "./rect";
 import type { DisplayList } from "gofish-ir";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { displayTranslate, type Dimensions } from "../dims";
@@ -277,6 +278,10 @@ export const Region = ({
     },
     []
   );
+  node.swatch = {
+    draw: squareSwatch,
+    style: { fill, stroke, strokeWidth, opacity },
+  };
   return node;
 };
 

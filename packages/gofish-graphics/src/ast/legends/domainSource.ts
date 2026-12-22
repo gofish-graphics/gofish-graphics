@@ -35,6 +35,7 @@ import { setColumnTypes, type ColumnType } from "../schema";
 import { DEFAULT_AXIS_TICKS } from "../underlyingSpace";
 import { ticksIn } from "../steps";
 import { legendOrder } from "./elaborate";
+import type { PaintedMarks } from "./samples";
 
 /** How a continuous scale's values are read as rows. */
 type Reading =
@@ -130,8 +131,12 @@ export function domain(name: string): DomainSource {
 }
 
 /** What fills a stand-in once its scales are fixed: the node, given the
- *  stand-in (whose scopes it reads). */
-export type LateBuild = (stand: GoFishNode) => Promise<GoFishNode>;
+ *  stand-in (whose scopes it reads) and the plot's marks, by the color
+ *  scale that paints them. */
+export type LateBuild = (
+  stand: GoFishNode,
+  painted: PaintedMarks
+) => Promise<GoFishNode>;
 
 /** A stand-in for a node made once the scales are fixed: an empty `layer`,
  *  filled with the node `build` makes ({@link expandLateNodes}). It is a
@@ -201,7 +206,10 @@ export function scaleAt(stand: GoFishNode, name: string): ScaleRead {
  * filled in turn. Returns whether any was filled, so the caller resolves
  * the tree again.
  */
-export async function expandLateNodes(root: GoFishNode): Promise<boolean> {
+export async function expandLateNodes(
+  root: GoFishNode,
+  painted: PaintedMarks
+): Promise<boolean> {
   let any = false;
   // Only the nodes just filled in can hold stand-ins not yet seen.
   let under = [root];
@@ -214,7 +222,7 @@ export async function expandLateNodes(root: GoFishNode): Promise<boolean> {
     for (const stand of stands) {
       const build = stand._lateBuild!;
       stand._lateBuild = undefined;
-      const node = await build(stand);
+      const node = await build(stand, painted);
       stand.children = [node];
       node.parent = stand;
       under.push(node);

@@ -24,7 +24,8 @@ import { LayerContext, resolveMarkResult } from "../marks/markResult";
 import { DomainSource, domainRows, type ScaleRead } from "./domainSource";
 import type { ColumnType } from "../schema";
 import { AXIS_COLOR, TICK_LEN } from "../axes/elaborate";
-import { swatchPaint, swatchSizeOf } from "./elaborate";
+import { sampleOf } from "./samples";
+import { swatchPaint } from "./elaborate";
 
 type Row = Record<string, unknown>;
 
@@ -63,7 +64,7 @@ const untitled = { axes: false } as const;
 /** `Legend.swatches()`: one item per value, a sample beside its text. */
 const swatches = (
   { dir, mark }: Extract<Legend, { kind: "swatches" }>,
-  { read, unit, column, blockDir }: ColorScaleOf
+  { read, unit, column, blockDir, marks }: ColorScaleOf
 ) => {
   const along = dir ?? blockDir;
   return chart(new DomainSource(column).rows(read), untitled)
@@ -77,10 +78,7 @@ const swatches = (
     .mark(
       spread({ dir: "x", spacing: SWATCH_LABEL_GAP, alignment: "middle" }, [
         mark ??
-          rect({
-            ...swatchSizeOf(unit),
-            fill: ((d: Row) => swatchPaint(unit, d[column])) as any,
-          }),
+          sampleOf(marks, unit, column, (d) => swatchPaint(unit, d[column])),
         guideText((d) => String(d[column])),
       ]) as any
     );
@@ -180,6 +178,8 @@ type ColorScaleOf = {
   unit: ColorUnit;
   column: string;
   blockDir: "x" | "y";
+  /** The plot's marks it paints. */
+  marks: readonly GoFishNode[];
 };
 
 /** The node `member`, by default the one its scale's kind draws (a ramp
@@ -187,7 +187,8 @@ type ColorScaleOf = {
 export function colorGuide(
   member: Legend | undefined,
   read: ScaleRead,
-  blockDir: "x" | "y"
+  blockDir: "x" | "y",
+  marks: readonly GoFishNode[]
 ): Promise<GoFishNode> {
   const unit = read.color!;
   const kind = unit.scaleFn !== undefined ? "ramp" : "swatches";
@@ -199,7 +200,7 @@ export function colorGuide(
     );
   const column =
     [...(unit.fields ?? [])][0] ?? [...(unit.names ?? [])][0] ?? "value";
-  const scale = { read, unit, column, blockDir };
+  const scale = { read, unit, column, blockDir, marks };
   return drawn(
     titled(
       m.kind === "ramp" ? ramp(m, scale) : swatches(m as any, scale),
