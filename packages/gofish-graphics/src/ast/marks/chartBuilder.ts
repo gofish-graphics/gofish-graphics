@@ -1179,11 +1179,12 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
 
 // `ref(...)` and `selectAll(...)` are typed as a single `GoFishRef` but
 // resolve, as chart data, to a `GoFishRef[]` (one ref per matching named node;
-// exactly one for `ref`), and so does a list of `selectAll(...)`s. This overload teaches the builder that selection data
-// flows downstream as a list, so `chart(selectAll("bars"))` typechecks without
-// a cast.
+// exactly one for `ref`), and so does a list of `selectAll(...)`s. This overload
+// teaches the builder that selection data flows downstream as a list, so
+// `chart(selectAll("bars"))` typechecks without a cast. The list is typed
+// non-empty, which rows typed `any[]` do not match.
 export function chart(
-  data: GoFishRef | GoFishRef[],
+  data: GoFishRef | [GoFishRef, ...GoFishRef[]],
   options?: ChartOptions
 ): ChartBuilder<GoFishRef[], GoFishRef[]>;
 // Empty scope: `Chart()` / `Chart(options)` (no data) inherits its data from the

@@ -726,6 +726,22 @@ async function main() {
         ]),
       (whole as any).root.tiers[1].data
     );
+    // A token crosses as one sentinel, on the mark and on its selection, and
+    // names the same marks when the document is read back.
+    const bars = createName("bars");
+    const byToken = () =>
+      nodesChart()
+        .mark(rect({ w: 12, h: "value" }).name(bars))
+        .layer(chart(selectAll(bars)).mark(line({ stroke: "black" })));
+    const tokenIR = await Serialize.toJSON(byToken());
+    const back = await overTheWire(byToken());
+    check(
+      "a selectAll by a createName token round trips",
+      Frontend.validate(tokenIR).valid &&
+        (tokenIR as any).root.tiers[1].data.layer.__tag === "bars" &&
+        (await geometry(back)) === (await geometry(byToken())),
+      (tokenIR as any).root.tiers[1].data
+    );
     const [first, tier] = (whole as any).root.tiers;
     const withData = (data: unknown) =>
       Frontend.validate({

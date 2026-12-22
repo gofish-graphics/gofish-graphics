@@ -156,7 +156,7 @@ A chart's `data` is one of four:
 - `{type: "select", layer, path?, mode?}` reads the marks a sibling named
   (`ref(name)`, `selectAll(name)`). A `selectAll`'s path
   (`selectAll("nodes").out`) is its `path`, a list of names and positions. A
-  Python `create_name(...)` token crosses as its sentinel in `layer`.
+  `createName(...)` token crosses as its sentinel in `layer`.
 - A list of such selects, all of mode `"all"`, is
   `chart([selectAll("a"), selectAll("b")])`.
 - `{type: "previous-tier"}` marks an empty `chart()` scope: its rows are the

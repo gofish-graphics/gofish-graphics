@@ -829,7 +829,7 @@ export type StructBinningIR =
  *  Chart data takes it, and so does an option that names nodes. */
 export type SelectRefIR = {
   type: "select";
-  /** The name, or a Python `create_name(...)` token's sentinel. */
+  /** The name, or a `createName(...)` token's sentinel. */
   layer: string | { __gofish_token: string; __tag: string };
   path?: (string | number)[];
   mode?: "one" | "all";
