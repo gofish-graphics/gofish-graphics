@@ -621,11 +621,7 @@ export const labelModifier = {
   name: "label",
   bind: (accessor, options, call = {}) => [accessor, options, call],
   apply: (node, layerContext, _datum, accessor, options, call) => {
-    describedNode(node).label(
-      accessor,
-      labelOptionsIn(options, layerContext),
-      call
-    );
+    node.label(accessor, labelOptionsIn(options, layerContext), call);
   },
   tag: (wrapped, base, accessor, options) => {
     propagateSerialize(base, wrapped, (tag) => {

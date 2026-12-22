@@ -568,8 +568,7 @@ const moved = (
  * child of `stop` that holds it, in `n`'s frame: the box in its parent's
  * plan, moved by each ancestor's data 0 in the next one's plan (reflected
  * where y runs the other way), and read out of each ancestor into the frame
- * its parent places it by (`leaving`). An ancestor that only shifts its
- * content (`GoFishNode.contentShift`) has no plan, and is its shift. Undefined where a plan does not
+ * its parent places it by (`leaving`). Undefined where a plan does not
  * place it.
  */
 const throughPlans = (
@@ -581,19 +580,6 @@ const throughPlans = (
   let at: [Pwl.Value, Pwl.Value, Pwl.Value] | undefined;
   while (n.parent !== stop) {
     const p = n.parent;
-    // A node that is its one content, moved, has no plan: the content sits
-    // at its shift.
-    if (p?.contentShift !== undefined && p.children[0] === n) {
-      const box = at === undefined ? boxOf(n)[axis] : undefined;
-      at ??= box && [Pwl.negate(box.descent), box.ascent, Pwl.ZERO];
-      if (at === undefined) return undefined;
-      at = moved(
-        { at: p.contentShift(axis), sign: flips(p, n, axis) ? -1 : 1 },
-        ...at
-      );
-      n = p;
-      continue;
-    }
     const out = p && leaving(p, axis);
     if (p === undefined || out === undefined) return undefined;
     const plan = p.claimWalk!.plan(axis);

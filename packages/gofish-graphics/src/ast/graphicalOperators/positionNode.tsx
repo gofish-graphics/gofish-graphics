@@ -73,26 +73,19 @@ const offsetExtent = (
   extent: Extent | undefined,
   offset: MaybeValue<number> | undefined
 ): Extent | undefined => {
-  const shift = offsetShift(space, offset);
-  return extent === undefined
-    ? undefined
-    : Extent(
-        Pwl.add(extent.ascent, shift),
-        Pwl.add(extent.descent, Pwl.negate(shift))
-      );
-};
-
-/** How far a `position` moves its content's data 0, in its σ. */
-const offsetShift = (
-  space: UnderlyingSpace,
-  offset: MaybeValue<number> | undefined
-): Pwl.Value => {
-  if (typeof offset === "number") return Pwl.constant(offset);
-  const value =
-    isValue(offset) && isCONTINUOUS(space)
-      ? getValue<number>(offset)
-      : undefined;
-  return value === undefined ? Pwl.ZERO : Pwl.affine(value, 0);
+  if (extent !== undefined && typeof offset === "number")
+    return Extent(
+      Pwl.addConstant(extent.ascent, offset),
+      Pwl.addConstant(extent.descent, -offset)
+    );
+  if (extent === undefined || !isValue(offset) || !isCONTINUOUS(space))
+    return extent;
+  const value = getValue(offset);
+  if (value === undefined) return extent;
+  return Extent(
+    Pwl.add(extent.ascent, Pwl.affine(value, 0)),
+    Pwl.add(extent.descent, Pwl.affine(-value, 0))
+  );
 };
 
 export const positionNode = (
@@ -161,10 +154,6 @@ export const positionNode = (
     },
     children
   );
-  node.contentShift = (axis) =>
-    offsetShift(
-      children[0].resolveUnderlyingSpace()[axis],
-      axis === 0 ? options.x : options.y
-    );
+  node.movesContent = true;
   return node;
 };

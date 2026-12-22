@@ -1000,9 +1000,6 @@ fixed-size nodes report their size).
   that reads its place from refs (`GoFishNode.inkOn`: the span a label over
   a run of several slots is centered on, or an `enclose` with a member the
   claim walk cannot place).
-  A node that only moves its content by a known amount
-  (`GoFishNode.contentShift`) is walked through: a label on a mark inside a
-  `.translate(...)` or an `attach` takes room.
 - **Nicing holds the domain.** A claim is the hull of what the content draws,
   so widening it to a keyed or niced domain (`widenTo`, which
   `GoFishNode.widenToDomain` applies for every reader) takes the farther of

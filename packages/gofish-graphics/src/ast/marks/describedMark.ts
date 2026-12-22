@@ -1,10 +1,9 @@
 /**
  * The mark a `.label()` or `.tooltip()` describes. A node that only moves its
- * content (`GoFishNode.contentShift`: a `.translate(...)`, an `attach`, so
- * `.anchors(...)`) is that content to both, wherever they are chained. So
- * `.anchors(s).label(f)` is `.label(f).anchors(s)`: the label reads the
- * mark's fill, outline and default placement, and the tooltip its rows and
- * channels.
+ * content (`GoFishNode.movesContent`: a `.translate(...)`, an `attach`, so
+ * `.anchors(...)`) paints nothing of its own. A tooltip on it is its
+ * content's. A label on it stays on its box, and reads the content's fill and
+ * default placement.
  */
 import { GoFishNode } from "../_node";
 import { wireOf } from "../wire";
@@ -14,7 +13,7 @@ import { wireOf } from "../wire";
  *  chart) is not a mark drawn from `node`'s rows, so it stops there. */
 export function describedNode(node: GoFishNode): GoFishNode {
   let n = node;
-  while (n.contentShift !== undefined) {
+  while (n.movesContent) {
     const content = n.children[0];
     if (!(content instanceof GoFishNode) || content.datum === undefined) break;
     n = content;

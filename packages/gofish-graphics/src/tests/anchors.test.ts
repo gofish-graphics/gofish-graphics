@@ -27,7 +27,6 @@ import {
   ref,
   resolve,
   ribbon,
-  scatter,
   selectAll,
   Serialize,
   spread,
@@ -838,25 +837,6 @@ async function main() {
       );
     }
 
-    check(
-      "a label before .anchors() or .translate() takes the room it takes after",
-      (
-        await Promise.all(
-          [
-            (m: any) => m.label("name").anchors({ o: point() }),
-            (m: any) => m.anchors({ o: point() }).label("name"),
-            (m: any) => m.label("name").translate({ x: 2 }),
-            (m: any) => m.label("name"),
-          ].map((f) => rects(column(f(rect({ w: 12, h: "value" })))))
-        )
-      ).every((r, _, all) => r === all[0]) &&
-        (await rects(column(rect({ w: 12, h: "value" })))) !==
-          (await rects(column(rect({ w: 12, h: "value" }).label("name")))),
-      await rects(
-        column(rect({ w: 12, h: "value" }).label("name").anchors({ o: point() }))
-      )
-    );
-
     let nested = "";
     try {
       await column(
@@ -893,63 +873,27 @@ async function main() {
       slotted
     );
 
-    // Every drawn mark and text, with its place and its paint.
-    const drawn = async (b: any, at: object = size) =>
+    // A label on an anchored or moved mark reads that mark's fill and default
+    // placement, so its color and its x are the bare mark's.
+    const label = async (b: any) =>
       JSON.stringify(
-        items(await b.toDisplayList(at))
-          .filter((it: any) => it.kind !== "rect" || (it.w > 0 && it.h > 0))
-          .map((it: any) => [
-            it.kind, it.x ?? it.cx, it.y ?? it.cy, it.w ?? it.rx, it.h ?? it.ry, it.text, it.style?.fill,
-          ])
+        items(await b.toDisplayList(size))
+          .filter((it: any) => it.kind === "text")
+          .map((it: any) => [it.x, it.text, it.style?.fill])
       );
-    const marks: [string, () => any, object][] = [
-      ["a dark bar, its label inside", () => rect({ w: 40, h: "value", fill: "#222" }), { placement: "center" }],
-      ["a circle, its label where a circle's goes", () => circle({ r: 20 }), {}],
+    const inked: [string, () => any, object][] = [
+      ["a dark bar", () => rect({ w: 40, h: "value", fill: "#222" }), { placement: "center" }],
+      ["a circle", () => circle({ r: 20 }), {}],
     ];
-    for (const [what, mark, options] of marks) {
-      const plainly = await drawn(column(mark().label("name", options)));
+    for (const [what, mark, options] of inked) {
+      const bare = await label(column(mark().label("name", options)));
       for (const [way, f] of [
         [".anchors", (m: any) => m.anchors({ o: point() })],
-        [".translate", (m: any) => m.translate({ x: 0 })],
+        [".translate", (m: any) => m.translate({ y: 0 })],
       ] as const) {
-        const before = await drawn(column(f(mark().label("name", options))));
-        const after = await drawn(column(f(mark()).label("name", options)));
-        check(
-          `${what}: the same before and after ${way}`,
-          before === plainly && after === plainly,
-          { plainly, before, after }
-        );
+        const after = await label(column(f(mark()).label("name", options)));
+        check(`${what} with ${way} is labeled as without it`, after === bare, { bare, after });
       }
-    }
-
-    // A chart of positions in each slot of an x spread solves its own scale.
-    const spots = [
-      { g: "a", x: 100 },
-      { g: "a", x: 200 },
-      { g: "b", x: 120 },
-      { g: "b", x: 180 },
-    ];
-    const panels = (wrap: (m: any) => any) =>
-      drawn(
-        chart(spots)
-          .flow(spread({ by: "g", dir: "x", spacing: 10 }))
-          .mark(
-            wrap(
-              layer([
-                chart()
-                  .flow(scatter({ by: "x", x: "x" }))
-                  .mark(rect({ w: 4, h: 20 }).label("x", { placement: "outset-right" })),
-              ])
-            )
-          )
-      );
-    const bare = await panels((m) => m);
-    for (const [way, wrap] of [
-      [".anchors", (m: any) => m.anchors({ o: point() })],
-      [".translate", (m: any) => m.translate({ y: 0 })],
-    ] as const) {
-      const wrapped = await panels(wrap);
-      check(`a facet panel is laid out the same with ${way}`, wrapped === bare, { bare, wrapped });
     }
 
     let cutError = "";

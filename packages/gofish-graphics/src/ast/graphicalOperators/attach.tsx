@@ -33,7 +33,6 @@ import {
   translateCircle,
   translateOutline,
 } from "../geometry";
-import * as Pwl from "../solver/pwl";
 import { createNodeOperator } from "../withGoFish";
 
 export const ATTACH_EDGES = ["x-start", "x-end", "y-start", "y-end"] as const;
@@ -137,7 +136,7 @@ export const Attach = createNodeOperator<AttachOptions, GoFishNode>(
       children
     );
     node._oneSided = true;
-    node.contentShift = () => Pwl.ZERO;
+    node.movesContent = true;
     return node;
   }
 );
