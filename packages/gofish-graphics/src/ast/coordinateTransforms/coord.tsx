@@ -114,8 +114,8 @@ export type CoordinateTransform = {
   /**
    * The coordinates this space declares for its subtree, in axis order
    * (polar: `theta`, `r`; geo: `lon`, `lat`; `x`, `y` for a space that
-   * names none of its own), each a {@link Coordinate}, which says what the
-   * coordinate is measured in. Their names are, on top of the `x`/`y` every
+   * names none, {@link coordinatesOf}), each a {@link Coordinate}. Their
+   * names are, on top of the `x`/`y` every
    * space has, the only names a mark's `dims` option, an operator's `dir`
    * and the `axes` and `grid` options may use inside this space.
    *
@@ -126,7 +126,7 @@ export type CoordinateTransform = {
    * coordinates and the box are one map ({@link coordinateMap}), which places
    * a point, a polygon's data ring and the guides.
    */
-  coordinates: [Coordinate, Coordinate] | [Coordinate, Coordinate, Dependent];
+  coordinates?: [Coordinate, Coordinate] | [Coordinate, Coordinate, Dependent];
   /**
    * Set by the polar family (`polar()`, `clock()`; see `polarPreset`): axis 0
    * is an angle θ and axis 1 a radius r. Polar geometry (petals, the arc
@@ -273,10 +273,9 @@ export type Coordinate = {
   window?: IntervalLib.Interval;
   /**
    * What the coordinate is measured in: the unit of the budget the space
-   * lays its content out in on this coordinate (`fit`). Every space says
-   * it, for each coordinate. Pixels (`PIXEL`) where a coordinate is a
-   * length on the screen: polar's radius, a path's lanes, a linear or wavy
-   * space's x and y. Anything else where it is not: polar's angle and a
+   * lays its content out in on this coordinate (`fit`). Absent: pixels, a
+   * length on the screen (polar's radius, a path's lanes, a linear or wavy
+   * space's x and y). A coordinate that is not one says so: polar's angle and a
    * spiral's turn in radians (`RADIAN`), geo's longitude and latitude in
    * degrees (`DEGREE`), a ternary space's shares in percent (`PERCENT`).
    *
@@ -288,7 +287,7 @@ export type Coordinate = {
    * unit's steps (`HasUnit.steps`, a degree's 15 and 30) where the
    * content's own unit has none.
    */
-  unit: HasUnit;
+  unit?: HasUnit;
 };
 
 /**
@@ -304,12 +303,10 @@ export type Dependent = Coordinate & {
   window: IntervalLib.Interval;
 };
 
-/** The coordinates of a space whose two coordinates are `x` and `y` on
- *  the screen, in pixels: a linear or wavy space, a path's lanes. */
-export const PIXEL_COORDINATES: [Coordinate, Coordinate] = [
-  { name: "x", unit: PIXEL },
-  { name: "y", unit: PIXEL },
-];
+/** The coordinates of a space, in order: `x` and `y`, in pixels, for a
+ *  space that names none of its own. */
+export const coordinatesOf = (t: CoordinateTransform): Coordinate[] =>
+  t.coordinates ?? [{ name: "x" }, { name: "y" }];
 
 /** Where a chart nested in a coord's content lies on one axis of its box,
  *  in the coord's coordinates: its box, and the frame it places its
@@ -452,13 +449,13 @@ export const coord = createNodeOperator(
     // (a band beside a path, a label) is meant to be drawn.
     const framesDeclaredWindow =
       framesOwnWindow &&
-      AXES.some((a) => coordTransform.coordinates[a].window !== undefined);
+      AXES.some((a) => coordinatesOf(coordTransform)[a].window !== undefined);
     // A space whose operand is a `ref` lands on a shape drawn elsewhere: its
     // plot is that shape's box, and it reads the shape where it is laid out.
     const onRef = operand instanceof GoFishRef;
     // The axes and grid lines the chart asked for, per coordinate, keyed by
     // the coordinate's names (`coordGuides`).
-    const coordinates = coordTransform.coordinates;
+    const coordinates = coordinatesOf(coordTransform);
     const dependents = coordinates.slice(2) as Dependent[];
     const map = coordinateMap(dependents.map((c) => c.of));
     // What each coordinate is written with, heard from the points placed in
@@ -1183,7 +1180,7 @@ export const coord = createNodeOperator(
         budget,
         framed: framesOwnWindow,
         traits: coordinates.map((c) => c.traits ?? {}),
-        units: coordinates.map((c) => c.unit),
+        units: coordinates.map((c) => c.unit ?? PIXEL),
         map,
         names: guideNames,
         content,

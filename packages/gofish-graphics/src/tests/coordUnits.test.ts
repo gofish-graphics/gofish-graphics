@@ -1,6 +1,6 @@
 /**
- * Each coordinate of a space says what it is measured in
- * (`Coordinate.unit`, coord.tsx). A pixel size is a length only on a
+ * A coordinate of a space says what it is measured in (`Coordinate.unit`,
+ * coord.tsx), pixels when it says nothing. A pixel size is a length only on a
  * coordinate measured in pixels; on any other a mark sized in pixels is a
  * point of the space (`GoFishNode.pointOn`): it claims nothing there, and is
  * drawn at its pixel size at the mapped point. A box's aspect lock holds
@@ -9,6 +9,7 @@
  * Run: `tsx src/tests/coordUnits.test.ts` (wired as `pnpm test:coord-units`).
  */
 import * as GoFish from "../lib";
+import { coordinatesOf } from "../ast/coordinateTransforms/coord";
 import { lockAspect } from "../ast/dims";
 import { DEGREE, PIXEL, RADIAN } from "../ast/measure";
 import { check, items, report, type Pt } from "./testHelpers";
@@ -43,10 +44,11 @@ const around = (mark: (i: number) => unknown) =>
   ]).toDisplayList();
 
 async function main() {
-  console.log("\n# each coordinate says what it is measured in");
+  console.log("\n# a coordinate not in pixels says what it is measured in");
 
   {
-    const units = (t: any) => t.coordinates.map((c: any) => c.unit.unit);
+    const units = (t: any) =>
+      coordinatesOf(t).map((c) => (c.unit ?? PIXEL).unit);
     const shape = rect({ w: 100, h: 100 });
     const declared: [string, string[]][] = [
       ["polar", units(Coord.polar())],
@@ -69,7 +71,7 @@ async function main() {
       ternary: ["percent", "percent", "percent"],
     };
     check(
-      "every space declares a unit for each coordinate",
+      "every space's coordinates are in the right units",
       declared.every(
         ([name, u]) => JSON.stringify(u) === JSON.stringify(expected[name])
       ),

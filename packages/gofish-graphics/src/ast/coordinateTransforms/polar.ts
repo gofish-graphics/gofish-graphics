@@ -1,6 +1,6 @@
 import { Frontend } from "gofish-ir";
 import { CoordinateTransform } from "./coord";
-import { PIXEL, RADIAN } from "../measure";
+import { RADIAN } from "../measure";
 import { emSize, isFr, isLength, printLength } from "../length";
 
 export type PolarOptions = {
@@ -77,14 +77,14 @@ export const polarPreset = (type: "polar" | "clock") => {
         center[1] + r * Math.sin(baselineAngle + direction * theta),
       ],
       coordinates: [
-        // The angle is in radians, and the radius in pixels: a pixel size
+        // The angle is in radians, and the radius in pixels (no unit): a pixel size
         // is a length on r, and a point on θ.
         {
           name: "theta",
           unit: RADIAN,
           traits: { HasCycle: { period: 2 * Math.PI } },
         },
-        { name: "r", unit: PIXEL, traits: { HasZero: {} } },
+        { name: "r", traits: { HasZero: {} } },
       ],
       innerRadius,
       // domain[0] is the angular budget (CentralAngle); coord.layout reads its

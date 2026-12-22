@@ -29,8 +29,7 @@ import { Extent, impliedExtent, niceScope } from "../ast/extent";
 import { ScopeRegistry, seatInScope } from "../ast/solver/scopes";
 import { pxOf } from "../ast/domain";
 import { debugUnderlyingSpaceTree, GoFishNode } from "../ast/_node";
-import { PIXEL, RADIAN, sameUnitVar, type UnitVar } from "../ast/measure";
-import { PIXEL_COORDINATES } from "../ast/coordinateTransforms/coord";
+import { RADIAN, sameUnitVar, type UnitVar } from "../ast/measure";
 import { valueUnits } from "../ast/underlyingSpace";
 import { DatumValueImpl } from "../ast/data";
 import {
@@ -52,10 +51,7 @@ import { declared } from "./testHelpers";
 import { resolveLayerBaseSpaces } from "../ast/constraints/compose";
 
 /** A polar space's coordinates, as `Coord.polar()` declares them. */
-const POLAR_COORDINATES = [
-  { name: "theta", unit: RADIAN },
-  { name: "r", unit: PIXEL },
-];
+const POLAR_COORDINATES = [{ name: "theta", unit: RADIAN }, { name: "r" }];
 
 let passed = 0;
 let failed = 0;
@@ -330,7 +326,10 @@ console.log("# space: an axis is named by the innermost coordinate space");
   });
   const leaf = new GoFishNode({ type: "leaf", layout }, []);
   const linear = new GoFishNode({ type: "coord", layout }, [leaf]);
-  linear._space = { type: "linear", coordinates: PIXEL_COORDINATES };
+  linear._space = {
+    type: "linear",
+    coordinates: [{ name: "x" }, { name: "y" }],
+  };
   const polar = new GoFishNode({ type: "coord", layout }, [linear]);
   polar._space = { type: "polar", coordinates: POLAR_COORDINATES };
   ok(
@@ -432,11 +431,7 @@ console.log("# space: a one-value axis does not bind equal measure");
     ySolved.sigma === 0 && ex.solution.sigma === 30 && ey.solution.sigma === 30,
     `${ex.solution.sigma}, ${ey.solution.sigma}`
   );
-  ok(
-    "the one-value axis keeps its box",
-    ey.box === 200,
-    String(ey.box)
-  );
+  ok("the one-value axis keeps its box", ey.box === 200, String(ey.box));
   ok(
     "the one value stays at the middle of its box",
     Math.abs(pxOf({ sigma: 30, originPx: ey.solution.originPx! }, 5) - 100) <

@@ -1,9 +1,8 @@
-import { CoordinateTransform, PIXEL_COORDINATES } from "./coord";
+import { CoordinateTransform } from "./coord";
 
 export const wavy = (): CoordinateTransform => {
   return {
     type: "wavy",
-    coordinates: PIXEL_COORDINATES,
     transform: ([x, y]: [number, number]) => [
       x + 5 * Math.sin(y / 10),
       y + 5 * Math.sin(x / 10),

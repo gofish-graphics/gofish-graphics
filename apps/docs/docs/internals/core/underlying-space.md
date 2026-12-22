@@ -1777,9 +1777,10 @@ share this rule (`lockAspect` in `dims.ts`).
 
 ### Units of a coordinate
 
-Each coordinate of a space says what it is measured in
-(`Coordinate.unit`, required): a `HasUnit`, the same record a column's
-values carry. The space hands its coordinates to its interior with its
+A coordinate of a space is measured in pixels unless it names another unit
+(`Coordinate.unit`): a `HasUnit`, the same record a column's values carry. So
+a space that is only a `transform` (its coordinates are then `x` and `y`)
+declares nothing. The space hands its coordinates to its interior with its
 declaration (`SpaceDeclaration.coordinates`), and a node reads the innermost one
 around it (`GoFishNode.measuredIn`; outside every space it is `PIXEL`).
 
