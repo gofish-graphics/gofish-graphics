@@ -2057,19 +2057,19 @@ async function oneDomainPerField() {
       .mark(rect({ h: "v", fill: "v" }))
       .toDisplayList({ w: 200, h: 100, axes: false });
     const texts = textsOf(dl);
-    // The strip: the legend's rows of v, which the bars' rows (with k) are not.
+    // The strip: its samples are 14 px wide, the lowest value at the bottom.
     const strip = (items(dl) as any[])
-      .filter((i) => i.kind === "rect" && i.datum?.[0]?.k === undefined)
-      .map((i) => i.datum?.[0]?.v)
-      .filter((v) => typeof v === "number");
+      .filter((i) => i.kind === "rect" && i.w === 14)
+      .sort((a, b) => b.y - a.y)
+      .map((i) => i.style?.fill);
     // ramp ticks: round ticks only (#1322)
     check(
       "the colorbar of a field on a bar starts at 0",
       texts.includes("0") &&
         texts.every((t) => Number(t) >= 0 && Number(t) <= 95) &&
-        Math.min(...strip) === 0 &&
-        Math.max(...strip) === 95,
-      { texts, strip: [Math.min(...strip), Math.max(...strip)] }
+        strip.at(0) === "#ffffff" &&
+        strip.at(-1) === "#0000ff",
+      { texts, strip: [strip.at(0), strip.at(-1)] }
     );
   }
 }
@@ -2127,19 +2127,19 @@ async function midpoints() {
   );
   const withLegend = await cells(Color.gradient(stops), diverging, true);
   const texts = textsOf(withLegend);
-  // The strip: the legend's rows of a, which the cells' rows (with year) are not.
+  // The strip: its samples are 14 px wide, the lowest value at the bottom.
   const strip = (items(withLegend) as any[])
-    .filter((i) => i.kind === "rect" && i.datum?.[0]?.year === undefined)
-    .map((i) => i.datum?.[0]?.a)
-    .filter((v) => typeof v === "number");
+    .filter((i) => i.kind === "rect" && i.w === 14)
+    .sort((a, b) => b.y - a.y)
+    .map((i) => i.style?.fill);
   // ramp ticks: round ticks only (#1322)
   check(
     "the colorbar shows only the domain",
     texts.every((t) => Number(t) >= -1.2 && Number(t) <= 0.5) &&
       texts.includes("0.5") &&
-      Math.min(...strip) === -1.2 &&
-      Math.max(...strip) === 0.5,
-    { texts, strip: [Math.min(...strip), Math.max(...strip)] }
+      strip.at(0) === "#2166ac" &&
+      strip.at(-1) === over(0.5),
+    { texts, strip: [strip.at(0), strip.at(-1)] }
   );
   const shifted = fillsByKey(
     await cells(Color.gradient(stops), {
