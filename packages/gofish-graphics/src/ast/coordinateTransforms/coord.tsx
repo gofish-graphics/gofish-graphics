@@ -15,7 +15,12 @@ import {
   Size,
   type SpaceDeclaration,
 } from "../dims";
-import { rejectLength, type Length, type LengthValue } from "../length";
+import {
+  lengthIn,
+  rejectLength,
+  type Length,
+  type LengthValue,
+} from "../length";
 import { bakeChildren } from "./bake";
 import * as IntervalLib from "../../util/interval";
 import { computeSize } from "../../util";
@@ -61,7 +66,7 @@ import type { Outline } from "../geometry/outline";
 import { empty, flipY, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
 import type { HasUnit } from "../schema";
-import { pastBudget, warnLayout } from "../layoutWarnings";
+import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
@@ -452,10 +457,12 @@ export const coord = createNodeOperator(
     // inside it are.
     const spaceDeclaration: SpaceDeclaration = {
       fullCycles: AXES.filter((axis) => {
-        const cycle = coordinates[axis].traits?.HasCycle;
+        const period = coordinates[axis].traits?.HasCycle?.period;
+        const { size } = coordTransform.domain[axis];
         return (
-          cycle !== undefined &&
-          coordTransform.domain[axis].size === cycle.period
+          period !== undefined &&
+          size !== undefined &&
+          Math.abs(size - period) <= 1e-9 * period
         );
       }),
       coordinates: coordTransform.coordinates?.map((c) => c.name),
@@ -472,6 +479,18 @@ export const coord = createNodeOperator(
       operand,
     };
     const nameScope = axisScopeFor(spaceDeclaration, BASE_AXIS_SCOPE);
+    // The radius of the hole (polar family), as a value in the outer radius.
+    const hole = lengthIn(coordTransform.innerRadius ?? 0, () =>
+      Pwl.affine(1, 0)
+    );
+    const hasHole = !(Pwl.isConstant(hole) && Pwl.at(hole, 0) === 0);
+    /** The outer and inner radius of the disc a plot of this size holds
+     *  (polar family). A hole of fixed pixels keeps them in any plot, so it
+     *  can be the larger (`noRing`). */
+    const radiiIn = ([w, h]: [number, number]) => {
+      const outer = Math.max(0, Math.min(w, h) / 2 - padding);
+      return { outer, inner: Math.max(0, Pwl.at(hole, outer)) };
+    };
     const guideRead = readGuideOptions(axes, grid, guideNames, nameScope);
     const guidesOn = guideRead.some((g) => g.on || g.grid);
     const guidesRef: { current: Guides | undefined } = { current: undefined };
@@ -664,7 +683,7 @@ export const coord = createNodeOperator(
             drawsGuides() ||
             dims[0].size !== undefined ||
             dims[1].size !== undefined ||
-            (coordTransform.innerRadius ?? 0) !== 0
+            hasHole
           )
             return [undefined, undefined];
           const claim = (axis: 0 | 1) =>
@@ -1065,37 +1084,19 @@ export const coord = createNodeOperator(
           outline: fitted.outline,
         };
       } else {
-        const outerR = Math.min(origW, origH) / 2 - padding;
-        const radius = coordTransform.innerRadius ?? 0;
-        let innerR: number;
-        if (typeof radius === "number") {
-          innerR = radius;
-        } else if ("percent" in radius && radius.percent !== undefined) {
-          innerR = (radius.percent / 100) * outerR + (radius.px ?? 0);
-        } else {
-          throw new Error("innerRadius takes pixels or percent(n).");
-        }
-        if (
-          !Number.isFinite(innerR) ||
-          innerR < 0 ||
-          (innerR > 0 && innerR >= outerR)
-        ) {
-          throw new Error(
-            "innerRadius must be nonnegative and smaller than the outer radius."
-          );
-        }
+        const { outer, inner } = radiiIn([origW, origH]);
         budget = [
           coordTransform.domain[0].size ?? 2 * Math.PI,
-          outerR - innerR,
+          Math.max(0, outer - inner),
         ];
-        // The radius shift for the donut hole. At innerR=0 this is exactly
+        // The radius shift for the donut hole. At inner=0 this is exactly
         // `coordTransform`, so the default disc is unchanged.
         effectiveTransform =
-          innerR > 0
+          inner > 0
             ? {
                 ...coordTransform,
                 transform: ([theta, r]: [number, number]) =>
-                  coordTransform.transform([theta, r + innerR]),
+                  coordTransform.transform([theta, r + inner]),
               }
             : coordTransform;
       }
@@ -1558,6 +1559,11 @@ export const coord = createNodeOperator(
       // content.
       guidesRef.current = guidesAt(node, frame, children);
       if (framesOwnWindow) warnPastBudget(node);
+      else if (hasHole) {
+        const { outer, inner } = radiiIn(room);
+        if (inner > 0 && inner >= outer)
+          warnLayout(node, noRing(node, inner, outer));
+      }
       // What the coord draws: its content, what its window draws past its
       // plot, its guides, and the labels its content draws, each where it
       // is drawn.

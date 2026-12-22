@@ -1,5 +1,6 @@
 import { Frontend } from "gofish-ir";
 import { CoordinateTransform } from "./coord";
+import { emSize, isFr, isLength, printLength } from "../length";
 
 export type PolarOptions = {
   /** Hole radius in pixels or percent(n) of the outer radius. Default 0 (filled disc). */
@@ -20,6 +21,24 @@ export type PolarOptions = {
   direction?: 1 | -1;
   /** Screen-space center offset. Default [0,0]. */
   center?: [number, number];
+};
+
+/** Reject a hole that fits a plot of no size: a length that is no pixels or
+ *  percent, a negative radius, or one as large as the outer radius. A hole too
+ *  large for the plot it is given is a layout warning (`noRing`). */
+const checkInnerRadius = (r: NonNullable<PolarOptions["innerRadius"]>) => {
+  const given = isLength(r) ? printLength(r) : String(r);
+  if (isLength(r) && (isFr(r) || emSize(r) !== undefined))
+    throw new Error(`innerRadius takes pixels or percent(n), not ${given}.`);
+  const { percent = 0, px = 0 } = isLength(r)
+    ? (r as { percent?: number; px?: number })
+    : { px: r };
+  const negative = Math.max(percent, px) <= 0 && Math.min(percent, px) < 0;
+  if (!Number.isFinite(percent + px) || negative || (percent >= 100 && px >= 0))
+    throw new Error(
+      `innerRadius must be nonnegative and smaller than the outer radius, ` +
+        `got ${given}.`
+    );
 };
 
 /**
@@ -48,6 +67,7 @@ export const polarPreset = (type: "polar" | "clock") => {
       direction = defaults.direction,
       center = defaults.center,
     } = opts;
+    checkInnerRadius(innerRadius);
     return {
       type,
       polar: true,
