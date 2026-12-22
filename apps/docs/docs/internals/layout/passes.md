@@ -1237,7 +1237,9 @@ those lines, so `pnpm capture-one` prints them under the story.
   12 px gap), since a length has no content minimum. The node still claims
   its size. A coord boundary fits through it too, and warns on an axis that is
   not in pixels, with a message of its own: what the gaps need and what the
-  space has, in the axis's unit (`overBudget`). The pixel
+  space has, in the axis's unit (`overBudget`). Every slot says what unit it is in
+  (`Slot.unit`, read from `GoFishNode.measuredIn`), so the room of a sized layer
+  inside a clock is checked and worded in radians too. The pixel
   warning names the
   node that holds the fixed parts: down from where the check failed through
   each node whose fixed pixels are mostly one child's (rings, label

@@ -96,7 +96,9 @@ A mark's plain size is pixels. A mark sized only in pixels, such as
 `circle(r=6)` or a text, is a point: it takes no room on either axis, and
 it is drawn at its size around the point. A mark with one size in the space
 and one in pixels, such as an arc 12 pixels thick, takes its thickness on the
-radius.
+radius. A
+group with a size of its own, such as `layer([...], w=40, h=40)`, is not a point: its
+width is 40 radians and its height is 40 pixels of the radius.
 
 [`offset`](/python/api/operators/offset) moves a mark in pixels on the screen, and
 [`enclose`](/python/api/operators/enclose) goes outside the space, over refs to the

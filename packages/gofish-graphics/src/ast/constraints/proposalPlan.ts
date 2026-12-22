@@ -412,7 +412,7 @@ export function solveLayerScales(
       node,
       space,
       nicedClaim,
-      { px: room, limit: given },
+      { px: room, limit: given, unit: node.measuredIn(axis) },
       stated?.(axis, content)
     );
     const solution = fitted?.scope;

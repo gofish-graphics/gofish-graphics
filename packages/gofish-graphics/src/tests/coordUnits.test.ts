@@ -522,6 +522,29 @@ async function main() {
     );
   }
 
+  // A layer with a size of its own in a clock is so many radians wide, and
+  // its room is checked as that: 2.4 radians in 2 is no rounding.
+  {
+    const said = await warned(
+      layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+        layer({ w: 2, h: 50 }, [
+          spread(
+            { dir: "x", spacing: 1.2 },
+            [1, 2, 3].map(() => rect({ w: datum(1), h: 20 }))
+          ),
+        ]),
+      ])
+    );
+    check(
+      "a sized layer inside a clock has its room checked in radians",
+      said.length === 1 &&
+        said[0].includes("on theta") &&
+        said[0].includes("need 2.4 radians, but its slot has 2 radians") &&
+        !said[0].includes("px"),
+      said.join("\n")
+    );
+  }
+
   console.log("\n# a line runs along one axis");
 
   const pathsOf = async (node: any) =>

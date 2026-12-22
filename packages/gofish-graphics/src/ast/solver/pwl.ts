@@ -430,12 +430,12 @@ export const rising = (v: Value): Affine | undefined => {
 export const ROUNDING_PX = 0.5;
 
 /** Whether `needed` is more than `room` by more than `rounding`: a claim past
- *  its slot, the one test of an overflow. All are in the axis's unit, pixels
- *  unless the axis is in another (`roundingIn` in `layoutWarnings.ts`). */
+ *  its slot, the one test of an overflow. All are in the axis's unit
+ *  (`roundingIn` in `layoutWarnings.ts`). */
 export const overflows = (
   needed: number,
   room: number,
-  rounding = ROUNDING_PX
+  rounding: number
 ): boolean => needed > room + rounding;
 
 /**
@@ -457,7 +457,7 @@ export const overflows = (
 export const fill = (
   v: Value,
   target: number,
-  rounding = ROUNDING_PX
+  rounding: number
 ): number | undefined => {
   const sigma = solve(v, target);
   if (sigma !== undefined) return sigma;

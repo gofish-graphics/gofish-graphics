@@ -62,9 +62,10 @@ export type Fitted = { scope: ScopeSolution | undefined; box: number };
 /** The slot a scope root's claim is fit to on one axis ({@link
  *  ScopeRegistry.fit}): its length, whether that is a limit (a render size,
  *  a node's own size, a coord's budget not in pixels) or room that grows to hold the
- *  claim (the default canvas), and the unit the slot and the claim are in,
- *  where that is not pixels. */
-export type Slot = { px: number; limit: boolean; unit?: HasUnit };
+ *  claim (the default canvas), and the unit the slot and the claim are in:
+ *  pixels, or inside a coordinate space the unit of its axis
+ *  (`GoFishNode.measuredIn`). */
+export type Slot = { px: number; limit: boolean; unit: HasUnit };
 
 /** The frame a solved scope places its content in, `px(d) = sigma·d +
  *  originPx`, or undefined for an unsolved scope or one with no origin (only
@@ -407,22 +408,18 @@ export class ScopeRegistry {
     plot: number,
     stated?: number
   ): ScopeSolution | undefined {
+    const slot = { px: plot, limit: true, unit: node.measuredIn(meta.axis) };
     const fitted =
-      forms &&
-      this.fit(
-        meta,
-        node,
-        space,
-        forms.plot,
-        { px: plot, limit: true },
-        stated
-      );
+      forms && this.fit(meta, node, space, forms.plot, slot, stated);
     const scope = fitted?.scope;
     // The σ the box is read at: the scope's, else the σ at which the plot
     // fills the size (`Pwl.fill`), 0 where none does, and where a slot of
     // no finite size gives none.
     const sigma =
-      scope?.sigma ?? (forms ? room(Pwl.fill(forms.plot.width, plot) ?? 0) : 0);
+      scope?.sigma ??
+      (forms
+        ? room(Pwl.fill(forms.plot.width, plot, roundingIn(slot)) ?? 0)
+        : 0);
     const [start, end] = forms ? reachPast(forms, sigma) : [0, 0];
     // Its own size, whatever its content claims (`fit`), and what its
     // content's dressing reaches past it.

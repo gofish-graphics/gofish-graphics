@@ -214,39 +214,39 @@ console.log("# pwl: fill, the one rule for a claim in its slot");
 {
   ok(
     "a claim that reaches its slot solves there",
-    Pwl.fill(affine(10, 50), 100) === 5
+    Pwl.fill(affine(10, 50), 100, 0.5) === 5
   );
   ok(
     "fixed parts that fill the slot exactly leave σ = 0",
-    Pwl.fill(affine(10, 100), 100) === 0
+    Pwl.fill(affine(10, 100), 100, 0.5) === 0
   );
   // 100.3 px of fixed parts in 100 px: no σ ≥ 0 solves, but they are the
   // slot up to rounding, so nothing is left for what grows (not σ = 10,
   // which the part that grows alone would take, 200.3 px in all).
   ok(
     "fixed parts past the slot by less than rounding leave σ = 0",
-    Pwl.fill(affine(10, 100.3), 100) === 0 &&
-      Pwl.fill(affine(10, 100.5), 100) === 0,
-    `${Pwl.fill(affine(10, 100.3), 100)}`
+    Pwl.fill(affine(10, 100.3), 100, 0.5) === 0 &&
+      Pwl.fill(affine(10, 100.5), 100, 0.5) === 0,
+    `${Pwl.fill(affine(10, 100.3), 100, 0.5)}`
   );
   ok(
     "fixed parts past the slot by more than rounding: what grows fills it alone",
-    Pwl.fill(affine(10, 100.6), 100) === 10 &&
-      Pwl.fill(affine(10, 150), 100) === 10
+    Pwl.fill(affine(10, 100.6), 100, 0.5) === 10 &&
+      Pwl.fill(affine(10, 150), 100, 0.5) === 10
   );
   ok(
     "the tolerance is the same in a small slot, and is the caller's to set",
-    Pwl.fill(affine(10, 20.3), 20) === 0 &&
+    Pwl.fill(affine(10, 20.3), 20, 0.5) === 0 &&
       Pwl.fill(affine(10, 6.5), 6.28, 0.03) === 0.628,
-    `${Pwl.fill(affine(10, 20.3), 20)} ${Pwl.fill(affine(10, 6.5), 6.28, 0.03)}`
+    `${Pwl.fill(affine(10, 20.3), 20, 0.5)} ${Pwl.fill(affine(10, 6.5), 6.28, 0.03)}`
   );
   ok(
     "the tolerance is the overflow test's",
-    !Pwl.overflows(100.5, 100) && Pwl.overflows(100.6, 100)
+    !Pwl.overflows(100.5, 100, 0.5) && Pwl.overflows(100.6, 100, 0.5)
   );
   ok(
     "a claim that does not grow and is shorter than the slot has no σ",
-    Pwl.fill(affine(0, 40), 100) === undefined
+    Pwl.fill(affine(0, 40), 100, 0.5) === undefined
   );
 }
 

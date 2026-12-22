@@ -29,7 +29,7 @@ import { Extent, impliedExtent, niceScope } from "../ast/extent";
 import { ScopeRegistry, seatInScope } from "../ast/solver/scopes";
 import { pxOf } from "../ast/domain";
 import { debugUnderlyingSpaceTree, GoFishNode } from "../ast/_node";
-import { RADIAN, sameUnitVar, type UnitVar } from "../ast/measure";
+import { PIXEL, RADIAN, sameUnitVar, type UnitVar } from "../ast/measure";
 import { valueUnits } from "../ast/underlyingSpace";
 import { DatumValueImpl } from "../ast/data";
 import {
@@ -460,7 +460,7 @@ console.log(
     tryGetRenderSession: () => undefined,
   } as unknown as GoFishNode;
   const fitIn = (claim: Pwl.Value, px: number, limit: boolean) =>
-    scopes.fit(meta, node, space, Extent(claim), { px, limit })!;
+    scopes.fit(meta, node, space, Extent(claim), { px, limit, unit: PIXEL })!;
   // 100.3 px of fixed parts in 100 px: they fill the slot up to rounding,
   // so σ = 0 and the box is the slot, not σ = 10 and 200.3 px.
   const band = fitIn(Pwl.affine(10, 100.3), 100, true);

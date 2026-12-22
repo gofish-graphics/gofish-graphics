@@ -8,9 +8,10 @@ import { spacingOn } from "./constraints/gap";
 import { axisIndex, axisName } from "./constraints/shared";
 import { cellBoxesOf, isGridConstraint, shareTracks } from "./constraints/grid";
 import type { Extent } from "./extent";
+import { innermostSpace } from "./_ref";
 import { room } from "../util";
 import * as Pwl from "./solver/pwl";
-import { measuredInPixels, PIXEL, unitPlural } from "./measure";
+import { measuredInPixels, unitPlural } from "./measure";
 import type { HasUnit } from "./schema";
 import type { Slot } from "./solver/scopes";
 import { isFullTurn } from "./dims";
@@ -82,7 +83,7 @@ const px = (v: number) => `${Math.round(v * 10) / 10} px`;
 /** What is rounding in `slot`, in its unit: half a pixel, or half a percent of
  *  the room where that is less and not in pixels (0.03 of a turn's 6.28
  *  radians). */
-export const roundingIn = ({ px: room, unit = PIXEL }: Slot): number =>
+export const roundingIn = ({ px: room, unit }: Slot): number =>
   measuredInPixels(unit)
     ? Pwl.ROUNDING_PX
     : Math.min(Pwl.ROUNDING_PX, room / 200);
@@ -300,9 +301,9 @@ function groupedPart(
  * undefined when the claim's fixed parts (its pixels at σ = 0) fit. The
  * claim is `start`'s own, or for a node with a size of its own, that of
  * the content it maps into that size. It names the node that holds the
- * fixed parts (see {@link culprit}). `slot` is what the claim is fit to; one
- * in another unit is a coordinate space's budget, which {@link overBudget}
- * words.
+ * fixed parts (see {@link culprit}). Amounts are written in
+ * the slot's unit. Content past the end of a coordinate space's own budget is
+ * worded by {@link overBudget}.
  */
 export function fixedOverflow(
   start: GoFishNode,
@@ -310,33 +311,22 @@ export function fixedOverflow(
   claim: Extent,
   slot: Slot
 ): LayoutWarning | undefined {
-  const { px: available, unit = PIXEL } = slot;
+  const { px: available, unit } = slot;
   if (!Number.isFinite(available)) return undefined;
   const rounding = roundingIn(slot);
   const needed = room(Pwl.at(claim.width, 0));
   if (!Pwl.overflows(needed, available, rounding)) return undefined;
-  if (!measuredInPixels(unit))
-    return overBudget(
-      start,
-      axis,
-      needed,
-      available,
-      {
-        amount: amountIn(unit),
-        rounding,
-      },
-      unit
-    );
+  const written = { amount: amountIn(unit), rounding };
+  if (start._space !== undefined && !measuredInPixels(unit))
+    return overBudget(start, axis, needed, available, written, unit);
   const at = culprit(start, axis, available, needed);
   return fixedWarning(
     at.node,
     axis,
     at.px,
     at.available,
-    fixedParts(at.node, axis, at.px, at.node === start, {
-      amount: px,
-      rounding,
-    })
+    written,
+    at.node === start
   );
 }
 
@@ -372,29 +362,34 @@ function overBudget(
   };
 }
 
-/** A `fixed-overflow` warning: `node`'s fixed `parts` need `needed` pixels
- *  on `axis`, more than the `available` pixels of its slot, so the parts
- *  that scale are drawn as if the fixed parts took no room. */
+/** A `fixed-overflow` warning: `node`'s fixed parts ({@link fixedParts}) need
+ *  `needed` on `axis`, more than the `available` room of its slot, so the
+ *  parts that scale are drawn as if the fixed parts took no room. Inside a
+ *  coordinate space the axis has the space's name for it. */
 function fixedWarning(
   node: GoFishNode,
   axis: 0 | 1,
   needed: number,
   available: number,
-  parts: { part: string; px: number }[]
+  written: Written,
+  ofContent: boolean
 ): LayoutWarning {
+  const { amount } = written;
+  const parts = fixedParts(node, axis, needed, ofContent, written);
   const what = describeNode(node);
-  const name = axisName(axis);
+  const name =
+    innermostSpace(node)?._space!.coordinates[axis].name ?? axisName(axis);
   return {
     kind: "fixed-overflow",
     node: what,
-    axis: name,
+    axis: axisName(axis),
     needed,
     available,
     parts,
     message:
-      `${what} on ${name}: its fixed parts need ${px(needed)}, but its slot ` +
-      `has ${px(Math.max(0, available))}. Fixed parts: ` +
-      parts.map((p) => `${p.part} = ${px(p.px)}`).join("; ") +
+      `${what} on ${name}: its fixed parts need ${amount(needed)}, but its slot ` +
+      `has ${amount(Math.max(0, available))}. Fixed parts: ` +
+      parts.map((p) => `${p.part} = ${amount(p.px)}`).join("; ") +
       `. The parts that scale are drawn as if the fixed parts took no ` +
       `room, and the graphic overflows on ${name}.`,
   };
