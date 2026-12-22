@@ -202,6 +202,8 @@ export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
  *  `GoFishNode.measuredIn`), and the transform's type. */
 export type SpaceDeclaration = {
   coordinates: readonly Coordinate[];
+  /** Axes whose budget covers exactly one full period. */
+  fullCycles?: readonly Direction[];
   /** Set when the coordinates are not each an axis (three of a plane):
    *  then a point is written in all of them. */
   point?: PointCoordinates;

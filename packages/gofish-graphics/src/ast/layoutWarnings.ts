@@ -477,6 +477,29 @@ export function pastBudget(
   };
 }
 
+/** A `fixed-overflow` warning: the hole of the polar space `node` leaves no
+ *  room for a ring inside the outer radius of its plot. */
+export function noRing(
+  node: GoFishNode,
+  inner: number,
+  outer: number
+): LayoutWarning {
+  const what = describeNode(node);
+  return {
+    kind: "fixed-overflow",
+    node: what,
+    axis: axisName(1),
+    needed: inner,
+    available: outer,
+    parts: [{ part: "innerRadius", px: inner }],
+    message:
+      `${what}: its innerRadius is ${px(inner)} and the outer radius of its ` +
+      `plot is ${px(outer)}, so there is no room for its marks. Give it a ` +
+      `smaller innerRadius, a percent(n) of the outer radius, or a larger ` +
+      `plot.`,
+  };
+}
+
 /** An `ink-overflow` warning: what the graphic draws spans `[lo, hi]` on
  *  `axis`, past a canvas of `size` pixels, reaching farthest at `node`. */
 export function inkOverflow(

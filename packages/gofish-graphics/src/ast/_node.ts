@@ -2818,6 +2818,22 @@ export class GoFishNode {
     return scope;
   }
 
+  /** The scope this node's content is in on `axis` ({@link scopeOf}), where
+   *  the node has the whole of that scope to lay its parts out in. Undefined
+   *  where it or a node above it is nested in part of the scope: a slot, a
+   *  datum's place, or a room it is given ({@link givenRoom}). A pixel
+   *  position moves a node and nests it in nothing. */
+  public unnestedScope(axis: 0 | 1): GoFishNode | undefined {
+    let n: GoFishNode = this;
+    while (n.parent !== undefined && !n.isScope(axis)) {
+      const p: GoFishNode = n.parent;
+      const nested = p.sharing().nested[axis].has(p.indexOfChild(n) ?? -1);
+      if (nested || n.givenRoom(axis)) return undefined;
+      n = p;
+    }
+    return n;
+  }
+
   /**
    * This node's own size on `axis` when it is a length (#1176 step 6),
    * laid out in its room, as a value in σ: a constant where the room is

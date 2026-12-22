@@ -319,6 +319,11 @@ starts at 0, like a pie's, does not move. The rule is a property of the scope,
 so every reader of it agrees (the children's frame and the scope dump): `fitAxis` passes it to `solveScope` as the scope's
 `dataZero: "start"`, and `solveScope` seats data 0 at the box's low edge.
 
+When the angular budget equals the period (up to rounding), the coordinate space records
+that axis in `fullCycles`. An angular spread can then reserve a gap across
+the seam. A partial arc still has `HasCycle` for its baseline, but its ends
+are distinct.
+
 **`HasZero`: literal offsets are distances from 0.** On an axis whose 0 is a
 fixed point (the polar center), the content's data starts at 0, whatever
 value it starts at: a radius of 30 to 90 runs from the center, with no hole the author
@@ -616,8 +621,9 @@ The bake is still evolving. The source carries TODOs, and the surrounding
 `coord` layout still carries some polar-specific assumptions. The angular extent is no
 longer the bare `2π` literal it once was: `coord.layout` reads the **angular budget**
 from the transform's `domain[0].size` (so `Coord.polar({ centralAngle })` gives a partial fan)
-and insets the radial range by the transform's **`innerRadius`** (a donut hole as a
-fraction of the outer radius), building an `effectiveTransform` that shifts `r` by the
+and insets the radial range by the transform's **`innerRadius`** (a hole measured in
+pixels or as a percentage of the outer radius after padding; one with no room left
+around it is drawn with a layout warning), building an `effectiveTransform` that shifts `r` by the
 inner radius; the axis/grid renderers read the same budget instead of `2π`. What remains
 polar-shaped is the assumption, in the no-`fit` branch and in the axis and grid
 renderers, that axis 0 is angular and axis 1 radial. The

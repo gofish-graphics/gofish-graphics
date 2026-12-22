@@ -76,9 +76,12 @@ def test_coords_are_type_tagged_configs_on_the_wire():
         "lat": [-60, 75],
     }
     assert Coord.geo("mercator") == {"type": "geo", "projection": "mercator"}
-    assert Coord.polar(inner_radius=0.5, center=(1, 2)) == {
+    assert Coord.clock(inner_radius=percent(20) + 5)["innerRadius"] == {
+        "type": "length", "percent": 20, "px": 5,
+    }
+    assert Coord.polar(inner_radius=40, center=(1, 2)) == {
         "type": "polar",
-        "innerRadius": 0.5,
+        "innerRadius": 40,
         "center": [1, 2],
     }
 
@@ -186,7 +189,7 @@ WRONG_TYPES = [
     (lambda: Binning.hex(radius=None), "Binning.hex(radius=...) must be a finite number > 0 or a dict"),
     (lambda: Binning.voronoi(seeds=None), "Binning.voronoi(seeds=...) must be a table"),
     (lambda: Coord.geo(None), "Coord.geo(projection) must be one of"),
-    (lambda: Coord.polar(inner_radius="0.5"), "Coord.polar(inner_radius=...) must be a number, got str"),
+    (lambda: Coord.polar(inner_radius="0.5"), "Coord.polar(inner_radius=...) must be a number or a LengthValue, got str"),
     (lambda: Coord.geo("mercator", lon="-170"), "Coord.geo(lon=...) must be a list or tuple of 2 items"),
     (lambda: Spacing.box("8"), "Spacing.box(gap) must be a finite number or a LengthValue, got str"),
     (lambda: Spacing.pitch(None), "Spacing.pitch(distance) must be a finite number or a LengthValue"),

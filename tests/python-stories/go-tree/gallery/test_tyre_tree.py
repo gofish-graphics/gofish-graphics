@@ -2,7 +2,7 @@
 
 import math
 
-from gofish import Coord, datum, rect
+from gofish import Coord, datum, percent, rect
 from gofish.gotree import combine, tree
 from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
@@ -39,7 +39,7 @@ def story_tyre_tree():
                 x={"kind": "distribute", "spacing": 0},
                 y={"kind": "align", "alignment": "middle"},
             ),
-            coord=Coord.polar(baseline_angle=math.pi / 2, inner_radius=0.25),
+            coord=Coord.polar(baseline_angle=math.pi / 2, inner_radius=percent(25)),
         ),
         {"w": 560, "h": 560},
     )

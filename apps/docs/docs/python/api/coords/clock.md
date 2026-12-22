@@ -10,7 +10,7 @@ A polar coordinate system oriented like a clock face. 0° is at 12 o'clock (top)
 :::
 
 ```python
-from gofish import chart, stack, spread, rect, Coord
+from gofish import chart, stack, spread, rect, percent, Coord
 
 chart(seafood, coord=Coord.clock()) \
     .flow(stack(by="species", dir="x")) \
@@ -23,7 +23,7 @@ chart(seafood, coord=Coord.clock()) \
 ```python
 Coord.clock(
     *,
-    inner_radius: float | None = None,
+    inner_radius: float | LengthValue | None = None,
     central_angle: float | None = None,
     baseline_angle: float | None = None,
     direction: int | None = None,
@@ -73,7 +73,7 @@ chart(data, coord=Coord.clock()) \
     .mark(rect(w="value", fill="category"))
 
 # Donut chart (hollow center via inner radius)
-chart(data, coord=Coord.clock(inner_radius=0.6)) \
+chart(data, coord=Coord.clock(inner_radius=percent(60))) \
     .flow(stack(by="category", dir="x")) \
     .mark(rect(w="value", fill="category"))
 

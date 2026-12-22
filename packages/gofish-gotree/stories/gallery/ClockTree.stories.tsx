@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect, datum, Coord } from "gofish-graphics";
+import { rect, datum, percent, Coord } from "gofish-graphics";
 import { combine, byDepth, mount, flareVis, gotreeBlues } from "./_shared";
 
 // GoTree gallery port — ClockTree (nodes arranged around a clock-face ring).
@@ -63,7 +63,10 @@ export const ClockTree: StoryObj = {
         // InnerRadius:0.72 — the hollow clock rim (nodes live in the outer band,
         // the disc is empty from the center out to 0.72·R). Counter-clockwise
         // from 12 o'clock, as the reference turns.
-        coord: Coord.polar({ baselineAngle: Math.PI / 2, innerRadius: 0.72 }),
+        coord: Coord.polar({
+          baselineAngle: Math.PI / 2,
+          innerRadius: percent(72),
+        }),
       },
       { w: 540, h: 540 },
       flareVis

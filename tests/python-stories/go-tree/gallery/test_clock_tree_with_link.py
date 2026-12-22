@@ -2,7 +2,7 @@
 
 import math
 
-from gofish import Coord, Curve, datum, rect
+from gofish import Coord, Curve, datum, percent, rect
 from gofish.gotree import combine, tree
 from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
@@ -37,7 +37,7 @@ def story_clock_tree_with_link():
                 x={"kind": "distribute", "spacing": 0},
                 y={"kind": "align", "alignment": "end"},
             ),
-            coord=Coord.polar(baseline_angle=math.pi / 2, inner_radius=0.79),
+            coord=Coord.polar(baseline_angle=math.pi / 2, inner_radius=percent(79)),
         ),
         {"w": 520, "h": 520},
     )

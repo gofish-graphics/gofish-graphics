@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect, datum, Coord } from "gofish-graphics";
+import { rect, datum, percent, Coord } from "gofish-graphics";
 import { tree, combine } from "../../src";
 import { flareVis, byDepth, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
@@ -83,7 +83,10 @@ export const TyreTree: StoryObj = {
         }),
         // InnerRadius:0.25 — the donut hole (tyre hub).
         // Counter-clockwise from 12 o'clock, as the reference turns.
-        coord: Coord.polar({ baselineAngle: Math.PI / 2, innerRadius: 0.25 }),
+        coord: Coord.polar({
+          baselineAngle: Math.PI / 2,
+          innerRadius: percent(25),
+        }),
       },
       flareVis
     ).render(container, { w: 560, h: 560 });

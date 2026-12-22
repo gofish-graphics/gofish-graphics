@@ -503,7 +503,7 @@ async function main() {
     // it. The plot is solved with the band's reach counted, so the ring
     // fits the canvas exactly.
     const rows = Array.from({ length: 12 }, (_, i) => ({ k: `k${i}` }));
-    const doc = await chart(rows, { coord: Coord.clock({ innerRadius: 0.79 }) })
+    const doc = await chart(rows, { coord: Coord.clock({ innerRadius: percent(79) }) })
       .flow(spread({ by: "k", dir: "theta", spacing: 0 }))
       .mark(rect({ h: 40 }))
       .toDisplayList({ w: 200, h: 200 });
