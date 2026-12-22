@@ -175,6 +175,54 @@ async function main() {
     );
   }
 
+  // Under a coord the default gaps are one share of the room each, and a
+  // circle sized in pixels takes none of it. So the root is at the center,
+  // the leaves are even steps around the turn, and neither depends on how
+  // large the circles are.
+  console.log("\n# a tree() with default gaps under a coord");
+  const radialTree = async (r: number) => {
+    const dl = await tree(
+      {
+        node: (d) => circle({ r, fill: d.children ? "black" : "blue" }),
+        link: "none",
+        coord: Coord.clock(),
+      },
+      data
+    ).toDisplayList({ w: 300, h: 300 });
+    const nodes = walk(dl.items).filter((it) => it.kind === "ellipse");
+    // Preorder: the root, a, a1, a2, b, c.
+    const [root, ...rest] = nodes.map((it): Pt => [it.cx, it.cy]);
+    return rest.map(([x, y]) => ({
+      angle:
+        (Math.atan2(x - root[0], root[1] - y) + 2 * Math.PI) % (2 * Math.PI),
+      radius: Math.hypot(x - root[0], y - root[1]),
+    }));
+  };
+  const [small, large] = [await radialTree(4), await radialTree(20)];
+  const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const turnTo = (a: number, b: number) =>
+    (b - a + 2 * Math.PI) % (2 * Math.PI);
+  const [, a1, a2, b, c] = small;
+  check(
+    "its four leaves are a quarter turn apart",
+    [
+      turnTo(a1.angle, a2.angle),
+      turnTo(a2.angle, b.angle),
+      turnTo(b.angle, c.angle),
+    ].every((step) => close(step, Math.PI / 2)),
+    JSON.stringify(small)
+  );
+  check(
+    "larger circles keep every angle and the ratio of the rings",
+    small.length === 5 &&
+      small.every(
+        ({ angle, radius }, i) =>
+          close(angle, large[i].angle) &&
+          close(radius / small[1].radius, large[i].radius / large[1].radius)
+      ),
+    JSON.stringify([small, large])
+  );
+
   console.log(`\n${failed === 0 ? "all passed" : `${failed} failed`}`);
   if (failed > 0) (globalThis as any).process.exit(1);
 }

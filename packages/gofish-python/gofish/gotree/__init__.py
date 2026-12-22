@@ -14,7 +14,7 @@ from collections import deque
 from typing import Any, Callable, Dict, Iterator, List, Optional, Union
 
 from .. import curve as Curve
-from ..ast import Constraint, LengthValue, Mark, RefSentinel, layer, line, rect, ref
+from ..ast import Constraint, LengthValue, Mark, RefSentinel, fr, layer, line, rect, ref
 from ..ast import spread as _gofish_spread
 
 __all__ = [
@@ -352,9 +352,18 @@ def _hierarchy(data: Any) -> _Node:
 # tree (recursion.ts, links.ts, tree.tsx)
 # ---------------------------------------------------------------------------
 
-# Parent above its children, siblings side by side; see recursion.ts.
-_DEFAULT_PARENT_CHILD = distribute(dir="y", spacing=32, alignment="middle")
-_DEFAULT_SIBLING = distribute(dir="x", spacing=16, alignment="start")
+
+# Parent above its children, siblings side by side; see recursion.ts. A flat
+# tree's gaps are pixels. Under a coord, whose axes may not be in pixels, each
+# is one share of the room.
+def _parent_above(in_coord: bool) -> Combiner:
+    return distribute(dir="y", spacing=fr(1) if in_coord else 32, alignment="middle")
+
+
+def _side_by_side(in_coord: bool) -> Combiner:
+    return distribute(dir="x", spacing=fr(1) if in_coord else 16, alignment="start")
+
+
 _LINK_OPTIONS = ("curve", "stroke", "stroke_width", "opacity")
 
 
@@ -475,10 +484,10 @@ def tree(
         parent_child: The combiner for a parent and the group of its
             children, built with :func:`spread`, :func:`distribute`,
             :func:`nest`, :func:`combine`, :func:`alternate` or
-            :func:`per_depth`. Default: the parent 32 px above its children,
-            centered.
+            :func:`per_depth`. Default: the parent 32 px above its children
+            (``fr(1)`` under a ``coord``), centered.
         sibling: The combiner for a group of siblings. Default: side by side,
-            16 px apart, top-aligned.
+            16 px apart (``fr(1)`` under a ``coord``), top-aligned.
         coord: A ``Coord`` member (``Coord.polar()``) to draw the whole tree
             in.
 
@@ -495,12 +504,13 @@ def tree(
         raise ValueError(
             f'gotree.tree(): link= as a string must be "none", got {link!r}'
         )
-    parent_child = _or(parent_child, _DEFAULT_PARENT_CHILD)
+    in_coord = coord is not None
+    parent_child = _or(parent_child, _parent_above(in_coord))
     root = _hierarchy(data)
     node_tree = _render_tree(
-        root, _or(node, _default_node), parent_child, _or(sibling, _DEFAULT_SIBLING)
+        root, _or(node, _default_node), parent_child, _or(sibling, _side_by_side(in_coord))
     )
-    edges = _edges(root, link, parent_child, coord is not None)
+    edges = _edges(root, link, parent_child, in_coord)
     # The edges are relate clauses over the node tree's names, so each reads
     # the final positions of the two nodes it connects. Under a coord the
     # nodes are laid out inside it and the edges are drawn outside it, on the
