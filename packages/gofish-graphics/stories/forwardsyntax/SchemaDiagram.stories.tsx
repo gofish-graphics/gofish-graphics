@@ -115,8 +115,8 @@ export const Shop: StoryObj = {
     });
     const row = rect({ w: 190, h: 26, fill: "#eef2f6" })
       .anchors({
-        in: anchor({ at: "x-start", alignment: "middle" }),
-        out: anchor({ at: "x-end", alignment: "middle" }),
+        in: anchor({ at: "x-start" }),
+        out: anchor({ at: "x-end" }),
       })
       .label("column", { placement: "inset-left", offset: 12, font: { size: 13 } })
       .label("type", {

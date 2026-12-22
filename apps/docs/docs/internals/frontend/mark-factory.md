@@ -527,16 +527,16 @@ becomes an `attach({ at, alignment }, [...])` (an `Attach` node,
 `flow(...).mark(blank({ h: size }).name(createName(key)))` (`w` on a y
 edge), which `flow(...).anchor(...)` makes `axes: false`, since hidden marks
 have nothing to label. An anchor is a `blank`: there is no mark of its own for
-it. `anchor(...)` is `flow().anchor(...)`. `attach` is one-sided: it lays its first child, the
-mark, out alone, so its box, space and claim are the mark's, then lays each
+it. `anchor(...)` is `flow().anchor(...)`. `attach` is one-sided: it lays
+its first child, the mark, out alone, so its box, space and claim are the mark's, then lays each
 other child out in the space of the mark's edge `at`: as long as the edge,
 with the scales the mark got, and with no room across. The others change
 nothing about the mark. The edge is a side of the mark's box. A data size
 there is on the mark's scale when the mark has a data size along the edge.
 When neither the mark nor its siblings have one, there is no scale to share,
 and the content takes the edge's length in proportion. `attach` pins each
-content on the edge and, by `alignment`, at the edge's start (the default),
-middle or end. The whole is then made a component (`componentMark`, the mark
+content on the edge and, by `alignment`, at the edge's middle (the default),
+start or end. The whole is then made a component (`componentMark`, the mark
 a Python `@mark` makes), so the sets' names are its own. The seal draws
 nothing, so nested `attach`es a user writes out draw the same. The wire is
 that written-out form: nested `attach` combinators, the outermost with

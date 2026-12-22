@@ -3042,7 +3042,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       },
       alignment: {
         type: t.enum("start", "middle", "end"),
-        default: "start",
+        default: "middle",
         doc: "Where each content sits in the length of the edge: its start at the edge's start (the lower end of the mark's box), its middle at the edge's middle, or its end at the edge's end.",
       },
     },

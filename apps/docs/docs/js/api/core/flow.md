@@ -70,7 +70,7 @@ rect({ w: 12, h: "value" }).anchors({
   out: flow(
     join(links, { on: { name: "source" } }),
     stack({ by: "id", dir: "y" })
-  ).anchor({ at: "x-end", size: "value", alignment: "middle" }),
+  ).anchor({ at: "x-end", size: "value" }),
 });
 ```
 
@@ -78,6 +78,6 @@ rect({ w: 12, h: "value" }).anchors({
 | ----------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `at`        | `"x-start" \| "x-end" \| "y-start" \| "y-end"` | The edge of the mark the anchors are laid out along, as in [`attach`](/js/api/operators/attach)        |
 | `size`      | `number \| string \| fr`                       | Each anchor's length along the edge: its `h` on an x edge, its `w` on a y edge. Omitted, it is a point |
-| `alignment` | `"start" \| "middle" \| "end"`                 | Where the anchors sit in the length of the edge, as in `attach`. Default `"start"`                     |
+| `alignment` | `"start" \| "middle" \| "end"`                 | Where the anchors sit in the length of the edge, as in `attach`. Default `"middle"`                    |
 
 The flow's chart draws no axes.

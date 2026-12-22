@@ -14,7 +14,7 @@ width across it, and sits on the edge. `alignment` places it in the length of
 the edge.
 
 ```js
-gf.attach({ at: "x-end", alignment: "middle" }, [
+gf.attach({ at: "x-end" }, [
   gf.rect({ w: 40, h: 120, fill: gf.color.blue[2] }),
   gf.spread({ dir: "y", spacing: 4 }, [
     gf.rect({ w: 10, h: 30, fill: gf.color.orange[2] }),

@@ -280,7 +280,7 @@ async function main() {
     const expect = { start: 0, middle: 1.5, end: 3 };
     for (const alignment of [undefined, "start", "middle", "end"] as const) {
       const got = await centersOf(alignment);
-      const shift = expect[alignment ?? "start"];
+      const shift = expect[alignment ?? "middle"];
       check(
         `alignment ${alignment ?? "default"}: the slack is ${
           shift === 0 ? "after" : shift === 3 ? "before" : "around"
@@ -576,7 +576,7 @@ async function main() {
                 out: flow(
                   join(parts, { on: { name: "source" } }),
                   stack({ by: "id", dir: "y" })
-                ).anchor({ at: "x-end", size: "value" }),
+                ).anchor({ at: "x-end", size: "value", alignment: "start" }),
               })
               .name("nodes")
           )

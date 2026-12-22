@@ -40,11 +40,11 @@ def story_energy_sankey():
                 in_=flow(
                     join(ENERGY_LINKS, on={"name": "target"}),
                     stack(by=field("id").sort("sourceOrder", "desc"), dir="y"),
-                ).anchor(at="x-start", size="value"),
+                ).anchor(at="x-start", size="value", alignment="start"),
                 out=flow(
                     join(ENERGY_LINKS, on={"name": "source"}),
                     stack(by=field("id").sort("targetOrder", "desc"), dir="y"),
-                ).anchor(at="x-end", size="value"),
+                ).anchor(at="x-end", size="value", alignment="start"),
             )
             .label("name", placement="outset-right", font={"size": 10})
             .name("nodes")
@@ -167,18 +167,14 @@ def story_school_days():
     day = (
         rect(w="count", h=6, fill="#555")
         .anchors(
-            down=flow(stack(by="emotion", dir="x")).anchor(
-                at="y-start", size="count", alignment="middle"
-            )
+            down=flow(stack(by="emotion", dir="x")).anchor(at="y-start", size="count")
         )
         .name("days")
     )
     emotion = (
         rect(w="count", h=6, fill="emotion")
         .anchors(
-            up=flow(stack(by="day", dir="x")).anchor(
-                at="y-end", size="count", alignment="middle"
-            )
+            up=flow(stack(by="day", dir="x")).anchor(at="y-end", size="count")
         )
         .name("emotions")
     )

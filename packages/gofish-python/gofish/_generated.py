@@ -705,7 +705,7 @@ def attach(children: List["Mark"], *, at: str, alignment: Optional[str] = None) 
 
     Args:
         at: The edge of the first child the others are laid out along. Start and end follow the mark's axis order: on a quantity y, which counts up, `"y-start"` is the bottom. Each content is given a room as long as the edge, and sits on it. A data size in a content is on the mark's scale when the mark has a data size along the edge. When neither the mark nor its siblings have one, the content shares the edge's length in proportion.
-        alignment: Where each content sits in the length of the edge: its start at the edge's start (the lower end of the mark's box), its middle at the edge's middle, or its end at the edge's end. Default "start".
+        alignment: Where each content sits in the length of the edge: its start at the edge's start (the lower end of the mark's box), its middle at the edge's middle, or its end at the edge's end. Default "middle".
     """
     kwargs: Dict[str, Any] = {}
     for _k, _v in [

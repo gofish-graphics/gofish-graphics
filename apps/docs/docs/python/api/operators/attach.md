@@ -26,7 +26,6 @@ attach(
         ),
     ],
     at="x-end",
-    alignment="middle",
 ).render(w=200, h=200)
 ```
 

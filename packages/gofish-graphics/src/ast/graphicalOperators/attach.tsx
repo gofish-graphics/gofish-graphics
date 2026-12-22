@@ -19,10 +19,11 @@
  * The edge is a side of the mark's box, read in this node's axis order. So a
  * rounded rect's edge is its whole height, and a circle's is its box's.
  *
- * In the room, `alignment` places the content: `"start"` (the default) puts
- * its start at the edge's start, the lower end of the mark's box (its 0, for
- * a bar of a positive value), `"middle"` centers it, and `"end"` puts its end at the edge's end. A
- * content longer than its room overhangs it the same way.
+ * In the room, `alignment` places the content: `"middle"` (the default)
+ * centers it, `"start"` puts its start at the edge's start, the lower end of
+ * the mark's box (its 0, for a bar of a positive value), and `"end"` puts its
+ * end at the edge's end. A content longer than its room overhangs it the same
+ * way.
  */
 import { GoFishNode, placedTranslate, placeUnplacedChild } from "../_node";
 import type { Alignment } from "../constraints/shared";
@@ -41,7 +42,7 @@ export type AttachEdge = (typeof ATTACH_EDGES)[number];
 export type AttachOptions = {
   /** The edge of the mark the contents are laid out along. */
   at: AttachEdge;
-  /** Where each content sits in the edge's length. Default `"start"`. */
+  /** Where each content sits in the edge's length. Default `"middle"`. */
   alignment?: Alignment;
 };
 
@@ -63,7 +64,7 @@ export const Attach = createNodeOperator<AttachOptions, GoFishNode>(
       throw new Error(
         "attach: the first child is the mark the others attach to."
       );
-    const alignment = opts.alignment ?? "start";
+    const alignment = opts.alignment ?? "middle";
     const place = ALIGN_ANCHOR[alignment];
     if (place === undefined)
       throw new Error(

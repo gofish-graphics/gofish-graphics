@@ -52,11 +52,11 @@ export const EnergySankey: StoryObj = {
             in: flow(
               join(energyLinks, { on: { name: "target" } }),
               stack({ by: field("id").sort("sourceOrder", "desc"), dir: "y" })
-            ).anchor({ at: "x-start", size: "value" }),
+            ).anchor({ at: "x-start", size: "value", alignment: "start" }),
             out: flow(
               join(energyLinks, { on: { name: "source" } }),
               stack({ by: field("id").sort("targetOrder", "desc"), dir: "y" })
-            ).anchor({ at: "x-end", size: "value" }),
+            ).anchor({ at: "x-end", size: "value", alignment: "start" }),
           })
           .label("name", { placement: "outset-right", font: { size: 10 } })
           .name("nodes")
@@ -173,7 +173,7 @@ const show = (
 };
 
 // D takes in 7 and sends out 5: its out anchors leave slack, placed by the
-// sinks' alignment. The default is "start", from the node's 0.
+// sinks' alignment. The default is "middle".
 export const SlackStart: StoryObj = {
   render: () => show(sankey(small, "start"), { w: 500, h: 300 }),
 };
@@ -212,7 +212,6 @@ export const SchoolDays: StoryObj = {
         down: flow(stack({ by: "emotion", dir: "x" })).anchor({
           at: "y-start",
           size: "count",
-          alignment: "middle",
         }),
       })
       .name("days");
@@ -221,7 +220,6 @@ export const SchoolDays: StoryObj = {
         up: flow(stack({ by: "day", dir: "x" })).anchor({
           at: "y-end",
           size: "count",
-          alignment: "middle",
         }),
       })
       .name("emotions");
