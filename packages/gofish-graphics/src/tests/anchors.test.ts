@@ -628,6 +628,22 @@ async function main() {
     );
   }
 
+  {
+    const table = [{ id: "a", v: 1 }];
+    const joined = chart([{ id: "a" }])
+      .flow(join(table, { on: "id" }), spread({ by: "v", dir: "x" }))
+      .mark(rect({ w: 10, h: 10 }));
+    const count = async () =>
+      rectsOf(await joined.toDisplayList({ w: 100, h: 100, axes: false })).length;
+    const before = await count();
+    table.push({ id: "a", v: 2 });
+    check(
+      "rows added to the table are in the next render",
+      before === 1 && (await count()) === 2,
+      [before, await count()]
+    );
+  }
+
   console.log("\n# it crosses the wire");
   {
     const ir = await Serialize.toJSON(sugared("middle"));
@@ -786,13 +802,75 @@ async function main() {
             .toDisplayList(size)
         )
       ).match(/value: \d+/g);
-    const bar = () => rect({ w: "value", h: 6 });
+    const bar = () => rect({ w: "value", h: 6 }) as any;
+    const plain = JSON.stringify(await titles(bar().tooltip(["value"])));
+    const tip: [string, (m: any) => any] = ["tooltip", (m) => m.tooltip(["value"])];
+    const chains: [string, (m: any) => any][][] = [
+      [tip],
+      [["label", (m) => m.label("name")], tip],
+      [["name", (m) => m.name("bars")], tip],
+      [tip, ["name", (m) => m.name("bars")]],
+      [["translate", (m) => m.translate({ x: 5 })], ["zOrder", (m) => m.zOrder(1)], tip],
+    ];
+    for (const chain of chains) {
+      const mark = () =>
+        chain.reduce((m, [, f]) => f(m), bar().anchors({ o: point() }));
+      const way = chain.map(([n]) => `.${n}()`).join("");
+      const here = JSON.stringify(await titles(mark()));
+      const back = JSON.stringify(
+        JSON.stringify(
+          items(
+            await (
+              await overTheWire(
+                chart(parts)
+                  .flow(spread({ by: "name", dir: "y" }))
+                  .mark(mark())
+              )
+            ).toDisplayList(size)
+          )
+        ).match(/value: \d+/g)
+      );
+      check(
+        `.anchors()${way} is the mark's tooltip, here and read back`,
+        plain.includes("value: ") && here === plain && back === plain,
+        { plain, here, back }
+      );
+    }
+
     check(
-      ".tooltip() after .anchors() is the mark's",
-      JSON.stringify(
-        await titles((bar().anchors({ o: point() }) as any).tooltip(["value"]))
-      ) === JSON.stringify(await titles((bar() as any).tooltip(["value"]))),
-      await titles((bar().anchors({ o: point() }) as any).tooltip(["value"]))
+      "a label before .anchors() or .translate() takes the room it takes after",
+      (
+        await Promise.all(
+          [
+            (m: any) => m.label("name").anchors({ o: point() }),
+            (m: any) => m.anchors({ o: point() }).label("name"),
+            (m: any) => m.label("name").translate({ x: 2 }),
+            (m: any) => m.label("name"),
+          ].map((f) => rects(column(f(rect({ w: 12, h: "value" })))))
+        )
+      ).every((r, _, all) => r === all[0]) &&
+        (await rects(column(rect({ w: 12, h: "value" })))) !==
+          (await rects(column(rect({ w: 12, h: "value" }).label("name")))),
+      await rects(
+        column(rect({ w: 12, h: "value" }).label("name").anchors({ o: point() }))
+      )
+    );
+
+    let nested = "";
+    try {
+      await column(
+        attach({ at: "x-end" }, [
+          rect({ w: 12, h: 40 }),
+          layer([rect({ w: 5, h: percent(50) }), rect({ w: 5 })]),
+        ])
+      ).toDisplayList(size);
+    } catch (e) {
+      nested = (e as Error).message;
+    }
+    check(
+      "so is a percent nested in what is attached",
+      nested.includes("the edge it is attached to"),
+      nested
     );
 
     let cutError = "";

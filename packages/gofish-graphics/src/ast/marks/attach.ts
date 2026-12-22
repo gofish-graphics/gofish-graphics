@@ -32,7 +32,6 @@ import {
   getMarkKind,
   nameableMark,
   tagCombinator,
-  tooltipOnBase,
 } from "./createOperator";
 import { datumOfInput, markContext, resolveMarkResult } from "./markResult";
 
@@ -70,11 +69,7 @@ export function attach(
   const base = forwardInputsResolver(withChildren(marks), marks, (children) =>
     withChildren(children as MarkChild[])
   );
-  return tooltipOnBase(
-    tagCombinator(nameableMark(base), "attach", opts, marks),
-    marks[0],
-    (m) => attach(opts, [m, ...marks.slice(1)])
-  );
+  return tagCombinator(nameableMark(base), "attach", opts, marks);
 }
 
 /* ---- anchor ---- */

@@ -91,7 +91,12 @@ import {
   type OperatorTransition,
 } from "../../animation/transition";
 import { withWire, wireOf } from "../wire";
-import { recordTooltip, type TooltipCall } from "../tooltip/request";
+import {
+  describedNode,
+  describedWire,
+  recordTooltip,
+  type TooltipCall,
+} from "../tooltip/request";
 import { isFlowStep, withFlowStep } from "./compose";
 import { isThenable } from "../../util";
 import { withKindValues } from "../strategyKind";
@@ -430,31 +435,7 @@ export function translateMark<T>(
         : opts,
     });
   }
-  const out = nameableMark(wrapped) as Mark<T>;
-  return tooltipOnBase(out, base, (b) => translateMark(b, opts));
-}
-
-/**
- * Send `out`'s `.tooltip()` to `base`, the mark that `out` wraps. A tooltip
- * describes the mark drawn, not where it is placed or what is attached to
- * it: it goes on the base mark, which carries the wire (its channels) and
- * draws the node a line's rows are read from (`throughRows`), so
- * `.translate().tooltip()` is `.tooltip().translate()`. The modifiers that
- * act on the placed node (`.name()` names it for a ref, `.zOrder()` orders
- * it among its siblings) stay on the wrapper.
- */
-export function tooltipOnBase<M extends Mark<any>>(
-  out: M,
-  base: unknown,
-  rewrap: (base: any) => M
-): M {
-  if (typeof (base as any)?.tooltip === "function")
-    Object.defineProperty(out, "tooltip", {
-      value: (...args: unknown[]) => rewrap((base as any).tooltip(...args)),
-      writable: true,
-      configurable: true,
-    });
-  return out;
+  return nameableMark(wrapped) as Mark<T>;
 }
 
 /**
@@ -752,7 +733,10 @@ export const transitionModifier = {
 /**
  * `.tooltip(fields?)` — a box that describes the mark under the pointer:
  * every field with one value on the mark, or `fields`, in order. It records
- * the request on each produced node (`recordTooltip`); the render draws the
+ * the request on each produced node (`recordTooltip`), or, where that node
+ * only places the mark or attaches others to it, on the mark in it
+ * (`describedNode`), as it reads that mark's wire (`describedWire`), so its
+ * place in a chain changes nothing; the render draws the
  * box as a layer over its selection, after chrome (`tooltip/tooltip.ts`). One call
  * covers every node the mark makes (`call`, made once per `.tooltip()` by
  * `bind`). The IR field is `tooltip`: `true`, or the list of fields.
@@ -770,11 +754,17 @@ export const tooltipModifier = {
     return [fields, call];
   },
   apply: (node, layerContext, datum, fields, call) => {
-    recordTooltip(node, datum, fields, call!, layerContext?.registrar);
+    recordTooltip(
+      describedNode(node),
+      datum,
+      fields,
+      call!,
+      layerContext?.registrar
+    );
   },
   tag: (wrapped, base, fields, call) => {
     // `tag` runs when the method is called, before the mark makes a node.
-    call!.wire = wireOf(base);
+    call!.wire = describedWire(base);
     propagateSerialize(base, wrapped, (tag) => {
       tag.tooltip = fields === undefined ? true : [...fields];
     });

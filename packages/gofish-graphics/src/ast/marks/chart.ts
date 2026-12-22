@@ -443,12 +443,9 @@ export function join<
   opts: { on: string | Record<string, string> }
 ): Operator<L[], (L & R)[]> {
   const [leftKey, rightKey] = joinKeys(opts.on);
-  // Built at the first split and kept: the operator runs once per split.
-  let index: Map<unknown, R[]> | undefined;
-  const byRightKey = () => (index ??= Map.groupBy(right, (r) => r[rightKey]));
   return mapOperator<L[], (L & R)[]>(
     (left) => {
-      const rightByKey = byRightKey();
+      const rightByKey = Map.groupBy(right, (r) => r[rightKey]);
       const joined: (L & R)[] = [];
       for (const l of left) {
         for (const r of rightByKey.get(l[leftKey]) ?? []) {

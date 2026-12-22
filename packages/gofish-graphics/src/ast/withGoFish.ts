@@ -36,7 +36,6 @@ import {
 import {
   withMarkKind,
   getMarkKind,
-  tooltipOnBase,
   nameableMark,
   forwardInputsResolver,
   type TranslateModifierOptions,
@@ -527,7 +526,7 @@ export function componentMark(inner: Mark<any>): NameableMark<any> {
   );
   const wire = wireOf(inner);
   if (wire !== undefined) withWire(mark, { ...wire, scope: true });
-  return tooltipOnBase(mark as NameableMark<any>, inner, componentMark);
+  return mark as NameableMark<any>;
 }
 
 function buildCreatedMark(

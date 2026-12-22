@@ -99,3 +99,16 @@ def test_join_on_pair():
     assert ir(join(LINKS, on="id"))["on"] == "id"
     with pytest.raises(ValueError):
         join(LINKS, on={"a": "b", "c": "d"})
+
+
+def test_anchors_tooltip_in_any_order():
+    # The tooltip is on the whole mark's IR whatever is chained around it; the
+    # JS reads it as the tooltip of the mark inside (anchors.test.ts).
+    def bars():
+        return rect(w="value", h=6).anchors(o=flow().anchor(at="x-end"))
+
+    first = ir(bars().tooltip(["value"]).label("name").name("bars"))
+    last = ir(bars().label("name").name("bars").tooltip(["value"]))
+    assert _strip_token_ids(first) == _strip_token_ids(last)
+    assert first["type"] == "attach"
+    assert first["tooltip"] == ["value"] and first["name"] == "bars"

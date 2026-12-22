@@ -1618,6 +1618,11 @@ export class GoFishNode {
   /** Set on a layer by `layer`: what the claim walk reads of it. A node
    *  with none is not a layer. */
   public claimWalk?: ClaimWalk;
+  /** Set by a construct that is its first child, moved (a `position`, an
+   *  `attach`): how far that child's data 0 is from this node's on `axis`.
+   *  It has no plan of its own, so a placement walk goes through it by this
+   *  shift (`throughPlans`), and a tooltip on it is the child's. */
+  public contentShift?: (axis: 0 | 1) => Pwl.Value;
   /** Set by a construct that solves σ for its content against a room it
    *  claims itself: whether it does on `axis` ({@link ownsScope}). A layer
    *  does where it has a size of its own; a coordinate space does on both
@@ -2506,6 +2511,11 @@ export class GoFishNode {
     return this._oneSided ? this.children.slice(0, 1) : this.children;
   }
 
+  /** Whether this node hangs off the edge of an `attach`'s mark. */
+  private get onEdge(): boolean {
+    return this.parent?._oneSided === true && this.parent.children[0] !== this;
+  }
+
   /** One run of {@link resolveExtent}. */
   private claimOnce(): Size<Extent | undefined> {
     const spaces = this.resolveUnderlyingSpace();
@@ -2670,11 +2680,11 @@ export class GoFishNode {
    *  slot (a spread or grid slot), or inside a node that is, short of a
    *  scope ({@link isScope}). A node in no slot (a rule laid over a bar
    *  chart) is given the whole room of what holds it, and a node its parent
-   *  gives a room ({@link givenRoom}: a region's cell, a `tile` cell) is
-   *  given that room. */
+   *  gives a room ({@link givenRoom}: a region's cell, a `tile` cell; the
+   *  edge an `attach` gives its contents) is given that room. */
   private inShare(axis: 0 | 1): boolean {
     for (let n: GoFishNode | undefined = this; n !== undefined; ) {
-      if (n.givenRoom(axis)) return false;
+      if (n.givenRoom(axis) || n.onEdge) return false;
       if (n.inSlot(axis)) return true;
       n = n.parent;
       if (n?.isScope(axis) === true) return false;
