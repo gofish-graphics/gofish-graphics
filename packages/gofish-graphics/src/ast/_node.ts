@@ -2256,9 +2256,19 @@ export class GoFishNode {
    *  its own. A child nested at a datum is in its parent's set, so it is not
    *  in a slot. Read by a layer's σ solve (`solveLayerScales`). */
   public inSlot(dim: 0 | 1): boolean {
-    const p = this.parent;
+    const n = this.moved();
+    const p = n.parent;
     if (p === undefined) return false;
-    return childRole(p.sharing(), p.indexOfChild(this) ?? -1, dim) === "slot";
+    return childRole(p.sharing(), p.indexOfChild(n) ?? -1, dim) === "slot";
+  }
+
+  /** The outermost node that is this one, moved ({@link contentShift}): it
+   *  sits where this one would, so its slot and its room are this one's. */
+  private moved(): GoFishNode {
+    let n: GoFishNode = this;
+    while (n.parent?.contentShift !== undefined && n.parent.children[0] === n)
+      n = n.parent;
+    return n;
   }
 
   /** Whether this node's own data size on `dim` is a glyph size (#972): its
@@ -2511,11 +2521,6 @@ export class GoFishNode {
     return this._oneSided ? this.children.slice(0, 1) : this.children;
   }
 
-  /** Whether this node hangs off the edge of an `attach`'s mark. */
-  private get onEdge(): boolean {
-    return this.parent?._oneSided === true && this.parent.children[0] !== this;
-  }
-
   /** One run of {@link resolveExtent}. */
   private claimOnce(): Size<Extent | undefined> {
     const spaces = this.resolveUnderlyingSpace();
@@ -2528,6 +2533,19 @@ export class GoFishNode {
       this.children,
       this.constraints
     );
+    // A node that only moves its content has the content's plot, moved.
+    const content = this.contentShift && this.children[0];
+    if (content instanceof GoFishNode) {
+      const plot = content.resolvePlotExtent();
+      if (plot !== childExtents[0])
+        this._plotExtent = this._resolveExtent(
+          [plot, ...childExtents.slice(1)],
+          childSpaces,
+          spaces,
+          this.children,
+          this.constraints
+        );
+    }
     const extent = this.glyphClaim(own);
     if (this._plotExtent !== undefined)
       this._plotExtent =
@@ -2680,11 +2698,11 @@ export class GoFishNode {
    *  slot (a spread or grid slot), or inside a node that is, short of a
    *  scope ({@link isScope}). A node in no slot (a rule laid over a bar
    *  chart) is given the whole room of what holds it, and a node its parent
-   *  gives a room ({@link givenRoom}: a region's cell, a `tile` cell; the
-   *  edge an `attach` gives its contents) is given that room. */
+   *  gives a room ({@link givenRoom}: a region's cell, a `tile` cell) is
+   *  given that room. */
   private inShare(axis: 0 | 1): boolean {
     for (let n: GoFishNode | undefined = this; n !== undefined; ) {
-      if (n.givenRoom(axis) || n.onEdge) return false;
+      if (n.givenRoom(axis)) return false;
       if (n.inSlot(axis)) return true;
       n = n.parent;
       if (n?.isScope(axis) === true) return false;
@@ -2699,9 +2717,10 @@ export class GoFishNode {
    *  partition inside another's cell) is in its cell already and reads the
    *  parent's frame, so the cell is not its room. */
   public givenRoom(axis: 0 | 1): boolean {
-    const p = this.parent;
+    const n = this.moved();
+    const p = n.parent;
     if (p === undefined) return false;
-    const i = p.indexOfChild(this) ?? -1;
+    const i = p.indexOfChild(n) ?? -1;
     if (p.sharing().rooms?.[axis].has(i) !== true) return false;
     return !placedByOwnData(p, i, axis);
   }
@@ -2717,9 +2736,11 @@ export class GoFishNode {
    * parts); and a node of pinned data in a slot (a facet panel). Content
    * that σ does not size (a text, a shape that fills) has nothing to solve,
    * and keeps its own size in its room. The render root is the top scope,
-   * whose room is the canvas.
+   * whose room is the canvas. A node that only moves its content
+   * ({@link contentShift}) is none: its content is, in its place.
    */
   public isScope(axis: 0 | 1): boolean {
+    if (this.contentShift !== undefined) return false;
     if (this.ownsScope(axis)) return true;
     // A node that owns its content's scale (`scales`) maps none of its
     // values into its parent's σ, so the room it is given there is fixed
@@ -3013,7 +3034,8 @@ export class GoFishNode {
             : n.parent !== undefined && n.isScope(axis)
               ? `the room ${n.type} is given at layout (a facet panel, a ` +
                 `region cell or a tile cell)`
-              : n._oneSided && from !== undefined && from !== n.children[0]
+              : (n._oneSided && from !== undefined && from !== n.children[0]) ||
+                  (n.isBand(axis) && n.onEdge(axis))
                 ? "the edge it is attached to, whose length is known at layout"
                 : undefined;
       if (given !== undefined)
@@ -3024,6 +3046,16 @@ export class GoFishNode {
       if (n.parent === undefined) return n.canvasRoom(axis);
       if (n.isBand(axis)) return Pwl.SIGMA;
     }
+  }
+
+  /** Whether this node is in what an `attach` lays along an edge, short of
+   *  a scope: the σ it is drawn at is the mark's, not a share of the edge. */
+  private onEdge(axis: 0 | 1): boolean {
+    for (let n: GoFishNode = this; n.parent !== undefined; n = n.parent) {
+      if (n.parent._oneSided && n.parent.children[0] !== n) return true;
+      if (n.isScope(axis)) return false;
+    }
+    return false;
   }
 
   /** Whether this node's room on `axis` is one share of its scope, a band
@@ -3207,13 +3239,16 @@ export class GoFishNode {
    * Whether something data sizes or places on `axis` composes into this
    * node's claim: its type there is continuous, or a child's is, short of a
    * child that is a scope of its own ({@link isScope}), whose data is in its
-   * own σ. Read from the types alone, which the claim walk resolves first.
+   * own σ. A node that only moves its content ({@link contentShift}) carries
+   * what its content does. Read from the types alone, which the claim walk
+   * resolves first.
    */
   public carriesData(axis: 0 | 1): boolean {
     const memo = this._claimMemo.carriesData;
     if (memo[axis] !== undefined) return memo[axis]!;
     const result =
-      this._underlyingSpace?.[axis]?.kind === "continuous" ||
+      (this.contentShift === undefined &&
+        this._underlyingSpace?.[axis]?.kind === "continuous") ||
       this.ownChildren.some(
         (c) =>
           c instanceof GoFishNode && !c.isScope(axis) && c.carriesData(axis)
@@ -3873,10 +3908,10 @@ export class GoFishNode {
       return undefined;
     const out = (i: number) =>
       walk?.dressing[axis].has(i) === true || walk?.ink[axis].has(i) === true;
-    const own = this.children.map((c, i) =>
+    const own = this.ownChildren.map((c, i) =>
       c instanceof GoFishNode && !out(i) ? c.localSpan(span, axis) : undefined
     );
-    if (!this.children.some((_, i) => out(i)) && own.every((p) => !p))
+    if (!this.ownChildren.some((_, i) => out(i)) && own.every((p) => !p))
       return undefined;
     // The domain's span is in this node's axis order, as its layout reads
     // it; its box is stored in pixels, `direction × order` (`frameAt` in
@@ -3891,7 +3926,7 @@ export class GoFishNode {
     // span. Both are in pixels, as the child stores its box, whichever way
     // the parent reads y: a parent that reads y the other way sees the span
     // through its view of the child (`orientView`), which reflects it.
-    this.children.forEach((c, i) => {
+    this.ownChildren.forEach((c, i) => {
       if (out(i) || !(c instanceof GoFishNode)) return;
       const { min, max } = c.dims[axis];
       if (min === undefined || max === undefined) return;

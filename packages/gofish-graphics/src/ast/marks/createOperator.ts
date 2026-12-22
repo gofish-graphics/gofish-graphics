@@ -91,12 +91,8 @@ import {
   type OperatorTransition,
 } from "../../animation/transition";
 import { withWire, wireOf } from "../wire";
-import {
-  describedNode,
-  describedWire,
-  recordTooltip,
-  type TooltipCall,
-} from "../tooltip/request";
+import { recordTooltip, type TooltipCall } from "../tooltip/request";
+import { describedNode, describedWire } from "./describedMark";
 import { isFlowStep, withFlowStep } from "./compose";
 import { isThenable } from "../../util";
 import { withKindValues } from "../strategyKind";
@@ -625,7 +621,11 @@ export const labelModifier = {
   name: "label",
   bind: (accessor, options, call = {}) => [accessor, options, call],
   apply: (node, layerContext, _datum, accessor, options, call) => {
-    node.label(accessor, labelOptionsIn(options, layerContext), call);
+    describedNode(node).label(
+      accessor,
+      labelOptionsIn(options, layerContext),
+      call
+    );
   },
   tag: (wrapped, base, accessor, options) => {
     propagateSerialize(base, wrapped, (tag) => {

@@ -1854,6 +1854,11 @@ an axis when its size there is given to it rather than computed from σ:
 - a node handed no σ at all because nothing above it could solve one, sized
   by the box it is given.
 
+A node that only moves its content (`GoFishNode.contentShift`: a
+`.translate(...)`, a `position`, an `attach`) is never sized. Its content is, in
+the slot or room the node is in (`moved`), so a facet panel is laid out the
+same with a `.translate` or `.anchors` on it.
+
 A node its parent places at a datum (a scatter's glyph) is not sized. It is in
 its parent's set, so it inherits its parent's σ. It is handed no map, since
 the datum places it, so its frame is its own, with its 0 at the origin its

@@ -420,9 +420,8 @@ methods:
   names its fields (checked there, so a missing field fails the render);
   without a list, the rows are made only for the focused node. On a mark
   that is another mark, moved (`.translate`) or with others attached to it
-  (`attach`, `.anchors`), the tooltip is that mark's: its node and its wire
-  are read (`describedNode`, `describedWire`), wherever `.tooltip()` is in the
-  chain. The mark
+  (`attach`, `.anchors`), the tooltip is that mark's, wherever it is in the
+  chain, and so is a `.label()` (`marks/describedMark.ts`). The mark
   also reads its chart's focus, so a change of focus re-runs the chart, and
   a chart whose resolve read no focus lowers no tooltip layer
   (`hasTooltips`). The render lowers the box after the labels, as a layer over its selection (`tooltipLayer` in

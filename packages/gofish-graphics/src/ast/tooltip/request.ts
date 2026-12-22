@@ -11,7 +11,6 @@
 import { GoFishNode } from "../_node";
 import { GoFishRef } from "../_ref";
 import { copyColumnTypes } from "../schema";
-import { wireOf } from "../wire";
 import type { Registrar } from "../../interaction/resolveContext";
 import { focusOf, type TooltipFocus } from "../../interaction/tooltipFocus";
 import {
@@ -32,26 +31,6 @@ export type TooltipCall = {
   /** The call's part of its marks' keys ({@link callKey}), made once. */
   key?: string;
 };
-
-/** The node of the mark a tooltip on `node` describes: `node`, or, where it
- *  only shifts its first child (a `.translate(...)`, an `attach`), that
- *  child's. That node was drawn from the rows, and may be drawn through them
- *  (`GoFishNode.throughRows`). */
-export function describedNode(node: GoFishNode): GoFishNode {
-  let n = node;
-  while (n.contentShift !== undefined && n.children[0] instanceof GoFishNode)
-    n = n.children[0];
-  return n;
-}
-
-/** The wire of the mark a tooltip on `mark` describes, whose channels name
- *  the fields it draws: `mark`'s, or an `attach`'s first child's. (A
- *  `.translate(...)` is part of its mark's wire.) */
-export function describedWire(mark: unknown): TooltipCall["wire"] {
-  let wire = wireOf(mark);
-  while (wire?.type === "attach") wire = wireOf(wire.children[0]);
-  return wire;
-}
 
 /** What one node's `.tooltip()` call recorded in a live chart: the rows
  *  the node was drawn from, whether it is drawn through them
