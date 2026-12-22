@@ -45,8 +45,9 @@ export type Swatches = Shared & {
   dir?: "x" | "y";
   /** The sample each item is drawn with: a mark over one row of
    *  `domain(field)`, which fills itself by the field
-   *  (`rect({ w: 10, h: 10, fill: "species" })`). Omitted, a 10 by 10
-   *  square filled by the field. */
+   *  (`rect({ w: 10, h: 10, fill: "species" })`). Omitted, a small one of
+   *  the plot's own mark when every mark the color paints is one kind, else
+   *  a square filled by the field (`ast/legends/samples.ts`). */
   mark?: Mark<any>;
 };
 

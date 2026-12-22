@@ -62,8 +62,9 @@ the scale. Its rows read the scale and add nothing to it.
 The sample of `Legend.swatches()` follows the plot. When every mark the field's
 scale paints is a circle, it is a circle, and when every one is a line, a short
 line, painted on the channel the marks are (a hollow circle stays hollow) in the
-fixed style they share: a stroke's width and dash, an opacity, a pattern. For
-any other mark, or marks of two kinds, it is a square. `mark` replaces it.
+fixed style they share: a stroke's width and dash, an opacity, a pattern. A
+fill the marks differ in is the field's color, and any other part they differ in
+is left out. For any other mark, or marks of two kinds, it is a square. `mark` replaces it.
 
 With no `"legend"` in the field's entry, the field gets the member its
 scale's kind gives. `"legend": False` draws none, and the marks keep their
