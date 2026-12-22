@@ -73,8 +73,8 @@ DEPTH_COLORS = ["#1a63a8", "#6f9fd0", "#cfe0f2"]
 # at (theta - R, r - R) lands the center exactly on (theta, r).
 def node_mark(p):
     return ellipse(
-        x=p["theta"] - NODE_R,
-        y=p["r"] - NODE_R,
+        x=p["theta"],
+        y=p["r"],
         w=NODE_R * 2,
         h=NODE_R * 2,
         fill=by_depth(DEPTH_COLORS)(p),

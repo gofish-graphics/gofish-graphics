@@ -282,7 +282,7 @@ export type Coordinate = {
    * A pixel size is a length only on a coordinate measured in pixels. On
    * any other, a mark sized in pixels is a point of the space there: it
    * claims nothing, and is drawn at its pixel size at the mapped point
-   * (`GoFishNode.pointOn`). A box's aspect lock holds only between sizes
+   * (`GoFishNode.pointSize`). A box's aspect lock holds only between sizes
    * in one unit (`lockAspect` in dims.ts). The space's guides tick on the
    * unit's steps (`HasUnit.steps`, a degree's 15 and 30) where the
    * content's own unit has none.
@@ -602,7 +602,7 @@ export const coord = createNodeOperator(
       const stack = [...children];
       for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
         if (!(n instanceof GoFishNode)) continue;
-        largest = Math.max(largest, n.strokeOverhang);
+        largest = Math.max(largest, n.reach);
         stack.push(...n.children);
       }
       return largest;

@@ -55,8 +55,8 @@ import { flareVis, type FlareNode } from "../data";
 //   • The root disc is a full-2π ring, which would degenerate to a sliver as one
 //     rect (start angle ≡ end angle resamples to zero width), so it is split
 //     into four quarter-pies (strokeWidth 0 → they read as one solid disc).
-//   • Fan circles reuse RadialDeep's point-ellipse trick (w/h are pixel-size
-//     aesthetics, center lands exactly on the polar (θ,r)); links are linear
+//   • Fan circles are sized in pixels, so each is a point of the space, drawn
+//     round about its (θ, r); links are linear
 //     `connect`s between invisible pt() anchors.
 //
 // ── APPROXIMATIONS (flagged, not faked) ──────────────────────────────────────
@@ -225,12 +225,11 @@ const wedgeMark = (
     strokeWidth,
   });
 
-// Point-ellipse trick (RadialDeep): w/h are pixel-size aesthetics so the ellipse
-// lowers to a screen circle whose center lands exactly on the polar (θ, r).
+// Sized in pixels, so a point of the space: drawn round about its (θ, r).
 const circleMark = (c: Circle) =>
   ellipse({
-    x: c.theta - c.radius,
-    y: c.r - c.radius,
+    x: c.theta,
+    y: c.r,
     w: c.radius * 2,
     h: c.radius * 2,
     fill: c.fill,

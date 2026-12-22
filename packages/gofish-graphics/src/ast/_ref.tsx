@@ -1074,9 +1074,9 @@ export const spacesAbove = (
  *  coordinate space on `axis`: the box it is drawn at says it does not
  *  embed there (see `GoFishNode.resolveEmbedding`): a mark sized in pixels,
  *  a placed text or image. A node whose box says nothing (a group) is an
- *  extent of the space. It holds on a pixel axis too (polar's r), where
- *  the mark still takes room; `GoFishNode.pointOn` is the part of it on
- *  an axis not measured in pixels, where the mark takes none. */
+ *  extent of the space. It says how the mark is drawn, not whether it takes
+ *  room: an arc 12 px thick draws its thickness as ink and takes 12 px of r
+ *  (`GoFishNode.pointSize` is the mark that takes none). */
 const inkOn = (node: GoFishNode, axis: 0 | 1): boolean =>
   node.drawnDims()?.[axis]?.embedded === false;
 
@@ -1096,7 +1096,7 @@ const drawnAsPoint = (node: GoFishNode): boolean =>
  * mark, and all round by half the thickness of a warped line.
  */
 function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
-  // The box it is drawn at: a point of the space (`GoFishNode.pointOn`)
+  // The box it is drawn at: a point of the space (`GoFishNode.pointSize`)
   // is drawn at its pixel size.
   const local = target.drawnDims();
   if (!local)

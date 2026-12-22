@@ -309,13 +309,14 @@ export const Text = (
         ];
         // The glyph anchor in screen pixels below the origin: the box's top
         // in pixels, less the glyphs' top.
-        const glyphDy = orientDims(box, node.yFrame.direction)[1].min! - minY;
+        const top = orientDims(box, node.yFrame.direction)[1].min!;
+        const glyphDy = top - minY;
         return {
           intrinsicDims: box,
           transform: {
             translate: [positionX, positionY],
           },
-          renderData: { layout, glyphDy },
+          renderData: { layout, glyphDy, corner: [minX, top] },
         };
       },
       // IR lowering. The glyph anchor is the origin mapped through `toPixel`
@@ -323,7 +324,9 @@ export const Text = (
       // clockwise on screen. Inside a coordinate space a text is placed,
       // as a rect of its size with no embedded axis is: its box's center
       // goes through the transform, and the box moves with it, upright and
-      // unscaled (`placedShift`).
+      // unscaled (`placedShift`). A point of the space is drawn about its
+      // center, not its anchor (`GoFishNode.drawnDims`), so the anchor moves
+      // with the corner of its box.
       lower: (
         {
           pageBox,
@@ -347,7 +350,11 @@ export const Text = (
           y.center,
         ]);
         const [originX, originY] = displayTranslate(transform);
-        const [anchorX, anchorY] = [originX + shiftX, originY + shiftY];
+        const { corner } = renderData as { corner: [number, number] };
+        const [anchorX, anchorY] = [
+          originX + shiftX + intrinsicDims![0].min! - corner[0],
+          originY + shiftY + intrinsicDims![1].min! - corner[1],
+        ];
         // `glyphDy` is in screen pixels (a text is drawn upright at its
         // point even inside a coordinate space), so it applies after the
         // origin maps through `toPixel`.

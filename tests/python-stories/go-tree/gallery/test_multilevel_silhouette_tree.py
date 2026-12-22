@@ -149,8 +149,8 @@ def wedge_mark(w, r_inner, r_outer, stroke_width):
 # at (theta - R, r - R) lands the center exactly on (theta, r).
 def circle_mark(c):
     return ellipse(
-        x=c["theta"] - c["radius"],
-        y=c["r"] - c["radius"],
+        x=c["theta"],
+        y=c["r"],
         w=c["radius"] * 2,
         h=c["radius"] * 2,
         fill=c["fill"],

@@ -57,9 +57,7 @@ async function wedgeSpans(builder: any): Promise<[number, number][]> {
 /** The clock angle of `p` about the center of a 300 x 300 canvas: 0
  *  at 12 o'clock, clockwise. */
 const clockAngle = ([x, y]: Pt): number =>
-  ((Math.atan2(x - 150, 150 - y) + 2 * Math.PI + 1e-9) %
-    (2 * Math.PI)) -
-  1e-9;
+  ((Math.atan2(x - 150, 150 - y) + 2 * Math.PI + 1e-9) % (2 * Math.PI)) - 1e-9;
 
 const mid = ([a, b]: [number, number]) => (a + b) / 2;
 /** Equal as angles (mod 2π). */
@@ -260,10 +258,9 @@ async function main() {
           ),
         ]),
       ]);
-    const spreadOut = GoFish.layer(
-      { coord: Coord.clock(), w: 300, h: 300 },
-      [GoFish.spread({ dir: "x", spacing: GoFish.fr(1) }, dots())]
-    );
+    const spreadOut = GoFish.layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+      GoFish.spread({ dir: "x", spacing: GoFish.fr(1) }, dots()),
+    ]);
     for (const [label, builder] of [
       ["a spread", spreadOut],
       ["a distribute", chained()],
@@ -291,7 +288,7 @@ async function main() {
     )
       .flow(
         GoFish.scatter({ by: "t", x: "t" }),
-        GoFish.spread({ by: "k", dir: "theta", spacing: 0.2 })
+        GoFish.spread({ by: "k", dir: "theta", spacing: 0.2, y: 60 })
       )
       .mark(GoFish.circle({ r: 20 }))
       .toDisplayList({ w: 200, h: 200 });

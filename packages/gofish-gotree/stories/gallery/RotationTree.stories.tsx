@@ -131,13 +131,12 @@ const DEPTH_COLORS = ["#1a63a8", "#6f9fd0", "#cfe0f2"];
 
 // ---- marks ----------------------------------------------------------------
 
-// A point-ellipse's polar center is (min + w/2, min + h/2) in COORD units; put
-// `min` at (θ − R, ρ − R) so the center lands exactly on (θ, ρ) and links meet
-// nodes cleanly.
+// Sized in pixels, so a point of the space: drawn round about its (θ, ρ),
+// where the links meet it.
 const nodeMark = (p: Placed) =>
   ellipse({
-    x: p.theta - NODE_R,
-    y: p.r - NODE_R,
+    x: p.theta,
+    y: p.r,
     w: NODE_R * 2,
     h: NODE_R * 2,
     fill: DEPTH_COLORS[Math.min(p.depth, DEPTH_COLORS.length - 1)],
