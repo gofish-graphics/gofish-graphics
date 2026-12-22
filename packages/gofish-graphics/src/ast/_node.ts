@@ -84,7 +84,7 @@ import { readLive, sharedDecision } from "../interaction/live";
 import type { LiveValue } from "../interaction/live";
 import type { AnimationRule } from "../animation/paint";
 import { GoFishRef, innermostSpace } from "./_ref";
-import { unionAll, type BoundingBox } from "../util/bbox";
+import { union, type BoundingBox } from "../util/bbox";
 import { getScopeRegistry, type GlyphRoom } from "./solver/scopes";
 import { GoFishAST } from "./_ast";
 import { CoordinateTransform } from "./coordinateTransforms/coord";
@@ -2640,15 +2640,12 @@ export class GoFishNode {
     const thickness = Math.max(x.ink ?? 0, y.ink ?? 0);
     const flat = x.ink !== undefined && y.ink !== undefined;
     const [px, py] = flat ? [x.ink!, y.ink!] : [thickness, thickness];
-    return unionAll(
-      {
-        minX: image.minX - px,
-        maxX: image.maxX + px,
-        minY: image.minY - py,
-        maxY: image.maxY + py,
-      },
-      ...this.pointsDrawnBy(map, at)
-    );
+    return this.pointsDrawnBy(map, at).reduce(union, {
+      minX: image.minX - px,
+      maxX: image.maxX + px,
+      minY: image.minY - py,
+      maxY: image.maxY + py,
+    });
   }
 
   /** The boxes of the points of its space under it ({@link boxDrawnBy}).

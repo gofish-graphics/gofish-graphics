@@ -13,6 +13,7 @@
  * catmullRom), which thread the whole point run (`sequenceCurve`). The set is
  * closed: the kinds of the Curve family in gofish-ir's STRATEGIES table.
  */
+import { extent } from "d3-array";
 import {
   type Path,
   type Point,
@@ -163,8 +164,8 @@ export const centerPoint = (b: Dimensions): Point => [
  *  tree does. */
 export const widerAxis = (boxes: readonly Dimensions[]): 0 | 1 => {
   const spread = (axis: 0 | 1): number => {
-    const at = boxes.map((b) => center(b, axis));
-    return Math.max(...at) - Math.min(...at);
+    const [min, max] = extent(boxes, (b) => center(b, axis));
+    return max! - min!;
   };
   return spread(0) > spread(1) ? 0 : 1;
 };

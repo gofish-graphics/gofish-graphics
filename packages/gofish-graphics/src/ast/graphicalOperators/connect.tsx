@@ -662,7 +662,7 @@ export const connect = createNodeOperator(
                 ? (dir as 0 | 1)
                 : (drawnAxis ??
                   (sameUnit(node.measuredIn(0), node.measuredIn(1))
-                    ? widerAxis(bboxPairs.flat())
+                    ? widerAxis(childPlaceables.map((c) => c.dims))
                     : 0));
             for (const [b0, b1] of bboxPairs) {
               paths.push(router(b0, b1, { dir: runDir, opts: routeOpts }));

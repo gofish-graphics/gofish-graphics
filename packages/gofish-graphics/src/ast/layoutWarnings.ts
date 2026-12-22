@@ -80,9 +80,12 @@ const LAYOUT_WARNING_PREFIX = "[gofish:layout]";
 const px = (v: number) => `${Math.round(v * 10) / 10} px`;
 
 /** What is rounding in `slot`, in its unit: half a pixel, or half a percent of
- *  the room where that is not in pixels (0.03 of a turn's 6.28 radians). */
+ *  the room where that is less and not in pixels (0.03 of a turn's 6.28
+ *  radians). */
 export const roundingIn = ({ px: room, unit = PIXEL }: Slot): number =>
-  measuredInPixels(unit) ? Pwl.ROUNDING_PX : room / 200;
+  measuredInPixels(unit)
+    ? Pwl.ROUNDING_PX
+    : Math.min(Pwl.ROUNDING_PX, room / 200);
 
 /** How a slot's amounts are written, and what is rounding among them. */
 type Written = { amount: Amount; rounding: number };

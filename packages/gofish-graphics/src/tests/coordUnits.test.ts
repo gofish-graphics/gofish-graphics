@@ -553,6 +553,16 @@ async function main() {
     check("a bezier line has no corners at its points", smooth, d);
   }
   {
+    // A run is as long as its data: no call takes an argument per point.
+    const [d] = await pathsOf(
+      line(
+        { curve: Curve.linear() },
+        Array.from({ length: 70000 }, (_, i) => circle({ r: 1, x: i, y: 0 }))
+      )
+    );
+    check("a line runs through 70000 points", d.length > 70000);
+  }
+  {
     // Radians and pixels do not compare, so a radius does not turn the link.
     const link = async (r: number) => {
       const [a, b] = [circle({ r: 1, x: 0, y: 80 }), circle({ r: 1, x: 1.5, y: r })];
