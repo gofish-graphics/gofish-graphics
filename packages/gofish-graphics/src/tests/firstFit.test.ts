@@ -10,6 +10,7 @@ import {
   compareScores,
   FirstFit,
   firstPassing,
+  MAX_TRIES,
   Straightline,
   straightline,
 } from "../ast/choice/firstFit";
@@ -178,6 +179,33 @@ async function main() {
       "scores compare in order",
       compareScores([0, 5, 1], [1, 0, 0]) < 0 &&
         compareScores([0, 2], [0, 1]) > 0
+    );
+  }
+
+  {
+    // Seven choices of two are 128 straightline specs. The best is the
+    // tenth, inside the limit.
+    const cs = Array.from({ length: 7 }, () => firstFit([0, 1]));
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (m: string) => warned.push(m);
+    let runs = 0;
+    const { result, tries } = await firstPassing(
+      async (l) => {
+        cs.forEach((c) => straightline(c, l));
+        return { result: ++runs, line: l };
+      },
+      (r) => [Math.abs(r - 10) + 1],
+      (s) => s[0] === 0
+    ).finally(() => (console.warn = warn));
+    check(
+      "past the limit it stops, warns, and draws the best so far",
+      tries === MAX_TRIES &&
+        runs === MAX_TRIES &&
+        result === 10 &&
+        warned.length === 1 &&
+        warned[0].includes(`first ${MAX_TRIES} straightline specs`),
+      [tries, runs, result, warned]
     );
   }
 

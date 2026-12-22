@@ -162,12 +162,16 @@ export function straightline<T>(
   return value as T;
 }
 
+/** How many straightline specs a render tries, at most. A count, not a time,
+ *  so a spec draws the same on every machine. */
+export const MAX_TRIES = 64;
+
 /**
  * Lay out the straightline specs of a spec in order and keep the first that
  * passes: `run` builds and lays out one straightline spec, `score` scores
  * its result, and `passes` is the check. When none passes, the result with
  * the least score, the earlier on a tie. A spec with no choice is laid out
- * once and not scored.
+ * once and not scored. At most {@link MAX_TRIES} are laid out.
  */
 export async function firstPassing<R>(
   run: (line: Straightline) => Promise<{ result: R; line: Straightline }>,
@@ -186,6 +190,15 @@ export async function firstPassing<R>(
     if (best === undefined || compareScores(s, best.score) < 0)
       best = { result, line, score: s };
     next = line.next();
+    if (tries === MAX_TRIES && next !== undefined) {
+      console.warn(
+        `[gofish:layout] firstFit: none of the first ${MAX_TRIES} straightline ` +
+          `specs fits, and the rest are not tried; the best of them is drawn. ` +
+          `A choice written once and used for every item is one choice, not ` +
+          `one per item.`
+      );
+      break;
+    }
   }
   return { result: best!.result, line: best!.line, tries };
 }
