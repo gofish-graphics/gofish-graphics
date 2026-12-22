@@ -10,6 +10,9 @@ import { cellBoxesOf, isGridConstraint, shareTracks } from "./constraints/grid";
 import type { Extent } from "./extent";
 import { room } from "../util";
 import * as Pwl from "./solver/pwl";
+import { measuredInPixels, PIXEL, unitPlural } from "./measure";
+import type { HasUnit } from "./schema";
+import type { Slot } from "./solver/scopes";
 import { isFr, printLength, type Length, type LengthValue } from "./length";
 
 /**
@@ -44,8 +47,9 @@ export type LayoutWarning = {
   /** The node, as its operator or mark and key: `spread(by: "site")`. */
   node: string;
   axis: "x" | "y";
-  /** Pixels needed and pixels available (fixed-overflow), or the drawing's
-   *  length and the canvas's (ink-overflow). */
+  /** Pixels needed and pixels available (fixed-overflow; in the axis's own
+   *  unit on an axis of a coordinate space that is not in pixels), or the
+   *  drawing's length and the canvas's (ink-overflow). */
   needed: number;
   available: number;
   /** The fixed parts and their pixels, largest first (fixed-overflow). */
@@ -247,17 +251,21 @@ function groupedPart(key: string, sizes: number[]): string {
  * undefined when the claim's fixed parts (its pixels at σ = 0) fit. The
  * claim is `start`'s own, or for a node with a size of its own, that of
  * the content it maps into that size. It names the node that holds the
- * fixed parts (see {@link culprit}).
+ * fixed parts (see {@link culprit}). `slot` is what the claim is fit to; one
+ * in another unit is a coordinate space's budget, which {@link overBudget}
+ * words.
  */
 export function fixedOverflow(
   start: GoFishNode,
   axis: 0 | 1,
   claim: Extent,
-  available: number
+  { px: available, unit = PIXEL }: Slot
 ): LayoutWarning | undefined {
   if (!Number.isFinite(available)) return undefined;
   const needed = room(Pwl.at(claim.width, 0));
   if (!Pwl.overflows(needed, available)) return undefined;
+  if (!measuredInPixels(unit))
+    return overBudget(start, axis, needed, available, unit);
   const at = culprit(start, axis, available, needed);
   return fixedWarning(
     at.node,
@@ -266,6 +274,35 @@ export function fixedOverflow(
     at.available,
     fixedParts(at.node, axis, at.px, at.node === start)
   );
+}
+
+/** A `fixed-overflow` warning for the coordinate space `coord`, whose axis
+ *  is in `unit`: pixels take no room there, so its fixed parts are the gaps
+ *  written in that unit (`spacing: 10` in a clock is 10 radians). */
+function overBudget(
+  coord: GoFishNode,
+  axis: 0 | 1,
+  needed: number,
+  available: number,
+  unit: HasUnit
+): LayoutWarning {
+  const space = coord._space!;
+  const { name } = space.coordinates[axis];
+  const amount = (v: number) => `${Math.round(v * 100) / 100}`;
+  const room = space.fullCycles?.includes(axis) ? "a full turn" : "the space";
+  return {
+    kind: "fixed-overflow",
+    node: describeNode(coord),
+    axis: axisName(axis),
+    needed,
+    available,
+    parts: [{ part: "gaps", px: needed }],
+    message:
+      `the gaps on ${name} need ${amount(needed)} ${unitPlural(unit)}, but ${room} is ` +
+      `${amount(available)}, so the marks run past its end. A plain number ` +
+      `as a gap on ${name} is in ${unitPlural(unit)}. Write a share of the room ` +
+      `instead: fr(1), or percent(n).`,
+  };
 }
 
 /** A `fixed-overflow` warning: `node`'s fixed `parts` need `needed` pixels

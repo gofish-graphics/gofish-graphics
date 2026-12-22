@@ -66,7 +66,7 @@ import type { Outline } from "../geometry/outline";
 import { empty, flipY, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
 import type { HasUnit } from "../schema";
-import { PIXEL } from "../measure";
+import { measuredInPixels, PIXEL } from "../measure";
 import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
 
 /**
@@ -942,8 +942,11 @@ export const coord = createNodeOperator(
             );
       // The one scope fit (`ScopeRegistry.fit`): a claim with no σ in
       // it maps no data, so it is not solved and hands no σ down. The
-      // budget is in coordinate units, not a pixel limit, so the fit
-      // does not warn here (TODO(#1176), see `fit`).
+      // claim and the budget are both in the coordinate's own unit. Where
+      // that is not pixels the budget is all the space has (a full turn), so
+      // a claim that needs more warns. In pixels it is room, as a canvas is:
+      // the coord's box holds what it draws, and the slot around it warns.
+      const unit = coordinates[axis].unit ?? PIXEL;
       const scope = scopes.fit(
         {
           kind: "coord",
@@ -954,7 +957,7 @@ export const coord = createNodeOperator(
         node,
         resolved,
         claim,
-        { px: budget, limit: false }
+        { px: budget, limit: !measuredInPixels(unit), unit }
       )?.scope;
       return [scope?.sigma, scope];
     }
