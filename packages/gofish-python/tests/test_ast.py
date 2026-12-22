@@ -2,6 +2,7 @@
 
 import pytest
 from gofish import (
+    first_fit,
     chart,
     layer,
     LayerBuilder,
@@ -2019,3 +2020,11 @@ class TestEncloseFlowStep:
         # a combinator-form enclose is a mark too
         with pytest.raises(TypeError, match=r"enclose\(\.\.\.\) is a mark"):
             chart(self.ROWS).flow(enclose([circle(r=4)]))
+
+
+def test_label_options_take_no_first_fit():
+    choice = first_fit(["outset-top", "inset-top"])
+    with pytest.raises(TypeError, match="does not take a first_fit"):
+        rect(h="n").label("n", placement=choice)
+    with pytest.raises(TypeError, match="does not take a first_fit"):
+        spread(by="k", dir="x").label("k", placement=choice)

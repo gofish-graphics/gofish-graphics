@@ -112,7 +112,6 @@ import {
   fontThrough,
   isFontSpec,
   literalFont,
-  rejectRemovedFontOptions,
   type PartialFont,
   type ResolvedFont,
 } from "./font";
@@ -192,6 +191,7 @@ import {
   type GradientScale,
 } from "./colorSchemes";
 import {
+  checkLabelOptions,
   type LabelAccessor,
   type LabelOptions,
   type LabelPlacement,
@@ -4687,7 +4687,7 @@ export class GoFishNode {
     options?: LabelOptions,
     call: object = {}
   ): this {
-    rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
+    checkLabelOptions(options);
     (this._labels ??= []).push({
       accessor,
       ...withKindValues(options),

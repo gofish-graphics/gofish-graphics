@@ -1327,11 +1327,12 @@ type LayoutData = {
  * the live `gofish()` render path and the `gofishToSVG*` export paths.
  *
  * A spec with `firstFit` choices (`choice/firstFit.ts`), in it or in the
- * render's options, or an axis whose `label.angle` is `"auto"`, stands for a list of straightline specs. They are laid out
- * in order, each on a tree built fresh as that straightline spec
+ * render's options, or an axis whose `label.angle` is `"auto"`, stands
+ * for a list of straightline specs. They are laid out in order, each on a tree built fresh as that straightline spec
  * (`GoFishNode.rebuild`), until one passes the check (`choice/score.ts`);
  * when none passes, the one with the least score is drawn. A spec with no
- * choice is laid out once, as `child`.
+ * choice is laid out once, as `child`. When the spec cannot be built again, a
+ * `firstFit` is an error, and `"auto"` keeps its labels upright.
  */
 export async function runLayout(
   options: GoFishRenderOptions,
@@ -1350,25 +1351,26 @@ export async function runLayout(
       handed = undefined;
       if (surface === undefined) {
         if (!first.rebuild)
-          throw new Error(
-            "[gofish] firstFit: this chart has choices (a firstFit, or " +
-              'label.angle: "auto") and its first straightline spec does ' +
-              "not fit, so it must be laid out again as the next one, but it " +
-              "was built before the render and is not rebuildable. Render a " +
-              "chart builder or a mark (.render(...)), or pass a component " +
-              "thunk to gofish()."
+          return cannotLayOutAgain(
+            line,
+            "it was built before the render and is not rebuildable. Render " +
+              "a chart builder or a mark (.render(...)), or pass a component " +
+              "thunk to gofish()"
           );
         const rebuilt = await first.rebuild(line);
         // A part built once, outside the render (a node operator's children,
         // such as `position`'s), is in every build. It was laid out with the
         // last, and layout writes a node once.
-        if (holdsLaidOut(rebuilt.node))
-          throw new Error(
-            "[gofish] this chart must be laid out again for its choices " +
-              "(a firstFit, or its axis labels), but part of it was built " +
-              "once, before the render (the children of position, offset, " +
-              "arrow or table), so it cannot be (#1497)."
+        const shared = laidOutParts(rebuilt.node);
+        if (shared.size > 0) {
+          // The first tree is the one drawn, so it takes its parts back.
+          readopt(first, shared);
+          return cannotLayOutAgain(
+            line,
+            "part of it was built once, before the render (the children of " +
+              "position, offset, arrow or table) (#1497)"
           );
+        }
         // The render's interaction runtime is not part of the spec: the
         // render terminal adds it to the options after the first resolve
         // (`renderWithInteraction`), so every straightline spec keeps it.
@@ -1398,12 +1400,41 @@ export async function runLayout(
   return result;
 }
 
-/** Whether a node of `tree` was laid out before. */
-function holdsLaidOut(tree: GoFishNode): boolean {
-  return (
-    tree.laidOut ||
-    tree.children.some((c) => c instanceof GoFishNode && holdsLaidOut(c))
+/** A spec with choices needs another layout and cannot have one. A `firstFit`
+ *  the author wrote is an error. With only `label.angle: "auto"`, the layout in
+ *  hand is drawn, with its labels upright, and a warning. */
+function cannotLayOutAgain(line: Straightline, why: string): undefined {
+  if (line.authored)
+    throw new Error(
+      `[gofish] firstFit: the first straightline spec of this chart does not ` +
+        `fit, and the next cannot be laid out: ${why}.`
+    );
+  console.warn(
+    `[gofish:layout] label.angle: "auto": the labels do not fit upright, and ` +
+      `they stay upright because this chart cannot be laid out again: ${why}.`
   );
+}
+
+/** The topmost nodes of `tree` that were laid out before. */
+function laidOutParts(
+  tree: GoFishNode,
+  out = new Set<GoFishNode>()
+): Set<GoFishNode> {
+  if (tree.laidOut) out.add(tree);
+  else
+    for (const c of tree.children)
+      if (c instanceof GoFishNode) laidOutParts(c, out);
+  return out;
+}
+
+/** Make each of `parts` a child of its holder in `tree` again: a tree built
+ *  later over the same nodes made itself their parent. */
+function readopt(tree: GoFishNode, parts: ReadonlySet<GoFishNode>): void {
+  for (const c of tree.children)
+    if (c instanceof GoFishNode) {
+      if (parts.has(c)) c.parent = tree;
+      else readopt(c, parts);
+    }
 }
 
 /** One pass of the pipeline over `child`, which it lays out in place, as the

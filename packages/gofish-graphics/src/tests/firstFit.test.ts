@@ -58,6 +58,9 @@ const allOrders = (build: (line: Straightline) => string): string[] => {
   return out;
 };
 
+/** Node ids count up across renders, so they are left out. */
+const noIds = (k: string, v: unknown) => (k === "id" ? undefined : v);
+
 async function main() {
   console.log("\n# the straightline specs, in order");
   {
@@ -342,11 +345,11 @@ async function main() {
       node.toDisplayList({
         w: 120,
         h: 200,
-        axes: { x: { label: { angle: "auto" } } },
+        axes: { x: { label: { angle: firstFit([0, 90]) } } },
       } as any)
     );
     check(
-      "a node built before the render cannot be laid out again",
+      "a firstFit on a node built before the render is an error",
       err?.includes("not rebuildable") === true,
       err
     );
@@ -441,6 +444,63 @@ async function main() {
     check(
       "overlapping labels reject an alternative, hidden ones do not",
       !(await drawsFirst(false)) && (await drawsFirst(true))
+    );
+  }
+
+  {
+    // "auto" under position: the children are built once, so the chart cannot
+    // be laid out again. It is drawn upright, as `angle: 0` draws it.
+    const fruit = ["Strawberries", "Blueberries", "Watermelons", "Pineapples"];
+    const figure = (angle: unknown) =>
+      layer([
+        position({ x: 40, y: 20 }, [
+          chart(fruit.map((f, i) => ({ f, n: 10 + i })))
+            .flow(spread({ by: "f", dir: "x" }))
+            .mark(rect({ h: "n" })),
+        ]),
+      ]).toDisplayList({
+        w: 160,
+        h: 200,
+        axes: { x: { label: { angle } } },
+      } as any);
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (m: string) => warned.push(m);
+    try {
+      const drawn = JSON.stringify(items(await figure("auto")), noIds);
+      const auto = warned.filter((m) => m.includes('label.angle: "auto"'));
+      const upright = JSON.stringify(items(await figure(0)), noIds);
+      check(
+        "auto under position keeps its labels upright, and says so once",
+        drawn === upright &&
+          drawn.includes("Strawberries") &&
+          auto.length === 1 &&
+          auto[0].startsWith("[gofish:layout]") &&
+          auto[0].includes("built once"),
+        auto
+      );
+    } finally {
+      console.warn = warn;
+    }
+    check(
+      "a firstFit there is an error",
+      (await thrown(() => figure(firstFit([0, 90]))))?.includes(
+        "built once"
+      ) === true
+    );
+  }
+  {
+    const placement = firstFit(["outset-top", "inset-top"]) as any;
+    const bar = rect({ h: "n" });
+    const errs = await Promise.all([
+      thrown(() => bar.label("n", firstFit([{ placement: "center" }]) as any)),
+      thrown(() => bar.label("n", { placement })),
+      thrown(() => spread({ by: "k", dir: "x" }).label("k", { placement })),
+    ]);
+    check(
+      "a firstFit in .label() options is an error at the call",
+      errs.every((e) => e?.includes("the options of .label()")),
+      errs
     );
   }
 

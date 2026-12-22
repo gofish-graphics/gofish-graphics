@@ -98,7 +98,7 @@ import { withKindValues } from "../strategyKind";
 import { resolveRefData } from "./resolveRefData";
 import { GoFishRef } from "../_ref";
 import type { Token } from "../createName";
-import { rejectRemovedFontOptions } from "../font";
+import { checkLabelOptions } from "../labels/labelPlacement";
 import {
   functionInChannelError,
   isFunValue,
@@ -548,7 +548,7 @@ function labelIRField(
   accessor: LabelAccessor,
   options?: LabelOptions
 ): Record<string, unknown> | undefined {
-  rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
+  checkLabelOptions(options);
   if (typeof accessor === "string") {
     return {
       accessor,

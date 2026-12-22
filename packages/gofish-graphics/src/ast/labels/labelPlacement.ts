@@ -7,6 +7,8 @@ import { resolveColumn } from "../channels";
 import type { DatumValueImpl } from "../data";
 import type { Placement } from "../../families/placement";
 import type { FontSpec } from "../../families/font";
+import { rejectChoices } from "../choice/firstFit";
+import { rejectRemovedFontOptions } from "../font";
 import type { Nodes } from "../nodeSelection";
 import type { LabelBackground, LabelHalo } from "./labelNode";
 
@@ -41,6 +43,13 @@ export interface LabelOptions {
   color?: string | DatumValueImpl;
   offset?: number;
   rotate?: number;
+}
+
+/** Check the options of a `.label()` call for what its type cannot stop in
+ *  untyped code. */
+export function checkLabelOptions(options: LabelOptions | undefined): void {
+  rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
+  rejectChoices(options, "the options of .label()");
 }
 
 export interface LabelSpec<D = any> extends LabelOptions {

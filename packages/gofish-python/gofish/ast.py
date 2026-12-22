@@ -1073,6 +1073,12 @@ from ._generated import (  # noqa: E402
 def _label_spec(accessor: Union[str, "FieldAccessor"], options: Dict[str, Any]) -> dict:
     """One `.label(accessor, **options)` call's wire entry, shared by
     `Mark.label` and `Operator.label`."""
+    for key, value in options.items():
+        if isinstance(value, FirstFit):
+            raise TypeError(
+                f".label({key}=...) does not take a first_fit. Choose between "
+                "whole marks: first_fit([rect(...).label(...), rect(...)])."
+            )
     return {
         "accessor": dict(accessor) if isinstance(accessor, FieldAccessor) else accessor,
         **_label_opts(**options),

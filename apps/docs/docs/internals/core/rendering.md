@@ -617,10 +617,12 @@ on the middle of its extent, as it is lowered). The first spec with no pixels
 past the size and no overlapping pair is drawn; when none passes, the one with
 the least score, the earlier on a tie. Each try is a full build
 and layout, with no work shared between tries. A node built before the render
-has no `rebuild`, so if its first spec does not pass and another must be
-tried, `runLayout` throws. So does a rebuild that holds a node laid out
-before (a part built once, outside the render, such as `position`'s
-children), since layout writes a node once.
+has no `rebuild`, and a rebuild may hold a node laid out before (a part built
+once, outside the render, such as `position`'s children), which layout cannot
+write again. Then no other spec can be laid out. If the spec has a `firstFit`
+the author wrote, `runLayout` throws. If its only choice is an `"auto"` axis
+(`Straightline.authored` is false), it warns and draws the layout in hand, so
+a responsive chart does not fail when it gets narrow (#1497).
 
 **What is not a choice.** A numeric axis draws fewer ticks when its labels
 would overlap, but that needs no second layout: every step's ticks are laid

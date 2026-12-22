@@ -85,7 +85,12 @@ export class Straightline {
   private readonly picks: number[] = [];
   private readonly positions = new Map<unknown, number>();
 
-  constructor(private readonly prefix: readonly number[] = []) {}
+  constructor(
+    private readonly prefix: readonly number[] = [],
+    authored = false
+  ) {
+    this.authored = authored;
+  }
 
   /** The alternative the choice `key` takes. A key is met once per
    *  straightline: meeting it again gives the same alternative. */
@@ -100,6 +105,11 @@ export class Straightline {
     return alternatives[this.picks[i]];
   }
 
+  /** Whether one of the choices is a `firstFit` in the spec, rather than one
+   *  the render makes for itself (`label.angle: "auto"`). A `Straightline`
+   *  made by `next()` keeps its predecessor's answer. */
+  authored: boolean;
+
   /** Whether the build met any choice. */
   get hasChoices(): boolean {
     return this.counts.length > 0;
@@ -111,7 +121,10 @@ export class Straightline {
   next(): Straightline | undefined {
     for (let i = this.counts.length - 1; i >= 0; i--)
       if (this.picks[i] + 1 < this.counts[i])
-        return new Straightline([...this.picks.slice(0, i), this.picks[i] + 1]);
+        return new Straightline(
+          [...this.picks.slice(0, i), this.picks[i] + 1],
+          this.authored
+        );
     return undefined;
   }
 
@@ -141,6 +154,7 @@ export function straightline<T>(
           "when its chart is rendered: render it with chart(...).render(...), " +
           "a mark's .render(...), or a component thunk passed to gofish()."
       );
+    line.authored = true;
     return straightline(line.pick(value.key, value.alternatives), line) as T;
   }
   if (Array.isArray(value)) {
@@ -162,6 +176,19 @@ export function straightline<T>(
   return value as T;
 }
 
+/** Throw when a choice sits in `value`, the options of `what`, which take
+ *  none: untyped code would have it ignored. */
+export function rejectChoices(value: unknown, what: string): void {
+  Frontend.walk(value, (v) => {
+    if (v instanceof FirstFit)
+      throw new Error(
+        `[gofish] ${what} does not take a firstFit. Choose between whole ` +
+          `marks: firstFit([rect(...).label(...), rect(...)]).`
+      );
+    return undefined;
+  });
+}
+
 /** How many straightline specs a render tries, at most. A count, not a time,
  *  so a spec draws the same on every machine. */
 export const MAX_TRIES = 64;
@@ -170,11 +197,14 @@ export const MAX_TRIES = 64;
  * Lay out the straightline specs of a spec in order and keep the first that
  * passes: `run` builds and lays out one straightline spec, `score` scores
  * its result, and `passes` is the check. When none passes, the result with
- * the least score, the earlier on a tie. A spec with no choice is laid out
+ * the least score, the earlier on a tie. `run` gives `undefined` when it cannot lay
+ * out another, and the best so far is taken. A spec with no choice is laid out
  * once and not scored. At most {@link MAX_TRIES} are laid out.
  */
 export async function firstPassing<R>(
-  run: (line: Straightline) => Promise<{ result: R; line: Straightline }>,
+  run: (
+    line: Straightline
+  ) => Promise<{ result: R; line: Straightline } | undefined>,
   score: (result: R) => Score,
   passes: (score: Score) => boolean
 ): Promise<{ result: R; line: Straightline; tries: number }> {
@@ -182,7 +212,9 @@ export async function firstPassing<R>(
   let best: { result: R; line: Straightline; score: Score } | undefined;
   let tries = 0;
   while (next !== undefined) {
-    const { result, line } = await run(next);
+    const laid = await run(next);
+    if (laid === undefined) break;
+    const { result, line } = laid;
     tries++;
     if (!line.hasChoices) return { result, line, tries };
     const s = score(result);
