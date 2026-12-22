@@ -85,13 +85,9 @@ export type Guide = {
 const drawsKind = (member: Legend, guide: Guide): boolean =>
   (member.kind === "bracket") === (guide.color === undefined);
 
-/** `guide`, which is chrome: its rows are a scale's values, not data, so
- *  the marks in it stand for no datum under the pointer
- *  (`pointer().datum()`), as an axis's do not. A mark with a `live()`
- *  channel keeps its row, which the channel reads. */
-const asChrome = (guide: GoFishNode): GoFishNode => {
-  for (const n of breadthFirst(guide))
-    if (n.__gfLive === undefined) n.datum = undefined;
+/** `guide`, marked as one (`GoFishNode._guide`). */
+export const asGuide = (guide: GoFishNode): GoFishNode => {
+  guide._guide = true;
   return guide;
 };
 
@@ -116,12 +112,12 @@ export async function listGuides(
     if (g.placed) {
       if (slot !== undefined) met.add(slot);
     } else if (slot === undefined) {
-      if (g.byDefault) nodes.push(asChrome(await g.draw(undefined)));
+      if (g.byDefault) nodes.push(asGuide(await g.draw(undefined)));
     } else if (holdsNode(slot)) {
       if (!met.has(slot)) nodes.push(await drawn(slot));
       met.add(slot);
     } else if (drawsKind(slot, g)) {
-      nodes.push(asChrome(await g.draw(slot)));
+      nodes.push(asGuide(await g.draw(slot)));
       met.add(slot);
     } else unmet.set(slot, g.names[0]);
   }
@@ -286,10 +282,14 @@ const legendMark = createMark(
             `around it is colored by "${field}".`
         );
       placed.add(unit);
-      // A node the field states is no member: it may hold this very legend.
+      // The member the field states, if it draws a color. A node is none: it
+      // may hold this very legend.
       const slot = slotsAround(stand, rootScales)(unit.names ?? [field]);
-      const stated = slot === false || holdsNode(slot) ? undefined : slot;
-      return asChrome(
+      const stated =
+        slot === false || holdsNode(slot) || slot?.kind === "bracket"
+          ? undefined
+          : slot;
+      return asGuide(
         await colorGuide(member ?? stated, read, "y", painted.get(unit) ?? [])
       );
     }),

@@ -69,7 +69,11 @@ import {
 import type { GoFishExportOptions, GoFishRenderOptions } from "./gofish";
 import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
-import { lowerChildrenOffset, pixelBox } from "./displayList/lowerHelpers";
+import {
+  lowerChildrenOffset,
+  pixelBox,
+  roleFor,
+} from "./displayList/lowerHelpers";
 import { computeTransformedBoundingBox } from "./coordinateTransforms/coordUtils";
 import { ringExtent } from "./geometry/box";
 import { filterOver, type NodeFilter } from "./drawEffect";
@@ -1619,6 +1623,10 @@ export class GoFishNode {
    *  sized without it (`drawnOverflow` in `gofish.tsx`), so opening it
    *  moves nothing else. */
   public overlay?: true;
+  /** Set on a legend the library draws (`legends/guides.ts`): its rows are a
+   *  scale's values, not data, so what it draws is chrome, with no datum
+   *  under the pointer, as an axis's ticks are. */
+  public _guide?: true;
   /** Set on a node drawn as a path through its data rows, one point per
    *  row (the shape form of `line` built from rows, `shapes/band.tsx`): a
    *  tooltip focuses one of its rows, and a field list names the rows'
@@ -3421,11 +3429,11 @@ export class GoFishNode {
 
   /**
    * Whether this node or an ancestor is an overlay, no pointer target
-   * ({@link overlay}).
+   * ({@link overlay}), or a guide ({@link _guide}).
    */
-  private underOverlay(): boolean {
+  private under(flag: "overlay" | "_guide"): boolean {
     for (let n: unknown = this; n instanceof GoFishNode; n = n.parent)
-      if (n.overlay) return true;
+      if (n[flag]) return true;
     return false;
   }
 
@@ -4779,7 +4787,12 @@ export class GoFishNode {
     }
     // A container lowers its leaves through their own `lowerWith`, so each
     // node looks up its ancestors for the flag, as for visibility.
-    if (items.length > 0 && this.underOverlay()) clearPointerEvents(items);
+    if (items.length > 0 && this.under("overlay")) clearPointerEvents(items);
+    if (items.length > 0 && this.under("_guide"))
+      for (const item of items) {
+        item.datum = undefined;
+        item.role = roleFor(undefined);
+      }
     // Live channels (a `live()` value): bake a datum-bound thunk per channel
     // into the paint-time side table so paint re-evaluates it reactively. The
     // thunks are held OUTSIDE the display item (WeakMap) so the item stays pure

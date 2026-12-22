@@ -1218,6 +1218,44 @@ async function main() {
       [plot(dot())]
     ).toDisplayList({});
     check("a bare Legend.swatches is a member", count(bareKind, "a") === 1);
+    check(
+      "and crosses the wire as one",
+      JSON.stringify(
+        await toJSON(
+          layer({ scales: { s: { legend: Legend.swatches } } } as any, [
+            plot(dot()),
+          ]) as any
+        )
+      ).includes('"legend":{"kind":"swatches"}')
+    );
+    const labeled = await plot(dot(), {
+      scales: {
+        s: {
+          legend: Legend.swatches({
+            mark: rect({ w: 20, h: 12, fill: "s" }).label(
+              (d: any) => `<${[d].flat()[0].s}>`
+            ),
+          }),
+        },
+      },
+    }).toDisplayList({});
+    check("a sample can be labeled", count(labeled, "<a>") === 1, textsOf(labeled));
+    const byHand = await chart(ROWS, {
+      w: 200,
+      h: 150,
+      axes: false,
+      scales: { v: { legend: Legend.bracket() } },
+    } as any)
+      .flow(stack({ dir: "y" }))
+      .mark(rect({ w: 9, h: "v", fill: "v" }))
+      .layer(legend("v") as any)
+      .toDisplayList({})
+      .catch(String);
+    check(
+      "legend(field) draws the color where the field states a bracket",
+      typeof byHand !== "string",
+      byHand
+    );
 
     const exampleOf = async (mark: any, options: object = {}) =>
       plot(mark, { legend: { example: true }, ...options }).toDisplayList({});
@@ -1240,6 +1278,30 @@ async function main() {
       "a field that states a ramp gets no bracket on the example",
       !textsOf(both).some((t) => t.endsWith(" v")),
       textsOf(both)
+    );
+    const read = await exampleOf(rect({ w: 6, h: (d: any) => d.v } as any), {
+      legend: { example: { h: 120 } },
+    });
+    check(
+      "a length read through a function fits the example's room",
+      items(read).some((i) => i.kind === "rect" && Math.abs(i.h! - 120) < 0.5),
+      items(read).map((i) => i.h)
+    );
+    const noted = await exampleOf(rect({ w: 6, h: "v", fill: "s" }), {
+      scales: { v: { legend: text({ text: "note" }) } },
+    });
+    check(
+      "a node a length states is drawn beside the example, for its bracket",
+      count(noted, "note") === 1 &&
+        !textsOf(noted).some((t) => t.endsWith(" v")),
+      textsOf(noted)
+    );
+    const seated = await exampleOf(rect({ w: 6, h: "v" }));
+    check(
+      "a bracket on an example stands for no datum",
+      items(seated).every(
+        (i: any) => i.datum == null || "s" in [i.datum].flat()[0]
+      )
     );
     const radii = async (example: unknown) =>
       items(
@@ -1305,6 +1367,14 @@ async function main() {
           late({ s: { color: Color.palette(["red", "green"]) } })
         )
       ).includes("chart around both")
+    );
+    const after = await plot(dot())
+      .layer(chart(domain("s")).flow(spread({ dir: "y" })).mark(circle({ r: 2 })) as any)
+      .layer(text({ text: "note" }) as any)
+      .toDisplayList(NO_LEGEND);
+    check(
+      "a tier that reads no marks may follow a chart of domain()",
+      count(after, "note") === 1
     );
     check(
       "a tier that reads a chart of domain() layered before it is an error",

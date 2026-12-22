@@ -32,7 +32,6 @@ import { Extent, impliedExtent, padExtent, shiftExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
-import { withKindValues } from "../strategyKind";
 import { Frontend } from "gofish-ir";
 import {
   checkScales,
@@ -321,9 +320,8 @@ export const layer = createNodeOperatorSequential(
     // The scales it owns apart from what is around it (`scaleScopes.ts`).
     // `"shared"`, what an omitted option means, owns nothing. A record is
     // kept even when it owns nothing, so its keys are checked.
-    const ownScales = withKindValues(options.scales);
-    if (ownScales !== undefined) {
-      checkScales(ownScales, "layer", "scales");
+    if (options.scales !== undefined) {
+      checkScales(options.scales, "layer", "scales");
     }
 
     // With a coord, the layer is the coordinate space's box: the space takes
@@ -364,7 +362,7 @@ export const layer = createNodeOperatorSequential(
         { ...rest, transform: coordTransform, operand },
         children.filter((c): c is GoFishNode => c instanceof GoFishNode)
       );
-      space._scales = ownScales;
+      space._scales = options.scales;
       space._chartLegend = legend;
       space.setBackground(await builtPage(background));
       return applyFilter(space, filter);
@@ -2053,8 +2051,8 @@ export const layer = createNodeOperatorSequential(
     };
     // Like a chart, a layer that owns scales draws their axes and its color
     // legend, by its own `axes` and `legend` options.
-    node._scales = ownScales;
-    if (startsScope(ownScales)) {
+    node._scales = options.scales;
+    if (startsScope(options.scales)) {
       node._chartAxes = options.axes ?? true;
       node._chartLegend = options.legend;
     }

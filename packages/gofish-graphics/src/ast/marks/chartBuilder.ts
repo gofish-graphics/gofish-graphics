@@ -1563,8 +1563,9 @@ export class LayerBuilder extends RenderableBuilder {
       if (
         tier instanceof ChartBuilder &&
         tier.domainSource() !== undefined &&
-        next !== undefined &&
-        !(next instanceof RenderableBuilder && !next.usesPreviousLayerMarks())
+        (next instanceof RenderableBuilder
+          ? next.usesPreviousLayerMarks()
+          : (next as any)?.__relationalFusable !== undefined)
       )
         throw new Error(
           "[gofish] a tier follows a chart of domain(...), whose marks are " +

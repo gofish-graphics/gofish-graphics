@@ -99,9 +99,9 @@ of a length scale, drawn as a line of that length with a tick at each end. A
 member's `title` heads its legend; a bracket's names its amount instead.
 A legend has no title unless one is given.
 
-A legend is chrome, so its marks stand for no datum, as an axis's do not:
-`pointer().datum()` over a swatch is undefined. A mark with a `live()` channel
-keeps its row, which the channel reads. A chart of `domain(field)` is a chart of
+A legend is chrome, so what it draws stands for no datum, as an axis's ticks do
+not: `pointer().datum()` over a swatch is undefined (`GoFishNode._guide`, read
+when it is lowered). A chart of `domain(field)` is a chart of
 the user's, and its marks have their rows.
 
 ### The default sample
@@ -360,15 +360,16 @@ hold each of its values. None is an error.
 The example and the brackets on it are one `layer`, the example's room.
 With no room stated, it is an ordinary node of the owner's scope, so its
 lengths share pixels per unit with the plot: the example is the plot's mark
-at the plot's size. A room stated (`w`, `h`, or both) makes it a chart with
-that size that owns the scale of each length the example reads, so its lengths
-fit the room. Every other scale is still the plot's: its colors, its areas and
-its positions. Literal sizes do not grow with the room either. The block's title is drawn centered above the example,
+at the plot's size. A room stated (`w`, `h`, or both) makes it a chart with a
+size and `scales: "independent"`, so its lengths fit the room. Its colors are
+still the plot's: the room is made after the color pass, so it holds no color
+domain. An area is drawn at the plot's scale too, so beside one the room owns
+only the lengths the example names. Literal sizes do not grow with the room. The block's title is drawn centered above the example,
 and the example is set farther from the plot than a listed block is.
 
 Each guide is seated on the part of the example its field drives, found from
 the part's own values (`ownDims`, `paints`). A field that states a legend other
-than a bracket has that one, and no guide on the part's size:
+than a bracket has that one in the list, and no guide on the part's size:
 
 - A length (`h`, `w`): a bracket over the part's own value, level with the part
   and past the edge of the whole mark, beside it for a height and below it for

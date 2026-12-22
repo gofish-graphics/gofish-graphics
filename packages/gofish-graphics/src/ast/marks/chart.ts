@@ -1643,7 +1643,7 @@ export function layer<T>(
   marksOrOpts: MarkChild[] | Record<string, any>,
   maybeMarks?: MarkChild[]
 ): RelatableMark<T> {
-  const opts = Array.isArray(marksOrOpts) ? {} : marksOrOpts;
+  const opts = Array.isArray(marksOrOpts) ? {} : withKindValues(marksOrOpts);
   const marks = (Array.isArray(marksOrOpts) ? marksOrOpts : maybeMarks) ?? [];
   const withChildren =
     (children: readonly MarkChild[]): Mark<T> =>

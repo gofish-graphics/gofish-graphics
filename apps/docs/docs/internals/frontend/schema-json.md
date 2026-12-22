@@ -4577,7 +4577,7 @@ for the API.
         },
         "w": {
           "$ref": "#/$defs/Number",
-          "description": "The example's width in pixels. A room stated (`w`, `h`, or both) gives the lengths the example reads scales of their own, so they fit the room; its colors, areas and positions are at the plot's scales, and its fixed sizes stay as they are. Omitted with `h`, the example is drawn at the plot's scales."
+          "description": "The example's width in pixels. A room stated (`w`, `h`, or both) gives the lengths the example reads scales of their own, so they fit the room; its colors and areas are at the plot's scales, and its fixed sizes stay as they are. Omitted with `h`, the example is drawn at the plot's scales."
         },
         "h": {
           "$ref": "#/$defs/Number",
