@@ -29,9 +29,68 @@ import {
   type Straightline,
 } from "../choice/firstFit";
 
-/** The marks one name stands for in a registry: the nodes, and the datum of
- *  each, in registration order. */
-export type LayerEntry = { data: any[]; nodes: GoFishNode[] };
+/**
+ * The marks one name stands for, each once, in tree order: the order a walk
+ * of the finished tree meets them, a parent before its children and children
+ * in the order their parent holds them, which is the order they are written
+ * in. When a mark is filed says nothing about it: charts written side by side
+ * are built at the same time, and file their marks as each one finishes.
+ *
+ * The order is read off the tree when the marks are asked for. The tree may
+ * not be joined up yet: a `layer` builds its children one after another, and
+ * a later child selects from the earlier ones before the layer's own node
+ * exists. Such parts have no place in one tree, and they come in the order
+ * their first marks were filed, the order the layer built them.
+ */
+class NamedMarks {
+  private readonly filed = new Set<GoFishNode>();
+  /** The marks in order, and the roots of the parts they were in then. */
+  private memo?: { nodes: GoFishNode[]; roots: GoFishNode[] };
+
+  add(node: GoFishNode): void {
+    this.filed.add(node);
+    this.memo = undefined;
+  }
+
+  addAll(marks: NamedMarks): void {
+    for (const node of marks.filed) this.add(node);
+  }
+
+  /** The marks in tree order. It is worked out again after a mark is filed,
+   *  and after two parts the marks are in may have been joined, which gives
+   *  a root of one a parent. */
+  get nodes(): readonly GoFishNode[] {
+    const { memo } = this;
+    if (
+      memo !== undefined &&
+      (memo.roots.length <= 1 || memo.roots.every((r) => !r.parent))
+    )
+      return memo.nodes;
+    const roots = new Map<GoFishNode, number>();
+    const placed = [...this.filed].map((node) => {
+      const path: number[] = [];
+      let root = node;
+      for (; root.parent; root = root.parent)
+        path.push(root.parent.indexOfChild(root)!);
+      if (!roots.has(root)) roots.set(root, roots.size);
+      path.push(roots.get(root)!);
+      return { node, path: path.reverse() };
+    });
+    placed.sort((a, b) => comparePaths(a.path, b.path));
+    const nodes = placed.map((p) => p.node);
+    this.memo = { nodes, roots: [...roots.keys()] };
+    return nodes;
+  }
+}
+
+/** Two paths of child slots from the root, in the order a walk of the tree
+ *  meets their ends: an ancestor's path begins its descendants', and is
+ *  first. */
+function comparePaths(a: readonly number[], b: readonly number[]): number {
+  const shared = Math.min(a.length, b.length);
+  for (let i = 0; i < shared; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return a.length - b.length;
+}
 
 /** The registry key a `.name(...)` value is filed under, or `undefined` when it
  *  names nothing (an empty string, or no name). */
@@ -40,8 +99,6 @@ export function layerKey(name: unknown): string | symbol | undefined {
   if (isToken(name)) return name.__id;
   return undefined;
 }
-
-let nextScope = 0;
 
 /**
  * A registry of named marks for `ref()`/`selectAll()` lookup, and the scope
@@ -55,21 +112,20 @@ let nextScope = 0;
  * operator's cell, another layer). A registry with no parent is a root: a
  * top-level render, or the body of a `createMark` component, which is the
  * boundary of every name lookup. A registry links only to its parent. Each
- * new name is indexed upward when it is registered: every ancestor records
- * the nearest depth below it that has the name, and the registries at that
- * depth, so a lookup reads one index entry per ancestor.
+ * mark is indexed upward when it is registered: every ancestor records the
+ * nearest depth below it that has the name, and the marks filed under it at
+ * that depth, so a lookup reads one index entry per ancestor.
  */
 export class LayerContext {
-  /** Creation order: the order of a parent's children. */
-  readonly seq = nextScope++;
   readonly depth: number;
-  private readonly own = new Map<string | symbol, LayerEntry>();
+  /** Per name, how far below this registry the nearest ones that have it are
+   *  (0: this one has it), and the marks they file under it. */
   private readonly nearest = new Map<
     string | symbol,
-    { depth: number; scopes: LayerContext[] }
+    { depth: number; marks: NamedMarks }
   >();
 
-  /** The registries nested in this one, in creation order. */
+  /** The registries nested in this one. */
   private readonly kids: LayerContext[] = [];
 
   /**
@@ -114,20 +170,26 @@ export class LayerContext {
     return new LayerContext(this);
   }
 
-  /** The marks filed under `key` in this registry itself, not widened. */
-  get(key: string | symbol): LayerEntry | undefined {
-    return this.own.get(key);
+  /** The marks filed under `key` in this registry itself, not widened, in
+   *  tree order ({@link NamedMarks}). */
+  get(key: string | symbol): readonly GoFishNode[] {
+    const at = this.nearest.get(key);
+    return at?.depth === 0 ? at.marks.nodes : [];
   }
 
-  /** File `node` under `key` in this registry. */
+  /** File `node` under `key` in this registry, and in the index of every
+   *  ancestor that knows no nearer registry with the name. One that does has
+   *  passed it on upward, so the walk stops there. Filing a node again
+   *  changes nothing. */
   register(key: string | symbol, node: GoFishNode): void {
-    let entry = this.own.get(key);
-    if (!entry) {
-      this.own.set(key, (entry = { data: [], nodes: [] }));
-      this.indexUpward(key);
+    for (let s: LayerContext | undefined = this; s; s = s.parent) {
+      const depth = this.depth - s.depth;
+      let at = s.nearest.get(key);
+      if (at && at.depth < depth) return;
+      if (!at || depth < at.depth)
+        s.nearest.set(key, (at = { depth, marks: new NamedMarks() }));
+      at.marks.add(node);
     }
-    entry.nodes.push(node);
-    entry.data.push((node as { datum?: unknown }).datum);
   }
 
   /** Remove this registry, and every registry nested in it, from its
@@ -144,38 +206,22 @@ export class LayerContext {
       for (let s: LayerContext | undefined = p; s; s = s.parent) s.reindex(key);
   }
 
-  /** Rebuild this registry's index for `key`: itself when it has the name,
-   *  else the nearest of its nested registries that do, in scope order. */
+  /** Rebuild this registry's index for `key` after a nested registry left:
+   *  its own marks when it has the name, else those of the nearest of its
+   *  remaining nested registries that do. */
   private reindex(key: string | symbol): void {
-    if (this.own.has(key)) {
-      this.nearest.set(key, { depth: 0, scopes: [this] });
-      return;
-    }
-    let best: { depth: number; scopes: LayerContext[] } | undefined;
+    if (this.nearest.get(key)?.depth === 0) return;
+    let best: { depth: number; marks: NamedMarks } | undefined;
     for (const kid of this.kids) {
       const at = kid.nearest.get(key);
       if (at === undefined) continue;
       const depth = at.depth + 1;
       if (best === undefined || depth < best.depth)
-        best = { depth, scopes: [...at.scopes] };
-      else if (depth === best.depth) best.scopes.push(...at.scopes);
+        best = { depth, marks: new NamedMarks() };
+      if (depth === best.depth) best.marks.addAll(at.marks);
     }
     if (best === undefined) this.nearest.delete(key);
     else this.nearest.set(key, best);
-  }
-
-  /** Record this registry's new `key` in its own and every ancestor's index.
-   *  An ancestor that already knows a nearer registry has passed it on
-   *  upward, so the walk stops there. */
-  private indexUpward(key: string | symbol): void {
-    for (let s: LayerContext | undefined = this; s; s = s.parent) {
-      const depth = this.depth - s.depth;
-      const at = s.nearest.get(key);
-      if (at && at.depth < depth) return;
-      if (!at || depth < at.depth) {
-        s.nearest.set(key, { depth, scopes: [this] });
-      } else insertInScopeOrder(at.scopes, this);
-    }
   }
 
   /**
@@ -184,51 +230,18 @@ export class LayerContext {
    * scopes nested in it, then its parent's, one level at a time, and stop at
    * the first level that has the name. Inside that level the nearest depth
    * wins, and every registry at that depth that has the name contributes its
-   * marks, in scope order: a name a split repeats (one `layer` per cell) is
-   * plural, so `selectAll` gathers all its marks and the singular `ref`
-   * reports how many it found. Never crosses a root. `undefined` when no
+   * marks, all in tree order ({@link NamedMarks}): a name a split repeats
+   * (one `layer` per cell) is plural, so `selectAll` gathers all its marks
+   * and the singular `ref` reports how many it found. Never crosses a root. `undefined` when no
    * level has the name.
    */
-  lookup(key: string | symbol): LayerEntry | undefined {
+  lookup(key: string | symbol): readonly GoFishNode[] | undefined {
     for (let s: LayerContext | undefined = this; s; s = s.parent) {
       const at = s.nearest.get(key);
-      if (at)
-        return {
-          data: at.scopes.flatMap((c) => c.own.get(key)!.data),
-          nodes: at.scopes.flatMap((c) => c.own.get(key)!.nodes),
-        };
+      if (at) return at.marks.nodes;
     }
     return undefined;
   }
-}
-
-/** Insert `scope` into `scopes`, which is in scope order. Registries mostly
- *  register in tree order (a split's cells, in sequence), so the common case
- *  appends; one that registers early is placed by binary search. */
-function insertInScopeOrder(scopes: LayerContext[], scope: LayerContext): void {
-  const last = scopes[scopes.length - 1];
-  if (last === undefined || treeOrder(last, scope) < 0) {
-    scopes.push(scope);
-    return;
-  }
-  let lo = 0;
-  let hi = scopes.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (treeOrder(scopes[mid], scope) < 0) lo = mid + 1;
-    else hi = mid;
-  }
-  scopes.splice(lo, 0, scope);
-}
-
-/** Scope order for two registries at the same depth: the creation order of
- *  the children of their nearest common ancestor that hold them. */
-function treeOrder(a: LayerContext, b: LayerContext): number {
-  while (a.parent !== b.parent) {
-    a = a.parent!;
-    b = b.parent!;
-  }
-  return a.seq - b.seq;
 }
 
 /**

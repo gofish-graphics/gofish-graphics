@@ -483,8 +483,8 @@ export function attachModifiers<T>(
  * `.name(layerName)` — names each produced node and tags it for the chart's
  * post-resolve layer-registration walk (collectLayerRegistrations), so
  * `ref(...)`/`selectAll(...)` can find it back. Registration is deferred (a
- * `__layerRegistration` tag) rather than an inline `layerContext` push so
- * registry order follows parent-iteration order, not async-completion order.
+ * `__layerRegistration` tag) to that walk, so a later `.name` on the same mark
+ * replaces this one before the node is filed under it.
  * Tokens are hygienic handles: they are filed under their own symbol
  * (`layerKey`), so no string name reaches them.
  */

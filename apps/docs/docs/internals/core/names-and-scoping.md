@@ -172,11 +172,9 @@ A chart shares the registry it is built in. A top-level render and a
 its registry and the ones nested in it, nearest depth first, then its
 parent's, one level at a time, and stops at the first level that has the
 name. Every registry at that depth contributes. A registry links only to its
-parent. When a registry first gets a name, it records the name in its own
-index and in each ancestor's: the nearest depth below that ancestor that has
-the name, and the registries at that depth, kept in scope order. Cells
-mostly register in that order, so a new one is appended; one that registers
-early is placed by binary search. So a lookup reads one index
+parent. When a mark is filed in a registry, it is also filed in the index of
+each ancestor: the nearest depth below that ancestor that has the name, and
+the marks filed under it at that depth. So a lookup reads one index
 entry per ancestor and never walks down. The tree lookup has no such index,
 because elaboration renames and wraps nodes after they are built, so it
 searches each level breadth first. A registry that is thrown away (the one
@@ -189,6 +187,25 @@ of every cell. A name a split repeats is plural: `selectAll` gathers it, and
 the singular `ref` reports how many marks it matched. Before #1236 each
 `layer` combinator's registry was flat and private, so a name declared
 inside a cell was invisible outside it.
+
+The marks of a name come in tree order: a parent before its children, and
+children in the order their parent holds them, which is the order they are
+written in (`NamedMarks` in `marks/markResult.ts`). This is the one rule, for
+marks in one chart, in charts side by side, and in the layers of different
+cells. The order they are filed in cannot be used. Charts side by side are
+built at the same time, and each files its marks when it finishes, so a chart
+that waits for a Python function files its marks last (#1524). So the order is
+read off the tree when a name is looked up: each mark's path of child slots
+from the root is compared. It is kept until another mark is filed.
+
+A name can be looked up before its marks are in one tree. A `layer([...])`
+builds its children one after another, and a later child selects from the
+earlier ones before the layer has a node of its own. Marks in parts that are
+not joined yet have no place in one tree, so the parts come in the order their
+first marks were filed. For the children of a layer and the tiers of a
+`.layer(...)` chain, that is the order they are written in, since each is
+finished before the next one starts. When two parts are joined later, the
+order is worked out again.
 
 ## Constraint operands
 

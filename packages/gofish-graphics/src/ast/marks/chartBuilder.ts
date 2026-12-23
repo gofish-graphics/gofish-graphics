@@ -161,16 +161,10 @@ export type ChartOptions = {
 };
 
 /**
- * Walk the finished node tree in DFS order and push each node that the
- * `.name(...)` wrapper tagged with `__layerRegistration` into the
- * matching layerContext entry.
- *
- * Done as a post-resolve pass — rather than pushing inline inside the
- * named wrapper — so the entries appear in parent-iteration order, not
- * async-completion order. Each parent operator builds its `children`
- * array via `Promise.all(...)` whose return preserves input order, so a
- * DFS over the resulting tree is the same canonical order we'd get from
- * sequential rendering, without paying for serialized awaits.
+ * File each node of a finished chart that a `.name(...)` tagged with
+ * `__layerRegistration` in the chart's registry, under each of its names. The
+ * order they are filed in does not matter: the registry gives them in tree
+ * order (`NamedMarks` in markResult.ts).
  *
  * Layer names follow the same component-boundary hygiene as ref/selectAll:
  * names registered *inside* a `createMark` component (a child with
@@ -1135,21 +1129,14 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       data
     );
 
-    // Populate layerContext by walking the finished tree in DFS order.
-    // Tree order = parent-iteration order (because every parent operator's
-    // Promise.all preserves child order in its return array), so this is
-    // deterministic regardless of how individual async legs (e.g. a Python
-    // `derive` RPC) interleaved at resolution time.
+    // File the content's named marks in layerContext.
     collectLayerRegistrations(content, this.state.layerContext);
     // The chart's marks, apart from the transitions it draws over them: a
     // label of a mark here is a text on them (`GoFishNode._chartContent`).
     content._chartContent = true;
 
     // The transitions this tier draws over its marks (see `resolve`).
-    const marks =
-      name === undefined
-        ? []
-        : (this.state.layerContext.get(name)?.nodes ?? []);
+    const marks = name === undefined ? [] : this.state.layerContext.get(name);
     const transitions: GoFishNode[] = [];
     for (const update of chainedUpdates(marks)) {
       const tier = update.layer() as Mark<any>;
@@ -1197,12 +1184,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     if (this.state.nodeName !== undefined) {
       result.name(this.state.nodeName);
       stashLayerName(this, this.state.nodeName);
-      // One-shot per resolved node: a re-resolve against the same shared
-      // layerContext (e.g. an embedded Layer render) must not re-register the
-      // same node, or selectAll/ref(name) would see duplicates.
-      const ctx = this.state.layerContext;
-      if (!ctx.get(this.state.nodeName)?.nodes.includes(result))
-        ctx.register(this.state.nodeName, result);
+      this.state.layerContext.register(this.state.nodeName, result);
     }
 
     return result;
@@ -1640,9 +1622,7 @@ export class LayerBuilder extends RenderableBuilder {
           nodes.push(await Layer({}, await tier.resolveNodes()));
         } else nodes.push(await tier.resolve());
         prevRefs = autoName
-          ? (sharedContext.get(autoName)?.nodes ?? []).map((n) =>
-              ref({ __ref: n })
-            )
+          ? sharedContext.get(autoName).map((n) => ref({ __ref: n }))
           : undefined;
       } else {
         // Mark tier: resolve the bare mark against the shared layer context

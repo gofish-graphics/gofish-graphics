@@ -494,10 +494,10 @@ adds the export terminals (`render` / `toSVG` / `toSVGElement` / `save` /
 `toDisplayList`) from the shared `terminals.ts` registry, re-decorating each
 method's result with the same set so chains stay extensible and the mark-kind tag
 rides along. `.name()`
-defers its layer registration via a `__layerRegistration` tag collected in a
-single post-resolve DFS walk (`collectLayerRegistrations`), so registry order
-follows parent-iteration order, not async-completion order. The registries
-nest: a `layer([...])` combinator's is a child of the one it is built in, and
+defers its layer registration via a `__layerRegistration` tag, which a walk of
+the chart's finished content reads (`collectLayerRegistrations`). The registry
+gives the marks of a name in tree order, whichever chart filed them first. The
+registries nest: a `layer([...])` combinator's is a child of the one it is built in, and
 `resolveRefData` reads a name with the widening lookup `LayerContext.lookup` (see
 [Name Resolution & Scoping](/internals/core/names-and-scoping)). The same factory
 backs `makeRelatableMark` (which adds `.relate()`, and hands the rows the mark
