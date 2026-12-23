@@ -43,10 +43,10 @@ import { Ellipse } from "../shapes/ellipse";
 import type { XYWHDims } from "../dims";
 import { Mark, MarkChild, Operator } from "../types";
 import {
-  addRenderMethod,
   createMark,
   reifyChildren,
   sealComponent,
+  type GoFishChildrenInput,
   type NameableMark,
 } from "../withGoFish";
 import { Band, bandOfFunctions, bandOfRows } from "../shapes/band";
@@ -127,8 +127,18 @@ import {
   getColumnTypes,
 } from "../schema";
 import { withWire } from "../wire";
+import { rejectChoices } from "../choice/firstFit";
 import { withKindValues } from "../strategyKind";
-import { LayerContext, datumOfInput, markContext } from "./markResult";
+import { Position } from "../graphicalOperators/position";
+import { Offset } from "../graphicalOperators/offset";
+import type { PositionNodeOptions } from "../graphicalOperators/positionNode";
+import { Arrow, type ArrowOpts } from "../graphicalOperators/arrow";
+import {
+  LayerContext,
+  datumOfInput,
+  markContext,
+  resolveEach,
+} from "./markResult";
 import { withRegistrar } from "../../interaction/resolveContext";
 import { withFlowStep } from "./compose";
 export { ChartBuilder, LayerBuilder, chart, PREVIOUS_LAYER_MARKS };
@@ -829,13 +839,10 @@ export function createRelationalMark<O extends Record<string, unknown>>(
 ) {
   function relational(
     options: O | undefined,
-    children: GoFishAST[]
-  ): GoFishNode;
+    children: GoFishChildrenInput
+  ): RelatableMark<any>;
   function relational(options?: O): RelationalMark;
-  function relational(
-    options?: O,
-    children?: GoFishAST[]
-  ): GoFishNode | Mark<any> {
+  function relational(options?: O, children?: GoFishChildrenInput): Mark<any> {
     // `live(...)` channels on a connector are ALSO registered as paint slots:
     // the paint layer calls the thunk in attribute position on every paint, so
     // a later pulse patches the attribute without a re-resolve. That is what
@@ -931,34 +938,19 @@ export function createRelationalMark<O extends Record<string, unknown>>(
 
     // Low-level combinator form: connect the given children directly.
     if (children !== undefined) {
-      // The children may be a PROMISE of an array rather than an array: `map`
-      // is async, so the low-level `line(opts, map(rows, ...))` form hands one
-      // in. `produce` awaits it internally; the group datum and the operand
-      // tagging are read off the children too, so they have to await it as
-      // well. The result stays a thenable carrying the node methods, which is
-      // what this form already returned (`produce` is itself async).
-      // The combinator form carries its IR tag (`tagCombinator`), so a
-      // chart that holds it serializes it with its children.
-      const built = addRenderMethod(
-        (async () => {
-          // The same child list every combinator takes: marks, promises and
-          // nested arrays reify to nodes (`reifyChildren`).
-          const operands = await reifyChildren(children);
+      // It is a mark, as every combinator is, so each build of the spec builds
+      // its children (`firstFit`), and it carries its IR tag. The children may
+      // be a PROMISE of an array: `map` is async, so the low-level
+      // `line(opts, map(rows, ...))` form hands one in.
+      const connector = combinator(
+        (operands) =>
           // The connector's paint is read off its operands' data.
-          return build(
-            opts,
-            rowsOf(operands),
-            operands,
-            groupDatumOf(operands)
-          );
-        })()
-      );
-      return tagCombinator(
-        built,
+          build(opts, rowsOf(operands), operands, groupDatumOf(operands)),
         type,
         opts,
         children
-      ) as unknown as GoFishNode;
+      );
+      return tagCombinator(connector, type, opts, children);
     }
 
     // Pairwise `{ from, to }` form: one connector per row. The SPATIAL
@@ -1337,13 +1329,13 @@ export function line(
 ): NameableMark<any>;
 export function line(
   options: LineOptions | undefined,
-  children: GoFishAST[]
-): GoFishNode;
+  children: GoFishChildrenInput
+): RelatableMark<any>;
 export function line(options?: LineOptions): RelationalMark;
 export function line(
   options?: LineOptions,
-  children?: GoFishAST[]
-): GoFishNode | Mark<any> {
+  children?: GoFishChildrenInput
+): Mark<any> {
   if (options?.x === undefined && options?.y === undefined)
     return children === undefined
       ? lineConnector(options)
@@ -1447,13 +1439,13 @@ export function ribbon(
 ): NameableMark<any>;
 export function ribbon(
   options: RibbonOptions | undefined,
-  children: GoFishAST[]
-): GoFishNode;
+  children: GoFishChildrenInput
+): RelatableMark<any>;
 export function ribbon(options?: RibbonOptions): RelationalMark;
 export function ribbon(
   options?: RibbonOptions,
-  children?: GoFishAST[]
-): GoFishNode | Mark<any> {
+  children?: GoFishChildrenInput
+): Mark<any> {
   if (options?.x === undefined && options?.y === undefined) {
     for (const [key, at] of [
       ["h", "x"],
@@ -1514,14 +1506,14 @@ const encloseMark = createRelationalMark<EncloseOptions>(
 );
 export function enclose(
   options: EncloseOptions | undefined,
-  children: GoFishAST[]
-): GoFishNode;
+  children: GoFishChildrenInput
+): RelatableMark<any>;
 /** The bag form in `.mark(...)`, the flow step in `.flow(...)`. */
 export function enclose(options?: EncloseOptions): FlowStepMark;
 export function enclose(
   options?: EncloseOptions,
-  children?: GoFishAST[]
-): GoFishNode | FlowStepMark {
+  children?: GoFishChildrenInput
+): FlowStepMark | RelatableMark<any> {
   return children === undefined
     ? (encloseMark(options) as unknown as FlowStepMark)
     : encloseMark(options, children);
@@ -1623,6 +1615,55 @@ function makeRelatableMark<T>(base: Mark<T>): RelatableMark<T> {
   ]) as unknown as RelatableMark<T>;
 }
 
+/** A combinator with a node of its own over its children: `lay` makes the node
+ *  from them. Each child is a mark position over the combinator's own input. */
+function combinator(
+  lay: (children: GoFishAST[]) => GoFishNode | Promise<GoFishNode>,
+  type: string,
+  opts: object,
+  children: GoFishChildrenInput
+): RelatableMark<any> {
+  rejectChoices(opts, `${type}()`);
+  return makeRelatableMark(async (d, key, given) => {
+    const node = await lay(
+      await reifyChildren(children, markContext(given), d, key)
+    );
+    // A connector has the datum of its operands. Any other node has the rows
+    // it is built over, as in every combinator.
+    node.datum ??= datumOfInput(d);
+    return node;
+  });
+}
+
+/** The mark form of a node operator (`position`, `offset`, `arrow`):
+ *  `position({ x, y }, [child])`, or with the options left out. */
+const nodeOperatorMark =
+  <O extends object>(
+    lowLevel: (opts: O, children: GoFishAST[]) => PromiseLike<GoFishAST>,
+    type: string
+  ) =>
+  (
+    ...args: [O, GoFishChildrenInput] | [GoFishChildrenInput]
+  ): RelatableMark<any> => {
+    const [opts, children] = args.length === 2 ? args : [{} as O, args[0]];
+    return combinator(
+      async (nodes) => (await lowLevel(opts, nodes)) as GoFishNode,
+      type,
+      opts,
+      children
+    );
+  };
+
+export const position = nodeOperatorMark<PositionNodeOptions>(
+  Position,
+  "position"
+);
+export const offset = nodeOperatorMark<{ x?: number; y?: number }>(
+  Offset,
+  "offset"
+);
+export const arrow = nodeOperatorMark<ArrowOpts>(Arrow, "arrow");
+
 /** The channels of a layer's options (its box), from its descriptor. */
 const LAYER_CHANNELS = MARK_CHANNELS.layer as Record<
   string,
@@ -1714,8 +1755,8 @@ function makeCompositeCombinator<O extends object>(
       (children: readonly MarkChild[]): Mark<T> =>
       async (d, key, given) => {
         const layerContext = markContext(given);
-        const operands = await Promise.all(
-          children.map((m) => resolveMarkResult(m, layerContext, d, key))
+        const operands = await resolveEach(children, layerContext, (m) =>
+          resolveMarkResult(m, layerContext, d, key)
         );
         // Its paint (`fill` and `stroke`) is read off its input, as a
         // connector's is off the group it threads.

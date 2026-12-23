@@ -63,7 +63,7 @@ const defaultArrowOpts: Required<
   start: false,
 };
 
-export const arrow = createNodeOperator(
+export const Arrow = createNodeOperator(
   (opts: ArrowOpts, children: GoFishAST[]) => {
     const props = { ...defaultArrowOpts, ...opts };
 
@@ -258,5 +258,3 @@ export const arrow = createNodeOperator(
     );
   }
 );
-
-export default arrow;

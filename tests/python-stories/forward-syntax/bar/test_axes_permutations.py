@@ -116,9 +116,10 @@ def story_grouped_label_angle_none():
     return _grouped_bar(None)
 
 
-# label angle "auto" (#486) chooses each label row (inner and outer tier) on its
-# own: the first of 0, 45, 90 degrees at which no two labels in the row collide,
-# across the whole chart. Each story names the inner and outer angles.
+# label angle "auto" (#486) chooses the angle of the inner row, the one nearest
+# the plot: the first of 0, -45, -90 degrees and hidden at which no two labels
+# collide, across the whole chart. The outer row is upright. The stories are
+# named for the size of each angle.
 def story_grouped_label_angle_auto0():
     return _grouped_bar("auto", w=400)
 

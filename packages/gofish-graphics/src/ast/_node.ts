@@ -8,6 +8,8 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
+import type { Straightline } from "./choice/firstFit";
+import type { TickRow } from "./axes/thinTicks";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LateBuild } from "./legends/domainSource";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
@@ -136,7 +138,6 @@ import {
   fontThrough,
   isFontSpec,
   literalFont,
-  rejectRemovedFontOptions,
   type PartialFont,
   type ResolvedFont,
 } from "./font";
@@ -224,6 +225,7 @@ import {
   type GradientScale,
 } from "./colorSchemes";
 import {
+  checkLabelOptions,
   type LabelAccessor,
   type LabelOptions,
   type LabelPlacement,
@@ -638,6 +640,16 @@ export type DataPaint = Exclude<MaybeValue<string>, string>;
 
 export type RenderSession = {
   tokenContext: TokenContext;
+  /** The straightline spec this render lays out (`choice/firstFit.ts`): the
+   *  one its tree was built as, which a choice made during layout (a label
+   *  row of `label.angle: "auto"`) is added to. */
+  straightline?: Straightline;
+  /** The axes whose category labels `label.angle: "auto"` hid in this render,
+   *  and the field each labels (`axes/autoLabelAngle.ts`). */
+  hiddenLabelRows?: Map<0 | 1, string | undefined>;
+  /** The ticks of each numeric axis elaborated in this render, thinned once
+   *  the layout has placed them (`axes/thinTicks.ts`). */
+  tickRows?: TickRow[];
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1636,13 +1648,10 @@ export class GoFishNode {
    * operators (e.g. table) whose domain keys differ from children's .key. */
   public _ordinalKeyMap?: Record<string, GoFishNode>;
   /** Set on a tick or category label `Text` made by axis elaboration: the
-   *  label row it belongs to — which axis (`dim`), whether it labels
-   *  categories or continuous ticks (`kind`), and its level's depth among
-   *  the levels of the dim (0 = nearest the plot) — and, for a category
-   *  row, the data field it labels (its ordinal space's measure).
-   *  `label.angle: "auto"` reads these tags after layout to score label
-   *  collisions per row across the whole chart (see axes/autoLabelAngle.ts). */
-  public axisLabel?: LabelRow & { field?: string };
+   *  axis it belongs to (`dim`), and whether it labels categories or
+   *  continuous ticks (`kind`).
+   *  The check of a laid-out result reads them (`choice/score.ts`). */
+  public axisLabel?: Pick<LabelRow, "dim" | "kind">;
   /** Per axis, whether this node reads its place there from refs (an
    *  ordinal axis's label span, which lies along the slots it spans): where
    *  it lands only layout knows, so it is ink there. It draws its box, but
@@ -1727,12 +1736,19 @@ export class GoFishNode {
    *  does where it has a size of its own; a coordinate space does on both
    *  axes, as its room is its own coordinates. */
   public ownsScopeOn?: (axis: 0 | 1) => boolean;
-  /** Set on a ROOT node by the surface that built it (a chart builder or a
-   *  component thunk): builds a fresh, unlaid-out copy of the same chart.
-   *  Layout writes each node's box once, so a choice that must lay the chart
-   *  out once per candidate (`label.angle: "auto"`) needs a new tree for each
-   *  run (see `runLayout` in gofish.tsx). A node built by hand has none. */
-  public rebuild?: () => Promise<GoFishNode>;
+  /** Set on a ROOT node by the surface that built it (a chart builder, a
+   *  mark, or a component thunk): the straightline spec it was built as
+   *  (`choice/firstFit.ts`), and how to build the chart again, fresh and
+   *  not laid out, as another straightline spec, with the render options
+   *  that spec renders with (a chart's own options, such as `axes`, fill
+   *  in the render's). Layout writes each node's box once, so a spec with
+   *  `firstFit` choices, laid out once per straightline spec it tries,
+   *  needs a new tree for each (see `runLayout` in gofish.tsx). A node
+   *  built by hand has neither. */
+  public straightline?: Straightline;
+  public rebuild?: (
+    line: Straightline
+  ) => Promise<{ node: GoFishNode; options: GoFishRenderOptions }>;
   /**
    * Stack direction of the operator that created this node.
    * Used in coord.tsx collectOverrides to route axis: overrides to the
@@ -4176,6 +4192,33 @@ export class GoFishNode {
     });
   }
 
+  /** Throw when an axis this tree would draw on `dim` is continuous: its
+   *  labels cannot be hidden, since nothing else carries its tick values (a
+   *  legend can carry categories). Asked before the axes are assigned, of a dim
+   *  whose labels some alternative of the spec hides, so a choice throws
+   *  whichever alternative is laid out. */
+  public checkHiddenLabels(
+    dim: 0 | 1,
+    enabled: Map<0 | 1, AxisTicks | false>
+  ): void {
+    this.resolveAxes(
+      new Map(),
+      new Map([...enabled, [dim, DEFAULT_AXIS_TICKS]])
+    );
+    for (const n of breadthFirst(this)) {
+      const owns = dim === 0 ? n.axis.x : n.axis.y;
+      const space = n.scopeSpaces()?.[dim];
+      n.axis = {};
+      n.axisDemand = [undefined, undefined];
+      if (owns && space && axisOver(n.placedSpace(space, dim)) !== undefined)
+        throw new Error(
+          `axes.${"xy"[dim]}.label.hidden: only a category axis's labels can ` +
+            `be hidden, and this axis is continuous. To hide the whole axis, ` +
+            `set it to false.`
+        );
+    }
+  }
+
   /** The axes this node draws, given its parent's (`enabled`): its own
    *  chart's `axes` option when it is a chart, else its parent's. */
   public axesBelow(
@@ -5183,6 +5226,12 @@ export class GoFishNode {
     return items;
   }
 
+  /** Whether a layout has run over this node or a tree it sits in. A tree
+   *  built for a render has none until it is laid out. */
+  public get laidOut(): boolean {
+    return this.renderSession !== undefined;
+  }
+
   public setRenderSession(session: RenderSession): void {
     this.renderSession = session;
     // A pattern's unit resolves its colors in this render's scale.
@@ -5301,7 +5350,7 @@ export class GoFishNode {
     options?: LabelOptions,
     call: object = {}
   ): this {
-    rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
+    checkLabelOptions(options);
     (this._labels ??= []).push({
       accessor,
       ...withKindValues(options),

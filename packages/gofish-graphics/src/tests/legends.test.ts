@@ -23,6 +23,7 @@ import {
   layer,
   group,
   Constraint,
+  firstFit,
   Baseline,
   typed,
   line,
@@ -1243,7 +1244,11 @@ async function main() {
         },
       },
     }).toDisplayList({});
-    check("a sample can be labeled", count(labeled, "<a>") === 1, textsOf(labeled));
+    check(
+      "a sample can be labeled",
+      count(labeled, "<a>") === 1,
+      textsOf(labeled)
+    );
     const byHand = await chart(ROWS, {
       w: 200,
       h: 150,
@@ -1319,8 +1324,9 @@ async function main() {
     // A mark's `.anchors` are hidden marks on it, with sizes of their own.
     const anchored = (mark: any) =>
       mark.anchors({
-        out: flow(derive((rows: any) => rows.map((r: any) => ({ ...r, w: 2 }))))
-          .anchor({ at: "x-end", size: "w" }),
+        out: flow(
+          derive((rows: any) => rows.map((r: any) => ({ ...r, w: 2 })))
+        ).anchor({ at: "x-end", size: "w" }),
       });
     const bar = () => rect({ w: 6, h: "v", fill: "s", stroke: "black" });
     const [bare, withAnchors] = await Promise.all(
@@ -1376,7 +1382,8 @@ async function main() {
       .map((i: any) => i.rx / [i.datum].flat()[0].v);
     check(
       "a polar plot, its example and a size legend draw one size per value",
-      perUnit.length > 3 && perUnit.every((k) => Math.abs(k - perUnit[0]) < 1e-6),
+      perUnit.length > 3 &&
+        perUnit.every((k) => Math.abs(k - perUnit[0]) < 1e-6),
       perUnit
     );
     const seated = await exampleOf(rect({ w: 6, h: "v" }));
@@ -1479,6 +1486,149 @@ async function main() {
       mixedFill.length === 2 &&
         mixedFill.every((i) => String(i.style.fill).startsWith("#")),
       mixedFill.map((i) => i.style)
+    );
+  }
+
+  console.log("\n# a legend and a choice (`firstFit`)");
+  {
+    const LONG = "A species with a long name";
+    const rows = [
+      { lake: "A", species: LONG, count: 10 },
+      { lake: "B", species: "Trout", count: 20 },
+    ];
+    const plot = (options: any) =>
+      chart(rows, options)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y" })
+        )
+        .mark(rect({ h: "count", fill: "species" }));
+    const side = firstFit([{ legend: { side: "right" } }, { legend: false }]);
+    const drawnAt = async (w: number, options: any = side) =>
+      textsOf(await plot(options).toDisplayList({ w, h: 150 }));
+    check(
+      "a legend inside the canvas is drawn",
+      (await drawnAt(400)).filter((t) => t === LONG).length === 1
+    );
+    check(
+      "a legend past the canvas does not fit, so the next alternative is drawn",
+      !(await drawnAt(200)).includes(LONG)
+    );
+
+    const thrown = async (f: () => unknown) => {
+      try {
+        await f();
+        return "";
+      } catch (e) {
+        return (e as Error).message;
+      }
+    };
+    const LEGEND = { species: { legend: false } };
+    for (const [where, options] of [
+      ["legend", { legend: firstFit([{ side: "right" }, false]) }],
+      ["legend.side", { legend: { side: firstFit(["right", "top"]) } }],
+      ["scales", { scales: firstFit([LEGEND, {}]) }],
+      [
+        "scales.species.legend",
+        {
+          scales: { species: { legend: firstFit([Legend.swatches(), false]) } },
+        },
+      ],
+    ] as [string, any][]) {
+      const message = await thrown(() => plot(options));
+      check(
+        `a choice as ${where} is an error that names the option`,
+        message.includes(`"${where}" of chart() does not take a choice`),
+        message
+      );
+    }
+
+    // The guides a render makes late are made in each try, as its choices
+    // say: the first alternative of each is too wide for the canvas.
+    const key = () =>
+      chart(domain("species"), { axes: false })
+        .flow(spread({ dir: "y", spacing: 4 }))
+        .mark(
+          firstFit([
+            rect({ w: 900, h: 5, fill: "species" }),
+            text({ text: (d: any) => `key ${d.species[0]}` } as any),
+          ]) as any
+        );
+    const keys = (texts: string[]) =>
+      JSON.stringify(texts.filter((t) => t.startsWith("key ")).sort());
+    const inFigure = textsOf(
+      await spread({ dir: "x" }, [plot({ w: 80, h: 80 }), key()]).toDisplayList(
+        { w: 300, h: 150, ...NO_LEGEND }
+      )
+    );
+    check(
+      "a choice in a chart of domain(field) takes the alternative that fits",
+      keys(inFigure) === JSON.stringify(["key A", "key T"]),
+      inFigure
+    );
+    const inSlot = await drawnAt(300, {
+      scales: { species: { legend: key() } },
+    });
+    check(
+      "so does one in the chart a field's `legend` holds",
+      keys(inSlot) === JSON.stringify(["key A", "key T"]),
+      inSlot
+    );
+
+    const beside = (w: number, title: string) =>
+      spread({ dir: "x" }, [
+        plot({ w, h: 80 }),
+        legend("species", Legend.swatches({ title })),
+      ]);
+    const placed = textsOf(
+      await layer([
+        firstFit([beside(900, "wide"), beside(40, "narrow")]),
+      ]).toDisplayList({ w: 400, h: 150 })
+    );
+    check(
+      "a legend(field) is made again for the alternative drawn, once",
+      placed.includes("narrow") &&
+        !placed.includes("wide") &&
+        placed.filter((t) => t === LONG).length === 1,
+      placed
+    );
+
+    const example = textsOf(
+      await chart(
+        rows,
+        firstFit([
+          { w: 900, h: 80, legend: { example: true, title: "wide" } },
+          { w: 40, h: 80, legend: { example: true, title: "narrow" } },
+        ])
+      )
+        .flow(spread({ by: "lake", dir: "x" }))
+        .mark(rect({ h: "count", fill: "lake" }))
+        .toDisplayList({ w: 500, h: 150 })
+    );
+    check(
+      "an example is drawn from the marks of the alternative drawn",
+      example.includes("narrow") &&
+        !example.includes("wide") &&
+        example.filter((t) => t.endsWith(" count")).length === 1,
+      example
+    );
+
+    const built = await (rect({ w: 8, h: 8, fill: "red" }) as any)([{}]);
+    const message = await thrown(() =>
+      plot(
+        firstFit(
+          [900, 40].map((w) => ({
+            w,
+            h: 80,
+            scales: { species: { legend: built } },
+          }))
+        )
+      ).toDisplayList({ w: 300, h: 150 })
+    );
+    check(
+      "a legend that is a node built before the render cannot be laid out again",
+      message.includes("part of it is a node, which was built once"),
+      message
     );
   }
 

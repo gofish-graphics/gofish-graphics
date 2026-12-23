@@ -576,9 +576,12 @@ root (`resolveMarkResult`, with `NO_ROWS`) and installs the build-in its own
 `ChartBuilder` and `LayerBuilder` merge in the chart-level `axes`/`color` config,
 and read the build-in clock's `playing`/`at` (which `TerminalMethods<Extra>` adds to
 their options type). Every
-resolve also sets `node.rebuild` on the resolved root (the same resolve, for the
-same render pass), so a layout that must run once per candidate, such as
-`label.angle: "auto"`, can get a fresh tree for each run. So the
+resolve also sets `node.straightline` and `node.rebuild` on the resolved root:
+the straightline spec it built, and the same resolve, for the same render pass,
+as another straightline spec, which returns the tree and the render options
+together. So a spec with `firstFit` choices, laid out once per straightline
+spec it tries, gets a fresh tree for each try (see
+[Choices](/internals/core/rendering#choices)). So the
 set of
 terminals is defined once — adding one (as `toDisplayList` was) touches a single
 list and lands on every surface at once, instead of being hand-rolled per

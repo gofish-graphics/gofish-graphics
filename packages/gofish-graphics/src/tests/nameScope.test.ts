@@ -477,7 +477,11 @@ async function main() {
     for (let i = 0; i < 3; i++) {
       const out = await node.toDisplayList({ w: 300, h: 100 });
       paths.push(
-        JSON.stringify(out.items.filter((it: any) => it.kind === "path"))
+        // Without the ids: the arrow is a mark, so each render builds its own.
+        JSON.stringify(
+          out.items.filter((it: any) => it.kind === "path"),
+          (k, v) => (k === "id" ? undefined : v)
+        )
       );
     }
     check(
@@ -1337,6 +1341,172 @@ async function main() {
       alone !== undefined && alone.x === withRef?.x && alone.y === withRef?.y,
       JSON.stringify([alone?.x, alone?.y, withRef?.x, withRef?.y])
     );
+  }
+
+  console.log("\nselectAll gives marks in the order they are written");
+  {
+    // Charts side by side are built at the same time, and each files its
+    // names when it finishes. A wait makes one of them finish late (#1524).
+    const after = (wait: (d: any[]) => number) =>
+      gf.derive(async (d: any[]) => {
+        const ms = wait(d);
+        if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+        return d;
+      });
+    const same = (name: string, got: unknown, want: unknown) =>
+      check(
+        name,
+        JSON.stringify(got) === JSON.stringify(want),
+        `${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`
+      );
+    /** A node's rows, or, for a chart's frame, those of what it holds. */
+    const rowsOf = (n: any): any[] => n.datum ?? rowsOf(n.children[0]);
+    /** A chart over the marks named `name` that writes their `fields` in
+     *  `seen`. Undefined for a chart that takes them from the tier before. */
+    const read = (name: string | undefined, fields: string[], seen: string[]) =>
+      (name === undefined ? gf.chart() : gf.chart(gf.selectAll(name)))
+        .flow(
+          gf.derive((refs: any[]) => {
+            seen.push(
+              ...refs.map((r) => {
+                const [row] = rowsOf(r.targetNode);
+                return fields.map((f) => row[f]).join("");
+              })
+            );
+            return refs;
+          })
+        )
+        .mark(gf.rect({ w: 2, h: 2 }));
+    const box = (k: string, ms: number) =>
+      gf
+        .chart([{ k }])
+        .flow(after(() => ms))
+        .mark(gf.rect({ w: 10, h: 10 }).name("boxes"));
+
+    for (const [which, waits] of [
+      ["first", [30, 0, 0]],
+      ["middle", [0, 30, 0]],
+    ] as const) {
+      const seen: string[] = [];
+      await items(
+        gf.layer([
+          gf.spread(
+            { dir: "x" },
+            ["a", "b", "c"].map((k, i) => box(k, waits[i]))
+          ),
+          read("boxes", ["k"], seen),
+        ])
+      );
+      same(`charts in a spread, the ${which} one slow`, seen, ["a", "b", "c"]);
+    }
+
+    // Splits in splits, as in the Sankey tree: each bar beside a chart of the
+    // bars it splits into, which wait longer the earlier they are written.
+    const rows = ["a", "b"].flatMap((g) =>
+      ["p", "q"].flatMap((s) => ["x", "y"].map((t) => ({ g, s, t })))
+    );
+    const wait = (d: any[]) =>
+      (d[0].g === "a" ? 20 : 0) + (d[0].s === "p" ? 10 : 0);
+    const bar = () => gf.rect({ w: 5, h: 5 }).name("bars");
+    const tiers = (mark: any) =>
+      gf
+        .chart()
+        .flow(gf.spread({ by: "g", dir: "y" }))
+        .mark(
+          gf.spread({ dir: "x" }, [
+            mark(),
+            gf
+              .chart()
+              .flow(after(wait), gf.spread({ by: "s", dir: "y" }))
+              .mark(
+                gf.spread({ dir: "x" }, [
+                  mark(),
+                  gf
+                    .chart()
+                    .flow(after(wait), gf.spread({ by: "t", dir: "y" }))
+                    .mark(mark()),
+                ])
+              ),
+          ])
+        );
+    const written = ["a", "b"].flatMap((g) => [
+      `${g}px`,
+      ...["p", "q"].flatMap((s) => [`${g}${s}x`, `${g}${s}x`, `${g}${s}y`]),
+    ]);
+    // The same with each bar in a layer of its own, whose registry is made
+    // when its slow chart gets to it.
+    for (const [name, mark] of [
+      ["bars in nested splits", bar],
+      [
+        "bars in layers in nested splits",
+        () => gf.layer([gf.chart().mark(bar())]),
+      ],
+    ] as const) {
+      const seen: string[] = [];
+      await items(
+        gf.layer([
+          gf.chart(rows).mark(tiers(mark)),
+          read("bars", ["g", "s", "t"], seen),
+        ])
+      );
+      same(`${name}, the first ones slow`, seen, written);
+    }
+
+    // A chart in the spread reads the boxes beside it before the spread
+    // joins them in one tree. A chart after the spread still gets them in
+    // the order they are written.
+    {
+      const early: string[] = [];
+      const late: string[] = [];
+      await items(
+        gf.layer([
+          gf.spread({ dir: "x" }, [
+            box("a", 20),
+            box("b", 0),
+            gf
+              .chart([{ k: "c" }])
+              .flow(after(() => 60))
+              .mark(gf.layer([read("boxes", ["k"], early)])),
+          ]),
+          read("boxes", ["k"], late),
+        ])
+      );
+      check("both boxes are found before they are joined", early.length === 2);
+      same("and are in order once they are", late, ["a", "b"]);
+    }
+
+    // The marks a tier hands to the tier layered over it.
+    {
+      const seen: string[] = [];
+      await items(
+        gf
+          .chart(["a", "b", "c"].map((k) => ({ k })))
+          .flow(gf.spread({ by: "k", dir: "x" }))
+          .mark(
+            gf
+              .chart()
+              .flow(after((d) => (d[0].k === "b" ? 0 : 20)))
+              .mark(gf.rect({ w: 10, h: 10 }))
+          )
+          .layer(read(undefined, ["k"], seen))
+      );
+      same("a later tier gets them in order too", seen, ["a", "b", "c"]);
+    }
+
+    // A node a mark and its operator both name "boxes" is one mark.
+    {
+      const seen: string[] = [];
+      await items(
+        gf.layer([
+          gf
+            .chart(["a", "b"].map((k) => ({ k })))
+            .flow(gf.spread({ by: "k", dir: "x" }).name("boxes"))
+            .mark(gf.rect({ w: 10, h: 10 }).name("boxes")),
+          read("boxes", ["k"], seen),
+        ])
+      );
+      same("a node named twice with one name is given once", seen, ["a", "b"]);
+    }
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

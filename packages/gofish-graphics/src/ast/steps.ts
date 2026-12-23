@@ -68,3 +68,34 @@ export function niceIn(
   }
   return [lo, hi];
 }
+
+/** The multiples of a decimal `step` in `[lo, hi]`, computed as d3 computes
+ *  its ticks: below 1 by dividing by the whole number `1 / step`, so a tick is
+ *  the float nearest its decimal, however large it is beside the step. */
+export function ticksAtStep(lo: number, hi: number, step: number): number[] {
+  const inverse = step < 1 ? Math.round(1 / step) : undefined;
+  const at = (k: number) => (inverse === undefined ? k * step : k / inverse);
+  const out: number[] = [];
+  const end = Math.round(hi / step);
+  for (let k = Math.round(lo / step); k <= end; k++)
+    if (at(k) >= lo && at(k) <= hi) out.push(at(k));
+  return out;
+}
+
+/**
+ * The decimal steps a numeric axis over `[lo, hi]` may tick at, densest
+ * first: the step d3 takes for `count` ticks, then each next step of 1, 2
+ * and 5 times a power of ten, while at least two ticks fall in `[lo, hi]`.
+ * The axis's range stays as it is: a coarser step draws fewer of the ticks
+ * in it, and the marks do not move.
+ */
+export function tickLadder(lo: number, hi: number, count: number): number[] {
+  const first = tickStep(lo, hi, count);
+  if (!(first > 0) || !Number.isFinite(first)) return [];
+  const out: number[] = [first];
+  // d3's one tick over twice a step is the next step.
+  for (let s = tickStep(0, 2 * first, 1); ; s = tickStep(0, 2 * s, 1)) {
+    if (ticksAtStep(lo, hi, s).length < 2) return out;
+    out.push(s);
+  }
+}

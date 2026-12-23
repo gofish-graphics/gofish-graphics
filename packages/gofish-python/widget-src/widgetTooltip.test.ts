@@ -3,7 +3,9 @@
  * the widget ships it (`ir_payload`, tables as base64 Arrow), rendered by
  * the built widget bundle's own anywidget entry (`gofish/_static/
  * widget.esm.js`, the file a notebook loads), in a headless DOM. A pointer
- * move over a bar opens the box, and a leave closes it.
+ * move over a bar opens the box, and a leave closes it. Then the options
+ * `.render(...)` takes in Python, which reach the widget beside the document:
+ * a choice in them (`first_fit`) is read back and made.
  *
  * Run: `pnpm --filter gofish-python test:widget-tooltip` (builds the bundle
  * first; needs `uv`, as pytest does).
@@ -127,6 +129,64 @@ container.dispatchEvent(
 );
 await settle(20);
 check("the box closes", box() === undefined);
+
+console.log("# a first_fit in the render options");
+{
+  // What `.render(axes=...)` sets on the widget: its document and traits.
+  const sent = JSON.parse(
+    execFileSync(
+      "uv",
+      [
+        "run",
+        "python",
+        "-c",
+        `
+import json
+from gofish import chart, first_fit, rect, spread
+fruit = ["Strawberries", "Blueberries", "Watermelons", "Pineapples"]
+c = (
+    chart([{"f": f, "n": 10 + i} for i, f in enumerate(fruit)])
+    .flow(spread(by="f", dir="x"))
+    .mark(rect(h="n"))
+)
+def sent(w, angle):
+    v = c.render(w=w, h=200, axes={"x": {"label": {"angle": angle}}})
+    return {"doc": v.doc, "width": v.width, "height": v.height, "axes": v.axes}
+print(json.dumps([sent(w, a) for w in (160, 800) for a in (first_fit([0, 90]), 0, 90)]))
+`,
+      ],
+      { cwd: pkg, encoding: "utf8" }
+    )
+  );
+  const drawn: string[] = [];
+  for (const [i, own] of sent.entries()) {
+    const all: Record<string, unknown> = {
+      ...traits,
+      ...own,
+      container_id: `gofish-first-fit-test-${i}`,
+    };
+    const view = document.createElement("div");
+    document.body.appendChild(view);
+    const its = { ...model, get: (key: string) => all[key] };
+    widget.initialize({ model: its });
+    await widget.render({ model: its, el: view });
+    await settle(20);
+    drawn.push(
+      JSON.stringify(
+        [...view.querySelectorAll("text")].map((t) => [
+          t.textContent,
+          t.getAttribute("transform"),
+          t.getAttribute("x"),
+          t.getAttribute("y"),
+        ])
+      )
+    );
+  }
+  const [narrow, narrow0, narrow90, wide, wide0, wide90] = drawn;
+  check("the two angles draw differently", narrow0 !== narrow90, drawn);
+  check("narrow: the labels turn", narrow === narrow90, [narrow, narrow90]);
+  check("wide: they stay upright", wide === wide0 && wide !== wide90, wide);
+}
 
 console.log(`\n${failed === 0 ? "all passed" : `${failed} failed`}`);
 if (failed > 0) process.exitCode = 1;

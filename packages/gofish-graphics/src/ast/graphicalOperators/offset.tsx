@@ -23,7 +23,7 @@ import { lowerChildrenOffset, withToPixel } from "../displayList/lowerHelpers";
  *
  * Exactly one child is required.
  */
-export const offset = createNodeOperator<{ x?: number; y?: number }, GoFishAST>(
+export const Offset = createNodeOperator<{ x?: number; y?: number }, GoFishAST>(
   (opts, children) => {
     if (children.length !== 1) {
       throw new Error("offset expects exactly one child");

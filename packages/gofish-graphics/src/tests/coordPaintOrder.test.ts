@@ -24,6 +24,7 @@ import { intersect, subtract } from "../ast/graphicalOperators/porterDuff";
 import { pack } from "../ast/graphicalOperators/pack";
 import { toDisplayList } from "../ast/displayList/toDisplayList";
 import { resolveReferences } from "../ast/_ref";
+import { LayerContext, resolveMarkResult } from "../ast/marks/markResult";
 
 let passed = 0;
 let failed = 0;
@@ -463,7 +464,10 @@ console.log(
   // layer replaces the author's constraints and keeps those defaults.
   const A = Rect({ x: 0, y: 0, w: 40, h: 40 }).name("a");
   const B = Rect({ x: 60, y: 0, w: 40, h: 40 }).name("b");
-  const E = await enclose({ fill: "#eee" }, [ref(A), ref(B)]);
+  const E = await resolveMarkResult(
+    enclose({ fill: "#eee" }, [ref(A), ref(B)]) as any,
+    new LayerContext()
+  );
   await expectLowerOrder(
     "an enclose child paints under a and b after .relate()",
     Layer([A, B, E]).relate((c: any) => [
@@ -474,7 +478,10 @@ console.log(
   );
   const C = Rect({ x: 0, y: 0, w: 40, h: 40 }).name("c");
   const D = Rect({ x: 60, y: 0, w: 40, h: 40 }).name("d");
-  const L = await line({ stroke: "black" }, [ref(C), ref(D)]);
+  const L = await resolveMarkResult(
+    line({ stroke: "black" }, [ref(C), ref(D)]) as any,
+    new LayerContext()
+  );
   await expectLowerOrder(
     "a line child paints under its ends after .relate()",
     Layer([C, D, L]).relate((c: any) => [

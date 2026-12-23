@@ -20,6 +20,7 @@ import { holdsNode, statedEntry, type Scales } from "../scaleScopes";
 import { spaceSteps, spaceTitle, spaceUnit } from "../underlyingSpace";
 import { ticksIn } from "../steps";
 import type { MarkChild } from "../types";
+import type { Straightline } from "../choice/firstFit";
 import { width } from "../../util/interval";
 import { fmtNum } from "../elaborationUtils";
 import { orientSide, wrapperDirection } from "../axisDirection";
@@ -42,6 +43,8 @@ export type GuideContext = {
   rootScales: Scales | undefined;
   /** The color scales a `legend(field)` has drawn the legend of. */
   placed: Set<ColorUnit>;
+  /** The straightline spec of the render, which the guides are drawn in. */
+  line: Straightline | undefined;
 };
 
 /** The `legend` stated for the field that answers to one of `names`. */
@@ -102,6 +105,7 @@ export const asGuide = (guide: GoFishNode): GoFishNode => {
 export async function listGuides(
   guides: readonly Guide[],
   slotOf: SlotOf,
+  line: Straightline | undefined,
   seated: ReadonlySet<LegendSlot> = new Set()
 ): Promise<GoFishNode[]> {
   const nodes: GoFishNode[] = [];
@@ -115,7 +119,7 @@ export async function listGuides(
     } else if (slot === undefined) {
       if (g.byDefault) nodes.push(asGuide(await g.draw(undefined)));
     } else if (holdsNode(slot)) {
-      if (!met.has(slot)) nodes.push(await drawn(slot));
+      if (!met.has(slot)) nodes.push(await drawn(slot, line));
       met.add(slot);
     } else if (drawsKind(slot, g)) {
       nodes.push(asGuide(await g.draw(slot)));
@@ -179,7 +183,7 @@ const showsColors = (scale: ColorUnit): boolean =>
 const colorGuides = (
   owner: GoFishNode,
   dir: "x" | "y",
-  { painted }: GuideContext,
+  { painted, line }: GuideContext,
   placed: ReadonlySet<ColorUnit>
 ): Guide[] =>
   owner
@@ -195,7 +199,8 @@ const colorGuides = (
           member,
           colorRead(unit, owner),
           dir,
-          painted.get(unit) ?? []
+          painted.get(unit) ?? [],
+          line
         ),
     }));
 
@@ -230,6 +235,7 @@ export async function makeGuides(args: {
     painted: paintedMarks(root),
     rootScales,
     placed: new Set(),
+    line: root.getRenderSession().straightline,
   };
   const filled = await expandLateNodes(root, context);
   // The legends placed in the plot. One placed in a block (a node in a
@@ -256,9 +262,16 @@ export async function makeGuides(args: {
     const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
     let node: GoFishNode;
     if (block.example !== undefined)
-      node = await exampleNode({ owner, block, guides, slotOf, top });
+      node = await exampleNode({
+        owner,
+        block,
+        guides,
+        slotOf,
+        top,
+        line: context.line,
+      });
     else {
-      const nodes = await listGuides(guides, slotOf);
+      const nodes = await listGuides(guides, slotOf, context.line);
       if (nodes.length === 0) continue;
       if (block.title !== undefined)
         nodes.unshift(await drawn(guideText(block.title, "label")));
@@ -273,7 +286,7 @@ export async function makeGuides(args: {
 
 const legendMark = createMark(
   ({ field, legend: member }: { field: string; legend?: Legend }) =>
-    lateNode(async (stand, { painted, rootScales, placed }) => {
+    lateNode(async (stand, { painted, rootScales, placed, line }) => {
       const read = scaleAt(stand, field);
       const unit = read.color;
       // TODO(#1322): legend(field) of a length.
@@ -291,7 +304,13 @@ const legendMark = createMark(
           ? undefined
           : slot;
       return asGuide(
-        await colorGuide(member ?? stated, read, "y", painted.get(unit) ?? [])
+        await colorGuide(
+          member ?? stated,
+          read,
+          "y",
+          painted.get(unit) ?? [],
+          line
+        )
       );
     }),
   undefined,

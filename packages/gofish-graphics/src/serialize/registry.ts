@@ -20,6 +20,9 @@
 // dependency graph acyclic.
 import { legend } from "../ast/legends/guides";
 import {
+  arrow,
+  offset as offsetOp,
+  position,
   ribbon,
   enclose,
   atop,
@@ -51,8 +54,6 @@ import { spread, stack } from "../ast/graphicalOperators/spread";
 import { scatter } from "../ast/graphicalOperators/scatter";
 import { group } from "../ast/graphicalOperators/group";
 import { table } from "../ast/graphicalOperators/table";
-import { arrow } from "../ast/graphicalOperators/arrow";
-import { position } from "../ast/graphicalOperators/position";
 import { tile } from "../ast/graphicalOperators/tile";
 import { pack } from "../ast/graphicalOperators/pack";
 import { partition } from "../ast/graphicalOperators/partition";
@@ -61,12 +62,11 @@ import { attach } from "../ast/marks/attach";
 // and `cutMark` (the expand-mark form) — the deserializer dispatches
 // between them by context: a `cut` IR node used as a chart `.mark(...)` →
 // `cutMark`, used as a combinator child → expanded into slices via `cut`.
-// `offset` is the public node operator a `{type:"offset"}` IR node maps to.
+// `offset` is the combinator a `{type:"offset"}` IR node maps to.
 // These need recursive `mapMark` of their `source`/`children`, and they are
 // not in the descriptor table, so they're applied directly in fromJSON.ts
 // rather than through `FACTORIES`.
 import { cut as cutSlices, cutMark } from "../ast/graphicalOperators/cut";
-import { offset as offsetOp } from "../ast/graphicalOperators/offset";
 import { fieldPredicate } from "../ast/fieldExpr";
 import { polar } from "../ast/coordinateTransforms/polar";
 import { clock } from "../ast/coordinateTransforms/clock";

@@ -17,7 +17,7 @@
  */
 import { breadthFirst, GoFishNode, type ColorUnit } from "../_node";
 import { layer as Layer } from "../graphicalOperators/layer";
-import { arrow } from "../graphicalOperators/arrow";
+import { Arrow } from "../graphicalOperators/arrow";
 import { ref } from "../shapes/ref";
 import { findLeastCommonAncestor, findPathToRoot, spacesAbove } from "../_ref";
 import { Constraint } from "../constraints";
@@ -30,6 +30,7 @@ import {
   sameValue,
 } from "../data";
 import { rowsOfDatum } from "../tooltip/content";
+import type { Straightline } from "../choice/firstFit";
 import { colorNames, holdsNode } from "../scaleScopes";
 import { unitOf, unitVarNames, withUnits } from "../measure";
 import { blockNode, seat, type LegendBlock } from "./elaborate";
@@ -183,8 +184,9 @@ export async function exampleNode(args: {
   guides: readonly Guide[];
   slotOf: SlotOf;
   top: "start" | "end";
+  line: Straightline | undefined;
 }): Promise<GoFishNode> {
-  const { owner, block, guides, slotOf: legendOf, top } = args;
+  const { owner, block, guides, slotOf: legendOf, top, line } = args;
   const {
     where = {},
     w,
@@ -302,6 +304,7 @@ export async function exampleNode(args: {
         },
       })),
     legendOf,
+    line,
     seated
   );
   if (nodes.length === 0) return room;
@@ -323,7 +326,7 @@ export async function exampleNode(args: {
     // and the part were placed.
     ...(await Promise.all(
       leaders.map(({ from, to }) =>
-        (arrow as any)(LEADER, [ref(from), ref(to)])
+        (Arrow as any)(LEADER, [ref(from), ref(to)])
       )
     )),
   ]);

@@ -260,19 +260,13 @@ console.log("# what each node value is written as");
   const b = await circle({ r: 5 }).name("b")([{}]);
   const unnamed = await circle({ r: 5 })([{}]);
   const ir = async (avoiding: unknown) => {
-    // The combinator builds its node at once; only its IR is read here, so
-    // a build that fails (as an invalid avoiding does) is caught, not left
-    // unhandled.
     const built = enclose({ shape: Shape.spine(), avoiding } as any, [
       ref("a"),
     ]);
-    built.catch(() => {});
     const doc = await chart([{}])
       .mark(layer([circle({ r: 5 }).name("a"), built]))
       .toJSON();
-    return JSON.stringify(
-      (doc.root as any).mark.children[1].options.avoiding
-    );
+    return JSON.stringify((doc.root as any).mark.children[1].options.avoiding);
   };
   check(
     "a ref by name is a ref",

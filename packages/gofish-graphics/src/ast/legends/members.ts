@@ -23,6 +23,7 @@ import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import { LayerContext, resolveMarkResult } from "../marks/markResult";
 import { DomainSource, domainRows, type ScaleRead } from "./domainSource";
 import type { ColumnType } from "../schema";
+import type { Straightline } from "../choice/firstFit";
 import { AXIS_COLOR, TICK_LEN } from "../axes/elaborate";
 import { sampleOf } from "./samples";
 import { swatchPaint } from "./elaborate";
@@ -53,9 +54,16 @@ export const guideText = (
     fill: DEFAULT_TONE.muted,
   } as any);
 
-/** A chart, a mark drawn once with no data, or a node, as a node. */
-export const drawn = (mark: unknown): Promise<GoFishNode> =>
-  resolveMarkResult(mark as any, new LayerContext(), [{}]);
+/** A chart, a mark drawn once with no data, or a node, as a node. What the
+ *  author wrote is drawn in the straightline spec of the render (`line`), as
+ *  the plot is: a `firstFit` in it takes the alternative of that spec. */
+export const drawn = (
+  mark: unknown,
+  line?: Straightline
+): Promise<GoFishNode> =>
+  resolveMarkResult(mark as any, new LayerContext(undefined, undefined, line), [
+    {},
+  ]);
 
 const untitled = { axes: false } as const;
 
@@ -190,7 +198,8 @@ export function colorGuide(
   member: Legend | undefined,
   read: ScaleRead,
   blockDir: "x" | "y",
-  marks: readonly GoFishNode[]
+  marks: readonly GoFishNode[],
+  line: Straightline | undefined
 ): Promise<GoFishNode> {
   const unit = read.color!;
   const kind = unit.scaleFn !== undefined ? "ramp" : "swatches";
@@ -207,6 +216,7 @@ export function colorGuide(
     titled(
       m.kind === "ramp" ? ramp(m, scale) : swatches(m as any, scale),
       m.title
-    )
+    ),
+    line
   );
 }

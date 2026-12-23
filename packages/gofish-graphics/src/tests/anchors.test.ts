@@ -15,6 +15,7 @@ import {
   createMark,
   createName,
   field,
+  firstFit,
   flow,
   fr,
   group,
@@ -1057,6 +1058,77 @@ async function main() {
       (await geometry(one())) === (await geometry(await overTheWire(one()))),
       await geometry(await overTheWire(one()))
     );
+  }
+
+  console.log("\n# anchors and firstFit");
+  {
+    // The nodes at two widths, each with its anchors. Three columns of the
+    // wide ones pass the 400 px of `geometry`'s canvas.
+    const node = (w: number) =>
+      rect({ w, h: "value" })
+        .anchors({
+          in: inFlow().anchor({ at: "x-start", size: "value" }),
+          out: outFlow().anchor({ at: "x-end", size: "value" }),
+        })
+        .name("nodes");
+    const sankey = (mark: any) => nodesChart().mark(mark).layer(ribbons());
+    const wide = await geometry(sankey(node(200)));
+    const narrow = await geometry(sankey(node(12)));
+    const smaller = await geometry(sankey(node(20)));
+    check("the widths draw differently", wide !== narrow && narrow !== smaller);
+    const second = sankey(firstFit([node(200), node(12)]));
+    check(
+      "a second alternative with anchors is drawn as it is alone, ribbons too",
+      (await geometry(second)) === narrow
+    );
+    check(
+      "a first alternative with anchors that fits is drawn as it is alone",
+      (await geometry(sankey(firstFit([node(20), node(12)])))) === smaller
+    );
+    check(
+      "and so when read back from the wire",
+      (await geometry(await overTheWire(second))) === narrow
+    );
+
+    // A choice as the mark of an attach, and one in what is attached. What
+    // is attached is outside the attach's box, which is the mark's, so the
+    // check does not see it pass the canvas: the first dot is kept.
+    const box = (w: number) => rect({ w, h: 40, fill: "gray" });
+    const dot = (r: number) => circle({ r, fill: "red" });
+    const pair = (mark: any, content: any) =>
+      layer([attach({ at: "y-end" }, [mark, content])]);
+    const picked = pair(
+      firstFit([box(900), box(60)]),
+      firstFit([dot(5), dot(3)])
+    );
+    const alone = await geometry(pair(box(60), dot(5)));
+    check(
+      "a choice in each child of an attach is made for each",
+      (await geometry(picked)) === alone,
+      [await geometry(picked), alone]
+    );
+    check(
+      "and so when read back from the wire",
+      (await geometry(await overTheWire(picked))) === alone
+    );
+
+    for (const [option, sink] of Object.entries({
+      at: { at: firstFit(["x-start", "x-end"]) },
+      size: { at: "x-start", size: firstFit([1, 2]) },
+      alignment: { at: "x-start", alignment: firstFit(["start", "end"]) },
+    })) {
+      let message = "";
+      try {
+        rect({ w: 10, h: 10 }).anchors({ in: anchor(sink as any) });
+      } catch (e) {
+        message = (e as Error).message;
+      }
+      check(
+        `a choice as an anchor's ${option} is an error that names it`,
+        message.includes(`"${option}" of .anchors({ in })`),
+        message
+      );
+    }
   }
 
   report();

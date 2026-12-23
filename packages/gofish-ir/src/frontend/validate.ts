@@ -38,6 +38,8 @@ import {
   isTaggedInfinity,
 } from "./nonFinite.js";
 import {
+  firstFitOf,
+  isChoiceBranch,
   AUTHORED_REFS,
   BINNING_KINDS,
   CONSTRAINTS,
@@ -169,7 +171,7 @@ function walkChart(
   // Chart-level options (`CHART_OPTIONS`), checked like every declared
   // object: typed values, no unknown keys.
   optionalField(node, "options", path, ctx, (v, p) =>
-    walkFieldType(t.ref("ChartOptions"), v, p, ctx)
+    walkFieldType(t.choosable(t.ref("ChartOptions")), v, p, ctx)
   );
   optionalField(node, "zOrder", path, ctx, expectNumber);
   optionalField(node, "hidden", path, ctx, (v, p) =>
@@ -435,6 +437,24 @@ function walkFieldType(
       walkRefType(type.name, value, path, ctx);
       return;
     case "union": {
+      // A `firstFit` choice (`t.choosable`) is told by its tag: a value
+      // tagged `type: "firstFit"` is checked as the choice, and any other
+      // value against the other branches.
+      const choice = type.options.find(isChoiceBranch);
+      if (choice !== undefined) {
+        if (isObject(value) && value.type === "firstFit") {
+          walkFieldType(choice, value, path, ctx);
+        } else {
+          const rest = type.options.filter((b) => !isChoiceBranch(b));
+          walkFieldType(
+            rest.length === 1 ? rest[0] : { kind: "union", options: rest },
+            value,
+            path,
+            ctx
+          );
+        }
+        return;
+      }
       // A tagged union (every branch an object whose `kind` is a literal, or
       // every branch a ref tagged by its `type`, as `field(...)` and
       // `struct(...)` are): the value's tag picks the one branch to check it
@@ -1322,6 +1342,10 @@ function walkMark(node: unknown, path: string, ctx: Context): void {
     walkRefMark(node, path, ctx);
     return;
   }
+  if (t === "firstFit") {
+    walkFieldType(FIRST_FIT_MARK, node, path, ctx);
+    return;
+  }
   if (t === "offset") {
     walkOffsetMark(node, path, ctx);
     return;
@@ -1353,6 +1377,9 @@ function walkMark(node: unknown, path: string, ctx: Context): void {
     message: `unrecognized mark type ${JSON.stringify(t)}`,
   });
 }
+
+/** A `firstFit` choice among marks. */
+const FIRST_FIT_MARK = firstFitOf(t.ref("MarkIR"));
 
 /** The `MARK_BASE_FIELDS` a mark node of each kind carries beside its own
  *  keys. `name` is not among them: a mark's name may be a hygienic-name token,

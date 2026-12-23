@@ -167,7 +167,7 @@ The current gaps:
   per-document id scheme; deferred. The deserializer does resolve the
   Python-side `{__gofish_token}` sentinels via the token resolver.
 - **`arrow` / `connect` / `tile` combinator-form marks** are built
-  via a different factory (`createNodeOperator`) and aren't tagged in
+  via a different factory (`combinator` in `marks/chart.ts` for `arrow`) and aren't tagged in
   v0. The widget still deserializes them — only emit-from-JS misses
   them. The emitter throws "encountered an untagged mark" if you try
   to `toJSON` a chart using one. v0.1+ work.

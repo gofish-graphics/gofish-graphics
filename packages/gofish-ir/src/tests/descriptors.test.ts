@@ -212,6 +212,7 @@ const SCHEMA_OPTION_TYPE_KEYS: Record<string, Record<string, true>> = {
   } satisfies Record<keyof Exclude<AxisOptions, boolean>, true>,
   AxisLabelOptions: {
     angle: true,
+    hidden: true,
     align: true,
   } satisfies Record<keyof AxisLabelOptions, true>,
   AxesOptions: {

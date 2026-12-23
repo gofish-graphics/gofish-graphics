@@ -185,7 +185,8 @@ async function main() {
     // The second tier is a chart of its own data. Every tier is the chart's
     // content, so the chart draws one y axis, over 0..1.4, and the tier
     // draws none. Before, the tier was a sibling of the content and drew a
-    // second axis over the first: 2 x 15 ticks.
+    // second axis over the first: 2 x 15 ticks. In 160 px the axis thins its
+    // ticks to steps of 0.2: 8 ticks.
     const rows = [
       { item: "p", value: 1.1 },
       { item: "q", value: 0.3 },
@@ -203,7 +204,7 @@ async function main() {
       )
       .toDisplayList({ w: 400, h: 400 });
     const axis = yAxisOf(dl);
-    check("the chart draws one y axis", axis?.ticks === 15, axis?.ticks);
+    check("the chart draws one y axis", axis?.ticks === 8, axis?.ticks);
     const tall = byFill(dl, "steelblue").sort((p, q) => p.y! - q.y!)[0];
     check(
       "the bars map with the axis",

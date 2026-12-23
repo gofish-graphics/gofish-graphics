@@ -16,7 +16,7 @@ import type {
 } from "../gofish";
 import { keyBySlot, resolveAxisName } from "../dims";
 import type { GridOptions } from "../axes/coordGuides";
-import { Mark, Operator } from "../types";
+import { Mark, MarkChild, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
 import { GoFishRef, isInside, visibleNodes } from "../_ref";
@@ -52,6 +52,13 @@ import {
   type BuildClockOptions,
 } from "../../animation/install";
 import { wireOf } from "../wire";
+import {
+  FirstFit,
+  rejectChoices,
+  straightline,
+  type Choosable,
+  type Straightline,
+} from "../choice/firstFit";
 import { createName } from "../createName";
 import { DomainSource, lateNode, scaleAt } from "../legends/domainSource";
 
@@ -154,16 +161,10 @@ export type ChartOptions = {
 };
 
 /**
- * Walk the finished node tree in DFS order and push each node that the
- * `.name(...)` wrapper tagged with `__layerRegistration` into the
- * matching layerContext entry.
- *
- * Done as a post-resolve pass — rather than pushing inline inside the
- * named wrapper — so the entries appear in parent-iteration order, not
- * async-completion order. Each parent operator builds its `children`
- * array via `Promise.all(...)` whose return preserves input order, so a
- * DFS over the resulting tree is the same canonical order we'd get from
- * sequential rendering, without paying for serialized awaits.
+ * File each node of a finished chart that a `.name(...)` tagged with
+ * `__layerRegistration` in the chart's registry, under each of its names. The
+ * order they are filed in does not matter: the registry gives them in tree
+ * order (`NamedMarks` in markResult.ts).
  *
  * Layer names follow the same component-boundary hygiene as ref/selectAll:
  * names registered *inside* a `createMark` component (a child with
@@ -566,7 +567,7 @@ function rejectUnfusedOptions(fusable: RelationalFusable | undefined): void {
 
 /** The chart-level config a builder threads through to every terminal. */
 type RenderMeta = {
-  axes?: AxesOptions;
+  axes?: Choosable<AxesOptions>;
   legend?: LegendOptions;
   /** The root tier's coordinate space, read by `LayerBuilder.resolve` so it can
    *  HOIST it over every tier rather than let the root tier keep it. */
@@ -629,11 +630,11 @@ export abstract class RenderableBuilder {
  *  chaining method copies this state with one field changed (`with`). */
 type ChartBuilderState<TInput, TOutput> = {
   data: TInput;
-  options?: ChartOptions;
+  options?: Choosable<ChartOptions>;
   operators: Operator<any, any>[];
   /** A mark, or a chart or chain in the mark position (resolved by
    *  `resolveMarkResult` against each partition's rows). */
-  finalMark?: Mark<TOutput> | RenderableBuilder;
+  finalMark?: Mark<TOutput> | RenderableBuilder | FirstFit<MarkChild>;
   layerContext: LayerContext;
   nodeZOrder?: number;
   nodeHidden?: boolean;
@@ -710,6 +711,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     op7: Operator<T6, T7>
   ): ChartBuilder<TInput, T7>;
   flow(...ops: Operator<any, any>[]): ChartBuilder<TInput, any> {
+    ops.forEach((op) => rejectChoices(op, "a .flow(...) step"));
     return this.with({
       operators: [
         ...this.state.operators,
@@ -763,12 +765,42 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   // mark the way a chart over refs is checked here (`rejectUnfusedOptions`).
   mark(mark: RelationalMark): ChartBuilder<TInput, TOutput> | LayerBuilder;
   mark(
-    mark: Mark<TOutput> | ChartBuilder<any, any> | LayerBuilder
+    mark:
+      | Mark<TOutput>
+      | ChartBuilder<any, any>
+      | LayerBuilder
+      | FirstFit<MarkChild>
   ): ChartBuilder<TInput, TOutput>;
   mark(
-    mark: Mark<TOutput> | ChartBuilder<any, any> | LayerBuilder
+    mark:
+      | Mark<TOutput>
+      | ChartBuilder<any, any>
+      | LayerBuilder
+      | FirstFit<MarkChild>
   ): ChartBuilder<TInput, TOutput> | LayerBuilder {
-    // A chart or chain is the mark itself, as in any mark position.
+    // A chart or chain is the mark itself, as in any mark position. So is a
+    // choice among marks: `resolveMarkResult` resolves the alternative the
+    // build's straightline spec gives it.
+    if (mark instanceof FirstFit) {
+      // A relational mark (a line, a ribbon) over this chart's own rows
+      // fuses with the chart, which becomes a chain (below). A choice in the
+      // mark position is made once for every item, so it cannot hold one
+      // that would fuse; a choice between whole charts can. Over marks
+      // already drawn (refs, an empty `chart()` tier) nothing fuses, so a
+      // relational alternative is fine there.
+      if (
+        this.hasOwnFlow() &&
+        !this.usesPreviousLayerMarks() &&
+        mark.values.some((a) => (a as any)?.__relationalFusable !== undefined)
+      )
+        throw new Error(
+          "[gofish] firstFit: a relational mark (line, ribbon, ...) connects " +
+            "the chart's items, so it cannot be an alternative of " +
+            ".mark(firstFit([...])). Choose between whole charts instead: " +
+            "layer([firstFit([chart(rows).flow(...).mark(line(...)), ...])])."
+        );
+      return this.with({ finalMark: mark });
+    }
     if (mark instanceof RenderableBuilder)
       return this.with({ finalMark: mark });
 
@@ -986,7 +1018,18 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
           "mark to the previous tier, or give the layer's Chart() its own data."
       );
     }
-    const existing = layerKey((this.state.finalMark as any)?.__layerName);
+    // The alternatives of a choice are one tier's mark, so they share a name.
+    const { finalMark: given } = this.state;
+    const names = (given instanceof FirstFit ? given.values : [given]).map(
+      (m) => layerKey((m as any)?.__layerName)
+    );
+    if (new Set(names).size > 1)
+      throw new Error(
+        "[gofish] firstFit: the alternatives of a layered chart's mark have " +
+          "different names, so the next .layer(...) could not find them. " +
+          "Give each the same .name(...)."
+      );
+    const existing = names[0];
     if (existing !== undefined) {
       return { builder: this, name: existing };
     }
@@ -1023,23 +1066,38 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  `LayerBuilder` delegates to the root tier's, so a `.layer()` chain
    *  inherits it. */
   renderMeta(): RenderMeta {
+    const options = this.options();
     return {
       // The outermost chart's axes, which the render's own `axes` overrides.
       // A chart draws its axes unless told not to. A bare node rendered
       // without a chart (`gofish(...)`, a combinator's `.render`) keeps the
       // render default of no axes (see `layout` in gofish.tsx).
-      axes: this.state.options?.axes ?? true,
-      legend: this.state.options?.legend,
-      coord: this.state.options?.coord,
-      padding: this.state.options?.padding,
+      // A choice of options is kept as a choice of axes: the render reads
+      // every alternative's (`runLayout`), then takes the same one.
+      axes: axesOf(this.state.options),
+      legend: options?.legend,
+      coord: options?.coord,
+      padding: options?.padding,
     };
+  }
+
+  /** The chart's options in the straightline spec it is built as: a
+   *  `firstFit` among them, or in one of them, replaced by its alternative
+   *  (`choice/firstFit.ts`). */
+  private options(): ChartOptions | undefined {
+    return straightline(
+      this.state.options,
+      this.state.layerContext.straightline
+    );
   }
 
   /** Build this chart's node: its nodes ({@link resolveNodes}) in its frame
    *  ({@link frameNodes}). */
   async resolve(): Promise<GoFishNode> {
-    const source = this.domainSource();
-    if (source !== undefined)
+    // The options' choices are met where the chart is written, before the
+    // chart is (`resolveNodes`), also when its rows come later.
+    this.options();
+    if (this.domainSource() !== undefined)
       return this.dressNode(
         await lateNode((stand) => this.overDomainRows(stand).resolve())
       );
@@ -1083,6 +1141,11 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     if (!this.state.finalMark) {
       throw new Error("Cannot resolve: no mark specified. Call .mark() first.");
     }
+    // The chart's options are written before its flow and its mark, so a
+    // choice among them is met first: with several choices, the one written
+    // later gives way first (`Straightline.next`). Reading them again later
+    // (`frameNodes`, `renderMeta`) takes the same alternative.
+    this.options();
     if (findTimeTier(this.state.operators) === undefined) {
       return this.resolveNamed(undefined);
     }
@@ -1110,21 +1173,14 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       data
     );
 
-    // Populate layerContext by walking the finished tree in DFS order.
-    // Tree order = parent-iteration order (because every parent operator's
-    // Promise.all preserves child order in its return array), so this is
-    // deterministic regardless of how individual async legs (e.g. a Python
-    // `derive` RPC) interleaved at resolution time.
+    // File the content's named marks in layerContext.
     collectLayerRegistrations(content, this.state.layerContext);
     // The chart's marks, apart from the transitions it draws over them: a
     // label of a mark here is a text on them (`GoFishNode._chartContent`).
     content._chartContent = true;
 
     // The transitions this tier draws over its marks (see `resolve`).
-    const marks =
-      name === undefined
-        ? []
-        : (this.state.layerContext.get(name)?.nodes ?? []);
+    const marks = name === undefined ? [] : this.state.layerContext.get(name);
     const transitions: GoFishNode[] = [];
     for (const update of chainedUpdates(marks)) {
       const tier = update.layer() as Mark<any>;
@@ -1154,23 +1210,25 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  z-order and name. `LayerBuilder` frames every tier's
    *  nodes as its root chart. */
   async frameNodes(nodes: GoFishNode[]): Promise<GoFishNode> {
-    const node = this.dressNode(
-      await frameChart(this.state.options ?? {}, nodes)
-    );
+    const node = this.dressNode(await frameChart(this.options() ?? {}, nodes));
     if (this.hangsExample()) {
+      const { layerContext } = this.state;
       const name = layerKey((this.state.finalMark as any)?.__layerName);
       node._drawnMarks = {
         // The name may be the user's, and another chart's marks share it.
-        nodes: (this.state.layerContext.get(name!)?.nodes ?? []).filter((n) =>
-          isInside(n, node)
-        ),
+        nodes: layerContext.get(name!).filter((n) => isInside(n, node)),
         again: (datum) => {
-          const { coord } = this.state.options!;
+          const { coord } = this.options()!;
           return this.undressed({
             data: datum as TInput,
             operators: [],
             options: { coord, axes: false, legend: false },
-            layerContext: new LayerContext(),
+            // A registry of its own, in the same straightline spec.
+            layerContext: new LayerContext(
+              undefined,
+              layerContext.registrar,
+              layerContext.straightline
+            ),
           }).resolve();
         },
       };
@@ -1180,7 +1238,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
 
   /** Whether this chart's legend block is hung on an example of its mark. */
   private hangsExample(): boolean {
-    const legend = this.state.options?.legend;
+    const legend = this.options()?.legend;
     return typeof legend === "object" && legend.example !== undefined;
   }
 
@@ -1200,12 +1258,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     if (this.state.nodeName !== undefined) {
       result.name(this.state.nodeName);
       stashLayerName(this, this.state.nodeName);
-      // One-shot per resolved node: a re-resolve against the same shared
-      // layerContext (e.g. an embedded Layer render) must not re-register the
-      // same node, or selectAll/ref(name) would see duplicates.
-      const ctx = this.state.layerContext;
-      if (!ctx.get(this.state.nodeName)?.nodes.includes(result))
-        ctx.register(this.state.nodeName, result);
+      this.state.layerContext.register(this.state.nodeName, result);
     }
 
     return result;
@@ -1260,7 +1313,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
 // non-empty, which rows typed `any[]` do not match.
 export function chart(
   data: GoFishRef | [GoFishRef, ...GoFishRef[]],
-  options?: ChartOptions
+  options?: Choosable<ChartOptions>
 ): ChartBuilder<GoFishRef[], GoFishRef[]>;
 // Empty scope: `Chart()` / `Chart(options)` (no data) inherits its data from the
 // enclosing context — the previous tier's marks inside `.layer(...)`, or the
@@ -1268,42 +1321,39 @@ export function chart(
 // Listed before the data overload so a lone options object types as options,
 // matching the runtime `isChartOptions` check below. Data does not match it:
 // an array shares no key with `ChartOptions`.
-export function chart(options?: ChartOptions): ChartBuilder<any, any>;
+export function chart(
+  options?: Choosable<ChartOptions>
+): ChartBuilder<any, any>;
 export function chart(
   data: DomainSource,
-  options?: ChartOptions
+  options?: Choosable<ChartOptions>
 ): ChartBuilder<Record<string, unknown>[], Record<string, unknown>[]>;
-export function chart<T>(data: T, options?: ChartOptions): ChartBuilder<T, T>;
 export function chart<T>(
-  dataOrOptions?: T | ChartOptions,
-  options?: ChartOptions
+  data: T,
+  options?: Choosable<ChartOptions>
+): ChartBuilder<T, T>;
+export function chart<T>(
+  dataOrOptions?: T | Choosable<ChartOptions>,
+  options?: Choosable<ChartOptions>
 ): ChartBuilder<any, any> {
   // Disambiguate `chart(options)` from `chart(data)`: chart data is always an
   // array or a ref, never a bare options-shaped object, so a lone first arg
   // whose keys are all ChartOptions keys is options for an empty scope. (No
   // real call passes a single plain datum object as data.)
+  if (dataOrOptions instanceof FirstFit && !isChartOptions(dataOrOptions))
+    rejectChoices(dataOrOptions, "the data of chart()");
   const emptyScope =
     arguments.length === 0 ||
     (options === undefined && isChartOptions(dataOrOptions));
   const resolvedData = emptyScope ? PREVIOUS_LAYER_MARKS : (dataOrOptions as T);
   const resolvedOptions = emptyScope
-    ? (dataOrOptions as ChartOptions | undefined)
+    ? (dataOrOptions as Choosable<ChartOptions> | undefined)
     : options;
-  // A strategy kind used bare is read as its value from here on.
-  const opts = withKindValues(resolvedOptions);
-  // The chart's color goes in `scales` (#1324).
-  if (opts !== undefined && "color" in opts)
-    throw new Error(
-      "chart: the color option is gone; a color range goes in `scales`: " +
-        "{ scales: { species: { color: Color.palette(...) } } } for one " +
-        "column, or { scales: { discrete: { color: Color.palette(...) } } } " +
-        "and { scales: { continuous: { color: Color.gradient(...) } } } for " +
-        "every column of that kind of values."
-    );
-  // A null or undefined `scales` is no option.
-  if (opts?.scales != null) {
-    checkScales(opts.scales, "chart", "chart({ scales })");
-  }
+  // A choice of options is checked one alternative at a time.
+  const opts =
+    resolvedOptions instanceof FirstFit
+      ? resolvedOptions.map((o) => checkedChartOptions(o)!)
+      : checkedChartOptions(resolvedOptions);
   return new ChartBuilder<any, any>({
     data: resolvedData,
     options: opts,
@@ -1311,6 +1361,14 @@ export function chart<T>(
     layerContext: new LayerContext(),
   });
 }
+
+/** The `axes` of a chart's options, which draws both by default. */
+const axesOf = (
+  options: Choosable<ChartOptions> | undefined
+): Choosable<AxesOptions> =>
+  options instanceof FirstFit
+    ? options.map((o) => o?.axes ?? true)
+    : (options?.axes ?? true);
 
 /** `flow(...ops)` is `chart().flow(...ops)`: a chart with no data of its
  *  own, which takes the rows of the place it sits in. */
@@ -1337,10 +1395,34 @@ const CHART_OPTION_KEYS = new Set([
   "effect",
 ]);
 
+/** A chart's options as the builder keeps them: a strategy kind used bare
+ *  read as its value, and the options checked. */
+function checkedChartOptions(
+  options: ChartOptions | undefined
+): ChartOptions | undefined {
+  const opts = withKindValues(options);
+  rejectChoices(opts, "chart()", Frontend.t.ref("ChartOptions"));
+  // The chart's color goes in `scales` (#1324).
+  if (opts !== undefined && "color" in opts)
+    throw new Error(
+      "chart: the color option is gone; a color range goes in `scales`: " +
+        "{ scales: { species: { color: Color.palette(...) } } } for one " +
+        "column, or { scales: { discrete: { color: Color.palette(...) } } } " +
+        "and { scales: { continuous: { color: Color.gradient(...) } } } for " +
+        "every column of that kind of values."
+    );
+  // A null or undefined `scales` is no option.
+  if (opts?.scales != null) {
+    checkScales(opts.scales, "chart", "chart({ scales })");
+  }
+  return opts;
+}
+
 /** True when `x` is an options-shaped object (used to tell `chart(options)`
  *  from `chart(data)` — see the disambiguation note in `chart`). An empty
  *  object reads as (empty) options. */
-function isChartOptions(x: unknown): x is ChartOptions {
+function isChartOptions(x: unknown): x is Choosable<ChartOptions> {
+  if (x instanceof FirstFit) return x.values.every(isChartOptions);
   if (x === null || typeof x !== "object") return false;
   if (Array.isArray(x) || x instanceof GoFishRef) return false;
   return Object.keys(x).every((k) => CHART_OPTION_KEYS.has(k));
@@ -1550,7 +1632,10 @@ export class LayerBuilder extends RenderableBuilder {
           "chain starts on a ChartBuilder); a bare mark tier can't be the root."
       );
     }
-    return first;
+    // Read as the chain is built: its context carries the straightline spec.
+    return this.layerContext
+      ? first.withLayerContext(this.layerContext)
+      : first;
   }
 
   async resolve(): Promise<GoFishNode> {
@@ -1651,9 +1736,7 @@ export class LayerBuilder extends RenderableBuilder {
           nodes.push(await Layer({}, await tier.resolveNodes()));
         } else nodes.push(await tier.resolve());
         prevRefs = autoName
-          ? (sharedContext.get(autoName)?.nodes ?? []).map((n) =>
-              ref({ __ref: n })
-            )
+          ? sharedContext.get(autoName).map((n) => ref({ __ref: n }))
           : undefined;
       } else {
         // Mark tier: resolve the bare mark against the shared layer context
@@ -1701,19 +1784,21 @@ export class LayerBuilder extends RenderableBuilder {
 async function resolveForRender(
   this: RenderableBuilder,
   options: RenderOptions & BuildClockOptions,
-  pass?: RenderPass
+  pass: RenderPass | undefined,
+  line: Straightline
 ) {
   // Each render resolves into a registry of its own, whose registrar is the
-  // render's (see `resolveContext.ts`).
-  const node = await this.withLayerContext(
-    new LayerContext(undefined, pass?.registrar)
-  ).resolve();
+  // render's (see `resolveContext.ts`), as the straightline spec `line`.
+  const built = this.withLayerContext(
+    new LayerContext(undefined, pass?.registrar, line)
+  );
+  const node = await built.resolve();
   // The build-in: marks with enter transitions enter once, on one clock for
   // the whole chart, which the render options `playing` / `at` can hold. A
   // chart with none is untouched. It plays on the chart's first render only
   // (see `src/animation/install.ts`).
   installBuildIn(node, options, pass);
-  const meta = this.renderMeta();
+  const meta = built.renderMeta();
   return {
     node,
     options: {

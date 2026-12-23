@@ -93,7 +93,7 @@ export function resolveRefData(
     );
   }
 
-  let nodes = layer.nodes;
+  let nodes = layer;
   path.forEach((seg, i) => {
     const under = pathText([name, ...path.slice(0, i)]);
     nodes = stepInto(nodes, seg, under, "selectAll path");
