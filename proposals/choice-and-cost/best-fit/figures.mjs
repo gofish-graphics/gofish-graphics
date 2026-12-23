@@ -22,8 +22,9 @@ const CH = 6.6,
   BLUE = "#4c78a8",
   PALE = "#eaf0f7",
   GREY = "#777";
+// no xml:space="preserve": prettier puts the text on a line of its own, and those spaces would then be drawn
 const text = (x, y, t, more = "") =>
-  `<text x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" xml:space="preserve" ${more}>${t}</text>`;
+  `<text x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" ${more}>${t}</text>`;
 const rect = (x, y, w, h, fill, more = "") =>
   `<rect x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" width="${+w.toFixed(2)}" height="${+h.toFixed(2)}" fill="${fill}" ${more}/>`;
 const panel = (title, w, h, body) => ({ title, w, h, body });
@@ -178,16 +179,25 @@ const beside = (H, apart, W = 230) => {
     )
   );
   const { all } = best(d, W, H, `beside ${H}, ${apart} apart`);
+  // names end at the bars, as on a y axis: each row of words moves right by the space after it
+  const shown = all.filter((q) => q.d.s),
+    left = shown.find((q) => q.d.s.bar).x - 6;
+  const shift = (y) =>
+    left -
+    Math.max(
+      ...shown
+        .filter((q) => q.d.s.text && Math.abs(q.y - y) < 0.01)
+        .map((q) => q.x + q.w)
+    );
   return panel(
     `${H} px tall, ${apart} px apart`,
     W,
     H,
-    all
-      .filter((q) => q.d.s)
+    shown
       .map(({ d: { s: q }, x, y, w }) =>
         q.bar
           ? rect(x, y, w, LH, BLUE) + text(x + w + 4, y + 11, q.bar)
-          : text(x, y + 11, q.text)
+          : text(x + shift(y), y + 11, q.text)
       )
       .join("")
   );
