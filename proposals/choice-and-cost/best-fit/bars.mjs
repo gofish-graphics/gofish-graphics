@@ -1,19 +1,22 @@
 // A bar chart whose labels stay on one row, wrap, lean or turn, and the same bars sideways.
-// Writes bars.svg and bars-sideways.svg: `node --stack-size=50000 bars.mjs`
+// Writes bars.svg and bars-sideways.svg: `node bars.mjs`
 import { writeFileSync } from "node:fs";
+import { chart } from "./costs.mjs";
 import {
-  cell,
-  chart as cost,
+  box,
+  br,
   choose,
   data,
   leaf,
   places,
+  prefer,
   row,
-  scales,
   solve,
   stack,
+  times,
   wrap,
 } from "./solver.mjs";
+import { steps } from "./steps.mjs";
 const fish = [
   ["Bluegill", 46],
   ["Largemouth bass", 31],
@@ -27,19 +30,20 @@ const SIZE = 11,
   LH = 14,
   GAP = 6; // Menlo
 const words = (name) => name.split(" ");
-const wrapped = (name, w, size) =>
-  cell(
-    w,
+// each extra row costs 1
+const wrapped = (name, w, h) =>
+  box(
     wrap(
       words(name).map((t) => leaf(t.length * CH, LH, { text: t })),
-      words(name).map(() => ({ stay: { w: CH } }))
+      leaf(CH),
+      br({ cost: [0, 1] })
     ),
-    size
+    { w, h }
   );
 const upright = (W) => {
   const n = fish.length;
   // bars in the room that is left beside a margin, over a row of labels
-  const chart = (margin, label) => {
+  const plot = (margin, label) => {
     const band = (W - margin) / n;
     return stack([
       row([
@@ -72,20 +76,20 @@ const upright = (W) => {
       })
     );
     // side by side, turned labels need the height of a row measured across the slant
-    return chart(margin, (name, band) =>
-      cell(
-        band,
+    return plot(margin, (name, band) =>
+      box(
         leaf(
           LH / s,
           name.length * CH * s + LH * c,
           { text: name, a, band },
           { above: 0 }
-        )
+        ),
+        { w: band }
       )
     );
   };
-  return choose([
-    chart(0, (name, w) => wrapped(name, w)),
+  return prefer(5, [
+    plot(0, (name, w) => wrapped(name, w)),
     turned(45),
     turned(90),
   ]);
@@ -106,7 +110,7 @@ const sideways = (H, apart) => {
         fish.flatMap(([name, v], i) => [
           ...(i ? [leaf(0, apart)] : []),
           row([
-            wrapped(name, w * CH, { h }),
+            wrapped(name, w * CH, h),
             leaf(GAP, 0),
             leaf(data(v), LH, { bar: true, value: v, side: true }),
             leaf(20, 0),
@@ -120,10 +124,10 @@ const pad = 16,
   out = [];
 let X = pad,
   tallest = 0;
-const draw = (W, H, { layout, scale }, title) => {
+const draw = (W, H, where, title) => {
   const g = [],
     rows = new Map(),
-    all = places(layout, scale).filter((p) => p.d.s);
+    all = where.filter((p) => p.d.s);
   const band = all.find((p) => p.d.s.bar && !p.d.s.side)?.w;
   for (const { d, x, y, w, h } of all) {
     const q = d.s;
@@ -167,25 +171,22 @@ const save = (name) => {
   X = pad;
   tallest = 0;
 };
-const run = (d, W, H, price) => {
-  const t = Date.now(),
-    steps = scales(solve(d, W, cost(price), { tall: H }));
+// the best layout, when the bars are worth 12 for each px a fish is tall
+const best = (d, W, H) => {
+  const s = solve(
+      box(d, { w: W, h: H, fit: true }),
+      W,
+      chart({ worth: (s) => times(-12, s) })
+    ),
+    all = places(s.m);
   console.log(
     `${W}x${H}`,
-    `${Date.now() - t} ms`,
-    steps
-      .map((q) => `cost ${q.cost[0]} bars ${(q.scale * 46).toFixed(0)} px`)
-      .join(", ")
+    `${s.ms} ms, bars ${Math.max(...all.map((q) => (q.d.s?.bar ? q.h - LH : 0))).toFixed(0)} px`
   );
-  return steps;
-};
-// how much a smaller plot costs: the whole plot is worth 40
-const pick = (steps) => {
-  const price = (s) => s.cost[0] + 40 * (1 - s.scale / steps.at(-1).scale);
-  return steps.reduce((a, b) => (price(b) < price(a) ? b : a));
+  return all;
 };
 for (const W of [690, 420, 270, 110])
-  draw(W, 190, pick(run(upright(W), W, 190, 5)), `${W} px`);
+  draw(W, 190, best(upright(W), W, 190), `${W} px`);
 save("bars.svg");
 const wrappedCount = (s) =>
   s.cost[0]
@@ -196,8 +197,16 @@ for (const [H, apart, title] of [
   [180, 10, "10 px apart: "],
   [240, 10, "taller: "],
 ]) {
-  const steps = run(sideways(H, apart), 230, H, 0);
-  for (const s of H === 240 ? steps : steps.slice(-1))
-    draw(230, H, s, title + wrappedCount(s));
+  const t = Date.now(),
+    all = steps(solve(box(sideways(H, apart), { w: 230, h: H }), 230, chart()));
+  console.log(
+    `230x${H}`,
+    `${Date.now() - t} ms`,
+    all
+      .map((s) => `cost ${s.cost[0] ?? 0} bars ${(s.scale * 46).toFixed(0)} px`)
+      .join(", ")
+  );
+  for (const s of H === 240 ? all : all.slice(-1))
+    draw(230, H, places(s.layout, s.scale), title + wrappedCount(s));
 }
 save("bars-sideways.svg");

@@ -2,7 +2,8 @@
 // The data comes from knuth-plass.tex: for each paragraph, the pieces and gaps TeX measured, the lines it chose, and its
 // total demerits `t`. `forced` marks a paragraph TeX could not set within its tolerance.
 import { readFileSync } from "node:fs";
-import { knuthPlass, leaf, solve, wrap } from "./solver.mjs";
+import { knuthPlass } from "./costs.mjs";
+import { br, choose, edge, leaf, row, rowsOf, solve } from "./solver.mjs";
 const paragraphs = readFileSync(
   process.argv[2] ?? new URL("knuth-plass.jsonl", import.meta.url),
   "utf8"
@@ -10,44 +11,27 @@ const paragraphs = readFileSync(
   .trim()
   .split("\n")
   .map((line) => JSON.parse(line));
+// g is a space, [width, stretch, shrink], or a place for a hyphen: [before the break, after it, if there is none, penalty]
+const gap = (g) =>
+  g.length === 3
+    ? choose([leaf(g[0], 0, "gap", { stretch: g[1], shrink: g[2] }), br()])
+    : choose([
+        leaf(g[2]),
+        row([leaf(g[0]), br({ penalty: g[3], hyphen: true }), leaf(g[1])]),
+      ]);
 export const paragraph = ({ segs, gaps }) =>
-  wrap(
-    segs.map((w) => leaf(w)),
-    gaps.map((g) =>
-      g.length === 3
-        ? { stay: { w: g[0], stretch: g[1], shrink: g[2] } }
-        : {
-            stay: { w: g[2] },
-            brk: { w: g[0], next: g[1], penalty: g[3], hyphen: true },
-          }
-    )
+  edge(
+    row([
+      ...segs.flatMap((w, i) => (i ? [gap(gaps[i - 1]), leaf(w)] : [leaf(w)])),
+      leaf(0, 0, "end", { stretch: 1e15 }),
+    ])
   );
-// natural width and shrink of each line between the chosen breaks
-const rows = (p, m) => {
-  const breaks = [];
-  const go = (q) => {
-    if (!q) return;
-    if (q.at !== undefined) breaks.push(q.at);
-    if (Array.isArray(q.t) && q.t[0] === "under") go(q.t[1]);
-  };
-  go(m);
-  breaks.reverse().push(p.segs.length - 1);
-  let i = 0;
-  return breaks.map((j) => {
-    let w = i && p.gaps[i - 1].length === 4 ? p.gaps[i - 1][1] : 0,
-      s = 0;
-    for (let k = i; k <= j; k++) {
-      w += p.segs[k];
-      if (k < j && p.gaps[k].length === 3) {
-        w += p.gaps[k][0];
-        s += p.gaps[k][2];
-      } else if (k < j) w += p.gaps[k][2];
-    }
-    if (p.gaps[j]?.length === 4) w += p.gaps[j][0];
-    i = j + 1;
-    return [w, s];
-  });
-};
+// natural width and shrink of each line
+const rows = (m) =>
+  rowsOf(m.t, 0).map(({ things }) => [
+    things.reduce((n, q) => n + (q.d.w ?? 0), 0),
+    things.reduce((n, q) => n + (q.d.shrink ?? 0), 0),
+  ]);
 const spill = (p, ls) =>
   ls.reduce((n, [w, s]) => n + Math.max(0, w - s - p.room) / 65536, 0);
 for (const tolerance of [200, 10000]) {
@@ -68,7 +52,7 @@ for (const tolerance of [200, 10000]) {
   };
   for (const p of paragraphs.filter((p) => p.tolerance === tolerance)) {
     const s = solve(paragraph(p), p.room, cost, { stop: 5000 }),
-      ls = rows(p, s.m);
+      ls = rows(s.m);
     r.ms += s.ms;
     r.slowest = Math.max(r.slowest, s.ms);
     if (p.forced) {
@@ -86,9 +70,8 @@ for (const tolerance of [200, 10000]) {
       ]++;
       continue;
     }
-    const end = p.lastFree
-        ? cost.row({ ...s.m, room: p.room, last: true })[2]
-        : 0,
+    // TeX leaves out the last line when only one way to end is left
+    const end = p.lastFree ? cost.row(rowsOf(s.m.t, 0).at(-1).row)[2] : 0,
       demerits = !s.cost[0] && !s.cost[1] && s.cost[2] - end === p.t,
       lines =
         ls.length === p.lines.length &&

@@ -1,13 +1,21 @@
-// Checks of solver.mjs against independent definitions. Run with `node --stack-size=50000 generic-cost.mjs`.
+// Checks of solver.mjs against independent definitions. Run with `node checks.mjs`.
+import { chart, even, pep, railroad } from "./costs.mjs";
 import {
   add,
   alt,
+  at,
+  br,
+  data,
   beside,
+  box,
   branch,
+  choose,
   cmp,
-  Cost,
+  edge,
   leaf,
   lines,
+  places,
+  row,
   solve,
   solved,
   wrap,
@@ -15,9 +23,12 @@ import {
 const past = (x, room) => Math.max(0, x - room) ** 2;
 const over = (r) => past(r.to.end, r.room) - past(r.from.end, r.room);
 let seed = 5;
+// mulberry32
 const rnd = (n) => {
-  seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-  return (seed >> 8) % n;
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) % n;
 };
 const best = (xs) => xs.reduce((p, q) => (cmp(q, p) < 0 ? q : p));
 const near = (a, b) => cmp(a, b) === 0;
@@ -66,13 +77,24 @@ const near = (a, b) => cmp(a, b) === 0;
     ok = 0,
     ov = 0,
     okv = 0;
+  // the same text, for the listing above
+  const plain = (d) =>
+    d.t === "edge"
+      ? { t: "lines", a: plain(d.a.a), b: plain(d.a.b.b) }
+      : {
+          ...d,
+          a: d.a && plain(d.a),
+          b: d.b && plain(d.b),
+          xs: d.xs?.map(plain),
+        };
   while (N < 3000) {
-    const d = gen(4),
+    const doc = gen(4),
+      d = plain(doc),
       n = cnt(d);
     if (n < 2 || n > 2000) continue;
     const W = 3 + rnd(22),
       b = best(all(d, 0, W).map((m) => m.c)),
-      s = solve(d, W, Cost.pep).cost;
+      s = solve(doc, W, pep).cost;
     const e = near(b, [s[0], s[1] - 1]);
     N++;
     ok += e;
@@ -145,6 +167,13 @@ const near = (a, b) => cmp(a, b) === 0;
     }
     return { r, up: up0, dn: H - up0 };
   };
+  const B = (a, b, k) => ({ t: "branch", a, b, k }),
+    build = (d) =>
+      d.t === "wrap"
+        ? wrap(d.xs.map(build))
+        : d.t === "branch"
+          ? branch(build(d.a), build(d.b), d.k)
+          : d;
   const gram = (n) => {
     if (n <= 2) return leaf(2 + rnd(6), 1 + rnd(3));
     const k = 2 + rnd(3),
@@ -156,10 +185,10 @@ const near = (a, b) => cmp(a, b) === 0;
       if (m < 3) xs.push(leaf(2 + rnd(6), 1 + rnd(3)));
       else {
         const p = 1 + rnd(m - 2);
-        xs.push(branch(gram(p), gram(m - 1 - p), 1 + rnd(2)));
+        xs.push(B(gram(p), gram(m - 1 - p), 1 + rnd(2)));
       }
     }
-    return wrap(xs);
+    return { t: "wrap", xs };
   };
   // paper depth counts every term; a sequence inside a branch is 2 deeper, so 4^2 = 16 per level here. A lone token in a branch is a constant.
   const lone = (d, z) =>
@@ -188,7 +217,7 @@ const near = (a, b) => cmp(a, b) === 0;
           return [acc.o, acc.p, m.up + m.dn];
         })
       ),
-      s = solve(d, W, Cost.railroad).cost,
+      s = solve(build(d), W, railroad).cost,
       e = near(b, [s[0], s[1] - lone(d, 0), s[2]]);
     N++;
     ok += e;
@@ -214,9 +243,10 @@ const near = (a, b) => cmp(a, b) === 0;
     const wanted = {
       nonneg: true,
       reads: ["height", "width"],
-      extend: Cost.railroad.extend,
+      extend: railroad.extend,
       row: (r) => [0, ...place([16 ** r.depth, 0, 0])],
-      box: ({ width, height }) => [0, ...place([0, height, -width])],
+      box: ({ width, height, root }) =>
+        root ? [0, ...place([0, height, -width])] : [],
     };
     let N = 0,
       ok = 0;
@@ -234,7 +264,7 @@ const near = (a, b) => cmp(a, b) === 0;
         })
       );
       N++;
-      ok += near(b, solve(d, W, wanted).cost);
+      ok += near(b, solve(build(d), W, wanted).cost);
     }
     console.log(`  railroad, ${name}:`, { N, exact: ok });
   }
@@ -248,7 +278,7 @@ const near = (a, b) => cmp(a, b) === 0;
     const r = [];
     for (let i = 0; i < 3; i++) {
       try {
-        const s = solve(big(n), 40, Cost.railroad, { stop: 2000 });
+        const s = solve(build(big(n)), 40, railroad, { stop: 2000 });
         r.push(`${s.ms} ms (kept ${s.most})`);
       } catch {
         r.push("over 2 s");
@@ -278,10 +308,7 @@ const near = (a, b) => cmp(a, b) === 0;
         if (!F[i] || cmp(c, F[i]) < 0) F[i] = c;
       }
     }
-    ok += near(
-      F[0],
-      solve(wrap(ws.map((w) => leaf(w))), W, Cost.paragraph).cost
-    );
+    ok += near(F[0], solve(wrap(ws.map((w) => leaf(w))), W, even).cost);
   }
   console.log("paragraph objective", { N, exact: ok });
 }
@@ -366,57 +393,138 @@ const near = (a, b) => cmp(a, b) === 0;
             100,
         ],
       }));
-    const s = solve(alt(one, two), 110, {});
+    const s = solve(alt(one, two), 110, {}),
+      picked = places(s.m)[0].d;
     console.log(
-      `labels at ${at}: ${s.m.t[1].t === one ? "one row" : "two rows"}, energy ${s.cost[0].toFixed(1)}`
+      `labels at ${at}: ${picked === one ? "one row" : "two rows"}, energy ${s.cost[0].toFixed(1)}`
     );
   }
 }
-// 6. random costs: the pruned search against keeping every layout
+// 6. Random descriptions of every kind of part, with random costs, against a listing that knows nothing of the solver: it reads
+// the parts in order, one state at a time, and never forgets a layout
 {
+  const list = (d, W, cost) => {
+    const flat = (st) => ({ ...st, row: { ...st.row }, rows: [...st.rows] });
+    const grown = (st, x) =>
+      add(
+        st.c,
+        cost.extend({ from: { end: st.x }, to: { end: x }, room: st.room })
+      );
+    const ended = (st, last) =>
+      add(st.c, cost.row({ end: st.x, room: st.room, depth: st.z, last }));
+    const read = (d, st) => {
+      if (d.t === "beside") return read(d.a, st).flatMap((s) => read(d.b, s));
+      if (d.t === "choose") return d.xs.flatMap((x) => read(x, st));
+      if (d.t === "edge")
+        return read(d.a, {
+          ...st,
+          left: d.by === undefined ? st.x : st.left + d.by,
+        }).map((s) => ({ ...s, left: st.left }));
+      if (d.t === "br") {
+        const s = flat(st);
+        s.c = add(ended(st, false), d.cost ?? []);
+        s.rows.push(s.row);
+        s.row = { u: 0, d: 0 };
+        s.x = s.left;
+        s.r = Math.max(s.r, s.x);
+        return [s];
+      }
+      const put = (st, w, u, dn, c) => {
+        const s = flat(st);
+        s.c = add(grown(st, st.x + w), c);
+        s.x += w;
+        s.r = Math.max(s.r, s.x);
+        s.row = { u: Math.max(s.row.u, u), d: Math.max(s.row.d, dn) };
+        return s;
+      };
+      if (d.t === "leaf") return [put(st, d.w, d.h / 2, d.h / 2, d.cost ?? [])];
+      const own = d.w !== undefined,
+        at = own ? 0 : st.x;
+      return read(d.a, {
+        x: at,
+        left: at,
+        r: at,
+        room: own ? d.w : st.room,
+        z: st.z + 1,
+        rows: [],
+        row: { u: 0, d: 0 },
+        c: [],
+      }).map((s) => {
+        const rows = [...s.rows, s.row],
+          up = rows[0].u,
+          all = rows.reduce((h, r) => h + r.u + r.d, 0),
+          width = s.r - at;
+        const c = add(
+          ended(s, true),
+          cost.box({ width, height: all, room: own ? d.w : st.room, tall: d.h })
+        );
+        return d.h === undefined
+          ? put(st, own ? d.w : width, up, all - up, c)
+          : put(st, own ? d.w : width, d.h / 2, d.h / 2, c);
+      });
+    };
+    return read(d, {
+      x: 0,
+      left: 0,
+      r: 0,
+      room: W,
+      z: 0,
+      rows: [],
+      row: { u: 0, d: 0 },
+      c: [],
+    }).map((s) => {
+      const height = [...s.rows, s.row].reduce((h, r) => h + r.u + r.d, 0);
+      return add(
+        ended(s, true),
+        cost.box({ width: s.r, height, room: W, root: true })
+      );
+    });
+  };
   const gen = (d) => {
-    if (!d || !rnd(5)) return leaf(1 + rnd(7), 1 + rnd(3));
+    if (!d || !rnd(5))
+      return leaf(
+        1 + rnd(7),
+        1 + rnd(3),
+        undefined,
+        rnd(4) ? {} : { cost: [rnd(3), rnd(3)] }
+      );
     const a = gen(d - 1),
       b = gen(d - 1);
     return [
       () => beside(a, b),
       () => lines(a, b),
       () => branch(a, b, 1 + rnd(2)),
-      () => wrap([a, b, gen(0)]),
+      () => wrap([a, b, gen(0)], leaf(rnd(2))),
       () => alt(beside(a, b), lines(a, b)),
-      () => alt(lines(a, b), beside(a, b)),
-    ][rnd(6)]();
+      () => choose([lines(a, b), beside(a, b), leaf(3, 2)]),
+      () =>
+        box(row([a, b]), {
+          w: rnd(2) ? 3 + rnd(9) : undefined,
+          h: rnd(2) ? 1 + rnd(6) : undefined,
+        }),
+      () => edge(lines(a, beside(leaf(1), b)), rnd(3)),
+    ][rnd(8)]();
   };
   const cnt = (d) =>
-    d.t === "leaf"
-      ? 1
-      : d.t === "choose"
-        ? d.xs.reduce((n, q) => n + cnt(q), 0)
-        : d.t === "wrap"
-          ? 4 * d.xs.reduce((p, x) => p * cnt(x), 1)
-          : cnt(d.a) * cnt(d.b);
-  const upE = [
-      over,
-      (r) => Math.max(0, r.to.end - r.room) - Math.max(0, r.from.end - r.room),
-      (r) => r.to.end - r.from.end,
+    d.t === "choose"
+      ? d.xs.reduce((n, q) => n + cnt(q), 0)
+      : [d.a, d.b].reduce((n, q) => (q ? n * cnt(q) : n), 1);
+  const over = (g) => (r) => g(r.to.end, r.room) - g(r.from.end, r.room);
+  const upE = [over(past), over((x, W) => Math.max(0, x - W)), over((x) => x)],
+    anyE = [...upE, (r) => (r.to.end - r.room) ** 2, (r) => r.from.end % 3],
+    up = [() => 1, (r) => 4 ** r.depth, (r) => r.end],
+    any = [...up, (r) => (r.last ? 0 : (r.room - r.end) ** 2), (r) => -r.end],
+    upB = [
+      () => 0,
+      (b) => b.height,
+      (b) => b.height ** 2,
+      (b) => Math.max(0, b.height - (b.tall ?? 9)),
+      (b) => b.width,
     ],
-    anyE = [...upE, (r) => (r.to.end - r.room) ** 2, (r) => r.from.end % 3];
-  const up = [
-      () => 1,
-      (r) => r.height,
-      (r) => r.height ** 2,
-      (r) => 4 ** r.depth,
-      (r) => r.end,
-    ],
-    any = [
-      ...up,
-      (r) => (r.room - r.end) ** 2,
-      (r) => -r.end,
-      (r) => Math.abs(r.height - 2),
-    ];
-  for (const [name, terms, grows, monotone] of [
-    ["monotone", up, upE, true],
-    ["any", any, anyE, false],
+    anyB = [...upB, (b) => -b.width, (b) => Math.abs(b.height - 2)];
+  for (const [name, terms, grows, boxes, monotone] of [
+    ["monotone", up, upE, upB, true],
+    ["any", any, anyE, anyB, false],
   ]) {
     let N = 0,
       ok = 0;
@@ -424,32 +532,77 @@ const near = (a, b) => cmp(a, b) === 0;
       const d = gen(4),
         n = cnt(d);
       if (n < 2 || n > 1500) continue;
-      const f = Array.from({ length: 1 + rnd(3) }, () => [
-          terms[rnd(terms.length)],
+      const pick = (l) => l[rnd(l.length)],
+        f = Array.from({ length: 1 + rnd(3) }, () => [
+          pick(terms),
           1 + rnd(5),
-          terms[rnd(terms.length)],
+          pick(grows),
           rnd(4),
-          grows[rnd(grows.length)],
+          pick(boxes),
           rnd(4),
         ]),
         cost = {
           monotone,
-          reads: ["height"],
-          row: (r) => f.map(([p, a, q, b]) => a * p(r) + b * q(r)),
-          extend: (r) => f.map(([, , , , g, k]) => k * g(r)),
-          option: (i) => [i],
+          reads: ["height", "width"],
+          row: (r) => f.map(([p, a]) => a * p(r)),
+          extend: (r) => f.map(([, , g, k]) => k * g(r)),
+          box: (r) => f.map(([, , , , b, k]) => k * b(r)),
         },
         W = 3 + rnd(25);
       N++;
-      ok += near(
-        solve(d, W, cost).cost,
-        solve(d, W, cost, { keepAll: true }).cost
-      );
+      const same = near(solve(d, W, cost).cost, best(list(d, W, cost)));
+      ok += same;
+      if (!same && process.env.SHOW)
+        console.log(
+          solve(d, W, cost).cost,
+          solve(d, W, cost, { keepAll: true }).cost,
+          best(list(d, W, cost))
+        );
     }
     console.log(`random ${name} costs`, { N, exact: ok });
   }
 }
-// 7. speed on the nested call used before, and one paragraph under two costs
+// 7. What a part would take up at every width: its room is the scale. Words on rows against filling each row in turn
+{
+  let ok = 0;
+  const N = 300;
+  for (let q = 0; q < N; q++) {
+    const ws = Array.from({ length: 2 + rnd(12) }, () => 1 + rnd(9)),
+      fill = (W) => {
+        let rows = 1,
+          x = 0;
+        for (const w of ws) {
+          if (x && x + 1 + w > W) {
+            rows++;
+            x = w;
+          } else x += (x ? 1 : 0) + w;
+        }
+        return rows;
+      };
+    const words = wrap(
+        ws.map((w) => leaf(w, 1)),
+        leaf(1),
+        br()
+      ),
+      { pieces } = solve(box(words, { w: data(1) }), 1e9, {
+        ...chart(),
+        reads: ["height"],
+        box: (b) => (b.root ? [0, b.height] : []),
+      });
+    let good = true;
+    for (let W = Math.max(...ws) + 0.5; W < 80; W += 1) {
+      const least = Math.min(
+        ...pieces
+          .filter((m) => m.lo <= W && W <= m.hi && at(m.c[0] ?? 0, W) < 1e-6)
+          .map((m) => at(m.c[1] ?? 0, W))
+      );
+      good &&= least === fill(W);
+    }
+    ok += good;
+  }
+  console.log("height at every width", { N, exact: ok });
+}
+// 8. speed on the nested call used before, and one paragraph under two costs
 {
   const v = (s) => leaf(s.length, 1, s),
     seq = (x) => x.reduceRight((r, a) => beside(a, r)),
@@ -468,7 +621,7 @@ const near = (a, b) => cmp(a, b) === 0;
     [7, 80],
     [7, 20],
   ]) {
-    const s = solve(nest(n), W, Cost.pep);
+    const s = solve(nest(n), W, pep);
     console.log(
       `nested call, 128 leaves, room ${W}:`,
       s.cost.join("/"),
@@ -481,19 +634,12 @@ const near = (a, b) => cmp(a, b) === 0;
   }
   const words = "aaa bb cc ddddd".split(" ");
   const show = (m) => {
-    const out = [[]];
-    const go = (m) => {
-      if (Array.isArray(m.t)) {
-        go(m.t[1]);
-        if (m.t[0] === "under") out.push([]);
-        go(m.t[2]);
-      } else out.at(-1).push(m.t.s);
-    };
-    go(m);
-    return out.map((r) => r.join("").trimEnd());
+    const out = [];
+    for (const { d, y } of places(m)) out[y] = (out[y] ?? "") + d.s;
+    return out.map((r) => r.trimEnd());
   };
-  for (const k of ["pep", "paragraph"]) {
-    const s = solve(wrap(words.map((w) => v(w + " "))), 7, Cost[k]);
+  for (const [k, cost] of Object.entries({ pep, even })) {
+    const s = solve(wrap(words.map((w) => v(w + " "))), 7, cost);
     console.log(
       "\n" +
         k +
@@ -506,7 +652,18 @@ const near = (a, b) => cmp(a, b) === 0;
   const p = solve(
     wrap(Array.from({ length: 100 }, () => leaf(1 + rnd(9)))),
     80,
-    Cost.paragraph
+    even
   );
   console.log("\nparagraph of 100 words:", p.ms, "ms");
+}
+for (const n of [1000, 5000]) {
+  const s = solve(
+    wrap(
+      Array.from({ length: n }, () => leaf(1 + rnd(9))),
+      leaf(1)
+    ),
+    80,
+    even
+  );
+  console.log(`paragraph of ${n} words:`, s.ms, "ms");
 }

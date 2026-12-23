@@ -1,56 +1,117 @@
-# bestFit: one rule for text and railroad diagrams
+# bestFit: one solver for text, railroads and charts
 
-Working note, 2026-12-23, eighth version. Not signed off. The prototypes run with `node --stack-size=50000`.
+Working note, 2026-12-23, ninth version. Not signed off. Everything runs with plain `node`.
 
-Read for this version: _A Pretty Expressive Printer_ (PEP, Porncharoenwase, Pombrio and Torlak, OOPSLA 2023, arXiv 2310.01530) with its Racket and OCaml code, and _Automatic Layout of Railroad Diagrams_ (Chiplunkar and Pit-Claudel, ECOOP 2026, arXiv 2509.15834) with its Scala code.
+Read for this: _A Pretty Expressive Printer_ (PEP, Porncharoenwase, Pombrio and Torlak, OOPSLA 2023, arXiv 2310.01530) with its Racket and OCaml code, and _Automatic Layout of Railroad Diagrams_ (Chiplunkar and Pit-Claudel, ECOOP 2026, arXiv 2509.15834) with its Scala code.
 
-## The rule
+`gallery.svg` shows code, a railroad diagram, a justified paragraph, a flex row and charts inside a chart, all from `solver.mjs`.
 
-A part has a box, an entry and an exit. In a sequence, the entry of the next part goes at the exit of the part before it.
+## The parts
 
-- Text exits at the end of its last line.
-- A wrapped railroad sequence exits at the right edge, on its last row.
-- A railroad branch exits at the right edge, level with where it was entered.
+A description is read like text. Each part goes at the end of the row the last one left open.
 
-`bestFit` keeps every layout of a part that no other layout beats, for each column the part can start at. That is PEP's method, with the box and the exit added to what is compared.
+| Part            | Meaning                                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| `leaf(w, h)`    | a thing, or a gap                                                                                |
+| `br()`          | end the row, start the next one at the left edge                                                 |
+| `beside(a, b)`  | a, then b                                                                                        |
+| `choose([...])` | any one of these                                                                                 |
+| `edge(a)`       | a, with the left edge moved to where it starts                                                   |
+| `box(a)`        | a as one thing: what follows goes to its right, on its first row. It can have a size and a scale |
+
+Everything else is written with these six:
+
+- **A wrap** is a row with a choice between a gap and a break at each place.
+- **A railroad branch** is a gap, a box with one row over another, and a gap.
+- **A paragraph** is a wrap whose gaps are springs, with one more spring at the end.
+- **A stack** is parts with breaks between them.
+- **Plain boxes and arrows, or today's GoFish**, are the case with no `choose`.
+
+Prices for a choice or a break sit in the description, on a leaf or the break. So "each extra row of a label costs 1" is part of the spec and not of the cost function.
+
+Two things follow from reading like text. If a part is taller than the row so far, the whole row moves down. A wrap leaves off at the end of its last row, so that text can go on from there. Put it in a box to go on to its right instead.
+
+## Lengths and scales
+
+A length is a number of pixels, or a line in the scale of the box it is in. **A box can set its own scale: the largest at which its rows fit in it.** That is one mechanism for:
+
+- the data scale of a chart
+- `fr` in a flex row
+- the cell size of a waffle
+- the largest type that fits
+- the height of a part at every width, which is what `measure` would need (the width is the scale)
+
+These nest. A chart can sit in the label of another chart, with neither knowing.
+
+A layout is then a function from where it starts, its room and the scale to its best sizes and costs, and a choice picks between functions. At any one scale the solver keeps the layouts nothing else beats. Sizes are lines, so one layout beats another on a single range of scales, and the comparison is exact.
+
+**Springs** are the short form of the same thing, for a row whose breaks are not known yet. A leaf can say how far it stretches and shrinks. When a row ends, the solver works out how far its springs move to fill the room, tells the cost, and places the parts with it. A flex row written with springs and with a box scale gives the same widths, 1000 of 1000.
+
+**Tidy trees** are springs too. Place each child as near to its left neighbor as their outlines allow. If it then overlaps an earlier sibling, let the gaps between those two stretch until the outlines only touch. This gives exactly d3's tree on 5000 of 5000 random trees of about 46 nodes (`tidy-check.mjs`). The solver sets the springs. The outlines are worked out in the check, because the solver knows widths and not outlines.
 
 ## The cost
 
-A generic version of PEP's cost factory. A cost is a list of numbers, added place by place and compared in order, charged at four moments:
+A cost is a list of numbers, added place by place and compared in order.
 
-| Hook                                                            | Charged when                                    | In PEP                   |
-| --------------------------------------------------------------- | ----------------------------------------------- | ------------------------ |
-| `extend({ from, to, room })`                                    | a row grows                                     | `text(column, length)`   |
-| `row({ end, ...sums, room, height, depth, last, broke, prev })` | a row closes                                    | `nl(indent)`             |
-| `option(i)`                                                     | a choice takes alternative `i`                  | (`cost` in the document) |
-| `box({ width, height, room, tall, root })`                      | a box is done: every cell, and the whole layout |                          |
+| Hook                                                          | Charged when                     | In PEP                 |
+| ------------------------------------------------------------- | -------------------------------- | ---------------------- |
+| `extend({ from, to, room })`                                  | a row grows                      | `text(column, length)` |
+| `row({ end, ...sums, room, fill, depth, last, broke, prev })` | a row ends                       | `nl(indent)`           |
+| `box({ width, height, room, tall, scale, root })`             | a box is done, and the whole one |                        |
 
-A cost names what it wants added up along a row, for example `sums: ["stretch", "shrink"]`. Any item, gap or break can carry those numbers, and rows arrive with their totals. The solver knows none of the names. It knows only `end`, because placing the next part needs it.
+`fill` is how far the row's springs moved. `broke` is the break that ended it. `carry(row)` charges nothing: what it returns is `prev` for the next row. `sums` names more numbers to add up along a row.
 
-`broke` is what the break that closed the row says about itself, such as a hyphen's penalty. `carry(row)` charges nothing: it returns a small summary that the next row gets as `prev`.
+| Objective      | `extend`                                                      | `row`                              | `box`                         |
+| -------------- | ------------------------------------------------------------- | ---------------------------------- | ----------------------------- |
+| PEP            | squared overflow                                              | 1                                  |                               |
+| Railroads      | squared overflow                                              | 16 ^ depth                         | height of the whole           |
+| Even paragraph | squared overflow                                              | squared empty room, 0 for the last |                               |
+| Knuth-Plass    | overflow past what can shrink, squared                        | demerits                           |                               |
+| Typst          | 1 when a row can no longer shrink enough, no growing after it | its cost                           |                               |
+| Charts         | overflow                                                      |                                    | overflow in height, the scale |
 
-PEP's `nl` sees only the indent of the next line. Here `row` also sees how the closed row ended, how tall it was and how deeply it is nested. Railroads need the height and depth, and even paragraphs need the end.
+For charts, the prices in the description come first and then the largest scale. `chart({ worth })` weighs the scale against the prices instead, which is better in practice: with prices first, a label on one row can win with bars of almost no length.
 
-| Objective                            | `extend`                                                            | `row`                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| PEP                                  | squared overflow                                                    | 1                                                                        |
-| Railroads (the paper's wrap penalty) | squared overflow                                                    | 16 ^ depth, then height                                                  |
-| Even paragraph                       | squared overflow                                                    | squared empty room, 0 for the last row                                   |
-| Knuth-Plass                          | overflow past what can shrink, squared                              | demerits, from stretch, shrink, `broke` and `prev`                       |
-| Typst                                | 1 when a row can no longer shrink enough, and no growing after that | its cost, from `stretch`, `shrink`, `spaces`, `gaps`, `broke` and `prev` |
-| Waffle                               | none                                                                | none: each grid carries its own cost, minus the cell size                |
-| `firstFit`                           | overflow                                                            | none, with `option: i => [i]` second                                     |
+A cost may promise two things, which only make the search faster:
 
-**What the solver keeps.** Two layouts of a part are compared only on what something later reads: the exit, then the right edge if a wrap or branch is present, then heights if the cost reads them. For text under PEP's cost only the exit is left, which is PEP's own rule. On the 128-leaf call it keeps at most 5 layouts of a part. Layouts whose `carry` differs are kept apart.
+- `monotone`: growing never costs less further right, and a smaller row or box never costs more. PEP asks for the first.
+- `nonneg`: the first number is never negative. The solver then looks for a layout with none of it first, and allows more only if there is none. The answer is still the best. This does the work of PEP's width limit without giving up on overflow.
 
-**What a cost may promise.** Both promises only make the search faster.
+## Speed
 
-- `monotone`: growing never costs less further right, and closing a shorter row never costs more. PEP requires the first of these. Even paragraphs and Knuth-Plass do not promise it.
-- `nonneg`: the first number charged is never negative. The solver then looks for a layout with no overflow first, and allows more only if there is none. Every layout it refused costs more than the one it returns, so the answer is still the best. This does the work of PEP's width limit without giving up on overflow.
+- **Two layouts are compared only on what something later reads.** For text that is where they leave off. Heights count only if a cost or a box reads them.
+- **The last part of a box ends its row**, so where it leaves off is forgotten. This made Knuth-Plass about 10 times faster.
+- **A part is remembered only where two ways to it can meet**, which is after another part.
+- **Long text is solved from the inside out**, so it needs no larger stack.
+
+| Case                                    | Time            |
+| --------------------------------------- | --------------- |
+| the bar charts in `bars.svg`            | 0 to 4 ms       |
+| Knuth-Plass, a hyphenated paragraph     | 10 ms           |
+| even paragraph, 100 / 1000 / 5000 words | 6 / 71 / 484 ms |
+| railroad, 180 parts                     | 6 to 71 ms      |
+| nested call, 128 leaves                 | 240 ms          |
+| waffle, 73 cells, the largest cell      | 0.2 to 0.4 s    |
+| largest type that fits, 10 to 50 words  | 60 ms           |
+
+Waffles and wide nested calls are the slow cases.
+
+## Checks
+
+`checks.mjs` and `scale-check.mjs`:
+
+- PEP's cost: best on 3000 of 3000 random texts, 1213 of which must overflow.
+- Railroads: best on 1500 of 1500, against the paper's definition, and 500 of 500 for its three goals in each of three orders.
+- 3000 random mixes of all six parts with random costs, against a listing of every layout that shares no code with the solver: all best.
+- 1000 random mixes with data-sized parts and boxes with their own scale. At 7 scales each, the function agreed with the same description with its sizes fixed at that scale.
+- Labels inside or after bars: 1500 of 1500, as a function and as a box with its own scale. Labels that wrap or turn: 1500 of 1500.
+- Even paragraph 300 of 300, height at every width 300 of 300, waffles 5 of 5, largest type 40 of 40.
+
+The random numbers in earlier versions repeated after about ten thousand, so those checks tried far fewer different cases than they said. With a better generator, three small faults showed up and were fixed.
 
 ## Knuth-Plass, against TeX
 
-`knuthPlass()` in `solver.mjs` is TeX's cost: badness from how far the glue stretches or shrinks, in TeX's integer arithmetic, the line and hyphen penalties, and the extra demerits for two hyphenated lines in a row, a hyphen before the last line, and a tight line next to a loose one. A paragraph is a `wrap` with TeX's glue and hyphens in its gaps.
+`knuthPlass()` in `costs.mjs` is TeX's cost: badness from how far the glue stretches or shrinks, in TeX's integer arithmetic, the line and hyphen penalties, and the extra demerits for two hyphenated lines in a row, a hyphen before the last line, and a tight line next to a loose one. A paragraph is a row of words with TeX's glue and hyphens as choices between them, and a spring at the end, which is what makes the last line free.
 
 LuaTeX measured and broke 400 paragraphs of these docs at 90 to 430 pt, hyphenated by TeX, with its first pass (no hyphens) turned off:
 
@@ -66,15 +127,15 @@ LuaTeX measured and broke 400 paragraphs of these docs at 90 to 430 pt, hyphenat
 - The two that differ in lines have equal demerits.
 - When one candidate is left to end a paragraph, TeX adds nothing for the last line (13 of the 185 at tolerance 200). The comparison allows for it. It cannot change the lines.
 - At tolerance 200 TeX prefers an overfull line to one looser than the tolerance. Here overflow is counted first and looseness second, so the two want different things there. Tolerance 10000 is the fair comparison.
-- About 5 ms a paragraph, 43 ms at most.
+- About 10 ms a paragraph, 40 ms at most.
 
-`knuth-plass.mjs` runs the first 30 paragraphs. To make the data again, run `luatex -interaction=batchmode knuth-plass.tex`, then `read-tex.py`.
+This table is from the version before the rewrite into six parts. `knuth-plass.mjs` runs the first 30 paragraphs, and those give the same result now (42 of 42 that TeX could set). To make the data again, run `luatex -interaction=batchmode knuth-plass.tex`, then `read-tex.py`.
 
 Not covered: TeX's `looseness`, lines of different lengths, emergency stretch, and breaking pages.
 
 ## Typst's cost, against Typst
 
-`typst()` in `solver.mjs` is the cost in Typst's source. It asks for four sums: stretch, shrink, the number of spaces (to share out stretching past the limit), and the number of places the row could have broken (a last row without any is a lone word).
+`typst()` in `costs.mjs` is the cost in Typst's source. Beside stretch and shrink it asks for two sums: the number of spaces (to share out stretching past the limit), and the number of places the row could have broken (a last row without any is a lone word).
 
 Typst 0.14.2 broke 900 paragraphs of these docs at 40 to 380 pt, a quarter of them without hyphenation. Kerning, ligatures and hanging punctuation were off, so that a word is as wide as its letters.
 
@@ -82,46 +143,7 @@ Typst 0.14.2 broke 900 paragraphs of these docs at 40 to 380 pt, a quarter of th
 - 3 differ, and there the lines found here cost less by this reading of Typst's cost. Replaying Typst's two passes from its source gives the lines found here and not Typst's, so something in Typst is not understood yet.
 - Typst charges the same for any row that runs over. By that cost alone, one row holding the whole paragraph is the cheapest. Typst avoids it in its search, which drops a row at the first break after it runs over. Here that rule is part of the cost.
 
-`typst.mjs` runs the first 60 paragraphs. `read-typst.py` makes the data.
-
-## Checks
-
-`generic-cost.mjs`:
-
-- PEP's cost: best on 3000 of 3000 random texts, 1443 of which must overflow.
-- Railroad cost: best on 1500 of 1500 small diagrams, against listing every wrap and scoring it by the paper's definition of the wrap penalty.
-- The railroad paper's three goals (fewer and shallower wraps, wider content, lower height), in three different orders: best on 500 of 500 each.
-- Even paragraph: equal to the textbook method on 300 of 300.
-- 3000 random costs, half without the promise: pruning never lost the best layout.
-- Speed: a 128-leaf call takes about 90 ms. Railroads of 180 parts took 3 to 67 ms; before `nonneg`, one of three was stopped at 2 s. An even paragraph of 100 words went from 9 s to 2 ms.
-
-The railroad paper also ships a local score, which guesses from how wide a part would be with no wrapping. It is a way of searching and not a goal, so it is not here.
-
-## One scale for the whole chart
-
-In a chart, sizes depend on the data scale, and the scale on the room that is left. So a layout is not one size. **It is a function from where it starts, its room and the scale to its best sizes and costs, and `bestFit` chooses between functions.** Text is the case with no data-sized part. Today's GoFish is the case with no choices.
-
-`solver.mjs` is one solver for all of it: text that flows, paragraphs, railroads, boxes and charts. A length is a number, or a line in the scale. A layout holds on a range of scales. Two rules do the work:
-
-- **At any one scale, keep the layouts worth having.** Sizes are lines, so one layout beats another on a single range of scales, and the comparison is exact.
-- **Where a `max` changes sides, the range is cut.** This includes "does it fit". A label that needs 90 in a bar of 24 per unit fits from scale 3.75 up.
-
-A cost is written once, with `plus`, `minus`, `times` and `max`, and the solver finds the pieces. With no data-sized part these are plain arithmetic, so the costs of TeX and Typst did not change.
-
-`scale-check.mjs`:
-
-- 500 random descriptions that mix flowing text, railroads, wraps, boxes and choices, with data-sized parts and random costs. At 7 scales each, the function agreed with the same description with its sizes fixed at that scale, for all 500. Something fits at 1708 of those 3500 scales.
-- Labels inside or after their bars: the same as trying every combination on 1500 of 1500 random charts, and the same least cost at all 35400 scales tried.
-- Labels that wrap or turn, and a label column that takes room from the bars: 1500 of 1500.
-- Waffles with the cell size as the scale: the largest cell at all 5 sizes, 0.2 s each. The largest type that fits a box: 40 of 40, about 130 ms each.
-
-The older checks (PEP, railroads, TeX, Typst, random costs) give the same results as before the merge, somewhat slower.
-
-Not done yet:
-
-- **Costs in a data-sized row must be made of lines.** A squared cost is refused with an error.
-- **Two data scales at once**, and rounding the axis to nice numbers.
-- **Jumps in GoFish.** Its functions (`solver/pwl.ts`) are made for sums and maxes, which have no jumps. A choice has them.
+These counts are also from before the rewrite. `typst.mjs` runs the first 60 paragraphs, and all 60 have the same lines now. `read-typst.py` makes the data.
 
 ## Space between labels
 
@@ -130,14 +152,6 @@ A wrapped label is hard to read when the next label is as close as its own secon
 This needs no new cost. The bars share the height in equal bands, and the spec says how far apart labels must be. A label that would come closer does not fit its band, so the wrap is not a candidate. In `bars-sideways.svg`, at 180 px tall, five labels wrap when labels may be 2 px apart, and none when they must be 10 px apart. At 240 px tall there is room for both, and the wrapped layouts come back.
 
 A softer version is a price that grows as the space shrinks, like glue. It allows a tight label when the longer bars are worth it.
-
-## Glue, fr and tidy trees
-
-A line of text is a scope with a scale of its own. Each gap is a length in that scale: natural size plus stretch times the scale. The line's scale is the one that makes the sum equal the room. That is what `fr` does in a row, and what the data scale does in a chart. Knuth-Plass adds two things: gaps shrink at a different rate than they stretch, which is a function with a bend at 0, and the cost is read from the line's scale.
-
-A tidy tree does it too. When two subtrees touch and are pushed apart, the siblings between them share the extra space equally: gaps of 1, stretched to fill. This matched d3's tree on 1000 of 1000 random trees with one contact, 704 of which were pushed (`tidy-check.mjs`). What differs is where the room comes from. In text it is given. In a tree it is where the outlines of the two subtrees touch, which needs an outline and not only a width.
-
-So there may be one kind of length: pixels, plus so much of the row's scale, plus so much of the chart's. In `solver.mjs` stretch and shrink are still numbers that only the cost reads, and nothing is placed with them.
 
 ## A choice layer over other solvers
 
@@ -154,18 +168,13 @@ The solver of an alternative can then be anything:
 | Numerical (Penrose, L-BFGS)    | a low-energy layout, maybe not the lowest | its box, with its energy as the cost |
 | `bestFit`                      | the cheapest combination of alternatives  | its kept layouts are the answer      |
 
-`generic-cost.mjs` has a small case of the second row: labels pushed apart by gradient descent, on one row or two, with `bestFit` picking by energy.
+`checks.mjs` has a small case of the second row: labels pushed apart by gradient descent, on one row or two, with `bestFit` picking by energy.
 
 The choice is exact when a part affects the rest only through its answer. Three things break that:
 
 - **A constraint that crosses the choice**, such as aligning something inside an alternative with something outside. The aligned position has to join the answer, and the kept lists grow with each one.
 - **A shared scale.** Handled by choosing between functions of the scale, as above.
 - **A numerical solver outside the choice.** It needs smooth changes and a choice jumps. Choosing first and polishing after works, but is not exact.
-
-## What was wrong in the first version
-
-- **Speed.** It solved a part again for every different thing that could follow it, and nesting multiplies those. PEP describes the same blowup in Yelland's printer (its Figure 19). PEP sums a part up once per starting column, without looking at what follows. On nested calls with 128 leaves that is 140 thousand steps against 11 million.
-- **Overflow.** The comparison was unfair to PEP. The first test always took the left alternative past the limit, as the paper's rules do. The real code takes the alternative with more line breaks (paper, Appendix C.5).
 
 ## Overflow, measured again
 
@@ -178,18 +187,11 @@ The choice is exact when a part affects the rest only through its answer. Three 
 
 All 3013 documents that fit were best with the limit too. With no limit, a narrow 128-leaf call took 35 thousand steps in place of 5 thousand, 13 ms in all. The paper reports 0.06 s to 0.9 s on RandOver1k and 0.4 s to 16.6 s on RandOver10k when the limit goes from 100 to 1000.
 
-## Text and railroads together
+## Not done
 
-`tips.mjs` mixes text parts, branches, wrapped sequences and choices, with parts of different heights. It matched listing every layout on 4000 of 4000 random mixes, 1341 of which must overflow. The listing uses the same placement rules, so this checks the search and not the drawing.
-
-Made-up grammar diagrams of about 150 parts took 31 to 86 ms. The kept lists reached 1200 layouts there, so much larger diagrams may be slow.
-
-The railroad paper's code tries every combination for a whole diagram, or picks each sequence's wrap with a local score. It names pretty printing as future work: "whether railroad layout can subsume pretty-printing".
-
-## Not covered yet
-
-1. Loops that run right to left, rows that stretch to the full width, collapsing brackets, and alignment choices.
-2. Indenting from an outer left edge. PEP carries that edge as a second input.
-3. Railroads and code are not drawn yet.
-
-`boxes.mjs` is from the first version: least height at every width at once, for plain boxes. It is still the shape `measure` would want.
+1. **Outlines.** The solver places a box by its width. Tidy trees and tight packing need how far each row of it reaches. GoFish has these for its stack profiles.
+2. **Costs in a data-sized row must be made of lines.** A squared cost is refused with an error.
+3. **Two scales that depend on each other**, such as x and y in one chart, and rounding an axis to nice numbers. A box has one scale.
+4. **GoFish itself.** Its functions of the scale (`solver/pwl.ts`) are made for sums and maxes, which have no jumps. A choice has them.
+5. Railroad loops that run right to left, rows that stretch to the full width, collapsing brackets, and alignment choices.
+6. **Syntax.** Nothing here is a proposal for what a user writes.

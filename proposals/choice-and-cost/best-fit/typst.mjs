@@ -1,6 +1,7 @@
 // The generic solver with Typst's cost, against real Typst. `node typst.mjs [data.jsonl]`, data from read-typst.py.
 import { readFileSync } from "node:fs";
-import { leaf, solve, typst, wrap } from "./solver.mjs";
+import { typst } from "./costs.mjs";
+import { br, choose, edge, leaf, row, rowsOf, solve } from "./solver.mjs";
 const paragraphs = readFileSync(
   process.argv[2] ?? new URL("typst.jsonl", import.meta.url),
   "utf8"
@@ -38,17 +39,29 @@ for (const p of paragraphs) {
         }
   );
   const s = solve(
-    wrap(
-      p.segs.map((w) => leaf(w)),
-      gaps
+    edge(
+      row([
+        ...p.segs.flatMap((w, i) => {
+          if (!i) return [leaf(w)];
+          const { stay, brk } = gaps[i - 1];
+          return [
+            choose([
+              leaf(stay.w ?? 0, 0, undefined, stay),
+              row([leaf(brk?.w ?? 0), br({ ...brk, w: undefined, at: i - 1 })]),
+            ]),
+            leaf(w),
+          ];
+        }),
+        leaf(0, 0, "end", { stretch: 1e15 }),
+      ])
     ),
     p.room,
     cost,
-    5000
+    { stop: 5000 }
   );
-  const breaks = [];
-  for (let q = s.m; q; q = q.t?.[0] === "under" ? q.t[1] : null)
-    if (q.at !== undefined) breaks.unshift(q.at);
+  const breaks = rowsOf(s.m.t, 0)
+    .filter((r) => r.row.broke)
+    .map((r) => r.row.broke.at);
   // the text of the rows that end at the given breaks, and their cost worked out row by row
   const text = (ends) => {
     let i = 0;
@@ -84,6 +97,7 @@ for (const p of paragraphs) {
             row[k === "w" ? "end" : k] += v;
       }
       row.end += row.broke?.w ?? 0;
+      if (row.last) row.stretch += 1e15;
       total[0] += row.end - row.shrink > p.room + 1e-6;
       total[1] += cost.row(row)[1];
       prev = cost.carry(row);

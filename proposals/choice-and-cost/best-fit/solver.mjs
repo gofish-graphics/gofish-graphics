@@ -1,30 +1,39 @@
-// One layout solver, with choices and a data scale.
+// One layout solver, with choices and scales.
 //
-// A LENGTH is a number of pixels, or a line in the chart's scale: data(k, b) is k * scale + b.
+// A LENGTH is a number of pixels, or a line in the scale of the box it is in: data(k, b) is k * scale + b.
 //
-// A LAYOUT is placed at an entry, in a row that may already have something on it, and has an exit, where the next part goes.
-// Its sizes and costs are lengths, and hold on a range of scales, lo to hi. What a description stands for is the list of
-// layouts worth having: at any one scale, the ones there that nothing else beats. So a description is a function from where
-// it starts, its room and the scale to its best sizes and costs. Text is the case with no data-sized part.
+// A DESCRIPTION is a sequence of parts, read like text. Each part goes at the end of the row the last one left open.
+//   leaf(w, h)     a thing w wide and h tall
+//   br()           ends the row and starts the next one at the left edge
+//   beside(a, b)   a, then b
+//   choose([...])  any one of these
+//   edge(a)        a, with the left edge moved to where a starts
+//   box(a)         a as one thing. What follows goes to its right, on its first row. A box can have a size, and a scale
+// Everything else is written with these. A wrap is a row with a choice between a gap and a break at each place.
 //
-// A COST is a list of numbers (or lengths), added place by place and compared in order. It says any of:
-//   sums: ["stretch", ...]  numbers to add up along a row. Any item, gap or break may carry them, by name
-//   extend({ from, to, room }) -> list, charged as a row grows. `from` and `to` are rows: { end, ...sums }
-//   row({ end, ...sums, room, height, depth, last, broke, prev }) -> list, charged when a row closes. `broke` is the break
-//     that closed it, if a wrap did. `prev` is what `carry` said about the row before
+// A LAYOUT of a part holds on a range of scales, lo to hi. What a part stands for is the list of layouts worth having: at any
+// one scale, the ones there that nothing else beats. So a part is a function from where it starts, its room and the scale to
+// its best sizes and costs. Text is the case with no scale in it.
+//
+// A COST is a list of numbers (or lengths), added place by place and compared in order. Any leaf or break can carry one, as
+// `cost`. The rest is charged by the cost given to `solve`, which can say any of:
+//   extend({ from, to, room }) -> list, as a row grows. `from` and `to` are rows: { end, ...sums }
+//   row({ end, ...sums, room, fill, depth, last, broke, prev }) -> list, when a row ends. `broke` is the break that ended it,
+//     `prev` is what `carry` said about the row before, and `fill` is how far its springs moved to fill the room
+//     A box with its own scale only knows its room once its rows are done, so their `room` is Infinity
 //   carry(the same) -> a number or string the next row's `prev` gets. Layouts that differ in it are kept apart
-//   option(i) -> list, charged when a choice takes alternative i
-//   box({ width, height, room, tall, root }) -> list, charged when a box is done: every cell, and the whole layout
-//   reads: ["height", "width"]  `row` or `box` looks at heights, or `box` at the width
-//   monotone: true      growing by the same amount never costs less further right (PEP asks the same of `text`), and closing
-//                       a row that ends sooner, or is shorter, never costs more
+//   box({ width, height, room, tall, scale, root }) -> list, when a box is done, and for the whole layout
+//   sums: ["spaces", ...]       more numbers to add up along a row. Any leaf can carry them, by name
+//   reads: ["height", "width"]  `box` looks at these
+//   monotone: true      growing by the same amount never costs less further right (PEP asks the same of `text`), and a row or
+//                       a box that is smaller never costs more
 //   nonneg: true        the first number charged is never negative, so the search can try with 0 of it first, then allow more
-// A cost that may meet data-sized lengths works them out with plus, minus, times and max below, not with + and Math.max.
+// A cost that may meet lengths with a scale in them works them out with plus, minus, times and max, not with + and Math.max.
 
 // ---------------- lengths
 export const data = (k, b = 0) => (k ? { k, b } : b);
-export const at = (f, s) => (typeof f === "number" ? f : f.k * s + f.b);
 const num = (f) => typeof f === "number";
+export const at = (f, s) => (num(f) ? f : f.k * s + f.b);
 export const plus = (f, g) =>
   num(f) && num(g)
     ? f + g
@@ -32,12 +41,14 @@ export const plus = (f, g) =>
 export const times = (n, f) => (num(f) ? n * f : data(n * f.k, n * f.b));
 export const minus = (f, g) =>
   num(f) && num(g) ? f - g : plus(f, times(-1, g));
+const through = (f, g) => (num(f) ? f : plus(times(f.k, g), f.b)); // f at a scale that is itself a length
 const EPS = 1e-9;
+const settled = (f) => (num(f) && Math.abs(f) < 1e-7 ? 0 : f); // rounding left over where two lines cross
 const middle = (lo, hi) => (hi === Infinity ? lo + 1 : (lo + hi) / 2);
 // The range being worked on. `max` answers for the whole range. If its two lengths cross inside it, it says so in `cuts`.
 let now;
 export const max = (f, g) => {
-  if (num(f) && num(g)) return Math.max(f, g);
+  if (num(f) && num(g)) return f > g ? f : g;
   const d = minus(f, g);
   if (num(d)) return d >= 0 ? f : g;
   const s = -d.b / d.k;
@@ -45,20 +56,24 @@ export const max = (f, g) => {
     now.cuts.push(s);
   return at(d, middle(now.lo, now.hi)) >= 0 ? f : g;
 };
+export const min = (f, g) => times(-1, max(times(-1, f), times(-1, g)));
 // Work out a layout on a range of scales, in parts: wherever a max changes sides, the range is cut and each part done again
-const on = (lo, hi, work) => {
+const on = (lo, hi, work, out = []) => {
   now = { lo, hi, cuts: [] };
-  const m = work();
-  if (!now.cuts.length) {
+  const m = work(),
+    { cuts } = now;
+  if (!cuts.length) {
     m.lo = lo;
     m.hi = hi;
-    return [m];
+    out.push(m);
+    return out;
   }
-  const ends = [lo, ...now.cuts.sort((a, b) => a - b), hi],
-    out = [];
-  for (let i = 1; i < ends.length; i++)
-    if (ends[i] - ends[i - 1] > EPS * (1 + ends[i - 1]))
-      out.push(...on(ends[i - 1], ends[i], work));
+  cuts.sort((a, b) => a - b).push(hi);
+  for (const s of cuts)
+    if (s - lo > EPS * (1 + lo)) {
+      on(lo, s, work, out);
+      lo = s;
+    }
   return out;
 };
 // the part of a range where f <= g: always one range
@@ -75,39 +90,48 @@ const same = (f, g) => {
   const d = minus(f, g);
   return num(d) && Math.abs(d) < EPS;
 };
-const name = (f) => (num(f) ? f : `${f.k}s${f.b}`);
 
 // ---------------- descriptions
 let id = 0;
 const mk = (t, o) => ({ t, ...o, id: id++ });
-// more: sums such as { stretch: 2 }, and `above`, how much of h is above the line (half if not given). s: for the drawing
-export const leaf = (w, h = 1, s, more) => mk("leaf", { ...more, w, h, s }),
-  beside = (a, b) => mk("beside", { a, b }), // b starts at a's exit
+// `more`: above (how much of h is above the line, half if not given), cost, stretch and shrink (a spring: how much wider or
+// narrower it can get), and any of the cost's sums. s: for the drawing. For a leaf another solver lays out, `run` answers
+// { start, room } with { w, h, cost, ... }.
+export const leaf = (w, h = 0, s, more) => mk("leaf", { ...more, w, h, s }),
+  solved = (run, s) => mk("leaf", { run, s, h: 0 }),
+  br = (more) => mk("br", { ...more }),
+  beside = (a, b) => mk("beside", { a, b }),
   choose = (xs) => mk("choose", { xs }),
-  alt = (a, b) => choose([a, b]);
-export const lines = (a, b) => mk("lines", { a, b }); // close a's row, start b at the same left edge
+  edge = (a, by) => mk("edge", { a, by }), // by: how far past the old left edge, instead of where a starts
+  // w: its room, and its width whatever is in it. h: its height; what is inside sits `align` of the way down, 0 at the top and
+  // 1 at the bottom. fit: it has a scale of its own, as large as fits
+  box = (a, { w, h, align = 0.5, fit = false, s } = {}) =>
+    mk("box", { a, w, h, align, fit, s });
+// written with those
 export const row = (xs) => xs.reduceRight((r, a) => beside(a, r)),
-  stack = (xs) => xs.reduceRight((r, a) => lines(a, r));
-export const priced = (cost, a) => mk("priced", { cost, a }); // a, which costs this list more
-export const branch = (a, b, k = 2) => mk("branch", { a, b, k }); // railroad: a over b in brackets k wide; their rows are one level deeper
-export const solved = (run) => mk("solved", { run }); // a layout another solver makes: run({ start, room }) -> { w, h, cost }
-// A box w wide with rows of its own, which have w as their room. With h it is also that tall, and what is inside sits
-// `align` of the way down it: 0 at the top, 1 at the bottom. Without h it is as tall as its rows, and hangs from the line.
-export const cell = (w, a, { h, align = 0.5, s } = {}) =>
-  mk("cell", { w, a, h, align, s });
-// rows of items. gaps[i] sits after item i: { stay: { w, ...sums }, brk: { w, ...sums, next, ... } }. `stay` is there when the
-// row goes on. When it breaks, `brk.w` (a hyphen) ends this row, `brk.next` starts the next one, and the cost gets `brk`.
-export const wrap = (xs, gaps = []) => mk("wrap", { xs, gaps });
-const parts = (d) => d.xs ?? [d.a, d.b].filter(Boolean);
+  lines = (a, b, more) => edge(row([a, br(more), b])),
+  stack = (xs) => xs.reduceRight((r, a) => lines(a, r)),
+  alt = (a, b) => choose([a, b]),
+  priced = (cost, a) => beside(leaf(0, 0, undefined, { cost }), a),
+  // the first is free, the second costs n, the third 2n
+  prefer = (n, xs) => choose(xs.map((x, i) => (i ? priced([0, n * i], x) : x))),
+  // rows of parts, with a gap or a break between each two
+  wrap = (xs, gap = leaf(0), brk = br()) =>
+    edge(row(xs.flatMap((x, i) => (i ? [choose([gap, brk]), x] : [x])))),
+  // a railroad branch: a over b, in brackets k wide
+  branch = (a, b, k = 2) => row([leaf(k), box(lines(a, b)), leaf(k)]);
 const some = (d, is, seen = new Set()) =>
   !seen.has(d) &&
-  (seen.add(d), is(d) || parts(d).some((q) => some(q, is, seen)));
+  (seen.add(d),
+  is(d) || (d.xs ?? [d.a, d.b]).some((q) => q && some(q, is, seen)));
 
 // ---------------- costs
 export const add = (p, q) => {
+  if (!q?.length) return p;
+  if (!p.length) return q;
   const n = Math.max(p.length, q.length),
-    o = [];
-  for (let i = 0; i < n; i++) o.push(plus(p[i] ?? 0, q[i] ?? 0));
+    o = Array(n);
+  for (let i = 0; i < n; i++) o[i] = plus(p[i] ?? 0, q[i] ?? 0);
   return o;
 };
 export const cmp = (p, q) => {
@@ -120,63 +144,89 @@ export const cmp = (p, q) => {
 };
 const checked = (c) => {
   for (const f of c)
-    if (num(f) ? Number.isNaN(f) : !(f?.k === f?.k && f?.b === f?.b))
-      throw Error("this cost cannot take a data-sized length");
+    if (num(f) ? f !== f : !(f?.k === f?.k && f?.b === f?.b))
+      throw Error("this cost cannot take a length with a scale in it");
   return c;
 };
+const FREE = [];
+const DEEP = 400;
+class Deep {
+  constructor(d, R) {
+    this.d = d;
+    this.R = R;
+  }
+}
 
 // ---------------- the solver
-// A layout m: { end, s, prev, room } is its open row, s its sums, and hu/hd that row's height above/below the line; x is the
-// exit, y the exit's drop, 0 if `one` row; r the right edge; up/dn the whole box about the entry; c the cost so far.
+// Where a part starts, R: { end, s } the open row and its sums, { left, room, z } its left edge, room and depth, and `prev`.
+// A layout m of it: { end, s, prev } where it leaves off, r its right edge, c its cost. Its rows: `one` if it never breaks,
+// then u/d is the height above/below the line of its only row. If it breaks, u/d is its first row, U/D its last, which stays
+// open, and `mid` the height of the rows between. So putting two parts together joins the last row of one with the first
+// row of the other.
 export function solve(
   root,
   room,
   cost,
-  { tall, stop = 20000, keepAll = false } = {}
+  { stop = 20000, keepAll = false } = {}
 ) {
   const t0 = Date.now(),
     mono = !!cost.monotone,
-    rowCost = cost.row ?? (() => []),
-    names = cost.sums ?? [],
-    zeros = names.map(() => 0);
-  let steps = 0,
+    springs = some(root, (d) => d.stretch || d.shrink),
+    names = [
+      ...new Set([
+        ...(springs ? ["stretch", "shrink"] : []),
+        ...(cost.sums ?? []),
+      ]),
+    ],
+    zeros = names.map(() => 0),
+    seen = new Set(),
+    shared = new Set(); // parts used in two places
+  some(root, (d) => {
+    for (const q of d.xs ?? [d.a, d.b])
+      if (q) (seen.has(q) ? shared : seen).add(q);
+    return false;
+  });
+  let depth = 0,
+    steps = 0,
     most = 0,
-    memo,
     budget,
-    refused; // a first number the budget turned away
-  // compare only what something later reads: the open row and the exit always, the right edge if a branch or an inner wrap
-  // is present, heights if the cost or a box reads them
+    refused, // a first number the budget turned away
+    memo,
+    spots; // left edge, room and depth, by number
+  // compare only what something later reads
   const wide = cost.reads?.includes("width"),
     high =
       cost.reads?.includes("height") ||
-      some(root, (d) => d.h !== undefined && d.t === "cell");
-  const inner = (d) => some(d, (q) => q !== root && q.t === "wrap");
-  const right =
-      wide ||
-      some(root, (d) => d.t === "branch" || (parts(d).length > 1 && inner(d)))
-        ? ["r"]
-        : [],
-    heights = high ? ["up", "dn", "hu", "hd"] : [];
-  // what must be equal, not just no worse: a wider layout can be the better one when `box` reads the width
-  const equal = wide ? ["r"] : [],
-    level = [...equal, ...(high ? ["y", "one"] : [])];
-  const openKeys = ["end", "x", ...right, ...heights],
-    openSame = mono ? level : [...level, "end", "x"],
-    closedKeys = [...right, ...(high ? ["up", "dn"] : [])];
-  const within = (m) => {
+      some(root, (d) => d.t === "box" && d.h !== undefined),
+    right =
+      wide || some(root, (d) => d.t === "box" && (d.fit || d.w === undefined));
+  const upTo = [
+      ...(right && !(wide && !mono) ? ["r"] : []),
+      ...(high ? ["u", "d", "mid", "U", "D"] : []),
+      ...(mono ? ["end"] : []),
+    ],
+    equal = [...(mono ? [] : ["end"]), ...(wide && !mono ? ["r"] : [])];
+  const within = (m, out) => {
     const f = m.c[0] ?? 0;
-    if (f === Infinity) return [];
+    if (f === Infinity) return;
     const r = below(f, budget, [m.lo, m.hi]);
-    if (r && r[0] === m.lo && r[1] === m.hi) return [m];
+    if (r && r[0] === m.lo && r[1] === m.hi) return void out.push(m);
     const past = at(f, middle(m.lo, m.hi));
     refused = Math.min(refused, past > budget ? past : budget + 1e-6);
-    return r ? [{ ...m, lo: r[0], hi: r[1] }] : [];
+    if (r) out.push({ ...m, lo: r[0], hi: r[1] });
+  };
+  const alike = (p, q) => {
+    if (p.prev !== q.prev || (high && p.one !== q.one)) return false;
+    for (let i = 0; i < names.length; i++)
+      if (!same(p.s[i], q.s[i])) return false;
+    for (const k of equal) if (!same(p[k], q[k])) return false;
+    return true;
   };
   // the part of their shared range where p is at least as good as q
-  const beats = (p, q, keys) => {
+  const beats = (p, q) => {
     let r = [Math.max(p.lo, q.lo), Math.min(p.hi, q.hi)];
     if (r[1] < r[0]) return null;
-    for (const k of keys)
+    for (const k of upTo)
       if (mono) {
         if (!(r = below(p[k], q[k], r))) return null;
       } else if (!same(p[k], q[k])) return null;
@@ -187,62 +237,66 @@ export function solve(
     }
     return r;
   };
-  const less = (q, r) => {
-    const out = [];
+  const less = (q, r, out) => {
     if (r[0] - q.lo > EPS * (1 + q.lo)) out.push({ ...q, hi: r[0] });
     if (q.hi - r[1] > EPS * (1 + r[1])) out.push({ ...q, lo: r[1] });
-    return out;
   };
-  const prune = (a, keys, equal) => {
-    a = a.flatMap(within);
+  const cutBy = (by, q) => {
+    let left = [q];
+    for (const p of by) {
+      let next = left;
+      for (const [i, q] of left.entries()) {
+        const r = beats(p, q);
+        if (r) {
+          if (next === left) next = left.slice(0, i);
+          less(q, r, next);
+        } else if (next !== left) next.push(q);
+      }
+      left = next;
+      if (!left.length) break;
+    }
+    return left;
+  };
+  const prune = (all) => {
+    const a = [];
+    for (const m of all) within(m, a);
     if (keepAll || a.length < 2) return a;
-    const g = new Map();
+    const groups = [];
     for (const m of a) {
-      let k = m.prev + "," + m.s.map(name);
-      for (const q of equal)
-        k += "," + name(num(m[q]) || m[q].b !== undefined ? m[q] : +m[q]);
-      const l = g.get(k);
-      if (l) l.push(m);
-      else g.set(k, [m]);
+      const g = groups.find((g) => alike(g[0], m));
+      if (g) g.push(m);
+      else groups.push([m]);
     }
     const out = [];
-    for (const l of g.values()) {
+    for (const l of groups) {
       if (l.length < 2) {
-        out.push(...l);
+        out.push(l[0]);
         continue;
       }
-      const s = new Map(l.map((m) => [m, middle(m.lo, m.hi)]));
       const varies = l.some(
         (m) =>
           m.lo > 0 ||
           m.hi < Infinity ||
-          keys.some((k) => !num(m[k])) ||
-          m.c.some((f) => !num(f))
+          !num(m.end) ||
+          upTo.some((k) => !num(m[k])) ||
+          !m.c.every(num)
+      );
+      const value = new Map(
+        l.map((m) => {
+          const s = middle(m.lo, m.hi);
+          return [
+            m,
+            varies
+              ? [m.c.map((f) => at(f, s)), upTo.map((k) => at(m[k], s))]
+              : [m.c, upTo.map((k) => m[k])],
+          ];
+        })
       );
       l.sort((p, q) => {
-        const n = Math.max(p.c.length, q.c.length);
-        for (let i = 0; i < n; i++) {
-          const d = at(p.c[i] ?? 0, s.get(p)) - at(q.c[i] ?? 0, s.get(q));
-          if (d) return d;
-        }
-        for (const k of keys) {
-          const d = at(p[k], s.get(p)) - at(q[k], s.get(q));
-          if (d) return d;
-        }
-        return 0;
+        const [a, b] = [value.get(p), value.get(q)];
+        return cmp(a[0], b[0]) || cmp(a[1], b[1]);
       });
       const kept = [];
-      const cutBy = (by, q) => {
-        let left = [q];
-        for (const p of by) {
-          left = left.flatMap((q) => {
-            const r = beats(p, q, keys);
-            return r ? less(q, r) : [q];
-          });
-          if (!left.length) break;
-        }
-        return left;
-      };
       for (const m of l) {
         const left = cutBy(kept, m);
         // in order of cost, a later layout can only beat an earlier one if something varies with the scale
@@ -258,276 +312,361 @@ export function solve(
     }
     return out;
   };
-  const pruneOpen = (a) => prune(a, openKeys, openSame),
-    pruneClosed = (a) => prune(a, closedKeys, equal);
-  // work out a layout made of two, on the scales they share
-  const both = (a, b, work) => {
-    const lo = Math.max(a.lo, b.lo),
-      hi = Math.min(a.hi, b.hi);
-    if (hi < lo || (hi === lo && a.lo < a.hi && b.lo < b.hi)) return [];
-    return on(lo, hi, work);
-  };
-  const named = (s) => {
-    const o = {};
+  const named = (s, o) => {
     for (let i = 0; i < names.length; i++) o[names[i]] = s[i];
     return o;
   };
-  const summed = (s, item) => s.map((v, i) => plus(v, item[names[i]] ?? 0));
-  const grow = (from, to) =>
+  const grow = (R, end, s) =>
     cost.extend
       ? checked(
           cost.extend({
-            from: { ...named(from.s), end: from.end },
-            to: { ...named(to.s), end: to.end },
-            room: from.room,
+            from: named(R.s, { end: R.end }),
+            to: named(s, { end }),
+            room: R.room,
           })
         )
-      : [];
-  const start = (end, prev, room) => ({ end, s: zeros, prev, room });
-  // add a gap or a break's own piece to the open row of m
-  const more = (m, item) => {
-    const to = { ...m, end: plus(m.end, item.w ?? 0), s: summed(m.s, item) };
-    to.x = to.end;
-    to.r = max(m.r, to.end);
-    to.c = add(m.c, grow(m, to));
-    return to;
+      : FREE;
+  // How far a row's springs move, as a part of what they can: 0 to rest, below 0 when pressed (at most -1)
+  const filled = (m, R) => {
+    if (!springs) return 0;
+    const gap = minus(R.room, m.end),
+      [stretch, shrink] = m.s;
+    return plus(
+      stretch ? times(1 / stretch, max(0, gap)) : 0,
+      shrink ? max(-1, times(1 / shrink, min(0, gap))) : 0
+    );
   };
-  const close = (m, depth, last, broke) => {
-    const row = {
-      ...named(m.s),
-      end: m.end,
-      room: m.room,
-      height: plus(m.hu, m.hd),
-      depth,
-      last,
-      broke,
-      prev: m.prev,
-    };
+  // the open row of m, which started in R, ends
+  const close = (m, R, last, broke) => {
+    const fill = filled(m, R),
+      row = named(m.s, {
+        end: m.end,
+        room: R.at.fit ? Infinity : R.room,
+        fill,
+        depth: R.at.z,
+        last,
+        broke,
+        prev: m.prev,
+      });
     return {
-      ...m,
-      c: add(m.c, checked(rowCost(row))),
+      row,
+      c: cost.row ? checked(cost.row(row)) : FREE,
       prev: cost.carry?.(row),
     };
   };
-  const done = (m, room, tall, root) =>
-    cost.box
-      ? checked(
-          cost.box({ width: m.r, height: plus(m.up, m.dn), room, tall, root })
-        )
-      : [];
-  // the open row the next item continues, once the exit has moved to x
-  const go = (m) =>
-    same(m.x, m.end)
-      ? m
-      : { ...m, end: m.x, c: add(m.c, grow(m, { ...m, end: m.x })) };
-  const join = (a, b) => ({
-    ...b,
-    y: plus(a.y, b.y),
-    one: a.one && b.one,
-    r: max(a.r, b.r),
-    up: max(a.up, minus(b.up, a.y)),
-    dn: max(a.dn, plus(b.dn, a.y)),
-    hu: b.one ? max(a.hu, b.hu) : b.hu,
-    hd: b.one ? max(a.hd, b.hd) : b.hd,
-    c: add(a.c, b.c),
-    t: ["beside", a, b],
+  // `ends`: what goes here is the last thing in its box, so it also ends the row, and where it leaves off is forgotten
+  const place = (left, room, z, ends, fit) => {
+    const k = `${left.k},${left.b ?? left},${room.k},${room.b ?? room},${z},${ends},${fit}`;
+    let p = spots.get(k);
+    if (!p) spots.set(k, (p = { left, room, z, ends, fit, memo: [] }));
+    return p;
+  };
+  const start = (end, room, z, fit = false) => ({
+    end,
+    s: zeros,
+    prev: undefined,
+    room,
+    at: place(end, room, z, true, fit),
   });
-  const under = (a, b) => {
-    const dy = plus(a.dn, b.up);
-    return {
-      ...b,
-      y: plus(dy, b.y),
-      one: false,
-      r: max(a.r, b.r),
-      up: a.up,
-      dn: plus(dy, b.dn),
-      c: add(a.c, b.c),
-      t: ["under", a, b],
-    };
-  };
-  // the layouts of d worth having, placed into the open row R, z levels deep
-  const S = (d, R, z) => {
-    const k = `${d.id},${name(R.end)},${R.s.map(name)},${R.prev},${name(R.room)},${z}`;
-    let v = memo.get(k);
-    if (v) return v;
-    if (Date.now() - t0 > stop) throw Error("time");
-    steps++;
-    v = pruneOpen(raw(d, R, z));
-    most = Math.max(most, v.length);
-    memo.set(k, v);
-    return v;
-  };
-  // a box in the open row
-  const box = (d, R, w, up, dn, c = [], item) => {
+  // a thing in the open row
+  const thing = (d, R, w, u, dn, c, item, t) => {
     const end = plus(R.end, w);
-    const m = {
-      from: R.end,
+    let s = R.s;
+    if (names.length && item) {
+      s = names.map((n, i) => plus(R.s[i], item[n] ?? 0));
+    }
+    return {
       end,
-      s: item ? summed(R.s, item) : R.s,
+      s,
       prev: R.prev,
-      room: R.room,
-      x: end,
-      y: 0,
       one: true,
       r: end,
-      up,
-      dn,
-      hu: up,
-      hd: dn,
-      t: d,
+      u,
+      d: dn,
+      U: 0,
+      D: 0,
+      mid: 0,
+      c: add(add(grow(R, end, s), c), item?.cost),
+      t: t ?? d,
+      from: R,
     };
-    m.c = add(grow(R, m), c);
+  };
+  const join = (a, b) => {
+    const m = {
+      end: b.end,
+      s: b.s,
+      prev: b.prev,
+      one: a.one && b.one,
+      r: right ? max(a.r, b.r) : b.r,
+      u: a.u,
+      d: a.d,
+      U: b.U,
+      D: b.D,
+      mid: b.mid,
+      c: add(a.c, b.c),
+      t: [a, b],
+    };
+    if (!high) return m;
+    if (a.one) {
+      m.u = max(a.u, b.u);
+      m.d = max(a.d, b.d);
+    } else if (b.one) {
+      m.U = max(a.U, b.u);
+      m.D = max(a.D, b.d);
+      m.mid = a.mid;
+    } else m.mid = plus(plus(a.mid, b.mid), plus(max(a.U, b.u), max(a.D, b.d)));
     return m;
   };
-  const all = (f) => on(0, Infinity, f);
-  const raw = (d, R, z) => {
-    switch (d.t) {
-      case "leaf": {
-        const up = d.above ?? times(0.5, d.h);
-        return all(() => box(d, R, d.w, up, minus(d.h, up), [], d));
+  // The layouts of d worth having from R on. They are remembered where two ways to R can meet: after another part (`meet`), and
+  // for a part used in two places.
+  const S = (d, R, meet) => {
+    if (!meet && !shared.has(d)) return prune(raw(d, R));
+    const memo = (R.at.memo[d.id] ??= new Map()),
+      k = num(R.end) ? R.end : `${R.end.k},${R.end.b}`;
+    let l = memo.get(k);
+    if (!l) memo.set(k, (l = []));
+    for (const q of l)
+      if (q.prev === R.prev && q.s.every((f, i) => same(f, R.s[i]))) return q.v;
+    if (!(++steps & 255) && Date.now() - t0 > stop) throw Error("time");
+    if (depth === DEEP) throw new Deep(d, R);
+    depth++;
+    const v = prune(raw(d, R));
+    depth--;
+    if (v.length > most) most = v.length;
+    l.push({ prev: R.prev, s: R.s, v });
+    return v;
+  };
+  // Text is as deep as it is long. Past DEEP parts, what is needed next is worked out first, on a fresh stack
+  const deep = (d, R) => {
+    const todo = [new Deep(d, R)];
+    while (todo.length)
+      try {
+        depth = 0;
+        S(todo.at(-1).d, todo.at(-1).R, true);
+        todo.pop();
+      } catch (e) {
+        if (!(e instanceof Deep)) throw e;
+        todo.push(e);
       }
-      case "solved": {
-        const q = d.run({ start: R.end, room: R.room });
-        return all(() =>
-          box(d, R, q.w, times(0.5, q.h), times(0.5, q.h), q.cost, q)
-        );
-      }
-      case "cell":
-        // the box is w wide whatever is in it
-        return S(d.a, start(0, undefined, d.w), z).flatMap((a) =>
-          on(a.lo, a.hi, () => {
-            const q = close(a, z, true),
-              up = d.h === undefined ? a.up : times(0.5, d.h),
-              dn = d.h === undefined ? a.dn : up;
-            const m = box(
-              d,
-              R,
-              d.w,
-              up,
-              dn,
-              add(q.c, done(q, d.w, d.h, false))
-            );
-            m.t = ["cell", a, d];
-            return m;
+    depth = 0;
+  };
+  const inside = (d, R, w) => {
+    const own = d.fit || d.w !== undefined;
+    // where the room depends on the scale outside, a box with its own scale checks it at the end, in `boxed`
+    const I = own
+      ? start(0, d.fit && !num(w) ? Infinity : w, R.at.z + 1, d.fit)
+      : start(R.end, R.room, R.at.z + 1, R.at.fit);
+    const out = [];
+    for (const a of S(d.a, I, true))
+      on(
+        a.lo,
+        a.hi,
+        () => {
+          const up = a.u,
+            rest = a.one ? a.d : plus(plus(a.d, a.mid), plus(a.U, a.D));
+          return {
+            a,
+            c: a.c,
+            up,
+            rest,
+            wide: own ? a.r : minus(a.r, R.end),
+          };
+        },
+        out
+      );
+    return out;
+  };
+  // the largest scale at which a layout made for scales lo to hi stays in its box
+  const largest = (q, d, w) => {
+    let s = q.hi;
+    const limit = (size, most) => {
+      if (!num(size)) s = min(s, times(1 / size.k, minus(most, size.b)));
+    };
+    limit(q.wide, w);
+    if (d.h !== undefined) limit(plus(q.up, q.rest), d.h);
+    return s === Infinity ? q.lo : max(q.lo, s);
+  };
+  const charge = (q, d, w, scale, root) =>
+    cost.box
+      ? checked(
+          cost.box({
+            width: q.wide,
+            height: plus(q.up, q.rest),
+            room: w,
+            tall: d.h,
+            scale,
+            root,
           })
+        )
+      : FREE;
+  const boxed = (d, R, out) => {
+    const w = d.w ?? (d.fit ? minus(R.room, R.end) : R.room);
+    for (const q of inside(d, R, w)) {
+      const finish = () => {
+        let scale,
+          p = q;
+        if (d.fit) {
+          scale = largest(q, d, w);
+          p = {
+            ...q,
+            up: through(q.up, scale),
+            rest: through(q.rest, scale),
+            wide: through(q.wide, scale),
+            c: q.c.map((f) => settled(through(f, scale))),
+          };
+          if (!num(w) && cost.extend)
+            p.c = add(
+              p.c,
+              checked(
+                cost.extend({
+                  from: named(zeros, { end: 0 }),
+                  to: named(zeros, { end: p.wide }),
+                  room: w,
+                })
+              )
+            );
+        }
+        const u = d.h === undefined ? p.up : times(0.5, d.h),
+          dn = d.h === undefined ? p.rest : u;
+        return thing(
+          d,
+          R,
+          d.w ?? p.wide,
+          u,
+          dn,
+          add(p.c, charge(p, d, w, scale, false)),
+          d,
+          { box: d, a: q.a, scale }
         );
-      case "choose":
-        return d.xs.flatMap((q, i) =>
-          S(q, R, z).map((m) => ({
+      };
+      if (d.fit) on(0, Infinity, finish, out);
+      else on(q.lo, q.hi, finish, out);
+    }
+    return out;
+  };
+  const raw = (d, R) => {
+    const out = part(d, R);
+    if (!R.at.ends || !["leaf", "br", "box"].includes(d.t)) return out;
+    const ended = [];
+    for (const m of out)
+      on(
+        m.lo,
+        m.hi,
+        () => {
+          const { row, c } = close(m, R, true);
+          return {
             ...m,
-            c: cost.option ? add(m.c, cost.option(i)) : m.c,
-            t: ["pick", m, d, i],
-          }))
+            end: 0,
+            s: zeros,
+            prev: undefined,
+            c: add(m.c, c),
+            t: [m, { t: { row } }],
+          };
+        },
+        ended
+      );
+    return ended;
+  };
+  const part = (d, R) => {
+    const out = [];
+    switch (d.t) {
+      case "leaf":
+        on(
+          0,
+          Infinity,
+          () => {
+            const q = d.run ? d.run({ start: R.end, room: R.room }) : d,
+              u = q.above ?? times(0.5, q.h);
+            return thing(d, R, q.w, u, minus(q.h, u), FREE, q);
+          },
+          out
         );
-      case "priced":
-        return S(d.a, R, z).map((m) => ({ ...m, c: add(m.c, d.cost) }));
-      case "beside":
-        return S(d.a, R, z).flatMap((m) =>
-          on(m.lo, m.hi, () => ({ ...go(m) })).flatMap((a) =>
-            S(d.b, a, z).flatMap((b) => both(a, b, () => join(a, b)))
-          )
+        return out;
+      case "br":
+        on(
+          0,
+          Infinity,
+          () => {
+            const q = close(R, R, false, d);
+            return {
+              end: R.at.left,
+              s: zeros,
+              prev: q.prev,
+              one: false,
+              r: R.at.left,
+              u: 0,
+              d: 0,
+              U: 0,
+              D: 0,
+              mid: 0,
+              c: add(q.c, d.cost),
+              t: { br: d, row: q.row },
+            };
+          },
+          out
         );
-      case "lines":
-        return S(d.a, R, z).flatMap((m) =>
-          on(m.lo, m.hi, () => close(m, z, false)).flatMap((a) =>
-            S(d.b, start(R.end, a.prev, R.room), z).flatMap((b) =>
-              both(a, b, () => under(a, b))
-            )
-          )
-        );
-      case "branch": {
-        const inner = start(plus(R.end, d.k), undefined, R.room);
-        const shut = (q) =>
-          S(q, inner, z + 1).flatMap((m) =>
-            on(m.lo, m.hi, () => close(m, z + 1, true))
-          );
-        const B = shut(d.b);
-        return shut(d.a).flatMap((a) =>
-          B.flatMap((b) =>
-            both(a, b, () => {
-              const m = box(
-                d,
-                R,
-                minus(plus(max(a.r, b.r), d.k), R.end),
-                a.up,
-                plus(a.dn, plus(b.up, b.dn)),
-                add(a.c, b.c)
-              );
-              m.t = ["branch", a, b];
-              return m;
-            })
-          )
-        );
-      }
-      case "wrap": {
-        // before[i]: the closed rows that end just before item i
-        const n = d.xs.length,
-          before = Array.from({ length: n }, () => []),
-          out = [];
-        const after = (p, m) => (p ? both(p, m, () => under(p, m)) : [m]);
-        for (let i = 0; i < n; i++) {
-          const groups = new Map();
-          if (!i) groups.set(R.prev, [null]);
-          else
-            for (const p of pruneClosed(before[i])) {
-              const l = groups.get(p.prev);
-              if (l) l.push(p);
-              else groups.set(p.prev, [p]);
-            }
-          for (const [prev, closed] of groups) {
-            const from = i
-              ? start(plus(R.end, d.gaps[i - 1]?.brk?.next ?? 0), prev, R.room)
-              : R;
-            let row = S(d.xs[i], from, z);
-            for (let j = i; row.length; j++) {
-              if (j === n - 1) {
-                for (const m of row)
-                  for (const p of closed)
-                    for (const q of after(p, m)) out.push({ ...q, x: q.r });
-                break;
-              }
-              const { stay = {}, brk = {} } = d.gaps[j] ?? {};
-              for (const m of row)
-                for (const ended of on(m.lo, m.hi, () =>
-                  close(brk.w ? more(m, { w: brk.w }) : m, z, false, brk)
-                ))
-                  for (const p of closed)
-                    for (const q of after(p, ended))
-                      before[j + 1].push(...within({ ...q, at: j }));
-              row = pruneOpen(
-                row.flatMap((m) =>
-                  on(m.lo, m.hi, () => more(go(m), stay)).flatMap((a) =>
-                    S(d.xs[j + 1], a, z).flatMap((b) =>
-                      both(a, b, () => join(a, b))
-                    )
-                  )
-                )
-              );
-            }
+        return out;
+      case "beside": {
+        const { left, room, z, ends, fit } = R.at;
+        const more = ends
+          ? (R.at.more ??= place(left, room, z, false, fit))
+          : R.at;
+        for (const a of S(d.a, ends ? { ...R, at: more } : R)) {
+          const next = {
+            end: a.end,
+            s: a.s,
+            prev: a.prev,
+            room: R.room,
+            at: R.at,
+          };
+          for (const b of S(d.b, next, true)) {
+            const lo = Math.max(a.lo, b.lo),
+              hi = Math.min(a.hi, b.hi);
+            if (hi > lo || (hi === lo && (a.lo === a.hi || b.lo === b.hi)))
+              on(lo, hi, () => join(a, b), out);
           }
         }
         return out;
       }
+      case "choose":
+        for (const x of d.xs) out.push(...S(x, R));
+        return out;
+      case "edge":
+        return S(d.a, {
+          ...R,
+          at: place(
+            d.by === undefined ? R.end : plus(R.at.left, d.by),
+            R.room,
+            R.at.z,
+            R.at.ends,
+            R.at.fit
+          ),
+        });
+      case "box":
+        return boxed(d, R, out);
     }
   };
+  const whole = box(root, { w: room });
   // Raise the budget until there is a layout within it. What was refused then costs more than that layout.
   for (
     budget = cost.nonneg && !keepAll ? 0 : Infinity;
     ;
     budget = Math.max(2 * refused, 4 * budget)
   ) {
-    memo = new Map();
+    spots = new Map();
     refused = Infinity;
-    const pieces = S(root, start(0, undefined, room), 0)
-      .flatMap((m) =>
-        on(m.lo, m.hi, () => {
-          const q = close(m, 0, true);
-          return { ...q, prev: m.prev, c: add(q.c, done(q, room, tall, true)) };
-        })
-      )
-      .flatMap(within);
+    const top = { ...start(0, Infinity, -1) };
+    const pieces = [];
+    deep(root, start(0, room, 0));
+    for (const q of inside(whole, top, room))
+      on(q.lo, q.hi, () => ({
+        c: add(q.c, charge(q, whole, room, undefined, true)),
+        r: q.wide,
+        t: { box: whole, a: q.a },
+        up: q.up,
+      })).forEach((m) => within(m, pieces));
     if (!pieces.length && refused < Infinity) continue;
-    // the least cost, for a layout with no data-sized part
+    // the least cost, for a description with no scale of its own
     let m;
     for (const p of pieces)
       if (
@@ -541,187 +680,75 @@ export function solve(
     return { cost: m?.c, m, pieces, steps, most, ms: Date.now() - t0 };
   }
 }
-// The layouts worth having once a chart's box is known: from the cheapest, each with the largest scale it fits at. The first
-// number of the cost is overflow, which is left out. If nothing fits at any scale, there are none.
-export function scales({ pieces }) {
-  const out = [];
-  const all = pieces
-    .filter((m) => at(m.c[0] ?? 0, middle(m.lo, m.hi)) <= EPS)
-    .map((m) => ({
-      scale: m.hi,
-      cost: m.c.slice(1).map((f) => at(f, num(f) ? 0 : m.hi)),
-      layout: m,
-    }))
-    .sort((a, b) => cmp(a.cost, b.cost) || b.scale - a.scale);
-  for (const s of all)
-    if (!out.length || s.scale > out.at(-1).scale + EPS) out.push(s);
-  return out;
-}
-// Where the leaves of a layout are at one scale, and the cells that have an `s`: { d, x, y, w, h }, y at the top
-export function places(m, s, x = 0, y = at(m.up, s), out = []) {
-  const put = (d, w, up, h) =>
-    out.push({
-      d,
-      x: x + at(m.from, s),
-      y: y - at(up, s),
-      w: at(w, s),
-      h: at(h, s),
-    });
-  if (!Array.isArray(m.t)) put(m.t, m.t.w ?? 0, m.up, plus(m.up, m.dn));
-  else {
-    const [kind, a, b] = m.t;
-    if (kind === "pick") places(a, s, x, y, out);
-    else if (kind === "cell") {
-      if (b.s) put(b, b.w, m.up, plus(m.up, m.dn));
-      const slack =
-        b.h === undefined ? 0 : at(b.h, s) - at(a.up, s) - at(a.dn, s);
-      places(
-        a,
-        s,
-        x + at(m.from, s),
-        b.h === undefined ? y : y - at(m.up, s) + b.align * slack + at(a.up, s),
-        out
-      );
-    } else {
-      places(a, s, x, y, out);
-      places(
-        b,
-        s,
-        x,
-        y + (kind === "beside" ? at(a.y, s) : at(a.dn, s) + at(b.up, s)),
-        out
-      );
+
+// ---------------- where things go
+// The rows of a layout, in order, at one scale: { things: [{ d, x, w, u, dn, rows }], u, dn, row }, where `u` and `dn` are the
+// height above and below the line, and `row` is what the cost was told. A thing that is a box has rows of its own.
+export function rowsOf(t, s) {
+  const rows = [{ things: [], u: 0, dn: 0 }];
+  const end = (row) => {
+    const f = at(row.fill, s),
+      by = f < 0 ? 1 : 0; // stretch comes first in the sums, then shrink
+    for (const { q, m } of rows.at(-1).things) {
+      q.x += f * at(m.from.s[by] ?? 0, s);
+      q.w += f * at(minus(m.s[by] ?? 0, m.from.s[by] ?? 0), s);
     }
-  }
+    Object.assign(rows.at(-1), {
+      row,
+      things: rows.at(-1).things.map((p) => p.q),
+    });
+  };
+  const go = (m) => {
+    if (Array.isArray(m.t)) {
+      go(m.t[0]);
+      go(m.t[1]);
+    } else if (m.t.row) {
+      end(m.t.row);
+      if (m.t.br) rows.push({ things: [], u: 0, dn: 0 });
+    } else {
+      const x = at(m.from.end, s),
+        d = m.t.box ?? m.t,
+        q = { d, x, w: at(m.end, s) - x, u: at(m.u, s), dn: at(m.d, s) };
+      if (m.t.box) {
+        const own = d.fit || d.w !== undefined;
+        q.rows = rowsOf(m.t, d.fit ? at(m.t.scale, s) : s);
+        // its rows count from where it starts
+        if (!own) for (const r of q.rows) for (const p of r.things) p.x -= x;
+        if (d.h === undefined) {
+          q.u = q.rows[0].u;
+          q.dn = tall(q.rows) - q.u;
+        }
+      }
+      const r = rows.at(-1);
+      r.things.push({ q, m });
+      r.u = Math.max(r.u, q.u);
+      r.dn = Math.max(r.dn, q.dn);
+    }
+  };
+  go(t.a);
+  return rows;
+}
+const tall = (rows) => rows.reduce((h, r) => h + r.u + r.dn, 0);
+// Where the leaves are, and the boxes that have an `s`: { d, x, y, w, h }, y at the top. m is a layout `solve` returned.
+export function places(m, s = 0) {
+  const out = [];
+  const put = (rows, X, Y) => {
+    for (const { things, u, dn } of rows) {
+      for (const q of things) {
+        const x = X + q.x,
+          y = Y + u - q.u,
+          h = q.u + q.dn;
+        if (!q.rows || q.d.s) out.push({ d: q.d, x, y, w: q.w, h });
+        if (q.rows)
+          put(
+            q.rows,
+            x,
+            y + (q.d.h === undefined ? 0 : q.d.align * (h - tall(q.rows)))
+          );
+      }
+      Y += u + dn;
+    }
+  };
+  put(rowsOf(m.t, s), 0, 0);
   return out;
-}
-// squared overflow past what the row can shrink, a piece at a time
-const past = (row, room) =>
-  Math.max(0, row.end - (row.shrink ?? 0) - room) ** 2;
-const overflow = (r) => [past(r.to, r.room) - past(r.from, r.room)];
-export const Cost = {
-  // then fewer lines
-  pep: { monotone: true, nonneg: true, extend: overflow, row: () => [0, 1] },
-  // then fewer, shallower wraps, then height
-  railroad: {
-    monotone: true,
-    nonneg: true,
-    reads: ["height"],
-    extend: overflow,
-    row: (r) => [0, 16 ** r.depth, r.depth ? 0 : r.height],
-  },
-  // then the least squared empty room, the last row free
-  paragraph: {
-    nonneg: true,
-    extend: overflow,
-    row: (r) => [0, r.last ? 0 : Math.max(0, r.room - r.end) ** 2],
-  },
-};
-// A chart: overflow in either direction, then a price for each extra row of a wrap, and for each alternative passed over
-export const chart = (option = 1) => {
-  const over = (f, room) => max(0, minus(f, plus(room, EPS)));
-  return {
-    monotone: true,
-    nonneg: true,
-    reads: ["height"],
-    extend: ({ from, to, room }) => [
-      minus(over(to.end, room), over(from.end, room)),
-    ],
-    row: (r) => [0, r.broke ? 1 : 0],
-    option: (i) => [0, option * i],
-    box: ({ height, tall }) => [tall === undefined ? 0 : over(height, tall)],
-  };
-};
-// Knuth and Plass, with the arithmetic and defaults of TeX. Lengths are in TeX's units (sp).
-// fit: 0 very loose, 1 loose, 2 decent, 3 tight
-export function knuthPlass({
-  tolerance = 200,
-  line = 10,
-  clash = 10000,
-  twoHyphens = 10000,
-  endHyphen = 5000,
-} = {}) {
-  const badness = (t, s) => {
-    if (!t) return 0;
-    if (s <= 0) return 10000;
-    const r =
-      t <= 7230584
-        ? Math.floor((t * 297) / s)
-        : s >= 1663497
-          ? Math.floor(t / Math.floor(s / 297))
-          : t;
-    return r > 1290 ? 10000 : Math.floor((r ** 3 + 131072) / 262144);
-  };
-  const look = (r) => {
-    const gap = r.room - r.end;
-    if (gap >= 0 && r.last) return { b: 0, fit: 2 };
-    const b =
-      gap >= 0
-        ? badness(gap, r.stretch)
-        : badness(Math.min(-gap, r.shrink), r.shrink);
-    return { b, fit: b <= 12 ? 2 : gap < 0 ? 3 : b > 99 ? 0 : 1 };
-  };
-  return {
-    nonneg: true,
-    sums: ["stretch", "shrink"],
-    extend: overflow,
-    carry: (r) => look(r).fit + (r.broke?.hyphen ? 4 : 0),
-    row: (r) => {
-      const { b, fit } = look(r),
-        before = (r.prev ?? 2) % 4,
-        hyphens = (r.prev ?? 2) >= 4;
-      return [
-        0,
-        Math.max(0, b - tolerance), // looser than TeX accepts
-        (line + b >= 10000 ? 1e8 : (line + b) ** 2) +
-          (r.broke?.penalty ?? 0) ** 2 +
-          (hyphens && r.last
-            ? endHyphen
-            : hyphens && r.broke?.hyphen
-              ? twoHyphens
-              : 0) +
-          (Math.abs(fit - before) > 1 ? clash : 0),
-      ];
-    },
-  };
-}
-// Typst's cost, from its source (crates/typst-layout/src/inline/linebreak.rs). `spaces` counts what can be stretched past the
-// normal limit, shared out and measured against half the font size. `gaps` counts the places the row could have broken: a
-// last row without any is a lone word. A row that cannot shrink enough costs the same however
-// much it runs over, and must break at the first chance.
-export function typst({ size = 11, hyphen = 135, lone = 100 } = {}) {
-  const over = (row, room) => row.end - row.shrink > room + 1e-6;
-  const ratio = (r) => {
-    const gap = Math.abs(r.room - r.end) < 1e-6 ? 0 : r.room - r.end;
-    if (!gap) return 0;
-    const q = gap / Math.max(0, gap > 0 ? r.stretch : r.shrink);
-    return q > 1
-      ? Math.min(10, 1 + (gap - r.stretch) / Math.max(1, r.spaces) / (size / 2))
-      : q;
-  };
-  return {
-    nonneg: true,
-    sums: ["stretch", "shrink", "spaces", "gaps"],
-    extend: ({ from, to, room }) => [
-      over(from, room) && to.gaps > from.gaps
-        ? Infinity
-        : over(to, room) - over(from, room),
-    ],
-    carry: (r) => (r.broke?.dash ? 1 : 0),
-    row: (r) => {
-      const q = ratio(r),
-        bad = over(r, r.room)
-          ? 1e6
-          : r.last && q >= 0
-            ? 0
-            : 100 * Math.abs(q) ** 3;
-      const { dash, before = 5, after = 5 } = r.broke ?? {};
-      const edge = Math.max(0, 5 - before) + Math.max(0, 5 - after);
-      const penalty =
-        (r.last && !r.gaps ? lone : 0) +
-        (dash ? (1 + 0.15 * edge) * hyphen : 0) +
-        (dash && r.prev ? hyphen : 0);
-      return [0, (1 + bad + penalty) ** 2];
-    },
-  };
 }

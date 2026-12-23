@@ -1,16 +1,15 @@
 // Bars with their labels inside where they fit and after the end where they do not, and the function behind the choice.
-// Writes bars-inside.svg: `node --stack-size=50000 inside.mjs`
+// Writes bars-inside.svg: `node inside.mjs`
 import { writeFileSync } from "node:fs";
+import { chart as cost } from "./costs.mjs";
 import {
   at,
-  cell,
-  chart as cost,
-  choose,
+  box,
   data,
   leaf,
   places,
+  prefer,
   row,
-  scales,
   solve,
   stack,
 } from "./solver.mjs";
@@ -28,10 +27,10 @@ const CH = 0.602 * 11,
   PAD = 5;
 const long = (name) => name.length * CH + 2 * PAD;
 const bar = ([name, v]) =>
-  choose([
-    cell(data(v), leaf(long(name), BAR, { text: name, inside: true }), {
+  prefer(1, [
+    box(leaf(long(name), BAR, { text: name, inside: true }), {
+      w: data(v),
       h: BAR,
-      above: BAR / 2,
       s: { bar: true },
     }),
     row([
@@ -46,15 +45,12 @@ const H = STEP * fish.length - (STEP - BAR),
   out = [];
 let X = 16;
 for (const W of [420, 260, 150]) {
-  const found = solve(chart, W, cost(1), { tall: H }),
-    steps = scales(found),
-    { pieces } = found,
-    s = steps.at(-1);
+  const s = solve(box(chart, { w: W, h: H, fit: true }), W, cost());
   console.log(
     W,
-    `scale ${s.scale.toFixed(2)}, ${s.cost[0]} labels after their bar, ${pieces.length} pieces`
+    `${s.ms} ms, scale ${-s.cost[2]}, ${s.cost[1]} labels after their bar`
   );
-  const g = places(s.layout, s.scale)
+  const g = places(s.m)
     .filter((p) => p.d.s)
     .map(({ d, x, y, w, h }) => {
       const q = d.s;
@@ -70,7 +66,7 @@ for (const W of [420, 260, 150]) {
 // the width one bar needs, as the scale grows
 {
   const [name] = fish[4],
-    { pieces } = solve(bar(fish[4]), 1e6, cost(1)),
+    { pieces } = solve(bar(fish[4]), 1e6, cost()),
     w = 300,
     top = 12,
     wide = 230;
@@ -78,7 +74,7 @@ for (const W of [420, 260, 150]) {
     y = (n) => H - (n / wide) * H;
   const lines = pieces.map((m) => {
     const hi = Math.min(m.hi, top),
-      inside = m.t[3] === 0;
+      inside = !at(m.c[1] ?? 0, 0);
     return `<line x1="${x(m.lo)}" y1="${y(at(m.r, m.lo))}" x2="${x(hi)}" y2="${y(at(m.r, hi))}" stroke="${inside ? "#4c78a8" : "#e08214"}" stroke-width="2.5"/><text x="${x((m.lo + hi) / 2) + 8}" y="${y(at(m.r, (m.lo + hi) / 2)) + (inside ? 16 : -10)}" text-anchor="${inside ? "start" : "end"}" fill="${inside ? "#4c78a8" : "#b35806"}">${inside ? "inside" : "after"}</text>`;
   });
   out.push(
