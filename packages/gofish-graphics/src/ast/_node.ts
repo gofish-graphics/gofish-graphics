@@ -2812,6 +2812,8 @@ export class GoFishNode {
     // A size's unit reads the type walk's union-find.
     if (!hasUnits())
       return withUnits(this.walkUnits(), () => this.glyphRoom(dim));
+    // Its own data centers it at a datum, whatever cell is around it.
+    if (this.ownCenter(dim) !== undefined) return { kind: "point" };
     const at = this.datumPlacement(dim, this.ownSizeUnit(dim));
     const span = at?.parent.sharing().cells?.[dim].get(at.index);
     if (span === undefined) return { kind: "point" };

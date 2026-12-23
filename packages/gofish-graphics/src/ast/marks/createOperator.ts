@@ -501,6 +501,7 @@ export function attachModifiers<T>(
  */
 export const nameModifier = {
   name: "name",
+  oneByOne: true,
   apply: (node, layerContext, _datum, layerName) => {
     node.name(layerName as any);
     const key = layerKey(layerName);
@@ -631,6 +632,7 @@ const labelOptionsIn = (
  *  per `.label()` by `bind`). */
 export const labelModifier = {
   name: "label",
+  oneByOne: true,
   bind: (accessor, options, call = {}) => [accessor, options, call],
   apply: (node, layerContext, _datum, accessor, options, call) => {
     node.label(accessor, labelOptionsIn(options, layerContext), call);
@@ -1511,7 +1513,12 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         key?: string | number,
         given?: LayerContext
       ) => {
-        const layerContext = scopeOf(given);
+        // What is chained on this operator reads the marks inside each group,
+        // as it does those inside a mark it is chained on.
+        const layerContext =
+          groupModifiers.length > 0 || transitionState !== undefined
+            ? scopeOf(given).matchedOneByOne()
+            : scopeOf(given);
         // Expand-kind marks (e.g. `cut`) consume the whole group at once and
         // emit N nodes 1:1 with the data — so the operator hands them a single
         // leaf containing all rows, regardless of the operator's own `split`
@@ -1573,8 +1580,6 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           const placesRows = cfg.placesRows;
           const one = await oneMark({
             mark: leafMark,
-            modified:
-              groupModifiers.length > 0 || transitionState !== undefined,
             groups: [...entries.values()],
             data: d,
             places: async () =>

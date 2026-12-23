@@ -432,8 +432,8 @@ scatter, a scatter with `by`, `overlap` or a span, a position on one axis or
 at a category, a size in the unit of its axis, and so on. In each of them it
 returns why (`needsNodes`), and the operator builds a node per row. A mark
 is also a node per row where something further out matches marks one by one:
-a `time.sequence`, or a `.transition()` on what the mark is part of
-(`LayerContext.oneByOne`, which the operator or the modifier sets on the
+a `time.sequence`, or a `.transition()`, `.label()` or `.name()` on what the
+mark is part of (`LayerContext.oneByOne`, which the operator or the modifier sets on the
 scope it builds its marks in).
 
 ## `.name()`, `.label()`, `.zOrder()`, and `.translate()`

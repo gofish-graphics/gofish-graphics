@@ -466,7 +466,8 @@ JavaScript-only, so nothing reaches the IR.
 
 An operator that follows each mark from one of its children to the next sets
 `oneByOne` in its config (`time.sequence`), and so does a mark modifier that
-acts on every mark inside what it is chained on (`.transition()`). The marks
+acts on every mark inside what it is chained on (`.transition()`, `.label()`,
+`.name()`). An operator with one of these chained on it does the same. The marks
 below are then built in the same registry read as `oneByOne`
 (`LayerContext.matchedOneByOne`), so each is a node of its own.
 

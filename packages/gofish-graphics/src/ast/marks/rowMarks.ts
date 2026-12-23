@@ -110,10 +110,11 @@ export type RowPlaces = {
  *   keep the {@link RowLeaf} ({@link withNamedRowLeaf}).
  * - The marks are matched one by one by something further out
  *   (`LayerContext.oneByOne`): a `time.sequence` around them, which moves
- *   each mark from one keyframe to the next, or a `.transition()` on what
- *   they are part of, which animates each from its own place.
- * - The operator has a modifier of its own (`modified`), which is applied to
- *   the node of each row.
+ *   each mark from one keyframe to the next, or a `.transition()`,
+ *   `.label()` or `.name()` on their operator or on what they are part of.
+ *   A transition animates each from its own place, a label on a group with
+ *   no datum goes to each mark inside it, and a name lets a
+ *   `time.transition()` pair the marks of one group with another's.
  * - The operator does not place each row at one datum on both axes
  *   (`places`, from the operator): it groups rows with a `by`, so a mark is
  *   drawn for several rows; it moves marks apart (`overlap`) or aligns them
@@ -136,7 +137,6 @@ export type RowPlaces = {
  */
 export async function oneMark(q: {
   mark: Mark<any>;
-  modified: boolean;
   groups: readonly unknown[][];
   data: unknown[];
   places: () => Promise<RowPlaces | NeedsNodes>;
@@ -145,7 +145,6 @@ export async function oneMark(q: {
   const leaf = rowLeafOf(q.mark);
   if (leaf === undefined) return needsNodes("the mark holds one row");
   if (q.context.oneByOne) return needsNodes("the marks are matched one by one");
-  if (q.modified) return needsNodes("the operator has a modifier");
   const places = await q.places();
   if (isNeedsNodes(places)) return places;
   const [x, y] = places.centers;
