@@ -1819,7 +1819,8 @@ mark in one of three ways (`anchorReads` in `compose.ts`):
 The nearest relation that reads the mark on the axis decides
 (`GoFishNode.edgesRead`): the mark's own position first, then its parent's
 relations, then those of each layer around it, whose box the mark's is part
-of. Each layer's plan holds how it reads each child (`SharingPlan.reads`). The
+of. Each layer's plan holds how it reads each operand (`SharingPlan.reads`), a
+child or a node named deep inside one. The
 walk ends at a box whose size comes from outside its content (a space, a layer
 with a size, a cell), since such a box has edges of its own. Where nothing reads
 the edges, the mark is a point.
@@ -1839,7 +1840,8 @@ diameter of the radius, and is still a point on θ.
 A data size is pixels too on such an axis when its unit's scale states a `size`
 (`GoFishNode.sizedInPixels`), since that is what the entry says: how many pixels
 the top of the domain is drawn. It is then a glyph, as a size in a foreign unit
-is. With no `size` it is a length of the space and bends with it. The relation
+is, and the space's own scale does not count it as data. A size made a length
+of the space by hand stays one. With no `size` it is a length of the space and bends with it. The relation
 cannot tell the two apart: a wedge around a centered text and a circle in a slot
 are the same relation.
 

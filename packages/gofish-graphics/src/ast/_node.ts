@@ -2347,17 +2347,26 @@ export class GoFishNode {
 
   /** The unit of this mark's data size on `axis` when the axis is not in
    *  pixels and the unit's scale states a `size`. That scale makes pixels of
-   *  the data, so its size there is a pixel size, as a literal one is.
+   *  the data, so its size there is a pixel size, as a literal one is. A size
+   *  made a length of the space by hand, or drawn through it, stays one.
    *  Undefined otherwise. */
   private sizedInPixels(axis: 0 | 1): string | undefined {
     const unit = this.unitKeyAt(axis);
     if (unit === undefined || this.children.length > 0) return undefined;
     if (measuredInPixels(this.measuredIn(axis))) return undefined;
+    if (this.drawnThrough || this.sizeEmbedded(axis)) return undefined;
     const keyed = this.tryGetRenderSession()?.keyedDomains;
     return keyed?.glyphScale(keyed.glyphUnitKey(this, axis, unit)).size ===
       undefined
       ? undefined
       : unit;
+  }
+
+  /** Whether its size on `axis` is a length of the space by hand (`emX`,
+   *  `embedded: true`). A text's box has no size to embed. */
+  private sizeEmbedded(axis: 0 | 1): boolean {
+    const box = (this.args?.dims as OwnDims<unknown> | undefined)?.[axis];
+    return box?.embedded === true && box.size !== undefined;
   }
 
   /** The unit of this node's data size on `axis` when it is placed at a
@@ -2606,8 +2615,13 @@ export class GoFishNode {
   private edgesRead(dim: 0 | 1): boolean {
     const own = this.ownDims?.[dim];
     if ((own?.min ?? own?.center ?? own?.max) !== undefined) return false;
+    // A relation can name a node deep inside its layer, so each layer is
+    // asked about every node on the way down to this mark, nearest first.
+    const down: string[] = [];
     for (let n: GoFishNode = this, p = n.parent; p; n = p, p = p.parent) {
-      const as = p.sharing().reads?.[dim].get(p.indexOfChild(n) ?? -1);
+      down.push(n.uid);
+      const reads = p.sharing().reads?.[dim];
+      const as = down.map((uid) => reads?.get(uid)).find((r) => r);
       if (as !== undefined) return as === "edges";
       if (n.givenRoom(dim) || p.isScope(dim)) return false;
     }
@@ -2750,15 +2764,11 @@ export class GoFishNode {
       this.constraints
     );
     const glyph = this.glyphClaim(own);
-    const dims = this.args?.dims as OwnDims<unknown> | undefined;
     const pixels = ([0, 1] as const).map((dim) => {
       const claim = glyph[dim];
-      const box = dims?.[dim];
-      // A length of the space by hand. A text's box has no size to embed.
-      const embedded = box?.embedded === true && box.size !== undefined;
       return this.children.length === 0 &&
         !this.drawnThrough &&
-        !embedded &&
+        !this.sizeEmbedded(dim) &&
         claim !== undefined &&
         !scalesWithSigma(claim)
         ? Pwl.at((claim as Extent).width, 0)
@@ -3452,7 +3462,7 @@ export class GoFishNode {
     if (memo[axis] !== undefined) return memo[axis]!;
     const result =
       (this._underlyingSpace?.[axis]?.kind === "continuous" &&
-        !this.onlyGlyphs(axis)) ||
+        !this.onlyPixelSizes(axis)) ||
       this.children.some(
         (c) =>
           c instanceof GoFishNode && !c.isScope(axis) && c.carriesData(axis)
@@ -3461,18 +3471,23 @@ export class GoFishNode {
     return result;
   }
 
-  /** Whether every data type on `axis` in this node is a glyph's size
-   *  ({@link isGlyph}), which is in pixels, so the axis's σ scales none of
-   *  it. */
-  private onlyGlyphs(axis: 0 | 1): boolean {
+  /** Whether every data type on `axis` in this node is that of a size a
+   *  scale draws in pixels ({@link sizedInPixels}), so the axis's σ scales
+   *  none of it. Data that places a mark there is the axis's own. */
+  private onlyPixelSizes(axis: 0 | 1): boolean {
     if (this._underlyingSpace?.[axis]?.kind !== "continuous") return true;
-    if (this.children.length === 0) return this.isGlyph(axis);
+    const own = this.ownDims?.[axis];
+    if ([own?.min, own?.center, own?.max].some((at) => isValue(at)))
+      return false;
+    if (this.sharing().datumPlaced?.[axis].size) return false;
+    if (this.children.length === 0)
+      return this.sizedInPixels(axis) !== undefined;
     const kids = this.children.filter(
       (c): c is GoFishNode => c instanceof GoFishNode
     );
     return (
       kids.some((c) => c._underlyingSpace?.[axis]?.kind === "continuous") &&
-      kids.every((c) => c.onlyGlyphs(axis))
+      kids.every((c) => c.onlyPixelSizes(axis))
     );
   }
 

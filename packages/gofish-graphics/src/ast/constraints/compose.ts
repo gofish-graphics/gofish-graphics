@@ -384,13 +384,14 @@ export type SharingPlan = {
    *  glyph's room there (#972). A datum-placed child with no entry is
    *  placed at a point. None when absent. */
   cells?: [Map<number, number>, Map<number, number>];
-  /** Per axis: how the node's relations read each child there, by child: its
+  /** Per axis: how the node's relations read each operand there, by the key
+   *  of the node it resolved to (`KeyOf`), a child or a node inside one: its
    *  `edges` (a gap between facing edges, a stack, an align at an edge, a
    *  nest, a grid track) or one `point` of it (a position, an align or a
-   *  pitch at its middle). The edges win where both do. A child with no entry
+   *  pitch at its middle). The edges win where both do. A node with no entry
    *  is read by none: a baseline is a mark's own 0, which says nothing of
    *  how far it reaches from it. None when absent. */
-  reads?: [Map<number, ReadAs>, Map<number, ReadAs>];
+  reads?: [Map<string, ReadAs>, Map<string, ReadAs>];
 };
 
 /** What a relation reads of a child on one axis ({@link SharingPlan.reads}). */
@@ -430,7 +431,7 @@ export const childRole = (
 export type LayerSharingPlan = SharingPlan & {
   datumPlaced: [Set<number>, Set<number>];
   cells: [Map<number, number>, Map<number, number>];
-  reads: [Map<number, ReadAs>, Map<number, ReadAs>];
+  reads: [Map<string, ReadAs>, Map<string, ReadAs>];
 };
 
 export function planSharing(
@@ -451,13 +452,14 @@ export function planSharing(
     new Map(),
     new Map(),
   ];
-  const reads: [Map<number, ReadAs>, Map<number, ReadAs>] = [
+  const reads: [Map<string, ReadAs>, Map<string, ReadAs>] = [
     new Map(),
     new Map(),
   ];
-  const read = (axis: 0 | 1, i: number | undefined, as: ReadAs | undefined) => {
-    if (i !== undefined && as !== undefined && reads[axis].get(i) !== "edges")
-      reads[axis].set(i, as);
+  const read = (axis: 0 | 1, r: ConstraintRef, as: ReadAs | undefined) => {
+    const key = resolved.keyOf(r);
+    if (as !== undefined && reads[axis].get(key) !== "edges")
+      reads[axis].set(key, as);
   };
   const nested: [Set<number>, Set<number>] = [new Set(), new Set()];
   const rooms: [Set<number>, Set<number>] = [new Set(), new Set()];
@@ -487,7 +489,7 @@ export function planSharing(
           const kind =
             c.in !== undefined && coordKind !== undefined ? "pixel" : coordKind;
           if (coords.length > 0 || c.region?.spans[axis] !== undefined)
-            idx.forEach((i) => read(axis, i, "point"));
+            c.children.forEach((r) => read(axis, r, "point"));
           if (kind === "pixel") detach(axis, idx);
           if (kind === "datum") {
             idx.forEach((i) => datumPlaced[axis].add(i));
@@ -524,11 +526,7 @@ export function planSharing(
           const spec = axis === 0 ? c.x : c.y;
           if (spec === undefined) continue;
           c.children.forEach((r, k) =>
-            read(
-              axis,
-              directSlot(resolved, r),
-              anchorReads(Array.isArray(spec) ? spec[k] : spec)
-            )
+            read(axis, r, anchorReads(Array.isArray(spec) ? spec[k] : spec))
           );
         }
         break;
@@ -543,7 +541,7 @@ export function planSharing(
           !c.glue && c.spacing.kind === "pitch"
             ? anchorReads(c.spacing.at ?? "baseline")
             : "edges";
-        idx.forEach((i) => read(axis, i, as));
+        c.children.forEach((r) => read(axis, r, as));
         if (c.glue) joins[axis].push(idx);
         else {
           detach(axis, idx);
@@ -556,8 +554,10 @@ export function planSharing(
         const idx = idxOf(c.children);
         if (c.x !== undefined) joins[0].push(idx);
         if (c.y !== undefined) joins[1].push(idx);
-        if (c.x !== undefined) idx.forEach((i) => read(0, i, "edges"));
-        if (c.y !== undefined) idx.forEach((i) => read(1, i, "edges"));
+        for (const r of c.children) {
+          if (c.x !== undefined) read(0, r, "edges");
+          if (c.y !== undefined) read(1, r, "edges");
+        }
         break;
       }
       case "grid": {
@@ -566,16 +566,15 @@ export function planSharing(
         for (const axis of [0, 1] as const) {
           detach(axis, idx);
           nest(axis, idx);
-          idx.forEach((i) => read(axis, i, "edges"));
+          c.children.forEach((r) => read(axis, r, "edges"));
         }
         break;
       }
       case "labelPlace":
         // The chooser puts a label at a place, whatever its size.
         for (const { label } of c.items) {
-          const i = directSlot(resolved, label);
-          read(0, i, "point");
-          read(1, i, "point");
+          read(0, label, "point");
+          read(1, label, "point");
         }
         break;
       // z-order and overlap move no data, so they contribute nothing.

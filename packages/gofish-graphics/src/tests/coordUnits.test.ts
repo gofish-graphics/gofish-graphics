@@ -270,6 +270,16 @@ async function main() {
       () => related((all) => Constraint.align({ x: "start" }, all)),
     ],
     [
+      "an alignment at an edge of a mark inside a group",
+      () =>
+        layer([
+          layer([circle({ r: 8 }).name("dot")]),
+          rect({ w: datum(1), h: 40 }).name("wedge"),
+        ]).relate(({ dot, wedge }: any) => [
+          Constraint.align({ x: "start" }, [dot, wedge]),
+        ]),
+    ],
+    [
       "a gap around a group of points",
       () =>
         spread({ dir: "x", spacing: fr(1) }, [
@@ -379,6 +389,26 @@ async function main() {
       "and it is a point, so the circles are a turn / 3 apart",
       evenSteps(circles(stated).map(clockAngle)),
       JSON.stringify(circles(stated))
+    );
+    const wedges = await layer(
+      { w: 300, h: 300, scales: { leaves: { size: 40 } } },
+      [
+        layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+          spread(
+            { dir: "x", spacing: 0 },
+            [1, 1, 2].map((n) =>
+              rect({ w: Leaves(n), emX: true, h: 40, emY: true })
+            )
+          ),
+        ]),
+      ]
+    ).toDisplayList();
+    check(
+      "a size made a length of the space by hand stays one",
+      pointsOf((items(wedges)[2] as any).d)
+        .map(clockAngle)
+        .every((a) => a < 1e-6 || a > Math.PI - 1e-3),
+      JSON.stringify((items(wedges)[2] as any).d)
     );
     let message = "";
     await layer({ w: 300, h: 300, scales: { leaves: { size: 40 } } }, [
