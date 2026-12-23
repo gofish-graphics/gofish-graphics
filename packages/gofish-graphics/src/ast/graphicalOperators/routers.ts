@@ -178,6 +178,22 @@ const byAxis = (dir: 0 | 1, mainVal: number, crossVal: number): Point => {
   return p;
 };
 
+/** The axis a bezier or an elbow runs along at its two ends. The curve names
+ *  it (`bend: "x" | "y"`), asks for the one that separates the two points
+ *  more ("auto"), or leaves it to the line's. */
+const bendAxis = (
+  b0: Dimensions,
+  b1: Dimensions,
+  { dir, opts }: RouteContext
+): 0 | 1 =>
+  opts?.bend === "x"
+    ? 0
+    : opts?.bend === "y"
+      ? 1
+      : opts?.bend === "auto"
+        ? widerAxis([b0, b1])
+        : dir;
+
 // --- built-in routers -------------------------------------------------------
 
 /** Straight center-to-center line (≡ the old `linear` center mode). */
@@ -186,17 +202,19 @@ const linearRouter: Router = (b0, b1) => [
 ];
 
 /**
- * Cubic bezier with both control points at the main-axis midpoint — the
+ * Cubic bezier with both control points at the midpoint of its axis
+ * ({@link bendAxis}) — the
  * d3.linkVertical/linkHorizontal convention, and GoTree's `curve` link (`se`).
  * This is the correct center-mode bezier (the old inline center-mode bezier
  * degraded to a straight line).
  */
-const bezierRouter: Router = (b0, b1, { dir }) => {
+const bezierRouter: Router = (b0, b1, ctx) => {
   const c0 = centerPoint(b0);
   const c1 = centerPoint(b1);
-  const mid = (c0[dir] + c1[dir]) / 2;
-  const control1 = byAxis(dir, mid, c0[1 - dir]);
-  const control2 = byAxis(dir, mid, c1[1 - dir]);
+  const axis = bendAxis(b0, b1, ctx);
+  const mid = (c0[axis] + c1[axis]) / 2;
+  const control1 = byAxis(axis, mid, c0[1 - axis]);
+  const control2 = byAxis(axis, mid, c1[1 - axis]);
   return [curve(c0, control1, control2, c1)];
 };
 
@@ -209,20 +227,11 @@ const bezierRouter: Router = (b0, b1, { dir }) => {
  * `curveStepAfter`), where the leg along `bend` at that end has no length
  * and is left out.
  */
-const orthogonalRouter: Router = (b0, b1, { dir, opts }) => {
+const orthogonalRouter: Router = (b0, b1, ctx) => {
   const c0 = centerPoint(b0);
   const c1 = centerPoint(b1);
-  // The curve names its axis (`bend: "x" | "y"`), asks for the one that
-  // separates the two points more ("auto"), or leaves it to the line's.
-  const axis: 0 | 1 =
-    opts?.bend === "x"
-      ? 0
-      : opts?.bend === "y"
-        ? 1
-        : opts?.bend === "auto"
-          ? widerAxis([b0, b1])
-          : dir;
-  switch (opts?.turn) {
+  const axis = bendAxis(b0, b1, ctx);
+  switch (ctx.opts?.turn) {
     case "start": {
       const corner = byAxis(axis, c0[axis], c1[1 - axis]);
       return [segment(c0, corner), segment(corner, c1)];

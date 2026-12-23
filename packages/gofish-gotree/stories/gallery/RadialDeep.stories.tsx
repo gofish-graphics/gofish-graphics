@@ -14,9 +14,9 @@ import { initializeContainer } from "../helper";
 // GoTree's include centers a parent over its children. A circle sized in
 // pixels has no length on the angle to hold them with, so it is aligned at
 // their middle. Each leaf has a slot of one share of the turn, and each ring
-// is one share of the radius past the one before. The links are drawn on the screen, so GoTree's `curve` link is
-// a screen bezier that bends along the line between its ends, not GoTree's
-// radial curve.
+// is one share of the radius past the one before. GoTree's `curve` link is a
+// screen bezier that leaves and enters every node vertically (d3
+// `linkVertical`), in a polar tree too, so it bends on y.
 const meta: Meta = { title: "GoTree / Gallery / radial-deep" };
 export default meta;
 
@@ -42,7 +42,7 @@ export const RadialDeep: StoryObj = {
           }),
         // Thicker near the root: 4.7 px out of the root, 2.3 px below.
         link: (parent) => ({
-          curve: Curve.bezier(),
+          curve: Curve.bezier({ bend: "y" }),
           stroke: "#5f5f5f",
           strokeWidth: parent.depth === 0 ? 4.7 : 2.3,
         }),

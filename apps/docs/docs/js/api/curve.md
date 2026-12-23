@@ -30,7 +30,7 @@ Curve.step;
 Curve.monotone;
 Curve.smooth;
 Curve.catmullRom;
-Curve.bezier;
+Curve.bezier; // or Curve.bezier({ bend?: "auto" | "x" | "y" })
 Curve.orthogonal; // or Curve.orthogonal({ bend?: "auto" | "x" | "y", turn?: "start" | "center" | "end" })
 Curve.arc; // or Curve.arc({ direction?: "up" | "down" })
 Curve.perfectArrows; // or Curve.perfectArrows({ bow?, stretch?, stretchMin?, stretchMax?, padStart?, padEnd?, flip?, straights? })
@@ -155,9 +155,12 @@ its moving mark can sit slightly off a Catmull-Rom line.
 
 `Curve.bezier()`, `Curve.orthogonal()`, `Curve.arc()` and
 `Curve.perfectArrows()` route each pair of neighboring points on their own.
-`Curve.bezier()` runs along the line's `dir`, or else the axis the line's flow
-runs along, or else the axis its points spread over more. In a space whose axes
-are in different units, such as `Coord.polar()`, that last one is x. The
+`Curve.bezier()` runs along its `bend` axis at both ends, so `Curve.bezier({ bend: "y" })` is
+d3's `linkVertical`. `"auto"` takes the axis that separates the two points more.
+Omitted, `bend` is the line's `dir`, or else the axis the line's flow runs along,
+or else the axis its points spread over more. In a space whose axes are in
+different units, such as `Coord.polar()`, that last one is x. The edges of a
+`ribbon` run along its `dir`. The
 `Curve.orthogonal()` elbow runs along its `bend` axis at both ends and crosses
 on the other axis midway between them. `Curve.orthogonal({ bend: "x" })` leaves
 the start and enters the end along x, and `{ bend: "y" }` along y.

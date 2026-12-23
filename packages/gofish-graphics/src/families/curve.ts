@@ -64,10 +64,17 @@ export const catmullRom = bareKind(
   (): Kind<"catmullRom"> => ({ kind: "catmullRom" })
 );
 
-/** Cubic bezier (d3.linkVertical/horizontal convention). */
+/**
+ * Cubic bezier (d3.linkVertical/horizontal convention). `bend` is the screen
+ * axis it runs along at its two ends, read as `orthogonal`'s is: `"y"` is
+ * d3.linkVertical, whatever way each pair of points lies.
+ */
 export const bezier = bareKind(
   "Curve.bezier",
-  (): Kind<"bezier"> => ({ kind: "bezier" })
+  (params: Params<"bezier"> = {}): Kind<"bezier"> => ({
+    kind: "bezier",
+    ...params,
+  })
 );
 
 /**

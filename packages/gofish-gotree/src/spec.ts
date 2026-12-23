@@ -46,8 +46,8 @@ export type LinkOptions = {
   // Screen-space path shape for the link (GoTree's `Link` element): a GoFish
   // curve, `Curve.linear()`, `Curve.bezier()`, `Curve.orthogonal()` or
   // `Curve.arc()` (GoTree's "straight" link → `linear`, "curve" → `bezier`).
-  // An orthogonal or bezier link bends on the tree's growth axis; an
-  // orthogonal one names another with `Curve.orthogonal({ bend })`.
+  // An orthogonal or bezier link bends on the tree's growth axis, unless
+  // its curve names another (`Curve.orthogonal({ bend })`).
   curve?: Curve.Curve;
   stroke?: string;
   strokeWidth?: number;

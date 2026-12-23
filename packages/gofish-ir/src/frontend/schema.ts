@@ -781,7 +781,7 @@ export type CurveIR =
   | { kind: "monotone" }
   | { kind: "smooth" }
   | { kind: "catmullRom" }
-  | { kind: "bezier" }
+  | { kind: "bezier"; bend?: "auto" | "x" | "y" }
   | {
       kind: "orthogonal";
       bend?: "auto" | "x" | "y";

@@ -186,6 +186,29 @@ async function main() {
     );
   }
 
+  // A bezier's `bend` is the axis of every link, whatever way its ends lie:
+  // its two control points stand straight above or below them.
+  {
+    const { nodes, paths } = await stepLinks(
+      Coord.clock(),
+      Curve.bezier({ bend: "y" })
+    );
+    const onNode = (p: Pt) => nodes.some((c) => near(c, p));
+    check(
+      "a bezier with a bend runs along it at both ends of every link",
+      paths.length === 5 &&
+        paths.every(
+          (l) =>
+            l.length === 4 &&
+            onNode(l[0]) &&
+            onNode(l[3]) &&
+            Math.abs(l[1][0] - l[0][0]) < 0.01 &&
+            Math.abs(l[2][0] - l[3][0]) < 0.01
+        ),
+      JSON.stringify(paths)
+    );
+  }
+
   // Under a coord each leaf has a slot of one share of the turn and each ring is
   // one share out, and a circle in its slot takes none of it. So the root is at the center,
   // the leaves are even steps around the turn, and neither depends on how

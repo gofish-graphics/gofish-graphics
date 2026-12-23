@@ -114,6 +114,7 @@ def test_curves_are_calls_on_the_wire():
     }
     assert ir(line(curve=Curve.step()))["curve"] == {"kind": "step"}
     assert ir(ribbon(curve=Curve.bezier()))["curve"] == {"kind": "bezier"}
+    assert ir(line(curve=Curve.bezier(bend="y")))["curve"] == {"kind": "bezier", "bend": "y"}
     with pytest.raises(TypeError, match="'swoop'"):
         line(curve={"kind": "swoop"})
     with pytest.raises(TypeError, match="did you mean 'pad_end'"):

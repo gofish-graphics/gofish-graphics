@@ -17,7 +17,7 @@ def node(d):
 def link(parent, child):
     # Thicker near the root: 4.7 px out of the root, 2.3 px below.
     return {
-        "curve": Curve.bezier(),
+        "curve": Curve.bezier(bend="y"),
         "stroke": "#5f5f5f",
         "stroke_width": 4.7 if parent["depth"] == 0 else 2.3,
     }

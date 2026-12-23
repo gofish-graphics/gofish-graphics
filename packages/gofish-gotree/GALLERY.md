@@ -79,7 +79,7 @@ packing (#627).
 | TyreTree                 | (nest, align)               | (distribute, align)      | rectangle | -               | flare-vis; counterclockwise from 12 o'clock; donut hub (innerRadius 0.25)                                                                                           |
 | ViolinTree               | (distribute, nest)          | (distribute, distribute) | rectangle | -               | flare-vis; nest-r                                                                                                                                                   |
 | outside-in-tree          | (nest, distribute)          | (distribute, align)      | circle    | curve           | reference renders as a filled inverted sunburst (no circles/links) — ported as data-positioned wedge rings (#627), root annulus outermost, one wedge of a full turn |
-| radial-deep              | (nest, distribute)          | (distribute, align)      | circle    | curve           | tree() on flare-vis; curve = screen bezier, not GoTree's radial curve; leaf fans evenly spaced, not clustered                                                       |
+| radial-deep              | (nest, distribute)          | (distribute, align)      | circle    | curve           | tree() on flare-vis; curve = vertical screen bezier, as GoTree's; leaf fans evenly spaced, not clustered                                                            |
 | sunburst                 | (nest, distribute)          | (distribute, align)      | circle    | curve           | wedge via embedded θ-dim                                                                                                                                            |
 
 ### Polar gaps surfaced (no hacks used — flagged for follow-up)

@@ -54,9 +54,24 @@ def catmull_rom() -> Dict[str, Any]:
 
 
 @bare_kind("Curve")
-def bezier() -> Dict[str, Any]:
-    """Cubic bezier between each pair of points (the d3 `linkVertical`/`linkHorizontal` convention)."""
-    return {"kind": "bezier"}
+def bezier(*, bend: Optional[str] = None) -> Dict[str, Any]:
+    """Cubic bezier between each pair of points (the d3 `linkVertical`/`linkHorizontal` convention).
+
+    Args:
+        bend: The screen axis the curve runs along at its two ends: "y" is d3's `linkVertical`, "x" its `linkHorizontal`. "auto" picks, for each pair, the axis that separates the two points more (y on a tie). Omitted, it is the line's `dir`, or else the axis the line's flow runs along (a line over years spread on x), or else the axis its points spread over more. A `ribbon`'s edges run along its `dir`.
+    """
+    if bend is not None:
+        if not isinstance(bend, str):
+            raise TypeError(f"Curve.bezier(bend=...) must be one of \"auto\", \"x\", \"y\", got {type(bend).__name__}")
+        if bend not in ("auto", "x", "y"):
+            raise ValueError(f"Curve.bezier(bend=...) must be one of \"auto\", \"x\", \"y\", got {bend!r}")
+    out: Dict[str, Any] = {"kind": "bezier"}
+    for _k, _v in [
+        ("bend", bend),
+    ]:
+        if _v is not None:
+            out[_k] = _v
+    return out
 
 
 @bare_kind("Curve")
