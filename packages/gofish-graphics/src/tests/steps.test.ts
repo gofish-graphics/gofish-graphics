@@ -9,7 +9,7 @@
  * `pnpm test:steps`).
  */
 import { ticks as d3Ticks, nice as d3Nice } from "d3-array";
-import { ticksIn, niceIn } from "../ast/steps";
+import { ticksIn, niceIn, tickLadder, ticksAtStep } from "../ast/steps";
 import { DEGREE } from "../ast/measure";
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
@@ -125,8 +125,28 @@ async function plainAxis() {
   );
 }
 
+function ladder() {
+  check(
+    "the ladder starts at d3's step and climbs 1, 2, 5",
+    same(tickLadder(0, 70, 10), [5, 10, 20, 50])
+  );
+  check(
+    "a step below 1 is a length, not d3's inverse",
+    same(tickLadder(0, 1, 10), [0.1, 0.2, 0.5, 1])
+  );
+  check(
+    "the densest step draws d3's ticks",
+    same(ticksAtStep(-3, 7, 1), d3Ticks(-3, 7, 10))
+  );
+  check(
+    "a coarser step draws the multiples inside the range",
+    same(ticksAtStep(0, 70, 20), [0, 20, 40, 60])
+  );
+}
+
 async function main() {
   decimalIsD3();
+  ladder();
   degrees();
   await geoAxis();
   await plainAxis();

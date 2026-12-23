@@ -76,6 +76,7 @@ import {
   AUTHORED_REFS,
   DESCRIPTOR_TABLES,
   taggedBranches,
+  isChoiceBranch,
 } from "gofish-ir/frontend";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -334,19 +335,25 @@ function wireShape(type: FieldType, where: string): string | null {
       );
     }
     case "union": {
+      // A `firstFit` choice (`t.choosable`) is a `FirstFit` value in Python,
+      // never a dict or a list, so its branch is a shape around the rest's:
+      // `_to_wire` writes a choice only where it meets one.
+      const options = type.options.filter((o) => !isChoiceBranch(o));
+      if (options.length < type.options.length)
+        return `("choice", ${wireShape({ kind: "union", options }, where) ?? "None"})`;
       // A list value can only mean a list-shaped branch, and a dict value
       // only a dict-shaped one, so each is shaped apart. Unlike dicts, which
       // a tag or a class can tell apart, nothing tells two list branches
       // apart, so a union may have only one: with two, one branch's shape
       // would be applied to the other's values.
-      const lists = type.options.filter(acceptsList);
+      const lists = options.filter(acceptsList);
       if (lists.length > 1)
         throw new Error(
           `${where}: a union with more than one list-shaped branch; a ` +
             `Python list value could mean either.`
         );
       const list = lists.length === 1 ? wireShape(lists[0], where) : null;
-      const dict = dictShape(type.options, where);
+      const dict = dictShape(options, where);
       if (list === null) return dict;
       if (dict === null) return list;
       return `("either", ${list}, ${dict})`;
@@ -595,8 +602,16 @@ parts.push(
       `    A ("class", ...) shape routes an instance of a named type's class (a`,
       `    LengthValue from percent(n)) to that type's shape, and any other value`,
       `    to the rest. An ("either", ...) shape routes a list to its list shape`,
-      `    and any other value to its dict shape.`,
+      `    and any other value to its dict shape. A ("choice", ...) shape also takes`,
+      `    a first_fit(...) choice, written as its wire form with each alternative`,
+      `    shaped by the rest; anywhere else a choice raises TypeError.`,
       `    """`,
+      `    if isinstance(value, _ast.FirstFit):`,
+      `        while shape is not None and shape[0] == "ref":`,
+      `            shape = _OPTION_TYPES[shape[1]]`,
+      `        if shape is None or shape[0] != "choice":`,
+      `            raise _ast._no_choice(path)`,
+      `        return value.to_wire(lambda alt: _to_wire(shape, alt, path))`,
       `    if shape is None or value is None:`,
       `        return value`,
       `    if isinstance(value, (_ast.FieldAccessor, _ast.DatumValue, _ast.UnitValue)):`,
@@ -604,6 +619,8 @@ parts.push(
       `    kind = shape[0]`,
       `    if kind == "ref":`,
       `        return _to_wire(_OPTION_TYPES[shape[1]], value, path)`,
+      `    if kind == "choice":`,
+      `        return _to_wire(shape[1], value, path)`,
       `    if kind == "class":`,
       `        for cls, sub in shape[1]:`,
       `            if isinstance(value, getattr(_ast, cls)):`,
@@ -743,7 +760,7 @@ for (const wireType of COMBINATOR_ONLY) {
   const d = COMBINATOR_MARKS[wireType];
   parts.push(
     renderCombinatorFactory({
-      pyName: wireType,
+      pyName: pyKwarg(wireType),
       wireType: d.type,
       doc: d.doc,
       fields: resolveFields(d),

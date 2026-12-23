@@ -32,8 +32,8 @@ if TYPE_CHECKING:
 # ("class", ((py_class, shape), ...), rest_shape),
 # ("either", list_shape, dict_shape); None passes a value through.
 _OPTION_TYPES: Dict[str, Any] = {
-    "AxisOptions": ("object", {"title": ("title", None), "at": ("at", None), "side": ("side", None), "label": ("label", ("ref", "AxisLabelOptions")), "levels": ("levels", ("array", ("ref", "Calendar"))), "divider": ("divider", None)}),
-    "AxisLabelOptions": ("object", {"angle": ("angle", None), "align": ("align", None)}),
+    "AxisOptions": ("object", {"title": ("title", None), "at": ("at", None), "side": ("side", None), "label": ("label", ("choice", ("ref", "AxisLabelOptions"))), "levels": ("levels", ("array", ("ref", "Calendar"))), "divider": ("divider", None)}),
+    "AxisLabelOptions": ("object", {"angle": ("angle", ("choice", None)), "hidden": ("hidden", None), "align": ("align", None)}),
     "CoordAxesOptions": ("record", ("ref", "AxisOptions")),
     "AxesOptions": ("object", {"x": ("x", ("ref", "AxisOptions")), "y": ("y", ("ref", "AxisOptions"))}),
     "Background": ("class", (("UnitValue", None),), ("keyed", ((("kind",), ("ref", "Pattern")), (("fill",), ("object", {"fill": ("fill", ("class", (("UnitValue", None),), ("ref", "Pattern"))), "padding": ("padding", None)})),))),
@@ -86,8 +86,16 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
     A ("class", ...) shape routes an instance of a named type's class (a
     LengthValue from percent(n)) to that type's shape, and any other value
     to the rest. An ("either", ...) shape routes a list to its list shape
-    and any other value to its dict shape.
+    and any other value to its dict shape. A ("choice", ...) shape also takes
+    a first_fit(...) choice, written as its wire form with each alternative
+    shaped by the rest; anywhere else a choice raises TypeError.
     """
+    if isinstance(value, _ast.FirstFit):
+        while shape is not None and shape[0] == "ref":
+            shape = _OPTION_TYPES[shape[1]]
+        if shape is None or shape[0] != "choice":
+            raise _ast._no_choice(path)
+        return value.to_wire(lambda alt: _to_wire(shape, alt, path))
     if shape is None or value is None:
         return value
     if isinstance(value, (_ast.FieldAccessor, _ast.DatumValue, _ast.UnitValue)):
@@ -95,6 +103,8 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
     kind = shape[0]
     if kind == "ref":
         return _to_wire(_OPTION_TYPES[shape[1]], value, path)
+    if kind == "choice":
+        return _to_wire(shape[1], value, path)
     if kind == "class":
         for cls, sub in shape[1]:
             if isinstance(value, getattr(_ast, cls)):

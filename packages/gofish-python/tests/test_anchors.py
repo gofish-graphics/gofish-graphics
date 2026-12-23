@@ -9,6 +9,7 @@ from gofish import (
     blank,
     chart,
     create_name,
+    first_fit,
     flow,
     join,
     line,
@@ -149,3 +150,18 @@ def test_anchors_tooltip_in_any_order():
     assert _strip_token_ids(first) == _strip_token_ids(last)
     assert first["type"] == "attach"
     assert first["tooltip"] == ["value"] and first["name"] == "bars"
+
+
+def test_anchors_inside_a_first_fit():
+    def node(w):
+        return rect(w=w, h="value").anchors(
+            out=flow(stack(by="id", dir="y")).anchor(at="x-end", size="value")
+        )
+
+    def mark_ir(mark):
+        return _strip_token_ids(chart(LINKS).mark(mark).to_ir()["root"]["mark"])
+
+    assert mark_ir(first_fit([node(200), node(12)])) == {
+        "type": "firstFit",
+        "alternatives": [mark_ir(node(200)), mark_ir(node(12))],
+    }

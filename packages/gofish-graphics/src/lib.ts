@@ -252,11 +252,12 @@ export type { Nodes } from "./ast/nodeSelection";
 export * as Shape from "./families/shape";
 export * as Placement from "./families/placement";
 export { group } from "./ast/graphicalOperators/group";
-export { position } from "./ast/graphicalOperators/position";
-export { arrow } from "./ast/graphicalOperators/arrow";
+export { position } from "./ast/marks/chart";
+export { arrow } from "./ast/marks/chart";
 export { table } from "./ast/graphicalOperators/table";
 export { cut, cutMark } from "./ast/graphicalOperators/cut";
-export { offset } from "./ast/graphicalOperators/offset";
+export { offset } from "./ast/marks/chart";
+export { firstFit, type FirstFit } from "./ast/choice/firstFit";
 
 // Marks (lowercase, from createMark)
 export { ellipse } from "./ast/shapes/ellipse";

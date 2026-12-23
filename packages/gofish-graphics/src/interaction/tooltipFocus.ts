@@ -102,8 +102,9 @@ export class TooltipFocus implements InputPrimitive {
   point: FocusPoint | undefined;
   private marks: FocusMark[] = [];
   /** The marks of the lowerings since the last frame. A resolve can lay
-   *  its chart out more than once (`label.angle: "auto"` tries an angle per
-   *  run) and paint any one of the runs, not always the last, so the next
+   *  its chart out more than once (a spec with `firstFit` choices, or
+   *  `label.angle: "auto"`, lays out one straightline spec per run) and
+   *  paint any one of the runs, not always the last, so the next
    *  frame reads them all: only the painted run's nodes have items in it
    *  (`candidatesOf`). */
   private lowered: FocusMark[] | undefined;

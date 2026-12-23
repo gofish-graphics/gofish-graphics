@@ -39,8 +39,8 @@
  * `await` (a channel function, a `derive`, a `.hidden(fn)`, a `createMark`
  * body, an operator's layout function) is wrapped where it is called. A root
  * `LayerContext` built with no registrar of its own takes the one in scope
- * (`scopedRegistrar`): that is how a node operator, which builds when it is
- * called, finds its chart when it is called in a component thunk.
+ * (`scopedRegistrar`): that is how a mark user code calls directly, or a
+ * node operator, which builds when it is called, finds its chart.
  *
  * GoFish's own resolve-time reads (a `time.sequence`'s clock, read as the
  * first statement of its layout function) are made in that same scope.
@@ -91,8 +91,8 @@ export function withRegistrar<T>(
 }
 
 /** The registrar of the synchronous user call in progress, if any. A root
- *  `LayerContext` built with no registrar of its own (a node operator called
- *  in a component thunk) takes it from here, and carries it on from then on. */
+ *  `LayerContext` built with no registrar of its own (a mark user
+ *  code calls directly) takes it from here, and carries it on from then on. */
 export const scopedRegistrar = (): Registrar | undefined => scoped;
 
 let liveEvalDepth = 0;

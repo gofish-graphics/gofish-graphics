@@ -28,7 +28,7 @@ import type { PaintsFound, PalettePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
-import { LayerContext, resolveMarkResult } from "./marks/markResult";
+import { BuiltOnce, LayerContext, resolveMarkResult } from "./marks/markResult";
 import type { Size } from "./dims";
 import {
   continuousInterval,
@@ -70,7 +70,18 @@ import {
 } from "./axes/elaborate";
 import { fmtNum } from "./elaborationUtils";
 import { width as intervalWidth } from "../util/interval";
-import { layoutWithAutoLabelAngles } from "./axes/autoLabelAngle";
+import { autoRowSetting, warnUnlabeledRows } from "./axes/autoLabelAngle";
+import {
+  FirstFit,
+  firstPassing,
+  rejectChoices,
+  someAlternative,
+  straightline,
+  Straightline,
+  type Choosable,
+} from "./choice/firstFit";
+import { layoutPasses, scoreLayout } from "./choice/score";
+import { thinTicks } from "./axes/thinTicks";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
 import {
   levelOptionsError,
@@ -236,7 +247,7 @@ export type AxisOptions =
       side?: "start" | "end";
       /** How the axis's labels are drawn: their `angle` and `align`, each
        *  per level (see `AxisLabelOptions`). */
-      label?: AxisLabelOptions;
+      label?: Choosable<AxisLabelOptions>;
       /** The levels of the axis: its bands of labels, by depth, nearest the
        *  plot first. Every axis on the dim has levels, nested ones counted
        *  from the inside out: a numeric axis has one (its ticks), a time
@@ -295,17 +306,14 @@ export type AxisLabelOptions = {
    *  — matches Vega-Lite's `labelAngle` (e.g. `45` slants a label down to
    *  the right, `90` reads top-to-bottom).
    *
-   *  **`"auto"`** picks the angle for you, separately for each label row
-   *  (each level of the axis): the first of 0°, 45°, 90° at
-   *  which no two labels in that row collide (at least 2px apart). A
-   *  category row that collides at every angle is hidden and takes no
-   *  space; a continuous tick row cannot be hidden and keeps the angle
-   *  with the least overlap. So a grouped bar chart's crowded inner row
-   *  can slant (or disappear) while its roomy outer row stays upright.
-   *  Collisions are counted across the whole chart. The chart is
-   *  laid out once per angle tried, so it must be rebuildable: a chart
-   *  builder or a component thunk, not a prebuilt node (see
-   *  axes/autoLabelAngle.ts). "auto" cannot be an entry of a per-level
+   *  **`"auto"`** picks the setting of the category level nearest the plot:
+   *  the first of 0°, -45°, -90° and hidden with which no two labels
+   *  collide (at least 2px apart). Every other
+   *  level is upright, and a number axis draws fewer ticks instead
+   *  (`axes/thinTicks.ts`). It is a choice, as a `firstFit` is, so the
+   *  chart is laid out once per setting tried and must be rebuildable: a
+   *  chart builder or a component thunk, not a prebuilt node (see
+   *  `axes/autoLabelAngle.ts`). "auto" cannot be an entry of a per-level
    *  array.
    *
    *  A plain **number** applies to every level of the axis (e.g. both
@@ -320,7 +328,12 @@ export type AxisLabelOptions = {
    *  the next. A time axis does not rotate its labels yet, so a plain
    *  number skips its rows, and a nonzero entry at one of their depths is
    *  an error. */
-  angle?: number | number[] | "auto";
+  angle?: number | number[] | "auto" | FirstFit<number | number[]>;
+  /** Hide the axis's labels: every level's are not drawn and take no
+   *  space, as a `false` entry of `levels` hides one level's. A category
+   *  axis's labels can be hidden; a continuous axis's cannot, since nothing
+   *  else carries its tick values, and hiding them is an error. */
+  hidden?: boolean;
   /** Where each level's labels sit along the axis: `"center"` centers a
    *  label under what it names, `"start"` puts it at the start of its
    *  run, just past the divider before it (the axis's first run starts
@@ -348,6 +361,8 @@ export type AxisRead = {
   side: "start" | "end" | undefined;
   /** `label.angle` as authored: a manual angle, or `"auto"`. */
   angle: PerLevel<number> | "auto";
+  /** `label.hidden`: the axis draws no labels. */
+  hidden: boolean;
   /** The per-level options; a `label.angle` of `"auto"` has no entry. */
   perLevel: LevelOptions;
 };
@@ -367,17 +382,23 @@ export function readAxisOptions(
 ): [AxisRead, AxisRead] {
   const read = (o: AxisOptions | undefined, axis: "x" | "y"): AxisRead => {
     if (!o || typeof o !== "object")
-      return { side: undefined, angle: undefined, perLevel: {} };
+      return { side: undefined, angle: undefined, hidden: false, perLevel: {} };
     const { levels, ...rest } = o;
     Frontend.checkOption("AxisOptions", rest, `axes.${axis}`);
-    const angle = o.label?.angle;
+    // Read from a straightline spec: a `firstFit` in the options is already
+    // replaced by its alternative (`runLayout`).
+    const label = o.label as
+      | (AxisLabelOptions & { angle?: number | number[] | "auto" })
+      | undefined;
+    const angle = label?.angle;
     return {
       side: o.side,
       angle,
+      hidden: label?.hidden === true,
       perLevel: {
         levels: levels && levelsFromOption(levels, axis),
         "label.angle": angle === "auto" ? undefined : angle,
-        "label.align": o.label?.align,
+        "label.align": label?.align,
         divider: o.divider,
       },
     };
@@ -387,21 +408,22 @@ export function readAxisOptions(
   return [read(undefined, "x"), read(undefined, "y")];
 }
 
-/** The label-row settings a manual `label.angle` describes. "auto" has none of
- *  its own: `runLayout` chooses them and hands them to `layout()` directly. */
-function manualLabelRowSettings(
-  read: readonly [AxisRead, AxisRead]
+/** How each label row is drawn: by the `label.angle` its axis gives, or, on
+ *  an axis whose angle is `"auto"`, by `autoRowSetting`. */
+function labelRowSettingsOf(
+  read: readonly [AxisRead, AxisRead],
+  session: RenderSession
 ): LabelRowSettings {
-  if (read[0].angle === "auto" || read[1].angle === "auto") {
-    throw new Error(
-      'label.angle: "auto" must be resolved before layout(); render through ' +
-        "gofish(), a chart builder, or runLayout()."
-    );
-  }
-  return labelRowSettingsFromAngles([
+  const manual = labelRowSettingsFromAngles([
     read[0].perLevel["label.angle"],
     read[1].perLevel["label.angle"],
   ]);
+  return (row, category) =>
+    read[row.dim].hidden
+      ? "hidden"
+      : read[row.dim].angle === "auto"
+        ? autoRowSetting(row, session, category)
+        : manual(row);
 }
 
 /**
@@ -452,9 +474,9 @@ export async function layout(
     debug = false,
     axes,
     legend,
-    labelRowSettings,
     interaction,
     paints,
+    hides = [],
   }: {
     w?: number;
     h?: number;
@@ -464,9 +486,6 @@ export async function layout(
     debug?: boolean;
     axes?: AxesOptions;
     legend?: LegendOptions;
-    /** Internal: how each axis label row is drawn, as chosen by
-     *  `label.angle: "auto"` (see `runLayout`). Overrides the angles in `axes`. */
-    labelRowSettings?: LabelRowSettings;
     /** The chart's interaction runtime: the registrar its resolve read
      *  inputs through, so a tooltip in it has a focus. */
     interaction?: InteractionRuntime;
@@ -474,6 +493,8 @@ export async function layout(
      *  once the gradients they may draw in are fit (`layoutPatterns`). A
      *  pattern's unit, laid out by this pipeline too, has none. */
     paints?: PaintsFound;
+    /** The dims whose axis labels some alternative of the spec hides. */
+    hides?: readonly (0 | 1)[];
   },
   child: GoFishNode | Promise<GoFishNode>,
   contexts: {
@@ -577,6 +598,7 @@ export async function layout(
     read[1].perLevel,
   ];
   const enabled = axesEnabled(axes);
+  for (const dim of hides) child.checkHiddenLabels(dim, enabled);
   child.resolveAxes(new Map(), enabled);
   keyedDomains.refreshDemand();
   // A gradient's domain is its field's one domain in its scope: the values
@@ -667,7 +689,7 @@ export async function layout(
   }
   const elaborated = await elaborateChrome(child, {
     sides: [read[0].side, read[1].side],
-    labelSettings: labelRowSettings ?? manualLabelRowSettings(read),
+    labelSettings: labelRowSettingsOf(read, contexts.session),
     perLevel,
   });
   // Per-level entries that no level took are an error (see
@@ -966,6 +988,7 @@ export async function layout(
   const __tSolve = perfNow();
   root.layout([layoutW, layoutH], orientScales(rootScales, 1, rootYDirection));
   perfAdd("solve", perfNow() - __tSolve);
+  for (const row of contexts.session.tickRows ?? []) thinTicks(row);
   // One note for the labels the label chooser hid in this layout.
   reportHiddenLabels(contexts.session.hiddenLabels);
   // Scope dump (#39 Stage 6b): every σ-scope solved during the layout pass just
@@ -1314,26 +1337,97 @@ type LayoutData = {
  * measured layout data. The single place the pipeline is driven — shared by
  * the live `gofish()` render path and the `gofishToSVG*` export paths.
  *
- * An axis with `label.angle: "auto"` is the one case that lays out more than
- * once: the chart is rebuilt and laid out once per candidate angle, and the
- * winning run's layout is returned as is (see axes/autoLabelAngle.ts). A chart
- * without "auto" takes the single `layoutOnce` below, unchanged.
+ * A spec with `firstFit` choices (`choice/firstFit.ts`), in it or in the
+ * render's options, or an axis whose `label.angle` is `"auto"`, stands
+ * for a list of straightline specs. They are laid out in order, each on a tree built fresh as that straightline spec
+ * (`GoFishNode.rebuild`), until one passes the check (`choice/score.ts`);
+ * when none passes, the one with the least score is drawn. A spec with no
+ * choice is laid out once, as `child`. When the spec cannot be built again, a
+ * `firstFit` is an error, and `"auto"` keeps its labels upright.
  */
 export async function runLayout(
   options: GoFishRenderOptions,
   child: GoFishNode | Promise<GoFishNode>
 ): Promise<LayoutData> {
-  const read = readAxisOptions(options.axes);
-  if (read[0].angle !== "auto" && read[1].angle !== "auto")
-    return layoutOnce(options, child);
-  return layoutWithAutoLabelAngles(options, child, read, layoutOnce);
+  const first = await child;
+  // The first straightline spec is the tree the render was handed.
+  const start = first.straightline ?? new Straightline();
+  const result = await firstPassing(
+    start,
+    async (line) => {
+      let surface = { node: first, options };
+      if (line !== start) {
+        if (!first.rebuild)
+          return cannotLayOutAgain(
+            line,
+            "it was built before the render and is not rebuildable. Render " +
+              "a chart builder or a mark (.render(...)), or pass a component " +
+              "thunk to gofish()"
+          );
+        try {
+          surface = await first.rebuild(line);
+        } catch (e) {
+          if (!(e instanceof BuiltOnce)) throw e;
+          return cannotLayOutAgain(
+            line,
+            "part of it is a node, which was built once, before the render. " +
+              "Put the chart or the mark there instead"
+          );
+        }
+      }
+      // The render's interaction runtime is not part of the spec: the render
+      // terminal adds it to the options after the first resolve
+      // (`renderWithInteraction`), so every straightline spec keeps it.
+      const { interaction } = options;
+      const { axes } = surface.options;
+      for (const a of axes instanceof FirstFit ? axes.values : [axes])
+        rejectChoices(a, "the render's axes", Frontend.t.ref("AxesOptions"));
+      return layoutOnce(
+        straightline({ ...surface.options, interaction }, line),
+        surface.node,
+        line,
+        ([0, 1] as const).filter((dim) =>
+          someAlternative(
+            axes,
+            ["xy"[dim], "label", "hidden"],
+            (v) => v === true
+          )
+        )
+      );
+    },
+    scoreLayout,
+    layoutPasses
+  );
+  warnUnlabeledRows(
+    result.child.tryGetRenderSession()?.hiddenLabelRows ?? new Map(),
+    result.legendFields
+  );
+  return result;
 }
 
-/** One pass of the pipeline over `child`, which it lays out in place. */
+/** A spec with choices needs another layout and cannot have one. A `firstFit`
+ *  the author wrote is an error. With only `label.angle: "auto"`, the layout in
+ *  hand is drawn, with its labels upright, and a warning. */
+function cannotLayOutAgain(line: Straightline, why: string): undefined {
+  if (line.authored)
+    throw new Error(
+      `[gofish] firstFit: the first straightline spec of this chart does not ` +
+        `fit, and the next cannot be laid out: ${why}.`
+    );
+  console.warn(
+    `[gofish:layout] label.angle: "auto": the labels do not fit upright, and ` +
+      `they stay upright because this chart cannot be laid out again: ${why}.`
+  );
+}
+
+/** One pass of the pipeline over `child`, which it lays out in place, as the
+ *  straightline spec `line`. Some alternative of the render's `axes` hides the
+ *  labels on each of the dims `hides`. */
 async function layoutOnce(
   options: GoFishRenderOptions,
-  child: GoFishNode | Promise<GoFishNode>,
-  labelRowSettings?: LabelRowSettings
+  child: GoFishNode,
+  line: Straightline,
+  hides: readonly (0 | 1)[]
 ): Promise<LayoutData> {
   const {
     w,
@@ -1349,6 +1443,7 @@ async function layoutOnce(
   const session: RenderSession = {
     tokenContext: new Map(),
     diagnostics: new Diagnostics(strict),
+    straightline: line,
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during
@@ -1393,9 +1488,9 @@ async function layoutOnce(
         debug,
         axes,
         legend,
-        labelRowSettings,
         interaction: options.interaction,
         paints,
+        hides,
       },
       root,
       contexts
@@ -1569,13 +1664,20 @@ export function gofish(
     return renderWithInteraction(async ({ registrar }) => {
       // The thunk is resolved into a registry of its own, whose registrar is
       // the render's (see `resolveContext.ts`).
-      const build = () =>
-        resolveMarkResult(child as any, new LayerContext(undefined, registrar));
-      const node = await build();
-      // A thunk can build the chart again, which `label.angle: "auto"` needs
-      // (see `GoFishNode.rebuild`); the rebuild is for the same render.
-      node.rebuild = build;
-      return { node, options: { ...options } };
+      const build = async (line: Straightline) => {
+        const node = await resolveMarkResult(
+          child as any,
+          new LayerContext(undefined, registrar, line)
+        );
+        node.straightline = line;
+        return { node, options: { ...options } };
+      };
+      const first = await build(new Straightline());
+      // A thunk can build the chart again as another straightline spec,
+      // which a spec with `firstFit` choices needs (see `GoFishNode.rebuild`);
+      // the rebuild is for the same render.
+      first.node.rebuild = build;
+      return first;
     }, container);
   }
 

@@ -71,7 +71,8 @@ in `gofish()`), and every `LayerContext` below carries it on
 (`LayerContext.registrar`): a nested registry has its parent's, and a name
 boundary (a `createMark` body) is a root built with the registrar of the scope
 it bounds. `GoFishNode.rebuild` resolves again with the same registrar, so a
-rebuild for `label.angle: "auto"` registers with the same chart.
+rebuild for another straightline spec of a spec with `firstFit` choices
+registers with the same chart.
 
 The last hop cannot be explicit. A user callback reads an input through a
 zero-argument accessor (`n()`, `p.datum()`), so there is no argument to hand the
@@ -89,8 +90,8 @@ a mark's and an operator's channel functions, a `createMark` body, a
 operator's layout function (`time.sequence` reads its clock as the first
 statement of its layout, and `time.transition` reads its playhead in its
 `produce`). A root `LayerContext` built with no registrar of its own takes the
-one in scope (`scopedRegistrar`); that is how a node operator, which builds
-when it is called, finds its chart when it is called in a component thunk.
+one in scope (`scopedRegistrar`); that is how a mark user code calls directly, or a
+node operator, which builds when it is called, finds its chart.
 `callMark` and `resolveMarkResult` take the context as a required argument,
 so a call site with no context is a type error rather than a read that
 registers with nothing. User code may still call a mark directly
@@ -155,7 +156,7 @@ tick of the value. If nothing registers during a resolve, the runtime reports
 > A node operator (`Layer`, `Spread`, ...) builds when it is called, not when
 > its chart resolves, so one called outside every scope (at the top level of a
 > module) has no chart to register with. The public combinators (`layer([...])`,
-> `spread(opts, [...])`) are marks, which resolve in their caller's context, so
+> `spread(opts, [...])`, `position(opts, [...])`, `line(opts, [...])`) are marks, which resolve in their caller's context, so
 > this reaches only the internal node operators. Making those lazy too would
 > let the constructor fallback above go.
 
@@ -347,8 +348,8 @@ the input registers itself, since no spec code reads it, and the chart becomes
 a reader of its key. The tooltip's lowering (`ast/tooltip/tooltip.ts`) hands
 the focus the marks with a tooltip in the whole render (`focus.use(marks)`).
 A resolve can lay its chart out
-more than once and paint an earlier run than the last (`label.angle:
-"auto"` tries an angle per run), so the focus keeps the marks of
+more than once and paint an earlier run than the last (a spec
+with choices is laid out once per straightline spec tried), so the focus keeps the marks of
 every lowering since the last frame, and the next frame reads them all: only
 the painted run's nodes have items in it. One focus lives per chart
 (`focusOf`), for every `.tooltip()` in it, so one pointer opens one box, and

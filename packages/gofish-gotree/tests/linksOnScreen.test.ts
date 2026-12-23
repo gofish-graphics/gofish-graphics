@@ -10,6 +10,7 @@ import {
   circle,
   Coord,
   Curve,
+  firstFit,
   fr,
   layer,
   rect,
@@ -310,6 +311,64 @@ async function main() {
       plain.every((d) => close(d, 35)) && held.every((d) => close(d, 50)),
       JSON.stringify([plain, held])
     );
+  }
+
+  // A spec with a choice is built and laid out once per alternative it tries.
+  // A tree under a coord, and circles sized in pixels in one, are drawn by the
+  // layout that is kept as if it were the only one: nothing (a circle's size
+  // as a point, a link's reading across the coord) is left from another.
+  console.log("\n# a coordinate space in a spec with a firstFit");
+  {
+    const radial = (size: number, r: number): any =>
+      layer({ w: size, h: size }, [
+        tree(
+          {
+            node: () => circle({ r, fill: "black" }),
+            link: { curve: Curve.orthogonal(), stroke: "red" },
+            coord: Coord.clock(),
+          },
+          data
+        ),
+      ]);
+    const dots = (size: number, r: number): any =>
+      layer({ coord: Coord.polar(), w: size, h: size }, [
+        spread(
+          { dir: "x", spacing: Spacing.pitch(1, { at: "middle" }) },
+          [1, 2, 3].map(() => circle({ r, fill: "black" }))
+        ),
+        rect({ w: 0, h: 80, emY: true }),
+      ]);
+    const bar = (w: number): any => rect({ w, h: 20, fill: "gray" });
+    const draw = async (...marks: any[]) =>
+      JSON.stringify(
+        walk((await layer(marks).toDisplayList({ w: 300, h: 300 })).items).map(
+          ({ id, children, ...item }) => item
+        )
+      );
+    for (const [name, make] of [
+      ["a polar tree", radial],
+      ["pixel circles in polar", dots],
+    ] as const) {
+      const alone = await draw(make(200, 6));
+      const chosen = await draw(firstFit([make(900, 20), make(200, 6)]));
+      check(
+        `${name}, the second alternative, is drawn as it is alone`,
+        chosen === alone && alone !== (await draw(make(900, 20))),
+        `${chosen}\n${alone}`
+      );
+      // Here the choice is beside it, so the same marks are built again for
+      // each of the three layouts.
+      const beside = await draw(
+        make(200, 6),
+        firstFit([bar(900), bar(800), bar(60)])
+      );
+      const plain = await draw(make(200, 6), bar(60));
+      check(
+        `${name} beside a choice is drawn as beside the bar it takes`,
+        beside === plain,
+        `${beside}\n${plain}`
+      );
+    }
   }
 
   console.log(`\n${failed === 0 ? "all passed" : `${failed} failed`}`);

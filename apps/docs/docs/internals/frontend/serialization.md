@@ -301,7 +301,16 @@ partition's rows, as for the JS object. A layer of charts is the `layer`
 combinator mark whose children are `ChartIR`s, like any combinator, at the
 root too. Both emitters write the same thing: Python's walk (`to_ir()`) of a
 chart, a chain or a mark, and JS `toJSON`, where `.mark(chart(...))` and
-`.mark(chain)` store the builder itself as the chart's mark. A nested chart
+`.mark(chain)` store the builder itself as the chart's mark. A `firstFit`
+choice is a value, and crosses as `{ type: "firstFit", alternatives }`
+(`FirstFitIR`): in a mark position (each alternative a `MarkIR`, which
+`mapMark` reads back as the choice of its marks), as a chart's `options`, and
+in an option field whose declared type takes one (`t.choosable`:
+`axes.<axis>.label`, `label.angle`), where the emitter (`choicesToIR`) and the
+reader (`choicesFromIR`) convert it at any depth. One choice used in two places
+crosses as two, since the wire form has no identity. A choice in any other
+option is an error where the mark or operator is made: `withWire` checks the
+options of every construct it tags. A nested chart
 is a pure spec, so it needs no call back into Python, and the notebook widget
 draws it.
 `position` sets a single child's min-corner `(x, y)` in the parent's

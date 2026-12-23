@@ -42,6 +42,7 @@ import {
   layerKey,
   LayerContext,
   markContext,
+  resolveEach,
   resolveMarkResult,
   stashLayerName,
 } from "./markResult";
@@ -99,9 +100,9 @@ import { withKindValues } from "../strategyKind";
 import { resolveRefData } from "./resolveRefData";
 import { GoFishRef } from "../_ref";
 import type { Token } from "../createName";
+import { checkLabelOptions } from "../labels/labelPlacement";
 import { anchorsMark } from "./attach";
 import type { AnchorSink } from "./chartBuilder";
-import { rejectRemovedFontOptions } from "../font";
 import {
   functionInChannelError,
   isFunValue,
@@ -467,10 +468,10 @@ export function attachModifiers<T>(
   // resolves to a node as a root (`resolveMarkResult`), and plays its own
   // `.transition({ enter })` as a chart does (`installBuildIn`, which the
   // render options `playing` / `at` can hold). See terminals.ts.
-  attachBuilderTerminals(base, async (options, pass) => {
+  attachBuilderTerminals(base, async (options, pass, line) => {
     const node = await resolveMarkResult(
       base as Mark<any>,
-      new LayerContext(undefined, pass?.registrar)
+      new LayerContext(undefined, pass?.registrar, line)
     );
     installBuildIn(node, options, pass);
     return { node, options };
@@ -482,8 +483,8 @@ export function attachModifiers<T>(
  * `.name(layerName)` — names each produced node and tags it for the chart's
  * post-resolve layer-registration walk (collectLayerRegistrations), so
  * `ref(...)`/`selectAll(...)` can find it back. Registration is deferred (a
- * `__layerRegistration` tag) rather than an inline `layerContext` push so
- * registry order follows parent-iteration order, not async-completion order.
+ * `__layerRegistration` tag) to that walk, so a later `.name` on the same mark
+ * replaces this one before the node is filed under it.
  * Tokens are hygienic handles: they are filed under their own symbol
  * (`layerKey`), so no string name reaches them.
  */
@@ -543,7 +544,7 @@ function labelIRField(
   accessor: LabelAccessor,
   options?: LabelOptions
 ): Record<string, unknown> | undefined {
-  rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
+  checkLabelOptions(options);
   if (typeof accessor === "string") {
     return {
       accessor,
@@ -1409,10 +1410,10 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           // matches the operator form: a nested grouping's keys are scoped to
           // its own subtree, so ordinal axis labels read locally and per-layer
           // uniqueness suffices.
-          const nodes = await Promise.all(
-            resolvedMarks.map((mark, i) =>
-              resolveMarkResult(mark, layerContext, d, i)
-            )
+          const nodes = await resolveEach(
+            resolvedMarks,
+            layerContext,
+            (mark, i) => resolveMarkResult(mark, layerContext, d, i)
           );
           const [lowOpts, notes] = await buildLayoutOpts(
             cfg.channels,
@@ -1522,8 +1523,10 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         // Route each leaf through applyMark so expand-kind marks (e.g. `cut`)
         // can return arrays that we flatten across leaves. A per-item mark is
         // called once per leaf and applyMark wraps its node in a singleton.
-        const nodesPerLeaf = await Promise.all(
-          [...entries.entries()].map(async ([i, leaf]) => {
+        const nodesPerLeaf = await resolveEach(
+          [...entries.entries()],
+          layerContext,
+          async ([i, leaf]) => {
             // Local group key — NOT parent-prefixed. A nested grouping's keys
             // (e.g. species under a lake) are scoped to their own subtree, so
             // the ordinal axis labels read `Bass` not `Lake A-Bass`, and each
@@ -1599,7 +1602,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
               }
             }
             return leafNodes;
-          })
+          }
         );
         const nodes = nodesPerLeaf.flat();
         const [lowOpts, notes] = await buildLayoutOpts(

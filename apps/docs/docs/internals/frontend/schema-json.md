@@ -157,7 +157,28 @@ for the API.
           "$ref": "#/$defs/MarkIR"
         },
         "options": {
-          "$ref": "#/$defs/ChartOptions"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChartOptions"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "firstFit"
+                },
+                "alternatives": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/ChartOptions"
+                  },
+                  "minItems": 1,
+                  "description": "The alternatives, in the order they are tried."
+                }
+              },
+              "required": ["type", "alternatives"]
+            }
+          ]
         },
         "zOrder": {
           "$ref": "#/$defs/Number"
@@ -510,8 +531,30 @@ for the API.
         }
       ]
     },
+    "FirstFitMarkIR": {
+      "description": "A firstFit choice among marks: the alternatives, in the order they are tried. The render draws the first straightline spec whose layout fits its size with no two labels overlapping.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "firstFit"
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MarkIR"
+          },
+          "minItems": 1,
+          "description": "The alternatives, in the order they are tried."
+        }
+      },
+      "required": ["type", "alternatives"],
+      "additionalProperties": false
+    },
     "MarkIR": {
       "oneOf": [
+        {
+          "$ref": "#/$defs/FirstFitMarkIR"
+        },
         {
           "$ref": "#/$defs/LeafMarkIR"
         },
@@ -4332,8 +4375,29 @@ for the API.
               "description": "Which frame edge the axis sits on: \"start\" is the near (origin) edge, \"end\" the far edge. Omitted, a continuous x-axis sits at the visual bottom."
             },
             "label": {
-              "$ref": "#/$defs/AxisLabelOptions",
-              "description": "How the axis's labels are drawn: their angle and their alignment, per level."
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AxisLabelOptions"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "firstFit"
+                    },
+                    "alternatives": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/AxisLabelOptions"
+                      },
+                      "minItems": 1,
+                      "description": "The alternatives, in the order they are tried."
+                    }
+                  },
+                  "required": ["type", "alternatives"]
+                }
+              ],
+              "description": "How the axis's labels are drawn: their angle and their alignment, per level, or whether they are hidden. A firstFit value is a choice among such options."
             },
             "levels": {
               "type": "array",
@@ -4384,9 +4448,40 @@ for the API.
             },
             {
               "enum": ["auto"]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "firstFit"
+                },
+                "alternatives": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/Number"
+                        }
+                      }
+                    ]
+                  },
+                  "minItems": 1,
+                  "description": "The alternatives, in the order they are tried."
+                }
+              },
+              "required": ["type", "alternatives"]
             }
           ],
-          "description": "Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite's labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; \"auto\" picks 0, 45, or 90 degrees per level so labels do not collide."
+          "description": "Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite's labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; \"auto\" makes the category level nearest the plot a choice of 0, -45 or -90 degrees (reading up, ending at the tick) or hidden, so its labels do not collide, and leaves every other level upright (a number axis draws fewer ticks instead); a firstFit value is a choice among angles."
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "Hide the axis's labels: no level's labels are drawn, and they take no space. A category axis's labels can be hidden; a continuous axis's cannot (nothing else carries its tick values), and hiding them is an error."
         },
         "align": {
           "anyOf": [

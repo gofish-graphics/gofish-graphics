@@ -151,6 +151,13 @@ export type LabelNode = {
   halfSize(angle: number): HalfSize;
 };
 
+/** Every label node by its node, so a check of the laid-out result can read
+ *  each label's box (`choice/score.ts`). */
+export const labelNodes = new WeakMap<
+  GoFishNode,
+  LabelNode & { onPage: boolean }
+>();
+
 /**
  * A label: text with optional chrome (a halo, a background box), drawn as
  * one mark, the node `.label()` elaborates into. Its box is the text's box
@@ -355,7 +362,9 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
     },
     []
   );
-  return { node, state, metrics, halfSize };
+  const label = { node, state, metrics, halfSize };
+  labelNodes.set(node, { ...label, onPage: opts.moves !== undefined });
+  return label;
 }
 
 /**

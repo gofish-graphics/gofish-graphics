@@ -203,6 +203,8 @@ def _expand_composed(op: Union[Operator, Composed, "_FlowStepMark"]) -> tuple:
     flow step, ``enclose(...)``: see ``_FlowStepMark``). Mirrors JS
     ``expandComposedOperator`` (ast/marks/compose.ts). Any other mark is an
     error: it belongs in ``.mark(...)``."""
+    if isinstance(op, FirstFit):
+        raise _no_choice("a .flow(...) step")
     if isinstance(op, Mark) and not isinstance(op, _FlowStepMark):
         raise TypeError(
             f"{op.mark_type}(...) is a mark, not a flow step: pass it to "
@@ -381,7 +383,18 @@ def _channel(v: Any) -> Any:
     )
 
 
-def _scan_options(construct: str, options: Dict[str, Any]) -> Dict[str, List["_PendingAccessor"]]:
+def _no_choice(where: str) -> TypeError:
+    """The error of a ``first_fit`` where the IR takes no choice."""
+    return TypeError(
+        f"{where} does not take a first_fit. A first_fit goes in a chart's "
+        f"options, a mark position, or an axis's label or label angle. Choose "
+        f"between whole marks instead: first_fit([rect(...), rect(...)])."
+    )
+
+
+def _scan_options(
+    construct: str, options: Dict[str, Any], choices: bool = False
+) -> Dict[str, List["_PendingAccessor"]]:
     """The accessors in a construct's options, by option key, in one walk.
 
     A Python callable crosses to JS only as a channel accessor, which the
@@ -390,12 +403,18 @@ def _scan_options(construct: str, options: Dict[str, Any]) -> Dict[str, List["_P
     would reach JS as an RPC handle it never resolves, so it fails loudly
     here. The `Mark` / `Operator` keeps the result, so serializing and
     registering its accessors never walks large options (`join`'s rows) again.
+
+    A ``first_fit`` fails here too. Only a chart's options hold ``choices``,
+    in the fields whose type takes one (``_to_wire`` wrote those): an operator
+    or a layer shares the type of ``axes``, but reads no choice in it.
     """
     found: Dict[str, List[_PendingAccessor]] = {}
     for key, value in options.items():
         accessors: List[_PendingAccessor] = []
 
         def visit(x: Any, key: str = key, accessors: list = accessors) -> Any:
+            if isinstance(x, FirstFit) or (not choices and isinstance(x, _Choice)):
+                raise _no_choice(f"{construct}: {key}")
             if isinstance(x, _PendingAccessor):
                 accessors.append(x)
                 return x
@@ -1114,6 +1133,9 @@ from ._generated import (  # noqa: E402
 def _label_spec(accessor: Union[str, "FieldAccessor"], options: Dict[str, Any]) -> dict:
     """One `.label(accessor, **options)` call's wire entry, shared by
     `Mark.label` and `Operator.label`."""
+    for key, value in options.items():
+        if isinstance(value, FirstFit):
+            raise _no_choice(f".label({key}=...)")
     return {
         "accessor": dict(accessor) if isinstance(accessor, FieldAccessor) else accessor,
         **_label_opts(**options),
@@ -4545,8 +4567,66 @@ def offset(
     return OffsetMark("offset", child=child, x=x, y=y)
 
 
+class _Choice(dict):
+    """The wire form of a ``FirstFit``."""
+
+
+class FirstFit:
+    """A ``first_fit([a, b, c])`` choice: the alternatives, in order. Mirrors
+    JS ``firstFit`` (``packages/gofish-graphics/src/ast/choice/firstFit.ts``).
+
+    A spec with choices stands for the straightline specs that take one
+    alternative for each choice. The render draws the first whose layout
+    draws nothing past its size and has no two labels overlapping; with
+    several choices, the one written later gives way first. It is a value:
+    it sits where its alternatives would, in a mark position, as a chart's
+    options (``chart(data, first_fit([...]))``), and in the option fields
+    that take one (``axes.x.label``, ``axes.x.label.angle``).
+    """
+
+    _name = None
+
+    def __init__(self, alternatives: List[Any]) -> None:
+        if len(alternatives) == 0:
+            raise ValueError("first_fit: give at least one alternative")
+        self.alternatives = list(alternatives)
+
+    def children(self) -> List[Any]:
+        """The mark positions a choice of marks holds: its alternatives."""
+        return [a for a in self.alternatives if hasattr(a, "children")]
+
+    def to_wire(self, write: Callable[[Any], Any]) -> dict:
+        """The choice's wire form, each alternative written by ``write``."""
+        return _Choice(
+            type="firstFit", alternatives=[write(a) for a in self.alternatives]
+        )
+
+    def to_dict(self, payload: "_Payload") -> dict:
+        """A choice in a mark position: the choice of its marks' IR."""
+        return self.to_wire(lambda alt: _as_mark(alt).to_dict(payload))
+
+
+def first_fit(alternatives: List[Any]) -> FirstFit:
+    """A choice among ``alternatives``, tried in order: the render draws the
+    first straightline spec whose layout fits its size with no two labels
+    overlapping, and, when none does, the least bad, the earlier on a tie.
+
+        chart(visits, first_fit([dict(w=360, h=180, axes=True), dict(axes=False)]))
+        .mark(first_fit([rect(h="count").label("caption"), rect(h="count")]))
+        chart(data, axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}})
+
+    Args:
+        alternatives: The alternatives, in the order they are tried: marks,
+            chart options (dicts of ``chart`` keywords), or values of an
+            option field that takes a choice.
+    """
+    return FirstFit(list(alternatives))
+
+
 def chart(
     data: Any = _PREVIOUS_LAYER_MARKS,
+    choice: Optional[FirstFit] = None,
+    /,
     **options: Any,
 ) -> ChartBuilder:
     """
@@ -4598,7 +4678,24 @@ def chart(
     Returns:
         ChartBuilder instance
     """
-    return ChartBuilder(data, _chart_opts(**options) or None)
+    if choice is not None:
+        if not isinstance(choice, FirstFit) or options:
+            raise TypeError(
+                "chart(data, choice): the second argument is a first_fit([...]) "
+                "of option dicts, given instead of keyword options"
+            )
+        return ChartBuilder(data, _chart_options(choice))
+    return ChartBuilder(data, _chart_options(options) or None)
+
+
+def _chart_options(options: Union[Dict[str, Any], FirstFit]) -> Dict[str, Any]:
+    """A chart's options in wire form, or those of each alternative of a
+    choice of them."""
+    if isinstance(options, FirstFit):
+        return options.to_wire(_chart_options)
+    opts = _chart_opts(**options)
+    _scan_options("chart", opts, choices=True)
+    return opts
 
 
 # A callback, as a payload records it: the rows JS calls it with and the

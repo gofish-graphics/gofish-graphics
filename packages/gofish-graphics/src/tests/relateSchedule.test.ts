@@ -247,7 +247,7 @@ console.log("# .relate(): a replaced or failed call leaves nothing behind");
   const clause = () => [hiChart()];
   await node.relate(clause);
   await node.relate(clause);
-  const hi = root.lookup("hi")?.nodes ?? [];
+  const hi = root.lookup("hi") ?? [];
   check(
     "a clause a later call replaced is gone from the names",
     hi.length === 1 && hi[0] === node.children[1],
@@ -269,7 +269,7 @@ console.log("# .relate(): a replaced or failed call leaves nothing behind");
   } catch (e: any) {
     message = String(e?.message);
   }
-  const after = root.lookup("hi")?.nodes ?? [];
+  const after = root.lookup("hi") ?? [];
   check(
     "a call whose clause throws leaves the layer as it was",
     message === "boom" &&

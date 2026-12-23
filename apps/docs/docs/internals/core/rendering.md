@@ -6,6 +6,8 @@ group: Rendering
 status: stable
 covers:
   - packages/gofish-graphics/src/ast/gofish.tsx
+  - packages/gofish-graphics/src/ast/choice/firstFit.ts
+  - packages/gofish-graphics/src/ast/choice/score.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
   - packages/gofish-graphics/src/ast/displayList/paintSVG.tsx
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
@@ -567,20 +569,99 @@ The mechanism is: `data-gf-id` is the hit-test hook; the side table + JSX
 attribute calls are the paint reactivity; the runtime carries neither — it owns
 scheduling, event dispatch, and hit-testing only.
 
-## Laying out more than once: `label.angle: "auto"`
+## Choices
 
-Every render path reaches layout through `runLayout`, which normally runs the
-pipeline once (`layoutOnce`). The one exception is an axis with
-`label.angle: "auto"`: `runLayout` then hands off to
-`layoutWithAutoLabelAngles` (`axes/autoLabelAngle.ts`), which builds and lays out
-the chart once per candidate angle, scores the finished label geometry per label
-row, and returns the winning `LayoutData` (laying out once more when the rows
-chose different angles). `LayoutData.legendFields` (the fields a rendered
-legend shows) lets it warn when a hidden category row is left unnamed. Paint
-then proceeds from that data
-exactly as above. Because layout writes each node's box once, each run needs a
-fresh tree, which comes from the root's `rebuild` (set by the surface that built
-it). See [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto).
+Every render path reaches layout through `runLayout`, and a spec without
+choices is laid out once (`layoutOnce`). A choice is a `firstFit([a, b, c])`
+value (`choice/firstFit.ts`), or the category row nearest the plot on an axis
+whose `label.angle` is `"auto"`. A spec with choices stands for the ordered
+list of straightline specs, the specs with each choice replaced by one of its
+alternatives. One
+`firstFit` value is one choice wherever it appears, and with several choices
+the one written later gives way first: `[a, b]` then `[x, y]` is tried as ax,
+ay, bx, by.
+
+**The engine.** `firstPassing(start, run, score, passes)` runs one straightline
+spec at a time, from the one the tree in hand was built as, as a `Straightline`: the alternatives taken by the choices met so
+far, in the order they were met. A build or a layout meets a choice and asks
+the `Straightline` for its alternative (`pick`), the first one unless the
+current spec names another. After a run, `next()` advances the last choice met
+that has alternatives left and forgets every choice met after it, so a choice
+met only under one alternative of another is tried only there. A run whose
+`Straightline` met no choice is the only one, and it is not scored. At most
+`MAX_TRIES` (64) specs are laid out: past that the render warns and draws the
+best of those tried. The limit is a count and not a time, so a spec draws the
+same on every machine.
+
+Choices are met in the order they are written in: a chart builder reads its
+options before its flow and its mark (`resolveNodes`), and a combinator builds
+its children in order (`resolveEach`). The exception is the first build of a
+spec, which builds children at the same time, so that a slow one (a Python
+`derive`) does not hold up the others. It takes the first alternative of every
+choice, so its result is the first spec's whatever the order. But the picks it
+records may be in another order, so when the first spec does not pass and it met
+several choices, `next()` gives the same spec again, built in the written order,
+and the search goes on from there. That is one more layout, and the same spec
+draws the same whatever finishes first.
+
+**Where a choice is replaced.** A choice is replaced where its value is read,
+by `straightline(value, line)`, which copies a plain value with each choice in
+it replaced: a mark position (`resolveMarkResult`), a chart's options
+(`ChartBuilder.options`), the render options (`runLayout`), and the nearest
+category row of an `"auto"` axis (`autoRowSetting`). The build-time places
+read the `Straightline` from the build's
+`LayerContext.straightline`, which each child context inherits, and the
+layout-time places from `RenderSession.straightline`. A root context made
+inside a user call (a mark the code of a component calls directly) takes the
+one of that call, which `withStraightline` scopes as
+`withRegistrar` scopes the registrar (see
+[Reactivity](/internals/frontend/reactivity#the-registrar-scope)). A choice met with
+neither throws: it is outside a render.
+
+**The check.** `runLayout` lays out each straightline spec on a fresh tree,
+which comes from the root's `rebuild` (set by the surface that built it: the
+builder terminals and the `gofish()` component thunk), together with the
+render options that spec renders with, since a chart's own options fill in the
+render's. The render's interaction runtime, which the render terminal adds to
+the options after the first resolve, is carried into every try.
+`scoreLayout` (`choice/score.ts`) scores the finished layout:
+`[pixels drawn past the size, label overlap area, overlapping label pairs]`,
+read off the layout's warnings and the box of every painted label (axis labels
+and the text of `.label()`, `collectLabelBoxes`; a label node's box is centered
+on the middle of its extent, as it is lowered). The first spec with no pixels
+past the size and no overlapping pair is drawn; when none passes, the one with
+the least score, the earlier on a tie. When the spec has no `firstFit` the
+author wrote, the pixels past the size are not counted: its only choice is an
+`"auto"` angle, and hiding the labels would otherwise win whenever the graphic
+draws past its size for a reason of its own. Each try is a full build
+and layout, with no work shared between tries. A node built before the render
+has no `rebuild`, and a rebuild may meet a node laid out before (`await
+chart(...).resolve()`, put in a spec), which layout cannot write again. The build stops there (`BuiltOnce`, in `resolveMarkResult`), before
+it writes on the node, so the tree laid out before stays whole and can still be
+drawn. A ref is a value and not a part: a later build places a copy of it. When
+a node was built once, no other spec can be laid out. If the spec has a `firstFit`
+the author wrote, `runLayout` throws. If its only choice is an `"auto"` axis
+(`Straightline.authored` is false), it warns and draws the layout in hand, so
+a responsive chart does not fail when it gets narrow. A combinator is a mark, so its
+children are built with the spec that holds it, and none of them is such a node.
+
+**What is checked in every alternative.** An error in one alternative should
+not wait for the size that draws it. A choice where no option takes one is an
+error at the call (`rejectChoices`, which reads the option's type in the
+descriptor table), and `label.hidden` on a continuous axis is an error when any
+alternative of the render's `axes` has it (`checkHiddenLabels`), as it is with no
+choice.
+
+**What is not a choice.** A numeric axis draws fewer ticks when its labels
+would overlap, but that needs no second layout: every step's ticks are laid
+out, and `thinTicks` (`axes/thinTicks.ts`), run right after the layout, stops
+all but one step's from painting. So a chart with no choice is built and laid
+out once, and the check reads only the ticks that paint. See
+[Tick steps](/internals/frontend/axes#tick-steps).
+
+After the choice, `warnUnlabeledRows` warns about the hidden category rows of
+the chosen layout (see
+[Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto)).
 
 ## `toDisplayList`: stopping at the IR
 

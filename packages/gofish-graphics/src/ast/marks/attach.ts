@@ -15,6 +15,7 @@
  *
  * `createOperator.ts` gives every mark its `.anchors` from here.
  */
+import { rejectChoices } from "../choice/firstFit";
 import { createName } from "../createName";
 import { baseBlank } from "../shapes/rect";
 import { componentMark, type NameableMark } from "../withGoFish";
@@ -27,7 +28,12 @@ import {
   nameableMark,
   tagCombinator,
 } from "./createOperator";
-import { datumOfInput, markContext, resolveMarkResult } from "./markResult";
+import {
+  datumOfInput,
+  markContext,
+  resolveEach,
+  resolveMarkResult,
+} from "./markResult";
 
 /* ---- attach ---- */
 
@@ -52,8 +58,8 @@ export function attach(
     (children: readonly MarkChild[]): Mark<any> =>
     async (d, key, given) => {
       const layerContext = markContext(given);
-      const nodes = await Promise.all(
-        children.map((m) => resolveMarkResult(m, layerContext, d, key))
+      const nodes = await resolveEach(children, layerContext, (m) =>
+        resolveMarkResult(m, layerContext, d, key)
       );
       const node = await Attach(opts, nodes);
       node.datum = datumOfInput(d as unknown[]);
@@ -93,6 +99,7 @@ export function anchorsMark(
       throw new Error(
         `.anchors({ ${name} }): each value is an anchor({ at, size }) or a flow(...).anchor({ at, size }).`
       );
+    rejectChoices(sink, `.anchors({ ${name} })`);
     // The sink's `size` runs along the edge: an x edge runs along y.
     const along = sink.at?.startsWith("x") ? "h" : "w";
     const anchors = sink.flow.mark(
