@@ -31,6 +31,9 @@ import { literal } from "../data";
 
 const SWATCH_SIZE = 10;
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
+// An example is drawn as a mark of the plot is: further away, so it does not
+// read as one more of them.
+const EXAMPLE_CONTENT_GAP = 48;
 
 const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way
 
@@ -218,7 +221,13 @@ export function legendRing(
     nodes: plot === undefined ? [node] : [plot, node],
     constraints: (at, inner) => [
       Constraint.distribute(
-        { dir: dir === "y" ? "x" : "y", spacing: LEGEND_CONTENT_GAP },
+        {
+          dir: dir === "y" ? "x" : "y",
+          spacing:
+            block.example === undefined
+              ? LEGEND_CONTENT_GAP
+              : EXAMPLE_CONTENT_GAP,
+        },
         boxFirst ? [inner, at(node)] : [at(node), inner]
       ),
       ...(plot === undefined
@@ -282,9 +291,7 @@ export async function seat(
 }
 
 /** The pieces of a block, its legends and an example under them, as one
- *  node: a column, each piece start-aligned
- *  (end-aligned on the left, so the column hugs the box), or a row aligned
- *  at its top. */
+ *  node: a start-aligned column, or a row aligned at its top. */
 export async function listNode(
   entries: GoFishNode[],
   side: LegendBlock["side"],
@@ -295,7 +302,7 @@ export async function listNode(
   return seat(entries, {
     dir,
     spacing: dir === "y" ? LEGEND_GAP : ENTRY_ROW_GAP,
-    align: dir === "x" ? top : side === "left" ? "end" : "start",
+    align: dir === "x" ? top : "start",
     top,
   });
 }

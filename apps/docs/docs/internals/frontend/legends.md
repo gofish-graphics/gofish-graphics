@@ -183,8 +183,7 @@ A block is one node, laid out by itself: its pieces are placed against each
 other and never against the plot, and the ring places the node as a whole.
 
 The legends of a block are listed by `listNode`: a column for a block beside
-the box (14 px apart, start-aligned, or end-aligned on the left so it hugs the
-box), or a row for one above or below (24 px apart, aligned at their tops). The
+the box (14 px apart, start-aligned), or a row for one above or below (24 px apart, aligned at their tops). The
 block's title is above them, start-aligned (`underTitle`). An
 [example](#guides-on-an-example) is one more piece of that column or row, the
 last. Both are built by `seat`: a `layer` whose nodes are seated by `distribute`
@@ -200,7 +199,8 @@ first one places the box the other two read:
    (the local 0 point), not the bounding-box corner, so the box never moves
    however far its axis labels reach.
 2. `distribute({ spacing: 20 }, ...)` seats the block 20 px past the box on its
-   `side`: along x for right and left, along y for top and bottom, in the
+   `side` (48 px with an example, which is drawn as a mark of the plot is and
+   would read as one more of them any closer): along x for right and left, along y for top and bottom, in the
    ring's axis order.
 3. `align` places it along that side by `align`: "start" and "center" by the
    box inside, and "end" by the end of the plot itself, so a block beside the

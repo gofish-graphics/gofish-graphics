@@ -385,7 +385,7 @@ def story_flower_on_example():
                     )
                 },
                 "species": {
-                    "legend": Legend.swatches(title="petal color = species")
+                    "legend": Legend.swatches(dir="x", title="petal color = species")
                 },
             },
             legend={

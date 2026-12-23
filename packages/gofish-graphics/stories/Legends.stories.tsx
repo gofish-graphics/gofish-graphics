@@ -350,7 +350,7 @@ export const FlowerOnExample: StoryObj = {
           count: {
             legend: Legend.bracket({ title: "stem height = the lake's catch" }),
           },
-          species: { legend: Legend.swatches({ title: "petal color = species" }) },
+          species: { legend: Legend.swatches({ dir: "x", title: "petal color = species" }) },
         },
         legend: {
           title: "one flower = one lake",
