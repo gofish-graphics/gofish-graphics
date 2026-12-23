@@ -3,13 +3,12 @@
 
 It enforces two rules for pull requests opened by Claude in this repo:
 
-1. PRs are always opened as drafts: `gh pr create` needs `--draft`/`-d`.
-2. A PR may be marked ready for review (`gh pr ready` without `--undo`) only
-   after both the `simplify` and `code-review` skills have run on THAT PR in
-   the current session, after the last successful `gh pr ready` of that same
-   PR. A skill run is a Skill tool call (its `args`) or the user typing the
+1. PRs are always opened as drafts.
+2. A PR may be marked ready for review only after both the `simplify` and
+   `code-review` skills have run on THAT PR in the current session, after the
+   last time that same PR was successfully marked ready. A skill run is a Skill tool call (its `args`) or the user typing the
    slash command (`<command-name>/simplify</command-name>` with its
-   `<command-args>`). Skill calls and `gh pr ready` are read from the session
+   `<command-args>`). Skill calls and mark-readys are read from the session
    transcript and from the transcripts of its subagents
    (`<session>/subagents/**/agent-*.jsonl`), ordered by timestamp. A slash
    command counts only in the session transcript: the user text in a
@@ -20,12 +19,26 @@ It enforces two rules for pull requests opened by Claude in this repo:
    (simplify) leaves no record of finishing, so it counts from its launch, as
    does a typed slash command.
 
+Each step has two spellings, since `gh pr` is blocked in Claude cloud sessions:
+
+    open   gh pr create --draft
+           gh api repos/<owner>/<repo>/pulls -f title=... -F draft=true
+    ready  gh pr ready <n>  (not with --undo)
+           gh api -X POST repos/<owner>/<repo>/pulls/<n>/ccr/ready_for_review
+
+The REST draft needs `-F`, which sends a boolean; `-f` sends the string "true".
+It cannot come with `--input`: that body is not in the command, and gh then
+moves the fields to the query string.
+
 `gh pr ready` must name its PR (a number, a URL or a branch). With no
 argument it means the PR of the current branch, but the hook cannot tell
 which branch that is: the command may `cd` into another worktree first, and
 the hook runs in the session's directory. So it is denied, with a request to
-name the PR. The hook asks `gh pr view` for the PR's number and head branch,
+name the PR. The hook asks the REST API for the PR's number and head branch,
 so a review that names either counts.
+
+Text that only mentions these commands, in a quoted argument or a heredoc, is
+not a call.
 
 Fails open: any error exits 0 with no output. The exception is a subagent
 transcript that cannot be read, which is skipped.
@@ -36,13 +49,28 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 PUNCTUATION = "();<>|&\n"
-BODY_FLAGS = {"--body", "-b", "--body-file", "-F"}
-BODY_SPLIT = re.compile(r"(?:^|\s)(?:%s)(?:\s|=|$)" % "|".join(
-    re.escape(f) for f in sorted(BODY_FLAGS, key=len, reverse=True)))
-# `gh pr ready` flags that take a value.
-READY_VALUE_FLAGS = {"--repo", "-R"}
+# Where the PR body starts in a command that cannot be parsed, per subcommand.
+BODY_SPLIT = {
+    "pr": re.compile(r"\s(?:--body-file|--body|-b|-F)(?:\s|=|$)"),
+    "api": re.compile(r"\s(?:--raw-field|--field|-f|-F)[\s=]?['\"]?body="),
+}
+# A heredoc: its opening line, then the body up to the line with its delimiter.
+HEREDOC_RE = re.compile(
+    r"(?<!<)(<<-?[ \t]*\\?(['\"]?)([\w.-]+)\2[^\n]*\n).*?^[ \t]*\3[ \t]*$", re.S | re.M)
+# Flags that take a value: of `gh pr create` and `gh pr ready`, and of `gh api`.
+PR_VALUE_FLAGS = set("""--assignee -a --base -B --body -b --body-file -F --head -H --label -l
+    --milestone -m --project -p --recover --repo -R --reviewer -r --template -T
+    --title -t""".split())
+API_VALUE_FLAGS = set("""--cache --field -F --header -H --hostname --input --jq -q --method -X
+    --preview -p --raw-field -f --template -t""".split())
+# The endpoints that open a PR and mark one ready (group 1 is then the PR). The
+# repo may be one word, a shell variable that holds `owner/repo`.
+API_PULLS_RE = re.compile(
+    r"(?:https://api\.github\.com)?/?repos/(?:[^/]+/){1,2}pulls"
+    r"(?:/([^/]+)/ccr/ready_for_review)?/?(?:\?.*)?")
 SKILLS = ("simplify", "code-review")
 SKILL_RE = re.compile(r"^(?:[\w.-]+:)?(%s)$" % "|".join(SKILLS))
 SLASH_RE = re.compile(r"<command-name>/(?:[\w.-]+:)?(%s)</command-name>" % "|".join(SKILLS))
@@ -50,7 +78,7 @@ SLASH_ARGS_RE = re.compile(r"<command-args>(.*?)</command-args>", re.S)
 NOTICE_RE = re.compile(r"<tool-use-id>(.*?)</tool-use-id>.*?<status>(.*?)</status>", re.S)
 PR_URL_RE = re.compile(r"/pull/(\d+)")
 GH_TIMEOUT_S = 6
-# Every skill call, `gh pr ready` and slash command has one of these in its line.
+# Every skill call, mark-ready and slash command has one of these in its line.
 EVENT_MARKS = ('"Skill"', "ready", "<command-name>")
 
 
@@ -70,8 +98,7 @@ def is_separator(tok):
 
 def shell_tokens(command):
     """Shell words and separators of command; raises ValueError on unbalanced quotes."""
-    # Drop line continuations first, or the escaped newline would read as a separator.
-    lex = shlex.shlex(command.replace("\\\n", ""), posix=True, punctuation_chars=PUNCTUATION)
+    lex = shlex.shlex(command, posix=True, punctuation_chars=PUNCTUATION)
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     lex.commenters = ""
@@ -87,55 +114,97 @@ def args_until_separator(tokens):
     return args
 
 
-def subcommand_args(command, sub):
-    """Yield the argument list of each `gh pr <sub>` invocation in command."""
+def gh_calls(command):
+    """Yield ("pr" or "api", argument list) for each such `gh` call in command."""
+    # Drop line continuations, or the escaped newline would read as a separator.
+    command = HEREDOC_RE.sub(r"\1", command).replace("\\\n", "")
     try:
         tokens = shell_tokens(command)
     except ValueError:
-        # Unparseable (e.g. unbalanced quotes): use the text before any body flag.
-        for m in re.finditer(r"\bgh\s+pr\s+" + sub + r"\b", command):
-            yield args_until_separator(BODY_SPLIT.split(command[m.end():])[0].split())
+        # Unparseable (e.g. unbalanced quotes): use the line's text before any body.
+        for m in re.finditer(r"\bgh\s+(pr|api)\b([^\n]*)", command):
+            text = BODY_SPLIT[m.group(1)].split(m.group(2))[0]
+            yield m.group(1), args_until_separator(re.sub("['\"]", "", text).split())
         return
-    for i in range(len(tokens) - 2):
-        if tokens[i:i + 3] == ["gh", "pr", sub]:
-            yield args_until_separator(tokens[i + 3:])
+    for i in range(len(tokens) - 1):
+        if tokens[i] == "gh" and tokens[i + 1] in BODY_SPLIT:
+            yield tokens[i + 1], args_until_separator(tokens[i + 2:])
 
 
-def has_flag(args, names):
-    skip = False
-    for tok in args:
-        if skip:
-            skip = False
-            continue
-        if tok in BODY_FLAGS:
-            skip = True
-            continue
-        if tok in names:
-            return True
-    return False
+def parse_args(args, value_flags):
+    """([(flag, value or None)], [positional]) of args, in the spellings gh accepts:
+    `--flag value`, `--flag=value`, `-f value`, `-fvalue`, `-f=value`, `-abf value`."""
+    flags, positionals = [], []
+    rest = iter(args)
+    for tok in rest:
+        if tok.startswith("--"):
+            name, eq, value = tok.partition("=")
+            if not eq:
+                value = next(rest, "") if name in value_flags else None
+            flags.append((name, value))
+        elif tok.startswith("-") and tok != "-":
+            for i, letter in enumerate(tok[1:], 2):
+                name = "-" + letter
+                if name in value_flags:
+                    value = tok[i:]
+                    value = value[1:] if value.startswith("=") else value
+                    flags.append((name, value or next(rest, "")))
+                    break
+                flags.append((name, None))
+        else:
+            positionals.append(tok)
+    return flags, positionals
 
 
-def is_bash_create(command):
-    return any(not has_flag(a, {"--draft", "-d"}) for a in subcommand_args(command, "create"))
-
-
-def ready_target(args):
-    """The PR a `gh pr ready` argument list names (number, URL or branch), or None."""
-    skip = False
-    for tok in args:
-        if skip:
-            skip = False
-        elif tok in READY_VALUE_FLAGS:
-            skip = True
-        elif not tok.startswith("-"):
-            return tok
+def pr_action(args):
+    """The gated action of a `gh pr` argument list; see gated_actions."""
+    flags, positionals = parse_args(args, PR_VALUE_FLAGS)
+    on = {name for name, value in flags if value != "false"}
+    if positionals[:1] == ["create"] and not on & {"--draft", "-d"}:
+        return "create", "re-run with --draft."
+    if positionals[:1] == ["ready"] and "--undo" not in on:
+        return "ready", positionals[1] if len(positionals) > 1 else None
     return None
 
 
+def api_action(args):
+    """The gated action of a `gh api` argument list; see gated_actions."""
+    flags, positionals = parse_args(args, API_VALUE_FLAGS)
+    endpoint = API_PULLS_RE.fullmatch(positionals[0]) if positionals else None
+    if not endpoint:
+        return None
+    options = dict(flags)
+    fields = [f for f in flags if f[0] in ("-f", "--raw-field", "-F", "--field")]
+    # As gh does: a request with a body is a POST unless the method is given.
+    method = [value for name, value in flags if name in ("-X", "--method")] or [
+        "POST" if fields or "--input" in options else "GET"]
+    if method[-1].upper() != "POST":
+        return None
+    if endpoint.group(1):
+        return "ready", endpoint.group(1)
+    if "--input" in options:
+        return "create", ("the gate cannot see a body given with --input, so pass its "
+                          "fields as flags, with `-F draft=true`.")
+    draft = [name for name, value in fields if value == "draft=true"]
+    if draft and draft[-1] in ("-F", "--field"):
+        return None
+    return "create", "add `-F draft=true` (-F, not -f, which sends a string)."
+
+
+def gated_actions(command):
+    """The steps in command that a rule covers, in order.
+
+    Each is ("create", how to open it as a draft instead) or ("ready", the
+    number, URL or branch that names the PR, or None).
+    """
+    actions = [(pr_action if sub == "pr" else api_action)(args)
+               for sub, args in gh_calls(command)]
+    return [a for a in actions if a]
+
+
 def ready_targets(command):
-    """The target (or None) of each `gh pr ready` in command that is not `--undo`."""
-    return [ready_target(a) for a in subcommand_args(command, "ready")
-            if not has_flag(a, {"--undo"})]
+    """The target (or None) of each PR that command marks ready."""
+    return [target for kind, target in gated_actions(command) if kind == "ready"]
 
 
 def target_number(target):
@@ -146,22 +215,30 @@ def target_number(target):
     return m.group(1) if m else None
 
 
-def gh_pr_view(target):
-    """(number, headRefName) of the PR target names, from `gh pr view`; None on failure."""
+def fetch_pr(target):
+    """(number, head branch) of the PR target names, from the REST API; None on failure."""
+    number = target_number(target)
+    if number:
+        query = "/" + number
+    else:
+        head = target if ":" in target else "{owner}:" + target
+        query = "?head=" + quote(head, safe="{}:/")
     try:
+        # Not `gh pr view`, which is blocked in Claude cloud sessions.
         out = subprocess.run(
-            ["gh", "pr", "view", target, "--json", "number,headRefName"],
+            ["gh", "api", "repos/{owner}/{repo}/pulls" + query],
             capture_output=True, text=True, timeout=GH_TIMEOUT_S, check=True).stdout
         data = json.loads(out)
-        return str(data["number"]), data["headRefName"]
+        pr = data if number else data[0]
+        return str(pr["number"]), pr["head"]["ref"]
     except Exception:
         return None
 
 
-def pr_identity(target, view=gh_pr_view):
+def pr_identity(target, view=fetch_pr):
     """The PR's number and head branch: {"number": str|None, "branch": str|None}.
 
-    Whatever `gh pr view` cannot supply stays as the target gives it: a
+    Whatever `view` cannot supply stays as the target gives it: a
     number from a number or URL, else the target as a branch name.
     """
     number = target_number(target)
@@ -182,7 +259,7 @@ def names_pr(text, ident):
 
 
 def is_same_pr(target, ident):
-    """Whether a `gh pr ready` target from the transcript names the PR."""
+    """Whether a mark-ready's target from the transcript names the PR."""
     if target is None:
         return False
     number = target_number(target)
@@ -202,7 +279,7 @@ def is_notice(source):
 
 
 def pr_events(transcript_path, ident, typed):
-    """The PR's finished skill runs and successful `gh pr ready`s in one transcript.
+    """The PR's finished skill runs and successful mark-readys in one transcript.
 
     Each is (timestamp, line number, skill name or "ready"). A typed slash
     command is a run only if `typed`.
@@ -283,7 +360,7 @@ def pr_events(transcript_path, ident, typed):
 
 
 def missing_skills(transcript_path, ident):
-    """Skills not run on the PR since its last successful `gh pr ready` in the session."""
+    """Skills not run on the PR since it was last marked ready in the session."""
     events = pr_events(transcript_path, ident, typed=True)
     for path in (Path(transcript_path).with_suffix("") / "subagents").rglob("agent-*.jsonl"):
         try:
@@ -300,7 +377,7 @@ def missing_skills(transcript_path, ident):
     return [s for s in SKILLS if s not in done]
 
 
-def check_ready(payload, targets, view=gh_pr_view):
+def check_ready(payload, targets, view=fetch_pr):
     for target in targets:
         if target is None:
             deny("Name the PR explicitly: `gh pr ready <number>`. The gate checks "
@@ -310,20 +387,20 @@ def check_ready(payload, targets, view=gh_pr_view):
         if missing:
             label = "#" + ident["number"] if ident.get("number") else ident.get("branch")
             deny("Before marking %s ready, run /simplify and /code-review on it, naming "
-                 "the PR (#N) or its branch in their arguments (missing: %s), then retry "
-                 "`gh pr ready`." % (label, ", ".join(missing)))
+                 "the PR (#N) or its branch in their arguments (missing: %s), then "
+                 "retry." % (label, ", ".join(missing)))
+
+
+def check(payload, view=fetch_pr):
+    command = str((payload.get("tool_input") or {}).get("command", ""))
+    for kind, fix in gated_actions(command):
+        if kind == "create":
+            deny("PRs must be opened as drafts: " + fix)
+    check_ready(payload, ready_targets(command), view)
 
 
 def main():
-    payload = json.load(sys.stdin)
-    command = str((payload.get("tool_input") or {}).get("command", ""))
-    if "gh pr" not in command:
-        return
-    if is_bash_create(command):
-        deny("PRs must be opened as drafts: re-run with --draft.")
-    targets = ready_targets(command)
-    if targets:
-        check_ready(payload, targets)
+    check(json.load(sys.stdin))
 
 
 if __name__ == "__main__":
