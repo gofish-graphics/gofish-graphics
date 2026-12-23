@@ -97,6 +97,7 @@ export const Polygon = ({
   const node: GoFishNode = new GoFishNode(
     {
       type: "polygon",
+      drawnThrough: true,
       // Labeled by its outline: inside it when filled, around it when not.
       labelPlacement: "outline",
       color: shapeColor(fill, stroke),

@@ -54,6 +54,11 @@ async function wedgeSpans(builder: any): Promise<[number, number][]> {
   });
 }
 
+/** The clock angle of `p` about the center of a 300 x 300 canvas: 0
+ *  at 12 o'clock, clockwise. */
+const clockAngle = ([x, y]: Pt): number =>
+  ((Math.atan2(x - 150, 150 - y) + 2 * Math.PI + 1e-9) % (2 * Math.PI)) - 1e-9;
+
 const mid = ([a, b]: [number, number]) => (a + b) / 2;
 /** Equal as angles (mod 2π). */
 const sameAngle = (a: number, b: number) => {
@@ -235,26 +240,73 @@ async function main() {
     JSON.stringify(summedSpans)
   );
 
-  // A spread placed at a datum on θ lies in part of the turn, so it has no
-  // seam: the last glyph ends where the turn does. Three glyphs of two bars
-  // 0.2 wide, 0.2 apart, are 0.6 wide each, so two steps take the rest.
+  // Points a share apart are as many equal steps as there are points, whoever
+  // makes the chain: the `spread` operator, or a layer with a `distribute`,
+  // as GoTree's `combine` makes. The last is not back on the first.
   {
-    const spans = await wedgeSpans(
-      chart(
-        [1, 2, 3].flatMap((t) => ["a", "b"].map((k) => ({ t, k, n: 1 }))),
-        { coord: Coord.polar(), axes: false }
+    const N = 9;
+    const step = GoFish.Spacing.pitch(GoFish.fr(1), { at: "middle" });
+    const dots = () =>
+      Array.from({ length: N }, (_, i) =>
+        GoFish.circle({ r: 4, y: 60, fill: "black" }).name(`d${i}`)
+      );
+    const chained = (order?: "reverse") =>
+      GoFish.layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+        GoFish.layer(dots()).relate((d: any) => [
+          GoFish.Constraint.distribute(
+            { dir: "x", spacing: step, order },
+            Array.from({ length: N }, (_, i) => d[`d${i}`])
+          ),
+        ]),
+      ]);
+    const spreadOut = GoFish.layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+      GoFish.spread({ dir: "x", spacing: step }, dots()),
+    ]);
+    for (const [label, builder] of [
+      ["a spread", spreadOut],
+      ["a distribute", chained()],
+      ["a distribute in reverse", chained("reverse")],
+    ] as const) {
+      const angles = items(await builder.toDisplayList())
+        .filter((it) => it.kind === "ellipse")
+        .map((it) => clockAngle([it.cx!, it.cy!]))
+        .sort((a, b) => a - b);
+      check(
+        `${label} puts ${N} points at ${N} even angles around a turn`,
+        angles.length === N &&
+          angles.every((a, i) => Math.abs(a - (i * 2 * Math.PI) / N) < 1e-6),
+        JSON.stringify(angles)
+      );
+    }
+  }
+
+  // A spread placed at a datum on θ lies in part of the turn, so it has no
+  // seam: the last glyph ends where the turn does, on the start of the first.
+  {
+    const dl = await chart(
+      [1, 2, 3].flatMap((t) => ["a", "b"].map((k) => ({ t, k }))),
+      { coord: Coord.clock(), axes: false }
+    )
+      .flow(
+        GoFish.scatter({ by: "t", x: "t" }),
+        GoFish.spread({
+          by: "k",
+          dir: "theta",
+          spacing: GoFish.Spacing.pitch(0.2, { at: "middle" }),
+          y: 60,
+        })
       )
-        .flow(
-          GoFish.scatter({ by: "t", x: "t" }),
-          GoFish.spread({ by: "k", dir: "theta", spacing: 0.2 })
-        )
-        .mark(rect({ w: 0.2, h: "n" }))
-    );
-    const step = mid(spans[2]) - mid(spans[0]);
+      .mark(GoFish.circle({ r: 20 }))
+      .toDisplayList({ w: 200, h: 200 });
+    const at = items(dl)
+      .filter((it) => it.kind === "ellipse")
+      .map((it) => [it.cx!, it.cy!] as Pt);
+    const apart = (i: number, j: number) =>
+      Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]);
     check(
       "a spread placed at a datum on θ reserves no closing gap",
-      sameAngle(step, (2 * Math.PI - 0.6) / 2),
-      JSON.stringify(spans)
+      at.length === 6 && apart(0, 5) < 1e-6 && apart(0, 1) > 1,
+      JSON.stringify(at)
     );
   }
 
@@ -355,7 +407,7 @@ async function main() {
         await GoFish.layer({ coord: Coord.clock({ innerRadius }) }, [
           GoFish.spread(
             { dir: "theta", spacing: 0.2 },
-            [1, 2, 3].map(() => rect({ w: 1, h: 20 }))
+            [1, 2, 3].map(() => rect({ h: 20 }))
           ),
         ]).toDisplayList({})
       ).viewport.h;

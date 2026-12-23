@@ -19,7 +19,7 @@ import { breadthFirst, GoFishNode, type ColorUnit } from "../_node";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { arrow } from "../graphicalOperators/arrow";
 import { ref } from "../shapes/ref";
-import { findLeastCommonAncestor, findPathToRoot } from "../_ref";
+import { findLeastCommonAncestor, findPathToRoot, spacesAbove } from "../_ref";
 import { Constraint } from "../constraints";
 import { NodeOperand, slotOf } from "../constraints/shared";
 import {
@@ -168,6 +168,12 @@ function sizeParts(ex: GoFishNode): SizePart[] {
   return [...out.values()];
 }
 
+/** What a constraint outside every coordinate space can place `part` by: the
+ *  outermost space inside `top` that draws it, since no translate reaches a
+ *  mark through a transform, else the part itself. */
+const placeable = (part: GoFishNode, top: GoFishNode): GoFishNode =>
+  spacesAbove(part, top).at(-1) ?? part;
+
 /** The example and the guides hung on it, as one node: `block`'s example,
  *  its title above it, a guide on each size it reads, and beside it the
  *  owner's other `guides`, listed. `top` is the top of the owner's frame. */
@@ -310,7 +316,7 @@ export async function exampleNode(args: {
     leaders.length === 0
       ? Constraint.align({ y: top }, [at(room), at(list)])
       : Constraint.align({ y: "middle" }, [
-          new NodeOperand(leaders[0].to),
+          new NodeOperand(placeable(leaders[0].to, node)),
           at(list),
         ]),
     // A leader is laid out after the solve, so it reads where the guide

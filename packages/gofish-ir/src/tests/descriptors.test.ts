@@ -314,8 +314,8 @@ const SCHEMA_STRATEGY_KEYS: Record<
     monotone: {},
     smooth: {},
     catmullRom: {},
-    bezier: {},
-    orthogonal: { bend: true },
+    bezier: { bend: true },
+    orthogonal: { bend: true, turn: true },
     arc: { direction: true },
     perfectArrows: {
       bow: true,

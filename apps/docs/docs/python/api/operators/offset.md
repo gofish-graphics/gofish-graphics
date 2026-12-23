@@ -4,7 +4,7 @@ order: 120
 
 # offset
 
-Shifts a single child by `(x, y)` pixels **at render time only**. The child's
+Shifts a single child by `(x, y)` pixels on the screen, **at render time only**. The child's
 reported layout bounds are passed through unchanged — `offset` does not move
 the bbox it advertises to its parent, it only nudges the rendered pixels.
 

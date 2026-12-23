@@ -12,6 +12,7 @@ import {
   FancySize,
   Size,
   centerOf,
+  lockAspect,
   positionOf,
   Transform,
 } from "../dims";
@@ -35,6 +36,9 @@ import {
   roleFor,
 } from "../displayList/lowerHelpers";
 import { DEFAULT_TONE } from "../roles";
+/** How many points an ellipse bent by its space is sampled at. */
+const OUTLINE_SAMPLES = 360;
+
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Ellipse = ({
   fill = DEFAULT_TONE.accent,
@@ -94,27 +98,19 @@ export const Ellipse = ({
         ),
       layout: (size, scales, children) => {
         const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
-        let w = isValue(wSize)
-          ? getValue(wSize)! * scales[0]?.sigma!
-          : (wSize ?? size[0]);
-        let h = isValue(hSize)
-          ? getValue(hSize)! * scales[1]?.sigma!
-          : (hSize ?? size[1]);
-
-        if (aspectRatio !== undefined && aspectRatio > 0) {
-          const wIsData = isValue(dims[0].size);
-          const hIsData = isValue(dims[1].size);
-
-          if (wIsData && !hIsData) {
-            h = w / aspectRatio;
-          } else if (hIsData && !wIsData) {
-            w = h * aspectRatio;
-          } else {
-            const containedW = Math.min(w, h * aspectRatio);
-            w = containedW;
-            h = containedW / aspectRatio;
-          }
-        }
+        const [w, h] = lockAspect(
+          [
+            isValue(wSize)
+              ? getValue(wSize)! * scales[0]?.sigma!
+              : (wSize ?? size[0]),
+            isValue(hSize)
+              ? getValue(hSize)! * scales[1]?.sigma!
+              : (hSize ?? size[1]),
+          ],
+          aspectRatio,
+          [dims[0], dims[1]],
+          (axis) => node.measuredIn(axis)
+        );
 
         const x = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
         const y = positionOf(dims[1], posFn(scales[1]?.map), h / 2);
@@ -262,16 +258,23 @@ export const Ellipse = ({
           return [ellipseItem(cx, cy, width / 2, height / 2)];
         }
 
-        const corners = path(
-          [
-            [displayDims[0].min ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].max ?? 0],
-            [displayDims[0].min ?? 0, displayDims[1].max ?? 0],
-          ],
-          { closed: true, subdivision: 1000 }
+        // An ellipse in the space's coordinates, its outline bent through
+        // the map (its box's corners would map to a wedge).
+        const [cx, cy] = [0, 1].map(
+          (k) => ((displayDims[k].min ?? 0) + (displayDims[k].max ?? 0)) / 2
         );
-        const transformed = transformPath(corners, space);
+        const [rx, ry] = [0, 1].map(
+          (k) => ((displayDims[k].max ?? 0) - (displayDims[k].min ?? 0)) / 2
+        );
+        const outline: [number, number][] = [];
+        for (let i = 0; i < OUTLINE_SAMPLES; i++) {
+          const t = (i / OUTLINE_SAMPLES) * 2 * Math.PI;
+          outline.push([cx + rx * Math.cos(t), cy + ry * Math.sin(t)]);
+        }
+        const transformed = transformPath(
+          path(outline, { closed: true, subdivision: 4 }),
+          space
+        );
 
         return [
           {

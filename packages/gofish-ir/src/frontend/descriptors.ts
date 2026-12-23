@@ -939,14 +939,24 @@ export const STRATEGIES = {
       },
       bezier: {
         doc: "Cubic bezier between each pair of points (the d3 `linkVertical`/`linkHorizontal` convention).",
-        params: {},
-      },
-      orthogonal: {
-        doc: "Right-angle elbow bending at the main-axis midpoint (GoTree orthogonal).",
         params: {
           bend: {
-            type: t.enum("auto"),
-            doc: 'Omitted, the elbow bends on the connector\'s `dir` axis; "auto" infers the bend axis from the endpoint geometry instead, for layouts with no single growth axis.',
+            type: t.enum("auto", "x", "y"),
+            doc: 'The screen axis the curve runs along at its two ends: "y" is d3\'s `linkVertical`, "x" its `linkHorizontal`. "auto" picks, for each pair, the axis that separates the two points more (y on a tie). Omitted, it is the line\'s `dir`, or else the axis the line\'s flow runs along (a line over years spread on x), or else the axis its points spread over more. A `ribbon`\'s edges run along its `dir`.',
+          },
+        },
+      },
+      orthogonal: {
+        doc: "Right-angle elbow between each pair of points (GoTree orthogonal).",
+        params: {
+          bend: {
+            type: t.enum("auto", "x", "y"),
+            doc: "The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. \"auto\" picks the axis that separates the two points more (y on a tie). Omitted, it is the line's `dir`, or else the axis the line's flow runs along (a line over years spread on x), or else the axis its points spread over more.",
+          },
+          turn: {
+            type: t.enum("start", "center", "end"),
+            default: "center",
+            doc: 'Where on the `bend` axis the elbow crosses: midway between the two points, or at the start\'s or the end\'s own coordinate, which leaves out the leg along `bend` at that end. "start" crosses first and then runs along to the end (d3 `curveStepBefore`), so the links out of one parent share their first leg; "end" runs along first and crosses last (d3 `curveStepAfter`).',
           },
         },
       },
@@ -2885,9 +2895,12 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       },
       curve: {
         type: t.ref("Curve"),
-        doc: 'Screen-space path shape, made by a call in the Curve family: Curve.linear(), Curve.step(), Curve.monotone(), Curve.smooth(), Curve.catmullRom(), Curve.bezier(), Curve.orthogonal({bend}), Curve.arc({direction}) or Curve.perfectArrows({bow, ...}). Curve.step(), Curve.linear(), Curve.monotone() and Curve.smooth() are read over the parameter of the run, from the least to the most smooth. Curve.step() holds every value that depends on the ordering field until the next point, then jumps: a staircase when the ordering field is an axis (a line chart over years), and straight jumps between the points when it is not (a connected scatter plot). Curve.monotone() is piecewise monotone: between two neighboring points each coordinate only rises or only falls, so the curve never goes past either point. It does not make the whole line monotone: the line still turns where the data turns, and the turn sits exactly on the data point. For a path in x and y (a connected scatter plot) this holds for x and y separately, over the ordering field. It is the same curve as d3 curveMonotoneX and Vega-Lite interpolate "monotone". Curve.smooth() rounds a peak a little past its point, but keeps a run of equal values flat. Curve.catmullRom() is a centripetal Catmull-Rom through the points on screen. It can overshoot between points, and it is not used when reading values over time (a mark moving along the run follows a data-space curve). Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else Curve.linear(). The shape form reads its curve over x, so it takes Curve.linear(), Curve.step(), Curve.monotone() or Curve.smooth(), and Curve.monotone() when omitted.',
+        doc: 'Screen-space path shape, made by a call in the Curve family: Curve.linear(), Curve.step(), Curve.monotone(), Curve.smooth(), Curve.catmullRom(), Curve.bezier({bend}), Curve.orthogonal({bend, turn}), Curve.arc({direction}) or Curve.perfectArrows({bow, ...}). Curve.step(), Curve.linear(), Curve.monotone() and Curve.smooth() are read over the parameter of the run, from the least to the most smooth. Curve.step() holds every value that depends on the ordering field until the next point, then jumps: a staircase when the ordering field is an axis (a line chart over years), and straight jumps between the points when it is not (a connected scatter plot). Curve.monotone() is piecewise monotone: between two neighboring points each coordinate only rises or only falls, so the curve never goes past either point. It does not make the whole line monotone: the line still turns where the data turns, and the turn sits exactly on the data point. For a path in x and y (a connected scatter plot) this holds for x and y separately, over the ordering field. It is the same curve as d3 curveMonotoneX and Vega-Lite interpolate "monotone". Curve.smooth() rounds a peak a little past its point, but keeps a run of equal values flat. Curve.catmullRom() is a centripetal Catmull-Rom through the points on screen. It can overshoot between points, and it is not used when reading values over time (a mark moving along the run follows a data-space curve). Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else Curve.linear(). The shape form reads its curve over x, so it takes Curve.linear(), Curve.step(), Curve.monotone() or Curve.smooth(), and Curve.monotone() when omitted.',
       },
-      dir: { type: t.enum("x", "y"), doc: "Connection axis." },
+      dir: {
+        type: t.enum("x", "y"),
+        doc: "Connection axis. Omitted, a Curve.bezier() and a Curve.orthogonal() run along the axis the line's flow orders it on (a line over years spread on x), or else the axis its points spread over more (y on a tie), or x in a space whose axes are in different units.",
+      },
       source: {
         type: t.any,
         doc: "Anchor-mode start point: a normalized [fx, fy] on the mark's bbox, or a start/middle/end keyword.",

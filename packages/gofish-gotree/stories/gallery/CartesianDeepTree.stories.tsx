@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Curve } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — cartesian-deep-tree.
@@ -11,7 +11,9 @@ import { initializeContainer } from "../helper";
 //   parentChild = combine({ x: nest (parent spans/centers over its subtree),
 //                           y: distribute (level stacked vertically) })
 //   sibling     = combine({ x: distribute (siblings spread horizontally),
-//                           y: align "start" (Alignment "bottom" → low y in y-up) })
+//                           y: align "end" (Alignment "bottom": siblings
+//                              share their bottom edge, so a childless
+//                              depth-1 node sits on its siblings' row) })
 // nest is on X ONLY: the parent is centered horizontally over the whole subtree
 // span while levels stack on Y. distribute order is "forward", so the parent
 // (child 0 of [parent, group]) lands at LOW y = bottom and leaves climb upward —
@@ -21,27 +23,15 @@ import { initializeContainer } from "../helper";
 //  - Nodes are fixed-size circles. A circle can't be "unsized" on the nest axis,
 //    so nest-x doesn't grow the parent — it just CENTERS the parent circle over
 //    its subtree span. This matches the reference (all nodes are equal-size dots).
-//  - Links: the dsl asks for "curve" links with depth-driven width. We use the
-//    `bezier` route (GoTree's "curve"); depth-driven LinkWidth is still a TODO.
+//  - Links: the dsl's "curve" is the `bezier` route, and LinkWidth "depth"
+//    is read off the link's parent: links out of the root are the thickest.
+//  - X.Subtree SortingCriteria "height" (childless siblings first) is not
+//    expressible: siblings keep the data's order.
 
-// A deep balanced binary tree (4 levels, 16 leaves) — the "deep" in the title.
-const deepTree = (() => {
-  const make = (depth: number, prefix: string): any =>
-    depth === 0
-      ? { name: prefix }
-      : {
-          name: prefix,
-          children: [
-            make(depth - 1, prefix + "a"),
-            make(depth - 1, prefix + "b"),
-          ],
-        };
-  return make(4, "r");
-})();
-
-// circle nodes, depth-colored (StaticSize 6 → r 6).
-const node = (d: any) =>
-  circle({ r: 8, fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 });
+// circle nodes, depth-colored. Sizes chosen for flare-vis: 35 leaves across
+// about 640 px.
+const node = (d: any) => circle({ r: 5, fill: byDepth(gotreeBlues)(d) });
+const linkWidths = [6, 3];
 
 export const CartesianDeepTree: StoryObj = {
   tags: ["gallery"],
@@ -57,7 +47,11 @@ export const CartesianDeepTree: StoryObj = {
     tree(
       {
         node,
-        link: { curve: Curve.linear(), stroke: "#5f6b7a", strokeWidth: 1.5 },
+        link: (source: any) => ({
+          curve: Curve.bezier(),
+          stroke: "#606060",
+          strokeWidth: linkWidths[source.depth],
+        }),
         parentChild: combine({
           x: { kind: "nest", pad: 0 },
           // order "reverse" puts the parent at HIGH y = the bottom in y-down
@@ -66,11 +60,11 @@ export const CartesianDeepTree: StoryObj = {
           y: { kind: "distribute", spacing: 104, order: "reverse" },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: 29 },
-          y: { kind: "align", alignment: "start" },
+          x: { kind: "distribute", spacing: 8 },
+          y: { kind: "align", alignment: "end" },
         }),
       },
-      deepTree
+      flareVis
     ).render(container);
     return container;
   },

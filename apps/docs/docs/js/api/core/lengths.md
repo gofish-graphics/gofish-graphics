@@ -158,7 +158,8 @@ Font.styles({ base: { size: 12 }, title: { size: em(1.5), weight: 600 } });
 ## Limits
 
 - A percent `w` or `h` inside a facet panel, a table cell, a `tile` cell or
-  a coordinate transform throws.
+  a coordinate transform throws, except on the angle of a polar space, where
+  it is a share of the sweep.
 - A percent `padding` on `chart` or a coordinate transform throws
   ([#852](https://github.com/gofish-graphics/gofish-graphics/issues/852),
   [#1238](https://github.com/gofish-graphics/gofish-graphics/issues/1238)).

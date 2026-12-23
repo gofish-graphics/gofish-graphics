@@ -7,6 +7,7 @@ name: Unit Tests
 # Covers:
 #   - gofish-graphics: path / font helpers + the frontend-IR emitter
 #     (round-trip assertions against the gofish-ir validator).
+#   - gofish-gotree: tree() over gofish-graphics' dist.
 #   - gofish-ir: schema + per-operator + channel-expr validator tests,
 #     hand-curated example IRs, JSON Schema build artifact.
 #   - @gofish/tests: validate-python-ir — every Python story's IR is
@@ -78,6 +79,10 @@ jobs:
 
       - name: gofish-graphics tests (path + font + bbox + solver + serialize)
         run: pnpm --filter gofish-graphics test
+
+      # Reads gofish-graphics' dist, which the step above built.
+      - name: gofish-gotree tests
+        run: pnpm --filter gofish-gotree test
 
       - name: gofish-python widget Arrow transport tests
         run: pnpm --filter gofish-python test:arrow-transport

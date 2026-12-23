@@ -435,10 +435,16 @@ async function nestedAxes() {
     { k: "b", s: 20 },
   ];
   const render = (axes: unknown) =>
-    chart(sectors, { coord: Coord.clock({ innerRadius: percent(50) }), axes: false })
+    chart(sectors, {
+      coord: Coord.clock({ innerRadius: percent(50) }),
+      axes: false,
+    })
       .flow(spread({ by: "k", dir: "theta", spacing: 0.05 }))
       .mark((d: any[]) =>
-        chart(cells.filter((c) => c.k === d[0].k), { axes })
+        chart(
+          cells.filter((c) => c.k === d[0].k),
+          { axes }
+        )
           .flow(GoFish.stack({ by: "s", dir: "theta" }))
           .mark(rect({ w: "s", h: 10 }))
       )
@@ -475,7 +481,7 @@ async function nestedAxes() {
       coord: Coord.clock({ innerRadius: percent(50) }),
       axes: false,
     })
-      .flow(spread({ by: "k", dir: "theta", spacing: 0.05 }))
+      .flow(spread({ by: "k", dir: "theta", spacing: GoFish.fr(1) }))
       .mark((d: any[]) =>
         chart(
           cells

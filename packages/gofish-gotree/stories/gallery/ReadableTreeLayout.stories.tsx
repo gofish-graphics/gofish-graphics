@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Curve } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — ReadableTreeLayout.
@@ -17,8 +17,8 @@ import { initializeContainer } from "../helper";
 // y uses  so the parent lands at high y = top of screen (y-up),
 // matching the reference (root at top, leaves at bottom). Links use the
 // `orthogonal` route (elbow connectors), matching the dsl's orthogonal links.
-const node = (d: any) =>
-  circle({ r: 14, fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 });
+// Sizes chosen for flare-vis: 35 leaves across about 750 px.
+const node = (d: any) => circle({ r: 6, fill: byDepth(gotreeBlues)(d) });
 
 export const ReadableTreeLayout: StoryObj = {
   tags: ["gallery"],
@@ -34,17 +34,22 @@ export const ReadableTreeLayout: StoryObj = {
     tree(
       {
         node,
-        link: { curve: Curve.orthogonal(), stroke: "#555555", strokeWidth: 2 },
+        link: {
+          curve: Curve.orthogonal(),
+          stroke: "#555555",
+          strokeWidth: 1.5,
+        },
         parentChild: combine({
           x: { kind: "align", alignment: "middle" },
-          y: { kind: "distribute", spacing: 102 },
+          y: { kind: "distribute", spacing: 260 },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: 31 },
-          y: { kind: "align", alignment: "middle" },
+          x: { kind: "distribute", spacing: 10 },
+          // Alignment "top": a childless node stays on its siblings' row.
+          y: { kind: "align", alignment: "start" },
         }),
       },
-      sampleTree
+      flareVis
     ).render(container);
     return container;
   },

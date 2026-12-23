@@ -388,7 +388,9 @@ listed there, and no guide on the part's size:
 
 The brackets are seated by constraints in the room, which measure the part
 through its translates (`NodeOperand`). The column is centered on the first
-part a leader reaches.
+part a leader reaches, or, for a part inside a coordinate space, on the space:
+nothing outside a space can place a mark inside it. The leader reads the part
+where the space draws it, through a `ref`.
 
 ## Sizing: the legend takes room
 

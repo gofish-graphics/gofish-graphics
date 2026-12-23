@@ -700,10 +700,11 @@ each inherent to what the origin states are:
   `isScope`). `percent(p)` is `(p/100)·room`, where the room is found by
   `GoFishNode.roomFor`, walking up from the node that asks: a node with a
   literal or percent size of its own, the canvas at the root (the render
-  size, or 400 px), or a band (`isBand`: a share whose content fills it),
+  size, or 400 px), a coordinate that cycles (its sweep, in its own units:
+  a clock's 2π), or a band (`isBand`: a share whose content fills it),
   whose room is `σ`. A node with no size of its own hugs its content, so it
   passes the question to its parent; a room-given node (a facet panel, a
-  cell, a tile, a coord) is not asked, and a percent under one throws. So a
+  cell, a tile, a coord on any other axis) is not asked, and a percent under one throws. So a
   percent is a constant at a scope, which acts as pixels, or a σ term in a
   band, which is a share. (`em(k)` is a length only in a font scale; any
   other slot rejects it with `rejectEm`.) The length stays in the node's own box as its
@@ -841,7 +842,12 @@ drawn over it) into its budget, so repeated coordinate spaces of one spec
 share their domains. It solves its own σ in `layout`, and draws its own axes and
 their titles in `lower` (see
 [Flattening the Scenegraph](/internals/layout/coord-flattening)). An UNDEFINED
-child carries no opinion in every fold, alignments included.
+child carries no opinion in every fold, alignments included. A `ref` from
+outside the space to a mark inside it is a pixel box too: it reads the mark
+where the space draws it (`GoFishNode.drawInterior`), so it reports
+UNDEFINED and claims nothing. A layer's constraint cannot place a mark inside
+a space it is not inside, since no translate puts it there, so that is an
+error.
 
 ## The contract
 
@@ -1672,7 +1678,9 @@ the size's unit in its scale scope, not to the mark that draws it.
   one span, `[x, x + w]`, so the `w` is a length from the `x`, in the
   `x`'s unit, though the two are different fields: a Gantt bar's
   `rect({ x: "start", w: "days" })` is a length of x
-  (`GoFishNode.placedElsewhere`). Then every size in that
+  (`GoFishNode.placedElsewhere`). A unit whose scale states a `size` is one
+  too where a mark draws it on an axis that is not in pixels
+  (`GoFishNode.sizedInPixels`). Then every size in that
   unit in that scope is a glyph size (`GoFishNode.isGlyph`), whatever
   holds it: a bubble in a scatter, and a circle of the same field in a
   `group`, in a `spread`, or in a `scatter` at a pixel beside it, which is
@@ -1709,7 +1717,8 @@ rect as wide as a value is as wide as that value's circle's radius.
 The glyph units are collected once per tree, before the type walk
 (`collectGlyphUnits`, read through `GoFishNode.glyphUnitsIn`), since the
 type walk reads them. Every fact the collection reads is stated before any
-type. A size's unit is the quantity of its value, which a channel gives at
+type. The `size` of a unit's scale is in the `scales` of the scope that owns
+it (the root's is in `RenderSession.scales`). A size's unit is the quantity of its value, which a channel gives at
 build time (an `area` hands its mark the square root of its quantity).
 Whether a datum places a node is in its parent's sharing plan, which reads
 only children and constraints. The datum's unit is the quantity of the
@@ -1819,6 +1828,112 @@ to it. And a node with a size of its own, such as a 40-pixel chart of bars
 at a point, is no glyph: its content's type still reaches its parent, so
 where its parent places it on one axis only, its content's unit joins the
 parent's other axis.
+
+Where both sizes of a locked box are lengths of the space (`circle({ r:
+value(2) })` in a spread), the lock ties their unit, so the ratio already
+holds in data units. The lock then holds exactly when the two sizes are in
+units that compare. A size that is a length of the space is in the unit its
+axis is measured in (`GoFishNode.measuredIn`, see
+[Units of a coordinate](#units-of-a-coordinate)), and a size that is ink is
+in pixels. Outside a coordinate space both axes are pixels, and the lock
+compares the two drawn sizes and keeps the smaller, so a circle stays round
+where the two axes' σ differ. So it does in a space whose two axes are in
+one unit (`Coord.along`'s lanes and `Coord.wavy` are pixels, geo is degrees).
+Where the two are in units that do not compare (radians and pixels in
+polar), the lock compares nothing: each axis maps its own size, and the
+shape bends with the space. A `rect` with an `aspectRatio` and an `ellipse`
+share this rule (`lockAspect` in `dims.ts`).
+
+### Units of a coordinate
+
+A coordinate of a space is measured in pixels unless it names another unit
+(`Coordinate.unit`): a `HasUnit`, the same record a column's values carry. So
+a space that is only a `transform` (its coordinates are then `x` and `y`)
+declares nothing. The space hands its coordinates to its interior with its
+declaration (`SpaceDeclaration.coordinates`), and a node reads the innermost one
+around it (`GoFishNode.measuredIn`; outside every space it is `PIXEL`).
+
+| Space              | Its coordinates' units                                                      | Why                                                   |
+| ------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------- |
+| no coord, `linear` | `pixel`, `pixel`                                                            | the plane                                             |
+| `wavy`             | `pixel`, `pixel`                                                            | it bends the plane but keeps its lengths              |
+| `along`            | `pixel`, `pixel`                                                            | a lane's run and its offset from the path are lengths |
+| `polar`, `clock`   | `radian` (θ), `pixel` (r)                                                   | a radius is a length, an angle is not                 |
+| `spiral`           | `radian`, `pixel`                                                           | as polar                                              |
+| `envelope`         | `pixel` (or `share of the area`) across the cut, `share of a span` along it | a level's run and the operand's span at it            |
+| `geo`              | `degree`, `degree`                                                          | longitude and latitude                                |
+| `ternary`          | `percent` for each share                                                    | a share of a whole                                    |
+
+A position and a gap are amounts of the axis, in its own unit: `x: 1.2` in a
+clock is 1.2 radians, and `spacing: 0.1` on θ is 0.1 radians. A mark's plain
+size is pixels.
+
+So a leaf whose size on an axis is pixels (its claim has no σ in it: a literal
+size, a measured text) has no length to give an axis not in pixels, and the
+relation that places it there says whether it needs one. A relation reads a
+mark in one of three ways (`anchorReads` in `compose.ts`):
+
+- **Its edges.** A gap between facing edges, a stack, a nest, a grid track, and
+  an alignment or a pitch at an end of the box. The mark must have a length on
+  the axis. On one in pixels it does. On any other there is none, and the leaf
+  throws, naming the pitch at the middle or a size in the space as the two ways
+  out (`pointSizes`).
+- **A point of it.** A position, and an alignment or a pitch at the middle. The
+  mark's size does not matter to the relation, so the mark is a point.
+- **Its baseline.** That is the mark's own 0, which says nothing of how far the
+  mark reaches from it. The relation decides nothing, and the walk goes on
+  outward.
+
+The nearest relation that reads the mark on the axis decides
+(`GoFishNode.edgesRead`): the mark's own position first, then its parent's
+relations, then those of each layer around it, whose box the mark's is part
+of. Each layer's plan holds how it reads each operand (`SharingPlan.reads`), a
+child or a node named deep inside one. The
+walk ends at a box whose size comes from outside its content (a space, a layer
+with a size, a cell), since such a box has edges of its own. Where nothing reads
+the edges, the mark is a point.
+
+A point claims nothing: its claim collapses to the middle of its box, less the
+middle's pixel offset from its origin, so it sits where its data puts it or at
+its origin. It lays out at size 0, with its origin at the point, and it is
+drawn at its pixel size about where the space maps that point. A position of
+its own names the point, whichever part of its box it is written for. So pixel
+circles a pitch of `fr(1)` apart in polar fill the turn, and rings of them divide
+the radius evenly from the center, whatever their radii. A larger circle changes
+no angle and no ratio of rings. The space only keeps more room at its rim
+(`GoFishNode.reach`). The rule reads each axis alone. The same circles in a
+`spread` with a gap along r have their edges read there, so each takes its
+diameter of the radius, and is still a point on θ.
+
+A data size is pixels too on such an axis when its unit's scale states a `size`
+(`GoFishNode.sizedInPixels`), since that is what the entry says: how many pixels
+the top of the domain is drawn. Its unit is then a glyph unit of the scope, as
+one placed at a datum in a foreign unit is, so the space's own scale does not
+count it as data, and a size legend outside the space draws the same pixels. A
+size made a length of the space by hand stays one
+(`GoFishNode.lengthByHand`). With no `size` it is a length of the space and bends with it. The relation
+cannot tell the two apart: a wedge around a centered text and a circle in a slot
+are the same relation.
+
+A size in pixels beside one in the space is not a point's. An arc 12 px thick
+sweeps an angle, and its thickness is a length of r, which is in pixels, so
+it takes 12 px there. On an axis not in pixels such a thickness claims
+nothing. A size made a length of the space by hand (`embedded: true`) is one. So
+is the size of a shape whose outline is written in the space's coordinates and
+drawn through it, a polygon or a region (`GoFishNode.drawnThrough`).
+
+`GoFishNode.pointSize` is the one record of the rule: per axis, the pixel size
+a point is drawn at. It is decided once, when the leaf's claim is
+(`claimOnce`), and the size is the one its layout gives it. The two differ for
+a bubble sized by data in a cell, which claims nothing. The readers that draw
+the mark or read it from outside the space use the size: `drawnDims` (which
+`lower` reads), `boxDrawnBy` for where the space draws a node's box (which
+`pageBox`, an effect's region and a ref across the space read), and
+`drawnGeometry` for its shape. A reader inside
+the space sees a box of size 0, which is right for a line between two points,
+since it meets their centers. An outline around discs is measured on the
+screen, so it goes outside the space over refs, and `enclose` inside is an
+error.
 
 ## Layout dispatch
 
@@ -2388,6 +2503,10 @@ concrete units on one axis are a type error. The concrete units are:
   one `HasUnit` their class is bound to (`meetUnits` in `unify`) can read
   only one calendar, so two zones on one shared axis throw;
 - `"count"`, for `.count()` and `.distinct()`;
+- `"pixel"` (`PIXEL`), `"radian"` (`RADIAN`) and `"percent"` (`PERCENT`),
+  the units the other spaces' coordinates are in (`Coordinate.unit`, see
+  [Units of a coordinate](#units-of-a-coordinate)). No column declares
+  them;
 - `"degree"` (`DEGREE`), the unit a geo space's longitude and latitude
   are in (`Coordinate.unit`). It carries its own tick steps
   (`HasUnit.steps`, read by `spaceSteps`): 1, 2, 5, 10, 15, 30, 45 and 90,

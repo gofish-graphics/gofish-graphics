@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect } from "gofish-graphics";
+import { rect, datum } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — barcodetree.
@@ -20,15 +20,18 @@ const meta: Meta = {
 };
 export default meta;
 
-const grays = ["#070707", "#3b3e41", "#6c6f72", "#929598", "#b6b9bc"];
+// ColorRange #070707 → #929598, sampled at flare-vis's three depths.
+const grays = ["#070707", "#4d4e50", "#929598"];
+const LEVELS = 3; // flare-vis: root + 2 levels
 
-// Thin rectangles. Leaves get a fixed narrow width and a tall height (the
-// barcode "bar"); internal nodes keep the same narrow width but are UNSIZED on
-// y (the nest axis) so the parent box grows to wrap its subtree vertically.
+// Thin rectangles. A bar's width is its reverse depth (RootWidth: rdepth) as a
+// weight, which the layout fits to the render width. Leaves get a fixed
+// height; internal nodes are UNSIZED on y (the nest axis) so the parent box
+// grows to wrap its subtree vertically.
 const node = (d: any) =>
   d.height === 0
-    ? rect({ w: 36, h: 240, fill: byDepth(grays)(d) })
-    : rect({ w: 36, fill: byDepth(grays)(d) });
+    ? rect({ w: datum(LEVELS - d.depth), h: 40, fill: byDepth(grays)(d) })
+    : rect({ w: datum(LEVELS - d.depth), fill: byDepth(grays)(d) });
 
 export const BarcodeTree: StoryObj = {
   tags: ["gallery"],
@@ -46,16 +49,16 @@ export const BarcodeTree: StoryObj = {
         node,
         link: "none",
         parentChild: combine({
-          x: { kind: "distribute", spacing: 12 },
-          y: { kind: "nest", pad: 18 },
+          x: { kind: "distribute", spacing: 4 },
+          y: { kind: "nest", pad: 0 },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: 12 },
+          x: { kind: "distribute", spacing: 4 },
           y: { kind: "align", alignment: "middle" },
         }),
       },
-      sampleTree
-    ).render(container);
+      flareVis
+    ).render(container, { w: 800 });
     return container;
   },
 };

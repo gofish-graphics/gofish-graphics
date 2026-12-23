@@ -24,6 +24,7 @@ import {
   Size,
   Transform,
   centerOf,
+  lockAspect,
   positionOf,
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
@@ -65,6 +66,7 @@ import {
   lowerStyle,
   pathToPixelSVG,
   rectItemFromBox,
+  ringItem,
   roleFor,
 } from "../displayList/lowerHelpers";
 import { DEFAULT_TONE } from "../roles";
@@ -248,26 +250,12 @@ export const Rect = ({
           // undefined.
           return s === undefined || !Number.isFinite(s) ? DEFAULT_RECT_SIZE : s;
         };
-        let w = sizeOn(0);
-        let h = sizeOn(1);
-
-        if (aspectRatio !== undefined && aspectRatio > 0) {
-          const wIsData = isValue(dims[0].size);
-          const hIsData = isValue(dims[1].size);
-
-          if (wIsData && !hIsData) {
-            // w is primary; derive h
-            h = w / aspectRatio;
-          } else if (hIsData && !wIsData) {
-            // h is primary; derive w
-            w = h * aspectRatio;
-          } else {
-            // Both data-driven or neither: contain within available space
-            const containedW = Math.min(w, h * aspectRatio);
-            w = containedW;
-            h = containedW / aspectRatio;
-          }
-        }
+        const [w, h] = lockAspect(
+          [sizeOn(0), sizeOn(1)],
+          aspectRatio,
+          [dims[0], dims[1]],
+          (axis) => node.measuredIn(axis)
+        );
 
         const x = positionOf(dims[0], pos[0], w / 2);
         const y = positionOf(dims[1], pos[1], h / 2);
@@ -427,29 +415,26 @@ export const Rect = ({
           return [rectItemFromBox(x, xMax, y, yMax, toPixel, rectExtra)];
         }
 
-        const corners = path(
-          [
-            [displayDims[0].min ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].max ?? 0],
-            [displayDims[0].min ?? 0, displayDims[1].max ?? 0],
-          ],
-          { closed: true }
-        );
-        const transformed = transformPath(corners, space, { resample: true });
+        const [x0, x1] = [displayDims[0].min ?? 0, displayDims[0].max ?? 0];
+        const [y0, y1] = [displayDims[1].min ?? 0, displayDims[1].max ?? 0];
         return [
-          {
-            kind: "path",
-            d: pathToPixelSVG(transformed, toPixel),
-            datum: node.datum,
-            role: roleFor(node.datum),
-            style: lowerStyle({
+          ringItem(
+            [
+              [x0, y0],
+              [x1, y0],
+              [x1, y1],
+              [x0, y1],
+            ],
+            space,
+            toPixel,
+            node.datum,
+            lowerStyle({
               fill: resolvedFill,
               stroke: resolvedStroke,
               strokeWidth: strokeWidth ?? 0,
               opacity,
-            }),
-          },
+            })
+          ),
         ];
       },
       // Its outline is what it draws: its box drawn in by its insets, with

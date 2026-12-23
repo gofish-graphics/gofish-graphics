@@ -123,6 +123,61 @@ export const DEGREE = {
   steps: [1, 2, 5, 10, 15, 30, 45, 90],
 } satisfies HasUnit;
 
+/** The unit of a length on the screen. Every axis outside a coordinate
+ *  space is measured in it, and so is each coordinate of a space whose
+ *  coordinates are lengths on the screen (`Coordinate.unit`, coord.tsx):
+ *  polar's radius, a path's lanes. A pixel size is a length only on an axis
+ *  in pixels (`measuredInPixels`). Pixels add up. */
+export const PIXEL = {
+  unit: "pixel",
+  traits: { CanSum: {} },
+} satisfies HasUnit;
+
+/** The unit of an angle in radians, which polar's angle and a spiral's
+ *  turn are measured in (`Coordinate.unit`, coord.tsx). Angles add up. */
+export const RADIAN = {
+  unit: "radian",
+  traits: { CanSum: {} },
+} satisfies HasUnit;
+
+/** The unit of a share of a whole in percent, which a ternary space's
+ *  coordinates are measured in (`Coordinate.unit`, coord.tsx). Shares of
+ *  one whole add up. */
+export const PERCENT = {
+  unit: "percent",
+  traits: { CanSum: {} },
+} satisfies HasUnit;
+
+/** The unit of `Coord.envelope`'s coordinate along the cut: a share of
+ *  each level's span, its budget the shape's box. A pixel of it is a pixel
+ *  only where the shape is widest. */
+export const SPAN_SHARE = {
+  unit: "share of a span",
+  traits: {},
+} satisfies HasUnit;
+
+/** The unit of `Coord.envelope`'s coordinate across the cut when it
+ *  measures area: a share of the shape's area, its budget the shape's box. */
+export const AREA_SHARE = {
+  unit: "share of the area",
+  traits: {},
+} satisfies HasUnit;
+
+/** Whether `a` and `b` are one unit, so amounts in them compare: a length
+ *  in one is a length in the other. */
+export const sameUnit = (a: HasUnit, b: HasUnit): boolean => a.unit === b.unit;
+
+/** Whether an axis measured in `unit` is measured in pixels, so a pixel
+ *  size is a length there. On any other axis a pixel size is ink: a mark
+ *  sized in pixels has no edges there (`GoFishNode.pointSize`). */
+export const measuredInPixels = (unit: HasUnit): boolean =>
+  sameUnit(unit, PIXEL);
+
+/** `unit` as a message names amounts of it: "radians", "shares of a span",
+ *  "percent". */
+export const unitPlural = ({ unit }: HasUnit): string =>
+  unit === "percent" ? unit : unit.replace(/^\w+/, "$&s");
+
 /** The unit `.count()` and `.distinct()` declare. Counts add up. */
 export const COUNT = {
   unit: "count",

@@ -11,6 +11,7 @@ import {
 import { GoFishAST } from "../_ast";
 import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
+import { sameUnit } from "../measure";
 import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
@@ -45,6 +46,7 @@ import {
   sequenceCurve,
   sequenceCurveNames,
   curveName,
+  widerAxis,
   type RunParameter,
 } from "./routers";
 import {
@@ -655,10 +657,19 @@ export const connect = createNodeOperator(
             }
           } else if (mode === "center") {
             const { router, options: routeOpts } = resolveCurve(resolvedCurve);
+            // The axis the line declares, or else the one its flow runs along
+            // (`parameterAxis`), or else the one its points spread over more.
+            // In a space whose axes are in different units the two spreads
+            // do not compare, so it is x there.
+            const runDir =
+              direction !== undefined
+                ? (dir as 0 | 1)
+                : (drawnAxis ??
+                  (sameUnit(node.measuredIn(0), node.measuredIn(1))
+                    ? widerAxis(childPlaceables.map((c) => c.dims))
+                    : 0));
             for (const [b0, b1] of bboxPairs) {
-              paths.push(
-                router(b0, b1, { dir: dir as 0 | 1, opts: routeOpts })
-              );
+              paths.push(router(b0, b1, { dir: runDir, opts: routeOpts }));
             }
             steps = paths.map(evenStep);
           } else if (dir === 0) {

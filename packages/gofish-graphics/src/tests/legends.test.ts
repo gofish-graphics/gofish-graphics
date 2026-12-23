@@ -34,6 +34,7 @@ import {
   Pattern,
   Color,
   Coord,
+  Spacing,
   field,
 } from "../lib";
 import { toJSON } from "../serialize/toJSON";
@@ -1331,6 +1332,52 @@ async function main() {
       "a legend and an example of a mark with anchors are the mark's own",
       JSON.stringify(looks(bare)) === JSON.stringify(looks(withAnchors)),
       textsOf(withAnchors)
+    );
+    // The list is level with a polar plot's space, since nothing outside it
+    // can place a mark inside it, and its leaders reach the drawn marks.
+    const wedges = await exampleOf(rect({ h: "v", fill: "s" }), {
+      coord: Coord.polar(),
+    }).catch(String);
+    check(
+      "an example of a polar chart lists its colors",
+      typeof wedges !== "string" &&
+        items(wedges).filter((i) => i.kind === "rect").length === 2,
+      wedges
+    );
+    // A scale that states a `size` draws a value as large in a polar plot,
+    // in its example and in a size legend beside it.
+    const sized = await layer(
+      { w: 400, h: 200, scales: { v: { size: 60 } } } as any,
+      [
+        spread({ dir: "x", spacing: 10 }, [
+          chart(ROWS, {
+            w: 200,
+            h: 200,
+            coord: Coord.clock(),
+            legend: { example: true },
+          } as any)
+            .flow(
+              spread({
+                by: "s",
+                dir: "x",
+                spacing: Spacing.pitch(1, { at: "middle" }),
+                y: 40,
+              } as any)
+            )
+            .mark(circle({ r: "v" })),
+          chart(domain("v").ticks(3))
+            .flow(spread({ dir: "y" }))
+            .mark(circle({ r: "v" })),
+        ] as any),
+      ]
+    ).toDisplayList({});
+    const perUnit = items(sized)
+      .filter((i: any) => i.kind === "ellipse" && i.rx > 0)
+      .map((i: any) => i.rx / [i.datum].flat()[0].v);
+    check(
+      "a polar plot, its example and a size legend draw one size per value",
+      perUnit.length > 3 && perUnit.every((k) => Math.abs(k - perUnit[0]) < 1e-6),
+      perUnit
     );
     const seated = await exampleOf(rect({ w: 6, h: "v" }));
     check(

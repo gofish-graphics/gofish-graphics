@@ -46,6 +46,8 @@ export type LinkOptions = {
   // Screen-space path shape for the link (GoTree's `Link` element): a GoFish
   // curve, `Curve.linear()`, `Curve.bezier()`, `Curve.orthogonal()` or
   // `Curve.arc()` (GoTree's "straight" link → `linear`, "curve" → `bezier`).
+  // An orthogonal or bezier link bends on the tree's growth axis, unless
+  // its curve names another (`Curve.orthogonal({ bend })`).
   curve?: Curve.Curve;
   stroke?: string;
   strokeWidth?: number;
@@ -55,7 +57,8 @@ export type LinkOptions = {
 export type LinkSpec =
   | "none"
   | LinkOptions
-  | ((source: HierarchyDatum, target: HierarchyDatum) => LinkOptions);
+  // `null` draws no link there.
+  | ((source: HierarchyDatum, target: HierarchyDatum) => LinkOptions | null);
 
 export type GoTreeSpec = {
   node?: NodeFactory;

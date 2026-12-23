@@ -19,7 +19,7 @@ import { pointInRing } from "../ast/geometry/plane";
 import {
   chart,
   circle,
-  percent, Coord,
+  percent, Coord, Spacing,
   createMark,
   rect,
   scatter,
@@ -66,6 +66,9 @@ const labelBox = (t: any) => ({
   y0: t.y - 0.8 * 11,
   y1: t.y + 0.2 * 11,
 });
+
+/** The middles of neighbors, 0.1 radians apart. */
+const STEP = Spacing.pitch(0.1, { at: "middle" });
 
 const FONT = 12;
 const WORD = "placed";
@@ -246,7 +249,7 @@ console.log("# an outset label on a dot under clock clears the dot");
     w: 200,
     h: 200,
   })
-    .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
+    .flow(spread({ by: "k", dir: "x", spacing: STEP }))
     .mark(circle({ r: R, fill: "k" }).label("k", { placement: "outset" }))
     .resolve()) as GoFishNode;
   const all = items(await node.toDisplayList({ w: 200, h: 200, legend: false }));
@@ -301,7 +304,7 @@ console.log(
       h: 200,
     })
       .flow(
-        spread({ by: "k", dir: "x", spacing: 0.1 }).label("k", { placement }),
+        spread({ by: "k", dir: "x", spacing: STEP }).label("k", { placement }),
         spread({ by: "j", dir: "y", spacing: 2 })
       )
       .mark(circle({ r: R, fill: "k" }))
@@ -455,7 +458,7 @@ console.log(
     w: 200,
     h: 200,
   })
-    .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
+    .flow(spread({ by: "k", dir: "x", spacing: STEP }))
     .mark(rect({ w: 8, h: "v", fill: "k" }).label("k", { placement: "outset" }))
     .resolve()) as GoFishNode;
   const all = items(await node.toDisplayList({ w: 200, h: 200 }));
