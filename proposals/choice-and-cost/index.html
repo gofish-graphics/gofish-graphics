@@ -679,7 +679,7 @@
         <div class="syntax">
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">// the next one is taken when it makes the bars about 10% longer</span><span class="ln">label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }], {</span><span class="ln">  price: 10,</span><span class="ln">});</span><span class="ln">// each bar decides for itself</span><span class="ln">placement: bestFit(["inset-left", "outset-right"], {</span><span class="ln">  by: "species",</span><span class="ln">  price: 1,</span><span class="ln">});</span><span class="ln">// words on as many rows as they need</span><span class="ln">spread({ dir: "x", spacing: 6, wrap: true }, words);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }]);</span><span class="ln">// each bar decides for itself</span><span class="ln">placement: bestFit(["inset-left", "outset-right"], { by: "species" });</span><span class="ln">// words on as many rows as they need</span><span class="ln">spread({ dir: "x", spacing: 6, wrap: true }, words);</span></code></pre>
         </div>
         <section class="prose-w">
           <h3 id="additions">What is new</h3>
@@ -695,12 +695,15 @@
             </thead>
             <tbody>
               <tr>
-                <td><code>bestFit([a, b, c], { price, by })</code></td>
+                <td><code>bestFit([a, b, c], { by })</code></td>
                 <td>anywhere <code>firstFit</code> goes</td>
-                <td>Pick the alternative with the lowest cost.</td>
+                <td>
+                  Pick the alternative that lets the chart be largest.
+                  <code>by</code> picks once for each group.
+                </td>
               </tr>
               <tr>
-                <td><code>wrap: true</code> or <code>{ price, w }</code></td>
+                <td><code>wrap: true</code> or <code>{ w }</code></td>
                 <td>
                   <code>spread</code>, <code>text</code>, an axis
                   <code>label</code>
@@ -708,14 +711,6 @@
                 <td>
                   Start a new row where that is best. <code>w</code> is the most
                   a row may take.
-                </td>
-              </tr>
-              <tr>
-                <td><code>br()</code> and <code>indent</code></td>
-                <td>a child of a row, an option of a row</td>
-                <td>
-                  Always start a new row here. Later rows start
-                  <code>indent</code> further in.
                 </td>
               </tr>
               <tr>
@@ -727,44 +722,48 @@
                 <td><code>cost</code></td>
                 <td><code>chart</code> and <code>layer</code></td>
                 <td>
-                  Replace the default cost. Only justified text needs it below.
+                  Replace the default rule for what is best. Two examples below
+                  need it.
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
         <section class="prose-w">
-          <h3 id="price">What a price means</h3>
-          <p>The default cost has two steps, compared in order.</p>
+          <h3 id="best">What "best" means</h3>
+          <p>
+            <code>bestFit</code> compares layouts by these, in order. A later
+            one matters only when the earlier ones tie.
+          </p>
           <ol>
             <li>
-              The least overflow. A layout that fits always beats one that does
-              not.
+              <b>The least overflow.</b> A layout that fits always beats one
+              that does not.
             </li>
             <li>
-              The lowest total price, where
-              <b>a price of 1 is worth 1 percent of scale</b>. The scale is
-              whatever the chart is free to choose: the length of its bars, an
-              <code>fr</code>, the size of a cell.
+              <b>The largest scale.</b> The scale is whatever the chart is free
+              to choose: the length of its bars, an <code>fr</code>, the size of
+              a cell.
             </li>
+            <li>
+              <b>The fewest rows.</b> Each new row of a wrap or of a vertical
+              spread counts.
+            </li>
+            <li><b>The earlier alternative.</b></li>
           </ol>
+          <p>Where nothing has a scale, as in code, the fewest rows win.</p>
           <p>
-            So <code>{ price: 10 }</code> reads as "take the next alternative if
-            it makes the bars about 10 percent longer or more". The first
-            alternative is free, the second costs 10 and the third 20. A list
-            gives each its own price, e.g., <code>price: [0, 5, 30]</code>. With
-            no price they are all free, and the earlier one wins a tie. A new
-            row costs 1.
+            So <code>firstFit</code> and <code>bestFit</code> differ in what
+            decides. With <code>firstFit</code> it is your order. With
+            <code>bestFit</code> it is size, and your order breaks ties.
+            <code>firstFit</code> is on main and does not change. Use it when
+            the order is all that matters, e.g., a full chart or a sparkline.
           </p>
           <p>
-            Where nothing has a scale, as in code, only the prices are left. The
-            fewest rows then win.
-          </p>
-          <p>
-            Percent is what makes one number work everywhere. My first version
-            weighed prices against pixels per fish, and that number had to
-            change with the data. Exactly, the second step is the sum of prices
-            minus 100 times the natural logarithm of the scale.
+            The weakness is that <code>bestFit</code> slants every label even
+            when the bars get only 1 percent longer. An option such as
+            <code>minGain: percent(10)</code> could stop that. None of the
+            examples needs it, so it is left out.
           </p>
           <h3 id="rules">Three rules</h3>
           <ul>
@@ -776,10 +775,10 @@
               group instead, e.g., <code>by: "species"</code>.
             </li>
             <li>
-              <b>A row inside a row reads like text.</b> It goes on from the end
-              of the last row, so a bold phrase can break in the middle.
-              Anything else, e.g., a <code>layer</code> or a column, moves as
-              one thing.
+              <b>A row inside a wrapping row reads like text.</b> It goes on
+              from the end of the last row, so a bold phrase can break in the
+              middle. Anything else, e.g., a <code>layer</code> or a column,
+              moves as one thing.
             </li>
             <li>
               <b
@@ -1072,12 +1071,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">chart(fish, {</span><span class="ln">  axes: {</span><span class="ln">    x: {</span><span class="ln">      label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }], {</span><span class="ln">        price: 10,</span><span class="ln">      }),</span><span class="ln">    },</span><span class="ln">  },</span><span class="ln">})</span><span class="ln">  .flow(spread({ by: "species", dir: "x" }))</span><span class="ln">  .mark(rect({ h: "count" }).label("count"));</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">chart(fish, {</span><span class="ln">  axes: {</span><span class="ln">    x: { label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }]) },</span><span class="ln">  },</span><span class="ln">})</span><span class="ln">  .flow(spread({ by: "species", dir: "x" }))</span><span class="ln">  .mark(rect({ h: "count" }).label("count"));</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">chart(</span><span class="ln">    fish,</span><span class="ln">    axes={</span><span class="ln">        "x": {</span><span class="ln">            "label": best_fit(</span><span class="ln">                [{"wrap": True}, {"angle": -45}, {"angle": -90}], price=10</span><span class="ln">            )</span><span class="ln">        }</span><span class="ln">    },</span><span class="ln">).flow(spread(by="species", dir="x")).mark(rect(h="count").label("count"))</span></code></pre>
+            ><code data-lang="python"><span class="ln">chart(</span><span class="ln">    fish,</span><span class="ln">    axes={</span><span class="ln">        "x": {</span><span class="ln">            "label": best_fit(</span><span class="ln">                [{"wrap": True}, {"angle": -45}, {"angle": -90}]</span><span class="ln">            )</span><span class="ln">        }</span><span class="ln">    },</span><span class="ln">).flow(spread(by="species", dir="x")).mark(rect(h="count").label("count"))</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -1400,12 +1399,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">chart(fish)</span><span class="ln">  .flow(spread({ by: "species", dir: "y", spacing: 6 }))</span><span class="ln">  .mark(</span><span class="ln">    rect({ w: "count" }).label("species", {</span><span class="ln">      placement: bestFit(["inset-left", "outset-right"], {</span><span class="ln">        by: "species",</span><span class="ln">        price: 1,</span><span class="ln">      }),</span><span class="ln">    })</span><span class="ln">  );</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">chart(fish)</span><span class="ln">  .flow(spread({ by: "species", dir: "y", spacing: 6 }))</span><span class="ln">  .mark(</span><span class="ln">    rect({ w: "count" }).label("species", {</span><span class="ln">      placement: bestFit(["inset-left", "outset-right"], { by: "species" }),</span><span class="ln">    })</span><span class="ln">  );</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">chart(fish).flow(spread(by="species", dir="y", spacing=6)).mark(</span><span class="ln">    rect(w="count").label(</span><span class="ln">        "species",</span><span class="ln">        placement=best_fit(</span><span class="ln">            ["inset-left", "outset-right"], by="species", price=1</span><span class="ln">        ),</span><span class="ln">    )</span><span class="ln">)</span></code></pre>
+            ><code data-lang="python"><span class="ln">chart(fish).flow(spread(by="species", dir="y", spacing=6)).mark(</span><span class="ln">    rect(w="count").label(</span><span class="ln">        "species",</span><span class="ln">        placement=best_fit(["inset-left", "outset-right"], by="species"),</span><span class="ln">    )</span><span class="ln">)</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -3019,12 +3018,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">chart(fish)</span><span class="ln">  .flow(</span><span class="ln">    spread({ by: "species", dir: "x", spacing: 0, wrap: { price: 0 } }),</span><span class="ln">    derive((d) =&gt; repeat(d, "count")),</span><span class="ln">    spread({ dir: "x", spacing: 0 })</span><span class="ln">  )</span><span class="ln">  .mark(rect({ w: fr(1), h: fr(1), fill: "species" }));</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">chart(fish)</span><span class="ln">  .flow(</span><span class="ln">    spread({ by: "species", dir: "x", spacing: 0, wrap: true }),</span><span class="ln">    derive((d) =&gt; repeat(d, "count")),</span><span class="ln">    spread({ dir: "x", spacing: 0 })</span><span class="ln">  )</span><span class="ln">  .mark(rect({ w: fr(1), h: fr(1), fill: "species" }));</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">chart(fish).flow(</span><span class="ln">    spread(by="species", dir="x", spacing=0, wrap={"price": 0}),</span><span class="ln">    derive(lambda d: repeat(d, "count")),</span><span class="ln">    spread(dir="x", spacing=0),</span><span class="ln">).mark(rect(w=fr(1), h=fr(1), fill="species"))</span></code></pre>
+            ><code data-lang="python"><span class="ln">chart(fish).flow(</span><span class="ln">    spread(by="species", dir="x", spacing=0, wrap=True),</span><span class="ln">    derive(lambda d: repeat(d, "count")),</span><span class="ln">    spread(dir="x", spacing=0),</span><span class="ln">).mark(rect(w=fr(1), h=fr(1), fill="species"))</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -3109,12 +3108,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">text({</span><span class="ln">  text: "Fish caught in six lakes",</span><span class="ln">  w: 330,</span><span class="ln">  h: 110,</span><span class="ln">  font: { size: fr(1) },</span><span class="ln">  wrap: { price: 0 },</span><span class="ln">});</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">text({</span><span class="ln">  text: "Fish caught in six lakes",</span><span class="ln">  w: 330,</span><span class="ln">  h: 110,</span><span class="ln">  font: { size: fr(1) },</span><span class="ln">  wrap: true,</span><span class="ln">});</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">text(</span><span class="ln">    text="Fish caught in six lakes",</span><span class="ln">    w=330,</span><span class="ln">    h=110,</span><span class="ln">    font={"size": fr(1)},</span><span class="ln">    wrap={"price": 0},</span><span class="ln">)</span></code></pre>
+            ><code data-lang="python"><span class="ln">text(</span><span class="ln">    text="Fish caught in six lakes",</span><span class="ln">    w=330,</span><span class="ln">    h=110,</span><span class="ln">    font={"size": fr(1)},</span><span class="ln">    wrap=True,</span><span class="ln">)</span></code></pre>
           </details>
         </article>
         <article class="ex" id="bf-flex">
@@ -3462,8 +3461,9 @@
           <header><h3>Code that breaks where it must</h3></header>
           <div class="caption">
             <p>
-              A call goes on one row, or puts each argument on its own row. No
-              cost is needed, because each new row costs 1.
+              A call goes on one row, or in a column: its opening, its arguments
+              and its closing. The fewest rows win, so a call breaks only when
+              it has to.
             </p>
           </div>
           <div class="plate bf">
@@ -3489,25 +3489,20 @@
                 <text x="0" y="11">chart(</text>
                 <text x="39.6" y="11">fish</text>
                 <text x="66" y="11">,</text>
-                <text x="72.6" y="11"></text>
                 <text x="79.2" y="11">spread(</text>
                 <text x="125.4" y="11">species</text>
                 <text x="171.6" y="11">,</text>
-                <text x="178.2" y="11"></text>
                 <text x="184.8" y="11">x</text>
                 <text x="191.4" y="11">)</text>
                 <text x="198" y="11">,</text>
-                <text x="204.6" y="11"></text>
                 <text x="211.2" y="11">rect(</text>
                 <text x="244.2" y="11">height(</text>
                 <text x="290.4" y="11">count</text>
                 <text x="323.4" y="11">)</text>
                 <text x="330" y="11">,</text>
-                <text x="336.6" y="11"></text>
                 <text x="343.2" y="11">fill(</text>
                 <text x="376.2" y="11">lake</text>
                 <text x="402.6" y="11">,</text>
-                <text x="409.2" y="11"></text>
                 <text x="415.8" y="11">blues</text>
                 <text x="448.8" y="11">)</text>
                 <text x="455.4" y="11">)</text>
@@ -3534,12 +3529,10 @@
                   stroke="#ddd"
                 />
                 <text x="0" y="11">chart(</text>
-                <text x="13.2" y="26">fish</text>
-                <text x="39.6" y="26">,</text>
+                <text x="13.2" y="26">fish,</text>
                 <text x="13.2" y="41">spread(</text>
                 <text x="59.4" y="41">species</text>
                 <text x="105.6" y="41">,</text>
-                <text x="112.2" y="41"></text>
                 <text x="118.8" y="41">x</text>
                 <text x="125.4" y="41">)</text>
                 <text x="132" y="41">,</text>
@@ -3548,11 +3541,9 @@
                 <text x="92.4" y="56">count</text>
                 <text x="125.4" y="56">)</text>
                 <text x="132" y="56">,</text>
-                <text x="138.6" y="56"></text>
                 <text x="145.2" y="56">fill(</text>
                 <text x="178.2" y="56">lake</text>
                 <text x="204.6" y="56">,</text>
-                <text x="211.2" y="56"></text>
                 <text x="217.8" y="56">blues</text>
                 <text x="250.8" y="56">)</text>
                 <text x="257.4" y="56">)</text>
@@ -3579,12 +3570,10 @@
                   stroke="#ddd"
                 />
                 <text x="0" y="11">chart(</text>
-                <text x="13.2" y="26">fish</text>
-                <text x="39.6" y="26">,</text>
+                <text x="13.2" y="26">fish,</text>
                 <text x="13.2" y="41">spread(</text>
                 <text x="59.4" y="41">species</text>
                 <text x="105.6" y="41">,</text>
-                <text x="112.2" y="41"></text>
                 <text x="118.8" y="41">x</text>
                 <text x="125.4" y="41">)</text>
                 <text x="132" y="41">,</text>
@@ -3596,7 +3585,6 @@
                 <text x="26.4" y="86">fill(</text>
                 <text x="59.4" y="86">lake</text>
                 <text x="85.8" y="86">,</text>
-                <text x="92.4" y="86"></text>
                 <text x="99" y="86">blues</text>
                 <text x="132" y="86">)</text>
                 <text x="13.2" y="101">)</text>
@@ -3606,19 +3594,19 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">const word = (s) =&gt; text({ text: s, font: { family: "monospace" } });</span><span class="ln">const row = (items, options) =&gt;</span><span class="ln">  spread({ dir: "x", spacing: 0, ...options }, items);</span><span class="ln">const join = (items, between) =&gt;</span><span class="ln">  items.flatMap((x, i) =&gt;</span><span class="ln">    i &lt; items.length - 1 ? [x, word(","), between()] : [x]</span><span class="ln">  );</span><span class="ln"></span><span class="ln">// everything on one row</span><span class="ln">const inline = (e) =&gt;</span><span class="ln">  typeof e === "string"</span><span class="ln">    ? word(e)</span><span class="ln">    : row([</span><span class="ln">        word(e.name + "("),</span><span class="ln">        ...join(e.args.map(inline), () =&gt; word(" ")),</span><span class="ln">        word(")"),</span><span class="ln">      ]);</span><span class="ln"></span><span class="ln">const code = (e) =&gt;</span><span class="ln">  typeof e === "string"</span><span class="ln">    ? word(e)</span><span class="ln">    : bestFit([</span><span class="ln">        inline(e),</span><span class="ln">        row([</span><span class="ln">          word(e.name + "("),</span><span class="ln">          row([br(), ...join(e.args.map(code), br)], { indent: 13 }),</span><span class="ln">          br(),</span><span class="ln">          word(")"),</span><span class="ln">        ]),</span><span class="ln">      ]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">const word = (s) =&gt; text({ text: s, font: { family: "monospace" } });</span><span class="ln">const row = (items) =&gt; spread({ dir: "x", spacing: 0 }, items);</span><span class="ln">const column = (items) =&gt;</span><span class="ln">  spread({ dir: "y", spacing: 0, alignment: "start" }, items);</span><span class="ln">const comma = (items, i) =&gt; (i &lt; items.length - 1 ? "," : "");</span><span class="ln"></span><span class="ln">// everything on one row</span><span class="ln">const inline = (e) =&gt;</span><span class="ln">  typeof e === "string"</span><span class="ln">    ? e</span><span class="ln">    : e.name + "(" + e.args.map(inline).join(", ") + ")";</span><span class="ln"></span><span class="ln">// `after` is what has to follow on the last row, e.g., a comma</span><span class="ln">const code = (e, after = "") =&gt;</span><span class="ln">  typeof e === "string"</span><span class="ln">    ? word(e + after)</span><span class="ln">    : bestFit([</span><span class="ln">        word(inline(e) + after),</span><span class="ln">        column([</span><span class="ln">          word(e.name + "("),</span><span class="ln">          row([</span><span class="ln">            blank({ w: 13 }),</span><span class="ln">            column(e.args.map((x, i) =&gt; code(x, comma(e.args, i)))),</span><span class="ln">          ]),</span><span class="ln">          word(")" + after),</span><span class="ln">        ]),</span><span class="ln">      ]);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">def word(s):</span><span class="ln">    return text(text=s, font={"family": "monospace"})</span><span class="ln"></span><span class="ln"></span><span class="ln">def row(items, **options):</span><span class="ln">    return spread(items, dir="x", spacing=0, **options)</span><span class="ln"></span><span class="ln"></span><span class="ln">def join(items, between):</span><span class="ln">    out = []</span><span class="ln">    for x in items[:-1]:</span><span class="ln">        out += [x, word(","), between()]</span><span class="ln">    return out + items[-1:]</span><span class="ln"></span><span class="ln"></span><span class="ln">def inline(e):</span><span class="ln">    if isinstance(e, str):</span><span class="ln">        return word(e)</span><span class="ln">    args = [inline(a) for a in e.args]</span><span class="ln">    return row(</span><span class="ln">        [word(e.name + "("), *join(args, lambda: word(" ")), word(")")]</span><span class="ln">    )</span><span class="ln"></span><span class="ln"></span><span class="ln">def code(e):</span><span class="ln">    if isinstance(e, str):</span><span class="ln">        return word(e)</span><span class="ln">    args = [code(a) for a in e.args]</span><span class="ln">    broken = row(</span><span class="ln">        [</span><span class="ln">            word(e.name + "("),</span><span class="ln">            row([br(), *join(args, br)], indent=13),</span><span class="ln">            br(),</span><span class="ln">            word(")"),</span><span class="ln">        ]</span><span class="ln">    )</span><span class="ln">    return best_fit([inline(e), broken])</span></code></pre>
+            ><code data-lang="python"><span class="ln">def word(s):</span><span class="ln">    return text(text=s, font={"family": "monospace"})</span><span class="ln"></span><span class="ln"></span><span class="ln">def row(items):</span><span class="ln">    return spread(items, dir="x", spacing=0)</span><span class="ln"></span><span class="ln"></span><span class="ln">def column(items):</span><span class="ln">    return spread(items, dir="y", spacing=0, alignment="start")</span><span class="ln"></span><span class="ln"></span><span class="ln">def inline(e):</span><span class="ln">    if isinstance(e, str):</span><span class="ln">        return e</span><span class="ln">    return e.name + "(" + ", ".join(inline(a) for a in e.args) + ")"</span><span class="ln"></span><span class="ln"></span><span class="ln"># after is what has to follow on the last row, e.g., a comma</span><span class="ln">def code(e, after=""):</span><span class="ln">    if isinstance(e, str):</span><span class="ln">        return word(e + after)</span><span class="ln">    last = len(e.args) - 1</span><span class="ln">    args = [code(a, "," if i &lt; last else "") for i, a in enumerate(e.args)]</span><span class="ln">    broken = column(</span><span class="ln">        [</span><span class="ln">            word(e.name + "("),</span><span class="ln">            row([blank(w=13), column(args)]),</span><span class="ln">            word(")" + after),</span><span class="ln">        ]</span><span class="ln">    )</span><span class="ln">    return best_fit([word(inline(e) + after), broken])</span></code></pre>
           </details>
           <div class="note">
             <ul>
               <li>
-                The comma after <code>rect(…)</code> has to follow its closing
-                parenthesis, on the last row. This is the example that needs a
-                row inside a row to read like text.
+                A column is one block, so a comma put after it would land to the
+                right of the whole call. Passing the comma down puts it on the
+                last row.
               </li>
             </ul>
           </div>
@@ -3628,9 +3616,9 @@
           <div class="caption">
             <p>
               A sequence wraps, and a branch is a column, so it moves as one
-              thing. A new row deep in the diagram costs more than one near the
-              outside, which is the rule in the railroad paper. The grammar
-              function says so with a price.
+              thing. The railroad paper would rather break near the outside of a
+              diagram than deep inside it. That is a different rule for what is
+              best, so it is a cost.
             </p>
           </div>
           <div class="plate bf">
@@ -4011,12 +3999,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">const sequence = (items, depth = 0) =&gt;</span><span class="ln">  spread({ dir: "x", spacing: 12, wrap: { price: 16 ** depth } }, items);</span><span class="ln"></span><span class="ln">// `rails` draws the lines. It is not designed yet.</span><span class="ln">const branch = (top, bottom) =&gt;</span><span class="ln">  rails(spread({ dir: "y", spacing: 0 }, [top, bottom]));</span><span class="ln"></span><span class="ln">sequence([</span><span class="ln">  token("SELECT"),</span><span class="ln">  branch(token("DISTINCT"), token("ALL")),</span><span class="ln">  branch(token("*"), sequence([token("column"), alias], 1)),</span><span class="ln">  token("FROM"),</span><span class="ln">]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">const sequence = (items) =&gt;</span><span class="ln">  spread({ dir: "x", spacing: 12, wrap: true }, items);</span><span class="ln"></span><span class="ln">// `rails` draws the lines. It is not designed yet.</span><span class="ln">const branch = (top, bottom) =&gt;</span><span class="ln">  rails(spread({ dir: "y", spacing: 0 }, [top, bottom]));</span><span class="ln"></span><span class="ln">layer({ w: 420, cost: Cost.depth() }, [</span><span class="ln">  sequence([</span><span class="ln">    token("SELECT"),</span><span class="ln">    branch(token("DISTINCT"), token("ALL")),</span><span class="ln">    branch(token("*"), sequence([token("column"), alias])),</span><span class="ln">    token("FROM"),</span><span class="ln">  ]),</span><span class="ln">]);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">def sequence(items, depth=0):</span><span class="ln">    return spread(items, dir="x", spacing=12, wrap={"price": 16**depth})</span><span class="ln"></span><span class="ln"></span><span class="ln"># rails draws the lines. It is not designed yet.</span><span class="ln">def branch(top, bottom):</span><span class="ln">    return rails(spread([top, bottom], dir="y", spacing=0))</span><span class="ln"></span><span class="ln"></span><span class="ln">sequence(</span><span class="ln">    [</span><span class="ln">        token("SELECT"),</span><span class="ln">        branch(token("DISTINCT"), token("ALL")),</span><span class="ln">        branch(token("*"), sequence([token("column"), alias], 1)),</span><span class="ln">        token("FROM"),</span><span class="ln">    ]</span><span class="ln">)</span></code></pre>
+            ><code data-lang="python"><span class="ln">def sequence(items):</span><span class="ln">    return spread(items, dir="x", spacing=12, wrap=True)</span><span class="ln"></span><span class="ln"></span><span class="ln"># rails draws the lines. It is not designed yet.</span><span class="ln">def branch(top, bottom):</span><span class="ln">    return rails(spread([top, bottom], dir="y", spacing=0))</span><span class="ln"></span><span class="ln"></span><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        sequence(</span><span class="ln">            [</span><span class="ln">                token("SELECT"),</span><span class="ln">                branch(token("DISTINCT"), token("ALL")),</span><span class="ln">                branch(token("*"), sequence([token("column"), alias])),</span><span class="ln">                token("FROM"),</span><span class="ln">            ]</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    w=420,</span><span class="ln">    cost=Cost.depth(),</span><span class="ln">)</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -4025,8 +4013,9 @@
                 a text in a rounded rect.
               </li>
               <li>
-                The paper also prefers the shorter of two diagrams that tie.
-                That would be <code>cost: Cost.height()</code>.
+                <code>Cost.depth()</code> is the paper's cost. It counts a row
+                one level deeper as 16 rows, and then prefers the shorter
+                diagram.
               </li>
             </ul>
           </div>
@@ -4036,8 +4025,9 @@
           <div class="caption">
             <p>
               The whole tree is laid out once for each width, and the best one
-              is kept. The labels match each other because there is one
-              decision.
+              is kept. Nothing in the tree has a scale, so the widest labels
+              that fit win. They have the fewest rows. The labels match each
+              other because there is one decision.
             </p>
           </div>
           <div class="plate bf">
@@ -4432,12 +4422,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">const width = bestFit([180, 110, 70], { price: 5 });</span><span class="ln"></span><span class="ln">const tree = (t) =&gt; {</span><span class="ln">  const label = text({ text: t.name, wrap: { w: width } });</span><span class="ln">  if (!t.children) return label;</span><span class="ln">  const kids = spread(</span><span class="ln">    { dir: "x", spacing: Spacing.contour(12), alignment: "start" },</span><span class="ln">    t.children.map(tree)</span><span class="ln">  );</span><span class="ln">  // the label is over the middle of its first and last child</span><span class="ln">  return under(label, kids);</span><span class="ln">};</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">const width = bestFit([180, 110, 70]);</span><span class="ln"></span><span class="ln">const tree = (t) =&gt; {</span><span class="ln">  const label = text({ text: t.name, wrap: { w: width } });</span><span class="ln">  if (!t.children) return label;</span><span class="ln">  const kids = spread(</span><span class="ln">    { dir: "x", spacing: Spacing.contour(12), alignment: "start" },</span><span class="ln">    t.children.map(tree)</span><span class="ln">  );</span><span class="ln">  // the label is over the middle of its first and last child</span><span class="ln">  return under(label, kids);</span><span class="ln">};</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">width = best_fit([180, 110, 70], price=5)</span><span class="ln"></span><span class="ln"></span><span class="ln">def tree(t):</span><span class="ln">    label = text(text=t.name, wrap={"w": width})</span><span class="ln">    if not t.children:</span><span class="ln">        return label</span><span class="ln">    kids = spread(</span><span class="ln">        [tree(c) for c in t.children],</span><span class="ln">        dir="x",</span><span class="ln">        spacing=Spacing.contour(12),</span><span class="ln">        alignment="start",</span><span class="ln">    )</span><span class="ln">    # the label is over the middle of its first and last child</span><span class="ln">    return under(label, kids)</span></code></pre>
+            ><code data-lang="python"><span class="ln">width = best_fit([180, 110, 70])</span><span class="ln"></span><span class="ln"></span><span class="ln">def tree(t):</span><span class="ln">    label = text(text=t.name, wrap={"w": width})</span><span class="ln">    if not t.children:</span><span class="ln">        return label</span><span class="ln">    kids = spread(</span><span class="ln">        [tree(c) for c in t.children],</span><span class="ln">        dir="x",</span><span class="ln">        spacing=Spacing.contour(12),</span><span class="ln">        alignment="start",</span><span class="ln">    )</span><span class="ln">    # the label is over the middle of its first and last child</span><span class="ln">    return under(label, kids)</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -4456,14 +4446,6 @@
           </div>
         </article>
         <section class="prose-w">
-          <h2 id="with-firstfit">With <code>firstFit</code></h2>
-          <p>
-            <code>firstFit</code> is on main and does not change. It takes the
-            first alternative that fits, whatever that does to the scale.
-            <code>bestFit</code> may pass over one that fits when a later one
-            gives longer bars. Use <code>firstFit</code> when the order is all
-            that matters, e.g., a full chart or a sparkline.
-          </p>
           <h2 id="changes">What this changes in the December 4 proposal</h2>
         </section>
         <div class="tw">
@@ -4479,7 +4461,7 @@
               <tr>
                 <td><code>bestFit(xs, { cost })</code></td>
                 <td>
-                  <code>price</code> on the choice, <code>cost</code> on
+                  <code>bestFit(xs)</code>, with <code>cost</code> on
                   <code>chart</code> or <code>layer</code>
                 </td>
                 <td>
@@ -4489,7 +4471,7 @@
               </tr>
               <tr>
                 <td>With no cost: least overflow, then least unused space</td>
-                <td>Least overflow, then price against scale</td>
+                <td>Least overflow, then the largest scale</td>
                 <td>
                   Empty space says nothing about how long the bars are. For a
                   waffle the two agree.
@@ -4497,9 +4479,7 @@
               </tr>
               <tr>
                 <td><code>bestFit</code> ignores the order</td>
-                <td>
-                  The order breaks ties and <code>price</code> counts along it
-                </td>
+                <td>The order breaks ties</td>
                 <td>
                   The first alternative is nearly always the one you would
                   rather have.
@@ -4512,23 +4492,23 @@
                 </td>
                 <td>gone</td>
                 <td>
-                  The default cost covers them. <code>Cost.badness()</code> and
-                  <code>Cost.height()</code> are left.
+                  The default cost covers them. <code>Cost.badness()</code> is
+                  left, and <code>Cost.depth()</code> is new.
                 </td>
               </tr>
               <tr>
                 <td><code>wrap: true</code> fills each row in turn</td>
                 <td><code>wrap: true</code> finds the best rows</td>
                 <td>
-                  One rule for every choice. For plain text with a price of 1 a
-                  row, the number of rows is the same.
+                  One rule for every choice. For plain text the number of rows
+                  is the same.
                 </td>
               </tr>
               <tr>
                 <td>
                   A child with its own <code>wrap</code> moves as one thing
                 </td>
-                <td>Every row inside a row reads on</td>
+                <td>Every row inside a wrapping row reads on</td>
                 <td>Only the kind of child decides.</td>
               </tr>
               <tr>
@@ -4536,13 +4516,13 @@
                   <code>Break</code> or <code>Cost</code> for the rule of a wrap
                 </td>
                 <td>neither, in most cases</td>
-                <td>Only the justified paragraph names a rule.</td>
+                <td>Only paragraphs and railroads name a rule.</td>
               </tr>
             </tbody>
           </table>
         </div>
         <section class="prose-w">
-          <h2 id="forks">Three things to settle</h2>
+          <h2 id="forks">Two things to settle</h2>
           <ol>
             <li>
               <b>Where the cost goes.</b> On <code>chart</code> and
@@ -4551,17 +4531,10 @@
               <code>layer</code>, the same places that take <code>coord</code>.
             </li>
             <li>
-              <b>What a price is.</b> A percent of scale, as here, or a strict
-              order in which any lower price beats any longer bar. I recommend
-              the percent. With the strict order, a label on one row can win
-              with bars of almost no length.
-            </li>
-            <li>
-              <b>Whether rows read like text.</b> It is needed for code, a
-              waffle by species and a bold phrase in a paragraph. Without it,
-              <code>br()</code>, <code>indent</code> and those three examples
-              wait, and the rest works. I recommend keeping it, since it is one
-              rule.
+              <b>Whether a row inside a wrapping row reads like text.</b> It is
+              needed for a waffle by species and for a bold phrase in a
+              paragraph. Without it an inner row moves as one block, and those
+              two wait. I recommend it.
             </li>
           </ol>
         </section>
@@ -4612,7 +4585,7 @@
               <tr>
                 <td><code>br()</code></td>
                 <td>end the row and start the next at the left edge</td>
-                <td><code>br()</code></td>
+                <td>a new row of a wrap or a column</td>
               </tr>
               <tr>
                 <td><code>beside(a, b)</code></td>
@@ -4627,7 +4600,7 @@
               <tr>
                 <td><code>edge(a)</code></td>
                 <td>a, with the left edge moved to where it starts</td>
-                <td><code>indent</code></td>
+                <td>a column</td>
               </tr>
               <tr>
                 <td><code>box(a)</code></td>
@@ -4646,7 +4619,7 @@
         <div class="syntax">
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">choose([gap, br({ price: 1 })]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">choose([gap, br()]);</span></code></pre>
         </div>
         <section class="prose-w">
           <h3 id="scale">One kind of scale</h3>
@@ -4713,9 +4686,9 @@
           <h3 id="costs">Costs</h3>
           <p>
             A cost is a list of numbers compared in order. It can charge when a
-            row grows, when a row ends and when a box is done. Prices are part
-            of the description and not of the cost. These costs all run on the
-            same solver:
+            row grows, when a row ends and when a box is done. A part can also
+            carry a cost of its own, which is how new rows and the order of
+            alternatives are counted. These costs all run on the same solver:
           </p>
         </section>
         <div class="tw">
@@ -4765,9 +4738,12 @@
           <p>
             The LuaTeX and Typst counts are from before the last rewrite. Since
             then I have run the first 30 and the first 60 paragraphs again, with
-            the same results. The percent price is newer than all of these
-            checks. I compared it only on the nine bar charts on the first tab,
-            against the solver's own list of trades between price and scale.
+            the same results. The default rule for what is best is newer than
+            all of these checks. I compared it only on the nine bar charts on
+            the first tab, against the solver's own list of trades between rows
+            and scale. The code example was compared with a version that breaks
+            lines inside running text: 1794 of 1794 random calls that fit came
+            out the same.
           </p>
           <h3 id="speed">Speed</h3>
         </section>
@@ -4826,9 +4802,9 @@
           <ol>
             <li>
               <b><code>bestFit</code> on <code>firstFit</code>'s loop.</b> Lay
-              out each combination and keep the one with the lowest cost. This
-              is a small step from main, works with any layout, and covers
-              slanted labels. It is slow with many separate choices.
+              out each combination and keep the best. This is a small step from
+              main, works with any layout, and covers slanted labels and code.
+              It is slow with many separate choices.
             </li>
             <li>
               <b><code>wrap</code> with the solver</b>, for text, axis labels
@@ -4836,7 +4812,7 @@
             </li>
             <li>
               <b>Rows that read like text, springs and <code>cost</code></b
-              >, for code, railroads and paragraphs.
+              >, for waffles by species, railroads and paragraphs.
             </li>
           </ol>
           <h3 id="left">What is not solved</h3>

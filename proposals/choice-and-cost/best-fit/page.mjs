@@ -40,10 +40,9 @@ ${p(
   "`bestFit` takes a list of alternatives and picks the best one for the space there is. A row can also wrap, which is a choice between a gap and a new row at every place. Both are proposals, and none of this is built in GoFish. The pictures are drawn by a prototype of the layout solver, in plain JavaScript."
 )}
 </section>
-<div class="syntax">${await js(`// the next one is taken when it makes the bars about 10% longer
-label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }], { price: 10 });
+<div class="syntax">${await js(`label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }]);
 // each bar decides for itself
-placement: bestFit(["inset-left", "outset-right"], { by: "species", price: 1 });
+placement: bestFit(["inset-left", "outset-right"], { by: "species" });
 // words on as many rows as they need
 spread({ dir: "x", spacing: 6, wrap: true }, words);`)}</div>
 <section class="prose-w">
@@ -52,19 +51,14 @@ spread({ dir: "x", spacing: 6, wrap: true }, words);`)}</div>
 ${table(
   ["New", "Where it goes", "What it says"],
   [
-    "`bestFit([a, b, c], { price, by })`",
+    "`bestFit([a, b, c], { by })`",
     "anywhere `firstFit` goes",
-    "Pick the alternative with the lowest cost.",
+    "Pick the alternative that lets the chart be largest. `by` picks once for each group.",
   ],
   [
-    "`wrap: true` or `{ price, w }`",
+    "`wrap: true` or `{ w }`",
     "`spread`, `text`, an axis `label`",
     "Start a new row where that is best. `w` is the most a row may take.",
-  ],
-  [
-    "`br()` and `indent`",
-    "a child of a row, an option of a row",
-    "Always start a new row here. Later rows start `indent` further in.",
   ],
   [
     "`stretch` and `shrink`",
@@ -74,22 +68,27 @@ ${table(
   [
     "`cost`",
     "`chart` and `layer`",
-    "Replace the default cost. Only justified text needs it below.",
+    "Replace the default rule for what is best. Two examples below need it.",
   ]
 )}
 <section class="prose-w">
-<h3 id="price">What a price means</h3>
-${p("The default cost has two steps, compared in order.")}
-<ol><li>${c("The least overflow. A layout that fits always beats one that does not.")}</li><li>${c("The lowest total price, where **a price of 1 is worth 1 percent of scale**. The scale is whatever the chart is free to choose: the length of its bars, an `fr`, the size of a cell.")}</li></ol>
+<h3 id="best">What "best" means</h3>
+${p("`bestFit` compares layouts by these, in order. A later one matters only when the earlier ones tie.")}
+<ol>
+<li>${c("**The least overflow.** A layout that fits always beats one that does not.")}</li>
+<li>${c("**The largest scale.** The scale is whatever the chart is free to choose: the length of its bars, an `fr`, the size of a cell.")}</li>
+<li>${c("**The fewest rows.** Each new row of a wrap or of a vertical spread counts.")}</li>
+<li>${c("**The earlier alternative.**")}</li>
+</ol>
 ${p(
-  'So `{ price: 10 }` reads as "take the next alternative if it makes the bars about 10 percent longer or more". The first alternative is free, the second costs 10 and the third 20. A list gives each its own price, e.g., `price: [0, 5, 30]`. With no price they are all free, and the earlier one wins a tie. A new row costs 1.',
-  "Where nothing has a scale, as in code, only the prices are left. The fewest rows then win.",
-  "Percent is what makes one number work everywhere. My first version weighed prices against pixels per fish, and that number had to change with the data. Exactly, the second step is the sum of prices minus 100 times the natural logarithm of the scale."
+  "Where nothing has a scale, as in code, the fewest rows win.",
+  "So `firstFit` and `bestFit` differ in what decides. With `firstFit` it is your order. With `bestFit` it is size, and your order breaks ties. `firstFit` is on main and does not change. Use it when the order is all that matters, e.g., a full chart or a sparkline.",
+  "The weakness is that `bestFit` slants every label even when the bars get only 1 percent longer. An option such as `minGain: percent(10)` could stop that. None of the examples needs it, so it is left out."
 )}
 <h3 id="rules">Three rules</h3>
 ${ul(
   '**One call is one decision.** This is `firstFit`\'s rule today. A choice used for every bar picks the same alternative for every bar, and one passed to every label of a tree picks one width for the tree. `by` makes one decision for each group instead, e.g., `by: "species"`.',
-  "**A row inside a row reads like text.** It goes on from the end of the last row, so a bold phrase can break in the middle. Anything else, e.g., a `layer` or a column, moves as one thing.",
+  "**A row inside a wrapping row reads like text.** It goes on from the end of the last row, so a bold phrase can break in the middle. Anything else, e.g., a `layer` or a column, moves as one thing.",
   "**A cost covers everything inside the `chart` or `layer` that states it.** The choices in it are made together. Outside, only the resulting box is seen."
 )}
 </section>
@@ -102,9 +101,9 @@ ${await ex(
     "Wide, every name is on one row. Narrower, five names wrap. Narrower still, no name fits its bar and they slant.",
   ],
   `chart(fish, {
-  axes: { x: { label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }], { price: 10 }) } },
+  axes: { x: { label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }]) } },
 }).flow(spread({ by: "species", dir: "x" })).mark(rect({ h: "count" }).label("count"));`,
-  `chart(fish, axes={"x": {"label": best_fit([{"wrap": True}, {"angle": -45}, {"angle": -90}], price=10)}}).flow(spread(by="species", dir="x")).mark(rect(h="count").label("count"))`,
+  `chart(fish, axes={"x": {"label": best_fit([{"wrap": True}, {"angle": -45}, {"angle": -90}])}}).flow(spread(by="species", dir="x")).mark(rect(h="count").label("count"))`,
   [
     '`angle: "auto"` could become this list, with `{ hidden: true }` at the end.',
   ]
@@ -132,10 +131,10 @@ ${await ex(
   ],
   `chart(fish).flow(spread({ by: "species", dir: "y", spacing: 6 })).mark(
   rect({ w: "count" }).label("species", {
-    placement: bestFit(["inset-left", "outset-right"], { by: "species", price: 1 }),
+    placement: bestFit(["inset-left", "outset-right"], { by: "species" }),
   })
 );`,
-  `chart(fish).flow(spread(by="species", dir="y", spacing=6)).mark(rect(w="count").label("species", placement=best_fit(["inset-left", "outset-right"], by="species", price=1)))`,
+  `chart(fish).flow(spread(by="species", dir="y", spacing=6)).mark(rect(w="count").label("species", placement=best_fit(["inset-left", "outset-right"], by="species")))`,
   ["Without `by`, all the labels would go inside or all after."]
 )}
 ${await ex(
@@ -146,11 +145,11 @@ ${await ex(
     "There is no column count to choose. A cell is one `fr` on each side, and the solver finds the largest `fr` at which the rows fit.",
   ],
   `chart(fish).flow(
-  spread({ by: "species", dir: "x", spacing: 0, wrap: { price: 0 } }),
+  spread({ by: "species", dir: "x", spacing: 0, wrap: true }),
   derive((d) => repeat(d, "count")),
   spread({ dir: "x", spacing: 0 })
 ).mark(rect({ w: fr(1), h: fr(1), fill: "species" }));`,
-  `chart(fish).flow(spread(by="species", dir="x", spacing=0, wrap={"price": 0}), derive(lambda d: repeat(d, "count")), spread(dir="x", spacing=0)).mark(rect(w=fr(1), h=fr(1), fill="species"))`,
+  `chart(fish).flow(spread(by="species", dir="x", spacing=0, wrap=True), derive(lambda d: repeat(d, "count")), spread(dir="x", spacing=0)).mark(rect(w=fr(1), h=fr(1), fill="species"))`,
   [
     "The inner row goes on from the outer one, so a species starts where the last one ended.",
     "This needs `fr` to mean one length in both directions inside a wrapped row. Today each direction has its own.",
@@ -162,8 +161,8 @@ ${await ex(
   "The largest type that fits",
   "type",
   ["The same as the waffle, with words in place of cells."],
-  `text({ text: "Fish caught in six lakes", w: 330, h: 110, font: { size: fr(1) }, wrap: { price: 0 } });`,
-  `text(text="Fish caught in six lakes", w=330, h=110, font={"size": fr(1)}, wrap={"price": 0})`,
+  `text({ text: "Fish caught in six lakes", w: 330, h: 110, font: { size: fr(1) }, wrap: true });`,
+  `text(text="Fish caught in six lakes", w=330, h=110, font={"size": fr(1)}, wrap=True)`,
   []
 )}
 ${await ex(
@@ -207,55 +206,52 @@ ${await ex(
   "Code that breaks where it must",
   "code",
   [
-    "A call goes on one row, or puts each argument on its own row. No cost is needed, because each new row costs 1.",
+    "A call goes on one row, or in a column: its opening, its arguments and its closing. The fewest rows win, so a call breaks only when it has to.",
   ],
   `const word = (s) => text({ text: s, font: { family: "monospace" } });
-const row = (items, options) => spread({ dir: "x", spacing: 0, ...options }, items);
-const join = (items, between) =>
-  items.flatMap((x, i) => (i < items.length - 1 ? [x, word(","), between()] : [x]));
+const row = (items) => spread({ dir: "x", spacing: 0 }, items);
+const column = (items) => spread({ dir: "y", spacing: 0, alignment: "start" }, items);
+const comma = (items, i) => (i < items.length - 1 ? "," : "");
 
 // everything on one row
 const inline = (e) =>
-  typeof e === "string" ? word(e)
-  : row([word(e.name + "("), ...join(e.args.map(inline), () => word(" ")), word(")")]);
+  typeof e === "string" ? e : e.name + "(" + e.args.map(inline).join(", ") + ")";
 
-const code = (e) =>
-  typeof e === "string" ? word(e)
+// \`after\` is what has to follow on the last row, e.g., a comma
+const code = (e, after = "") =>
+  typeof e === "string" ? word(e + after)
   : bestFit([
-      inline(e),
-      row([
+      word(inline(e) + after),
+      column([
         word(e.name + "("),
-        row([br(), ...join(e.args.map(code), br)], { indent: 13 }),
-        br(),
-        word(")"),
+        row([blank({ w: 13 }), column(e.args.map((x, i) => code(x, comma(e.args, i))))]),
+        word(")" + after),
       ]),
     ]);`,
   `def word(s):
     return text(text=s, font={"family": "monospace"})
 
-def row(items, **options):
-    return spread(items, dir="x", spacing=0, **options)
+def row(items):
+    return spread(items, dir="x", spacing=0)
 
-def join(items, between):
-    out = []
-    for x in items[:-1]:
-        out += [x, word(","), between()]
-    return out + items[-1:]
+def column(items):
+    return spread(items, dir="y", spacing=0, alignment="start")
 
 def inline(e):
     if isinstance(e, str):
-        return word(e)
-    args = [inline(a) for a in e.args]
-    return row([word(e.name + "("), *join(args, lambda: word(" ")), word(")")])
+        return e
+    return e.name + "(" + ", ".join(inline(a) for a in e.args) + ")"
 
-def code(e):
+# after is what has to follow on the last row, e.g., a comma
+def code(e, after=""):
     if isinstance(e, str):
-        return word(e)
-    args = [code(a) for a in e.args]
-    broken = row([word(e.name + "("), row([br(), *join(args, br)], indent=13), br(), word(")")])
-    return best_fit([inline(e), broken])`,
+        return word(e + after)
+    last = len(e.args) - 1
+    args = [code(a, "," if i < last else "") for i, a in enumerate(e.args)]
+    broken = column([word(e.name + "("), row([blank(w=13), column(args)]), word(")" + after)])
+    return best_fit([word(inline(e) + after), broken])`,
   [
-    "The comma after `rect(…)` has to follow its closing parenthesis, on the last row. This is the example that needs a row inside a row to read like text.",
+    "A column is one block, so a comma put after it would land to the right of the whole call. Passing the comma down puts it on the last row.",
   ]
 )}
 ${await ex(
@@ -263,31 +259,32 @@ ${await ex(
   "A railroad diagram",
   "rails",
   [
-    "A sequence wraps, and a branch is a column, so it moves as one thing. A new row deep in the diagram costs more than one near the outside, which is the rule in the railroad paper. The grammar function says so with a price.",
+    "A sequence wraps, and a branch is a column, so it moves as one thing. The railroad paper would rather break near the outside of a diagram than deep inside it. That is a different rule for what is best, so it is a cost.",
   ],
-  `const sequence = (items, depth = 0) =>
-  spread({ dir: "x", spacing: 12, wrap: { price: 16 ** depth } }, items);
+  `const sequence = (items) => spread({ dir: "x", spacing: 12, wrap: true }, items);
 
 // \`rails\` draws the lines. It is not designed yet.
 const branch = (top, bottom) => rails(spread({ dir: "y", spacing: 0 }, [top, bottom]));
 
-sequence([
-  token("SELECT"),
-  branch(token("DISTINCT"), token("ALL")),
-  branch(token("*"), sequence([token("column"), alias], 1)),
-  token("FROM"),
+layer({ w: 420, cost: Cost.depth() }, [
+  sequence([
+    token("SELECT"),
+    branch(token("DISTINCT"), token("ALL")),
+    branch(token("*"), sequence([token("column"), alias])),
+    token("FROM"),
+  ]),
 ]);`,
-  `def sequence(items, depth=0):
-    return spread(items, dir="x", spacing=12, wrap={"price": 16**depth})
+  `def sequence(items):
+    return spread(items, dir="x", spacing=12, wrap=True)
 
 # rails draws the lines. It is not designed yet.
 def branch(top, bottom):
     return rails(spread([top, bottom], dir="y", spacing=0))
 
-sequence([token("SELECT"), branch(token("DISTINCT"), token("ALL")), branch(token("*"), sequence([token("column"), alias], 1)), token("FROM")])`,
+layer([sequence([token("SELECT"), branch(token("DISTINCT"), token("ALL")), branch(token("*"), sequence([token("column"), alias])), token("FROM")])], w=420, cost=Cost.depth())`,
   [
     "The code is the first part of the picture. `token` is a text in a rounded rect.",
-    "The paper also prefers the shorter of two diagrams that tie. That would be `cost: Cost.height()`.",
+    "`Cost.depth()` is the paper's cost. It counts a row one level deeper as 16 rows, and then prefers the shorter diagram.",
   ]
 )}
 ${await ex(
@@ -295,9 +292,9 @@ ${await ex(
   "A tidy tree with one label width",
   "tidy",
   [
-    "The whole tree is laid out once for each width, and the best one is kept. The labels match each other because there is one decision.",
+    "The whole tree is laid out once for each width, and the best one is kept. Nothing in the tree has a scale, so the widest labels that fit win. They have the fewest rows. The labels match each other because there is one decision.",
   ],
-  `const width = bestFit([180, 110, 70], { price: 5 });
+  `const width = bestFit([180, 110, 70]);
 
 const tree = (t) => {
   const label = text({ text: t.name, wrap: { w: width } });
@@ -309,7 +306,7 @@ const tree = (t) => {
   // the label is over the middle of its first and last child
   return under(label, kids);
 };`,
-  `width = best_fit([180, 110, 70], price=5)
+  `width = best_fit([180, 110, 70])
 
 def tree(t):
     label = text(text=t.name, wrap={"w": width})
@@ -324,54 +321,51 @@ def tree(t):
   ]
 )}
 <section class="prose-w">
-<h2 id="with-firstfit">With <code>firstFit</code></h2>
-${p("`firstFit` is on main and does not change. It takes the first alternative that fits, whatever that does to the scale. `bestFit` may pass over one that fits when a later one gives longer bars. Use `firstFit` when the order is all that matters, e.g., a full chart or a sparkline.")}
 <h2 id="changes">What this changes in the December 4 proposal</h2>
 </section>
 ${table(
   ["December 4", "Now", "Why"],
   [
     "`bestFit(xs, { cost })`",
-    "`price` on the choice, `cost` on `chart` or `layer`",
+    "`bestFit(xs)`, with `cost` on `chart` or `layer`",
     "Choices that share a scale are made together, so two costs among them have no meaning. This changes a decision of yours.",
   ],
   [
     "With no cost: least overflow, then least unused space",
-    "Least overflow, then price against scale",
+    "Least overflow, then the largest scale",
     "Empty space says nothing about how long the bars are. For a waffle the two agree.",
   ],
   [
     "`bestFit` ignores the order",
-    "The order breaks ties and `price` counts along it",
+    "The order breaks ties",
     "The first alternative is nearly always the one you would rather have.",
   ],
   [
     "`Cost.overflow()`, `lines()`, `waste()`, `weighted()`",
     "gone",
-    "The default cost covers them. `Cost.badness()` and `Cost.height()` are left.",
+    "The default cost covers them. `Cost.badness()` is left, and `Cost.depth()` is new.",
   ],
   [
     "`wrap: true` fills each row in turn",
     "`wrap: true` finds the best rows",
-    "One rule for every choice. For plain text with a price of 1 a row, the number of rows is the same.",
+    "One rule for every choice. For plain text the number of rows is the same.",
   ],
   [
     "A child with its own `wrap` moves as one thing",
-    "Every row inside a row reads on",
+    "Every row inside a wrapping row reads on",
     "Only the kind of child decides.",
   ],
   [
     "`Break` or `Cost` for the rule of a wrap",
     "neither, in most cases",
-    "Only the justified paragraph names a rule.",
+    "Only paragraphs and railroads name a rule.",
   ]
 )}
 <section class="prose-w">
-<h2 id="forks">Three things to settle</h2>
+<h2 id="forks">Two things to settle</h2>
 <ol>
 <li>${c("**Where the cost goes.** On `chart` and `layer`, as here, or on `bestFit`, as you decided on December 4. I recommend `chart` and `layer`, the same places that take `coord`.")}</li>
-<li>${c("**What a price is.** A percent of scale, as here, or a strict order in which any lower price beats any longer bar. I recommend the percent. With the strict order, a label on one row can win with bars of almost no length.")}</li>
-<li>${c("**Whether rows read like text.** It is needed for code, a waffle by species and a bold phrase in a paragraph. Without it, `br()`, `indent` and those three examples wait, and the rest works. I recommend keeping it, since it is one rule.")}</li>
+<li>${c("**Whether a row inside a wrapping row reads like text.** It is needed for a waffle by species and for a bold phrase in a paragraph. Without it an inner row moves as one block, and those two wait. I recommend it.")}</li>
 </ol>
 </section>`;
 
@@ -392,14 +386,18 @@ ${p(
 ${table(
   ["Part", "Meaning", "In the syntax"],
   ["`leaf(w, h)`", "a thing, or a gap", "a mark, `spacing`"],
-  ["`br()`", "end the row and start the next at the left edge", "`br()`"],
+  [
+    "`br()`",
+    "end the row and start the next at the left edge",
+    "a new row of a wrap or a column",
+  ],
   [
     "`beside(a, b)`",
     "a, then b, from where a leaves off",
     '`spread({ dir: "x" })`',
   ],
   ["`choose([...])`", "any one of these", "`bestFit([...])`"],
-  ["`edge(a)`", "a, with the left edge moved to where it starts", "`indent`"],
+  ["`edge(a)`", "a, with the left edge moved to where it starts", "a column"],
   [
     "`box(a)`",
     "a as one thing. It can have a size and its own scale",
@@ -409,7 +407,7 @@ ${table(
 <section class="prose-w">
 ${p("Everything else is written with these. For example, `wrap: true` puts this at every gap:")}
 </section>
-<div class="syntax">${await js(`choose([gap, br({ price: 1 })]);`)}</div>
+<div class="syntax">${await js(`choose([gap, br()]);`)}</div>
 <section class="prose-w">
 <h3 id="scale">One kind of scale</h3>
 ${p("A box can find its own scale: the largest at which its rows fit. The same mechanism gives the length of bars, `fr` in a flex row, the cell of a waffle and the largest type. Boxes nest, so a chart can sit in the label of another chart.")}
@@ -431,7 +429,7 @@ ${table(
 <section class="prose-w">
 ${p("So a tidy tree has no choices inside it. The choice goes around the whole tree, as in the last example. The tree itself is still springs: d3's rule places each child as near as it can, and stretches the gaps between two children when they overlap. That gave d3's tree on 5000 of 5000 random trees.")}
 <h3 id="costs">Costs</h3>
-${p("A cost is a list of numbers compared in order. It can charge when a row grows, when a row ends and when a box is done. Prices are part of the description and not of the cost. These costs all run on the same solver:")}
+${p("A cost is a list of numbers compared in order. It can charge when a row grows, when a row ends and when a box is done. A part can also carry a cost of its own, which is how new rows and the order of alternatives are counted. These costs all run on the same solver:")}
 </section>
 ${table(
   ["Cost", "Checked against", "Result"],
@@ -459,7 +457,7 @@ ${table(
   ]
 )}
 <section class="prose-w">
-${p("The LuaTeX and Typst counts are from before the last rewrite. Since then I have run the first 30 and the first 60 paragraphs again, with the same results. The percent price is newer than all of these checks. I compared it only on the nine bar charts on the first tab, against the solver's own list of trades between price and scale.")}
+${p("The LuaTeX and Typst counts are from before the last rewrite. Since then I have run the first 30 and the first 60 paragraphs again, with the same results. The default rule for what is best is newer than all of these checks. I compared it only on the nine bar charts on the first tab, against the solver's own list of trades between rows and scale. The code example was compared with a version that breaks lines inside running text: 1794 of 1794 random calls that fit came out the same.")}
 <h3 id="speed">Speed</h3>
 </section>
 ${table(
@@ -477,9 +475,9 @@ ${p("Waffles are slow because each cell is its own choice. Equal cells need only
 ${p("`bestFit` needs two things from whatever lays out an alternative: how much space it takes from a given start, and its cost. GoFish's constraints can answer that, and so can an optimizer. The pick is exact as long as nothing outside depends on anything else about the alternative. A constraint that aligns something inside an alternative with something outside breaks this.")}
 <h3 id="order">Order to build</h3>
 <ol>
-<li>${c("**`bestFit` on `firstFit`'s loop.** Lay out each combination and keep the one with the lowest cost. This is a small step from main, works with any layout, and covers slanted labels. It is slow with many separate choices.")}</li>
+<li>${c("**`bestFit` on `firstFit`'s loop.** Lay out each combination and keep the best. This is a small step from main, works with any layout, and covers slanted labels and code. It is slow with many separate choices.")}</li>
 <li>${c("**`wrap` with the solver**, for text, axis labels and labels inside or after bars.")}</li>
-<li>${c("**Rows that read like text, springs and `cost`**, for code, railroads and paragraphs.")}</li>
+<li>${c("**Rows that read like text, springs and `cost`**, for waffles by species, railroads and paragraphs.")}</li>
 </ol>
 <h3 id="left">What is not solved</h3>
 ${ul(

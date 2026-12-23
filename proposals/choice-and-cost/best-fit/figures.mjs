@@ -1,6 +1,6 @@
 // The pictures of the proposal page, one list of panels for each example: `node figures.mjs` checks them and prints what was chosen.
-// They use the default cost the page proposes: overflow, then prices, where a price of 1 is worth 1 percent of scale.
-import { chart, knuthPlass } from "./costs.mjs";
+// They use the default cost the page proposes: the least overflow, the largest scale, the fewest new rows, the earlier alternative.
+import { chart, knuthPlass, railroad } from "./costs.mjs";
 import {
   box,
   br,
@@ -10,10 +10,11 @@ import {
   leaf,
   lines,
   places,
-  prefer,
+  priced,
   row,
   solve,
   stack,
+  times,
   wrap,
 } from "./solver.mjs";
 import { steps } from "./steps.mjs";
@@ -28,22 +29,24 @@ const text = (x, y, t, more = "") =>
 const rect = (x, y, w, h, fill, more = "") =>
   `<rect x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" width="${+w.toFixed(2)}" height="${+h.toFixed(2)}" fill="${fill}" ${more}/>`;
 const panel = (title, w, h, body) => ({ title, w, h, body });
-const PERCENT = { worth: (s) => -100 * Math.log(s) };
+const BEST = { worth: (s) => times(-1, s) },
+  ROW = { cost: [0, 0, 1] };
+// alternatives in the order they are written
+const ordered = (xs) =>
+  choose(xs.map((x, i) => (i ? priced([0, 0, 0, i], x) : x)));
 export const said = [];
-// the best layout under the default cost, checked against the list of trades between prices and scale
+// the best layout under the default cost, checked against the list of trades between rows and scale: the last has the largest scale
 const best = (d, W, H, name, check = true) => {
-  const s = solve(box(d, { w: W, h: H, fit: true }), W, chart(PERCENT));
-  // the waffle and the largest type have no prices, so the largest scale is the answer
-  const trades =
-    check &&
-    steps(solve(box(d, { w: W, h: H }), W, chart())).map(
-      (t) => (t.cost[0] ?? 0) - 100 * Math.log(t.scale)
-    );
-  const agrees = check
-    ? Math.abs(Math.min(...trades) - s.cost[1]) < 1e-3
-      ? `the best of ${trades.length} trades`
-      : `WRONG ${Math.min(...trades)}`
-    : "";
+  const s = solve(box(d, { w: W, h: H, fit: true }), W, chart(BEST));
+  const last = check && steps(solve(box(d, { w: W, h: H }), W, chart())).at(-1);
+  const near = (a = 0, b = 0) => Math.abs(a - b) < 1e-6;
+  const agrees = !check
+    ? ""
+    : near(s.cost[1], -last.scale) &&
+        near(s.cost[2], last.cost[1]) &&
+        near(s.cost[3], last.cost[2])
+      ? "agrees"
+      : "WRONG";
   said.push(
     `${name}: cost ${s.cost.map((c) => +c.toFixed(1))}, ${s.ms} ms ${agrees}`
   );
@@ -62,7 +65,7 @@ const label = (name, w, h) =>
     wrap(
       name.split(" ").map((t) => leaf(t.length * CH, LH, { text: t })),
       leaf(CH),
-      br({ cost: [0, 1] })
+      br(ROW)
     ),
     { w, h }
   );
@@ -114,11 +117,7 @@ const under = (W, H = 190) => {
     );
   };
   const { all } = best(
-    prefer(10, [
-      plot(0, (name, w) => label(name, w - 6)),
-      turned(45),
-      turned(90),
-    ]),
+    ordered([plot(0, (name, w) => label(name, w - 6)), turned(45), turned(90)]),
     W,
     H,
     `under ${W}`
@@ -211,7 +210,7 @@ const inside = (W) => {
     stack(
       fish.flatMap(([name, v], i) => [
         ...(i ? [leaf(0, 6)] : []),
-        prefer(1, [
+        ordered([
           box(leaf(long(name), 20, { text: name, inside: true }), {
             w: data(v),
             h: 20,
@@ -312,7 +311,7 @@ const flex = (W) => {
         wrap(
           t.split(" ").map((q) => leaf(q.length * CH, LH, { t: q })),
           leaf(CH),
-          br({ cost: [0, 1] })
+          br(ROW)
         ),
         { w: data(fr), s: { col: true } }
       ),
@@ -391,30 +390,33 @@ const paragraph = (W) => {
   );
 };
 
-// ---- code: a call on one row, or its arguments on rows of their own, two columns in. A break costs 1
+// ---- code: a call on one row, or a column of its opening, its arguments and its closing. `after` follows on the last line
 const code = (cols) => {
-  const v = (s) => leaf(s.length * CH, LH + 1, s),
-    nl = () => br({ cost: [0, 1] });
-  const join = (xs, sep) =>
-    row(xs.flatMap((x, i) => (i < xs.length - 1 ? [x, v(","), sep()] : [x])));
+  const v = (s) => leaf(s.length * CH, LH + 1, s);
+  const join = (xs) =>
+    row(xs.flatMap((x, i) => (i < xs.length - 1 ? [x, v(", ")] : [x])));
+  const column = (xs) =>
+    box(edge(row(xs.flatMap((x, i) => (i ? [br(ROW), x] : [x])))));
   const inline = (e) =>
     typeof e === "string"
       ? v(e)
-      : row([
-          v(e[0] + "("),
-          join(e.slice(1).map(inline), () => v(" ")),
-          v(")"),
-        ]);
-  const pretty = (e) =>
+      : row([v(e[0] + "("), join(e.slice(1).map(inline)), v(")")]);
+  const pretty = (e, after = "") =>
     typeof e === "string"
-      ? v(e)
-      : choose([
-          inline(e),
-          row([
+      ? v(e + after)
+      : ordered([
+          row([inline(e), v(after)]),
+          column([
             v(e[0] + "("),
-            edge(row([nl(), join(e.slice(1).map(pretty), nl)]), 2 * CH),
-            nl(),
-            v(")"),
+            row([
+              leaf(2 * CH),
+              column(
+                e
+                  .slice(1)
+                  .map((x, i, xs) => pretty(x, i < xs.length - 1 ? "," : ""))
+              ),
+            ]),
+            v(")" + after),
           ]),
         ]);
   const s = solve(
@@ -443,7 +445,7 @@ const code = (cols) => {
 // ---- a railroad diagram
 const rails = (W) => {
   let id = 0;
-  const node = (g, depth = 0) => {
+  const node = (g) => {
     if (typeof g === "string") {
       const n = { word: g, id: id++ };
       return {
@@ -454,16 +456,12 @@ const rails = (W) => {
       };
     }
     if (Array.isArray(g)) {
-      const ns = g.map((q) => node(q, depth));
+      const ns = g.map(node);
       return {
         d: wrap(
           ns.map((n) => n.d),
           leaf(12),
-          row([
-            leaf(10),
-            br({ cost: [0, 16 ** depth] }),
-            leaf(10, 36, undefined, { above: 23 }),
-          ])
+          row([leaf(10), br(), leaf(10, 36, undefined, { above: 23 })])
         ),
         first: ns[0].first,
         last: ns.at(-1).last,
@@ -473,7 +471,7 @@ const rails = (W) => {
         ],
       };
     }
-    const [a, b] = [node(g.a, depth + 1), node(g.b, depth + 1)],
+    const [a, b] = [node(g.a), node(g.b)],
       [i, o] = [id++, id++];
     return {
       d: row([
@@ -502,7 +500,7 @@ const rails = (W) => {
     { a: ["WHERE", "condition"], b: ["GROUP", "BY", "column"] },
     ";",
   ]);
-  const s = solve(g.d, W, chart()),
+  const s = solve(g.d, W, railroad),
     all = places(s.m);
   said.push(`railroad ${W}: ${s.ms} ms`);
   const at = new Map(
@@ -598,8 +596,8 @@ const tidy = (W) => {
         width = Math.max(...r.out.map((o) => o[1])) - left;
       return { r, left, width };
     };
-  const all = [180, 110, 70].map((w, i) => ({ ...lay(w), w, price: 5 * i }));
-  const c = (q) => [Math.max(0, q.width - W), q.price];
+  const all = [180, 110, 70].map((w, i) => ({ ...lay(w), w, i }));
+  const c = (q) => [Math.max(0, q.width - W), q.i];
   const b = all.reduce((a, q) =>
     c(q)[0] < c(a)[0] || (c(q)[0] === c(a)[0] && c(q)[1] < c(a)[1]) ? q : a
   );
