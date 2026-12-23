@@ -1,258 +1,19 @@
-// One choice solver, generic in the cost and in what sits inside it.
-// A cost is { extend?, row?, option?, reads?, monotone? }:
-//   extend({ from, to, room }) -> list of numbers, charged as a row grows from one column to another (PEP's `text`)
-//   row({ end, room, height, depth, last }) -> list of numbers, charged when a row closes (PEP's `nl`)
-//   option(i) -> list of numbers, charged when a choice takes alternative i
-// Lists are added place by place and compared in order. `reads: ["height"]` says row looks at heights.
-// `monotone: true` promises that growing by the same amount never costs less further right (PEP asks the same
-// of `text`), and that closing a row that ends sooner, or is shorter, never costs more.
-// `solved(run)` is a layout some other solver makes: run({ start, room }) -> { w, h, cost }.
-let id = 0;
-const mk = (t, o) => ({ t, ...o, id: id++ });
-export const leaf = (w, h = 1, s) => mk("leaf", { w, h, s }),
-  beside = (a, b) => mk("beside", { a, b }),
-  alt = (a, b) => mk("alt", { a, b });
-export const lines = (a, b) => mk("lines", { a, b }); // text: close a's row, start b at the same left edge
-export const branch = (a, b, k = 2) => mk("branch", { a, b, k }); // railroad: a over b in brackets k wide; their rows are one level deeper
-export const solved = (run) => mk("solved", { run });
-export const wrap = (xs) => mk("wrap", { xs }); // rows of items
-const add = (p, q) => {
-  const n = Math.max(p.length, q.length),
-    o = [];
-  for (let i = 0; i < n; i++) o.push((p[i] ?? 0) + (q[i] ?? 0));
-  return o;
-};
-const cmp = (p, q) => {
-  const n = Math.max(p.length, q.length);
-  for (let i = 0; i < n; i++) {
-    const d = (p[i] ?? 0) - (q[i] ?? 0);
-    if (d) return d;
-  }
-  return 0;
-};
-// m: e end of the open row, hu/hd its height above/below the line; x exit, y exit drop; r right edge, up/dn whole box; c cost of closed rows
-export function solve(root, room, cost, stop = 20000, keepAll = false) {
-  const memo = new Map(),
-    t0 = Date.now(),
-    mono = !!cost.monotone,
-    opt = cost.option ?? (() => []);
-  let steps = 0,
-    most = 0;
-  const grow = (from, to) =>
-      cost.extend ? cost.extend({ from, to, room }) : [],
-    rowCost = cost.row ?? (() => []);
-  const close = (m, depth, last) =>
-    add(m.c, rowCost({ end: m.e, room, height: m.hu + m.hd, depth, last }));
-  const tall = (cost.reads ?? []).includes("height");
-  const has = (d, seen = new Set()) => {
-    if (seen.has(d)) return false;
-    seen.add(d);
-    return (
-      d.t === "branch" ||
-      d.t === "wrap" ||
-      (d.a && (has(d.a, seen) || has(d.b, seen)))
-    );
-  };
-  // compare only what something later reads: the exit always, the right edge if a wrap or branch is present, heights if the cost reads them
-  const keys = [
-    "e",
-    "x",
-    ...(has(root) ? ["r"] : []),
-    ...(tall ? ["up", "dn", "hu", "hd"] : []),
-  ];
-  const beats = (p, q) => {
-    if (cmp(p.c, q.c) > 0) return false;
-    for (const k of keys) if (mono ? p[k] > q[k] : p[k] !== q[k]) return false;
-    return true;
-  };
-  const prune = (a) => {
-    if (keepAll) return a;
-    const g = new Map();
-    for (const m of a) {
-      const y = tall ? m.y : 0,
-        k = mono ? y : y + "," + m.e + "," + m.x;
-      let l = g.get(k);
-      if (!l) g.set(k, (l = []));
-      l.push(m);
-    }
-    const out = [];
-    for (const l of g.values()) {
-      l.sort(
-        (p, q) =>
-          cmp(p.c, q.c) ||
-          p.e - q.e ||
-          p.r - q.r ||
-          p.up - q.up ||
-          p.dn - q.dn ||
-          p.hu - q.hu ||
-          p.hd - q.hd
-      );
-      const k = [];
-      for (const m of l) if (!k.some((p) => beats(p, m))) k.push(m);
-      out.push(...k);
-    }
-    return out;
-  };
-  const join = (a, b) => ({
-    e: b.e,
-    x: b.x,
-    y: a.y + b.y,
-    r: Math.max(a.r, b.r),
-    up: Math.max(a.up, b.up - a.y),
-    dn: Math.max(a.dn, b.dn + a.y),
-    hu: b.y ? b.hu : Math.max(a.hu, b.hu),
-    hd: b.y ? b.hd : Math.max(a.hd, b.hd),
-    c: add(a.x > a.e ? add(a.c, grow(a.e, a.x)) : a.c, b.c),
-    t: ["beside", a, b],
-  });
-  const under = (a, b, depth) => {
-    const dy = a.dn + b.up;
-    return {
-      e: b.e,
-      x: b.x,
-      y: dy + b.y,
-      r: Math.max(a.r, b.r),
-      up: a.up,
-      dn: dy + b.dn,
-      hu: b.hu,
-      hd: b.hd,
-      c: add(close(a, depth, false), b.c),
-      t: ["under", a, b],
-    };
-  };
-  const S = (d, c, z) => {
-    const k = d.id * 1e6 + c * 100 + z;
-    let v = memo.get(k);
-    if (v) return v;
-    if (Date.now() - t0 > stop) throw Error("time");
-    steps++;
-    v = prune(raw(d, c, z));
-    most = Math.max(most, v.length);
-    memo.set(k, v);
-    return v;
-  };
-  const raw = (d, c, z) => {
-    switch (d.t) {
-      case "leaf":
-        return [
-          {
-            e: c + d.w,
-            x: c + d.w,
-            y: 0,
-            r: c + d.w,
-            up: d.h / 2,
-            dn: d.h / 2,
-            hu: d.h / 2,
-            hd: d.h / 2,
-            c: grow(c, c + d.w),
-            t: d,
-          },
-        ];
-      case "solved": {
-        const q = d.run({ start: c, room }),
-          h = q.h / 2;
-        return [
-          {
-            e: c + q.w,
-            x: c + q.w,
-            y: 0,
-            r: c + q.w,
-            up: h,
-            dn: h,
-            hu: h,
-            hd: h,
-            c: add(grow(c, c + q.w), q.cost ?? []),
-            t: d,
-          },
-        ];
-      }
-      case "alt":
-        return [d.a, d.b].flatMap((q, i) =>
-          S(q, c, z).map((m) => ({ ...m, c: add(m.c, opt(i)) }))
-        );
-      case "beside":
-        return S(d.a, c, z).flatMap((a) =>
-          S(d.b, a.x, z).map((b) => join(a, b))
-        );
-      case "lines": {
-        const B = S(d.b, c, z);
-        return S(d.a, c, z).flatMap((a) => B.map((b) => under(a, b, z)));
-      }
-      case "branch": {
-        const B = S(d.b, c + d.k, z + 1);
-        return S(d.a, c + d.k, z + 1).flatMap((a) =>
-          B.map((b) => {
-            const R = Math.max(a.r, b.r) + d.k,
-              dn = a.dn + b.up + b.dn;
-            return {
-              e: R,
-              x: R,
-              y: 0,
-              r: R,
-              up: a.up,
-              dn,
-              hu: a.up,
-              hd: dn,
-              c: add(
-                grow(c, R),
-                add(close(a, z + 1, true), close(b, z + 1, true))
-              ),
-              t: ["branch", a, b],
-            };
-          })
-        );
-      }
-      case "wrap": {
-        const n = d.xs.length,
-          tail = Array(n + 1);
-        for (let i = n - 1; i >= 0; i--) {
-          let row = S(d.xs[i], c, z),
-            all = [];
-          for (let j = i; ; ) {
-            if (j === n - 1) {
-              all.push(...row.map((m) => ({ ...m, x: m.r })));
-              break;
-            }
-            for (const a of row)
-              for (const b of tail[j + 1]) {
-                const u = under(a, b, z);
-                u.x = u.r;
-                all.push(u);
-              }
-            j++;
-            row = prune(
-              row.flatMap((a) => S(d.xs[j], a.x, z).map((b) => join(a, b)))
-            );
-          }
-          tail[i] = prune(all);
-        }
-        return tail[0];
-      }
-    }
-  };
-  let best;
-  for (const m of S(root, 0, 0)) {
-    const c = close(m, 0, true);
-    if (!best || cmp(c, best.c) < 0) best = { c, m };
-  }
-  return { cost: best.c, m: best.m, steps, most, ms: Date.now() - t0 };
-}
+// Checks of solver.mjs against independent definitions. Run with `node --stack-size=50000 generic-cost.mjs`.
+import {
+  add,
+  alt,
+  beside,
+  branch,
+  cmp,
+  Cost,
+  leaf,
+  lines,
+  solve,
+  solved,
+  wrap,
+} from "./solver.mjs";
 const past = (x, room) => Math.max(0, x - room) ** 2;
-const overflow = (r) => [past(r.to, r.room) - past(r.from, r.room)]; // squared overflow, a piece at a time
-export const Cost = {
-  pep: { monotone: true, extend: overflow, row: () => [0, 1] }, // then fewer lines
-  railroad: {
-    monotone: true,
-    reads: ["height"],
-    extend: overflow,
-    row: (r) => [0, 16 ** r.depth, r.depth ? 0 : r.height],
-  }, // then fewer, shallower wraps, then height
-  paragraph: {
-    extend: overflow,
-    row: (r) => [0, r.last ? 0 : Math.max(0, r.room - r.end) ** 2],
-  }, // then an even right edge
-};
-// ---------------- checks against independent definitions
+const over = (r) => past(r.to.end, r.room) - past(r.from.end, r.room);
 let seed = 5;
 const rnd = (n) => {
   seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -600,11 +361,11 @@ const near = (a, b) => cmp(a, b) === 0;
           ? 4 * d.xs.reduce((p, x) => p * cnt(x), 1)
           : cnt(d.a) * cnt(d.b);
   const upE = [
-      (r) => overflow(r)[0],
-      (r) => Math.max(0, r.to - r.room) - Math.max(0, r.from - r.room),
-      (r) => r.to - r.from,
+      over,
+      (r) => Math.max(0, r.to.end - r.room) - Math.max(0, r.from.end - r.room),
+      (r) => r.to.end - r.from.end,
     ],
-    anyE = [...upE, (r) => (r.to - r.room) ** 2, (r) => r.from % 3];
+    anyE = [...upE, (r) => (r.to.end - r.room) ** 2, (r) => r.from.end % 3];
   const up = [
       () => 1,
       (r) => r.height,

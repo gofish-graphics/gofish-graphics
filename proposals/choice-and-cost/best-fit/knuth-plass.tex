@@ -1,0 +1,7 @@
+% Runs real TeX (LuaTeX, plain format) on the paragraphs of paras.txt, one per line as `width text`, and writes
+% kp.jsonl: the pieces TeX measured, its gaps, and the lines it chose. The log holds its total demerits.
+%   luatex -interaction=batchmode knuth-plass.tex
+\pretolerance=-1 \tolerance=200 \hbadness=10000 \hfuzz=\maxdimen \vbadness=10000 \tracingparagraphs=1
+\directlua{dofile("knuth-plass.lua")}
+\directlua{out:close()}
+\end
