@@ -1,6 +1,6 @@
 # bestFit: one rule for text and railroad diagrams
 
-Working note, 2026-12-23, sixth version. Not signed off. The prototypes run with `node --stack-size=50000`.
+Working note, 2026-12-23, seventh version. Not signed off. The prototypes run with `node --stack-size=50000`.
 
 Read for this version: _A Pretty Expressive Printer_ (PEP, Porncharoenwase, Pombrio and Torlak, OOPSLA 2023, arXiv 2310.01530) with its Racket and OCaml code, and _Automatic Layout of Railroad Diagrams_ (Chiplunkar and Pit-Claudel, ECOOP 2026, arXiv 2509.15834) with its Scala code.
 
@@ -99,29 +99,32 @@ The railroad paper also ships a local score, which guesses from how wide a part 
 
 ## One scale for the whole chart
 
-In a chart, sizes depend on the data scale, the scale depends on what room is left, and that depends on the choices. `scale.mjs` settles this with two solvers that take turns:
+In a chart, sizes depend on the data scale, and the scale on the room that is left. So a layout is not one size. **It is a function from the scale to its size and cost, and `bestFit` chooses between functions.**
 
-1. **Choose.** The scale is fixed. `bestFit` finds the cheapest layout that fits.
-2. **Scale.** The choices are fixed. The largest scale at which that layout still fits is found. This is the solve GoFish already does. The prototype finds it by halving.
+A layout with no choices is already such a function in GoFish: lines, combined with sum and max. `bestFit` gives back a function of the same kind, in pieces. Each piece says on which scales it holds and which alternative it is. A parent adds and compares pieces as it does sizes, and the chart reads its scale off the result once, at the top.
 
-It starts at scale 0. Each turn grows the cheapest layout until it no longer fits, then asks again just past that point. The layouts it meets are all the ones worth having: each is the cheapest at its scale, and the largest at its cost. A chart then picks one of them by how much a bigger plot is worth.
+`functions.mjs` does this for boxes: `row`, `stack`, `choose`, `wrap`, and `cell` (a box with a layout inside that must fit). A wrap or cell states its own room, which may itself grow with the scale, such as a label in its bar. Two rules do the work:
 
-`bestFit` does not know about any of this. It gained only `cell(w, d)`, a box with rows of its own, because a label wraps to its band and not to the chart.
+- **At any one scale, keep the layouts worth having**: those no other beats in width, height and cost. Sizes are lines, so one layout beats another on a single range of scales, and the comparison is exact.
+- **"Fits" cuts a range.** A label that needs 90 in a bar of 24 per unit fits from scale 3.75 up.
 
-`scale-check.mjs`:
+`functions-check.mjs`, about 3 s:
 
-- 400 random bar charts, upright and sideways, with labels that wrap or turn: the same list of layouts as trying every combination of choices, on all 400. 208 had more than one layout worth having.
-- Waffles as wrapped cells whose size is the scale: the largest cell at all 5 sizes, about 1 s each.
-- The largest type at which a paragraph fits a box: right on 40 of 40, about 0.5 s each.
+- Labels inside their bars (on one row or wrapped) or after the end: the same layouts as trying every combination of choices, on 1500 of 1500 random charts, and the same least cost at all 35400 scales tried. In 1366 of the charts the cost falls again as the scale grows.
+- Labels that wrap or turn, and a label column that takes room from the bars: 1500 of 1500.
+- Waffles, with the cell size as the scale: the largest cell at all 5 sizes, 0.2 to 0.4 s each.
+- The largest type at which a paragraph fits a box: 40 of 40, about 40 ms each.
 
-`bars.mjs` draws one bar chart at four widths, and sideways with every layout worth having (`bars.svg`, `bars-sideways.svg`). Each takes 4 to 21 ms. The data is made up.
+`bars.mjs` and `inside.mjs` draw charts with it. The data is made up.
 
-It is exact under two conditions:
+An earlier version took turns: `bestFit` at a fixed scale, then the largest scale for those choices, and again just past it. That walks along the same function one piece at a time, and stops at a gap. With labels inside or after their bars it returned a smaller chart than it could have on 102 of 400 random charts. It is gone.
 
-- **Nothing needs less room at a larger scale.** A label inside its own bar breaks this: it fits only once the bar is long enough. The steps upward can then miss a cheaper layout that starts to fit later.
-- **The cost, overflow aside, does not depend on the scale.** How evenly data-sized rows fill the width does.
+Not done yet:
 
-Not tried: two scales at once (x and y, where a wrap trades one for the other), and rounding the axis to nice numbers, which changes the scale after the fact.
+- **Text that flows.** `functions.mjs` places boxes. Parts that start where the last line ended (PEP) are in `solver.mjs`, which works at one scale. In one engine, the start column would be a line in the scale too.
+- **Costs in a data-sized row must be made of lines** (overflow, width, height, a price per choice). A squared cost is not. Rows with no data-sized part can cost anything.
+- **Two scales at once**, and rounding the axis to nice numbers.
+- **Jumps in GoFish.** Its functions (`solver/pwl.ts`) are made for sums and maxes, which have no jumps. A choice has them.
 
 ## A choice layer over other solvers
 
@@ -143,7 +146,7 @@ The solver of an alternative can then be anything:
 The choice is exact when a part affects the rest only through its answer. Three things break that:
 
 - **A constraint that crosses the choice**, such as aligning something inside an alternative with something outside. The aligned position has to join the answer, and the kept lists grow with each one.
-- **A shared scale.** Handled by taking turns, as above, under its two conditions.
+- **A shared scale.** Handled by choosing between functions of the scale, as above.
 - **A numerical solver outside the choice.** It needs smooth changes and a choice jumps. Choosing first and polishing after works, but is not exact.
 
 ## What was wrong in the first version
@@ -174,7 +177,6 @@ The railroad paper's code tries every combination for a whole diagram, or picks 
 
 1. Loops that run right to left, rows that stretch to the full width, collapsing brackets, and alignment choices.
 2. Indenting from an outer left edge. PEP carries that edge as a second input.
-3. Two scales at once, and labels inside data-sized bars.
-4. Railroads and code are not drawn yet.
+3. Railroads and code are not drawn yet.
 
 `boxes.mjs` is from the first version: least height at every width at once, for plain boxes. It is still the shape `measure` would want.

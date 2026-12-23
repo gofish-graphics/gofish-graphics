@@ -25,7 +25,6 @@ export const solved = (run) => mk("solved", { run }); // a layout another solver
 export const cell = (w, a) => mk("cell", { w, a });
 // rows of items. gaps[i] sits after item i: { stay: { w, ...sums }, brk: { w, ...sums, next, ... } }. `stay` is there when the
 // row goes on. When it breaks, `brk.w` (a hyphen) ends this row, `brk.next` starts the next one, and the cost gets `brk`.
-// A gap may also have `must: "stay"` or `must: "break"`, which takes the choice away.
 export const wrap = (xs, gaps = []) => mk("wrap", { xs, gaps });
 export const add = (p, q) => {
   const n = Math.max(p.length, q.length),
@@ -42,53 +41,6 @@ export const cmp = (p, q) => {
   return 0;
 };
 const parts = (d) => d.xs ?? [d.a, d.b].filter(Boolean);
-// The choices a layout made, and the same description with those choices taken: nothing in it is left to choose.
-// `again` is a description built the same way as `d`, perhaps with other sizes.
-export function decided(d, m, again = d) {
-  const picks = new Map(),
-    breaks = new Map();
-  const go = (m) => {
-    if (m.at !== undefined) {
-      if (!breaks.has(m.of)) breaks.set(m.of, new Set());
-      breaks.get(m.of).add(m.at);
-    }
-    if (!Array.isArray(m.t)) return;
-    if (m.t[0] === "pick") picks.set(m.t[2], m.t[3]);
-    else if (m.t[2]) go(m.t[2]);
-    go(m.t[1]);
-  };
-  go(m);
-  const take = (d, e) => {
-    if (d.t === "alt") return picks.get(d) ? take(d.b, e.b) : take(d.a, e.a);
-    if (d.t === "wrap")
-      return wrap(
-        d.xs.map((x, i) => take(x, e.xs[i])),
-        d.xs.slice(1).map((_, i) => ({
-          ...e.gaps[i],
-          must: breaks.get(d)?.has(i) ? "break" : "stay",
-        }))
-      );
-    if (!d.a) return e;
-    return mk(d.t, {
-      ...e,
-      a: take(d.a, e.a),
-      ...(d.b && { b: take(d.b, e.b) }),
-    });
-  };
-  return take(d, again);
-}
-// Where a layout put its leaves: { d, x, y }, y at the line of the leaf's row.
-export function places(m, x = 0, y = m.up, out = []) {
-  if (!Array.isArray(m.t)) out.push({ d: m.t, x: x + m.from, y });
-  else if (m.t[0] === "pick") places(m.t[1], x, y, out);
-  else if (m.t[0] === "cell") places(m.t[1], x + m.from, y, out);
-  else {
-    const [kind, a, b] = m.t;
-    places(a, x, y, out);
-    places(b, x, y + (kind === "beside" ? a.y : a.dn + b.up), out);
-  }
-  return out;
-}
 // A layout m: { end, s, prev } is its open row, s its sums, and hu/hd that row's height above/below the line; x is the
 // exit, y the exit's drop; r the right edge; up/dn the whole box about the entry; c the cost so far.
 // `limit`: give up, and return null, if the first number of the cost has to be more than this
@@ -245,7 +197,6 @@ export function solve(
   };
   const box = (d, R, w, h, c = [], item) => {
     const m = {
-      from: R.end,
       end: R.end + w,
       s: item ? summed(R.s, item) : R.s,
       prev: R.prev,
@@ -355,8 +306,8 @@ export function solve(
                   }
                 break;
               }
-              const { stay = {}, brk = {}, must } = d.gaps[j] ?? {};
-              for (const m of must === "stay" ? [] : row) {
+              const { stay = {}, brk = {} } = d.gaps[j] ?? {};
+              for (const m of row) {
                 const ended = more(m, { w: brk.w }),
                   { c, prev: next } = close(ended, z, false, brk);
                 for (const p of closed) {
@@ -364,12 +315,10 @@ export function solve(
                     ...finish(p, { ...ended, c }),
                     prev: next,
                     at: j,
-                    of: d,
                   };
                   if (within(q)) before[j + 1].push(q);
                 }
               }
-              if (must === "break") break;
               row = pruneOpen(
                 row.flatMap((m) => {
                   const a = more(at(m), stay);
