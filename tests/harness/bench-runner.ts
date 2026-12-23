@@ -95,6 +95,10 @@ window.__runSyntheticBench__ = async (
     await spec.render(root, renderOpts);
     await new Promise((r) => requestAnimationFrame(r));
     const wallMs = performance.now() - t0;
+    // A chart that fails while painting still resolves its render, so check
+    // that it drew, or the failure would be recorded as a timing.
+    if (!root.querySelector("svg"))
+      throw new Error(`"${family}" drew nothing at n=${n}`);
     const labels = { ...(perf.__GOFISH_PERF__?.current?.labels ?? {}) };
     return { labels, wallMs };
   };
