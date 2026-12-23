@@ -178,8 +178,8 @@ async function main() {
       },
     });
     check(
-      "a title names the amount",
-      titled.texts.includes("20 fish"),
+      "a title heads the amount",
+      titled.texts.includes("fish") && titled.texts.includes("20"),
       titled.texts
     );
     const noY = await draw({
@@ -293,7 +293,8 @@ async function main() {
     const m = measure(await Serialize.buildIR(wire).toDisplayList({}));
     check(
       "the rebuilt chart draws the titled entry and no swatches",
-      m.texts.includes("20 fish") &&
+      m.texts.includes("fish") &&
+        m.texts.includes("20") &&
         m.texts.includes("Key") &&
         !m.texts.includes("p"),
       m.texts

@@ -4,8 +4,9 @@
 
 import { breadthFirst, GoFishNode } from "../_node";
 import { layer } from "../graphicalOperators/layer";
+import { ref } from "../shapes/ref";
 import { Constraint } from "../constraints";
-import { slotOf } from "../constraints/shared";
+import { NodeOperand, slotOf, type ConstraintRef } from "../constraints/shared";
 import type { ChromeRing } from "../elaborationUtils";
 import type { ColorUnit } from "../_node";
 import { orientSide, wrapperDirection } from "../axisDirection";
@@ -21,7 +22,7 @@ import { literal } from "../data";
 
 /**
  * Legend elaboration: the legend block of a chart, the outermost ring of
- * its owner's chrome (`legendRing`, placed by `elaborateChrome`), so it
+ * its owner's chrome (`legendRings`, placed by `elaborateChrome`), so it
  * takes part in normal layout and its extent is measured, not reserved as
  * a constant. The legends in it are made by `legends/guides.ts`. The order
  * a palette's values are listed in and the size and paint of its samples
@@ -32,6 +33,7 @@ const SWATCH_SIZE = 10;
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
 // An example is a mark like the plot's, so it is set farther apart.
 const EXAMPLE_CONTENT_GAP = 56;
+const EXAMPLE_LIST_GAP = 48; // between the example and the legends beside it
 
 const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way
 
@@ -161,20 +163,36 @@ export const DEFAULT_BLOCK: LegendBlock = { side: "right", align: "start" };
 export const blockDir = (side: LegendBlock["side"]): "x" | "y" =>
   side === "left" || side === "right" ? "y" : "x";
 
+/** The parts of a legend block, each seated in the owner's ring: the `list`
+ *  of its legends, and, when they are hung on an example of the mark, the
+ *  `example` with the guides on it, the `mark` in it, and the block's
+ *  `title`. A list with no example beside it has its title in it. */
+export type LegendParts = {
+  list?: GoFishNode;
+  example?: GoFishNode;
+  title?: GoFishNode;
+};
+
 /**
- * The legend ring of `owner`'s chrome (see `elaborateChrome` in
- * axes/elaborate.tsx): `node`, its legend block, seated past the box inside
- * the ring (the owner with its axes and titles), on the block's `side`,
- * aligned along it by `align`.
+ * The legend rings of `owner`'s chrome (see `elaborateChrome` in
+ * axes/elaborate.tsx): its legend block, seated past the box inside
+ * the ring (the owner with its axes and titles), on the block's `side`, its
+ * list aligned along it by `align`. An example stands between the box and
+ * the list, the bottom of its `mark` on the bottom of the owner itself, so
+ * a mark drawn at the plot's scales stands on the plot's baseline. The title
+ * over them is a ring of its own, at the top of all that is inside it: each
+ * part keeps a line of its own top free for it (`exampleParts`), so it is
+ * level with the plot's top and runs into no part, however tall.
  *
  * `owner` is the node the legend describes, without its chrome; "top" is
  * read in the axis order of the rings around it.
  */
-export function legendRing(
-  node: GoFishNode,
+export function legendRings(
+  { list, example, title }: LegendParts,
+  mark: GoFishNode | undefined,
   owner: GoFishNode,
   block: LegendBlock
-): ChromeRing {
+): ChromeRing[] {
   const dir = blockDir(block.side);
   // The top of the box, in the axis order of the ring.
   const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
@@ -186,22 +204,54 @@ export function legendRing(
     dir === "y"
       ? block.side === "right"
       : (block.side === "top") === (top === "end");
-  return {
-    nodes: [node],
-    constraints: (at, inner) => [
-      Constraint.distribute(
-        {
-          dir: dir === "y" ? "x" : "y",
-          spacing:
-            block.example === undefined
-              ? LEGEND_CONTENT_GAP
-              : EXAMPLE_CONTENT_GAP,
-        },
-        boxFirst ? [inner, at(node)] : [at(node), inner]
-      ),
-      Constraint.align(along as any, [inner, at(node)]),
-    ],
-  };
+  const past = (spacing: number, a: ConstraintRef, b: ConstraintRef): unknown =>
+    Constraint.distribute(
+      { dir: dir === "y" ? "x" : "y", spacing },
+      boxFirst ? [a, b] : [b, a]
+    );
+  // The owner itself, inside its axes and titles.
+  const plot = ref(owner) as unknown as GoFishNode;
+  const parts = [example, list].filter((n) => n !== undefined);
+  const rings: ChromeRing[] = [
+    {
+      nodes: example === undefined ? parts : [plot, ...parts],
+      constraints: (at, inner) => [
+        ...(example === undefined
+          ? []
+          : [
+              past(EXAMPLE_CONTENT_GAP, inner, at(example)),
+              // The solve moves a child only where a constraint names it, and
+              // the mark is a part of the example: name the example too, so
+              // it goes where its mark does.
+              Constraint.align({ y: bottom }, [at(example)]),
+              Constraint.align({ y: bottom }, [
+                at(plot),
+                new NodeOperand(mark!),
+              ]),
+            ]),
+        ...(list === undefined
+          ? []
+          : [
+              example === undefined
+                ? past(LEGEND_CONTENT_GAP, inner, at(list))
+                : past(EXAMPLE_LIST_GAP, at(example), at(list)),
+              Constraint.align(along as any, [inner, at(list)]),
+            ]),
+      ],
+    },
+  ];
+  if (title !== undefined) {
+    // The part the block starts with, left to right.
+    const first = boxFirst ? parts[0] : parts.at(-1)!;
+    rings.push({
+      nodes: [title],
+      constraints: (at, inner) => [
+        Constraint.align({ x: "start" }, [new NodeOperand(first), at(title)]),
+        Constraint.align({ y: top }, [inner, at(title)]),
+      ],
+    });
+  }
+  return rings;
 }
 
 /** `nodes` as one node: a column down the screen or a row, `spacing`

@@ -33,7 +33,8 @@ type Row = Record<string, unknown>;
 const ROW_GAP = 8; // between items in a column
 const ITEM_GAP = 14; // between items in a row
 const SWATCH_LABEL_GAP = 5; // between a sample and its text
-const MEMBER_TITLE_GAP = 6; // between a member's title and the legend under it
+const MEMBER_TITLE_GAP = 10; // between a field's title and the legend under it
+const AMOUNT_GAP = 3; // between a field's title and the one amount under it
 const RAMP_LENGTH = 120; // along the strip
 const RAMP_WIDTH = 14; // across it
 const RAMP_SAMPLES = 40; // ≈3 px apart: reads smooth
@@ -43,15 +44,42 @@ const TICK_LABEL_GAP = 4;
 const BRACKET_TICK = 6; // length of the tick at each end of a bracket
 const BRACKET_LABEL_GAP = 4; // between the bracket and its text
 
-/** Text of a guide, in the muted tone. */
-export const guideText = (
-  value: string | ((d: Row) => string),
-  style: "caption" | "label" = "caption"
+/** Text of a guide's item, tick or value, small and in the muted tone. */
+export const guideText = (value: string | ((d: Row) => string)) =>
+  text({
+    text: value,
+    font: DEFAULT_STYLE.caption,
+    fill: DEFAULT_TONE.muted,
+  } as any);
+
+/** What a guide of one amount says: the `amount` as text, under its field's
+ *  `title` when the field states one, else beside the `measure`'s name.
+ *  `align` is the side of the guide it is on. */
+export const amountText = (
+  amount: string,
+  title: string | false | undefined,
+  measure: string | undefined,
+  align: "start" | "end" = "start"
+) =>
+  typeof title === "string"
+    ? spread({ dir: "y", spacing: AMOUNT_GAP, alignment: align }, [
+        heading(title),
+        guideText(amount),
+      ] as any)
+    : guideText(
+        title === undefined && measure ? `${amount} ${measure}` : amount
+      );
+
+/** A heading of a legend, in ink, in one of the theme's text styles: a
+ *  field's `heading`, or the `subtitle` of the whole block. */
+export const heading = (
+  value: string,
+  style: "heading" | "subtitle" = "heading"
 ) =>
   text({
     text: value,
     font: DEFAULT_STYLE[style],
-    fill: DEFAULT_TONE.muted,
+    fill: DEFAULT_TONE.ink,
   } as any);
 
 /** A chart, a mark drawn once with no data, or a node, as a node. What the
@@ -141,7 +169,8 @@ export const bracket = ({
   /** The name the row holds the amount under, which its unit answers to. */
   column: string;
   fieldType: ColumnType | undefined;
-  label: string;
+  /** What it says ({@link amountText}). */
+  label: unknown;
   /** The text before the line, for a bracket on the start side of a part. */
   mirrored?: boolean;
 }) => {
@@ -164,7 +193,7 @@ export const bracket = ({
     Constraint.align({ [along]: "start" } as any, [line, lo]),
     Constraint.align({ [along]: "end" } as any, [line, hi]),
   ]);
-  const parts = [line, guideText(label)];
+  const parts = [line, label];
   return chart(domainRows(column, [amount], fieldType), untitled).mark(
     spread(
       { dir: "x", spacing: BRACKET_LABEL_GAP, alignment: "middle" },
@@ -178,7 +207,7 @@ export const titled = (body: unknown, title: string | false | undefined) =>
   title === undefined || title === false
     ? body
     : spread({ dir: "y", spacing: MEMBER_TITLE_GAP, alignment: "start" }, [
-        guideText(title, "label"),
+        heading(title),
         body,
       ] as any);
 

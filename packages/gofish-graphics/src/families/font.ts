@@ -49,7 +49,7 @@ export type Font = StylesFont | ModularFont;
 
 /**
  * A table of named fonts: one entry per value of the unit it is the range
- * of (`TextStyle`'s `caption`, `label`, `body`, `subtitle`, `title`), and
+ * of (`TextStyle`'s `caption`, `label`, `heading`, `body`, `subtitle`, `title`), and
  * `base`, the font every entry is measured from. An entry's `size` may be
  * `em(k)`, `k` times the base size; a field an entry leaves out is the
  * base's. A table that leaves out an entry, or a field of one, takes it

@@ -16,6 +16,8 @@ Tone = Unit("tone", domain=discrete(["ink", "muted", "accent", "background"]))
 #: The text styles of a figure, smallest to largest.
 TextStyle = Unit(
     "textStyle",
-    domain=discrete(["caption", "label", "dataLabel", "body", "subtitle", "title"]),
+    domain=discrete(
+        ["caption", "label", "dataLabel", "heading", "body", "subtitle", "title"]
+    ),
     traits=[ordered()],
 )

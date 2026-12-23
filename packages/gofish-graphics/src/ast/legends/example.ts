@@ -12,14 +12,11 @@
  *  - a length (`h`, `w`): a bracket of the part's value, as long as the
  *    part, past the edge of the mark;
  *  - an area: its value's text, there too. TODO(#1322): a bracket across it;
- *  - a paint: the guide the block lists, in a column on the other side,
- *    with a leader to the part from the value's row, or from the guide.
+ *  - a paint: the guide the block lists, in a column on the other side. Its
+ *    colors are the link to the part: no line is drawn between them.
  */
-import { breadthFirst, GoFishNode, type ColorUnit } from "../_node";
+import { GoFishNode } from "../_node";
 import { layer as Layer } from "../graphicalOperators/layer";
-import { Arrow } from "../graphicalOperators/arrow";
-import { ref } from "../shapes/ref";
-import { findLeastCommonAncestor, findPathToRoot, spacesAbove } from "../_ref";
 import { Constraint } from "../constraints";
 import { NodeOperand, slotOf } from "../constraints/shared";
 import {
@@ -31,10 +28,16 @@ import {
 } from "../data";
 import { rowsOfDatum } from "../tooltip/content";
 import type { Straightline } from "../choice/firstFit";
-import { colorNames, holdsNode } from "../scaleScopes";
+import { holdsNode } from "../scaleScopes";
 import { unitOf, unitVarNames, withUnits } from "../measure";
-import { blockNode, seat, type LegendBlock } from "./elaborate";
-import { bracket, drawn, guideText } from "./members";
+import {
+  blockDir,
+  blockNode,
+  seat,
+  type LegendBlock,
+  type LegendParts,
+} from "./elaborate";
+import { amountText, bracket, drawn, heading } from "./members";
 import {
   asGuide,
   listGuides,
@@ -45,59 +48,14 @@ import {
 
 type Row = Record<string, unknown>;
 
-const GUIDE_GAP = 48; // between the example and the guides beside it
 const SEAT_GAP = 6; // between a part and the guide seated on it
-const TITLE_GAP = 10; // between the block's title and the example
-// TODO(#1322, #521): a leader of its own, with no head, in the muted tone.
-const LEADER = {
-  stroke: "gray",
-  strokeWidth: 1,
-  bow: 0,
-  stretch: 0,
-  padStart: 3,
-  padEnd: 3,
-};
+const TITLE_GAP = 14; // between the title of a block and what is under it
 const compact = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumSignificantDigits: 3,
 });
 
 const rowsIn = (n: GoFishNode): Row[] => rowsOfDatum(n.datum) as Row[];
-
-/** The part of the example `unit` paints, whole: the node around every
- *  part it paints, outside any coordinate space (a part inside one has no
- *  box on the page, #975). */
-function paintedBy(ex: GoFishNode, unit: ColorUnit): GoFishNode | undefined {
-  const painted = [...breadthFirst(ex)].filter((n) =>
-    n.paints.some(
-      (p) => isValue(p as any) && colorNames(p).some((k) => unit.names?.has(k))
-    )
-  );
-  if (painted.length === 0) return undefined;
-  const around = painted.reduce(
-    (a, b) => findLeastCommonAncestor(a, b) as GoFishNode
-  );
-  const path = findPathToRoot(around) as GoFishNode[];
-  const inside = path.slice(0, path.indexOf(ex));
-  return inside.filter((n) => n._space !== undefined).at(-1) ?? around;
-}
-
-/** The item of a color's `guide` drawn over the one value of the color that
- *  the example's `rows` hold, if they hold one. */
-function rowOf(
-  guide: GoFishNode,
-  unit: ColorUnit,
-  rows: readonly Row[]
-): GoFishNode | undefined {
-  const column = [...(unit.fields ?? [])][0];
-  if (column === undefined) return undefined;
-  const value = rows[0][column];
-  if (!rows.every((r) => sameValue(r[column], value))) return undefined;
-  return [...breadthFirst(guide)].find((n) => {
-    const own = rowsIn(n);
-    return own.length === 1 && sameValue(own[0][column], value);
-  });
-}
 
 /** The mark of the plot whose rows all hold the values of `where`. */
 const pickMark = (
@@ -169,23 +127,21 @@ function sizeParts(ex: GoFishNode): SizePart[] {
   return [...out.values()];
 }
 
-/** What a constraint outside every coordinate space can place `part` by: the
- *  outermost space inside `top` that draws it, since no translate reaches a
- *  mark through a transform, else the part itself. */
-const placeable = (part: GoFishNode, top: GoFishNode): GoFishNode =>
-  spacesAbove(part, top).at(-1) ?? part;
-
-/** The example and the guides hung on it, as one node: `block`'s example,
- *  its title above it, a guide on each size it reads, and beside it the
- *  owner's other `guides`, listed. `top` is the top of the owner's frame. */
-export async function exampleNode(args: {
+/** The parts of a block hung on an example ({@link LegendParts}): `block`'s
+ *  example with a guide on each size it reads, the owner's other `guides`,
+ *  listed, and the block's title. `top` is the top of the owner's frame.
+ *
+ *  In a block beside the plot the ring seats each part by the plot
+ *  (`legendRings`). A block above or below has no plot beside it to stand
+ *  on, so its parts are one row, their tops level, under the title. */
+export async function exampleParts(args: {
   owner: GoFishNode;
   block: LegendBlock;
   guides: readonly Guide[];
   slotOf: SlotOf;
   top: "start" | "end";
   line: Straightline | undefined;
-}): Promise<GoFishNode> {
+}): Promise<{ parts: LegendParts; mark: GoFishNode }> {
   const { owner, block, guides, slotOf: legendOf, top, line } = args;
   const {
     where = {},
@@ -199,7 +155,6 @@ export async function exampleNode(args: {
         "and not of a render or a layer."
     );
   const mark = pickMark(owner._drawnMarks.nodes, where);
-  const rows = rowsIn(mark);
   const ex = await owner._drawnMarks.again(mark.datum);
   // The listed guides are on the side of the example away from the plot,
   // and the guides of its sizes on the other, or below it for a width.
@@ -223,24 +178,24 @@ export async function exampleNode(args: {
       continue;
     columns.add(at.column);
     if (stated) seated.add(slot);
-    const title = stated ? slot.title : undefined;
-    const value = compact.format(at.value);
-    const label =
-      title === false
-        ? value
-        : title === undefined
-          ? `${value} ${at.measure}`
-          : `${title}: ${value}`;
+    // Left of the part it is on, its text ends there.
+    const mirrored = (at.area || at.axis === 1) && !listLeft;
+    const label = amountText(
+      compact.format(at.value),
+      stated ? slot.title : undefined,
+      at.measure,
+      mirrored ? "end" : "start"
+    );
     const node = await drawn(
       at.area
-        ? guideText(label)
+        ? label
         : bracket({
             dim: at.axis,
             amount: at.value,
             column: at.column,
             fieldType: undefined,
             label,
-            mirrored: at.axis === 1 && !listLeft,
+            mirrored,
           })
     );
     seats.push({ node: asGuide(node), at });
@@ -252,7 +207,7 @@ export async function exampleNode(args: {
       .filter((at) => !at.area)
       .map((at) => [at.names[0], { domain: "independent" }])
   );
-  let room = (await (Layer as any)(
+  const room = (await (Layer as any)(
     w !== undefined || h !== undefined ? { w, h, scales } : {},
     [ex, ...seats.map((s) => s.node)]
   )) as GoFishNode;
@@ -276,59 +231,40 @@ export async function exampleNode(args: {
       ];
     })
   );
-  if (block.title !== undefined) {
-    const title = await drawn(guideText(block.title, "label"));
-    room = await seat([title, room], {
-      dir: "y",
-      spacing: TITLE_GAP,
-      align: "middle",
-      top,
-    });
-  }
-
-  // The other guides, each color's led to the part it paints.
-  const leaders: { from: GoFishNode; to: GoFishNode }[] = [];
+  // The other guides, listed.
   const nodes = await listGuides(
-    guides
-      .filter(
-        (g) => g.color !== undefined || !g.names.some((n) => columns.has(n))
-      )
-      .map((g) => ({
-        ...g,
-        draw: async (member) => {
-          const node = await g.draw(member);
-          const to = g.color && paintedBy(ex, g.color);
-          if (to !== undefined)
-            leaders.push({ from: rowOf(node, g.color!, rows) ?? node, to });
-          return node;
-        },
-      })),
+    guides.filter(
+      (g) => g.color !== undefined || !g.names.some((n) => columns.has(n))
+    ),
     legendOf,
     line,
     seated
   );
-  if (nodes.length === 0) return room;
-  const list = await blockNode(nodes, listLeft ? "left" : "right", top);
-  const node = (await (Layer as any)({}, [room, list])) as GoFishNode;
-  const at = slotOf(node);
-  await node.INTERNAL_relate([
-    Constraint.distribute(
-      { dir: "x", spacing: GUIDE_GAP },
-      listLeft ? [at(list), at(room)] : [at(room), at(list)]
-    ),
-    leaders.length === 0
-      ? Constraint.align({ y: top }, [at(room), at(list)])
-      : Constraint.align({ y: "middle" }, [
-          new NodeOperand(placeable(leaders[0].to, node)),
-          at(list),
-        ]),
-    // A leader is laid out after the solve, so it reads where the guide
-    // and the part were placed.
-    ...(await Promise.all(
-      leaders.map(({ from, to }) =>
-        (Arrow as any)(LEADER, [ref(from), ref(to)])
-      )
-    )),
-  ]);
-  return node;
+  const parts: LegendParts = { example: room };
+  if (nodes.length > 0)
+    parts.list = await blockNode(nodes, listLeft ? "left" : "right", top);
+  const titleNode = () => drawn(heading(block.title!, "subtitle"));
+  const under = async (line: GoFishNode, node: GoFishNode) =>
+    seat([line, node], { dir: "y", spacing: TITLE_GAP, align: "start", top });
+  if (blockDir(block.side) === "x") {
+    const row = await blockNode(Object.values(parts), block.side, top);
+    return {
+      parts: {
+        list:
+          block.title === undefined ? row : await under(await titleNode(), row),
+      },
+      mark: ex,
+    };
+  }
+  if (block.title !== undefined) {
+    // A hidden empty line of the title's font keeps its height free over
+    // each part.
+    const free = async () =>
+      (await drawn(heading("", "subtitle"))).hidden() as GoFishNode;
+    parts.example = await under(await free(), room);
+    if (parts.list !== undefined)
+      parts.list = await under(await free(), parts.list);
+    parts.title = await titleNode();
+  }
+  return { parts, mark: ex };
 }

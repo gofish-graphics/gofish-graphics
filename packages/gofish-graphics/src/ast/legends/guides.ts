@@ -26,9 +26,14 @@ import { fmtNum } from "../elaborationUtils";
 import { orientSide, wrapperDirection } from "../axisDirection";
 import { paintedMarks, type PaintedMarks } from "./samples";
 import { colorRead, expandLateNodes, lateNode, scaleAt } from "./domainSource";
-import { bracket, colorGuide, drawn, guideText } from "./members";
-import { blockDir, blockNode, type LegendBlock } from "./elaborate";
-import { exampleNode } from "./example";
+import { amountText, bracket, colorGuide, drawn, heading } from "./members";
+import {
+  blockDir,
+  blockNode,
+  type LegendBlock,
+  type LegendParts,
+} from "./elaborate";
+import { exampleParts } from "./example";
 
 /** What the `legend` part of a field's `scales` entry holds: no legend, a
  *  `Legend` member, or any child of a combinator (a chart, a mark, a
@@ -156,14 +161,17 @@ const lengthGuides = (
         names: [...names, ...(spaceUnit(space)?.titles ?? [])],
         byDefault: axisOn(dim),
         draw: (member) => {
-          const title = member?.title ?? spaceTitle(space);
           return drawn(
             bracket({
               dim,
               amount,
               column,
               fieldType: keyed.columnType(root, column),
-              label: title ? `${fmtNum(amount)} ${title}` : fmtNum(amount),
+              label: amountText(
+                fmtNum(amount),
+                member?.title,
+                spaceTitle(space)
+              ),
             })
           );
         },
@@ -207,7 +215,9 @@ const colorGuides = (
 /** A legend block, made and not yet placed beside its owner. */
 export type MadeBlock = {
   owner: GoFishNode;
-  node: GoFishNode;
+  parts: LegendParts;
+  /** The mark an example draws, which the ring stands on the plot. */
+  mark?: GoFishNode;
   block: LegendBlock;
 };
 
@@ -215,8 +225,8 @@ export type MadeBlock = {
  * Make every guide of the figure (see the top of this file). `blockOf`
  * reads a node's `legend` option: where its block goes, or `false`. Returns
  * whether the tree changed, the blocks to place, and the fields a color
- * legend shows. A block's node is parented to its owner, whose scales it is
- * drawn with, until chrome elaboration seats it.
+ * legend shows. A block's parts are parented to its owner, whose scales they
+ * are drawn with, until chrome elaboration seats them.
  */
 export async function makeGuides(args: {
   root: GoFishNode;
@@ -260,9 +270,9 @@ export async function makeGuides(args: {
       if (g.color !== undefined && slotOf(g.names) !== false)
         for (const f of g.color.fields ?? []) fields.add(f);
     const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
-    let node: GoFishNode;
+    let made: { parts: LegendParts; mark?: GoFishNode };
     if (block.example !== undefined)
-      node = await exampleNode({
+      made = await exampleParts({
         owner,
         block,
         guides,
@@ -274,12 +284,16 @@ export async function makeGuides(args: {
       const nodes = await listGuides(guides, slotOf, context.line);
       if (nodes.length === 0) continue;
       if (block.title !== undefined)
-        nodes.unshift(await drawn(guideText(block.title, "label")));
-      node = await blockNode(nodes, block.side, top);
+        nodes.unshift(await drawn(heading(block.title, "subtitle")));
+      made = {
+        parts: { list: await blockNode(nodes, block.side, top) },
+      };
     }
-    node.parent = owner;
-    await expandLateNodes(node, context);
-    blocks.push({ owner, node, block });
+    for (const node of Object.values(made.parts)) {
+      node.parent = owner;
+      await expandLateNodes(node, context);
+    }
+    blocks.push({ owner, block, ...made });
   }
   return { filled, blocks, fields };
 }

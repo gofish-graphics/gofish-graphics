@@ -371,7 +371,7 @@ def flower(radius):
 def story_flower_on_example():
     """The flower chart with its two guides hung on Lake F's flower, drawn at
     the plot's size: a bracket along its stem, and the species' swatches
-    beside its head."""
+    beside it."""
     return (
         chart(
             CATCH_BY_LAKE,
@@ -400,8 +400,8 @@ def story_flower_on_example():
 
 
 def story_bubble_on_example():
-    """A bubble chart with its region guide hung on China's bubble, the
-    leader running to China's own row."""
+    """A bubble chart with its region guide hung on China's bubble,
+    drawn at the plot's size."""
     return (
         chart(
             GAPMINDER_COUNTRIES,

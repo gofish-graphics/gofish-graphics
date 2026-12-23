@@ -647,3 +647,13 @@ def test_domain_and_legend_are_functions_beside_their_families():
     assert ir(legend("n", Legend.ramp))["legend"] == {"kind": "ramp"}
     sample = ir(legend("s", Legend.swatches(mark=circle(r=5, fill="s"))))["legend"]
     assert sample["mark"]["type"] == "circle"
+
+
+def test_a_legend_title_has_text_styles_of_its_own():
+    from gofish import TextStyle, Theme
+
+    TextStyle("heading")
+    for theme in (Theme.light, Theme.dark):
+        table = theme["textStyle"]["font"]["styles"]
+        assert table["heading"]["weight"] == 600
+        assert table["subtitle"]["weight"] == 600

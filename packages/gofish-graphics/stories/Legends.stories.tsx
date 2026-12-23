@@ -337,8 +337,8 @@ const flower = (radius: number) =>
   ]);
 
 /** The flower chart with its two guides hung on Lake F's flower, drawn at
- *  the plot's size: a bracket along its stem, and the species' swatches
- *  beside its head. */
+ *  the plot's size and on its baseline: a bracket along its stem, and the
+ *  species' swatches beside it. */
 export const FlowerOnExample: StoryObj = {
   render: () =>
     show(
@@ -362,8 +362,8 @@ export const FlowerOnExample: StoryObj = {
     ),
 };
 
-/** A bubble chart with its region guide hung on China's bubble, the
- *  leader running to China's own row. */
+/** A bubble chart with its region guide hung on China's bubble, at
+ *  the plot's size. */
 export const BubbleOnExample: StoryObj = {
   render: () =>
     show(

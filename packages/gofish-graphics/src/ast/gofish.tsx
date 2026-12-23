@@ -96,7 +96,8 @@ import {
 } from "./solver/scopes";
 import {
   DEFAULT_BLOCK,
-  legendRing,
+  legendRings,
+  type LegendParts,
   type LegendBlock,
 } from "./legends/elaborate";
 import { makeGuides } from "./legends/guides";
@@ -581,7 +582,7 @@ export async function layout(
   // color pass and `layoutPatterns` did the plot's.
   for (const made of [
     ...(guides.filled ? [child] : []),
-    ...guides.blocks.map((b) => b.node),
+    ...guides.blocks.flatMap((b) => Object.values(b.parts)),
   ]) {
     made.bindLatePaints();
     await layoutPatterns(
@@ -592,7 +593,7 @@ export async function layout(
   if (guides.filled) await reresolve(child);
   // A block is no part of its owner's type, so the charts in it draw their
   // own axes.
-  for (const { node } of guides.blocks) {
+  for (const node of guides.blocks.flatMap((b) => Object.values(b.parts))) {
     await reresolve(node);
     node.resolveAxes(new Map(), node.axesBelow(NO_AXES));
   }
@@ -646,11 +647,17 @@ export async function layout(
   // one domain at different σs: the root then fits its own. Each wants
   // its entry owned by the node at the root of its scale.
   const root0 = child;
-  for (const { owner, node, block } of guides.blocks) {
-    for (const n of breadthFirst(node))
-      if (n._chartAxes !== undefined) n._chromeRequest = { axes: n._chartAxes };
-    const dressed = (await elaborateChrome(node)).node;
-    owner._chromeRequest = { legend: legendRing(dressed, owner, block) };
+  for (const { owner, parts, mark, block } of guides.blocks) {
+    const dressed: LegendParts = {};
+    for (const [name, node] of Object.entries(parts)) {
+      for (const n of breadthFirst(node))
+        if (n._chartAxes !== undefined)
+          n._chromeRequest = { axes: n._chartAxes };
+      dressed[name as keyof LegendParts] = (await elaborateChrome(node)).node;
+    }
+    owner._chromeRequest = {
+      legend: legendRings(dressed, mark, owner, block),
+    };
   }
   // Each node titles only the axes it draws.
   for (const n of breadthFirst(child)) {

@@ -34,6 +34,7 @@ import {
   flow,
   Pattern,
   Color,
+  Font,
   Coord,
   Spacing,
   field,
@@ -794,7 +795,9 @@ async function main() {
     const bracket = textsOf(await stream(Legend.bracket({ title: "fish" })));
     check(
       "Legend.bracket() draws the bracket alone",
-      bracket.includes("10 fish") && !bracket.includes("30"),
+      bracket.includes("fish") &&
+        bracket.includes("10") &&
+        !bracket.includes("30"),
       bracket
     );
     const node = textsOf(
@@ -857,7 +860,7 @@ async function main() {
     );
     check(
       "and a member stated there titles it",
-      titled.includes("10 KG"),
+      titled.includes("KG") && titled.includes("10"),
       titled
     );
     const hung = textsOf(
@@ -868,7 +871,7 @@ async function main() {
     );
     check(
       "as it titles the bracket seated on an example",
-      hung.includes("KG: 10"),
+      hung.includes("KG") && hung.includes("10"),
       hung
     );
   }
@@ -1339,8 +1342,6 @@ async function main() {
       JSON.stringify(looks(bare)) === JSON.stringify(looks(withAnchors)),
       textsOf(withAnchors)
     );
-    // The list is level with a polar plot's space, since nothing outside it
-    // can place a mark inside it, and its leaders reach the drawn marks.
     const wedges = await exampleOf(rect({ h: "v", fill: "s" }), {
       coord: Coord.polar(),
     }).catch(String);
@@ -1486,6 +1487,116 @@ async function main() {
       mixedFill.length === 2 &&
         mixedFill.every((i) => String(i.style.fill).startsWith("#")),
       mixedFill.map((i) => i.style)
+    );
+  }
+
+  console.log("\n# an example stands on the plot, and its titles head it");
+  {
+    // A bar below 0, so the plot's bottom is not where its data 0 is.
+    const rows = [
+      { k: "a", v: -10 },
+      { k: "b", v: 20 },
+    ];
+    const drawnWith = async (options: object) =>
+      items(
+        await chart(rows, { w: 100, h: 120, ...options } as any)
+          .flow(spread({ by: "k", dir: "x" }))
+          .mark(rect({ h: "v", fill: "k" }))
+          .toDisplayList({})
+      );
+    // The plot's two bars, then the example's.
+    const barsOf = (drawn: any[]) =>
+      drawn.filter((i) => i.kind === "rect" && i.w > 10 && i.h > 10);
+    const bottom = (i: any) => i.y + i.h;
+    for (const [what, options] of [
+      ["alone", {}],
+      ["past the axis labels", { axes: true }],
+      ["under a title", { axes: true, legend: { example: true, title: "T" } }],
+      ["on the left", { axes: true, legend: { example: true, side: "left" } }],
+      [
+        "taller than the plot",
+        { axes: true, legend: { example: { h: 300 }, title: "T" } },
+      ],
+    ] as [string, object][]) {
+      const bars = barsOf(
+        await drawnWith({ axes: false, legend: { example: true }, ...options })
+      );
+      const plotBottom = Math.max(...bars.map(bottom));
+      check(
+        `the example's bottom is the plot's (${what})`,
+        bars.filter((b) => Math.abs(bottom(b) - plotBottom) < 0.01).length ===
+          2,
+        bars.map((b) => [b.x, b.y, b.h])
+      );
+    }
+    const tall = await drawnWith({
+      axes: false,
+      legend: { example: { h: 300 }, title: "T" },
+    });
+    const title: any = tall.find((i: any) => i.text === "T");
+    check(
+      "the title is above an example taller than the plot",
+      title.y < Math.min(...barsOf(tall).map((b) => b.y)),
+      title
+    );
+    check(
+      "no line joins a color's legend to the example",
+      tall.every((i) => i.kind === "rect" || i.kind === "text"),
+      tall.map((i) => i.kind)
+    );
+  }
+
+  console.log("\n# the titles of legends are text styles of the theme");
+  {
+    const fonts = async (styles?: object) => {
+      const dl = await chart(DATA, {
+        w: 200,
+        h: 150,
+        legend: { title: "Block" },
+        scales: {
+          species: { legend: Legend.swatches({ title: "Field" }) },
+          ...(styles && { textStyle: { font: Font.styles(styles as any) } }),
+        },
+      } as any)
+        .flow(
+          spread({ by: "lake", dir: "x" }),
+          stack({ by: "species", dir: "y" })
+        )
+        .mark(rect({ h: "count", fill: "species" }))
+        .toDisplayList({});
+      const of = (text: string) => {
+        const t: any = items(dl).find((i: any) => i.text === text);
+        return [t.fontSize, t.fontWeight, t.style.fill].join(" ");
+      };
+      return {
+        block: of("Block"),
+        field: of("Field"),
+        item: of("Trout"),
+        axisTitle: of("lake"),
+      };
+    };
+    const plain = await fonts();
+    check(
+      "a block's title is a subtitle and a field's a heading, in ink",
+      plain.block === "14 600 black" && plain.field === "11 600 black",
+      plain
+    );
+    const restyled = await fonts({ heading: { size: 20, weight: 400 } });
+    check(
+      "a heading stated in the chart's scales restyles that title only",
+      restyled.field === "20 400 black" &&
+        restyled.block === plain.block &&
+        restyled.item === plain.item &&
+        restyled.axisTitle === plain.axisTitle,
+      restyled
+    );
+    const rescaled = await fonts({ base: { size: 24 } });
+    check(
+      "a base size rescales every level",
+      rescaled.block.startsWith("28 ") &&
+        rescaled.field.startsWith("22 ") &&
+        rescaled.item.startsWith("20 "),
+      rescaled
     );
   }
 

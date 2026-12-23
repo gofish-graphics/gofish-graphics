@@ -1346,7 +1346,7 @@ export const STRATEGIES = {
         params: {
           title: {
             type: t.union(t.string, t.literal(false)),
-            doc: 'The name after the amount, as in "2000 unemployed (thousands)", or false for the amount alone. Omitted, the measure\'s name, as an axis title is.',
+            doc: 'A line of text above the amount, or false for the amount alone. Omitted, the measure\'s name follows the amount, as in "2000 count".',
           },
         },
       },
@@ -1757,11 +1757,11 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         },
         title: {
           type: t.string,
-          doc: "A line of text that heads the block.",
+          doc: "A line of text that heads the block, above its legends and its example.",
         },
         example: {
           type: t.union(t.literal(true), t.ref("LegendExample")),
-          doc: "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, or in a room of its own (`w`, `h`), which its lengths fill, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, with a leader to the part. `true` draws the chart's first mark again.",
+          doc: "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, or in a room of its own (`w`, `h`), which its lengths fill, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example. Beside the plot, the example stands on the plot's bottom edge. `true` draws the chart's first mark again.",
         },
       })
     ),

@@ -300,7 +300,9 @@ with no origin draws no axis, so `axes={"y": ...}` does not apply there.
 With `"example"`, the block draws one of the chart's marks again, at the
 plot's scales, and seats each field's legend on the part of
 the mark the field drives: a length gets a bracket along its part, and a
-color its swatches or ramp beside the example, with a leader to the part.
+color its swatches or ramp beside the example. In a block beside the plot, the
+example stands on the bottom edge of the plot, and the lists start at its top.
+The block's `title` heads them both.
 `"example": True` takes the chart's first mark; `{"where": ..., "w": ...,
 "h": ...}` takes the first mark whose rows all hold the values of `"where"`. A
 room stated with `"w"` or `"h"` gives the example scales of

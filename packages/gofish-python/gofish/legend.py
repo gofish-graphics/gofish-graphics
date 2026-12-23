@@ -90,7 +90,7 @@ def bracket(*, title: Optional[str | Literal[False]] = None) -> Dict[str, Any]:
     """One round amount of a length with no origin, such as a streamgraph's thickness, drawn as a bracket of that length through the field's scale, with the amount's text.
 
     Args:
-        title: The name after the amount, as in "2000 unemployed (thousands)", or false for the amount alone. Omitted, the measure's name, as an axis title is.
+        title: A line of text above the amount, or false for the amount alone. Omitted, the measure's name follows the amount, as in "2000 count".
     """
     if title is not None:
         if isinstance(title, str):

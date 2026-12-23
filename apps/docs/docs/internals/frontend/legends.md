@@ -53,7 +53,7 @@ how `elaborateChrome` builds the rings). Information flows one way:
 3. Axes are assigned, to the plot, to the charts just filled in, and to the
    charts in each block. A block is no part of its owner's type, so its charts
    draw their own axes.
-4. `elaborateChrome` dresses all of them, and `legendRing` seats each block
+4. `elaborateChrome` dresses all of them, and `legendRings` seats each block
    beside its owner. One solve lays the figure out.
 
 `makeGuides` lists what each owner has to show as `Guide`s: one per length
@@ -95,9 +95,15 @@ scale's round ticks, `domain(field).ticks(5)`. Both place their rows with
 `scatter`, so they share one map along the ramp. Its ends are labeled only
 where they are round. A domain of one value is a strip of one color with one
 tick. `Legend.bracket()` is a chart of one row, a round amount
-of a length scale, drawn as a line of that length with a tick at each end. A
-member's `title` heads its legend; a bracket's names its amount instead.
-A legend has no title unless one is given.
+of a length scale, drawn as a line of that length with a tick at each end.
+
+A member's `title` heads its legend, and a bracket's is a line above its
+amount. A legend has no title unless one is given; a bracket with none names
+its measure after the amount. The text of a legend has three levels, each a
+text style of the theme, so a chart changes them in `scales`
+(`Font.styles({ heading: ... })`): the title of the block is a `subtitle`, the title of
+one field's legend a `heading`, both in ink, and items, ticks and amounts are
+muted `caption`s. The legend code states no size, weight or color.
 
 A legend is chrome, so what it draws stands for no datum, as an axis's ticks do
 not: `pointer().datum()` over a swatch is undefined (`GoFishNode._guide`, read
@@ -237,7 +243,7 @@ Each length scale gets one entry (`lengthGuides`, which draws `bracket`): a thin
 label beside it. Its length is a round
 amount near a quarter of the scale's widest extent (the first tick `ticksIn`
 takes after 0 of about 4, on the unit's steps), and the label is that amount and the measure's name
-(`fmtNum`, as an axis labels its ticks), or the member's title
+(`fmtNum`, as an axis labels its ticks), or the amount under the member's title
 (`Legend.bracket({ title })`). Titles do not flow from `axes`: a dimension with
 no origin draws no axis, so `axes.y` does not apply there.
 
@@ -294,7 +300,7 @@ scale is found by name (`scaleAt`): a color scale its scope draws
 nearest space root up from the stand-in (`KeyedDomains.unitDomain`), so a
 guide reads lengths and positions too.
 
-A guide is made and drawn in four stages, the same four an axis goes
+A guide is made and drawn in three stages, the same three an axis goes
 through:
 
 1. **The data marks set each field's domain and order.** The color scales,
@@ -320,9 +326,6 @@ through:
    a chart around it) whose `scales` are `"independent"`, or that owns its
    field, fits its own scale instead. There is no read-only rule in layout
    and no check for whether a node is a guide.
-4. **After layout, the leaders of an example are drawn.** They are laid
-   out after the solve, as relate clauses, so they read where the guides
-   and the parts were placed ([below](#guides-on-an-example)).
 
 A guide's paints are bound before lowering (`bindLatePaints`), once the
 color scales are fixed: each data paint takes the drawn scale of the
@@ -364,8 +367,7 @@ at the plot's size. A room stated (`w`, `h`, or both) makes it a chart with a
 size that owns the scale of each length the example names, so those lengths fit
 the room. Everything else is drawn as in the plot: its colors, its areas, its
 positions, its literal sizes, and a length read through a function, which has no
-name to own. The block's title is drawn centered above the example,
-and the example is set farther from the plot than a listed block is.
+name to own. The example is set farther from the plot than a listed block is.
 
 Each guide is seated on the part of the example its field drives, found from
 the part's own values (`ownDims`, `paints`). A field that states a legend other
@@ -376,21 +378,35 @@ listed there, and no guide on the part's size:
   and past the edge of the whole mark, beside it for a height and below it for
   a width. Its line is a `rect` as long as the value, drawn in the room's
   scale, so it is as long as the part. Its text is the value read (three
-  significant digits, compact) and the measure's name, "137 count", or after
-  the title of the field's `Legend.bracket()`, "stem height: 137". Guides on
-  one side stack outward.
+  significant digits, compact) and the measure's name, "137 count", or the
+  value under the title of the field's `Legend.bracket()`, its lines ending at
+  the line of the bracket. Guides on one side stack outward.
 - An area: the same text, level with the part. TODO(#1322): a bracket across
   it. The size an area is drawn at comes from the glyph fit, and a `rect`
   reads a length, so no bracket can be drawn as long as the part.
-- A paint: its swatches or ramp in a column beside the example, with a
-  leader (an `arrow` drawn as a relate clause, after the solve) from the row
-  of the example's own value to the part, or from the whole guide.
+- A paint: its swatches or ramp in a column beside the example. No line joins
+  the two: the color they share is the link.
 
 The brackets are seated by constraints in the room, which measure the part
-through its translates (`NodeOperand`). The column is centered on the first
-part a leader reaches, or, for a part inside a coordinate space, on the space:
-nothing outside a space can place a mark inside it. The leader reads the part
-where the space draws it, through a `ref`.
+through its translates (`NodeOperand`).
+
+The parts of such a block (`exampleParts`) are the example, the list and the
+title, and `legendRings` seats each in the owner's chrome. In a block beside
+the plot:
+
+- The bottom of the example's mark is aligned with the bottom of the owner
+  itself, read through a `ref` as an axis title reads its axis, so its axes
+  and their labels do not count. The brackets and text on the example do not
+  either. So a mark drawn at the plot's scales stands on the plot's baseline.
+- The list starts at the top of the box, as a block with no example does.
+- The title is a ring of its own, aligned with the top of everything inside
+  it and with the start of the block. The example and the list each hold an
+  empty line in the title's font at their top, so the title is level with the
+  top of the box and nothing runs into it. An example taller than the plot
+  reaches past the plot's top, and the title goes up with it.
+
+A block above or below the plot has no plot beside it to stand on, so its
+example and its list are a row, their tops level, under the title.
 
 ## Sizing: the legend takes room
 

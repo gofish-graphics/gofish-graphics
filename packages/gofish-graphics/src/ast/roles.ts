@@ -24,13 +24,16 @@ export const Tone = Unit("tone", {
 
 /** The text styles of a figure, smallest to largest: `caption` (tick and
  *  legend labels), `label` (axis titles), `dataLabel` (a mark's
- *  `.label()`), `body` (a `text` mark), `subtitle`, `title`.
+ *  `.label()`), `heading` (the heading of a part of a figure, e.g. a
+ *  legend's title), `body` (a `text` mark), `subtitle` (the heading of a
+ *  group of parts, e.g. a legend block's title), `title`.
  *  `scales: { textStyle: { font } }` states their fonts. */
 export const TextStyle = Unit("textStyle", {
   domain: discrete([
     "caption",
     "label",
     "dataLabel",
+    "heading",
     "body",
     "subtitle",
     "title",
@@ -52,6 +55,10 @@ export const DEFAULT_STYLE = {
   dataLabel: TextStyle("dataLabel"),
   /** A `text` mark. */
   body: TextStyle("body"),
+  /** The title of one field's legend. */
+  heading: TextStyle("heading"),
+  /** The title of a legend block. */
+  subtitle: TextStyle("subtitle"),
 } as const;
 
 /** The fixed references the default options of marks and guides make. */

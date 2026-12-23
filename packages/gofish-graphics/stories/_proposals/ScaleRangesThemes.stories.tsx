@@ -91,8 +91,8 @@ const seafoodFigure = (scales: object, w: number, page?: string) => {
   return container;
 };
 
-// The default theme: base 12; title 18 at weight 600, subtitle 14, body 12,
-// label 11, caption 10.
+// The default theme: base 12; title 18, subtitle 14 and heading 11 at weight
+// 600, body 12, label 11, caption 10.
 export const TypeDefault: StoryObj = {
   render: () => seafoodFigure({}, 420),
 };
@@ -421,7 +421,15 @@ export const NestedOutline: StoryObj = {
 
 // The theme's text styles, and the same styles stated as a modular scale
 // from the smallest: each level 1.2 times the one below.
-const STYLES = ["title", "subtitle", "body", "dataLabel", "label", "caption"];
+const STYLES = [
+  "title",
+  "subtitle",
+  "body",
+  "heading",
+  "dataLabel",
+  "label",
+  "caption",
+];
 export const TextLevelsLadder: StoryObj = {
   render: () => {
     const column = (head: string, scales: object) =>
@@ -438,7 +446,7 @@ export const TextLevelsLadder: StoryObj = {
     spread({ dir: "x", spacing: 48, alignment: "start" }, [
       column("the theme", {}),
       column("Font.modular, ratio 1.2", {
-        textStyle: { font: Font.modular({ size: 12 / 1.2 ** 3, ratio: 1.2 }) },
+        textStyle: { font: Font.modular({ size: 12 / 1.2 ** 4, ratio: 1.2 }) },
       }),
     ]).render(container);
     return container;
