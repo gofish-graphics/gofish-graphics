@@ -128,13 +128,9 @@ const wedges = layout(flareVis);
 // A wedge is a rect swept through polar space: x = start angle, w = angular
 // span (emX → measured in radians), y = inner radius, h = band thickness
 // (emY → radial extent). Both dims embedded ⇒ the rect lowers to an annular
-// sector. White stroke draws the thin seams between adjacent wedges.
-//
-// A near-2π wedge (the root annulus) would DEGENERATE: with start angle ≡ end
-// angle the polar path resamples to a zero-width sliver, so a full ring can't be
-// one wedge. The root is therefore split into quarter-annuli (strokeWidth 0 → no
-// seams between the quarters, so they read as one solid dark ring).
-const wedgeMark = (theta0: number, dTheta: number, depth: number) => {
+// sector. White stroke draws the thin seams between adjacent wedges. The root
+// is a whole turn, so it is a ring with no sides.
+const wedgeMark = ({ theta0, dTheta, depth }: Wedge) => {
   const [rInner, rOuter] = BANDS[depth];
   return rect({
     x: theta0,
@@ -145,24 +141,15 @@ const wedgeMark = (theta0: number, dTheta: number, depth: number) => {
     emY: true,
     fill: DEPTH_COLORS[depth],
     stroke: "white",
-    strokeWidth: depth === 0 ? 0 : 2,
+    strokeWidth: 2,
   });
-};
-
-const wedgeMarks = (wg: Wedge) => {
-  if (wg.dTheta > 1.5 * Math.PI) {
-    // Full annulus → four quarter-wedges so none is degenerate.
-    const q = wg.dTheta / 4;
-    return [0, 1, 2, 3].map((i) => wedgeMark(wg.theta0 + i * q, q, wg.depth));
-  }
-  return [wedgeMark(wg.theta0, wg.dTheta, wg.depth)];
 };
 
 // Outer → inner so inner wedges (and their white seams) paint on top.
 const marks = wedges
   .slice()
   .sort((a, b) => b.depth - a.depth)
-  .flatMap(wedgeMarks);
+  .map(wedgeMark);
 
 export const OutsideInTree: StoryObj = {
   render: () => {

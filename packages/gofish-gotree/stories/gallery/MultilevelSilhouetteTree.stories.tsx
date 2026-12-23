@@ -52,9 +52,7 @@ import { flareVis, type FlareNode } from "../data";
 //   • A wedge is a rect swept through polar (x=θ0, w=Δθ, emX; y=rInner, h=band,
 //     emY) → an annular sector (same embedded-wedge technique as Sunburst /
 //     OutsideInTree). Raw radians/pixels bypass the scale machinery.
-//   • The root disc is a full-2π ring, which would degenerate to a sliver as one
-//     rect (start angle ≡ end angle resamples to zero width), so it is split
-//     into four quarter-pies (strokeWidth 0 → they read as one solid disc).
+//   • The root disc is a wedge that is a whole turn, from the pole out.
 //   • Fan circles are sized in pixels, so each is a point of the space, drawn
 //     round about its (θ, r); links are linear
 //     `connect`s between invisible pt() anchors.
@@ -119,7 +117,6 @@ type Wedge = { theta0: number; theta1: number; fill: string; stroke: string };
 type Circle = { theta: number; r: number; radius: number; fill: string };
 type Link = { a: [number, number]; b: [number, number] };
 
-const discQuarters: Wedge[] = [];
 const medWedges: Wedge[] = [];
 const paleWedges: Wedge[] = [];
 const fanLinks: Link[] = [];
@@ -129,17 +126,6 @@ const fanParents: Circle[] = [];
 const build = (root: FlareNode) => {
   const total = leafCount(root); // 37 leaf slots
   const slot = (2 * Math.PI) / total;
-
-  // Root disc as four quarter-pies (a single 2π rect degenerates). Each quarter
-  // slightly overlaps the next and is stroked in its own fill so no seam shows.
-  for (let i = 0; i < 4; i++) {
-    discQuarters.push({
-      theta0: (i * Math.PI) / 2,
-      theta1: ((i + 1) * Math.PI) / 2 + 0.03,
-      fill: DISC_FILL,
-      stroke: DISC_FILL,
-    });
-  }
 
   const kids = root.children ?? [];
   let cursor = 0;
@@ -206,7 +192,7 @@ build(flareVis);
 // ---- marks ----------------------------------------------------------------
 
 // A wedge is a rect swept through polar space (both dims embedded → annular
-// sector). Disc quarters carry no stroke so they read as one solid disc.
+// sector).
 const wedgeMark = (
   w: Wedge,
   rInner: number,
@@ -252,10 +238,17 @@ const linkMark = (l: Link) =>
     [pt(l.a[0], l.a[1]), pt(l.b[0], l.b[1])]
   );
 
+const disc: Wedge = {
+  theta0: 0,
+  theta1: 2 * Math.PI,
+  fill: DISC_FILL,
+  stroke: DISC_FILL,
+};
+
 // Paint order (array order inside a coord): disc behind, then wedge rings, then
 // fan links under fan circles, leaves under parents.
 const marks = [
-  ...discQuarters.map((w) => wedgeMark(w, 0, DISC_R, 2)),
+  wedgeMark(disc, 0, DISC_R, 2),
   ...medWedges.map((w) => wedgeMark(w, WEDGE_R0, WEDGE_R1, 2.5)),
   ...paleWedges.map((w) => wedgeMark(w, PALE_R0, PALE_R1, 2.5)),
   ...fanLinks.map(linkMark),

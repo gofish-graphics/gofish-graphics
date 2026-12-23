@@ -60,36 +60,26 @@ WEDGES = layout(FLARE_VIS)
 
 # A wedge is a rect swept through polar space: x and w are the start angle and
 # span (em_x, in radians), y and h the inner radius and band thickness (em_y).
-# The white stroke draws the seams between neighboring wedges.
-def wedge_mark(theta0, d_theta, depth):
-    r_inner, r_outer = BANDS[depth]
+# The white stroke draws the seams between neighboring wedges. The root is a
+# whole turn, so it is a ring with no sides.
+def wedge_mark(wg):
+    r_inner, r_outer = BANDS[wg["depth"]]
     return rect(
-        x=theta0,
-        w=d_theta,
+        x=wg["theta0"],
+        w=wg["d_theta"],
         y=r_inner,
         h=r_outer - r_inner,
         em_x=True,
         em_y=True,
-        fill=DEPTH_COLORS[depth],
+        fill=DEPTH_COLORS[wg["depth"]],
         stroke="white",
-        stroke_width=0 if depth == 0 else 2,
+        stroke_width=2,
     )
-
-
-# A full ring would collapse to a sliver (its start and end angles coincide),
-# so a wedge wider than 1.5 pi is drawn as four quarter wedges.
-def wedge_marks(wg):
-    if wg["d_theta"] > 1.5 * math.pi:
-        q = wg["d_theta"] / 4
-        return [wedge_mark(wg["theta0"] + i * q, q, wg["depth"]) for i in range(4)]
-    return [wedge_mark(wg["theta0"], wg["d_theta"], wg["depth"])]
 
 
 # Deepest first (the sort is stable, so each ring keeps its order).
 MARKS = [
-    m
-    for wg in sorted(WEDGES, key=lambda wg: wg["depth"], reverse=True)
-    for m in wedge_marks(wg)
+    wedge_mark(wg) for wg in sorted(WEDGES, key=lambda wg: wg["depth"], reverse=True)
 ]
 
 

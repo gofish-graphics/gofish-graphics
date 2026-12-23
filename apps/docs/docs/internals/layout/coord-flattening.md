@@ -329,6 +329,12 @@ turn (`isFullTurn` in `dims.ts`). An angular spread can then reserve a gap acros
 the seam. A partial arc still has `HasCycle` for its baseline, but its ends
 are distinct.
 
+A mark that reaches a whole period has its two ends on one line too: a sunburst's
+root all the way around. That line is inside the region, so it is no part of the
+outline (`closedByCycle` in `lowerHelpers.ts`), and the mark is drawn as the ring at
+each end of the other coordinate. A ring that the space maps to one place (a
+disc's inner one, at the pole) is a point and is left out.
+
 **`HasZero`: literal offsets are distances from 0.** On an axis whose 0 is a
 fixed point (the polar center), the content's data starts at 0, whatever
 value it starts at: a radius of 30 to 90 runs from the center, with no hole the author
@@ -402,7 +408,7 @@ Rather than special-case that, a transform may supply two things:
   ternary's; absent, pixels). Its guides tick by it when the content's unit
   has no steps of its own (see
   [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)), and a mark
-  sized in pixels is a point on every coordinate not measured in pixels,
+  sized in pixels has no length on a coordinate not measured in pixels,
   where its aspect lock compares nothing (see
   [Units of a coordinate](/internals/core/underlying-space#units-of-a-coordinate)).
 - **`fit`** — given the coord's pixel allocation, its padding and the resolved

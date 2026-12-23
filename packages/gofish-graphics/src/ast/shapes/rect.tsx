@@ -65,6 +65,7 @@ import {
   lowerStyle,
   pathToPixelSVG,
   rectItemFromBox,
+  ringItem,
   roleFor,
 } from "../displayList/lowerHelpers";
 import { DEFAULT_TONE } from "../roles";
@@ -413,29 +414,26 @@ export const Rect = ({
           return [rectItemFromBox(x, xMax, y, yMax, toPixel, rectExtra)];
         }
 
-        const corners = path(
-          [
-            [displayDims[0].min ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].max ?? 0],
-            [displayDims[0].min ?? 0, displayDims[1].max ?? 0],
-          ],
-          { closed: true }
-        );
-        const transformed = transformPath(corners, space, { resample: true });
+        const [x0, x1] = [displayDims[0].min ?? 0, displayDims[0].max ?? 0];
+        const [y0, y1] = [displayDims[1].min ?? 0, displayDims[1].max ?? 0];
         return [
-          {
-            kind: "path",
-            d: pathToPixelSVG(transformed, toPixel),
-            datum: node.datum,
-            role: roleFor(node.datum),
-            style: lowerStyle({
+          ringItem(
+            [
+              [x0, y0],
+              [x1, y0],
+              [x1, y1],
+              [x0, y1],
+            ],
+            space,
+            toPixel,
+            node.datum,
+            lowerStyle({
               fill: resolvedFill,
               stroke: resolvedStroke,
               strokeWidth: strokeWidth ?? 0,
               opacity,
-            }),
-          },
+            })
+          ),
         ];
       },
       // Its outline is what it draws: its box drawn in by its insets, with

@@ -61,10 +61,66 @@ export const pathToPixelSVG = (path: Path, toPixel: ToPixel): string =>
     )
   );
 
+/** How far from a whole cycle a ring's extent may be, in cycles, and still
+ *  close it: a turn a layout reached by adding shares is off by rounding. */
+const CYCLE_TOLERANCE = 1e-6;
+
+/**
+ * The outline `ring` has once `space` bends it, as closed rings. A ring that
+ * reaches a whole cycle of a coordinate (`HasCycle`: a root's wedge all the
+ * way around a clock) has an edge at each end of the cycle, and the space
+ * draws the two on one line. The region is on both sides of that line, so it
+ * is no part of the outline: what is left is the ring at each end of the
+ * other coordinate, and one drawn at a single place (a disc's, at the pole)
+ * is a point, not an outline. Undefined when nothing closes.
+ */
+const closedByCycle = (
+  ring: readonly Point[],
+  space: CoordinateTransform
+): Point[][] | undefined => {
+  const n = ring.length;
+  const same = ([ax, ay]: Point, [bx, by]: Point) =>
+    Math.hypot(ax - bx, ay - by) < 1e-6;
+  for (const axis of [0, 1] as const) {
+    const period = space.coordinates?.[axis]?.traits?.HasCycle?.period;
+    if (period === undefined) continue;
+    const at = ring.map((p) => p[axis]);
+    const [lo, hi] = [Math.min(...at), Math.max(...at)];
+    const slack = CYCLE_TOLERANCE * period;
+    if (Math.abs(hi - lo - period) > slack) continue;
+    // The one edge along each end of the cycle, by the index it starts at.
+    const along = (end: number) => {
+      const on = ring.flatMap((_, i) =>
+        [i, (i + 1) % n].every((k) => Math.abs(at[k] - end) <= slack) ? [i] : []
+      );
+      return on.length === 1 ? on[0] : undefined;
+    };
+    const [i, j] = [along(lo), along(hi)];
+    if (i === undefined || j === undefined) continue;
+    // The ring between the two edges, from the end of one to the start of
+    // the other.
+    const between = (from: number, to: number) =>
+      Array.from(
+        { length: ((to - from - 1 + n) % n) + 1 },
+        (_, k) => ring[(from + 1 + k) % n]
+      );
+    const rings = [between(i, j), between(j, i)];
+    // The edges are one line when each ring's ends meet.
+    const drawn = rings.map((r) => r.map((p) => space.transform(p)));
+    if (!drawn.every((r) => same(r[0], r[r.length - 1]))) continue;
+    return rings.filter((r) => {
+      const [a, b] = [r[0], r[r.length - 1]];
+      const middle: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      return r.length > 2 || !same(space.transform(a), space.transform(middle));
+    });
+  }
+  return undefined;
+};
+
 /** A closed ring of layout points as a path item, drawn straight under a
  *  linear coordinate space and adaptively resampled under any other, so a
  *  straight edge in data space draws as the curve the space makes of it.
- *  Shared by the polygon and region lower bodies. */
+ *  Shared by the shapes that draw a closed outline through the space. */
 export const ringItem = (
   points: Point[],
   coordinateTransform: CoordinateTransform | undefined,
@@ -72,14 +128,22 @@ export const ringItem = (
   datum: Record<string, unknown>[] | undefined,
   style: DisplayList.Style
 ): DisplayList.PathItem => {
-  const ring = path(points, { closed: true });
-  const drawn =
-    coordinateTransform === undefined || coordinateTransform.type === "linear"
-      ? ring
-      : transformPath(ring, coordinateTransform, { resample: true });
+  const space =
+    coordinateTransform?.type === "linear" ? undefined : coordinateTransform;
+  const draw = (ring: Path) =>
+    pathToPixelSVG(
+      space === undefined
+        ? ring
+        : transformPath(ring, space, { resample: true }),
+      toPixel
+    );
+  const rings = space && closedByCycle(points, space);
   return {
     kind: "path",
-    d: pathToPixelSVG(drawn, toPixel),
+    d:
+      rings === undefined
+        ? draw(path(points, { closed: true }))
+        : rings.map((ring) => `${draw(path(ring, {}))} Z`).join(" "),
     datum,
     role: roleFor(datum),
     style,

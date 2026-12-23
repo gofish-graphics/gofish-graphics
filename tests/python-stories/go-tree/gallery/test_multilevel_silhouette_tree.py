@@ -44,7 +44,6 @@ def leaf_count(n):
     return sum(leaf_count(c) for c in kids) if kids else 1
 
 
-disc_quarters = []
 med_wedges = []
 pale_wedges = []
 fan_links = []
@@ -54,19 +53,6 @@ fan_parents = []
 
 def build(root):
     slot = (2 * math.pi) / leaf_count(root)
-
-    # The root disc as four quarter pies (one full-circle rect would collapse
-    # to a sliver). Each quarter overlaps the next a little and is stroked in
-    # its own fill, so no seam shows.
-    for i in range(4):
-        disc_quarters.append(
-            {
-                "theta0": (i * math.pi) / 2,
-                "theta1": ((i + 1) * math.pi) / 2 + 0.03,
-                "fill": DISC_FILL,
-                "stroke": DISC_FILL,
-            }
-        )
 
     cursor = 0
     for idx, child in enumerate(root.get("children") or []):
@@ -145,8 +131,7 @@ def wedge_mark(w, r_inner, r_outer, stroke_width):
     )
 
 
-# A point ellipse's polar center is (min + w/2, min + h/2), so placing its min
-# at (theta - R, r - R) lands the center exactly on (theta, r).
+# Sized in pixels, so a point of the space: drawn round about its (theta, r).
 def circle_mark(c):
     return ellipse(
         x=c["theta"],
@@ -174,10 +159,17 @@ def link_mark(link):
     )
 
 
+DISC = {
+    "theta0": 0,
+    "theta1": 2 * math.pi,
+    "fill": DISC_FILL,
+    "stroke": DISC_FILL,
+}
+
 # Paint order is list order: the disc, the wedge rings, then the fan links
 # under the fan circles, leaves under parents.
 MARKS = [
-    *(wedge_mark(w, 0, DISC_R, 2) for w in disc_quarters),
+    wedge_mark(DISC, 0, DISC_R, 2),
     *(wedge_mark(w, WEDGE_R0, WEDGE_R1, 2.5) for w in med_wedges),
     *(wedge_mark(w, PALE_R0, PALE_R1, 2.5) for w in pale_wedges),
     *(link_mark(link) for link in fan_links),
