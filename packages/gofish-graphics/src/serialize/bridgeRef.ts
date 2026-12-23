@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Frontend IR — /internals/frontend/serialization
+// </gofish-wiki>
+
 /**
  * A ref as data crossing the bridge: its index in the call's refs. A live
  * `GoFishRef` is a class instance over the render's nodes, so it cannot

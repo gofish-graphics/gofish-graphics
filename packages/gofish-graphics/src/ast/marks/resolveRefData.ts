@@ -44,7 +44,8 @@ export function selectionText(r: GoFishRef): string {
 export const isSelection = (
   data: unknown
 ): data is GoFishRef | SelectAllRef[] =>
-  data instanceof GoFishRef || (Array.isArray(data) &&
+  data instanceof GoFishRef ||
+  (Array.isArray(data) &&
     unreadTable(data) === undefined &&
     data.some(isSelectAll));
 

@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Underlying Space — /internals/core/underlying-space
+// </gofish-wiki>
+
 /**
  * Arrow data as the lists GoFish reads: `chart(table)` for an Apache Arrow
  * table, and the Python widget's decode of the tables Python sends
