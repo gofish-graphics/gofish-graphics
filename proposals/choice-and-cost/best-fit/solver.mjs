@@ -14,14 +14,18 @@
 //   nonneg: true        the first number charged is never negative, so the search can try with 0 of it first, then allow more
 let id = 0;
 const mk = (t, o) => ({ t, ...o, id: id++ });
-export const leaf = (w, h = 1, s, sums) => mk("leaf", { ...sums, w, h, s }), // sums: { stretch: 2, ... }
+// more: sums such as { stretch: 2 }, and `above`, how much of h is above the line (half if not given)
+export const leaf = (w, h = 1, s, more) => mk("leaf", { ...more, w, h, s }),
   beside = (a, b) => mk("beside", { a, b }),
   alt = (a, b) => mk("alt", { a, b });
 export const lines = (a, b) => mk("lines", { a, b }); // text: close a's row, start b at the same left edge
 export const branch = (a, b, k = 2) => mk("branch", { a, b, k }); // railroad: a over b in brackets k wide; their rows are one level deeper
 export const solved = (run) => mk("solved", { run }); // a layout another solver makes: run({ start, room }) -> { w, h, cost }
+// a box w wide with rows of its own, which have w as their room. It hangs from the line of the row it is in
+export const cell = (w, a) => mk("cell", { w, a });
 // rows of items. gaps[i] sits after item i: { stay: { w, ...sums }, brk: { w, ...sums, next, ... } }. `stay` is there when the
 // row goes on. When it breaks, `brk.w` (a hyphen) ends this row, `brk.next` starts the next one, and the cost gets `brk`.
+// A gap may also have `must: "stay"` or `must: "break"`, which takes the choice away.
 export const wrap = (xs, gaps = []) => mk("wrap", { xs, gaps });
 export const add = (p, q) => {
   const n = Math.max(p.length, q.length),
@@ -37,9 +41,65 @@ export const cmp = (p, q) => {
   }
   return 0;
 };
+const parts = (d) => d.xs ?? [d.a, d.b].filter(Boolean);
+// The choices a layout made, and the same description with those choices taken: nothing in it is left to choose.
+// `again` is a description built the same way as `d`, perhaps with other sizes.
+export function decided(d, m, again = d) {
+  const picks = new Map(),
+    breaks = new Map();
+  const go = (m) => {
+    if (m.at !== undefined) {
+      if (!breaks.has(m.of)) breaks.set(m.of, new Set());
+      breaks.get(m.of).add(m.at);
+    }
+    if (!Array.isArray(m.t)) return;
+    if (m.t[0] === "pick") picks.set(m.t[2], m.t[3]);
+    else if (m.t[2]) go(m.t[2]);
+    go(m.t[1]);
+  };
+  go(m);
+  const take = (d, e) => {
+    if (d.t === "alt") return picks.get(d) ? take(d.b, e.b) : take(d.a, e.a);
+    if (d.t === "wrap")
+      return wrap(
+        d.xs.map((x, i) => take(x, e.xs[i])),
+        d.xs.slice(1).map((_, i) => ({
+          ...e.gaps[i],
+          must: breaks.get(d)?.has(i) ? "break" : "stay",
+        }))
+      );
+    if (!d.a) return e;
+    return mk(d.t, {
+      ...e,
+      a: take(d.a, e.a),
+      ...(d.b && { b: take(d.b, e.b) }),
+    });
+  };
+  return take(d, again);
+}
+// Where a layout put its leaves: { d, x, y }, y at the line of the leaf's row.
+export function places(m, x = 0, y = m.up, out = []) {
+  if (!Array.isArray(m.t)) out.push({ d: m.t, x: x + m.from, y });
+  else if (m.t[0] === "pick") places(m.t[1], x, y, out);
+  else if (m.t[0] === "cell") places(m.t[1], x + m.from, y, out);
+  else {
+    const [kind, a, b] = m.t;
+    places(a, x, y, out);
+    places(b, x, y + (kind === "beside" ? a.y : a.dn + b.up), out);
+  }
+  return out;
+}
 // A layout m: { end, s, prev } is its open row, s its sums, and hu/hd that row's height above/below the line; x is the
 // exit, y the exit's drop; r the right edge; up/dn the whole box about the entry; c the cost so far.
-export function solve(root, room, cost, stop = 20000, keepAll = false) {
+// `limit`: give up, and return null, if the first number of the cost has to be more than this
+export function solve(
+  root,
+  room,
+  cost,
+  stop = 20000,
+  keepAll = false,
+  limit = Infinity
+) {
   const t0 = Date.now(),
     mono = !!cost.monotone,
     opt = cost.option ?? (() => []),
@@ -56,9 +116,7 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
     if (seen.has(d)) return false;
     seen.add(d);
     if (d.t === "branch" || (d.t === "wrap" && !top)) return true;
-    return (d.xs ?? (d.a ? [d.a, d.b] : [])).some((q) =>
-      readsRight(q, false, seen)
-    );
+    return parts(d).some((q) => readsRight(q, false, seen));
   };
   // compare only what something later reads: the open row and the exit always, the right edge if a branch or an inner wrap
   // is present, heights if the cost reads them
@@ -117,11 +175,11 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
       ? cost.extend({
           from: { ...named(from.s), end: from.end },
           to: { ...named(to.s), end: to.end },
-          room,
+          room: from.room,
         })
       : [];
   const summed = (s, item) => s.map((v, i) => v + (item[names[i]] ?? 0));
-  const start = (end, prev) => ({ end, s: zeros, prev });
+  const start = (end, prev, room) => ({ end, s: zeros, prev, room });
   // add a gap or a break's own piece to the open row of m
   const more = (m, item) => {
     const to = { ...m, end: m.end + (item.w ?? 0), s: summed(m.s, item) };
@@ -136,7 +194,7 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
     const row = {
       ...named(m.s),
       end: m.end,
-      room,
+      room: m.room,
       height: m.hu + m.hd,
       depth,
       last,
@@ -175,7 +233,7 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
   };
   // the best layouts of d placed into the open row R, z levels deep
   const S = (d, R, z) => {
-    const k = `${d.id},${R.end},${R.s},${R.prev},${z}`;
+    const k = `${d.id},${R.end},${R.s},${R.prev},${R.room},${z}`;
     let v = memo.get(k);
     if (v) return v;
     if (Date.now() - t0 > stop) throw Error("time");
@@ -187,9 +245,11 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
   };
   const box = (d, R, w, h, c = [], item) => {
     const m = {
+      from: R.end,
       end: R.end + w,
       s: item ? summed(R.s, item) : R.s,
       prev: R.prev,
+      room: R.room,
       x: R.end + w,
       y: 0,
       r: R.end + w,
@@ -204,15 +264,35 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
   };
   const raw = (d, R, z) => {
     switch (d.t) {
-      case "leaf":
-        return [box(d, R, d.w, d.h, [], d)];
+      case "leaf": {
+        const m = box(d, R, d.w, d.h, [], d);
+        if (d.above !== undefined) {
+          m.up = m.hu = d.above;
+          m.dn = m.hd = d.h - d.above;
+        }
+        return [m];
+      }
+      case "cell": {
+        // the box is w wide whatever is in it, and as tall as its rows
+        return S(d.a, start(0, undefined, d.w), z).map((a) => {
+          const m = box(d, R, d.w, 0, close(a, z, true).c);
+          m.up = m.hu = a.up;
+          m.dn = m.hd = a.dn;
+          m.t = ["cell", a];
+          return m;
+        });
+      }
       case "solved": {
-        const q = d.run({ start: R.end, room });
+        const q = d.run({ start: R.end, room: R.room });
         return [box(d, R, q.w, q.h, q.cost, q)];
       }
       case "alt":
         return [d.a, d.b].flatMap((q, i) =>
-          S(q, R, z).map((m) => ({ ...m, c: add(m.c, opt(i)) }))
+          S(q, R, z).map((m) => ({
+            ...m,
+            c: add(m.c, opt(i)),
+            t: ["pick", m, d, i],
+          }))
         );
       case "beside":
         return S(d.a, R, z).flatMap((m) => {
@@ -222,10 +302,12 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
       case "lines":
         return S(d.a, R, z).flatMap((a) => {
           const { c, prev } = close(a, z, false);
-          return S(d.b, start(R.end, prev), z).map((b) => under(a, b, c));
+          return S(d.b, start(R.end, prev, R.room), z).map((b) =>
+            under(a, b, c)
+          );
         });
       case "branch": {
-        const inner = start(R.end + d.k),
+        const inner = start(R.end + d.k, undefined, R.room),
           B = S(d.b, inner, z + 1).map((b) => [b, close(b, z + 1, true).c]);
         return S(d.a, inner, z + 1).flatMap((a) => {
           const ca = close(a, z + 1, true).c;
@@ -261,7 +343,7 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
             }
           for (const [prev, closed] of groups) {
             const from = i
-              ? start(R.end + (d.gaps[i - 1]?.brk?.next ?? 0), prev)
+              ? start(R.end + (d.gaps[i - 1]?.brk?.next ?? 0), prev, R.room)
               : R;
             let row = S(d.xs[i], from, z);
             for (let j = i; row.length; j++) {
@@ -273,8 +355,8 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
                   }
                 break;
               }
-              const { stay = {}, brk = {} } = d.gaps[j] ?? {};
-              for (const m of row) {
+              const { stay = {}, brk = {}, must } = d.gaps[j] ?? {};
+              for (const m of must === "stay" ? [] : row) {
                 const ended = more(m, { w: brk.w }),
                   { c, prev: next } = close(ended, z, false, brk);
                 for (const p of closed) {
@@ -282,10 +364,12 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
                     ...finish(p, { ...ended, c }),
                     prev: next,
                     at: j,
+                    of: d,
                   };
                   if (within(q)) before[j + 1].push(q);
                 }
               }
+              if (must === "break") break;
               row = pruneOpen(
                 row.flatMap((m) => {
                   const a = more(at(m), stay);
@@ -308,15 +392,19 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
     memo = new Map();
     refused = Infinity;
     let best;
-    for (const m of S(root, start(0), 0)) {
+    for (const m of S(root, start(0, undefined, room), 0)) {
       const closed = close(m, 0, true).c,
         c = cost.whole
           ? add(closed, cost.whole({ width: m.r, height: m.up + m.dn, room }))
           : closed;
       if (!best || cmp(c, best.c) < 0) best = { c, m };
     }
-    if (best && ((best.c[0] ?? 0) <= budget || refused === Infinity))
-      return { cost: best.c, m: best.m, steps, most, ms: Date.now() - t0 };
+    const first = best ? (best.c[0] ?? 0) : Infinity;
+    if (first <= budget || (best && refused === Infinity))
+      return first <= limit
+        ? { cost: best.c, m: best.m, steps, most, ms: Date.now() - t0 }
+        : null;
+    if (Math.min(refused, first) > limit) return null;
   }
 }
 // squared overflow past what the row can shrink, a piece at a time
