@@ -150,7 +150,7 @@ export const Shop: StoryObj = {
             line({
               from: "from",
               to: "to",
-              curve: Curve.bezier(),
+              curve: Curve.bezier({ bend: "x" }),
               stroke: "#e07a3f",
               strokeWidth: 2,
             })
