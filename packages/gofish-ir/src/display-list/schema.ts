@@ -216,8 +216,7 @@ export const ATTRIBUTE_NAME = /^[A-Za-z][\w:-]*$/;
  * none, each operand's own `paint` is drawn where the operator keeps it, and
  * where two operands' kept paint overlaps the later one is drawn over the
  * earlier with `blendMode` (PiCCL's coverage-blend rule). Which operand is
- * drawn where, and which masks clip it, is `compositeLayers` (composite.ts),
- * the one table both SVG backends read.
+ * drawn where, and which masks clip it, is `compositeLayers` (composite.ts).
  *
  * The items of `operands` and `fill` are in absolute pixels, like every
  * other item.

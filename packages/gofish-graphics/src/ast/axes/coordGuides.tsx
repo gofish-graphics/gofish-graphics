@@ -99,6 +99,7 @@ import {
 import { empty, type BoundingBox } from "../../util/bbox";
 import { segDist } from "../geometry/plane";
 import { halfAlong, pathLength } from "../labels/collide";
+import { pushAll } from "../../util/arrays";
 
 /** A chart's `grid` option: `true` for a grid line at every tick of every
  *  continuous axis, or per coordinate, keyed by the coordinate's name. */
@@ -685,11 +686,12 @@ export function coordGuides(
         const w = (hi - lo) / domain.length;
         return i < 0 ? undefined : { min: lo + i * w, max: lo + (i + 1) * w };
       }
-      keys ??= Object.assign(
-        {},
-        ...(chart === undefined ? nodes : [chart]).map(collectKeyMap)
-      );
-      const node = keys![key];
+      if (keys === undefined) {
+        keys = {};
+        for (const n of chart === undefined ? nodes : [chart])
+          Object.assign(keys, collectKeyMap(n));
+      }
+      const node = keys[key];
       if (node === undefined) return undefined;
       let { min, max } = node.dims[axis];
       if (min === undefined || max === undefined) return undefined;
@@ -927,12 +929,14 @@ export function coordGuides(
       GuideLine({ from, to, color });
     // Grid lines draw under the content, axis lines over it, as an axis
     // drawn across the content (a radius axis on a spoke) must show.
-    under.push(
-      ...gridLines.map(({ k, c }) =>
-        lineOf(segment(before(k), k, c), GRID_COLOR)
-      )
+    pushAll(
+      under,
+      gridLines.map(({ k, c }) => lineOf(segment(before(k), k, c), GRID_COLOR))
     );
-    over.push(...plans.map((p) => lineOf(segment(p.k, p.on, p.edge), muted)));
+    pushAll(
+      over,
+      plans.map((p) => lineOf(segment(p.k, p.on, p.edge), muted))
+    );
 
     // Ticks and labels. A tick whose segment would lie along another axis's
     // line says nothing (the radius axis's last tick, at the outer ring of a
@@ -1085,9 +1089,13 @@ export function coordGuides(
     add(b);
     return true;
   });
-  over.push(
-    ...drawn.map(({ tick }) => tick),
-    ...drawn.map(({ label }) => label.node)
+  pushAll(
+    over,
+    drawn.map(({ tick }) => tick)
+  );
+  pushAll(
+    over,
+    drawn.map(({ label }) => label.node)
   );
   return { under, over, pageBox: box };
 }

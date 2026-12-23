@@ -37,6 +37,7 @@ import {
   resolveLabelText,
 } from "./labelPlacement";
 import { describedNode } from "../marks/describedMark";
+import { pushAll } from "../../util/arrays";
 
 /**
  * Label elaboration: turn `.label(...)` specs into ordinary GoFish shapes +
@@ -495,7 +496,7 @@ function drawLabels(
         ".label({ avoiding })",
         ".label()"
       );
-      refs.push(...avoid);
+      pushAll(refs, avoid);
       avoided.set(spec.group, avoid);
     }
     placed.push({

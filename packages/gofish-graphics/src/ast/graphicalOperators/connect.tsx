@@ -68,6 +68,7 @@ import {
   type Keyframe,
   type SequenceWindow,
 } from "../../timeWindow";
+import { maxOf } from "../../util/arrays";
 
 // Per-axis bbox anchor. A literal number is the raw fraction in [0, 1]; the
 // keywords map to {start: 0, middle: 0.5, end: 1}, in the connector's axis
@@ -347,7 +348,7 @@ export const connect = createNodeOperator(
           const last =
             keyframes === undefined
               ? undefined
-              : Math.max(...children.map((c) => lifetimeOf(c as any)));
+              : maxOf(children.map((c) => lifetimeOf(c as any)));
           if (keyframes !== undefined && !threadsTime) {
             node.INTERNAL_visibleWhile(
               keyframes[0].sequence,

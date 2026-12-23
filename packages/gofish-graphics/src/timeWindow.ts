@@ -60,6 +60,7 @@ import {
   segment,
   subdivideCurve1,
 } from "./path";
+import { maxOf } from "./util/arrays";
 
 /** A stretch of time, closed at both ends, in the sequence field's units. */
 export type TimeWindow = { from: number; to: number };
@@ -426,7 +427,7 @@ export function lifetimeOf(mark: TreeNode): number {
     const own = n === node ? above : (histories.get(n) ?? above);
     const parts = (n.children ?? []) as TreeNode[];
     if (parts.length === 0 || sequences.has(n)) return own;
-    return Math.max(...parts.map((part) => below(part, own)));
+    return maxOf(parts.map((part) => below(part, own)));
   };
   return below(node, inherited);
 }

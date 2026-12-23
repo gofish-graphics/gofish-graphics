@@ -21,6 +21,7 @@ import {
   pathToSVGPath,
 } from "../../path";
 import { bakeChildren, bakeSubtree } from "../coordinateTransforms/bake";
+import { maxOf, minOf } from "../../util/arrays";
 
 /**
  * The display-list `role` of a lowered item, derived from whether it is
@@ -85,7 +86,7 @@ const closedByCycle = (
     const period = space.coordinates?.[axis]?.traits?.HasCycle?.period;
     if (period === undefined) continue;
     const at = ring.map((p) => p[axis]);
-    const [lo, hi] = [Math.min(...at), Math.max(...at)];
+    const [lo, hi] = [minOf(at), maxOf(at)];
     const slack = CYCLE_TOLERANCE * period;
     if (Math.abs(hi - lo - period) > slack) continue;
     // The one edge along each end of the cycle, by the index it starts at.

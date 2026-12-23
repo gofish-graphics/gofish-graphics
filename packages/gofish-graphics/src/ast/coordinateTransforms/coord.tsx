@@ -69,6 +69,7 @@ import type { CoordAxesOptions } from "../gofish";
 import type { HasUnit } from "../schema";
 import { measuredInPixels, PIXEL } from "../measure";
 import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
+import { pushAll } from "../../util/arrays";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
@@ -607,7 +608,7 @@ export const coord = createNodeOperator(
       for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
         if (!(n instanceof GoFishNode)) continue;
         largest = Math.max(largest, n.reach);
-        stack.push(...n.children);
+        pushAll(stack, n.children);
       }
       return largest;
     };
@@ -932,13 +933,13 @@ export const coord = createNodeOperator(
         resolved === undefined ||
         !isCONTINUOUS(resolved)
           ? content
-          : hullExtent(
+          : hullExtent([
               content,
               Extent(
                 Pwl.affine(resolved.dataInterval.min, 0),
                 Pwl.affine(-resolved.dataInterval.min, 0)
-              )
-            );
+              ),
+            ]);
       // The one scope fit (`ScopeRegistry.fit`): a claim with no σ in
       // it maps no data, so it is not solved and hands no σ down. The
       // claim and the budget are both in the coordinate's own unit. Where
@@ -1179,7 +1180,7 @@ export const coord = createNodeOperator(
           }),
           scopes,
         });
-      sets.push(...nestedGuides(node, frame, content));
+      pushAll(sets, nestedGuides(node, frame, content));
       if (sets.length === 0) return undefined;
       return coordGuides(sets, {
         coord: node,
@@ -1662,7 +1663,7 @@ export const coord = createNodeOperator(
       for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
         if (!(n instanceof GoFishNode) || readNotDrawn(n)) continue;
         if (n.type === "label") labels.push(n);
-        else stack.push(...n.children);
+        else pushAll(stack, n.children);
       }
       if (labels.length === 0) return empty();
       const session = node.getRenderSession();
@@ -1751,17 +1752,19 @@ export const coord = createNodeOperator(
       session.culled = culled;
       try {
         for (const g of guides?.under ?? [])
-          items.push(...g.INTERNAL_lower(pixelTransform));
+          pushAll(items, g.INTERNAL_lower(pixelTransform));
         for (const d of drawn)
-          for (const item of d.node.INTERNAL_lower(
-            pixelTransform,
-            d.transform,
-            // A label is drawn where its mark is, whatever its own box says.
-            d.node.type === "label" ? undefined : (row) => isDrawn(d, row)
-          ))
-            items.push(item);
+          pushAll(
+            items,
+            d.node.INTERNAL_lower(
+              pixelTransform,
+              d.transform,
+              // A label is drawn where its mark is, whatever its own box says.
+              d.node.type === "label" ? undefined : (row) => isDrawn(d, row)
+            )
+          );
         for (const g of guides?.over ?? [])
-          items.push(...g.INTERNAL_lower(pixelTransform));
+          pushAll(items, g.INTERNAL_lower(pixelTransform));
       } finally {
         session.toPixel = outer;
         session.culled = outerCulled;

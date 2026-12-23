@@ -24,19 +24,17 @@ export interface CompositeLayer {
 const all = (n: number, from = 0): number[] =>
   Array.from({ length: Math.max(0, n - from) }, (_, i) => i + from);
 
-const alpha = (...operands: number[]): CompositeMask => ({
+const alpha = (operands: number[]): CompositeMask => ({
   operands,
   invert: false,
 });
-const outside = (...operands: number[]): CompositeMask => ({
+const outside = (operands: number[]): CompositeMask => ({
   operands,
   invert: true,
 });
 
 /**
- * The layers a composite draws, in order: the one table both SVG backends
- * (`render.ts` here and `paintSVG.tsx` in gofish-graphics) read, so they
- * cannot drift. `n` is the number of operands, and `filled` whether the
+ * The layers a composite draws, in order. `n` is the number of operands, and `filled` whether the
  * item has a `fill`.
  *
  * With a fill, the fill is drawn once over the result's region. With none,
@@ -64,14 +62,14 @@ export function compositeLayers(
   switch (operator) {
     case "union":
       return filled
-        ? [layer("fill", [alpha(...all(n))])]
+        ? [layer("fill", [alpha(all(n))])]
         : all(n).map((i) => layer(i, [], i > 0));
     case "intersect":
       return filled
         ? [
             layer(
               "fill",
-              all(n).map((i) => alpha(i))
+              all(n).map((i) => alpha([i]))
             ),
           ]
         : all(n).map((i) =>
@@ -79,26 +77,26 @@ export function compositeLayers(
               i,
               all(n)
                 .filter((j) => j !== i)
-                .map((j) => alpha(j)),
+                .map((j) => alpha([j])),
               i > 0
             )
           );
     case "subtract": {
       const rest = all(n, 1);
-      const masks = rest.length ? [outside(...rest)] : [];
-      return [filled ? layer("fill", [alpha(0), ...masks]) : layer(0, masks)];
+      const masks = rest.length ? [outside(rest)] : [];
+      return [filled ? layer("fill", [alpha([0]), ...masks]) : layer(0, masks)];
     }
     case "exclude":
       return filled
         ? [
-            layer("fill", [alpha(0), outside(1)]),
-            layer("fill", [alpha(1), outside(0)]),
+            layer("fill", [alpha([0]), outside([1])]),
+            layer("fill", [alpha([1]), outside([0])]),
           ]
-        : [layer(0, [outside(1)]), layer(1, [outside(0)])];
+        : [layer(0, [outside([1])]), layer(1, [outside([0])])];
     case "atop":
       return [
-        layer(filled ? "fill" : 0, filled ? [alpha(0)] : []),
-        ...all(n, 1).map((i) => layer(i, [alpha(0)], true)),
+        layer(filled ? "fill" : 0, filled ? [alpha([0])] : []),
+        ...all(n, 1).map((i) => layer(i, [alpha([0])], true)),
       ];
   }
 }
@@ -108,9 +106,8 @@ const maskKey = (m: CompositeMask): string =>
   `${m.invert ? "outside" : "alpha"}-${m.operands.join("-")}`;
 
 /**
- * A composite as SVG draws it, ids and all: the one plan both SVG backends
- * (`render.ts` here and `paintSVG.tsx` in gofish-graphics) only write out,
- * so they cannot drift.
+ * A composite as SVG draws it, ids and all, which the writer (`render.ts`)
+ * only writes out.
  *
  * Each group of items in `defs` is written once, as a `<g id>` def. Each
  * mask in `masks` is a `<mask>` of `<use>`s of defs: an alpha mask

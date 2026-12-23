@@ -14,6 +14,7 @@
  * Ported from the symbolic layout kernel (layout-engine-prototype `affine.ts`
  * and `piecewise.ts`, #1176), whose layout solve works in the same values.
  */
+import { maxOf, pushAll } from "../../util/arrays";
 
 /** The line `slope·σ + intercept`. */
 export type Affine = {
@@ -360,7 +361,7 @@ export function envelope(vs: readonly Value[]): Value {
       while (segments[next[i]].to <= from) next[i]++;
       return segments[next[i]];
     });
-    out.push(...hull(active, from, to));
+    pushAll(out, hull(active, from, to));
     from = to;
   }
   return fromSegments(out);
@@ -481,7 +482,7 @@ export const approxEqual = (a: Value, b: Value, tolerance = 1e-6): boolean => {
   const breaks = [...segmentsOf(a), ...segmentsOf(b)]
     .map((s) => s.to)
     .filter(Number.isFinite);
-  const last = Math.max(1, ...breaks);
+  const last = maxOf(breaks, 1);
   return [0, 1, ...breaks, last + 1].every(close);
 };
 

@@ -259,6 +259,7 @@ import {
   type Geometry,
   type Outline,
 } from "./geometry";
+import { maxOf, minOf } from "../util/arrays";
 
 /** A color scale as a mark is drawn through it: the domain of its unit in
  *  the scope that owns it ({@link ColorDomain}) with one range, the range
@@ -503,10 +504,7 @@ const roleColor = (
     // it among the numbers its unit declares.
     const numbers = levels.filter((l): l is number => typeof l === "number");
     if (typeof v !== "number" || numbers.length === 0) return undefined;
-    return createGradientScale(range, [
-      Math.min(...numbers),
-      Math.max(...numbers),
-    ])(v);
+    return createGradientScale(range, [minOf(numbers), maxOf(numbers)])(v);
   }
   const i = Math.max(0, levels.indexOf(v as Level));
   const paint = assignPaletteColor(range, String(v), i);
@@ -2452,11 +2450,7 @@ export class GoFishNode {
           );
           const occupied = keyed.unitDomain(scope, d.names);
           if (occupied !== undefined) numbers.push(occupied.min, occupied.max);
-          // Not spread into one call: there can be a value per row.
-          domain = [
-            numbers.reduce((a, b) => Math.min(a, b), Infinity),
-            numbers.reduce((a, b) => Math.max(a, b), -Infinity),
-          ];
+          domain = [minOf(numbers), maxOf(numbers)];
           if (rule.nice === true)
             domain = d3Nice(domain[0], domain[1], DEFAULT_AXIS_TICKS.count) as [
               number,

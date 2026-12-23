@@ -9,11 +9,12 @@ covers:
   - packages/gofish-graphics/src/ast/choice/firstFit.ts
   - packages/gofish-graphics/src/ast/choice/score.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
-  - packages/gofish-graphics/src/ast/displayList/paintSVG.tsx
+  - packages/gofish-graphics/src/ast/displayList/paintSVG.ts
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
   - packages/gofish-graphics/src/ast/displayList/lowerHelpers.ts
   - packages/gofish-ir/src/display-list/schema.ts
   - packages/gofish-ir/src/display-list/render.ts
+  - packages/gofish-ir/src/display-list/attributes.ts
   - packages/gofish-ir/src/display-list/composite.ts
   - packages/gofish-ir/src/display-list/pattern.ts
   - packages/gofish-ir/src/display-list/defs.ts
@@ -31,10 +32,10 @@ has to become pixels. GoFish does this in **two passes**:
    final, absolute, y-down pixels. This is the _render IR_ (intermediate
    representation) — geometry and resolved style, with every transform already
    folded in.
-2. **Paint** — hand the display list to a single backend that turns each primitive
-   into output. Today there are two backends, both consuming the _same_ list:
-   `paintSVG` (live SolidJS JSX) and `displayListToSVG` (a pure markup string, in
-   the `gofish-ir` package).
+2. **Paint** — hand the display list to a backend that turns each primitive into
+   output. Today there is one, the SVG writer in the `gofish-ir` package: it
+   turns the list into markup, which `render()` puts in the page and
+   `displayListToSVG` returns as a string.
 
 There is no per-shape SVG emission anywhere in between. A shape does not know what a
 `<rect>` element looks like; it knows only how to describe _itself_ as a display-list
@@ -256,12 +257,11 @@ The item kinds are `rect`, `ellipse`, `path`, `text`, `image`, `group` and
 `composite`. The first five are leaf primitives in absolute pixels with resolved
 `style` (fill/stroke/opacity/…, already mapped through the color scales; a
 label's halo sets `paintOrder: "stroke"` and `strokeLinejoin: "round"`, which
-both backends write as SVG attributes; a tooltip's box and marker set
+the writer writes as SVG attributes; a tooltip's box and marker set
 `pointerEvents: "none"`, written as `pointer-events`, so it is no pointer
 target). Any item may carry a `title`, a mark's `.tooltip()` text, which a
 static drawing writes as the item's SVG `<title>` child (a composite's, as the
-first child of its group), made in the SVG namespace, since a browser shows
-no HTML `<title>` inside an svg; a live chart, which draws its tooltip as
+first child of its group); a live chart, which draws its tooltip as
 marks, writes none. The last two carry structure the
 flat-absolute fold cannot express on its own:
 
@@ -286,21 +286,18 @@ flat-absolute fold cannot express on its own:
   pixels its effects reach past it (`NodeFilter.pad`: a shadow's offset and blur, a
   wobble's amount), in `userSpaceOnUse`, so a flat line
   keeps a region and a whole figure's region follows its own box (`filterOver`,
-  `GoFishNode.filtered`). Both backends collect the distinct SVG filters of a render
+  `GoFishNode.filtered`). The writer collects the distinct SVG filters of a render
   (`documentDefs` in `defs.ts`, one walk with `walkItems` in `schema.ts` that
-  gathers the pattern defs too, allocating nothing per item) and write one
-  `<filter>` def each, with
-  `filterAttributes` and `filterMarkup` (the Solid backend sets the markup as the
-  def's `innerHTML`, which keeps the primitives out of its templates).
+  gathers the pattern defs too, allocating nothing per item) and writes one
+  `<filter>` def each (`filterDef`).
   Each id is the render's own, so two visualizations on one page do not share one:
-  the Solid backend draws it from a page-wide counter (`paintDocument` in
-  `paintSVG.tsx`) and passes the render's defs down the painting, so a live
-  attribute evaluated later still reads its own render's ids; the string backend
-  (`displayListToSVG`) puts a hash of the document in front of every id, so the
-  same document is always written the same. It passes its defs and its id
-  counter down the writing, and hashes the document only when it names a first
+  the writer takes the function that mints them. A live chart's reads a
+  page-wide counter (`paintSVG.ts`), and keeps the render's defs, so a live
+  attribute set later still reads its own render's ids; `displayListToSVG`'s
+  puts a hash of the document in front of every id, so the same document is
+  always written the same, and hashes the document only when it names a first
   def, so a document with none is never hashed. Both number composites,
-  filters and patterns in one count. Both backends take the group's `filter` attribute from
+  filters and patterns in one count. The group's `filter` attribute comes from
   `filterAttribute` (`filter.ts`): `url(#id)` of the def. The
   filter runs after layout, so an effect never moves a box. An effect covers
   the drawing of the node it is set on. A chart's labels are drawn in a
@@ -339,8 +336,8 @@ flat-absolute fold cannot express on its own:
   `paint` is empty and its items are its `shape`. Items are in absolute pixels,
   like every other item.
 
-  `compositeLayers(operator, n, filled)` (`composite.ts`) is the one layer plan
-  both SVG backends draw: each layer draws an operand's paint (or the fill),
+  `compositeLayers(operator, n, filled)` (`composite.ts`) is the layer plan
+  the writer draws: each layer draws an operand's paint (or the fill),
   under a list of masks, each the alpha of some operands' shapes or its inverse,
   and says whether it blends. `union` draws each operand over the last;
   `intersect` draws each operand masked by every other's alpha; `subtract`
@@ -352,11 +349,11 @@ flat-absolute fold cannot express on its own:
   `blendMode` as CSS `mix-blend-mode`, in an `isolate`d group so a blend mixes
   the layers only.
 
-  The SVG backends draw it with plain SVG masks, not an `<feImage>` filter
+  The writer draws it with plain SVG masks, not an `<feImage>` filter
   graph: `<feImage>` referencing live SVG content has three independent browser
   pathologies (Chrome's GPU raster path clips it at fractional page zoom, issue
   #795; WebKit misaligns its content bbox; WebKit can rasterize before a
-  data-URI `<image>` inside it decodes and never invalidate). Both write out
+  data-URI `<image>` inside it decodes and never invalidate). It writes out
   one `compositePlan(item, uid)` (`composite.ts`), ids and all: the defs, each
   group of items written once; the masks, each distinct one once; and the
   layers, each a `<use>` of a def in its masks and blend. The plan drops a
@@ -376,7 +373,7 @@ flat-absolute fold cannot express on its own:
   (`coversItsOutline`, `exactResult` in `porterDuff.tsx`).
 
 A `composite` may carry `style.opacity` (`intersect`'s `opacity` with no
-paint), which both SVG backends put on the composite's outer group, so the
+paint), which the writer puts on the composite's outer group, so the
 composited result fades as a whole.
 
 Each item also carries optional **provenance** — `datum` (the source row(s) the
@@ -400,21 +397,29 @@ a per-frame artifact, not a cached document.
 
 ## The paint pass
 
-A backend is a function from one `DisplayItem` to one unit of output. The two that
-ship today are structurally identical — a `switch` on `item.kind` — and a cross-check
-test keeps them in lockstep, since they must agree pixel-for-pixel:
+One function decides how an item paints: the **SVG writer**, `paintItems`
+(`gofish-ir/src/display-list/render.ts`), a `switch` on `item.kind` from display items
+to SVG markup, with no DOM and no GoFish-runtime dependency. It has two callers:
 
-- **`paintSVG`** (`displayList/paintSVG.tsx`) emits **SolidJS JSX**. This is the live
-  path: it keeps SolidJS reactivity and can interleave a user's `defs: JSX.Element[]`.
-- **`displayListToSVG`** (`gofish-ir/src/display-list/render.ts`) emits a **pure SVG
-  string** with no DOM and no GoFish-runtime dependency. It is usable headlessly and
-  is the worked example of how a foreign host (or a future Canvas/WebGPU backend)
-  consumes the format — a Canvas backend would walk the same `items` issuing
-  `fillRect`/`arc`/`Path2D` calls instead of emitting tags.
+- **`paintSVG`** (`displayList/paintSVG.ts`) is the live path. The browser parses the
+  markup in one go, which is about three times as fast as making an element per item
+  (100,000 circles), and each live channel then gets a Solid effect of its own
+  ([below](#the-interaction-hooks-in-paint)).
+- **`displayListToSVG`** wraps the markup in an `<svg>`, as a standalone document. It is
+  usable headlessly and is the worked example of how a foreign host (or a future
+  Canvas/WebGPU backend) consumes the format — a Canvas backend would walk the same
+  `items` issuing `fillRect`/`arc`/`Path2D` calls instead of writing tags.
+
+A chart's text, image URLs, titles and colors can come from anyone's data, and a parser
+reads what is written, so the writer is a security boundary: every value goes through
+`attr` or `esc` (`markup.ts`), the ones typed as numbers too, since an unvalidated
+document can hold a string there. A blend mode goes into a CSS declaration, where
+escaping does not help, so anything but one CSS word is left out.
 
 Because items are already in final absolute pixels, painting is verbatim: a `rect`
 item becomes `<rect x y width height …/>`, an `ellipse` becomes `<ellipse cx cy …/>`,
-and so on. The only painter-side cleverness is reconstructing the `composite`
+and so on. `attributes.ts` is the table of which field is written as which attribute.
+The only painter-side cleverness is reconstructing the `composite`
 mask-and-blend-mode graphs and assigning their deterministic def ids.
 
 ### Pattern paints
@@ -426,8 +431,8 @@ optional `background`, and its `unit`: the display items of one copy of the
 picture, in the tile's own pixels. A patterned bar is still one `rect` item; only
 its paint differs.
 
-Both painters turn each distinct `PatternPaint` into one `<pattern>` def with
-`patternUnits="userSpaceOnUse"` and write `url(#…)` on the shape
+The writer turns each distinct `PatternPaint` into one `<pattern>` def with
+`patternUnits="userSpaceOnUse"` and writes `url(#…)` on the shape
 (`display-list/pattern.ts`: `patternAttributes`, `patternContent`, and
 `paintAttribute` for the `fill` or `stroke` value, keyed by `patternKey` so
 equal paints share one def, gathered with the filters by `documentDefs`). The
@@ -475,25 +480,24 @@ the playhead (`sampleRun` in `graphicalOperators/tween.tsx`).
 The orchestrator `render()` in `gofish.tsx` is now small. `layout()` has already
 fitted the graphic, chrome included, to the render's size and placed it on the
 canvas, so `render()` reserves no margins: it lowers the tree through the identity
-`toPixel` and paints the list into an `<svg>` of the layout's size:
+`toPixel` and paints the list as an `<svg>` of the layout's size, with the user's
+`defs`, which are JSX, ahead of what it painted:
 
 ```ts
-const paintBaked = () => paintDocument(lowerToDisplayList(child)); // identity toPixel
-return (
-  <svg width={…} height={…} xmlns="http://www.w3.org/2000/svg">
-    <Show when={defs}><defs>{defs}</defs></Show>
-    {paintBaked()}
-  </svg>
-);
+const svg = paintSVG(lowerToDisplayList(child), interactive); // identity toPixel
+svg.setAttribute("width", …);
+svg.setAttribute("height", …);
+if (defs) svg.prepend(<defs>{defs}</defs>);
+return svg;
 ```
 
 The SVG-export terminals (`toSVG`/`toSVGElement`/`save`) run the same lower→paint
 pipeline against a throwaway container and serialize the result.
 
-The real `paintBaked` brackets each half with the perf instrumentation
+The real `render()` brackets each half with the perf instrumentation
 (`src/ast/perf.ts`): it times `lowerToDisplayList(child)`
 under the `lower` label, records the emitted `items.length` as the `displayItems`
-count, then times `paintDocument(items, interactive)` under `paint`.
+count, then times `paintSVG(items, interactive)` under `paint`.
 Like the layout-pass hooks, this is zero-cost when instrumentation is off and
 dead-code-eliminated from the published build — see
 [Measuring the passes](/internals/layout/passes#measuring-the-passes).
@@ -505,18 +509,20 @@ The [reactive layer](/internals/frontend/reactivity) threads an optional
 signal during resolve), three things change; when it is absent — the common case
 — paint is **byte-identical** to a non-interactive build.
 
-- **`data-gf-id`.** `paintSVG` takes an optional `PaintContext` whose _only_ job
-  is to emit each item's `id` as a `data-gf-id` attribute for pointer hit-testing.
-  It is stamped only when a runtime is active, so the static path never emits it.
+- **`data-gf-id`.** The writer's `interactive` option writes each item's `id` as a
+  `data-gf-id` attribute for pointer hit-testing. It is set only when a runtime is
+  active, so the static path never writes it.
 - **Live slots.** A `live()` channel bakes a datum-bound thunk into a
   `WeakMap` side table keyed by the display item (`liveSlots.ts`) at lower time —
   outside the item, so the display list stays pure serializable data. In paint,
-  `paintSVG` looks the item up and, if a slot exists, _calls the thunk in JSX
-  attribute position_ (`fill={live.fill()}`), so Solid tracks the signal reads and
-  patches only that attribute — no re-lower, no re-layout. A `"text"` slot
+  `paintSVG` looks each item up as it is written (the writer's `slot` option) and
+  tags the element of one that has slots, finds the tagged elements once the markup
+  is parsed, takes the tags off, and _calls each thunk in a render effect of its
+  own_, so Solid tracks the signal reads and patches only that attribute — no
+  re-lower, no re-layout. The effect runs first before the `<svg>` is in the page. A `"text"` slot
   overrides text content while the box keeps its measured size, and a slot named
   after one of the item's own geometry fields (`x`, `y`, `w`, `h`, `cx`, `cy`,
-  `rx`, `ry`, `d`, a group's `transform`) overrides that field, which is how a
+  `rx`, `ry`, `d`) overrides that field, which is how a
   mark moves without being laid out again — see [Reactivity](/internals/frontend/reactivity). What the
   item carries statically is what serialization and hit-testing see.
 - **Frame publication.** Before painting, `render()` publishes the lowered

@@ -13,7 +13,7 @@
  *
  * The callback receives the mark's datum, like any accessor. When it reads a
  * library input (pointer, signal, timer, …), the paint-time re-evaluation
- * happens inside a Solid JSX attribute accessor, so Solid tracks the read and
+ * happens inside a Solid render effect (`paintSVG.ts`), so Solid tracks the read and
  * patches only that attribute — zero pipeline re-runs. The layout caveat is
  * inherent: the mark's box is measured at resolve, so live text should not
  * grow past its measured room.

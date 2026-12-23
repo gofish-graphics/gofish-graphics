@@ -31,6 +31,7 @@
  */
 import type { Curve } from "../families/curve";
 import { channelSpline } from "../spline";
+import { maxOf, pushAll } from "../util/arrays";
 
 export type Interval = { readonly min: number; readonly max: number };
 
@@ -462,7 +463,7 @@ function overPieces<T extends Linear, R extends Linear>(
           : spanPiece(f.pieces!, probe);
       return p === undefined ? undefined : shiftPoly(p.coeffs, at0 - p.at0);
     });
-    out.push(...combine(polys, a, b, at0));
+    pushAll(out, combine(polys, a, b, at0));
   }
   return out;
 }
@@ -775,8 +776,8 @@ const samples = (f: Fun<unknown>): number[] => {
 export function maximum(f: Fun<number>, tolerance = TOLERANCE): number {
   if (f.pieces) {
     const ps = f.pieces;
-    return Math.max(
-      ...ps.map((p, i) =>
+    return maxOf(
+      ps.map((p, i) =>
         polyMax(p.coeffs, p.from, p.to, p.at0, !continued(ps, i))
       )
     );
@@ -813,7 +814,7 @@ export function upperEnvelope(fs: readonly Fun<number>[]): Fun<number> {
           return [{ from: a, to: b, at0, coeffs: [-Infinity] }];
         if (a === b) {
           const vs = live.map((p) => p[0]);
-          const top = Math.max(...vs);
+          const top = maxOf(vs);
           return [
             {
               from: a,
@@ -852,7 +853,7 @@ export function upperEnvelope(fs: readonly Fun<number>[]): Fun<number> {
                   ? r - 1
                   : 0;
           const vs = live.map((p) => evalPoly(p, mid - at0));
-          const top = Math.max(...vs);
+          const top = maxOf(vs);
           const winner =
             live[vs.findIndex((v) => Object.is(v, top))] ??
             live[vs.indexOf(top)];
@@ -871,7 +872,7 @@ export function upperEnvelope(fs: readonly Fun<number>[]): Fun<number> {
   }
   return {
     domain,
-    at: (t) => Math.max(...fs.map((f) => (inside(f, t) ? f.at(t) : -Infinity))),
+    at: (t) => maxOf(fs.map((f) => (inside(f, t) ? f.at(t) : -Infinity))),
     knots: [...new Set(fs.flatMap((f) => f.knots ?? []))].sort((a, b) => a - b),
   };
 }

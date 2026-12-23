@@ -48,6 +48,7 @@ import {
   type PathSegment,
   type Point,
 } from "../../path";
+import { pushAll } from "../../util/arrays";
 
 /** Bisection steps that find where a path crosses a region's edge between
  *  two of its points. */
@@ -244,7 +245,7 @@ export function cutLine<V>(
     for (let i = s; !used[i]; ) {
       used[i] = true;
       const run = runs[i];
-      loop.push(...run);
+      pushAll(loop, run);
       let next = s;
       let best = Infinity;
       runs.forEach((_, j) => {

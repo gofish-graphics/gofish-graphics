@@ -6,8 +6,7 @@
  * The lower emit driver — turns a resolved, baked scenegraph into a flat
  * display-list item array.
  *
- * Exact structural mirror of `renderBaked()` in `gofish.tsx`: `bake(root)`
- * flattens + z-orders the tree into `{node, transform}` entries, and each node
+ * `bake(root)` flattens + z-orders the tree into `{node, transform}` entries, and each node
  * lowers itself (and its boundary subtree) at its absolute transform via
  * {@link GoFishNode.INTERNAL_lower}. Layout geometry is already y-down pixels,
  * placed on the canvas, so the root's `toPixel` is the identity (a coordinate
