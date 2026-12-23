@@ -3172,6 +3172,20 @@ export class GoFishNode {
         });
   }
 
+  /** Where one row starts when this node is drawn at `transform`: there, or,
+   *  when it holds several rows ({@link rowCount}), at the start of the row's
+   *  own box, which is its bottom where y runs up. */
+  private rowTransform(
+    transform: Transform | undefined,
+    row: number
+  ): Transform | undefined {
+    if (this.rowCount === 1) return transform;
+    const [x, y] = displayTranslate(transform);
+    const [bx, by] = this.localRowDims(row)!;
+    const bottom = this.yFrame.direction === -1 ? by.size! : 0;
+    return { translate: [x + bx.min!, y + by.min! + bottom] };
+  }
+
   /** The datum of one row: the mark's own, or the row's when it holds
    *  several ({@link rowCount}). It is what the row's items carry. */
   public rowDatum(row: number): any {
@@ -5408,7 +5422,10 @@ export class GoFishNode {
     const items: DisplayList.DisplayItem[] = [];
     // The items this node draws itself, one row after another.
     const own: DisplayList.DisplayItem[] = [];
+    // Where each row's items start in `items`.
+    const starts: number[] = [];
     for (let row = 0; row < this.rowCount; row++) {
+      starts.push(items.length);
       if (isDrawn?.(row) === false) continue;
       const drawn = lower(
         {
@@ -5489,7 +5506,15 @@ export class GoFishNode {
     const rule = this.__gfAnimate ?? this._attachedTo?.__gfAnimate;
     if (rule) {
       const role = this.__gfAnimate ? "host" : "rider";
-      rule.paint(items, { transform, toPixel }, this, role);
+      // Each row is a mark of its own, which grows from its own baseline.
+      starts.forEach((start, row) =>
+        rule.paint(
+          items.slice(start, starts[row + 1]),
+          { transform: this.rowTransform(transform, row), toPixel },
+          this,
+          role
+        )
+      );
     }
     // Paint-time visibility (see `INTERNAL_visibleWhile`): the item keeps the
     // opacity it was lowered with while it is showing, and goes to 0 while it

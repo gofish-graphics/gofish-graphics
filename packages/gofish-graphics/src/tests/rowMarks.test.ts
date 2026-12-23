@@ -202,10 +202,34 @@ for (const [name, pair] of Object.entries(pairs)) {
   const placed = chart(some)
     .flow(group({ by: "t" }))
     .mark(circle({ cx: "x", cy: "y", r: "v" }));
-  const scattered = chart(some).flow(at).mark(circle({ r: "v" }));
+  const scattered = chart(some)
+    .flow(at)
+    .mark(circle({ r: "v" }));
   check(
     "circle({ cx, cy, r }) draws what circle({ r }) in a scatter does",
     sameDrawing(await drawn(placed), await drawn(scattered))
+  );
+}
+
+for (const enter of [Animation.fadeIn(), Animation.grow()]) {
+  // A chart animated by its name is one mark to the animation, whose rows
+  // each grow from their own baseline.
+  const halfway = async (mark: any) =>
+    items(
+      await layer([
+        chart(some).flow(at).mark(mark).name("dots"),
+        chart(selectAll("dots")).mark(time.transition({ enter }) as any),
+      ] as any).toDisplayList({
+        w: 300,
+        h: 200,
+        playing: false,
+        at: 250,
+      } as any)
+    );
+  const mark = circle({ r: "v" });
+  check(
+    `${enter.kind}: each row of a named chart enters from its own place`,
+    sameDrawing(await halfway(mark), await halfway(mark.name("m")))
   );
 }
 
