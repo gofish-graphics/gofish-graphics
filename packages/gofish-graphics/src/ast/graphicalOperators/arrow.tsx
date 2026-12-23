@@ -27,6 +27,7 @@ import {
   segment,
 } from "../../path";
 import { perfectArrowsRouter } from "./routers";
+import { pushAll } from "../../util/arrays";
 
 export type ArrowOpts = {
   stroke?: string;
@@ -224,8 +225,9 @@ export const Arrow = createNodeOperator(
           // Children lower under the same translate, in the shared paint
           // order (#982). Which child is the source and which the target is
           // read from `node.children` by index; paint order does not change it.
-          items.push(
-            ...lowerChildrenOffset(node, transform, coordinateTransform)
+          pushAll(
+            items,
+            lowerChildrenOffset(node, transform, coordinateTransform)
           );
           return items;
         },

@@ -68,6 +68,7 @@ import type { Gap, GapOf } from "./gap";
 import { isLength } from "../length";
 import { Frontend } from "gofish-ir";
 import type { Spacing } from "../../families/spacing";
+import { maxOf, minOf } from "../../util/arrays";
 
 export interface DistributeOptions {
   dir: Axis;
@@ -794,7 +795,7 @@ export function wiggleZero(
   if (ends.length === 0) return antiderivative(slope, 0);
   // A box is one interval over the whole line, so the zero is drawn over
   // the parts' finite ends, where the bands are.
-  const over = { min: Math.min(...ends), max: Math.max(...ends) };
+  const over = { min: minOf(ends), max: maxOf(ends) };
   return antiderivative(restrict(slope, over), over.min);
 }
 

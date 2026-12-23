@@ -42,6 +42,7 @@ import {
   yDirection,
   type YFrame,
 } from "./axisDirection";
+import { maxOf } from "../util/arrays";
 
 let refUidCounter = 0;
 
@@ -890,7 +891,7 @@ export function stepInto(
       .map((n) => contentOf(n.children[seg]));
     if (found.length === 0)
       throw new Error(
-        `${what}: child index ${seg} out of bounds under "${under}" (has ${Math.max(...nodes.map((n) => n.children.length))} children)`
+        `${what}: child index ${seg} out of bounds under "${under}" (has ${maxOf(nodes.map((n) => n.children.length))} children)`
       );
     return found.map((child) => {
       if (child instanceof GoFishNode) return child;

@@ -19,6 +19,7 @@ import {
   type ScalePatterns,
 } from "../paint";
 import { literal } from "../data";
+import { maxOf } from "../../util/arrays";
 
 /**
  * Legend elaboration: the legend block of a chart, the outermost ring of
@@ -81,8 +82,14 @@ export function swatchSizeOf(
     ...patterns,
   ].flatMap((built) => built?.tile ?? []);
   return {
-    w: Math.max(SWATCH_SIZE, ...tiles.map((t) => SWATCH_TILES * t.w)),
-    h: Math.max(SWATCH_SIZE, ...tiles.map((t) => SWATCH_TILES * t.h)),
+    w: maxOf(
+      tiles.map((t) => SWATCH_TILES * t.w),
+      SWATCH_SIZE
+    ),
+    h: maxOf(
+      tiles.map((t) => SWATCH_TILES * t.h),
+      SWATCH_SIZE
+    ),
   };
 }
 

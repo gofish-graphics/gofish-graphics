@@ -24,11 +24,11 @@ export interface CompositeLayer {
 const all = (n: number, from = 0): number[] =>
   Array.from({ length: Math.max(0, n - from) }, (_, i) => i + from);
 
-const alpha = (...operands: number[]): CompositeMask => ({
+const alpha = (operands: number[]): CompositeMask => ({
   operands,
   invert: false,
 });
-const outside = (...operands: number[]): CompositeMask => ({
+const outside = (operands: number[]): CompositeMask => ({
   operands,
   invert: true,
 });
@@ -64,14 +64,14 @@ export function compositeLayers(
   switch (operator) {
     case "union":
       return filled
-        ? [layer("fill", [alpha(...all(n))])]
+        ? [layer("fill", [alpha(all(n))])]
         : all(n).map((i) => layer(i, [], i > 0));
     case "intersect":
       return filled
         ? [
             layer(
               "fill",
-              all(n).map((i) => alpha(i))
+              all(n).map((i) => alpha([i]))
             ),
           ]
         : all(n).map((i) =>
@@ -79,26 +79,26 @@ export function compositeLayers(
               i,
               all(n)
                 .filter((j) => j !== i)
-                .map((j) => alpha(j)),
+                .map((j) => alpha([j])),
               i > 0
             )
           );
     case "subtract": {
       const rest = all(n, 1);
-      const masks = rest.length ? [outside(...rest)] : [];
-      return [filled ? layer("fill", [alpha(0), ...masks]) : layer(0, masks)];
+      const masks = rest.length ? [outside(rest)] : [];
+      return [filled ? layer("fill", [alpha([0]), ...masks]) : layer(0, masks)];
     }
     case "exclude":
       return filled
         ? [
-            layer("fill", [alpha(0), outside(1)]),
-            layer("fill", [alpha(1), outside(0)]),
+            layer("fill", [alpha([0]), outside([1])]),
+            layer("fill", [alpha([1]), outside([0])]),
           ]
-        : [layer(0, [outside(1)]), layer(1, [outside(0)])];
+        : [layer(0, [outside([1])]), layer(1, [outside([0])])];
     case "atop":
       return [
-        layer(filled ? "fill" : 0, filled ? [alpha(0)] : []),
-        ...all(n, 1).map((i) => layer(i, [alpha(0)], true)),
+        layer(filled ? "fill" : 0, filled ? [alpha([0])] : []),
+        ...all(n, 1).map((i) => layer(i, [alpha([0])], true)),
       ];
   }
 }

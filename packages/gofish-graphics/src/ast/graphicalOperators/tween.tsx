@@ -95,6 +95,7 @@ import {
   updateWarp,
   type UpdateSlot,
 } from "../../animation/updateStagger";
+import { pushAll } from "../../util/arrays";
 
 export type TweenOptions = {
   /** The playhead, in the time field's own units (a year, not a fraction).
@@ -457,7 +458,7 @@ export const tween = createNodeOperator(
               const [x, y] = s.dims;
               return bbox(x.min!, x.max!, y.min!, y.max!);
             });
-            allBoxes.push(...boxes);
+            pushAll(allBoxes, boxes);
             const shape = leaves[0].type;
             const cx = boxes.map((b) => (b.minX + b.maxX) / 2);
             const cy = boxes.map((b) => (b.minY + b.maxY) / 2);
@@ -502,7 +503,7 @@ export const tween = createNodeOperator(
           // mark uses over its run. That is what makes the playhead paint-time
           // — nothing above this node can see it move — and it is the same box
           // a `line` through the same keyframes claims.
-          const trajectory = unionAll(...allBoxes);
+          const trajectory = unionAll(allBoxes);
 
           return {
             intrinsicDims: [

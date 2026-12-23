@@ -70,6 +70,7 @@ import {
 } from "../calendar";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import type { ResolvedFont } from "../font";
+import { maxOf, pushAll } from "../../util/arrays";
 
 /**
  * Axis elaboration: turn an inferred axis into ordinary GoFish shapes +
@@ -396,7 +397,7 @@ function positionAxis(opts: {
     // distributes off it — an unplaced-anchor distribute would walk from 0
     // and drag the line into the plot. Tick marks align flush with the line
     // (their inner edge IS the tick).
-    cs.push(...gutterConstraints(dim, inner, lineRef, ticks, side));
+    pushAll(cs, gutterConstraints(dim, inner, lineRef, ticks, side));
     if (opts.tickLabel) {
       const trackAxis = axisName(dim);
       const gutterDir = crossName(dim);
@@ -597,7 +598,10 @@ function elaborateTimeAxis(
   const rowDepth = (k: number) =>
     dim === 0
       ? font("0").height
-      : Math.max(0, ...labels[k].map((l) => font(l.text).width));
+      : maxOf(
+          labels[k].map((l) => font(l.text).width),
+          0
+        );
   const rowOffset: number[] = [];
   let offset = TICK_LEN + LABEL_TICK_GAP;
   rows.forEach((_, k) => {
@@ -899,7 +903,7 @@ function elaborateOrdinalAxis(
     dim === 0 ? box.maxX - box.minX : box.maxY - box.minY;
   const across = (box: (typeof boxes)[number][number]) =>
     dim === 0 ? box.maxY - box.minY : box.maxX - box.minX;
-  const rowDepth = boxes.map((row) => Math.max(0, ...row.map(across)));
+  const rowDepth = boxes.map((row) => maxOf(row.map(across), 0));
   // Whether each level divides the row inside it: as `divider` says at its
   // depth, else when it partitions the value of the level inside it, that
   // is, it bins the same column (a chained key's levels always do; the
@@ -1064,7 +1068,7 @@ function elaborateOrdinalAxis(
       line: { color: AXIS_COLOR },
     })
   );
-  nodes.push(...dividerNodes);
+  pushAll(nodes, dividerNodes);
 
   // Seat `node` `at` past the plot edge, which lies `rowsBelow` inside the
   // content's gutter edge (the inner axes' rows are past it). `side` picks
@@ -1537,7 +1541,7 @@ function elaborationsFor(
       d.column = axis.column;
       d.names.push(...axis.names);
       d.ordinal = true;
-      fold.issues.push(...axis.issues);
+      pushAll(fold.issues, axis.issues);
     } else {
       continue;
     }
@@ -1686,7 +1690,7 @@ export async function elaborateChrome(
         b.labeled ||= r.labeled;
         b.rowEnd = Math.max(b.rowEnd, r.rowEnd);
       }
-      below.issues.push(...res.fold.issues);
+      pushAll(below.issues, res.fold.issues);
       if (res.node !== child) node.replaceChild(i, res.node);
     }
   }

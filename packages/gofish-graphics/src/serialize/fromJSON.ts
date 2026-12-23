@@ -45,6 +45,7 @@ import {
   type Mark,
   type Operator,
 } from "./registry";
+import { pushAll } from "../util/arrays";
 
 export type ChartSpec = Frontend.ChartIR;
 export type MarkSpec = Frontend.MarkIR;
@@ -467,7 +468,7 @@ export function mapMarkChildren(specs: MarkSpec[], ctx: IRContext): any[] {
         size: unwrapOpts(child.size, ctx.bridge),
         inset: child.inset,
       });
-      out.push(...slices);
+      pushAll(out, slices);
     } else {
       out.push(mapMark(child as MarkSpec, ctx));
     }

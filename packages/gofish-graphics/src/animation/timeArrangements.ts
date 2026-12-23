@@ -119,7 +119,7 @@ export const buildIn = createNodeOperator(
             ]).dims;
             return bbox(x.min!, x.max!, y.min!, y.max!);
           });
-          const box = unionAll(...boxes);
+          const box = unionAll(boxes);
           return {
             intrinsicDims: [
               { min: box.minX, size: width(box) },

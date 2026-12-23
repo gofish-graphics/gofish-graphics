@@ -328,7 +328,7 @@ function foldCoordinate(
     measure = valueUnits(coord);
   }
   if (iv !== undefined)
-    acc.domain = acc.domain ? Interval.unionAll(acc.domain, iv) : iv;
+    acc.domain = acc.domain ? Interval.union(acc.domain, iv) : iv;
   acc.measure = joinUnits(acc.measure, measure, true, {
     axis,
     where: "across position constraints",
