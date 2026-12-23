@@ -220,3 +220,9 @@ All 3013 documents that fit were best with the limit too. With no limit, a narro
 4. **GoFish itself.** Its functions of the scale (`solver/pwl.ts`) are made for sums and maxes, which have no jumps. A choice has them.
 5. Railroad loops that run right to left, rows that stretch to the full width, collapsing brackets, and alignment choices.
 6. **Syntax** is proposed on the first tab of `../index.html` and is not signed off. `page.mjs` writes that page and `figures.mjs` draws its pictures.
+
+## Wraps inside wraps
+
+`nested-check.mjs` nests wrapping rows, each a block, under one cost, and compares with a listing of every way to break that shares no code with the solver. All 2000 random cases (words one row tall, no scale) have the fewest rows that fit. Settling each inner wrap by itself first is worse, or does not fit, in 138 of them, so the joint choice matters.
+
+The solver can also let an inner row read on, as PEP's concatenation does: what follows goes after its last word, and its new rows start under its first word. The syntax has no way to say this. It is not the same as one flat list, where new rows start at the left edge (1257 of 2000 had the same cost).

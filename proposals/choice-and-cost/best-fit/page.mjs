@@ -88,7 +88,7 @@ ${p(
 <h3 id="rules">Three rules</h3>
 ${ul(
   '**One call is one decision.** This is `firstFit`\'s rule today. A choice used for every bar picks the same alternative for every bar, and one passed to every label of a tree picks one width for the tree. `by` makes one decision for each group instead, e.g., `by: "species"`.',
-  "**A spread is always one block.** A wrapping row breaks between its own children and never inside one. To let a phrase break, put its words straight into the row. To keep it together, put it in a spread.",
+  "**A spread is always one block.** `wrap` only breaks between the children of the spread that states it. An inner spread can state its own `wrap`, and the solver picks both sets of breaks together. What follows the inner spread goes to the right of its whole block, not after its last word. For that, put the words straight into the outer row.",
   "**A cost goes at the root of a solve, on a `chart` or `layer`.** All the choices inside it are made together with that cost. Outside, only the resulting box is seen. A `chart` or `layer` that states no cost is part of the solve around it, and with no cost anywhere the whole render is one solve."
 )}
 <h3 id="wrap">Wrapping is short for a choice</h3>
@@ -375,7 +375,7 @@ ${table(
   [
     "A row inside a wrapping row goes on from it",
     "It moves as one block",
-    "A row that breaks without saying so would be a surprise. A flat list gives the same result.",
+    "A row that breaks without saying so would be a surprise. An inner row can state its own `wrap`.",
   ],
   [
     "`Break` or `Cost` for the rule of a wrap",

@@ -780,10 +780,12 @@
               group instead, e.g., <code>by: "species"</code>.
             </li>
             <li>
-              <b>A spread is always one block.</b> A wrapping row breaks between
-              its own children and never inside one. To let a phrase break, put
-              its words straight into the row. To keep it together, put it in a
-              spread.
+              <b>A spread is always one block.</b> <code>wrap</code> only breaks
+              between the children of the spread that states it. An inner spread
+              can state its own <code>wrap</code>, and the solver picks both
+              sets of breaks together. What follows the inner spread goes to the
+              right of its whole block, not after its last word. For that, put
+              the words straight into the outer row.
             </li>
             <li>
               <b
@@ -4584,8 +4586,8 @@
                 <td>A row inside a wrapping row goes on from it</td>
                 <td>It moves as one block</td>
                 <td>
-                  A row that breaks without saying so would be a surprise. A
-                  flat list gives the same result.
+                  A row that breaks without saying so would be a surprise. An
+                  inner row can state its own <code>wrap</code>.
                 </td>
               </tr>
               <tr>
