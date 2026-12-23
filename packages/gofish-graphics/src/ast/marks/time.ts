@@ -274,6 +274,7 @@ export function sequence(opts: SequenceOptions) {
         observe([...entries.keys()]);
         return entries;
       },
+      oneByOne: true,
       // Positions nothing in x or y; its `by` is the tier a
       // `time.transition()` threads (the role `along` names for a spatial
       // connector).

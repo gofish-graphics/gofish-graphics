@@ -22,6 +22,8 @@ import { Constraint, type ConstraintSpec } from "../constraints";
 import { axisName, childSlots } from "../constraints/shared";
 import { createOverlapConstraint } from "../constraints/overlap";
 import type { Overlap } from "../../families/overlap";
+import { columnOf } from "../columns";
+import { needsNodes, type NeedsNodes, type RowPlaces } from "../marks/rowMarks";
 
 const unwrapLodashArray = function <T>(value: T[] | Collection<T>): T[] {
   if (typeof value === "object" && value !== null && "value" in value) {
@@ -192,6 +194,64 @@ function placedChildren(
       dims === undefined ? undefined : mapAxisDims(dims, pick, SCATTER_DIMS),
   };
 }
+
+/**
+ * How a scatter places its marks when each is centered at one datum on both
+ * axes, so one mark can hold all of them (`RowPlaces`): the mark takes the
+ * positions as its own centers, as `circle({ cx, cy })` does, and the
+ * scatter's layer places nothing.
+ */
+const placesRows = (
+  { by }: ScatterOptions,
+  layoutOptions: ScatterOptions,
+  count: number
+): RowPlaces | NeedsNodes => {
+  const { key, x, y, xMin, xMax, yMin, yMax, dims, overlap, axes, ...box } =
+    layoutOptions as ScatterProps;
+  if (by !== undefined) return needsNodes("the scatter groups its rows");
+  if (overlap !== undefined)
+    return needsNodes("the scatter moves its marks apart");
+  if ([xMin, xMax, yMin, yMax].some((ends) => ends !== undefined))
+    return needsNodes("the scatter places its marks across a span");
+  const centers = [x, y].filter((c) => c !== undefined) as any[][];
+  let points = true;
+  mapAxisDims(
+    dims ?? {},
+    (values, slot) => {
+      points &&= slot === "center";
+      centers.push(values as any[]);
+    },
+    SCATTER_DIMS
+  );
+  if (!points || centers.length !== 2)
+    return needsNodes("the scatter does not center its marks on two axes");
+  if (centers.some((c) => !Array.isArray(c) || c.length !== count))
+    return needsNodes("a position is not one value per row");
+  return {
+    centers: [centers[0], centers[1]],
+    arrange: async (mark, kept) => {
+      const { alignment: _alignment, ...rest } = box;
+      const node = (await layer({ key, ...rest } as any, [mark])) as GoFishNode;
+      const pick = <A,>(a: A): A =>
+        Array.isArray(a) ? (kept.map((i) => a[i]) as A) : a;
+      // `dims` names its axes the way the enclosing coordinate space does, so
+      // which center is on which axis waits for the resolveAliases pass.
+      node._elaborateInAxisScope = async (_outer, inner) => {
+        const placement = scatterAxes(
+          { x: pick(x), y: pick(y) },
+          dims && mapAxisDims(dims, pick, SCATTER_DIMS),
+          inner,
+          kept.length
+        );
+        placement.forEach(({ center }, axis) => {
+          mark.ownDims![axis].center = columnOf(center!, true);
+        });
+      };
+      if (axes !== undefined) node._axisOverride = axisOverrideOf(axes);
+      return node;
+    },
+  };
+};
 
 const Scatter = createNodeOperator(
   async (
@@ -372,5 +432,6 @@ export const scatter = createOperator<any, ScatterOptions>(Scatter as any, {
   // travel-axis rule, which runs at build time, does not see it.
   // TODO(#838 follow-up): resolve the travel axis by name too.
   arrangement: { kind: "value", positions: scatterPositions },
+  placesRows,
   serialize: "scatter",
 });

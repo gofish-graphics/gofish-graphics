@@ -58,6 +58,13 @@ export class NestedOperand implements Placeable {
     }) as Dimensions;
   }
 
+  /** An operand is one mark a relation names, never one that holds rows
+   *  (`marks/rowMarks.ts`). */
+  readonly rowCount = 1;
+  rowDims(): Dimensions {
+    return this.dims;
+  }
+
   localAnchor(axis: FancyDirection, anchor: Anchor): number | undefined {
     return this.node.localAnchor(axis, anchor);
   }

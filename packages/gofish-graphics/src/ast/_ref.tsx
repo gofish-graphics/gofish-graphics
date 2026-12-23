@@ -441,6 +441,27 @@ export class GoFishRef {
     return combineDims(this.intrinsicDims, this.transform);
   }
 
+  /** The rows its target is drawn for, and one row's box where the ref reads
+   *  its target, as {@link dims} is the whole target's. */
+  public get rowCount(): number {
+    return this.selectedNode?.rowCount ?? 1;
+  }
+
+  public rowDims(row: number): Dimensions {
+    if (this.rowCount === 1) return this.dims;
+    return combineDims(
+      this.across === undefined
+        ? this.selectedNode!.localRowDims(row)
+        : drawnBox(this.selectedNode!, this.across, row),
+      this.transform
+    );
+  }
+
+  /** The datum of one row of its target ({@link GoFishNode.rowDatum}). */
+  public rowDatum(row: number): any {
+    return this.targetNode?.rowDatum(row) ?? this.datum;
+  }
+
   /** The target's geometry. A ref shares its target's local frame (it copies
    *  the target's `intrinsicDims` in `layout`), and its own `translate` maps
    *  that frame into the ref's parent, so the target's answer is the ref's. */
@@ -1163,18 +1184,24 @@ const drawnAsPoint = (node: GoFishNode): boolean =>
  * Where `space` draws `target`, a node inside it, as a box in the space's
  * own frame (see `GoFishRef.intrinsicDims`): the target sits in the space's
  * interior at the translates from it up to the space, and the space draws
- * the interior through its map (`GoFishNode.boxDrawnBy`).
+ * the interior through its map (`GoFishNode.boxDrawnBy`). With `row`, it is
+ * the box of that row of `target` alone.
  */
-function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
+function drawnBox(
+  target: GoFishNode,
+  space: GoFishNode,
+  row?: number
+): Dimensions {
   if (target.intrinsicDims === undefined)
     throw new Error(
       `[gofish] a mark outside a coordinate space read a mark inside it ` +
         `before the mark was laid out`
     );
-  const box = target.boxDrawnBy(space.drawInterior!, [
-    translateUpTo(target, space, 0),
-    translateUpTo(target, space, 1),
-  ]);
+  const box = target.boxDrawnBy(
+    space.drawInterior!,
+    [translateUpTo(target, space, 0), translateUpTo(target, space, 1)],
+    row
+  );
   const axisDims = (min: number, max: number) => ({
     min,
     size: max - min,

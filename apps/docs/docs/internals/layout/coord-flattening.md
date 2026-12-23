@@ -444,7 +444,10 @@ puts that box on the transform (`frame`), and the resampler cuts every path
 to it with the same cutter that cuts at a horizon (see below). Greenland is
 cut at the right edge of the bird migration map, as d3-geo's `clipExtent`
 cuts it. A mark placed at a point is not cut: it is drawn unless the item is
-wholly outside the budget, as above. Where the frame is only the
+wholly outside the budget, as above. A mark that [holds
+rows](/internals/frontend/mark-factory#one-node-for-many-rows) is one item,
+and is left out row by row: `INTERNAL_lower` takes which of its rows are
+drawn. Where the frame is only the
 budget the space fits its content to (no declared window, as a spiral's
 turns), a mark past it is not meant to be dropped, so layout warns of it
 (`past-frame`, see [the layout passes](/internals/layout/passes)). A label is not culled by its

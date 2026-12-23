@@ -1,0 +1,209 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki The Mark Factory — /internals/frontend/mark-factory
+// </gofish-wiki>
+
+/**
+ * One node for all the rows a mark is drawn for.
+ *
+ * `chart(rows).flow(scatter({ x, y })).mark(circle({ r }))` draws the circle
+ * once per row. A node per row is a tree of a hundred thousand nodes, each of
+ * which every pass visits and the layout places. So where nothing asks for
+ * the rows one by one, the mark is one node that holds them all
+ * (`GoFishNode.rowCount`): its channels are columns (`columns.ts`), and the
+ * operator gives it its positions as columns too, so it is the mark
+ * `circle({ cx, cy, r })` over many rows, which its own data places.
+ *
+ * It is the same mark by the same rules, so it draws the same picture, and
+ * nothing in a spec says which it is. {@link oneMark} decides.
+ */
+import { getQuantity, isValue, type MaybeValue } from "../data";
+import { columnOf, rangeOf } from "../columns";
+import { copyColumnTypes } from "../schema";
+import { Units, sameUnitVar, unitOf, withUnits } from "../measure";
+import type { GoFishNode } from "../_node";
+import type { LayerContext } from "./markResult";
+import type { Mark } from "../types";
+
+/** Why a mark is drawn with a node per row ({@link oneMark}). */
+export type NeedsNodes = { readonly needsNodes: string };
+
+export const needsNodes = (why: string): NeedsNodes => ({ needsNodes: why });
+
+export const isNeedsNodes = (v: object): v is NeedsNodes => "needsNodes" in v;
+
+/**
+ * A shape that can hold rows, as the mark factory leaves it on the mark it
+ * makes (`createMark`'s `overRows`): it reads the mark's channels over a
+ * list of rows, one group of one row each, and builds the one node over
+ * them. A modifier wraps the mark in a new one that has no such record, since
+ * it is applied to the node of each row.
+ */
+export type RowLeaf = {
+  node(
+    groups: readonly unknown[][],
+    data: unknown[],
+    context: LayerContext
+  ): Promise<GoFishNode | NeedsNodes>;
+};
+
+const ROW_LEAF = Symbol("gofish.rowLeaf");
+
+export const withRowLeaf = <M extends object>(mark: M, leaf: RowLeaf): M =>
+  Object.assign(mark, { [ROW_LEAF]: leaf });
+
+const rowLeafOf = (mark: unknown): RowLeaf | undefined =>
+  (mark as { [ROW_LEAF]?: RowLeaf })[ROW_LEAF];
+
+/**
+ * `named`, the bare shape `mark` under a name its chart gave it for the tier
+ * after it, holding rows as `mark` does: the one node over them takes the
+ * name (`name`), as the node of each row would. A name the spec wrote is a
+ * modifier like any other, and needs the node of each row.
+ */
+export const withNamedRowLeaf = <M extends object>(
+  named: M,
+  mark: unknown,
+  name: (node: GoFishNode, context: LayerContext) => void
+): M => {
+  const leaf = rowLeafOf(mark);
+  if (leaf === undefined) return named;
+  return withRowLeaf(named, {
+    async node(groups, data, context) {
+      const node = await leaf.node(groups, data, context);
+      if (!isNeedsNodes(node)) name(node, context);
+      return node;
+    },
+  });
+};
+
+/**
+ * How an operator places the marks of a split into one row each, when it
+ * does it by data alone (`OperatorConfig.placesRows`): the values it centers
+ * them at, one list for each of the two axes, and the node it builds around
+ * the one mark that holds the rows `kept`.
+ */
+export type RowPlaces = {
+  centers: readonly [
+    readonly (MaybeValue<number> | undefined)[],
+    readonly (MaybeValue<number> | undefined)[],
+  ];
+  arrange(mark: GoFishNode, kept: readonly number[]): Promise<GoFishNode>;
+};
+
+/**
+ * The one node that holds every row `mark` is drawn for, or why there must be
+ * a node for each. This is the one place that is decided, and every case is
+ * here or in the answers it asks for. A node per row is needed when:
+ *
+ * - The mark is not a bare shape that holds rows (`circle`, `ellipse`,
+ *   `rect`, `blank`). A function, a chart or a combinator can build anything
+ *   for a row, a connector or a text has no form over many, and a modifier
+ *   (`.name`, `.label`, `.zOrder`, `.hidden`, `.transition`, `.tooltip`,
+ *   `.translate`, `.cut`, ...) is applied to the node of each row. The mark
+ *   carries no {@link RowLeaf}.
+ * - Something reads the chart's marks one by one: the spec, by the name it
+ *   gave them; a legend that hangs on an example of the mark; or a later
+ *   tier. A later tier needs none when it reads no marks (a chart with data
+ *   of its own) or reads each mark's rows (`line`, which goes through a
+ *   point per row). The chart names its marks for all of these
+ *   (`ChartBuilder.ensureNamedMark`), and only for such a tier does the name
+ *   keep the {@link RowLeaf} ({@link withNamedRowLeaf}).
+ * - The marks are matched one by one by something further out
+ *   (`LayerContext.oneByOne`): a `time.sequence` around them, which moves
+ *   each mark from one keyframe to the next, or a `.transition()` on what
+ *   they are part of, which animates each from its own place.
+ * - The operator has a modifier of its own (`modified`), which is applied to
+ *   the node of each row.
+ * - The operator does not place each row at one datum on both axes
+ *   (`places`, from the operator): it groups rows with a `by`, so a mark is
+ *   drawn for several rows; it moves marks apart (`overlap`) or aligns them
+ *   on an axis with no field, which reads each mark's box; it stretches them
+ *   across a span; or it writes a point in three coordinates.
+ * - A position is not a finite number of one quantity: a category, whose
+ *   place is an index; a literal pixel; a value moved by pixels.
+ * - A channel of the mark needs its row's own node (the mark's own answer,
+ *   `RowLeaf.node`): an `effect`, a `live()` value, a callback in
+ *   Python, a pattern, a position of its own, or no value in some row, which
+ *   leaves that mark undrawn.
+ * - The rows disagree about what a channel is: data in one row and a literal
+ *   in another, or literals that differ, which no column holds
+ *   (`columnOf`).
+ * - The mark's size on an axis is not its own pixels, nor a glyph's (data in
+ *   another unit than the axis, `GoFishNode.isGlyph`). A size in the axis's
+ *   own unit is a length along it, a percent or `fr` is a share of a room,
+ *   and a mark with no size fills the room it is given: each is laid out
+ *   where the row is placed.
+ */
+export async function oneMark(q: {
+  mark: Mark<any>;
+  modified: boolean;
+  groups: readonly unknown[][];
+  data: unknown[];
+  places: () => Promise<RowPlaces | NeedsNodes>;
+  context: LayerContext;
+}): Promise<GoFishNode | NeedsNodes> {
+  const leaf = rowLeafOf(q.mark);
+  if (leaf === undefined) return needsNodes("the mark holds one row");
+  if (q.context.oneByOne) return needsNodes("the marks are matched one by one");
+  if (q.modified) return needsNodes("the operator has a modifier");
+  const places = await q.places();
+  if (isNeedsNodes(places)) return places;
+  const [x, y] = places.centers;
+  // A row with no value in a position has no place, so it is not drawn.
+  const kept = q.groups.flatMap((_, i) =>
+    x[i] !== undefined && y[i] !== undefined ? [i] : []
+  );
+  if (kept.length === 0) return needsNodes("there are no rows to draw");
+  const centers = [x, y].map((values) =>
+    columnOf(
+      kept.map((i) => values[i]!),
+      true
+    )
+  );
+  if (!centers.every((c) => c !== undefined && isValue(c)))
+    return needsNodes("a position is no number of data");
+  const all = kept.length === q.groups.length;
+  const node = await leaf.node(
+    all ? q.groups : kept.map((i) => q.groups[i]),
+    all
+      ? q.data
+      : copyColumnTypes(
+          kept.flatMap((i) => q.groups[i]),
+          q.data
+        ),
+    q.context
+  );
+  if (isNeedsNodes(node)) return node;
+  const unsized = sizesNeedNodes(node, centers as MaybeValue<number>[]);
+  if (unsized !== undefined) return unsized;
+  return places.arrange(node, kept);
+}
+
+/** Why the sizes of `node`, a mark over rows centered at `centers`, need a
+ *  node per row ({@link oneMark}), if they do. */
+function sizesNeedNodes(
+  node: GoFishNode,
+  centers: readonly MaybeValue<number>[]
+): NeedsNodes | undefined {
+  return withUnits(new Units(), () => {
+    for (const { size, embedded } of node.ownDims ?? []) {
+      if (embedded === true)
+        return needsNodes("a size is a length of its space");
+      if (typeof size === "number" && Number.isFinite(size)) continue;
+      if (!isValue(size as MaybeValue<number>))
+        return needsNodes("a size is no number of its own");
+      const data = size as MaybeValue<number>;
+      const { min, max } = rangeOf(data);
+      if (!(min >= 0 && Number.isFinite(max)))
+        return needsNodes("a size is less than 0");
+      const q = getQuantity(data);
+      const inUnitOf = (center: MaybeValue<number>) => {
+        const at = getQuantity(center);
+        return at !== undefined && sameUnitVar(unitOf(at), unitOf(q!));
+      };
+      if (q === undefined || centers.some(inUnitOf))
+        return needsNodes("a size is a length of its axis");
+    }
+    return undefined;
+  });
+}

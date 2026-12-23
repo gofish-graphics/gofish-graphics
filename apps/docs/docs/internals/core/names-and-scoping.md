@@ -593,7 +593,12 @@ the registry files the tier's marks under a key no string and no other tier
 can reach. It is the one name the library still writes into `_name`, where
 its tag answers to the string `"__gofish_layer"` like any token's tag. The
 tier needs only the registry, so the fix is to file its marks there without
-a tree name (#905).
+a tree name (#905). A mark with a name the user wrote is a node per row. A
+mark with this one may still be one node that holds every row, and the
+registry then has that node alone, when the later tier reads the rows (a
+`line`) or no marks at all (`ChartBuilder.readByRow`, see [One node for many
+rows](/internals/frontend/mark-factory#one-node-for-many-rows)). A ref to
+such a node has its rows' boxes (`GoFishRef.rowDims`).
 
 A token is plural like a string. `resolveReferences` registers every token
 before it resolves any ref, and each node that carries a token joins its

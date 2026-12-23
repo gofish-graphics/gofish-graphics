@@ -45,6 +45,7 @@ import {
 import { rect as generatedRect, baseBlank, squareSwatch } from "../shapes/rect";
 import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
 import { Ellipse } from "../shapes/ellipse";
+import { mapRows } from "../columns";
 import type { XYWHDims } from "../dims";
 import { Mark, MarkChild, Operator } from "../types";
 import {
@@ -558,11 +559,12 @@ export const circle = createMark(
       aspectRatio: 1,
       // `opacity` is a RAW channel, so a per-datum accessor has already been
       // evaluated against the row and wrapped; `Ellipse` paints a plain number.
-      opacity: opacity === undefined ? undefined : getValue(opacity),
+      opacity: opacity === undefined ? undefined : mapRows(opacity, getValue),
     });
   },
   MARK_CHANNELS.circle,
-  "circle"
+  "circle",
+  { overRows: true }
 );
 
 // A `RelationalMark` is a mark whose geometry is *derived* from other marks
@@ -686,7 +688,7 @@ function tagRelationalFusable(
   type: string,
   opts: Record<string, any>,
   inferred: InferredRelational,
-  temporal?: boolean
+  { temporal, readsRows }: Pick<RelationalFusable, "temporal" | "readsRows">
 ): void {
   const anchorOpts = pickAnchorOpts(opts);
   const fusable: RelationalFusable = {
@@ -694,6 +696,7 @@ function tagRelationalFusable(
     opts,
     inferred,
     temporal,
+    readsRows,
     anchorKeys: Object.keys(anchorOpts).filter(
       (k) => anchorOpts[k] !== undefined
     ),
@@ -853,6 +856,10 @@ export function createRelationalMark<O extends Record<string, unknown>>(
      *  `applyDefaultRelational` resolves `along` from the time tier and hands
      *  the clock down through `inferred.time`. */
     temporal?: boolean;
+    /** It goes through a point for each row its operands hold
+     *  (`GoFishNode.rowCount`), and asks nothing else of them, so the marks
+     *  of the tier before it need no node each. */
+    readsRows?: boolean;
     /** The bag mark may also stand in `.flow(...)` (`enclose`, its
      *  descriptor's `flowStep`): there it is applied to each group's
      *  subtree as its one fresh operand (`flowStepOperator` in compose.ts),
@@ -1071,7 +1078,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
       );
     };
     const result = withWire(nameableMark(mark), { type, opts });
-    tagRelationalFusable(result, type, opts, inferred, config.temporal);
+    tagRelationalFusable(result, type, opts, inferred, config);
     withFlowStep(result, config.flowStep);
     return result;
   }
@@ -1335,7 +1342,8 @@ const lineConnector = createRelationalMark<LineOptions>(
         children
       ),
       pathSwatch(o as SwatchStyle)
-    )
+    ),
+  { readsRows: true }
 );
 
 /**

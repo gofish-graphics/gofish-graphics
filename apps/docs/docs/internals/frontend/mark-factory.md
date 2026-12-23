@@ -6,6 +6,8 @@ status: draft
 covers:
   - packages/gofish-graphics/src/ast/withGoFish.ts
   - packages/gofish-graphics/src/ast/channels.ts
+  - packages/gofish-graphics/src/ast/columns.ts
+  - packages/gofish-graphics/src/ast/marks/rowMarks.ts
   - packages/gofish-graphics/src/ast/marks/chart.ts
   - packages/gofish-graphics/src/ast/marks/markResult.ts
   - packages/gofish-graphics/src/ast/constraints/relationalPaint.ts
@@ -380,6 +382,59 @@ empty scope's `.mark(...)`: over rows it fuses, over marks it connects them
 `chart()` binds its partition's rows the same way as a `spread([...])` child,
 a `layer([...])` child or the mark of a flow, and a chain sits in each of
 them by the same rule as a chart.
+
+### One node for many rows
+
+`chart(rows).flow(scatter({ x, y })).mark(circle({ r }))` draws the circle
+once per row, and nothing in it asks for the circles one by one. So the
+circle is one node that holds every row (`GoFishNode.rowCount`), instead of
+a node per row that every pass visits and the solver places (#1009). It is
+the same mark by the same rules, and a spec does not say which it is.
+
+A shape that can hold rows is written once, over rows, and a mark of one row
+is the case where there is one. `createMark(Ellipse, channels, "ellipse", { overRows: true })` says that the shape is written that way. Its channels may
+then be **columns** (`columns.ts`): a `NumberColumn` is a data value of one
+quantity whose numbers are a `Float64Array`, and a `CodeColumn` holds
+anything else, a color above all, as an integer code per row and the list of
+the distinct values, in the order they first appear. The shape reads a
+channel with `at(value, row)`, and what it declares once for the whole mark
+(its type, its paints) with `rangeOf` and `valuesInOrder`. A value that is
+the same in every row is not a column, and `at` gives it back as it is, so
+the body does not ask which it has. `circle`, `ellipse`, `rect` and `blank`
+hold rows.
+
+`createMark` reads each row's channels with the rules above, over the row's
+one-row group, and `columnOf` gathers a channel's values into a column. The
+operator gives the node its positions as a column on each axis, the centers
+in `ownDims`. So a circle with rows under a scatter is `circle({ cx, cy, r
+})` with columns: its own data places it, and the scatter's layer has one
+child and no constraint.
+
+The passes read the node like this:
+
+- Its **type** covers the rows' values, and its **claim** is the envelope of
+  the rows' claims (`centeredExtent` in `extent.ts`).
+- **Layout** runs the shape's `layout` once per row and keeps the boxes in
+  one array. The node's box is the box around them, and `rowDims(row)` is
+  one row's.
+- **Lowering** runs `lower` once per row. Each item carries that row's datum
+  (`rowDatum`) and an id of its own, the node's `uid` and the row
+  (`rowId`; `nodeOfItem` reads the node back off it). A coordinate space that
+  leaves out what lies past its frame, or behind its surface, leaves out rows.
+- A **connector** goes through one point per row of each operand, so a line
+  over ten thousand rows has one operand.
+
+`oneMark` in `marks/rowMarks.ts` decides whether the mark is one node, when
+an operator that can place rows (`OperatorConfig.placesRows`, which only
+`scatter` has) meets a mark that can hold them. Its comment lists every case
+that needs a node per row, with the reason: a modifier on the mark or on the
+scatter, a scatter with `by`, `overlap` or a span, a position on one axis or
+at a category, a size in the unit of its axis, and so on. In each of them it
+returns why (`needsNodes`), and the operator builds a node per row. A mark
+is also a node per row where something further out matches marks one by one:
+a `time.sequence`, or a `.transition()` on what the mark is part of
+(`LayerContext.oneByOne`, which the operator or the modifier sets on the
+scope it builds its marks in).
 
 ## `.name()`, `.label()`, `.zOrder()`, and `.translate()`
 
@@ -761,9 +816,12 @@ plus a connector tier —
 
 The anchor tier is invisible in the strong sense: a `blank` node is a hidden
 rect, and the bake stops at a hidden node no compositor reads, so it lowers to
-no display items at all (see [Render Pass 4](/internals/layout/passes)). The one
-anchor per row costs layout and a `selectAll` target but no DOM element and no
-hit-test entry. Never painting is the blank's own: a label on it shows unless
+no display items at all (see [Render Pass 4](/internals/layout/passes)). The
+anchors are one node that holds the rows where nothing needs one each (see
+[One node for many rows](#one-node-for-many-rows)): `line` goes through a
+point per row (`readsRows` in its descriptor), so it does not need them,
+while a `ribbon` still gets an anchor node per row. They cost layout but no
+DOM element and no hit-test entry. Never painting is the blank's own: a label on it shows unless
 the blank is `.hidden()`. Since no option makes it paint, `blank()` takes no paint-only
 options (no stroke or corner radius); its `fill` stays only to seed the color
 scale.

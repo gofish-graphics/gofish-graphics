@@ -15,12 +15,14 @@ import * as Pwl from "./solver/pwl";
 import { interval, union, width, type Interval } from "../util/interval";
 import type { Size } from "./dims";
 import { isValue, type MaybeValue } from "./data";
+import { NumberColumn, rangeOf } from "./columns";
 import {
   isCONTINUOUS,
   niceContinuous,
   axisOver,
   domainOver,
   isOneValue,
+  originIs,
   placeBaseline,
   type AxisTicks,
   type CONTINUOUS_TYPE,
@@ -84,9 +86,11 @@ export const impliedExtent = (space: UnderlyingSpace): Extent | undefined => {
  * report their size), on an axis of type `space`: it reaches `lo` pixels
  * before its origin and `hi` past it, at any σ. A text, or a rect or ellipse
  * of literal size, claims this, so whatever composes it leaves it room. On
- * an undefined axis the box is all there is. On a pinned point (a glyph
- * placed at a datum) the box sits around the datum's pixel, `lo` below it
- * and `hi` above. Any other type claims what the type implies.
+ * an undefined axis the box is all there is. On a pinned axis (a glyph
+ * placed at a datum, once per row of its data) a box sits around each
+ * datum's pixel, `lo` below it and `hi` above, so the claim reaches `lo`
+ * below the least datum and `hi` above the greatest. Any other type claims
+ * what the type implies.
  */
 export const boxExtent = (
   space: UnderlyingSpace,
@@ -95,11 +99,54 @@ export const boxExtent = (
 ): Extent | undefined => {
   if (space.kind === "undefined")
     return Extent(Pwl.affine(0, hi), Pwl.affine(0, lo));
-  if (isOneValue(space) && space.origin === "pinned") {
-    const at = space.dataInterval.min;
-    return Extent(Pwl.affine(at, hi), Pwl.affine(-at, lo));
+  if (originIs(space, "pinned")) {
+    const { min, max } = space.dataInterval;
+    return Extent(Pwl.affine(max, hi), Pwl.affine(-min, lo));
   }
   return impliedExtent(space);
+};
+
+/**
+ * The claim of a glyph its own data centers at `center`, when the widest of
+ * its rows is `widest` pixels wide: half its width on each side of its
+ * datum. For a mark that holds rows it is the hull of the rows' claims. Rows
+ * of one width reach past the least and the greatest datum by half of it.
+ * Rows sized by data (`size` a column) are the envelope of one line per row,
+ * `at·σ + half`, less the lines another row's covers at every σ (one with a
+ * greater datum and at least its width).
+ */
+export const centeredExtent = (
+  center: MaybeValue<number>,
+  size: MaybeValue<number>,
+  widest: number,
+  rows: number
+): Extent => {
+  const { min, max } = rangeOf(center);
+  if (!(size instanceof NumberColumn))
+    return Extent(Pwl.affine(max, widest / 2), Pwl.affine(-min, widest / 2));
+  const most = size.range.max;
+  const place = Float64Array.from({ length: rows }, (_, row) =>
+    center instanceof NumberColumn ? center.values[row] : min
+  );
+  const half = size.values.map((v) =>
+    most > 0 ? (v / most) * (widest / 2) : 0
+  );
+  const order = Uint32Array.from({ length: rows }, (_, row) => row).sort(
+    (a, b) => place[a] - place[b]
+  );
+  // The side that reaches along `sign`, from the farthest datum inward.
+  const side = (sign: 1 | -1): Pwl.Value => {
+    const lines: Pwl.Value[] = [];
+    let covered = -Infinity;
+    for (let k = 0; k < rows; k++) {
+      const row = order[sign === 1 ? rows - 1 - k : k];
+      if (half[row] <= covered) continue;
+      covered = half[row];
+      lines.push(Pwl.affine(sign * place[row], half[row]));
+    }
+    return Pwl.envelope(lines);
+  };
+  return Extent(side(1), side(-1));
 };
 
 /** Where a box axis starts, in its parent's pixels, when its claim is

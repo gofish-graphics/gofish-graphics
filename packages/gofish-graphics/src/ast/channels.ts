@@ -701,6 +701,18 @@ export async function resolveValue(
   return Object.fromEntries(entries.map(([k], i) => [k, resolved[i]]));
 }
 
+/** Whether a channel value is one {@link resolveChannelAccessors} resolves
+ *  over the rows before inference: a batch accessor or a pattern. */
+const toResolve = (spec: unknown, value: unknown): boolean =>
+  holdsBatchAccessor(value) || isPatternChannel(spec, value);
+
+/** Whether {@link resolveChannelAccessors} has anything to do for `opts`. */
+export const needsResolving = (
+  opts: Record<string, unknown>,
+  channels: Record<string, unknown>
+): boolean =>
+  Object.keys(channels).some((k) => toResolve(channels[k], opts[k]));
+
 /**
  * Resolve the batch accessors in the channels of `opts`, so channel inference
  * stays synchronous (#1080). A Python lambda reaches JS as an accessor with a
@@ -721,9 +733,8 @@ export function resolveChannelAccessors<O extends Record<string, any>>(
   rowsOf: () => readonly unknown[],
   groupsOf?: () => readonly (readonly unknown[])[]
 ): O | Promise<O> {
-  const keys = Object.keys(channels ?? {}).filter(
-    (k) =>
-      holdsBatchAccessor(opts[k]) || isPatternChannel(channels![k], opts[k])
+  const keys = Object.keys(channels ?? {}).filter((k) =>
+    toResolve(channels![k], opts[k])
   );
   if (keys.length === 0) return opts;
   const rows = rowsOf();
