@@ -91,6 +91,8 @@ A cost is a list of numbers, added place by place and compared in order.
 
 For charts, the prices in the description come first and then the largest scale. `chart({ worth })` weighs the scale against the prices instead, which is better in practice: with prices first, a label on one row can win with bars of almost no length.
 
+The proposed default is `worth: (s) => -100 * Math.log(s)`: a price of 1 is worth 1 percent of scale, so prices mean the same whatever the data. It is checked only on the nine bar charts in `figures.mjs`, and only for a scale that is a plain number, i.e., not inside a box whose own size has a scale in it.
+
 A cost may promise two things, which only make the search faster:
 
 - `monotone`: growing never costs less further right, and a smaller row or box never costs more. PEP asks for the first.
@@ -213,4 +215,4 @@ All 3013 documents that fit were best with the limit too. With no limit, a narro
 3. **Two scales that depend on each other**, such as x and y in one chart, and rounding an axis to nice numbers. A box has one scale.
 4. **GoFish itself.** Its functions of the scale (`solver/pwl.ts`) are made for sums and maxes, which have no jumps. A choice has them.
 5. Railroad loops that run right to left, rows that stretch to the full width, collapsing brackets, and alignment choices.
-6. **Syntax.** Nothing here is a proposal for what a user writes.
+6. **Syntax** is proposed on the first tab of `../index.html` and is not signed off. `page.mjs` writes that page and `figures.mjs` draws its pictures.

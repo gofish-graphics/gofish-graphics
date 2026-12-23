@@ -1,0 +1,648 @@
+// The pictures of the proposal page, one list of panels for each example: `node figures.mjs` checks them and prints what was chosen.
+// They use the default cost the page proposes: overflow, then prices, where a price of 1 is worth 1 percent of scale.
+import { chart, knuthPlass } from "./costs.mjs";
+import {
+  box,
+  br,
+  choose,
+  data,
+  edge,
+  leaf,
+  lines,
+  places,
+  prefer,
+  row,
+  solve,
+  stack,
+  wrap,
+} from "./solver.mjs";
+import { steps } from "./steps.mjs";
+const CH = 6.6,
+  LH = 14,
+  BLUE = "#4c78a8",
+  PALE = "#eaf0f7",
+  GREY = "#777";
+const text = (x, y, t, more = "") =>
+  `<text x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" xml:space="preserve" ${more}>${t}</text>`;
+const rect = (x, y, w, h, fill, more = "") =>
+  `<rect x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" width="${+w.toFixed(2)}" height="${+h.toFixed(2)}" fill="${fill}" ${more}/>`;
+const panel = (title, w, h, body) => ({ title, w, h, body });
+const PERCENT = { worth: (s) => -100 * Math.log(s) };
+export const said = [];
+// the best layout under the default cost, checked against the list of trades between prices and scale
+const best = (d, W, H, name, check = true) => {
+  const s = solve(box(d, { w: W, h: H, fit: true }), W, chart(PERCENT));
+  // the waffle and the largest type have no prices, so the largest scale is the answer
+  const trades =
+    check &&
+    steps(solve(box(d, { w: W, h: H }), W, chart())).map(
+      (t) => (t.cost[0] ?? 0) - 100 * Math.log(t.scale)
+    );
+  const agrees = check
+    ? Math.abs(Math.min(...trades) - s.cost[1]) < 1e-3
+      ? `the best of ${trades.length} trades`
+      : `WRONG ${Math.min(...trades)}`
+    : "";
+  said.push(
+    `${name}: cost ${s.cost.map((c) => +c.toFixed(1))}, ${s.ms} ms ${agrees}`
+  );
+  return { all: places(s.m) };
+};
+const fish = [
+  ["Bluegill", 46],
+  ["Largemouth bass", 31],
+  ["Channel catfish", 24],
+  ["Yellow perch", 38],
+  ["Rainbow trout", 17],
+  ["Northern pike", 9],
+];
+const label = (name, w, h) =>
+  box(
+    wrap(
+      name.split(" ").map((t) => leaf(t.length * CH, LH, { text: t })),
+      leaf(CH),
+      br({ cost: [0, 1] })
+    ),
+    { w, h }
+  );
+
+// ---- labels under bars
+const under = (W, H = 190) => {
+  const n = fish.length;
+  const plot = (margin, lab) => {
+    const band = (W - margin) / n;
+    return stack([
+      row([
+        leaf(margin, 0),
+        ...fish.map(([, v]) =>
+          leaf(
+            band,
+            data(v, LH),
+            { bar: true, value: v },
+            { above: data(v, LH) }
+          )
+        ),
+      ]),
+      leaf(0, 6),
+      row([leaf(margin, 0), ...fish.map(([name]) => lab(name, band))]),
+    ]);
+  };
+  const turned = (deg) => {
+    const a = (deg * Math.PI) / 180,
+      s = Math.sin(a),
+      c = Math.cos(a);
+    const margin = Math.max(
+      0,
+      ...fish.map(([name], i) => {
+        const before = (i + 0.5) / n;
+        return (
+          (name.length * CH * c + (LH / 2) * s - before * W) / (1 - before)
+        );
+      })
+    );
+    return plot(margin, (name, band) =>
+      box(
+        leaf(
+          LH / s,
+          name.length * CH * s + LH * c,
+          { text: name, a, band },
+          { above: 0 }
+        ),
+        { w: band }
+      )
+    );
+  };
+  const { all } = best(
+    prefer(10, [
+      plot(0, (name, w) => label(name, w - 6)),
+      turned(45),
+      turned(90),
+    ]),
+    W,
+    H,
+    `under ${W}`
+  );
+  const g = [],
+    bars = all.filter((q) => q.d.s?.bar);
+  for (const { d, x, y, w, h } of all.filter((q) => q.d.s)) {
+    const q = d.s;
+    if (q.bar)
+      g.push(
+        rect(x + w * 0.12, y + LH, w * 0.76, h - LH, BLUE),
+        text(x + w / 2, y + LH - 4, q.value, 'text-anchor="middle"')
+      );
+    else if (q.a)
+      g.push(
+        `<text transform="translate(${(x + q.band / 2 + 4 * Math.sin(q.a)).toFixed(2)},${(y + 8 * Math.cos(q.a)).toFixed(2)}) rotate(${(-q.a * 180) / Math.PI})" text-anchor="end">${q.text}</text>`
+      );
+  }
+  // the upright labels: words on one row of one band are one text
+  const rows = new Map(),
+    band = bars[0].w;
+  for (const { d, x, y } of all.filter((q) => q.d.s?.text && !q.d.s.a)) {
+    const i = bars.findIndex(
+        (b) =>
+          Math.abs(b.x - x) < band &&
+          fish[bars.indexOf(b)][0].includes(d.s.text)
+      ),
+      k = `${i},${y.toFixed(1)}`;
+    rows.set(k, { i, y, t: [...(rows.get(k)?.t ?? []), d.s.text] });
+  }
+  for (const { i, y, t } of rows.values())
+    g.push(text((i + 0.5) * band, y + 11, t.join(" "), 'text-anchor="middle"'));
+  return panel(`${W} px`, W, H + 4, g.join(""));
+};
+
+// ---- labels beside bars, no closer than `apart`
+const beside = (H, apart, W = 230) => {
+  const pitch = (H + apart) / fish.length,
+    h = pitch - apart;
+  const widths = [
+    ...new Set(
+      fish.flatMap(([n]) => [n, ...n.split(" ")]).map((t) => t.length)
+    ),
+  ].sort((a, b) => b - a);
+  const d = choose(
+    widths.map((w) =>
+      stack(
+        fish.flatMap(([name, v], i) => [
+          ...(i ? [leaf(0, apart)] : []),
+          row([
+            label(name, w * CH, h),
+            leaf(6, 0),
+            leaf(data(v), LH, { bar: v }),
+            leaf(20, 0),
+          ]),
+        ])
+      )
+    )
+  );
+  const { all } = best(d, W, H, `beside ${H}, ${apart} apart`);
+  return panel(
+    `${H} px tall, ${apart} px apart`,
+    W,
+    H,
+    all
+      .filter((q) => q.d.s)
+      .map(({ d: { s: q }, x, y, w }) =>
+        q.bar
+          ? rect(x, y, w, LH, BLUE) + text(x + w + 4, y + 11, q.bar)
+          : text(x, y + 11, q.text)
+      )
+      .join("")
+  );
+};
+
+// ---- labels in or after bars
+const inside = (W) => {
+  const long = (n) => n.length * CH + 10,
+    H = 26 * fish.length - 6;
+  const { all } = best(
+    stack(
+      fish.flatMap(([name, v], i) => [
+        ...(i ? [leaf(0, 6)] : []),
+        prefer(1, [
+          box(leaf(long(name), 20, { text: name, inside: true }), {
+            w: data(v),
+            h: 20,
+            s: { bar: true },
+          }),
+          row([
+            leaf(data(v), 20, { bar: true }),
+            leaf(long(name), 20, { text: name }),
+          ]),
+        ]),
+      ])
+    ),
+    W,
+    H,
+    `inside ${W}`
+  );
+  return panel(
+    `${W} px`,
+    W,
+    H,
+    all
+      .filter((q) => q.d.s)
+      .map(({ d: { s: q }, x, y, w, h }) =>
+        q.bar
+          ? rect(x, y, w, h, BLUE)
+          : text(x + 5, y + 14, q.text, q.inside ? 'fill="white"' : "")
+      )
+      .join("")
+  );
+};
+
+// ---- a waffle: the largest cell
+const waffle = (W, H) => {
+  const kinds = [
+    ["#4c78a8", 31],
+    ["#e08214", 24],
+    ["#59a14f", 18],
+  ].flatMap(([c, n]) => Array(n).fill(c));
+  // many rows of breaks reach the same cell size. The picture takes the one that fills each row before the next
+  const { all } = best(
+    wrap(kinds.map(() => leaf(data(1), data(1), {}))),
+    W,
+    H,
+    `waffle ${W}x${H}`,
+    false
+  );
+  const size = all.find((q) => q.d.s).w,
+    cols = Math.floor(W / size + 1e-6);
+  return panel(
+    `${W} by ${H} px`,
+    W,
+    H,
+    kinds
+      .map((c, i) =>
+        rect(
+          (i % cols) * size + 0.75,
+          Math.floor(i / cols) * size + 0.75,
+          size - 1.5,
+          size - 1.5,
+          c
+        )
+      )
+      .join("")
+  );
+};
+
+// ---- the largest type that fits
+const type = (t, W, H) => {
+  const { all } = best(
+    wrap(
+      t.split(" ").map((q) => leaf(data(0.6 * q.length), data(1.2), { t: q })),
+      leaf(data(0.6))
+    ),
+    W,
+    H,
+    `type ${W}x${H}`,
+    false
+  );
+  return panel(
+    `${W} by ${H} px`,
+    W,
+    H,
+    all
+      .filter((q) => q.d.s)
+      .map(({ d, x, y, h }) =>
+        text(x, y + h * 0.78, d.s.t, `font-size="${(h / 1.2).toFixed(2)}"`)
+      )
+      .join("")
+  );
+};
+
+// ---- a flex row: 1, 2, 1
+const flex = (W) => {
+  const col = (fr, t) =>
+    row([
+      leaf(8),
+      box(
+        wrap(
+          t.split(" ").map((q) => leaf(q.length * CH, LH, { t: q })),
+          leaf(CH),
+          br({ cost: [0, 1] })
+        ),
+        { w: data(fr), s: { col: true } }
+      ),
+      leaf(8),
+    ]);
+  const s = solve(
+      box(
+        row([
+          col(1, "Bluegill"),
+          col(2, "Largemouth bass and rainbow trout"),
+          col(1, "Northern pike"),
+        ]),
+        { w: W, fit: true }
+      ),
+      W,
+      chart()
+    ),
+    all = places(s.m).filter((q) => q.d.s);
+  const H = Math.max(...all.map((q) => q.y + q.h)) + 8;
+  return panel(
+    `${W} px`,
+    W,
+    H,
+    all
+      .map(({ d: { s: q }, x, y, w }) =>
+        q.col
+          ? rect(x - 4, 0, w + 8, H, PALE)
+          : text(x, 4 + y - Math.min(...all.map((q) => q.y)) + 11, q.t)
+      )
+      .join("")
+  );
+};
+
+// ---- a justified paragraph
+const paragraph = (W) => {
+  const sp = 65536,
+    w = (n) => Math.round(n * sp);
+  const words =
+    "A line of text is a row of words with a spring between each two. The row picks how far its springs move so that it fills the room it has, which is how a flex row shares what is left over, and how a chart picks the scale of its axis.".split(
+      " "
+    );
+  const s = solve(
+      edge(
+        row([
+          ...words.flatMap((t, i) => {
+            const word = leaf(w(t.length * CH), w(LH + 1), t);
+            return i
+              ? [
+                  choose([
+                    leaf(w(CH), 0, undefined, {
+                      stretch: w(CH),
+                      shrink: w(CH / 2),
+                    }),
+                    br(),
+                  ]),
+                  word,
+                ]
+              : [word];
+          }),
+          leaf(0, 0, undefined, { stretch: 1e15 }),
+        ])
+      ),
+      w(W),
+      knuthPlass({ tolerance: 10000 })
+    ),
+    all = places(s.m);
+  said.push(`paragraph ${W}: ${s.ms} ms`);
+  return panel(
+    `${W} px`,
+    W,
+    Math.max(...all.map((q) => q.y + q.h)) / sp,
+    all
+      .filter((q) => q.d.s)
+      .map((q) => text(q.x / sp, q.y / sp + 11, q.d.s))
+      .join("")
+  );
+};
+
+// ---- code: a call on one row, or its arguments on rows of their own, two columns in. A break costs 1
+const code = (cols) => {
+  const v = (s) => leaf(s.length * CH, LH + 1, s),
+    nl = () => br({ cost: [0, 1] });
+  const join = (xs, sep) =>
+    row(xs.flatMap((x, i) => (i < xs.length - 1 ? [x, v(","), sep()] : [x])));
+  const inline = (e) =>
+    typeof e === "string"
+      ? v(e)
+      : row([
+          v(e[0] + "("),
+          join(e.slice(1).map(inline), () => v(" ")),
+          v(")"),
+        ]);
+  const pretty = (e) =>
+    typeof e === "string"
+      ? v(e)
+      : choose([
+          inline(e),
+          row([
+            v(e[0] + "("),
+            edge(row([nl(), join(e.slice(1).map(pretty), nl)]), 2 * CH),
+            nl(),
+            v(")"),
+          ]),
+        ]);
+  const s = solve(
+      pretty([
+        "chart",
+        "fish",
+        ["spread", "species", "x"],
+        ["rect", ["height", "count"], ["fill", "lake", "blues"]],
+      ]),
+      cols * CH,
+      chart()
+    ),
+    all = places(s.m);
+  said.push(`code ${cols}: cost ${s.cost}, ${s.ms} ms`);
+  return panel(
+    `${cols} columns`,
+    cols * CH,
+    Math.max(...all.map((q) => q.y + q.h)),
+    all
+      .filter((q) => q.d.s)
+      .map((q) => text(q.x, q.y + 11, q.d.s))
+      .join("")
+  );
+};
+
+// ---- a railroad diagram
+const rails = (W) => {
+  let id = 0;
+  const node = (g, depth = 0) => {
+    if (typeof g === "string") {
+      const n = { word: g, id: id++ };
+      return {
+        d: leaf(g.length * CH + 12, 26, n),
+        first: n.id,
+        last: n.id,
+        edges: [],
+      };
+    }
+    if (Array.isArray(g)) {
+      const ns = g.map((q) => node(q, depth));
+      return {
+        d: wrap(
+          ns.map((n) => n.d),
+          leaf(12),
+          row([
+            leaf(10),
+            br({ cost: [0, 16 ** depth] }),
+            leaf(10, 36, undefined, { above: 23 }),
+          ])
+        ),
+        first: ns[0].first,
+        last: ns.at(-1).last,
+        edges: [
+          ...ns.flatMap((n) => n.edges),
+          ...ns.slice(1).map((n, i) => [ns[i].last, n.first]),
+        ],
+      };
+    }
+    const [a, b] = [node(g.a, depth + 1), node(g.b, depth + 1)],
+      [i, o] = [id++, id++];
+    return {
+      d: row([
+        leaf(14, 0, { id: i, in: true }),
+        box(lines(a.d, b.d)),
+        leaf(14, 0, { id: o, out: true }),
+      ]),
+      first: i,
+      last: o,
+      edges: [
+        ...a.edges,
+        ...b.edges,
+        [i, a.first],
+        [i, b.first],
+        [a.last, o],
+        [b.last, o],
+      ],
+    };
+  };
+  const g = node([
+    "SELECT",
+    { a: "DISTINCT", b: "ALL" },
+    { a: "*", b: ["column", { a: ["AS", "alias"], b: "," }] },
+    "FROM",
+    "table",
+    { a: ["WHERE", "condition"], b: ["GROUP", "BY", "column"] },
+    ";",
+  ]);
+  const s = solve(g.d, W, chart()),
+    all = places(s.m);
+  said.push(`railroad ${W}: ${s.ms} ms`);
+  const at = new Map(
+    all
+      .filter((q) => q.d.s)
+      .map((q) => [
+        q.d.s.id,
+        { ...q.d.s, x: q.x, y: q.y + q.h / 2, r: q.x + q.w },
+      ])
+  );
+  const rail = ([i, j]) => {
+    const a = at.get(i),
+      b = at.get(j),
+      from = a.in ? a.x : a.r,
+      to = b.out ? b.r : b.x;
+    if (Math.abs(a.y - b.y) < 0.01) return `M${from},${a.y}H${to}`;
+    if (to < from)
+      return `M${from},${a.y}h6V${b.y - 18}H${to - 6}V${b.y}H${to}`;
+    return a.in
+      ? `M${from},${a.y}h7V${b.y}H${to}`
+      : `M${from},${a.y}H${to - 7}V${b.y}H${to}`;
+  };
+  return panel(
+    `${W} px`,
+    W,
+    Math.max(...all.map((q) => q.y + q.h)),
+    `<path d="${g.edges.map(rail).join("")}" fill="none" stroke="#888" stroke-width="1.5"/>` +
+      [...at.values()]
+        .filter((q) => q.word)
+        .map(
+          (q) =>
+            rect(q.x, q.y - 9, q.r - q.x, 18, PALE, `rx="9" stroke="${BLUE}"`) +
+            text((q.x + q.r) / 2, q.y + 4, q.word, 'text-anchor="middle"')
+        )
+        .join("")
+  );
+};
+
+// ---- a tidy tree with one label width: one whole tree for each width, and the best is kept. No choice inside the tree
+const tidy = (W) => {
+  const T = (name, ...kids) => ({ name, kids });
+  const t = T(
+    "Freshwater fish",
+    T("Sunfish family", T("Largemouth bass"), T("Bluegill sunfish")),
+    T(
+      "Salmon family",
+      T("Sea-run rainbow trout"),
+      T("Landlocked Atlantic salmon")
+    ),
+    T("Northern pike")
+  );
+  const GAP = 12,
+    lay = (w) => {
+      const node = (n) => {
+        const rows = [""];
+        for (const q of n.name.split(" ")) {
+          const more = (rows.at(-1) + " " + q).trim();
+          if (more.length * CH <= w || !rows.at(-1))
+            rows[rows.length - 1] = more;
+          else rows.push(q);
+        }
+        const wide = Math.max(...rows.map((r) => r.length * CH)) + 8,
+          kids = n.kids.map(node),
+          xs = kids.length ? [0] : [];
+        const need = (a, b) =>
+          Math.max(
+            ...a.out
+              .slice(0, b.out.length)
+              .map((o, d) => o[1] - b.out[d][0] + GAP)
+          );
+        for (let j = 1; j < kids.length; j++) {
+          xs[j] = xs[j - 1] + need(kids[j - 1], kids[j]);
+          for (let i = j - 2; i >= 0; i--) {
+            const push = xs[i] + need(kids[i], kids[j]) - xs[j];
+            if (push > 0)
+              for (let q = i + 1; q <= j; q++)
+                xs[q] += (push * (q - i)) / (j - i);
+          }
+        }
+        const mid = kids.length ? xs.at(-1) / 2 : 0,
+          out = [[-wide / 2, wide / 2]];
+        kids.forEach((k, i) =>
+          k.out.forEach(([l, r], d) => {
+            const o = (out[d + 1] ??= [Infinity, -Infinity]);
+            o[0] = Math.min(o[0], xs[i] - mid + l);
+            o[1] = Math.max(o[1], xs[i] - mid + r);
+          })
+        );
+        return { rows, wide, kids, xs: xs.map((x) => x - mid), out };
+      };
+      const r = node(t),
+        left = Math.min(...r.out.map((o) => o[0])),
+        width = Math.max(...r.out.map((o) => o[1])) - left;
+      return { r, left, width };
+    };
+  const all = [180, 110, 70].map((w, i) => ({ ...lay(w), w, price: 5 * i }));
+  const c = (q) => [Math.max(0, q.width - W), q.price];
+  const b = all.reduce((a, q) =>
+    c(q)[0] < c(a)[0] || (c(q)[0] === c(a)[0] && c(q)[1] < c(a)[1]) ? q : a
+  );
+  said.push(
+    `tidy ${W}: label width ${b.w}, tree ${b.width.toFixed(0)} px, all ${all.map((q) => q.width.toFixed(0))}`
+  );
+  const hs = [],
+    g = [];
+  const tall = (n, d) => {
+    hs[d] = Math.max(hs[d] ?? 0, n.rows.length * LH + 6);
+    n.kids.forEach((k) => tall(k, d + 1));
+  };
+  tall(b.r, 0);
+  const ys = hs.map((_, d) => hs.slice(0, d).reduce((a, h) => a + h + 24, 0));
+  const draw = (n, x, d) => {
+    const h = n.rows.length * LH + 6;
+    n.kids.forEach((k, i) => {
+      g.push(
+        `<path d="M${x},${ys[d] + h}V${ys[d + 1] - 12}H${x + n.xs[i]}V${ys[d + 1]}" fill="none" stroke="#aaa"/>`
+      );
+      draw(k, x + n.xs[i], d + 1);
+    });
+    g.push(
+      rect(x - n.wide / 2, ys[d], n.wide, h, PALE, 'rx="3"'),
+      ...n.rows.map((r, i) =>
+        text(x, ys[d] + 14 + i * LH, r, 'text-anchor="middle"')
+      )
+    );
+  };
+  draw(b.r, (W - b.width) / 2 - b.left, 0);
+  return panel(
+    `${W} px, labels up to ${b.w} px`,
+    W,
+    ys.at(-1) + hs.at(-1),
+    g.join("")
+  );
+};
+
+export const figures = {
+  under: [690, 460, 270].map((w) => under(w)),
+  beside: [beside(180, 2), beside(180, 10), beside(250, 10)],
+  inside: [420, 260, 150].map(inside),
+  waffle: [waffle(360, 180), waffle(180, 240), waffle(420, 80)],
+  type: [
+    type("Fish caught in six lakes", 330, 110),
+    type("Fish caught in six lakes", 150, 150),
+  ],
+  flex: [600, 320].map(flex),
+  paragraph: [560, 330, 230].map(paragraph),
+  code: [74, 44, 24].map(code),
+  rails: [900, 420].map(rails),
+  tidy: [680, 530, 340].map(tidy),
+};
+export const svg = ({ w, h, body, title }, name) =>
+  `<figure class="bf-p"><figcaption>${title}</figcaption><svg viewBox="-1 -1 ${w + 2} ${Math.ceil(h) + 2}" width="${w + 2}" role="img" aria-label="${name}, ${title}" font-family="'IBM Plex Mono', Menlo, monospace" font-size="11" fill="#222">${rect(0, 0, w, h, "none", 'stroke="#ddd"')}${body}</svg></figure>`;
+if (process.argv[1].endsWith("figures.mjs")) console.log(said.join("\n"));

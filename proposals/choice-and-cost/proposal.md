@@ -2,6 +2,8 @@
 
 Status: proposal, not implemented. Advances #486 (choice operator), #122 (wrap operator) and #1194 (tick density, label angle and placement as one mechanism).
 
+Updated 2026-12-23: the first two tabs of `index.html` (written by `best-fit/page.mjs`) propose the current syntax and design. They replace the parts below on costs and wrapping, and `firstFit` has since been built (#1488).
+
 ## Summary
 
 - Add one operator, `firstFit` and `bestFit`, which lists alternatives in order of preference. You can use it as a node over child subtrees, and you can also use it as the value of an option, e.g. `angle: firstFit([0, 45, 90])` or `cols: firstFit({ from: 4, to: 24 })`.
