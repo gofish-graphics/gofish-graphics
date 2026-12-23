@@ -18,6 +18,19 @@ export type RefProxy = GoFishRef & {
 };
 
 /**
+ * The plural of {@link RefProxy}: every node `selectAll(name)` finds, and,
+ * with a path, every node the path finds in each of them.
+ */
+export type SelectAll = GoFishRef & {
+  readonly multiplicity: "all";
+  path(...segments: (string | number)[]): SelectAll;
+} & {
+  readonly [k: string]: SelectAll;
+};
+
+type Path = (Token | string | number)[];
+
+/**
  * Names that pass through to the underlying GoFishRef instead of being
  * treated as path segments. Children registered with one of these names
  * cannot be reached via dotted access — fall back to `.path("name")` or
@@ -75,24 +88,32 @@ const RESERVED_KEYS = (): ReadonlySet<string> =>
     ...PLACEABLE_OPTIONAL_KEYS,
   ]));
 
-const proxyFor = (selection: (Token | string | number)[]): RefProxy => {
-  const target = new GoFishRef({ selection });
+/** A path as a chainable ref: `ref`'s, or with `multiplicity: "all"`
+ *  `selectAll`'s. */
+function pathRef(selection: Path): RefProxy;
+function pathRef(selection: Path, multiplicity: "all"): SelectAll;
+function pathRef(selection: Path, multiplicity?: "all"): GoFishRef {
+  const target = new GoFishRef({ selection, multiplicity });
+  const extend = (...segments: (string | number)[]) =>
+    pathRef([...selection, ...segments], multiplicity as "all");
   return new Proxy(target, {
     get(t, prop, receiver) {
       if (typeof prop === "symbol") return Reflect.get(t, prop, receiver);
-      if (prop === "path") {
-        return (...segments: (string | number)[]) =>
-          proxyFor([...selection, ...segments]);
-      }
+      if (prop === "path") return extend;
       if (RESERVED_KEYS().has(prop)) return Reflect.get(t, prop, receiver);
       // Numeric-string keys (proxy[2], proxy["3"]) coerce to number so
       // resolveSelection treats them as positional indices, not scope-tags.
       const seg: string | number = /^\d+$/.test(prop) ? Number(prop) : prop;
-      return proxyFor([...selection, seg]);
+      return extend(seg);
     },
-  }) as unknown as RefProxy;
-};
+  });
+}
 
+/**
+ * `ref(name)`: one named node, in a layout (looked up at layout time) or as
+ * chart data (looked up when the chart is built; an error unless exactly one
+ * node matches). A token's ref takes a path. {@link selectAll} is the plural.
+ */
 export function ref(token: Token): RefProxy;
 export function ref(
   selectionOrNode:
@@ -103,7 +124,7 @@ export function ref(
 ): GoFishRef;
 export function ref(selectionOrNode: any): GoFishRef {
   if (isToken(selectionOrNode)) {
-    return proxyFor([selectionOrNode]);
+    return pathRef([selectionOrNode]);
   }
   if (typeof selectionOrNode === "string" || Array.isArray(selectionOrNode)) {
     return new GoFishRef({ selection: selectionOrNode });
@@ -113,3 +134,13 @@ export function ref(selectionOrNode: any): GoFishRef {
     return new GoFishRef({ node: selectionOrNode });
   }
 }
+
+/**
+ * `selectAll(name)`: every node named `name` (a string, or a `createName`
+ * token, which names every node a repeated mark made), as chart data. A path
+ * after it (`selectAll("boxes").out`) steps into each of them, as a `ref`'s
+ * path steps into one. Names are looked up when the chart is built, so a
+ * layer may be named after the selection is written.
+ */
+export const selectAll = (name: string | Token): SelectAll =>
+  pathRef([name], "all");

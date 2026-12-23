@@ -754,6 +754,7 @@ const COMBINATOR_ONLY = [
   "atop",
   "position",
   "arrow",
+  "attach",
 ];
 for (const wireType of COMBINATOR_ONLY) {
   const d = COMBINATOR_MARKS[wireType];

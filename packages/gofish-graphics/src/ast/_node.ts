@@ -1418,6 +1418,10 @@ export class GoFishNode {
   /** Set when a node is built as one that never paints (`blank()`): it is
    *  hidden whatever `.hidden()` says ({@link isHidden}). */
   public _neverPaints = false;
+  /** Set by an `attach`: its first child is what it is made of, and the
+   *  others hang off that child's edge, in a room the edge gives them
+   *  ({@link ownChildren}). */
+  public _oneSided = false;
   /** Set by an `effect` option (`drawEffect.ts`): the filter the node's
    *  whole drawing is drawn under. A filtered node is a bake boundary. */
   public _filter: NodeFilter | undefined = undefined;
@@ -1623,6 +1627,10 @@ export class GoFishNode {
   /** Set on a layer by `layer`: what the claim walk reads of it. A node
    *  with none is not a layer. */
   public claimWalk?: ClaimWalk;
+  /** Set by a construct that is its first child, moved (a `position`, an
+   *  `attach`), so a tooltip on it, and what a label on it reads,
+   *  are that child's (`describedNode`). */
+  public movesContent?: boolean;
   /** Set by a construct that solves σ for its content against a room it
    *  claims itself: whether it does on `axis` ({@link ownsScope}). A layer
    *  does where it has a size of its own; a coordinate space does on both
@@ -2512,6 +2520,12 @@ export class GoFishNode {
   }
   private _beingClaimed = false;
 
+  /** The children this node's type, claim and scope are made of: all of
+   *  them, or an `attach`'s mark alone. */
+  private get ownChildren(): readonly GoFishAST[] {
+    return this._oneSided ? this.children.slice(0, 1) : this.children;
+  }
+
   /** One run of {@link resolveExtent}. */
   private claimOnce(): Size<Extent | undefined> {
     const spaces = this.resolveUnderlyingSpace();
@@ -2603,7 +2617,7 @@ export class GoFishNode {
       return (
         !own &&
         (this.isScope(dim) ||
-          this.children.some(
+          this.ownChildren.some(
             (c) => c instanceof GoFishNode && c._claimMemo.reads?.[dim] === true
           ))
       );
@@ -2772,7 +2786,7 @@ export class GoFishNode {
     const v = lengthIn(len, () =>
       this.parent === undefined
         ? this.canvasRoom(axis)
-        : this.parent.roomFor(axis, `${this.type}'s ${printLength(len)}`)
+        : this.parent.roomFor(axis, `${this.type}'s ${printLength(len)}`, this)
     );
     this._claimMemo.lengths[axis] = v;
     return v;
@@ -2978,13 +2992,15 @@ export class GoFishNode {
    *
    * A room that is given only at layout, from outside a scope whose content
    * is in a σ of its own (a share-sized node, a facet panel, a region cell,
-   * a `tile` cell, a coordinate space), is neither a constant nor a σ term
+   * a `tile` cell, a coordinate space, the edge an `attach` lays its contents
+   * along), is neither a constant nor a σ term
    * of the content's scope, so a percent there is an error.
    * TODO(#1176): a percent inside such a scope needs its room, a term of the
    * outer σ, inside the inner scope's claim.
    */
-  public roomFor(axis: 0 | 1, what: string): Pwl.Value {
-    for (let n: GoFishNode = this; ; n = n.parent!) {
+  public roomFor(axis: 0 | 1, what: string, child?: GoFishNode): Pwl.Value {
+    // `from` is the child of `n` the length is in, when it is not `n`'s own.
+    for (let n: GoFishNode = this, from = child; ; from = n, n = n.parent!) {
       const len = n.lengthOn(axis);
       if (len !== undefined) {
         const px = n.lengthPx(axis);
@@ -3007,7 +3023,10 @@ export class GoFishNode {
             : n.parent !== undefined && n.isScope(axis)
               ? `the room ${n.type} is given at layout (a facet panel, a ` +
                 `region cell or a tile cell)`
-              : undefined;
+              : (n._oneSided && from !== undefined && from !== n.children[0]) ||
+                  (n.isBand(axis) && n.onEdge(axis))
+                ? "the edge it is attached to, whose length is known at layout"
+                : undefined;
       if (given !== undefined)
         throw new Error(
           `${what}: its room is ${given}, which a percent cannot be laid ` +
@@ -3016,6 +3035,16 @@ export class GoFishNode {
       if (n.parent === undefined) return n.canvasRoom(axis);
       if (n.isBand(axis)) return Pwl.SIGMA;
     }
+  }
+
+  /** Whether this node is in what an `attach` lays along an edge, short of
+   *  a scope: the σ it is drawn at is the mark's, not a share of the edge. */
+  private onEdge(axis: 0 | 1): boolean {
+    for (let n: GoFishNode = this; n.parent !== undefined; n = n.parent) {
+      if (n.parent._oneSided && n.parent.children[0] !== n) return true;
+      if (n.isScope(axis)) return false;
+    }
+    return false;
   }
 
   /** Whether this node's room on `axis` is one share of its scope, a band
@@ -3027,7 +3056,7 @@ export class GoFishNode {
     if (this.children.length === 0 || !this.inShare(axis)) return false;
     if (chainOn(this, axis) !== undefined) return false;
     let filled = false;
-    for (const c of this.children) {
+    for (const c of this.ownChildren) {
       if (c instanceof GoFishNode && c.lengthOn(axis) !== undefined) continue;
       if (!(c instanceof GoFishNode) || !c.fillsShape(axis)) return false;
       filled = true;
@@ -3062,7 +3091,7 @@ export class GoFishNode {
     return (
       !own &&
       (scope ||
-        this.children.every((c) => c instanceof GoFishNode && childFills(c)))
+        this.ownChildren.every((c) => c instanceof GoFishNode && childFills(c)))
     );
   }
 
@@ -3206,7 +3235,7 @@ export class GoFishNode {
     if (memo[axis] !== undefined) return memo[axis]!;
     const result =
       this._underlyingSpace?.[axis]?.kind === "continuous" ||
-      this.children.some(
+      this.ownChildren.some(
         (c) =>
           c instanceof GoFishNode && !c.isScope(axis) && c.carriesData(axis)
       );

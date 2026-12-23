@@ -62,6 +62,8 @@ arg shape: a second positional argument means combinator form; no second
 arg means operator form.
 
 Both forms also get the standard structural `.translate({ x?, y? })` modifier.
+The combinator form, a mark, also gets `.anchors({ ... })` from
+`attachModifiers`, as every mark does (see the mark factory essay).
 It wraps the operator's produced node instead of merging `x`/`y` into the
 operator's own options. That distinction matters for operators like `scatter`:
 `scatter({ by: "lake", x: "lake" }).translate({ y: 50 })` keeps `x: "lake"` as

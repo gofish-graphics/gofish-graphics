@@ -106,6 +106,26 @@ for the API.
           "$ref": "#/$defs/SelectRefIR"
         },
         {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/SelectRefIR"
+              },
+              {
+                "required": ["mode"],
+                "properties": {
+                  "mode": {
+                    "const": "all"
+                  }
+                }
+              }
+            ]
+          },
+          "description": "A list of selectAll(...) selections, one after another."
+        },
+        {
           "type": "object",
           "required": ["type"],
           "properties": {
@@ -954,7 +974,7 @@ for the API.
       ]
     },
     "SelectRefIR": {
-      "description": "A reference to the nodes of a named layer: ref(name) (mode \"one\" or absent) or selectAll(name) (mode \"all\").",
+      "description": "A reference to the nodes of a named layer: ref(name) (mode \"one\" or absent) or selectAll(name) (mode \"all\"). A selectAll may have a path, which steps into each of its nodes by a name inside it or a position.",
       "type": "object",
       "required": ["type", "layer"],
       "additionalProperties": false,
@@ -963,10 +983,51 @@ for the API.
           "const": "select"
         },
         "layer": {
-          "type": "string"
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "description": "A Python create_name(...) token.",
+              "type": "object",
+              "required": ["__gofish_token", "__tag"],
+              "additionalProperties": false,
+              "properties": {
+                "__gofish_token": {
+                  "type": "string"
+                },
+                "__tag": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          }
         },
         "mode": {
           "enum": ["one", "all"]
+        }
+      },
+      "dependentSchemas": {
+        "path": {
+          "required": ["mode"],
+          "properties": {
+            "mode": {
+              "const": "all"
+            }
+          }
         }
       }
     },
@@ -1147,7 +1208,7 @@ for the API.
     "ResolveOperator": {
       "description": "Dereference reference columns into the drawn nodes they name (`resolve(cols, { from, key? })`).",
       "type": "object",
-      "required": ["type", "cols"],
+      "required": ["type", "cols", "from"],
       "additionalProperties": true,
       "properties": {
         "type": {
@@ -1161,8 +1222,8 @@ for the API.
           "description": "Local columns holding references to resolve in place."
         },
         "from": {
-          "type": "string",
-          "description": "The `selectAll(layerName)` of a prior layer whose nodes the columns are matched against."
+          "$ref": "#/$defs/SelectRefIR",
+          "description": "The `selectAll(name)` of a prior layer whose nodes the columns are matched against, with or without a path (`selectAll(name).out`)."
         },
         "key": {
           "type": "string",
@@ -1186,7 +1247,7 @@ for the API.
       }
     },
     "JoinOperator": {
-      "description": "One-to-many equi-join of the incoming rows against an inlined `right` table on a shared `on` key.",
+      "description": "One-to-many equi-join of the incoming rows against an inlined `right` table on an `on` key.",
       "type": "object",
       "required": ["type", "on", "right"],
       "additionalProperties": true,
@@ -1195,8 +1256,18 @@ for the API.
           "const": "join"
         },
         "on": {
-          "type": "string",
-          "description": "Shared key field matched between the incoming rows and `right`."
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "The key the rows are matched on: a field both the incoming rows and `right` have, or one `{ left: right }` pair, the incoming rows' field and the `right` table's."
         },
         "right": {
           "type": "array",

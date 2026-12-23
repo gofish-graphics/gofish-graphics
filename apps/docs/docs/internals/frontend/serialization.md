@@ -143,7 +143,7 @@ So `"layer"` names one thing, the combinator, and the chain has its own type.
 The type is named for what it is, the `.layer(...)` chain; its `tiers` are
 the tiers that `previous-tier` data (below) speaks of.
 
-A chart's `data` is one of three:
+A chart's `data` is one of four:
 
 - `{type: "table", id, keys?, values?}` names rows of the chart's own, and
   `keys` and `values` the column types they were `typed` with. The rows travel
@@ -153,8 +153,12 @@ A chart's `data` is one of three:
   renderer, two hosts). The ids are the writer's own, unique within one
   document; both writers mint them in walk order (`t0`, `t1`, ...), and the
   same rows object, used by two charts, is one table.
-- `{type: "select", layer, mode?}` reads the marks a sibling named
-  (`ref(name)`, `selectAll(name)`).
+- `{type: "select", layer, path?, mode?}` reads the marks a sibling named
+  (`ref(name)`, `selectAll(name)`). A `selectAll`'s path
+  (`selectAll("nodes").out`) is its `path`, a list of names and positions. A
+  `createName(...)` token crosses as its sentinel in `layer`.
+- A list of such selects, all of mode `"all"`, is
+  `chart([selectAll("a"), selectAll("b")])`.
 - `{type: "previous-tier"}` marks an empty `chart()` scope: its rows are the
   enclosing scope's. Inside a `layer-chain` that is the previous tier's
   marks; in a mark position it is the rows of the partition the chart sits
@@ -1278,13 +1282,18 @@ in the design improvements:
 ## Bridge extensions (Python widget)
 
 The Python wrapper emits a few sentinels that are not part of the
-public schema — they extend it for the round-trip across anywidget:
+public schema — they extend it for the round-trip across anywidget. The JS
+emitter writes two of them too: a mark named by a `createName` token gets a
+`{__gofish_token}` sentinel (`TableIds.token`, one id per token in the
+document), and a component built by `componentMark` (`withGoFish.ts`; a
+mark's `.anchors({ ... })` is one) gets `__scope: true`. The deserializer
+reads `__scope` back with the same `componentMark`:
 
 | Sentinel            | Meaning                                                                 |
 | ------------------- | ----------------------------------------------------------------------- |
 | `{__gofish_lambda}` | A Python callable; the JS deserializer wires it to an async accessor.   |
 | `{__gofish_token}`  | A hygienic-name token; resolved via a per-render token map.             |
-| `__scope: true`     | The `@mark` decorator's scope-wrap signal.                              |
+| `__scope: true`     | A component: the `@mark` decorator's (or `componentMark`'s) seal.       |
 | `__datum` / `__key` | A mark applied to its input, Python `mark(d, key)` (JS `mark(d, key)`). |
 
 A `{__gofish_lambda}` sentinel may sit at any depth of a channel option, not

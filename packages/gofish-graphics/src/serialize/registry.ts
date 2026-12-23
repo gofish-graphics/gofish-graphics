@@ -31,7 +31,6 @@ import {
   filter,
   resolve as resolveOp,
   join as joinOp,
-  selectAll,
   intersect,
   layer,
   line,
@@ -57,6 +56,7 @@ import { table } from "../ast/graphicalOperators/table";
 import { tile } from "../ast/graphicalOperators/tile";
 import { pack } from "../ast/graphicalOperators/pack";
 import { partition } from "../ast/graphicalOperators/partition";
+import { attach } from "../ast/marks/attach";
 // `cut` (the pure slice primitive, returns an array of slice node promises)
 // and `cutMark` (the expand-mark form) — the deserializer dispatches
 // between them by context: a `cut` IR node used as a chart `.mark(...)` →
@@ -331,6 +331,7 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   layer,
   position,
   arrow,
+  attach,
   // The compositing operators (#1267).
   union,
   intersect,
@@ -435,17 +436,10 @@ export const OPERATOR_BUILDERS: Record<
     // Data always flows as a list, so the lambda gets the list itself.
     return derive((d: any[]) => callForRows(bridge, lambdaId, d));
   },
-  // The IR names the layer to resolve against as a string; the factory takes
-  // a selection.
+  // The factory takes the columns as its first argument.
   resolve: (opts) => {
-    if (typeof opts.from !== "string") {
-      throw new Error(
-        "resolve operator IR is missing a string `from` (the layer name to " +
-          "resolve against) — the Python/JS emitters always include it."
-      );
-    }
     return resolveOp(opts.cols as string[], {
-      from: selectAll(opts.from),
+      from: opts.from as GoFishRef,
       key: opts.key as string | undefined,
     });
   },
@@ -453,7 +447,10 @@ export const OPERATOR_BUILDERS: Record<
   // predicate function `field(name).between(...)` builds from it.
   filter: (opts) => filter(fieldPredicate(opts.predicate)),
   // The factory takes the right-hand table as its first argument.
-  join: (opts) => joinOp(opts.right as any[], { on: opts.on as string }),
+  join: (opts) =>
+    joinOp(opts.right as any[], {
+      on: opts.on as string | Record<string, string>,
+    }),
   // The factory takes the prefix as its only argument.
   log: (opts) => log(opts.prefix),
 };

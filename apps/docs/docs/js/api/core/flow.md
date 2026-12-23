@@ -52,3 +52,32 @@ Composed fragments may be nested. `compose()` with no arguments is an identity
 operator. When a fragment is added to `.flow()`, GoFish expands it into its
 constituent operators, so a composed flow behaves exactly like the same
 operators written out one by one.
+
+## `anchor(...)` and `flow(...).anchor(...)` {#anchor}
+
+`flow(...operators)` is `chart().flow(...operators)`: a chart with no data of
+its own, which takes the rows of the place it sits in.
+
+`.anchor({ at, size?, alignment? })` ends such a flow in anchors, for a mark's
+[`.anchors({ ... })`](/js/api/core/mark#anchors). An anchor is a hidden mark (a
+[`blank`](/js/api/marks/blank)) that connectors end on. With no flow,
+`anchor({ at, size?, alignment? })` is one anchor for the whole mark. Neither
+is a chart or a mark on its own.
+
+```ts
+rect({ w: 12, h: "value" }).anchors({
+  in: anchor({ at: "x-start" }),
+  out: flow(
+    join(links, { on: { name: "source" } }),
+    stack({ by: "id", dir: "y" })
+  ).anchor({ at: "x-end", size: "value" }),
+});
+```
+
+| Parameter   | Type                                           | Description                                                                                            |
+| ----------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `at`        | `"x-start" \| "x-end" \| "y-start" \| "y-end"` | The edge of the mark the anchors are laid out along, as in [`attach`](/js/api/operators/attach)        |
+| `size`      | `number \| string \| fr`                       | Each anchor's length along the edge: its `h` on an x edge, its `w` on a y edge. Omitted, it is a point |
+| `alignment` | `"start" \| "middle" \| "end"`                 | Where the anchors sit in the length of the edge, as in `attach`. Default `"middle"`                    |
+
+The flow's chart draws no axes.
