@@ -601,6 +601,21 @@ async function main() {
     list.push({ small: 8 });
     same("so a change to it is read", valuesOf(list, "small"), [7, 2, 3, 8]);
 
+    // Text of several runs, with values of one hash ("Aa" and "BB").
+    const words = ["Aa", "BB", null, "", "é", "Aa", "BB", "e", null, "é"];
+    for (const type of [new Arrow.Utf8(), new Arrow.LargeUtf8()]) {
+      const vector = Arrow.vectorFromArray(words, type);
+      const table = new Arrow.Table({
+        w: vector.concat(vector.slice(3, 8) as any) as any,
+      });
+      const all = [...words, ...words.slice(3, 8)];
+      same(
+        `text columns read as their values (${type})`,
+        valuesOf(readArrow(table as any) as Row[], "w"),
+        all
+      );
+    }
+
     const sales = arrow(rows, { n: new Arrow.Int32() });
     const byMonth = arrow(
       rows.map((r, i) => ({ when: Date.UTC(2024, i % 12, 3), count: r.count })),

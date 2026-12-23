@@ -52,11 +52,13 @@ import { setColumnTypes, Unit, type ColumnTypes } from "./schema";
 const Type = {
   Int: 2,
   Float: 3,
+  Utf8: 5,
   Date: 8,
   Timestamp: 10,
   List: 12,
   Struct: 13,
   FixedSizeList: 16,
+  LargeUtf8: 20,
   Dictionary: -1,
 } as const;
 
@@ -200,7 +202,61 @@ function readVector(
   if (vector.nullCount === 0 && isPlainNumeric(f.type))
     return { kind: "number", values: Float64Array.from(vector.toArray()) };
   const read = orNull(convert);
-  return columnOf(vector.length, (i) => read(vector.get(i)));
+  const at = textAt(vector) ?? ((i: number) => vector.get(i));
+  return columnOf(vector.length, (i) => read(at(i)));
+}
+
+/** A run of an Arrow text column's values: value `i` is the bytes from
+ *  `valueOffsets[i]` to `valueOffsets[i + 1]`. */
+type TextRun = {
+  readonly length: number;
+  readonly values: Uint8Array;
+  readonly valueOffsets: Int32Array | BigInt64Array;
+};
+
+/**
+ * Item `i` of a text column, or undefined for any other column. A column of
+ * text mostly repeats a few values, and turning bytes into a string is what
+ * reading one costs, so each value is looked up by its bytes and decoded
+ * (`vector.get`) only the first time it is met.
+ */
+function textAt(
+  vector: ArrowVector
+): ((i: number) => string | null) | undefined {
+  const { typeId } = vector.type;
+  if (typeId !== Type.Utf8 && typeId !== Type.LargeUtf8) return undefined;
+  const runs = (vector as { data?: readonly TextRun[] }).data;
+  if (!runs?.every((r) => r.values instanceof Uint8Array && r.valueOffsets))
+    return undefined;
+  /** The values met so far, by a hash of their bytes. */
+  type Met = { bytes: Uint8Array; text: string; next?: Met };
+  const met = new Map<number, Met>();
+  // The run the last item was in, and the place of its first item.
+  let run = 0;
+  let first = 0;
+  return (i) => {
+    if (vector.nullCount > 0 && !vector.isValid(i)) return null;
+    if (i < first) run = first = 0;
+    while (i - first >= runs[run].length) first += runs[run++].length;
+    const { values, valueOffsets } = runs[run];
+    const start = Number(valueOffsets[i - first]);
+    const end = Number(valueOffsets[i - first + 1]);
+    let hash = end - start;
+    for (let b = start; b < end; b++)
+      hash = (Math.imul(hash, 31) + values[b]) | 0;
+    const chain = met.get(hash);
+    for (let m = chain; m !== undefined; m = m.next) {
+      const { bytes } = m;
+      let b = 0;
+      if (bytes.length === end - start)
+        while (b < bytes.length && bytes[b] === values[start + b]) b++;
+      else continue;
+      if (b === bytes.length) return m.text;
+    }
+    const text: string = vector.get(i);
+    met.set(hash, { bytes: values.subarray(start, end), text, next: chain });
+    return text;
+  };
 }
 
 /** How to turn one value of a table record's field `f` into JS (see the
