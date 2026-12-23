@@ -450,10 +450,11 @@ def _wire_options(
 def _select_ref(proxy: "_RefProxy") -> Dict[str, Any]:
     """A ref by a layer name (`ref(name)`, `select_all(name)`) as its wire
     form, `SelectRefIR`: `{"type": "select", "layer": name, "mode": "one" |
-    "all"}`, "one" for a singular `ref(name)`, "all" for `select_all(name)`.
+    "all"}`, "one" for a singular `ref(name)`, "all" for `select_all(name)`,
+    whose path, if it has one, is `path`.
     Chart data takes it, and so does an option that names nodes."""
-    selection = proxy._sel()
-    if len(selection) != 1 or not isinstance(selection[0], str):
+    layer, *path = proxy._sel()
+    if proxy.multiplicity != "all" and (path or isinstance(layer, Token)):
         raise ValueError(
             "a ref used as a layer selection must be a flat single-name "
             "selection (e.g. `ref(\"bars\")` / `select_all(\"bars\")`); "
@@ -461,9 +462,14 @@ def _select_ref(proxy: "_RefProxy") -> Dict[str, Any]:
         )
     return {
         "type": "select",
-        "layer": selection[0],
+        "layer": layer.to_dict() if isinstance(layer, Token) else layer,
+        **({"path": path} if path else {}),
         "mode": proxy.multiplicity or "one",
     }
+
+
+def _is_select_all(value: Any) -> bool:
+    return isinstance(value, _RefProxy) and value.multiplicity == "all"
 
 
 def _mark_in_option(m: "_Root", payload: "_Payload") -> Any:
@@ -473,7 +479,7 @@ def _mark_in_option(m: "_Root", payload: "_Payload") -> Any:
     `SelectRefIR` chart data takes; any other mark (a `ref(...)`, a
     `.relate()` operand) is its IR, and ``payload`` collects what ships
     beside it."""
-    if getattr(m, "multiplicity", None) == "all":
+    if _is_select_all(m):
         return _select_ref(m)
     return m.to_dict(payload)
 
@@ -839,6 +845,40 @@ class Mark(_Root):
         new_mark._labels = [*self._labels, _label_spec(accessor, options)]
         return new_mark
 
+    def anchors(self, **sets: "AnchorSink") -> "Mark":
+        """Hang named sets of anchors off this mark. Each keyword is a set's
+        name, and its value an ``anchor(at=..., size=...)`` or a
+        ``flow(...).anchor(at=..., size=...)`` over the
+        mark's own rows. A trailing underscore is dropped from a name, so
+        ``in_=`` names the set ``"in"``. Mirrors JS
+        ``mark.anchors({ in: ..., out: ... })``.
+
+        It is short for an ``attach`` per set, each wrapping the one before,
+        of the mark so far and the set's chart,
+        ``flow.mark(blank(h=size).name(create_name(name)))`` (``w`` on a y
+        edge), made a component as ``@mark`` makes one, so the sets' names
+        are its own.
+
+        Returns:
+            The component Mark.
+        """
+        result: Mark = self
+        for key, sink in sets.items():
+            if not isinstance(sink, AnchorSink):
+                raise TypeError(
+                    f".anchors({key}=...): each value is an "
+                    "anchor(at=..., size=...) or a "
+                    "flow(...).anchor(at=..., size=...)."
+                )
+            name = key[:-1] if key.endswith("_") else key
+            # The sink's size runs along the edge: an x edge runs along y.
+            along = "h" if str(sink.at).startswith("x") else "w"
+            size = {} if sink.size is None else {along: sink.size}
+            hung = sink.flow.mark(blank(**size).name(create_name(name)))
+            result = attach([result, hung], at=sink.at, alignment=sink.alignment)
+        result._is_scope = True
+        return result
+
     def children(self) -> List[Any]:
         """The mark positions this mark holds: a combinator's children."""
         return self._children or []
@@ -1046,6 +1086,7 @@ from ._generated import (  # noqa: E402
     atop,
     position,
     arrow,
+    attach,
     _spread_opts,
     _stack_opts,
     _scatter_opts,
@@ -1638,6 +1679,28 @@ class ChartBuilder(_Root):
         """
         return LayerBuilder([self, child])
 
+    def anchor(
+        self,
+        *,
+        at: str,
+        size: Optional[Any] = None,
+        alignment: Optional[str] = None,
+    ) -> "AnchorSink":
+        """End this flow in anchors, for a mark's ``.anchors(...)``:
+        ``flow(...).anchor(at=..., size=..., alignment=...)`` is
+        ``chart(axes=False).flow(...).mark(blank(h=size))`` (``w`` on a y
+        edge), with the edge of the mark the anchors are laid out along (``at``) and where they
+        sit in its length (``alignment``), as ``attach`` takes them. The
+        chart draws no axes. It is not a chart on its own. Mirrors JS
+        ``.anchor({ at, size, alignment })``.
+        """
+        return AnchorSink(
+            flow=self._with(options={**self.options, "axes": False}),
+            at=at,
+            size=size,
+            alignment=alignment,
+        )
+
     def _uses_previous_marks(self) -> bool:
         """True for an empty ``chart()`` scope (data defers to the prev tier)."""
         return self.data is _PREVIOUS_LAYER_MARKS
@@ -1718,6 +1781,13 @@ class ChartBuilder(_Root):
             data_ir: Any = {"type": "previous-tier"}
         elif isinstance(self.data, _RefProxy):
             data_ir = _select_ref(self.data)
+        elif isinstance(self.data, list) and any(map(_is_select_all, self.data)):
+            # A list of `select_all(...)`s: their nodes, one after another.
+            if not all(map(_is_select_all, self.data)):
+                raise TypeError(
+                    "chart data that lists a select_all(...) lists only those"
+                )
+            data_ir = [_select_ref(item) for item in self.data]
         else:
             data_ir = payload.table(self.data)
 
@@ -1968,11 +2038,14 @@ class _RefProxy(Mark):
         if name.startswith("_") or name in _REF_PROXY_RESERVED:
             raise AttributeError(name)
         if name == "path":
-            return lambda *segs: _RefProxy(self._sel() + list(segs))
-        return _RefProxy(self._sel() + [name])
+            return self._extend
+        return self._extend(name)
 
     def __getitem__(self, idx):
-        return _RefProxy(self._sel() + [idx])
+        return self._extend(idx)
+
+    def _extend(self, *segs: Any) -> "_RefProxy":
+        return _RefProxy(self._sel() + list(segs), multiplicity=self.multiplicity)
 
     def translate(self, x: Optional[float] = None, y: Optional[float] = None) -> "_RefProxy":
         translated = _RefProxy(self._sel(), multiplicity=self.multiplicity)
@@ -2299,7 +2372,12 @@ def partition(
     return Operator("partition", **_partition_opts(**options))
 
 
-def resolve(cols: List[str], *, from_: Any, key: Optional[str] = None) -> Operator:
+def resolve(
+    cols: List[str],
+    *,
+    from_: Any,
+    key: Optional[str] = None,
+) -> Operator:
     """Resolve reference columns into the drawn nodes they name.
 
     For each row, the values in ``cols`` are matched against the keyed nodes of
@@ -2311,31 +2389,27 @@ def resolve(cols: List[str], *, from_: Any, key: Optional[str] = None) -> Operat
     Args:
         cols: Column names holding references to resolve in place.
         from_: ``select_all(layer_name)`` (or a layer-name string) whose nodes the
-            columns are matched against.
+            columns are matched against. It may have a path:
+            ``select_all("boxes").out`` is the nodes named ``out`` in each box.
         key: Optional match field; defaults to the field those nodes were grouped
             by (e.g. ``scatter(by="id")`` ⇒ match on ``id``).
 
     Returns:
         Operator object — IR ``{type: "resolve", cols, from, key?}``.
     """
-    if isinstance(from_, _RefProxy):
-        selection = from_._sel()
-        if len(selection) != 1 or not isinstance(selection[0], str):
-            raise ValueError('resolve(from_=...) must be select_all("layer_name")')
-        from_name = selection[0]
-    elif isinstance(from_, str):
-        from_name = from_
-    else:
+    if isinstance(from_, str):
+        from_ = select_all(from_)
+    if not _is_select_all(from_):
         raise TypeError(
-            'resolve(from_=...) expects select_all(name) or a layer-name string'
+            "resolve(from_=...) expects select_all(name) or a layer-name string"
         )
-    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": from_name}
+    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": _select_ref(from_)}
     if key is not None:
         op_kwargs["key"] = key
     return Operator("resolve", **op_kwargs)
 
 
-def join(right: Any, *, on: str) -> Operator:
+def join(right: Any, *, on: Union[str, Dict[str, str]]) -> Operator:
     """One-to-many equi-join of the incoming rows against another table.
 
     For each incoming (left) row, every ``right`` row whose ``on`` value matches
@@ -2359,12 +2433,22 @@ def join(right: Any, *, on: str) -> Operator:
     Args:
         right: The right-hand table — a list of row dicts, or any dataframe
             narwhals supports (pandas, polars, pyarrow, DuckDB relation, etc.).
-        on: Shared key field matched between the incoming rows and ``right``.
+        on: The key the rows are matched on: a field both the incoming rows
+            and ``right`` have, or one ``{left: right}`` pair, the incoming
+            rows' field and the ``right`` table's
+            (``on={"name": "source"}``).
 
     Returns:
         Operator object — IR ``{type: "join", on, right}``.
     """
     from .arrow_utils import to_records
+
+    if isinstance(on, dict) and (
+        len(on) != 1 or not all(isinstance(v, str) for v in on.values())
+    ):
+        raise ValueError(
+            f'join(on=...): on is a field name, or one {{left: "right"}} pair; got {on!r}'
+        )
 
     right_rows: List[Any] = to_records(right)
     return Operator("join", on=on, right=right_rows)
@@ -2531,6 +2615,41 @@ def table(
     if by is not None:
         options["by"] = by
     return Operator("table", **_table_opts(**options))
+
+
+class AnchorSink:
+    """Anchors to hang on an edge, made by ``anchor(at=..., size=...)`` or
+    ``flow(...).anchor(at=..., size=...)``: the value of one keyword of a
+    mark's ``.anchors(...)``. Mirrors the JS ``AnchorSink``."""
+
+    def __init__(
+        self,
+        *,
+        flow: "ChartBuilder",
+        at: str,
+        size: Optional[Any] = None,
+        alignment: Optional[str] = None,
+    ):
+        self.flow = flow
+        self.at = at
+        self.size = size
+        self.alignment = alignment
+
+
+def flow(*ops: Union[Operator, Composed]) -> ChartBuilder:
+    """``flow(*ops)`` is ``chart().flow(*ops)``: a chart with no data of its
+    own, which takes the rows of the place it sits in. Mirrors JS
+    ``flow(...ops)``."""
+    return chart().flow(*ops)
+
+
+def anchor(
+    *, at: str, size: Optional[Any] = None, alignment: Optional[str] = None
+) -> AnchorSink:
+    """``anchor(at=..., size=..., alignment=...)`` is ``flow().anchor(...)``:
+    one anchor for the whole mark, a value of a mark's ``.anchors(...)``.
+    Mirrors JS ``anchor({ at, size, alignment })``."""
+    return flow().anchor(at=at, size=size, alignment=alignment)
 
 
 def log(prefix: Optional[str] = None) -> Operator:
@@ -3327,7 +3446,7 @@ def assign_gradient_color(gradient_config: dict, t: float) -> str:
 # Layer selection
 
 
-def select_all(layer_name: str) -> _RefProxy:
+def select_all(layer_name: Union[str, Token]) -> _RefProxy:
     """
     Select all named nodes from a sibling chart — one ref per matching node.
 
@@ -3335,8 +3454,15 @@ def select_all(layer_name: str) -> _RefProxy:
     requires exactly one match). Used as the `chart(...)` data argument:
     `chart(select_all("bars"))`.
 
+    A path after it steps into each of those nodes, as a `ref`'s path steps
+    into one: `select_all("boxes").out` is every node named "out" inside a
+    box. `.path("in")` is the same for a name Python cannot write as an
+    attribute. A list of selections is their nodes, one selection after
+    another: `chart([select_all("days").down, select_all("moods").up])`.
+
     Args:
-        layer_name: Name of the layer to select (set via mark.name())
+        layer_name: Name of the layer to select (set via mark.name()), a
+            string or a `create_name(...)` token
 
     Returns:
         `_RefProxy` carrying `multiplicity="all"`.
@@ -4463,8 +4589,8 @@ def chart(
 
     Args:
         data: Input data (rows, or rows with their column types,
-            ``typed(...)``), or `ref(name)` / `select_all(name)` for
-            cross-chart layer references
+            ``typed(...)``), or `ref(name)` / `select_all(name)` (or a list of
+            ``select_all``s) for cross-chart layer references
         **options: Chart options as keywords — ``w``, ``h``, ``coord``,
             ``axes``, ``legend``, ``padding``, ``background``, ``scales``,
             ``effect``. Any other keyword raises TypeError.

@@ -213,17 +213,35 @@ const doc = (root: unknown) =>
   }) as FrontendIRDocument;
 
 // A combinator's options may be left out unless it needs one of them:
-// today none of them does.
+// today only `attach` does, the edge its contents go on.
+const NEEDS_OPTIONS: Record<string, string> = { attach: "at" };
 for (const type of Object.keys(COMBINATOR_MARKS)) {
   const required = Object.entries(acceptedFields("combinator-mark", type)!)
     .filter(([, f]) => f.required)
     .map(([k]) => k);
   check(
-    `a combinator ${type} requires no option`,
-    required.length === 0,
+    `a combinator ${type} requires ${NEEDS_OPTIONS[type] ?? "no option"}`,
+    required.join(", ") === (NEEDS_OPTIONS[type] ?? ""),
     required.join(", ")
   );
 }
+check(
+  "an attach with no `at` is rejected",
+  !validate(
+    doc({ type: "attach", __combinator: true, children: [{ type: "rect" }] })
+  ).valid
+);
+check(
+  "an attach with an `at` validates",
+  validate(
+    doc({
+      type: "attach",
+      __combinator: true,
+      options: { at: "x-end" },
+      children: [{ type: "rect" }],
+    })
+  ).valid
+);
 for (const type of ["group", "table"]) {
   check(
     `a combinator ${type} with no options validates (only the operator form splits by its by)`,

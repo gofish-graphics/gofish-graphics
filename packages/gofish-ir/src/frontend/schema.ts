@@ -143,7 +143,7 @@ export interface LayerChainIR extends BaseIRNode {
 
 /**
  * The data field on a chart. Every chart says where its rows come from, in
- * one of three ways, wherever the chart sits (the root, a mark position, a
+ * one of four ways, wherever the chart sits (the root, a mark position, a
  * tier of a `.layer(...)` chain):
  *
  * - **Table**: `{type: "table", id}` names rows of the chart's own. The rows
@@ -155,6 +155,8 @@ export interface LayerChainIR extends BaseIRNode {
  *   sibling chart's named-mark output at deserialize time. The optional `mode`
  *   discriminates the plural `selectAll()` (`"all"`, an array of refs) from the
  *   singular `ref(name)` used as chart data (`"one"` or absent, a single ref).
+ * - **List of selections**: a list of plural select references, one after
+ *   another (`chart([selectAll("days").down, selectAll("moods").up])`).
  * - **Previous tier**: `{type: "previous-tier"}` marks an empty `chart()` /
  *   `Chart()` scope: its rows are those of the enclosing scope. Inside a
  *   `.layer(...)` chain that is the previous tier's marks; the deserializer
@@ -164,7 +166,11 @@ export interface LayerChainIR extends BaseIRNode {
  *   (`.mark(chart().flow(...))`) it is the rows of the partition the chart
  *   sits in.
  */
-export type DataIR = TableRef | SelectRefIR | { type: "previous-tier" };
+export type DataIR =
+  | TableRef
+  | SelectRefIR
+  | (SelectRefIR & { mode: "all" })[]
+  | { type: "previous-tier" };
 
 /** A reference to one of a document's `tables`, by id: a chart's rows of
  *  its own. A bridge call's reply names the rows a callback returned the
@@ -233,15 +239,16 @@ export interface ResolveOperator
   type: "resolve";
   /** Local columns holding references to resolve in place. */
   cols: string[];
-  /** Layer name whose nodes the columns are resolved against (a `selectAll`). */
-  from?: string;
+  /** The nodes the columns are resolved against (a `selectAll`). */
+  from: SelectRefIR;
   /** Explicit match field; defaults to the producing operator's `by`. */
   key?: string;
 }
 
 /**
  * `join(right, { on })` — one-to-many equi-join of the incoming rows against
- * an inlined `right` table on a shared `on` key. Each incoming row fans out to
+ * an inlined `right` table on an `on` key (a shared field, or one
+ * `{ left: right }` pair of fields). Each incoming row fans out to
  * one output row per matching `right` row, merging their columns
  * (`{ ...left, ...right }`); unmatched incoming rows drop out. Relates two plain
  * data tables (contrast `resolve`, which dereferences columns into drawn
@@ -252,8 +259,8 @@ export interface JoinOperator
     TranslatableIR,
     OperatorFlagsIR {
   type: "join";
-  /** Shared key field matched between the incoming rows and `right`. */
-  on: string;
+  /** The key: a field both sides have, or one `{ left: right }` pair. */
+  on: string | Record<string, string>;
   /** The right-hand table, inlined as JSON rows. */
   right: Record<string, unknown>[];
 }
@@ -817,10 +824,14 @@ export type StructBinningIR =
 
 /** A reference to the nodes of a named layer: `ref(name)` (`mode` "one" or
  *  absent, exactly one node) or `selectAll(name)` (`mode` "all", every node).
+ *  A `selectAll` may have a `path`: `selectAll("boxes").out` steps into each
+ *  of its nodes, by a name inside it (a string) or a position (a number).
  *  Chart data takes it, and so does an option that names nodes. */
 export type SelectRefIR = {
   type: "select";
-  layer: string;
+  /** The name, or a `createName(...)` token's sentinel. */
+  layer: string | { __gofish_token: string; __tag: string };
+  path?: (string | number)[];
   mode?: "one" | "all";
 };
 
@@ -945,6 +956,7 @@ export type CombinatorMarkType =
   | "enclose"
   | "position"
   | "arrow"
+  | "attach"
   // `line`/`ribbon` are derived marks with a low-level combinator form
   // (children = the refs/marks to connect) — the drop-in for the removed
   // `connect`. They are ALSO leaf marks (bag/pairwise forms); the
@@ -1506,6 +1518,7 @@ export const COMBINATOR_MARK_TYPES: readonly CombinatorMarkType[] = [
   "enclose",
   "position",
   "arrow",
+  "attach",
   "line",
   "ribbon",
   "tile",

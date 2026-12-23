@@ -107,7 +107,7 @@ export { createMark } from "./ast/withGoFish";
 export { groupBy, sumBy, orderBy, meanBy };
 
 // Shapes
-export { ref } from "./ast/shapes/ref";
+export { ref, selectAll } from "./ast/shapes/ref";
 
 // The ref runtime class itself (not just the `ref(...)` factory) — needed by
 // consumers that must distinguish "a resolved node ref" from "a plain data
@@ -275,7 +275,6 @@ export {
   join,
   rect,
   circle,
-  selectAll,
   line,
   blank,
   ribbon,
@@ -301,6 +300,16 @@ export type {
   AtopOptions,
 } from "./ast/graphicalOperators/porterDuff";
 export type { RelatableMark, KdeOptions } from "./ast/marks/chart";
+// Anchors (#47): marks laid out along a mark's edge with `attach`, and
+// hidden marks hung off a mark with `.anchors({ ... })`, written as
+// `anchor({ at, size })` or `flow(...).anchor({ at, size })` and reached by name (`selectAll("x").in`).
+export { anchor, flow } from "./ast/marks/chartBuilder";
+export { attach } from "./ast/marks/attach";
+export type { AnchorSink, AnchorSinkOptions } from "./ast/marks/chartBuilder";
+export type {
+  AttachEdge,
+  AttachOptions,
+} from "./ast/graphicalOperators/attach";
 export { compose } from "./ast/marks/compose";
 // Animation (JS-only, like the rest of the reactive layer: a sequence owns a
 // clock, which is a live signal and does not cross the Python bridge).

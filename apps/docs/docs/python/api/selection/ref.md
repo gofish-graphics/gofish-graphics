@@ -40,14 +40,16 @@ layer([
 
 ```python
 ref(name: str) -> Ref            # singular; as chart data, a list of exactly one ref
-select_all(name: str) -> list[Ref]  # one ref per matching node
+select_all(name: str | Token) -> list[Ref]  # one ref per matching node
+select_all(name).a.b             # the nodes a path finds in each
+chart([select_all("a"), select_all("b")])  # one selection after another
 ```
 
 ## Parameters
 
-| Parameter | Type  | Description                                                                            |
-| --------- | ----- | -------------------------------------------------------------------------------------- |
-| `name`    | `str` | The name of the layer to reference (registered via `.name()` on a mark or an operator) |
+| Parameter | Type           | Description                                                                                                                                |
+| --------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`    | `str \| Token` | The name of the layer to reference (registered via `.name()` on a mark or an operator); `select_all` also takes a `create_name(...)` token |
 
 ## Singular as data: exactly one
 
@@ -70,8 +72,10 @@ overlay marks position themselves relative to it, and a ref's `datum` is **that
 node's data bag**.
 
 ```python
-bars = select_all("bars")  # list[Ref]
-bars[0].datum             # the raw row-bag behind the first bar
+# bars: list[Ref]; bar.datum: the raw row-bag behind one bar
+chart(select_all("bars")).flow(
+    derive(lambda bars: [bar for bar in bars if len(bar.datum) > 1])
+)
 ```
 
 The bag is a list of rows — a 1-row list for a fully-split leaf, all the
@@ -110,6 +114,52 @@ per lake, and a ref's `datum` is that lake's rows. A callout on one group:
 ```
 
 See [`.name()` on operators](/python/api/core/mark#operator-name).
+
+## Paths {#paths}
+
+`select_all(name).a.b` is the plural of [`ref(token).a.b`](/python/api/marks/ref).
+Each segment steps into every node selected so far and keeps every node it
+finds. A string segment is a name in the node's scope: a part an
+[`@mark`](/python/api/core/mark) component named with `create_name`, or a set of
+its [anchors](/python/api/core/mark#anchors). A number is the child at that
+position.
+
+```python
+(
+    chart(nodes)
+    .flow(spread(by="depth", dir="x"), spread(by="name", dir="y"))
+    .mark(
+        rect(w=12, h="value")
+        .anchors(
+            in_=flow(
+                join(links, on={"name": "target"}), stack(by="id", dir="y")
+            ).anchor(at="x-start", size="value"),
+            out=flow(
+                join(links, on={"name": "source"}), stack(by="id", dir="y")
+            ).anchor(at="x-end", size="value"),
+        )
+        .name("nodes")
+    )
+    .layer(
+        chart([select_all("nodes").out, select_all("nodes").path("in")])
+        .flow(group(by="id"))
+        .mark(ribbon(fill="source", opacity=0.45))
+    )
+)
+```
+
+- **Order** — the nodes keep the order of the nodes they were found in and,
+  within one, tree order.
+- **A missing name** — a node with no such name gives nothing. When none of
+  the nodes has it, it is an error that lists the names there are.
+- **`.path(*segments)`** — `select_all("nodes").path("out")` is
+  `select_all("nodes").out`. A name that is a Python keyword, such as `in`, or
+  one a mark uses itself, such as `name`, needs `.path(...)`.
+
+## Lists of selections {#lists}
+
+`chart([select_all("days").down, select_all("moods").up])` is the nodes of each
+selection, one after another. Every item of the list is a `select_all(...)`.
 
 ## Why a ref, not a "selection"?
 
