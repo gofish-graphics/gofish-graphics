@@ -57,7 +57,8 @@ export type LinkOptions = {
 export type LinkSpec =
   | "none"
   | LinkOptions
-  | ((source: HierarchyDatum, target: HierarchyDatum) => LinkOptions);
+  // `null` draws no link there.
+  | ((source: HierarchyDatum, target: HierarchyDatum) => LinkOptions | null);
 
 export type GoTreeSpec = {
   node?: NodeFactory;
