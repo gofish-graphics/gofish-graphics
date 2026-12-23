@@ -38,8 +38,10 @@ import {
   resolveGroupSteps,
   sumIn,
   type FieldExpr,
+  type Values,
 } from "./fieldExpr";
 import type { ValueExpr } from "./groupExpr";
+import { firstOf, firstRow, hasFirstRow } from "./columns";
 import { columnType, type ColumnType } from "./schema";
 import {
   assumedSum,
@@ -415,7 +417,7 @@ const stepsText = (column: string, accessor: unknown): string =>
  *  given the column's quantity; whether that fold `sums`; and the channel
  *  as an error names it (`where`). */
 type Aggregation = {
-  fold: (values: any[], quantity?: Quantity) => number | undefined;
+  fold: (values: Values, quantity?: Quantity) => number | undefined;
   sums: boolean;
   where: string;
 };
@@ -495,7 +497,6 @@ function firstRowValue<T extends Record<string, any>>(
   | { kind: "row"; value: unknown; field?: string }
   | { kind: "none" } {
   if (isLiteral(accessor)) return { kind: "literal", value: accessor.value };
-  const row = data.length > 0 && data[0] != null ? data[0] : undefined;
   if (isField(accessor)) {
     // An expression pipeline with an aggregate folds the group's rows
     // itself, as for a size channel (`evalFieldValues`): `.count()` is the
@@ -517,18 +518,22 @@ function firstRowValue<T extends Record<string, any>>(
           ? { kind: "none" }
           : { kind: "row", value: values[0] };
     }
-    return row === undefined
-      ? { kind: "none" }
-      : { kind: "row", value: row[accessor.name], field: accessor.name };
+    return hasFirstRow(data)
+      ? {
+          kind: "row",
+          value: firstOf(data, accessor.name)?.value,
+          field: accessor.name,
+        }
+      : { kind: "none" };
   }
   if (typeof accessor === "function") {
-    return row === undefined
-      ? { kind: "none" }
-      : { kind: "row", value: accessor(row) };
+    return hasFirstRow(data)
+      ? { kind: "row", value: accessor(firstRow(data) as T) }
+      : { kind: "none" };
   }
-  if (row !== undefined && accessor in row) {
-    return { kind: "row", value: row[accessor], field: accessor };
-  }
+  const first = firstOf(data, accessor);
+  if (first !== undefined)
+    return { kind: "row", value: first.value, field: accessor };
   return { kind: "literal", value: accessor };
 }
 

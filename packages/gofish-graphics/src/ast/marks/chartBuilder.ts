@@ -7,7 +7,7 @@ import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { type ColorConfig } from "../colorSchemes";
 import { applySchema } from "../schema";
 import { withKindValues } from "../strategyKind";
-import { rowsReached } from "../datumProjection";
+import { listsReached } from "../datumProjection";
 import type {
   AxesOptions,
   AxisOptions,
@@ -1292,7 +1292,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     const refs = selectionsOf(this.state.data).flatMap((selection) =>
       resolveRefData(selection, this.state.layerContext)
     );
-    return applySchema(refs as any, undefined, rowsReached(refs));
+    return applySchema(refs as any, undefined, listsReached(refs));
   }
 
   withLayerContext(layerContext: LayerContext): ChartBuilder<TInput, TOutput> {

@@ -25,6 +25,7 @@
  * plain mean.
  */
 import { Frontend } from "gofish-ir";
+import { readerOf, recordsOf } from "./columns";
 import type { Merge } from "../families/merge";
 import { isCycleStep } from "./cells";
 import { withKindValues } from "./strategyKind";
@@ -540,10 +541,12 @@ export function differingKeys(
 ): string[] {
   return table.keys.filter((k) => {
     const id = keyId(table.types, k);
+    const read = readerOf(rows, k);
+    const isRecord = recordsOf(rows);
     let first: string | undefined;
-    for (const r of rows) {
-      if (r == null || typeof r !== "object") continue;
-      const t = id((r as Record<string, unknown>)[k]);
+    for (let j = 0; j < rows.length; j++) {
+      if (!isRecord(j)) continue;
+      const t = id(read(j));
       if (first === undefined) first = t;
       else if (t !== first) return true;
     }
@@ -890,12 +893,14 @@ export function combineRows(
   const weight = merges.find(
     (m): m is Extract<Merge, { kind: "mean" }> => m.kind === "mean"
   )?.weight;
-  type Cell = { row: Record<string, unknown>; v: unknown; w: unknown };
-  let cells: Cell[] = rows.flatMap((r) => {
-    if (r == null || typeof r !== "object") return [];
-    const row = r as Record<string, unknown>;
-    return [{ row, v: row[column], w: weight && row[weight] }];
-  });
+  type Cell = { row: number; v: unknown; w: unknown };
+  const isRecord = recordsOf(rows);
+  const valueAt = readerOf(rows, column);
+  const weightAt = weight === undefined ? undefined : readerOf(rows, weight);
+  const keyAt = new Map(along.map((k) => [k, readerOf(rows, k)] as const));
+  let cells: Cell[] = [];
+  for (let row = 0; row < rows.length; row++)
+    if (isRecord(row)) cells.push({ row, v: valueAt(row), w: weightAt?.(row) });
   along.forEach((key, i) => {
     const rest = along.slice(i + 1);
     const restIds = rest.map((k) => keyId(table.types, k));
@@ -905,11 +910,12 @@ export function combineRows(
       weight === undefined || rest.length === 0
         ? undefined
         : resolve(table.types, weight, key);
+    const keyOf = keyAt.get(key)!;
     const groups = Map.groupBy(cells, (c) =>
-      rest.map((k, j) => restIds[j](c.row[k])).join("\u001f")
+      rest.map((k, j) => restIds[j](keyAt.get(k)!(c.row))).join("\u001f")
     );
     cells = [...groups.values()].map((g) => {
-      const sorted = g.sort((a, b) => order(a.row[key], b.row[key]));
+      const sorted = g.sort((a, b) => order(keyOf(a.row), keyOf(b.row)));
       const ws = sorted.map((c) => c.w);
       return {
         row: sorted[0].row,

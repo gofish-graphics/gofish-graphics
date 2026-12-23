@@ -21,6 +21,7 @@
 // when you genuinely want "every possible value" rather than a scalar key.
 import toPath from "lodash/toPath";
 import { Frontend } from "gofish-ir";
+import once from "lodash/once";
 import sumBy from "lodash/sumBy";
 import { GoFishRef } from "./_ref";
 import {
@@ -53,6 +54,18 @@ import {
   type DistExprWire,
 } from "./distExpr";
 import { distOf } from "./dist";
+import {
+  copyOf,
+  distinctOf,
+  groupCodes,
+  isColumn,
+  partitionBy,
+  readerOf,
+  rowIdsOf,
+  subset,
+  valuesOf,
+  viewOf,
+} from "./columns";
 import { groupCellOf, setGroupCell, type CellVariable } from "./groupCell";
 import type { Cycle } from "../timeWindow";
 
@@ -98,9 +111,28 @@ export function rowsReached(obj: unknown): unknown[] {
   return rows;
 }
 
+/** The lists of rows `obj` reaches through refs and bags, for a reader that
+ *  wants every row it stands for: each bag of rows as it is, and the rows on
+ *  no such bag as one more list. */
+export function listsReached(obj: unknown): unknown[][] {
+  const lists: unknown[][] = [];
+  const loose: unknown[] = [];
+  const walk = (current: unknown): void => {
+    if (current == null) return;
+    if (current instanceof GoFishRef) walk(current.datum);
+    else if (!Array.isArray(current)) loose.push(current);
+    else if (viewOf(current) !== undefined) lists.push(current);
+    else current.forEach(walk);
+  };
+  walk(obj);
+  return loose.length > 0 ? [...lists, loose] : lists;
+}
+
 /** Walk `segments` from `obj`, projecting over any array encountered and
  *  through any ref's `.datum`, and `visit` each value the walk reaches
- *  (and `bag` each array it projects over).
+ *  (and `bag` each array it projects over). A value that repeats in one
+ *  column of a bag may be visited once: every reader asks which values
+ *  there are.
  *
  *  A declared domain case, not a row-vs-list sniff: projection is DEFINED
  *  over nested bags (a bag of refs whose datums are bags of rows, a field
@@ -124,6 +156,14 @@ function walkRows(
     if (Array.isArray(current)) {
       // Project the rest of the walk over every element of the bag.
       bag?.(current);
+      const values =
+        i === segments.length - 1
+          ? distinctOf(current, segments[i])
+          : undefined;
+      if (values !== undefined) {
+        values.forEach(visit);
+        return;
+      }
       for (const el of current) walk(el, i);
       return;
     }
@@ -263,6 +303,13 @@ export type TimeTier = {
    *  so a timing written in ms (a stagger's `lag`) can be read against a
    *  stretch between two keyframes. */
   msPerUnit: () => number;
+};
+
+/** Whether the path `name` is the name of a row's own column, with no steps
+ *  into a value. */
+const isColumnName = (name: string): boolean => {
+  const segments = toPath(name);
+  return segments.length === 1 && segments[0] === name;
 };
 
 /** Build the grouping key-function for a single split. Exists so that path
@@ -489,6 +536,8 @@ function binKey(
   | {
       cells: readonly KeyCell[];
       key: (r: unknown) => KeyCell | undefined;
+      /** The cell of each item of a list of rows, by its place. */
+      keyAt: (rows: readonly unknown[]) => (j: number) => KeyCell | undefined;
     }
   | undefined {
   // The one cell `cellsOf` gives `r`'s rows, if they agree.
@@ -516,26 +565,36 @@ function binKey(
     // A struct from the wire (Python) did not pass `.bin`'s check.
     Frontend.checkStructBinning(bin, where);
     const plane = domainPlane(by.fields, data, bin, where);
+    const cellAt = (vx: unknown, vy: unknown): KeyCell | undefined => {
+      if (vx == null || vy == null) return undefined;
+      const cell =
+        typeof vx === "number" && typeof vy === "number"
+          ? plane.cellOf(vx, vy)
+          : undefined;
+      if (cell === undefined)
+        throw outsideDomain(
+          where,
+          "point",
+          `(${JSON.stringify(vx)}, ${JSON.stringify(vy)})`
+        );
+      return cell;
+    };
+    const key = collapse((r, add) =>
+      walkRows(r, [], (row) => {
+        const { [x]: vx, [y]: vy } = row as Record<string, unknown>;
+        const cell = cellAt(vx, vy);
+        if (cell !== undefined) add(cell);
+      })
+    );
     return {
       cells: plane.cells,
-      key: collapse((r, add) =>
-        walkRows(r, [], (row) => {
-          const vx = (row as Record<string, unknown>)?.[x];
-          const vy = (row as Record<string, unknown>)?.[y];
-          if (vx == null || vy == null) return;
-          const cell =
-            typeof vx === "number" && typeof vy === "number"
-              ? plane.cellOf(vx, vy)
-              : undefined;
-          if (cell === undefined)
-            throw outsideDomain(
-              where,
-              "point",
-              `(${JSON.stringify(vx)}, ${JSON.stringify(vy)})`
-            );
-          add(cell);
-        })
-      ),
+      key,
+      keyAt: (rows) => {
+        if (!isColumn(rows, x) || !isColumn(rows, y))
+          return (j) => key(rows[j]);
+        const [xAt, yAt] = [readerOf(rows, x), readerOf(rows, y)];
+        return (j) => cellAt(xAt(j), yAt(j));
+      },
     };
   }
   const binOps = getFieldOps(by).filter(
@@ -555,37 +614,73 @@ function binKey(
     binOps,
     own
   );
+  const cellAt = (v: unknown): KeyCell => {
+    const cell = typeof v === "number" ? cellOf(v) : undefined;
+    if (cell === undefined)
+      throw outsideDomain(
+        `field("${name}").bin(...)`,
+        "value",
+        JSON.stringify(v)
+      );
+    return cell;
+  };
+  const key = collapse((r, add) => walkRows(r, [name], (v) => add(cellAt(v))));
   return {
     cells,
-    key: collapse((r, add) =>
-      walkRows(r, [name], (v) => {
-        const cell = typeof v === "number" ? cellOf(v) : undefined;
-        if (cell === undefined)
-          throw outsideDomain(
-            `field("${name}").bin(...)`,
-            "value",
-            JSON.stringify(v)
-          );
-        add(cell);
-      })
-    ),
+    key,
+    keyAt: (rows) => {
+      if (!isColumn(rows, name)) return (j) => key(rows[j]);
+      const read = readerOf(rows, name);
+      return (j) => {
+        const v = read(j);
+        return v == null ? undefined : cellAt(v);
+      };
+    },
   };
 }
 
-/** Group `rows` by a binned key ({@link binKey}) over `d`'s domain: keyed by
- *  cell, in order, one entry per cell of the domain, so a cell none of
- *  `rows` falls in is kept, with no rows. Rows with a missing value are
- *  dropped. */
-function binEntries<T extends Record<string, any>>(
+/** The groups of a split before any row is moved: the group of each row (-1
+ *  for none), and each group's key. */
+type Codes = { codes: Int32Array; keys: readonly (SplitKey | undefined)[] };
+
+/** `rows` coded by a binned key ({@link binKey}) over `d`'s domain: a group
+ *  per cell of the domain, in order, so a cell none of `rows` falls in is
+ *  kept, with no rows. Rows with a missing value are in none. */
+function binCodes(
   binned: NonNullable<ReturnType<typeof binKey>>,
-  rows: T[]
-): Map<KeyCell, T[]> {
-  const entries = new Map<KeyCell, T[]>(binned.cells.map((c) => [c, []]));
-  for (const row of rows) {
-    const cell = binned.key(row);
-    if (cell !== undefined) entries.get(cell)!.push(row);
+  rows: readonly unknown[]
+): Codes {
+  const place = new Map(binned.cells.map((c, i) => [c, i]));
+  const keyAt = binned.keyAt(rows);
+  const codes = new Int32Array(rows.length);
+  for (let j = 0; j < codes.length; j++) {
+    const cell = keyAt(j);
+    codes[j] = cell === undefined ? -1 : place.get(cell)!;
   }
-  return entries;
+  return { codes, keys: binned.cells };
+}
+
+/** `rows` coded by any other key: a group per key, in order of first
+ *  appearance. A row with no key is in the group of undefined. */
+function keyCodes(by: SplitBy, rows: readonly unknown[], d: unknown): Codes {
+  const name = fieldNameOf(by);
+  const found =
+    name !== undefined && isColumnName(name)
+      ? groupCodes(rows, name)
+      : undefined;
+  if (found !== undefined) return found as Codes;
+  const keyOf = splitKeyFn(by, d);
+  // A chunk reads only the row's place.
+  const rowAt = isChunk(by) ? () => undefined : (j: number) => rows[j];
+  const codes = new Int32Array(rows.length);
+  const place = new Map<SplitKey | undefined, number>();
+  for (let j = 0; j < codes.length; j++) {
+    const key = keyOf(rowAt(j), j);
+    let code = place.get(key);
+    if (code === undefined) place.set(key, (code = place.size));
+    codes[j] = code;
+  }
+  return { codes, keys: [...place.keys()] };
 }
 
 /** The groups of a key over a distribution, `cells` its cells over `d`'s
@@ -601,7 +696,7 @@ function distEntries<T extends Record<string, any>>(
   return new Map(
     cells.map((cell) => [
       cell,
-      setGroupCell(copyColumnTypes([...d], d), {
+      setGroupCell(copyColumnTypes(copyOf(d), d), {
         variable,
         cell: { min: cell.start, max: cell.end },
         whole: d,
@@ -609,6 +704,12 @@ function distEntries<T extends Record<string, any>>(
     ])
   );
 }
+
+/** The sum of `by` over a group's rows, which orders it. */
+const groupSum = (group: readonly unknown[], by: string): number =>
+  isColumnName(by)
+    ? sumBy(valuesOf(group, by) as ArrayLike<number>, (v) => v)
+    : sumBy(group, by);
 
 /** Reorder `entries`: with `values` (#735), by that explicit group-key
  *  order — groups not listed are appended after, in natural sort order; with
@@ -641,7 +742,8 @@ function sortEntries<T>(
   const dir = op.order === "desc" ? -1 : 1;
   if (op.by !== undefined) {
     const by = op.by;
-    pairs.sort(([, a], [, b]) => dir * (sumBy(a, by) - sumBy(b, by)));
+    const sums = new Map(pairs.map(([, g]) => [g, groupSum(g, by)]));
+    pairs.sort(([, a], [, b]) => dir * (sums.get(a)! - sums.get(b)!));
   } else {
     pairs.sort(([ka], [kb]) => dir * compareKeys(ka, kb));
   }
@@ -685,7 +787,7 @@ export const splitByOf = (by: SplitBy | undefined): SplitBy => by ?? chunk(1);
  * order of first appearance. A binned key (`bin`, or a
  * binned struct) is grouped by its cells instead, over the column's domain,
  * keyed by cell, one entry per cell, in order, empty cells included (see
- * `binEntries`). Then apply any pipeline ops carried by a `field(...)`
+ * `binCodes`). Then apply any pipeline ops carried by a `field(...)`
  * accessor (read via `getFieldOps`) IN ORDER:
  *   - `dropNulls` filters out rows whose value at `by`'s field is
  *     `null`/`undefined`, BEFORE grouping, so it is equivalent regardless of
@@ -695,8 +797,8 @@ export const splitByOf = (by: SplitBy | undefined): SplitBy => by ?? chunk(1);
  *     `normalize`, throws — those aren't domain ops.
  * No `by` is a split by row identity ({@link splitByOf}).
  * Central helper so spread/group/scatter share one split+ops pipeline —
- * `by`-string/function callers get plain `Map.groupBy` behavior unchanged
- * (they carry no ops). The groups say whether their keys have an order
+ * a `by` string or function carries no ops, so its groups are as
+ * `Map.groupBy` makes them. The groups say whether their keys have an order
  * ({@link SplitGroups}).
  */
 export function splitEntries<T extends Record<string, any>>(
@@ -733,13 +835,14 @@ export function splitEntries<T extends Record<string, any>>(
       );
     }
     const name = by.name;
-    rows = d.filter((row) => {
-      const v = (row as Record<string, unknown>)[name];
-      return v !== null && v !== undefined;
-    });
+    const read = readerOf(d, name);
+    rows = subset(
+      d,
+      Uint32Array.from(d.keys()).filter((j) => read(j) != null)
+    );
   }
   // A binned key's groups are its cells, in order, empty ones included
-  // (`binEntries`). Any other key's are its values, in order of first
+  // (`binCodes`). Any other key's are its values, in order of first
   // appearance, or in the order of the column's levels when the data's
   // column types declare them (HasLevels). The groups have an order when the
   // levels are ordered (HasOrder). The ops below reorder from there.
@@ -747,9 +850,11 @@ export function splitEntries<T extends Record<string, any>>(
   const column = fieldNameOf(by);
   const type = columnType(d, column);
   const ordered = binned !== undefined || type?.HasOrder !== undefined;
-  let entries: Map<SplitKey, T[]>;
+  const { codes, keys } =
+    binned !== undefined ? binCodes(binned, rows) : keyCodes(by, rows, d);
+  const groups = partitionBy(rows, codes, keys.length);
+  let entries = new Map(keys.map((k, i) => [k as SplitKey, groups[i]]));
   if (binned !== undefined) {
-    entries = binEntries(binned, rows);
     // Each cell of a column's line is an interval of the column: its group
     // knows it (groupCell.ts), so a distribution of the column in it is the
     // whole group's restricted to it.
@@ -761,12 +866,9 @@ export function splitEntries<T extends Record<string, any>>(
             cell: { min: cell.start, max: cell.end },
             whole: d,
           });
-  } else {
-    entries = Map.groupBy(rows, splitKeyFn(by, d) as (r: T) => SplitKey);
-    if (type?.HasLevels) {
-      const keys = orderByLevels(column!, type.HasLevels, [...entries.keys()]);
-      entries = new Map(keys.map((k) => [k, entries.get(k)!]));
-    }
+  } else if (type?.HasLevels) {
+    const ordered = orderByLevels(column!, type.HasLevels, [...entries.keys()]);
+    entries = new Map(ordered.map((k) => [k, entries.get(k)!]));
   }
   for (const op of ops) {
     switch (op.op) {
@@ -818,15 +920,26 @@ function keepCell<T>(
 ): void {
   const c = groupCellOf(d);
   if (c === undefined) return;
-  let wholeOf: Map<unknown, readonly unknown[]> | undefined;
+  // Only a distribution reads the whole, so it is split when one does.
+  const wholes = once(() => [
+    ...splitEntries(byOpt, c.whole as any[]).values(),
+  ]);
   for (const group of entries.values()) {
     if (group.length === 0 || groupCellOf(group) !== undefined) continue;
-    if (wholeOf === undefined) {
-      wholeOf = new Map();
-      for (const g of splitEntries(byOpt, c.whole as any[]).values())
-        for (const row of g) wholeOf.set(row, g);
-    }
-    setGroupCell(group, { ...c, whole: wholeOf.get(group[0]) ?? group });
+    const wholeOf = once(() => {
+      const [ids, ...others] = rowIdsOf([group, ...wholes()]);
+      const found = others.findIndex((o) =>
+        Array.prototype.includes.call(o, ids[0])
+      );
+      return found < 0 ? group : wholes()[found];
+    });
+    setGroupCell(group, {
+      variable: c.variable,
+      cell: c.cell,
+      get whole() {
+        return wholeOf();
+      },
+    });
   }
 }
 

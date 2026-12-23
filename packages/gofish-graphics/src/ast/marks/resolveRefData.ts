@@ -2,6 +2,7 @@ import { GoFishRef, pathText, stepInto } from "../_ref";
 import { isToken, type Token } from "../createName";
 import { isSelectAll, type SelectAllRef } from "../nodeSelection";
 import { ref } from "../shapes/ref";
+import { unreadTable } from "../columns";
 import { layerKey, type LayerContext } from "./markResult";
 import type { GoFishNode } from "../_node";
 
@@ -39,11 +40,13 @@ export function selectionText(r: GoFishRef): string {
 }
 
 /** Whether chart data is a selection: a `ref`, a `selectAll`, or a list with
- *  a `selectAll` in it. */
+ *  a `selectAll` in it. A list of columns holds rows, so it is not one. */
 export const isSelection = (
   data: unknown
 ): data is GoFishRef | SelectAllRef[] =>
-  data instanceof GoFishRef || (Array.isArray(data) && data.some(isSelectAll));
+  data instanceof GoFishRef || (Array.isArray(data) &&
+    unreadTable(data) === undefined &&
+    data.some(isSelectAll));
 
 /** The selections of such data: the one, or the list's, each a
  *  `selectAll`. */
