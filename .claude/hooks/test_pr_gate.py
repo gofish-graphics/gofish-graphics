@@ -14,14 +14,13 @@ spec = importlib.util.spec_from_file_location(
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
-PRS = {"1261": ("1261", "visual-review-warnings"),
-       "visual-review-warnings": ("1261", "visual-review-warnings"),
-       "1220": ("1220", "worktree-layout-engine-1176")}
+OURS = ("{owner}/{repo}", "o/r")
+BRANCHES = {"1261": "visual-review-warnings", "1220": "worktree-layout-engine-1176"}
 
 
-def view(target):
+def fetch(repo, number):
     """A stand-in for the REST lookup."""
-    return PRS.get(gate.target_number(target) or target)
+    return BRANCHES.get(number) if repo in OURS else None
 
 
 class Transcript:
@@ -126,7 +125,7 @@ def decide(transcript, command):
     with transcript.on_disk() as path, contextlib.redirect_stdout(out):
         payload = {"transcript_path": path, "tool_input": {"command": command}}
         try:
-            gate.check(payload, view)
+            gate.check(payload, fetch)
         except SystemExit:
             pass
     text = out.getvalue()
@@ -151,7 +150,6 @@ class GateTest(unittest.TestCase):
         t = (Transcript().skill("simplify", "branch visual-review-warnings")
              .skill("code-review", "high visual-review-warnings"))
         self.assertEqual(decide(t, "gh pr ready 1261"), "allow")
-        self.assertEqual(decide(t, "gh pr ready visual-review-warnings"), "allow")
         # A longer branch name that contains it is another branch.
         t2 = (Transcript().skill("simplify", "visual-review-warnings-2")
               .skill("code-review", "visual-review-warnings-2"))
@@ -260,10 +258,22 @@ class GateTest(unittest.TestCase):
         t.agent(Transcript().skill("simplify", "#1261").skill("code-review", "#1261"))
         self.assertEqual(decide(t, "gh pr ready 1261"), "allow")
 
-    def test_no_argument_is_denied(self):
-        t = Transcript().skill("simplify", "#1261").skill("code-review", "#1261")
-        self.assertIn("Name the PR explicitly", decide(t, "gh pr ready"))
-        self.assertIn("Name the PR explicitly", decide(t, "gh pr ready -R o/r"))
+    def test_number_must_be_written_out(self):
+        rest = "gh api -X POST repos/o/r/pulls/%s/ccr/ready_for_review"
+        self.assert_decisions("Write out the number", [
+            "gh pr ready", "gh pr ready -R o/r", 'gh pr ready ""', 'gh pr ready "$N"',
+            "gh pr ready visual-review-warnings", "gh pr ready 1261/fix",
+            rest % "", rest % "$N", rest % "${N}"])
+
+    def test_branch_is_looked_up_in_the_prs_repo(self):
+        t = (Transcript().skill("simplify", "visual-review-warnings")
+             .skill("code-review", "visual-review-warnings"))
+        for command in ("gh pr ready 1261 -R %s",
+                        "gh pr ready https://github.com/%s/pull/1261/files",
+                        "gh api -X POST repos/%s/pulls/1261/ccr/ready_for_review"):
+            with self.subTest(command=command):
+                self.assertEqual(decide(t, command % "o/r"), "allow")
+                self.assertIn("missing", decide(t, command % "o/other"))
 
     def test_undo_and_other_commands_pass(self):
         self.assertEqual(decide(Transcript(), "gh pr ready 1261 --undo"), "allow")
@@ -290,6 +300,7 @@ class GateTest(unittest.TestCase):
             "gh api https://api.github.com/repos/o/r/pulls --raw-field title=x",
             "gh api -XPOST repos/o/r/pulls", "gh api --method=post repos/o/r/pulls",
             'gh api "repos/$REPO/pulls" --field=title=x',
+            "gh api $R/pulls -f title=x", 'gh api "$API/repos/o/r/pulls" -f title=x',
             "gh api repos/o/r/pulls \\\n  -f title=x \\\n  -f body='add -F draft=true'",
             "gh api repos/o/r/pulls -f draft=true", "gh api repos/o/r/pulls -F draft=false"])
         self.assert_decisions("--input", [
@@ -318,6 +329,9 @@ class GateTest(unittest.TestCase):
         t = (Transcript().skill("simplify", "#1261")
              .skill("code-review", "high visual-review-warnings"))
         self.assertEqual(decide(t, ready), "allow")
+        self.assertEqual(decide(
+            Transcript().skill("simplify", "#1261").skill("code-review", "#1261"),
+            'gh api -X POST "$R/pulls/1261/ccr/ready_for_review"'), "allow")
         # A failed ready does not spend the reviews; a successful one does, for both spellings.
         self.assertEqual(decide(t.bash(ready, error=True), ready), "allow")
         t.bash(ready)
@@ -341,12 +355,9 @@ class GateTest(unittest.TestCase):
             "# the PR's text\ngh api 'repos/o/r/pulls' -F draft=true -f title=x -f body=y",
             "# the PR's text\ngh api repos/o/r/pulls\ngh api repos/o/r/issues -f title=x"])
 
-    def test_gh_failure_falls_back_to_target(self):
+    def test_failed_lookup_falls_back_to_number(self):
         t = Transcript().skill("simplify", "#77").skill("code-review", "77")
-        ident = gate.pr_identity("77", view=lambda _t: None)
-        self.assertEqual(ident, {"number": "77", "branch": None})
-        with t.on_disk() as path:
-            self.assertEqual(gate.missing_skills(path, ident), [])
+        self.assertEqual(decide(t, "gh pr ready 77"), "allow")
 
 
 if __name__ == "__main__":

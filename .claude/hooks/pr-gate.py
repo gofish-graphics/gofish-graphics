@@ -7,13 +7,15 @@ It enforces two rules for pull requests opened by Claude in this repo:
 2. A PR may be marked ready for review only after both the `simplify` and
    `code-review` skills have run on THAT PR in the current session, after the
    last time that same PR was successfully marked ready. A skill run is a Skill
-   tool call (its `args`) or the user typing the slash command (`<command-name>/simplify</command-name>` with its
-   `<command-args>`). Skill calls and mark-readys are read from the session
-   transcript and from the transcripts of its subagents
-   (`<session>/subagents/**/agent-*.jsonl`), ordered by timestamp. A slash
-   command counts only in the session transcript: the user text in a
-   subagent's is a prompt Claude wrote. A run targets PR N when its args
-   contain `#N`, the number N as a word, or the PR's head branch name.
+   tool call (its `args`) or the user typing the slash command
+   (`<command-name>/simplify</command-name>` with its `<command-args>`). Skill
+   calls and mark-readys are read from the session transcript and from the
+   transcripts of its subagents (`<session>/subagents/**/agent-*.jsonl`),
+   ordered by timestamp. A slash command counts only in the session
+   transcript: the user text in a subagent's is a prompt Claude wrote.
+
+   A run targets PR N when its args contain `#N`, the number N as a word, or
+   the PR's head branch name.
    A skill launched in the background counts only once its completion notice
    is in the same transcript, and is dated by its launch. An inline skill
    (simplify) leaves no record of finishing, so it counts from its launch, as
@@ -30,12 +32,11 @@ The REST draft needs `-F`, which sends a boolean; `-f` sends the string "true".
 It cannot come with `--input`: that body is not in the command, and gh then
 moves the fields to the query string.
 
-`gh pr ready` must name its PR (a number, a URL or a branch). With no
-argument it means the PR of the current branch, but the hook cannot tell
-which branch that is: the command may `cd` into another worktree first, and
-the hook runs in the session's directory. So it is denied, with a request to
-name the PR. The hook asks the REST API for the PR's number and head branch,
-so a review that names either counts.
+A mark-ready must write out its PR's number, or the PR's URL. The hook cannot
+tell what a shell variable holds, or which branch the command runs on: it may
+`cd` into another worktree first. The hook asks the REST API for the PR's head
+branch, so a review that names the branch counts too. If that fails, only
+reviews that name the number count.
 
 Text that only mentions these commands, in a quoted argument or a heredoc, is
 not a call.
@@ -49,7 +50,6 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import quote
 
 PUNCTUATION = "();<>|&\n"
 # Where the PR body starts in a command that cannot be parsed, per subcommand.
@@ -66,17 +66,17 @@ PR_VALUE_FLAGS = set("""--assignee -a --base -B --body -b --body-file -F --head 
     --title -t""".split())
 API_VALUE_FLAGS = set("""--cache --field -F --header -H --hostname --input --jq -q --method -X
     --preview -p --raw-field -f --template -t""".split())
-# The endpoints that open a PR and mark one ready (group 1 is then the PR). The
-# repo may be one word, a shell variable that holds `owner/repo`.
+# The endpoints that open a PR and mark one ready: the repo, then the PR to mark.
+# They may start with a shell variable.
 API_PULLS_RE = re.compile(
-    r"(?:https://api\.github\.com)?/?repos/(?:[^/]+/){1,2}pulls"
-    r"(?:/([^/]+)/ccr/ready_for_review)?/?(?:\?.*)?")
+    r"(?:.*?repos/)?(.+)/pulls(?:/([^/]*)/ccr/ready_for_review)?/?(?:\?.*)?")
 SKILLS = ("simplify", "code-review")
 SKILL_RE = re.compile(r"^(?:[\w.-]+:)?(%s)$" % "|".join(SKILLS))
 SLASH_RE = re.compile(r"<command-name>/(?:[\w.-]+:)?(%s)</command-name>" % "|".join(SKILLS))
 SLASH_ARGS_RE = re.compile(r"<command-args>(.*?)</command-args>", re.S)
 NOTICE_RE = re.compile(r"<tool-use-id>(.*?)</tool-use-id>.*?<status>(.*?)</status>", re.S)
-PR_URL_RE = re.compile(r"/pull/(\d+)")
+PR_URL_RE = re.compile(r"https?://[^/]+/([^/]+/[^/]+)/pull/(\d+)\b.*")
+OUR_REPO = "{owner}/{repo}"  # gh fills these in from the checkout it runs in
 GH_TIMEOUT_S = 6
 # Every skill call, mark-ready and slash command has one of these in its line.
 EVENT_MARKS = ('"Skill"', "ready", "<command-name>")
@@ -146,14 +146,21 @@ def parse_args(args, value_flags):
             for i, letter in enumerate(tok[1:], 2):
                 name = "-" + letter
                 if name in value_flags:
-                    value = tok[i:]
-                    value = value[1:] if value.startswith("=") else value
-                    flags.append((name, value or next(rest, "")))
+                    flags.append((name, tok[i:].removeprefix("=") or next(rest, "")))
                     break
                 flags.append((name, None))
         else:
             positionals.append(tok)
     return flags, positionals
+
+
+def pr_target(text, repo):
+    """(repo, number) of the PR that text, a number or a PR URL, names; else None."""
+    url = PR_URL_RE.fullmatch(text)
+    if url:
+        return url.groups()
+    number = text.lstrip("#")
+    return (repo, number) if number.isdigit() else None
 
 
 def pr_action(args):
@@ -163,7 +170,9 @@ def pr_action(args):
     if positionals[:1] == ["create"] and not on & {"--draft", "-d"}:
         return "create", "re-run with --draft."
     if positionals[:1] == ["ready"] and "--undo" not in on:
-        return "ready", positionals[1] if len(positionals) > 1 else None
+        options = dict(flags)
+        repo = options.get("--repo") or options.get("-R") or OUR_REPO
+        return "ready", pr_target("".join(positionals[1:2]), repo)
     return None
 
 
@@ -176,12 +185,13 @@ def api_action(args):
     options = dict(flags)
     fields = [f for f in flags if f[0] in ("-f", "--raw-field", "-F", "--field")]
     # As gh does: a request with a body is a POST unless the method is given.
-    method = [value for name, value in flags if name in ("-X", "--method")] or [
-        "POST" if fields or "--input" in options else "GET"]
-    if method[-1].upper() != "POST":
+    method = options.get("--method") or options.get("-X") or (
+        "POST" if fields or "--input" in options else "GET")
+    if method.upper() != "POST":
         return None
-    if endpoint.group(1):
-        return "ready", endpoint.group(1)
+    repo, pr = endpoint.groups()
+    if pr is not None:
+        return "ready", pr_target(pr, repo)
     if "--input" in options:
         return "create", ("the gate cannot see a body given with --input, so pass its "
                           "fields as flags, with `-F draft=true`.")
@@ -194,80 +204,33 @@ def api_action(args):
 def gated_actions(command):
     """The steps in command that a rule covers, in order.
 
-    Each is ("create", how to open it as a draft instead) or ("ready", the
-    number, URL or branch that names the PR, or None).
+    Each is ("create", how to open it as a draft instead) or ("ready",
+    the PR's (repo, number), or None if its number is not written out).
     """
     actions = [(pr_action if sub == "pr" else api_action)(args)
                for sub, args in gh_calls(command)]
     return [a for a in actions if a]
 
 
-def ready_targets(command):
-    """The target (or None) of each PR that command marks ready."""
-    return [target for kind, target in gated_actions(command) if kind == "ready"]
-
-
-def target_number(target):
-    """The PR number a target names directly (a number or a PR URL), or None."""
-    if target.lstrip("#").isdigit():
-        return target.lstrip("#")
-    m = PR_URL_RE.search(target)
-    return m.group(1) if m else None
-
-
-def fetch_pr(target):
-    """(number, head branch) of the PR target names, from the REST API; None on failure."""
-    number = target_number(target)
-    if number:
-        query = "/" + number
-    else:
-        head = target if ":" in target else "{owner}:" + target
-        query = "?head=" + quote(head, safe="{}:/")
+def fetch_branch(repo, number):
+    """The head branch of a PR, from the REST API; None on failure."""
     try:
         # Not `gh pr view`, which is blocked in Claude cloud sessions.
-        out = subprocess.run(
-            ["gh", "api", "repos/{owner}/{repo}/pulls" + query],
+        return subprocess.run(
+            ["gh", "api", "repos/%s/pulls/%s" % (repo, number), "--jq", ".head.ref"],
             # A cloud session with two repositories starts outside both, so name ours.
             cwd=Path(__file__).resolve().parent,
-            capture_output=True, text=True, timeout=GH_TIMEOUT_S, check=True).stdout
-        data = json.loads(out)
-        pr = data if number else data[0]
-        return str(pr["number"]), pr["head"]["ref"]
+            capture_output=True, text=True, timeout=GH_TIMEOUT_S, check=True).stdout.strip()
     except Exception:
         return None
 
 
-def pr_identity(target, view=fetch_pr):
-    """The PR's number and head branch: {"number": str|None, "branch": str|None}.
-
-    Whatever `view` cannot supply stays as the target gives it: a
-    number from a number or URL, else the target as a branch name.
-    """
-    number = target_number(target)
-    ident = {"number": number, "branch": None if number else target}
-    viewed = view(target)
-    if viewed:
-        ident = {"number": viewed[0], "branch": viewed[1]}
-    return ident
-
-
-def names_pr(text, ident):
+def names_pr(text, number, branch):
     """Whether text (a skill run's args) names the PR: #N, N as a word, or its branch."""
-    number, branch = ident.get("number"), ident.get("branch")
-    if number and re.search(r"\b%s\b" % re.escape(number), text):
+    if re.search(r"\b%s\b" % number, text):
         return True
     return bool(branch) and re.search(
         r"(?<![\w./-])%s(?![\w./-])" % re.escape(branch), text) is not None
-
-
-def is_same_pr(target, ident):
-    """Whether a mark-ready's target from the transcript names the PR."""
-    if target is None:
-        return False
-    number = target_number(target)
-    if number is not None:
-        return number == ident.get("number")
-    return target == ident.get("branch")
 
 
 def completed_ids(text):
@@ -280,7 +243,7 @@ def is_notice(source):
     return (source.get("origin") or {}).get("kind") == "task-notification"
 
 
-def pr_events(transcript_path, ident, typed):
+def pr_events(transcript_path, number, branch, typed):
     """The PR's finished skill runs and successful mark-readys in one transcript.
 
     Each is (timestamp, line number, skill name or "ready"). A typed slash
@@ -331,11 +294,11 @@ def pr_events(transcript_path, ident, typed):
                     inp = block.get("input") or {}
                     if name == "Skill":
                         m = SKILL_RE.match(str(inp.get("skill", "")))
-                        if m and names_pr(str(inp.get("args", "")), ident):
+                        if m and names_pr(str(inp.get("args", "")), number, branch):
                             pending[str(block.get("id"))] = (stamp, i, m.group(1))
                     elif name == "Bash" and any(
-                            is_same_pr(t, ident)
-                            for t in ready_targets(str(inp.get("command", "")))):
+                            kind == "ready" and pr and pr[1] == number
+                            for kind, pr in gated_actions(str(inp.get("command", "")))):
                         pending[str(block.get("id"))] = (stamp, i, "ready")
                 elif role == "user" and btype == "text":
                     text = str(block.get("text", ""))
@@ -344,7 +307,7 @@ def pr_events(transcript_path, ident, typed):
                             finish(tid)
                     elif typed:
                         args = SLASH_ARGS_RE.search(text)
-                        if args and names_pr(args.group(1), ident):
+                        if args and names_pr(args.group(1), number, branch):
                             for m in SLASH_RE.finditer(text):
                                 events.append((stamp, i, m.group(1)))
                 elif role == "user" and btype == "tool_result":
@@ -361,12 +324,12 @@ def pr_events(transcript_path, ident, typed):
     return events
 
 
-def missing_skills(transcript_path, ident):
+def missing_skills(transcript_path, number, branch):
     """Skills not run on the PR since it was last marked ready in the session."""
-    events = pr_events(transcript_path, ident, typed=True)
+    events = pr_events(transcript_path, number, branch, typed=True)
     for path in (Path(transcript_path).with_suffix("") / "subagents").rglob("agent-*.jsonl"):
         try:
-            events += pr_events(path, ident, typed=False)
+            events += pr_events(path, number, branch, typed=False)
         except Exception:
             continue
     done = set()
@@ -379,26 +342,21 @@ def missing_skills(transcript_path, ident):
     return [s for s in SKILLS if s not in done]
 
 
-def check_ready(payload, targets, view=fetch_pr):
-    for target in targets:
-        if target is None:
-            deny("Name the PR explicitly: `gh pr ready <number>`. The gate checks "
-                 "that /simplify and /code-review ran on that PR.")
-        ident = pr_identity(target, view)
-        missing = missing_skills(payload["transcript_path"], ident)
-        if missing:
-            label = "#" + ident["number"] if ident.get("number") else ident.get("branch")
-            deny("Before marking %s ready, run /simplify and /code-review on it, naming "
-                 "the PR (#N) or its branch in their arguments (missing: %s), then "
-                 "retry." % (label, ", ".join(missing)))
-
-
-def check(payload, view=fetch_pr):
+def check(payload, fetch=fetch_branch):
     command = str((payload.get("tool_input") or {}).get("command", ""))
-    for kind, fix in gated_actions(command):
+    for kind, detail in gated_actions(command):
         if kind == "create":
-            deny("PRs must be opened as drafts: " + fix)
-    check_ready(payload, ready_targets(command), view)
+            deny("PRs must be opened as drafts: " + detail)
+        if detail is None:
+            deny("Write out the number of the PR to mark ready, not a branch or a "
+                 "variable. The gate checks that /simplify and /code-review ran on "
+                 "that PR.")
+        repo, number = detail
+        missing = missing_skills(payload["transcript_path"], number, fetch(repo, number))
+        if missing:
+            deny("Before marking #%s ready, run /simplify and /code-review on it, naming "
+                 "the PR (#N) or its branch in their arguments (missing: %s), then "
+                 "retry." % (number, ", ".join(missing)))
 
 
 def main():
