@@ -782,11 +782,13 @@
             </li>
             <li>
               <b
-                >A cost covers everything inside the <code>chart</code> or
-                <code>layer</code> that states it.</b
+                >A cost goes at the root of a solve, on a <code>chart</code> or
+                <code>layer</code>.</b
               >
-              The choices in it are made together. Outside, only the resulting
-              box is seen.
+              All the choices inside it are made together with that cost.
+              Outside, only the resulting box is seen. A <code>chart</code> or
+              <code>layer</code> that states no cost is part of the solve around
+              it, and with no cost anywhere the whole render is one solve.
             </li>
           </ul>
         </section>
@@ -4466,7 +4468,7 @@
                 </td>
                 <td>
                   Choices that share a scale are made together, so two costs
-                  among them have no meaning. This changes a decision of yours.
+                  among them have no meaning. Decided 2026-12-23.
                 </td>
               </tr>
               <tr>
@@ -4522,21 +4524,13 @@
           </table>
         </div>
         <section class="prose-w">
-          <h2 id="forks">Two things to settle</h2>
-          <ol>
-            <li>
-              <b>Where the cost goes.</b> On <code>chart</code> and
-              <code>layer</code>, as here, or on <code>bestFit</code>, as you
-              decided on December 4. I recommend <code>chart</code> and
-              <code>layer</code>, the same places that take <code>coord</code>.
-            </li>
-            <li>
-              <b>Whether a row inside a wrapping row reads like text.</b> It is
-              needed for a waffle by species and for a bold phrase in a
-              paragraph. Without it an inner row moves as one block, and those
-              two wait. I recommend it.
-            </li>
-          </ol>
+          <h2 id="forks">One thing to settle</h2>
+          <p>
+            <b>Whether a row inside a wrapping row reads like text.</b> It is
+            needed for a waffle by species and for a bold phrase in a paragraph.
+            Without it an inner row moves as one block, and those two wait. I
+            recommend it.
+          </p>
         </section>
       </div>
       <div class="tab" data-tab="design">

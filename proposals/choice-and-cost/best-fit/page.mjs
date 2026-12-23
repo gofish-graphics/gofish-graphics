@@ -89,7 +89,7 @@ ${p(
 ${ul(
   '**One call is one decision.** This is `firstFit`\'s rule today. A choice used for every bar picks the same alternative for every bar, and one passed to every label of a tree picks one width for the tree. `by` makes one decision for each group instead, e.g., `by: "species"`.',
   "**A row inside a wrapping row reads like text.** It goes on from the end of the last row, so a bold phrase can break in the middle. Anything else, e.g., a `layer` or a column, moves as one thing.",
-  "**A cost covers everything inside the `chart` or `layer` that states it.** The choices in it are made together. Outside, only the resulting box is seen."
+  "**A cost goes at the root of a solve, on a `chart` or `layer`.** All the choices inside it are made together with that cost. Outside, only the resulting box is seen. A `chart` or `layer` that states no cost is part of the solve around it, and with no cost anywhere the whole render is one solve."
 )}
 </section>
 <h2 id="examples">Examples</h2>
@@ -328,7 +328,7 @@ ${table(
   [
     "`bestFit(xs, { cost })`",
     "`bestFit(xs)`, with `cost` on `chart` or `layer`",
-    "Choices that share a scale are made together, so two costs among them have no meaning. This changes a decision of yours.",
+    "Choices that share a scale are made together, so two costs among them have no meaning. Decided 2026-12-23.",
   ],
   [
     "With no cost: least overflow, then least unused space",
@@ -362,11 +362,9 @@ ${table(
   ]
 )}
 <section class="prose-w">
-<h2 id="forks">Two things to settle</h2>
-<ol>
-<li>${c("**Where the cost goes.** On `chart` and `layer`, as here, or on `bestFit`, as you decided on December 4. I recommend `chart` and `layer`, the same places that take `coord`.")}</li>
-<li>${c("**Whether a row inside a wrapping row reads like text.** It is needed for a waffle by species and for a bold phrase in a paragraph. Without it an inner row moves as one block, and those two wait. I recommend it.")}</li>
-</ol>
+<h2 id="forks">One thing to settle</h2>
+${p("**Whether a row inside a wrapping row reads like text.** It is needed for a waffle by species and for a bold phrase in a paragraph. Without it an inner row moves as one block, and those two wait. I recommend it.")}
+
 </section>`;
 
 const design = `
