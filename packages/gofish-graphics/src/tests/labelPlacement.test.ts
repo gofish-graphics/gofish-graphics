@@ -38,6 +38,7 @@ import {
   chart,
   circle,
   Coord,
+  Spacing,
   createName,
   group,
   layer,
@@ -1209,7 +1210,13 @@ console.log("# errors");
       ],
       { coord: Coord.polar() }
     )
-      .flow(spread({ by: "c", dir: "x" }))
+      .flow(
+        spread({
+          by: "c",
+          dir: "x",
+          spacing: Spacing.pitch(1, { at: "middle" }),
+        })
+      )
       .mark(circle({ r: 3 }).label("c"))
       .resolve()) as GoFishNode;
     await node.toDisplayList({ w: 100, h: 100 });

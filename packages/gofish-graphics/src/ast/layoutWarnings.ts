@@ -125,8 +125,7 @@ export const closesTurn = (
   chain: DistributeConstraint,
   axis: 0 | 1
 ): boolean => {
-  if (chain.glue || chain.spacing.kind !== "box" || chain.children.length < 2)
-    return false;
+  if (chain.glue || chain.children.length < 2) return false;
   const space = node.unnestedScope(axis)?._space;
   return space !== undefined && isFullTurn(space, axis);
 };

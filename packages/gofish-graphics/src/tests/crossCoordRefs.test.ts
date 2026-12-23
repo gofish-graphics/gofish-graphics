@@ -30,6 +30,7 @@ const {
   scatter,
   selectAll,
   Shape,
+  Spacing,
   spread,
 } = GoFish as any;
 
@@ -237,7 +238,7 @@ async function main() {
     const ring = () =>
       layer({ coord: Coord.clock(), w: W, h: W }, [
         spread(
-          { dir: "x", spacing: fr(1) },
+          { dir: "x", spacing: Spacing.pitch(fr(1), { at: "middle" }) },
           ["a", "b", "c", "d", "e"].map((k) =>
             circle({ r: R, y: 90, fill: "black" }).name(k)
           )

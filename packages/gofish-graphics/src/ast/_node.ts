@@ -102,6 +102,7 @@ import {
   measuredInPixels,
   PIXEL,
   tieUnit,
+  unitPlural,
   Units,
   withUnits,
 } from "./measure";
@@ -2311,7 +2312,10 @@ export class GoFishNode {
     // An own value position's unit reads the type walk's union-find.
     if (!hasUnits())
       return withUnits(this.walkUnits(), () => this.sizeKind(dim));
-    const placed = [this.foreignPlaced(0), this.foreignPlaced(1)] as const;
+    const placed = [
+      this.foreignPlaced(0) ?? this.sizedInPixels(0),
+      this.foreignPlaced(1) ?? this.sizedInPixels(1),
+    ] as const;
     const kindOn = (axis: 0 | 1): SizeKind => {
       const own = this.unitKeyAt(axis);
       if (
@@ -2339,6 +2343,21 @@ export class GoFishNode {
       unitKeyOf(spaces[0]),
       unitKeyOf(spaces[1]),
     ])[dim];
+  }
+
+  /** The unit of this mark's data size on `axis` when the axis is not in
+   *  pixels and the unit's scale states a `size`. That scale makes pixels of
+   *  the data, so its size there is a pixel size, as a literal one is.
+   *  Undefined otherwise. */
+  private sizedInPixels(axis: 0 | 1): string | undefined {
+    const unit = this.unitKeyAt(axis);
+    if (unit === undefined || this.children.length > 0) return undefined;
+    if (measuredInPixels(this.measuredIn(axis))) return undefined;
+    const keyed = this.tryGetRenderSession()?.keyedDomains;
+    return keyed?.glyphScale(keyed.glyphUnitKey(this, axis, unit)).size ===
+      undefined
+      ? undefined
+      : unit;
   }
 
   /** The unit of this node's data size on `axis` when it is placed at a
@@ -2558,21 +2577,71 @@ export class GoFishNode {
    * the size it has (a bubble in a cell claims none), which its drawing
    * reads ({@link drawnDims}).
    *
-   * A pixel size is a length only on an axis measured in pixels ({@link
-   * measuredIn}). A leaf whose sizes are pixels (their claims have no σ in
-   * them: a literal size, a measured text) with one on any other axis (a
-   * polar angle, in radians) is a glyph: a point on both axes, so its size
-   * moves nothing. It claims nothing, lays out at size 0 at the middle of
-   * its box, and is drawn at its pixel size about the point the space maps
-   * that middle to. A size in pixels beside one in the space (an arc 12 px
-   * thick) is no glyph's: it is a length on an axis in pixels. A size made
-   * a length of the space by hand (`emX`, `embedded: true`) is one, and so
-   * is the size of an outline drawn through the space ({@link drawnThrough}).
+   * The relations that place the mark decide it. It is for a leaf whose size
+   * on some axis not in pixels ({@link measuredIn}; a polar angle, in
+   * radians) is in pixels: a literal size, a measured text, or data whose
+   * scale states a `size` ({@link sizedInPixels}). On each axis it has a
+   * pixel size on, it is a point where they read only its middle or its
+   * baseline: its size moves nothing there. It claims nothing, lays out at
+   * size 0 at the middle of its box, and is drawn at its pixel size about
+   * the point the space maps that middle to. Where they read its edges
+   * ({@link edgesRead}), its size is a length on an axis in pixels, and an
+   * error on any other ({@link pointSizes}). A size in pixels beside one in
+   * the space (an arc 12 px thick) is no point's: it is a length on an axis
+   * in pixels. A size made a length of the space by hand (`emX`,
+   * `embedded: true`) is one, and so is the size of an outline drawn
+   * through the space ({@link drawnThrough}).
    */
   public pointSize: [number | undefined, number | undefined] = [
     undefined,
     undefined,
   ];
+
+  /** Whether the relations of its space read this mark's edges on `dim`
+   *  (`SharingPlan.reads`). The nearest one that reads it decides: its own
+   *  position, else a relation of its parent, else one of a layer around
+   *  that, whose box this mark's is part of. A box whose size comes from
+   *  outside its content ({@link isScope}, {@link givenRoom}) has edges of
+   *  its own, so nothing past it reads this mark's. */
+  private edgesRead(dim: 0 | 1): boolean {
+    const own = this.ownDims?.[dim];
+    if ((own?.min ?? own?.center ?? own?.max) !== undefined) return false;
+    for (let n: GoFishNode = this, p = n.parent; p; n = p, p = p.parent) {
+      const as = p.sharing().reads?.[dim].get(p.indexOfChild(n) ?? -1);
+      if (as !== undefined) return as === "edges";
+      if (n.givenRoom(dim) || p.isScope(dim)) return false;
+    }
+    return false;
+  }
+
+  /** The sizes this mark is a point at ({@link pointSize}), given its pixel
+   *  size on each axis. Where its edges are read, it is no point: on an axis
+   *  in pixels its size is a length, and on any other there is no length to
+   *  read, which is an error. */
+  private pointSizes(
+    pixels: [number | undefined, number | undefined]
+  ): [number | undefined, number | undefined] {
+    const flat = ([0, 1] as const).map((dim) =>
+      measuredInPixels(this.measuredIn(dim))
+    );
+    if (pixels.every((size, dim) => size === undefined || flat[dim]))
+      return [undefined, undefined];
+    return ([0, 1] as const).map((dim) => {
+      const size = pixels[dim];
+      if (size === undefined || size === 0 || !this.edgesRead(dim)) return size;
+      if (flat[dim]) return undefined;
+      const unit = unitPlural(this.measuredIn(dim));
+      const key = this.key ? `(key: "${this.key}")` : "";
+      throw new Error(
+        `[gofish] ${this.type}${key}: its size on ${this.axisName(dim)} is ` +
+          `in pixels, and the axis is in ${unit}, so it has no edges there. ` +
+          `A gap between edges, a stack, a nest or an alignment at an edge ` +
+          `reads them. Place it by its middle (\`Spacing.pitch(fr(1), ` +
+          `{ at: "middle" })\`), or give it a size in the space ` +
+          `(\`fr(1)\`, \`percent(10)\` or data).`
+      );
+    }) as [number | undefined, number | undefined];
+  }
 
   /** How far this mark draws past its own box on every side: half its
    *  outline, and half its larger side as a point ({@link pointSize}). */
@@ -2695,11 +2764,7 @@ export class GoFishNode {
         ? Pwl.at((claim as Extent).width, 0)
         : undefined;
     }) as [number | undefined, number | undefined];
-    const isPoint = pixels.some(
-      (size, dim) =>
-        size !== undefined && !measuredInPixels(this.measuredIn(dim as 0 | 1))
-    );
-    this.pointSize = isPoint ? pixels : [undefined, undefined];
+    this.pointSize = this.pointSizes(pixels);
     const extent = this.pointClaim(glyph);
     if (this._plotExtent !== undefined)
       this._plotExtent =
@@ -3386,13 +3451,29 @@ export class GoFishNode {
     const memo = this._claimMemo.carriesData;
     if (memo[axis] !== undefined) return memo[axis]!;
     const result =
-      this._underlyingSpace?.[axis]?.kind === "continuous" ||
+      (this._underlyingSpace?.[axis]?.kind === "continuous" &&
+        !this.onlyGlyphs(axis)) ||
       this.children.some(
         (c) =>
           c instanceof GoFishNode && !c.isScope(axis) && c.carriesData(axis)
       );
     memo[axis] = result;
     return result;
+  }
+
+  /** Whether every data type on `axis` in this node is a glyph's size
+   *  ({@link isGlyph}), which is in pixels, so the axis's σ scales none of
+   *  it. */
+  private onlyGlyphs(axis: 0 | 1): boolean {
+    if (this._underlyingSpace?.[axis]?.kind !== "continuous") return true;
+    if (this.children.length === 0) return this.isGlyph(axis);
+    const kids = this.children.filter(
+      (c): c is GoFishNode => c instanceof GoFishNode
+    );
+    return (
+      kids.some((c) => c._underlyingSpace?.[axis]?.kind === "continuous") &&
+      kids.every((c) => c.onlyGlyphs(axis))
+    );
   }
 
   /**

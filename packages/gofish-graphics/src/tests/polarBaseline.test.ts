@@ -245,6 +245,7 @@ async function main() {
   // as GoTree's `combine` makes. The last is not back on the first.
   {
     const N = 9;
+    const step = GoFish.Spacing.pitch(GoFish.fr(1), { at: "middle" });
     const dots = () =>
       Array.from({ length: N }, (_, i) =>
         GoFish.circle({ r: 4, y: 60, fill: "black" }).name(`d${i}`)
@@ -253,13 +254,13 @@ async function main() {
       GoFish.layer({ coord: Coord.clock(), w: 300, h: 300 }, [
         GoFish.layer(dots()).relate((d: any) => [
           GoFish.Constraint.distribute(
-            { dir: "x", spacing: GoFish.fr(1), order },
+            { dir: "x", spacing: step, order },
             Array.from({ length: N }, (_, i) => d[`d${i}`])
           ),
         ]),
       ]);
     const spreadOut = GoFish.layer({ coord: Coord.clock(), w: 300, h: 300 }, [
-      GoFish.spread({ dir: "x", spacing: GoFish.fr(1) }, dots()),
+      GoFish.spread({ dir: "x", spacing: step }, dots()),
     ]);
     for (const [label, builder] of [
       ["a spread", spreadOut],
@@ -288,7 +289,12 @@ async function main() {
     )
       .flow(
         GoFish.scatter({ by: "t", x: "t" }),
-        GoFish.spread({ by: "k", dir: "theta", spacing: 0.2, y: 60 })
+        GoFish.spread({
+          by: "k",
+          dir: "theta",
+          spacing: GoFish.Spacing.pitch(0.2, { at: "middle" }),
+          y: 60,
+        })
       )
       .mark(GoFish.circle({ r: 20 }))
       .toDisplayList({ w: 200, h: 200 });

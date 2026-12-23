@@ -1,9 +1,11 @@
 /**
  * A coordinate of a space says what it is measured in (`Coordinate.unit`,
  * coord.tsx), pixels when it says nothing. A pixel size is a length only on a
- * coordinate measured in pixels. In a space with any other, a mark sized
- * only in pixels is a point (`GoFishNode.pointSize`): it claims nothing on
- * either axis, and is drawn at its pixel size at the mapped point. What is
+ * coordinate measured in pixels. On any other, the relation that places the
+ * mark decides (`GoFishNode.pointSize`): where it reads the mark's middle or
+ * its baseline the mark is a point, which claims nothing and is drawn at its
+ * pixel size at the mapped point, and where it reads its edges, which the
+ * mark does not have there, it is an error. What is
  * measured on the screen is composed outside the space, over refs. A box's
  * aspect lock holds only between sizes in one unit (`lockAspect` in dims.ts).
  *
@@ -16,9 +18,10 @@ import { DEGREE, PIXEL, RADIAN } from "../ast/measure";
 import { check, items, pointsOf, report, type Pt } from "./testHelpers";
 
 const {
-  circle,
   Binning,
   chart,
+  circle,
+  Constraint,
   Coord,
   Curve,
   datum,
@@ -37,7 +40,12 @@ const {
   ref,
   scatter,
   Shape,
+  Spacing,
   spread,
+  stack,
+  text,
+  Trait,
+  Unit,
   value,
 } = GoFish as any;
 
@@ -58,11 +66,14 @@ const evenSteps = (angles: number[]): boolean =>
       1e-6
   );
 
+/** One share from the middle of a mark to the middle of the next. */
+const STEP = Spacing.pitch(fr(1), { at: "middle" });
+
 /** `N` marks made by `mark`, a share apart around a clock. */
 const around = (mark: (i: number) => unknown) =>
   layer({ coord: Coord.clock(), w: 300, h: 300 }, [
     spread(
-      { dir: "x", spacing: fr(1) },
+      { dir: "x", spacing: STEP },
       Array.from({ length: N }, (_, i) => mark(i))
     ),
   ]).toDisplayList();
@@ -133,10 +144,10 @@ async function main() {
     );
   }
 
-  console.log("\n# a mark sized only in pixels is a point of the space");
+  console.log("\n# a mark placed by its middle is a point of the space");
 
-  // On θ (radians) a mark sized in pixels claims nothing, so with a gap of
-  // one share between neighbors the coord fits N shares to the turn: the
+  // On θ (radians) a mark sized in pixels claims nothing where its middle is
+  // read, so with a pitch of one share the coord fits N shares to the turn: the
   // marks are a turn / N apart, whatever their size. The rule is the
   // node's, so a circle and a rect both keep it.
   {
@@ -178,8 +189,8 @@ async function main() {
       JSON.stringify(centers.map(clockAngle))
     );
   }
-  // On r too, though r is in pixels: rings of circles a share apart start at
-  // the center and step evenly, whatever the circles' sizes, and the disc
+  // On r too, though r is in pixels: rings of circles a share apart from
+  // middle to middle start at the center and step evenly, whatever the circles' sizes, and the disc
   // keeps room at its rim for the largest one.
   for (const radii of [
     [6, 6, 6],
@@ -187,7 +198,7 @@ async function main() {
   ]) {
     const dl = await layer({ coord: Coord.clock() }, [
       spread(
-        { dir: "y", spacing: fr(1) },
+        { dir: "y", spacing: STEP },
         radii.map((r) => circle({ r, fill: "black" }))
       ),
     ]).toDisplayList({ w: 300, h: 300 });
@@ -201,6 +212,273 @@ async function main() {
       JSON.stringify(circles(dl))
     );
   }
+  // With a gap between edges, a circle's size is a length of r, which is in
+  // pixels: the diameters and the gaps share the radius. On θ, where nothing
+  // reads its edges, each is still a point, drawn round.
+  {
+    const dl = await inClock([
+      spread(
+        { dir: "y", spacing: 5, alignment: "middle" },
+        [10, 20, 30].map((r) => circle({ r, fill: "black" }))
+      ),
+    ]);
+    const ys = circles(dl).map(([, y]) => y);
+    const rs = items(dl)
+      .filter((it) => it.kind === "ellipse")
+      .map((it) => [it.rx, it.ry]);
+    check(
+      "circles with a gap on r take their diameters of the radius",
+      near(ys[0] - ys[1], 35) && near(ys[1] - ys[2], 55),
+      JSON.stringify(ys)
+    );
+    check(
+      "and are drawn round",
+      JSON.stringify(rs) === "[[10,10],[20,20],[30,30]]",
+      JSON.stringify(rs)
+    );
+  }
+
+  console.log("\n# a relation that reads edges needs a length there");
+
+  const failure = async (build: () => any): Promise<string> => {
+    try {
+      await inClock([build()]);
+      return "";
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+  const dots = (n = 3) =>
+    Array.from({ length: n }, (_, i) =>
+      circle({ r: 8, fill: "black" }).name(`d${i}`)
+    );
+  const related = (clause: (all: any[]) => any) =>
+    layer(dots(2)).relate((d: any) => [clause([d.d0, d.d1])]);
+  for (const [name, build] of [
+    ["a gap", () => spread({ dir: "x", spacing: fr(1) }, dots())],
+    [
+      "a pitch at an edge",
+      () =>
+        spread(
+          { dir: "x", spacing: Spacing.pitch(fr(1), { at: "start" }) },
+          dots()
+        ),
+    ],
+    ["a nest", () => related((all) => Constraint.nest({ x: 0 }, all))],
+    [
+      "an alignment at an edge",
+      () => related((all) => Constraint.align({ x: "start" }, all)),
+    ],
+    [
+      "a gap around a group of points",
+      () =>
+        spread({ dir: "x", spacing: fr(1) }, [
+          layer([circle({ r: 8 })]),
+          rect({ w: datum(1), h: 8 }),
+        ]),
+    ],
+  ] as [string, () => any][]) {
+    const message = await failure(build);
+    check(
+      `${name} over pixel circles on an angle is an error`,
+      message.includes("its size on theta is in pixels") &&
+        message.includes("the axis is in radians"),
+      message || "no error"
+    );
+  }
+  check(
+    "the error names both ways out",
+    (await failure(() => spread({ dir: "x", spacing: fr(1) }, dots()))) ===
+      "[gofish] ellipse: its size on theta is in pixels, and the axis is in " +
+        "radians, so it has no edges there. A gap between edges, a stack, a " +
+        "nest or an alignment at an edge reads them. Place it by its middle " +
+        '(`Spacing.pitch(fr(1), { at: "middle" })`), or give it a size in the ' +
+        "space (`fr(1)`, `percent(10)` or data)."
+  );
+  for (const [name, build] of [
+    [
+      "an alignment at the middle",
+      () => related((all) => Constraint.align({ x: "middle" }, all)),
+    ],
+    [
+      "an alignment at the baseline",
+      () => related((all) => Constraint.align({ x: "baseline" }, all)),
+    ],
+    ["a layer with no relation", () => layer(dots())],
+    [
+      "a position of its own in a gap",
+      () =>
+        spread({ dir: "x", spacing: fr(1) }, [
+          layer([rect({ w: datum(1), h: 9 }), circle({ r: 8, x: 0.1, y: 20 })]),
+        ]),
+    ],
+    [
+      "a text in the middle of a wedge",
+      () =>
+        spread(
+          { dir: "x", spacing: 0 },
+          ["a", "b"].map((name) =>
+            layer([
+              rect({ w: datum(1), h: 40 }).name("wedge"),
+              text({ text: name }).name("label"),
+            ]).relate(({ wedge, label }: any) => [
+              Constraint.align({ x: "middle", y: "middle" }, [wedge, label]),
+            ])
+          )
+        ),
+    ],
+  ] as [string, () => any][])
+    check(`${name} reads no edges`, (await failure(build)) === "");
+
+  // The nearest relation decides, so a group of one mark, whose own spread
+  // relates it by its middle, is as a group of two.
+  {
+    const groups = async (sizes: number[]) =>
+      circles(
+        await inClock([
+          spread(
+            { dir: "x", spacing: fr(1), y: 90 },
+            sizes.map((n) => spread({ dir: "x", spacing: STEP }, dots(n)))
+          ),
+        ])
+      ).map(clockAngle);
+    check(
+      "groups of one mark a share apart are points around the turn",
+      evenSteps(await groups([1, 1, 1, 1])),
+      JSON.stringify(await groups([1, 1, 1, 1]))
+    );
+    check(
+      "a group of one beside a group of two",
+      evenSteps(await groups([2, 1])),
+      JSON.stringify(await groups([2, 1]))
+    );
+  }
+
+  console.log("\n# a data size whose scale states a `size` is in pixels");
+  {
+    const Leaves = Unit("leaves", { traits: [Trait.summable()] });
+    const ring = (scales?: object) =>
+      layer({ w: 300, h: 300, ...(scales && { scales }) }, [
+        layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+          spread(
+            { dir: "x", spacing: STEP, y: 90 },
+            [1, 2, 4].map((n) => circle({ r: Leaves(n), fill: "black" }))
+          ),
+        ]),
+      ]).toDisplayList();
+    const stated = await ring({ leaves: { size: 40 } });
+    const rs = items(stated)
+      .filter((it) => it.kind === "ellipse")
+      .map((it) => [it.rx, it.ry]);
+    check(
+      "the top of the domain is drawn `size` wide, and round",
+      JSON.stringify(rs) === "[[5,5],[10,10],[20,20]]",
+      JSON.stringify(rs)
+    );
+    check(
+      "and it is a point, so the circles are a turn / 3 apart",
+      evenSteps(circles(stated).map(clockAngle)),
+      JSON.stringify(circles(stated))
+    );
+    let message = "";
+    await layer({ w: 300, h: 300, scales: { leaves: { size: 40 } } }, [
+      layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+        stack(
+          { dir: "x" },
+          [1, 2].map((n) => circle({ r: Leaves(n) }))
+        ),
+      ]),
+    ])
+      .toDisplayList()
+      .catch((e: Error) => (message = e.message));
+    check(
+      "and it has no edges for a stack to read",
+      message.includes("its size on theta is in pixels"),
+      message || "no error"
+    );
+    check(
+      "without a `size` it is a length of the space, which bends",
+      items(await ring()).every((it) => it.kind !== "ellipse")
+    );
+  }
+
+  console.log("\n# a mark around a whole turn has no sides");
+  {
+    // The rings `rect` is drawn as, by their distance from the center, and
+    // whether any segment runs along the radius.
+    const outlined = async (box: object, coord = Coord.clock()) => {
+      const [it] = items(
+        await layer({ coord, w: 300, h: 300 }, [
+          rect({ emX: true, emY: true, stroke: "red", ...box }),
+        ]).toDisplayList()
+      ).filter((it) => it.kind === "path") as any[];
+      const rings = (it.d as string)
+        .split(/(?=M)/)
+        .map((d) => pointsOf(d).map(([x, y]) => Math.hypot(x - 150, y - 150)));
+      return {
+        closed: (it.d.match(/Z/g) ?? []).length,
+        rings: rings.map((r) => [Math.min(...r), Math.max(...r)]),
+      };
+    };
+    // A warped edge is resampled to within half a pixel.
+    const isRing = ([lo, hi]: number[], r: number) =>
+      Math.abs(lo - r) < 0.5 && Math.abs(hi - r) < 0.5;
+    const disc = await outlined({ x: 0, w: TURN, y: 0, h: 100 });
+    check(
+      "a full disc is one circle, with no line to the pole",
+      disc.closed === 1 && disc.rings.length === 1 && isRing(disc.rings[0], 100),
+      JSON.stringify(disc)
+    );
+    const ring = await outlined({ x: 0, w: TURN, y: 60, h: 40 });
+    check(
+      "a full ring is two circles",
+      ring.closed === 2 &&
+        ring.rings.length === 2 &&
+        [100, 60].every((r) => ring.rings.some((it) => isRing(it, r))),
+      JSON.stringify(ring)
+    );
+    const wedge = await outlined({ x: 0, w: 6, y: 60, h: 40 });
+    check(
+      "a wedge short of a turn keeps its sides",
+      wedge.rings.length === 1 &&
+        wedge.rings[0][0] < 61 &&
+        wedge.rings[0][1] > 99,
+      JSON.stringify(wedge)
+    );
+    const hollow = await outlined(
+      { x: 0, w: TURN, y: 0, h: 50 },
+      Coord.clock({ innerRadius: 50 })
+    );
+    check(
+      "a disc from the rim of a hole is two circles",
+      hollow.rings.length === 2,
+      JSON.stringify(hollow)
+    );
+    // A turn a layout adds up from shares is off by rounding.
+    const summed = Array(37)
+      .fill(TURN / 37)
+      .reduce((a, b) => a + b, 0);
+    check(
+      "a turn is read up to rounding",
+      summed !== TURN &&
+        (await outlined({ x: 0.3, w: summed, y: 0, h: 100 })).rings.length === 1
+    );
+    const laidOut = (await inClock([
+      spread({ dir: "y", spacing: 0 }, [
+        rect({ w: fr(1), h: 40, emY: true, stroke: "red" }),
+      ]),
+    ])) as any;
+    check(
+      "a size that fills the turn has no sides either",
+      (items(laidOut)[0] as any).d.match(/M/g).length === 1 &&
+        pointsOf((items(laidOut)[0] as any).d).every(
+          ([x, y]) => Math.abs(Math.hypot(x - 150, y - 150) - 40) < 0.5
+        )
+    );
+  }
+
+  console.log("\n# a mark with one size in the space");
+
   // A size in pixels beside one in the space is a length on r: a ring 12 px
   // thick takes 12 px.
   {
@@ -238,11 +516,18 @@ async function main() {
 
   console.log("\n# gaps are in the axis's own unit, or a share of its room");
 
-  const ringOf = (spacing: unknown, coord = Coord.clock()) =>
+  const ringOf = (distance: unknown, coord = Coord.clock()) =>
     layer({ coord, w: 300, h: 300 }, [
       spread(
-        { dir: "x", spacing, y: 90 },
+        { dir: "x", spacing: Spacing.pitch(distance, { at: "middle" }), y: 90 },
         [1, 2, 3, 4, 5].map(() => circle({ r: 8 }))
+      ),
+    ]);
+  const wedgesWith = (spacing: unknown) =>
+    layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+      spread(
+        { dir: "x", spacing },
+        [1, 2, 3, 4, 5].map(() => rect({ h: 20 }))
       ),
     ]);
   {
@@ -261,11 +546,11 @@ async function main() {
       );
     };
     check(
-      "a number as a gap on an angle is radians",
+      "a number as a distance on an angle is radians",
       await steps(ringOf(0.5), 0.5)
     );
     check(
-      "a percent as a gap on an angle is a share of the turn",
+      "a percent as a distance on an angle is a share of the turn",
       await steps(ringOf(percent(10)), TURN / 10)
     );
     check(
@@ -277,7 +562,7 @@ async function main() {
     );
   }
   {
-    const tooMuch = await warned(ringOf(10));
+    const tooMuch = await warned(wedgesWith(10));
     check(
       "gaps past the end of the turn warn once, in radians",
       tooMuch.length === 1 &&
@@ -290,12 +575,12 @@ async function main() {
     );
     check(
       "percents past the end of the turn warn once",
-      (await warned(ringOf(percent(30)))).length === 1
+      (await warned(wedgesWith(percent(30)))).length === 1
     );
     const fits = await warned(
       layer({ coord: Coord.clock(), w: 300, h: 300 }, [
         spread(
-          { dir: "x", spacing: fr(1), y: 60 },
+          { dir: "x", spacing: STEP, y: 60 },
           [1, 2, 3].map(() => circle({ r: 40 }))
         ),
       ])
@@ -352,13 +637,13 @@ async function main() {
     const discs = () =>
       layer({ coord: Coord.clock(), w: 300, h: 300 }, [
         spread(
-          { dir: "x", spacing: fr(1) },
+          { dir: "x", spacing: STEP },
           ["a", "b", "c", "d"].map((n) =>
             circle({ r: 12, y: 90, fill: "black" }).name(n)
           )
         ),
       ]);
-    const dots = (dl: any) =>
+    const discsIn = (dl: any) =>
       items(dl)
         .filter((it) => it.kind === "ellipse" && it.rx === 12)
         .map((it) => [it.cx, it.cy] as Pt);
@@ -373,10 +658,10 @@ async function main() {
       .toDisplayList();
     check(
       "a shape drawn outside moves nothing inside",
-      dots(alone).length === 4 &&
-        JSON.stringify(dots(alone)) === JSON.stringify(dots(held))
+      discsIn(alone).length === 4 &&
+        JSON.stringify(discsIn(alone)) === JSON.stringify(discsIn(held))
     );
-    const [a, b] = dots(held);
+    const [a, b] = discsIn(held);
     const box = items(held).find((it) => it.style?.fill === "red") as any;
     check(
       "it holds the discs as they are drawn",
@@ -413,7 +698,7 @@ async function main() {
     const dl = await inClock([
       layer({ effect: Effect.blur(1) }, [
         spread(
-          { dir: "x", spacing: fr(1), y: 80 },
+          { dir: "x", spacing: STEP, y: 80 },
           [1, 2, 3, 4].map(() => circle({ r: 20 }))
         ),
       ]),

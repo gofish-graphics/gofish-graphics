@@ -26,14 +26,24 @@ import { type ConstraintSpec } from "../constraints";
 import { closesTurn, distributeOn } from "../layoutWarnings";
 import { type ResolvedOperands } from "../constraints/shared";
 
-/** The room `node` takes on `axis` past its last band: one gap, where it
- *  spaces its children around a full turn ({@link closesTurn}), else 0. The
- *  placement chain still has n - 1 gaps. */
-const closingGap = (node: GoFishNode, axis: 0 | 1): Pwl.Value => {
+/** The room `node` takes on `axis` past its last band, where it spaces its
+ *  children around a full turn ({@link closesTurn}), else 0: one gap, or
+ *  what is left of `n` steps of a pitch past its `box`. The placement chain
+ *  still has n - 1 gaps. */
+const closingGap = (
+  node: GoFishNode,
+  axis: 0 | 1,
+  box: Pwl.Value
+): Pwl.Value => {
   const chain = distributeOn(node, axis);
-  return chain !== undefined && closesTurn(node, chain, axis)
-    ? node.gapOf(chain, axis)
-    : Pwl.ZERO;
+  if (chain === undefined || !closesTurn(node, chain, axis)) return Pwl.ZERO;
+  const gap = node.gapOf(chain, axis);
+  if (chain.spacing.kind === "box") return gap;
+  // A fixed pitch states the distance and leaves the rest of the turn to the
+  // last band. A pitch that is a share of the turn has the seam's in it.
+  if (Pwl.isConstant(gap)) return Pwl.ZERO;
+  const turn = Pwl.scale(chain.children.length, gap);
+  return Pwl.envelope([Pwl.add(turn, Pwl.negate(box)), Pwl.ZERO]);
 };
 
 /** What a child is to its parent's plan on one axis, about its data 0, in
@@ -460,8 +470,8 @@ export function buildPlan(
       ? undefined
       : Extent(Pwl.add(Pwl.envelope(up), past), Pwl.envelope(down));
   // A closing gap is room the layer takes, not part of its box.
-  const gap = closingGap(node, axis);
   const sBox = env(box);
+  const gap = closingGap(node, axis, sBox?.width ?? Pwl.ZERO);
   const sWhole = env(whole, gap);
   // A `transform.scale` draws the content scaled about the layer's data 0.
   const summary =

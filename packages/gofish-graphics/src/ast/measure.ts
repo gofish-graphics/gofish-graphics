@@ -169,7 +169,7 @@ export const sameUnit = (a: HasUnit, b: HasUnit): boolean => a.unit === b.unit;
 
 /** Whether an axis measured in `unit` is measured in pixels, so a pixel
  *  size is a length there. On any other axis a pixel size is ink: a mark
- *  sized in pixels is a point of the space (`GoFishNode.pointSize`). */
+ *  sized in pixels has no edges there (`GoFishNode.pointSize`). */
 export const measuredInPixels = (unit: HasUnit): boolean =>
   sameUnit(unit, PIXEL);
 

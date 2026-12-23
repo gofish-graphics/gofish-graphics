@@ -1800,19 +1800,50 @@ A position and a gap are amounts of the axis, in its own unit: `x: 1.2` in a
 clock is 1.2 radians, and `spacing: 0.1` on θ is 0.1 radians. A mark's plain
 size is pixels.
 
-A leaf whose sizes are pixels (its claims have no σ in them: a literal size, a
-measured text), with one on an axis not in pixels, is a glyph: a point of the
-space on both axes. It claims nothing: its claim collapses to the middle of
-its box, less the middle's pixel offset from its origin, so it sits where its
-data puts it or at its origin. It lays out at size 0, with its origin at the
-point, and it is drawn at its pixel size about where the space maps that
-point. A position of its own names the point, whichever part of its box it
-is written for. So pixel circles a gap of `fr(1)` apart in polar fill the
-turn, and rings of them divide the radius evenly from the center, whatever
-their radii. A larger circle changes no angle and no ratio of rings. The
-space only keeps more room at its rim (`GoFishNode.reach`).
+So a leaf whose size on an axis is pixels (its claim has no σ in it: a literal
+size, a measured text) has no length to give an axis not in pixels, and the
+relation that places it there says whether it needs one. A relation reads a
+mark in one of three ways (`anchorReads` in `compose.ts`):
 
-A size in pixels beside one in the space is not a glyph's. An arc 12 px thick
+- **Its edges.** A gap between facing edges, a stack, a nest, a grid track, and
+  an alignment or a pitch at an end of the box. The mark must have a length on
+  the axis. On one in pixels it does. On any other there is none, and the leaf
+  throws, naming the pitch at the middle or a size in the space as the two ways
+  out (`pointSizes`).
+- **A point of it.** A position, and an alignment or a pitch at the middle. The
+  mark's size does not matter to the relation, so the mark is a point.
+- **Its baseline.** That is the mark's own 0, which says nothing of how far the
+  mark reaches from it. The relation decides nothing, and the walk goes on
+  outward.
+
+The nearest relation that reads the mark on the axis decides
+(`GoFishNode.edgesRead`): the mark's own position first, then its parent's
+relations, then those of each layer around it, whose box the mark's is part
+of. Each layer's plan holds how it reads each child (`SharingPlan.reads`). The
+walk ends at a box whose size comes from outside its content (a space, a layer
+with a size, a cell), since such a box has edges of its own. Where nothing reads
+the edges, the mark is a point.
+
+A point claims nothing: its claim collapses to the middle of its box, less the
+middle's pixel offset from its origin, so it sits where its data puts it or at
+its origin. It lays out at size 0, with its origin at the point, and it is
+drawn at its pixel size about where the space maps that point. A position of
+its own names the point, whichever part of its box it is written for. So pixel
+circles a pitch of `fr(1)` apart in polar fill the turn, and rings of them divide
+the radius evenly from the center, whatever their radii. A larger circle changes
+no angle and no ratio of rings. The space only keeps more room at its rim
+(`GoFishNode.reach`). The rule reads each axis alone. The same circles in a
+`spread` with a gap along r have their edges read there, so each takes its
+diameter of the radius, and is still a point on θ.
+
+A data size is pixels too on such an axis when its unit's scale states a `size`
+(`GoFishNode.sizedInPixels`), since that is what the entry says: how many pixels
+the top of the domain is drawn. It is then a glyph, as a size in a foreign unit
+is. With no `size` it is a length of the space and bends with it. The relation
+cannot tell the two apart: a wedge around a centered text and a circle in a slot
+are the same relation.
+
+A size in pixels beside one in the space is not a point's. An arc 12 px thick
 sweeps an angle, and its thickness is a length of r, which is in pixels, so
 it takes 12 px there. On an axis not in pixels such a thickness claims
 nothing. A size made a length of the space by hand (`embedded: true`) is one. So
@@ -1820,7 +1851,7 @@ is the size of a shape whose outline is written in the space's coordinates and
 drawn through it, a polygon or a region (`GoFishNode.drawnThrough`).
 
 `GoFishNode.pointSize` is the one record of the rule: per axis, the pixel size
-a point is drawn at. Whether a leaf is a point is decided once, from its claim
+a point is drawn at. It is decided once, when the leaf's claim is
 (`claimOnce`), and the size is the one its layout gives it. The two differ for
 a bubble sized by data in a cell, which claims nothing. The readers that draw
 the mark or read it from outside the space use the size: `drawnDims` (which

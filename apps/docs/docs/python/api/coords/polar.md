@@ -90,15 +90,43 @@ A position and a gap are in the axis's own unit: radians on the angle, pixels
 on the radius. `x=1.2` is 1.2 radians, and `spacing=0.1` along the angle is
 a gap of 0.1 radians. `fr(k)` and `percent(n)` work on the angle too, where a
 percent is of the whole sweep. Gaps that need more than the sweep give a
-warning.
+warning. On a full turn, a gap, or a pitch that is a share, is also kept between
+the last mark and the first.
 
-A mark's plain size is pixels. A mark sized only in pixels, such as
-`circle(r=6)` or a text, is a point: it takes no room on either axis, and
-it is drawn at its size around the point. A mark with one size in the space
+A mark that covers a full turn is a ring or a disc, and its stroke has no line
+where the turn starts and ends.
+
+A mark's plain size is pixels, and pixels are not a length of the angle. What
+the space does with a mark sized in pixels, such as `circle(r=6)` or a text,
+follows from the relation that places it.
+
+| What places the mark on an axis                       | On the angle | On the radius                       |
+| ----------------------------------------------------- | ------------ | ----------------------------------- |
+| A position, or an alignment or pitch at the middle    | a point      | a point                             |
+| An alignment or pitch at the baseline, or no relation | a point      | a point                             |
+| A gap between edges, a stack, a nest, an edge         | an error     | it takes its size in pixels as room |
+
+The nearest relation around the mark that reads it decides. A point takes no
+room, and the mark is drawn at its size around it. To put circles around a
+turn, space their middles, as with
+`Spacing.pitch(fr(1), at="middle")`, or give them a size in the
+space.
+
+```python
+spread(
+    circles, dir="theta", spacing=Spacing.pitch(fr(1), at="middle"), y=100
+)
+```
+
+A data size is pixels too when the unit's scale states a `size`, as in
+`{"Population": {"size": 60}}`. Without one it is a length of the
+space, and the mark bends with it.
+
+A mark with one size in the space
 and one in pixels, such as an arc 12 pixels thick, takes its thickness on the
-radius. A
-group with a size of its own, such as `layer([...], w=40, h=40)`, is not a point: its
-width is 40 radians and its height is 40 pixels of the radius.
+radius. A group with a size of its own, such as
+`layer([...], w=40, h=40)`, is not a point: its width is 40 radians and its
+height is 40 pixels of the radius.
 
 [`offset`](/python/api/operators/offset) moves a mark in pixels on the screen, and
 [`enclose`](/python/api/operators/enclose) goes outside the space, over refs to the

@@ -865,14 +865,17 @@ fixed-size nodes report their size).
   in σ, and the hull is their envelope (`buildPlan` in `solver/plan.ts`). A ring is such a layer, so its claim holds its axis, titles or
   legend around what it wraps, and so does a scatter's around its marks.
 - **A chain around a full turn reserves its closing gap.** For two or
-  more bands, `buildPlan` adds one box gap to the high end of the claim
+  more bands, `buildPlan` adds one gap to the high end of the claim
   when the chain spans a full cycle: its layer lays its bands out in the frame
   of a coord whose budget is one full period (`GoFishNode.unnestedScope`). Any
   layer with a `distribute` there counts, so a `spread` and the levels of a
   `tree()` close the turn alike. Placement
   still links only adjacent bands. The last gap is room the layer takes, not
-  part of its box, and adds no placement constraint. A pitch, a stack, and a
-  spread in a sector or placed at a datum keep their ordinary claims.
+  part of its box, and adds no placement constraint. A pitch that is a share of
+  the turn closes it too: `n` bands claim `n` steps of the pitch, less the
+  chain's box, or 0 where the box is longer (`closingGap`). A fixed pitch states
+  the distance, so it leaves the rest of the turn to the last band. A stack, and a
+  spread in a sector or placed at a datum, keep their ordinary claims.
 - **Frames read across layers.** A `position` with `in: ref` places a
   datum in the frame of the node `ref` names (#1257). The claim walk reads
   that frame's data 0 and one data unit up the plans from the node to the
