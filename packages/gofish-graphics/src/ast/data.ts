@@ -5,13 +5,7 @@
 import { Interval } from "./dims";
 import { FieldExpr, type FieldOp } from "./fieldExpr";
 import type { ColumnType } from "./schema";
-import {
-  resolveUnit,
-  sameUnitVar,
-  unitKey,
-  unitOf,
-  type Quantity,
-} from "./measure";
+import { sameUnitVar, unitOf, type Quantity } from "./measure";
 
 export type { FieldOp } from "./fieldExpr";
 export { FieldExpr } from "./fieldExpr";
@@ -216,14 +210,6 @@ export const getValueScale = <T>(value: MaybeValue<T>): number =>
 
 export const value = <T>(datum: T): DatumValueImpl => new DatumValueImpl(datum);
 
-/** The key of the unit a value is in (`unitKey`), read through the type
- *  walk's union-find, as {@link sameValueUnit} reads it; undefined for a
- *  value with no quantity (a literal). */
-export const valueUnitKey = <T>(v: MaybeValue<T>): string | undefined => {
-  const q = getQuantity(v);
-  return q === undefined ? undefined : unitKey(resolveUnit(unitOf(q)));
-};
-
 /**
  * `datum(x)` is the recommended name for the data-driven value wrapper
  * (matches the `field` / `datum` / `literal` trichotomy from Vega-Lite's
@@ -419,3 +405,10 @@ export const baseEmbedded = <T>(interval: Interval<T>): boolean =>
   (interval.min === undefined ||
     !isValue(interval.min) ||
     sameValueUnit(interval.min, interval.size));
+
+/** Whether two values of a column are the same value: equal, two dates at
+ *  one instant, or two NaNs. */
+export const sameValue = (a: unknown, b: unknown): boolean =>
+  a === b ||
+  (a instanceof Date && b instanceof Date && a.getTime() === b.getTime()) ||
+  (typeof a === "number" && typeof b === "number" && isNaN(a) && isNaN(b));

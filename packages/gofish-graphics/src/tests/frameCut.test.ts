@@ -202,16 +202,17 @@ async function birdMap() {
           .flow(group({ by: "s" }), scatter({ by: "i", x: "lon", y: "lat" }))
           .mark(line({ stroke: "s", strokeWidth: 1 }))
       );
+  // A legend of the lines would draw lines past the frame.
   const placements: [string, () => Promise<any>][] = [
-    ["at the root", () => map().toDisplayList({ w: 600, h: 600 })],
-    ["centered in a larger box", () => map().toDisplayList({ w: 900, h: 700 })],
+    ["at the root", () => map().toDisplayList({ w: 600, h: 600, legend: false })],
+    ["centered in a larger box", () => map().toDisplayList({ w: 900, h: 700, legend: false })],
     [
       "beside another mark",
       () =>
         (spread as any)({ dir: "x", spacing: 0, alignment: "middle" }, [
           rect({ w: 150, h: 600, fill: "#ddd" }),
           map(),
-        ]).toDisplayList({ w: 900, h: 700 }),
+        ]).toDisplayList({ w: 900, h: 700, legend: false }),
     ],
   ];
   for (const [where, render] of placements) {

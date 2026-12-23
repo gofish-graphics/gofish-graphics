@@ -217,7 +217,7 @@ console.log("\n# an inset shape's box anchor is the box it draws");
 
 console.log("\n# a field color in the unit is read over the mark's rows");
 {
-  const dl = await chart(rows, { w: 200, h: 200, axes: false })
+  const dl = await chart(rows, { w: 200, h: 200, axes: false, legend: false })
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
     .mark(
       rect({
@@ -989,7 +989,10 @@ console.log("\n# a constant stroke beside a data fill is drawn as it is");
     .flow(spread({ by: "cat", dir: "x" }), stack({ by: "sex", dir: "y" }))
     .mark(rect({ h: "count", fill: "sex", stroke: "black", strokeWidth: 1 }))
     .toDisplayList();
-  const bars = rectsOf(dl).filter((r: any) => r.style?.strokeWidth === 1);
+  // The legend's samples have the outline too, at the swatch's size.
+  const bars = rectsOf(dl).filter(
+    (r: any) => r.style?.strokeWidth === 1 && r.w > 12
+  );
   check(
     "a constant stroke beside a data fill is drawn as it is",
     bars.length === 4 && bars.every((r: any) => r.style.stroke === "black"),
@@ -1022,7 +1025,10 @@ console.log("\n# a data stroke beside a data fill takes a scale of its own");
       })
     )
     .toDisplayList();
-  const bars = rectsOf(dl).filter((r: any) => r.style?.strokeWidth === 1);
+  // The legend's samples have the outline too, at the swatch's size.
+  const bars = rectsOf(dl).filter(
+    (r: any) => r.style?.strokeWidth === 1 && r.w > 12
+  );
   check(
     "the stroke's value maps through its scale",
     bars.length === 4 &&
@@ -1050,7 +1056,9 @@ const patternName = (item: any) =>
       : "dots"
     : undefined;
 /** The bars a mark drew: the rects that carry a datum. */
-const barsOf = (dl: any) => rectsOf(dl).filter((r: any) => r.datum?.[0]);
+// The bars: the legend's swatches carry their rows of the scale too.
+const barsOf = (dl: any) =>
+  rectsOf(dl).filter((r: any) => r.datum?.[0]?.count !== undefined);
 
 console.log("\n# a palette of patterns restarts in a chart that owns its scale");
 {
@@ -1094,7 +1102,7 @@ console.log("\n# a palette of patterns restarts in a chart that owns its scale")
   );
   const withLegend = await draw({ sex: { domain: "independent" } }, true);
   const swatches = rectsOf(withLegend).filter(
-    (r: any) => !r.datum?.[0] && isPattern(r.style?.fill)
+    (r: any) => !r.datum?.[0]?.cat && isPattern(r.style?.fill)
   );
   check(
     "each owner's legend draws its own pattern swatches, 2 and 1",

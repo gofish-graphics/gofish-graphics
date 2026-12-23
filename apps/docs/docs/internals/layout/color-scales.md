@@ -81,7 +81,7 @@ Color.gradient(stops); // constructor
 
 - `string` → named scheme stops, interpolate in CIE Lab (D65 white point, CSS Color 4 conversions) via culori
 - `string[]` → use as stops, interpolate in CIE Lab (D65 white point, CSS Color 4 conversions) via culori
-- A gradient becomes a single **continuous color scale** — `createGradientScale(config, [min, max])` returns a reusable `(value) => string` (stops parsed once, `t = (value - min) / (max - min)` clamped to `[0, 1]`, each lookup computed afresh so a value's color never depends on earlier lookups; a `NaN` value gives `#cccccc`). This one `scaleFn` is the source of truth for the encoding: both the mark fills (`resolveColorChannel`) and the [colorbar legend](/internals/frontend/legends) read it, so a value and its swatch on the bar always agree. `min`/`max` span every value of the scale in its scope, wherever the statement is (see below), and the keyed domains of its unit there (see [One domain per field](#one-domain-per-field)).
+- A gradient becomes a single **continuous color scale** — `createGradientScale(config, [min, max])` returns a reusable `(value) => string` (stops parsed once, `t = (value - min) / (max - min)` clamped to `[0, 1]`, each lookup computed afresh so a value's color never depends on earlier lookups; a `NaN` value gives `#cccccc`). This one `scaleFn` is the source of truth for the encoding: both the mark fills (`resolveColorChannel`) and the [ramp legend](/internals/frontend/legends)'s samples read it, so a value and its color on the ramp always agree. `min`/`max` span every value of the scale in its scope, wherever the statement is (see below), and the keyed domains of its unit there (see [One domain per field](#one-domain-per-field)).
 - A gradient over a field whose unit diverges from a value (`Unit({ traits: [Trait.diverging(0)] })` in its `typed` entry, `HasMidpoint` with no `HasLevels`) puts its middle stop at the midpoint: `createGradientScale(config, [min, max], midpoint)`, `t = 0.5 + (value - midpoint) / (2 · reach)`, where `reach` is the larger of the domain's distances from the midpoint. Both sides change at one rate per unit of data, so the farther side reaches its end stop and the nearer one stops short. The domain is not widened, so the colorbar shows the domain only. The midpoint is a fact about the field, so it is stated on the type and not on the gradient: `Color.gradient(stops)` takes nothing else. `collectColorValues` collects the midpoint of each value's column (`ColorValues.midpoints`, `undefined` for a column with none), and `fitColorDomains` gives the gradients of a domain a midpoint only when every column of it states the same one; columns that state none, or different ones, give none.
 
 ### Named scheme registry (`colorSchemes.ts`)
@@ -248,8 +248,7 @@ radius and fill read one column takes a gradient from 0 to its largest value.
 The color pass runs before `layout()`, and the keyed domains are built inside
 it, after the type walk. So the color pass only marks a scale as a gradient,
 and `fitColorDomains` (`_node.ts`), called in `layout()` right after
-`KeyedDomains.refreshDemand` (`gofish.tsx`) and before the legend reads the
-scales, fits each gradient's domain and builds its `scaleFn`. It reads the
+`KeyedDomains.build` (`gofish.tsx`) and before any guide reads the scales, fits each gradient's domain and builds its `scaleFn`. It reads the
 keyed-domain table and does not walk the marks again.
 
 The domain statement of the unit's entry in the owning scope's `scales`
@@ -285,8 +284,8 @@ color ops returns at once, before any parsing, since every data-bound color goes
 ### Roles and themes
 
 `ast/roles.ts` declares two units with `Unit`: `Tone` (`ink`, `muted`,
-`accent`, `background`) and `TextStyle` (`caption`, `label`, `dataLabel`, `body`,
-`subtitle`, `title`, ordered). The
+`accent`, `background`) and `TextStyle` (`caption`, `label`, `dataLabel`,
+`fieldTitle`, `body`, `legendTitle`, `subtitle`, `title`, ordered). The
 default options of marks and guides are fixed values of them
 (`DEFAULT_TONE`): a rect's fill is `Tone("accent")`, a text's
 `Tone("ink")`, an axis's lines and text `Tone("muted")`. `ast/theme.ts`
@@ -302,12 +301,16 @@ palette entry that is itself a role (`Color.palette({ yes:
 Tone("accent") })`) is resolved in the scale's scope before the scale is
 made (`resolveRoleEntries`, `roleColor`), and a loop of roles is an error.
 
-The chrome and labels are made after the pass, so their roles are bound
-before lowering (`bindRolePaints`, called by `lowerToDisplayList`). Each
-such node reads the statements of its parent, its own `scales` first. A
-ring of chrome is around the chart's node, not under it, so `wrapRing`
-gives the ring its content's statements (`INTERNAL_dress`): a theme on a
-chart restyles its axes and legends. Guides drawn straight into the
+The chrome, the labels and the guides are made after the pass, so their
+paints are bound later (`bindLatePaints`): a guide's when it is made, since a
+pattern in it is laid out right after, and the rest before lowering, by
+`lowerToDisplayList`. A role reads the statements of its node's parent,
+its own `scales` first. A data paint takes the drawn scale of the nearest
+scope around it that holds its column; with none it is an error, since a
+guide paints only by a field a mark around it is colored by. A ring of
+chrome is around the chart's node, not under it, so `wrapRing` gives the
+ring its content's statements and color scopes (`INTERNAL_dress`): a theme
+on a chart restyles its axes and legends. Guides drawn straight into the
 display list (the polar axes in `coord.tsx`, an `axisSpan`'s line, a
 label's color) read a role with `node.roleColor(value)`.
 
@@ -326,7 +329,8 @@ A font is read through the same walk. A `scales` entry's `font` is a
 `{ size, family, weight, style }` is filled in field by field from the
 node's default text style (`DEFAULT_STYLE` in `roles.ts`: `body` for a
 text, `caption` for tick and legend labels, `label` for axis titles,
-`dataLabel` for `.label()`); a `TextStyle` value or a field's value is read
+`dataLabel` for `.label()`, `fieldTitle` for the title of a field's legend and
+`legendTitle` for the title of a legend block); a `TextStyle` value or a field's value is read
 through `fontRangesAround(statements, names)`, the font ranges stated for
 its unit, nearest first. `fontThrough` in `ast/font.ts` walks them: a run of
 `Font.styles` tables is merged outer to inner, entry by entry and field by
@@ -340,7 +344,8 @@ holding an `em` is an error, since it is stated in no table.
 
 The themes state the text styles in `em` of a 12 px base, chosen so a render
 with no `scales` draws main's sizes: 10 px tick and legend labels, 11 px
-axis titles, 11 px data labels in `source-sans-pro`, 12 px text. The polar
+axis titles, 11 px data labels in `source-sans-pro`, 12 px text. The titles of
+legends stand out by weight: `fieldTitle` is 11 px and `legendTitle` 14 px, both at 600. The polar
 axes in `coord.tsx` take their sizes from the same styles but draw no
 family, as before. A data label has a style of its own, `dataLabel`, since
 its family differs from the axis title's.

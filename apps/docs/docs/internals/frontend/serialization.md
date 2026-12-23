@@ -169,6 +169,9 @@ A chart's `data` is one of four:
   resolve time. The producer's auto-minted layer name never appears in the
   IR (mirroring how a relational mark's zBelow-by-default paint order stays
   a resolve-time constraint rather than a serialized field).
+- `{type: "domain", field, ticks?, sample?}` is `domain(field)`: rows made
+  from the field's scale at render, not data of the document. `ticks` or
+  `sample` is the count of the reading chosen.
 
 There is no inline form: a chart with rows has a table, by one rule
 wherever it sits, so a nested chart's rows cross as Arrow too, with their
@@ -966,7 +969,7 @@ The high-level structure:
     "Root":       { "$ref": "#/$defs/MarkIR" },
     "ChartIR":    { /* type, data, operators, mark, options, zOrder, ... */ },
     "LayerChainIR": { /* type, tiers (first a ChartIR, then MarkIRs) */ },
-    "DataIR":     { "oneOf": [/* table, select, previous-tier */] },
+    "DataIR":     { "oneOf": [/* table, select, previous-tier, domain */] },
     "OperatorIR": { /* GENERATED oneOf: SpreadOperator | StackOperator | ... | TileOperator */ },
     "MarkIR":     { "oneOf": [LeafMarkIR, CombinatorMarkIR, RefMarkIR, OffsetMarkIR, CutMarkIR, ChartIR, LayerChainIR] },
     "LeafMarkIR": { /* GENERATED oneOf: RectMark | CircleMark | ... */ },
@@ -1011,7 +1014,11 @@ first) and emits `gofish/_generated.py`, one module per family in
 (from `COORDS`) — checked into the repo, with a
 CI freshness check (`pnpm --filter gofish-python gen` then `git diff
 --exit-code`) rather than a build-time step, matching the "commit the
-generated Python" norm Altair and Plotly.py both follow. Each family module
+generated Python" norm Altair and Plotly.py both follow. A family module
+may have the name of a function (`gofish/legend.py` and `legend()`,
+`gofish/domain.py` and `domain()`): `gofish/__init__.py` imports the
+functions after the families, so `gofish.legend` is the function and the
+family is `gofish.Legend`, or `from gofish.legend import swatches`. Each family module
 starts with one marker line, and after writing, the generator deletes any
 `gofish/*.py` that starts with it but was not written in that run (the module
 of a renamed or deleted family), so the freshness check sees the deletion.

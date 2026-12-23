@@ -752,8 +752,19 @@ check(
 );
 
 check(
-  "group without by is rejected",
-  !validate(chart([{ type: "group" }])).valid
+  "group without by accepts (each row is its own group)",
+  validate(chart([{ type: "group" }])).valid
+);
+
+check(
+  "group with alignment on both axes accepts",
+  validate(chart([{ type: "group", alignment: { x: "middle", y: "start" } }]))
+    .valid
+);
+
+check(
+  "group with an unknown alignment anchor is rejected",
+  !validate(chart([{ type: "group", alignment: { x: "left" } }])).valid
 );
 
 check(

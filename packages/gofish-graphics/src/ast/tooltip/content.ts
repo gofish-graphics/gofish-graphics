@@ -9,7 +9,7 @@
  */
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { inferColor, inferPos, inferRaw, inferSize } from "../channels";
-import { getValue } from "../data";
+import { getValue, sameValue } from "../data";
 import { GoFishNode } from "../_node";
 import { GoFishRef } from "../_ref";
 import { formatter } from "../calendar";
@@ -101,11 +101,6 @@ const rowsOf = (rows: readonly unknown[]): Record<string, unknown>[] =>
         : []
   );
 
-const same = (a: unknown, b: unknown): boolean =>
-  a === b ||
-  (a instanceof Date && b instanceof Date && a.getTime() === b.getTime()) ||
-  (typeof a === "number" && typeof b === "number" && isNaN(a) && isNaN(b));
-
 /** The value `field` has on every row, or `NONE` when the rows disagree or
  *  some row lacks it. */
 const NONE = Symbol("none");
@@ -115,7 +110,7 @@ const singleValue = (
 ): unknown => {
   if (rows.length === 0 || !rows.every((r) => field in r)) return NONE;
   const v = rows[0][field];
-  return rows.every((r) => same(r[field], v)) ? v : NONE;
+  return rows.every((r) => sameValue(r[field], v)) ? v : NONE;
 };
 
 /** How each channel kind draws a field over the mark's rows: a size and an

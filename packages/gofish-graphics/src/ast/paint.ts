@@ -67,6 +67,8 @@ export const isPattern = (p: unknown): p is Pattern => {
  *  the display list. */
 export type ResolvedPattern = {
   [RESOLVED]: true;
+  /** The pattern as the mark was given it. */
+  given: Pattern;
   /** The pattern as the repeat it is a case of. */
   pattern: RepeatPattern;
   /** The unit, an ordinary node. */

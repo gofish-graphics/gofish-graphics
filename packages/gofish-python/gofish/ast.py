@@ -1803,6 +1803,8 @@ class ChartBuilder(_Root):
             data_ir: Any = {"type": "previous-tier"}
         elif isinstance(self.data, _RefProxy):
             data_ir = _select_ref(self.data)
+        elif isinstance(self.data, DomainSource):
+            data_ir = self.data.to_dict()
         elif isinstance(self.data, list) and any(map(_is_select_all, self.data)):
             # A list of `select_all(...)`s: their nodes, one after another.
             if not all(map(_is_select_all, self.data)):
@@ -1859,9 +1861,9 @@ class ChartBuilder(_Root):
             h: Height of the whole graphic in pixels, axes and legend included
             axes: Draw axes (the JS render option ``axes``). Leave unset to
                 use the chart's own ``axes`` option.
-            legend: Which legend entries to draw (the JS render option
-                ``legend``): ``True``, ``False``, or a dict such as
-                ``{"color": False, "y": {"title": "fish"}}``.
+            legend: The legend block (the JS render option ``legend``):
+                ``True``, ``False``, or a dict such as
+                ``{"side": "top", "title": "Catch"}``.
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode
@@ -2004,7 +2006,7 @@ def layer(
         ]).relate(lambda a, b: [Constraint.align([a, b], x="end")])
 
     The options are the JS ``layer(options, children)`` options (box dims,
-    ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
+    ``alignment``, ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
     arguments: ``layer([chart1, chart2], coord=Coord.clock())``. Render
     options such as ``legend`` go to ``.render(...)``, as in JS.
 
@@ -2245,22 +2247,26 @@ def derive(fn: Callable) -> DeriveOperator:
     return DeriveOperator(fn)
 
 
-def group(*, by: Union[str, "FieldAccessor"], **options: Any) -> Operator:
+def group(
+    *, by: Optional[Union[str, "FieldAccessor"]] = None, **options: Any
+) -> Operator:
     """
     Group operator — partition data by `by` and draw the groups in one
-    layer, which places nothing.
+    layer, which overlays them.
 
     Args:
         by: Field name to group by, or a ``field(...)`` accessor carrying
-            domain ops (``field("site").sort("yield")``).
-        **options: The layer's box, as spread's: ``x``, ``y``, ``w``, ``h``
-            (``w`` and ``h`` may be a field name, sizing it from data).
+            domain ops (``field("site").sort("yield")``). Omitted, each row
+            is its own group.
+        **options: ``alignment``, the groups' anchor on each axis
+            (``alignment={"x": "middle", "y": "start"}``), and the layer's
+            box, as spread's: ``x``, ``y``, ``w``, ``h`` (``w`` and ``h`` may
+            be a field name, sizing it from data).
 
     Returns:
         Operator object
     """
-    options["by"] = by
-    return Operator("group", **_group_opts(**options))
+    return Operator("group", **_group_opts(by=by, **options))
 
 
 def partition(
@@ -4567,6 +4573,63 @@ def offset(
     return OffsetMark("offset", child=child, x=x, y=y)
 
 
+class DomainSource:
+    """Chart data read off a scale, made by :func:`domain`. Mirrors JS
+    ``DomainSource``."""
+
+    def __init__(self, field: str, **reading: int):
+        self._field = field
+        self._reading = reading
+
+    def ticks(self, count: int = 10) -> "DomainSource":
+        """About ``count`` round values inside a continuous domain."""
+        return DomainSource(self._field, ticks=count)
+
+    def sample(self, count: int) -> "DomainSource":
+        """``count`` evenly spaced values of a continuous domain, 2 or more,
+        both ends included."""
+        return DomainSource(self._field, sample=count)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"type": "domain", "field": self._field, **self._reading}
+
+
+def domain(field: str) -> DomainSource:
+    """
+    Chart data read off a scale: one row per value of the scale the scope
+    around the chart has for ``field``, each value under ``field``.
+
+        chart(domain("species")).flow(spread(dir="y")).mark(...)
+        chart(domain("count").ticks(3))
+
+    Args:
+        field: A key of ``scales``: a declared unit's name, or the name of a
+            column in no declared unit.
+    """
+    return DomainSource(field)
+
+
+def legend(field: str, legend: Optional[Dict[str, Any]] = None) -> Mark:
+    """
+    The legend of a color field, as a node to place by hand. The chart's own
+    legend block does not draw it again.
+
+        layer([plot.name("plot"), legend("species").name("key")]).relate(...)
+
+    Args:
+        field: A key of ``scales``: a declared unit's name, or the name of a
+            column in no declared unit.
+        legend: A member of the ``Legend`` family (``Legend.swatches(dir="x")``).
+            Omitted, the one the field's ``scales`` entry states, else
+            ``Legend.ramp`` for a gradient and ``Legend.swatches`` for a palette.
+    """
+    from ._generated import _to_wire
+
+    if legend is None:
+        return Mark("legend", field=field)
+    return Mark("legend", field=field, legend=_to_wire(("ref", "Legend"), legend, "legend"))
+
+
 class _Choice(dict):
     """The wire form of a ``FirstFit``."""
 
@@ -5020,9 +5083,9 @@ class LayerBuilder(_Root):
             h: Height of the whole graphic in pixels, axes and legend included
             axes: Draw axes (the JS render option ``axes``). Leave unset to
                 use the root tier's own ``axes`` option.
-            legend: Which legend entries to draw (the JS render option
-                ``legend``): ``True``, ``False``, or a dict such as
-                ``{"color": False, "y": {"title": "fish"}}``.
+            legend: The legend block (the JS render option ``legend``):
+                ``True``, ``False``, or a dict such as
+                ``{"side": "top", "title": "Catch"}``.
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode

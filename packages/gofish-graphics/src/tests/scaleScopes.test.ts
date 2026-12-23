@@ -210,8 +210,9 @@ async function main() {
         order.map(panel)
       ).toDisplayList({ w: 200, h: 140 });
       const byRain = new Map<number, string>();
+      // The bars: the legend's strip and ticks carry rows of rain too.
       for (const i of items(dl) as any[])
-        if (i.kind === "rect" && i.datum?.[0]?.rain !== undefined)
+        if (i.kind === "rect" && i.datum?.[0]?.station !== undefined)
           byRain.set(i.datum[0].rain, i.style?.fill);
       return byRain;
     };
@@ -269,9 +270,11 @@ async function main() {
           .mark(rect({ w: 10, h: 10, fill: "temp" }))
       )
       .toDisplayList({ w: 100, h: 160 });
+    // The marks: the legend's strip and ticks carry rows of temp too.
     const fillOf = (temp: number) =>
-      (items(dl) as any[]).find((i) => i.datum?.[0]?.temp === temp)?.style
-        ?.fill;
+      (items(dl) as any[]).find(
+        (i) => i.datum?.[0]?.station !== undefined && i.datum[0].temp === temp
+      )?.style?.fill;
     check(
       "independent color: each chart's lowest and highest temp end the gradient",
       fillOf(10) === "#ffffff" &&
@@ -469,9 +472,13 @@ async function main() {
           )
       )
       .toDisplayList();
+    // The marks: the legend's strip and ticks carry rows of temp too.
     const fillOf = (temp: number) =>
       (items(dl) as any[]).find(
-        (i) => i.kind === "rect" && i.datum?.[0]?.temp === temp
+        (i) =>
+          i.kind === "rect" &&
+          i.datum?.[0]?.station !== undefined &&
+          i.datum[0].temp === temp
       )?.style?.fill;
     check(
       "two levels of owners: the outer owner's gradient colors the marks",
@@ -823,8 +830,9 @@ async function main() {
         })
       )
       .toDisplayList({ axes: false });
+    // The bars: the legend's swatches carry their rows of the scale too.
     const strokes = (items(dl) as any[])
-      .filter((i) => i.kind === "rect" && i.datum)
+      .filter((i) => i.kind === "rect" && i.datum?.[0]?.rain !== undefined)
       .map((i) => i.style?.stroke);
     const texts = (items(dl) as any[])
       .filter((i) => i.kind === "text")
@@ -2044,16 +2052,24 @@ async function oneDomainPerField() {
   }
   {
     // The colorbar shows the one domain: it starts at 0.
-    const texts = textsOf(
-      await chart(values, { scales: { continuous: { color: blue } } })
-        .flow(spread({ by: "k", dir: "x" }))
-        .mark(rect({ h: "v", fill: "v" }))
-        .toDisplayList({ w: 200, h: 100, axes: false })
-    );
+    const dl = await chart(values, { scales: { continuous: { color: blue } } })
+      .flow(spread({ by: "k", dir: "x" }))
+      .mark(rect({ h: "v", fill: "v" }))
+      .toDisplayList({ w: 200, h: 100, axes: false });
+    const texts = textsOf(dl);
+    // The strip: its samples are 14 px wide, the lowest value at the bottom.
+    const strip = (items(dl) as any[])
+      .filter((i) => i.kind === "rect" && i.w === 14)
+      .sort((a, b) => b.y - a.y)
+      .map((i) => i.style?.fill);
+    // ramp ticks: round ticks only (#1322)
     check(
       "the colorbar of a field on a bar starts at 0",
-      texts.includes("0") && texts.includes("95"),
-      texts
+      texts.includes("0") &&
+        texts.every((t) => Number(t) >= 0 && Number(t) <= 95) &&
+        strip.at(0) === "#ffffff" &&
+        strip.at(-1) === "#0000ff",
+      { texts, strip: [strip.at(0), strip.at(-1)] }
     );
   }
 }
@@ -2109,11 +2125,21 @@ async function midpoints() {
     mirrored(0.5) === mirrored(-0.5),
     [mirrored(0.5), mirrored(-0.5)]
   );
-  const texts = textsOf(await cells(Color.gradient(stops), diverging, true));
+  const withLegend = await cells(Color.gradient(stops), diverging, true);
+  const texts = textsOf(withLegend);
+  // The strip: its samples are 14 px wide, the lowest value at the bottom.
+  const strip = (items(withLegend) as any[])
+    .filter((i) => i.kind === "rect" && i.w === 14)
+    .sort((a, b) => b.y - a.y)
+    .map((i) => i.style?.fill);
+  // ramp ticks: round ticks only (#1322)
   check(
     "the colorbar shows only the domain",
-    texts.includes("-1.2") && texts.includes("0.5") && !texts.includes("1.2"),
-    texts
+    texts.every((t) => Number(t) >= -1.2 && Number(t) <= 0.5) &&
+      texts.includes("0.5") &&
+      strip.at(0) === "#2166ac" &&
+      strip.at(-1) === over(0.5),
+    { texts, strip: [strip.at(0), strip.at(-1)] }
   );
   const shifted = fillsByKey(
     await cells(Color.gradient(stops), {

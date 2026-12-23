@@ -4,6 +4,7 @@ import { nightingale } from "../../src/data/nightingale";
 import { unemployment } from "../../src/data/unemployment";
 import {
   Baseline,
+  Legend,
   chart,
   Color,
   Coord,
@@ -267,8 +268,11 @@ export const PaperCutout: StoryObj = {
         w: 560,
         h: 360,
         axes: { x: { title: false } },
-        legend: { y: { title: "unemployed (thousands)" } },
-        scales: { discrete: { color: Color.palette([
+        scales: {
+          count: {
+            legend: Legend.bracket({ title: "unemployed (thousands)" }),
+          },
+          discrete: { color: Color.palette([
           "#264653",
           "#2a9d8f",
           "#8ab17d",

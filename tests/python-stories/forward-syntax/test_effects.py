@@ -7,6 +7,7 @@ from gofish import (
     Color,
     Coord,
     Effect,
+    Legend,
     Pattern,
     Unit,
     chart,
@@ -227,8 +228,11 @@ def story_paper_cutout():
             w=560,
             h=360,
             axes={"x": {"title": False}},
-            legend={"y": {"title": "unemployed (thousands)"}},
-            scales={"discrete": {"color": Color.palette(
+            scales={
+                "count": {
+                    "legend": Legend.bracket(title="unemployed (thousands)")
+                },
+                "discrete": {"color": Color.palette(
                 ["#264653", "#2a9d8f", "#8ab17d", "#e9c46a", "#f4a261", "#e76f51"]
             )}},
         )

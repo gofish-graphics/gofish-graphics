@@ -372,6 +372,18 @@ export const FRONTEND_IR_JSON_SCHEMA = {
           description:
             "An empty chart() scope, whose rows are the enclosing scope's: inside a .layer(...) chain the immediately preceding tier's marks; in a mark position the rows of the partition it sits in.",
         },
+        {
+          type: "object",
+          required: ["type", "field"],
+          properties: {
+            type: { const: "domain" },
+            field: { type: "string" },
+            ticks: { type: "number" },
+            sample: { type: "number" },
+          },
+          description:
+            "domain(field): the values of the scale around the chart, one row each; for a continuous scale, about `ticks` round values, or `sample` evenly spaced ones.",
+        },
       ],
     },
     ChartIR: {

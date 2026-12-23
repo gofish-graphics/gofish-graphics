@@ -1825,7 +1825,7 @@ export function axisTitle(
 export const TITLE_CONTENT_GAP = 8; // gap between a title and the box it is seated past
 
 /** The x-axis title: horizontal text below the plot. The customization seam
- *  (like `legendColumn` / `tickMark`) — a future public API can override it. */
+ *  (like `tickMark`) — a future public API can override it. */
 export function xAxisTitle(text: string): GoFishNode {
   return Text({ text, font: DEFAULT_STYLE.label, fill: TITLE_COLOR });
 }

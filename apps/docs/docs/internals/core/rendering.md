@@ -604,6 +604,12 @@ several choices, `next()` gives the same spec again, built in the written order,
 and the search goes on from there. That is one more layout, and the same spec
 draws the same whatever finishes first.
 
+A second exception is what the render makes late, the charts of `domain(...)`
+and the legends (see [Legends](/internals/frontend/legends#late-nodes-guides-follow-the-axis-rule)).
+A choice in the mark of one is met during the layout, after every choice of the
+build, so it gives way before them wherever it is written. Such a part is
+made again on each try's own tree, and nothing of it is carried over.
+
 **Where a choice is replaced.** A choice is replaced where its value is read,
 by `straightline(value, line)`, which copies a plain value with each choice in
 it replaced: a mark position (`resolveMarkResult`), a chart's options
@@ -636,7 +642,7 @@ author wrote, the pixels past the size are not counted: its only choice is an
 draws past its size for a reason of its own. Each try is a full build
 and layout, with no work shared between tries. A node built before the render
 has no `rebuild`, and a rebuild may meet a node laid out before (`await
-chart(...).resolve()`, put in a spec), which layout cannot write again. The build stops there (`BuiltOnce`, in `resolveMarkResult`), before
+chart(...).resolve()`, put in a spec), which layout cannot write again. The build, or the layout that makes the legends, stops there (`BuiltOnce`, in `resolveMarkResult`), before
 it writes on the node, so the tree laid out before stays whole and can still be
 drawn. A ref is a value and not a part: a later build places a copy of it. When
 a node was built once, no other spec can be laid out. If the spec has a `firstFit`

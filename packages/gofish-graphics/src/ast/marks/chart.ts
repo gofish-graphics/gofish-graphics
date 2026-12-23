@@ -10,6 +10,7 @@ import {
 import { GoFishNode } from "../_node";
 import {
   getValue,
+  isLiteral,
   isValue,
   scaleValue,
   value,
@@ -36,7 +37,8 @@ import {
   type LiveValue,
   type StripLive,
 } from "../../interaction/live";
-import { rect as generatedRect, baseBlank } from "../shapes/rect";
+import { rect as generatedRect, baseBlank, squareSwatch } from "../shapes/rect";
+import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
 import { Ellipse } from "../shapes/ellipse";
 import type { XYWHDims } from "../dims";
 import { Mark, MarkChild, Operator } from "../types";
@@ -54,7 +56,7 @@ import {
   type FunctionExpr,
   type ValueExpr,
 } from "../groupExpr";
-import { monotone } from "../../families/curve";
+import { linear, monotone } from "../../families/curve";
 import type { ParameterCurve } from "../fun";
 import type { LabelAccessor, LabelOptions } from "../labels/labelPlacement";
 import {
@@ -502,6 +504,8 @@ const DISC_PER_SQUARE = 2 / Math.sqrt(Math.PI);
  * A circle its parent places at a datum in another unit (a bubble in a
  * scatter, a circle in a 2D histogram's cell) is a glyph
  * (`GoFishNode.isGlyph`): its size is a scale of its own, fit to its room.
+ * So is every circle sized in the same unit in that scale scope, whatever
+ * holds it (a key of circles beside the bubbles).
  *
  * With none of them, the circle fills the space it is given.
  */
@@ -724,6 +728,7 @@ async function resolveGroupPaint<O extends Record<string, unknown>>(
   let resolved = isThenable(pending) ? await pending : pending;
   for (const key of Object.keys(paint)) {
     const raw = (resolved as any)[key];
+    if (isLiteral(raw)) resolved = { ...resolved, [key]: raw.value };
     if (typeof raw !== "string" && typeof raw !== "function") continue;
     const values = projectByValues(group, raw);
     if (values.length === 0) {
@@ -1215,6 +1220,7 @@ function shapeForm(
         blendMode: o.blendMode,
       })
     );
+    node.swatch = closed ? bandSwatch(o) : pathSwatch(o);
     if (liveChannels) (node as any).__gfLive = liveChannels;
     applyFilter(node, filter);
     return sealComponent(node, rows);
@@ -1222,33 +1228,90 @@ function shapeForm(
   return withWire(nameableMark(mark), { type, opts: options });
 }
 
+/** A line's swatch: a short line across the swatch's box, in its stroke, or
+ *  in `fill` where it is given one. */
+const lineSwatch: DrawSwatch = ({ w, h, fill, stroke, ...pen }) =>
+  ((rows: any[], key: any, context: any) => {
+    // The line's two points are one row, whose paint is read once.
+    const paint = fill ?? stroke;
+    return (Layer as any)({ w: 1.6 * w, h }, [
+      line({
+        x: "x",
+        y: () => 0,
+        curve: linear(),
+        ...pen,
+        stroke: typeof paint === "function" ? paint(rows[0]) : paint,
+      } as any)(
+        [0, 1].map((x) => ({ ...rows[0], x })),
+        key,
+        context
+      ),
+    ]);
+  }) as unknown as Mark<any>;
+
+/** The swatch of either form of `line`, drawn in its stroke, or in its fill
+ *  color when it sets none. */
+const pathSwatch = (o: SwatchStyle): Swatch => ({
+  draw: lineSwatch,
+  style: {
+    stroke: o.stroke ?? o.fill,
+    strokeWidth: o.strokeWidth ?? 1,
+    strokeDasharray: o.strokeDasharray,
+    opacity: o.opacity,
+  },
+});
+
+/** The swatch of either form of `ribbon`, a filled band: a square. */
+const bandSwatch = (o: SwatchStyle): Swatch => ({
+  draw: squareSwatch,
+  style: {
+    fill: o.fill,
+    stroke: o.stroke,
+    strokeWidth: o.strokeWidth ?? 0,
+    opacity: o.opacity,
+  },
+});
+
+/** `node`, a connector, with its mark's swatch. */
+const withSwatch = async (
+  node: GoFishNode | PromiseLike<GoFishNode>,
+  swatch: Swatch
+): Promise<GoFishNode> => {
+  const built = await node;
+  built.swatch = swatch;
+  return built;
+};
+
 // `line`'s connector form — a center-mode connector (the "line" component):
 // the path between the centers of consecutive marks. `route` picks the shape
 // (linear | bezier | orthogonal | arc | perfectArrows | …).
 const lineConnector = createRelationalMark<LineOptions>(
   "line",
   (o, children, inferred) =>
-    Connect(
-      {
-        // Omitted, a route between points runs along the axis they spread
-        // over more (`widerAxis`, routers.ts).
-        direction: o.dir,
-        mode: "center",
-        fill: o.fill,
-        stroke: o.stroke,
-        strokeWidth: o.strokeWidth ?? 1,
-        strokeDasharray: o.strokeDasharray,
-        opacity: o.opacity,
-        blendMode: o.blendMode,
-        // Omitted ⇒ "auto": connect smooths (monotone) when the connected
-        // points share a continuous connection axis, else a straight line.
-        curve: o.curve,
-        source: o.source,
-        target: o.target,
-        along: inferred.along,
-        parameterAxis: inferred.parameterAxis,
-      },
-      children
+    withSwatch(
+      Connect(
+        {
+          // Omitted, a route between points runs along the axis they spread
+          // over more (`widerAxis`, routers.ts).
+          direction: o.dir,
+          mode: "center",
+          fill: o.fill,
+          stroke: o.stroke,
+          strokeWidth: o.strokeWidth ?? 1,
+          strokeDasharray: o.strokeDasharray,
+          opacity: o.opacity,
+          blendMode: o.blendMode,
+          // Omitted ⇒ "auto": connect smooths (monotone) when the connected
+          // points share a continuous connection axis, else a straight line.
+          curve: o.curve,
+          source: o.source,
+          target: o.target,
+          along: inferred.along,
+          parameterAxis: inferred.parameterAxis,
+        },
+        children
+      ),
+      pathSwatch(o as SwatchStyle)
     )
 );
 
@@ -1339,22 +1402,25 @@ export type RibbonOptions = WithEffect & {
 const ribbonConnector = createRelationalMark<RibbonOptions>(
   "ribbon",
   (o, children, inferred) =>
-    Connect(
-      {
-        direction: o.dir ?? "x",
-        mode: "edge",
-        blendMode: o.blendMode ?? "normal",
-        fill: o.fill,
-        stroke: o.stroke,
-        strokeWidth: o.strokeWidth ?? 0,
-        opacity: o.opacity,
-        // Omitted ⇒ "auto": a smooth (monotone) band over a continuous
-        // connection axis, else a bezier band.
-        curve: o.curve,
-        along: inferred.along,
-        parameterAxis: inferred.parameterAxis,
-      },
-      children
+    withSwatch(
+      Connect(
+        {
+          direction: o.dir ?? "x",
+          mode: "edge",
+          blendMode: o.blendMode ?? "normal",
+          fill: o.fill,
+          stroke: o.stroke,
+          strokeWidth: o.strokeWidth ?? 0,
+          opacity: o.opacity,
+          // Omitted ⇒ "auto": a smooth (monotone) band over a continuous
+          // connection axis, else a bezier band.
+          curve: o.curve,
+          along: inferred.along,
+          parameterAxis: inferred.parameterAxis,
+        },
+        children
+      ),
+      bandSwatch(o as SwatchStyle)
     )
 );
 
@@ -1622,7 +1688,7 @@ export function layer<T>(
   marksOrOpts: MarkChild[] | Record<string, any>,
   maybeMarks?: MarkChild[]
 ): RelatableMark<T> {
-  const opts = Array.isArray(marksOrOpts) ? {} : marksOrOpts;
+  const opts = Array.isArray(marksOrOpts) ? {} : withKindValues(marksOrOpts);
   const marks = (Array.isArray(marksOrOpts) ? marksOrOpts : maybeMarks) ?? [];
   const withChildren =
     (children: readonly MarkChild[]): Mark<T> =>

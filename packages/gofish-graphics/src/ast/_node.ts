@@ -11,6 +11,7 @@
 import type { Straightline } from "./choice/firstFit";
 import type { TickRow } from "./axes/thinTicks";
 import type { ScopeRegistry } from "./solver/scopes";
+import type { LateBuild } from "./legends/domainSource";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
 import { LayerContext } from "./marks/markResult";
 import {
@@ -18,6 +19,8 @@ import {
   colorOwner,
   domainRule,
   isKindKey,
+  ownsUnit,
+  statedSize,
   scopeSpaceOf,
   startsScope,
   statedDomain,
@@ -57,6 +60,7 @@ import {
   type OwnDims,
   type AspectLock,
   type Interval,
+  sizeForType,
 } from "./dims";
 import {
   axesEnabled,
@@ -68,7 +72,11 @@ import {
 import type { GoFishExportOptions, GoFishRenderOptions } from "./gofish";
 import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
-import { lowerChildrenOffset, pixelBox } from "./displayList/lowerHelpers";
+import {
+  lowerChildrenOffset,
+  pixelBox,
+  roleFor,
+} from "./displayList/lowerHelpers";
 import {
   boundaryImageBox,
   computeTransformedBoundingBox,
@@ -91,27 +99,32 @@ import { getScopeRegistry, type GlyphRoom } from "./solver/scopes";
 import { GoFishAST } from "./_ast";
 import { CoordinateTransform } from "./coordinateTransforms/coord";
 import {
+  getQuantity,
   getValue,
   getValueField,
   getValueFieldType,
   isValue,
   MaybeValue,
   baseEmbedded,
-  valueUnitKey,
 } from "./data";
 import {
   hasUnits,
   measuredInPixels,
   PIXEL,
+  sameUnitVar,
   tieUnit,
+  unitOf,
   unitPlural,
   Units,
+  unitVarNames,
   withUnits,
+  type UnitVar,
 } from "./measure";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import {
   isUnitValue,
   orderByLevels,
+  type ColumnType,
   type HasLevels,
   type HasUnit,
   type Level,
@@ -134,6 +147,7 @@ import {
   isCONTINUOUS,
   isORDINAL,
   isUNDEFINED,
+  UNDEFINED,
   UnderlyingSpace,
   axisOver,
   domainOver,
@@ -227,6 +241,7 @@ import {
   type PalettePaint,
   type ScalePatterns,
 } from "./paint";
+import type { Swatch } from "./swatch";
 import { withKindValues } from "./strategyKind";
 import { packEnclose } from "d3-hierarchy";
 import type { KeyCell } from "./cells";
@@ -262,6 +277,13 @@ export type ColorUnit = {
    *  values of a unit written by hand (`Tone("muted")`): the unit declared
    *  its values, and the scale gets no legend. */
   declared?: true;
+  /** The names its domain's values answer to as a key of `scales`
+   *  (`ColorDomain.names`): what `domain(name)` and a `scales` entry's
+   *  `legend` match. */
+  names?: ReadonlySet<string>;
+  /** The type of the column the domain's first value was read from, so
+   *  rows made of its values (`domain(name)`) read as that column does. */
+  fieldType?: ColumnType;
 };
 
 /** The domain of a color scale: the values of one unit ({@link colorKey})
@@ -285,6 +307,8 @@ type ColorDomain = ColorValues & {
    *  isLiteralColor}), which is drawn as itself and so is not one of its
    *  `values`. */
   literalColors?: boolean;
+  /** The type of the column its first value was read from. */
+  fieldType?: ColumnType;
 };
 
 /** Ids for the parts of a range that have no value to compare (a
@@ -577,6 +601,8 @@ const drawnScale = (
   if (known !== undefined) return known;
   const unit: ColorUnit = {
     fields: new Set(domain.fields),
+    names: domain.names,
+    fieldType: domain.fieldType,
     ...(domain.fromData ? {} : { declared: true as const }),
   };
   unit.colorConfig = config;
@@ -678,6 +704,9 @@ export type RenderSession = {
    *  an axis it does not size: the room of the render root (#1176 step 6),
    *  which a percent there is laid out in. */
   canvas?: [number | undefined, number | undefined];
+  /** The `scales` of the render root, which `layout` takes off the root: the
+   *  scope that owns every unit no chart inside it does. */
+  scales?: Scales;
 };
 
 /** How far an outline of `stroke` color and `strokeWidth` is drawn past the
@@ -951,6 +980,13 @@ export type Background = PaintValue | { fill: PaintValue; padding?: number };
  *  reaches on each side. */
 export type Page = { fill: PaintValue; padding: number };
 
+/** The patterns `nodes` paint with, each before the ones its unit paints
+ *  with. */
+const patternsOf = (nodes: readonly GoFishNode[]): ResolvedPattern[] =>
+  nodes.flatMap((n) =>
+    n.patterns.flatMap((p) => [p, ...p.unit.patternsUnder()])
+  );
+
 /** The paints and patterns of a node that has none, shared. */
 const NO_PAINTS: readonly (PaintValue | undefined)[] = Object.freeze([]);
 const NO_PATTERNS: readonly ResolvedPattern[] = Object.freeze([]);
@@ -1145,6 +1181,16 @@ export function* breadthFirst(root: GoFishNode): Generator<GoFishNode> {
   }
 }
 
+/** The glyph units of each scale scope in the tree under `root`, by the
+ *  node that owns the scope (`GoFishNode.glyphUnitsIn`, #972): every unit
+ *  some node there gives a size in where a datum in another unit places
+ *  it (`GoFishNode.seedGlyphUnits`). */
+const collectGlyphUnits = (root: GoFishNode): Map<GoFishNode, UnitVar[]> => {
+  const byScope = new Map<GoFishNode, UnitVar[]>();
+  for (const n of breadthFirst(root)) n.seedGlyphUnits(byScope);
+  return byScope;
+};
+
 /** Make every item in `items`, the items of groups and of composites'
  *  operands included, no pointer target (`GoFishNode.overlay`). */
 const clearPointerEvents = (items: DisplayList.DisplayItem[]): void =>
@@ -1301,6 +1347,10 @@ export class GoFishNode {
   private _resolveUnderlyingSpace: ResolveUnderlyingSpace;
   private _resolveSharing: ResolveSharing;
   private _sharing?: SharingPlan;
+  /** On the root of a tree: the glyph units of each scale scope in it
+   *  ({@link glyphUnitsIn}), collected once before the type walk reads them
+   *  and cleared with the types. */
+  private _glyphUnits?: Map<GoFishNode, UnitVar[]>;
   private _resolveExtent: ResolveExtent;
   public _underlyingSpace?: Size<UnderlyingSpace> = undefined;
   public _extent?: Size<Extent | undefined> = undefined;
@@ -1403,6 +1453,12 @@ export class GoFishNode {
    *  scale (`resolveColorScale`), a pattern's data background and the data
    *  paints of its unit included ({@link dataPaints}). */
   public paints: readonly (PaintValue | undefined)[];
+  /** On a connector that sets no paint of its own: the node whose color it
+   *  is drawn in, its first operand's. */
+  public lender?: () => GoFishNode | undefined;
+  /** How a legend's sample of this mark looks (`ast/swatch.ts`), set by the
+   *  mark that built it. */
+  public swatch?: Swatch;
   /** The patterns among its paints, each built over its rows where its mark
    *  read its channels. Their units are part of its drawing: their data
    *  paints are bound in this node's scope ({@link dataPaints}), and
@@ -1533,6 +1589,16 @@ export class GoFishNode {
    *  option. A nested chart reads it for the legend of a color scale it
    *  owns (`scales`). Undefined on every other node. */
   public _chartLegend?: LegendOptions;
+  /** Set on a stand-in for a node made once the scales are fixed (a chart
+   *  of `domain(...)`, `legend(field)`; `legends/domainSource.ts`): what
+   *  fills it. Cleared once it is filled. */
+  public _lateBuild?: LateBuild;
+  /** On a chart that hangs its guides on an example of its mark: the
+   *  nodes its mark drew, and the mark drawn again over one's rows. */
+  public _drawnMarks?: {
+    nodes: readonly GoFishNode[];
+    again: (datum: unknown) => Promise<GoFishNode>;
+  };
   /**
    * Set by chrome elaboration (`elaborateChrome` in axes/elaborate.tsx) on
    * each ring of chrome it wraps around a node: a layer whose first child
@@ -1603,6 +1669,10 @@ export class GoFishNode {
    *  sized without it (`drawnOverflow` in `gofish.tsx`), so opening it
    *  moves nothing else. */
   public overlay?: true;
+  /** Set on a legend the library draws (`legends/guides.ts`): its rows are a
+   *  scale's values, not data, so what it draws is chrome, with no datum
+   *  under the pointer, as an axis's ticks are. */
+  public _guide?: true;
   /** Set on a node drawn as a path through its data rows, one point per
    *  row (the shape form of `line` built from rows, `shapes/band.tsx`): a
    *  tooltip focuses one of its rows, and a field list names the rows'
@@ -1939,6 +2009,21 @@ export class GoFishNode {
     return this._paintScales?.get(paint);
   }
 
+  /** The color scales this node's drawing is painted with: those of its
+   *  data paints ({@link dataPaints}), and the one of the color it borrows
+   *  ({@link lender}). */
+  public paintScales(): Set<ColorUnit> {
+    const units = this.paintHolders().flatMap((h) => [
+      ...(h._paintScales?.values() ?? []),
+    ]);
+    const lender = this.lender?.();
+    const lent = lender?.color;
+    const unit = isValue(lent)
+      ? lender!.colorScaleOf(lent as DataPaint)
+      : undefined;
+    return new Set(unit === undefined ? units : [...units, unit]);
+  }
+
   /**
    * Resolve the color scales of this subtree. A color scale is a domain
    * and a range, found apart.
@@ -1977,16 +2062,10 @@ export class GoFishNode {
    * patterns are built per scale.
    */
   public resolveColorScale(): PaintsFound {
-    const found: PaintsFound = { patterns: [], scales: [] };
-    const gather = (patterns: readonly ResolvedPattern[]) => {
-      for (const p of patterns) {
-        found.patterns.push(p);
-        for (const n of breadthFirst(p.unit)) gather(n.patterns);
-      }
-    };
     // Every domain exists before any value is read, so each value is read
     // into the domain of the scope that owns it.
     const nodes = [...breadthFirst(this)];
+    const found: PaintsFound = { patterns: patternsOf(nodes), scales: [] };
     for (const n of nodes) {
       const parent = n === this ? undefined : n.parent!;
       const outer = parent?._colorScopes ?? [];
@@ -1996,7 +2075,6 @@ export class GoFishNode {
       // Made again each render: the parent's are already made (breadth first).
       n._statements = undefined;
       n.statements();
-      gather(n.patterns);
       for (const h of n.paintHolders()) {
         const held = h.heldDataPaints();
         h._paintDomains = held.length > 0 ? new Map() : undefined;
@@ -2014,6 +2092,7 @@ export class GoFishNode {
               })
             );
           for (const name of colorNames(paint)) domain.names.add(name);
+          domain.fieldType ??= getValueFieldType(paint);
           h._paintDomains!.set(paint, domain);
         }
       }
@@ -2052,29 +2131,130 @@ export class GoFishNode {
   }
 
   /**
-   * Bind the values of a unit written by hand (`Tone("muted")`) that nodes
-   * made after the color pass hold: the chrome and labels elaboration adds
-   * (an axis's ticks and text, a legend's labels, a `.label()`'s text),
-   * whose default paints refer to roles. Such a value never joins a
-   * domain (its unit declares its values), so binding it late changes no
-   * scale: it is drawn with the paint the statements around its node give
-   * it ({@link roleColor}), as the pass would have. A node the pass did
-   * not visit takes its parent's color scopes and statements, its own
-   * `scales` first. Run once, before lowering.
+   * Bind the paints of the nodes made after the color pass, in the scopes
+   * they sit in, as the pass would have bound them: the chrome and labels
+   * elaboration adds (an axis's ticks and text, a `.label()`'s text), and
+   * the guides made once the domains are fixed (a chart of `domain(...)`,
+   * a legend; `legends/domainSource.ts`). Run once, on the final tree,
+   * before lowering, and on the guides when they are made. A node the pass
+   * did not visit takes the color scopes and statements of the nodes around it, its own `scales` first; a ring
+   * of chrome takes its content's (`INTERNAL_dress`).
+   *
+   * A value of a unit written by hand (`Tone("muted")`) never joins a
+   * domain (its unit declares its values): it is drawn with the paint the
+   * statements give it ({@link roleColor}). A data paint is drawn with the
+   * scale its domain is drawn with under the range around the node
+   * ({@link drawnScaleOf}), in the nearest scope that holds a domain of its
+   * unit. The domains
+   * are fixed by then: a value they do not hold is drawn as a scale draws
+   * a value it misses, and a paint by a field no scope around the node
+   * has a domain of is an error.
    */
-  public bindRolePaints(): void {
+  public bindLatePaints(): void {
     for (const n of breadthFirst(this))
       for (const h of n.paintHolders())
         for (const paint of h.heldDataPaints()) {
-          if (!isUnitValue(paint) || h._paintScales?.has(paint)) continue;
-          const drawn = roleColor(paint, n.statements());
-          (h._paintScales ??= new Map()).set(paint, {
-            color: new Map(
-              drawn === undefined ? [] : [[getValue(paint), drawn]]
-            ),
-            declared: true,
-          });
+          if (h._paintScales?.has(paint)) continue;
+          if (isUnitValue(paint)) {
+            const drawn = roleColor(paint, n.statements());
+            (h._paintScales ??= new Map()).set(paint, {
+              color: new Map(
+                drawn === undefined ? [] : [[getValue(paint), drawn]]
+              ),
+              declared: true,
+            });
+            continue;
+          }
+          // A value that is a paint (a literal color, a built pattern) is
+          // drawn as itself.
+          if (
+            isLiteralColor(getValue(paint)) ||
+            isResolvedPattern(getValue(paint))
+          )
+            continue;
+          // The nearest scope that holds a domain of the paint's unit: the
+          // one that owns it (a ring of chrome holds its chart's `scales`,
+          // `wrapPreservingIdentity`, so ownership is read off the domains
+          // the pass made, not off the statements).
+          const key = colorKey(paint);
+          const domain = n
+            .colorScopesAround()
+            .find((s) => s._colorScales?.has(key))
+            ?._colorScales!.get(key);
+          const unit = domain && n.drawnScaleOf(domain);
+          if (unit === undefined)
+            throw new Error(
+              `[gofish] a mark made after the color scales were fixed (a ` +
+                `chart of domain(...), a legend) paints by ${
+                  getValueField(paint) === undefined
+                    ? "a value"
+                    : `"${getValueField(paint)}"`
+                }, but no mark around it is colored by it: a chart of ` +
+                `domain(...) draws the scale its scope has, and makes none.`
+            );
+          (h._paintScales ??= new Map()).set(paint, unit);
         }
+  }
+
+  /** Every pattern this subtree paints with, each before the ones its unit
+   *  paints with. */
+  public patternsUnder(): ResolvedPattern[] {
+    return patternsOf([...breadthFirst(this)]);
+  }
+
+  /** The color scopes around this node, nearest first, as the color pass
+   *  set them (`resolveColorScale`); for a node made after the pass, its
+   *  nearest visited ancestor's. Empty for a node the pass never reached. */
+  private colorScopesAround(): readonly GoFishNode[] {
+    for (let n: GoFishNode | undefined = this; n; n = n.parent)
+      if (n._colorScopes !== undefined) return n._colorScopes;
+    return [];
+  }
+
+  /** The scale of `domain` this node draws with: the one drawn under the
+   *  range its statements give, else, where only marks further in draw it,
+   *  the first one drawn over the domain. A node made after the pass (a
+   *  chart of `domain(...)`) draws a scale the plot has, so a range stated
+   *  on one is an error when the plot draws no scale with it. */
+  private drawnScaleOf(domain: ColorDomain): ColorUnit | undefined {
+    const keyAt = (n: GoFishNode): string => {
+      const statements = n.statements();
+      return rangeKey(
+        resolveRoleEntries(rangeAround(statements, domain), statements)
+      );
+    };
+    const key = keyAt(this);
+    const drawn = domain.drawn.get(key);
+    if (drawn !== undefined) return drawn;
+    let made: GoFishNode = this;
+    while (made._colorScopes === undefined && made.parent) made = made.parent;
+    if (keyAt(made) !== key)
+      throw new Error(
+        `[gofish] a chart of domain(...) states a color for ` +
+          `"${[...domain.names][0]}" in its \`scales\`, but it draws the ` +
+          `scale the plot has. State the color on the chart around both.`
+      );
+    return domain.drawn.values().next().value;
+  }
+
+  /**
+   * The color scale `domain(name)` reads at this node: the domain, in the
+   * nearest color scope around the node that has one, whose values answer
+   * to `name` as a key of `scales` (a unit's name, or a column's), drawn
+   * with the range the statements around the node give it. Read after the
+   * color pass and the gradients' fit; `owner` is the scope that holds
+   * it. Undefined when no scope around the node colors by `name`.
+   */
+  public colorScaleNamed(
+    name: string
+  ): { unit: ColorUnit; owner: GoFishNode } | undefined {
+    for (const scope of this.colorScopesAround())
+      for (const domain of scope._colorScales?.values() ?? [])
+        if (domain.names.has(name)) {
+          const unit = this.drawnScaleOf(domain);
+          if (unit !== undefined) return { unit, owner: scope };
+        }
+    return undefined;
   }
 
   /** The `scales` statements around this node that state a range,
@@ -2145,9 +2325,11 @@ export class GoFishNode {
   /** Draw this node, made after the color pass to dress `content` (a ring
    *  of chrome around a chart), in the scopes of the content: a chart's
    *  axes and legends are the chart's, so a theme its `scales` states
-   *  restyles them too, though the ring is around the chart's node. */
+   *  restyles them too, and a legend's paints are drawn with the color
+   *  scales the chart owns, though the ring is around the chart's node. */
   public INTERNAL_dress(content: GoFishNode): void {
     this._statements ??= content._statements;
+    this._colorScopes ??= content._colorScopes;
   }
 
   /** The color a value of a unit written by hand (`Tone("muted")`) is
@@ -2229,9 +2411,20 @@ export class GoFishNode {
     }
     this._beingTyped = true;
     try {
-      const childSpaces = this.children.map((child) =>
-        child.resolveUnderlyingSpace()
-      );
+      // A child's glyph size (#972, `isGlyph`) is drawn by its unit's scale
+      // in its scope, not by this node's σ, so it is no part of this node's
+      // type: it is UNDEFINED here, as a box of pixels is, and its unit
+      // never joins the unit of an axis it sits on, here or above.
+      const childSpaces = this.children.map((child) => {
+        const spaces = child.resolveUnderlyingSpace();
+        if (!(child instanceof GoFishNode)) return spaces;
+        const glyph = [child.isGlyph(0), child.isGlyph(1)];
+        return glyph[0] || glyph[1]
+          ? (spaces.map((s, axis) =>
+              glyph[axis] ? UNDEFINED : s
+            ) as Size<UnderlyingSpace>)
+          : spaces;
+      });
       typeWalkDepth++;
       try {
         this._underlyingSpace = elaborateSize(
@@ -2321,40 +2514,149 @@ export class GoFishNode {
   }
 
   /** Whether this node's own data size on `dim` is a glyph size (#972): its
-   *  unit is placed at a datum in another unit on an axis it is given on.
-   *  Sizing and embedding both read it. See
+   *  unit is a glyph unit of its scale scope ({@link glyphUnitsIn}). Sizing,
+   *  embedding, layout and the type walk all read it. See
    *  [glyph sizes](/internals/core/underlying-space#glyph-sizes-and-lengths-of-the-space). */
   public isGlyph(dim: 0 | 1): boolean {
     return this.sizeKind(dim) === "glyph";
   }
 
   /** What this node's own data size is on `dim` ({@link SizeKind}), decided
-   *  once per claim walk. */
+   *  from facts the tree states before the type walk: the size's unit, the
+   *  glyph units of the scope that owns the unit, and where the node is
+   *  placed. It reads no type, so the type walk can ask it of a child
+   *  (`resolveUnderlyingSpace`) and get the answer every later pass gets.
+   *  It is kept with the node's claims (`_claimMemo`), and read again once
+   *  they are cleared. */
   private sizeKind(dim: 0 | 1): SizeKind {
     const memo = this._claimMemo.sizeKinds;
     if (memo !== undefined) return memo[dim];
-    // An own value position's unit reads the type walk's union-find.
+    // A size's unit reads the type walk's union-find.
     if (!hasUnits())
       return withUnits(this.walkUnits(), () => this.sizeKind(dim));
-    const placed = [
-      this.foreignPlaced(0) ?? this.sizedInPixels(0),
-      this.foreignPlaced(1) ?? this.sizedInPixels(1),
-    ] as const;
     const kindOn = (axis: 0 | 1): SizeKind => {
-      const own = this.unitKeyAt(axis);
-      if (
-        own !== undefined &&
-        ([0, 1] as const).some(
-          (a) => !this.aspectLock?.derived(a) && placed[a] === own
-        )
-      )
+      const unit = this.ownSizeUnit(axis);
+      if (unit === undefined) return "length";
+      if (this.lengthByHand(axis)) return "length";
+      if (this.glyphUnitsIn(unit).some((g) => sameUnitVar(g, unit)))
         return "glyph";
+      // A size an aspect lock derives from a length of the other axis, where
+      // a datum in another unit places the node, claims nothing there.
       return this.aspectLock?.derived(axis) === true &&
-        placed[axis] !== undefined
+        (this.placedElsewhere(axis, unit) || this.sizedInPixels(axis))
         ? "follows"
         : "length";
     };
     return (this._claimMemo.sizeKinds = [kindOn(0), kindOn(1)])[dim];
+  }
+
+  /** The unit of this node's own data size on `axis`: the size it is given
+   *  there, or, where its aspect lock derives that size, the size it is
+   *  given on the other axis. Undefined where its size there is no data
+   *  value in a unit (a literal, a length, none). */
+  private ownSizeUnit(axis: 0 | 1): UnitVar | undefined {
+    const size = this.aspectLock?.derived(axis)
+      ? sizeForType(this.ownDims?.[1 - axis]?.size)
+      : sizeForType(this.ownDims?.[axis]?.size);
+    if (!isValue(size)) return undefined;
+    const q = getQuantity(size);
+    return q === undefined ? undefined : unitOf(q);
+  }
+
+  /** Whether this node is placed at a datum on `axis` in a unit other than
+   *  `unit` (#972): by its own value position there, or by the parent that
+   *  places it at a datum there ({@link datumPlacement}). An own end (`min`
+   *  or `max`) places the node only where it is given no data size on
+   *  `axis`: an end and a data size on one axis are one span, `[x, x + w]`,
+   *  so the size is a length from the end, in the end's unit, as a Gantt
+   *  bar's `w` is a length of its `x`. Its `center` places it at its
+   *  middle either way. */
+  private placedElsewhere(axis: 0 | 1, unit: UnitVar): boolean {
+    const other = (v: unknown): boolean => {
+      const q = getQuantity(v);
+      return q === undefined || !sameUnitVar(unitOf(q), unit);
+    };
+    const d = this.ownDims?.[axis];
+    const positions =
+      d === undefined
+        ? []
+        : isValue(sizeForType(d.size))
+          ? [d.center]
+          : [d.min, d.center, d.max];
+    if (positions.some((pos) => isValue(pos) && other(pos))) return true;
+    const at = this.datumPlacement(axis, unit);
+    return at !== undefined && other(at.datum);
+  }
+
+  /** Where a datum places this node's size of `unit` on `axis` (#972): the
+   *  parent that places it, or the node around it whose type its size is
+   *  part of there, that node's index in it, and the datum. Its size
+   *  reaches up through each parent that shares the axis with it (its own
+   *  set, not nested), and stops at a slot, a node placed elsewhere, a
+   *  coordinate space, a node with a size of its own there (its content
+   *  fills that size, which is what a datum places), and a chart that owns
+   *  the unit's scale. Undefined when nothing places it at a datum. */
+  private datumPlacement(
+    axis: 0 | 1,
+    unit: UnitVar | undefined
+  ): { parent: GoFishNode; index: number; datum: unknown } | undefined {
+    for (let n: GoFishNode = this; ; ) {
+      const p = n.parent;
+      const i = p?.indexOfChild(n);
+      if (p === undefined || i === undefined) return undefined;
+      const plan = p.sharing();
+      if (plan.datumPlaced?.[axis].has(i) === true)
+        return { parent: p, index: i, datum: plan.datumPlaced[axis].get(i) };
+      if (childRole(plan, i, axis) !== "shared") return undefined;
+      if (p._space !== undefined || p.ownDims?.[axis]?.size !== undefined)
+        return undefined;
+      if (unit !== undefined && ownsUnit(p._scales, unit)) return undefined;
+      n = p;
+    }
+  }
+
+  /** The glyph units of the scale scope that owns `unit` around this node:
+   *  the nearest node with `scales` that owns it, else the tree's root. A
+   *  unit is a glyph unit of a scope when some node in the scope has a size
+   *  in it that is given on an axis where a datum in another unit places
+   *  the node ({@link placedElsewhere}), or that the unit's scale draws in
+   *  pixels on an axis that is not in them ({@link sizedInPixels}). Then every size in that unit in the
+   *  scope is a glyph size, whatever holds it, but one made a length by hand
+   *  ({@link lengthByHand}). The units are collected once
+   *  per tree, before the type walk: a size's unit, the sharing plans and
+   *  the datums of `position` constraints are all stated before it, so no
+   *  type is read. */
+  private glyphUnitsIn(unit: UnitVar): UnitVar[] {
+    let root: GoFishNode = this;
+    while (root.parent !== undefined) root = root.parent;
+    const byScope = (root._glyphUnits ??= collectGlyphUnits(root));
+    if (byScope.size === 0) return [];
+    return byScope.get(this.scaleScopeOf(unit)) ?? [];
+  }
+
+  /** The scale scope that owns `unit` around this node: the nearest node
+   *  with `scales` that owns it, else the tree's root. */
+  private scaleScopeOf(unit: UnitVar): GoFishNode {
+    let n: GoFishNode = this;
+    while (n.parent !== undefined && !ownsUnit(n._scales, unit)) n = n.parent;
+    return n;
+  }
+
+  /** Adds to `byScope` the glyph units this node gives its scopes
+   *  ({@link glyphUnitsIn}): the unit of each data size it has on an axis
+   *  where a datum in another unit places it, under the scope that owns the
+   *  unit. A unit its scope holds already needs no such test. */
+  public seedGlyphUnits(byScope: Map<GoFishNode, UnitVar[]>): void {
+    for (const axis of [0, 1] as const) {
+      if (this.aspectLock?.derived(axis) === true) continue;
+      const unit = this.ownSizeUnit(axis);
+      if (unit === undefined) continue;
+      const scope = this.scaleScopeOf(unit);
+      const units = byScope.get(scope) ?? [];
+      if (units.some((u) => sameUnitVar(u, unit))) continue;
+      if (this.placedElsewhere(axis, unit) || this.sizedInPixels(axis))
+        byScope.set(scope, [...units, unit]);
+    }
   }
 
   /** The key of this node's unit on `dim` (`unitKeyOf`), or undefined when
@@ -2369,21 +2671,32 @@ export class GoFishNode {
     ])[dim];
   }
 
-  /** The unit of this mark's data size on `axis` when the axis is not in
-   *  pixels and the unit's scale states a `size`. That scale makes pixels of
-   *  the data, so its size there is a pixel size, as a literal one is. A size
-   *  made a length of the space by hand, or drawn through it, stays one.
-   *  Undefined otherwise. */
-  private sizedInPixels(axis: 0 | 1): string | undefined {
-    const unit = this.unitKeyAt(axis);
-    if (unit === undefined || this.children.length > 0) return undefined;
-    if (measuredInPixels(this.measuredIn(axis))) return undefined;
-    if (this.drawnThrough || this.sizeEmbedded(axis)) return undefined;
-    const keyed = this.tryGetRenderSession()?.keyedDomains;
-    return keyed?.glyphScale(keyed.glyphUnitKey(this, axis, unit)).size ===
-      undefined
-      ? undefined
-      : unit;
+  /** Whether this mark's data size on `axis` is drawn in pixels because the
+   *  axis is not in pixels and the unit's scale states a `size`. That scale
+   *  makes pixels of the data, so its size there is a pixel size, as a
+   *  literal one is. A size made a length of the space by hand, or drawn
+   *  through it, stays one. */
+  private sizedInPixels(axis: 0 | 1): boolean {
+    const unit = this.ownSizeUnit(axis);
+    if (unit === undefined || this.children.length > 0) return false;
+    if (measuredInPixels(this.measuredIn(axis))) return false;
+    if (this.lengthByHand(axis)) return false;
+    const scope = this.scaleScopeOf(unit);
+    const scales =
+      scope.parent === undefined
+        ? this.tryGetRenderSession()?.scales
+        : scope._scales;
+    return statedSize(scales, unitVarNames(unit)) !== undefined;
+  }
+
+  /** Whether its size on `axis`, which is not in pixels, is a length of the
+   *  space whatever its unit: one made so by hand ({@link sizeEmbedded}), or
+   *  that of an outline drawn through the space. It is never a glyph size. */
+  private lengthByHand(axis: 0 | 1): boolean {
+    return (
+      !measuredInPixels(this.measuredIn(axis)) &&
+      (this.drawnThrough || this.sizeEmbedded(axis))
+    );
   }
 
   /** Whether its size on `axis` is a length of the space by hand (`emX`,
@@ -2393,39 +2706,17 @@ export class GoFishNode {
     return box?.embedded === true && box.size !== undefined;
   }
 
-  /** The unit of this node's data size on `axis` when it is placed at a
-   *  datum in another unit there: by its parent (at a point, or in a cell),
-   *  or by its own value position (its `min`, `center` or `max`). It is a
-   *  size that is no length of the axis that places it. Undefined
-   *  otherwise. */
-  private foreignPlaced(axis: 0 | 1): string | undefined {
-    const size = this.unitKeyAt(axis);
-    if (size === undefined) return undefined;
-    const p = this.parent;
-    const i = p?.indexOfChild(this);
-    if (
-      p !== undefined &&
-      i !== undefined &&
-      p.sharing().datumPlaced?.[axis].has(i) === true &&
-      p.unitKeyAt(axis) !== size
-    )
-      return size;
-    const d = this.ownDims?.[axis];
-    if (d === undefined) return undefined;
-    return [d.min, d.center, d.max].some(
-      (pos) => isValue(pos) && valueUnitKey(pos) !== size
-    )
-      ? size
-      : undefined;
-  }
-
-  /** The room this glyph is placed in on `dim` (#972): the cell its
-   *  parent's position places it across there (`SharingPlan.cells`),
-   *  else the point it is placed at. */
+  /** The room this glyph is placed in on `dim` (#972): the cell a datum
+   *  interval places it across there (`SharingPlan.cells`), by its parent
+   *  or by the node around it whose type its size is part of
+   *  ({@link datumPlacement}), else a point: the point it is placed at, or
+   *  none, for a glyph no datum places. */
   private glyphRoom(dim: 0 | 1): GlyphRoom {
-    const p = this.parent;
-    const i = p?.indexOfChild(this);
-    const span = i === undefined ? undefined : p!.sharing().cells?.[dim].get(i);
+    // A size's unit reads the type walk's union-find.
+    if (!hasUnits())
+      return withUnits(this.walkUnits(), () => this.glyphRoom(dim));
+    const at = this.datumPlacement(dim, this.ownSizeUnit(dim));
+    const span = at?.parent.sharing().cells?.[dim].get(at.index);
     if (span === undefined) return { kind: "point" };
     return {
       kind: "cell",
@@ -2985,6 +3276,13 @@ export class GoFishNode {
     return !placedByOwnData(p, i, axis);
   }
 
+  /** Whether what this node holds on `axis` is in a σ of its own, not its
+   *  parent's: it is a scope ({@link isScope}), or a glyph
+   *  ({@link isGlyph}), whose size its unit's scale draws. */
+  public inOwnSigma(axis: 0 | 1): boolean {
+    return this.isScope(axis) || this.isGlyph(axis);
+  }
+
   /**
    * Whether this node is a σ-scope of its own on `axis` (#1114, #1176 step
    * 5): the room it is given there is fixed from outside its content, so it
@@ -3462,11 +3760,11 @@ export class GoFishNode {
 
   /**
    * Whether this node or an ancestor is an overlay, no pointer target
-   * ({@link overlay}).
+   * ({@link overlay}), or a guide ({@link _guide}).
    */
-  private underOverlay(): boolean {
+  private under(flag: "overlay" | "_guide"): boolean {
     for (let n: unknown = this; n instanceof GoFishNode; n = n.parent)
-      if (n.overlay) return true;
+      if (n[flag]) return true;
     return false;
   }
 
@@ -3500,40 +3798,21 @@ export class GoFishNode {
    * Whether something data sizes or places on `axis` composes into this
    * node's claim: its type there is continuous, or a child's is, short of a
    * child that is a scope of its own ({@link isScope}), whose data is in its
-   * own σ. Read from the types alone, which the claim walk resolves first.
+   * own σ, or a glyph ({@link isGlyph}), whose size is in pixels to its
+   * parent, as its type is (`resolveUnderlyingSpace`). Read from the types
+   * alone, which the claim walk resolves first.
    */
   public carriesData(axis: 0 | 1): boolean {
     const memo = this._claimMemo.carriesData;
     if (memo[axis] !== undefined) return memo[axis]!;
     const result =
-      (this._underlyingSpace?.[axis]?.kind === "continuous" &&
-        !this.onlyPixelSizes(axis)) ||
+      this._underlyingSpace?.[axis]?.kind === "continuous" ||
       this.ownChildren.some(
         (c) =>
-          c instanceof GoFishNode && !c.isScope(axis) && c.carriesData(axis)
+          c instanceof GoFishNode && !c.inOwnSigma(axis) && c.carriesData(axis)
       );
     memo[axis] = result;
     return result;
-  }
-
-  /** Whether every data type on `axis` in this node is that of a size a
-   *  scale draws in pixels ({@link sizedInPixels}), so the axis's σ scales
-   *  none of it. Data that places a mark there is the axis's own. */
-  private onlyPixelSizes(axis: 0 | 1): boolean {
-    if (this._underlyingSpace?.[axis]?.kind !== "continuous") return true;
-    const own = this.ownDims?.[axis];
-    if ([own?.min, own?.center, own?.max].some((at) => isValue(at)))
-      return false;
-    if (this.sharing().datumPlaced?.[axis].size) return false;
-    if (this.children.length === 0)
-      return this.sizedInPixels(axis) !== undefined;
-    const kids = this.ownChildren.filter(
-      (c): c is GoFishNode => c instanceof GoFishNode
-    );
-    return (
-      kids.some((c) => c._underlyingSpace?.[axis]?.kind === "continuous") &&
-      kids.every((c) => c.onlyPixelSizes(axis))
-    );
   }
 
   /**
@@ -3593,6 +3872,7 @@ export class GoFishNode {
     this._bareExtent = undefined;
     this._claimMemo = freshClaimMemo();
     this._sharing = undefined;
+    this._glyphUnits = undefined;
     this.children.forEach((c) => {
       if (c instanceof GoFishNode) c.clearUnderlyingSpace();
     });
@@ -3941,7 +4221,7 @@ export class GoFishNode {
 
   /** The axes this node draws, given its parent's (`enabled`): its own
    *  chart's `axes` option when it is a chart, else its parent's. */
-  private axesBelow(
+  public axesBelow(
     enabled: Map<0 | 1, AxisTicks | false>
   ): Map<0 | 1, AxisTicks | false> {
     return this._chartAxes === undefined
@@ -4895,7 +5175,12 @@ export class GoFishNode {
     }
     // A container lowers its leaves through their own `lowerWith`, so each
     // node looks up its ancestors for the flag, as for visibility.
-    if (items.length > 0 && this.underOverlay()) clearPointerEvents(items);
+    if (items.length > 0 && this.under("overlay")) clearPointerEvents(items);
+    if (items.length > 0 && this.under("_guide"))
+      for (const item of items) {
+        item.datum = undefined;
+        item.role = roleFor(undefined);
+      }
     // Live channels (a `live()` value): bake a datum-bound thunk per channel
     // into the paint-time side table so paint re-evaluates it reactively. The
     // thunks are held OUTSIDE the display item (WeakMap) so the item stays pure

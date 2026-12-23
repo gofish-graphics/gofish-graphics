@@ -563,20 +563,23 @@ export const inferColor = <T extends Record<string, any>>(
 /** A value read off a row for a color channel, with the `field` it was read
  *  from (for a field name) as its provenance and that column's schema type
  *  from `data`. Shared by {@link inferColor} and the connector paint, which
- *  reads its value through `projectBy`. */
+ *  reads its value through `projectBy`. A `literal(...)` a function returned
+ *  is the paint it holds, which no scale maps. */
 export const colorValue = (
   read: unknown,
   field?: string,
   data?: unknown
-): DatumValueImpl =>
-  new DatumValueImpl(
-    read as string,
-    undefined,
-    undefined,
-    undefined,
-    field,
-    columnType(data, field)
-  );
+): PaintValue =>
+  isLiteral(read)
+    ? (read.value as PaintValue)
+    : new DatumValueImpl(
+        read as string,
+        undefined,
+        undefined,
+        undefined,
+        field,
+        columnType(data, field)
+      );
 
 /**
  * Infer a font from a value of a unit (`TextStyle("title")`, which passes

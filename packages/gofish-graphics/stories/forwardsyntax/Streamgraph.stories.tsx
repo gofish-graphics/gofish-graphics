@@ -1,7 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { unemployment } from "../../src/data/unemployment";
-import { chart, stack, ribbon, Baseline, Unit, typed } from "../../src/lib";
+import {
+  chart,
+  stack,
+  ribbon,
+  Baseline,
+  Legend,
+  Unit,
+  typed,
+} from "../../src/lib";
 
 const meta: Meta = {
   title: "Forward Syntax/Streamgraph",
@@ -47,7 +55,9 @@ export const Default: StoryObj<Args> = {
       w: args.w,
       h: args.h,
       axes: { x: { title: false } },
-      legend: { y: { title: "unemployed (thousands)" } },
+      scales: {
+        count: { legend: Legend.bracket({ title: "unemployed (thousands)" }) },
+      },
     })
       .flow(stack({ by: "series", dir: "y", baseline: Baseline.wiggle() }))
       .mark(ribbon({ x: "date", h: "count", fill: "series" }))

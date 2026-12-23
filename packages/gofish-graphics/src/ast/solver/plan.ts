@@ -94,11 +94,11 @@ export type LayerPlan = {
   plotWhole: Extent | undefined;
 };
 
-/** `c`'s plan on `axis`, when it is a layer that is no scope of its own
- *  there (`GoFishNode.isScope`: its plan is in a σ of its own, and its
- *  claim is what it claims in its parent's). */
+/** `c`'s plan on `axis`, when it is a layer whose plan is in its parent's
+ *  σ there: no scope and no glyph (`GoFishNode.inOwnSigma`, #972), whose
+ *  claim is what it claims in its parent's. */
 const planOf = (c: GoFishAST, axis: 0 | 1): LayerPlan | undefined =>
-  c instanceof GoFishNode && c.claimWalk !== undefined && !c.isScope(axis)
+  c instanceof GoFishNode && c.claimWalk !== undefined && !c.inOwnSigma(axis)
     ? c.claimWalk.plan(axis)
     : undefined;
 

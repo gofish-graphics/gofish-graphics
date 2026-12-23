@@ -21,6 +21,7 @@
 // (`GoFishNode.sharing()`), never a claim or a pixel.
 
 import * as Interval from "../util/interval";
+import type { ColumnType } from "./schema";
 import { getValueScale } from "./data";
 import { childRole, type SharingPlan } from "./constraints/compose";
 import { unionChildSpaces } from "./graphicalOperators/alignment";
@@ -59,6 +60,7 @@ import {
 export type KeyedNode = ScopeSpaced & {
   readonly uid: string;
   type: string;
+  parent?: KeyedNode;
   children: readonly unknown[];
   /** Set on a coordinate transform: the space it opens for its subtree. */
   _space?: unknown;
@@ -71,6 +73,10 @@ export type KeyedNode = ScopeSpaced & {
    *  value of its unit. */
   ownDims?: readonly ({ size?: unknown } | undefined)[];
   sharing(): SharingPlan;
+  /** Whether its own size on an axis is a glyph size (#972,
+   *  `GoFishNode.isGlyph`): drawn by its unit's scale, from an origin of its
+   *  own. */
+  isGlyph?(axis: 0 | 1): boolean;
 };
 
 const isKeyedNode = (n: unknown): n is KeyedNode =>
@@ -345,6 +351,20 @@ export class KeyedDomains {
     return out;
   }
 
+  /** The type of the column `name` names in the scope whose space root is
+   *  `spaceRoot`, as far as rows of its values (`domain(name)`) need it to
+   *  read as the column does: its declared unit, read off the quantities
+   *  its keyed domains hold. Undefined for a unit that is unknown (the
+   *  variable of the column's name, which the rows meet by name). */
+  columnType(spaceRoot: KeyedNode, name: string): ColumnType | undefined {
+    for (const domains of this.domains.get(spaceRoot) ?? [])
+      for (const d of domains.values())
+        if (isCONTINUOUS(d.space) && domainNames(d).includes(name))
+          for (const q of d.space.measure?.summands ?? [])
+            if (q.unit !== undefined) return { HasUnit: q.unit };
+    return undefined;
+  }
+
   /**
    * The local domain of a unit holds the unit's domain of positions on the
    * axis, where the axis maps the unit (a mosaic column's bars of rain over
@@ -522,7 +542,13 @@ export class KeyedDomains {
       if (!isKeyedNode(child)) return;
       // A child its parent detaches or nests is the top of a set of its
       // own. Any other child is in its parent's set, and takes its seats.
-      const role = (axis: 0 | 1) => childRole(plan, i, axis);
+      // A glyph (#972) is the top of a set of its own on an axis where it is
+      // one: its size is drawn by its unit's scale, from its own origin, as
+      // a child placed at a datum is, whatever holds it.
+      const role = (axis: 0 | 1) =>
+        child.isGlyph?.(axis) === true && childRole(plan, i, axis) === "shared"
+          ? "nested"
+          : childRole(plan, i, axis);
       if (role(0) === "shared" && role(1) === "shared")
         return this.walk(child, seats);
       // A child nested while it stays in its parent's set (placed at a
@@ -621,13 +647,17 @@ export class KeyedDomains {
 
   /** The length scales `spaceRoot` maps on `axis`: its keyed domains of
    *  widths, each with the type of the space that first added to it (what
-   *  titles it). A length scale has a scale factor and no place in the
+   *  titles it) and the names its unit answers to as a key of `scales`. A length scale has a scale factor and no place in the
    *  plot, so its guide is an entry in the legend, not an axis
    *  (`domainOver`). */
   lengthScales(
     spaceRoot: KeyedNode,
     axis: 0 | 1
-  ): { interval: Interval.Interval; space: UnderlyingSpace }[] {
+  ): {
+    interval: Interval.Interval;
+    space: UnderlyingSpace;
+    names: string[];
+  }[] {
     // A local domain is drawn at each part's own range, not at the space
     // root's, so a bracket in the legend cannot show it. TODO(#1322): a
     // coordinate transform's content (a polar stream's thickness along the
@@ -636,7 +666,11 @@ export class KeyedDomains {
     const domains = this.domains.get(spaceRoot)?.[axis];
     return [...(domains?.values() ?? [])]
       .filter((d) => d.kind === "width" && !d.local)
-      .map(({ interval, space }) => ({ interval, space }));
+      .map((d) => ({
+        interval: d.interval,
+        space: d.space,
+        names: domainNames(d),
+      }));
   }
 
   /** Whether some keyed domain's unit is tied (`tieUnit`). */
@@ -687,10 +721,14 @@ export class KeyedDomains {
   /** The key of the glyph unit of `node` on `axis` (#972): its unit
    *  (`unitKeyOf`) in the scope that owns it there, so the glyphs of a unit
    *  in each scale scope are sized over that scope's domain, as every other
-   *  value of the unit there is. The table's root owns a node it never
-   *  seated. */
+   *  value of the unit there is. A node made after the table was built (a
+   *  guide, made once the domains are fixed) is in the scope of the nearest
+   *  node around it that the table seated; the table's root owns a node
+   *  with none. */
   glyphUnitKey(node: KeyedNode, axis: 0 | 1, unit: string): string {
-    const seat = this.seatOf(node, axis);
+    let seat: Seat | undefined;
+    for (let n: KeyedNode | undefined = node; n && !seat; n = n.parent)
+      seat = this.seatOf(n, axis);
     return scopedUnitKey(
       seat === undefined ? this.root! : rootFor(seat.scope, unit),
       unit

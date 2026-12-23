@@ -14,6 +14,7 @@ import {
   v,
   Baseline,
   Coord,
+  Legend,
   Serialize,
 } from "../lib";
 import { check, items, report } from "./testHelpers";
@@ -170,26 +171,30 @@ async function main() {
   console.log("\n# legend options");
   {
     const titled = await draw({
-      chart: { w: 300, h: 200, legend: { y: { title: "fish" } } },
+      chart: {
+        w: 300,
+        h: 200,
+        scales: { v: { legend: Legend.bracket({ title: "fish" }) } },
+      },
     });
     check(
-      "a title names the amount",
-      titled.texts.includes("20 fish"),
+      "a title heads the amount",
+      titled.texts.includes("fish") && titled.texts.includes("20"),
       titled.texts
     );
     const noY = await draw({
-      chart: { w: 300, h: 200, legend: { y: false } },
+      chart: { w: 300, h: 200, scales: { v: { legend: false } } },
     });
     check(
-      "legend: { y: false } drops the entry and keeps the colors",
+      "scales: { v: { legend: false } } drops the entry and keeps the colors",
       noY.line === undefined && noY.texts.includes("p"),
       noY.texts
     );
     const noColor = await draw({
-      chart: { w: 300, h: 200, legend: { color: false } },
+      chart: { w: 300, h: 200, scales: { s: { legend: false } } },
     });
     check(
-      "legend: { color: false } drops the colors and keeps the entry",
+      "scales: { s: { legend: false } } drops the colors and keeps the entry",
       noColor.line !== undefined && !noColor.texts.includes("p"),
       noColor.texts
     );
@@ -201,11 +206,11 @@ async function main() {
     );
     const byRender = await draw({
       chart: { w: 300, h: 200 },
-      render: { legend: { color: false } },
+      render: { legend: false },
     });
     check(
       "the render's legend option applies too",
-      byRender.line !== undefined && !byRender.texts.includes("p"),
+      byRender.line === undefined && !byRender.texts.includes("p"),
       byRender.texts
     );
   }
@@ -230,10 +235,15 @@ async function main() {
       chartNoY.texts
     );
     const chartForced = await draw({
-      chart: { w: 300, h: 200, axes: false, legend: { y: true } },
+      chart: {
+        w: 300,
+        h: 200,
+        axes: false,
+        scales: { v: { legend: Legend.bracket() } },
+      },
     });
     check(
-      "legend: { y: true } draws it anyway",
+      "a stated Legend.bracket() draws it anyway",
       chartForced.line !== undefined &&
         close(chartForced.line, 20 * chartForced.sigma),
       chartForced.texts
@@ -261,34 +271,32 @@ async function main() {
       bareAxes.line !== undefined,
       bareAxes.texts
     );
-    const bareLegend = measure(
-      await bare().toDisplayList({
-        w: 300,
-        h: 200,
-        legend: { y: true },
-      } as any)
-    );
-    check(
-      "a bare figure with legend: { y: true } draws its entry",
-      bareLegend.line !== undefined,
-      bareLegend.texts
-    );
   }
 
   console.log("\n# the legend option round-trips through the IR");
   {
-    const legend = { color: false, y: { title: "fish" } };
-    const doc = await spec({ chart: { w: 300, h: 200, legend } }).toJSON();
+    const legend = { side: "right", title: "Key" };
+    const scales = {
+      s: { legend: false },
+      v: { legend: Legend.bracket({ title: "fish" }) },
+    };
+    const doc = await spec({
+      chart: { w: 300, h: 200, legend, scales },
+    }).toJSON();
     const wire = JSON.parse(JSON.stringify(doc));
     check(
-      "the chart's legend option is on the wire as written",
-      JSON.stringify(wire.root?.options?.legend) === JSON.stringify(legend),
+      "the chart's legend and scales options are on the wire as written",
+      JSON.stringify(wire.root?.options?.legend) === JSON.stringify(legend) &&
+        JSON.stringify(wire.root?.options?.scales) === JSON.stringify(scales),
       wire.root?.options
     );
     const m = measure(await Serialize.buildIR(wire).toDisplayList({}));
     check(
       "the rebuilt chart draws the titled entry and no swatches",
-      m.texts.includes("20 fish") && !m.texts.includes("p"),
+      m.texts.includes("fish") &&
+        m.texts.includes("20") &&
+        m.texts.includes("Key") &&
+        !m.texts.includes("p"),
       m.texts
     );
   }

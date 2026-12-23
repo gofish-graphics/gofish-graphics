@@ -489,7 +489,7 @@ function mixedSizes(
     (c): c is GoFishNode =>
       !parts.includes(c as GoFishNode) &&
       "carriesData" in c &&
-      !(c as GoFishNode).isScope(axis) &&
+      !(c as GoFishNode).inOwnSigma(axis) &&
       (c as GoFishNode).carriesData(axis)
   );
   const scope = chain.scopeOf(axis);

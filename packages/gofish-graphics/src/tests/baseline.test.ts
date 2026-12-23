@@ -381,9 +381,10 @@ async function main() {
       r: Unit({ domain: Domain.discrete(LEVELS5), traits }),
     });
     // The parts' boxes, without the axis, and without the ids a render
-    // numbers its nodes by.
+    // numbers its nodes by. The parts are the rects over rows with a `q`:
+    // the length legend's bracket is a chart over rows of `n` alone.
     const bars = async (values: object, stackOpts: object, rows = likert) =>
-      partsOf(
+      rectsOf(
         await chart(typed(rows, { values }))
           .flow(
             spread({ by: "q", dir: "y" }),
@@ -391,7 +392,9 @@ async function main() {
           )
           .mark(rect({ w: "n" }))
           .toDisplayList({ w: 300, h: 200 })
-      );
+      )
+        .filter((r: any) => r.datum?.[0]?.q !== undefined)
+        .map(({ x, y, w, h }: any) => ({ x, y, w, h }));
     const diverging = await bars(levels([Trait.diverging()]), {});
     const explicit = await bars(levels(), {
       baseline: Baseline.at("N", 0.5),

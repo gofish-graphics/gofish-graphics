@@ -17,7 +17,9 @@ _text_style = {
             "caption": {"size": em(10 / 12)},
             "label": {"size": em(11 / 12)},
             "dataLabel": {"size": em(11 / 12), "family": "source-sans-pro, sans-serif"},
+            "fieldTitle": {"size": em(11 / 12), "weight": 600},
             "body": {"size": em(1)},
+            "legendTitle": {"size": em(14 / 12), "weight": 600},
             "subtitle": {"size": em(14 / 12)},
             "title": {"size": em(1.5), "weight": 600},
         }

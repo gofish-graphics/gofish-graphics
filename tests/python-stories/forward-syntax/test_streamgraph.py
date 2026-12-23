@@ -1,6 +1,6 @@
 """Equivalent of Streamgraph.stories.tsx — Forward Syntax/Streamgraph."""
 
-from gofish import chart, stack, ribbon, Baseline, Unit, typed
+from gofish import chart, stack, ribbon, Baseline, Legend, Unit, typed
 from python_stories.data import UNEMPLOYMENT
 
 # The six industries with the most unemployment over the decade, one for
@@ -14,7 +14,7 @@ LARGEST = [
     "Education and Health",
 ]
 AXES = {"x": {"title": False}}
-LEGEND = {"y": {"title": "unemployed (thousands)"}}
+SCALES = {"count": {"legend": Legend.bracket(title="unemployed (thousands)")}}
 
 
 def story_default():
@@ -27,7 +27,7 @@ def story_default():
             w=560,
             h=400,
             axes=AXES,
-            legend=LEGEND,
+            scales=SCALES,
         )
         .flow(stack(by="series", dir="y", baseline=Baseline.wiggle()))
         .mark(ribbon(x="date", h="count", fill="series")),

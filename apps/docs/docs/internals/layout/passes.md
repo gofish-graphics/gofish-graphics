@@ -122,7 +122,7 @@ This pass traverses the tree and:
 - Identifies color encodings (e.g., `fill: "category"` in bar charts), on every paint a node has (its fill and its stroke)
 - Makes one color scale per unit in each color scope (the render root, and a chart or layer that owns a scale with `scales`), and binds each data-valued paint, on the node that holds it, to its scale in that node's scope (`GoFishNode.colorScaleOf`)
 - Gives each scale its range: the palette or gradient of a `color` in the `scales` of a chart or layer around it (its own entry's, else the `discrete` or `continuous` kind key's). The light theme is the outermost statement and states `discrete` and `continuous`, so its palette and its gradient are the defaults. A gradient is passed over for a domain with no numbers
-- Leaves a gradient's domain for later: `layout()` fits it with `fitColorDomains`, right after the keyed domains and the axis demand are known (`refreshDemand`), since a gradient spans the keyed domains of its unit too (see [Color Scales](/internals/layout/color-scales#one-domain-per-field))
+- Leaves a gradient's domain for later: `layout()` fits it with `fitColorDomains`, right after the keyed domains are built, since a gradient spans the keyed domains of its unit too (see [Color Scales](/internals/layout/color-scales#one-domain-per-field))
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
 
@@ -349,6 +349,11 @@ if (!isValue(dims[0].min) && !isValue(dims[0].size)) {
 
 **Location**: `src/ast/gofish.tsx` (`layout()`), `src/ast/axes/elaborate.tsx`
 
+`layout()` first makes every guide in one step (`makeGuides`, after
+`fitColorDomains` and `layoutPatterns`): the charts of `domain(...)` and the
+nodes of `legend(field)` in the tree, and each legend block. So a guide is
+made when axes are assigned, and adds to no domain (see
+[Legends](/internals/frontend/legends#late-nodes-domain-and-the-read-only-rule)).
 `resolveAxes` walks the tree top-down flagging which node _owns_ an axis on
 each dimension, and draws it where the nearest chart's `axes` option turns
 that dimension on (the render's `axes` at the root, each chart's own below
@@ -479,8 +484,9 @@ captured render closure observes it. Explicit `emX`/`emY` (and `connect`'s
 
 A dim embeds iff its size is a data value or unsized (`baseEmbedded`, `data.ts`)
 AND, only inside a coordinate space, it is no glyph size (`GoFishNode.isGlyph`,
-#972): a size placed at a datum in another unit, by its parent's position or
-by the mark's own `min`/`center`/`max`, stays ink, a flat point at the mapped
+#972): a size in a glyph unit of its scale scope (a unit some mark there is
+given a size in where a datum in another unit places it, by its parent's
+position or by the mark's own `min`/`center`/`max`) stays ink, a flat point at the mapped
 center (a scatter bubble), not a swept wedge. Units are read through the
 render's union-find, which `resolveEmbedding` installs as the type walk does.
 Embedding and sizing ask this one question, so a glyph is never warped and a
@@ -933,7 +939,7 @@ fixed-size nodes report their size).
   or a partition inside another's cell, reads the parent's frame), and a
   node of pinned data in a slot (a facet panel). On an axis where nothing in
   a scope is sized or placed by data (`GoFishNode.carriesData`, which does
-  not look inside a nested scope), σ has no data unit to be the pixels of,
+  not look inside a nested scope or a glyph), σ has no data unit to be the pixels of,
   so it is the room a node with no size of its own takes
   (`GoFishNode.sharesRoom`): a node that fills (a leaf with no size of its
   own, or a node with no size of its own that is a scope or whose children
@@ -1139,7 +1145,10 @@ fixed-size nodes report their size).
   far as its stand-ins. A child that reads y the other
   way has its plot read reflected with its box, at the one place a
   child's claim meets its parent (`formsOf` in `solver/plan.ts`), which a
-  `nest`'s padding reads too (`plotIn`). A stack places every part by its
+  `nest`'s padding reads too (`plotIn`). A layer child's forms are read
+  off its own plan, except where the plan is in a σ of its own: a scope
+  of its own, or a glyph, sized by its unit's glyph σ (`planOf`). Those
+  are read off their claims, which are in the parent's terms. A stack places every part by its
   data offset from the stack's 0 (`stackPlaces`). A part whose offset is a
   constant is placed by the solve at that offset times σ, so its claim is
   its own claim moved there, its stroke included, and the stack adds no

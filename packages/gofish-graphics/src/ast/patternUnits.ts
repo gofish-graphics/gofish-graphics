@@ -129,6 +129,7 @@ export async function resolvePattern(
           rows as Record<string, unknown>[]
         );
   return resolvedPattern({
+    given: p,
     pattern,
     unit,
     background: background as MaybeValue<string> | undefined,

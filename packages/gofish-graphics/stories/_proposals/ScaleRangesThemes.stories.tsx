@@ -201,26 +201,11 @@ const cityRain = Object.entries(monthly).flatMap(([city, mm]) =>
 );
 const rainBlues = Color.gradient(["#eef4fa", "#08306b"]);
 
-/** Presentation only: today the legend's top tick label hangs a few pixels
- *  above the SVG's top edge and is clipped. Let the SVG draw past its edge
- *  and give it room; nothing in the chart changes. */
-const unclip = (container: HTMLElement) => {
-  container.style.display = "inline-block";
-  const apply = () =>
-    container.querySelectorAll("svg").forEach((svg) => {
-      svg.style.overflow = "visible";
-      svg.style.margin = "8px 8px 8px 0";
-    });
-  new MutationObserver(apply).observe(container, { childList: true });
-  apply();
-};
-
 // Shared, the default: one rain extent (0 to 800) for every strip, one
 // legend; Seattle and Phoenix are nearly all pale.
 export const RainShared: StoryObj = {
   render: () => {
     const container = initializeContainer();
-    unclip(container);
     chart(cityRain, { scales: { rain: { color: rainBlues } } })
       .flow(spread({ by: "city", dir: "x", spacing: 24 }))
       .mark(
@@ -238,7 +223,6 @@ export const RainShared: StoryObj = {
 export const RainOwn: StoryObj = {
   render: () => {
     const container = initializeContainer();
-    unclip(container);
     chart(cityRain, { scales: { rain: { color: rainBlues } } })
       .flow(spread({ by: "city", dir: "x", spacing: 24 }))
       .mark(
@@ -421,7 +405,16 @@ export const NestedOutline: StoryObj = {
 
 // The theme's text styles, and the same styles stated as a modular scale
 // from the smallest: each level 1.2 times the one below.
-const STYLES = ["title", "subtitle", "body", "dataLabel", "label", "caption"];
+const STYLES = [
+  "title",
+  "subtitle",
+  "legendTitle",
+  "body",
+  "fieldTitle",
+  "dataLabel",
+  "label",
+  "caption",
+];
 export const TextLevelsLadder: StoryObj = {
   render: () => {
     const column = (head: string, scales: object) =>
@@ -438,7 +431,7 @@ export const TextLevelsLadder: StoryObj = {
     spread({ dir: "x", spacing: 48, alignment: "start" }, [
       column("the theme", {}),
       column("Font.modular, ratio 1.2", {
-        textStyle: { font: Font.modular({ size: 12 / 1.2 ** 3, ratio: 1.2 }) },
+        textStyle: { font: Font.modular({ size: 12 / 1.2 ** 4, ratio: 1.2 }) },
       }),
     ]).render(container);
     return container;
@@ -462,7 +455,6 @@ const panelRows = Object.entries(lakeSpecies).flatMap(([lake, species]) =>
 export const PaletteShared: StoryObj = {
   render: () => {
     const container = initializeContainer();
-    unclip(container);
     chart(panelRows, { w: 640, h: 220 })
       .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
       .mark(
@@ -479,7 +471,6 @@ export const PaletteShared: StoryObj = {
 export const PaletteOwn: StoryObj = {
   render: () => {
     const container = initializeContainer();
-    unclip(container);
     chart(panelRows, { w: 640, h: 220 })
       .flow(spread({ by: "lake", dir: "x", spacing: 24 }))
       .mark(
@@ -515,7 +506,6 @@ const visits = Object.entries(museumVisits).flatMap(([museum, vs]) =>
 
 const corpus = (draw: (container: HTMLElement) => unknown) => {
   const container = initializeContainer();
-  unclip(container);
   draw(container);
   return container;
 };

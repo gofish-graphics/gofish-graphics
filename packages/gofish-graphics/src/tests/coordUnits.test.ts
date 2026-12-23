@@ -410,21 +410,50 @@ async function main() {
         .every((a) => a < 1e-6 || a > Math.PI - 1e-3),
       JSON.stringify((items(wedges)[2] as any).d)
     );
-    let message = "";
-    await layer({ w: 300, h: 300, scales: { leaves: { size: 40 } } }, [
-      layer({ coord: Coord.clock(), w: 300, h: 300 }, [
-        stack(
-          { dir: "x" },
+    const inClock = (...marks: any[]) =>
+      layer({ w: 300, h: 300, scales: { leaves: { size: 40 } } }, [
+        layer({ coord: Coord.clock(), w: 300, h: 300 }, marks),
+      ]).toDisplayList();
+    // It is a glyph, so it has no edges for a gap, and no amount to stack.
+    for (const [what, op, text] of [
+      ["edges for a gap", spread, "its size on theta is in pixels"],
+      ["amount for a stack", stack, "its size is in pixels"],
+    ] as const) {
+      const message = await inClock(
+        (op as any)(
+          { dir: "x", ...(op === spread && { spacing: 0 }) },
           [1, 2].map((n) => circle({ r: Leaves(n) }))
-        ),
-      ]),
-    ])
-      .toDisplayList()
-      .catch((e: Error) => (message = e.message));
+        )
+      ).then(
+        () => "no error",
+        (e: Error) => e.message
+      );
+      check(`and it has no ${what} to read`, message.includes(text), message);
+    }
+    const wedge = () =>
+      spread(
+        { dir: "x", spacing: 0 },
+        [1, 1, 2].map((n) =>
+          rect({ w: Leaves(n), emX: true, h: 40, emY: true })
+        )
+      );
+    const pathsOf = (dl: any) =>
+      items(dl)
+        .filter((it) => it.kind === "path")
+        .map((it: any) => it.d);
     check(
-      "and it has no edges for a stack to read",
-      message.includes("its size on theta is in pixels"),
-      message || "no error"
+      "a length made by hand stays one beside circles of its unit",
+      JSON.stringify(pathsOf(await inClock(wedge()))) ===
+        JSON.stringify(
+          pathsOf(
+            await inClock(
+              wedge(),
+              spread({ dir: "x", spacing: STEP, y: 90 }, [
+                circle({ r: Leaves(4) }),
+              ])
+            )
+          )
+        )
     );
     check(
       "without a `size` it is a length of the space, which bends",

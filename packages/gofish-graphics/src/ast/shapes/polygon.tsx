@@ -1,3 +1,4 @@
+import { squareSwatch } from "./rect";
 import { getColumnTypes, setColumnTypes } from "../schema";
 import { impliedExtents, literalBoxExtents } from "../extent";
 import {
@@ -218,6 +219,10 @@ export const Polygon = ({
     node._elaborateInAxisScope = (outer) => {
       ring = ringInScope(ring, outer);
     };
+  node.swatch = {
+    draw: squareSwatch,
+    style: { fill, stroke, strokeWidth, opacity },
+  };
   return node;
 };
 

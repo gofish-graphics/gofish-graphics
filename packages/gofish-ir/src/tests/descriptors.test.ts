@@ -52,6 +52,7 @@ import type {
   CurveIR,
   ShapeIR,
   PlacementIR,
+  LegendIR,
   SpacingIR,
   FontIR,
   PatternIR,
@@ -124,7 +125,7 @@ const SCHEMA_OPERATOR_KEYS: Record<string, readonly string[]> = {
     "h",
     "size",
   ],
-  group: ["by", "x", "y", "w", "h"],
+  group: ["by", "alignment", "x", "y", "w", "h"],
   scatter: [
     "by",
     "x",
@@ -358,6 +359,11 @@ const SCHEMA_STRATEGY_KEYS: Record<
       separate: true,
     },
   } satisfies StrategyKeys<ShapeIR>,
+  Legend: {
+    swatches: { dir: true, title: true, mark: true },
+    ramp: { dir: true, title: true },
+    bracket: { title: true },
+  } satisfies StrategyKeys<LegendIR>,
   Placement: {
     around: { directions: true, side: true, offset: true },
     along: { at: true, side: true, orient: true, offset: true },
@@ -473,7 +479,9 @@ for (const [family, spec] of Object.entries(STRATEGIES)) {
  * nested objects, and allows the role-named slots in `ROLE_NAMED_SLOTS`.
  */
 console.log("\n# Strategy families follow the naming rule");
-const CONSTRUCT_TABLES = { OPERATORS, LEAF_MARKS, COMBINATOR_MARKS };
+// A family is never an operator's own name. A mark may share one, as
+// `legend(field)`, a member of `Legend` as a node, does.
+const CONSTRUCT_TABLES = { OPERATORS, COMBINATOR_MARKS };
 for (const family of Object.keys(STRATEGIES)) {
   const lower = family.toLowerCase();
   for (const [table, entries] of Object.entries(CONSTRUCT_TABLES)) {

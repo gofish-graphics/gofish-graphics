@@ -166,12 +166,16 @@ export interface LayerChainIR extends BaseIRNode {
  *   `selectAll(name)`) runs JS-side. In a mark position
  *   (`.mark(chart().flow(...))`) it is the rows of the partition the chart
  *   sits in.
+ * - **Domain**: `{type: "domain", field, ticks?, sample?}` is
+ *   `domain(field)`: the values of the scale around the chart, with
+ *   `.ticks(n)` or `.sample(n)` of a continuous one.
  */
 export type DataIR =
   | TableRef
   | SelectRefIR
   | (SelectRefIR & { mode: "all" })[]
-  | { type: "previous-tier" };
+  | { type: "previous-tier" }
+  | { type: "domain"; field: string; ticks?: number; sample?: number };
 
 /** A reference to one of a document's `tables`, by id: a chart's rows of
  *  its own. A bridge call's reply names the rows a callback returned the
@@ -380,7 +384,10 @@ export interface GroupOperator
   label?: LabelIR;
   /** See `SpreadOperator.name`. */
   name?: string;
-  by: string | FieldAccessor | ChunkKeyIR;
+  /** Omitted, each row is its own group. */
+  by?: string | FieldAccessor | ChunkKeyIR;
+  /** The groups' anchor on each axis, as `Constraint.align` takes one. */
+  alignment?: { x?: AlignAnchorIR; y?: AlignAnchorIR };
 }
 
 export interface ScatterOperator
@@ -874,6 +881,19 @@ export type PlacementDirectionIR =
   | "top"
   | "bottom";
 
+/** What a field's legend is, made by a call in the `Legend` family
+ *  (`Legend.swatches()`, `Legend.ramp()`, `Legend.bracket()`): the value of
+ *  the `legend` part of a `scales` entry. */
+export type LegendIR =
+  | {
+      kind: "swatches";
+      dir?: "x" | "y";
+      title?: string | false;
+      mark?: MarkIR;
+    }
+  | { kind: "ramp"; dir?: "x" | "y"; title?: string | false }
+  | { kind: "bracket"; title?: string | false };
+
 /** A side of an outline, for `Placement.along`. */
 export type PlacementSideIR =
   | "on"
@@ -957,6 +977,7 @@ export type LeafMarkType =
   | "ribbon"
   | "enclose"
   | "blank"
+  | "legend"
   | "region"
   | "ellipse"
   | "petal"
@@ -1518,6 +1539,7 @@ export const LEAF_MARK_TYPES: readonly LeafMarkType[] = [
   "ribbon",
   "enclose",
   "blank",
+  "legend",
   "region",
   "ellipse",
   "petal",

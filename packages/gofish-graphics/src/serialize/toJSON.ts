@@ -19,6 +19,7 @@
  * essay at `apps/docs/docs/internals/frontend/serialization.md`.
  */
 
+import { DomainSource } from "../ast/legends/domainSource";
 import { FirstFit } from "../ast/choice/firstFit";
 import { Frontend } from "gofish-ir";
 import type { Mark, Operator } from "./registry";
@@ -42,6 +43,7 @@ import {
 } from "../ast/marks/resolveRefData";
 import { typesToWire } from "../ast/schema";
 import { hasNoWireForm } from "../ast/groupExpr";
+import { holdsNode } from "../ast/scaleScopes";
 
 // The widget IR uses these symbol-loose shapes; toJSON returns them as-is.
 // The validator in `gofish-ir` accepts these shapes in permissive mode.
@@ -122,6 +124,13 @@ function wireFields(
 ): AnyObject {
   const out: AnyObject = {};
   const heldToIR = holdInto(held);
+  // TODO(#1322): a wire form for a chart or a mark drawn as a legend.
+  for (const [name, entry] of Object.entries(opts.scales ?? {}))
+    if (holdsNode((entry as { legend?: unknown }).legend))
+      throw new Error(
+        `toJSON: scales.${name}.legend is a chart or a mark, which has no ` +
+          `IR form yet. A \`Legend\` member has one.`
+      );
   for (const [key, value] of Object.entries(opts)) {
     // A mark held as a value is a function, and crosses as its IR.
     if (
@@ -483,11 +492,18 @@ function dataToIR(data: unknown, tables: TableIds): Frontend.DataIR {
     return selectionsOf(data).map((r) =>
       selectRefIR(r, tables)
     ) as Frontend.DataIR;
+  if (data instanceof DomainSource)
+    return {
+      type: "domain",
+      field: data.name,
+      ...(data.reading && { [data.reading.kind]: data.reading.count }),
+    };
   if (Array.isArray(data))
     return { ...tables.add(data as AnyObject[]), ...typesToWire(data) };
   throw new Error(
     "toJSON: a chart's data must be an array of rows, a string-layer ref " +
-      "(ref(name) / selectAll(name)), or an empty chart() scope; got " +
+      "(ref(name) / selectAll(name)), domain(field), or an empty chart() " +
+      "scope; got " +
       `${typeof data}.`
   );
 }

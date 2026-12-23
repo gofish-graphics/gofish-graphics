@@ -86,6 +86,7 @@ from . import dist as Dist
 from . import domain as Domain
 from . import effect as Effect
 from . import font as Font
+from . import legend as Legend
 from . import merge as Merge
 from . import overlap as Overlap
 from . import pattern as Pattern
@@ -96,6 +97,11 @@ from . import tiling as Tiling
 from . import trait as Trait
 from . import theme as Theme
 from .roles import Tone, TextStyle
+
+# Two functions share a name with a family's module. They are bound after the
+# modules, so `gofish.legend` is the function, `gofish.Legend` the family, and
+# `from gofish.legend import swatches` still reads the module.
+from .ast import domain, legend
 
 __all__ = [
     "chart",
@@ -112,6 +118,9 @@ __all__ = [
     "Cell",
     "typed",
     "Domain",
+    "domain",
+    "Legend",
+    "legend",
     "Trait",
     "Merge",
     "Tone",

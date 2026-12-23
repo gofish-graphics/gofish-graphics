@@ -733,6 +733,12 @@ const lineParams = {
   anchor: patternAnchor,
 } satisfies Record<string, FieldSpec>;
 
+/** The `title` every `Legend` member takes. */
+const legendTitle: FieldSpec = {
+  type: t.union(t.string, t.literal(false)),
+  doc: "A line of text above the legend, or false for none. Omitted, none.",
+};
+
 /**
  * The strategy families whose values cross the Python↔JS wire, by family
  * name. A strategy is a plain object `{ kind, ...params }`, the same in JS
@@ -1307,6 +1313,45 @@ export const STRATEGIES = {
       },
     },
   },
+  Legend: {
+    doc: "What a field's legend is: the value of the `legend` part of the field's `scales` entry. Each member is an ordinary chart over the field's scale, made once the render has fixed the scale, so it reads the scale and adds nothing to it. Omitted, the member the field's scale draws by default: `ramp` for a gradient, `swatches` for any other color scale, and `bracket` for a length with no origin.",
+    kinds: {
+      swatches: {
+        doc: "One item per value of the field, in the order the plot lays them down the screen, else the scale's: a sample painted through the field's scale, with the value's text beside it. A chart of `domain(field)`.",
+        params: {
+          dir: {
+            type: t.enum("x", "y"),
+            doc: 'The direction the items are laid out in: "y", a column, or "x", a row. Omitted, along the legend block: a column beside the plot, a row above or below it.',
+          },
+          title: legendTitle,
+          mark: {
+            type: t.ref("MarkIR"),
+            doc: "The sample each item is drawn with: a mark over one row of `domain(field)`, which paints itself by the field. Omitted, the plot's own mark, 10 pixels tall: if every mark the field's scale paints is a circle, a circle, and if every one is a line, a short line, painted where the plot's marks are (a `fill` or a `stroke`) and in the fixed style they share (a stroke's width and dash, an opacity, a pattern). For any other mark, or marks of two kinds, a square.",
+          },
+        },
+      },
+      ramp: {
+        doc: "A strip of the field's gradient from the low end of its domain to the high end, with the scale's round ticks beside it. A chart of `domain(field).sample(40)` beside a chart of `domain(field).ticks()`.",
+        params: {
+          dir: {
+            type: t.enum("x", "y"),
+            default: "y",
+            doc: 'The direction the strip runs: "y", up the screen with its ticks on its right, or "x", along it with its ticks below.',
+          },
+          title: legendTitle,
+        },
+      },
+      bracket: {
+        doc: "One round amount of a length with no origin, such as a streamgraph's thickness, drawn as a bracket of that length through the field's scale, with the amount's text.",
+        params: {
+          title: {
+            type: t.union(t.string, t.literal(false)),
+            doc: 'A line of text above the amount, or false for the amount alone. Omitted, the measure\'s name follows the amount, as in "2000 count".',
+          },
+        },
+      },
+    },
+  },
   Baseline: {
     doc: "Where a stack or a spread puts its own 0, the point its parent lines up with other baselines: the value of the `baseline` option of `stack` and `spread`. On a spread the start is its first child's start, the end its last child's end, and the gaps between children are part of the way; a spread's baseline only places it. For a stack, the parts are laid end to end from the start of the stack (the first part's tail) to its end (the last part's head), and the baseline is a place on that chain. With `start`, `end` and `at`, the stack's 0 is data 0, and a position on its axis is an amount from 0. With `middle` and `wiggle` it is not: a position on the stack's axis is no amount, and its axis shows only differences. The 0 is still the stack's baseline, which its parent lines up.",
     kinds: {
@@ -1640,7 +1685,7 @@ export const CHART_OPTIONS: FieldGroup = group({
   },
   legend: {
     type: t.ref("LegendOptions"),
-    doc: "Draw this chart's legend: a boolean for every entry, or per-entry options {color?, x?, y?}. A legend holds the guides of the scales that have no place in the plot: the color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness), which gets a bracket of a round amount. Scales that have positions get axes instead. Omitted, the color entry is drawn, and a length entry is drawn along a dimension whose axes the chart draws (`axes`): it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the entry is dropped.",
+    doc: "This chart's legend block: false draws none, and { side, align, title } places it; { example } hangs its guides on one example of the chart's mark. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped.",
   },
   padding: {
     type: t.number,
@@ -1698,37 +1743,39 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
     type: BACKGROUND,
   },
   LegendOptions: {
-    doc: "Which legend entries to draw: a boolean for every entry; an object sets each on its own, and an entry left out keeps its default (the color entry is drawn, and a length entry is drawn along a dimension whose axes are drawn).",
+    doc: "A chart's legend block: a boolean draws it or not; an object places it. Each field's legend in it is stated in the field's `scales` entry (`legend`).",
     type: t.union(
       t.boolean,
       t.object({
-        color: {
-          type: t.boolean,
-          doc: "The color scale's entry: its swatches, or its colorbar for a gradient.",
+        side: {
+          type: t.enum("right", "left", "top", "bottom"),
+          doc: "The side of the chart the block is seated past. A block on the top or the bottom lays its legends and their items out in a row.",
         },
-        x: {
-          type: t.ref("LengthEntryOptions"),
-          doc: "The length entry of the scales along x that have no origin.",
+        align: {
+          type: t.enum("start", "center", "end"),
+          doc: "Where the block, title and example included, sits along its side: start is the top of a side column and the left of a row. Default start.",
         },
-        y: {
-          type: t.ref("LengthEntryOptions"),
-          doc: "The length entry of the scales along y that have no origin.",
-        },
-      })
-    ),
-  },
-  LengthEntryOptions: {
-    doc: "One length entry's options: a boolean draws it or not; an object sets its title.",
-    type: t.union(
-      t.boolean,
-      t.object({
         title: {
-          type: t.union(t.string, t.literal(false)),
-          doc: "The name after the amount, as in 2000 unemployed (thousands). A string sets it; false drops it. Omitted, the measure's name, as an axis title is.",
+          type: t.string,
+          doc: "A line of text that heads the block, above its legends and its example.",
+        },
+        example: {
+          type: t.union(t.literal(true), t.ref("LegendExample")),
+          doc: "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; an area gets the value read beside it and its title above the example; a paint gets its swatches or ramp. Beside the plot the example is under the listed legends. `true` draws the chart's first mark again.",
         },
       })
     ),
   },
+  LegendExample: {
+    doc: "The example a legend block hangs its guides on (`legend: { example }`): the mark it is.",
+    type: t.object({
+      where: {
+        type: t.record(t.any),
+        doc: "Values that pick the mark to draw again: the first mark whose rows all hold them. Omitted, the chart's first mark. None is an error.",
+      },
+    }),
+  },
+
   AxisInterval: {
     doc: "One axis of a `dims` option as an interval: `size` is a size channel, `min`/`center`/`max` are position channels.",
     type: t.object({
@@ -1836,6 +1883,13 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
       font: {
         type: t.ref("Font"),
         doc: "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none.",
+      },
+      legend: {
+        // TODO(#1322): a node in the slot has no wire form yet: beside a
+        // Legend member, a MarkIR branch is a second node-holding branch of
+        // the same shape (descriptors.test.ts), so it is JS-only for now.
+        type: t.union(t.literal(false), t.ref("Legend")),
+        doc: "The unit's legend: false for none, or a member of the Legend family (Legend.swatches(), Legend.ramp(), Legend.bracket()). In JS, a node to draw in its place. Omitted, the member its scale's kind draws by default. The chart that owns the unit's scale draws it in its legend block.",
       },
       size: {
         type: t.num({ exclusiveMin: 0, finite: true }),
@@ -2112,6 +2166,19 @@ export const SHARED_FIELD_GROUPS: ReadonlyArray<{
   { label: "Paint", fields: paint },
 ];
 
+/** `alignment` of the operators that place neither axis (`group`,
+ *  `layer`): one anchor per axis, the values `Constraint.align` takes on
+ *  one axis. */
+const overlayAlignmentField: FieldGroup = {
+  alignment: {
+    type: t.object({
+      x: { type: t.enum(...ALIGN_ANCHORS) },
+      y: { type: t.enum(...ALIGN_ANCHORS) },
+    }),
+    doc: 'Aligns the children on both axes, one anchor per axis ("start" | "middle" | "end" | "baseline"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there.',
+  },
+};
+
 /** The box fields `spread`, `stack` (a re-tagged `spread({glue: true})`) and
  *  `group` share. `x`/`y` place the operator's box in the parent's space:
  *  `Spread` spreads its `FancyDims` into the box, like `tile`'s. `w`/`h` are
@@ -2339,12 +2406,12 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
   }),
 
   group: operator("group", {
-    doc: "Partition rows by `by` into one `layer` of the groups (no layout beyond grouping). Its box takes spread's `x`, `y`, `w` and `h`.",
+    doc: "Partition rows by `by` into one `layer` of the groups, overlaid, and aligned on both axes by `alignment`. Its box takes spread's `x`, `y`, `w` and `h`.",
     fields: {
       by: splitBy(
-        "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows.",
-        true
+        "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows. Without `by`, each row is its own group."
       ),
+      ...overlayAlignmentField,
       ...operatorBoxFields,
     },
   }),
@@ -2797,6 +2864,21 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     },
   }),
 
+  legend: leafMark("legend", {
+    doc: "`legend(field, legend?)`: the legend of a color field, as a node to place by hand: the one its `scales` entry states, else the one its scale draws. The chart's own legend block does not draw it again.",
+    fields: {
+      field: {
+        type: t.string,
+        required: true,
+        doc: "A key of `scales`: a declared unit's name, or the name of a column in no declared unit.",
+      },
+      legend: {
+        type: t.ref("Legend"),
+        doc: "A member of the `Legend` family. Omitted, the one the field's `scales` entry states, else `Legend.ramp()` for a gradient and `Legend.swatches()` for a palette.",
+      },
+    },
+  }),
+
   region: leafMark("region", {
     doc: "Draws the cell it is in, such as a partition's cell. It has no size or position of its own: on each axis where it is in a cell, it is that cell, placed by its data through the partition's scale, and on an axis where it is in no cell, it fills the space it is given. It draws the cell's outline when the cell has one (a hexagon of Binning.hex, a cell of Binning.voronoi), and a rectangle otherwise.",
     include: [paint, withEffect],
@@ -3016,6 +3098,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
     include: [lengthBoxDims, withEffect],
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
+      ...overlayAlignmentField,
       w: lengthSize(
         "Width of the layer's box: pixels, or a field name sizing it from data, as on spread." +
           PERCENT_FR
@@ -3050,7 +3133,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       },
       legend: {
         type: t.ref("LegendOptions"),
-        doc: "Draw the legend of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.",
+        doc: "The legend block of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.",
       },
       padding: {
         type: t.number,

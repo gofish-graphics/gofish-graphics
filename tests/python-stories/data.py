@@ -31,6 +31,11 @@ CATEGORY_BRANDS = load_json("category_brands")
 # packages/gofish-graphics/src/data/countryPopulations.ts (dumped from it).
 COUNTRY_POPULATIONS = load_json("country_populations")
 
+# Fertility rate against life expectancy for 191 countries in one year
+# (Country, Region, FertilityRate, LifeExpectancy, Population). Mirrors
+# packages/gofish-graphics/src/data/gapminderCountries.ts (dumped from it).
+GAPMINDER_COUNTRIES = load_json("gapminder_countries")
+
 # Resolved color values (color6 palette, gray/neutral, and the spectral.js
 # mix() results the stories compute at runtime — precomputed so Python emits
 # byte-identical fills).

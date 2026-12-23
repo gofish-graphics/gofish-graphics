@@ -274,6 +274,47 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
+  // Legends by hand (#1322): a chart of `domain(field)` and `legend(field)`.
+  // -------------------------------------------------------------------------
+  {
+    const { domain, legend, Legend } = GoFish as any;
+    const row = () => rect({ w: 4, h: 4 });
+    const doc = await chart([{ s: 1 }])
+      .mark(
+        layer([
+          chart(domain("s")).mark(row()),
+          chart(domain("n").ticks(3)).mark(row()),
+          chart(domain("n").sample(9)).mark(row()),
+          legend("s"),
+          legend("s", Legend.swatches({ mark: row() })).name("key"),
+        ])
+      )
+      .toJSON();
+    validateDoc(doc, "hand-written legends");
+    const children = (doc.root as any).mark.children;
+    check(
+      "domain(...) and legend(...) cross as their fields and options",
+      JSON.stringify(children.slice(0, 3).map((c: any) => c.data)) ===
+        JSON.stringify([
+          { type: "domain", field: "s" },
+          { type: "domain", field: "n", ticks: 3 },
+          { type: "domain", field: "n", sample: 9 },
+        ]) &&
+        JSON.stringify(children[3]) ===
+          JSON.stringify({ type: "legend", field: "s" }) &&
+        children[4].name === "key" &&
+        children[4].legend.mark.type === "rect",
+      JSON.stringify(children)
+    );
+    const again = await Serialize.buildIR(doc).toJSON();
+    check(
+      "round-trip preserves hand-written legends",
+      JSON.stringify(again.root) === JSON.stringify(doc.root),
+      JSON.stringify(again.root)
+    );
+  }
+
+  // -------------------------------------------------------------------------
   // Tables by id (#1088): a chart with rows of its own names a table, by one
   // rule wherever it sits. The rows travel in the document's tables, minted
   // in walk order; the same rows object is one table.

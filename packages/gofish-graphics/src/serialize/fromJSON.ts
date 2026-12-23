@@ -13,6 +13,7 @@
  */
 
 // Source-module imports — see the note in registry.ts.
+import { domain } from "../ast/legends/domainSource";
 import { firstFit } from "../ast/choice/firstFit";
 import { chart, LayerBuilder, PREVIOUS_LAYER_MARKS } from "../ast/marks/chart";
 import type { AxesOptions, LegendOptions, View } from "../ast/gofish";
@@ -837,6 +838,11 @@ function dataFromIR(data: Frontend.DataIR, ctx: IRContext): unknown {
       return refOfSelect(data, ctx);
     case "previous-tier":
       return PREVIOUS_LAYER_MARKS;
+    case "domain": {
+      const source = domain(data.field);
+      if (data.ticks !== undefined) return source.ticks(data.ticks);
+      return data.sample === undefined ? source : source.sample(data.sample);
+    }
     default:
       throw new Error(
         `unknown chart data type ${JSON.stringify((data as any).type)}`

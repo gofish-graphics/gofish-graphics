@@ -30,6 +30,27 @@ layer(options?, [child1, child2, ...])
 ::: gofish-ref layer
 :::
 
+## Alignment
+
+`alignment` aligns the children on `x`, `y` or both, one anchor per axis. It is
+shorthand for a [`.relate()`](/js/api/constraints/relate) with one `Constraint.align`
+over every child, and a later `.relate()` replaces it. An omitted axis leaves
+each child at its own origin.
+
+```ts
+layer({ alignment: { x: "middle", y: "start" } }, [
+  rect({ w: 40, h: 20 }),
+  rect({ w: 80, h: 60 }),
+]);
+// is
+layer([
+  rect({ w: 40, h: 20 }).name("a"),
+  rect({ w: 80, h: 60 }).name("b"),
+]).relate(({ a, b }) => [
+  Constraint.align({ x: "middle", y: "start" }, [a, b]),
+]);
+```
+
 ## Coordinate space
 
 With a `coord`, the layer is the box of that coordinate space: its children are

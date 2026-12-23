@@ -912,6 +912,8 @@ function describeType(type: FieldType): string {
       return type.options.map(describeType).join(" or ");
     case "ref":
       return `a ${checkedClass(type.name)}`;
+    case "literal":
+      return pyLiteral(type.value);
     default:
       throw new Error(`no Python check for a ${type.kind} strategy param`);
   }
@@ -939,6 +941,8 @@ function pyTypeTest(type: FieldType, v: string): string {
       return `isinstance(${v}, (list, tuple))`;
     case "ref":
       return `isinstance(${v}, ${checkedClass(type.name)})`;
+    case "literal":
+      return `${v} is ${pyLiteral(type.value)}`;
     default:
       throw new Error(`no Python check for a ${type.kind} strategy param`);
   }
@@ -1276,24 +1280,9 @@ function writeFamilyModule(opts: {
   factories: FamilyFactory[];
 }): void {
   const { family, doc, table, wire, factories } = opts;
-  // The module is the family's name in lowercase. A Python package's
-  // submodule and its attribute share one name, so a family module named
-  // like a construct would replace that construct on import. The naming rule
-  // forbids the clash (`descriptors.test.ts` checks it); this is a backstop.
+  // The module is the family's name in lowercase. A construct may have that
+  // name too (`legend`): `gofish/__init__.py` binds it after the modules.
   const lower = family.toLowerCase();
-  const clash = (
-    [
-      ["operator", OPERATORS],
-      ["mark", LEAF_MARKS],
-      ["mark", COMBINATOR_MARKS],
-    ] as const
-  ).find(([, table]) => Object.hasOwn(table, lower));
-  if (clash !== undefined)
-    throw new Error(
-      `[gofish-python gen] the strategy family ${family} clashes with the ` +
-        `${clash[0]} ${lower}: importing gofish.${lower} would replace it. ` +
-        `Rename one of them (apps/docs/docs/internals/design/api-design.md).`
-    );
   const example = factories[0].name;
   const bareExample = wire.bare
     ? factories.find((f) =>
