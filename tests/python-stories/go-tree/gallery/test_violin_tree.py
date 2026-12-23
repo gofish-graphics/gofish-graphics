@@ -2,52 +2,37 @@
 
 import math
 
-from gofish import Coord, Spacing, rect
+from gofish import Coord, datum, rect
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
-
-LEAF_THETA = (2 * math.pi) / 9  # fixed theta-width per node (~9 slots)
-VALUE_R = 42  # r-units per unit of value (violin thickness)
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
-# A leaf's radial thickness is proportional to its value; internal nodes
-# leave r unsized so the r nest grows them over their subtree.
 def node(d):
+    style = {
+        "fill": by_depth(GOTREE_BLUES)(d),
+        "stroke": "white",
+        "stroke_width": 1,
+    }
     if d["height"] == 0:
-        return rect(
-            w=LEAF_THETA,
-            h=d["data"]["value"] * VALUE_R,
-            em_x=True,
-            em_y=True,
-            fill=by_depth()(d),
-            stroke="white",
-            stroke_width=1,
-        )
-    return rect(
-        w=LEAF_THETA,
-        em_x=True,
-        em_y=True,
-        fill=by_depth()(d),
-        stroke="white",
-        stroke_width=1,
-    )
+        return rect(w=datum(1), h=datum(1), **style)
+    return rect(w=datum(1), **style)
 
 
 def story_violin_tree():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
             link="none",
             parent_child=combine(
-                x={"kind": "distribute", "spacing": Spacing.pitch(0, at="middle")},
-                y={"kind": "nest", "pad": 18},
+                x={"kind": "distribute", "spacing": 0, "order": "reverse"},
+                y={"kind": "nest", "pad": 0},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": Spacing.pitch(LEAF_THETA, at="middle")},
-                y={"kind": "distribute", "spacing": Spacing.pitch(0, at="middle")},
+                x={"kind": "distribute", "spacing": 0},
+                y={"kind": "distribute", "spacing": 0, "order": "reverse"},
             ),
-            coord=Coord.clock(),
+            coord=Coord.polar(baseline_angle=math.pi / 2),
         ),
-        {},
+        {"w": 540, "h": 540},
     )

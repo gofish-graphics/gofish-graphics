@@ -1,4 +1,7 @@
 import { Frontend } from "gofish-ir";
+import type { Coordinate } from "./coordinateTransforms/coord";
+import type { HasUnit } from "./schema";
+import { PIXEL, sameUnit } from "./measure";
 import { isValue, scaleValue, type MaybeValue } from "./data";
 import {
   pointOf,
@@ -190,16 +193,31 @@ export type PointCoordinates = {
   readonly wrote: (k: number, value: MaybeValue<number>) => void;
 };
 
+/** Whether `space` spans exactly one full period on `axis`, so its two ends
+ *  there meet (a clock's θ). */
+export const isFullTurn = (space: SpaceDeclaration, axis: 0 | 1): boolean => {
+  const period = space.coordinates[axis].traits?.HasCycle?.period;
+  const sweep = space.sweep[axis];
+  return (
+    period !== undefined &&
+    sweep !== undefined &&
+    Math.abs(sweep - period) <= 1e-9 * period
+  );
+};
+
 /** The scope outside every coordinate space. */
 export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
 
-/** What a `coord` node declares about the space it opens: the names of
- *  its coordinates, in order (none for most spaces, which have only `x` and
- *  `y`), and the transform's type. */
+/** What a `coord` node declares about the space it opens: its
+ *  coordinates, in order (`x` and `y` for a space that names none of its
+ *  own), each with what it is measured in (a node reads that through
+ *  `GoFishNode.measuredIn`), and the transform's type. */
 export type SpaceDeclaration = {
-  /** Axes whose budget covers exactly one full period. */
-  fullCycles?: readonly Direction[];
-  coordinates?: readonly string[];
+  coordinates: readonly Coordinate[];
+  /** Per axis that cycles, the part of its period the space spans, in its
+   *  own units (a clock: 2π radians on θ). It is known before layout, so it
+   *  is the room a `percent` on that axis is a share of. */
+  sweep: Size<number | undefined>;
   /** Set when the coordinates are not each an axis (three of a plane):
    *  then a point is written in all of them. */
   point?: PointCoordinates;
@@ -221,12 +239,14 @@ export const axisScopeFor = (
   space: SpaceDeclaration,
   outer: AxisScope
 ): AxisScope => {
-  const { coordinates = [], point } = space;
+  const { point } = space;
+  const coordinates = space.coordinates.map((c) => c.name);
   const warpedBy = space.type === "linear" ? outer.warpedBy : space.type;
   if (point !== undefined)
     return { names: BASE_AXIS_SCOPE.names, warpedBy, point };
   let names = BASE_AXIS_SCOPE.names;
-  if (coordinates.length > 0) {
+  // A space whose coordinates are `x` and `y` names nothing of its own.
+  if (coordinates.some((name, k) => BASE_AXIS_SCOPE.names[name] !== k)) {
     const own: Record<string, Direction> = { ...BASE_AXIS_SCOPE.names };
     coordinates.forEach((name, k) => (own[name] = k as Direction));
     names = own;
@@ -565,6 +585,40 @@ export const positionOf = (
   dim.center !== undefined
     ? startAtCenter(dim.center, scale, middlePx)
     : computeAesthetic(dim.min, scale, undefined);
+
+/**
+ * A box's sizes `[w, h]` held at `w / h = aspectRatio`, where the two sizes
+ * are in units that compare. A size that is a length of its space
+ * (`embedded`) is in the unit its axis is measured in (`unitOn`,
+ * `GoFishNode.measuredIn`), and a size that is ink is in pixels. Two sizes
+ * in one unit (both pixels, as on every axis outside a coordinate space,
+ * or both degrees in a geo space) are held: a data size on one axis sets
+ * the other, and data sizes on both, or on neither, are contained in the
+ * ratio by the smaller. Two sizes in units that do not compare (radians
+ * and pixels in polar) are each kept: a ratio between them says nothing,
+ * so each axis maps its own size and the shape bends with the map.
+ */
+export const lockAspect = (
+  [w, h]: [number, number],
+  aspectRatio: number | undefined,
+  dims: readonly [
+    { size?: unknown; embedded?: boolean },
+    { size?: unknown; embedded?: boolean },
+  ],
+  unitOn: (axis: 0 | 1) => HasUnit
+): [number, number] => {
+  if (aspectRatio === undefined || !(aspectRatio > 0)) return [w, h];
+  const [wUnit, hUnit] = ([0, 1] as const).map((k) =>
+    dims[k].embedded === false ? PIXEL : unitOn(k)
+  );
+  if (!sameUnit(wUnit, hUnit)) return [w, h];
+  const wIsData = isValue(dims[0].size);
+  const hIsData = isValue(dims[1].size);
+  if (wIsData && !hIsData) return [w, w / aspectRatio];
+  if (hIsData && !wIsData) return [h * aspectRatio, h];
+  const containedW = Math.min(w, h * aspectRatio);
+  return [containedW, containedW / aspectRatio];
+};
 
 export type IndexedDims<T = number> = {
   0?: Interval<T>;

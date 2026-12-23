@@ -36,6 +36,7 @@ import * as Pwl from "../solver/pwl";
 import {
   lowerStyle,
   lowerSubtree,
+  withToPixel,
   pixelBox,
   rectItemFromBox,
   ringItem,
@@ -267,18 +268,13 @@ function lowerOperands(
   coordinateTransform: CoordinateTransform | undefined,
   toPixel: ToPixel
 ): { shape: DisplayList.DisplayItem[]; paint: DisplayList.DisplayItem[] }[] {
-  const session = node.getRenderSession();
   assertNoPaintOrder(node);
-  const saved = session.toPixel;
-  session.toPixel = toPixel;
-  try {
-    return node.children.map((child) => {
+  return withToPixel(node, toPixel, () =>
+    node.children.map((child) => {
       const shape = lowerSubtree(child, translate, coordinateTransform);
       return { shape, paint: paintOf(shape) };
-    });
-  } finally {
-    session.toPixel = saved;
-  }
+    })
+  );
 }
 
 /** A composite node: `operator` over its children, as the SVG backends draw

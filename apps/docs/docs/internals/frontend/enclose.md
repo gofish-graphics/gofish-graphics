@@ -86,6 +86,12 @@ nothing; it is a child only so that it is resolved and laid out like any ref,
 which gives its box in the enclosure's frame. Only the members count toward
 the enclosure's own box.
 
+The outline and its `padding` are in pixels on the screen. So inside a
+coordinate space with an axis not in pixels, `enclose` is an error in its
+layout: there, its members are laid out in the space's units, and the outline
+goes outside the space over refs, which read the members as they are drawn.
+A space in pixels (`Coord.along`, `Coord.wavy`) takes it.
+
 Layout lays the children out in the box the enclosure is handed less `padding`
 on each side (a ref keeps its target's box whatever size it is handed). So on
 an axis that a member fills, the padded box is the size it is handed. A parent

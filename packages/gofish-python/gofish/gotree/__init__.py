@@ -14,7 +14,8 @@ from collections import deque
 from typing import Any, Callable, Dict, Iterator, List, Optional, Union
 
 from .. import curve as Curve
-from ..ast import Constraint, LengthValue, Mark, RefSentinel, layer, line, rect, ref
+from .. import spacing as Spacing
+from ..ast import Constraint, LengthValue, Mark, RefSentinel, blank, fr, layer, line, rect, ref
 from ..ast import spread as _gofish_spread
 
 __all__ = [
@@ -103,8 +104,10 @@ def spread(
     ``spacing`` is a bare amount, pixels or ``percent(n)`` (a gap between
     facing edges, which is ``Spacing.box(amount)``), or
     ``Spacing.pitch(n, at=...)``, a fixed distance between one point on each
-    child. Use ``at="middle"`` under a coordinate
-    transform where nodes render as points. Mirrors JS ``spread``.
+    child. A plain number is in the axis's own unit (radians on polar's angle),
+    and ``fr(1)`` is one share of the room. A node sized in pixels has no edges
+    on an axis that is not in pixels, so a gap between edges is an error there:
+    use a pitch, or :func:`distribute` with a ``slot``. Mirrors JS ``spread``.
     """
     return Combiner(
         lambda children: _gofish_spread(
@@ -129,9 +132,25 @@ def _refs(
     return [operand(f"{prefix}-{i}") for i in range(n)]
 
 
+def _in_slot(axis: str, slot: Any, mark: Any) -> Mark:
+    # `mark` in the middle of a slot at least `slot` long on `axis`; JS
+    # `inSlot` in helpers.ts says why.
+    room = (
+        blank(w=slot, h=0, em_x=True) if axis == "x" else blank(h=slot, w=0, em_y=True)
+    )
+    return layer(
+        [layer([room]).name("__slot"), layer([mark]).name("__held")]
+    )._relate_env(
+        lambda operand: [
+            Constraint.align([operand("__slot"), operand("__held")], **{axis: "middle"})
+        ]
+    )
+
+
 def distribute(
     *,
     dir: str,
+    slot: Optional[Union[float, LengthValue]] = None,
     spacing: Optional[Union[float, LengthValue, Dict[str, Any]]] = None,
     order: Optional[str] = None,
     alignment: Optional[str] = None,
@@ -140,6 +159,10 @@ def distribute(
     ``Constraint.distribute``. Unlike :func:`spread`, it leaves the other axis
     alone, unless ``alignment`` is set, which adds a ``Constraint.align`` on
     that axis. ``order="reverse"`` puts the first child at the high end.
+
+    ``slot`` is the least room each child takes along ``dir``, with the child
+    in the middle of its own: ``fr(1)`` gives each leaf one share of a turn. A
+    child wider than its slot (a subtree of several) keeps its own width.
     Mirrors JS ``distribute``.
     """
     other = "y" if dir == "x" else "x"
@@ -158,10 +181,15 @@ def distribute(
                 )
             ]
             if alignment is not None:
-                cs.append(Constraint.align(_refs(operand, prefix, n), **{other: alignment}))
+                cs.append(
+                    Constraint.align(_refs(operand, prefix, n), **{other: alignment})
+                )
             return cs
 
-        return layer(_named(children, prefix))._relate_env(clauses)
+        held = (
+            children if slot is None else [_in_slot(dir, slot, c) for c in children]
+        )
+        return layer(_named(held, prefix))._relate_env(clauses)
 
     return Combiner(combine_children, dir)
 
@@ -169,7 +197,7 @@ def distribute(
 # Each axis kind and the options its dict takes besides "kind".
 _AXIS_OPTIONS = {
     "align": ("alignment",),
-    "distribute": ("spacing", "order"),
+    "distribute": ("slot", "spacing", "order"),
     "nest": ("pad",),
 }
 
@@ -204,8 +232,8 @@ def combine(
 
     Each axis is the kind's name, or a dict with ``kind`` and its options:
     ``{"kind": "align", "alignment": ...}``, ``{"kind": "distribute",
-    "spacing": ..., "order": ...}`` or ``{"kind": "nest",
-    "pad": ...}``. ``nest`` takes exactly two children, ``[outer, inner]``.
+    "slot": ..., "spacing": ..., "order": ...}`` or ``{"kind": "nest",
+    "pad": ...}``. A ``slot`` is as in :func:`distribute`. ``nest`` takes exactly two children, ``[outer, inner]``.
     Mirrors JS ``combine``.
     """
     axes = {"x": _axis(x, "x"), "y": _axis(y, "y")}
@@ -250,11 +278,18 @@ def combine(
                     )
             return cs
 
-        return layer(_named(children, prefix))._relate_env(clauses)
+        held = children
+        for axis, spec in axes.items():
+            slot = spec.get("slot") if spec is not None else None
+            if slot is not None:
+                held = [_in_slot(axis, slot, c) for c in held]
+        return layer(_named(held, prefix))._relate_env(clauses)
 
     # The growth axis is the lone distribute axis; with both or neither it is
     # ambiguous, and links infer the bend from the geometry.
-    distributed = [a for a, s in axes.items() if s is not None and s["kind"] == "distribute"]
+    distributed = [
+        a for a, s in axes.items() if s is not None and s["kind"] == "distribute"
+    ]
     return Combiner(combine_children, distributed[0] if len(distributed) == 1 else None)
 
 
@@ -262,6 +297,7 @@ def nest(*, x: Optional[float] = None, y: Optional[float] = None) -> Combiner:
     """Nest ``[outer, inner]`` with ``Constraint.nest``: the outer node grows
     to the inner one plus ``x`` / ``y`` padding on each constrained axis, and
     the inner one is centered in it. Mirrors JS ``nest``."""
+
     def combine_children(children: List[Any]) -> Mark:
         if len(children) != 2:
             raise ValueError(
@@ -347,9 +383,23 @@ def _hierarchy(data: Any) -> _Node:
 # tree (recursion.ts, links.ts, tree.tsx)
 # ---------------------------------------------------------------------------
 
-# Parent above its children, siblings side by side; see recursion.ts.
-_DEFAULT_PARENT_CHILD = distribute(dir="y", spacing=32, alignment="middle")
-_DEFAULT_SIBLING = distribute(dir="x", spacing=16, alignment="start")
+
+# Parent above its children, siblings side by side; see recursion.ts, which
+# says what the defaults are under a coord and why.
+def _parent_above(in_coord: bool) -> Combiner:
+    return distribute(
+        dir="y",
+        spacing=Spacing.pitch(fr(1)) if in_coord else 32,
+        alignment="middle",
+    )
+
+
+def _side_by_side(in_coord: bool) -> Combiner:
+    if in_coord:
+        return distribute(dir="x", slot=fr(1), alignment="baseline")
+    return distribute(dir="x", spacing=16, alignment="start")
+
+
 _LINK_OPTIONS = ("curve", "stroke", "stroke_width", "opacity")
 
 
@@ -378,7 +428,9 @@ def _render_tree(
         # Both combiners are resolved at this node's depth, so a level's
         # parent_child and its children's sibling grouping alternate in sync.
         child_group = _resolve(sibling, node.depth)(kids)
-        marks[id(node)] = _resolve(parent_child, node.depth)([marks[id(node)], child_group])
+        marks[id(node)] = _resolve(parent_child, node.depth)(
+            [marks[id(node)], child_group]
+        )
     return marks[id(root)]
 
 
@@ -398,15 +450,15 @@ def _link_options(link: Any, source: _Node, target: _Node) -> Optional[Dict[str,
     return opts
 
 
-def _link_mark(opts: Dict[str, Any], source: str, target: str, growth_dir: Optional[str]) -> Mark:
-    curve = _or(opts.get("curve"), Curve.linear)
-    # A tree with no single growth axis lets an orthogonal elbow pick its
-    # bend from the endpoint geometry.
-    if curve["kind"] == "orthogonal" and "bend" not in curve and growth_dir is None:
-        curve = Curve.orthogonal(bend="auto")
+def _link_mark(
+    opts: Dict[str, Any], source: str, target: str, growth_dir: Optional[str]
+) -> Mark:
+    # The link runs along the tree's growth axis (its `dir`). With none (a
+    # diagonal cascade, or a tree under a coord), it runs along the axis that
+    # separates its two ends more, unless the curve names one (`bend`).
     return line(
         [ref(source), ref(target)],
-        curve=curve,
+        curve=_or(opts.get("curve"), Curve.linear),
         dir=growth_dir,
         # Under a coordinate transform the line is resampled into an arc,
         # which a fill would close into a band.
@@ -417,13 +469,23 @@ def _link_mark(opts: Dict[str, Any], source: str, target: str, growth_dir: Optio
     ).z_order(-1)
 
 
-def _edges(root: _Node, link: Any, parent_child: CombinerSpec) -> List[Mark]:
+def _edges(
+    root: _Node, link: Any, parent_child: CombinerSpec, in_coord: bool
+) -> List[Mark]:
     if link == "none":
         return []
     edges = []
     for node in root.breadth_first():
         # The growth axis of the parent_child combiner at the parent's depth.
-        growth_dir = getattr(_resolve(parent_child, node.depth), "growth_dir", None)
+        # It is an axis of the layout's frame. The links are drawn on the
+        # screen (outside the coord, see `tree`), which is that frame only
+        # when there is no coord; under one it names no screen axis, so the
+        # link reads its axis from its two ends.
+        growth_dir = (
+            None
+            if in_coord
+            else getattr(_resolve(parent_child, node.depth), "growth_dir", None)
+        )
         for child in node.children:
             opts = _link_options(link, node, child)
             if opts is not None:
@@ -458,10 +520,10 @@ def tree(
         parent_child: The combiner for a parent and the group of its
             children, built with :func:`spread`, :func:`distribute`,
             :func:`nest`, :func:`combine`, :func:`alternate` or
-            :func:`per_depth`. Default: the parent 32 px above its children,
-            centered.
+            :func:`per_depth`. Default: the parent 32 px above its children
+            (``fr(1)`` under a ``coord``), centered.
         sibling: The combiner for a group of siblings. Default: side by side,
-            16 px apart, top-aligned.
+            16 px apart (``fr(1)`` under a ``coord``), top-aligned.
         coord: A ``Coord`` member (``Coord.polar()``) to draw the whole tree
             in.
 
@@ -475,16 +537,20 @@ def tree(
             f'"children": [...]}}), got {type(data).__name__}'
         )
     if isinstance(link, str) and link != "none":
-        raise ValueError(f'gotree.tree(): link= as a string must be "none", got {link!r}')
-    parent_child = _or(parent_child, _DEFAULT_PARENT_CHILD)
+        raise ValueError(
+            f'gotree.tree(): link= as a string must be "none", got {link!r}'
+        )
+    in_coord = coord is not None
+    parent_child = _or(parent_child, _parent_above(in_coord))
     root = _hierarchy(data)
     node_tree = _render_tree(
-        root, _or(node, _default_node), parent_child, _or(sibling, _DEFAULT_SIBLING)
+        root, _or(node, _default_node), parent_child, _or(sibling, _side_by_side(in_coord))
     )
-    edges = _edges(root, link, parent_child)
+    edges = _edges(root, link, parent_child, in_coord)
     # The edges are relate clauses over the node tree's names, so each reads
-    # the final positions of the two nodes it connects.
-    composed = layer([node_tree]).relate(lambda: edges)
-    if coord is not None:
-        return layer([composed], coord=coord)
-    return composed
+    # the final positions of the two nodes it connects. Under a coord the
+    # nodes are laid out inside it and the edges are drawn outside it, on the
+    # screen, between where the nodes are drawn, so a straight link is a
+    # straight chord.
+    nodes = node_tree if coord is None else layer([node_tree], coord=coord)
+    return layer([nodes]).relate(lambda: edges)

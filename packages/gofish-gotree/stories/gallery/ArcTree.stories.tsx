@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Curve } from "gofish-graphics";
-import { combine, byDepth, mount } from "./_shared";
+import { combine, byDepth, mount, flareVis, gotreeBlues } from "./_shared";
 
 // GoTree gallery port — arc-tree.
 // dsl: X.Root juxtapose / X.Subtree flatten ; Y.Root within / Y.Subtree align.
@@ -15,21 +15,25 @@ import { combine, byDepth, mount } from "./_shared";
 const meta: Meta = { title: "GoTree / Gallery / arc-tree" };
 export default meta;
 
-const node = (d: any) =>
-  circle({ r: 11, fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 });
+// Sizes chosen for flare-vis: 47 nodes on one 940 px line.
+const node = (d: any) => circle({ r: 6, fill: byDepth(gotreeBlues)(d) });
+
+// Parents and siblings alike: along x, on one shared y line.
+const layout = combine({
+  x: { kind: "distribute", spacing: 8 },
+  y: { kind: "align", alignment: "middle" },
+});
 
 export const ArcTree: StoryObj = {
   render: () =>
-    mount({
-      node,
-      link: { curve: Curve.arc(), stroke: "#90a4ae", strokeWidth: 1.5 },
-      parentChild: combine({
-        x: { kind: "distribute", spacing: 27 },
-        y: { kind: "align", alignment: "middle" },
-      }),
-      sibling: combine({
-        x: { kind: "distribute", spacing: 27 },
-        y: { kind: "align", alignment: "middle" },
-      }),
-    }),
+    mount(
+      {
+        node,
+        link: { curve: Curve.arc(), stroke: "#555555", strokeWidth: 2 },
+        parentChild: layout,
+        sibling: layout,
+      },
+      {},
+      flareVis
+    ),
 };

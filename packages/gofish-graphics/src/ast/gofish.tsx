@@ -44,6 +44,7 @@ import {
   warnLayout,
   type LayoutWarning,
 } from "./layoutWarnings";
+import { PIXEL } from "./measure";
 import { axisName } from "./constraints/shared";
 import * as Pwl from "./solver/pwl";
 import { room } from "../util";
@@ -846,7 +847,11 @@ export async function layout(
             root,
             space,
             claim,
-            { px: allocated, limit: given[axis] !== undefined },
+            {
+              px: allocated,
+              limit: given[axis] !== undefined,
+              unit: PIXEL,
+            },
             stated
           );
     const px = fitted?.box;

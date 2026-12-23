@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect } from "gofish-graphics";
+import { rect, datum } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — IndentedTree.
@@ -10,35 +10,34 @@ import { initializeContainer } from "../helper";
 //   X.Subtree = align         → align (flush-left to match the reference)
 //   Y.Root = juxtapose        → distribute
 //   Y.Subtree = flatten       → distribute
-// So both relationships are (align x, distribute y):
-//   parentChild = combine({ x: align start, y: distribute })
-//   sibling     = combine({ x: align start, y: distribute })
-// The classic indented / outline tree: every node is a row, children stack
-// directly below their parent (distribute y) and every node shares the same
-// left edge (align x "start"). There is no indentation — the dsl encodes
-// depth instead via Element.RootWidth = "rdepth" (reverse depth: the root is
-// the widest bar, leaves the narrowest) plus Color = depth. distribute uses
-//  so y-up places the parent/first-child at the TOP and the
-// subtree stacks downward.
+// The reference picture lays the same outline out sideways: every node is a
+// column, in preorder from left to right (the root first), and a column's
+// height is its reverse depth (Element.RootWidth = "rdepth"), so the root is
+// the tallest bar and the leaves the shortest. The columns share their bottom
+// edge. The picture decides, so this port draws it:
+//   parentChild = sibling = combine({ x: distribute, y: align start })
+// With data-sized heights the y axis points up, so "start" is the bottom edge.
 const meta: Meta = {
   title: "GoTree / Gallery / IndentedTree",
 };
 export default meta;
 
-// sampleTree's deepest path is root → B → B2 → B2b, so maxDepth = 3.
-// "rdepth" => bar width grows toward the root (widest) and shrinks toward the
-// leaves (narrowest), approximated with a depth-based linear width.
-const maxDepth = 3;
+const LEVELS = 3; // flare-vis: root + 2 levels
+
+// A column's width is one unit and its height its reverse depth, both as
+// weights that the layout fits to the render size.
 const node = (d: any) =>
   rect({
-    w: 26 + (maxDepth - d.depth) * 43,
-    h: 26,
-    fill: byDepth()(d),
+    w: datum(1),
+    h: datum(LEVELS - d.depth),
+    fill: byDepth(gotreeBlues)(d),
+    stroke: "white",
+    strokeWidth: 1,
   });
 
 const layout = combine({
-  x: { kind: "align", alignment: "start" },
-  y: { kind: "distribute", spacing: 7 },
+  x: { kind: "distribute", spacing: 0 },
+  y: { kind: "align", alignment: "start" },
 });
 
 export const IndentedTree: StoryObj = {
@@ -47,7 +46,7 @@ export const IndentedTree: StoryObj = {
     gallery: {
       title: "GoTree: Indented Tree",
       description:
-        "An indented outline tree, like a file explorer, with each level nested and stacked vertically.",
+        "An indented outline tree turned on its side: every node is a column in outline order, as tall as its distance from the leaves.",
     },
   },
   render: () => {
@@ -60,8 +59,8 @@ export const IndentedTree: StoryObj = {
         parentChild: layout,
         sibling: layout,
       },
-      sampleTree
-    ).render(container, {});
+      flareVis
+    ).render(container, { w: 800, h: 160 });
     return container;
   },
 };

@@ -30,8 +30,8 @@ Curve.step;
 Curve.monotone;
 Curve.smooth;
 Curve.catmullRom;
-Curve.bezier;
-Curve.orthogonal; // or Curve.orthogonal({ bend?: "auto" })
+Curve.bezier; // or Curve.bezier({ bend?: "auto" | "x" | "y" })
+Curve.orthogonal; // or Curve.orthogonal({ bend?: "auto" | "x" | "y", turn?: "start" | "center" | "end" })
 Curve.arc; // or Curve.arc({ direction?: "up" | "down" })
 Curve.perfectArrows; // or Curve.perfectArrows({ bow?, stretch?, stretchMin?, stretchMax?, padStart?, padEnd?, flip?, straights? })
 ```
@@ -55,17 +55,17 @@ import { monotone } from "gofish-graphics/curve"; // the same value as Curve.mon
 
 ## Members
 
-| Member                  | What it draws                                                           | Read over time |
-| ----------------------- | ----------------------------------------------------------------------- | -------------- |
-| `Curve.step()`          | Each value holds until the next point, and then jumps.                  | yes            |
-| `Curve.linear()`        | Straight segments from point to point.                                  | yes            |
-| `Curve.monotone()`      | A smooth curve that turns exactly on the points.                        | yes            |
-| `Curve.smooth()`        | Rounder peaks that can pass a little beyond their points.               | yes            |
-| `Curve.catmullRom()`    | A centripetal Catmull-Rom spline through the points on the screen.      | no             |
-| `Curve.bezier()`        | A cubic bezier between each pair of points (d3's `linkVertical`).       | no             |
-| `Curve.orthogonal()`    | A right-angle elbow that bends at the midpoint of the connector's axis. | no             |
-| `Curve.arc()`           | A half circle through both points.                                      | no             |
-| `Curve.perfectArrows()` | The arc between two boxes that the perfect-arrows library draws.        | no             |
+| Member                  | What it draws                                                      | Read over time |
+| ----------------------- | ------------------------------------------------------------------ | -------------- |
+| `Curve.step()`          | Each value holds until the next point, and then jumps.             | yes            |
+| `Curve.linear()`        | Straight segments from point to point.                             | yes            |
+| `Curve.monotone()`      | A smooth curve that turns exactly on the points.                   | yes            |
+| `Curve.smooth()`        | Rounder peaks that can pass a little beyond their points.          | yes            |
+| `Curve.catmullRom()`    | A centripetal Catmull-Rom spline through the points on the screen. | no             |
+| `Curve.bezier()`        | A cubic bezier between each pair of points (d3's `linkVertical`).  | no             |
+| `Curve.orthogonal()`    | A right-angle elbow that bends at the midpoint of its `bend` axis. | no             |
+| `Curve.arc()`           | A half circle through both points.                                 | no             |
+| `Curve.perfectArrows()` | The arc between two boxes that the perfect-arrows library draws.   | no             |
 
 A curve that is read over time can also move a mark: `time.transition()`,
 `Animation.tween()` and `interpolate()` take only those four.
@@ -154,10 +154,21 @@ can overshoot between two points. It is not read over time: a
 its moving mark can sit slightly off a Catmull-Rom line.
 
 `Curve.bezier()`, `Curve.orthogonal()`, `Curve.arc()` and
-`Curve.perfectArrows()` route each pair of neighboring points on their own. The
-`Curve.orthogonal()` elbow bends at the midpoint of the connector's `dir` axis;
-`Curve.orthogonal({ bend: "auto" })` infers the bend axis from the endpoint
-geometry instead, for layouts with no single growth axis. `Curve.arc()` bulges
+`Curve.perfectArrows()` route each pair of neighboring points on their own.
+`Curve.bezier()` runs along its `bend` axis at both ends, so `Curve.bezier({ bend: "y" })` is
+d3's `linkVertical`. `"auto"` takes the axis that separates the two points more.
+Omitted, `bend` is the line's `dir`, or else the axis the line's flow runs along,
+or else the axis its points spread over more. In a space whose axes are in
+different units, such as `Coord.polar()`, that last one is x. The edges of a
+`ribbon` run along its `dir`. The
+`Curve.orthogonal()` elbow runs along its `bend` axis at both ends and crosses
+on the other axis midway between them. `Curve.orthogonal({ bend: "x" })` leaves
+the start and enters the end along x, and `{ bend: "y" }` along y.
+`{ bend: "auto" }` takes the axis that separates the two points more. Omitted, `bend` is
+the axis a `Curve.bezier()` would run along.
+`Curve.orthogonal({ turn: "start" })` crosses at the start's own coordinate on
+the `bend` axis instead of midway, as d3's `curveStepBefore` does, and
+`{ turn: "end" }` at the end's, as `curveStepAfter` does. `Curve.arc()` bulges
 up by default; `{ direction: "down" }` flips it. A line threaded through the
 keyframes of a `time.sequence` cannot use `Curve.orthogonal()`, `Curve.arc()` or
 `Curve.perfectArrows()`.

@@ -266,7 +266,7 @@ async function main() {
       });
     const alone = await inFrame(base());
     const layered = await inFrame(
-      base().layer(chart(selectAll("wedges")).mark(rectMark({ w: 1, h: 1 })))
+      base().layer(chart(selectAll("wedges")).mark(rectMark({ w: 0, h: 0 })))
     );
     check(
       "a layered coord chart keeps its padding",

@@ -2,7 +2,8 @@
 // @wiki Flattening the Scenegraph — /internals/layout/coord-flattening
 // </gofish-wiki>
 
-import { CoordinateTransform } from "./coord";
+import { CoordinateTransform, type Coordinate } from "./coord";
+import { AREA_SHARE, PIXEL, SPAN_SHARE } from "../measure";
 import { withWire, type CoordWire } from "../wire";
 import { placePlane, flipToPlane } from "./operand";
 import type { PlanePoint } from "../geometry/plane";
@@ -68,6 +69,12 @@ export const envelope = (
   return withWire<CoordinateTransform, CoordWire>(
     {
       type: "envelope",
+      // Across the cut, a level is in pixels, or a share of the area when
+      // it measures area; along it, a share of the level's span.
+      coordinates: (["x", "y"] as const).map((name, k) => ({
+        name,
+        unit: k !== across ? SPAN_SHARE : byArea ? AREA_SHARE : PIXEL,
+      })) as [Coordinate, Coordinate],
       operand: shape,
       // Used only before `fit` runs.
       transform: (p) => p,

@@ -35,7 +35,8 @@ import type { AxisMap } from "../domain";
 import { envFlag, room } from "../../util";
 import type { GoFishNode, RenderSession } from "../_node";
 import type { GlyphScale } from "../keyedDomains";
-import { fixedOverflow, warnLayout } from "../layoutWarnings";
+import { fixedOverflow, roundingIn, warnLayout } from "../layoutWarnings";
+import type { HasUnit } from "../schema";
 import { reachPast, type PlotForms } from "./plotForms";
 import { fromFrameStart, type AxisDirection } from "../axisDirection";
 
@@ -59,10 +60,12 @@ export type ScopeSolution =
 export type Fitted = { scope: ScopeSolution | undefined; box: number };
 
 /** The slot a scope root's claim is fit to on one axis ({@link
- *  ScopeRegistry.fit}): its pixels, and whether they are a limit (a render
- *  size, a node's own size) or room that grows to hold the claim (the
- *  default canvas, a coord's budget). */
-export type Slot = { px: number; limit: boolean };
+ *  ScopeRegistry.fit}): its length, whether that is a limit (a render size,
+ *  a node's own size, a coord's budget not in pixels) or room that grows to hold the
+ *  claim (the default canvas), and the unit the slot and the claim are in:
+ *  pixels, or inside a coordinate space the unit of its axis
+ *  (`GoFishNode.measuredIn`). */
+export type Slot = { px: number; limit: boolean; unit: HasUnit };
 
 /** The frame a solved scope places its content in, `px(d) = sigma·d +
  *  originPx`, or undefined for an unsolved scope or one with no origin (only
@@ -405,22 +408,18 @@ export class ScopeRegistry {
     plot: number,
     stated?: number
   ): ScopeSolution | undefined {
+    const slot = { px: plot, limit: true, unit: node.measuredIn(meta.axis) };
     const fitted =
-      forms &&
-      this.fit(
-        meta,
-        node,
-        space,
-        forms.plot,
-        { px: plot, limit: true },
-        stated
-      );
+      forms && this.fit(meta, node, space, forms.plot, slot, stated);
     const scope = fitted?.scope;
     // The σ the box is read at: the scope's, else the σ at which the plot
     // fills the size (`Pwl.fill`), 0 where none does, and where a slot of
     // no finite size gives none.
     const sigma =
-      scope?.sigma ?? (forms ? room(Pwl.fill(forms.plot.width, plot) ?? 0) : 0);
+      scope?.sigma ??
+      (forms
+        ? room(Pwl.fill(forms.plot.width, plot, roundingIn(slot)) ?? 0)
+        : 0);
     const [start, end] = forms ? reachPast(forms, sigma) : [0, 0];
     // Its own size, whatever its content claims (`fit`), and what its
     // content's dressing reaches past it.
@@ -547,19 +546,15 @@ export class ScopeRegistry {
    *
    * `node` is the node whose slot `slot` is (for a node with a size of its
    * own, `claim` is its content's). Only a slot that is a limit warns: the
-   * render's size, a node's own size. The default canvas of a render with
-   * no size on the axis grows to hold its claim (#1179), and a coord's
-   * budget does not warn. Either way the box the claim is laid out in holds
+   * render's size, a node's own size, a coord's budget in
+   * another unit. The default canvas of a render with no size on the axis
+   * grows to hold its claim (#1179). Either way the box the claim is laid out in holds
    * it: the slot, or the claim at its σ where that is longer, and a claim
    * with no scope (only pixels) is its own box. So a render root whose
    * claim overflows the render's size is its claim, which sits at the
    * canvas's top-left and draws past its far edges. A node with a size of
    * its own is that size whatever its content claims, so it reads its slot,
-   * not this box. TODO(#1176): a coord's budget is in its coordinate
-   * units (radians on a polar θ axis), so comparing its claim's fixed
-   * pixels with it warns falsely (35 lines in 26 stories). Whether a
-   * coord's budget is a limit, and in which units, is open; until then a
-   * coord does not warn, as before.
+   * not this box.
    *
    * A σ the scope's `scales` fixes (`stated`, an entry's `size`:
    * `KeyedDomains.statedSigma`) is not solved: the claim's data lengths are
@@ -571,10 +566,12 @@ export class ScopeRegistry {
     node: GoFishNode,
     space: UnderlyingSpace | undefined,
     claim: Extent | undefined,
-    { px, limit }: Slot,
+    slot: Slot,
     stated?: number
   ): Fitted | undefined {
     if (claim === undefined) return undefined;
+    const { px, limit } = slot;
+    const rounding = roundingIn(slot);
     const maps = mapsDomain(space, claim);
     if (maps && stated !== undefined) {
       const scope = this.scopeAt(meta, space, claim, stated);
@@ -582,17 +579,17 @@ export class ScopeRegistry {
       if (limit)
         warnLayout(
           node,
-          fixedOverflow(node, meta.axis, Extent(Pwl.constant(at)), px)
+          fixedOverflow(node, meta.axis, Extent(Pwl.constant(at)), slot)
         );
-      return { scope, box: Pwl.overflows(at, px) ? at : px };
+      return { scope, box: Pwl.overflows(at, px, rounding) ? at : px };
     }
     let scope = maps ? this.solveScope(meta, space, claim, px) : undefined;
     if (scope === undefined) {
-      if (limit) warnLayout(node, fixedOverflow(node, meta.axis, claim, px));
+      if (limit) warnLayout(node, fixedOverflow(node, meta.axis, claim, slot));
       // No σ solves the claim in the slot: the rest of the one rule
       // (`Pwl.fill`, whose first step `solveScope` just took). Its solve
       // runs again only here, where it failed.
-      const sigma = maps ? Pwl.fill(claim.width, px) : undefined;
+      const sigma = maps ? Pwl.fill(claim.width, px, rounding) : undefined;
       if (sigma !== undefined) scope = this.scopeAt(meta, space, claim, sigma);
     }
     // The box holds the claim: the slot, or the claim at its σ where that
@@ -601,7 +598,7 @@ export class ScopeRegistry {
       scope === undefined ? undefined : Pwl.at(claim.width, scope.sigma);
     const box =
       grown !== undefined
-        ? Pwl.overflows(grown, px)
+        ? Pwl.overflows(grown, px, rounding)
           ? grown
           : px
         : Pwl.isConstant(claim.width)

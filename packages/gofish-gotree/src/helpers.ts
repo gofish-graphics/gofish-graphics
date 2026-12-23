@@ -1,7 +1,9 @@
 import {
   spread as gfSpread,
   layer,
+  blank,
   Constraint,
+  type fr,
   type DistributeOptions as CoreDistributeOptions,
 } from "gofish-graphics";
 import type { Combiner, DepthCombiner, Alignment } from "./spec";
@@ -29,9 +31,10 @@ export type SpreadOptions = {
    * A bare amount (or `Spacing.box(amount)`) is a gap between facing edges, so
    * children's bbox widths sum into the stack span; `Spacing.pitch(n, { at:
    * "middle" })` places child centers `n` apart and ignores bbox widths.
-   * Use the pitch under polar (or any coord transform) where nodes render
-   * as points — bbox accumulation would otherwise overflow the transform's
-   * domain. Spacing is in domain units (radians for polar theta).
+   * A plain number is in the axis's own unit (radians on polar's angle),
+   * and `fr(1)` is one share of the room. A node sized in pixels has no edges
+   * on such an axis, so a gap between edges is an error there: use a pitch,
+   * or `distribute` with a `slot`.
    */
   spacing?: CoreDistributeOptions["spacing"];
   alignment?: Alignment;
@@ -51,8 +54,36 @@ export const spread = (opts: SpreadOptions): Combiner => {
   return combiner;
 };
 
+/** The least room each child takes along a distribute, as a size there:
+ *  `fr(1)` is one share of the room (of a turn, on a polar angle), and a
+ *  plain number is in the axis's own unit. */
+export type Slot = number | ReturnType<typeof fr>;
+
+/** `mark` in the middle of a slot at least `slot` long on `axis`: an empty box
+ *  of that size, with the mark centered on it. The relation between the two
+ *  reads the mark's middle, so a mark sized in pixels under a coord takes no
+ *  room of its own. A mark longer than the slot (a subtree of several slots)
+ *  keeps its own length. */
+const inSlot = (axis: "x" | "y", slot: Slot, mark: any) =>
+  layer([
+    layer([
+      // Its size is a length of the axis, so a plain number is in its unit.
+      blank(
+        (axis === "x"
+          ? { w: slot, h: 0, emX: true }
+          : { h: slot, w: 0, emY: true }) as any
+      ),
+    ]).name("__slot"),
+    layer([mark]).name("__held"),
+  ]).relate((c: any) => [
+    Constraint.align({ [axis]: "middle" }, [c["__slot"], c["__held"]]),
+  ]);
+
 export type DistributeOptions = {
   dir: "x" | "y";
+  /** The least room each child takes ({@link Slot}), each child in the middle
+   *  of its own. Omitted, a child takes its own size. */
+  slot?: Slot;
   /** A bare amount (pixels, `percent(n)`, `fr(k)`) is `Spacing.box(amount)`,
    *  a gap between facing edges. */
   spacing?: CoreDistributeOptions["spacing"];
@@ -84,7 +115,11 @@ export const distribute = (opts: DistributeOptions): Combiner => {
     // Wrap in a thin Layer (chainable .name()) rather than calling .name on
     // the child directly — the latter loses chainability for createMark-
     // produced NameableMarks.
-    const named = children.map((c, i) => layer([c]).name(`__distribute-${i}`));
+    const named = children.map((c, i) =>
+      layer([
+        opts.slot === undefined ? c : inSlot(opts.dir, opts.slot, c),
+      ]).name(`__distribute-${i}`)
+    );
     const refs = (c: any) => named.map((_, i) => c[`__distribute-${i}`]);
     const orthogonal = opts.dir === "x" ? "y" : "x";
     return layer(named).relate((c: any) => {
@@ -124,6 +159,7 @@ export type CombineAxis =
   | { kind: "align"; alignment?: Alignment }
   | {
       kind: "distribute";
+      slot?: Slot;
       spacing?: CoreDistributeOptions["spacing"];
       order?: "forward" | "reverse";
     }
@@ -147,7 +183,15 @@ const normalizeAxis = (a: CombineAxis | undefined) =>
  */
 export const combine = (opts: CombineOptions): Combiner => {
   const combiner: Combiner = (children: any[]) => {
-    const named = children.map((c, i) => layer([c]).name(`__combine-${i}`));
+    const named = children.map((c, i) => {
+      const held = (["x", "y"] as const).reduce((mark, axis) => {
+        const spec = normalizeAxis(opts[axis]);
+        return spec?.kind === "distribute" && spec.slot !== undefined
+          ? inSlot(axis, spec.slot, mark)
+          : mark;
+      }, c);
+      return layer([held]).name(`__combine-${i}`);
+    });
     const refs = (c: any) => named.map((_, i) => c[`__combine-${i}`]);
     return layer(named).relate((c: any) => {
       const cs: any[] = [];

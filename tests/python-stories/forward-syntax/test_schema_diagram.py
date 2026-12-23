@@ -146,7 +146,7 @@ def story_shop():
                 line(
                     from_="from",
                     to="to",
-                    curve=Curve.bezier(),
+                    curve=Curve.bezier(bend="x"),
                     stroke="#e07a3f",
                     stroke_width=2,
                 )

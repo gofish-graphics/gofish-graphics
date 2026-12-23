@@ -118,11 +118,13 @@ and the y title is simply rotated `-90°`.
 path maps each of its control points through `toPixel` and re-serializes
 (`pathToPixelSVG` in `lowerHelpers.ts`), with no resampling. `toPixel` never
 resamples. A coordinate transform does: a closed ring of layout points (a
-`polygon`, or a `region` with an outline) is lowered by `ringItem`
+`polygon`, a `region`, or a `rect` that bends on both axes) is lowered by `ringItem`
 (`lowerHelpers.ts`), which draws the ring straight under a linear coordinate space
 and, under any other, maps it through the space with adaptive resampling
 (`transformPath(..., { resample: true })`), so a straight edge in data space draws as
-the curve the space makes of it. Only then does it go through `toPixel`.
+the curve the space makes of it. Only then does it go through `toPixel`. Where the
+ring covers a whole cycle of a coordinate, `ringItem` draws it without the edges at the
+cycle's two ends (see [Coordinate flattening](/internals/layout/coord-flattening)).
 A rectangle's corner radii follow SVG's rule, in one helper (`cornerRadii` in
 `lowerHelpers.ts`) that `rect` and `enclose`'s box both use: one of `rx` and `ry`
 given is both, and neither is the shape's own default (0 for `rect`, 2 for the box).
@@ -182,7 +184,8 @@ and every bake boundary supplies one.
 A shape's `_lower` switches on the per-axis **`embedded`** flag to decide
 point (0 embedded axes — drawn at pixel size at the transformed center) /
 line (1 — the embedded axis sweeps through the transform into an arc) /
-area (2 — both axes sweep into a wedge). That flag is authored before layout by
+area (2 — both axes sweep: a rect's corners into a wedge, an ellipse's
+outline into a bent oval). That flag is authored before layout by
 the `resolveEmbedding` pass (wired into the pipeline in `gofish.tsx`; see
 [Layout & Render Passes](/internals/layout/passes) and
 [Underlying Space](/internals/core/underlying-space)): a value-sized dim embeds

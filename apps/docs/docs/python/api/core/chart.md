@@ -344,6 +344,9 @@ the chart's height, and a chart too small for it is drawn past its edge, with
 a layout warning. Without `"size"`, the glyphs at points are fit so the
 largest is 30 pixels wide, and lengths in the plot fill the room the chart is
 given.
+On an axis that is not in pixels, such as the angle of
+[`polar`](/python/api/coords/polar#units), a mark whose unit states a `"size"`
+is sized in pixels, so it is drawn round and does not bend.
 
 ```python
 (

@@ -29,7 +29,7 @@ import { Extent, impliedExtent, niceScope } from "../ast/extent";
 import { ScopeRegistry, seatInScope } from "../ast/solver/scopes";
 import { pxOf } from "../ast/domain";
 import { debugUnderlyingSpaceTree, GoFishNode } from "../ast/_node";
-import { sameUnitVar, type UnitVar } from "../ast/measure";
+import { PIXEL, RADIAN, sameUnitVar, type UnitVar } from "../ast/measure";
 import { valueUnits } from "../ast/underlyingSpace";
 import { DatumValueImpl } from "../ast/data";
 import {
@@ -49,6 +49,9 @@ import { positionNode } from "../ast/graphicalOperators/positionNode";
 import { value } from "../ast/data";
 import { declared } from "./testHelpers";
 import { resolveLayerBaseSpaces } from "../ast/constraints/compose";
+
+/** A polar space's coordinates, as `Coord.polar()` declares them. */
+const POLAR_COORDINATES = [{ name: "theta", unit: RADIAN }, { name: "r" }];
 
 let passed = 0;
 let failed = 0;
@@ -323,9 +326,12 @@ console.log("# space: an axis is named by the innermost coordinate space");
   });
   const leaf = new GoFishNode({ type: "leaf", layout }, []);
   const linear = new GoFishNode({ type: "coord", layout }, [leaf]);
-  linear._space = { type: "linear" };
+  linear._space = {
+    type: "linear",
+    coordinates: [{ name: "x" }, { name: "y" }],
+  };
   const polar = new GoFishNode({ type: "coord", layout }, [linear]);
-  polar._space = { type: "polar", coordinates: ["theta", "r"] };
+  polar._space = { type: "polar", coordinates: POLAR_COORDINATES };
   ok(
     "inside polar, the axes are theta and r",
     linear.parent === polar &&
@@ -425,11 +431,7 @@ console.log("# space: a one-value axis does not bind equal measure");
     ySolved.sigma === 0 && ex.solution.sigma === 30 && ey.solution.sigma === 30,
     `${ex.solution.sigma}, ${ey.solution.sigma}`
   );
-  ok(
-    "the one-value axis keeps its box",
-    ey.box === 200,
-    String(ey.box)
-  );
+  ok("the one-value axis keeps its box", ey.box === 200, String(ey.box));
   ok(
     "the one value stays at the middle of its box",
     Math.abs(pxOf({ sigma: 30, originPx: ey.solution.originPx! }, 5) - 100) <
@@ -458,7 +460,7 @@ console.log(
     tryGetRenderSession: () => undefined,
   } as unknown as GoFishNode;
   const fitIn = (claim: Pwl.Value, px: number, limit: boolean) =>
-    scopes.fit(meta, node, space, Extent(claim), { px, limit })!;
+    scopes.fit(meta, node, space, Extent(claim), { px, limit, unit: PIXEL })!;
   // 100.3 px of fixed parts in 100 px: they fill the slot up to rounding,
   // so σ = 0 and the box is the slot, not σ = 10 and 200.3 px.
   const band = fitIn(Pwl.affine(10, 100.3), 100, true);
@@ -733,7 +735,7 @@ console.log("# space: a measure clash says what to do");
     },
     [overlayNode]
   );
-  polar._space = { coordinates: ["theta", "r"], type: "polar" };
+  polar._space = { coordinates: POLAR_COORDINATES, type: "polar" };
   const inPolar = throws(() => overlayNode.resolveUnderlyingSpace());
   ok(
     "inside a coordinate space the axis takes the space's name",

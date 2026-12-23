@@ -1,47 +1,55 @@
 """Equivalent of gofish-gotree/stories/gallery/NestedPieTree.stories.tsx."""
 
-from gofish import rect
+import math
+
+from gofish import Coord, datum, rect
 from gofish.gotree import alternate, combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
-# Leaves are sized by value; internal nodes are unsized, so the nest grows
-# each parent to wrap its children.
-def node(d):
-    if d["height"] == 0:
-        value = d["data"].get("value")
-        return rect(
-            w=92,
-            h=(value if value is not None else d["width"]) * 37,
-            fill=by_depth()(d),
-        )
-    return rect(fill=by_depth()(d), stroke="#08306b", stroke_width=1)
+def total(n):
+    children = n.get("children")
+    return sum(total(c) for c in children) if children else n["value"]
 
 
-P = 14  # nest padding (Root include pad)
-G = 18  # sibling distribute spacing (Subtree flatten margin)
-
-dice = combine(
+SLICE = combine(
+    x={"kind": "distribute", "spacing": 0},
+    y={"kind": "align", "alignment": "start"},
+)
+DICE = combine(
     x={"kind": "align", "alignment": "middle"},
-    y={"kind": "distribute", "spacing": G},
+    y={"kind": "distribute", "spacing": 4},
 )
-slice_ = combine(
-    x={"kind": "distribute", "spacing": G},
-    y={"kind": "align", "alignment": "middle"},
-)
+
+
+# The root's children are sliced, theirs diced, and so on (`alternate` below),
+# so a node at an odd depth sits in a slice and one at an even depth in a dice.
+def node(d):
+    style = {
+        "fill": by_depth(GOTREE_BLUES)(d),
+        "stroke": "white",
+        "stroke_width": 1.5,
+    }
+    if d["depth"] == 0:
+        return rect(**style)
+    value = datum(total(d["data"]))
+    if d["depth"] % 2 == 1:
+        return rect(w=value, **style)
+    return rect(h=value, **style)
 
 
 def story_nested_pie_tree():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
             link="none",
             parent_child=combine(
-                x={"kind": "nest", "pad": P},
-                y={"kind": "nest", "pad": P},
+                x={"kind": "nest", "pad": 0},
+                y={"kind": "nest", "pad": 0},
             ),
-            sibling=alternate([slice_, dice]),
+            sibling=alternate([SLICE, DICE]),
+            coord=Coord.polar(baseline_angle=math.pi / 2),
         ),
-        {},
+        {"w": 520, "h": 520},
     )

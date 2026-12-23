@@ -1,31 +1,32 @@
 """Equivalent of gofish-gotree/stories/gallery/IndentedTree.stories.tsx."""
 
-from gofish import rect
+from gofish import datum, rect
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
-MAX_DEPTH = 3
+LEVELS = 3  # flare-vis: root + 2 levels
 
 
-# Deeper rows are narrower, so their shared start edge reads as an indent.
+# A column's width is one unit and its height its reverse depth, both as
+# weights that the layout fits to the render size.
 def node(d):
-    return rect(w=26 + (MAX_DEPTH - d["depth"]) * 43, h=26, fill=by_depth()(d))
+    return rect(
+        w=datum(1),
+        h=datum(LEVELS - d["depth"]),
+        fill=by_depth(GOTREE_BLUES)(d),
+        stroke="white",
+        stroke_width=1,
+    )
 
 
-layout = combine(
-    x={"kind": "align", "alignment": "start"},
-    y={"kind": "distribute", "spacing": 7},
+LAYOUT = combine(
+    x={"kind": "distribute", "spacing": 0},
+    y={"kind": "align", "alignment": "start"},
 )
 
 
 def story_indented_tree():
     return (
-        tree(
-            SAMPLE_TREE,
-            node=node,
-            link="none",
-            parent_child=layout,
-            sibling=layout,
-        ),
-        {},
+        tree(FLARE_VIS, node=node, link="none", parent_child=LAYOUT, sibling=LAYOUT),
+        {"w": 800, "h": 160},
     )
