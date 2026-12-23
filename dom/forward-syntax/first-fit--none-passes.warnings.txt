@@ -1,0 +1,2 @@
+[gofish:layout] chart on x: its fixed parts need 261 px, but its slot has 140.6 px. Fixed parts: its own size = 261 px. The parts that scale are drawn as if the fixed parts took no room, and the graphic overflows on x.
+[gofish:layout] chart on y: its fixed parts need 140 px, but its slot has 69.5 px. Fixed parts: its own size = 140 px. The parts that scale are drawn as if the fixed parts took no room, and the graphic overflows on y.
