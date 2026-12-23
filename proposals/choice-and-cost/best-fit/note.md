@@ -1,6 +1,6 @@
 # bestFit: one rule for text and railroad diagrams
 
-Working note, 2026-12-23, fourth version. Not signed off. The prototypes run with `node --stack-size=50000`.
+Working note, 2026-12-23, fifth version. Not signed off. The prototypes run with `node --stack-size=50000`.
 
 Read for this version: _A Pretty Expressive Printer_ (PEP, Porncharoenwase, Pombrio and Torlak, OOPSLA 2023, arXiv 2310.01530) with its Racket and OCaml code, and _Automatic Layout of Railroad Diagrams_ (Chiplunkar and Pit-Claudel, ECOOP 2026, arXiv 2509.15834) with its Scala code.
 
@@ -16,26 +16,30 @@ A part has a box, an entry and an exit. In a sequence, the entry of the next par
 
 ## The cost
 
-A generic version of PEP's cost factory. A cost is a list of numbers, added place by place and compared in order, charged at three moments:
+A generic version of PEP's cost factory. A cost is a list of numbers, added place by place and compared in order, charged at four moments:
 
-| Hook                                                                    | Charged when                   | In PEP                   |
-| ----------------------------------------------------------------------- | ------------------------------ | ------------------------ |
-| `extend({ from, to, room })`                                            | a row grows                    | `text(column, length)`   |
-| `row({ end, stretch, shrink, room, height, depth, last, broke, prev })` | a row closes                   | `nl(indent)`             |
-| `option(i)`                                                             | a choice takes alternative `i` | (`cost` in the document) |
+| Hook                                                            | Charged when                   | In PEP                   |
+| --------------------------------------------------------------- | ------------------------------ | ------------------------ |
+| `extend({ from, to, room })`                                    | a row grows                    | `text(column, length)`   |
+| `row({ end, ...sums, room, height, depth, last, broke, prev })` | a row closes                   | `nl(indent)`             |
+| `option(i)`                                                     | a choice takes alternative `i` | (`cost` in the document) |
+| `whole({ width, height, room })`                                | the layout is finished         |                          |
 
-`from` and `to` are rows: a natural end, and how far it can stretch and shrink. `broke` is what the break that closed the row says about itself, such as a hyphen's penalty. A fourth function charges nothing: `carry(row)` returns a small summary that the next row gets as `prev`.
+A cost names what it wants added up along a row, for example `sums: ["stretch", "shrink"]`. Any item, gap or break can carry those numbers, and rows arrive with their totals. The solver knows none of the names. It knows only `end`, because placing the next part needs it.
+
+`broke` is what the break that closed the row says about itself, such as a hyphen's penalty. `carry(row)` charges nothing: it returns a small summary that the next row gets as `prev`.
 
 PEP's `nl` sees only the indent of the next line. Here `row` also sees how the closed row ended, how tall it was and how deeply it is nested. Railroads need the height and depth, and even paragraphs need the end.
 
-| Objective                            | `extend`                               | `row`                                                     |
-| ------------------------------------ | -------------------------------------- | --------------------------------------------------------- |
-| PEP                                  | squared overflow                       | 1                                                         |
-| Railroads (the paper's wrap penalty) | squared overflow                       | 16 ^ depth, then height                                   |
-| Even paragraph                       | squared overflow                       | squared empty room, 0 for the last row                    |
-| Knuth-Plass                          | overflow past what can shrink, squared | demerits, from stretch, shrink, `broke` and `prev`        |
-| Waffle                               | none                                   | none: each grid carries its own cost, minus the cell size |
-| `firstFit`                           | overflow                               | none, with `option: i => [i]` second                      |
+| Objective                            | `extend`                                                            | `row`                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| PEP                                  | squared overflow                                                    | 1                                                                        |
+| Railroads (the paper's wrap penalty) | squared overflow                                                    | 16 ^ depth, then height                                                  |
+| Even paragraph                       | squared overflow                                                    | squared empty room, 0 for the last row                                   |
+| Knuth-Plass                          | overflow past what can shrink, squared                              | demerits, from stretch, shrink, `broke` and `prev`                       |
+| Typst                                | 1 when a row can no longer shrink enough, and no growing after that | its cost, from `stretch`, `shrink`, `spaces`, `gaps`, `broke` and `prev` |
+| Waffle                               | none                                                                | none: each grid carries its own cost, minus the cell size                |
+| `firstFit`                           | overflow                                                            | none, with `option: i => [i]` second                                     |
 
 **What the solver keeps.** Two layouts of a part are compared only on what something later reads: the exit, then the right edge if a wrap or branch is present, then heights if the cost reads them. For text under PEP's cost only the exit is left, which is PEP's own rule. On the 128-leaf call it keeps at most 5 layouts of a part. Layouts whose `carry` differs are kept apart.
 
@@ -68,17 +72,30 @@ LuaTeX measured and broke 400 paragraphs of these docs at 90 to 430 pt, hyphenat
 
 Not covered: TeX's `looseness`, lines of different lengths, emergency stretch, and breaking pages.
 
+## Typst's cost, against Typst
+
+`typst()` in `solver.mjs` is the cost in Typst's source. It asks for four sums: stretch, shrink, the number of spaces (to share out stretching past the limit), and the number of places the row could have broken (a last row without any is a lone word).
+
+Typst 0.14.2 broke 900 paragraphs of these docs at 40 to 380 pt, a quarter of them without hyphenation. Kerning, ligatures and hanging punctuation were off, so that a word is as wide as its letters.
+
+- 896 have the same lines, 21 of which have a row that runs over. One more has the same cost.
+- 3 differ, and there the lines found here cost less by this reading of Typst's cost. Replaying Typst's two passes from its source gives the lines found here and not Typst's, so something in Typst is not understood yet.
+- Typst charges the same for any row that runs over. By that cost alone, one row holding the whole paragraph is the cheapest. Typst avoids it in its search, which drops a row at the first break after it runs over. Here that rule is part of the cost.
+
+`typst.mjs` runs the first 60 paragraphs. `read-typst.py` makes the data.
+
 ## Checks
 
 `generic-cost.mjs`:
 
 - PEP's cost: best on 3000 of 3000 random texts, 1443 of which must overflow.
 - Railroad cost: best on 1500 of 1500 small diagrams, against listing every wrap and scoring it by the paper's definition of the wrap penalty.
+- The railroad paper's three goals (fewer and shallower wraps, wider content, lower height), in three different orders: best on 500 of 500 each.
 - Even paragraph: equal to the textbook method on 300 of 300.
 - 3000 random costs, half without the promise: pruning never lost the best layout.
-- Speed: a 128-leaf call takes about 90 ms. Railroads of 180 parts took 3 to 23 ms; before `nonneg`, one of the same three was stopped at 2 s. An even paragraph of 100 words went from 9 s to 2 ms.
+- Speed: a 128-leaf call takes about 90 ms. Railroads of 180 parts took 3 to 67 ms; before `nonneg`, one of three was stopped at 2 s. An even paragraph of 100 words went from 9 s to 2 ms.
 
-Not matched in the railroad paper: its preference for wider content, and its order between the three goals, which it leaves open. Its shipped local score reads how wide a part would be with no wrapping at all, and that is an estimate this solver does not need.
+The railroad paper also ships a local score, which guesses from how wide a part would be with no wrapping. It is a way of searching and not a goal, so it is not here.
 
 ## A choice layer over other solvers
 

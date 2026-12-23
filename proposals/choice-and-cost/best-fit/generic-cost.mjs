@@ -203,6 +203,41 @@ const near = (a, b) => cmp(a, b) === 0;
     mustOverflow: ov,
     exactThere: okv,
   });
+  // the paper leaves the order of its three goals open: fewer and shallower wraps, wider content, lower height
+  const goals = {
+    "wraps, width, height": [0, 2, 1],
+    "width, wraps, height": [2, 0, 1],
+    "wraps, height, width": [0, 1, 2],
+  };
+  for (const [name, order] of Object.entries(goals)) {
+    const place = (three) => order.map((i) => three[i]);
+    const wanted = {
+      nonneg: true,
+      reads: ["height"],
+      extend: Cost.railroad.extend,
+      row: (r) => [0, ...place([16 ** r.depth, 0, 0])],
+      whole: ({ width, height }) => [0, ...place([0, height, -width])],
+    };
+    let N = 0,
+      ok = 0;
+    while (N < 500) {
+      const d = gram(5 + rnd(12));
+      if (d.t !== "wrap") continue;
+      const g = wraps(d);
+      if (g.length < 2 || g.length > 1500) continue;
+      const W = 6 + rnd(24);
+      const b = best(
+        g.map((q) => {
+          const acc = { o: 0, p: 0 },
+            m = lay(q, 0, W, 0, acc);
+          return [acc.o, ...place([acc.p + lone(d, 0), m.up + m.dn, -m.r])];
+        })
+      );
+      N++;
+      ok += near(b, solve(d, W, wanted).cost);
+    }
+    console.log(`  railroad, ${name}:`, { N, exact: ok });
+  }
   const big = (n) => {
     let d;
     do d = gram(n);

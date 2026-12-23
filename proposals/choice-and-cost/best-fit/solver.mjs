@@ -1,9 +1,11 @@
 // One choice solver, generic in the cost and in what sits inside it.
-// A row has a natural end, and how far it can stretch and shrink. A cost is any of:
-//   extend({ from, to, room }) -> list of numbers, charged as a row grows. `from` and `to` are rows: { end, stretch, shrink }
-//   row({ end, stretch, shrink, room, height, depth, last, broke, prev }) -> list of numbers, charged when a row closes.
+// A row has an end, and whatever else the cost asks to have summed along it (`sums`). A cost is any of:
+//   sums: ["stretch", ...]  the numbers to add up along a row. Any item, gap or break may carry them, by name
+//   extend({ from, to, room }) -> list of numbers, charged as a row grows. `from` and `to` are rows: { end, ...sums }
+//   row({ end, ...sums, room, height, depth, last, broke, prev }) -> list of numbers, charged when a row closes.
 //     `broke` is the break that closed it. `prev` is what `carry` said about the row before
 //   carry(the same) -> a number or string the next row's `prev` gets. Layouts that differ in it are kept apart
+//   whole({ width, height, room }) -> list of numbers, charged once for the finished layout
 //   option(i) -> list of numbers, charged when a choice takes alternative i
 // Lists are added place by place and compared in order. A cost may also say:
 //   reads: ["height"]   row looks at heights
@@ -12,13 +14,13 @@
 //   nonneg: true        the first number charged is never negative, so the search can try with 0 of it first, then allow more
 let id = 0;
 const mk = (t, o) => ({ t, ...o, id: id++ });
-export const leaf = (w, h = 1, s) => mk("leaf", { w, h, s }),
+export const leaf = (w, h = 1, s, sums) => mk("leaf", { ...sums, w, h, s }), // sums: { stretch: 2, ... }
   beside = (a, b) => mk("beside", { a, b }),
   alt = (a, b) => mk("alt", { a, b });
 export const lines = (a, b) => mk("lines", { a, b }); // text: close a's row, start b at the same left edge
 export const branch = (a, b, k = 2) => mk("branch", { a, b, k }); // railroad: a over b in brackets k wide; their rows are one level deeper
 export const solved = (run) => mk("solved", { run }); // a layout another solver makes: run({ start, room }) -> { w, h, cost }
-// rows of items. gaps[i] sits after item i: { stay: { w, stretch, shrink }, brk: { w, next, ... } }. `stay` is there when the
+// rows of items. gaps[i] sits after item i: { stay: { w, ...sums }, brk: { w, ...sums, next, ... } }. `stay` is there when the
 // row goes on. When it breaks, `brk.w` (a hyphen) ends this row, `brk.next` starts the next one, and the cost gets `brk`.
 export const wrap = (xs, gaps = []) => mk("wrap", { xs, gaps });
 export const add = (p, q) => {
@@ -35,13 +37,15 @@ export const cmp = (p, q) => {
   }
   return 0;
 };
-// A layout m: { end, stretch, shrink, prev } is its open row, and hu/hd that row's height above/below the line; x is the
+// A layout m: { end, s, prev } is its open row, s its sums, and hu/hd that row's height above/below the line; x is the
 // exit, y the exit's drop; r the right edge; up/dn the whole box about the entry; c the cost so far.
 export function solve(root, room, cost, stop = 20000, keepAll = false) {
   const t0 = Date.now(),
     mono = !!cost.monotone,
     opt = cost.option ?? (() => []),
     rowCost = cost.row ?? (() => []);
+  const names = cost.sums ?? [],
+    zeros = names.map(() => 0);
   const tall = (cost.reads ?? []).includes("height");
   let steps = 0,
     most = 0,
@@ -58,7 +62,7 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
   };
   // compare only what something later reads: the open row and the exit always, the right edge if a branch or an inner wrap
   // is present, heights if the cost reads them
-  const right = readsRight(root, true) ? ["r"] : [],
+  const right = cost.whole || readsRight(root, true) ? ["r"] : [],
     heights = tall ? ["up", "dn", "hu", "hd"] : [];
   const openKeys = ["end", "x", ...right, ...heights],
     closedKeys = [...right, ...(tall ? ["up", "dn"] : [])];
@@ -72,7 +76,7 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
     if (keepAll || a.length < 2) return a;
     const g = new Map();
     for (const m of a) {
-      let k = "" + m.prev;
+      let k = m.prev + "," + m.s;
       for (const q of same) k += "," + m[q];
       const l = g.get(k);
       if (l) l.push(m);
@@ -97,21 +101,30 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
     }
     return out;
   };
-  const flex = ["stretch", "shrink", ...(tall ? ["y"] : [])],
-    pruneOpen = (a) => prune(a, openKeys, mono ? flex : [...flex, "end", "x"]),
-    pruneClosed = (a) => prune(a, closedKeys, []);
+  // what must be equal, not just no worse: a wider layout can be the better one when `whole` reads the width
+  const equal = cost.whole ? ["r"] : [],
+    level = [...equal, ...(tall ? ["y"] : [])],
+    pruneOpen = (a) =>
+      prune(a, openKeys, mono ? level : [...level, "end", "x"]),
+    pruneClosed = (a) => prune(a, closedKeys, equal);
+  const named = (s) => {
+    const o = {};
+    for (let i = 0; i < names.length; i++) o[names[i]] = s[i];
+    return o;
+  };
   const grow = (from, to) =>
-    cost.extend ? cost.extend({ from, to, room }) : [];
-  const start = (end, prev) => ({ end, stretch: 0, shrink: 0, prev });
-  // add w (and stretch, shrink) to the open row of m
-  const more = (m, { w = 0, stretch = 0, shrink = 0 }) => {
-    if (!w && !stretch && !shrink) return m;
-    const to = {
-      ...m,
-      end: m.end + w,
-      stretch: m.stretch + stretch,
-      shrink: m.shrink + shrink,
-    };
+    cost.extend
+      ? cost.extend({
+          from: { ...named(from.s), end: from.end },
+          to: { ...named(to.s), end: to.end },
+          room,
+        })
+      : [];
+  const summed = (s, item) => s.map((v, i) => v + (item[names[i]] ?? 0));
+  const start = (end, prev) => ({ end, s: zeros, prev });
+  // add a gap or a break's own piece to the open row of m
+  const more = (m, item) => {
+    const to = { ...m, end: m.end + (item.w ?? 0), s: summed(m.s, item) };
     return {
       ...to,
       x: to.end,
@@ -121,9 +134,8 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
   };
   const close = (m, depth, last, broke) => {
     const row = {
+      ...named(m.s),
       end: m.end,
-      stretch: m.stretch,
-      shrink: m.shrink,
       room,
       height: m.hu + m.hd,
       depth,
@@ -163,7 +175,7 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
   };
   // the best layouts of d placed into the open row R, z levels deep
   const S = (d, R, z) => {
-    const k = `${d.id},${R.end},${R.stretch},${R.shrink},${R.prev},${z}`;
+    const k = `${d.id},${R.end},${R.s},${R.prev},${z}`;
     let v = memo.get(k);
     if (v) return v;
     if (Date.now() - t0 > stop) throw Error("time");
@@ -173,11 +185,10 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
     memo.set(k, v);
     return v;
   };
-  const box = (d, R, w, h, c = []) => {
+  const box = (d, R, w, h, c = [], item) => {
     const m = {
       end: R.end + w,
-      stretch: R.stretch,
-      shrink: R.shrink,
+      s: item ? summed(R.s, item) : R.s,
       prev: R.prev,
       x: R.end + w,
       y: 0,
@@ -194,10 +205,10 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
   const raw = (d, R, z) => {
     switch (d.t) {
       case "leaf":
-        return [box(d, R, d.w, d.h)];
+        return [box(d, R, d.w, d.h, [], d)];
       case "solved": {
         const q = d.run({ start: R.end, room });
-        return [box(d, R, q.w, q.h, q.cost)];
+        return [box(d, R, q.w, q.h, q.cost, q)];
       }
       case "alt":
         return [d.a, d.b].flatMap((q, i) =>
@@ -298,7 +309,10 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
     refused = Infinity;
     let best;
     for (const m of S(root, start(0), 0)) {
-      const { c } = close(m, 0, true);
+      const closed = close(m, 0, true).c,
+        c = cost.whole
+          ? add(closed, cost.whole({ width: m.r, height: m.up + m.dn, room }))
+          : closed;
       if (!best || cmp(c, best.c) < 0) best = { c, m };
     }
     if (best && ((best.c[0] ?? 0) <= budget || refused === Infinity))
@@ -306,7 +320,8 @@ export function solve(root, room, cost, stop = 20000, keepAll = false) {
   }
 }
 // squared overflow past what the row can shrink, a piece at a time
-const past = (row, room) => Math.max(0, row.end - row.shrink - room) ** 2;
+const past = (row, room) =>
+  Math.max(0, row.end - (row.shrink ?? 0) - room) ** 2;
 const overflow = (r) => [past(r.to, r.room) - past(r.from, r.room)];
 export const Cost = {
   // then fewer lines
@@ -357,6 +372,7 @@ export function knuthPlass({
   };
   return {
     nonneg: true,
+    sums: ["stretch", "shrink"],
     extend: overflow,
     carry: (r) => look(r).fit + (r.broke?.hyphen ? 4 : 0),
     row: (r) => {
@@ -375,6 +391,46 @@ export function knuthPlass({
               : 0) +
           (Math.abs(fit - before) > 1 ? clash : 0),
       ];
+    },
+  };
+}
+// Typst's cost, from its source (crates/typst-layout/src/inline/linebreak.rs). `spaces` counts what can be stretched past the
+// normal limit, shared out and measured against half the font size. `gaps` counts the places the row could have broken: a
+// last row without any is a lone word. A row that cannot shrink enough costs the same however
+// much it runs over, and must break at the first chance.
+export function typst({ size = 11, hyphen = 135, lone = 100 } = {}) {
+  const over = (row, room) => row.end - row.shrink > room + 1e-6;
+  const ratio = (r) => {
+    const gap = Math.abs(r.room - r.end) < 1e-6 ? 0 : r.room - r.end;
+    if (!gap) return 0;
+    const q = gap / Math.max(0, gap > 0 ? r.stretch : r.shrink);
+    return q > 1
+      ? Math.min(10, 1 + (gap - r.stretch) / Math.max(1, r.spaces) / (size / 2))
+      : q;
+  };
+  return {
+    nonneg: true,
+    sums: ["stretch", "shrink", "spaces", "gaps"],
+    extend: ({ from, to, room }) => [
+      over(from, room) && to.gaps > from.gaps
+        ? Infinity
+        : over(to, room) - over(from, room),
+    ],
+    carry: (r) => (r.broke?.dash ? 1 : 0),
+    row: (r) => {
+      const q = ratio(r),
+        bad = over(r, r.room)
+          ? 1e6
+          : r.last && q >= 0
+            ? 0
+            : 100 * Math.abs(q) ** 3;
+      const { dash, before = 5, after = 5 } = r.broke ?? {};
+      const edge = Math.max(0, 5 - before) + Math.max(0, 5 - after);
+      const penalty =
+        (r.last && !r.gaps ? lone : 0) +
+        (dash ? (1 + 0.15 * edge) * hyphen : 0) +
+        (dash && r.prev ? hyphen : 0);
+      return [0, (1 + bad + penalty) ** 2];
     },
   };
 }
