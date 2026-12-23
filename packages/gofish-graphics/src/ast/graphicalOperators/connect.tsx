@@ -311,6 +311,19 @@ export const connect = createNodeOperator(
 
           const paths: Path[] = [];
 
+          // The points the connector goes through: one for each row its
+          // operands hold (`GoFishNode.rowCount`), in order. `operandAt[i]`
+          // is the operand point `i` is a row of, and `rowAt[i]` that row.
+          const operandAt: GoFishAST[] = [];
+          const rowAt: number[] = [];
+          for (const child of children) {
+            const rows = targetOf(child)?.rowCount ?? 1;
+            for (let row = 0; row < rows; row++) {
+              operandAt.push(child);
+              rowAt.push(row);
+            }
+          }
+
           const hasAnchors =
             resolvedSource !== undefined || resolvedTarget !== undefined;
 
@@ -325,7 +338,7 @@ export const connect = createNodeOperator(
           // the playhead alone, and the line draws nothing. Which case it is
           // comes from the keyframes themselves, not from the field names in
           // the spec.
-          const keyframes = sequenceKeyframes(children);
+          const keyframes = sequenceKeyframes(operandAt);
           const threadsTime =
             keyframes !== undefined &&
             keyframes.some((k) => k.t !== keyframes[0].t);
@@ -378,9 +391,9 @@ export const connect = createNodeOperator(
           // its run laid out along the time axis (`unrollOrder`): the run
           // itself, or on a cyclic axis the run repeated a cycle before and
           // after, which joins the last keyframe to the first across the
-          // seam. The same mark stands at each of its copies: `points[j]` is
-          // the operand the path's `j`-th point is.
-          let points = children.map((_, i) => i);
+          // seam. The same mark stands at each of its copies: `order[j]` is the
+          // point the path's `j`-th point is.
+          let order = operandAt.map((_, i) => i);
           let timeKnots: number[] | undefined;
           if (threadsTime) {
             const times = keyframes!.map((k) => k.t);
@@ -397,22 +410,25 @@ export const connect = createNodeOperator(
                   `add \`by\` to the operator that places the marks).`
               );
             }
-            const run = unrollOrder(times, keyframes![0].sequence.cycle());
-            points = run.operand;
-            timeKnots = run.knots;
+            const unrolled = unrollOrder(times, keyframes![0].sequence.cycle());
+            order = unrolled.operand;
+            timeKnots = unrolled.knots;
           }
 
           // Forward σ (size slope) but not the anchored map: connect places
           // endpoints by their own bboxes, not by data position. Each operand
           // is laid out once, however many points of the run it stands at.
-          const placed = children.map((child) =>
-            child.layout(size, [
+          const boxes = children.flatMap((child) => {
+            const placed = child.layout(size, [
               axisScale(scales?.[0]?.sigma, undefined),
               axisScale(scales?.[1]?.sigma, undefined),
-            ])
-          );
-          const childPlaceables = points.map((i) => placed[i]);
-          const bboxPairs = pairs(childPlaceables.map((child) => child.dims));
+            ]);
+            return Array.from({ length: placed.rowCount }, (_, row) =>
+              placed.rowDims(row)
+            );
+          });
+          const points = order.map((i) => boxes[i]);
+          const bboxPairs = pairs(points);
 
           // Whether the connected points share a homogeneous *continuous*
           // space on the connection axis, i.e. they are samples of one
@@ -448,7 +464,7 @@ export const connect = createNodeOperator(
           let continuous: boolean | undefined;
           const continuousConnectionAxis = (): boolean =>
             (continuous ??=
-              children.length >= 2 &&
+              operandAt.length >= 2 &&
               children.every((c) => {
                 const s = connectionSpaceOf(c);
                 return originIs(s, "pinned");
@@ -539,8 +555,8 @@ export const connect = createNodeOperator(
           // operands the run's pairs join (a run of one point joins none),
           // however many points each stands at.
           let box = empty();
-          const ends = bboxPairs.length > 0 ? new Set(childPlaceables) : [];
-          for (const { dims: b } of ends) {
+          const ends = bboxPairs.length > 0 ? new Set(points) : [];
+          for (const b of ends) {
             if (mode === "center") {
               const cx = (b[0].min! + b[0].max!) / 2;
               const cy = (b[1].min! + b[1].max!) / 2;
@@ -569,9 +585,7 @@ export const connect = createNodeOperator(
           };
           const sequence = sequenceCurve(resolvedCurveName);
           if (sequence !== undefined) {
-            const mains = childPlaceables.map(
-              (c) => centerPoint(c.dims)[mainAxis]
-            );
+            const mains = points.map((b) => centerPoint(b)[mainAxis]);
             // A curve read over the run's parameter (a data-space curve)
             // takes the run's own parameter when it has one (#635), so the
             // curve follows the data rather than the distances between its
@@ -612,7 +626,11 @@ export const connect = createNodeOperator(
               const byAlong =
                 along === undefined
                   ? undefined
-                  : runKnots(children.map((c) => projectBy(c, along)));
+                  : runKnots(
+                      operandAt.map((c, i) =>
+                        projectBy(targetOf(c)?.rowDatum(rowAt[i]), along)
+                      )
+                    );
               if (byAlong !== undefined) {
                 return { knots: byAlong, parameterAxis: drawnAxis };
               }
@@ -631,15 +649,14 @@ export const connect = createNodeOperator(
             const thread = (points: [number, number][]): Step[] =>
               sequence.thread(points, parameter);
             if (mode === "center") {
-              const centers = childPlaceables.map((c) => centerPoint(c.dims));
+              const centers = points.map(centerPoint);
               const threaded = thread(centers);
               paths.push(threaded.flatMap((step) => step.segments));
               steps = threaded;
             } else {
               const near: [number, number][] = [];
               const far: [number, number][] = [];
-              childPlaceables.forEach((c, i) => {
-                const b = c.dims;
+              points.forEach((b, i) => {
                 near.push(edgePoint(mains[i], b[1 - mainAxis].min!));
                 far.push(edgePoint(mains[i], b[1 - mainAxis].max!));
               });
@@ -666,7 +683,7 @@ export const connect = createNodeOperator(
                 ? (dir as 0 | 1)
                 : (drawnAxis ??
                   (sameUnit(node.measuredIn(0), node.measuredIn(1))
-                    ? widerAxis(childPlaceables.map((c) => c.dims))
+                    ? widerAxis(points)
                     : 0));
             for (const [b0, b1] of bboxPairs) {
               paths.push(router(b0, b1, { dir: runDir, opts: routeOpts }));
@@ -828,7 +845,7 @@ export const connect = createNodeOperator(
             // center mode connects exact center points — always contiguous
             if (mode === "center") return true;
             // the joint between paths[i] and paths[i+1] is child i+1
-            const b = childPlaceables[i + 1].dims;
+            const b = points[i + 1];
             return Math.abs((b[dir].max ?? 0) - (b[dir].min ?? 0)) < EPS;
           };
 
@@ -863,7 +880,7 @@ export const connect = createNodeOperator(
           // cubic segment, whose own parameter is then the time.
           let timeRun: TimeRun | undefined;
           if (timeKnots !== undefined) {
-            const centers = childPlaceables.map((c) => centerPoint(c.dims));
+            const centers = points.map(centerPoint);
             const ends = (seg: Path[number]): [number, number][] =>
               seg.type === "line" ? seg.points : [seg.start, seg.end];
             const threads = steps.every(({ segments }, i) => {

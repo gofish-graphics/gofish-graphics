@@ -35,7 +35,12 @@ import {
 } from "./terminals";
 import { expandComposedOperator } from "./compose";
 import { isSelection, resolveRefData, selectionsOf } from "./resolveRefData";
-import { nameableMark, type RegistrationTag } from "./createOperator";
+import {
+  nameableMark,
+  nameModifier,
+  type RegistrationTag,
+} from "./createOperator";
+import { withNamedRowLeaf } from "./rowMarks";
 import type { RelationalMark } from "./chart";
 import {
   layerKey,
@@ -226,6 +231,9 @@ export type RelationalFusable = {
   makeAnchor: () => Mark<any>;
   /** A temporal connector (`time.transition()`) — see `applyDefaultRelational`. */
   temporal?: boolean;
+  /** It reads the rows its operands hold, a point per row, so the marks it
+   *  goes through need no node each (`oneMark` in rowMarks.ts). */
+  readsRows?: boolean;
 };
 
 /** The flow's temporal tier: the last `time.sequence(...)` in it. A sequence
@@ -1020,11 +1028,15 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  mark. The registry files a token under its own symbol, so no string
    *  `selectAll` or `ref`, and no other tier, reaches the tier's marks.
    *
+   *  With `overRows`, whoever reads the marks reads them by row or not at
+   *  all, so one node may still hold the rows of a fresh-named mark
+   *  (`oneMark` in rowMarks.ts).
+   *
    *  TODO(#905): the token is still written into the marks' `_name`, where
    *  its tag answers to the string "__gofish_layer" in a tree lookup. The
    *  tier needs only the registry (the data channel); filing the marks there
    *  without a tree name would leave `_name` to user names alone. */
-  ensureNamedMark(): {
+  ensureNamedMark(overRows = false): {
     builder: ChartBuilder<TInput, TOutput>;
     name: string | symbol;
   } {
@@ -1058,6 +1070,10 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
             return node;
           }) as Mark<TOutput>);
     const named = nameable.name(autoName) as Mark<TOutput>;
+    if (overRows)
+      withNamedRowLeaf(named, finalMark, (node, layerContext) =>
+        nameModifier.apply(node, layerContext, undefined, autoName)
+      );
     // Swap the mark in directly instead of re-entering `mark()`: `named` can
     // still carry `__relationalFusable`, and fusion was already decided (and
     // skipped) when this mark was first attached.
@@ -1245,6 +1261,21 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   private hangsExample(): boolean {
     const legend = this.options()?.legend;
     return typeof legend === "object" && legend.example !== undefined;
+  }
+
+  /** Whether `next`, the tier layered on this one, leaves this tier's marks
+   *  free to be one node over their rows: it reads them by row, or reads
+   *  none, and nothing in this chart reads them one by one. */
+  readByRow(next: LayerTier): boolean {
+    const fusable = (next as any).__relationalFusable as
+      | RelationalFusable
+      | undefined;
+    return (
+      !this.hangsExample() &&
+      (next instanceof RenderableBuilder
+        ? !next.usesPreviousLayerMarks()
+        : fusable?.readsRows === true)
+    );
   }
 
   /** `result` with this chart's z-order, hiding and name. */
@@ -1726,7 +1757,7 @@ export class LayerBuilder extends RenderableBuilder {
         // empty `Chart()` scope, a relational mark, or a leaf annotation.
         let autoName: string | symbol | undefined;
         if (hasNext) {
-          const named = tier.ensureNamedMark();
+          const named = tier.ensureNamedMark(tier.readByRow(next));
           tier = named.builder;
           autoName = named.name;
         }
