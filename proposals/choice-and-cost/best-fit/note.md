@@ -47,7 +47,26 @@ A layout is then a function from where it starts, its room and the scale to its 
 
 **Springs** are the short form of the same thing, for a row whose breaks are not known yet. A leaf can say how far it stretches and shrinks. When a row ends, the solver works out how far its springs move to fill the room, tells the cost, and places the parts with it. A flex row written with springs and with a box scale gives the same widths, 1000 of 1000.
 
-**Tidy trees** are springs too. Place each child as near to its left neighbor as their outlines allow. If it then overlaps an earlier sibling, let the gaps between those two stretch until the outlines only touch. This gives exactly d3's tree on 5000 of 5000 random trees of about 46 nodes (`tidy-check.mjs`). The solver sets the springs. The outlines are worked out in the check, because the solver knows widths and not outlines.
+## Tidy trees, and how this fits the layouts proposal
+
+The layouts proposal (`proposals/user-space-layouts`, branch `worktree-layout-dsl-proposal`) had already settled much of this. A tidy tree there is minimum gaps between outlines (`Spacing.contour`), a parent at the mean of its first and last child, and a rule for the slack.
+
+- **Walker's rule, which d3 uses, is springs one push at a time.** Place each child as near its left neighbor as the outlines allow. If it then overlaps an earlier sibling, the gaps between those two stretch until the outlines only touch. `tidy-check.mjs` gets d3's tree on 5000 of 5000 random trees with the solver's springs, and the proposal had 331 of 331 with its own code.
+- **Springs on all the gaps at once are not d3's rule.** The proposal found them equal on 327 of 331 trees. So the order of the pushes matters, and `springs` alone does not say it.
+- **The proposal turned down springs as the general slack rule**, because off a chain they need an optimizer. A row is always a chain, so that objection does not reach rows of text or flex rows. Justified text is an example that needs uneven shares, which the proposal named as the reason to add weights on a chain.
+- **Its `measure` is this solver without choices**: a size is a function of the scale. With choices, a node reports a list of such functions. It says the same of wrapped text: "the summary becomes a set of alternatives."
+
+**A choice inside a tidy tree does not belong in this solver.** `tree-labels.mjs` gives each node a label that can take 1 to 3 rows and asks for the fewest rows that fit a width:
+
+| What a subtree reports | Best layout found, 4400 trees of 4 to 8 nodes | Most layouts kept, 15 nodes | 30 nodes                 |
+| ---------------------- | --------------------------------------------- | --------------------------- | ------------------------ |
+| its width              | 4034                                          | 32                          | 79                       |
+| its outline            | 4400                                          | over 1500 on 7 of 10 trees  | over the limit on all 10 |
+
+An outline is one pair of numbers per level, so two layouts are rarely comparable and almost all are kept. Text stays fast because a part reports one or two numbers. So:
+
+- **What a part reports must be small.** This is the test for what belongs under a choice.
+- A tidy tree is a layout with no choices inside, written with constraints as in the proposal. The choice goes around it: one label width for the whole tree, one tree per width, keep the best. That is exact, costs one tree per width, and gives labels that match each other.
 
 ## The cost
 
@@ -189,7 +208,7 @@ All 3013 documents that fit were best with the limit too. With no limit, a narro
 
 ## Not done
 
-1. **Outlines.** The solver places a box by its width. Tidy trees and tight packing need how far each row of it reaches. GoFish has these for its stack profiles.
+1. **Choices inside layouts that pack by outline**, on purpose. See the section on tidy trees.
 2. **Costs in a data-sized row must be made of lines.** A squared cost is refused with an error.
 3. **Two scales that depend on each other**, such as x and y in one chart, and rounding an axis to nice numbers. A box has one scale.
 4. **GoFish itself.** Its functions of the scale (`solver/pwl.ts`) are made for sums and maxes, which have no jumps. A choice has them.
