@@ -714,9 +714,14 @@
                 </td>
               </tr>
               <tr>
-                <td><code>stretch</code> and <code>shrink</code></td>
-                <td><code>Spacing.box(6, { stretch, shrink })</code></td>
-                <td>This gap may grow or shrink to fill the row.</td>
+                <td>
+                  <code>min</code>, <code>max</code> and <code>slack</code>
+                </td>
+                <td><code>Spacing.box(6, { min: 3, max: 9 })</code></td>
+                <td>
+                  The gap would like to be 6 and stays between 3 and 9.
+                  <code>slack</code> says where leftover room goes.
+                </td>
               </tr>
               <tr>
                 <td><code>cost</code></td>
@@ -775,10 +780,10 @@
               group instead, e.g., <code>by: "species"</code>.
             </li>
             <li>
-              <b>A row inside a wrapping row reads like text.</b> It goes on
-              from the end of the last row, so a bold phrase can break in the
-              middle. Anything else, e.g., a <code>layer</code> or a column,
-              moves as one thing.
+              <b>A spread is always one block.</b> A wrapping row breaks between
+              its own children and never inside one. To let a phrase break, put
+              its words straight into the row. To keep it together, put it in a
+              spread.
             </li>
             <li>
               <b
@@ -791,6 +796,68 @@
               it, and with no cost anywhere the whole render is one solve.
             </li>
           </ul>
+          <h3 id="wrap">Wrapping is short for a choice</h3>
+          <p>
+            <code>wrap: true</code> on <code>[a, b, c]</code> stands for this,
+            with <code>row</code> and <code>column</code> short for the two
+            directions of <code>spread</code>. The solver finds the same answer
+            without listing every way to break.
+          </p>
+        </section>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">bestFit([</span><span class="ln">  row([a, b, c]),</span><span class="ln">  column([a, row([b, c])]),</span><span class="ln">  column([row([a, b]), c]),</span><span class="ln">  column([a, b, c]),</span><span class="ln">]);</span></code></pre>
+        </div>
+        <section class="prose-w">
+          <h3 id="spacing">One kind of gap</h3>
+          <p>
+            A gap has a size it would like to be and two hard bounds. Both
+            bounds are the size itself unless you state them, so
+            <code>Spacing.box(6)</code> is exactly 6, as today. This one option
+            covers justified text here and the minimum gaps of Layouts in User
+            Space.
+          </p>
+        </section>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>Gap</th>
+                <th>Meaning</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>Spacing.box(6)</code></td>
+                <td>exactly 6</td>
+              </tr>
+              <tr>
+                <td><code>Spacing.box(6, { min: 3 })</code></td>
+                <td>6, or down to 3 when the row is too long</td>
+              </tr>
+              <tr>
+                <td><code>Spacing.box(6, { max: 9 })</code></td>
+                <td>6, or up to 9</td>
+              </tr>
+              <tr>
+                <td><code>Spacing.box(6, { max: Infinity })</code></td>
+                <td>
+                  6 or more. <code>Spacing.atLeast(6)</code> is short for this
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <section class="prose-w">
+          <p>
+            <code>slack</code> is the option from the other proposal.
+            <code>Slack.start()</code> is the default and leaves spare room
+            after the last item. <code>Slack.even()</code> shares it between the
+            gaps, up to their <code>max</code>. It is not built, and it is meant
+            for rows. In a tidy tree one gap can be in several constraints, and
+            sharing evenly there needs more than this.
+          </p>
         </section>
         <h2 id="examples">Examples</h2>
         <article class="ex" id="bf-under">
@@ -3020,18 +3087,18 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">chart(fish)</span><span class="ln">  .flow(</span><span class="ln">    spread({ by: "species", dir: "x", spacing: 0, wrap: true }),</span><span class="ln">    derive((d) =&gt; repeat(d, "count")),</span><span class="ln">    spread({ dir: "x", spacing: 0 })</span><span class="ln">  )</span><span class="ln">  .mark(rect({ w: fr(1), h: fr(1), fill: "species" }));</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">chart(fish)</span><span class="ln">  .flow(</span><span class="ln">    derive((rows) =&gt; rows.flatMap((d) =&gt; repeat(d, "count"))),</span><span class="ln">    spread({ dir: "x", spacing: 0, wrap: true })</span><span class="ln">  )</span><span class="ln">  .mark(rect({ w: fr(1), h: fr(1), fill: "species" }));</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">chart(fish).flow(</span><span class="ln">    spread(by="species", dir="x", spacing=0, wrap=True),</span><span class="ln">    derive(lambda d: repeat(d, "count")),</span><span class="ln">    spread(dir="x", spacing=0),</span><span class="ln">).mark(rect(w=fr(1), h=fr(1), fill="species"))</span></code></pre>
+            ><code data-lang="python"><span class="ln">chart(fish).flow(</span><span class="ln">    derive(lambda rows: [cell for d in rows for cell in repeat(d, "count")]),</span><span class="ln">    spread(dir="x", spacing=0, wrap=True),</span><span class="ln">).mark(rect(w=fr(1), h=fr(1), fill="species"))</span></code></pre>
           </details>
           <div class="note">
             <ul>
               <li>
-                The inner row goes on from the outer one, so a species starts
-                where the last one ended.
+                The cells are one flat list, so a species starts right after the
+                last one.
               </li>
               <li>
                 This needs <code>fr</code> to mean one length in both directions
@@ -3215,9 +3282,10 @@
           <header><h3>A justified paragraph</h3></header>
           <div class="caption">
             <p>
-              Every gap is a spring, and the cost is Knuth and Plass's, which
-              TeX uses. It looks at the whole paragraph, so one row is not
-              filled at the expense of the next.
+              Every gap would like to be 6.6 px, can go down to 3.3, and grows
+              as far as it has to. The cost is Knuth and Plass's, which TeX
+              uses. It looks at the whole paragraph, so one row is not filled at
+              the expense of the next.
             </p>
           </div>
           <div class="plate bf">
@@ -3314,57 +3382,57 @@
                   stroke="#ddd"
                 />
                 <text x="0" y="11">A</text>
-                <text x="15.6" y="11">line</text>
-                <text x="51" y="11">of</text>
-                <text x="73.2" y="11">text</text>
-                <text x="108.6" y="11">is</text>
-                <text x="130.8" y="11">a</text>
-                <text x="146.4" y="11">row</text>
-                <text x="175.2" y="11">of</text>
-                <text x="197.4" y="11">words</text>
-                <text x="239.4" y="11">with</text>
-                <text x="274.8" y="11">a</text>
-                <text x="290.4" y="11">spring</text>
-                <text x="0" y="26">between</text>
-                <text x="52.07" y="26">each</text>
-                <text x="84.33" y="26">two.</text>
-                <text x="116.6" y="26">The</text>
-                <text x="142.27" y="26">row</text>
-                <text x="167.93" y="26">picks</text>
-                <text x="206.8" y="26">how</text>
-                <text x="232.47" y="26">far</text>
-                <text x="258.13" y="26">its</text>
-                <text x="283.8" y="26">springs</text>
-                <text x="0" y="41">move</text>
-                <text x="34.98" y="41">so</text>
-                <text x="56.76" y="41">that</text>
-                <text x="91.74" y="41">it</text>
-                <text x="113.52" y="41">fills</text>
-                <text x="155.1" y="41">the</text>
-                <text x="183.48" y="41">room</text>
-                <text x="218.46" y="41">it</text>
-                <text x="240.24" y="41">has,</text>
-                <text x="275.22" y="41">which</text>
-                <text x="316.8" y="41">is</text>
-                <text x="0" y="56">how</text>
-                <text x="26.4" y="56">a</text>
-                <text x="39.6" y="56">flex</text>
-                <text x="72.6" y="56">row</text>
-                <text x="99" y="56">shares</text>
-                <text x="145.2" y="56">what</text>
-                <text x="178.2" y="56">is</text>
-                <text x="198" y="56">left</text>
-                <text x="231" y="56">over,</text>
-                <text x="270.6" y="56">and</text>
-                <text x="297" y="56">how</text>
-                <text x="323.4" y="56">a</text>
-                <text x="0" y="71">chart</text>
-                <text x="39.6" y="71">picks</text>
-                <text x="79.2" y="71">the</text>
-                <text x="105.6" y="71">scale</text>
-                <text x="145.2" y="71">of</text>
-                <text x="165" y="71">its</text>
-                <text x="191.4" y="71">axis.</text>
+                <text x="11" y="11">line</text>
+                <text x="41.8" y="11">of</text>
+                <text x="59.4" y="11">text</text>
+                <text x="90.2" y="11">is</text>
+                <text x="107.8" y="11">a</text>
+                <text x="118.8" y="11">row</text>
+                <text x="143" y="11">of</text>
+                <text x="160.6" y="11">words</text>
+                <text x="198" y="11">with</text>
+                <text x="228.8" y="11">a</text>
+                <text x="239.8" y="11">spring</text>
+                <text x="283.8" y="11">between</text>
+                <text x="0" y="26">each</text>
+                <text x="32.34" y="26">two.</text>
+                <text x="64.68" y="26">The</text>
+                <text x="90.42" y="26">row</text>
+                <text x="116.16" y="26">picks</text>
+                <text x="155.1" y="26">how</text>
+                <text x="180.84" y="26">far</text>
+                <text x="206.58" y="26">its</text>
+                <text x="232.32" y="26">springs</text>
+                <text x="284.46" y="26">move</text>
+                <text x="316.8" y="26">so</text>
+                <text x="0" y="41">that</text>
+                <text x="33" y="41">it</text>
+                <text x="52.8" y="41">fills</text>
+                <text x="92.4" y="41">the</text>
+                <text x="118.8" y="41">room</text>
+                <text x="151.8" y="41">it</text>
+                <text x="171.6" y="41">has,</text>
+                <text x="204.6" y="41">which</text>
+                <text x="244.2" y="41">is</text>
+                <text x="264" y="41">how</text>
+                <text x="290.4" y="41">a</text>
+                <text x="303.6" y="41">flex</text>
+                <text x="0" y="56">row</text>
+                <text x="25.74" y="56">shares</text>
+                <text x="71.28" y="56">what</text>
+                <text x="103.62" y="56">is</text>
+                <text x="122.76" y="56">left</text>
+                <text x="155.1" y="56">over,</text>
+                <text x="194.04" y="56">and</text>
+                <text x="219.78" y="56">how</text>
+                <text x="245.52" y="56">a</text>
+                <text x="258.06" y="56">chart</text>
+                <text x="297" y="56">picks</text>
+                <text x="0" y="71">the</text>
+                <text x="26.4" y="71">scale</text>
+                <text x="66" y="71">of</text>
+                <text x="85.8" y="71">its</text>
+                <text x="112.2" y="71">axis.</text>
               </svg>
             </figure>
             <figure class="bf-p">
@@ -3443,12 +3511,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">layer({ w: 330, cost: Cost.badness() }, [</span><span class="ln">  spread(</span><span class="ln">    {</span><span class="ln">      dir: "x",</span><span class="ln">      spacing: Spacing.box(6.6, { stretch: 6.6, shrink: 3.3 }),</span><span class="ln">      wrap: true,</span><span class="ln">    },</span><span class="ln">    words.map((word) =&gt; text({ text: word }))</span><span class="ln">  ),</span><span class="ln">]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">layer({ w: 330, cost: Cost.badness() }, [</span><span class="ln">  spread(</span><span class="ln">    {</span><span class="ln">      dir: "x",</span><span class="ln">      spacing: Spacing.box(6.6, {</span><span class="ln">        min: 3.3,</span><span class="ln">        max: Infinity,</span><span class="ln">        slack: Slack.even(),</span><span class="ln">      }),</span><span class="ln">      wrap: true,</span><span class="ln">    },</span><span class="ln">    words.map((word) =&gt; text({ text: word }))</span><span class="ln">  ),</span><span class="ln">]);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        spread(</span><span class="ln">            [text(text=word) for word in words],</span><span class="ln">            dir="x",</span><span class="ln">            spacing=Spacing.box(6.6, stretch=6.6, shrink=3.3),</span><span class="ln">            wrap=True,</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    w=330,</span><span class="ln">    cost=Cost.badness(),</span><span class="ln">)</span></code></pre>
+            ><code data-lang="python"><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        spread(</span><span class="ln">            [text(text=word) for word in words],</span><span class="ln">            dir="x",</span><span class="ln">            spacing=Spacing.box(6.6, min=3.3, max=inf, slack=Slack.even()),</span><span class="ln">            wrap=True,</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    w=330,</span><span class="ln">    cost=Cost.badness(),</span><span class="ln">)</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -3456,6 +3524,12 @@
                 Overflow always comes first, so a cost never has to say it.
               </li>
               <li>The last row is not stretched.</li>
+              <li>
+                <code>Cost.badness()</code> charges for how far a gap is from
+                the size it would like to be. A tight row is measured against
+                <code>min</code>. A loose row is measured against half the gap,
+                as in TeX's default fonts.
+              </li>
             </ul>
           </div>
         </article>
@@ -4507,11 +4581,12 @@
                 </td>
               </tr>
               <tr>
+                <td>A row inside a wrapping row goes on from it</td>
+                <td>It moves as one block</td>
                 <td>
-                  A child with its own <code>wrap</code> moves as one thing
+                  A row that breaks without saying so would be a surprise. A
+                  flat list gives the same result.
                 </td>
-                <td>Every row inside a wrapping row reads on</td>
-                <td>Only the kind of child decides.</td>
               </tr>
               <tr>
                 <td>
@@ -4523,15 +4598,6 @@
             </tbody>
           </table>
         </div>
-        <section class="prose-w">
-          <h2 id="forks">One thing to settle</h2>
-          <p>
-            <b>Whether a row inside a wrapping row reads like text.</b> It is
-            needed for a waffle by species and for a bold phrase in a paragraph.
-            Without it an inner row moves as one block, and those two wait. I
-            recommend it.
-          </p>
-        </section>
       </div>
       <div class="tab" data-tab="design">
         <section class="prose-w">
@@ -4632,11 +4698,13 @@
           </p>
           <h3 id="springs">Springs</h3>
           <p>
-            A leaf can say how far it may stretch and shrink. When a row ends,
-            the solver works out how far its springs move to fill the row, and
-            tells the cost. A flex row written with springs and one written with
-            a scale came out the same in 1000 of 1000 random cases, so justified
-            text and <code>fr</code> are one mechanism.
+            Inside the solver, a gap with a <code>min</code> and a
+            <code>max</code> is a spring: it can say how far it may stretch and
+            shrink. When a row ends, the solver works out how far its springs
+            move to fill the row, and tells the cost. A flex row written with
+            springs and one written with a scale came out the same in 1000 of
+            1000 random cases, so justified text and <code>fr</code> are one
+            mechanism.
           </p>
           <h3 id="small">What a part reports has to be small</h3>
           <p>
@@ -4805,8 +4873,10 @@
               and labels inside or after bars.
             </li>
             <li>
-              <b>Rows that read like text, springs and <code>cost</code></b
-              >, for waffles by species, railroads and paragraphs.
+              <b
+                ><code>min</code> and <code>max</code> on gaps, and
+                <code>cost</code></b
+              >, for paragraphs and railroads.
             </li>
           </ol>
           <h3 id="left">What is not solved</h3>
@@ -4814,6 +4884,12 @@
             <li>
               Two scales that depend on each other, e.g., x and y in one chart,
               and axes rounded to nice numbers.
+            </li>
+            <li>
+              Overflow inside nested blocks is counted once for each block it is
+              in. This only matters when nothing fits. <code>wrap</code> and its
+              long form agreed on 1387 of 1387 random rows that fit, and gave
+              different costs on the 113 that did not.
             </li>
             <li>
               Labels that overlap across rows. The solver sees rows and boxes

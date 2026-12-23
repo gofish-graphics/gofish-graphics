@@ -362,7 +362,7 @@ const paragraph = (W) => {
               ? [
                   choose([
                     leaf(w(CH), 0, undefined, {
-                      stretch: w(CH),
+                      stretch: w(CH / 2),
                       shrink: w(CH / 2),
                     }),
                     br(),

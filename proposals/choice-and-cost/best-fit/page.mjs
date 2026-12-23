@@ -61,9 +61,9 @@ ${table(
     "Start a new row where that is best. `w` is the most a row may take.",
   ],
   [
-    "`stretch` and `shrink`",
-    "`Spacing.box(6, { stretch, shrink })`",
-    "This gap may grow or shrink to fill the row.",
+    "`min`, `max` and `slack`",
+    "`Spacing.box(6, { min: 3, max: 9 })`",
+    "The gap would like to be 6 and stays between 3 and 9. `slack` says where leftover room goes.",
   ],
   [
     "`cost`",
@@ -88,9 +88,31 @@ ${p(
 <h3 id="rules">Three rules</h3>
 ${ul(
   '**One call is one decision.** This is `firstFit`\'s rule today. A choice used for every bar picks the same alternative for every bar, and one passed to every label of a tree picks one width for the tree. `by` makes one decision for each group instead, e.g., `by: "species"`.',
-  "**A row inside a wrapping row reads like text.** It goes on from the end of the last row, so a bold phrase can break in the middle. Anything else, e.g., a `layer` or a column, moves as one thing.",
+  "**A spread is always one block.** A wrapping row breaks between its own children and never inside one. To let a phrase break, put its words straight into the row. To keep it together, put it in a spread.",
   "**A cost goes at the root of a solve, on a `chart` or `layer`.** All the choices inside it are made together with that cost. Outside, only the resulting box is seen. A `chart` or `layer` that states no cost is part of the solve around it, and with no cost anywhere the whole render is one solve."
 )}
+<h3 id="wrap">Wrapping is short for a choice</h3>
+${p("`wrap: true` on `[a, b, c]` stands for this, with `row` and `column` short for the two directions of `spread`. The solver finds the same answer without listing every way to break.")}
+</section>
+<div class="syntax">${await js(`bestFit([row([a, b, c]), column([a, row([b, c])]), column([row([a, b]), c]), column([a, b, c])]);`)}</div>
+<section class="prose-w">
+<h3 id="spacing">One kind of gap</h3>
+${p(
+  "A gap has a size it would like to be and two hard bounds. Both bounds are the size itself unless you state them, so `Spacing.box(6)` is exactly 6, as today. This one option covers justified text here and the minimum gaps of Layouts in User Space."
+)}
+</section>
+${table(
+  ["Gap", "Meaning"],
+  ["`Spacing.box(6)`", "exactly 6"],
+  ["`Spacing.box(6, { min: 3 })`", "6, or down to 3 when the row is too long"],
+  ["`Spacing.box(6, { max: 9 })`", "6, or up to 9"],
+  [
+    "`Spacing.box(6, { max: Infinity })`",
+    "6 or more. `Spacing.atLeast(6)` is short for this",
+  ]
+)}
+<section class="prose-w">
+${p("`slack` is the option from the other proposal. `Slack.start()` is the default and leaves spare room after the last item. `Slack.even()` shares it between the gaps, up to their `max`. It is not built, and it is meant for rows. In a tidy tree one gap can be in several constraints, and sharing evenly there needs more than this.")}
 </section>
 <h2 id="examples">Examples</h2>
 ${await ex(
@@ -145,13 +167,12 @@ ${await ex(
     "There is no column count to choose. A cell is one `fr` on each side, and the solver finds the largest `fr` at which the rows fit.",
   ],
   `chart(fish).flow(
-  spread({ by: "species", dir: "x", spacing: 0, wrap: true }),
-  derive((d) => repeat(d, "count")),
-  spread({ dir: "x", spacing: 0 })
+  derive((rows) => rows.flatMap((d) => repeat(d, "count"))),
+  spread({ dir: "x", spacing: 0, wrap: true })
 ).mark(rect({ w: fr(1), h: fr(1), fill: "species" }));`,
-  `chart(fish).flow(spread(by="species", dir="x", spacing=0, wrap=True), derive(lambda d: repeat(d, "count")), spread(dir="x", spacing=0)).mark(rect(w=fr(1), h=fr(1), fill="species"))`,
+  `chart(fish).flow(derive(lambda rows: [cell for d in rows for cell in repeat(d, "count")]), spread(dir="x", spacing=0, wrap=True)).mark(rect(w=fr(1), h=fr(1), fill="species"))`,
   [
-    "The inner row goes on from the outer one, so a species starts where the last one ended.",
+    "The cells are one flat list, so a species starts right after the last one.",
     "This needs `fr` to mean one length in both directions inside a wrapped row. Today each direction has its own.",
     "It replaces `wrap: { cols: bestFit({ from: 4, to: 24 }, { cost: Cost.waste() }) }` from the December 4 proposal. A fixed `wrap: { cols: 10 }` can stay.",
   ]
@@ -187,18 +208,19 @@ ${await ex(
   "A justified paragraph",
   "paragraph",
   [
-    "Every gap is a spring, and the cost is Knuth and Plass's, which TeX uses. It looks at the whole paragraph, so one row is not filled at the expense of the next.",
+    "Every gap would like to be 6.6 px, can go down to 3.3, and grows as far as it has to. The cost is Knuth and Plass's, which TeX uses. It looks at the whole paragraph, so one row is not filled at the expense of the next.",
   ],
   `layer({ w: 330, cost: Cost.badness() }, [
   spread(
-    { dir: "x", spacing: Spacing.box(6.6, { stretch: 6.6, shrink: 3.3 }), wrap: true },
+    { dir: "x", spacing: Spacing.box(6.6, { min: 3.3, max: Infinity, slack: Slack.even() }), wrap: true },
     words.map((word) => text({ text: word }))
   ),
 ]);`,
-  `layer([spread([text(text=word) for word in words], dir="x", spacing=Spacing.box(6.6, stretch=6.6, shrink=3.3), wrap=True)], w=330, cost=Cost.badness())`,
+  `layer([spread([text(text=word) for word in words], dir="x", spacing=Spacing.box(6.6, min=3.3, max=inf, slack=Slack.even()), wrap=True)], w=330, cost=Cost.badness())`,
   [
     "Overflow always comes first, so a cost never has to say it.",
     "The last row is not stretched.",
+    "`Cost.badness()` charges for how far a gap is from the size it would like to be. A tight row is measured against `min`. A loose row is measured against half the gap, as in TeX's default fonts.",
   ]
 )}
 ${await ex(
@@ -351,9 +373,9 @@ ${table(
     "One rule for every choice. For plain text the number of rows is the same.",
   ],
   [
-    "A child with its own `wrap` moves as one thing",
-    "Every row inside a wrapping row reads on",
-    "Only the kind of child decides.",
+    "A row inside a wrapping row goes on from it",
+    "It moves as one block",
+    "A row that breaks without saying so would be a surprise. A flat list gives the same result.",
   ],
   [
     "`Break` or `Cost` for the rule of a wrap",
@@ -361,11 +383,7 @@ ${table(
     "Only paragraphs and railroads name a rule.",
   ]
 )}
-<section class="prose-w">
-<h2 id="forks">One thing to settle</h2>
-${p("**Whether a row inside a wrapping row reads like text.** It is needed for a waffle by species and for a bold phrase in a paragraph. Without it an inner row moves as one block, and those two wait. I recommend it.")}
-
-</section>`;
+`;
 
 const design = `
 <section class="prose-w">
@@ -411,7 +429,7 @@ ${p("Everything else is written with these. For example, `wrap: true` puts this 
 ${p("A box can find its own scale: the largest at which its rows fit. The same mechanism gives the length of bars, `fr` in a flex row, the cell of a waffle and the largest type. Boxes nest, so a chart can sit in the label of another chart.")}
 ${p("With choices, the size a part needs is no longer one line. The width a bar and its label need is one line while the label is after the bar, and drops to another when the label fits inside. You suggested this view, and it replaced a version where the scale and the choices took turns.")}
 <h3 id="springs">Springs</h3>
-${p("A leaf can say how far it may stretch and shrink. When a row ends, the solver works out how far its springs move to fill the row, and tells the cost. A flex row written with springs and one written with a scale came out the same in 1000 of 1000 random cases, so justified text and `fr` are one mechanism.")}
+${p("Inside the solver, a gap with a `min` and a `max` is a spring: it can say how far it may stretch and shrink. When a row ends, the solver works out how far its springs move to fill the row, and tells the cost. A flex row written with springs and one written with a scale came out the same in 1000 of 1000 random cases, so justified text and `fr` are one mechanism.")}
 <h3 id="small">What a part reports has to be small</h3>
 ${p("A part of a paragraph reports where it leaves off. That is one or two numbers, so most layouts can be compared and dropped. A subtree of a tidy tree reports an outline, a pair of numbers for each level. Two outlines are rarely comparable, so almost all are kept.")}
 </section>
@@ -475,11 +493,12 @@ ${p("`bestFit` needs two things from whatever lays out an alternative: how much 
 <ol>
 <li>${c("**`bestFit` on `firstFit`'s loop.** Lay out each combination and keep the best. This is a small step from main, works with any layout, and covers slanted labels and code. It is slow with many separate choices.")}</li>
 <li>${c("**`wrap` with the solver**, for text, axis labels and labels inside or after bars.")}</li>
-<li>${c("**Rows that read like text, springs and `cost`**, for waffles by species, railroads and paragraphs.")}</li>
+<li>${c("**`min` and `max` on gaps, and `cost`**, for paragraphs and railroads.")}</li>
 </ol>
 <h3 id="left">What is not solved</h3>
 ${ul(
   "Two scales that depend on each other, e.g., x and y in one chart, and axes rounded to nice numbers.",
+  "Overflow inside nested blocks is counted once for each block it is in. This only matters when nothing fits. `wrap` and its long form agreed on 1387 of 1387 random rows that fit, and gave different costs on the 113 that did not.",
   "Labels that overlap across rows. The solver sees rows and boxes only. `firstFit` checks this on the finished layout, and step 1 would too.",
   "How this joins GoFish's own functions of the scale, which have no jumps. A choice makes jumps.",
   "Costs that square a size with a scale in it. The solver refuses them.",

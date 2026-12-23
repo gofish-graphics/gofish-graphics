@@ -93,7 +93,9 @@ For charts, the prices in the description come first and then the largest scale.
 
 The proposed default is now the largest scale first, then the fewest new rows, then the earlier alternative (`worth: (s) => times(-1, s)`, with rows and order in the later places of the cost). It needs no prices. It is checked against the list of trades on the nine bar charts in `figures.mjs`. A percent price was tried before it and dropped: its unit was hidden, and none of the nine charts changed without it.
 
-Code needs no `br` from the user. A broken call is a column, with whatever follows it passed down to its last row. That gave the same text as `br` on 1794 of 1794 random calls that fit. On 206 that overflow, 106 differ; the likely reason, not confirmed, is that overflow is charged again for each nested box.
+Code needs no `br` from the user. A broken call is a column, with whatever follows it passed down to its last row. That gave the same text as `br` on 1794 of 1794 random calls that fit. On 206 that overflow, 106 differ; overflow is charged again for each nested box. The same shows in `wrap` against its long form (every way to break, listed): with each row in a box, 1387 of 1387 that fit agree and 0 of 113 that overflow; with rows as plain text, all 1500 agree.
+
+The syntax has one kind of gap, `Spacing.box(ideal, { min, max, slack })`, with both bounds the ideal unless stated. In the solver shrink is ideal - min, and stretch is half the ideal (TeX's proportion). It folds in `Spacing.atLeast` of the layouts proposal, which is `max: Infinity`.
 
 A cost may promise two things, which only make the search faster:
 
