@@ -22,6 +22,7 @@ import {
   glyphAxis,
   pointOrMagnitude,
 } from "../underlyingSpace";
+import { at, inRow, valuesInOrder, type OverRows } from "../columns";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { boxOfDims, ellipseOutline, outlinePaint } from "../geometry";
@@ -49,10 +50,10 @@ export const Ellipse = ({
   aspectRatio,
   ...fancyDims
 }: {
-  fill?: PaintValue;
-  stroke?: PaintValue;
+  fill?: OverRows<PaintValue>;
+  stroke?: OverRows<PaintValue>;
   strokeWidth?: number;
-  opacity?: number;
+  opacity?: OverRows<number>;
   /** Opacity of the fill alone, 0 to 1; the stroke keeps `opacity`. */
   fillOpacity?: number;
   /** w/h ratio to enforce. When both dims are data-driven, the constraining axis is used. */
@@ -73,8 +74,8 @@ export const Ellipse = ({
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
-      color: shapeColor(fill, stroke),
-      paints: [fill, stroke],
+      color: shapeColor(at(fill, 0), at(stroke, 0)),
+      paints: valuesInOrder(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
@@ -96,8 +97,11 @@ export const Ellipse = ({
           [node.fixedBox(0), node.fixedBox(1)],
           aspectRatio
         ),
-      layout: (size, scales, children) => {
-        const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
+      layout: (size, scales, _children, _node, _shape, row) => {
+        const [wSize, hSize] = [
+          at(node.fixedSize(0), row),
+          at(node.fixedSize(1), row),
+        ];
         const [w, h] = lockAspect(
           [
             isValue(wSize)
@@ -112,8 +116,8 @@ export const Ellipse = ({
           (axis) => node.measuredIn(axis)
         );
 
-        const x = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
-        const y = positionOf(dims[1], posFn(scales[1]?.map), h / 2);
+        const x = positionOf(inRow(dims[0], row), posFn(scales[0]?.map), w / 2);
+        const y = positionOf(inRow(dims[1], row), posFn(scales[1]?.map), h / 2);
 
         return {
           intrinsicDims: [
@@ -130,7 +134,14 @@ export const Ellipse = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
+        {
+          pageBox,
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+          row,
+        },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -143,15 +154,19 @@ export const Ellipse = ({
 
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const resolvedFill = resolvePaint(fill, node, pageBox);
+        const datum = node.rowDatum(row);
+        const rowOpacity = at(opacity, row);
+        const resolvedFill = resolvePaint(at(fill, row), node, pageBox);
         const resolvedStroke =
-          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
+          resolvePaint(at(stroke, row), node, pageBox) ??
+          resolvedFill ??
+          "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,
           stroke: resolvedStroke,
           strokeWidth: strokeWidth ?? 0,
-          opacity,
+          opacity: rowOpacity,
           fillOpacity,
         });
 
@@ -171,8 +186,8 @@ export const Ellipse = ({
             rx,
             ry,
             style: elementStyle,
-            datum: node.datum,
-            role: roleFor(node.datum),
+            datum,
+            role: roleFor(datum),
           };
         };
 
@@ -235,13 +250,13 @@ export const Ellipse = ({
             {
               kind: "path",
               d: pathToPixelSVG(transformed, toPixel),
-              datum: node.datum,
-              role: roleFor(node.datum),
+              datum,
+              role: roleFor(datum),
               style: lowerStyle({
                 fill: "none",
                 stroke: resolvedStroke,
                 strokeWidth: thickness + 0.5,
-                opacity,
+                opacity: rowOpacity,
               }),
             },
           ];
@@ -280,13 +295,13 @@ export const Ellipse = ({
           {
             kind: "path",
             d: pathToPixelSVG(transformed, toPixel),
-            datum: node.datum,
-            role: roleFor(node.datum),
+            datum,
+            role: roleFor(datum),
             style: lowerStyle({
               fill: resolvedFill,
               stroke: resolvedStroke,
               strokeWidth: strokeWidth ?? 0,
-              opacity,
+              opacity: rowOpacity,
               fillOpacity,
             }),
           },
@@ -320,7 +335,9 @@ export const Ellipse = ({
   return node;
 };
 
-export const ellipse = createMark(Ellipse, MARK_CHANNELS.ellipse, "ellipse");
+export const ellipse = createMark(Ellipse, MARK_CHANNELS.ellipse, "ellipse", {
+  overRows: true,
+});
 
 /** A dot's swatch: a circle. */
 const circleSwatch: DrawSwatch = (options) => ellipse(options as any);

@@ -29,6 +29,7 @@ import {
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
 import { literalBoxExtents } from "../extent";
+import { at, inRow, valuesInOrder, type OverRows } from "../columns";
 import {
   boxOfDims,
   insetBox,
@@ -87,8 +88,8 @@ export const Rect = ({
   ...fancyDims
 }: {
   key?: string;
-  fill?: PaintValue;
-  stroke?: PaintValue;
+  fill?: OverRows<PaintValue>;
+  stroke?: OverRows<PaintValue>;
   strokeWidth?: number;
   rx?: number;
   ry?: number;
@@ -174,8 +175,8 @@ export const Rect = ({
       },
       // The color it lends (a connector's), and the paints the color pass
       // binds to their scales.
-      color: shapeColor(fill, stroke),
-      paints: [fill, stroke],
+      color: shapeColor(at(fill, 0), at(stroke, 0)),
+      paints: valuesInOrder(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
@@ -223,24 +224,27 @@ export const Rect = ({
           [node.fixedBox(0), node.fixedBox(1)],
           aspectRatio
         ),
-      layout: (size, scales, children) => {
+      layout: (size, scales, _children, _node, _shape, row) => {
         const pos = [posFn(scales?.[0]?.map), posFn(scales?.[1]?.map)];
         // The box's pixel size on one axis.
         const sizeOn = (k: 0 | 1): number => {
-          const d = node.fixedBox(k);
-          const at = (v: MaybeValue<number> | undefined) =>
+          const d = inRow(node.fixedBox(k), row);
+          const placed = (v: MaybeValue<number> | undefined) =>
             computeAesthetic(v, pos[k], undefined)!;
           const map = scales?.[k]?.map;
           let s: number | undefined;
           if (isValue(d.min) && isValue(d.max)) {
             // Both ends are values: the box spans [min, max] in data space.
-            s = at(d.max) - at(d.min);
+            s = placed(d.max) - placed(d.min);
           } else if (isValue(d.min) && isValue(d.size)) {
             // A data start and size: map both ends, then subtract.
-            s = at(value(getValue(d.min)! + getValue(d.size)!)) - at(d.min);
-          } else if (isValue(d.size) && map) {
+            s =
+              placed(value(getValue(d.min)! + getValue(d.size)!)) -
+              placed(d.min);
+          } else if (isValue(d.size) && map && !node.isGlyph(k)) {
             // A data size with no start: measured from the baseline, data 0,
-            // through the map.
+            // through the map. A glyph's size is in another unit than the
+            // map's, so its own σ draws it, below.
             s = pxOf(map, getValue(d.size)!) - pxOf(map, 0);
           } else {
             s = computeSize(d.size, scales?.[k]?.sigma!, size[k]);
@@ -257,8 +261,8 @@ export const Rect = ({
           (axis) => node.measuredIn(axis)
         );
 
-        const x = positionOf(dims[0], pos[0], w / 2);
-        const y = positionOf(dims[1], pos[1], h / 2);
+        const x = positionOf(inRow(dims[0], row), pos[0], w / 2);
+        const y = positionOf(inRow(dims[1], row), pos[1], h / 2);
 
         return {
           intrinsicDims: {
@@ -288,7 +292,14 @@ export const Rect = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { toPageBox, intrinsicDims, transform, coordinateTransform, toPixel },
+        {
+          toPageBox,
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+          row,
+        },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -310,9 +321,12 @@ export const Rect = ({
         });
 
         const drawnPageBox = toPageBox(() => [drawn.min, drawn.max]);
-        const resolvedFill = resolvePaint(fill, node, drawnPageBox);
+        const datum = node.rowDatum(row);
+        const resolvedFill = resolvePaint(at(fill, row), node, drawnPageBox);
         const resolvedStroke =
-          resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
+          resolvePaint(at(stroke, row), node, drawnPageBox) ??
+          resolvedFill ??
+          "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,
@@ -324,8 +338,8 @@ export const Rect = ({
           rx,
           ry,
           style: elementStyle,
-          datum: node.datum,
-          role: roleFor(node.datum),
+          datum,
+          role: roleFor(datum),
         };
 
         // Both dimensions aesthetic — transformed point.
@@ -394,8 +408,8 @@ export const Rect = ({
             {
               kind: "path",
               d: pathToPixelSVG(transformed, toPixel),
-              datum: node.datum,
-              role: roleFor(node.datum),
+              datum,
+              role: roleFor(datum),
               style: lowerStyle({
                 fill: "none",
                 stroke: resolvedStroke,
@@ -427,7 +441,7 @@ export const Rect = ({
             ],
             space,
             toPixel,
-            node.datum,
+            datum,
             lowerStyle({
               fill: resolvedFill,
               stroke: resolvedStroke,
@@ -469,7 +483,9 @@ export const Rect = ({
   return node;
 };
 
-const baseRect = createMark(Rect, MARK_CHANNELS.rect, "rect");
+const baseRect = createMark(Rect, MARK_CHANNELS.rect, "rect", {
+  overRows: true,
+});
 
 export const rect: typeof baseRect = ((opts: any) =>
   attachCut(baseRect(opts))) as typeof baseRect;
@@ -511,4 +527,6 @@ export const Blank = (opts: Parameters<typeof Rect>[0]): GoFishNode => {
  *  documented front for this. Its channels are the ones `blank()` takes: a
  *  data-driven `w`/`h`, and a `fill` that still seeds the unit color scale.
  *  IR type `blank`. */
-export const baseBlank = createMark(Blank, MARK_CHANNELS.blank, "blank");
+export const baseBlank = createMark(Blank, MARK_CHANNELS.blank, "blank", {
+  overRows: true,
+});

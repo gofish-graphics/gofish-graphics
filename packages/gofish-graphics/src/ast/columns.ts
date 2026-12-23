@@ -1,0 +1,237 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki The Mark Factory — /internals/frontend/mark-factory
+// </gofish-wiki>
+
+/**
+ * Columns: the values a channel has over the rows a mark holds
+ * (`GoFishNode.rowCount`).
+ *
+ * A mark drawn once per row of a table is one node that holds the rows, and
+ * each of its channels is one value (the same for every row) or a column (one
+ * per row). There are two kinds of column:
+ *
+ * - {@link NumberColumn}: data numbers of one quantity, in a `Float64Array`.
+ *   It is a data value as far as a type is concerned (`isValue`, its
+ *   quantity, its field), whose datum is an interval ({@link rangeOf})
+ *   rather than one number.
+ * - {@link CodeColumn}: any other values (a fill's), as the distinct ones in
+ *   the order the rows first have them, and each row's index into that list
+ *   in a `Uint32Array`. So a pass that reads the values (the color pass)
+ *   reads each distinct value once, in the order it would meet them in the
+ *   rows.
+ *
+ * A shape is written over one row: it reads a channel with {@link at}, which
+ * is the value itself where there is no column. So a mark with one row is the
+ * same code as a mark with many.
+ */
+import {
+  DatumValueImpl,
+  getValue,
+  getValueColorOps,
+  getValueField,
+  getValueFieldType,
+  getValueOffset,
+  getValueScale,
+  getQuantity,
+  isValue,
+  scaleValue,
+  type MaybeValue,
+} from "./data";
+import type { Interval } from "../util/interval";
+
+/** Data numbers of one quantity, one per row. */
+export class NumberColumn extends DatumValueImpl {
+  /** The least and the greatest of the values. */
+  readonly range: Interval;
+
+  /** `like` is any value of the column: the quantity, field, type and scale
+   *  they share. */
+  constructor(
+    readonly values: Float64Array,
+    private readonly like: MaybeValue<number>
+  ) {
+    super(
+      undefined,
+      getQuantity(like),
+      undefined,
+      undefined,
+      getValueField(like),
+      getValueFieldType(like),
+      getValueScale(like)
+    );
+    // A column has no one datum, so a reader that asks for it is a reader
+    // that has not been written over rows.
+    Object.defineProperty(this, "datum", {
+      get: () => {
+        throw new Error(
+          "[gofish] a column was read as one value. Read a row of it with " +
+            "at(column, row), or all of it with rangeOf(column)."
+        );
+      },
+    });
+    let [min, max] = [Infinity, -Infinity];
+    for (const v of values) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    this.range = { min, max };
+  }
+
+  /** The value of one row, as a mark with that row alone would hold it. */
+  at(row: number): DatumValueImpl {
+    return new DatumValueImpl(
+      this.values[row],
+      this.quantity,
+      undefined,
+      undefined,
+      this.field,
+      this.fieldType,
+      this._scale
+    );
+  }
+
+  override scaledBy(k: number): NumberColumn {
+    return new NumberColumn(
+      this.values.map((v) => k * v),
+      scaleValue(k, this.like)
+    );
+  }
+}
+
+/** Values of any kind, one per row: the distinct ones, in the order the rows
+ *  first have them, and each row's index into them. */
+export class CodeColumn<T> {
+  constructor(
+    readonly codes: Uint32Array,
+    readonly distinct: readonly T[]
+  ) {}
+
+  at(row: number): T {
+    return this.distinct[this.codes[row]];
+  }
+
+  map<U>(f: (value: T) => U): CodeColumn<U> {
+    return new CodeColumn(this.codes, this.distinct.map(f));
+  }
+}
+
+/** A channel over a mark's rows: one value for all of them, or a column. */
+export type OverRows<T> = T | CodeColumn<T>;
+
+/** A channel's value in one row. */
+export const at = <T>(channel: OverRows<T>, row: number): T =>
+  channel instanceof CodeColumn || channel instanceof NumberColumn
+    ? (channel.at(row) as T)
+    : (channel as T);
+
+/** An axis of a mark's box in one row: its center and its size there. A mark
+ *  over many rows has no other end of its own (`marks/rowMarks.ts`). */
+export const inRow = <I extends { center?: any; size?: any }>(
+  interval: I,
+  row: number
+): I => ({
+  ...interval,
+  center: at(interval.center, row),
+  size: at(interval.size, row),
+});
+
+/** The least and the greatest number a channel has over the rows. */
+export const rangeOf = (channel: MaybeValue<number>): Interval => {
+  if (channel instanceof NumberColumn) return channel.range;
+  const v = getValue(channel)!;
+  return { min: v, max: v };
+};
+
+/** `f` of a channel's value in every row. */
+export const mapRows = <T, U>(
+  channel: OverRows<T>,
+  f: (value: T) => U
+): OverRows<U> =>
+  channel instanceof CodeColumn ? channel.map(f) : f(channel as T);
+
+/** The distinct values of a channel over the rows. */
+export const valuesOf = <T>(channel: OverRows<T>): readonly T[] =>
+  channel instanceof CodeColumn ? channel.distinct : [channel as T];
+
+/** The distinct values of several channels (a fill and a stroke), in the
+ *  order the rows meet them: all of a row's, then the next row's. */
+export const valuesInOrder = <T>(
+  ...channels: readonly OverRows<T>[]
+): readonly T[] => {
+  if (!channels.some((c) => c instanceof CodeColumn)) return channels as T[];
+  const met: { row: number; value: T }[] = [];
+  for (const c of new Set(channels)) {
+    if (!(c instanceof CodeColumn)) {
+      met.push({ row: 0, value: c });
+      continue;
+    }
+    // Codes are given out in the order the rows meet them.
+    let next = 0;
+    c.codes.forEach((code, row) => {
+      if (code === next) met.push({ row, value: c.distinct[next++] });
+    });
+  }
+  return met.sort((a, b) => a.row - b.row).map((m) => m.value);
+};
+
+/** Whether two data values differ in their datum alone. */
+const alike = (a: MaybeValue<unknown>, b: MaybeValue<unknown>): boolean =>
+  getQuantity(a) === getQuantity(b) &&
+  getValueField(a) === getValueField(b) &&
+  getValueFieldType(a) === getValueFieldType(b) &&
+  getValueScale(a) === getValueScale(b);
+
+/** Whether a data value is its datum and nothing more. */
+const isPlain = (v: MaybeValue<unknown>): boolean =>
+  getValueOffset(v) === 0 && getValueColorOps(v).length === 0;
+
+/**
+ * A channel's values, one per row, as a channel over the rows: the value
+ * itself when every row has the same one, a {@link NumberColumn} for data
+ * numbers of one quantity when `numeric`, and otherwise a
+ * {@link CodeColumn}. Undefined when the rows' values are of different kinds
+ * (data and literals, two quantities, a value with a pixel offset, a number
+ * that is not finite), which no one column holds.
+ */
+export const columnOf = <T>(
+  values: ArrayLike<T>,
+  numeric: boolean
+): OverRows<T> | undefined => {
+  const first = values[0];
+  const data = isValue(first as MaybeValue<unknown>);
+  if (!data) {
+    for (let i = 1; i < values.length; i++)
+      if (!Object.is(values[i], first)) return undefined;
+    return first;
+  }
+  const one = first as MaybeValue<any>;
+  if (!isPlain(one)) return undefined;
+  const plain = (v: MaybeValue<any>) =>
+    v === one || (isValue(v) && isPlain(v) && alike(v, one));
+  if (numeric) {
+    const numbers = new Float64Array(values.length);
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i] as MaybeValue<any>;
+      if (!plain(v) || !Number.isFinite(getValue(v))) return undefined;
+      numbers[i] = getValue(v);
+    }
+    const column = new NumberColumn(numbers, one);
+    const { min, max } = column.range;
+    return min === max ? first : (column as T);
+  }
+  const codes = new Uint32Array(values.length);
+  const distinct: T[] = [];
+  const codeOf = new Map<unknown, number>();
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i] as MaybeValue<any>;
+    if (!plain(v)) return undefined;
+    const key = getValue(v);
+    let code = codeOf.get(key);
+    if (code === undefined) {
+      codeOf.set(key, (code = distinct.length));
+      distinct.push(values[i]);
+    }
+    codes[i] = code;
+  }
+  return distinct.length === 1 ? first : new CodeColumn(codes, distinct);
+};

@@ -327,6 +327,7 @@ function reflectedView(target: Placeable): Placeable {
     get dims() {
       return orientDims(target.dims, -1);
     },
+    rowDims: (row: number) => orientDims(target.rowDims(row), -1),
     get transform() {
       const t = target.transform;
       return t && orientTransform(t, -1);

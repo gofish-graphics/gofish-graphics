@@ -5,6 +5,7 @@
 import {
   GoFishNode,
   placedByOwnData,
+  spaceInParent,
   type Background,
   type ChainMembers,
   type Page,
@@ -424,7 +425,7 @@ export const layer = createNodeOperatorSequential(
         key: c.uid,
         extent: extents[i]?.[axis],
         stackPlace: placeExtent(i, axis),
-        space: c.resolveUnderlyingSpace()[axis],
+        space: spaceInParent(c, axis),
         visualized: isVisualized(partAt(layerTypes!.parts[axis], i, axis)),
         standIn: c instanceof GoFishRef,
         fromRefs: placedFromRefs(c),
@@ -1579,7 +1580,7 @@ export const layer = createNodeOperatorSequential(
               undefined,
             ];
             const childMaps = childPosScalesFor(
-              (children[i] as GoFishNode)._underlyingSpace,
+              [spaceInParent(child, 0), spaceInParent(child, 1)],
               targetDims,
               effectivePosScales,
               seats

@@ -46,7 +46,12 @@ import {
   drawnRowPoints,
   type DrawnRowPoint,
 } from "../ast/displayList/drawnRowPoints";
-import { breadthFirst, GoFishNode, placedByOwnData } from "../ast/_node";
+import {
+  breadthFirst,
+  GoFishNode,
+  nodeOfItem,
+  placedByOwnData,
+} from "../ast/_node";
 import { chainOn } from "../ast/layoutWarnings";
 import { inCoordinateSpace } from "../ast/axisDirection";
 import {
@@ -264,7 +269,8 @@ export function candidatesOf(
   let painted = 0;
   walkItems(items, (item, at) => {
     const order = painted++;
-    const m = item.id !== undefined ? owner.get(item.id) : undefined;
+    const m =
+      item.id !== undefined ? owner.get(nodeOfItem(item.id)) : undefined;
     if (m === undefined) return;
     let drawn = parts.get(m);
     if (drawn === undefined) parts.set(m, (drawn = emptyDrawn()));

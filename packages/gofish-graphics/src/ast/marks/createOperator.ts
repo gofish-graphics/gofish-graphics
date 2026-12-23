@@ -67,6 +67,12 @@ import type {
 } from "../channels";
 import { discretePosition } from "../data";
 import { copyColumnTypes } from "../schema";
+import {
+  isNeedsNodes,
+  oneMark,
+  type NeedsNodes,
+  type RowPlaces,
+} from "./rowMarks";
 import { KeyCell } from "../cells";
 import { fieldNameOf, isChunk } from "../data";
 import { splitByOf, type SplitKey } from "../datumProjection";
@@ -224,6 +230,9 @@ export type ModifierConfig<Args extends any[] = any[]> = {
     ...args: Args
   ) => void | Promise<void>;
   tag?: (wrapped: Mark<any>, base: Mark<any>, ...args: Args) => void;
+  /** It acts on each mark inside what it is chained on, so those marks are
+   *  a node each (`LayerContext.oneByOne`). */
+  oneByOne?: boolean;
   /** Called once per chained call, with the arguments it was given; what
    *  it returns is what `apply` and `resolveArgs` receive, for every node
    *  the call reaches (`.label()` adds the one call identity they share). */
@@ -340,7 +349,9 @@ function modifierMethod(
       key?: string | number,
       given?: LayerContext
     ) => {
-      const layerContext = markContext(given);
+      const layerContext = cfg.oneByOne
+        ? markContext(given).matchedOneByOne()
+        : markContext(given);
       const raw = await callMark(base, d, key, layerContext);
       // Resolved once per input, however many nodes it produces.
       const applied = resolveArgs ? await resolveArgs([d]) : args;
@@ -719,6 +730,7 @@ export const hiddenModifier = datumValueModifier<boolean>(
  */
 export const transitionModifier = {
   name: "transition",
+  oneByOne: true,
   apply: (node, _layerContext, _datum, spec) => {
     recordMarkTransition(node, spec);
   },
@@ -984,6 +996,21 @@ export type OperatorConfig<Datum, Options> = {
    * keys the operator's descriptor declares.
    */
   serialize?: string;
+  /** It follows each mark inside its children from one child to the next
+   *  (`time.sequence`), so those marks are a node each
+   *  (`LayerContext.oneByOne`). */
+  oneByOne?: boolean;
+  /**
+   * How this operator places the marks of its split when data alone places
+   * them, so one mark can hold all the rows (`marks/rowMarks.ts`), given its
+   * options as written and as `layout` takes them. An operator that declares
+   * nothing always gets a node per entry.
+   */
+  placesRows?: (
+    opts: Options,
+    layoutOpts: Options,
+    count: number
+  ) => RowPlaces | NeedsNodes;
 };
 
 /** Stamp a combinator-form mark with its IR-serialization tag. `__combinator`
@@ -1397,6 +1424,9 @@ export function createOperator<Datum, Options extends Record<string, any>>(
     given?: Options,
     marks?: MarkChild[] | Promise<MarkChild[]>
   ): TranslatableOperator<Datum[], Datum[]> | NameableMark<Datum[]> {
+    /** The scope this operator's marks are built in. */
+    const scopeOf = (given: LayerContext | undefined): LayerContext =>
+      cfg.oneByOne ? markContext(given).matchedOneByOne() : markContext(given);
     // A strategy kind used bare is read as its value from here on. Options
     // left out are none (`group()`).
     const opts = withKindValues(given ?? ({} as Options));
@@ -1405,7 +1435,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
       const withChildren =
         (children: MarkChild[] | Promise<MarkChild[]>): Mark<Datum[]> =>
         async (d: Datum[], key?: string | number, given?: LayerContext) => {
-          const layerContext = markContext(given);
+          const layerContext = scopeOf(given);
           // Marks may be a Promise<Mark[]> when produced by helpers like
           // `map(...)` — await before mapping. Entries may also be already
           // resolved nodes (e.g. `ref(...)`) rather than mark functions, so
@@ -1481,7 +1511,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         key?: string | number,
         given?: LayerContext
       ) => {
-        const layerContext = markContext(given);
+        const layerContext = scopeOf(given);
         // Expand-kind marks (e.g. `cut`) consume the whole group at once and
         // emit N nodes 1:1 with the data — so the operator hands them a single
         // leaf containing all rows, regardless of the operator's own `split`
@@ -1526,6 +1556,36 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         const leafMark = resolveMark
           ? await resolveMark([...entries.values()])
           : mark;
+        // The options `layout` takes, read once, and only after the marks
+        // unless the mark holds the rows itself.
+        let layoutOpts: ReturnType<typeof buildLayoutOpts<Datum, Options>>;
+        const readLayoutOpts = () =>
+          (layoutOpts ??= buildLayoutOpts(
+            cfg.channels,
+            opts,
+            d,
+            entries,
+            splitLayoutOpts,
+            layerContext,
+            cfg.serialize
+          ));
+        if (cfg.placesRows !== undefined) {
+          const placesRows = cfg.placesRows;
+          const one = await oneMark({
+            mark: leafMark,
+            modified:
+              groupModifiers.length > 0 || transitionState !== undefined,
+            groups: [...entries.values()],
+            data: d,
+            places: async () =>
+              placesRows(opts, (await readLayoutOpts())[0], entries.size),
+            context: layerContext,
+          });
+          if (!isNeedsNodes(one)) {
+            keepNotes(one, (await readLayoutOpts())[1]);
+            return one;
+          }
+        }
         // Route each leaf through applyMark so expand-kind marks (e.g. `cut`)
         // can return arrays that we flatten across leaves. A per-item mark is
         // called once per leaf and applyMark wraps its node in a singleton.
@@ -1611,15 +1671,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           }
         );
         const nodes = nodesPerLeaf.flat();
-        const [lowOpts, notes] = await buildLayoutOpts(
-          cfg.channels,
-          opts,
-          d,
-          entries,
-          splitLayoutOpts,
-          layerContext,
-          cfg.serialize
-        );
+        const [lowOpts, notes] = await readLayoutOpts();
         // Carry the grouping field (e.g. spread's `by`) into the node operator
         // so it can stamp the ORDINAL space it builds with a `measure` — the
         // discrete axis names itself off its own space, mirroring how a

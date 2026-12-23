@@ -153,6 +153,19 @@ export class DatumValueImpl {
     return this._withColorOp({ op: "darken", amount });
   }
 
+  /** @internal {@link scaleValue}'s value for a data value. */
+  scaledBy(k: number): DatumValueImpl {
+    return new DatumValueImpl(
+      k * this.datum,
+      this.quantity,
+      undefined,
+      undefined,
+      this.field,
+      this.fieldType,
+      k * (this._scale ?? 1)
+    );
+  }
+
   private _withColorOp(op: ColorOp): DatumValueImpl {
     return new DatumValueImpl(
       this.datum,
@@ -189,17 +202,17 @@ export const scaleValue = (
   k: number,
   s: MaybeValue<number>
 ): MaybeValue<number> =>
-  isValue(s)
-    ? new DatumValueImpl(
-        k * getValue(s),
-        getQuantity(s),
-        undefined,
-        undefined,
-        getValueField(s),
-        getValueFieldType(s),
-        k * getValueScale(s)
-      )
-    : k * s;
+  !isValue(s)
+    ? k * s
+    : s instanceof DatumValueImpl
+      ? s.scaledBy(k)
+      : new DatumValueImpl(
+          getValue(s),
+          getQuantity(s),
+          undefined,
+          undefined,
+          getValueField(s)
+        ).scaledBy(k);
 
 /** The factor a data value was scaled by from the value a channel read
  *  ({@link scaleValue}), 1 when it was not: a circle's diameter is its

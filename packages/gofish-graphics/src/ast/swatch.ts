@@ -10,16 +10,18 @@
  * of its style.
  */
 import type { PaintValue } from "./paint";
+import type { OverRows } from "./columns";
 import type { Mark } from "./types";
 
 /** The style a mark hands to its swatch: its paints as its channels read
- *  them, and its fixed pen and opacity. Its size and place stay out. */
+ *  them, over the rows it holds, and its fixed pen and opacity. Its size and
+ *  place stay out. */
 export type SwatchStyle = {
-  fill?: PaintValue;
-  stroke?: PaintValue;
+  fill?: OverRows<PaintValue>;
+  stroke?: OverRows<PaintValue>;
   strokeWidth?: number;
   strokeDasharray?: string;
-  opacity?: number;
+  opacity?: OverRows<number>;
   fillOpacity?: number;
 };
 

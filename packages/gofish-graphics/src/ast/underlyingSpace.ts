@@ -16,6 +16,7 @@ import {
   isValue,
   type MaybeValue,
 } from "./data";
+import { rangeOf } from "./columns";
 import {
   declaredVar,
   MeasureClash,
@@ -226,12 +227,16 @@ export const amounts = (
 ): CONTINUOUS_TYPE => withVector(spanSpace(dataInterval, origin, units));
 
 /** The space of a datum magnitude `size`: `[0, v]` in the datum's units, as
- *  {@link amounts}. */
+ *  {@link amounts}; over many rows, up to the largest. */
 export const magnitude = (
   size: MaybeValue<number | undefined>,
   origin: "free" | "none" = "free"
 ): CONTINUOUS_TYPE =>
-  amounts(interval(0, getValue(size)!), valueUnits(size), origin);
+  amounts(
+    interval(0, rangeOf(size as MaybeValue<number>).max),
+    valueUnits(size),
+    origin
+  );
 
 /** The units of a difference of two values in units `r`: in the unit the
  *  declared unit names as its `difference`, on no calendar. A difference of
@@ -596,10 +601,14 @@ export const isVisualized = (space: UnderlyingSpace | undefined): boolean =>
   space?.kind === "continuous" || space?.kind === "ordinal";
 
 /** The space of a datum point: a pinned zero-width interval at `pos`, with
- *  the datum's units (on a calendar when the datum is a time). */
-const pointAt = (pos: MaybeValue<number | undefined>): CONTINUOUS_TYPE => {
-  const at = getValue(pos) ?? 0;
-  return CONTINUOUS(interval(at, at), "pinned", valueUnits(pos));
+ *  the datum's units (on a calendar when the datum is a time). For a mark
+ *  over many rows (`columns.ts`), whose `pos` is a column of points, it is
+ *  the interval that holds them, the union of the rows' points. */
+export const pointAt = (
+  pos: MaybeValue<number | undefined>
+): CONTINUOUS_TYPE => {
+  const { min, max } = rangeOf(pos as MaybeValue<number>);
+  return CONTINUOUS(interval(min ?? 0, max ?? 0), "pinned", valueUnits(pos));
 };
 
 /** `space` over `cells` (see {@link CONTINUOUS_TYPE.cells}), or `space`
@@ -673,7 +682,11 @@ export const glyphAxis = (
 ): UnderlyingSpace => {
   if (!isValue(size)) return isValue(pos) ? pointAt(pos) : UNDEFINED;
   if (isValue(pos))
-    return spanSpace(interval(0, getValue(size)!), "none", valueUnits(size));
+    return spanSpace(
+      interval(0, rangeOf(size as MaybeValue<number>).max),
+      "none",
+      valueUnits(size)
+    );
   return magnitude(size, isAesthetic(pos) ? "none" : "free");
 };
 
