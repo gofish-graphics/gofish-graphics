@@ -6,8 +6,8 @@ It enforces two rules for pull requests opened by Claude in this repo:
 1. PRs are always opened as drafts.
 2. A PR may be marked ready for review only after both the `simplify` and
    `code-review` skills have run on THAT PR in the current session, after the
-   last time that same PR was successfully marked ready. A skill run is a Skill tool call (its `args`) or the user typing the
-   slash command (`<command-name>/simplify</command-name>` with its
+   last time that same PR was successfully marked ready. A skill run is a Skill
+   tool call (its `args`) or the user typing the slash command (`<command-name>/simplify</command-name>` with its
    `<command-args>`). Skill calls and mark-readys are read from the session
    transcript and from the transcripts of its subagents
    (`<session>/subagents/**/agent-*.jsonl`), ordered by timestamp. A slash
@@ -227,6 +227,8 @@ def fetch_pr(target):
         # Not `gh pr view`, which is blocked in Claude cloud sessions.
         out = subprocess.run(
             ["gh", "api", "repos/{owner}/{repo}/pulls" + query],
+            # A cloud session with two repositories starts outside both, so name ours.
+            cwd=Path(__file__).resolve().parent,
             capture_output=True, text=True, timeout=GH_TIMEOUT_S, check=True).stdout
         data = json.loads(out)
         pr = data if number else data[0]
