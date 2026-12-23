@@ -189,7 +189,7 @@ function Enclose(
             own.some((e) => e === undefined)
           )
             return undefined;
-          return padExtent(hullExtent(...(own as Extent[])), padding);
+          return padExtent(hullExtent(own as Extent[]), padding);
         }) as [Extent | undefined, Extent | undefined],
       layout: (size, scales, children, node, space) => {
         for (const axis of [0, 1] as const) {

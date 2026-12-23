@@ -16,6 +16,7 @@ import type { HasUnit } from "./schema";
 import type { Slot } from "./solver/scopes";
 import { isFullTurn } from "./dims";
 import { isFr, printLength, type Length, type LengthValue } from "./length";
+import { maxOf, minOf } from "../util/arrays";
 
 /**
  * A problem layout found and drew through anyway (#493): the render keeps
@@ -285,12 +286,12 @@ function groupedPart(
   { amount, rounding }: Written
 ): string {
   if (sizes.length === 1) return key;
-  const same = !Pwl.overflows(Math.max(...sizes), Math.min(...sizes), rounding);
+  const same = !Pwl.overflows(maxOf(sizes), minOf(sizes), rounding);
   if (same) return `${key}, ×${sizes.length}`;
   if (sizes.length <= 4) return `${key}, ${sizes.map(amount).join(" + ")}`;
   return (
-    `${key}, ×${sizes.length} from ${amount(Math.min(...sizes))} ` +
-    `to ${amount(Math.max(...sizes))}`
+    `${key}, ×${sizes.length} from ${amount(minOf(sizes))} ` +
+    `to ${amount(maxOf(sizes))}`
   );
 }
 

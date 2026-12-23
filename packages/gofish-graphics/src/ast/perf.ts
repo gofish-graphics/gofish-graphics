@@ -29,7 +29,7 @@
  * elaboration), `embed` (per-dim embedding-flag authoring, `resolveEmbedding`),
  * `claims` (the root's claim walk, `resolveExtent`, and its scope solve),
  * `solve` (constraint solve), `lower` (display-list lowering), `paint`
- * (display-item → SVG JSX).
+ * (display items → SVG markup → elements, live channels included).
  *
  * The recognized counts are: `nodes` (scene-graph nodes in the fully elaborated
  * tree the solver sees, recorded just before `solve`) and `displayItems` (items

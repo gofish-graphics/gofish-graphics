@@ -15,9 +15,10 @@
  *
  * The solver knows nothing about marks. A leaf carries an opaque payload (the
  * build-in passes its effects and target marks through here), so this file
- * has no imports and is unit-tested on its own
+ * imports only a max over arrays and is unit-tested on its own
  * (`src/tests/buildSchedule.test.ts`).
  */
+import { maxOf } from "../util/arrays";
 
 /** Which child a stagger starts from (the GSAP / Motion `from` vocabulary).
  *  `"first"` walks the groups in order, `"last"` in reverse, `"center"` from
@@ -72,7 +73,7 @@ export function solveSchedule<T>(clip: Clip<T>): Schedule<T> {
     if (layout === undefined) {
       layout = layoutGroup(
         c.arrangement,
-        c.groups.map((g) => Math.max(0, ...g.map(durationOf)))
+        c.groups.map((g) => maxOf(g.map(durationOf), 0))
       );
       layouts.set(c, layout);
     }
@@ -106,7 +107,10 @@ function layoutGroup(
 ): GroupLayout {
   const n = durations.length;
   const end = (offsets: number[]) =>
-    Math.max(0, ...offsets.map((o, g) => o + durations[g]));
+    maxOf(
+      offsets.map((o, g) => o + durations[g]),
+      0
+    );
   if (arrangement.kind === "parallel") {
     const offsets = durations.map(() => 0);
     return { offsets, duration: end(offsets) };
@@ -150,7 +154,10 @@ function layoutGroup(
     waves.forEach((wave, w) => {
       if (w > 0) t += spacing;
       for (const g of wave) offsets[g] = t;
-      t += Math.max(0, ...wave.map((g) => durations[g]));
+      t += maxOf(
+        wave.map((g) => durations[g]),
+        0
+      );
     });
     return { offsets, duration: end(offsets) };
   }
@@ -161,7 +168,7 @@ function layoutGroup(
   // total, so δ = w·d / (W − w·(W − 1)): 0 at w = 0 (together) and d at
   // w = 1 (each wave starts as the one before it ends).
   const W = waves.length;
-  const d = Math.max(0, ...durations);
+  const d = maxOf(durations, 0);
   const step = lag !== undefined ? lag : (dwell! * d) / (W - dwell! * (W - 1));
   waves.forEach((wave, w) => {
     for (const g of wave) offsets[g] = w * step;

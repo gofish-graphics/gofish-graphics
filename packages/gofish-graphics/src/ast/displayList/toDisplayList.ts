@@ -15,7 +15,7 @@
  * continuous y axis grows upward because its operators place it that way, see
  * `axisDirection.ts`), and layout places the graphic on the canvas, so a
  * layout point `(gx, gy)` is its screen point. The display
- * list needs no further transform — the reference SVG backend
+ * list needs no further transform — the SVG writer
  * (`DisplayList.displayListToSVG`) emits it verbatim.
  *
  * Each primitive owns its lowering (`lower` on the factory → `INTERNAL_lower`);

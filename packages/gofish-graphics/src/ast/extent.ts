@@ -63,7 +63,7 @@ export const Extent = (
 });
 
 /** The hull of claims: each side is the envelope of theirs. */
-export const hullExtent = (...extents: Extent[]): Extent =>
+export const hullExtent = (extents: readonly Extent[]): Extent =>
   Extent(
     Pwl.envelope(extents.map((e) => e.ascent)),
     Pwl.envelope(extents.map((e) => e.descent))

@@ -7,24 +7,12 @@ export {
 } from "./validate.js";
 export { exampleBars, examplePetal, allExamples } from "./examples.js";
 export { DISPLAY_LIST_JSON_SCHEMA } from "./jsonSchema.js";
-export { displayListToSVG } from "./render.js";
+export { displayListToSVG, paintItems, type PaintOptions } from "./render.js";
+export { channelAttribute, channelValue } from "./attributes.js";
 export {
   compositeLayers,
-  compositePlan,
   type CompositeLayer,
   type CompositeMask,
-  type CompositePlan,
 } from "./composite.js";
-export {
-  filterAttribute,
-  filterAttributes,
-  filterKey,
-  filterMarkup,
-} from "./filter.js";
-export { documentDefs, type DocumentDefs } from "./defs.js";
-export {
-  patternAttributes,
-  patternContent,
-  patternKey,
-  paintAttribute,
-} from "./pattern.js";
+export { type DocumentDefs } from "./defs.js";
+export { patternKey } from "./pattern.js";

@@ -48,6 +48,8 @@ declare global {
   interface Window {
     __listSyntheticFamilies__: () => {
       count: string[];
+      /** Per count family, the largest `n` of its normal sweep. */
+      maxN: Record<string, number>;
       nest: boolean;
     };
     __runSyntheticBench__: (
@@ -62,6 +64,9 @@ declare global {
 
 window.__listSyntheticFamilies__ = () => ({
   count: Object.keys(countFamilies),
+  maxN: Object.fromEntries(
+    Object.entries(countFamilies).map(([name, f]) => [name, f.maxN])
+  ),
   nest: true,
 });
 
@@ -73,7 +78,8 @@ window.__runSyntheticBench__ = async (
   const root = document.getElementById("bench-root")!;
   root.innerHTML = "";
 
-  const spec = family === "nest" ? nestFamily(n) : countFamilies[family]?.(n);
+  const spec =
+    family === "nest" ? nestFamily(n) : countFamilies[family]?.spec(n);
   if (!spec) throw new Error(`Unknown synthetic family: ${family}`);
 
   const renderOpts: RenderOpts = { w: opts?.w ?? 800, h: opts?.h ?? 600 };

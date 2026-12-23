@@ -7,8 +7,8 @@
  * per-channel reactive thunks.
  *
  * A `live()` channel bakes a datum-bound thunk here at lower time; `paintSVG`
- * looks the item up and, if present, CALLS each thunk in JSX attribute
- * position so Solid tracks the signal reads and patches only that attribute.
+ * looks the item up and, if present, calls each thunk in a render effect of its
+ * own, so Solid tracks the signal reads and patches only that attribute.
  * The thunks live OUTSIDE the display item on purpose: display items flow into
  * serialization and normalized-DOM captures, and the gofish-ir display-list
  * types must stay pure data (no function values).
