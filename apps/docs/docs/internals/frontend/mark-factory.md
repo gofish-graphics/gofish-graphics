@@ -418,7 +418,10 @@ methods:
   a live chart, which paints no titles, it records on every node a request:
   its rows, a key from its call and its data, and the rows its box shows when the call
   names its fields (checked there, so a missing field fails the render);
-  without a list, the rows are made only for the focused node. The mark
+  without a list, the rows are made only for the focused node. On a mark
+  that is another mark, moved (`.translate`) or with others attached to it
+  (`attach`, `.anchors`), the tooltip is that mark's, wherever it is in the
+  chain (`marks/describedMark.ts`). The mark
   also reads its chart's focus, so a change of focus re-runs the chart, and
   a chart whose resolve read no focus lowers no tooltip layer
   (`hasTooltips`). The render lowers the box after the labels, as a layer over its selection (`tooltipLayer` in
@@ -516,6 +519,31 @@ are, so `layer({ w: "length" }, [...])` has a data-valued size, as
 `.translate()` is structural: `attachModifiers` maps the base mark to a new mark
 whose produced node is wrapped by a translation node. This keeps the modifier
 independent from the wrapped mark's channel grammar.
+
+`.anchors({ in: ..., out: ... })` is structural the same way (#47,
+`marks/attach.ts`). It is short for the public `attach` combinator: each set
+becomes an `attach({ at, alignment }, [...])` (an `Attach` node,
+`graphicalOperators/attach.tsx`) of the mark so far and the set's chart,
+`flow(...).mark(blank({ h: size }).name(createName(key)))` (`w` on a y
+edge), which `flow(...).anchor(...)` makes `axes: false`, since hidden marks
+have nothing to label. An anchor is a `blank`: there is no mark of its own for
+it. `anchor(...)` is `flow().anchor(...)`. `attach` is one-sided: it lays
+its first child, the mark, out alone, so its box, space and claim are the mark's, then lays each
+other child out in the space of the mark's edge `at`: as long as the edge,
+with the scales the mark got, and with no room across. The others change
+nothing about the mark. The edge is a side of the mark's box. A data size
+there is on the mark's scale when the mark has a data size along the edge.
+When neither the mark nor its siblings have one, there is no scale to share,
+and the content takes the edge's length in proportion. `attach` pins each
+content on the edge and, by `alignment`, at the edge's middle (the default),
+start or end. The whole is then made a component (`componentMark`, the mark
+a Python `@mark` makes), so the sets' names are its own. The seal draws
+nothing, so nested `attach`es a user writes out draw the same. The wire is
+that written-out form: nested `attach` combinators, the outermost with
+`__scope: true`, and each anchor named by a token sentinel. A set is read
+back by its name, as any scoped name is: `selectAll("nodes").in` is a path
+([names and scoping](/internals/core/names-and-scoping)). `join`
+takes its key as one shared field name or as one `{ left: "right" }` pair.
 
 ## Adding a new mark
 
@@ -749,8 +777,7 @@ propagates the tag through `.name()`/`.label()`/`.zOrder()` chaining so those
 still target the connector. The pairwise `{from, to}` form is never tagged.
 
 `ChartBuilder.mark()` only rewrites when the chart's own data still needs
-anchors drawn for it (`!usesPreviousLayerMarks() && !(data instanceof
-GoFishRef)`) — a relational mark applied directly to an already-drawn refs
+anchors drawn for it (`!usesPreviousLayerMarks() && !isSelection(data)`) — a relational mark applied directly to an already-drawn refs
 bag (`chart(selectAll("bars")).mark(ribbon(opts))`, or an empty-scope
 `chart()` tier inside `.layer(...)`) keeps its direct bag-form meaning
 unfused, since there's nothing to anchor; `along` or an anchor key on
@@ -819,9 +846,8 @@ builder has in hand. Two call sites run it:
 
 Both guard on the same "fuses over THIS chart's own flow" boundary
 `dataNeedsAnchors` already checks — `!usesPreviousLayerMarks() &&
-!(this.data instanceof GoFishRef)` — so a chart over a selection
-(`chart(ref(...))` or `chart(selectAll(...))`; the check reads the
-`chart(...)` argument, never the items of a list) or the
+!isSelection(this.data)` — so a chart over a selection
+(`chart(ref(...))`, `chart(selectAll(...))` or a list of `selectAll(...)`s) or the
 nested `chart().flow(group({by})).mark(line())` idiom never gets a default
 injected; both keep their pre-#752 meaning exactly, and using `along` on
 either throws instead (see the previous section).

@@ -29,11 +29,17 @@ import {
   RenderableBuilder,
 } from "../ast/marks/chartBuilder";
 import { GoFishRef } from "../ast/_ref";
+import { isToken, type Token } from "../ast/createName";
 import { GoFishNode } from "../ast/_node";
 import { RelateOperand } from "../ast/constraints/relate";
 import { wireOf, type CoordWire } from "../ast/wire";
 import { flowStepMarkOf } from "../ast/marks/compose";
 import { nodeSelectionOf } from "../ast/nodeSelection";
+import {
+  isSelection,
+  selectedName,
+  selectionsOf,
+} from "../ast/marks/resolveRefData";
 import { typesToWire } from "../ast/schema";
 import { hasNoWireForm } from "../ast/groupExpr";
 import { holdsNode } from "../ast/scaleScopes";
@@ -48,8 +54,12 @@ interface SerializeTag {
   opts: AnyObject;
   __combinator?: true;
   children?: Mark<any>[] | Promise<Mark<any>[]>;
-  /** Set when `.name(layerName)` is chained on a mark. Strings pass through; Tokens become bridge-style sentinels. */
-  name?: string | { __gofish_token: string; __tag: string };
+  /** Set when `.name(layerName)` is chained on a mark: a string, or a
+   *  `createName` token, which the emitter writes as a token sentinel
+   *  (`{ __gofish_token, __tag }`, one id per token in the document). */
+  name?: string | Token;
+  /** Set on a component (`componentMark`): the IR's `__scope: true`. */
+  scope?: true;
   /** Set when `.label(accessor, options)` is chained on a mark or an
    *  operator's traversal form (createOperator.ts's `translateOperator` /
    *  bottom-of-`dual` attachment, and `labelModifier`'s mark-side tag).
@@ -141,8 +151,12 @@ function wireFields(
   return out;
 }
 
-/** Marks held as option values, each with the object its IR goes in. */
-type HeldMarks = { mark: unknown; ir: AnyObject }[];
+/** Marks held as option values, each with the object its IR goes in, and
+ *  the document's tables, whose tokens a held selection is named by. */
+type HeldMarks = {
+  marks: { mark: unknown; ir: AnyObject }[];
+  tables: TableIds;
+};
 
 /** The `Frontend.mapHeldNodes` callback that writes held nodes as they
  *  cross the wire: refs at once, and a held mark as an empty object put in
@@ -150,15 +164,17 @@ type HeldMarks = { mark: unknown; ir: AnyObject }[];
 const holdInto =
   (held: HeldMarks) =>
   (value: unknown, ref: string): unknown => {
-    if (ref !== "MarkIR") return nodesToIR(value);
+    if (ref === "SelectRefIR")
+      return selectRefIR(value as GoFishRef, held.tables);
+    if (ref !== "MarkIR") return nodesToIR(value, held.tables);
     const ir: AnyObject = {};
-    held.push({ mark: value, ir });
+    held.marks.push({ mark: value, ir });
     return ir;
   };
 
 /** Write each held mark's IR into its place, in order. */
-async function fillHeldMarks(held: HeldMarks, tables: TableIds): Promise<void> {
-  for (const { mark, ir } of held)
+async function fillHeldMarks({ marks, tables }: HeldMarks): Promise<void> {
+  for (const { mark, ir } of marks)
     Object.assign(ir, await markToIR(mark as Mark<any>, tables));
 }
 
@@ -188,13 +204,13 @@ function wireLabels(
  * `{ type: "select", layer: name, mode: "all" }`, the form chart data
  * takes. A ref to a node (not a name) has no wire form.
  */
-function nodesToIR(nodes: unknown): Frontend.NodeSelectionIR {
+function nodesToIR(nodes: unknown, tables: TableIds): Frontend.NodeSelectionIR {
   const selection = nodeSelectionOf(
     nodes,
     "toJSON: a value that names nodes (enclose's avoiding)"
   );
   return "all" in selection
-    ? (selectRefIR(selection.all) as Frontend.NodeSelectionIR)
+    ? (selectRefIR(selection.all, tables) as Frontend.NodeSelectionIR)
     : selection.items.map(nodeRefIR);
 }
 
@@ -232,14 +248,21 @@ function nodeRefIR(item: unknown): Frontend.RefMarkIR {
 
 /** A ref by a layer name (`ref(name)`, `selectAll(name)`) as its wire form,
  *  `SelectRefIR`: `multiplicity` becomes `mode`, emitted always so JS and
- *  Python IR agree. Only a string-layer ref has one. */
-function selectRefIR(r: GoFishRef): Frontend.SelectRefIR {
-  if (typeof r.selection !== "string")
+ *  Python IR agree, a `selectAll`'s path is its `path`, and a `createName`
+ *  token its sentinel. A `ref` by a token or a node has no such form. */
+function selectRefIR(r: GoFishRef, tables: TableIds): Frontend.SelectRefIR {
+  const named = selectedName(r);
+  if (named === undefined)
     throw new Error(
       "Cannot serialize a token/path/node-backed ref as a layer selection; " +
-        "only a string-layer ref (ref(name) / selectAll(name)) is serializable."
+        "only ref(name) and selectAll(name) are serializable."
     );
-  return { type: "select", layer: r.selection, mode: r.multiplicity ?? "one" };
+  return {
+    type: "select",
+    layer: isToken(named.name) ? tables.token(named.name) : named.name,
+    ...(named.path.length > 0 ? { path: named.path } : {}),
+    mode: r.multiplicity ?? "one",
+  };
 }
 
 /**
@@ -288,11 +311,25 @@ export async function toJSON(
  * The tables one document's walk collects: the rows of every chart in it
  * that has rows of its own, each under the id its `{type: "table", id}` data
  * names. Ids are minted in walk order (`t0`, `t1`, ...), and the same rows
- * object, used by two charts, is one table.
+ * object, used by two charts, is one table. The walk also numbers the
+ * `createName` tokens that name its marks (`token`).
  */
 class TableIds {
   readonly tables: Frontend.Tables = {};
   private readonly ids = new Map<object, string>();
+  private readonly tokenIds = new Map<symbol, string>();
+
+  /** A `createName` token as its wire sentinel. Each token in the document
+   *  gets an id of its own (`n0`, `n1`, ...), in walk order, so two marks
+   *  named by one token are named by one sentinel, as a Python `Token` is. */
+  token(token: Token): { __gofish_token: string; __tag: string } {
+    let id = this.tokenIds.get(token.__id);
+    if (id === undefined) {
+      id = `n${this.tokenIds.size}`;
+      this.tokenIds.set(token.__id, id);
+    }
+    return { __gofish_token: id, __tag: token.__tag };
+  }
 
   add(rows: AnyObject[]): Frontend.TableRef {
     let id = this.ids.get(rows);
@@ -393,9 +430,9 @@ async function chartBuilderToChartIR(
     // A chart's options cross the wire as any construct's do, by their
     // declared types (`Frontend.CHART_OPTIONS`: a palette's `Pattern.repeat`
     // unit is a held mark).
-    const held: HeldMarks = [];
+    const held: HeldMarks = { marks: [], tables };
     ir.options = wireFields(Frontend.CHART_OPTIONS, options, held);
-    await fillHeldMarks(held, tables);
+    await fillHeldMarks(held);
   }
   if (nodeZOrder !== undefined) {
     ir.zOrder = nodeZOrder;
@@ -424,9 +461,14 @@ function dataToIR(data: unknown, tables: TableIds): Frontend.DataIR {
   // chain, or the rows of the partition a chart in a mark position sits in.
   if (data === PREVIOUS_LAYER_MARKS) return { type: "previous-tier" };
   // A `GoFishRef` used as chart data (from `ref(name)` or `selectAll(name)`).
-  // Only string-layer references serialize; `multiplicity` ("one" | "all")
+  // Only references by a name serialize; `multiplicity` ("one" | "all")
   // becomes the wire `mode` (emitted unconditionally so JS and Python IR agree).
-  if (data instanceof GoFishRef) return selectRefIR(data);
+  if (data instanceof GoFishRef) return selectRefIR(data, tables);
+  // A list of `selectAll(...)`s: a list of the same.
+  if (isSelection(data))
+    return selectionsOf(data).map((r) =>
+      selectRefIR(r, tables)
+    ) as Frontend.DataIR;
   if (data instanceof DomainSource)
     return {
       type: "domain",
@@ -459,7 +501,7 @@ async function operatorToIR(
   // `markToIR` — see createOperator.ts's `attachChainedMethod` calls (its
   // `groupModifiers` list holds the `.name()` and `.label()` calls) and
   // `translateOperator`.
-  const held: HeldMarks = [];
+  const held: HeldMarks = { marks: [], tables };
   const ir = {
     type: tag.type,
     ...wireOpts("operator", tag.type, tag.opts, held),
@@ -467,7 +509,7 @@ async function operatorToIR(
     ...(tag.label !== undefined ? { label: wireLabels(tag.label, held) } : {}),
     ...(tag.translate !== undefined ? { translate: tag.translate } : {}),
   } as Frontend.OperatorIR;
-  await fillHeldMarks(held, tables);
+  await fillHeldMarks(held);
   return ir;
 }
 
@@ -521,9 +563,11 @@ async function markToIR(
   // Chained `.name()` / `.label()` calls land in dedicated tag slots; both
   // surface as top-level fields on the emitted leaf/combinator IR (matches
   // Python's `to_dict()` shape).
-  const held: HeldMarks = [];
+  const held: HeldMarks = { marks: [], tables };
   const chained: AnyObject = {};
-  if (tag.name !== undefined) chained.name = tag.name;
+  if (tag.name !== undefined)
+    chained.name = isToken(tag.name) ? tables.token(tag.name) : tag.name;
+  if (tag.scope) chained.__scope = true;
   if (tag.label !== undefined) chained.label = wireLabels(tag.label, held);
   if (tag.hidden !== undefined) chained.hidden = tag.hidden;
   if (tag.tooltip !== undefined) chained.tooltip = tag.tooltip;
@@ -532,7 +576,7 @@ async function markToIR(
   if (tag.__combinator) {
     const childrenResolved = await flatChildren(tag.children);
     const options = wireOpts("combinator-mark", tag.type, tag.opts, held);
-    await fillHeldMarks(held, tables);
+    await fillHeldMarks(held);
     // In order, so table ids are minted in walk order.
     const children: Frontend.MarkIR[] = [];
     for (const c of childrenResolved)
@@ -552,6 +596,6 @@ async function markToIR(
     ...wireOpts("leaf-mark", tag.type, tag.opts, held),
     ...chained,
   } as Frontend.LeafMarkIR;
-  await fillHeldMarks(held, tables);
+  await fillHeldMarks(held);
   return ir;
 }

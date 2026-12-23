@@ -1,3 +1,4 @@
+import type { AttachOptions } from "../graphicalOperators/attach";
 import { Frontend } from "gofish-ir";
 import { checkScales, type Scales } from "../scaleScopes";
 import { GoFishNode, type Background } from "../_node";
@@ -33,7 +34,7 @@ import {
   type TerminalMethods,
 } from "./terminals";
 import { expandComposedOperator } from "./compose";
-import { resolveRefData } from "./resolveRefData";
+import { isSelection, resolveRefData, selectionsOf } from "./resolveRefData";
 import { nameableMark, type RegistrationTag } from "./createOperator";
 import type { RelationalMark } from "./chart";
 import {
@@ -60,6 +61,21 @@ import { DomainSource, lateNode, scaleAt } from "../legends/domainSource";
  * previous tier's mark and pointing this tier's data at `selectAll(thatName)`.
  */
 export const PREVIOUS_LAYER_MARKS = Symbol("gofish-previous-layer-marks");
+
+/** The options of `anchor(...)`: `attach`'s, the edge of the
+ *  mark the anchors go on (`at`) and where they sit in its length
+ *  (`alignment`), and each anchor's `size`. */
+export type AnchorSinkOptions = AttachOptions & {
+  /** Each anchor's length along the edge (a field, a number of pixels, or a
+   *  length such as `fr(1)`). None: each anchor is a point. */
+  size?: unknown;
+};
+
+/** Anchors to hang on an edge (`anchor(...)`, `flow(...).anchor(...)`): the
+ *  chart that makes them, and where they go. The value of one key of a mark's `.anchors({ ... })`. */
+export type AnchorSink = AnchorSinkOptions & {
+  flow: ChartBuilder<any, any>;
+};
 
 export type ChartOptions = {
   /** The plot's width: pixels, a percent of the room the chart is laid out
@@ -801,6 +817,22 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   }
 
   /**
+   * End this flow in anchors, for a mark's `.anchors({ ... })`:
+   * `flow(...).anchor({ at, size, alignment })` is `chart({ axes: false })
+   * .flow(...).mark(blank({ h: size }))` (`w` on a y edge), with the edge
+   * of the mark the anchors are laid out along (`at`) and where they sit in
+   * its length (`alignment`), as `attach` takes them. The chart draws no
+   * axes: a row of hidden marks has nothing to label. `.anchors` reads it
+   * (`anchorsMark` in attach.ts); it is not a chart on its own.
+   */
+  anchor(sink: AnchorSinkOptions): AnchorSink {
+    return {
+      ...sink,
+      flow: this.with({ options: { ...this.state.options, axes: false } }),
+    };
+  }
+
+  /**
    * Stack another tier over this one. `child` is usually its own `Chart(...)`
    * pipeline; an empty `Chart()` scope (no data) inherits *this* tier's marks (so
    * `.layer(Chart().flow(group({by})).mark(ribbon()))` connects what you just
@@ -900,11 +932,9 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  mark into an anchor + connector) and `.layer()`'s (compute the default
    *  split/travel-direction for a bare relational-mark tier). */
   private hasOwnFlow(): boolean {
-    // A selection is a `GoFishRef` argument (a refs bag a tier binds at
+    // A selection is what `isSelection` says (a refs bag a tier binds at
     // resolve time is caught by `usesPreviousLayerMarks()`).
-    return (
-      !this.usesPreviousLayerMarks() && !(this.state.data instanceof GoFishRef)
-    );
+    return !this.usesPreviousLayerMarks() && !isSelection(this.state.data);
   }
 
   /** A copy of this builder with its data replaced — used by `LayerBuilder` to
@@ -1182,7 +1212,8 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   }
 
   /** The data this chart's mark gets, resolved where it enters. A selection
-   *  (`ref`/`selectAll`) resolves to its list of refs. A list, of rows or of
+   *  (`ref`/`selectAll`, or a list of `selectAll`s, one after another)
+   *  resolves to its list of refs. A list, of rows or of
    *  those refs, is typed with the column types it carries (`typed`, plus the
    *  time columns inferred from `Date` values): a copy carrying them, which
    *  every operator reads off the data it splits. An empty scope has no data
@@ -1196,11 +1227,13 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
         "[gofish] a chart of domain(...) is drawn in a figure, where a " +
           "scale exists for it to read: place it beside the chart it reads."
       );
-    if (!(this.state.data instanceof GoFishRef))
+    if (!isSelection(this.state.data))
       return applySchema(this.state.data as any);
     // A list of refs stands for the rows of the marks it names: its columns'
     // domains are over those rows.
-    const refs = resolveRefData(this.state.data, this.state.layerContext);
+    const refs = selectionsOf(this.state.data).flatMap((selection) =>
+      resolveRefData(selection, this.state.layerContext)
+    );
     return applySchema(refs as any, undefined, rowsReached(refs));
   }
 
@@ -1221,11 +1254,12 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
 
 // `ref(...)` and `selectAll(...)` are typed as a single `GoFishRef` but
 // resolve, as chart data, to a `GoFishRef[]` (one ref per matching named node;
-// exactly one for `ref`). This overload teaches the builder that selection data
-// flows downstream as a list, so `chart(selectAll("bars"))` typechecks without
-// a cast.
+// exactly one for `ref`), and so does a list of `selectAll(...)`s. This overload
+// teaches the builder that selection data flows downstream as a list, so
+// `chart(selectAll("bars"))` typechecks without a cast. The list is typed
+// non-empty, which rows typed `any[]` do not match.
 export function chart(
-  data: GoFishRef,
+  data: GoFishRef | [GoFishRef, ...GoFishRef[]],
   options?: ChartOptions
 ): ChartBuilder<GoFishRef[], GoFishRef[]>;
 // Empty scope: `Chart()` / `Chart(options)` (no data) inherits its data from the
@@ -1276,6 +1310,18 @@ export function chart<T>(
     operators: [],
     layerContext: new LayerContext(),
   });
+}
+
+/** `flow(...ops)` is `chart().flow(...ops)`: a chart with no data of its
+ *  own, which takes the rows of the place it sits in. */
+export function flow(...ops: Operator<any, any>[]): ChartBuilder<any, any> {
+  return (chart() as any).flow(...ops);
+}
+
+/** `anchor({ at, size, alignment })` is `flow().anchor(...)`: one anchor for
+ *  the whole mark. */
+export function anchor(sink: AnchorSinkOptions): AnchorSink {
+  return flow().anchor(sink);
 }
 
 const CHART_OPTION_KEYS = new Set([

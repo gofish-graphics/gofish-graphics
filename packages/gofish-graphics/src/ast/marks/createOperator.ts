@@ -92,12 +92,15 @@ import {
 } from "../../animation/transition";
 import { withWire, wireOf } from "../wire";
 import { recordTooltip, type TooltipCall } from "../tooltip/request";
+import { describedNode, describedWire } from "./describedMark";
 import { isFlowStep, withFlowStep } from "./compose";
 import { isThenable } from "../../util";
 import { withKindValues } from "../strategyKind";
 import { resolveRefData } from "./resolveRefData";
 import { GoFishRef } from "../_ref";
 import type { Token } from "../createName";
+import { anchorsMark } from "./attach";
+import type { AnchorSink } from "./chartBuilder";
 import { rejectRemovedFontOptions } from "../font";
 import {
   functionInChannelError,
@@ -428,21 +431,7 @@ export function translateMark<T>(
         : opts,
     });
   }
-  const out = nameableMark(wrapped) as Mark<T>;
-  // A tooltip describes the mark drawn, not where it is placed: it goes on
-  // the base mark, which carries the wire (its channels) and draws the node
-  // a line's rows are read from (`throughRows`), so `.translate().tooltip()`
-  // is `.tooltip().translate()`. The modifiers that act on the placed node
-  // (`.name()` names it for a ref, `.zOrder()` orders it among its
-  // siblings) stay on the wrapper.
-  if (typeof (base as any).tooltip === "function")
-    Object.defineProperty(out, "tooltip", {
-      value: (...args: unknown[]) =>
-        translateMark((base as any).tooltip(...args), opts),
-      writable: true,
-      configurable: true,
-    });
-  return out;
+  return nameableMark(wrapped) as Mark<T>;
 }
 
 /**
@@ -464,6 +453,12 @@ export function attachModifiers<T>(
   }
   Object.defineProperty(base, "translate", {
     value: (opts: TranslateModifierOptions) => translateMark(base, opts),
+    writable: true,
+    configurable: true,
+  });
+  // `.anchors({ ... })` maps the mark to a new one, as `.translate` does.
+  Object.defineProperty(base, "anchors", {
+    value: (sets: Record<string, AnchorSink>) => anchorsMark(base, sets),
     writable: true,
     configurable: true,
   });
@@ -503,15 +498,15 @@ export const nameModifier = {
   },
   tag: (wrapped, base, layerName) => {
     // Propagate `__serialize` through the chain (so toJSON still emits this
-    // mark) and surface the name as the IR's canonical top-level `name` field.
-    // Tokens aren't supported by toJSON — the tag still propagates, the name
-    // is omitted. Also stash the name for `LayerBuilder`'s producer lookup.
+    // mark) and surface the name as the IR's canonical top-level `name` field:
+    // a string, or a `createName` token, which toJSON writes as a token
+    // sentinel. Also stash the name for `LayerBuilder`'s producer lookup.
     propagateSerialize(base, wrapped, (tag) => {
-      if (typeof layerName === "string") tag.name = layerName;
+      tag.name = layerName;
     });
     stashLayerName(wrapped, layerName);
   },
-} satisfies ModifierConfig<[layerName: string | symbol]>;
+} satisfies ModifierConfig<[layerName: string | Token]>;
 
 /** The names the chart's registration walk files a node under
  *  (`registerLayerNode` in chartBuilder.ts). */
@@ -734,7 +729,10 @@ export const transitionModifier = {
 /**
  * `.tooltip(fields?)` — a box that describes the mark under the pointer:
  * every field with one value on the mark, or `fields`, in order. It records
- * the request on each produced node (`recordTooltip`); the render draws the
+ * the request on each produced node (`recordTooltip`), or, where that node
+ * only places the mark or attaches others to it, on the mark in it
+ * (`describedNode`), as it reads that mark's wire (`describedWire`), so its
+ * place in a chain changes nothing; the render draws the
  * box as a layer over its selection, after chrome (`tooltip/tooltip.ts`). One call
  * covers every node the mark makes (`call`, made once per `.tooltip()` by
  * `bind`). The IR field is `tooltip`: `true`, or the list of fields.
@@ -752,11 +750,17 @@ export const tooltipModifier = {
     return [fields, call];
   },
   apply: (node, layerContext, datum, fields, call) => {
-    recordTooltip(node, datum, fields, call!, layerContext?.registrar);
+    recordTooltip(
+      describedNode(node),
+      datum,
+      fields,
+      call!,
+      layerContext?.registrar
+    );
   },
   tag: (wrapped, base, fields, call) => {
     // `tag` runs when the method is called, before the mark makes a node.
-    call!.wire = wireOf(base);
+    call!.wire = describedWire(base);
     propagateSerialize(base, wrapped, (tag) => {
       tag.tooltip = fields === undefined ? true : [...fields];
     });

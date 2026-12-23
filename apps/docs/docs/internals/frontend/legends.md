@@ -372,7 +372,7 @@ the part's own values (`ownDims`, `paints`). A field that states a legend other
 than a bracket has that one in the list, when one of its scales is
 listed there, and no guide on the part's size:
 
-- A length (`h`, `w`): a bracket over the part's own value, level with the part
+- A length (`h`, `w`) of a part that shows: a bracket over the part's own value, level with the part
   and past the edge of the whole mark, beside it for a height and below it for
   a width. Its line is a `rect` as long as the value, drawn in the room's
   scale, so it is as long as the part. Its text is the value read (three

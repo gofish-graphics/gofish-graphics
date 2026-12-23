@@ -132,7 +132,8 @@ type SizePart = {
   value: number;
 };
 
-/** Each column's first size in the example, outermost first. A part inside
+/** Each column's first size in the example, outermost first. A part that
+ *  never shows (an anchor of `.anchors`) has no size to read. A part inside
  *  a coordinate space has its size in the space's units, not in pixels of
  *  the page, so it is left out. A size may hold a multiple of its channel's
  *  value (`getValueScale`: a circle's box is `2r` wide), and an area's holds
@@ -140,7 +141,8 @@ type SizePart = {
 function sizeParts(ex: GoFishNode): SizePart[] {
   const out = new Map<string, SizePart>();
   const visit = (part: GoFishNode): void => {
-    for (const axis of [0, 1] as const) {
+    const shows = part.visibility() !== "none";
+    for (const axis of shows ? ([0, 1] as const) : []) {
       const size = part.ownDims?.[axis]?.size;
       const q = isValue(size as any) ? getQuantity(size as any) : undefined;
       if (q === undefined) continue;

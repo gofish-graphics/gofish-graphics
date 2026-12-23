@@ -29,6 +29,8 @@ import {
   live,
   blank,
   selectAll,
+  anchor,
+  flow,
   Pattern,
   Color,
   Coord,
@@ -1312,6 +1314,23 @@ async function main() {
       "an area in a coordinate space takes a room",
       typeof polar !== "string",
       polar
+    );
+    // A mark's `.anchors` are hidden marks on it, with sizes of their own.
+    const anchored = (mark: any) =>
+      mark.anchors({
+        out: flow(derive((rows: any) => rows.map((r: any) => ({ ...r, w: 2 }))))
+          .anchor({ at: "x-end", size: "w" }),
+      });
+    const bar = () => rect({ w: 6, h: "v", fill: "s", stroke: "black" });
+    const [bare, withAnchors] = await Promise.all(
+      [bar(), anchored(bar())].map((m) => exampleOf(m))
+    );
+    const looks = (dl: any) =>
+      items(dl).map((i: any) => [i.kind, i.w, i.h, i.style?.fill, i.text]);
+    check(
+      "a legend and an example of a mark with anchors are the mark's own",
+      JSON.stringify(looks(bare)) === JSON.stringify(looks(withAnchors)),
+      textsOf(withAnchors)
     );
     const seated = await exampleOf(rect({ w: 6, h: "v" }));
     check(

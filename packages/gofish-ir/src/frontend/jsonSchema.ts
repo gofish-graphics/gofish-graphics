@@ -114,6 +114,14 @@ function fieldTypeToSchema(type: FieldType): Record<string, unknown> {
   }
 }
 
+/** A `SelectRefIR` of every node (`selectAll(name)`). */
+const SELECT_ALL = {
+  allOf: [
+    { $ref: "#/$defs/SelectRefIR" },
+    { required: ["mode"], properties: { mode: { const: "all" } } },
+  ],
+};
+
 /** Convert a `FieldGroup` into JSON Schema `properties` + `required`. */
 function fieldsToProperties(fields: FieldGroup): {
   properties: Record<string, unknown>;
@@ -347,6 +355,13 @@ export const FRONTEND_IR_JSON_SCHEMA = {
             "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables), with the column types they were typed with.",
         },
         { $ref: "#/$defs/SelectRefIR" },
+        {
+          type: "array",
+          minItems: 1,
+          items: SELECT_ALL,
+          description:
+            "A list of selectAll(...) selections, one after another.",
+        },
         {
           type: "object",
           required: ["type"],
@@ -780,24 +795,40 @@ export const FRONTEND_IR_JSON_SCHEMA = {
         "Nodes named inside an option (`enclose`'s `avoiding`): a list of refs, or every node of a named layer (selectAll).",
       oneOf: [
         { type: "array", items: { $ref: "#/$defs/RefMarkIR" } },
-        {
-          allOf: [
-            { $ref: "#/$defs/SelectRefIR" },
-            { required: ["mode"], properties: { mode: { const: "all" } } },
-          ],
-        },
+        SELECT_ALL,
       ],
     },
     SelectRefIR: {
       description:
-        'A reference to the nodes of a named layer: ref(name) (mode "one" or absent) or selectAll(name) (mode "all").',
+        'A reference to the nodes of a named layer: ref(name) (mode "one" or absent) or selectAll(name) (mode "all"). A selectAll may have a path, which steps into each of its nodes by a name inside it or a position.',
       type: "object",
       required: ["type", "layer"],
       additionalProperties: false,
       properties: {
         type: { const: "select" },
-        layer: { type: "string" },
+        layer: {
+          oneOf: [
+            { type: "string" },
+            {
+              description: "A Python create_name(...) token.",
+              type: "object",
+              required: ["__gofish_token", "__tag"],
+              additionalProperties: false,
+              properties: {
+                __gofish_token: { type: "string" },
+                __tag: { type: "string" },
+              },
+            },
+          ],
+        },
+        path: {
+          type: "array",
+          items: { anyOf: [{ type: "string" }, { type: "integer" }] },
+        },
         mode: { enum: ["one", "all"] },
+      },
+      dependentSchemas: {
+        path: { required: ["mode"], properties: { mode: { const: "all" } } },
       },
     },
     RelateIR: {

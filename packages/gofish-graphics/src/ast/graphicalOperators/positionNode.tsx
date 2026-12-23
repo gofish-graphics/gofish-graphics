@@ -91,8 +91,8 @@ const offsetExtent = (
 export const positionNode = (
   options: PositionNodeOptions,
   children: GoFishAST[]
-) =>
-  new GoFishNode(
+) => {
+  const node = new GoFishNode(
     {
       type: "position",
       key: options.key,
@@ -154,3 +154,6 @@ export const positionNode = (
     },
     children
   );
+  node.movesContent = true;
+  return node;
+};

@@ -235,6 +235,16 @@ const VALUE_TRAIT_TYPES = {
 };
 
 function walkData(node: unknown, path: string, ctx: Context): void {
+  if (Array.isArray(node)) {
+    // A list of `selectAll(...)`s.
+    if (node.length === 0)
+      ctx.errors.push({
+        path,
+        message: "a list of selections has at least one",
+      });
+    node.forEach((item, i) => walkSelectAll(item, `${path}[${i}]`, ctx));
+    return;
+  }
   if (!isObject(node)) {
     ctx.errors.push({ path, message: "expected object" });
     return;
@@ -685,6 +695,15 @@ function walkRefType(
     case "NodeSelectionIR":
       walkNodeSelection(value, path, ctx);
       return;
+    case "SelectRefIR":
+      if (isObject(value) && value.type === "select")
+        walkSelectRef(value, path, ctx);
+      else
+        ctx.errors.push({
+          path,
+          message: 'expected a selection ({ type: "select", layer })',
+        });
+      return;
     case "MarkIR":
       walkMark(value, path, ctx);
       return;
@@ -811,14 +830,29 @@ function walkOperator(node: unknown, path: string, ctx: Context): void {
   );
 }
 
-/** `SelectRefIR`: `{ type: "select", layer, mode? }`, the nodes of a named
- *  layer, as chart data and inside an option. */
+/** `SelectRefIR`: `{ type: "select", layer, path?, mode? }`, the nodes of a
+ *  named layer, as chart data and inside an option. */
 function walkSelectRef(
   node: Record<string, unknown>,
   path: string,
   ctx: Context
 ): void {
-  expectField(node, "layer", path, ctx, expectString);
+  expectField(node, "layer", path, ctx, expectNameOrToken);
+  optionalField(node, "path", path, ctx, (v, p) => {
+    if (
+      !Array.isArray(v) ||
+      !v.every((s) => typeof s === "string" || Number.isInteger(s))
+    )
+      ctx.errors.push({
+        path: p,
+        message: "a path is a list of names and positions (whole numbers)",
+      });
+    else if (node.mode !== "all")
+      ctx.errors.push({
+        path: p,
+        message: 'only a selectAll (mode "all") has a path',
+      });
+  });
   optionalField(node, "mode", path, ctx, (v, p) => {
     if (v !== "one" && v !== "all")
       ctx.errors.push({
@@ -826,7 +860,25 @@ function walkSelectRef(
         message: `mode must be "one" | "all", got ${JSON.stringify(v)}`,
       });
   });
-  rejectUnknown(node, ["type", "layer", "mode"], path, ctx);
+  rejectUnknown(node, ["type", "layer", "path", "mode"], path, ctx);
+}
+
+/** A `SelectRefIR` of every node (`selectAll(name)`). */
+function walkSelectAll(node: unknown, path: string, ctx: Context): void {
+  if (!isObject(node) || node.type !== "select") {
+    ctx.errors.push({
+      path,
+      message:
+        'expected a selectAll selection ({ type: "select", layer, mode: "all" })',
+    });
+    return;
+  }
+  walkSelectRef(node, path, ctx);
+  if (node.mode !== "all")
+    ctx.errors.push({
+      path: `${path}.mode`,
+      message: `a selection of nodes takes every node of its layer: mode must be "all", got ${JSON.stringify(node.mode)}`,
+    });
 }
 
 /** `NodeSelectionIR`: a list of `ref` marks, or a `select` of every node of
@@ -844,12 +896,7 @@ function walkNodeSelection(value: unknown, path: string, ctx: Context): void {
     return;
   }
   if (isObject(value) && value.type === "select") {
-    walkSelectRef(value, path, ctx);
-    if (value.mode !== "all")
-      ctx.errors.push({
-        path: `${path}.mode`,
-        message: `a selection of nodes takes every node of its layer: mode must be "all", got ${JSON.stringify(value.mode)}`,
-      });
+    walkSelectAll(value, path, ctx);
     return;
   }
   ctx.errors.push({
