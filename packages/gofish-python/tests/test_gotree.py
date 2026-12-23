@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from gofish import Coord, Curve, circle, layer, rect
+from gofish import Coord, Curve, circle, fr, layer, rect
 from gofish.ast import Mark
 from gofish.gotree import (
     Combiner,
@@ -128,10 +128,15 @@ class TestTree:
         assert time.perf_counter() - start < 5
         assert isinstance(t, Mark)
 
-    def test_coord_wraps_the_tree_in_a_layer(self):
+    def test_coord_holds_the_nodes_and_the_links_are_outside_it(self):
+        # The nodes are laid out inside the coord; the links are drawn on the
+        # screen, outside it, between where the nodes are drawn.
         t = tree(DATA, coord=Coord.polar())
-        assert ir(t)["options"] == {"coord": {"type": "polar"}}
-        assert ir(t)["children"][0]["type"] == "layer"
+        space = ir(t)["children"][0]
+        assert space["options"] == {"coord": {"type": "polar"}}
+        assert space["children"][0]["type"] == "layer"
+        assert len(links(t)) == 4
+        assert "relate" not in space
 
 
 class TestLinks:
@@ -195,16 +200,34 @@ class TestLinks:
         with pytest.raises(ValueError, match="strokeWidth"):
             tree(DATA, link={"strokeWidth": 2})
 
-    def test_orthogonal_bends_automatically_without_a_growth_axis(self):
+    def test_link_has_no_dir_option(self):
+        # The elbow's axis is the curve's (`Curve.orthogonal(bend=...)`).
+        with pytest.raises(ValueError, match="dir"):
+            tree(DATA, link={"dir": "x"})
+
+    def test_orthogonal_without_a_growth_axis_has_no_dir(self):
+        # With no `dir`, the elbow reads its axis off its two ends.
         diagonal = combine(x="distribute", y="distribute")
         line = links(tree(DATA, link={"curve": Curve.orthogonal}, parent_child=diagonal))[0]
-        assert line["options"]["curve"] == {"kind": "orthogonal", "bend": "auto"}
+        assert line["options"]["curve"] == {"kind": "orthogonal"}
+        assert "dir" not in line["options"]
+
+    def test_orthogonal_under_a_coord_has_no_dir(self):
+        # The growth axis is an axis of the coord's frame, not of the screen
+        # the links are drawn on.
+        line = links(tree(DATA, link={"curve": Curve.orthogonal}, coord=Coord.polar()))[0]
+        assert line["options"]["curve"] == {"kind": "orthogonal"}
         assert "dir" not in line["options"]
 
     def test_orthogonal_keeps_the_growth_axis(self):
         line = links(tree(DATA, link={"curve": Curve.orthogonal}))[0]
         assert line["options"]["curve"] == {"kind": "orthogonal"}
         assert line["options"]["dir"] == "y"
+
+    def test_orthogonal_names_its_own_axis(self):
+        curve = Curve.orthogonal(turn="start", bend="x")
+        line = links(tree(DATA, link={"curve": curve}))[0]
+        assert line["options"]["curve"] == {"kind": "orthogonal", "bend": "x", "turn": "start"}
 
 
 class TestCombiners:
@@ -225,6 +248,22 @@ class TestCombiners:
             },
             {"type": "align", "options": {"y": "start"}, "refs": ["__distribute-0", "__distribute-1"]},
         ]
+
+    def test_slot_centers_each_child_in_its_own_room(self):
+        for out in (
+            ir(distribute(dir="x", slot=fr(1))([circle(r=1), circle(r=2)])),
+            ir(combine(x={"kind": "distribute", "slot": fr(1)})([circle(r=1), circle(r=2)])),
+        ):
+            for held, r in zip(out["children"], (1, 2)):
+                [held] = held["children"]
+                room, mark = held["children"]
+                assert [room["name"], mark["name"]] == ["__slot", "__held"]
+                assert room["children"][0]["type"] == "blank"
+                assert room["children"][0]["emX"] is True
+                assert mark["children"][0]["r"] == r
+                assert clauses(held) == [
+                    {"type": "align", "options": {"x": "middle"}, "refs": ["__slot", "__held"]}
+                ]
 
     def test_combine_axes(self):
         out = ir(combine(x={"kind": "nest", "pad": 3}, y="align")([circle(r=1), circle(r=2)]))
@@ -249,7 +288,7 @@ class TestCombiners:
             combine(y={"kind": "stack"})
 
     def test_combine_unknown_axis_option(self):
-        with pytest.raises(ValueError, match=r"\['spacng'\].*\['kind', 'spacing', 'order'\]"):
+        with pytest.raises(ValueError, match=r"\['spacng'\].*\['kind', 'slot', 'spacing', 'order'\]"):
             combine(x={"kind": "distribute", "spacng": 40})
         with pytest.raises(ValueError, match="'spacing'"):
             combine(y={"kind": "align", "spacing": 4})

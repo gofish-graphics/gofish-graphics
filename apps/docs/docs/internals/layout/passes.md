@@ -447,7 +447,8 @@ coord boundary. Next to σ, the fit returns the box it laid the claim out in
 (`Fitted.box`): the slot, or the claim at its σ where that is longer, and a
 claim that is only pixels is its own box. Only a slot that is a limit (the
 render's size, a layer's own size) warns; the default canvas grows to hold
-the claim, and a coord's budget does not warn. The root's size is that box,
+the claim. A coord's budget is a limit on an axis that is not in pixels (a
+turn, in radians), and not on one in pixels. The root's size is that box,
 so a root whose claim overflows the render's size is its claim, seated at
 the canvas's top-left: a y-up root overflows past the bottom, not the top. A
 layer with a size of its own is that size whatever its content claims, so it
@@ -863,13 +864,18 @@ fixed-size nodes report their size).
   runs once in formulas (`Tape`), so each box's edges are piecewise-linear
   in σ, and the hull is their envelope (`buildPlan` in `solver/plan.ts`). A ring is such a layer, so its claim holds its axis, titles or
   legend around what it wraps, and so does a scatter's around its marks.
-- **A spread around a full turn reserves its closing gap.** For two or
-  more bands, `buildPlan` adds one box gap to the high end of the claim
-  when the spread spans a full cycle: it lays its bands out in the frame of a
-  coord whose budget is one full period (`GoFishNode.unnestedScope`). Placement
-  still links only adjacent bands. The last gap is room the spread takes, not
-  part of its box, and adds no placement constraint. A pitch, a stack, and a
-  spread in a sector or placed at a datum keep their ordinary claims.
+- **A chain around a full turn reserves its closing gap.** For two or
+  more bands, `buildPlan` adds one gap to the high end of the claim
+  when the chain spans a full cycle: its layer lays its bands out in the frame
+  of a coord whose budget is one full period (`GoFishNode.unnestedScope`). Any
+  layer with a `distribute` there counts, so a `spread` and the levels of a
+  `tree()` close the turn alike. Placement
+  still links only adjacent bands. The last gap is room the layer takes, not
+  part of its box, and adds no placement constraint. A pitch that is a share of
+  the turn closes it too: `n` bands claim `n` steps of the pitch, less the
+  chain's box, or 0 where the box is longer (`closingGap`). A fixed pitch states
+  the distance, so it leaves the rest of the turn to the last band. A stack, and a
+  spread in a sector or placed at a datum, keep their ordinary claims.
 - **Frames read across layers.** A `position` with `in: ref` places a
   datum in the frame of the node `ref` names (#1257). The claim walk reads
   that frame's data 0 and one data unit up the plans from the node to the
@@ -1175,8 +1181,9 @@ fixed-size nodes report their size).
   past the padded inner's plot (`applyNestExtentPlan`). Inside a coordinate
   space claims are in the space's units, so they are not widened: the space
   fits its content inside its box and widens the box it measures by the
-  largest outline inside it (`outline` in `coord.tsx`), so its box holds its
-  outlines. A space that frames its own window (geo) clips them, as it clips
+  largest reach inside it (`outline` in `coord.tsx`), so its box holds its
+  outlines. A mark's reach (`GoFishNode.reach`) is its stroke's overhang, plus
+  half its larger side where it is a point of the space. A space that frames its own window (geo) clips them, as it clips
   the rest of what its window leaves out. A painted region composite
   (`intersect` and the rest, with a stroke) strokes its own outline, so it
   widens its claim the same way. A shape that fills a cell has no claim of
@@ -1231,9 +1238,12 @@ those lines, so `pnpm capture-one` prints them under the story.
   size), whether or not the content solves a domain on that axis (panels
   and gaps with fixed sizes, a `percent(30)` and a `percent(70)` part with a
   12 px gap), since a length has no content minimum. The node still claims
-  its size. A coord boundary fits through it too but does not warn, since its
-  budget is in coordinate units, not pixels (an open question). The
-  warning names the
+  its size. A coord boundary fits through it too, and warns on an axis that is
+  not in pixels, with a message of its own: what the gaps need and what the
+  space has, in the axis's unit (`overBudget`). Every slot says what unit it is in
+  (`Slot.unit`, read from `GoFishNode.measuredIn`), so the room of a sized layer
+  inside a clock is checked and worded in radians too. Any other
+  slot's warning names the
   node that holds the fixed parts: down from where the check failed through
   each node whose fixed pixels are mostly one child's (rings, label
   wrappers), taking off what each adds, to the first spread, sized node or
@@ -1367,6 +1377,9 @@ helper, which falls back to the box when the node does not answer, except
   `layout()`, and any later write to the local box (`place` recording a local
   `min`, `setExtent`, `setSizeOnly`), clears it. Calling `geometry()` before
   layout throws.
+- `drawnGeometry()` is the same shape in the box a node is drawn at. The two
+  differ for a point of a coordinate space, which has no width in the space
+  but is drawn at its pixel size. A `ref` from outside the space reads it.
 - A `ref` and a nested constraint operand return their target's geometry,
   because they share its local frame.
 

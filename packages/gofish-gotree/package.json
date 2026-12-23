@@ -32,9 +32,11 @@
     "dev": "vite",
     "build": "vite build",
     "storybook": "storybook dev -p 6007",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "test": "tsx tests/linksOnScreen.test.ts"
   },
   "devDependencies": {
+    "tsx": "^4.19.2",
     "@storybook/addon-docs": "^9.1.6",
     "@storybook/html": "^9.1.6",
     "@types/d3-hierarchy": "^3.1.7",

@@ -74,6 +74,7 @@ import {
 } from "../ast/underlyingSpace";
 import { Extent, impliedExtent, niceScope, widenScope } from "../ast/extent";
 import { ScopeRegistry } from "../ast/solver/scopes";
+import { PIXEL } from "../ast/measure";
 import { interval } from "../util/interval";
 
 type Constraint =
@@ -1424,8 +1425,9 @@ console.log("# constraint confluence: sized nodes solve, the rest inherit");
         return niceScope(wide, wideClaim, ticks(axis));
       },
       new ScopeRegistry(),
-      // The layer: only read to name a scope, or to warn at.
-      { key: "test", type: "layer" } as any
+      // The layer: only read for the unit of its axes, to name a scope, or to
+      // warn at.
+      { key: "test", type: "layer", measuredIn: () => PIXEL } as any
     );
     return { ...scales, solved };
   };

@@ -323,7 +323,9 @@ export const Text = (
       // clockwise on screen. Inside a coordinate space a text is placed,
       // as a rect of its size with no embedded axis is: its box's center
       // goes through the transform, and the box moves with it, upright and
-      // unscaled (`placedShift`).
+      // unscaled (`placedShift`). A point of the space is drawn about its
+      // center, not its anchor (`GoFishNode.drawnDims`), so the anchor moves
+      // with the corner of its box.
       lower: (
         {
           pageBox,
@@ -347,11 +349,15 @@ export const Text = (
           y.center,
         ]);
         const [originX, originY] = displayTranslate(transform);
-        const [anchorX, anchorY] = [originX + shiftX, originY + shiftY];
         // `glyphDy` is in screen pixels (a text is drawn upright at its
         // point even inside a coordinate space), so it applies after the
         // origin maps through `toPixel`.
         const glyphDy = (renderData as { glyphDy?: number })?.glyphDy ?? 0;
+        const { minX, minY } = measure().rel;
+        const [anchorX, anchorY] = [
+          originX + shiftX + intrinsicDims![0].min! - minX,
+          originY + shiftY + intrinsicDims![1].min! - (glyphDy + minY),
+        ];
         const [px, originPy] = toPixel([anchorX, anchorY]);
         const py = originPy + glyphDy;
 

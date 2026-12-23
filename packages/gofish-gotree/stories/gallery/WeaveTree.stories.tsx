@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Curve } from "gofish-graphics";
-import { combine, byDepth, mount } from "./_shared";
+import { combine, byDepth, mount, flareVis, gotreeBlues } from "./_shared";
 
 // GoTree gallery port — WeaveTree.
 // dsl: X.Root juxtapose(margin 0) / X.Subtree flatten(margin 0.15) ;
@@ -10,27 +10,30 @@ import { combine, byDepth, mount } from "./_shared";
 // Each parent sits left of its subtree (distribute x) and aligns to its
 // subtree's top edge (align y "end"); siblings spread on BOTH axes (distribute
 // x and y) so every sibling steps diagonally — the woven, braided look.
-// TODO: needs curve links implemented — dsl Link is "curve" but the gotree
-// LinkSpec only supports interpolation linear/bezier/orthogonal/arc, so we
-// fall back to { curve: "linear" }.
+// The dsl's Link is "curve" (a d3 curve through the endpoints); the nearest
+// GoFish route is `bezier`, which makes an S where GoTree's bows to one side.
 const meta: Meta = { title: "GoTree / Gallery / WeaveTree" };
 export default meta;
 
-const node = (d: any) => circle({ r: 13, fill: byDepth()(d) });
+// Sizes chosen for flare-vis: 47 nodes down one diagonal.
+const node = (d: any) => circle({ r: 4, fill: byDepth(gotreeBlues)(d) });
 
 export const WeaveTree: StoryObj = {
   render: () =>
-    mount({
-      node,
-      // TODO: needs curve links implemented
-      link: { curve: Curve.linear(), stroke: "#666", strokeWidth: 1 },
-      parentChild: combine({
-        x: { kind: "distribute", spacing: 18 },
-        y: { kind: "align", alignment: "end" },
-      }),
-      sibling: combine({
-        x: { kind: "distribute", spacing: 26 },
-        y: { kind: "distribute", spacing: 26 },
-      }),
-    }),
+    mount(
+      {
+        node,
+        link: { curve: Curve.bezier(), stroke: "#555", strokeWidth: 1 },
+        parentChild: combine({
+          x: { kind: "distribute", spacing: 6 },
+          y: { kind: "align", alignment: "start" },
+        }),
+        sibling: combine({
+          x: { kind: "distribute", spacing: 6 },
+          y: { kind: "distribute", spacing: 2 },
+        }),
+      },
+      {},
+      flareVis
+    ),
 };

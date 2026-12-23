@@ -20,6 +20,7 @@ import { check, items, report } from "./testHelpers";
 
 const {
   chart,
+  Spacing,
   spread,
   stack,
   scatter,
@@ -124,7 +125,13 @@ async function main() {
     );
     const lonSpread = (dir: string) =>
       chart(places, { coord: Coord.geo("equalEarth", WINDOW) })
-        .flow(spread({ by: "name", dir, spacing: 5 }))
+        .flow(
+          spread({
+            by: "name",
+            dir,
+            spacing: Spacing.pitch(5, { at: "middle" }),
+          })
+        )
         .mark(rect({ w: 10, h: 10, fill: "name" }))
         .toDisplayList(SIZE);
     check(

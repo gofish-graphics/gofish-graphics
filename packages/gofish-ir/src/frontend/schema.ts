@@ -790,8 +790,12 @@ export type CurveIR =
   | { kind: "monotone" }
   | { kind: "smooth" }
   | { kind: "catmullRom" }
-  | { kind: "bezier" }
-  | { kind: "orthogonal"; bend?: "auto" }
+  | { kind: "bezier"; bend?: "auto" | "x" | "y" }
+  | {
+      kind: "orthogonal";
+      bend?: "auto" | "x" | "y";
+      turn?: "start" | "center" | "end";
+    }
   | { kind: "arc"; direction?: "up" | "down" }
   | {
       kind: "perfectArrows";

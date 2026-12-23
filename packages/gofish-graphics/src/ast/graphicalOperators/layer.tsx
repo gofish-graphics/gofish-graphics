@@ -1626,7 +1626,7 @@ export const layer = createNodeOperatorSequential(
               // The operand sits at a fixed pixel offset inside its container
               // (`nestedGap`), in this layer's axis order.
               const containerPx = rawPlaceable(childPlaceables[op.child]);
-              const gapPx = nestedGap(op.node, node.children[op.child]);
+              const gapPx = nestedGap(op, node.children[op.child]);
               const operand = new NestedOperand(
                 op.name,
                 op.node,

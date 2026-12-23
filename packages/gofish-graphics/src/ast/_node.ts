@@ -69,7 +69,10 @@ import type { GoFishExportOptions, GoFishRenderOptions } from "./gofish";
 import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
 import { lowerChildrenOffset, pixelBox } from "./displayList/lowerHelpers";
-import { computeTransformedBoundingBox } from "./coordinateTransforms/coordUtils";
+import {
+  boundaryImageBox,
+  computeTransformedBoundingBox,
+} from "./coordinateTransforms/coordUtils";
 import { ringExtent } from "./geometry/box";
 import { filterOver, type NodeFilter } from "./drawEffect";
 import {
@@ -82,7 +85,8 @@ import { walkItems } from "../interaction/runtime";
 import { readLive, sharedDecision } from "../interaction/live";
 import type { LiveValue } from "../interaction/live";
 import type { AnimationRule } from "../animation/paint";
-import { GoFishRef } from "./_ref";
+import { GoFishRef, innermostSpace } from "./_ref";
+import { union, type BoundingBox } from "../util/bbox";
 import { getScopeRegistry, type GlyphRoom } from "./solver/scopes";
 import { GoFishAST } from "./_ast";
 import { CoordinateTransform } from "./coordinateTransforms/coord";
@@ -95,12 +99,21 @@ import {
   baseEmbedded,
   valueUnitKey,
 } from "./data";
-import { hasUnits, tieUnit, Units, withUnits } from "./measure";
+import {
+  hasUnits,
+  measuredInPixels,
+  PIXEL,
+  tieUnit,
+  unitPlural,
+  Units,
+  withUnits,
+} from "./measure";
 import { Diagnostics, type Diagnostic } from "./diagnostics";
 import {
   isUnitValue,
   orderByLevels,
   type HasLevels,
+  type HasUnit,
   type Level,
 } from "./schema";
 import { DatumValueImpl } from "./data";
@@ -133,7 +146,14 @@ import {
   type CONTINUOUS_TYPE,
   unitKeyOf,
 } from "./underlyingSpace";
-import { impliedExtent, impliedExtents, Extent, padExtent } from "./extent";
+import {
+  impliedExtent,
+  impliedExtents,
+  Extent,
+  padExtent,
+  scalesWithSigma,
+  extentMiddle,
+} from "./extent";
 import * as Pwl from "./solver/pwl";
 import {
   DEFAULT_CANVAS_SIZE,
@@ -935,23 +955,29 @@ export type Page = { fill: PaintValue; padding: number };
 const NO_PAINTS: readonly (PaintValue | undefined)[] = Object.freeze([]);
 const NO_PATTERNS: readonly ResolvedPattern[] = Object.freeze([]);
 
-/** A node's box (`intrinsicDims` placed at `transform`) as it is drawn on
- *  the page: through its space's coordinate transform, when it is in one,
- *  then `toPixel`. A box a non-linear coord bends is bounded along its
- *  edges, so a polar wedge's box holds the whole wedge. */
+/** `node`'s box as it is drawn on the page when it is placed at
+ *  `transform`: where its space draws it ({@link GoFishNode.boxDrawnBy}),
+ *  when it is in one, then `toPixel`. */
 function pageBoxOf(
-  intrinsicDims: Dimensions,
+  node: GoFishNode,
   transform: Transform | undefined,
   coordinateTransform: CoordinateTransform | undefined,
   toPixel: ToPixel
 ): PageBox {
-  const [x, y] = displayDims(intrinsicDims, transform);
+  if (coordinateTransform !== undefined) {
+    const b = node.boxDrawnBy(
+      coordinateTransform.transform,
+      displayTranslate(transform)
+    );
+    return pixelBox([b.minX, b.minY], [b.maxX, b.maxY], toPixel);
+  }
+  const [x, y] = displayDims(node.intrinsicDims, transform);
   return placedPageBox(
     [
       [x.min, y.min],
       [x.min + x.size, y.min + y.size],
     ],
-    coordinateTransform,
+    undefined,
     toPixel
   );
 }
@@ -1613,6 +1639,10 @@ export class GoFishNode {
    *  composite clipped to its first child): what its content would draw
    *  past its box, an outline included, is not drawn. */
   public clipsToBox = false;
+  /** Whether its outline is written in its space's coordinates and drawn
+   *  through the space (a polygon, a region). So its size is a length of the
+   *  space on both axes, and it is never a point ({@link pointSize}). */
+  public readonly drawnThrough: boolean;
   /** Set on a node whose box is read off other nodes it holds as refs (an
    *  `enclose` around placed members): where it lands in `frame`'s frame on
    *  `axis`, when the claim walk knows where the refs' targets land there
@@ -1674,6 +1704,16 @@ export class GoFishNode {
    * coord.
    */
   public _space?: SpaceDeclaration;
+  /**
+   * How this node draws its children's frame into its own frame, when that
+   * is more than a translate: a `coord` maps its interior through its
+   * coordinate transform (in pixels) and its content offset. This draws one
+   * point of the frame. Undefined for
+   * every node that only translates its children. A `ref` from outside the
+   * node to a mark inside it reads the mark through this map, so it sees
+   * the mark where it is drawn. Callable once the node is laid out.
+   */
+  public drawInterior?: (p: [number, number]) => [number, number];
   constructor(
     {
       key,
@@ -1690,6 +1730,7 @@ export class GoFishNode {
       strokeOverhang,
       labelPlacement,
       shearAxis,
+      drawnThrough,
     }: {
       key?: string;
       type: string;
@@ -1716,6 +1757,8 @@ export class GoFishNode {
       labelPlacement?: LabelPlacement | "outline";
       /** See {@link GoFishNode.shearAxis}. */
       shearAxis?: 0 | 1;
+      /** See {@link GoFishNode.drawnThrough}. */
+      drawnThrough?: boolean;
     },
     children: GoFishAST[]
   ) {
@@ -1744,6 +1787,7 @@ export class GoFishNode {
     this.strokeOverhang = strokeOverhang ?? 0;
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
+    this.drawnThrough = drawnThrough ?? false;
   }
 
   /** This node's sharing plan: its rule ({@link ResolveSharing}) applied to
@@ -2292,7 +2336,10 @@ export class GoFishNode {
     // An own value position's unit reads the type walk's union-find.
     if (!hasUnits())
       return withUnits(this.walkUnits(), () => this.sizeKind(dim));
-    const placed = [this.foreignPlaced(0), this.foreignPlaced(1)] as const;
+    const placed = [
+      this.foreignPlaced(0) ?? this.sizedInPixels(0),
+      this.foreignPlaced(1) ?? this.sizedInPixels(1),
+    ] as const;
     const kindOn = (axis: 0 | 1): SizeKind => {
       const own = this.unitKeyAt(axis);
       if (
@@ -2320,6 +2367,30 @@ export class GoFishNode {
       unitKeyOf(spaces[0]),
       unitKeyOf(spaces[1]),
     ])[dim];
+  }
+
+  /** The unit of this mark's data size on `axis` when the axis is not in
+   *  pixels and the unit's scale states a `size`. That scale makes pixels of
+   *  the data, so its size there is a pixel size, as a literal one is. A size
+   *  made a length of the space by hand, or drawn through it, stays one.
+   *  Undefined otherwise. */
+  private sizedInPixels(axis: 0 | 1): string | undefined {
+    const unit = this.unitKeyAt(axis);
+    if (unit === undefined || this.children.length > 0) return undefined;
+    if (measuredInPixels(this.measuredIn(axis))) return undefined;
+    if (this.drawnThrough || this.sizeEmbedded(axis)) return undefined;
+    const keyed = this.tryGetRenderSession()?.keyedDomains;
+    return keyed?.glyphScale(keyed.glyphUnitKey(this, axis, unit)).size ===
+      undefined
+      ? undefined
+      : unit;
+  }
+
+  /** Whether its size on `axis` is a length of the space by hand (`emX`,
+   *  `embedded: true`). A text's box has no size to embed. */
+  private sizeEmbedded(axis: 0 | 1): boolean {
+    const box = (this.args?.dims as OwnDims<unknown> | undefined)?.[axis];
+    return box?.embedded === true && box.size !== undefined;
   }
 
   /** The unit of this node's data size on `axis` when it is placed at a
@@ -2520,6 +2591,190 @@ export class GoFishNode {
   }
   private _beingClaimed = false;
 
+  /**
+   * What this node's axis `dim` is measured in where it sits: the unit the
+   * innermost coordinate space around it declares for that coordinate
+   * (`Coordinate.unit`), or pixels outside every space. A space's operand
+   * (the shape it reads, `Coord.envelope(ref(glass))`) is its child but
+   * not in its interior: it is measured as the space itself is.
+   */
+  public measuredIn(dim: 0 | 1): HasUnit {
+    return innermostSpace(this)?._space!.coordinates[dim].unit ?? PIXEL;
+  }
+
+  /**
+   * Per axis, the pixel size this mark is drawn at as a point of the space
+   * it sits in; undefined where it is no point. It is the one record of
+   * that. The mark's claim decides it, with the size it claims, which the
+   * room at the space's rim reads ({@link reach}). Its layout then records
+   * the size it has (a bubble in a cell claims none), which its drawing
+   * reads ({@link drawnDims}).
+   *
+   * The relations that place the mark decide it. It is for a leaf whose size
+   * on some axis not in pixels ({@link measuredIn}; a polar angle, in
+   * radians) is in pixels: a literal size, a measured text, or data whose
+   * scale states a `size` ({@link sizedInPixels}). On each axis it has a
+   * pixel size on, it is a point where they read only its middle or its
+   * baseline: its size moves nothing there. It claims nothing, lays out at
+   * size 0 at the middle of its box, and is drawn at its pixel size about
+   * the point the space maps that middle to. Where they read its edges
+   * ({@link edgesRead}), its size is a length on an axis in pixels, and an
+   * error on any other ({@link pointSizes}). A size in pixels beside one in
+   * the space (an arc 12 px thick) is no point's: it is a length on an axis
+   * in pixels. A size made a length of the space by hand (`emX`,
+   * `embedded: true`) is one, and so is the size of an outline drawn
+   * through the space ({@link drawnThrough}).
+   */
+  public pointSize: [number | undefined, number | undefined] = [
+    undefined,
+    undefined,
+  ];
+
+  /** Whether the relations of its space read this mark's edges on `dim`
+   *  (`SharingPlan.reads`). The nearest one that reads it decides: its own
+   *  position, else a relation of its parent, else one of a layer around
+   *  that, whose box this mark's is part of. A box whose size comes from
+   *  outside its content ({@link isScope}, {@link givenRoom}) has edges of
+   *  its own, so nothing past it reads this mark's. */
+  private edgesRead(dim: 0 | 1): boolean {
+    const own = this.ownDims?.[dim];
+    if ((own?.min ?? own?.center ?? own?.max) !== undefined) return false;
+    // A relation can name a node deep inside its layer, so each layer is
+    // asked about every node on the way down to this mark, nearest first.
+    const down: string[] = [];
+    for (let n: GoFishNode = this, p = n.parent; p; n = p, p = p.parent) {
+      down.push(n.uid);
+      const reads = p.sharing().reads?.[dim];
+      const as = down.map((uid) => reads?.get(uid)).find((r) => r);
+      if (as !== undefined) return as === "edges";
+      if (n.givenRoom(dim) || p.isScope(dim)) return false;
+    }
+    return false;
+  }
+
+  /** The sizes this mark is a point at ({@link pointSize}), given its pixel
+   *  size on each axis. Where its edges are read, it is no point: on an axis
+   *  in pixels its size is a length, and on any other there is no length to
+   *  read, which is an error. */
+  private pointSizes(
+    pixels: [number | undefined, number | undefined]
+  ): [number | undefined, number | undefined] {
+    const flat = ([0, 1] as const).map((dim) =>
+      measuredInPixels(this.measuredIn(dim))
+    );
+    if (pixels.every((size, dim) => size === undefined || flat[dim]))
+      return [undefined, undefined];
+    return ([0, 1] as const).map((dim) => {
+      const size = pixels[dim];
+      if (size === undefined || size === 0 || !this.edgesRead(dim)) return size;
+      if (flat[dim]) return undefined;
+      const unit = unitPlural(this.measuredIn(dim));
+      const key = this.key ? `(key: "${this.key}")` : "";
+      throw new Error(
+        `[gofish] ${this.type}${key}: its size on ${this.axisName(dim)} is ` +
+          `in pixels, and the axis is in ${unit}, so it has no edges there. ` +
+          `A gap between edges, a stack, a nest or an alignment at an edge ` +
+          `reads them. Place it by its middle (\`Spacing.pitch(fr(1), ` +
+          `{ at: "middle" })\`), or give it a size in the space ` +
+          `(\`fr(1)\`, \`percent(10)\` or data).`
+      );
+    }) as [number | undefined, number | undefined];
+  }
+
+  /** How far this mark draws past its own box on every side: half its
+   *  outline, and half its larger side as a point ({@link pointSize}). */
+  public get reach(): number {
+    const [w = 0, h = 0] = this.pointSize;
+    return this.strokeOverhang + Math.max(w, h) / 2;
+  }
+
+  /** `claim` with each axis it is a point on ({@link pointSize}) collapsed
+   *  to the middle of its box, less the middle's pixel offset from its
+   *  origin (the point sits where its data puts it, or at its origin). */
+  private pointClaim(
+    claim: Size<Extent | undefined>
+  ): Size<Extent | undefined> {
+    return claim.map((e, dim) => {
+      if (e === undefined || this.pointSize[dim] === undefined) return e;
+      const middle = extentMiddle(e);
+      const at = Pwl.addConstant(middle, -Pwl.at(middle, 0));
+      return Extent(at, Pwl.negate(at));
+    }) as Size<Extent | undefined>;
+  }
+
+  /** The box it draws: its laid-out box, widened on each axis it is a
+   *  point on ({@link pointSize}) to its pixel size about the point. */
+  public drawnDims(): Dimensions | undefined {
+    if (!this.isPoint()) return this.intrinsicDims;
+    return this.intrinsicDims?.map((d, dim) => {
+      const ink = this.pointSize[dim];
+      if (ink === undefined) return d;
+      const mid = d.min ?? 0;
+      return { ...d, min: mid - ink / 2, size: ink };
+    }) as Dimensions | undefined;
+  }
+
+  /** Whether it is a point of its space ({@link pointSize}). */
+  private isPoint(): boolean {
+    return this.pointSize[0] !== undefined || this.pointSize[1] !== undefined;
+  }
+
+  /**
+   * The box of what it draws where its coordinate space draws it, when its
+   * frame sits at `at` in the space's interior and `map` is how the space
+   * draws a point of its interior. On each axis where it is ink (its box
+   * says it does not embed there), the box is its middle, and the ink is
+   * pixels around the mapped box: half its own size on each axis for a mark
+   * that is ink on both, and half its thickness all round for a warped line.
+   * A group's box holds what its own box maps to, and every point in it,
+   * whose ink its box leaves out. A box that bends is bounded along its
+   * edges, so a polar wedge's box holds the whole wedge.
+   */
+  public boxDrawnBy(
+    map: (p: [number, number]) => [number, number],
+    at: readonly [number, number]
+  ): BoundingBox {
+    const local = this.drawnDims()!;
+    const [x, y] = ([0, 1] as const).map((axis) => {
+      const { min = 0, size = 0, embedded } = local[axis];
+      const lo = at[axis] + min;
+      const mid = lo + size / 2;
+      return embedded === false
+        ? { lo: mid, hi: mid, ink: size / 2 }
+        : { lo, hi: lo + size, ink: undefined };
+    });
+    const image = boundaryImageBox(x.lo, x.hi, y.lo, y.hi, map);
+    const thickness = Math.max(x.ink ?? 0, y.ink ?? 0);
+    const flat = x.ink !== undefined && y.ink !== undefined;
+    const [px, py] = flat ? [x.ink!, y.ink!] : [thickness, thickness];
+    return this.pointsDrawnBy(map, at).reduce(union, {
+      minX: image.minX - px,
+      maxX: image.maxX + px,
+      minY: image.minY - py,
+      maxY: image.maxY + py,
+    });
+  }
+
+  /** The boxes of the points of its space under it ({@link boxDrawnBy}).
+   *  A space inside it draws its own interior, so its marks are not of
+   *  this space. */
+  private pointsDrawnBy(
+    map: (p: [number, number]) => [number, number],
+    at: readonly [number, number]
+  ): BoundingBox[] {
+    if (this._space !== undefined) return [];
+    return this.children.flatMap((child) => {
+      if (!(child instanceof GoFishNode)) return [];
+      const to = [
+        at[0] + (child.projectedTranslate(0) ?? 0),
+        at[1] + (child.projectedTranslate(1) ?? 0),
+      ] as const;
+      return child.isPoint()
+        ? [child.boxDrawnBy(map, to)]
+        : child.pointsDrawnBy(map, to);
+    });
+  }
+
   /** The children this node's type, claim and scope are made of: all of
    *  them, or an `attach`'s mark alone. */
   private get ownChildren(): readonly GoFishAST[] {
@@ -2538,10 +2793,24 @@ export class GoFishNode {
       this.children,
       this.constraints
     );
-    const extent = this.glyphClaim(own);
+    const glyph = this.glyphClaim(own);
+    const pixels = ([0, 1] as const).map((dim) => {
+      const claim = glyph[dim];
+      return this.children.length === 0 &&
+        !this.drawnThrough &&
+        !this.sizeEmbedded(dim) &&
+        claim !== undefined &&
+        !scalesWithSigma(claim)
+        ? Pwl.at((claim as Extent).width, 0)
+        : undefined;
+    }) as [number | undefined, number | undefined];
+    this.pointSize = this.pointSizes(pixels);
+    const extent = this.pointClaim(glyph);
     if (this._plotExtent !== undefined)
       this._plotExtent =
-        this._plotExtent === own ? extent : this.glyphClaim(this._plotExtent);
+        this._plotExtent === own
+          ? extent
+          : this.pointClaim(this.glyphClaim(this._plotExtent));
     // A node fills the room it is given when it has no size of its own: a
     // leaf with no claim, a node whose room is given to it from outside
     // its content (`isScope`), or a node with no size of its own whose
@@ -2986,7 +3255,8 @@ export class GoFishNode {
    * plot: its chrome adds outside it). A node whose room is a share of the
    * scope around it and that its content does not size (a band: an overlay
    * of parts that fill one share) has `σ` as its room. The render root has
-   * the canvas. A node that hugs its content has no room of its own, so it
+   * the canvas, and a coordinate that cycles has its sweep (a full turn),
+   * in its own units. A node that hugs its content has no room of its own, so it
    * passes the question to its parent (the Typst rule): no length is ever a
    * share of a box its own content sizes, so no fixed point is solved.
    *
@@ -3001,6 +3271,8 @@ export class GoFishNode {
   public roomFor(axis: 0 | 1, what: string, child?: GoFishNode): Pwl.Value {
     // `from` is the child of `n` the length is in, when it is not `n`'s own.
     for (let n: GoFishNode = this, from = child; ; from = n, n = n.parent!) {
+      const sweep = n._space?.sweep?.[axis];
+      if (sweep !== undefined) return Pwl.constant(sweep);
       const len = n.lengthOn(axis);
       if (len !== undefined) {
         const px = n.lengthPx(axis);
@@ -3234,13 +3506,34 @@ export class GoFishNode {
     const memo = this._claimMemo.carriesData;
     if (memo[axis] !== undefined) return memo[axis]!;
     const result =
-      this._underlyingSpace?.[axis]?.kind === "continuous" ||
+      (this._underlyingSpace?.[axis]?.kind === "continuous" &&
+        !this.onlyPixelSizes(axis)) ||
       this.ownChildren.some(
         (c) =>
           c instanceof GoFishNode && !c.isScope(axis) && c.carriesData(axis)
       );
     memo[axis] = result;
     return result;
+  }
+
+  /** Whether every data type on `axis` in this node is that of a size a
+   *  scale draws in pixels ({@link sizedInPixels}), so the axis's σ scales
+   *  none of it. Data that places a mark there is the axis's own. */
+  private onlyPixelSizes(axis: 0 | 1): boolean {
+    if (this._underlyingSpace?.[axis]?.kind !== "continuous") return true;
+    const own = this.ownDims?.[axis];
+    if ([own?.min, own?.center, own?.max].some((at) => isValue(at)))
+      return false;
+    if (this.sharing().datumPlaced?.[axis].size) return false;
+    if (this.children.length === 0)
+      return this.sizedInPixels(axis) !== undefined;
+    const kids = this.ownChildren.filter(
+      (c): c is GoFishNode => c instanceof GoFishNode
+    );
+    return (
+      kids.some((c) => c._underlyingSpace?.[axis]?.kind === "continuous") &&
+      kids.every((c) => c.onlyPixelSizes(axis))
+    );
   }
 
   /**
@@ -3408,12 +3701,15 @@ export class GoFishNode {
         if (dim.embedded === true) continue;
         // A length embeds as the size it fixes (`fixedSize`): its pixels
         // never do, and a share of its scope does, as a box with no size.
+        // On an axis not in pixels it is a share of the space (a percent of
+        // the turn), which does too.
         const box = isLength(dim.size) ? this.fixedBox(dir) : dim;
         // Inside a coord, a glyph size (`isGlyph`: placed at a datum in
         // another unit, by its parent or by its own position) is ink.
         const embedded =
-          baseEmbedded(box as Dimensions[number]) &&
-          !(within && this.isGlyph(dir));
+          (isLength(dim.size) && !measuredInPixels(this.measuredIn(dir))) ||
+          (baseEmbedded(box as Dimensions[number]) &&
+            !(within && this.isGlyph(dir)));
         dims[dir] = { ...dim, embedded };
       }
     }
@@ -3724,6 +4020,27 @@ export class GoFishNode {
 
     this.intrinsicDims = orientDims(elaborateDims(intrinsicDims), direction);
     this.transform = orientTransform(elaborateTransform(transform), direction);
+    // A point of its space lays out at size 0 (`pointSize`, `drawnDims`),
+    // with its origin at the point. A position of its own is where the point
+    // is, whichever part of its box it names: its pixels are no length of
+    // the space, so they are not added to it.
+    const own = this.args?.dims as OwnDims<unknown> | undefined;
+    for (const dim of [0, 1] as const) {
+      const d = this.intrinsicDims[dim];
+      if (this.pointSize[dim] === undefined || d?.size === undefined) continue;
+      const { min = 0, size } = d;
+      this.pointSize[dim] = size;
+      this.intrinsicDims[dim] = { ...d, min: 0, size: 0 };
+      const at = this.transform.translate[dim];
+      if (at === undefined) continue;
+      const named =
+        own?.[dim]?.center !== undefined
+          ? min + size / 2
+          : own?.[dim]?.max !== undefined
+            ? min + size
+            : 0;
+      this.transform.translate[dim] = at + named;
+    }
     this.renderData = renderData;
     this._geometry = undefined;
     this.paintedStyle = undefined;
@@ -3761,39 +4078,50 @@ export class GoFishNode {
       throw new Error(
         `[gofish] geometry() called on ${this.type} before it was laid out`
       );
-    if (this._geometry === undefined) {
-      const g = (this._geometryFn ?? defaultGeometry)(
+    return (this._geometry ??= this.geometryOf(this.intrinsicDims));
+  }
+
+  /** Its shape at the size it is drawn ({@link drawnDims}), which a reader
+   *  outside its coordinate space reads. A reader inside the space reads
+   *  {@link geometry}, where a point of the space has no width. */
+  public drawnGeometry(): Geometry {
+    return this.isPoint()
+      ? this.geometryOf(this.drawnDims()!)
+      : this.geometry();
+  }
+
+  /** Its shape in the local box `intrinsicDims`. */
+  private geometryOf(intrinsicDims: Dimensions): Geometry {
+    const g = (this._geometryFn ?? defaultGeometry)(
+      {
+        intrinsicDims,
+        transform: this.transform,
+        renderData: this.renderData,
+      },
+      this.children,
+      this
+    );
+    // A node whose definition gives no outline is read as its box, its
+    // edges named in its own axis order. The box only bounds its ink
+    // (`Outline.bounds`). Its samples are kept per tolerance, for every
+    // reader of this layout.
+    const outline =
+      g.outline ??
+      (() => [
         {
-          intrinsicDims: this.intrinsicDims,
-          transform: this.transform,
-          renderData: this.renderData,
+          ...boxOutline(g.box, this.yFrame.direction),
+          bounds: true as const,
         },
-        this.children,
-        this
-      );
-      // A node whose definition gives no outline is read as its box, its
-      // edges named in its own axis order. The box only bounds its ink
-      // (`Outline.bounds`). Its samples are kept per tolerance, for every
-      // reader of this layout.
-      const outline =
-        g.outline ??
-        (() => [
-          {
-            ...boxOutline(g.box, this.yFrame.direction),
-            bounds: true as const,
-          },
-        ]);
-      const sampled = new Map<number, Outline[]>();
-      this._geometry = {
-        ...g,
-        outline: (tolerance) => {
-          let o = sampled.get(tolerance);
-          if (o === undefined) sampled.set(tolerance, (o = outline(tolerance)));
-          return o;
-        },
-      };
-    }
-    return this._geometry;
+      ]);
+    const sampled = new Map<number, Outline[]>();
+    return {
+      ...g,
+      outline: (tolerance) => {
+        let o = sampled.get(tolerance);
+        if (o === undefined) sampled.set(tolerance, (o = outline(tolerance)));
+        return o;
+      },
+    };
   }
 
   public get dims(): Dimensions {
@@ -4463,12 +4791,7 @@ export class GoFishNode {
   ): () => PageBox {
     let box: PageBox | undefined;
     return () =>
-      (box ??= pageBoxOf(
-        this.intrinsicDims!,
-        transform,
-        coordinateTransform,
-        toPixel
-      ));
+      (box ??= pageBoxOf(this, transform, coordinateTransform, toPixel));
   }
 
   /** The node's drawing under its `effect` option, which filters the whole
@@ -4527,7 +4850,7 @@ export class GoFishNode {
     const direction = this.yFrame.direction;
     const items = lower(
       {
-        intrinsicDims: this.intrinsicDims,
+        intrinsicDims: this.drawnDims(),
         transform,
         renderData: this.renderData,
         coordinateTransform,

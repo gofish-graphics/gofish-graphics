@@ -8,8 +8,13 @@ import { spacingOn } from "./constraints/gap";
 import { axisIndex, axisName } from "./constraints/shared";
 import { cellBoxesOf, isGridConstraint, shareTracks } from "./constraints/grid";
 import type { Extent } from "./extent";
+import { innermostSpace } from "./_ref";
 import { room } from "../util";
 import * as Pwl from "./solver/pwl";
+import { measuredInPixels, unitPlural } from "./measure";
+import type { HasUnit } from "./schema";
+import type { Slot } from "./solver/scopes";
+import { isFullTurn } from "./dims";
 import { isFr, printLength, type Length, type LengthValue } from "./length";
 
 /**
@@ -44,8 +49,9 @@ export type LayoutWarning = {
   /** The node, as its operator or mark and key: `spread(by: "site")`. */
   node: string;
   axis: "x" | "y";
-  /** Pixels needed and pixels available (fixed-overflow), or the drawing's
-   *  length and the canvas's (ink-overflow). */
+  /** Pixels needed and pixels available (fixed-overflow; in the axis's own
+   *  unit on an axis of a coordinate space that is not in pixels), or the
+   *  drawing's length and the canvas's (ink-overflow). */
   needed: number;
   available: number;
   /** The fixed parts and their pixels, largest first (fixed-overflow). */
@@ -74,18 +80,55 @@ const LAYOUT_WARNING_PREFIX = "[gofish:layout]";
 
 const px = (v: number) => `${Math.round(v * 10) / 10} px`;
 
+/** What is rounding in `slot`, in its unit: half a pixel, or half a percent of
+ *  the room where that is less and not in pixels (0.03 of a turn's 6.28
+ *  radians). */
+export const roundingIn = ({ px: room, unit }: Slot): number =>
+  measuredInPixels(unit)
+    ? Pwl.ROUNDING_PX
+    : Math.min(Pwl.ROUNDING_PX, room / 200);
+
+/** How a slot's amounts are written, and what is rounding among them. */
+type Written = { amount: Amount; rounding: number };
+
+/** An amount as a message writes it, in `unit`. */
+type Amount = (v: number) => string;
+const amountIn = (unit: HasUnit): Amount =>
+  measuredInPixels(unit)
+    ? px
+    : (v) => `${Math.round(v * 100) / 100} ${unitPlural(unit)}`;
+
+/** The distribute `node` lays its children out with along `axis`, if any:
+ *  a spread's or a stack's, or one written on a layer. */
+export const distributeOn = (
+  node: GoFishNode,
+  axis: 0 | 1
+): DistributeConstraint | undefined =>
+  node.constraints.find(
+    (c): c is DistributeConstraint =>
+      c.type === "distribute" && axisIndex(c.dir) === axis
+  );
+
 /** The distribute of the spread or stack `node` is along `axis`, if it is
  *  one (a ring that seats its chrome with a distribute is not). */
 export const chainOn = (
   node: GoFishNode,
   axis: 0 | 1
 ): DistributeConstraint | undefined =>
-  node.axisDir !== axis
-    ? undefined
-    : node.constraints.find(
-        (c): c is DistributeConstraint =>
-          c.type === "distribute" && axisIndex(c.dir) === axis
-      );
+  node.axisDir !== axis ? undefined : distributeOn(node, axis);
+
+/** Whether `node`'s `chain` spaces its children around a full turn on
+ *  `axis`, so the first and the last are neighbors and one more gap parts
+ *  them. */
+export const closesTurn = (
+  node: GoFishNode,
+  chain: DistributeConstraint,
+  axis: 0 | 1
+): boolean => {
+  if (chain.glue || chain.children.length < 2) return false;
+  const space = node.unnestedScope(axis)?._space;
+  return space !== undefined && isFullTurn(space, axis);
+};
 
 /** `node` as its operator or mark and key: `spread(by: "site")`,
  *  `stack(by: "species")`, `chart`, `rect(key: "Lake A")`. */
@@ -173,12 +216,14 @@ function culprit(
  * the rest (text, literal sizes and positions, chrome). `ofContent` says
  * the pixels are those of the content `node` fits into its own size, not
  * its own claim, which for a node with a size of its own is that size.
+ * Parts are measured in the axis's unit, which `amount` writes.
  */
 function fixedParts(
   node: GoFishNode,
   axis: 0 | 1,
   total: number,
-  ofContent: boolean
+  ofContent: boolean,
+  { amount, rounding }: Written
 ): { part: string; px: number }[] {
   // Each description's parts, by their pixels: parts of one description
   // can differ (two panels of one kind, a percent spacing in two slots).
@@ -196,9 +241,13 @@ function fixedParts(
       add(`${describeNode(n)}: its own size`, fixedPx(n, axis));
       return;
     }
-    const chain = chainOn(n, axis);
+    // Inside a coordinate space no ring seats chrome, so every distribute
+    // is the content's (a tree's gaps).
+    const chain =
+      node._space === undefined ? chainOn(n, axis) : distributeOn(n, axis);
     if (chain !== undefined && chain.spacing.kind === "box") {
-      const gaps = chain.children.length - 1;
+      const gaps =
+        chain.children.length - 1 + (closesTurn(n, chain, axis) ? 1 : 0);
       // A length spacing's fixed pixels are its gap at σ = 0.
       const each = Pwl.at(n.gapOf(chain, axis), 0);
       const gap = chain.spacing.gap;
@@ -213,11 +262,11 @@ function fixedParts(
     return [{ part: "its own size", px: total }];
   visit(node);
   const parts = [...groups].map(([key, sizes]) => ({
-    part: groupedPart(key, sizes),
+    part: groupedPart(key, sizes, { amount, rounding }),
     px: sizes.reduce((a, s) => a + s, 0),
   }));
   const named = parts.reduce((a, p) => a + p.px, 0);
-  if (Pwl.overflows(total, named))
+  if (Pwl.overflows(total, named, rounding))
     parts.push({
       part: "other fixed sizes (text, literal sizes and positions, chrome)",
       px: total - named,
@@ -230,14 +279,18 @@ function fixedParts(
  * the description; parts of one size are `×count`; parts of differing sizes
  * list them, `216 px + 504 px`, or past four give their range.
  */
-function groupedPart(key: string, sizes: number[]): string {
+function groupedPart(
+  key: string,
+  sizes: number[],
+  { amount, rounding }: Written
+): string {
   if (sizes.length === 1) return key;
-  const same = sizes.every((s) => !Pwl.overflows(Math.abs(s - sizes[0]), 0));
+  const same = !Pwl.overflows(Math.max(...sizes), Math.min(...sizes), rounding);
   if (same) return `${key}, ×${sizes.length}`;
-  if (sizes.length <= 4) return `${key}, ${sizes.map(px).join(" + ")}`;
+  if (sizes.length <= 4) return `${key}, ${sizes.map(amount).join(" + ")}`;
   return (
-    `${key}, ×${sizes.length} from ${px(Math.min(...sizes))} ` +
-    `to ${px(Math.max(...sizes))}`
+    `${key}, ×${sizes.length} from ${amount(Math.min(...sizes))} ` +
+    `to ${amount(Math.max(...sizes))}`
   );
 }
 
@@ -247,50 +300,95 @@ function groupedPart(key: string, sizes: number[]): string {
  * undefined when the claim's fixed parts (its pixels at σ = 0) fit. The
  * claim is `start`'s own, or for a node with a size of its own, that of
  * the content it maps into that size. It names the node that holds the
- * fixed parts (see {@link culprit}).
+ * fixed parts (see {@link culprit}). Amounts are written in
+ * the slot's unit. Content past the end of a coordinate space's own budget is
+ * worded by {@link overBudget}.
  */
 export function fixedOverflow(
   start: GoFishNode,
   axis: 0 | 1,
   claim: Extent,
-  available: number
+  slot: Slot
 ): LayoutWarning | undefined {
+  const { px: available, unit } = slot;
   if (!Number.isFinite(available)) return undefined;
+  const rounding = roundingIn(slot);
   const needed = room(Pwl.at(claim.width, 0));
-  if (!Pwl.overflows(needed, available)) return undefined;
+  if (!Pwl.overflows(needed, available, rounding)) return undefined;
+  const written = { amount: amountIn(unit), rounding };
+  if (start._space !== undefined && !measuredInPixels(unit))
+    return overBudget(start, axis, needed, available, written, unit);
   const at = culprit(start, axis, available, needed);
   return fixedWarning(
     at.node,
     axis,
     at.px,
     at.available,
-    fixedParts(at.node, axis, at.px, at.node === start)
+    written,
+    at.node === start
   );
 }
 
-/** A `fixed-overflow` warning: `node`'s fixed `parts` need `needed` pixels
- *  on `axis`, more than the `available` pixels of its slot, so the parts
- *  that scale are drawn as if the fixed parts took no room. */
+/** A `fixed-overflow` warning for the coordinate space `coord`, whose axis
+ *  is in `unit`: its fixed parts are the gaps and sizes in that unit
+ *  (`spacing: 10` in a clock is 10 radians). */
+function overBudget(
+  coord: GoFishNode,
+  axis: 0 | 1,
+  needed: number,
+  available: number,
+  written: Written,
+  unit: HasUnit
+): LayoutWarning {
+  const space = coord._space!;
+  const { name } = space.coordinates[axis];
+  const { amount } = written;
+  const parts = fixedParts(coord, axis, needed, true, written);
+  return {
+    kind: "fixed-overflow",
+    node: describeNode(coord),
+    axis: axisName(axis),
+    needed,
+    available,
+    parts,
+    message:
+      `the fixed gaps and sizes on ${name} need ${amount(needed)}, but ` +
+      `${isFullTurn(space, axis) ? "a full turn" : "the space"} is ` +
+      `${amount(available)}, so the marks run past its end. Fixed parts: ` +
+      parts.map((p) => `${p.part} = ${amount(p.px)}`).join("; ") +
+      `. A plain number as a gap on ${name} is in ${unitPlural(unit)}. For ` +
+      `a share of the room, write fr(1) or percent(n).`,
+  };
+}
+
+/** A `fixed-overflow` warning: `node`'s fixed parts ({@link fixedParts}) need
+ *  `needed` on `axis`, more than the `available` room of its slot, so the
+ *  parts that scale are drawn as if the fixed parts took no room. Inside a
+ *  coordinate space the axis has the space's name for it. */
 function fixedWarning(
   node: GoFishNode,
   axis: 0 | 1,
   needed: number,
   available: number,
-  parts: { part: string; px: number }[]
+  written: Written,
+  ofContent: boolean
 ): LayoutWarning {
+  const { amount } = written;
+  const parts = fixedParts(node, axis, needed, ofContent, written);
   const what = describeNode(node);
-  const name = axisName(axis);
+  const name =
+    innermostSpace(node)?._space!.coordinates[axis].name ?? axisName(axis);
   return {
     kind: "fixed-overflow",
     node: what,
-    axis: name,
+    axis: axisName(axis),
     needed,
     available,
     parts,
     message:
-      `${what} on ${name}: its fixed parts need ${px(needed)}, but its slot ` +
-      `has ${px(Math.max(0, available))}. Fixed parts: ` +
-      parts.map((p) => `${p.part} = ${px(p.px)}`).join("; ") +
+      `${what} on ${name}: its fixed parts need ${amount(needed)}, but its slot ` +
+      `has ${amount(Math.max(0, available))}. Fixed parts: ` +
+      parts.map((p) => `${p.part} = ${amount(p.px)}`).join("; ") +
       `. The parts that scale are drawn as if the fixed parts took no ` +
       `room, and the graphic overflows on ${name}.`,
   };

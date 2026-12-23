@@ -1,37 +1,39 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect } from "gofish-graphics";
-import { tree, combine } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { rect, circle, Curve } from "gofish-graphics";
+import { tree, combine, perDepth } from "../../src";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
-// GoTree gallery port — ElasticHierarchy (Treemap template).
-// dsl (mode bottom-up): X.Root include (pad 0.06) / X.Subtree flatten (margin 0.12);
-//   Y.Root include (pad 0.25/0.24) / Y.Subtree align.
-//   parentChild = (nest x, nest y)   sibling = (distribute x, align y)
-// MAPPING: include→nest, juxtapose/flatten→distribute, within/align→align.
-// Each parent box ENCLOSES its subtree on both axes (nest); the larger Y pad
-// leaves a "header" band of empty space above/below the contained children,
-// while siblings sit side-by-side in a row (distribute x, aligned middle on y).
-// Leaves are sized by datum (value); internal/parent rects are UNSIZED on both
-// axes (the nest axes) so each box grows to wrap its subtree.
+// GoTree gallery port — ElasticHierarchy (a node-link tree whose subtrees
+// below the first level are drawn as treemaps).
+// dsl0 applies two templates by depth: NodeLinkTree to the root's level
+// (depth == 1 children) and Treemap, recursively, to every subtree below it.
+//   NodeLinkTree (dsl1, bottom-up): X.Root juxtapose / X.Subtree align;
+//     Y.Root within / Y.Subtree flatten. Circle nodes, straight links.
+//   Treemap (dsl2, bottom-up): X.Root include (pad 0.06) / X.Subtree flatten
+//     (margin 0.12); Y.Root include (pad 0.25/0.24) / Y.Subtree align.
+// The picture draws the root as a circle above a row of its children: a
+// childless child is a circle, and a child with children is a box that
+// encloses them, stacked in a column.
+// MAPPING (include → nest, juxtapose/flatten → distribute, align → align):
+//   depth 0: parentChild = (align x, distribute y): the root above the row.
+//            sibling     = (distribute x, align y middle): the row.
+//   depth 1: parentChild = (nest x, nest y): the box wraps its leaves.
+//            sibling     = (align x, distribute y): the leaves in a column.
+// Links are drawn under the nodes, so the links inside a box are hidden by it.
 const meta: Meta = {
   title: "GoTree / Gallery / ElasticHierarchy",
 };
 export default meta;
 
-// rectangle nodes, colored by depth. Leaves carry the size (height scaled by
-// `value`); internal nodes are left unsized on both axes so nest grows the
-// parent box to inner.intrinsicDims + 2*pad.
-const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: 46,
-        h: 42 + (d.data.value ?? 1) * 21,
-        fill: byDepth()(d),
-        stroke: "#08306b",
-        strokeWidth: 1,
-      })
-    : rect({ fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1.5 });
+// Sizes chosen for flare-vis: 19 children across about 800 px.
+const node = (d: any) => {
+  const fill = byDepth(gotreeBlues)(d);
+  if (d.depth === 0 || (d.depth === 1 && d.height === 0))
+    return circle({ r: 14, fill, stroke: "white", strokeWidth: 2 });
+  if (d.depth === 1) return rect({ fill });
+  return rect({ w: 30, h: 46, fill, stroke: "white", strokeWidth: 2 });
+};
 
 export const ElasticHierarchy: StoryObj = {
   tags: ["gallery"],
@@ -39,7 +41,7 @@ export const ElasticHierarchy: StoryObj = {
     gallery: {
       title: "GoTree: Elastic Hierarchy",
       description:
-        "A nested-rectangle hierarchy where each parent's box stretches to contain its distributed children.",
+        "A node-link tree whose root links to a row of children, each child with children of its own drawn as a box that stretches to hold them.",
     },
   },
   render: () => {
@@ -47,20 +49,32 @@ export const ElasticHierarchy: StoryObj = {
     tree(
       {
         node,
-        link: "none",
-        // include on both axes → nest. Larger y pad makes the parent "header"
-        // band of empty space; small x pad hugs the subtree horizontally.
-        parentChild: combine({
-          x: { kind: "nest", pad: 14 },
-          y: { kind: "nest", pad: 38 },
-        }),
-        // flatten x → distribute (margin → spacing); align y → align middle.
-        sibling: combine({
-          x: { kind: "distribute", spacing: 14 },
-          y: { kind: "align", alignment: "middle" },
-        }),
+        link: { curve: Curve.linear(), stroke: "#606060", strokeWidth: 2 },
+        parentChild: perDepth((depth) =>
+          depth === 0
+            ? combine({
+                x: { kind: "align", alignment: "middle" },
+                y: { kind: "distribute", spacing: 60 },
+              })
+            : combine({
+                x: { kind: "nest", pad: 11 },
+                y: { kind: "nest", pad: 11 },
+              })
+        ),
+        sibling: perDepth((depth) =>
+          depth === 0
+            ? combine({
+                // The picture lays the row out last child first.
+                x: { kind: "distribute", spacing: 4, order: "reverse" },
+                y: { kind: "align", alignment: "middle" },
+              })
+            : combine({
+                x: { kind: "align", alignment: "middle" },
+                y: { kind: "distribute", spacing: 8 },
+              })
+        ),
       },
-      sampleTree
+      flareVis
     ).render(container);
     return container;
   },

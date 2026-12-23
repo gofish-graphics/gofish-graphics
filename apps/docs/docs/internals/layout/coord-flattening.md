@@ -286,10 +286,15 @@ budget, so the children fill the ring, and, for a pinned axis, the map onto
 the budget that its children share. A free child is seated at the scope's
 `originPx`. A claim with no σ in it (a pie of literal angles) maps no data,
 so it is not solved and the coord hands no σ down. A claim whose fixed parts
-need more than the budget gets the fit's one fallback, as at the root, but
-no warning: the budget is in coordinate units (radians on a polar θ axis),
-so comparing the claim's fixed pixels with it would warn falsely. Whether a
-coord's budget is a limit, and in which units, is still open.
+need more than the budget gets the fit's one fallback, as at the root. The
+claim and the budget are in one unit, the coordinate's, since a mark sized in
+pixels claims nothing in such a space
+([Units of a coordinate](/internals/core/underlying-space#units-of-a-coordinate)).
+On a coordinate not in pixels the budget is all the space has (a full turn),
+so it is a limit, and gaps and sizes that need more warn in that unit, each named
+(`overBudget` in `layoutWarnings.ts`). On a coordinate
+in pixels it is not: the coord's box grows to hold what it draws, as an
+unsized canvas does.
 
 The fit departs from the root only where the coordinate space's domain has
 structure that layout must keep. The transform declares it per coordinate,
@@ -319,10 +324,16 @@ starts at 0, like a pie's, does not move. The rule is a property of the scope,
 so every reader of it agrees (the children's frame and the scope dump): `fitAxis` passes it to `solveScope` as the scope's
 `dataZero: "start"`, and `solveScope` seats data 0 at the box's low edge.
 
-When the angular budget equals the period (up to rounding), the coordinate space records
-that axis in `fullCycles`. An angular spread can then reserve a gap across
+When the angular budget equals the period (up to rounding), the axis is a full
+turn (`isFullTurn` in `dims.ts`). An angular spread can then reserve a gap across
 the seam. A partial arc still has `HasCycle` for its baseline, but its ends
 are distinct.
+
+A mark that reaches a whole period has its two ends on one line too: a sunburst's
+root all the way around. That line is inside the region, so it is no part of the
+outline (`closedByCycle` in `lowerHelpers.ts`), and the mark is drawn as the ring at
+each end of the other coordinate. A ring that the space maps to one place (a
+disc's inner one, at the pole) is a point and is left out.
 
 **`HasZero`: literal offsets are distances from 0.** On an axis whose 0 is a
 fixed point (the polar center), the content's data starts at 0, whatever
@@ -391,10 +402,15 @@ Rather than special-case that, a transform may supply two things:
   children's POSITION domains in `coord.resolveUnderlyingSpace`. A window is the
   frame the author asked for, not a summary of what happens to be inside it. It
   is only ever read as that window: whether a space frames itself is `fit`'s
-  business, never a `window`'s presence (see below). A coordinate may also
-  name the unit its values are in (`unit`; geo's are `DEGREE`), which its
-  guides tick by when the content's unit has no steps of its own (see
-  [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)).
+  business, never a `window`'s presence (see below). A coordinate
+  that is not a length on the screen also names the unit it is measured in
+  (`unit`: `RADIAN` for polar's θ, `DEGREE` for geo's, `PERCENT` for
+  ternary's; absent, pixels). Its guides tick by it when the content's unit
+  has no steps of its own (see
+  [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)), and a mark
+  sized in pixels has no length on a coordinate not measured in pixels,
+  where its aspect lock compares nothing (see
+  [Units of a coordinate](/internals/core/underlying-space#units-of-a-coordinate)).
 - **`fit`** — given the coord's pixel allocation, its padding and the resolved
   window, it returns the budget the children lay out in, the transform from that
   budget to pixels, and the window's EXTENT in pixels under that transform.
@@ -688,12 +704,25 @@ labels the content draws are known only once it is laid out, so the solve
 leaves them out, as a Cartesian plot's fit leaves out its data labels; one
 that lands past the canvas is warned about (`drawnOverflow`).
 
+A `coord` also tells the rest of the tree how it draws its interior
+(`GoFishNode.drawInterior`): it maps a point through its coordinate transform, in
+pixels, moved by its `contentOffset`, and is callable once it is laid out. Every other node only
+translates its children, so it leaves the field undefined. A `ref` from
+outside the space to a mark inside it reads the mark through this map, so it
+sees the mark where it is drawn (see
+[Name Resolution & Scoping](/internals/core/names-and-scoping)). The ref maps
+the mark's box with `boundaryImageBox` (`coordUtils.ts`): the union of the
+warped box's four edges, each found as `computeTransformedBoundingBox` finds
+them, but without the polar center that box adds for a whole space.
+
 A coord's own `w`/`h` may be a length (#1176 step 6): it is laid out in its
 parent's room like any node's size, and a coord with a length size reports no
 claim of its own (`resolveExtent` returns undefined), so its parent's room
-decides it. Inside a coord, a percent has no room: the coord's budget is in
-coordinate units (#1238), so a percent under it throws, and so does a percent
-`padding`.
+decides it. Inside a coord, a percent on a coordinate that cycles is a share of
+the space's sweep, in its own units (`SpaceDeclaration.sweep`, a clock's 2π
+radians), which is known before layout. On any other coordinate it has no
+room until the drawing is sized (a disc's radius), so it throws, and so does a
+percent `padding` (#1238).
 
 See [Layout & Render Passes](/internals/layout/passes) for how `coord` fits into the
 larger pipeline, and [Authoring Coordinate Transforms](/internals/layout/coordinate-transforms)

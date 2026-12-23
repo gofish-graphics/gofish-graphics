@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect } from "gofish-graphics";
+import { rect, datum } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — treemap-slice (slice-and-dice treemap).
@@ -16,32 +16,23 @@ import { initializeContainer } from "../helper";
 // both axes (the nest constraint grows each parent box to wrap its subtree).
 // include → nest, flatten → distribute, align(middle) → align(middle).
 
-// Blue depth ramp matching the gotree ColorRange (dark root → light leaves).
-const slices = [
-  "#2171b5",
-  "#4292c6",
-  "#6baed6",
-  "#9ecae1",
-  "#c6dbef",
-  "#deebf7",
-];
-
-const LEAF_HEIGHT = 320; // adaptive height → fixed pixel height per leaf
-const VALUE_SCALE = 30; // leaf width = datum value * scale (slice by value)
-
-// rectangle nodes, colored by depth, white slice borders. Leaves are sized by
-// data (width = value, fixed height); internal/parent rects are left UNSIZED on
-// both axes so each nest grows the box to wrap its sliced subtree.
-const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: (d.data.value ?? d.width) * VALUE_SCALE,
-        h: LEAF_HEIGHT,
-        fill: byDepth(slices)(d),
-        stroke: "white",
-        strokeWidth: 4,
-      })
-    : rect({ fill: byDepth(slices)(d), stroke: "white", strokeWidth: 4 });
+// Leaves are sized by data: a leaf's width is its value, as a weight the
+// layout fits to the render width. Internal/parent rects are left UNSIZED on
+// both axes so each nest grows the box to wrap its sliced subtree. Heights are
+// chosen for flare-vis: a childless child of the root is as tall as a
+// grandchild plus its parent's padding, so the root's children line up.
+const LEAF_H = 100;
+const PAD_Y = 10;
+const node = (d: any) => {
+  const style = {
+    fill: byDepth(gotreeBlues)(d),
+    stroke: "white",
+    strokeWidth: 1,
+  };
+  if (d.height > 0) return rect(style);
+  const h = d.depth === 1 ? LEAF_H + 2 * PAD_Y : LEAF_H;
+  return rect({ w: datum(d.data.value), h, ...style });
+};
 
 export const TreemapSlice: StoryObj = {
   tags: ["gallery"],
@@ -60,15 +51,15 @@ export const TreemapSlice: StoryObj = {
         link: "none",
         parentChild: combine({
           x: { kind: "nest", pad: 6 },
-          y: { kind: "nest", pad: 22 },
+          y: { kind: "nest", pad: PAD_Y },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: 14 },
+          x: { kind: "distribute", spacing: 10 },
           y: { kind: "align", alignment: "middle" },
         }),
       },
-      sampleTree
-    ).render(container);
+      flareVis
+    ).render(container, { w: 800 });
     return container;
   },
 };

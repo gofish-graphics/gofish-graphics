@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Curve } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — NodeLinkTree (classic top-down node-link diagram).
@@ -19,39 +19,9 @@ const meta: Meta = {
 };
 export default meta;
 
-// A uniform-depth tree (root → many depth-1 nodes → leaves), matching the
-// reference's clean two-tier topology. Some depth-1 nodes are childless and
-// sit on the same row as their siblings; the rest fan out to a few leaves.
-const leaves = (n: number, p: string) =>
-  Array.from({ length: n }, (_, i) => ({ name: `${p}${i}` }));
-const nodeLinkData = {
-  name: "root",
-  children: [
-    { name: "a", children: leaves(3, "a") },
-    { name: "b", children: leaves(2, "b") },
-    { name: "c" },
-    { name: "d", children: leaves(2, "d") },
-    { name: "e", children: leaves(2, "e") },
-    { name: "f" },
-    { name: "g" },
-    { name: "h", children: leaves(4, "h") },
-    { name: "i", children: leaves(4, "i") },
-    { name: "j" },
-    { name: "k", children: leaves(4, "k") },
-    { name: "l" },
-    { name: "m", children: leaves(4, "m") },
-    { name: "n", children: leaves(3, "n") },
-  ],
-};
-
-// Circle nodes, colored by depth (dark root → light leaves).
-const node = (d: any) =>
-  circle({
-    r: 9,
-    fill: byDepth()(d),
-    stroke: "#08306b",
-    strokeWidth: 1,
-  });
+// Circle nodes, colored by depth (dark root → light leaves). Sizes chosen for
+// flare-vis: 35 leaves across about 750 px.
+const node = (d: any) => circle({ r: 6, fill: byDepth(gotreeBlues)(d) });
 
 export const NodeLinkTree: StoryObj = {
   tags: ["gallery"],
@@ -68,10 +38,10 @@ export const NodeLinkTree: StoryObj = {
       {
         node,
         // straight links → linear interpolation.
-        link: { curve: Curve.linear(), stroke: "#555", strokeWidth: 1.5 },
+        link: { curve: Curve.linear(), stroke: "#555", strokeWidth: 1 },
         parentChild: combine({
           x: { kind: "align", alignment: "middle" },
-          y: { kind: "distribute", spacing: 90 },
+          y: { kind: "distribute", spacing: 260 },
         }),
         sibling: combine({
           x: { kind: "distribute", spacing: 10 },
@@ -82,7 +52,7 @@ export const NodeLinkTree: StoryObj = {
           y: { kind: "align", alignment: "start" },
         }),
       },
-      nodeLinkData
+      flareVis
     ).render(container);
     return container;
   },

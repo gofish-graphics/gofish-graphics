@@ -66,6 +66,7 @@ import type { Outline } from "../geometry/outline";
 import { empty, flipY, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
 import type { HasUnit } from "../schema";
+import { measuredInPixels, PIXEL } from "../measure";
 import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
 
 /**
@@ -112,11 +113,11 @@ export type CoordinateTransform = {
   domain: [Interval, Interval];
   /**
    * The coordinates this space declares for its subtree, in axis order
-   * (polar: `theta`, `r`; geo: `lon`, `lat`), each a {@link Coordinate}.
-   * Their names are, on top of the `x`/`y` every space has, the only names
-   * a mark's `dims` option, an operator's `dir` and the `axes` and `grid`
-   * options may use inside this space. Absent: the coordinates are `x` and
-   * `y`, with no traits and no window.
+   * (polar: `theta`, `r`; geo: `lon`, `lat`; `x`, `y` for a space that
+   * names none, {@link coordinatesOf}), each a {@link Coordinate}. Their
+   * names are, on top of the `x`/`y` every
+   * space has, the only names a mark's `dims` option, an operator's `dir`
+   * and the `axes` and `grid` options may use inside this space.
    *
    * The first two coordinates are the box's two axes, in order: they are
    * what `transform` takes. A third, if any, is a function of the box point
@@ -271,10 +272,20 @@ export type Coordinate = {
    */
   window?: IntervalLib.Interval;
   /**
-   * The unit the coordinate's values are in, when the space says (geo's
-   * longitude and latitude are in degrees, `DEGREE`). Its guides tick on
-   * the unit's steps (`HasUnit.steps`) where the content's own unit has
-   * none. Absent: the content's unit alone.
+   * What the coordinate is measured in: the unit of the budget the space
+   * lays its content out in on this coordinate (`fit`). Absent: pixels, a
+   * length on the screen (polar's radius, a path's lanes, a linear or wavy
+   * space's x and y). A coordinate that is not one says so: polar's angle and a
+   * spiral's turn in radians (`RADIAN`), geo's longitude and latitude in
+   * degrees (`DEGREE`), a ternary space's shares in percent (`PERCENT`).
+   *
+   * A pixel size is a length only on a coordinate measured in pixels. On
+   * any other, a mark sized in pixels has no edges for a relation to read,
+   * and placed by its middle it is a point of the space, drawn at its pixel
+   * size at the mapped point (`GoFishNode.pointSize`). A box's aspect lock holds only between sizes
+   * in one unit (`lockAspect` in dims.ts). The space's guides tick on the
+   * unit's steps (`HasUnit.steps`, a degree's 15 and 30) where the
+   * content's own unit has none.
    */
   unit?: HasUnit;
 };
@@ -292,7 +303,8 @@ export type Dependent = Coordinate & {
   window: IntervalLib.Interval;
 };
 
-/** A space's coordinates: the ones it declares, or `x` and `y`. */
+/** The coordinates of a space, in order: `x` and `y`, in pixels, for a
+ *  space that names none of its own. */
 export const coordinatesOf = (t: CoordinateTransform): Coordinate[] =>
   t.coordinates ?? [{ name: "x" }, { name: "y" }];
 
@@ -365,6 +377,16 @@ export const whollyPastFrame = (
   size: number
 ): boolean => !IntervalLib.overlaps(iv, { min: 0, max: size });
 
+/** A point of the interior, in y-down pixels, through the math-handed `t`
+ *  ({@link inPixels}). */
+const pointInPixels = (
+  t: CoordinateTransform,
+  [x, y]: [number, number]
+): [number, number] => {
+  const [px, py] = t.transform([x, -y]);
+  return [px, -py];
+};
+
 /**
  * A math-handed transform as the coord's interior lowers through it: the
  * interior stores its geometry in y-down pixels (y = −coordinate y), and the
@@ -375,10 +397,7 @@ export const inPixels = (t: CoordinateTransform): CoordinateTransform => {
   const { facing, outline, frame } = t;
   return {
     ...t,
-    transform: ([x, y]) => {
-      const [px, py] = t.transform([x, -y]);
-      return [px, -py];
-    },
+    transform: (p) => pointInPixels(t, p),
     facing: facing && (([x, y]) => facing([x, -y])),
     outline: outline?.map(([x, y]) => [x, -y]),
     frame: frame && flipY(frame),
@@ -456,16 +475,12 @@ export const coord = createNodeOperator(
     // Its own `axes` and `grid` are keyed in that scope, as a mark's `dims`
     // inside it are.
     const spaceDeclaration: SpaceDeclaration = {
-      fullCycles: AXES.filter((axis) => {
-        const period = coordinates[axis].traits?.HasCycle?.period;
-        const { size } = coordTransform.domain[axis];
-        return (
-          period !== undefined &&
-          size !== undefined &&
-          Math.abs(size - period) <= 1e-9 * period
-        );
-      }),
-      coordinates: coordTransform.coordinates?.map((c) => c.name),
+      coordinates,
+      sweep: AXES.map((axis) =>
+        coordinates[axis].traits?.HasCycle === undefined
+          ? undefined
+          : coordTransform.domain[axis].size
+      ) as Size<number | undefined>,
       // Coordinates that are not each an axis take a point in all of them.
       point:
         map.dependency === undefined
@@ -590,7 +605,7 @@ export const coord = createNodeOperator(
       const stack = [...children];
       for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
         if (!(n instanceof GoFishNode)) continue;
-        largest = Math.max(largest, n.strokeOverhang);
+        largest = Math.max(largest, n.reach);
         stack.push(...n.children);
       }
       return largest;
@@ -925,8 +940,11 @@ export const coord = createNodeOperator(
             );
       // The one scope fit (`ScopeRegistry.fit`): a claim with no σ in
       // it maps no data, so it is not solved and hands no σ down. The
-      // budget is in coordinate units, not a pixel limit, so the fit
-      // does not warn here (TODO(#1176), see `fit`).
+      // claim and the budget are both in the coordinate's own unit. Where
+      // that is not pixels the budget is all the space has (a full turn), so
+      // a claim that needs more warns. In pixels it is room, as a canvas is:
+      // the coord's box holds what it draws, and the slot around it warns.
+      const unit = coordinates[axis].unit ?? PIXEL;
       const scope = scopes.fit(
         {
           kind: "coord",
@@ -937,7 +955,7 @@ export const coord = createNodeOperator(
         node,
         resolved,
         claim,
-        { px: budget, limit: false }
+        { px: budget, limit: !measuredInPixels(unit), unit }
       )?.scope;
       return [scope?.sigma, scope];
     }
@@ -1168,7 +1186,7 @@ export const coord = createNodeOperator(
         budget,
         framed: framesOwnWindow,
         traits: coordinates.map((c) => c.traits ?? {}),
-        units: coordinates.map((c) => c.unit),
+        units: coordinates.map((c) => c.unit ?? PIXEL),
         map,
         names: guideNames,
         content,
@@ -1745,6 +1763,23 @@ export const coord = createNodeOperator(
     }
 
     coordNode._space = spaceDeclaration;
+    // How it draws its interior into its own frame, as `lower` does: through
+    // the transform layout resolved, in pixels, then shifted by the content
+    // offset. A mark outside the space reads a mark inside it through this
+    // (`GoFishRef`).
+    coordNode.drawInterior = (p) => {
+      const offset = coordNode.renderData?.contentOffset as
+        | [number, number]
+        | undefined;
+      if (offset === undefined)
+        throw new Error(
+          `[gofish] a mark outside a "${spaceDeclaration.type}" coordinate ` +
+            `space read a mark inside it before the space was laid out. ` +
+            `Lay the space out first: put it before the reader in its layer.`
+        );
+      const [x, y] = pointInPixels(transformRef.current, p);
+      return [offset[0] + x, offset[1] + y];
+    };
     // The coord's own box lives in its parent's space, so its `dims` option
     // resolves against the parent's names (the hook's `outer` scope).
     own.bind(coordNode);

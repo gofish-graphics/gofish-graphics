@@ -68,8 +68,9 @@ On a full turn in `Coord.clock()` or `Coord.polar()`, an angular spread
 with two or more groups reserves one more gap between the last group and
 the first. With `spacing=fr(3)` and no explicit bar width, each bar takes
 one quarter of its sector. A partial arc or a spread inside a sector has
-gaps only between neighbors. An explicit `Spacing.pitch` sets the distance
-between anchors directly.
+gaps only between neighbors. A `Spacing.pitch` that is a share, such as
+`Spacing.pitch(fr(1))`, also counts the last group to the first. A fixed one sets
+the distance between anchors, and the rest of the turn is left after the last.
 
 ## Path-aware `by` {#path-aware-by}
 
