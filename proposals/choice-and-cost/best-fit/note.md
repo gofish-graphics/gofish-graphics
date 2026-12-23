@@ -1,6 +1,6 @@
 # bestFit: one rule for text and railroad diagrams
 
-Working note, 2026-12-23, seventh version. Not signed off. The prototypes run with `node --stack-size=50000`.
+Working note, 2026-12-23, eighth version. Not signed off. The prototypes run with `node --stack-size=50000`.
 
 Read for this version: _A Pretty Expressive Printer_ (PEP, Porncharoenwase, Pombrio and Torlak, OOPSLA 2023, arXiv 2310.01530) with its Racket and OCaml code, and _Automatic Layout of Railroad Diagrams_ (Chiplunkar and Pit-Claudel, ECOOP 2026, arXiv 2509.15834) with its Scala code.
 
@@ -18,12 +18,12 @@ A part has a box, an entry and an exit. In a sequence, the entry of the next par
 
 A generic version of PEP's cost factory. A cost is a list of numbers, added place by place and compared in order, charged at four moments:
 
-| Hook                                                            | Charged when                   | In PEP                   |
-| --------------------------------------------------------------- | ------------------------------ | ------------------------ |
-| `extend({ from, to, room })`                                    | a row grows                    | `text(column, length)`   |
-| `row({ end, ...sums, room, height, depth, last, broke, prev })` | a row closes                   | `nl(indent)`             |
-| `option(i)`                                                     | a choice takes alternative `i` | (`cost` in the document) |
-| `whole({ width, height, room })`                                | the layout is finished         |                          |
+| Hook                                                            | Charged when                                    | In PEP                   |
+| --------------------------------------------------------------- | ----------------------------------------------- | ------------------------ |
+| `extend({ from, to, room })`                                    | a row grows                                     | `text(column, length)`   |
+| `row({ end, ...sums, room, height, depth, last, broke, prev })` | a row closes                                    | `nl(indent)`             |
+| `option(i)`                                                     | a choice takes alternative `i`                  | (`cost` in the document) |
+| `box({ width, height, room, tall, root })`                      | a box is done: every cell, and the whole layout |                          |
 
 A cost names what it wants added up along a row, for example `sums: ["stretch", "shrink"]`. Any item, gap or break can carry those numbers, and rows arrive with their totals. The solver knows none of the names. It knows only `end`, because placing the next part needs it.
 
@@ -99,32 +99,45 @@ The railroad paper also ships a local score, which guesses from how wide a part 
 
 ## One scale for the whole chart
 
-In a chart, sizes depend on the data scale, and the scale on the room that is left. So a layout is not one size. **It is a function from the scale to its size and cost, and `bestFit` chooses between functions.**
+In a chart, sizes depend on the data scale, and the scale on the room that is left. So a layout is not one size. **It is a function from where it starts, its room and the scale to its best sizes and costs, and `bestFit` chooses between functions.** Text is the case with no data-sized part. Today's GoFish is the case with no choices.
 
-A layout with no choices is already such a function in GoFish: lines, combined with sum and max. `bestFit` gives back a function of the same kind, in pieces. Each piece says on which scales it holds and which alternative it is. A parent adds and compares pieces as it does sizes, and the chart reads its scale off the result once, at the top.
+`solver.mjs` is one solver for all of it: text that flows, paragraphs, railroads, boxes and charts. A length is a number, or a line in the scale. A layout holds on a range of scales. Two rules do the work:
 
-`functions.mjs` does this for boxes: `row`, `stack`, `choose`, `wrap`, and `cell` (a box with a layout inside that must fit). A wrap or cell states its own room, which may itself grow with the scale, such as a label in its bar. Two rules do the work:
+- **At any one scale, keep the layouts worth having.** Sizes are lines, so one layout beats another on a single range of scales, and the comparison is exact.
+- **Where a `max` changes sides, the range is cut.** This includes "does it fit". A label that needs 90 in a bar of 24 per unit fits from scale 3.75 up.
 
-- **At any one scale, keep the layouts worth having**: those no other beats in width, height and cost. Sizes are lines, so one layout beats another on a single range of scales, and the comparison is exact.
-- **"Fits" cuts a range.** A label that needs 90 in a bar of 24 per unit fits from scale 3.75 up.
+A cost is written once, with `plus`, `minus`, `times` and `max`, and the solver finds the pieces. With no data-sized part these are plain arithmetic, so the costs of TeX and Typst did not change.
 
-`functions-check.mjs`, about 3 s:
+`scale-check.mjs`:
 
-- Labels inside their bars (on one row or wrapped) or after the end: the same layouts as trying every combination of choices, on 1500 of 1500 random charts, and the same least cost at all 35400 scales tried. In 1366 of the charts the cost falls again as the scale grows.
+- 500 random descriptions that mix flowing text, railroads, wraps, boxes and choices, with data-sized parts and random costs. At 7 scales each, the function agreed with the same description with its sizes fixed at that scale, for all 500. Something fits at 1708 of those 3500 scales.
+- Labels inside or after their bars: the same as trying every combination on 1500 of 1500 random charts, and the same least cost at all 35400 scales tried.
 - Labels that wrap or turn, and a label column that takes room from the bars: 1500 of 1500.
-- Waffles, with the cell size as the scale: the largest cell at all 5 sizes, 0.2 to 0.4 s each.
-- The largest type at which a paragraph fits a box: 40 of 40, about 40 ms each.
+- Waffles with the cell size as the scale: the largest cell at all 5 sizes, 0.2 s each. The largest type that fits a box: 40 of 40, about 130 ms each.
 
-`bars.mjs` and `inside.mjs` draw charts with it. The data is made up.
-
-An earlier version took turns: `bestFit` at a fixed scale, then the largest scale for those choices, and again just past it. That walks along the same function one piece at a time, and stops at a gap. With labels inside or after their bars it returned a smaller chart than it could have on 102 of 400 random charts. It is gone.
+The older checks (PEP, railroads, TeX, Typst, random costs) give the same results as before the merge, somewhat slower.
 
 Not done yet:
 
-- **Text that flows.** `functions.mjs` places boxes. Parts that start where the last line ended (PEP) are in `solver.mjs`, which works at one scale. In one engine, the start column would be a line in the scale too.
-- **Costs in a data-sized row must be made of lines** (overflow, width, height, a price per choice). A squared cost is not. Rows with no data-sized part can cost anything.
-- **Two scales at once**, and rounding the axis to nice numbers.
+- **Costs in a data-sized row must be made of lines.** A squared cost is refused with an error.
+- **Two data scales at once**, and rounding the axis to nice numbers.
 - **Jumps in GoFish.** Its functions (`solver/pwl.ts`) are made for sums and maxes, which have no jumps. A choice has them.
+
+## Space between labels
+
+A wrapped label is hard to read when the next label is as close as its own second row. The space between two things should be clearly larger than the space inside either.
+
+This needs no new cost. The bars share the height in equal bands, and the spec says how far apart labels must be. A label that would come closer does not fit its band, so the wrap is not a candidate. In `bars-sideways.svg`, at 180 px tall, five labels wrap when labels may be 2 px apart, and none when they must be 10 px apart. At 240 px tall there is room for both, and the wrapped layouts come back.
+
+A softer version is a price that grows as the space shrinks, like glue. It allows a tight label when the longer bars are worth it.
+
+## Glue, fr and tidy trees
+
+A line of text is a scope with a scale of its own. Each gap is a length in that scale: natural size plus stretch times the scale. The line's scale is the one that makes the sum equal the room. That is what `fr` does in a row, and what the data scale does in a chart. Knuth-Plass adds two things: gaps shrink at a different rate than they stretch, which is a function with a bend at 0, and the cost is read from the line's scale.
+
+A tidy tree does it too. When two subtrees touch and are pushed apart, the siblings between them share the extra space equally: gaps of 1, stretched to fill. This matched d3's tree on 1000 of 1000 random trees with one contact, 704 of which were pushed (`tidy-check.mjs`). What differs is where the room comes from. In text it is given. In a tree it is where the outlines of the two subtrees touch, which needs an outline and not only a width.
+
+So there may be one kind of length: pixels, plus so much of the row's scale, plus so much of the chart's. In `solver.mjs` stretch and shrink are still numbers that only the cost reads, and nothing is placed with them.
 
 ## A choice layer over other solvers
 

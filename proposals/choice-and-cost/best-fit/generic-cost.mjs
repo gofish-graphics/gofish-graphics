@@ -34,8 +34,8 @@ const near = (a, b) => cmp(a, b) === 0;
   const all = (d, c, W) =>
     d.t === "leaf"
       ? [{ l: c + d.w, c: [T(W, c, d.w), 0] }]
-      : d.t === "alt"
-        ? [...all(d.a, c, W), ...all(d.b, c, W)]
+      : d.t === "choose"
+        ? d.xs.flatMap((q) => all(q, c, W))
         : d.t === "beside"
           ? all(d.a, c, W).flatMap((x) =>
               all(d.b, x.l, W).map((y) => ({ l: y.l, c: add(x.c, y.c) }))
@@ -59,8 +59,8 @@ const near = (a, b) => cmp(a, b) === 0;
   const cnt = (d) =>
     d.t === "leaf"
       ? 1
-      : d.t === "alt"
-        ? cnt(d.a) + cnt(d.b)
+      : d.t === "choose"
+        ? d.xs.reduce((n, q) => n + cnt(q), 0)
         : cnt(d.a) * cnt(d.b);
   let N = 0,
     ok = 0,
@@ -213,10 +213,10 @@ const near = (a, b) => cmp(a, b) === 0;
     const place = (three) => order.map((i) => three[i]);
     const wanted = {
       nonneg: true,
-      reads: ["height"],
+      reads: ["height", "width"],
       extend: Cost.railroad.extend,
       row: (r) => [0, ...place([16 ** r.depth, 0, 0])],
-      whole: ({ width, height }) => [0, ...place([0, height, -width])],
+      box: ({ width, height }) => [0, ...place([0, height, -width])],
     };
     let N = 0,
       ok = 0;
@@ -248,7 +248,7 @@ const near = (a, b) => cmp(a, b) === 0;
     const r = [];
     for (let i = 0; i < 3; i++) {
       try {
-        const s = solve(big(n), 40, Cost.railroad, 2000);
+        const s = solve(big(n), 40, Cost.railroad, { stop: 2000 });
         r.push(`${s.ms} ms (kept ${s.most})`);
       } catch {
         r.push("over 2 s");
@@ -368,7 +368,7 @@ const near = (a, b) => cmp(a, b) === 0;
       }));
     const s = solve(alt(one, two), 110, {});
     console.log(
-      `labels at ${at}: ${s.m.t === one ? "one row" : "two rows"}, energy ${s.cost[0].toFixed(1)}`
+      `labels at ${at}: ${s.m.t[1].t === one ? "one row" : "two rows"}, energy ${s.cost[0].toFixed(1)}`
     );
   }
 }
@@ -390,8 +390,8 @@ const near = (a, b) => cmp(a, b) === 0;
   const cnt = (d) =>
     d.t === "leaf"
       ? 1
-      : d.t === "alt"
-        ? cnt(d.a) + cnt(d.b)
+      : d.t === "choose"
+        ? d.xs.reduce((n, q) => n + cnt(q), 0)
         : d.t === "wrap"
           ? 4 * d.xs.reduce((p, x) => p * cnt(x), 1)
           : cnt(d.a) * cnt(d.b);
@@ -441,7 +441,10 @@ const near = (a, b) => cmp(a, b) === 0;
         },
         W = 3 + rnd(25);
       N++;
-      ok += near(solve(d, W, cost).cost, solve(d, W, cost, 20000, true).cost);
+      ok += near(
+        solve(d, W, cost).cost,
+        solve(d, W, cost, { keepAll: true }).cost
+      );
     }
     console.log(`random ${name} costs`, { N, exact: ok });
   }

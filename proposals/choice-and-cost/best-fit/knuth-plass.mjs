@@ -67,7 +67,7 @@ for (const tolerance of [200, 10000]) {
     slowest: 0,
   };
   for (const p of paragraphs.filter((p) => p.tolerance === tolerance)) {
-    const s = solve(paragraph(p), p.room, cost, 5000),
+    const s = solve(paragraph(p), p.room, cost, { stop: 5000 }),
       ls = rows(p, s.m);
     r.ms += s.ms;
     r.slowest = Math.max(r.slowest, s.ms);

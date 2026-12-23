@@ -1,18 +1,19 @@
 // Bars with their labels inside where they fit and after the end where they do not, and the function behind the choice.
-// Writes bars-inside.svg: `node inside.mjs`
+// Writes bars-inside.svg: `node --stack-size=50000 inside.mjs`
 import { writeFileSync } from "node:fs";
 import {
   at,
-  best,
-  box,
   cell,
+  chart as cost,
   choose,
   data,
-  layouts,
+  leaf,
   places,
   row,
+  scales,
+  solve,
   stack,
-} from "./functions.mjs";
+} from "./solver.mjs";
 const fish = [
   ["Bluegill", 46],
   ["Largemouth bass", 31],
@@ -27,32 +28,31 @@ const CH = 0.602 * 11,
   PAD = 5;
 const long = (name) => name.length * CH + 2 * PAD;
 const bar = ([name, v]) =>
-  choose(
-    [
-      cell(data(v), box(long(name), BAR, { text: name, inside: true }), {
-        h: BAR,
-        above: BAR / 2,
-        s: { bar: true },
-      }),
-      row([
-        box(data(v), BAR, { bar: true }),
-        box(long(name), BAR, { text: name }),
-      ]),
-    ],
-    (i) => i
-  );
+  choose([
+    cell(data(v), leaf(long(name), BAR, { text: name, inside: true }), {
+      h: BAR,
+      above: BAR / 2,
+      s: { bar: true },
+    }),
+    row([
+      leaf(data(v), BAR, { bar: true }),
+      leaf(long(name), BAR, { text: name }),
+    ]),
+  ]);
 const chart = stack(
-  fish.flatMap((f, i) => (i ? [box(0, STEP - BAR), bar(f)] : [bar(f)]))
+  fish.flatMap((f, i) => (i ? [leaf(0, STEP - BAR), bar(f)] : [bar(f)]))
 );
 const H = STEP * fish.length - (STEP - BAR),
   out = [];
 let X = 16;
 for (const W of [420, 260, 150]) {
-  const { steps, pieces } = best(chart, W, H),
+  const found = solve(chart, W, cost(1), { tall: H }),
+    steps = scales(found),
+    { pieces } = found,
     s = steps.at(-1);
   console.log(
     W,
-    `scale ${s.scale.toFixed(2)}, ${s.cost} labels after their bar, ${pieces.length} pieces`
+    `scale ${s.scale.toFixed(2)}, ${s.cost[0]} labels after their bar, ${pieces.length} pieces`
   );
   const g = places(s.layout, s.scale)
     .filter((p) => p.d.s)
@@ -70,7 +70,7 @@ for (const W of [420, 260, 150]) {
 // the width one bar needs, as the scale grows
 {
   const [name] = fish[4],
-    { pieces } = layouts(bar(fish[4])),
+    { pieces } = solve(bar(fish[4]), 1e6, cost(1)),
     w = 300,
     top = 12,
     wide = 230;
@@ -79,7 +79,7 @@ for (const W of [420, 260, 150]) {
   const lines = pieces.map((m) => {
     const hi = Math.min(m.hi, top),
       inside = m.t[3] === 0;
-    return `<line x1="${x(m.lo)}" y1="${y(at(m.w, m.lo))}" x2="${x(hi)}" y2="${y(at(m.w, hi))}" stroke="${inside ? "#4c78a8" : "#e08214"}" stroke-width="2.5"/><text x="${x((m.lo + hi) / 2) + 8}" y="${y(at(m.w, (m.lo + hi) / 2)) + (inside ? 16 : -10)}" text-anchor="${inside ? "start" : "end"}" fill="${inside ? "#4c78a8" : "#b35806"}">${inside ? "inside" : "after"}</text>`;
+    return `<line x1="${x(m.lo)}" y1="${y(at(m.r, m.lo))}" x2="${x(hi)}" y2="${y(at(m.r, hi))}" stroke="${inside ? "#4c78a8" : "#e08214"}" stroke-width="2.5"/><text x="${x((m.lo + hi) / 2) + 8}" y="${y(at(m.r, (m.lo + hi) / 2)) + (inside ? 16 : -10)}" text-anchor="${inside ? "start" : "end"}" fill="${inside ? "#4c78a8" : "#b35806"}">${inside ? "inside" : "after"}</text>`;
   });
   out.push(
     `<g transform="translate(${X + 10},34)"><text y="-12" fill="#777">width "${name}" needs at each scale</text><path d="M0,0V${H}H${w}" fill="none" stroke="#999"/>${lines.join("")}<text x="${w}" y="${H + 16}" text-anchor="end" fill="#777">scale (px per fish)</text></g>`

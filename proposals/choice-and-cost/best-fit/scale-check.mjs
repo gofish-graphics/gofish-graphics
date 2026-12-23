@@ -1,15 +1,45 @@
-// Checks of functions.mjs. Run with `node functions-check.mjs`.
+// Checks of solver.mjs with data-sized parts. Run with `node --stack-size=50000 scale-check.mjs`.
 import {
+  alt,
   at,
-  best,
-  box,
+  beside,
+  branch,
   cell,
+  chart,
   choose,
   data,
+  leaf,
+  lines,
+  max,
+  minus,
+  plus,
+  priced,
   row,
+  scales,
+  solve,
   stack,
+  times,
   wrap,
-} from "./functions.mjs";
+} from "./solver.mjs";
+const best = (d, W, H, cost = chart(0)) => {
+  const s = solve(d, W, cost, { tall: H }),
+    steps = scales(s);
+  return { ...s, steps, runsOver: !steps.length };
+};
+const free = { ...chart(0), row: undefined }; // rows of a wrap cost nothing
+const above = (h) => ({ above: h }); // stands on the line
+// the words of a label, on rows no wider than w
+const label = (b, w) =>
+  cell(
+    w,
+    wrap(
+      b.words.map((x) => leaf(x, LH)),
+      b.words.map(() => ({ stay: { w: 1 } }))
+    )
+  );
+const scaled = times;
+const plus3 = (a, b, c) => plus(a, plus(b, c));
+const price = (xs, n) => choose(xs.map((x, i) => priced([0, n * i], x)));
 let seed = 7;
 const rnd = (n) => (
   (seed = (seed * 1103515245 + 12345) & 0x7fffffff),
@@ -57,20 +87,14 @@ const cross = (sets) =>
       v: 1 + rnd(9),
       words: Array.from({ length: 1 + rnd(3) }, () => 1 + rnd(6)),
     }));
-    const label = (b, w) =>
-      wrap(
-        w,
-        b.words.map((x) => box(x, LH)),
-        { gap: 1 }
-      );
     const d = stack(
       bars.map((b) =>
-        choose(
+        price(
           [
             cell(data(b.v), label(b, data(b.v))),
-            row([box(data(b.v), LH), box(long(b.words), LH)]),
+            row([leaf(data(b.v), LH), leaf(long(b.words), LH)]),
           ],
-          (i) => 3 * i
+          3
         )
       )
     );
@@ -107,7 +131,8 @@ const cross = (sets) =>
       !got.runsOver &&
       got.steps.length === want.length &&
       want.every(
-        (w, i) => near(got.steps[i].scale, w.hi) && near(got.steps[i].cost, w.c)
+        (w, i) =>
+          near(got.steps[i].scale, w.hi) && near(got.steps[i].cost[0] ?? 0, w.c)
       );
     ok += same;
     if (!same && process.env.SHOW)
@@ -138,7 +163,7 @@ const cross = (sets) =>
         ),
         b = least(
           s,
-          got.pieces.map((m) => [m.lo, m.hi, at(m.c[1] ?? data(0), s)])
+          got.pieces.map((m) => [m.lo, m.hi, at(m.c[1] ?? 0, s)])
         );
       points++;
       okPoints += a === b || near(a, b);
@@ -173,23 +198,21 @@ const cross = (sets) =>
       v: 1 + rnd(9),
       words: Array.from({ length: 1 + rnd(3) }, () => 1 + rnd(6)),
     }));
-    const label = (b, w) =>
-      wrap(
-        w,
-        b.words.map((x) => box(x, LH)),
-        { gap: 1 }
-      );
     let d, every;
     if (upright) {
       const band = W / n;
       d = stack([
-        row(bars.map((b) => box(band, data(b.v), null, data(b.v)))),
-        choose(
+        row(bars.map((b) => leaf(band, data(b.v), null, above(data(b.v))))),
+        price(
           [
             row(bars.map((b) => label(b, band))),
-            row(bars.map((b) => cell(band, box(LH, long(b.words), null, 0)))),
+            row(
+              bars.map((b) =>
+                cell(band, leaf(LH, long(b.words), null, above(0)))
+              )
+            ),
           ],
-          (i) => 4 * i
+          4
         ),
       ]);
       every = cross(
@@ -209,7 +232,7 @@ const cross = (sets) =>
       ].sort((a, b) => b - a);
       d = choose(
         wides.map((w) =>
-          stack(bars.map((b) => row([label(b, w), box(data(b.v), LH)])))
+          stack(bars.map((b) => row([label(b, w), leaf(data(b.v), LH)])))
         )
       );
       every = wides.flatMap((w) =>
@@ -233,7 +256,8 @@ const cross = (sets) =>
         got.steps.length === want.length &&
         want.every(
           (w, i) =>
-            near(got.steps[i].scale, w.hi) && near(got.steps[i].cost, w.c)
+            near(got.steps[i].scale, w.hi) &&
+            near(got.steps[i].cost[0] ?? 0, w.c)
         )
       : got.runsOver;
     ok += same;
@@ -264,13 +288,10 @@ const cross = (sets) =>
   ]) {
     const t = Date.now(),
       g = best(
-        wrap(
-          W,
-          Array.from({ length: 73 }, () => box(data(1), data(1))),
-          { price: 0 }
-        ),
+        wrap(Array.from({ length: 73 }, () => leaf(data(1), data(1)))),
         W,
-        H
+        H,
+        free
       );
     const want = Math.max(
       ...Array.from({ length: 73 }, (_, i) =>
@@ -292,12 +313,12 @@ const cross = (sets) =>
       H = 60 + rnd(200);
     const g = best(
         wrap(
-          W,
-          ws.map((w) => box(data(0.5 * w), data(1.2))),
-          { gap: data(0.25), price: 0 }
+          ws.map((w) => leaf(data(0.5 * w), data(1.2))),
+          ws.map(() => ({ stay: { w: data(0.25) } }))
         ),
         W,
-        H
+        H,
+        free
       ),
       s = g.steps.at(-1).scale;
     pieces = Math.max(pieces, g.most);
@@ -321,5 +342,121 @@ const cross = (sets) =>
     exact: ok,
     msEach: (Date.now() - t) / N,
     mostPieces: pieces,
+  });
+}
+// 4. Everything at once: text that flows, railroads, wraps, boxes and choices with data-sized parts. At any scale, the
+// function must agree with the same description with its sizes fixed at that scale, which has no data-sized part.
+{
+  const size = () => (rnd(3) ? 1 + rnd(7) : data(1 + rnd(3), rnd(4)));
+  const gen = (d) => {
+    if (!d || !rnd(5)) return leaf(size(), rnd(4) ? 1 + rnd(3) : data(1, 1));
+    const a = gen(d - 1),
+      b = gen(d - 1);
+    return [
+      () => beside(a, b),
+      () => lines(a, b),
+      () => alt(beside(a, b), lines(a, b)),
+      () => alt(lines(a, b), beside(a, b)),
+      () => branch(a, b, size()),
+      () =>
+        wrap(
+          [a, b, gen(0)],
+          [{ stay: { w: size() } }, { brk: { w: 1, next: 2 } }]
+        ),
+      () => cell(size(), a, rnd(2) ? { h: size() } : {}),
+    ][rnd(7)]();
+  };
+  const fixed = (d, s) => {
+    const f = (x) => (x === undefined ? x : at(x, s));
+    const gap = (g = {}) => ({
+      stay: { w: f(g.stay?.w ?? 0) },
+      brk: { w: f(g.brk?.w ?? 0), next: f(g.brk?.next ?? 0) },
+    });
+    switch (d.t) {
+      case "leaf":
+        return leaf(f(d.w), f(d.h));
+      case "beside":
+        return beside(fixed(d.a, s), fixed(d.b, s));
+      case "lines":
+        return lines(fixed(d.a, s), fixed(d.b, s));
+      case "branch":
+        return branch(fixed(d.a, s), fixed(d.b, s), f(d.k));
+      case "choose":
+        return choose(d.xs.map((x) => fixed(x, s)));
+      case "cell":
+        return cell(
+          f(d.w),
+          fixed(d.a, s),
+          d.h === undefined ? {} : { h: f(d.h) }
+        );
+      case "wrap":
+        return wrap(
+          d.xs.map((x) => fixed(x, s)),
+          d.gaps.map(gap)
+        );
+    }
+  };
+  let N = 0,
+    ok = 0,
+    scalesTried = 0,
+    over = 0,
+    pieces = 0;
+  const t = Date.now();
+  while (N < 500 && Date.now() - t < 25000) {
+    const d = gen(3),
+      W = 8 + rnd(30),
+      H = 5 + rnd(20),
+      base = chart(rnd(3));
+    const [a, b, c, e] = [rnd(3), rnd(3), rnd(2), rnd(2)];
+    // prices for tall rows, deep rows, and empty room at the end of a row, which makes the cost fall as a row grows
+    const cost = {
+      ...base,
+      monotone: !c,
+      row: (r) => [
+        0,
+        plus3(r.broke ? 1 : 0, a * r.depth, scaled(b, r.height)),
+        c ? max(0, minus(r.room, r.end)) : 0,
+      ],
+      box: (r) => [...base.box(r), 0, 0, e ? r.height : 0],
+    };
+    const g = solve(d, W, cost, { tall: H });
+    let good = true;
+    for (const s of [0.05, 0.3, 0.77, 1.3, 2.1, 3.7, 6.3]) {
+      const want = solve(fixed(d, s), W, cost, { tall: H }).cost;
+      const here = g.pieces
+        .filter((m) => m.lo <= s && s <= m.hi)
+        .map((m) => m.c.map((f) => at(f, s)));
+      scalesTried++;
+      if (want[0] > 1e-6) {
+        over++;
+        good &&= here.every((c) => c[0] > 1e-9);
+        continue;
+      }
+      const least = here.reduce(
+        (p, q) =>
+          !p ||
+          (q.some((x, i) => Math.abs(x - p[i]) > 1e-7) &&
+            q[q.findIndex((x, i) => Math.abs(x - p[i]) > 1e-7)] <
+              p[q.findIndex((x, i) => Math.abs(x - p[i]) > 1e-7)])
+            ? q
+            : p,
+        null
+      );
+      const fine =
+        !!least && want.every((x, i) => Math.abs(x - (least[i] ?? 0)) < 1e-6);
+      if (!fine && good && process.env.SHOW) console.log(s, want, least);
+      good &&= fine;
+    }
+    N++;
+    ok += good;
+    pieces = Math.max(pieces, g.pieces.length);
+  }
+  console.log("mixed parts, function against fixed sizes", {
+    N,
+    exact: ok,
+    scalesTried,
+    runOverThere: over,
+    mostPieces: pieces,
+    ms: Date.now() - t,
   });
 }
