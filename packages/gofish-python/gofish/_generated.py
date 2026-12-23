@@ -38,7 +38,7 @@ _OPTION_TYPES: Dict[str, Any] = {
     "AxesOptions": ("object", {"x": ("x", ("ref", "AxisOptions")), "y": ("y", ("ref", "AxisOptions"))}),
     "Background": ("class", (("UnitValue", None),), ("keyed", ((("kind",), ("ref", "Pattern")), (("fill",), ("object", {"fill": ("fill", ("class", (("UnitValue", None),), ("ref", "Pattern"))), "padding": ("padding", None)})),))),
     "LegendOptions": ("object", {"side": ("side", None), "align": ("align", None), "title": ("title", None), "example": ("example", ("ref", "LegendExample"))}),
-    "LegendExample": ("object", {"where": ("where", None), "w": ("w", None), "h": ("h", None)}),
+    "LegendExample": ("object", {"where": ("where", None)}),
     "AxisInterval": ("object", {"min": ("min", None), "center": ("center", None), "max": ("max", None), "size": ("size", None), "embedded": ("embedded", None)}),
     "FieldPredicate": ("object", {"field": ("field", None), "between": ("between", None), "closed": ("closed", None)}),
     "Length": ("object", {"type": ("type", None), "percent": ("percent", None), "px": ("px", None), "fr": ("fr", None), "em": ("em", None)}),

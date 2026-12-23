@@ -11,9 +11,10 @@
  *
  *  - a length (`h`, `w`): a bracket of the part's value, as long as the
  *    part, past the edge of the mark;
- *  - an area: its value's text, there too. TODO(#1322): a bracket across it;
- *  - a paint: the guide the block lists, in a column on the other side. Its
- *    colors are the link to the part: no line is drawn between them.
+ *  - an area: its value's text there, as a swatch has. TODO(#1322): a
+ *    bracket across it;
+ *  - a paint: the guide the block lists. Its colors are the link to the
+ *    part: no line is drawn between them.
  */
 import { GoFishNode } from "../_node";
 import { layer as Layer } from "../graphicalOperators/layer";
@@ -31,12 +32,18 @@ import type { Straightline } from "../choice/firstFit";
 import { holdsNode } from "../scaleScopes";
 import { unitOf, unitVarNames, withUnits } from "../measure";
 import {
-  exampleRow,
   listNode,
+  underTitle,
   type BlockNode,
   type LegendBlock,
 } from "./elaborate";
-import { amountText, bracket, drawn } from "./members";
+import {
+  amountText,
+  bracket,
+  drawn,
+  MEMBER_TITLE_GAP,
+  titleText,
+} from "./members";
 import {
   asGuide,
   listGuides,
@@ -137,11 +144,7 @@ export async function exampleNode(args: {
   line: Straightline | undefined;
 }): Promise<Required<BlockNode>> {
   const { owner, block, guides, slotOf: legendOf, top, line } = args;
-  const {
-    where = {},
-    w,
-    h,
-  } = typeof block.example === "object" ? block.example : {};
+  const { where = {} } = typeof block.example === "object" ? block.example : {};
   if (owner._drawnMarks === undefined)
     throw new Error(
       "[gofish] legend: { example } draws a chart's own mark again, so it " +
@@ -150,13 +153,10 @@ export async function exampleNode(args: {
     );
   const mark = pickMark(owner._drawnMarks.nodes, where);
   const ex = await owner._drawnMarks.again(mark.datum);
-  // The listed guides are on the side of the example away from the plot,
-  // and the guides of its sizes on the other, or below it for a width.
-  const listLeft = block.side === "left";
-
   const seated = new Set<LegendSlot>();
   const columns = new Set<string>();
   const seats: { node: GoFishNode; at: SizePart }[] = [];
+  const headings: GoFishNode[] = [];
   const sizes = withUnits(owner.getRenderSession().units!, () => sizeParts(ex));
   for (const at of sizes) {
     const slot = legendOf(at.names);
@@ -172,14 +172,13 @@ export async function exampleNode(args: {
       continue;
     columns.add(at.column);
     if (stated) seated.add(slot);
-    // Left of the part it is on, its text ends there.
-    const mirrored = (at.area || at.axis === 1) && !listLeft;
-    const label = amountText(
-      compact.format(at.value),
-      stated ? slot.title : undefined,
-      at.measure,
-      mirrored ? "end" : "start"
-    );
+    const amount = compact.format(at.value);
+    const title = stated ? slot.title : undefined;
+    // An area is read as a swatch is: its title is above the example, and
+    // the amount beside the mark. A length has both beside its bracket.
+    const above = at.area && typeof title === "string";
+    if (above) headings.push(await drawn(titleText(title)));
+    const label = amountText(amount, above ? false : title, at.measure);
     const node = await drawn(
       at.area
         ? label
@@ -189,31 +188,23 @@ export async function exampleNode(args: {
             column: at.column,
             fieldType: undefined,
             label,
-            mirrored,
           })
     );
     seats.push({ node: asGuide(node), at });
   }
-  // A room stated is a chart with a size, and scales of its own for the
-  // lengths the example names, which fill it.
-  const scales = Object.fromEntries(
-    sizes
-      .filter((at) => !at.area)
-      .map((at) => [at.names[0], { domain: "independent" }])
-  );
-  const room = (await (Layer as any)(
-    w !== undefined || h !== undefined ? { w, h, scales } : {},
-    [ex, ...seats.map((s) => s.node)]
-  )) as GoFishNode;
-  const inRoom = slotOf(room);
-  // Each guide is level with its part and past the whole mark, or past the
-  // guide seated there before it.
-  const edge = { x: inRoom(ex), y: inRoom(ex) };
-  await room.INTERNAL_relate(
+  const read = (await (Layer as any)([
+    ex,
+    ...seats.map((s) => s.node),
+  ])) as GoFishNode;
+  const inRead = slotOf(read);
+  // Each guide is level with its part and past the whole mark, right of it
+  // or, for a width, below it, or past the guide seated there before it.
+  const edge = { x: inRead(ex), y: inRead(ex) };
+  await read.INTERNAL_relate(
     seats.flatMap(({ node, at }) => {
       const dir = at.axis === 0 && !at.area ? "y" : "x";
-      const guide = inRoom(node);
-      const before = dir === "y" ? top === "end" : !listLeft;
+      const guide = inRead(node);
+      const before = dir === "y" && top === "end";
       const pair = before ? [guide, edge[dir]] : [edge[dir], guide];
       edge[dir] = guide;
       return [
@@ -234,16 +225,12 @@ export async function exampleNode(args: {
     line,
     seated
   );
+  const example = await headings.reduceRight(
+    async (body, title) => underTitle(title, await body, top, MEMBER_TITLE_GAP),
+    Promise.resolve(read)
+  );
   return {
-    node:
-      nodes.length === 0
-        ? room
-        : await exampleRow(
-            { node: room, mark: ex },
-            await listNode(nodes, listLeft ? "left" : "right", top),
-            block.side,
-            top
-          ),
+    node: await listNode([...nodes, example], block.side, top),
     foot: ex,
   };
 }

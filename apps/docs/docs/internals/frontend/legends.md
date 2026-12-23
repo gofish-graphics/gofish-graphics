@@ -185,9 +185,10 @@ other and never against the plot, and the ring places the node as a whole.
 The legends of a block are listed by `listNode`: a column for a block beside
 the box (14 px apart, start-aligned, or end-aligned on the left so it hugs the
 box), or a row for one above or below (24 px apart, aligned at their tops). The
-block's title is above them, start-aligned (`underTitle`). Both, and the row of
-an [example](#guides-on-an-example), are built by `seat`: a `layer` whose nodes
-are seated by `distribute` and `align`. Its nodes give it no type of theirs, so
+block's title is above them, start-aligned (`underTitle`). An
+[example](#guides-on-an-example) is one more piece of that column or row, the
+last. Both are built by `seat`: a `layer` whose nodes are seated by `distribute`
+and `align`. Its nodes give it no type of theirs, so
 its y runs the way the box's does, whatever they hold.
 
 The ring is wired with three constraints, and **the order matters** because the
@@ -372,43 +373,40 @@ owner's scope, so it is laid out at the plot's scales.
 The mark is the first the chart drew, or with `where` the first whose rows all
 hold each of its values. None is an error.
 
-The example and the brackets on it are one `layer`, the example's room.
-With no room stated, it is an ordinary node of the owner's scope, so its
-lengths share pixels per unit with the plot: the example is the plot's mark
-at the plot's size. A room stated (`w`, `h`, or both) makes it a chart with a
-size that owns the scale of each length the example names, so those lengths fit
-the room. Everything else is drawn as in the plot: its colors, its areas, its
-positions, its literal sizes, and a length read through a function, which has no
-name to own.
+The example is an ordinary node of the owner's scope, so its lengths share
+pixels per unit with the plot: it is the plot's mark at the plot's size, on every
+channel.
 
 Each guide is seated on the part of the example its field drives, found from
 the part's own values (`ownDims`, `paints`). A field that states a legend other
 than a bracket has that one in the list, when one of its scales is
 listed there, and no guide on the part's size:
 
-- A length (`h`, `w`) of a part that shows: a bracket over the part's own value, level with the part
-  and past the edge of the whole mark, beside it for a height and below it for
-  a width. Its line is a `rect` as long as the value, drawn in the room's
-  scale, so it is as long as the part. Its text is the value read (three
-  significant digits, compact) and the measure's name, "137 count", or the
-  value under the title of the field's `Legend.bracket()`, its lines ending at
-  the line of the bracket. Guides on one side stack outward.
-- An area: the same text, level with the part. TODO(#1322): a bracket across
-  it. The size an area is drawn at comes from the glyph fit, and a `rect`
+- A length (`h`, `w`) of a part that shows: a bracket over the part's own value,
+  level with the part and past the edge of the whole mark, right of it for a
+  height and below it for a width. Its line is a `rect` as long as the value,
+  drawn in the example's scale, so it is as long as the part. Its text, right of
+  the line, is the value read (three significant digits, compact) and the
+  measure's name, "137 count", or the value under the title of the field's
+  `Legend.bracket()`. Guides on one side stack outward.
+- An area: read as a swatch is. The value is right of the mark, level with the
+  part's center, and the title of the field's `Legend.bracket()` is above the
+  example, as a swatch legend's title is above its items. TODO(#1322): a bracket
+  across it. The size an area is drawn at comes from the glyph fit, and a `rect`
   reads a length, so no bracket can be drawn as long as the part.
-- A paint: its swatches or ramp in a column beside the example. No line joins
-  the two: the color they share is the link.
+- A paint: its swatches or ramp, listed. No line joins them to the part: the
+  color they share is the link.
 
-The brackets are seated by constraints in the room, which measure the part
-through its translates (`NodeOperand`).
+The example and the guides on it are one `layer`, seated by constraints that
+measure the part through its translates (`NodeOperand`).
 
-The example and the list beside it are one row (`exampleRow`), 24 px apart, the
-example nearest the plot, under the block's title. The row is level at the
-bottom, and the example is read there at the bottom of its mark, not of a bracket
-or a text on it. The block is placed as any block is. An example changes one
-thing, the default of `align`: it is "end", so the bottom of the example's mark
-is on the bottom of the plot, and a mark drawn at the plot's scales stands on
-the plot's baseline. An `align` that is stated moves the whole block.
+That layer is the last piece of the block, after the legends listed, in the
+column or row that lists them (`listNode`). So beside the plot the title is at
+the top and the example at the bottom. An example changes one thing in how the
+block is placed, the default of `align`: it is "end", so the bottom of the
+example's mark is on the bottom of the plot, and stands on its baseline. The
+bottom is read at the mark, not at a bracket or a text on it. An `align` that is
+stated moves the whole block.
 
 ## Sizing: the legend takes room
 

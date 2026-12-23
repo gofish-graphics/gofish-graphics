@@ -370,8 +370,8 @@ def flower(radius):
 
 def story_flower_on_example():
     """The flower chart with its two guides hung on Lake F's flower, drawn at
-    the plot's size: a bracket along its stem, and the species' swatches
-    beside it."""
+    the plot's size: a bracket along its stem, under the species'
+    swatches."""
     return (
         chart(
             CATCH_BY_LAKE,
@@ -428,8 +428,8 @@ def story_bars_on_example():
 
 
 def story_bars_on_example_left():
-    """The same, the block left of the plot, the example 160 px tall."""
-    return bars(legend={"side": "left", "example": {"h": 160}}), {}
+    """The same, the block left of the plot."""
+    return bars(legend={"side": "left", "example": True}), {}
 
 
 # Each penguin's thirds of beak depth and beak length, as one value: "0 2"

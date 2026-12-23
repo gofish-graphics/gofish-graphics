@@ -4726,7 +4726,7 @@ for the API.
                   "$ref": "#/$defs/LegendExample"
                 }
               ],
-              "description": "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, or in a room of its own (`w`, `h`), which its lengths fill, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, level with it at the bottom. `true` draws the chart's first mark again."
+              "description": "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; an area gets the value read beside it and its title above the example; a paint gets its swatches or ramp. Beside the plot the example is under the listed legends. `true` draws the chart's first mark again."
             }
           }
         }
@@ -4740,17 +4740,9 @@ for the API.
           "type": "object",
           "additionalProperties": {},
           "description": "Values that pick the mark to draw again: the first mark whose rows all hold them. Omitted, the chart's first mark. None is an error."
-        },
-        "w": {
-          "$ref": "#/$defs/Number",
-          "description": "The example's width in pixels. A room stated (`w`, `h`, or both) gives the lengths the example reads by name scales of their own, so they fit the room; the rest is drawn at the plot's scales. Omitted with `h`, the example is drawn at the plot's scales."
-        },
-        "h": {
-          "$ref": "#/$defs/Number",
-          "description": "The example's height in pixels, as `w`."
         }
       },
-      "description": "The example a legend block hangs its guides on (`legend: { example }`): the mark it is, and its room."
+      "description": "The example a legend block hangs its guides on (`legend: { example }`): the mark it is."
     },
     "AxisInterval": {
       "type": "object",

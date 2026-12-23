@@ -521,10 +521,7 @@ async function main() {
         )
         .mark(rect({ h: "count", fill: "species" }))
         .toDisplayList({});
-    const dl = await withExample({
-      where: { lake: "B", species: "Perch" },
-      h: 100,
-    });
+    const dl = await withExample({ where: { lake: "B", species: "Perch" } });
     const before = dataRects(plain);
     const after = dataRects(dl);
     // Each rect's box, from the first one's corner.
@@ -538,17 +535,9 @@ async function main() {
         drawn.every((r) => r.style.fill === perch?.style.fill),
       drawn.map((r) => r.style.fill)
     );
-    const unsized = dataRects(
-      await withExample({ where: { lake: "B", species: "Perch" } })
-    ).filter((r) => r.datum[0].species === "Perch");
     check(
-      "with no room stated, the example's bar is drawn at the plot's pixels per count",
-      unsized.length === 2 && unsized[0].h === unsized[1].h,
-      unsized.map((r) => r.h)
-    );
-    check(
-      "with a room stated, it owns its scale: its one bar fills the room",
-      drawn.length === 2 && Math.abs((drawn[1].h ?? 0) - 100) < 0.5,
+      "the example's bar is drawn at the plot's pixels per count",
+      drawn.length === 2 && drawn[0].h === drawn[1].h,
       drawn.map((r) => r.h)
     );
     check(
@@ -638,7 +627,7 @@ async function main() {
     const line = headed.find((i) => i.w === 1);
     check(
       "a guide of a part is past the edge of the whole mark",
-      line.x + line.w <= head.x,
+      line.x >= head.x + head.w,
       { line, head }
     );
   }
@@ -1318,10 +1307,9 @@ async function main() {
     );
     const polar = await exampleOf(circle({ area: "v", fill: "s" }), {
       coord: Coord.polar(),
-      legend: { example: { h: 120 } },
     }).catch(String);
     check(
-      "an area in a coordinate space takes a room",
+      "an area in a coordinate space has an example",
       typeof polar !== "string",
       polar
     );
@@ -1395,25 +1383,32 @@ async function main() {
         (i: any) => i.datum == null || "s" in [i.datum].flat()[0]
       )
     );
-    const radii = async (example: unknown) =>
-      items(
-        await chart(ROWS, {
-          w: 200,
-          h: 150,
-          axes: false,
-          legend: { example },
-        } as any)
-          .flow(scatter({ x: "x", y: "y" }))
-          .mark(circle({ area: "v" }))
-          .toDisplayList({})
-      )
-        .filter((i) => i.kind === "ellipse")
-        .map((i) => i.rx!);
-    const roomy = await radii({ h: 120 });
+    const measured = items(
+      await chart(ROWS, {
+        w: 200,
+        h: 150,
+        axes: false,
+        legend: { example: true },
+        scales: { v: { legend: Legend.bracket({ title: "size" }) } },
+      } as any)
+        .flow(scatter({ x: "x", y: "y" }))
+        .mark(circle({ area: "v" }))
+        .toDisplayList({})
+    );
+    const dots = measured.filter((i) => i.kind === "ellipse");
     check(
-      "a room does not grow an example's area",
-      roomy.length === 3 && Math.abs(roomy[0] - roomy[2]) < 0.01,
-      roomy
+      "an example's area is the plot's",
+      dots.length === 3 && Math.abs(dots[0].rx! - dots[2].rx!) < 0.01,
+      dots
+    );
+    const said = (t: string): any => measured.find((i: any) => i.text === t);
+    const last: any = dots[2];
+    check(
+      "an area reads as a swatch does: its title above, its amount to the right",
+      said("size").y < last.cy - last.ry &&
+        said("3").x > last.cx + last.rx &&
+        Math.abs(said("3").y - last.cy) < 5,
+      { last, title: said("size"), amount: said("3") }
     );
     check(
       "an example asked of the render says where it goes",
@@ -1509,15 +1504,14 @@ async function main() {
     const barsOf = (drawn: any[]) =>
       drawn.filter((i) => i.kind === "rect" && i.w > 10 && i.h > 10);
     const bottom = (i: any) => i.y + i.h;
+    // The list over a long bar runs past the top of the plot.
+    const tallBlock = { example: { where: { k: "b" } }, title: "T" };
     for (const [what, options] of [
       ["alone", {}],
       ["past the axis labels", { axes: true }],
       ["under a title", { axes: true, legend: { example: true, title: "T" } }],
       ["on the left", { axes: true, legend: { example: true, side: "left" } }],
-      [
-        "taller than the plot",
-        { axes: true, legend: { example: { h: 300 }, title: "T" } },
-      ],
+      ["taller than the plot", { axes: true, legend: tallBlock }],
     ] as [string, object][]) {
       const bars = barsOf(
         await drawnWith({ axes: false, legend: { example: true }, ...options })
@@ -1530,16 +1524,33 @@ async function main() {
         bars.map((b) => [b.x, b.y, b.h])
       );
     }
-    const tall = await drawnWith({
-      axes: false,
-      legend: { example: { h: 300 }, title: "T" },
-    });
-    const title: any = tall.find((i: any) => i.text === "T");
-    check(
-      "the title is above an example taller than the plot",
-      title.y < Math.min(...barsOf(tall).map((b) => b.y)),
-      title
-    );
+    for (const side of ["right", "left", "top", "bottom"]) {
+      const drawn = await drawnWith({
+        axes: false,
+        legend: { ...tallBlock, side },
+      });
+      const at = (t: string): any => drawn.find((i: any) => i.text === t);
+      const ex = barsOf(drawn)[2];
+      const swatches: any[] = drawn.filter(
+        (i: any) => i.kind === "rect" && i.w === 10 && i.h === 10
+      );
+      const beside = side === "right" || side === "left";
+      check(
+        `the title, the list, then the example, in ${beside ? "a column" : "a row"} (${side})`,
+        swatches.length === 2 &&
+          at("T").y < Math.min(ex.y, ...swatches.map((i) => i.y)) &&
+          swatches.every((i) =>
+            beside ? bottom(i) < ex.y : i.x + i.w < ex.x
+          ) &&
+          at("20 v").x > ex.x + ex.w,
+        { title: at("T"), swatches, ex, amount: at("20 v") }
+      );
+      check(
+        `no line joins a color's legend to the example (${side})`,
+        drawn.every((i) => i.kind === "rect" || i.kind === "text"),
+        drawn.map((i) => i.kind)
+      );
+    }
     // The pieces of the block, past the plot's own marks, relative to the
     // first of them.
     const offsets = async (legend: object, plotItems: number) => {
@@ -1573,44 +1584,28 @@ async function main() {
         );
       }
 
-    // Whatever the pieces hold, and whichever way the plot's y runs, the row
-    // is level at the bottom, under the title.
-    for (const [what, flow, mark] of [
-      ["bars up", { dir: "x" }, { h: "v", fill: "k" }],
-      ["bars across", { dir: "y" }, { w: "v", fill: "k" }],
-    ] as [string, object, object][])
-      for (const example of [{}, { h: 60 }]) {
-        const drawn = items(
-          await chart(
-            DATA.map((d: any) => ({
-              k: d.species,
-              v: d.count,
-              l: d.lake,
-            })).filter((d) => d.l === DATA[0].lake),
-            {
-              w: 200,
-              h: 200,
-              axes: false,
-              legend: { title: "T", example },
-            } as any
-          )
-            .flow(spread({ by: "k", ...flow } as any))
-            .mark(rect(mark as any))
-            .toDisplayList({})
-        );
-        const rects: any[] = drawn.filter((i) => i.kind === "rect");
-        const ex = rects.filter((i) => i.w > 10 && i.h > 10).at(-1);
-        const last = Math.max(
-          ...rects.filter((i) => i.w === 10 && i.h === 10).map(bottom)
-        );
-        const title: any = drawn.find((i: any) => i.text === "T");
-        const tops = rects.filter((i) => i.x >= ex.x).map((i) => i.y);
-        check(
-          `the row is level at the bottom (${what}, ${JSON.stringify(example)})`,
-          Math.abs(bottom(ex) - last) < 2 && title.y < Math.min(...tops),
-          { ex, last, title, tops }
-        );
-      }
+    // Whichever way the plot's y runs, the example is last, on its bottom.
+    const across = items(
+      await chart(rows, {
+        w: 200,
+        h: 120,
+        axes: false,
+        legend: { title: "T", example: { where: { k: "b" } } },
+      } as any)
+        .flow(spread({ by: "k", dir: "y" }))
+        .mark(rect({ w: "v", fill: "k" }))
+        .toDisplayList({})
+    );
+    const acrossBars = barsOf(across);
+    check(
+      "an example of bars along x stands on the plot too",
+      acrossBars.length === 3 &&
+        Math.abs(
+          bottom(acrossBars[2]) -
+            Math.max(...acrossBars.slice(0, 2).map(bottom))
+        ) < 0.01,
+      acrossBars.map((b) => [b.y, b.h])
+    );
 
     // A title wider than the block is part of it, on every side.
     const long = "Catch of each species, by lake, 2019";
@@ -1696,11 +1691,6 @@ async function main() {
       )
     );
     check("an example of a named firstFit mark", either.length === 3, either);
-    check(
-      "no line joins a color's legend to the example",
-      tall.every((i) => i.kind === "rect" || i.kind === "text"),
-      tall.map((i) => i.kind)
-    );
   }
 
   console.log("\n# the titles of legends are text styles of the theme");

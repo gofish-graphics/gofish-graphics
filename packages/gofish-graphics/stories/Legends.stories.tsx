@@ -337,8 +337,8 @@ const flower = (radius: number) =>
   ]);
 
 /** The flower chart with its two guides hung on Lake F's flower, drawn at
- *  the plot's size and on its baseline: a bracket along its stem, and the
- *  species' swatches beside it. */
+ *  the plot's size and on its baseline: a bracket along its stem, under the
+ *  species' swatches. */
 export const FlowerOnExample: StoryObj = {
   render: () =>
     show(
@@ -388,10 +388,10 @@ export const BarsOnExample: StoryObj = {
   render: () => show(bars({ legend: { example: true } })),
 };
 
-/** The same, the block left of the plot, the example 160 px tall. */
+/** The same, the block left of the plot. */
 export const BarsOnExampleLeft: StoryObj = {
   render: () =>
-    show(bars({ legend: { side: "left", example: { h: 160 } } })),
+    show(bars({ legend: { side: "left", example: true } })),
 };
 
 // ─── Two legends the members do not draw ─────────────────────────────────────

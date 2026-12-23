@@ -33,7 +33,7 @@ type Row = Record<string, unknown>;
 const ROW_GAP = 8; // between items in a column
 const ITEM_GAP = 14; // between items in a row
 const SWATCH_LABEL_GAP = 5; // between a sample and its text
-const MEMBER_TITLE_GAP = 10; // between a field's title and the legend under it
+export const MEMBER_TITLE_GAP = 10; // between a field's title and the legend under it
 const AMOUNT_GAP = 3; // between a field's title and the one amount under it
 const RAMP_LENGTH = 120; // along the strip
 const RAMP_WIDTH = 14; // across it
@@ -53,16 +53,14 @@ export const guideText = (value: string | ((d: Row) => string)) =>
   } as any);
 
 /** What a guide of one amount says: the `amount` as text, under its field's
- *  `title` when the field states one, else beside the `measure`'s name.
- *  `align` is the side of the guide it is on. */
+ *  `title` when the field states one, else beside the `measure`'s name. */
 export const amountText = (
   amount: string,
   title: string | false | undefined,
-  measure: string | undefined,
-  align: "start" | "end" = "start"
+  measure: string | undefined
 ) =>
   typeof title === "string"
-    ? spread({ dir: "y", spacing: AMOUNT_GAP, alignment: align }, [
+    ? spread({ dir: "y", spacing: AMOUNT_GAP, alignment: "start" }, [
         titleText(title),
         guideText(amount),
       ] as any)
@@ -162,7 +160,6 @@ export const bracket = ({
   column,
   fieldType,
   label,
-  mirrored = false,
 }: {
   dim: 0 | 1;
   amount: number;
@@ -171,8 +168,6 @@ export const bracket = ({
   fieldType: ColumnType | undefined;
   /** What it says ({@link amountText}). */
   label: unknown;
-  /** The text before the line, for a bracket on the start side of a part. */
-  mirrored?: boolean;
 }) => {
   const [along, across, long, wide] =
     dim === 1
@@ -185,20 +180,15 @@ export const bracket = ({
     box(1, BRACKET_TICK).name("lo"),
     box(1, BRACKET_TICK).name("hi"),
   ]).relate(({ line, lo, hi }: any) => [
-    Constraint.align({ [across]: mirrored ? "end" : "start" } as any, [
-      line,
-      lo,
-      hi,
-    ]),
+    Constraint.align({ [across]: "start" } as any, [line, lo, hi]),
     Constraint.align({ [along]: "start" } as any, [line, lo]),
     Constraint.align({ [along]: "end" } as any, [line, hi]),
   ]);
-  const parts = [line, label];
   return chart(domainRows(column, [amount], fieldType), untitled).mark(
-    spread(
-      { dir: "x", spacing: BRACKET_LABEL_GAP, alignment: "middle" },
-      (mirrored ? parts.reverse() : parts) as any
-    ) as any
+    spread({ dir: "x", spacing: BRACKET_LABEL_GAP, alignment: "middle" }, [
+      line,
+      label,
+    ] as any) as any
   );
 };
 

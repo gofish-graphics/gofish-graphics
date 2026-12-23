@@ -554,13 +554,13 @@ def test_nested_axes_keys_serialize_to_wire_keys():
 
 def test_legend_option_serializes_to_wire():
     # `legend` is a bool or a dict that places the block, as in JS:
-    # `side`, `align`, `title`, and `example`, the rows and room of the
+    # `side`, `align`, `title`, and `example`, the rows of the
     # example the guides hang on.
     legend = {
         "side": "top",
         "align": "center",
         "title": "the catch",
-        "example": {"where": {"lake": "Lake B"}, "h": 300},
+        "example": {"where": {"lake": "Lake B"}},
     }
     node = chart([], legend=legend).mark(rect()).to_ir()["root"]
     assert node["options"]["legend"] == legend

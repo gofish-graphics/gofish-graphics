@@ -142,19 +142,13 @@ export type LegendBlock = {
   example?: true | LegendExample;
 };
 
-/** `legend: { example }`: the rows the example is drawn over, and its
- *  room. `true` is `{}`. */
+/** `legend: { example }`: the rows the example is drawn over. `true` is
+ *  `{}`. */
 export type LegendExample = {
   /** Picks the mark to draw: the first whose rows hold each of the
    *  record's values. Omitted, the first mark's. TODO(#1322): a predicate,
    *  which needs Python's function bridge. */
   where?: Record<string, unknown>;
-  /** The example's width in pixels. A room stated (`w`, `h`) gives the
-   *  lengths the example reads scales of their own, so they fit it; the rest
-   *  is at the plot's scales. Omitted with `h`, it is drawn at the plot's scales. */
-  w?: number;
-  /** The example's height in pixels, as `w`. */
-  h?: number;
 };
 
 export const DEFAULT_BLOCK: LegendBlock = { side: "right" };
@@ -167,9 +161,9 @@ export const blockDir = (side: LegendBlock["side"]): "x" | "y" =>
  *  placed against each other and never against the plot. */
 export type BlockNode = {
   node: GoFishNode;
-  /** The mark of the example the block's row stands on, if it has one: the
-   *  block's bottom is this mark's, not that of a bracket or a text that
-   *  reaches below it. */
+  /** The mark of the example a block beside the plot stands on, if it has
+   *  one: the block's bottom is this mark's, not that of a bracket or a text
+   *  that reaches below it. */
   foot?: GoFishNode;
 };
 
@@ -257,14 +251,11 @@ export async function seat(
     spacing,
     align,
     top,
-    foot,
   }: {
     dir: "x" | "y";
     spacing: number;
     align: "start" | "middle" | "end";
     top: "start" | "end";
-    /** A node aligned by a part of it, `at`, and not by its own box. */
-    foot?: { of: GoFishNode; at: GoFishNode };
   }
 ): Promise<GoFishNode> {
   const root = (await (layer as any)(nodes)) as GoFishNode;
@@ -279,21 +270,19 @@ export async function seat(
   const at = slotOf(root);
   // Down the screen is toward the start of a y that grows upward.
   const inOrder = dir === "y" && top === "end" ? nodes.toReversed() : nodes;
-  const across = (operands: ConstraintRef[]): unknown =>
-    Constraint.align({ [dir === "y" ? "x" : "y"]: align } as any, operands);
   await root.INTERNAL_relate([
     Constraint.position({ [dir]: 0, anchor: "start" }, [at(inOrder[0])]),
     Constraint.distribute({ dir, spacing }, inOrder.map(at)),
-    // `foot.of` is named too, since only that moves it (`legendRing`).
-    ...(foot === undefined ? [] : [across([at(foot.of)])]),
-    across(
-      nodes.map((n) => (n === foot?.of ? new NodeOperand(foot.at) : at(n)))
+    Constraint.align(
+      { [dir === "y" ? "x" : "y"]: align } as any,
+      nodes.map(at)
     ),
   ] as any);
   return root;
 }
 
-/** The legends of a block as one node: a column, each legend start-aligned
+/** The pieces of a block, its legends and an example under them, as one
+ *  node: a column, each piece start-aligned
  *  (end-aligned on the left, so the column hugs the box), or a row aligned
  *  at its top. */
 export async function listNode(
@@ -311,27 +300,11 @@ export async function listNode(
   });
 }
 
-/** An example and the legends beside it as one node: a row, its pieces
- *  level at the bottom, the example's read at the bottom of its `mark`. */
-export const exampleRow = (
-  example: { node: GoFishNode; mark: GoFishNode },
-  list: GoFishNode,
-  side: LegendBlock["side"],
-  top: "start" | "end"
-): Promise<GoFishNode> =>
-  // The example is the piece nearest the plot.
-  seat(side === "left" ? [list, example.node] : [example.node, list], {
-    dir: "x",
-    spacing: ENTRY_ROW_GAP,
-    align: top === "start" ? "end" : "start",
-    top,
-    foot: { of: example.node, at: example.mark },
-  });
-
-/** `body` under the block's `title`, start-aligned. */
+/** `body` under a `title`, start-aligned, by default the block's. */
 export const underTitle = (
   title: GoFishNode,
   body: GoFishNode,
-  top: "start" | "end"
+  top: "start" | "end",
+  spacing = TITLE_GAP
 ): Promise<GoFishNode> =>
-  seat([title, body], { dir: "y", spacing: TITLE_GAP, align: "start", top });
+  seat([title, body], { dir: "y", spacing, align: "start", top });
