@@ -1912,6 +1912,8 @@ export const AUTHORED_REFS: Readonly<
   // pass it through; the code that reads the nodes checks them, and the
   // serializers write each node as its IR (`Mark.to_dict` in Python).
   NodeSelectionIR: { holdsNodes: true, takesList: true },
+  // One `ref(name)` or `selectAll(name)` (`resolve`'s `from`).
+  SelectRefIR: { holdsNodes: true, tag: "select" },
   // A mark held as an option's value (`Pattern.repeat`'s unit): in JS and
   // Python a mark, and on the wire its IR, the form of any mark position.
   MarkIR: { pyClass: "Mark", holdsNodes: true },
@@ -2186,8 +2188,9 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         doc: "Local columns holding references to resolve in place.",
       },
       from: {
-        type: t.string,
-        doc: "The `selectAll(layerName)` of a prior layer whose nodes the columns are matched against.",
+        type: t.ref("SelectRefIR"),
+        required: true,
+        doc: "The `selectAll(name)` of a prior layer whose nodes the columns are matched against, with or without a path (`selectAll(name).out`).",
       },
       key: {
         type: t.string,
@@ -2197,12 +2200,12 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
   }),
 
   join: operator("join", {
-    doc: "One-to-many equi-join of the incoming rows against an inlined `right` table on a shared `on` key.",
+    doc: "One-to-many equi-join of the incoming rows against an inlined `right` table on an `on` key.",
     fields: {
       on: {
-        type: t.string,
+        type: t.union(t.string, t.record(t.string)),
         required: true,
-        doc: "Shared key field matched between the incoming rows and `right`.",
+        doc: "The key the rows are matched on: a field both the incoming rows and `right` have, or one `{ left: right }` pair, the incoming rows' field and the `right` table's.",
       },
       right: {
         type: t.array(t.record(t.any)),
@@ -3040,6 +3043,22 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
   enclose: combinatorMark("enclose", {
     doc: "Low-level combinator form of `enclose`: the outline around the given children. Same fields as the bag form (LEAF_MARKS.enclose).",
     fields: resolveFields(LEAF_MARKS.enclose),
+  }),
+
+  attach: combinatorMark("attach", {
+    doc: "Lay marks out along an edge of a mark. The first child is the mark: it is laid out alone, and makes the space. The others are laid out along its edge `at`, and change nothing about it: the result's box, space and claim are the mark's.",
+    fields: {
+      at: {
+        type: t.enum("x-start", "x-end", "y-start", "y-end"),
+        required: true,
+        doc: "The edge of the first child the others are laid out along. Start and end follow the mark's axis order: on a quantity y, which counts up, `\"y-start\"` is the bottom. Each content is given a room as long as the edge, and sits on it. A data size in a content is on the mark's scale when the mark has a data size along the edge. When neither the mark nor its siblings have one, the content shares the edge's length in proportion.",
+      },
+      alignment: {
+        type: t.enum("start", "middle", "end"),
+        default: "middle",
+        doc: "Where each content sits in the length of the edge: its start at the edge's start (the lower end of the mark's box), its middle at the edge's middle, or its end at the edge's end.",
+      },
+    },
   }),
 
   position: combinatorMark("position", {

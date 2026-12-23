@@ -305,47 +305,17 @@ export class GoFishRef {
     let current: GoFishNode = this.resolveToken(head);
     for (let i = 1; i < selection.length; i++) {
       const seg = selection[i];
-      const pathSoFar = selection
-        .slice(0, i)
-        .map((s) => (isToken(s) ? s.__tag : String(s)))
-        .join(" > ");
-      if (typeof seg === "number") {
-        // A ring is its content: a position counts the content, not the
-        // ring's shapes.
-        const at = current.children[seg];
-        const child = at === undefined ? undefined : contentOf(at);
-        if (child === undefined) {
-          throw new Error(
-            `Ref path: child index ${seg} out of bounds under "${pathSoFar}" (has ${current.children.length} children)`
-          );
-        }
-        if (!(child instanceof GoFishNode)) {
-          throw new Error(
-            `Ref path: child at index ${seg} under "${pathSoFar}" is not a GoFishNode`
-          );
-        }
-        current = child;
-      } else if (typeof seg === "string") {
-        const map = current._scopeMap;
-        if (!map) {
-          throw new Error(
-            `Ref path: "${pathSoFar}" is not a scope root; cannot look up tag "${seg}"`
-          );
-        }
-        const next = map.get(seg);
-        if (!next) {
-          throw new Error(
-            `Ref path: tag "${seg}" not found under "${pathSoFar}". Available: ${Array.from(map.keys()).join(", ")}`
-          );
-        }
-        current = one(next, `ref path tag "${seg}" under "${pathSoFar}"`);
-      } else if (isToken(seg)) {
+      if (isToken(seg)) {
         // Tokens can be used as path segments for future flexibility —
         // look them up globally.
         current = this.resolveToken(seg);
-      } else {
-        throw new Error(`Ref path segment has unsupported type`);
+        continue;
       }
+      const under = pathText(selection.slice(0, i));
+      current = one(
+        stepInto([current], seg, under, "Ref path"),
+        `ref path tag "${seg}" under "${under}"`
+      );
     }
     return current;
   }
@@ -875,28 +845,109 @@ export function resolution(node: GoFishNode): ResolvedConstraints {
   );
 }
 
+/** A path as its errors show it: `boxes > out > 0`. */
+export const pathText = (path: readonly (Token | string | number)[]): string =>
+  path.map((s) => (isToken(s) ? s.__tag : String(s))).join(" > ");
+
+/**
+ * One step of a path: what `seg` names in each of `nodes`, in order. A
+ * string is a name in the node's scope ({@link scopeNames}), and a number
+ * the child at that position. A `ref` path steps from one node and wants one
+ * back; a `selectAll` path steps from every node it has so far and keeps all
+ * it finds. A node with no such name gives none, and it is an error when
+ * every node gives none. `under` is the path so far and `what` the kind of
+ * path, for the errors.
+ */
+export function stepInto(
+  nodes: readonly GoFishNode[],
+  seg: string | number,
+  under: string,
+  what: string
+): GoFishNode[] {
+  if (typeof seg === "number") {
+    // A ring is its content: a position counts the content, not the ring's
+    // shapes.
+    const found = nodes
+      .filter((n) => n.children[seg] !== undefined)
+      .map((n) => contentOf(n.children[seg]));
+    if (found.length === 0)
+      throw new Error(
+        `${what}: child index ${seg} out of bounds under "${under}" (has ${Math.max(...nodes.map((n) => n.children.length))} children)`
+      );
+    return found.map((child) => {
+      if (child instanceof GoFishNode) return child;
+      throw new Error(
+        `${what}: child at index ${seg} under "${under}" is not a GoFishNode`
+      );
+    });
+  }
+  if (typeof seg !== "string")
+    throw new Error(`${what} segment has unsupported type`);
+  const scopes = nodes.map(scopeNames).filter((names) => names !== undefined);
+  if (scopes.length === 0)
+    throw new Error(
+      `${what}: "${under}" is not a scope root; cannot look up tag "${seg}"`
+    );
+  const found = scopes.flatMap((names) => names.get(seg) ?? []);
+  if (found.length === 0) {
+    const names = new Set(scopes.flatMap((names) => [...names.keys()]));
+    throw new Error(
+      `${what}: tag "${seg}" not found under "${under}". Available: ${[...names].join(", ") || "none"}`
+    );
+  }
+  return found;
+}
+
+/**
+ * The names a path finds in `node`: those of the scope it is the root of,
+ * or, for a node that only moves its content (a `.translate(...)` around a
+ * component), those of its content. `undefined` when there is no scope root.
+ * The round has them in `_scopeMap`. While the tree is being built, where a
+ * `selectAll` path reads it, they are read off the tree.
+ */
+function scopeNames(node: GoFishNode): Map<string, GoFishNode[]> | undefined {
+  let root = node;
+  while (!root._isScope) {
+    const content = root.movesContent ? root.children[0] : undefined;
+    if (!(content instanceof GoFishNode)) return undefined;
+    root = content;
+  }
+  return root._scopeMap ?? namesInScope(root);
+}
+
+/** The nodes named with a token whose nearest scope root is `scope`, by the
+ *  token's tag, in tree order. A nested scope root's own token is one of
+ *  them; the names inside it are not. */
+function namesInScope(scope: GoFishNode): Map<string, GoFishNode[]> {
+  const names = new Map<string, GoFishNode[]>();
+  const visit = (node: GoFishNode): void => {
+    for (const child of node.children) {
+      if (!(child instanceof GoFishNode)) continue;
+      if (child._name !== undefined && isToken(child._name)) {
+        const tagged = names.get(child._name.__tag);
+        if (tagged === undefined) names.set(child._name.__tag, [child]);
+        else tagged.push(child);
+      }
+      if (!child._isScope) visit(child);
+    }
+  };
+  visit(scope);
+  return names;
+}
+
 /** Register the token name of every node under `node`, pre-order, in
- *  `tokens` and in its nearest scope root. A token is plural: each node that
- *  carries it joins its list. */
+ *  `tokens`, and in its nearest scope root ({@link namesInScope}). A token is
+ *  plural: each node that carries it joins its list. */
 function registerTokens(
   node: GoFishNode,
   tokens: Map<Token, GoFishNode[]>
 ): void {
-  if (node._isScope) node._scopeMap = new Map();
+  if (node._isScope) node._scopeMap = namesInScope(node);
   if (node._name !== undefined && isToken(node._name)) {
     const token = node._name;
     const list = tokens.get(token);
     if (list === undefined) tokens.set(token, [node]);
     else list.push(node);
-    for (let a = node.parent; a; a = a.parent) {
-      if (a._isScope) {
-        const map = (a._scopeMap ??= new Map());
-        const tagged = map.get(token.__tag);
-        if (tagged === undefined) map.set(token.__tag, [node]);
-        else tagged.push(node);
-        break;
-      }
-    }
   }
   for (const child of node.children)
     if (child instanceof GoFishNode) registerTokens(child, tokens);

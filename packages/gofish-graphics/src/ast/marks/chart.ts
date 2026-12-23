@@ -111,8 +111,12 @@ import {
   chart,
   PREVIOUS_LAYER_MARKS,
 } from "./chartBuilder";
-import { resolveRefData } from "./resolveRefData";
-import type { ChartOptions, RelationalFusable } from "./chartBuilder";
+import { resolveRefData, selectionText } from "./resolveRefData";
+import type {
+  AnchorSink,
+  ChartOptions,
+  RelationalFusable,
+} from "./chartBuilder";
 import { projectByValues, projectPath, rowsReached } from "../datumProjection";
 import {
   applySchema,
@@ -327,7 +331,9 @@ export function log<T>(prefix?: string): Operator<T, T> {
  * matching ref — a many-to-one dereference (no fan-out, grain preserved).
  * The match key defaults to the field the `from` nodes were grouped by
  * (`scatter({ by: "id" })` ⇒ match on `id`); pass `key` to override, e.g.
- * when the producer used a function `by` (no field name to infer).
+ * when the producer used a function `by` (no field name to infer). `from` may
+ * have a path: `selectAll("boxes").out` matches the nodes named `out` in each
+ * box.
  *
  * Drives node-link / labeling: `.layer(edges).flow(resolve(["source",
  * "target"], { from: selectAll("nodes") })).mark(line({ from, to }))`.
@@ -336,6 +342,8 @@ export function resolve(
   cols: string[],
   opts: { from: GoFishRef; key?: string }
 ): Operator<any[], any[]> {
+  // What the columns are matched against, for messages.
+  const fromName = selectionText(opts.from);
   return mapOperator<any[], any[]>(
     (rows, layerContext) => {
       const refs = resolveRefData(opts.from, layerContext);
@@ -343,9 +351,8 @@ export function resolve(
         const field = opts.key ?? (r.targetNode as any)?.__splitBy;
         if (typeof field !== "string") {
           throw new Error(
-            `resolve: cannot infer the match key for from=${JSON.stringify(
-              opts.from.selection
-            )} — its nodes were not grouped by a named field (a function \`by\`?). ` +
+            `resolve: cannot infer the match key for from=${fromName} — its ` +
+              `nodes were not grouped by a named field (a function \`by\`?). ` +
               `Pass an explicit { key: "<field>" }.`
           );
         }
@@ -360,9 +367,8 @@ export function resolve(
           const matched = byKey.get(row[c]);
           if (matched === undefined) {
             throw new Error(
-              `resolve: no node in ${JSON.stringify(
-                opts.from.selection
-              )} matches ${JSON.stringify(row[c])} for column "${c}".`
+              `resolve: no node in ${fromName} matches ` +
+                `${JSON.stringify(row[c])} for column "${c}".`
             );
           }
           next[c] = matched;
@@ -374,10 +380,7 @@ export function resolve(
       type: "resolve",
       opts: {
         cols,
-        // `from` is a selectAll(layerName); serialize the layer name it selects.
-        ...(typeof opts.from.selection === "string"
-          ? { from: opts.from.selection }
-          : {}),
+        from: opts.from,
         ...(opts.key !== undefined ? { key: opts.key } : {}),
       },
     },
@@ -401,23 +404,26 @@ export function resolve(
  * lakes by location, then in each glyph
  * `chart(data).flow(join(seafood, { on: "lake" }), stack(...))` pulls in that
  * lake's catch rows.
+ *
+ * `on` is the key: one field name both sides share, or `{ left: "right" }`,
+ * a key with a different name on each side, the incoming rows' field on the
+ * left and `right`'s on the right (`join(links, { on: { name: "source" } })`
+ * pulls in the links whose `source` is the row's `name`).
  */
 export function join<
   L extends Record<string, any>,
   R extends Record<string, any>,
->(right: R[], opts: { on: string }): Operator<L[], (L & R)[]> {
+>(
+  right: R[],
+  opts: { on: string | Record<string, string> }
+): Operator<L[], (L & R)[]> {
+  const [leftKey, rightKey] = joinKeys(opts.on);
   return mapOperator<L[], (L & R)[]>(
     (left) => {
-      const rightByKey = new Map<unknown, R[]>();
-      for (const r of right) {
-        const k = r[opts.on];
-        const bucket = rightByKey.get(k);
-        if (bucket) bucket.push(r);
-        else rightByKey.set(k, [r]);
-      }
+      const rightByKey = Map.groupBy(right, (r) => r[rightKey]);
       const joined: (L & R)[] = [];
       for (const l of left) {
-        for (const r of rightByKey.get(l[opts.on]) ?? []) {
+        for (const r of rightByKey.get(l[leftKey]) ?? []) {
           joined.push({ ...l, ...r });
         }
       }
@@ -426,6 +432,19 @@ export function join<
     { type: "join", opts: { on: opts.on, right } },
     typeLikeChartData
   );
+}
+
+/** The two fields `join`'s `on` matches: the incoming rows' and the right
+ *  table's. */
+function joinKeys(on: string | Record<string, string>): [string, string] {
+  if (typeof on === "string") return [on, on];
+  const pairs = Object.entries(on ?? {});
+  if (pairs.length !== 1 || typeof pairs[0][1] !== "string")
+    throw new Error(
+      `join({ on }): on is a field name, or one { left: "right" } pair; ` +
+        `got ${JSON.stringify(on)}.`
+    );
+  return pairs[0];
 }
 
 /* END Data Transformation Operators */
@@ -508,25 +527,6 @@ export const circle = createMark(
   MARK_CHANNELS.circle,
   "circle"
 );
-
-// `ref(name)` is the universal singular reference — usable inline in a layout
-// (resolved at layout time) and as chart data (resolved at build time against
-// the per-chart layer registry, erroring unless exactly one named node
-// matches). `selectAll(name)` is the plural form: one ref per matching named
-// node, chart-data only; `name` is a string or a `createName` token, which
-// is plural too (a token on a repeated mark names every node it made). Both
-// defer layer lookup until resolution, so layers can be registered by
-// `.name()` on marks before the selector accesses them.
-export function selectAll(
-  layerName: string | Token
-): GoFishRef & { readonly multiplicity: "all" } {
-  return new GoFishRef({
-    selection: layerName,
-    multiplicity: "all",
-  }) as GoFishRef & {
-    readonly multiplicity: "all";
-  };
-}
 
 // A `RelationalMark` is a mark whose geometry is *derived* from other marks
 // via refs — i.e. a connector. Like `createMark` (leaf shapes) and
@@ -1518,6 +1518,8 @@ export type RelatableMark<T> = Mark<T> & {
   zOrder(value: ZOrderValue<T>): RelatableMark<T>;
   hidden(value?: HiddenValue<T>): RelatableMark<T>;
   relate(fn: RelateFn): RelatableMark<T>;
+  /** See `NameableMark.anchors`. */
+  anchors(sets: Record<string, AnchorSink>): NameableMark<T>;
   render(
     container: Parameters<GoFishNode["render"]>[0],
     options: Parameters<GoFishNode["render"]>[1]

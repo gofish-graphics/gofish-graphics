@@ -700,6 +700,22 @@ def arrow(children: List["Mark"], *, bow: Optional[float] = None, stretch: Optio
             kwargs[_k] = _v
     return Mark("arrow", _children=list(children), **kwargs)
 
+def attach(children: List["Mark"], *, at: str, alignment: Optional[str] = None) -> Mark:
+    """Lay marks out along an edge of a mark. The first child is the mark: it is laid out alone, and makes the space. The others are laid out along its edge `at`, and change nothing about it: the result's box, space and claim are the mark's.
+
+    Args:
+        at: The edge of the first child the others are laid out along. Start and end follow the mark's axis order: on a quantity y, which counts up, `"y-start"` is the bottom. Each content is given a room as long as the edge, and sits on it. A data size in a content is on the mark's scale when the mark has a data size along the edge. When neither the mark nor its siblings have one, the content shares the edge's length in proportion.
+        alignment: Where each content sits in the length of the edge: its start at the edge's start (the lower end of the mark's box), its middle at the edge's middle, or its end at the edge's end. Default "middle".
+    """
+    kwargs: Dict[str, Any] = {}
+    for _k, _v in [
+        ("at", at),
+        ("alignment", alignment),
+    ]:
+        if _v is not None:
+            kwargs[_k] = _v
+    return Mark("attach", _children=list(children), **kwargs)
+
 
 # --- Dual-form cores (dispatch stays hand-written in ast.py) -----------------
 

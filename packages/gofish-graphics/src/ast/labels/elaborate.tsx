@@ -36,6 +36,7 @@ import {
   parseLabelPosition,
   resolveLabelText,
 } from "./labelPlacement";
+import { describedNode } from "../marks/describedMark";
 
 /**
  * Label elaboration: turn `.label(...)` specs into ordinary GoFish shapes +
@@ -116,7 +117,7 @@ const autoLabelColor =
     onPage: boolean | undefined
   ): string =>
     autoLabelColorForStyle(
-      target.paintedStyle,
+      describedNode(target).paintedStyle,
       sitsInside(label, stand, onPage),
       backdrop
     );
@@ -171,7 +172,7 @@ function placementOf(
     return given;
   }
   if (space !== undefined) return "outset";
-  return target.labelPlacement ?? "outset";
+  return describedNode(target).labelPlacement ?? "outset";
 }
 
 /**

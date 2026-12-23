@@ -1,0 +1,22 @@
+[
+  { "name": "iPhone", "depth": 0, "kind": "revenue", "value": 201183 },
+  { "name": "Mac", "depth": 0, "kind": "revenue", "value": 29984 },
+  { "name": "iPad", "depth": 0, "kind": "revenue", "value": 26694 },
+  { "name": "Wearables & home", "depth": 0, "kind": "revenue", "value": 37005 },
+  { "name": "Services", "depth": 0, "kind": "revenue", "value": 96169 },
+  { "name": "Net sales", "depth": 1, "kind": "revenue", "value": 391035 },
+  { "name": "Gross margin", "depth": 2, "kind": "profit", "value": 180683 },
+  { "name": "Cost of sales", "depth": 2, "kind": "cost", "value": 210352 },
+  { "name": "Other income", "depth": 3, "kind": "profit", "value": 269 },
+  { "name": "Operating income", "depth": 3, "kind": "profit", "value": 123216 },
+  { "name": "R&D", "depth": 3, "kind": "cost", "value": 31370 },
+  { "name": "Selling & admin", "depth": 3, "kind": "cost", "value": 26097 },
+  {
+    "name": "Income before tax",
+    "depth": 4,
+    "kind": "profit",
+    "value": 123485
+  },
+  { "name": "Net income", "depth": 5, "kind": "profit", "value": 93736 },
+  { "name": "Income tax", "depth": 5, "kind": "cost", "value": 29749 }
+]
