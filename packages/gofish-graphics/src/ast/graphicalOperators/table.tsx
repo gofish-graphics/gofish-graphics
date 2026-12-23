@@ -6,7 +6,7 @@ import { layer } from "./layer";
 import { createGridConstraint } from "../constraints/grid";
 import type { Gap } from "../constraints/gap";
 import { childSlots } from "../constraints/shared";
-import { partitionBy, rowIdsOf } from "../columns";
+import { partitionBy, rowIdsOf } from "../rowTable";
 import { splitEntries, type SplitBy } from "../datumProjection";
 import { fieldNameOf } from "../data";
 import type { OrdinalKey } from "../underlyingSpace";

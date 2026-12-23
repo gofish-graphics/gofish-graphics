@@ -22,7 +22,7 @@ covers:
   - packages/gofish-graphics/src/ast/groupCell.ts
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
-  - packages/gofish-graphics/src/ast/columns.ts
+  - packages/gofish-graphics/src/ast/rowTable.ts
   - packages/gofish-graphics/src/ast/arrow.ts
   - packages/gofish-graphics/src/ast/merge.ts
   - packages/gofish-graphics/src/ast/diagnostics.ts
@@ -3280,7 +3280,7 @@ levels.
 ### Columns behind the rows
 
 Every operator and mark is handed a list of rows, and most of them read one
-or two columns of it. `columns.ts` keeps a **table** beside the list, which
+or two columns of it. `rowTable.ts` keeps a **table** beside the list, which
 holds each column that is read as one array: numbers as a `Float64Array`
 (with a mask for the missing ones, so null is never confused with NaN), text
 and booleans as a code per row and the list of distinct values. A split
@@ -3291,7 +3291,7 @@ however many groups there are.
 
 Nothing about the data changes. A group is still a list of the same row
 objects, and the table rides beside it in a `WeakMap` (`viewOf`). A reader
-asks `columns.ts` for what it needs, and gets the same answer whether or not
+asks `rowTable.ts` for what it needs, and gets the same answer whether or not
 the list has a table:
 
 | Reader                         | Reads                                                 |

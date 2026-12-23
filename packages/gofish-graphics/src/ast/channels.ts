@@ -41,7 +41,7 @@ import {
   type Values,
 } from "./fieldExpr";
 import type { ValueExpr } from "./groupExpr";
-import { firstOf, firstRow, hasFirstRow } from "./columns";
+import { firstOf, firstRow, hasFirstRow } from "./rowTable";
 import { columnType, type ColumnType } from "./schema";
 import {
   assumedSum,

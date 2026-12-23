@@ -68,7 +68,7 @@ import {
   type DistData,
 } from "./dist";
 import { cellOn } from "./groupCell";
-import { isColumn, valuesOf } from "./columns";
+import { isColumn, valuesOf } from "./rowTable";
 import { evalDistGroup, isDistExpr, type DistExprWire } from "./distExpr";
 
 /** The calendar levels that are a part of nothing, so a bin of one alone
@@ -593,7 +593,7 @@ export const isDomainOp = (op: FieldOp): boolean => DOMAIN_OPS.has(op.op);
  *  number, not a missing value. */
 export const isMissing = (v: unknown): v is null | undefined => v == null;
 
-/** A column's values over a group, in order (`valuesOf` in columns.ts). */
+/** A column's values over a group, in order (`valuesOf` in rowTable.ts). */
 export type Values = readonly unknown[] | Float64Array;
 
 /** The values of `values` that are not missing ({@link isMissing}). A typed

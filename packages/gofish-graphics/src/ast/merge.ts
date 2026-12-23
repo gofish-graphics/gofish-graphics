@@ -25,7 +25,7 @@
  * plain mean.
  */
 import { Frontend } from "gofish-ir";
-import { readerOf, recordsOf } from "./columns";
+import { readerOf, recordsOf } from "./rowTable";
 import type { Merge } from "../families/merge";
 import { isCycleStep } from "./cells";
 import { withKindValues } from "./strategyKind";

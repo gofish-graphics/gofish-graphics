@@ -13,7 +13,7 @@
  * format (`Type` below).
  *
  * Records stay columns: the list is made over the table's columns
- * (`listOfTable` in columns.ts), each converted when it is first read, by one
+ * (`listOfTable` in rowTable.ts), each converted when it is first read, by one
  * recursive conversion chosen by the column's Arrow type (or the extension
  * type its metadata names):
  *
@@ -45,7 +45,7 @@
  * data, and a reader that declares nothing reads it in UTC.
  */
 import { BridgeRef } from "../serialize/bridgeRef";
-import { ColumnTable, columnOf, listOfTable, type AnyColumn } from "./columns";
+import { ColumnTable, columnOf, listOfTable, type AnyColumn } from "./rowTable";
 import { setColumnTypes, Unit, type ColumnTypes } from "./schema";
 
 /** The type ids of the Arrow format that a conversion reads. */

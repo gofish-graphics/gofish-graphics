@@ -65,7 +65,7 @@ import {
   subset,
   valuesOf,
   viewOf,
-} from "./columns";
+} from "./rowTable";
 import { groupCellOf, setGroupCell, type CellVariable } from "./groupCell";
 import type { Cycle } from "../timeWindow";
 

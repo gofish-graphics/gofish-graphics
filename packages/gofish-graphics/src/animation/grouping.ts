@@ -19,7 +19,7 @@ import {
   type SplitKey,
 } from "../ast/datumProjection";
 import { isChunk } from "../ast/data";
-import { joined } from "../ast/columns";
+import { joined } from "../ast/rowTable";
 import { copyColumnTypes } from "../ast/schema";
 
 export function groupEntries<C>(

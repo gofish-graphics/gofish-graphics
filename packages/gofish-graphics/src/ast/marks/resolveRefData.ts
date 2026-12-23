@@ -2,7 +2,7 @@ import { GoFishRef, pathText, stepInto } from "../_ref";
 import { isToken, type Token } from "../createName";
 import { isSelectAll, type SelectAllRef } from "../nodeSelection";
 import { ref } from "../shapes/ref";
-import { unreadTable } from "../columns";
+import { unreadTable } from "../rowTable";
 import { layerKey, type LayerContext } from "./markResult";
 import type { GoFishNode } from "../_node";
 

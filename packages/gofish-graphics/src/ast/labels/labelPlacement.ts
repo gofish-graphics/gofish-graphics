@@ -4,7 +4,7 @@
 
 import { evalFieldValues, FieldExpr, FieldExprWire } from "../fieldExpr";
 import { resolveColumn } from "../channels";
-import { valuesOf } from "../columns";
+import { valuesOf } from "../rowTable";
 import type { DatumValueImpl } from "../data";
 import type { Placement } from "../../families/placement";
 import type { FontSpec } from "../../families/font";

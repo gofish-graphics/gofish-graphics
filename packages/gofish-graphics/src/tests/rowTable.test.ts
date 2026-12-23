@@ -1,13 +1,13 @@
 /**
- * Columns behind lists of rows (`ast/columns.ts`): a chart draws the same
+ * Columns behind lists of rows (`ast/rowTable.ts`): a chart draws the same
  * picture whether its data is read a column at a time, row by row, or out of
  * an Arrow table, and every callback is handed ordinary rows.
  *
  * A list of class instances has no table behind it (`scanRows`), so it is
  * read row by row: the reference each chart here is compared with.
  *
- * Run: `pnpm build && tsx src/tests/columns.test.ts` (wired as
- * `pnpm test:columns`). Rendering imports from `dist`, as the other
+ * Run: `pnpm build && tsx src/tests/rowTable.test.ts` (wired as
+ * `pnpm test:row-table`). Rendering imports from `dist`, as the other
  * rendering tests do.
  */
 
@@ -30,7 +30,7 @@ import {
   unreadTable,
   valuesOf,
   viewOf,
-} from "../ast/columns";
+} from "../ast/rowTable";
 import { readArrow } from "../ast/arrow";
 import {
   applySchema,

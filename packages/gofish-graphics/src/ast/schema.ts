@@ -23,7 +23,7 @@ import {
   scanRows,
   unreadTable,
   valuesOf,
-} from "./columns";
+} from "./rowTable";
 import { DatumValueImpl, tagArray } from "./data";
 import {
   DURATION,

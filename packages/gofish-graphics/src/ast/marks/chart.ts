@@ -63,7 +63,7 @@ import {
 } from "../groupExpr";
 import { linear, monotone } from "../../families/curve";
 import type { ParameterCurve } from "../fun";
-import { joined, readerOf, released, subset } from "../columns";
+import { joined, readerOf, released, subset } from "../rowTable";
 import type { LabelAccessor, LabelOptions } from "../labels/labelPlacement";
 import {
   resolveMarkResult,
