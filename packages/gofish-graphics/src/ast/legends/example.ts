@@ -31,12 +31,7 @@ import { rowsOfDatum } from "../tooltip/content";
 import type { Straightline } from "../choice/firstFit";
 import { holdsNode } from "../scaleScopes";
 import { unitOf, unitVarNames, withUnits } from "../measure";
-import {
-  listNode,
-  underTitle,
-  type BlockNode,
-  type LegendBlock,
-} from "./elaborate";
+import { listNode, underTitle, type LegendBlock } from "./elaborate";
 import {
   amountText,
   bracket,
@@ -142,7 +137,7 @@ export async function exampleNode(args: {
   slotOf: SlotOf;
   top: "start" | "end";
   line: Straightline | undefined;
-}): Promise<Required<BlockNode>> {
+}): Promise<GoFishNode> {
   const { owner, block, guides, slotOf: legendOf, top, line } = args;
   const { where = {} } = typeof block.example === "object" ? block.example : {};
   if (owner._drawnMarks === undefined)
@@ -229,8 +224,5 @@ export async function exampleNode(args: {
     async (body, title) => underTitle(title, await body, top, MEMBER_TITLE_GAP),
     Promise.resolve(read)
   );
-  return {
-    node: await listNode([...nodes, example], block.side, top),
-    foot: ex,
-  };
+  return listNode([...nodes, example], block.side, top);
 }

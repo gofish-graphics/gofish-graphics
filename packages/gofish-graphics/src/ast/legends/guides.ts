@@ -27,13 +27,7 @@ import { orientSide, wrapperDirection } from "../axisDirection";
 import { paintedMarks, type PaintedMarks } from "./samples";
 import { colorRead, expandLateNodes, lateNode, scaleAt } from "./domainSource";
 import { amountText, bracket, colorGuide, drawn, titleText } from "./members";
-import {
-  blockDir,
-  listNode,
-  underTitle,
-  type BlockNode,
-  type LegendBlock,
-} from "./elaborate";
+import { blockDir, listNode, underTitle, type LegendBlock } from "./elaborate";
 import { exampleNode } from "./example";
 
 /** What the `legend` part of a field's `scales` entry holds: no legend, a
@@ -214,10 +208,9 @@ const colorGuides = (
     }));
 
 /** A legend block, made and not yet placed beside its owner. */
-export type MadeBlock = BlockNode & {
+export type MadeBlock = {
   owner: GoFishNode;
-  /** The top of the owner's box, in the axis order of its rings. */
-  top: "start" | "end";
+  node: GoFishNode;
   block: LegendBlock;
 };
 
@@ -270,9 +263,9 @@ export async function makeGuides(args: {
       if (g.color !== undefined && slotOf(g.names) !== false)
         for (const f of g.color.fields ?? []) fields.add(f);
     const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
-    let made: BlockNode;
+    let node: GoFishNode;
     if (block.example !== undefined)
-      made = await exampleNode({
+      node = await exampleNode({
         owner,
         block,
         guides,
@@ -283,15 +276,15 @@ export async function makeGuides(args: {
     else {
       const nodes = await listGuides(guides, slotOf, context.line);
       if (nodes.length === 0) continue;
-      made = { node: await listNode(nodes, block.side, top) };
+      node = await listNode(nodes, block.side, top);
     }
     if (block.title !== undefined) {
       const title = await drawn(titleText(block.title, "legendTitle"));
-      made.node = await underTitle(title, made.node, top);
+      node = await underTitle(title, node, top);
     }
-    made.node.parent = owner;
-    await expandLateNodes(made.node, context);
-    blocks.push({ owner, block, top, ...made });
+    node.parent = owner;
+    await expandLateNodes(node, context);
+    blocks.push({ owner, node, block });
   }
   return { filled, blocks, fields };
 }

@@ -1764,8 +1764,7 @@ export async function elaborateChrome(
         );
 
       // The legend, beside everything inside it, titles included.
-      if (legend !== undefined)
-        ring = await wrapChromeRing(ring, legend(content));
+      if (legend !== undefined) ring = await wrapChromeRing(ring, legend);
 
       // The page, under everything inside it, the legend included.
       if (background !== undefined)

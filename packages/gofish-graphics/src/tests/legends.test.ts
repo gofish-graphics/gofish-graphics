@@ -1486,9 +1486,8 @@ async function main() {
     );
   }
 
-  console.log("\n# a block is one group, which stands on the plot");
+  console.log("\n# a block is one group, placed by its side and align");
   {
-    // A bar below 0, so the plot's bottom is not where its data 0 is.
     const rows = [
       { k: "a", v: -10 },
       { k: "b", v: 20 },
@@ -1504,26 +1503,7 @@ async function main() {
     const barsOf = (drawn: any[]) =>
       drawn.filter((i) => i.kind === "rect" && i.w > 10 && i.h > 10);
     const bottom = (i: any) => i.y + i.h;
-    // The list over a long bar runs past the top of the plot.
     const tallBlock = { example: { where: { k: "b" } }, title: "T" };
-    for (const [what, options] of [
-      ["alone", {}],
-      ["past the axis labels", { axes: true }],
-      ["under a title", { axes: true, legend: { example: true, title: "T" } }],
-      ["on the left", { axes: true, legend: { example: true, side: "left" } }],
-      ["taller than the plot", { axes: true, legend: tallBlock }],
-    ] as [string, object][]) {
-      const bars = barsOf(
-        await drawnWith({ axes: false, legend: { example: true }, ...options })
-      );
-      const plotBottom = Math.max(...bars.map(bottom));
-      check(
-        `the example's bottom is the plot's (${what})`,
-        bars.filter((b) => Math.abs(bottom(b) - plotBottom) < 0.01).length ===
-          2,
-        bars.map((b) => [b.x, b.y, b.h])
-      );
-    }
     for (const side of ["right", "left", "top", "bottom"]) {
       const drawn = await drawnWith({
         axes: false,
@@ -1584,28 +1564,24 @@ async function main() {
         );
       }
 
-    // Whichever way the plot's y runs, the example is last, on its bottom.
-    const across = items(
-      await chart(rows, {
-        w: 200,
-        h: 120,
-        axes: false,
-        legend: { title: "T", example: { where: { k: "b" } } },
-      } as any)
-        .flow(spread({ by: "k", dir: "y" }))
-        .mark(rect({ w: "v", fill: "k" }))
-        .toDisplayList({})
-    );
-    const acrossBars = barsOf(across);
-    check(
-      "an example of bars along x stands on the plot too",
-      acrossBars.length === 3 &&
-        Math.abs(
-          bottom(acrossBars[2]) -
-            Math.max(...acrossBars.slice(0, 2).map(bottom))
-        ) < 0.01,
-      acrossBars.map((b) => [b.y, b.h])
-    );
+    // A block with an example is placed as one without: its title is where
+    // the other's is.
+    const titleAt = async (legend: object) => {
+      const drawn = await drawnWith({ axes: true, legend });
+      const plot = drawn.find((i) => i.kind === "rect") as any;
+      const title: any = drawn.find((i: any) => i.text === "T");
+      return `${round2(title.x - plot.x)},${round2(title.y - plot.y)}`;
+    };
+    for (const align of [undefined, "start"]) {
+      const placed = { title: "T", ...(align && { align }) };
+      const listed = await titleAt(placed);
+      const hung = await titleAt({ ...placed, example: true });
+      check(
+        `an example does not move its block (${align ?? "default"})`,
+        listed === hung,
+        [listed, hung]
+      );
+    }
 
     // A title wider than the block is part of it, on every side.
     const long = "Catch of each species, by lake, 2019";
@@ -1635,41 +1611,6 @@ async function main() {
         { title, w, width: dl.viewport.w, plot }
       );
     }
-
-    // The rows of labels under nested categories are no part of the plot.
-    const nested = [
-      { lake: "A", species: "p", count: 10 },
-      { lake: "A", species: "q", count: 20 },
-      { lake: "B", species: "p", count: 15 },
-      { lake: "B", species: "q", count: 5 },
-    ];
-    const grouped = async (legend: object) =>
-      items(
-        await chart(nested, { w: 240, h: 80, axes: true, legend } as any)
-          .flow(
-            spread({ by: "lake", dir: "x", spacing: 20 }),
-            spread({ by: "species", dir: "x" })
-          )
-          .mark(rect({ h: "count", fill: "species" }))
-          .toDisplayList({})
-      );
-    const nestedBars = barsOf(await grouped({ example: true }));
-    check(
-      "an example is on the baseline of bars under nested categories",
-      nestedBars.length === 5 &&
-        new Set(nestedBars.map((b) => round2(bottom(b)))).size === 1,
-      nestedBars.map(bottom)
-    );
-    const listed = await grouped({ align: "end" });
-    const swatches: any[] = listed.filter(
-      (i: any) => i.kind === "rect" && i.w === 10 && i.h === 10
-    );
-    check(
-      "a list aligned at the end stands there too",
-      round2(Math.max(...swatches.map(bottom))) ===
-        round2(bottom(barsOf(listed)[0])),
-      [swatches.map(bottom), barsOf(listed).map(bottom)]
-    );
 
     // A mark that is a choice between marks of one name.
     const either = barsOf(

@@ -317,9 +317,7 @@ mark the field drives: a length gets a bracket along its part, and a color
 is read in its swatches or ramp. Beside the plot, the block is a column: its `title`,
 its lists, then the example. Above or below the plot, the lists and the example
 are a row.
-The block's `align` is `"end"` by default when it has an example, and `"start"`
-when it has none. At `"end"` a block beside the plot stands on the bottom edge of
-the plot, axis labels left out. A stated `align` moves the whole block.
+The block is placed by `side` and `align` as one without an example is.
 `example: true` takes the chart's first mark; `{ where }` takes the
 first mark whose rows all hold the values of `where`.
 

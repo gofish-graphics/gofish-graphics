@@ -13,6 +13,8 @@ from gofish import (
     Constraint,
     Coord,
     Legend,
+    TextStyle,
+    Tone,
     chart,
     circle,
     derive,
@@ -347,55 +349,118 @@ def story_ramp_with_histogram():
 CATCH_BY_LAKE = [{**d, "x": CATCH_LOCATIONS[d["lake"]]["x"]} for d in SEAFOOD]
 
 
+def petals(radius, rows=None):
+    """A fan of petals, one per species, each as wide as its share of the
+    catch."""
+    options = {"coord": Coord.polar(), "axes": False}
+    base = chart(**options) if rows is None else chart(rows, **options)
+    return base.flow(
+        stack(
+            by="species",
+            dir="x",
+            h=radius,
+            size=field("count").normalize(),
+        )
+    ).mark(petal(fill="species"))
+
+
+def stem():
+    """A stem as tall as the lake's catch."""
+    return rect(w=4, h="count", fill=COLORS["colorGreen5"])
+
+
 def flower(radius):
-    """The flower glyph: a stem as tall as the lake's catch, and a fan of
-    petals, one per species, each as wide as its share of the catch."""
-    return layer([
-        rect(w=4, h="count", fill=COLORS["colorGreen5"]).name("stem"),
-        chart(coord=Coord.polar(), axes=False)
-        .flow(
-            stack(
-                by="species",
-                dir="x",
-                h=radius,
-                size=field("count").normalize(),
-            )
+    """The flower glyph: the petals at the top of the stem."""
+    return layer([stem().name("stem"), petals(radius).name("head")]).relate(
+        lambda stem, head: [
+            Constraint.align([stem, head], x="middle", y=["end", "middle"]),
+        ]
+    )
+
+
+LAKE_F = [d for d in CATCH_BY_LAKE if d["lake"] == "Lake F"]
+
+
+def stem_key():
+    """Lake F's stem, with a bracket as long as it and the catch it shows."""
+    return chart(LAKE_F, axes=False).mark(
+        layer(
+            [
+                stem().name("stem"),
+                rect(w=1, h="count", fill=Tone("muted")).name("line"),
+                rect(w=6, h=1, fill=Tone("muted")).name("top"),
+                rect(w=6, h=1, fill=Tone("muted")).name("bottom"),
+                spread(
+                    [
+                        text(
+                            text="stem height = the lake's catch",
+                            font=TextStyle("fieldTitle"),
+                        ),
+                        text(
+                            text=field("count").sum(),
+                            font=TextStyle("caption"),
+                            fill=Tone("muted"),
+                        ),
+                    ],
+                    dir="y",
+                    spacing=3,
+                    alignment="start",
+                ).name("label"),
+            ]
+        ).relate(
+            lambda stem, line, top, bottom, label: [
+                Constraint.distribute([stem, line, label], dir="x", spacing=6),
+                Constraint.align([line, top, bottom], x="start"),
+                Constraint.align([stem, line, bottom], y="start"),
+                Constraint.align([line, top], y="end"),
+                Constraint.align([line, label], y="middle"),
+            ]
         )
-        .mark(petal(fill="species"))
-        .name("head"),
-    ]).relate(lambda stem, head: [
-        Constraint.align([stem, head], x="middle", y=["end", "middle"]),
-    ])
+    )
 
 
-def story_flower_on_example():
-    """The flower chart with its two guides hung on Lake F's flower, drawn at
-    the plot's size: a bracket along its stem, under the species'
-    swatches."""
+def story_flower_in_two_parts():
+    """The flower chart with a legend written by hand in two parts, both drawn
+    from Lake F's catch at the plot's scales: the flower alone over the colors
+    of its petals, and the stem alone with its height."""
     return (
-        chart(
-            CATCH_BY_LAKE,
-            w=380,
-            h=340,
-            axes=False,
-            scales={
-                "count": {
-                    "legend": Legend.bracket(
-                        title="stem height = the lake's catch"
-                    )
-                },
-                "species": {
-                    "legend": Legend.swatches(dir="x", title="petal color = species")
-                },
-            },
-            legend={
-                "title": "one flower = one lake",
-                "example": {"where": {"lake": "Lake F"}},
-            },
-        )
-        .flow(scatter(by="lake", x="x"))
-        .mark(flower(30)),
-        {},
+        spread(
+            [
+                chart(CATCH_BY_LAKE, w=380, h=340, axes=False)
+                .flow(scatter(by="lake", x="x"))
+                .mark(flower(30)),
+                spread(
+                    [
+                        text(
+                            text="one flower = one lake",
+                            font=TextStyle("legendTitle"),
+                        ),
+                        spread(
+                            [
+                                petals(30, LAKE_F),
+                                legend(
+                                    "species",
+                                    Legend.swatches(
+                                        dir="x", title="petal color = species"
+                                    ),
+                                ),
+                            ],
+                            dir="y",
+                            spacing=8,
+                            alignment="start",
+                        ),
+                        stem_key(),
+                    ],
+                    dir="y",
+                    spacing=20,
+                    alignment="start",
+                ),
+            ],
+            dir="x",
+            spacing=24,
+            alignment="end",
+        ),
+        HAND_PLACED,
     )
 
 
@@ -528,7 +593,7 @@ def story_bivariate():
                     ],
                     dir="x",
                     spacing=24,
-                    alignment="start",
+                    alignment="end",
                 )
             ],
             scales={"thirds": {"color": BIVARIATE}},

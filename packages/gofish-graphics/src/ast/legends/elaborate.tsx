@@ -4,12 +4,12 @@
 
 import { breadthFirst, GoFishNode } from "../_node";
 import { layer } from "../graphicalOperators/layer";
-import { spanOver } from "../axes/axisSpan";
 import { Constraint } from "../constraints";
-import { NodeOperand, slotOf, type ConstraintRef } from "../constraints/shared";
+import { slotOf } from "../constraints/shared";
 import type { ChromeRing } from "../elaborationUtils";
 import type { SharingPlan } from "../constraints/compose";
 import type { ColorUnit } from "../_node";
+import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
 import {
   isPattern,
@@ -31,9 +31,6 @@ import { literal } from "../data";
 
 const SWATCH_SIZE = 10;
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
-// An example is drawn as a mark of the plot is: further away, so it does not
-// read as one more of them.
-const EXAMPLE_CONTENT_GAP = 48;
 
 const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way
 
@@ -136,9 +133,7 @@ const TITLE_GAP = 14; // gap between the title of a block and what is under it
  *  legends. */
 export type LegendBlock = {
   side: "right" | "left" | "top" | "bottom";
-  /** By default "start", or "end" with an `example`, which then stands on
-   *  the plot's baseline. */
-  align?: "start" | "center" | "end";
+  align: "start" | "center" | "end";
   title?: string;
   /** Hang the guides on one example of the chart's own mark
    *  (`legends/example.ts`) instead of listing them. */
@@ -154,95 +149,46 @@ export type LegendExample = {
   where?: Record<string, unknown>;
 };
 
-export const DEFAULT_BLOCK: LegendBlock = { side: "right" };
+export const DEFAULT_BLOCK: LegendBlock = { side: "right", align: "start" };
 
 /** Whether a block on `side` lays its legends out down the screen. */
 export const blockDir = (side: LegendBlock["side"]): "x" | "y" =>
   side === "left" || side === "right" ? "y" : "x";
 
-/** A legend block, made: one node, laid out by itself, whose pieces are
- *  placed against each other and never against the plot. */
-export type BlockNode = {
-  node: GoFishNode;
-  /** The mark of the example a block beside the plot stands on, if it has
-   *  one: the block's bottom is this mark's, not that of a bracket or a text
-   *  that reaches below it. */
-  foot?: GoFishNode;
-};
-
-/** The boxes `node` draws its marks in, without the chrome around any of
- *  them: `node` itself, or, where a node inside it has chrome (the inner
- *  labels of a nested axis, the axes of a panel), the boxes of its
- *  children. */
-function plotBoxes(node: GoFishNode): GoFishNode[] {
-  const box = node.dressedBox();
-  if (box._space !== undefined) return [box];
-  const inside = box.children.flatMap((c) =>
-    c instanceof GoFishNode ? [{ c, boxes: plotBoxes(c) }] : []
-  );
-  return inside.every(({ c, boxes }) => boxes.length === 1 && boxes[0] === c)
-    ? [box]
-    : inside.flatMap(({ boxes }) => boxes);
-}
-
 /**
  * The legend ring of `owner`'s chrome (see `elaborateChrome` in
- * axes/elaborate.tsx): its legend block, seated past the box inside the
- * ring (the owner with its axes and titles), on the block's `side`, and
- * aligned along it by `align`. "end" is the end of the plot itself
- * ({@link plotBoxes}): a block beside the plot then stands on the plot's
- * bottom edge and not on its axis labels.
+ * axes/elaborate.tsx): `node`, its legend block, seated past the box inside
+ * the ring (the owner with its axes and titles), on the block's `side`,
+ * aligned along it by `align`. The block is laid out by itself, its pieces
+ * against each other and never against the plot, and placed whole.
  *
- * `owner` is the node the legend describes, its insides dressed and itself
- * not yet, and `top` is the top of the box in the axis order of the ring.
+ * `owner` is the node the legend describes, without its chrome; "top" is
+ * read in the axis order of the rings around it.
  */
 export function legendRing(
-  { node, foot }: BlockNode,
+  node: GoFishNode,
   owner: GoFishNode,
-  block: LegendBlock,
-  top: "start" | "end"
+  block: LegendBlock
 ): ChromeRing {
-  const { align = block.example === undefined ? "start" : "end" } = block;
   const dir = blockDir(block.side);
+  // The top of the box, in the axis order of the ring.
+  const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
   const bottom = top === "start" ? "end" : "start";
   const [start, end] = dir === "y" ? [top, bottom] : ["start", "end"];
+  const along = { [dir]: { start, center: "middle", end }[block.align] };
   // The block's side that faces the box is seated GAP past it.
   const boxFirst =
     dir === "y"
       ? block.side === "right"
       : (block.side === "top") === (top === "end");
-  const plot =
-    align === "end"
-      ? spanOver(dir === "x" ? 0 : 1, plotBoxes(owner))
-      : undefined;
-  const along = (value: string, operands: ConstraintRef[]): unknown =>
-    Constraint.align({ [dir]: value } as any, operands);
   return {
-    nodes: plot === undefined ? [node] : [plot, node],
+    nodes: [node],
     constraints: (at, inner) => [
       Constraint.distribute(
-        {
-          dir: dir === "y" ? "x" : "y",
-          spacing:
-            block.example === undefined
-              ? LEGEND_CONTENT_GAP
-              : EXAMPLE_CONTENT_GAP,
-        },
+        { dir: dir === "y" ? "x" : "y", spacing: LEGEND_CONTENT_GAP },
         boxFirst ? [inner, at(node)] : [at(node), inner]
       ),
-      ...(plot === undefined
-        ? [along(align === "center" ? "middle" : start, [inner, at(node)])]
-        : [
-            // The solve moves a child only where a constraint names it, and
-            // the foot is inside the block: name the block too.
-            along(end, [at(node)]),
-            along(end, [
-              at(plot),
-              dir === "y" && foot !== undefined
-                ? new NodeOperand(foot)
-                : at(node),
-            ]),
-          ]),
+      Constraint.align(along as any, [inner, at(node)]),
     ],
   };
 }

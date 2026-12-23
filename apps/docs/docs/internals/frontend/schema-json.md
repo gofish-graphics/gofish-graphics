@@ -4711,7 +4711,7 @@ for the API.
             },
             "align": {
               "enum": ["start", "center", "end"],
-              "description": "Where the block, title and example included, sits along its side: start is the top of a side column and the left of a row, and end is the end of the plot, its axis labels left out. Default start, or end with an `example`, which then stands on the plot's baseline."
+              "description": "Where the block, title and example included, sits along its side: start is the top of a side column and the left of a row. Default start."
             },
             "title": {
               "type": "string",

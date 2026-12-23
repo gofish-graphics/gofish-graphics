@@ -646,14 +646,11 @@ export async function layout(
   // one domain at different σs: the root then fits its own. Each wants
   // its entry owned by the node at the root of its scale.
   const root0 = child;
-  for (const { owner, node, foot, block, top } of guides.blocks) {
+  for (const { owner, node, block } of guides.blocks) {
     for (const n of breadthFirst(node))
       if (n._chartAxes !== undefined) n._chromeRequest = { axes: n._chartAxes };
     const dressed = (await elaborateChrome(node)).node;
-    owner._chromeRequest = {
-      legend: (content) =>
-        legendRing({ node: dressed, foot }, content, block, top),
-    };
+    owner._chromeRequest = { legend: legendRing(dressed, owner, block) };
   }
   // Each node titles only the axes it draws.
   for (const n of breadthFirst(child)) {

@@ -26,6 +26,8 @@ import {
   Placement,
   datum,
   group,
+  Tone,
+  TextStyle,
 } from "../src/lib";
 import { seafood, catchLocations } from "../src/data/catch";
 import { penguins } from "../src/data/penguins";
@@ -307,7 +309,6 @@ export const RampWithHistogram: StoryObj = {
     ),
 };
 
-
 // ─── Guides hung on an example of the mark ───────────────────────────────────
 
 // The catch at each lake, placed along x by the lake's location.
@@ -316,49 +317,86 @@ const catchByLake = seafood.map((d) => ({
   x: catchLocations[d.lake].x,
 }));
 
-/** The flower glyph: a stem as tall as the lake's catch, and a fan of
- *  petals, one per species, each as wide as its share of the catch. */
-const flower = (radius: number) =>
-  layer([
-    rect({ w: 4, h: "count", fill: color.green[5] }).name("stem"),
-    chart({ coord: Coord.polar(), axes: false })
-      .flow(
-        stack({
-          by: "species",
-          dir: "x",
-          h: radius,
-          size: field("count").normalize(),
-        })
-      )
-      .mark(petal({ fill: "species" }))
-      .name("head"),
-  ]).relate(({ stem, head }: any) => [
-    Constraint.align({ x: "middle", y: ["end", "middle"] }, [stem, head]),
-  ]);
+/** A fan of petals, one per species, each as wide as its share of the
+ *  catch. */
+const petals = (radius: number, rows?: typeof catchByLake) => {
+  const options = { coord: Coord.polar(), axes: false };
+  return (rows === undefined ? chart(options) : chart(rows, options))
+    .flow(
+      stack({
+        by: "species",
+        dir: "x",
+        h: radius,
+        size: field("count").normalize(),
+      })
+    )
+    .mark(petal({ fill: "species" }));
+};
 
-/** The flower chart with its two guides hung on Lake F's flower, drawn at
- *  the plot's size and on its baseline: a bracket along its stem, under the
- *  species' swatches. */
-export const FlowerOnExample: StoryObj = {
+/** A stem as tall as the lake's catch. */
+const stem = () => rect({ w: 4, h: "count", fill: color.green[5] });
+
+/** The flower glyph: the petals at the top of the stem. */
+const flower = (radius: number) =>
+  layer([stem().name("stem"), petals(radius).name("head")]).relate(
+    ({ stem, head }: any) => [
+      Constraint.align({ x: "middle", y: ["end", "middle"] }, [stem, head]),
+    ]
+  );
+
+const lakeF = catchByLake.filter((d) => d.lake === "Lake F");
+
+/** Lake F's stem, with a bracket as long as it and the catch it shows. */
+const stemKey = () =>
+  chart(lakeF, { axes: false }).mark(
+    layer([
+      stem().name("stem"),
+      rect({ w: 1, h: "count", fill: Tone("muted") }).name("line"),
+      rect({ w: 6, h: 1, fill: Tone("muted") }).name("top"),
+      rect({ w: 6, h: 1, fill: Tone("muted") }).name("bottom"),
+      spread({ dir: "y", spacing: 3, alignment: "start" }, [
+        text({
+          text: "stem height = the lake's catch",
+          font: TextStyle("fieldTitle"),
+        }),
+        text({
+          text: field("count").sum(),
+          font: TextStyle("caption"),
+          fill: Tone("muted"),
+        }),
+      ]).name("label"),
+    ]).relate(({ stem, line, top, bottom, label }: any) => [
+      Constraint.distribute({ dir: "x", spacing: 6 }, [stem, line, label]),
+      Constraint.align({ x: "start" }, [line, top, bottom]),
+      Constraint.align({ y: "start" }, [stem, line, bottom]),
+      Constraint.align({ y: "end" }, [line, top]),
+      Constraint.align({ y: "middle" }, [line, label]),
+    ])
+  );
+
+/** The flower chart with a legend written by hand in two parts, both drawn
+ *  from Lake F's catch at the plot's scales: the flower alone over the colors
+ *  of its petals, and the stem alone with its height. */
+export const FlowerInTwoParts: StoryObj = {
   render: () =>
     show(
-      chart(catchByLake, {
-        w: 380,
-        h: 340,
-        axes: false,
-        scales: {
-          count: {
-            legend: Legend.bracket({ title: "stem height = the lake's catch" }),
-          },
-          species: { legend: Legend.swatches({ dir: "x", title: "petal color = species" }) },
-        },
-        legend: {
-          title: "one flower = one lake",
-          example: { where: { lake: "Lake F" } },
-        },
-      })
-        .flow(scatter({ by: "lake", x: "x" }))
-        .mark(flower(30))
+      spread({ dir: "x", spacing: 24, alignment: "end" }, [
+        chart(catchByLake, { w: 380, h: 340, axes: false })
+          .flow(scatter({ by: "lake", x: "x" }))
+          .mark(flower(30)),
+        spread({ dir: "y", spacing: 20, alignment: "start" }, [
+          text({ text: "one flower = one lake", font: TextStyle("legendTitle") }),
+          spread({ dir: "y", spacing: 8, alignment: "start" }, [
+            petals(30, lakeF),
+            legend(
+              "species",
+              Legend.swatches({ dir: "x", title: "petal color = species" })
+            ),
+          ]),
+          stemKey(),
+        ]),
+      ]),
+      handPlaced
     ),
 };
 
@@ -371,7 +409,9 @@ export const BubbleOnExample: StoryObj = {
         w: 420,
         h: 300,
         scales: {
-          Population: { legend: Legend.bracket({ title: "area = population" }) },
+          Population: {
+            legend: Legend.bracket({ title: "area = population" }),
+          },
           Region: { legend: Legend.swatches({ title: "color = region" }) },
         },
         legend: { example: { where: { Country: "China" } } },
@@ -390,8 +430,7 @@ export const BarsOnExample: StoryObj = {
 
 /** The same, the block left of the plot. */
 export const BarsOnExampleLeft: StoryObj = {
-  render: () =>
-    show(bars({ legend: { side: "left", example: true } })),
+  render: () => show(bars({ legend: { side: "left", example: true } })),
 };
 
 // ─── Two legends the members do not draw ─────────────────────────────────────
@@ -435,7 +474,7 @@ export const Bivariate: StoryObj = {
   render: () =>
     show(
       layer({ scales: { thirds: { color: bivariate } } }, [
-        spread({ dir: "x", spacing: 24, alignment: "start" }, [
+        spread({ dir: "x", spacing: 24, alignment: "end" }, [
           chart(beakThirds, { w: 320, h: 260 })
             .flow(scatter({ x: "Beak Length (mm)", y: "Beak Depth (mm)" }))
             .mark(circle({ r: 3.5, fill: "thirds" })),

@@ -199,15 +199,11 @@ first one places the box the other two read:
    (the local 0 point), not the bounding-box corner, so the box never moves
    however far its axis labels reach.
 2. `distribute({ spacing: 20 }, ...)` seats the block 20 px past the box on its
-   `side` (48 px with an example, which is drawn as a mark of the plot is and
-   would read as one more of them any closer): along x for right and left, along y for top and bottom, in the
+   `side`: along x for right and left, along y for top and bottom, in the
    ring's axis order.
-3. `align` places it along that side by `align`: "start" and "center" by the
-   box inside, and "end" by the end of the plot itself, so a block beside the
-   plot stands on the plot's bottom edge and not on its axis labels. The plot is
-   read by a box over the parts of it with no chrome around them (`plotBoxes`,
-   `spanOver`): the root itself, or, where a node inside it draws labels of its
-   own (nested categories, panels), the boxes those labels dress. The constraint runs in the
+3. `align` places it along that side by `align`, against the same box, the
+   axis labels included. The default is "start", so a block beside the plot is
+   aligned with its top, with an example or without. The constraint runs in the
    ring's axis order, so the top is the `end` of a y that grows upward and the
    `start` of one that reads top-down (a heatmap):
    `orientSide("start", wrapperDirection(root))`.
@@ -402,11 +398,8 @@ measure the part through its translates (`NodeOperand`).
 
 That layer is the last piece of the block, after the legends listed, in the
 column or row that lists them (`listNode`). So beside the plot the title is at
-the top and the example at the bottom. An example changes one thing in how the
-block is placed, the default of `align`: it is "end", so the bottom of the
-example's mark is on the bottom of the plot, and stands on its baseline. The
-bottom is read at the mark, not at a bracket or a text on it. An `align` that is
-stated moves the whole block.
+the top and the example at the bottom. The block is placed as one without an
+example is.
 
 ## Sizing: the legend takes room
 
