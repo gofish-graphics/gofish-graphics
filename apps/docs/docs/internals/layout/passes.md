@@ -523,6 +523,8 @@ This is where the actual positioning and sizing happens. Each node's `layout` fu
 
 It applies layout algorithms (stacking, positioning, etc.), calculates intrinsic dimensions for each node, and handles nested layouts and complex arrangements.
 
+A mark that [holds rows](/internals/frontend/mark-factory#one-node-for-many-rows) runs its shape's `layout` once per row, with the row's place on each axis read from its center column (`joinRows`). Its boxes are kept in one array, and its own box is the box around them.
+
 #### Axis direction
 
 Layout stores every node's geometry (its local box, its translate, its bbox ledger)
@@ -1766,7 +1768,8 @@ space it was given. Its corner radii follow SVG's rule (`cornerRadii`): one of
 anchored to the box starts at the corner of the box drawn, not the space given:
 a shape that draws inside its layout box (an inset `rect` or `region`, a ribbon
 drawn in by its `inset`) resolves its paints over the box it draws, through the
-`toPageBox` its `lower` is given.
+`toPageBox` its `lower` is given. A mark that holds rows runs its `lower` once per
+row, with that row's box and datum.
 
 A single backend then paints each item. `paintSVG`
 (`src/ast/displayList/paintSVG.tsx`) emits SolidJS JSX for the live path; its

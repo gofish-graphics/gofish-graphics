@@ -295,7 +295,11 @@ layout pipeline:
    page.
 3. **Hit-testing + frame publication.** `publishFrame` rebuilds an id→item map
    and an id→box map (uids are minted fresh each resolve) and the data↔px
-   conversions, then notifies inputs.
+   conversions, then notifies inputs. An item's id is the uid of its node, and
+   the row after it for a mark that [holds
+   rows](/internals/frontend/mark-factory#one-node-for-many-rows), so a hit is
+   a row's item, with that row's datum. `nodeOfItem` gives the node's uid back,
+   which is how a tooltip on a chart finds the marks inside it.
 
 There is **no** caching, no partial layout: any pipeline-dependency change re-runs
 everything. That is the point of v1 — correctness first, with the read-location

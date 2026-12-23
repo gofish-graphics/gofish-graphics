@@ -176,7 +176,12 @@ Walking `createOperator.ts:391-415`:
    `partition` reads to give the node its cell. The node also keeps the
    `by` it was keyed by (`keyBy`), so a fused connector's default split can
    read a mark's key under each tier off its ancestors.
-2. **fmap** — for each `(key, subdata)` entry, call the user's mark with
+2. **One node for the rows**: when data alone places the marks of the split
+   (`cfg.placesRows`, which `scatter` declares) and the mark can hold rows,
+   `oneMark` builds one node over all the entries, and the steps below do not
+   run. See [One node for many
+   rows](/internals/frontend/mark-factory#one-node-for-many-rows).
+3. **fmap** — for each `(key, subdata)` entry, call the user's mark with
    that subdata and a parent-prefixed key (`${key}-${i}`). The result is
    resolved to a `GoFishNode`. `node.setKey(...)` makes downstream
    coordinators able to look it back up. When `by` is a string **or a
@@ -188,7 +193,7 @@ Walking `createOperator.ts:391-415`:
    was grouped by (`scatter({ by: "id" })` ⇒ join on `id`), so the user need
    not restate the key. A function `by` has no field name to record, so
    `resolve` errors there unless given an explicit `key`.
-3. **Apply channels** — `applyChannels` runs `inferSize` / `inferPos` /
+4. **Apply channels** — `applyChannels` runs `inferSize` / `inferPos` /
    `inferColor` on annotated opts. A function value (`fun(...)`) in an
    operator's channel is an error that names the operator: only the shape
    form of `ribbon` and `line` reads one. For an entry-flagged channel
@@ -200,9 +205,9 @@ Walking `createOperator.ts:391-415`:
    inference reads: the rows of `d` plus each split entry's rows, with
    `d`'s column types, so the bridge sends each column with its type. That
    row set is built only when some channel holds a Python accessor.
-4. **Strip factory keys** — `by` and `debug` never reach the low-level
+5. **Strip factory keys** — `by` and `debug` never reach the low-level
    layout; remove them from opts.
-5. **Inject the grouping measure** — `by` is stripped, but a grouping operator
+6. **Inject the grouping measure** — `by` is stripped, but a grouping operator
    needs its field to name the ORDINAL axis it builds. So the resolved per-axis
    grouping field (`cfg.axisFields?.(opts)`, e.g. `{ x: "lake" }`) is passed
    through to the low-level layout in opts as `axisMeasures`, where the node
@@ -212,7 +217,7 @@ Walking `createOperator.ts:391-415`:
    continuous space's quantity names or an ordinal space's grouping field);
    there is no longer any field-name title _hint_ or fallback (the former
    `__axisFields` tag is gone).
-6. **Combine** — call the low-level `layout` with the encoded opts and the
+7. **Combine** — call the low-level `layout` with the encoded opts and the
    array of child nodes (`layOut`). The notes the channels found (a sum of an
    undeclared column, `assumed-sum`) and the ones the layout call finds (a
    `tile`'s sum) are collected in a `collectNotes` scope and kept on the node
@@ -458,6 +463,12 @@ phases can play depends on the chart's clock, so the build-in checks the
 recorded phases when it reads them (`checkPhases`), including an arrangement
 under a `time.sequence`, where it is not built yet. Animation is
 JavaScript-only, so nothing reaches the IR.
+
+An operator that follows each mark from one of its children to the next sets
+`oneByOne` in its config (`time.sequence`), and so does a mark modifier that
+acts on every mark inside what it is chained on (`.transition()`). The marks
+below are then built in the same registry read as `oneByOne`
+(`LayerContext.matchedOneByOne`), so each is a node of its own.
 
 ## 8. The relationship with `createMark`
 

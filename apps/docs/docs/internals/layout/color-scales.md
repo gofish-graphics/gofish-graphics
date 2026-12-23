@@ -121,7 +121,10 @@ before it reads any value.
 Every paint a node has takes part: a node lists its paints (`paints`: a
 shape's fill and stroke), and the pass binds each data-valued one, on the
 node that holds it, to the scale of its unit in that node's scope
-(`GoFishNode.colorScaleOf`). The nodes of a pattern's unit hold their
+(`GoFishNode.colorScaleOf`). A mark that holds many rows lists each distinct
+value of a paint once, in the order the rows first use them
+(`valuesInOrder` in `columns.ts`), so the domain has the order it has with a
+node per row. The nodes of a pattern's unit hold their
 paints in the scope of the node the pattern paints. Shapes read their paint
 with `resolvePaint(fill, node, pageBox)` (`paint.ts`), which reads that
 binding. The binding is per node, so one paint object held by nodes in two

@@ -1690,7 +1690,10 @@ the size's unit in its scale scope, not to the mark that draws it.
   (`KeyedDomains.glyphUnitKey`). No axis's σ scales it, and a coordinate
   transform does not warp it. An operator places a glyph by its pixels,
   as it places any child with a size of its own: a spread puts glyphs side
-  by side, and a group lays them over each other.
+  by side, and a group lays them over each other. A glyph that its own data
+  places (`circle({ cx, cy, r: "pop" })`) keeps the size as the type of its
+  own box, and is a point at its center to what it sits in
+  (`GoFishNode.spaceInParent`), as it is under a scatter.
 - A **length of the space**. Every size in a unit that is no glyph unit of
   its scope is a length along its axis. The axis's σ scales it, its claim
   is part of the axis's claim, and a coordinate transform warps it. A bar
