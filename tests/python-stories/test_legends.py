@@ -378,6 +378,38 @@ def flower(radius):
     )
 
 
+def story_flower_on_example():
+    """The flower chart with its two guides hung on Lake F's flower, drawn at
+    the plot's size: a bracket along its stem, under the species'
+    swatches."""
+    return (
+        chart(
+            CATCH_BY_LAKE,
+            w=380,
+            h=340,
+            axes=False,
+            scales={
+                "count": {
+                    "legend": Legend.bracket(
+                        title="stem height = the lake's catch"
+                    )
+                },
+                "species": {
+                    "legend": Legend.swatches(dir="x", title="petal color = species")
+                },
+            },
+            legend={
+                "title": "one flower = one lake",
+                "align": "end",
+                "example": {"where": {"lake": "Lake F"}},
+            },
+        )
+        .flow(scatter(by="lake", x="x"))
+        .mark(flower(30)),
+        {},
+    )
+
+
 LAKE_F = [d for d in CATCH_BY_LAKE if d["lake"] == "Lake F"]
 
 

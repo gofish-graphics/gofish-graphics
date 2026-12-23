@@ -344,6 +344,33 @@ const flower = (radius: number) =>
     ]
   );
 
+/** The flower chart with its two guides hung on Lake F's flower, drawn at
+ *  the plot's size and on its baseline: a bracket along its stem, under the
+ *  species' swatches. */
+export const FlowerOnExample: StoryObj = {
+  render: () =>
+    show(
+      chart(catchByLake, {
+        w: 380,
+        h: 340,
+        axes: false,
+        scales: {
+          count: {
+            legend: Legend.bracket({ title: "stem height = the lake's catch" }),
+          },
+          species: { legend: Legend.swatches({ dir: "x", title: "petal color = species" }) },
+        },
+        legend: {
+          title: "one flower = one lake",
+          align: "end",
+          example: { where: { lake: "Lake F" } },
+        },
+      })
+        .flow(scatter({ by: "lake", x: "x" }))
+        .mark(flower(30))
+    ),
+};
+
 const lakeF = catchByLake.filter((d) => d.lake === "Lake F");
 
 /** Lake F's stem, with a bracket as long as it and the catch it shows. */
