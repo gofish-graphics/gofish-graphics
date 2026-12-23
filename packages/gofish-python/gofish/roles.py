@@ -17,7 +17,16 @@ Tone = Unit("tone", domain=discrete(["ink", "muted", "accent", "background"]))
 TextStyle = Unit(
     "textStyle",
     domain=discrete(
-        ["caption", "label", "dataLabel", "heading", "body", "subtitle", "title"]
+        [
+            "caption",
+            "label",
+            "dataLabel",
+            "fieldTitle",
+            "body",
+            "legendTitle",
+            "subtitle",
+            "title",
+        ]
     ),
     traits=[ordered()],
 )

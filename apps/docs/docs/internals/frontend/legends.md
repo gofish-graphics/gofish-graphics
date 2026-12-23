@@ -53,7 +53,7 @@ how `elaborateChrome` builds the rings). Information flows one way:
 3. Axes are assigned, to the plot, to the charts just filled in, and to the
    charts in each block. A block is no part of its owner's type, so its charts
    draw their own axes.
-4. `elaborateChrome` dresses all of them, and `legendRings` seats each block
+4. `elaborateChrome` dresses all of them, and `legendRing` seats each block
    beside its owner. One solve lays the figure out.
 
 `makeGuides` lists what each owner has to show as `Guide`s: one per length
@@ -101,8 +101,8 @@ A member's `title` heads its legend, and a bracket's is a line above its
 amount. A legend has no title unless one is given; a bracket with none names
 its measure after the amount. The text of a legend has three levels, each a
 text style of the theme, so a chart changes them in `scales`
-(`Font.styles({ heading: ... })`): the title of the block is a `subtitle`, the title of
-one field's legend a `heading`, both in ink, and items, ticks and amounts are
+(`Font.styles({ fieldTitle: ... })`): the title of the block is a `legendTitle`, the title of
+one field's legend a `fieldTitle`, both in ink, and items, ticks and amounts are
 muted `caption`s. The legend code states no size, weight or color.
 
 A legend is chrome, so what it draws stands for no datum, as an axis's ticks do
@@ -179,12 +179,19 @@ the domain max is at the top.
 
 ### The constraints
 
-The legends of a block are one node (`blockNode`, over `seat`): a `layer` whose
-legends are seated by `distribute` and `align`, down the screen for a block beside the box (14 px apart, start-aligned, or end-aligned on the
-left so it hugs the box), or across it for one above or below (24 px apart,
-aligned at their tops). A block title, if any, is its first item. The ring is
-wired with three constraints, and **the order matters** because the first one
-places the box the other two read:
+A block is one node, laid out by itself: its pieces are placed against each
+other and never against the plot, and the ring places the node as a whole.
+
+The legends of a block are listed by `listNode`: a column for a block beside
+the box (14 px apart, start-aligned, or end-aligned on the left so it hugs the
+box), or a row for one above or below (24 px apart, aligned at their tops). The
+block's title is above them, start-aligned (`underTitle`). Both, and the row of
+an [example](#guides-on-an-example), are built by `seat`: a `layer` whose nodes
+are seated by `distribute` and `align`. Its nodes give it no type of theirs, so
+its y runs the way the box's does, whatever they hold.
+
+The ring is wired with three constraints, and **the order matters** because the
+first one places the box the other two read:
 
 1. `position({ x: 0, y: 0, anchor: "baseline" })` on the box inside, a
    literal-pixel pin at the origin that means "stay exactly where you were laid
@@ -194,7 +201,12 @@ places the box the other two read:
 2. `distribute({ spacing: 20 }, ...)` seats the block 20 px past the box on its
    `side`: along x for right and left, along y for top and bottom, in the
    ring's axis order.
-3. `align` places it along that side by `align`. The constraint runs in the
+3. `align` places it along that side by `align`: "start" and "center" by the
+   box inside, and "end" by the end of the plot itself, so a block beside the
+   plot stands on the plot's bottom edge and not on its axis labels. The plot is
+   read by a box over the parts of it with no chrome around them (`plotBoxes`,
+   `spanOver`): the root itself, or, where a node inside it draws labels of its
+   own (nested categories, panels), the boxes those labels dress. The constraint runs in the
    ring's axis order, so the top is the `end` of a y that grows upward and the
    `start` of one that reads top-down (a heatmap):
    `orientSide("start", wrapperDirection(root))`.
@@ -367,7 +379,7 @@ at the plot's size. A room stated (`w`, `h`, or both) makes it a chart with a
 size that owns the scale of each length the example names, so those lengths fit
 the room. Everything else is drawn as in the plot: its colors, its areas, its
 positions, its literal sizes, and a length read through a function, which has no
-name to own. The example is set farther from the plot than a listed block is.
+name to own.
 
 Each guide is seated on the part of the example its field drives, found from
 the part's own values (`ownDims`, `paints`). A field that states a legend other
@@ -390,23 +402,13 @@ listed there, and no guide on the part's size:
 The brackets are seated by constraints in the room, which measure the part
 through its translates (`NodeOperand`).
 
-The parts of such a block (`exampleParts`) are the example, the list and the
-title, and `legendRings` seats each in the owner's chrome. In a block beside
-the plot:
-
-- The bottom of the example's mark is aligned with the bottom of the owner
-  itself, read through a `ref` as an axis title reads its axis, so its axes
-  and their labels do not count. The brackets and text on the example do not
-  either. So a mark drawn at the plot's scales stands on the plot's baseline.
-- The list starts at the top of the box, as a block with no example does.
-- The title is a ring of its own, aligned with the top of everything inside
-  it and with the start of the block. The example and the list each hold an
-  empty line in the title's font at their top, so the title is level with the
-  top of the box and nothing runs into it. An example taller than the plot
-  reaches past the plot's top, and the title goes up with it.
-
-A block above or below the plot has no plot beside it to stand on, so its
-example and its list are a row, their tops level, under the title.
+The example and the list beside it are one row (`exampleRow`), 24 px apart, the
+example nearest the plot, under the block's title. The row is level at the
+bottom, and the example is read there at the bottom of its mark, not of a bracket
+or a text on it. The block is placed as any block is. An example changes one
+thing, the default of `align`: it is "end", so the bottom of the example's mark
+is on the bottom of the plot, and a mark drawn at the plot's scales stands on
+the plot's baseline. An `align` that is stated moves the whole block.
 
 ## Sizing: the legend takes room
 

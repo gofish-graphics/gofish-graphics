@@ -62,7 +62,8 @@ A node gets only the rings it has shapes for. Its chrome is:
 - the axes `resolveAxes` assigned it (the first two rings);
 - what its chrome request (`GoFishNode._chromeRequest`) asks for: a title on
   each of those axes that the request's `axes` options name (see
-  [Axis titles](#axis-titles)), and a legend ring (see
+  [Axis titles](#axis-titles)), and a legend ring, made
+  from the node once its insides are dressed (see
   [Legends](/internals/frontend/legends)). The chart options stamp the request
   on the chart root; `elaborateChrome` reads it, synchronously, and clears it;
 - a page, when the node has a `background` (`GoFishNode._background`, set by

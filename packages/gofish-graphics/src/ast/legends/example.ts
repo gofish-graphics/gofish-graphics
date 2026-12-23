@@ -31,13 +31,12 @@ import type { Straightline } from "../choice/firstFit";
 import { holdsNode } from "../scaleScopes";
 import { unitOf, unitVarNames, withUnits } from "../measure";
 import {
-  blockDir,
-  blockNode,
-  seat,
+  exampleRow,
+  listNode,
+  type BlockNode,
   type LegendBlock,
-  type LegendParts,
 } from "./elaborate";
-import { amountText, bracket, drawn, heading } from "./members";
+import { amountText, bracket, drawn } from "./members";
 import {
   asGuide,
   listGuides,
@@ -49,7 +48,6 @@ import {
 type Row = Record<string, unknown>;
 
 const SEAT_GAP = 6; // between a part and the guide seated on it
-const TITLE_GAP = 14; // between the title of a block and what is under it
 const compact = new Intl.NumberFormat("en-US", {
   notation: "compact",
   maximumSignificantDigits: 3,
@@ -127,21 +125,17 @@ function sizeParts(ex: GoFishNode): SizePart[] {
   return [...out.values()];
 }
 
-/** The parts of a block hung on an example ({@link LegendParts}): `block`'s
- *  example with a guide on each size it reads, the owner's other `guides`,
- *  listed, and the block's title. `top` is the top of the owner's frame.
- *
- *  In a block beside the plot the ring seats each part by the plot
- *  (`legendRings`). A block above or below has no plot beside it to stand
- *  on, so its parts are one row, their tops level, under the title. */
-export async function exampleParts(args: {
+/** A block hung on an example, without its title: `block`'s example with a
+ *  guide on each size it reads, and beside it the owner's other `guides`,
+ *  listed. `top` is the top of the owner's frame. */
+export async function exampleNode(args: {
   owner: GoFishNode;
   block: LegendBlock;
   guides: readonly Guide[];
   slotOf: SlotOf;
   top: "start" | "end";
   line: Straightline | undefined;
-}): Promise<{ parts: LegendParts; mark: GoFishNode }> {
+}): Promise<Required<BlockNode>> {
   const { owner, block, guides, slotOf: legendOf, top, line } = args;
   const {
     where = {},
@@ -240,31 +234,16 @@ export async function exampleParts(args: {
     line,
     seated
   );
-  const parts: LegendParts = { example: room };
-  if (nodes.length > 0)
-    parts.list = await blockNode(nodes, listLeft ? "left" : "right", top);
-  const titleNode = () => drawn(heading(block.title!, "subtitle"));
-  const under = async (line: GoFishNode, node: GoFishNode) =>
-    seat([line, node], { dir: "y", spacing: TITLE_GAP, align: "start", top });
-  if (blockDir(block.side) === "x") {
-    const row = await blockNode(Object.values(parts), block.side, top);
-    return {
-      parts: {
-        list:
-          block.title === undefined ? row : await under(await titleNode(), row),
-      },
-      mark: ex,
-    };
-  }
-  if (block.title !== undefined) {
-    // A hidden empty line of the title's font keeps its height free over
-    // each part.
-    const free = async () =>
-      (await drawn(heading("", "subtitle"))).hidden() as GoFishNode;
-    parts.example = await under(await free(), room);
-    if (parts.list !== undefined)
-      parts.list = await under(await free(), parts.list);
-    parts.title = await titleNode();
-  }
-  return { parts, mark: ex };
+  return {
+    node:
+      nodes.length === 0
+        ? room
+        : await exampleRow(
+            { node: room, mark: ex },
+            await listNode(nodes, listLeft ? "left" : "right", top),
+            block.side,
+            top
+          ),
+    foot: ex,
+  };
 }

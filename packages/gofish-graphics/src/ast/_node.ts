@@ -1627,7 +1627,10 @@ export class GoFishNode {
    * a legend ring. The chart options stamp it on the chart root; chrome
    * elaboration reads it and clears it.
    */
-  public _chromeRequest?: { axes?: AxesOptions; legend?: ChromeRing[] };
+  public _chromeRequest?: {
+    axes?: AxesOptions;
+    legend?: (content: GoFishNode) => ChromeRing;
+  };
   /** Set on the node a `chart()` or `layer()` with a `background` resolves
    *  to ({@link setBackground}): the page under its whole box, its paint
    *  and its padding. Chrome elaboration draws it as the outermost ring, a

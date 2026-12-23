@@ -997,6 +997,22 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     return (this.state.finalMark as any)?.__relationalFusable;
   }
 
+  /** The registry key of this tier's marks, if its mark is named. The
+   *  alternatives of a choice are one tier's mark, so they share a name. */
+  private markName(): string | symbol | undefined {
+    const { finalMark } = this.state;
+    const names = (
+      finalMark instanceof FirstFit ? finalMark.values : [finalMark]
+    ).map((m) => layerKey((m as any)?.__layerName));
+    if (new Set(names).size > 1)
+      throw new Error(
+        "[gofish] firstFit: the alternatives of a chart's mark have " +
+          "different names, so its marks could not be found by one. " +
+          "Give each the same .name(...)."
+      );
+    return names[0];
+  }
+
   /** Ensure this tier's mark carries a name so a later tier can `selectAll` its
    *  nodes. Returns the (possibly renamed) builder and the registry key its
    *  marks are filed under (`layerKey`) — an existing `.name(...)`, a string or
@@ -1018,18 +1034,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
           "mark to the previous tier, or give the layer's Chart() its own data."
       );
     }
-    // The alternatives of a choice are one tier's mark, so they share a name.
-    const { finalMark: given } = this.state;
-    const names = (given instanceof FirstFit ? given.values : [given]).map(
-      (m) => layerKey((m as any)?.__layerName)
-    );
-    if (new Set(names).size > 1)
-      throw new Error(
-        "[gofish] firstFit: the alternatives of a layered chart's mark have " +
-          "different names, so the next .layer(...) could not find them. " +
-          "Give each the same .name(...)."
-      );
-    const existing = names[0];
+    const existing = this.markName();
     if (existing !== undefined) {
       return { builder: this, name: existing };
     }
@@ -1213,7 +1218,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     const node = this.dressNode(await frameChart(this.options() ?? {}, nodes));
     if (this.hangsExample()) {
       const { layerContext } = this.state;
-      const name = layerKey((this.state.finalMark as any)?.__layerName);
+      const name = this.markName();
       node._drawnMarks = {
         // The name may be the user's, and another chart's marks share it.
         nodes: layerContext.get(name!).filter((n) => isInside(n, node)),

@@ -4,12 +4,12 @@
 
 import { breadthFirst, GoFishNode } from "../_node";
 import { layer } from "../graphicalOperators/layer";
-import { ref } from "../shapes/ref";
+import { spanOver } from "../axes/axisSpan";
 import { Constraint } from "../constraints";
 import { NodeOperand, slotOf, type ConstraintRef } from "../constraints/shared";
 import type { ChromeRing } from "../elaborationUtils";
+import type { SharingPlan } from "../constraints/compose";
 import type { ColorUnit } from "../_node";
-import { orientSide, wrapperDirection } from "../axisDirection";
 import { keysDownTheScreen } from "../constraints/distribute";
 import {
   isPattern,
@@ -22,7 +22,7 @@ import { literal } from "../data";
 
 /**
  * Legend elaboration: the legend block of a chart, the outermost ring of
- * its owner's chrome (`legendRings`, placed by `elaborateChrome`), so it
+ * its owner's chrome (`legendRing`, placed by `elaborateChrome`), so it
  * takes part in normal layout and its extent is measured, not reserved as
  * a constant. The legends in it are made by `legends/guides.ts`. The order
  * a palette's values are listed in and the size and paint of its samples
@@ -31,9 +31,6 @@ import { literal } from "../data";
 
 const SWATCH_SIZE = 10;
 const LEGEND_CONTENT_GAP = 20; // gap between content and the legend column
-// An example is a mark like the plot's, so it is set farther apart.
-const EXAMPLE_CONTENT_GAP = 56;
-const EXAMPLE_LIST_GAP = 48; // between the example and the legends beside it
 
 const SWATCH_TILES = 2; // a pattern swatch shows at least this many tiles each way
 
@@ -128,6 +125,7 @@ export function legendOrder(unit: ColorUnit, content: GoFishNode): unknown[] {
 
 const LEGEND_GAP = 14; // gap between the legends of a column
 const ENTRY_ROW_GAP = 24; // gap between the legends of a row
+const TITLE_GAP = 14; // gap between the title of a block and what is under it
 
 /** Where a chart's legend block sits: the `side` of the box it is seated
  *  past, and how it is aligned along that side (`start` is the top of a
@@ -135,7 +133,9 @@ const ENTRY_ROW_GAP = 24; // gap between the legends of a row
  *  legends. */
 export type LegendBlock = {
   side: "right" | "left" | "top" | "bottom";
-  align: "start" | "center" | "end";
+  /** By default "start", or "end" with an `example`, which then stands on
+   *  the plot's baseline. */
+  align?: "start" | "center" | "end";
   title?: string;
   /** Hang the guides on one example of the chart's own mark
    *  (`legends/example.ts`) instead of listing them. */
@@ -157,101 +157,91 @@ export type LegendExample = {
   h?: number;
 };
 
-export const DEFAULT_BLOCK: LegendBlock = { side: "right", align: "start" };
+export const DEFAULT_BLOCK: LegendBlock = { side: "right" };
 
 /** Whether a block on `side` lays its legends out down the screen. */
 export const blockDir = (side: LegendBlock["side"]): "x" | "y" =>
   side === "left" || side === "right" ? "y" : "x";
 
-/** The parts of a legend block, each seated in the owner's ring: the `list`
- *  of its legends, and, when they are hung on an example of the mark, the
- *  `example` with the guides on it, the `mark` in it, and the block's
- *  `title`. A list with no example beside it has its title in it. */
-export type LegendParts = {
-  list?: GoFishNode;
-  example?: GoFishNode;
-  title?: GoFishNode;
+/** A legend block, made: one node, laid out by itself, whose pieces are
+ *  placed against each other and never against the plot. */
+export type BlockNode = {
+  node: GoFishNode;
+  /** The mark of the example the block's row stands on, if it has one: the
+   *  block's bottom is this mark's, not that of a bracket or a text that
+   *  reaches below it. */
+  foot?: GoFishNode;
 };
 
+/** The boxes `node` draws its marks in, without the chrome around any of
+ *  them: `node` itself, or, where a node inside it has chrome (the inner
+ *  labels of a nested axis, the axes of a panel), the boxes of its
+ *  children. */
+function plotBoxes(node: GoFishNode): GoFishNode[] {
+  const box = node.dressedBox();
+  if (box._space !== undefined) return [box];
+  const inside = box.children.flatMap((c) =>
+    c instanceof GoFishNode ? [{ c, boxes: plotBoxes(c) }] : []
+  );
+  return inside.every(({ c, boxes }) => boxes.length === 1 && boxes[0] === c)
+    ? [box]
+    : inside.flatMap(({ boxes }) => boxes);
+}
+
 /**
- * The legend rings of `owner`'s chrome (see `elaborateChrome` in
- * axes/elaborate.tsx): its legend block, seated past the box inside
- * the ring (the owner with its axes and titles), on the block's `side`, its
- * list aligned along it by `align`. An example stands between the box and
- * the list, the bottom of its `mark` on the bottom of the owner itself, so
- * a mark drawn at the plot's scales stands on the plot's baseline. The title
- * over them is a ring of its own, at the top of all that is inside it: each
- * part keeps a line of its own top free for it (`exampleParts`), so it is
- * level with the plot's top and runs into no part, however tall.
+ * The legend ring of `owner`'s chrome (see `elaborateChrome` in
+ * axes/elaborate.tsx): its legend block, seated past the box inside the
+ * ring (the owner with its axes and titles), on the block's `side`, and
+ * aligned along it by `align`. "end" is the end of the plot itself
+ * ({@link plotBoxes}): a block beside the plot then stands on the plot's
+ * bottom edge and not on its axis labels.
  *
- * `owner` is the node the legend describes, without its chrome; "top" is
- * read in the axis order of the rings around it.
+ * `owner` is the node the legend describes, its insides dressed and itself
+ * not yet, and `top` is the top of the box in the axis order of the ring.
  */
-export function legendRings(
-  { list, example, title }: LegendParts,
-  mark: GoFishNode | undefined,
+export function legendRing(
+  { node, foot }: BlockNode,
   owner: GoFishNode,
-  block: LegendBlock
-): ChromeRing[] {
+  block: LegendBlock,
+  top: "start" | "end"
+): ChromeRing {
+  const { align = block.example === undefined ? "start" : "end" } = block;
   const dir = blockDir(block.side);
-  // The top of the box, in the axis order of the ring.
-  const top = orientSide<"start" | "end">("start", wrapperDirection(owner));
   const bottom = top === "start" ? "end" : "start";
   const [start, end] = dir === "y" ? [top, bottom] : ["start", "end"];
-  const along = { [dir]: { start, center: "middle", end }[block.align] };
   // The block's side that faces the box is seated GAP past it.
   const boxFirst =
     dir === "y"
       ? block.side === "right"
       : (block.side === "top") === (top === "end");
-  const past = (spacing: number, a: ConstraintRef, b: ConstraintRef): unknown =>
-    Constraint.distribute(
-      { dir: dir === "y" ? "x" : "y", spacing },
-      boxFirst ? [a, b] : [b, a]
-    );
-  // The owner itself, inside its axes and titles.
-  const plot = ref(owner) as unknown as GoFishNode;
-  const parts = [example, list].filter((n) => n !== undefined);
-  const rings: ChromeRing[] = [
-    {
-      nodes: example === undefined ? parts : [plot, ...parts],
-      constraints: (at, inner) => [
-        ...(example === undefined
-          ? []
-          : [
-              past(EXAMPLE_CONTENT_GAP, inner, at(example)),
-              // The solve moves a child only where a constraint names it, and
-              // the mark is a part of the example: name the example too, so
-              // it goes where its mark does.
-              Constraint.align({ y: bottom }, [at(example)]),
-              Constraint.align({ y: bottom }, [
-                at(plot),
-                new NodeOperand(mark!),
-              ]),
+  const plot =
+    align === "end"
+      ? spanOver(dir === "x" ? 0 : 1, plotBoxes(owner))
+      : undefined;
+  const along = (value: string, operands: ConstraintRef[]): unknown =>
+    Constraint.align({ [dir]: value } as any, operands);
+  return {
+    nodes: plot === undefined ? [node] : [plot, node],
+    constraints: (at, inner) => [
+      Constraint.distribute(
+        { dir: dir === "y" ? "x" : "y", spacing: LEGEND_CONTENT_GAP },
+        boxFirst ? [inner, at(node)] : [at(node), inner]
+      ),
+      ...(plot === undefined
+        ? [along(align === "center" ? "middle" : start, [inner, at(node)])]
+        : [
+            // The solve moves a child only where a constraint names it, and
+            // the foot is inside the block: name the block too.
+            along(end, [at(node)]),
+            along(end, [
+              at(plot),
+              dir === "y" && foot !== undefined
+                ? new NodeOperand(foot)
+                : at(node),
             ]),
-        ...(list === undefined
-          ? []
-          : [
-              example === undefined
-                ? past(LEGEND_CONTENT_GAP, inner, at(list))
-                : past(EXAMPLE_LIST_GAP, at(example), at(list)),
-              Constraint.align(along as any, [inner, at(list)]),
-            ]),
-      ],
-    },
-  ];
-  if (title !== undefined) {
-    // The part the block starts with, left to right.
-    const first = boxFirst ? parts[0] : parts.at(-1)!;
-    rings.push({
-      nodes: [title],
-      constraints: (at, inner) => [
-        Constraint.align({ x: "start" }, [new NodeOperand(first), at(title)]),
-        Constraint.align({ y: top }, [inner, at(title)]),
-      ],
-    });
-  }
-  return rings;
+          ]),
+    ],
+  };
 }
 
 /** `nodes` as one node: a column down the screen or a row, `spacing`
@@ -267,31 +257,46 @@ export async function seat(
     spacing,
     align,
     top,
+    foot,
   }: {
     dir: "x" | "y";
     spacing: number;
     align: "start" | "middle" | "end";
     top: "start" | "end";
+    /** A node aligned by a part of it, `at`, and not by its own box. */
+    foot?: { of: GoFishNode; at: GoFishNode };
   }
 ): Promise<GoFishNode> {
   const root = (await (layer as any)(nodes)) as GoFishNode;
+  // The pieces give the group no type, or a list's categories would turn its
+  // y top-down: each is a set of its own, as a ring's shapes are
+  // (`wrapRing`), and the first is seated by a position, as a ring's content
+  // is, so the group is no spread of them.
+  root.INTERNAL_setSharing((children): SharingPlan => {
+    const sets = children.map((_, k) => k + 1);
+    return { sets: [sets, [...sets]], nested: [new Set(), new Set()] };
+  });
   const at = slotOf(root);
   // Down the screen is toward the start of a y that grows upward.
   const inOrder = dir === "y" && top === "end" ? nodes.toReversed() : nodes;
+  const across = (operands: ConstraintRef[]): unknown =>
+    Constraint.align({ [dir === "y" ? "x" : "y"]: align } as any, operands);
   await root.INTERNAL_relate([
+    Constraint.position({ [dir]: 0, anchor: "start" }, [at(inOrder[0])]),
     Constraint.distribute({ dir, spacing }, inOrder.map(at)),
-    Constraint.align(
-      { [dir === "y" ? "x" : "y"]: align } as any,
-      nodes.map(at)
+    // `foot.of` is named too, since only that moves it (`legendRing`).
+    ...(foot === undefined ? [] : [across([at(foot.of)])]),
+    across(
+      nodes.map((n) => (n === foot?.of ? new NodeOperand(foot.at) : at(n)))
     ),
-  ]);
+  ] as any);
   return root;
 }
 
 /** The legends of a block as one node: a column, each legend start-aligned
  *  (end-aligned on the left, so the column hugs the box), or a row aligned
  *  at its top. */
-export async function blockNode(
+export async function listNode(
   entries: GoFishNode[],
   side: LegendBlock["side"],
   top: "start" | "end"
@@ -305,3 +310,28 @@ export async function blockNode(
     top,
   });
 }
+
+/** An example and the legends beside it as one node: a row, its pieces
+ *  level at the bottom, the example's read at the bottom of its `mark`. */
+export const exampleRow = (
+  example: { node: GoFishNode; mark: GoFishNode },
+  list: GoFishNode,
+  side: LegendBlock["side"],
+  top: "start" | "end"
+): Promise<GoFishNode> =>
+  // The example is the piece nearest the plot.
+  seat(side === "left" ? [list, example.node] : [example.node, list], {
+    dir: "x",
+    spacing: ENTRY_ROW_GAP,
+    align: top === "start" ? "end" : "start",
+    top,
+    foot: { of: example.node, at: example.mark },
+  });
+
+/** `body` under the block's `title`, start-aligned. */
+export const underTitle = (
+  title: GoFishNode,
+  body: GoFishNode,
+  top: "start" | "end"
+): Promise<GoFishNode> =>
+  seat([title, body], { dir: "y", spacing: TITLE_GAP, align: "start", top });

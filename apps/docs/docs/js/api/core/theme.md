@@ -20,7 +20,7 @@ chart(totals, {
 
 ```ts
 Tone("ink"); // "ink" | "muted" | "accent" | "background"
-TextStyle("title"); // "caption" | "label" | "dataLabel" | "heading" | "body" | "subtitle" | "title"
+TextStyle("title"); // "caption" | "label" | "dataLabel" | "fieldTitle" | "body" | "legendTitle" | "subtitle" | "title"
 Theme.light;
 Theme.dark;
 chart(data, { scales: { ...Theme.dark } });
@@ -30,10 +30,10 @@ chart(data, { scales: { tone: { color: Color.palette({ accent: "#0a0" }) } } });
 
 ## Values
 
-| Unit        | Values                                                                            | Key of `scales` |
-| ----------- | --------------------------------------------------------------------------------- | --------------- |
-| `Tone`      | `ink`, `muted`, `accent`, `background`                                            | `tone`          |
-| `TextStyle` | `caption`, `label`, `dataLabel`, `heading`, `body`, `subtitle`, `title` (ordered) | `textStyle`     |
+| Unit        | Values                                                                                              | Key of `scales` |
+| ----------- | --------------------------------------------------------------------------------------------------- | --------------- |
+| `Tone`      | `ink`, `muted`, `accent`, `background`                                                              | `tone`          |
+| `TextStyle` | `caption`, `label`, `dataLabel`, `fieldTitle`, `body`, `legendTitle`, `subtitle`, `title` (ordered) | `textStyle`     |
 
 | Theme         | `ink`     | `muted`   | `accent`  | `background` |
 | ------------- | --------- | --------- | --------- | ------------ |
@@ -55,16 +55,17 @@ scheme, run so that a high value stands out from the page:
 
 The themes state the same text styles, in `em` of one base size:
 
-| `TextStyle` | Font                                              | Drawn by                      |
-| ----------- | ------------------------------------------------- | ----------------------------- |
-| `base`      | 12 px, `system-ui, sans-serif`                    | (the size `em` is of)         |
-| `caption`   | `em(10/12)`: 10 px                                | tick labels, legend labels    |
-| `label`     | `em(11/12)`: 11 px                                | axis titles                   |
-| `dataLabel` | `em(11/12)`: 11 px, `source-sans-pro, sans-serif` | `.label()`                    |
-| `heading`   | `em(11/12)`: 11 px, weight 600                    | the title of a field's legend |
-| `body`      | `em(1)`: 12 px                                    | a `text` with no `font`       |
-| `subtitle`  | `em(14/12)`: 14 px, weight 600                    | the title of a legend block   |
-| `title`     | `em(1.5)`: 18 px, weight 600                      |                               |
+| `TextStyle`   | Font                                              | Drawn by                      |
+| ------------- | ------------------------------------------------- | ----------------------------- |
+| `base`        | 12 px, `system-ui, sans-serif`                    | (the size `em` is of)         |
+| `caption`     | `em(10/12)`: 10 px                                | tick labels, legend labels    |
+| `label`       | `em(11/12)`: 11 px                                | axis titles                   |
+| `dataLabel`   | `em(11/12)`: 11 px, `source-sans-pro, sans-serif` | `.label()`                    |
+| `fieldTitle`  | `em(11/12)`: 11 px, weight 600                    | the title of a field's legend |
+| `body`        | `em(1)`: 12 px                                    | a `text` with no `font`       |
+| `legendTitle` | `em(14/12)`: 14 px, weight 600                    | the title of a legend block   |
+| `subtitle`    | `em(14/12)`: 14 px                                |                               |
+| `title`       | `em(1.5)`: 18 px, weight 600                      |                               |
 
 ## Behavior
 
@@ -102,7 +103,7 @@ The themes state the same text styles, in `em` of one base size:
   scope, a [`Font.styles`](/js/api/font) table. A `text`'s `font` and a label's
   `font` take one: `font: TextStyle("title")`. Tick labels and legend labels
   draw `caption`, axis titles `label`, mark labels `dataLabel`, the
-  title of a field's legend `heading`, the title of a legend block `subtitle`,
+  title of a field's legend `fieldTitle`, the title of a legend block `legendTitle`,
   and a `text` with no `font` draws `body`.
 - A `Font.styles` that states only a `base` rescales every style, the axes'
   included, since the themes state the styles in `em`. A `base` family

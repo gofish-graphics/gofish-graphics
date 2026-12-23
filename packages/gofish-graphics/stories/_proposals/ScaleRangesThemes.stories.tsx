@@ -91,8 +91,8 @@ const seafoodFigure = (scales: object, w: number, page?: string) => {
   return container;
 };
 
-// The default theme: base 12; title 18, subtitle 14 and heading 11 at weight
-// 600, body 12, label 11, caption 10.
+// The default theme: base 12; title 18 at weight 600, subtitle 14, body 12,
+// label 11, caption 10.
 export const TypeDefault: StoryObj = {
   render: () => seafoodFigure({}, 420),
 };
@@ -424,8 +424,9 @@ export const NestedOutline: StoryObj = {
 const STYLES = [
   "title",
   "subtitle",
+  "legendTitle",
   "body",
-  "heading",
+  "fieldTitle",
   "dataLabel",
   "label",
   "caption",

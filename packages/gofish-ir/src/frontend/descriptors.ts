@@ -1753,7 +1753,7 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         },
         align: {
           type: t.enum("start", "center", "end"),
-          doc: "Where the block sits along its side: start is the top of a side column and the left of a row.",
+          doc: "Where the block, title and example included, sits along its side: start is the top of a side column and the left of a row, and end is the end of the plot, its axis labels left out. Default start, or end with an `example`, which then stands on the plot's baseline.",
         },
         title: {
           type: t.string,
@@ -1761,7 +1761,7 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         },
         example: {
           type: t.union(t.literal(true), t.ref("LegendExample")),
-          doc: "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, or in a room of its own (`w`, `h`), which its lengths fill, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example. Beside the plot, the example stands on the plot's bottom edge. `true` draws the chart's first mark again.",
+          doc: "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, or in a room of its own (`w`, `h`), which its lengths fill, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; a paint gets its swatches or ramp beside the example, level with it at the bottom. `true` draws the chart's first mark again.",
         },
       })
     ),

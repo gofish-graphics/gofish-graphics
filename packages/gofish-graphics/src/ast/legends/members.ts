@@ -63,18 +63,18 @@ export const amountText = (
 ) =>
   typeof title === "string"
     ? spread({ dir: "y", spacing: AMOUNT_GAP, alignment: align }, [
-        heading(title),
+        titleText(title),
         guideText(amount),
       ] as any)
     : guideText(
         title === undefined && measure ? `${amount} ${measure}` : amount
       );
 
-/** A heading of a legend, in ink, in one of the theme's text styles: a
- *  field's `heading`, or the `subtitle` of the whole block. */
-export const heading = (
+/** A title in a legend, in ink, in a text style of the theme: that of one
+ *  field, or of the whole block. */
+export const titleText = (
   value: string,
-  style: "heading" | "subtitle" = "heading"
+  style: "fieldTitle" | "legendTitle" = "fieldTitle"
 ) =>
   text({
     text: value,
@@ -207,7 +207,7 @@ export const titled = (body: unknown, title: string | false | undefined) =>
   title === undefined || title === false
     ? body
     : spread({ dir: "y", spacing: MEMBER_TITLE_GAP, alignment: "start" }, [
-        heading(title),
+        titleText(title),
         body,
       ] as any);
 

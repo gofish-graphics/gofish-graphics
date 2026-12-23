@@ -652,8 +652,9 @@ def test_domain_and_legend_are_functions_beside_their_families():
 def test_a_legend_title_has_text_styles_of_its_own():
     from gofish import TextStyle, Theme
 
-    TextStyle("heading")
+    TextStyle("fieldTitle")
     for theme in (Theme.light, Theme.dark):
         table = theme["textStyle"]["font"]["styles"]
-        assert table["heading"]["weight"] == 600
-        assert table["subtitle"]["weight"] == 600
+        assert table["fieldTitle"]["weight"] == 600
+        assert table["legendTitle"]["weight"] == 600
+        assert "weight" not in table["subtitle"]

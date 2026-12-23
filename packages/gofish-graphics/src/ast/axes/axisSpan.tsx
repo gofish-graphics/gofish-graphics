@@ -134,6 +134,33 @@ export function runStartBox(opts: {
 }): GoFishNode {
   const { dim, axisFirst, axisLast, first, prev, width, pad } = opts;
   const nodes = [axisFirst, axisLast, first, ...(prev ? [prev] : [])];
+  return refSpan(dim, nodes, ([lo, hi, f, p]) => {
+    const sign = hi[0] + hi[1] >= lo[0] + lo[1] ? 1 : -1;
+    // The run's start edge, and the slot before's facing edge.
+    const runStart = sign > 0 ? f[0] : f[1];
+    const boundary =
+      p === undefined ? runStart : (runStart + (sign > 0 ? p[1] : p[0])) / 2;
+    const start = boundary + sign * pad;
+    return { min: Math.min(start, start + sign * width), size: width };
+  });
+}
+
+/** The stretch along axis `dim` that covers every one of `nodes`: a box to
+ *  align to that holds them and not the chrome between them. */
+export const spanOver = (dim: 0 | 1, nodes: GoFishNode[]): GoFishNode =>
+  refSpan(dim, nodes, (edges) => {
+    const min = Math.min(...edges.map(([lo]) => lo));
+    return { min, size: Math.max(...edges.map(([, hi]) => hi)) - min };
+  });
+
+/** A box that draws nothing, placed along axis `dim` by its own layout where
+ *  `along` puts it, given the `[min, max]` there of each of `nodes`, read
+ *  through `ref`s. It has no depth across the axis. */
+function refSpan(
+  dim: 0 | 1,
+  nodes: GoFishNode[],
+  along: (edges: (readonly [number, number])[]) => { min: number; size: number }
+): GoFishNode {
   const refs = nodes.map((n) => ref(n)) as unknown as GoFishAST[];
   const node = new GoFishNode(
     {
@@ -143,24 +170,14 @@ export function runStartBox(opts: {
         UNDEFINED,
       ],
       layout: (size, _scales, layoutChildren) => {
-        const [lo, hi, f, p] = layoutChildren
-          .map((c) => c.layout(size, [undefined, undefined]))
-          .map((l) => [l.dims[dim].min ?? 0, l.dims[dim].max ?? 0] as const);
-        const sign = hi[0] + hi[1] >= lo[0] + lo[1] ? 1 : -1;
-        // The run's start edge, and the slot before's facing edge.
-        const runStart = sign > 0 ? f[0] : f[1];
-        const boundary =
-          p === undefined
-            ? runStart
-            : (runStart + (sign > 0 ? p[1] : p[0])) / 2;
-        const start = boundary + sign * pad;
-        const along = {
-          min: Math.min(start, start + sign * width),
-          size: width,
-        };
+        const span = along(
+          layoutChildren
+            .map((c) => c.layout(size, [undefined, undefined]))
+            .map((l) => [l.dims[dim].min ?? 0, l.dims[dim].max ?? 0] as const)
+        );
         const across = { min: 0, size: 0 };
         return {
-          intrinsicDims: dim === 0 ? [along, across] : [across, along],
+          intrinsicDims: dim === 0 ? [span, across] : [across, span],
           transform: { translate: dim === 0 ? [0, undefined] : [undefined, 0] },
           renderData: undefined,
         };

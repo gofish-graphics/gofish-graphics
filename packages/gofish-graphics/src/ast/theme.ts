@@ -35,9 +35,10 @@ const textStyle = {
     caption: { size: em(10 / 12) }, // 10 px
     label: { size: em(11 / 12) }, // 11 px
     dataLabel: { size: em(11 / 12), family: "source-sans-pro, sans-serif" },
-    heading: { size: em(11 / 12), weight: 600 }, // 11 px
+    fieldTitle: { size: em(11 / 12), weight: 600 }, // 11 px
     body: { size: em(1) }, // 12 px
-    subtitle: { size: em(14 / 12), weight: 600 }, // 14 px
+    legendTitle: { size: em(14 / 12), weight: 600 }, // 14 px
+    subtitle: { size: em(14 / 12) }, // 14 px
     title: { size: em(1.5), weight: 600 }, // 18 px
   }),
 };

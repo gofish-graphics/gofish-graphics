@@ -8,6 +8,7 @@
  * `test:legends`).
  */
 // The library first, so its modules initialize in their usual order.
+import { estimateTextDimensions } from "../ast/shapes/text";
 import {
   chart,
   spread,
@@ -1490,7 +1491,7 @@ async function main() {
     );
   }
 
-  console.log("\n# an example stands on the plot, and its titles head it");
+  console.log("\n# a block is one group, which stands on the plot");
   {
     // A bar below 0, so the plot's bottom is not where its data 0 is.
     const rows = [
@@ -1539,6 +1540,162 @@ async function main() {
       title.y < Math.min(...barsOf(tall).map((b) => b.y)),
       title
     );
+    // The pieces of the block, past the plot's own marks, relative to the
+    // first of them.
+    const offsets = async (legend: object, plotItems: number) => {
+      const drawn = (await drawnWith({ axes: false, legend })).slice(plotItems);
+      return drawn
+        .map(
+          (i: any) => `${round2(i.x - drawn[0].x)},${round2(i.y - drawn[0].y)}`
+        )
+        .join(" ");
+    };
+    const round2 = (n: number) => Math.round(n * 100) / 100 + 0;
+    for (const side of ["right", "left", "top", "bottom"])
+      for (const example of [{ where: { k: "b" } }, undefined]) {
+        const made = await Promise.all(
+          [undefined, "start", "center", "end"].map((align) =>
+            offsets(
+              {
+                side,
+                title: "T",
+                ...(example && { example }),
+                ...(align && { align }),
+              },
+              2
+            )
+          )
+        );
+        check(
+          `align moves the block whole (${side}, ${example ? "an example" : "listed"})`,
+          made[0].length > 0 && new Set(made).size === 1,
+          made
+        );
+      }
+
+    // Whatever the pieces hold, and whichever way the plot's y runs, the row
+    // is level at the bottom, under the title.
+    for (const [what, flow, mark] of [
+      ["bars up", { dir: "x" }, { h: "v", fill: "k" }],
+      ["bars across", { dir: "y" }, { w: "v", fill: "k" }],
+    ] as [string, object, object][])
+      for (const example of [{}, { h: 60 }]) {
+        const drawn = items(
+          await chart(
+            DATA.map((d: any) => ({
+              k: d.species,
+              v: d.count,
+              l: d.lake,
+            })).filter((d) => d.l === DATA[0].lake),
+            {
+              w: 200,
+              h: 200,
+              axes: false,
+              legend: { title: "T", example },
+            } as any
+          )
+            .flow(spread({ by: "k", ...flow } as any))
+            .mark(rect(mark as any))
+            .toDisplayList({})
+        );
+        const rects: any[] = drawn.filter((i) => i.kind === "rect");
+        const ex = rects.filter((i) => i.w > 10 && i.h > 10).at(-1);
+        const last = Math.max(
+          ...rects.filter((i) => i.w === 10 && i.h === 10).map(bottom)
+        );
+        const title: any = drawn.find((i: any) => i.text === "T");
+        const tops = rects.filter((i) => i.x >= ex.x).map((i) => i.y);
+        check(
+          `the row is level at the bottom (${what}, ${JSON.stringify(example)})`,
+          Math.abs(bottom(ex) - last) < 2 && title.y < Math.min(...tops),
+          { ex, last, title, tops }
+        );
+      }
+
+    // A title wider than the block is part of it, on every side.
+    const long = "Catch of each species, by lake, 2019";
+    for (const side of ["left", "right"]) {
+      const dl: any = await chart(rows, {
+        w: 200,
+        h: 80,
+        axes: false,
+        legend: { side, title: long, example: { where: { k: "b" } } },
+      } as any)
+        .flow(spread({ by: "k", dir: "x" }))
+        .mark(rect({ h: "v", fill: "k" }))
+        .toDisplayList({});
+      const drawn = items(dl);
+      const title: any = drawn.find((i: any) => i.text === long);
+      const w = estimateTextDimensions(long, {
+        size: 14,
+        weight: 600,
+      } as any).width;
+      const plot = barsOf(drawn).slice(0, 2);
+      check(
+        `a long title is past the plot and inside the canvas (${side})`,
+        side === "left"
+          ? title.x + w <= Math.min(...plot.map((b) => b.x)) && title.x >= 0
+          : title.x >= Math.max(...plot.map((b) => b.x + b.w)) &&
+              title.x + w <= dl.viewport.w + 0.5,
+        { title, w, width: dl.viewport.w, plot }
+      );
+    }
+
+    // The rows of labels under nested categories are no part of the plot.
+    const nested = [
+      { lake: "A", species: "p", count: 10 },
+      { lake: "A", species: "q", count: 20 },
+      { lake: "B", species: "p", count: 15 },
+      { lake: "B", species: "q", count: 5 },
+    ];
+    const grouped = async (legend: object) =>
+      items(
+        await chart(nested, { w: 240, h: 80, axes: true, legend } as any)
+          .flow(
+            spread({ by: "lake", dir: "x", spacing: 20 }),
+            spread({ by: "species", dir: "x" })
+          )
+          .mark(rect({ h: "count", fill: "species" }))
+          .toDisplayList({})
+      );
+    const nestedBars = barsOf(await grouped({ example: true }));
+    check(
+      "an example is on the baseline of bars under nested categories",
+      nestedBars.length === 5 &&
+        new Set(nestedBars.map((b) => round2(bottom(b)))).size === 1,
+      nestedBars.map(bottom)
+    );
+    const listed = await grouped({ align: "end" });
+    const swatches: any[] = listed.filter(
+      (i: any) => i.kind === "rect" && i.w === 10 && i.h === 10
+    );
+    check(
+      "a list aligned at the end stands there too",
+      round2(Math.max(...swatches.map(bottom))) ===
+        round2(bottom(barsOf(listed)[0])),
+      [swatches.map(bottom), barsOf(listed).map(bottom)]
+    );
+
+    // A mark that is a choice between marks of one name.
+    const either = barsOf(
+      items(
+        await chart(rows, {
+          w: 100,
+          h: 80,
+          axes: false,
+          legend: { example: true },
+        } as any)
+          .flow(spread({ by: "k", dir: "x" }))
+          .mark(
+            firstFit([
+              rect({ h: "v", fill: "k" }).name("m"),
+              rect({ h: "v", fill: "k" }).name("m"),
+            ])
+          )
+          .toDisplayList({})
+      )
+    );
+    check("an example of a named firstFit mark", either.length === 3, either);
     check(
       "no line joins a color's legend to the example",
       tall.every((i) => i.kind === "rect" || i.kind === "text"),
@@ -1577,13 +1734,13 @@ async function main() {
     };
     const plain = await fonts();
     check(
-      "a block's title is a subtitle and a field's a heading, in ink",
+      "the titles of a block and of a field are bold and in ink",
       plain.block === "14 600 black" && plain.field === "11 600 black",
       plain
     );
-    const restyled = await fonts({ heading: { size: 20, weight: 400 } });
+    const restyled = await fonts({ fieldTitle: { size: 20, weight: 400 } });
     check(
-      "a heading stated in the chart's scales restyles that title only",
+      "a fieldTitle stated in the chart's scales restyles that title only",
       restyled.field === "20 400 black" &&
         restyled.block === plain.block &&
         restyled.item === plain.item &&

@@ -314,9 +314,11 @@ with no origin draws no axis, so `axes.y` does not apply there.
 With `example`, the block draws one of the chart's marks again, at the plot's
 scales, and seats each field's legend on the part of the
 mark the field drives: a length gets a bracket along its part, and a color
-its swatches or ramp beside the example. In a block beside the plot, the
-example stands on the bottom edge of the plot, and the lists start at its top.
-The block's `title` heads them both.
+its swatches or ramp beside the example. The
+example and the lists are one row, level at the bottom, under the block's `title`.
+The block's `align` is `"end"` by default when it has an example, and `"start"`
+when it has none. At `"end"` a block beside the plot stands on the bottom edge of
+the plot, axis labels left out. A stated `align` moves the whole block.
 `example: true` takes the chart's first mark; `{ where, w, h }` takes the
 first mark whose rows all hold the values of `where`. A room stated with `w` or `h` gives the example scales of its own, so its
 lengths fit the room; its colors stay the plot's, and fixed sizes and areas
