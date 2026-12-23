@@ -1,6 +1,6 @@
 """Equivalent of gofish-gotree/stories/gallery/RadialTreeIncline.stories.tsx."""
 
-from gofish import Coord, Curve, circle, fr
+from gofish import Coord, Curve, Spacing, circle, fr
 from gofish.gotree import combine, tree
 from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES
 
@@ -21,12 +21,12 @@ def story_radial_tree_incline():
             node=node,
             link={"curve": Curve.linear(), "stroke": "#5f5f5f", "stroke_width": 1.6},
             parent_child=combine(
-                x={"kind": "distribute", "spacing": fr(1)},
-                y={"kind": "distribute", "spacing": fr(1)},
+                x={"kind": "distribute", "slot": fr(1)},
+                y={"kind": "distribute", "spacing": Spacing.pitch(fr(1))},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": fr(1)},
-                y={"kind": "align", "alignment": "start"},
+                x={"kind": "distribute", "slot": fr(1)},
+                y={"kind": "align", "alignment": "baseline"},
             ),
             coord=Coord.clock(),
         ),

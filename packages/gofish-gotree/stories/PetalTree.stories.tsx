@@ -7,12 +7,14 @@ import {
   layer,
   ref,
   Shape,
+  Spacing,
   spread,
 } from "gofish-graphics";
 import { flareVis, gotreeBlues, type FlareNode } from "./data";
 import { initializeContainer } from "./helper";
 
-// A flower by composition: the leaves are points around a clock, and each
+// A flower by composition: the leaves are a pitch apart around a clock, from
+// center to center, so their pixel sizes take no room there, and each
 // parent is an oval drawn on the screen over its leaves. The ovals are outside
 // the coordinate space, so they read where the leaves are drawn and move none
 // of them. Not a GoTree picture: FlowerTree is that port.
@@ -47,7 +49,10 @@ export const PetalTree: StoryObj = {
         spread(
           { dir: "theta", spacing: fr(2), y: 180 },
           petals.map((names) =>
-            spread({ dir: "theta", spacing: fr(1) }, names.map(leaf))
+            spread(
+              { dir: "theta", spacing: Spacing.pitch(fr(1), { at: "middle" }) },
+              names.map(leaf)
+            )
           )
         ),
       ]),

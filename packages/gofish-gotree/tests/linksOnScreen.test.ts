@@ -6,8 +6,16 @@
  *
  * Run: `pnpm --filter gofish-gotree test` (needs gofish-graphics built).
  */
-import { circle, Coord, Curve, layer, Spacing } from "gofish-graphics";
-import { tree, spread } from "../src";
+import {
+  circle,
+  Coord,
+  Curve,
+  fr,
+  layer,
+  rect,
+  Spacing,
+} from "gofish-graphics";
+import { combine, distribute, tree, spread } from "../src";
 
 type Pt = [number, number];
 let failed = 0;
@@ -94,7 +102,10 @@ async function main() {
             stroke: "red",
           },
           parentChild: spread({ dir: "y", spacing: 40 }),
-          sibling: spread({ dir: "x", spacing: coord ? 1 : 20 }),
+          sibling: spread({
+            dir: "x",
+            spacing: coord ? Spacing.pitch(1, { at: "middle" }) : 20,
+          }),
           ...(coord ? { coord } : {}),
         },
         data
@@ -175,11 +186,11 @@ async function main() {
     );
   }
 
-  // Under a coord the default gaps are one share of the room each, and a
-  // circle sized in pixels takes none of it. So the root is at the center,
+  // Under a coord each leaf has a slot of one share of the turn and each ring is
+  // one share out, and a circle in its slot takes none of it. So the root is at the center,
   // the leaves are even steps around the turn, and neither depends on how
   // large the circles are.
-  console.log("\n# a tree() with default gaps under a coord");
+  console.log("\n# a tree() with its defaults under a coord");
   const radialTree = async (r: number) => {
     const dl = await tree(
       {
@@ -222,6 +233,61 @@ async function main() {
       ),
     JSON.stringify([small, large])
   );
+
+  // A slot is the least room a child takes, and a subtree wider than one keeps
+  // its own. So leaves are one slot apart at any depth, and a parent is over the
+  // middle of its own leaves' slots. The depth-1 leaf b has one slot, as a1 has.
+  console.log("\n# slots");
+  check(
+    "a parent is centered over the slots of its leaves",
+    close(turnTo(a1.angle, small[0].angle), Math.PI / 4),
+    JSON.stringify(small)
+  );
+  check(
+    "the leaves of subtrees of different sizes start half a slot from the seam",
+    close(a1.angle, Math.PI / 4),
+    JSON.stringify(small)
+  );
+  const slotted = async (by: "combine" | "distribute", slot: any) => {
+    const marks = [4, 9, 14].map((r) => circle({ r, fill: "black" }));
+    const row =
+      by === "combine"
+        ? combine({ x: { kind: "distribute", slot }, y: "align" })(marks)
+        : distribute({ dir: "x", slot, alignment: "middle" })(marks);
+    const dl = await layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+      layer([row, rect({ w: 0, h: 80, emY: true })]),
+    ]).toDisplayList();
+    return walk(dl.items)
+      .filter((it) => it.kind === "ellipse")
+      .map((it) => [it.rx, it.cx, it.cy]);
+  };
+  check(
+    "`distribute` and `combine` take the same slot",
+    JSON.stringify(await slotted("distribute", fr(1))) ===
+      JSON.stringify(await slotted("combine", fr(1)))
+  );
+  {
+    // A row in a flat tree: a number is pixels there, and a wider child wins.
+    const flat = async (slot?: number) => {
+      const dl = await layer({ w: 300, h: 100 }, [
+        distribute({ dir: "x", slot })([
+          circle({ r: 5 }),
+          circle({ r: 30 }),
+          circle({ r: 5 }),
+        ]),
+      ]).toDisplayList();
+      const xs = walk(dl.items)
+        .filter((it) => it.kind === "ellipse")
+        .map((it) => it.cx);
+      return [xs[1] - xs[0], xs[2] - xs[1]];
+    };
+    const [plain, held] = [await flat(), await flat(40)];
+    check(
+      "a number is a length of the axis, and a child wider than it keeps its size",
+      plain.every((d) => close(d, 35)) && held.every((d) => close(d, 50)),
+      JSON.stringify([plain, held])
+    );
+  }
 
   console.log(`\n${failed === 0 ? "all passed" : `${failed} failed`}`);
   if (failed > 0) (globalThis as any).process.exit(1);

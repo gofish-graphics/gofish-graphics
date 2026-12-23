@@ -2,7 +2,7 @@ import type { HierarchyNode } from "d3-hierarchy";
 import type { Combiner, CombinerSpec, GoTreeSpec } from "./spec";
 import { distribute, type DistributeOptions } from "./helpers";
 import { nodePath, toDatum } from "./data";
-import { fr, rect } from "gofish-graphics";
+import { fr, rect, Spacing } from "gofish-graphics";
 
 // Resolve a CombinerSpec to a concrete Combiner for this depth. A plain combiner
 // is a function; a depth-indexed one is a branded { atDepth } object.
@@ -15,16 +15,25 @@ const resolve = (c: CombinerSpec, depth: number): Combiner =>
 // at the top of a flat tree.
 const parentAbove = (spacing: DistributeOptions["spacing"]): Combiner =>
   distribute({ dir: "y", spacing, alignment: "middle" });
-const sideBySide = (spacing: DistributeOptions["spacing"]): Combiner =>
-  distribute({ dir: "x", spacing, alignment: "start" });
+const sideBySide = (
+  opts: Pick<DistributeOptions, "spacing" | "slot" | "alignment">
+): Combiner => distribute({ dir: "x", alignment: "start", ...opts });
 
 /** `spec` with what it leaves out filled in. A flat tree's default gaps are
- *  pixels. Under a coord, whose axes may not be in pixels, each is one share
- *  of the room. */
+ *  pixels, between the nodes' edges. Under a coord, whose axes may not be in
+ *  pixels, a leaf's slot is one share of the room across, the slots and the
+ *  subtrees lie edge to edge, and each level is one share past the one
+ *  before. */
 export const filled = (spec: GoTreeSpec): FilledSpec => ({
   node: () => rect({ w: 12, h: 12, fill: "#4682b4" }),
-  parentChild: parentAbove(spec.coord === undefined ? 32 : fr(1)),
-  sibling: sideBySide(spec.coord === undefined ? 16 : fr(1)),
+  parentChild: parentAbove(
+    spec.coord === undefined ? 32 : Spacing.pitch(fr(1))
+  ),
+  sibling: sideBySide(
+    spec.coord === undefined
+      ? { spacing: 16 }
+      : { slot: fr(1), alignment: "baseline" }
+  ),
   ...definedOf(spec),
 });
 export type FilledSpec = GoTreeSpec &

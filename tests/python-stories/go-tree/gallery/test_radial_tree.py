@@ -1,7 +1,7 @@
 """Equivalent of gofish-gotree/stories/gallery/RadialTree.stories.tsx."""
 
-from gofish import Coord, Curve, circle, fr
-from gofish.gotree import combine, tree
+from gofish import Coord, Curve, circle
+from gofish.gotree import tree
 from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES
 
 
@@ -20,14 +20,6 @@ def story_radial_tree():
             FLARE_VIS,
             node=node,
             link={"curve": Curve.linear(), "stroke": "#5f5f5f", "stroke_width": 1.9},
-            parent_child=combine(
-                x={"kind": "align", "alignment": "middle"},
-                y={"kind": "distribute", "spacing": fr(1)},
-            ),
-            sibling=combine(
-                x={"kind": "distribute", "spacing": fr(1)},
-                y={"kind": "align", "alignment": "start"},
-            ),
             coord=Coord.clock(),
         ),
         {"w": 500, "h": 500},

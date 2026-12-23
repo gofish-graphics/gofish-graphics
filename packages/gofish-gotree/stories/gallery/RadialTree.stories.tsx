@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { circle, Coord, Curve, fr } from "gofish-graphics";
-import { tree, combine } from "../../src";
+import { circle, Coord, Curve } from "gofish-graphics";
+import { tree } from "../../src";
 import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
@@ -8,11 +8,12 @@ import { initializeContainer } from "../helper";
 // dsl: X = { Subtree: flatten, Root: within }; Y = { Subtree: align,
 //      Root: juxtapose }; CoordinateSystem polar; Node circle, Link straight.
 //   parentChild = (x: align middle, y: distribute)  ← within / juxtapose
-//   sibling     = (x: distribute,   y: align start) ← flatten / align
-// Under the clock, x is the angle and y the radius. A circle sized in pixels
-// is a point of the space, so it takes no room, and a gap of `fr(1)` is one
-// share: of the turn on the angle, where the leaves go evenly around, and of
-// the radius, where each ring is one share out.
+//   sibling     = (x: distribute,   y: align)       ← flatten / align
+// Under the clock, x is the angle and y the radius, and these are `tree`'s
+// defaults there: each leaf sits in the middle of a slot, one share of the
+// turn, a parent is centered over its children's slots, and each ring is one
+// share of the radius past the one before. The relations read the circles at
+// their centers, so their pixel sizes take no room.
 // GoTree's subtree margin of -0.20w (neighboring fans overlap a little) is
 // not reproduced: the gaps are equal.
 const meta: Meta = { title: "GoTree / Gallery / RadialTree" };
@@ -31,14 +32,6 @@ export const RadialTree: StoryObj = {
             strokeWidth: 1.3,
           }),
         link: { curve: Curve.linear(), stroke: "#5f5f5f", strokeWidth: 1.9 },
-        parentChild: combine({
-          x: { kind: "align", alignment: "middle" },
-          y: { kind: "distribute", spacing: fr(1) },
-        }),
-        sibling: combine({
-          x: { kind: "distribute", spacing: fr(1) },
-          y: { kind: "align", alignment: "start" },
-        }),
         coord: Coord.clock(),
       },
       flareVis

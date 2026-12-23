@@ -11,18 +11,18 @@ import { initializeContainer } from "../helper";
 //   parentChild = (x: distribute, y: distribute)
 //   sibling     = (x: distribute, y: distribute)
 // Every relation steps one share around and one share out, so the nodes walk
-// a spiral. Circles sized in pixels are points, so the shares fill the turn
-// and the radius. GoTree winds the other way round, so the steps
-// around run in reverse.
+// a spiral: each has a slot of one share on both axes and sits in its middle,
+// so its pixel size takes no room. GoTree winds the other way round, so the
+// steps around run in reverse.
 const meta: Meta = { title: "GoTree / Gallery / SpiralLayout" };
 export default meta;
 
 const around = {
   kind: "distribute" as const,
-  spacing: fr(1),
+  slot: fr(1),
   order: "reverse" as const,
 };
-const out = { kind: "distribute" as const, spacing: fr(1) };
+const out = { kind: "distribute" as const, slot: fr(1) };
 
 export const SpiralLayout: StoryObj = {
   tags: ["gallery"],

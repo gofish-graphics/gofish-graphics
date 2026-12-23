@@ -1,6 +1,6 @@
 """Equivalent of gofish-gotree/stories/gallery/OrthogonalGridEmbedding.stories.tsx."""
 
-from gofish import Coord, Curve, circle, fr
+from gofish import Coord, Curve, Spacing, circle, fr
 from gofish.gotree import combine, tree
 from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES
 
@@ -26,11 +26,11 @@ def story_orthogonal_grid_embedding():
             },
             parent_child=combine(
                 x={"kind": "align", "alignment": "middle"},
-                y={"kind": "distribute", "spacing": fr(1)},
+                y={"kind": "distribute", "spacing": Spacing.pitch(fr(1))},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": fr(1)},
-                y={"kind": "align", "alignment": "start"},
+                x={"kind": "distribute", "slot": fr(1)},
+                y={"kind": "align", "alignment": "baseline"},
             ),
             coord=Coord.clock(),
         ),

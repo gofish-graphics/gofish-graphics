@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { circle, Coord, Curve, fr } from "gofish-graphics";
+import { circle, Coord, Curve, fr, Spacing } from "gofish-graphics";
 import { tree, combine } from "../../src";
 import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
@@ -9,11 +9,12 @@ import { initializeContainer } from "../helper";
 // dsl: X = { Subtree: flatten, Root: include }; Y = { Subtree: align,
 //      Root: juxtapose }; CoordinateSystem polar; Node circle (StaticSize
 //      10), Link curve, Thickness by depth.
-//   parentChild = (x: nest, y: distribute)       ← include / juxtapose
-//   sibling     = (x: distribute, y: align start) ← flatten / align
-// `nest` on the angle centers a parent within its children's span. Circles
-// sized in pixels are points, so every `fr(1)` gap is one share
-// of the turn. The links are drawn on the screen, so GoTree's `curve` link is
+//   parentChild = (x: align middle, y: distribute) ← include / juxtapose
+//   sibling     = (x: distribute, y: align)        ← flatten / align
+// GoTree's include centers a parent over its children. A circle sized in
+// pixels has no length on the angle to hold them with, so it is aligned at
+// their middle. Each leaf has a slot of one share of the turn, and each ring
+// is one share of the radius past the one before. The links are drawn on the screen, so GoTree's `curve` link is
 // a screen bezier that bends along the line between its ends, not GoTree's
 // radial curve.
 const meta: Meta = { title: "GoTree / Gallery / radial-deep" };
@@ -46,12 +47,12 @@ export const RadialDeep: StoryObj = {
           strokeWidth: parent.depth === 0 ? 4.7 : 2.3,
         }),
         parentChild: combine({
-          x: "nest",
-          y: { kind: "distribute", spacing: fr(1) },
+          x: "align",
+          y: { kind: "distribute", spacing: Spacing.pitch(fr(1)) },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: fr(1) },
-          y: { kind: "align", alignment: "start" },
+          x: { kind: "distribute", slot: fr(1) },
+          y: { kind: "align", alignment: "baseline" },
         }),
         coord: Coord.clock(),
       },

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Coord, Curve, fr } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth, flareVis, gotreeBlues, type FlareNode } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — OakTreeVis (polar node-link with step links).
@@ -10,27 +10,23 @@ import { initializeContainer } from "../helper";
 //   Layout AxisIndependent (bottom-up):
 //     X: Root=within/align(left)  Subtree=flatten (→ distribute)
 //     Y: Root=include  (→ nest)   Subtree=flatten (→ distribute)
-//   parentChild = (x: nest, y: align end)
+//   parentChild = (x: align middle, y: align end)
 //   sibling     = (x: distribute, y: distribute, reversed)
 // PolarAxis: x-axis puts the layout's X on the RADIUS and its Y on the ANGLE,
 // written here as GoFish's y and x. PolarCenter: right puts the pole at the
 // far end of X, so the root is at the rim and the last sibling is nearest the
-// pole: `alignment: "end"` and `order: "reverse"` on y. On the angle `nest`
-// sets a parent in the middle of its children, so the root is half a turn from
-// the first leaf, at the foot of the trunk.
-// Circles sized in pixels are points, so the `fr(1)` gaps fill the turn and
-// the radius. The links are drawn on the screen: curveStepBefore runs along
+// pole: `alignment: "end"` and `order: "reverse"` on y. On the angle GoTree's
+// include sets a parent in the middle of its children, which a circle sized
+// in pixels does by an align at its middle, so the root is half a turn from
+// the seam, at the foot of the trunk.
+// Each leaf sits in the middle of a slot, one share of the turn and one of
+// the radius, as GoTree's do, which puts the trunk on the vertical through
+// the pole. The links are drawn on the screen: curveStepBefore runs along
 // the parent's x first and then across to the child, so the links out of one
 // parent share a vertical trunk:
 // `Curve.orthogonal({ turn: "start", bend: "x" })`.
 const meta: Meta = { title: "GoTree / Gallery / OakTreeVis" };
 export default meta;
-
-// Half of one leaf's share of the turn. GoTree sets each leaf in the middle of
-// its share, which puts the trunk on the vertical through the pole.
-const leafCount = (d: FlareNode): number =>
-  d.children ? d.children.reduce((n, c) => n + leafCount(c), 0) : 1;
-const halfLeaf = Math.PI / leafCount(flareVis);
 
 export const OakTreeVis: StoryObj = {
   render: () => {
@@ -50,17 +46,14 @@ export const OakTreeVis: StoryObj = {
           strokeWidth: 1.5,
         },
         parentChild: combine({
-          x: "nest",
+          x: "align",
           y: { kind: "align", alignment: "end" },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: fr(1) },
-          y: { kind: "distribute", spacing: fr(1), order: "reverse" },
+          x: { kind: "distribute", slot: fr(1) },
+          y: { kind: "distribute", slot: fr(1), order: "reverse" },
         }),
-        coord: Coord.clock({
-          direction: 1,
-          baselineAngle: Math.PI / 2 + halfLeaf,
-        }),
+        coord: Coord.clock({ direction: 1, baselineAngle: Math.PI / 2 }),
       },
       flareVis
     ).render(container, { w: 500, h: 500 });

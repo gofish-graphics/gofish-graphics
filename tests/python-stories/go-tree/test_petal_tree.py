@@ -1,6 +1,6 @@
 """Equivalent of gofish-gotree/stories/PetalTree.stories.tsx."""
 
-from gofish import Coord, Shape, circle, enclose, fr, layer, ref, spread
+from gofish import Coord, Shape, Spacing, circle, enclose, fr, layer, ref, spread
 from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES
 
 DARK, MIDDLE, LIGHT = GOTREE_BLUES
@@ -38,7 +38,7 @@ def story_petal_tree():
                                 spread(
                                     [leaf(name) for name in names],
                                     dir="theta",
-                                    spacing=fr(1),
+                                    spacing=Spacing.pitch(fr(1), at="middle"),
                                 )
                                 for names in PETALS
                             ],

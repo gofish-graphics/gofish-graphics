@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { circle, Coord, Curve, fr } from "gofish-graphics";
+import { circle, Coord, Curve, fr, Spacing } from "gofish-graphics";
 import { tree, combine } from "../../src";
 import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
@@ -10,9 +10,9 @@ import { initializeContainer } from "../helper";
 //   Layout X (= θ): Root within / Subtree flatten ;
 //          Y (= r): Root juxtapose / Subtree align.
 //   parentChild = (x: align middle, y: distribute) ← within / juxtapose
-//   sibling     = (x: distribute, y: align start)  ← flatten / align
-// The layout is RadialTree's: circles sized in pixels are points,
-// so the `fr(1)` gaps fill the turn. The links are drawn on the
+//   sibling     = (x: distribute, y: align)        ← flatten / align
+// The layout is RadialTree's: a slot of one share of the turn for each leaf,
+// and one share of the radius for each ring. The links are drawn on the
 // screen: GoTree's orthogonal link runs across the parent's y first and then
 // along to the child, so the links out of one parent share a horizontal bus.
 // That is `Curve.orthogonal({ turn: "start", bend: "y" })`.
@@ -38,11 +38,11 @@ export const OrthogonalGridEmbedding: StoryObj = {
         },
         parentChild: combine({
           x: { kind: "align", alignment: "middle" },
-          y: { kind: "distribute", spacing: fr(1) },
+          y: { kind: "distribute", spacing: Spacing.pitch(fr(1)) },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: fr(1) },
-          y: { kind: "align", alignment: "start" },
+          x: { kind: "distribute", slot: fr(1) },
+          y: { kind: "align", alignment: "baseline" },
         }),
         coord: Coord.clock(),
       },

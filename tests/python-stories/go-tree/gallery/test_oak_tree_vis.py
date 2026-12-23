@@ -16,15 +16,6 @@ def node(d):
     )
 
 
-def leaf_count(d):
-    return sum(map(leaf_count, d["children"])) if d.get("children") else 1
-
-
-# Half of one leaf's share of the turn: GoTree sets each leaf in the middle of
-# its share, which puts the trunk on the vertical through the pole.
-HALF_LEAF = math.pi / leaf_count(FLARE_VIS)
-
-
 def story_oak_tree_vis():
     return (
         tree(
@@ -38,14 +29,14 @@ def story_oak_tree_vis():
             # GoTree's X is the radius here and its Y the angle, so they are
             # written as y and x. The root is at the rim.
             parent_child=combine(
-                x="nest",
+                x="align",
                 y={"kind": "align", "alignment": "end"},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": fr(1)},
-                y={"kind": "distribute", "spacing": fr(1), "order": "reverse"},
+                x={"kind": "distribute", "slot": fr(1)},
+                y={"kind": "distribute", "slot": fr(1), "order": "reverse"},
             ),
-            coord=Coord.clock(direction=1, baseline_angle=math.pi / 2 + HALF_LEAF),
+            coord=Coord.clock(direction=1, baseline_angle=math.pi / 2),
         ),
         {"w": 500, "h": 500},
     )

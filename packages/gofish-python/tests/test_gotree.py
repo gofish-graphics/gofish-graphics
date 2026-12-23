@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from gofish import Coord, Curve, circle, layer, rect
+from gofish import Coord, Curve, circle, fr, layer, rect
 from gofish.ast import Mark
 from gofish.gotree import (
     Combiner,
@@ -249,6 +249,22 @@ class TestCombiners:
             {"type": "align", "options": {"y": "start"}, "refs": ["__distribute-0", "__distribute-1"]},
         ]
 
+    def test_slot_centers_each_child_in_its_own_room(self):
+        for out in (
+            ir(distribute(dir="x", slot=fr(1))([circle(r=1), circle(r=2)])),
+            ir(combine(x={"kind": "distribute", "slot": fr(1)})([circle(r=1), circle(r=2)])),
+        ):
+            for held, r in zip(out["children"], (1, 2)):
+                [held] = held["children"]
+                room, mark = held["children"]
+                assert [room["name"], mark["name"]] == ["__slot", "__held"]
+                assert room["children"][0]["type"] == "blank"
+                assert room["children"][0]["emX"] is True
+                assert mark["children"][0]["r"] == r
+                assert clauses(held) == [
+                    {"type": "align", "options": {"x": "middle"}, "refs": ["__slot", "__held"]}
+                ]
+
     def test_combine_axes(self):
         out = ir(combine(x={"kind": "nest", "pad": 3}, y="align")([circle(r=1), circle(r=2)]))
         assert clauses(out) == [
@@ -272,7 +288,7 @@ class TestCombiners:
             combine(y={"kind": "stack"})
 
     def test_combine_unknown_axis_option(self):
-        with pytest.raises(ValueError, match=r"\['spacng'\].*\['kind', 'spacing', 'order'\]"):
+        with pytest.raises(ValueError, match=r"\['spacng'\].*\['kind', 'slot', 'spacing', 'order'\]"):
             combine(x={"kind": "distribute", "spacng": 40})
         with pytest.raises(ValueError, match="'spacing'"):
             combine(y={"kind": "align", "spacing": 4})

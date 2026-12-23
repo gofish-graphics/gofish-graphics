@@ -14,7 +14,8 @@ from collections import deque
 from typing import Any, Callable, Dict, Iterator, List, Optional, Union
 
 from .. import curve as Curve
-from ..ast import Constraint, LengthValue, Mark, RefSentinel, fr, layer, line, rect, ref
+from .. import spacing as Spacing
+from ..ast import Constraint, LengthValue, Mark, RefSentinel, blank, fr, layer, line, rect, ref
 from ..ast import spread as _gofish_spread
 
 __all__ = [
@@ -103,8 +104,10 @@ def spread(
     ``spacing`` is a bare amount, pixels or ``percent(n)`` (a gap between
     facing edges, which is ``Spacing.box(amount)``), or
     ``Spacing.pitch(n, at=...)``, a fixed distance between one point on each
-    child. Use ``at="middle"`` under a coordinate
-    transform where nodes render as points. Mirrors JS ``spread``.
+    child. A plain number is in the axis's own unit (radians on polar's angle),
+    and ``fr(1)`` is one share of the room. A node sized in pixels has no edges
+    on an axis that is not in pixels, so a gap between edges is an error there:
+    use a pitch, or :func:`distribute` with a ``slot``. Mirrors JS ``spread``.
     """
     return Combiner(
         lambda children: _gofish_spread(
@@ -129,9 +132,25 @@ def _refs(
     return [operand(f"{prefix}-{i}") for i in range(n)]
 
 
+def _in_slot(axis: str, slot: Any, mark: Any) -> Mark:
+    # `mark` in the middle of a slot at least `slot` long on `axis`; JS
+    # `inSlot` in helpers.ts says why.
+    room = (
+        blank(w=slot, h=0, em_x=True) if axis == "x" else blank(h=slot, w=0, em_y=True)
+    )
+    return layer(
+        [layer([room]).name("__slot"), layer([mark]).name("__held")]
+    )._relate_env(
+        lambda operand: [
+            Constraint.align([operand("__slot"), operand("__held")], **{axis: "middle"})
+        ]
+    )
+
+
 def distribute(
     *,
     dir: str,
+    slot: Optional[Union[float, LengthValue]] = None,
     spacing: Optional[Union[float, LengthValue, Dict[str, Any]]] = None,
     order: Optional[str] = None,
     alignment: Optional[str] = None,
@@ -140,6 +159,10 @@ def distribute(
     ``Constraint.distribute``. Unlike :func:`spread`, it leaves the other axis
     alone, unless ``alignment`` is set, which adds a ``Constraint.align`` on
     that axis. ``order="reverse"`` puts the first child at the high end.
+
+    ``slot`` is the least room each child takes along ``dir``, with the child
+    in the middle of its own: ``fr(1)`` gives each leaf one share of a turn. A
+    child wider than its slot (a subtree of several) keeps its own width.
     Mirrors JS ``distribute``.
     """
     other = "y" if dir == "x" else "x"
@@ -163,7 +186,10 @@ def distribute(
                 )
             return cs
 
-        return layer(_named(children, prefix))._relate_env(clauses)
+        held = (
+            children if slot is None else [_in_slot(dir, slot, c) for c in children]
+        )
+        return layer(_named(held, prefix))._relate_env(clauses)
 
     return Combiner(combine_children, dir)
 
@@ -171,7 +197,7 @@ def distribute(
 # Each axis kind and the options its dict takes besides "kind".
 _AXIS_OPTIONS = {
     "align": ("alignment",),
-    "distribute": ("spacing", "order"),
+    "distribute": ("slot", "spacing", "order"),
     "nest": ("pad",),
 }
 
@@ -206,8 +232,8 @@ def combine(
 
     Each axis is the kind's name, or a dict with ``kind`` and its options:
     ``{"kind": "align", "alignment": ...}``, ``{"kind": "distribute",
-    "spacing": ..., "order": ...}`` or ``{"kind": "nest",
-    "pad": ...}``. ``nest`` takes exactly two children, ``[outer, inner]``.
+    "slot": ..., "spacing": ..., "order": ...}`` or ``{"kind": "nest",
+    "pad": ...}``. A ``slot`` is as in :func:`distribute`. ``nest`` takes exactly two children, ``[outer, inner]``.
     Mirrors JS ``combine``.
     """
     axes = {"x": _axis(x, "x"), "y": _axis(y, "y")}
@@ -252,7 +278,12 @@ def combine(
                     )
             return cs
 
-        return layer(_named(children, prefix))._relate_env(clauses)
+        held = children
+        for axis, spec in axes.items():
+            slot = spec.get("slot") if spec is not None else None
+            if slot is not None:
+                held = [_in_slot(axis, slot, c) for c in held]
+        return layer(_named(held, prefix))._relate_env(clauses)
 
     # The growth axis is the lone distribute axis; with both or neither it is
     # ambiguous, and links infer the bend from the geometry.
@@ -353,15 +384,20 @@ def _hierarchy(data: Any) -> _Node:
 # ---------------------------------------------------------------------------
 
 
-# Parent above its children, siblings side by side; see recursion.ts. A flat
-# tree's gaps are pixels. Under a coord, whose axes may not be in pixels, each
-# is one share of the room.
+# Parent above its children, siblings side by side; see recursion.ts, which
+# says what the defaults are under a coord and why.
 def _parent_above(in_coord: bool) -> Combiner:
-    return distribute(dir="y", spacing=fr(1) if in_coord else 32, alignment="middle")
+    return distribute(
+        dir="y",
+        spacing=Spacing.pitch(fr(1)) if in_coord else 32,
+        alignment="middle",
+    )
 
 
 def _side_by_side(in_coord: bool) -> Combiner:
-    return distribute(dir="x", spacing=fr(1) if in_coord else 16, alignment="start")
+    if in_coord:
+        return distribute(dir="x", slot=fr(1), alignment="baseline")
+    return distribute(dir="x", spacing=16, alignment="start")
 
 
 _LINK_OPTIONS = ("curve", "stroke", "stroke_width", "opacity")
