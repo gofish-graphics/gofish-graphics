@@ -14,14 +14,13 @@ spec = importlib.util.spec_from_file_location(
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
-PRS = {"1261": ("1261", "visual-review-warnings"),
-       "visual-review-warnings": ("1261", "visual-review-warnings"),
-       "1220": ("1220", "worktree-layout-engine-1176")}
+OURS = ("{owner}/{repo}", "o/r")
+BRANCHES = {"1261": "visual-review-warnings", "1220": "worktree-layout-engine-1176"}
 
 
-def view(target):
-    """A stand-in for `gh pr view`."""
-    return PRS.get(gate.target_number(target) or target)
+def fetch(repo, number):
+    """A stand-in for the REST lookup."""
+    return BRANCHES.get(number) if repo in OURS else None
 
 
 class Transcript:
@@ -126,9 +125,7 @@ def decide(transcript, command):
     with transcript.on_disk() as path, contextlib.redirect_stdout(out):
         payload = {"transcript_path": path, "tool_input": {"command": command}}
         try:
-            targets = gate.ready_targets(command)
-            if targets:
-                gate.check_ready(payload, targets, view)
+            gate.check(payload, fetch)
         except SystemExit:
             pass
     text = out.getvalue()
@@ -153,7 +150,6 @@ class GateTest(unittest.TestCase):
         t = (Transcript().skill("simplify", "branch visual-review-warnings")
              .skill("code-review", "high visual-review-warnings"))
         self.assertEqual(decide(t, "gh pr ready 1261"), "allow")
-        self.assertEqual(decide(t, "gh pr ready visual-review-warnings"), "allow")
         # A longer branch name that contains it is another branch.
         t2 = (Transcript().skill("simplify", "visual-review-warnings-2")
               .skill("code-review", "visual-review-warnings-2"))
@@ -262,21 +258,106 @@ class GateTest(unittest.TestCase):
         t.agent(Transcript().skill("simplify", "#1261").skill("code-review", "#1261"))
         self.assertEqual(decide(t, "gh pr ready 1261"), "allow")
 
-    def test_no_argument_is_denied(self):
-        t = Transcript().skill("simplify", "#1261").skill("code-review", "#1261")
-        self.assertIn("Name the PR explicitly", decide(t, "gh pr ready"))
-        self.assertIn("Name the PR explicitly", decide(t, "gh pr ready -R o/r"))
+    def test_number_must_be_written_out(self):
+        rest = "gh api -X POST repos/o/r/pulls/%s/ccr/ready_for_review"
+        self.assert_decisions("Write out the number", [
+            "gh pr ready", "gh pr ready -R o/r", 'gh pr ready ""', 'gh pr ready "$N"',
+            "gh pr ready visual-review-warnings", "gh pr ready 1261/fix",
+            rest % "", rest % "$N", rest % "${N}"])
+
+    def test_branch_is_looked_up_in_the_prs_repo(self):
+        t = (Transcript().skill("simplify", "visual-review-warnings")
+             .skill("code-review", "visual-review-warnings"))
+        for command in ("gh pr ready 1261 -R %s",
+                        "gh pr ready https://github.com/%s/pull/1261/files",
+                        "gh api -X POST repos/%s/pulls/1261/ccr/ready_for_review"):
+            with self.subTest(command=command):
+                self.assertEqual(decide(t, command % "o/r"), "allow")
+                self.assertIn("missing", decide(t, command % "o/other"))
 
     def test_undo_and_other_commands_pass(self):
         self.assertEqual(decide(Transcript(), "gh pr ready 1261 --undo"), "allow")
         self.assertEqual(decide(Transcript(), "gh pr view 1261"), "allow")
 
-    def test_gh_failure_falls_back_to_target(self):
+    def assert_decisions(self, expected, commands):
+        """Every command's decision contains expected, in a session with no reviews."""
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertIn(expected, decide(Transcript(), command))
+
+    def test_create_needs_draft(self):
+        self.assert_decisions("re-run with --draft", [
+            "gh pr create --fill", "gh pr create --draft=false", "gh pr create -t x -b --draft",
+            "cd x && gh pr create -t x"])
+        self.assert_decisions("allow", [
+            "gh pr create --draft --fill", "gh pr create -t x -b y -d",
+            "gh pr create -F body.md --draft", "gh pr create -fd"])
+
+    def test_rest_create_needs_draft(self):
+        self.assert_decisions("add `-F draft=true`", [
+            "gh api repos/o/r/pulls -f title=x -f head=b -f base=main",
+            "gh api /repos/{owner}/{repo}/pulls -ftitle=x",
+            "gh api https://api.github.com/repos/o/r/pulls --raw-field title=x",
+            "gh api -XPOST repos/o/r/pulls", "gh api --method=post repos/o/r/pulls",
+            'gh api "repos/$REPO/pulls" --field=title=x',
+            "gh api $R/pulls -f title=x", 'gh api "$API/repos/o/r/pulls" -f title=x',
+            "gh api repos/o/r/pulls \\\n  -f title=x \\\n  -f body='add -F draft=true'",
+            "gh api repos/o/r/pulls -f draft=true", "gh api repos/o/r/pulls -F draft=false"])
+        self.assert_decisions("--input", [
+            "gh api repos/o/r/pulls --input body.json",
+            "gh api repos/o/r/pulls --input=- -F draft=true <<'EOF'\n{\"draft\": true}\nEOF"])
+        self.assert_decisions("allow", [
+            "gh api repos/o/r/pulls -f title=x -F draft=true",
+            "gh api repos/o/r/pulls -Fdraft=true -f title=x",
+            "gh api -X POST repos/o/r/pulls --field=draft=true",
+            "gh api repos/o/r/pulls -f title=x --field draft=true --jq .number"])
+
+    def test_rest_reads_and_edits_pass(self):
+        self.assert_decisions("allow", [
+            "gh api repos/o/r/pulls", "gh api 'repos/o/r/pulls?state=open' --paginate",
+            "gh api -X GET repos/o/r/pulls -f state=open",
+            "gh api repos/o/r/pulls --method GET -f state=open",
+            "gh api repos/o/r/pulls/1261", "gh api repos/o/r/pulls/1261/files",
+            "gh api repos/o/r/pulls/1261/comments -f body=x",
+            "gh api -X PATCH repos/o/r/pulls/1261 -F body=@b.md",
+            "gh api repos/o/r/issues -f title=x",
+            "gh api -X POST repos/o/r/pulls/1261/ccr/convert_to_draft"])
+
+    def test_rest_ready(self):
+        ready = "gh api -X POST repos/o/r/pulls/1261/ccr/ready_for_review"
+        self.assertIn("missing: simplify, code-review", decide(Transcript(), ready))
+        t = (Transcript().skill("simplify", "#1261")
+             .skill("code-review", "high visual-review-warnings"))
+        self.assertEqual(decide(t, ready), "allow")
+        self.assertEqual(decide(
+            Transcript().skill("simplify", "#1261").skill("code-review", "#1261"),
+            'gh api -X POST "$R/pulls/1261/ccr/ready_for_review"'), "allow")
+        # A failed ready does not spend the reviews; a successful one does, for both spellings.
+        self.assertEqual(decide(t.bash(ready, error=True), ready), "allow")
+        t.bash(ready)
+        self.assertIn("missing: simplify, code-review", decide(t, ready))
+        self.assertIn("missing: simplify, code-review", decide(t, "gh pr ready 1261"))
+
+    def test_mentions_pass(self):
+        ready = "gh api -X POST repos/o/r/pulls/7/ccr/ready_for_review"
+        for text in ("gh pr create", "gh pr ready 7", "gh api repos/o/r/pulls -f title=x", ready):
+            self.assert_decisions("allow", [
+                "gh api repos/o/r/pulls -F draft=true -f body='Run\n%s\n'" % text,
+                "git commit -m \"$(cat <<'EOF'\nDon't run\n%s\nEOF\n)\"" % text,
+                "cat > body.md <<'EOF'\nDon't run\n%s\nEOF\ngh pr view 7" % text])
+        # What follows the heredoc is still a command.
+        self.assert_decisions("missing", ["cat > b.md <<EOF\nDon't\nEOF\n" + ready])
+
+    def test_unparseable_command(self):
+        self.assert_decisions("add `-F draft=true`", [
+            "# the PR's text\ngh api 'repos/o/r/pulls' -f title=x -f body='-F draft=true'"])
+        self.assert_decisions("allow", [
+            "# the PR's text\ngh api 'repos/o/r/pulls' -F draft=true -f title=x -f body=y",
+            "# the PR's text\ngh api repos/o/r/pulls\ngh api repos/o/r/issues -f title=x"])
+
+    def test_failed_lookup_falls_back_to_number(self):
         t = Transcript().skill("simplify", "#77").skill("code-review", "77")
-        ident = gate.pr_identity("77", view=lambda _t: None)
-        self.assertEqual(ident, {"number": "77", "branch": None})
-        with t.on_disk() as path:
-            self.assertEqual(gate.missing_skills(path, ident), [])
+        self.assertEqual(decide(t, "gh pr ready 77"), "allow")
 
 
 if __name__ == "__main__":
