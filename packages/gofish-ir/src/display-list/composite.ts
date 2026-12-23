@@ -34,9 +34,7 @@ const outside = (operands: number[]): CompositeMask => ({
 });
 
 /**
- * The layers a composite draws, in order: the one table both SVG backends
- * (`render.ts` here and `paintSVG.tsx` in gofish-graphics) read, so they
- * cannot drift. `n` is the number of operands, and `filled` whether the
+ * The layers a composite draws, in order. `n` is the number of operands, and `filled` whether the
  * item has a `fill`.
  *
  * With a fill, the fill is drawn once over the result's region. With none,
@@ -108,9 +106,8 @@ const maskKey = (m: CompositeMask): string =>
   `${m.invert ? "outside" : "alpha"}-${m.operands.join("-")}`;
 
 /**
- * A composite as SVG draws it, ids and all: the one plan both SVG backends
- * (`render.ts` here and `paintSVG.tsx` in gofish-graphics) only write out,
- * so they cannot drift.
+ * A composite as SVG draws it, ids and all, which the writer (`render.ts`)
+ * only writes out.
  *
  * Each group of items in `defs` is written once, as a `<g id>` def. Each
  * mask in `masks` is a `<mask>` of `<use>`s of defs: an alpha mask

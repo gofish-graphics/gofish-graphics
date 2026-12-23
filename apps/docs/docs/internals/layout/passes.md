@@ -1652,7 +1652,7 @@ per-shape transform. See [Rendering](/internals/core/rendering).
 **Location**: `src/ast/gofish.tsx` (`render()`), `src/ast/displayList/lower.ts`
 
 ```typescript
-const paintBaked = () => lowerToDisplayList(child).map(paintSVG);
+const svg = paintSVG(lowerToDisplayList(child), interactive);
 ```
 
 `lowerToDisplayList(child)` bakes the resolved tree into a globally z-ordered list of
@@ -1768,10 +1768,9 @@ a shape that draws inside its layout box (an inset `rect` or `region`, a ribbon
 drawn in by its `inset`) resolves its paints over the box it draws, through the
 `toPageBox` its `lower` is given.
 
-A single backend then paints each item. `paintSVG`
-(`src/ast/displayList/paintSVG.tsx`) emits SolidJS JSX for the live path; its
-pure-string sibling `displayListToSVG` (in `gofish-ir`) emits markup with no DOM. Both
-consume the **same** list and a cross-check test keeps them in lockstep. Because items
+A single backend then paints the items: the SVG writer in `gofish-ir` turns them into
+markup, with no DOM. `paintSVG` (`src/ast/displayList/paintSVG.ts`) has the browser
+parse it for the live path, and `displayListToSVG` returns it as a document. Because items
 are in final absolute pixels, painting is verbatim — a `rect` item becomes
 `<rect x y width height …/>`. See [Rendering](/internals/core/rendering) for the IR's
 item kinds (`rect`/`ellipse`/`path`/`text`/`image`/`group`/`composite`) and the
@@ -1877,7 +1876,7 @@ This creates:
 2. **Axes**: already part of the node tree (elaborated during layout), so
    the category labels, the y tick marks, and the axis titles lower alongside the
    bars — nothing axis-related is drawn separately.
-3. **Paint**: `paintSVG` turns each `rect` item into `<rect x y width height …/>`;
+3. **Paint**: the SVG writer turns each `rect` item into `<rect x y width height …/>`;
    the whole list paints directly under the `<svg>` with no flip group.
 
 ## Debug Support

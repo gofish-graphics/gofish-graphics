@@ -1,14 +1,28 @@
-/** SVG markup helpers both the string backend (`render.ts`) and the def
- *  writers (`filter.ts`) use. */
+/** SVG markup helpers the writer (`render.ts`) and the def writers
+ *  (`filter.ts`) use. */
 import { ATTRIBUTE_NAME } from "./schema.js";
 
-/** `s` escaped for an SVG attribute value or text. */
+const ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  // A parser reads a bare carriage return as a newline.
+  "\r": "&#13;",
+};
+
+/** `s` escaped for a double-quoted SVG attribute value or text. */
 export const esc = (s: string): string =>
-  s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  /[&<>"\r]/.test(s) ? s.replace(/[&<>"\r]/g, (c) => ESCAPES[c]) : s;
+
+/** ` name="value"`, or nothing for a value that is undefined or null. Every
+ *  value an item holds is written through here, a number too: what an
+ *  untyped caller or a parsed document put in a field typed as a number may
+ *  be a string, and it is escaped like one. `name` is the writer's own. */
+export const attr = (name: string, value: unknown): string =>
+  value === undefined || value === null
+    ? ""
+    : ` ${name}="${typeof value === "number" ? value : esc(String(value))}"`;
 
 /** `attrs` as SVG attribute markup, each with a leading space; an
  *  undefined value is left out. A name that is not an attribute name
@@ -18,13 +32,12 @@ export const attrMarkup = (
   attrs: Record<string, string | number | undefined>
 ): string =>
   Object.entries(attrs)
-    .filter(([, v]) => v !== undefined)
     .map(([k, v]) => {
       if (!ATTRIBUTE_NAME.test(k))
         throw new Error(
           `[gofish] not an SVG attribute name: ${JSON.stringify(k)}`
         );
-      return ` ${k}="${esc(String(v))}"`;
+      return attr(k, v);
     })
     .join("");
 

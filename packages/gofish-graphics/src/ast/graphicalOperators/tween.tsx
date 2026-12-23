@@ -656,8 +656,8 @@ export const tween = createNodeOperator(
           const items = build(t);
           if (live) {
             // The paint tier's half of the split: one thunk per attribute of
-            // each moving item, each re-reading the playhead in JSX attribute
-            // position so Solid patches that attribute and nothing else. The
+            // each moving item, each re-reading the playhead in an effect of
+            // its own (`paintSVG.ts`), so Solid patches that attribute and nothing else. The
             // items are rebuilt at most once per distinct playhead value, and
             // the attributes then read their own field off them.
             const channels = items.map((item) => [
