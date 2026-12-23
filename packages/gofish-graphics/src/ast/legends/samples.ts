@@ -34,6 +34,7 @@ import { squareSwatch } from "../shapes/rect";
 import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
 import type { Mark } from "../types";
 import { swatchSizeOf } from "./elaborate";
+import { pushAll } from "../../util/arrays";
 
 const square = (): Swatch => ({ draw: squareSwatch, style: {} });
 
@@ -126,7 +127,10 @@ export function sampleOf(
     if (isPattern(sample.paint)) {
       // It starts at each sample's corner, so all of them look alike.
       style[key] = { ...sample.paint, anchor: "box" };
-      patterns.push(...marks.flatMap((n) => n.patterns));
+      pushAll(
+        patterns,
+        marks.flatMap((n) => n.patterns)
+      );
     } else style[key] = sample.paint === OWN ? own : sample.paint;
   }
   // Every sample shows its value: as its fill, when no paint the marks

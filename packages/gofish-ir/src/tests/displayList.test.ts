@@ -11,7 +11,9 @@ import {
   isDisplayListDocument,
   DISPLAY_LIST_JSON_SCHEMA,
   displayListToSVG,
+  paintItems,
   exampleBars,
+  type DisplayItem,
   type DisplayListDocument,
 } from "../display-list/index.js";
 
@@ -134,10 +136,10 @@ check(
 );
 
 // ---------------------------------------------------------------------------
-// Reference SVG backend
+// The SVG writer
 // ---------------------------------------------------------------------------
 
-console.log("\n# SVG backend");
+console.log("\n# SVG writer");
 const svg = displayListToSVG(exampleBars);
 check("emits an <svg> root", svg.startsWith("<svg") && svg.endsWith("</svg>"));
 check(
@@ -244,6 +246,195 @@ console.log("\n# filter primitives are only SVG filter elements and names");
       '<feGaussianBlur in="SourceGraphic" stdDeviation="2"/>'
     )
   );
+}
+
+// ---------------------------------------------------------------------------
+// A document's values cannot write markup of their own
+// ---------------------------------------------------------------------------
+
+console.log("\n# every value is escaped where it is written");
+{
+  // Closes an attribute, an element and a comment, and opens a script. Each
+  // field takes it, the ones typed as numbers too, as untyped code or a
+  // document nobody validated can hold it there.
+  const evil = `"'><script>alert(1)</script><x onload="alert(1)" & -->`;
+  const strings = <T extends object>(like: T): T =>
+    Object.fromEntries(Object.keys(like).map((k) => [k, evil])) as T;
+  const style = strings({
+    fill: 0,
+    stroke: 0,
+    strokeWidth: 0,
+    opacity: 0,
+    fillOpacity: 0,
+    mixBlendMode: 0,
+    strokeDasharray: 0,
+    paintOrder: 0,
+    strokeLinejoin: 0,
+    pointerEvents: 0,
+  });
+  const base = { id: evil, title: evil, style };
+  const box = strings({ x: 0, y: 0, w: 0, h: 0 });
+  const rect = { ...base, kind: "rect", ...box, rx: evil, ry: evil };
+  const items: Record<string, unknown> = {
+    rect,
+    ellipse: {
+      ...base,
+      kind: "ellipse",
+      cx: evil,
+      cy: evil,
+      rx: evil,
+      ry: evil,
+    },
+    path: { ...base, kind: "path", d: evil },
+    text: {
+      ...base,
+      kind: "text",
+      ...strings({
+        x: 0,
+        y: 0,
+        text: 0,
+        fontSize: 0,
+        fontFamily: 0,
+        fontStyle: 0,
+        fontWeight: 0,
+        textAnchor: 0,
+        dominantBaseline: 0,
+        rotate: 0,
+      }),
+    },
+    image: {
+      ...base,
+      kind: "image",
+      ...box,
+      href: evil,
+      preserveAspectRatio: evil,
+    },
+    group: {
+      ...base,
+      kind: "group",
+      transform: { translate: [evil, evil], scale: [evil, evil] },
+      filter: {
+        region: box,
+        primitives: [{ tag: "feFlood", attrs: { "flood-color": evil } }],
+      },
+      children: [rect],
+    },
+    composite: {
+      ...base,
+      kind: "composite",
+      operator: "exclude",
+      blendMode: evil,
+      bbox: box,
+      operands: [{ paint: [rect] }, { paint: [rect] }],
+    },
+    pattern: {
+      kind: "path",
+      d: "M0 0",
+      style: {
+        fill: {
+          kind: "pattern",
+          unit: [rect],
+          w: evil,
+          h: evil,
+          origin: [evil, evil],
+          angle: evil,
+          background: evil,
+        },
+      },
+    },
+    "an unknown kind": { ...base, kind: evil },
+  };
+  /** `svg`'s tags, its attribute values taken out. A value ends at the next
+   *  quote, as a parser reads it. */
+  const tags = (svg: string) =>
+    svg.replace(/="[^"]*"/g, "").match(/<[^>]*>/g) ?? [];
+  let n = 0;
+  for (const [name, item] of Object.entries(items))
+    for (const interactive of [false, true]) {
+      const { markup } = paintItems([item as DisplayItem], {
+        nextId: (kind) => `${kind}-${n++}`,
+        interactive,
+      });
+      const bad = tags(markup).filter(
+        (t) =>
+          !/^<\/?[A-Za-z]+( [A-Za-z:-]+)*\/?>$/.test(t) ||
+          /script|onload|<x/.test(t)
+      );
+      check(
+        `${name}${interactive ? ", live" : ""}`,
+        bad.length === 0 && !markup.includes("<script"),
+        `${bad.join(" ")} in ${markup}`
+      );
+    }
+  const sized = displayListToSVG({
+    ...exampleBars,
+    viewport: { w: evil, h: evil } as never,
+  });
+  check("a viewport", !sized.includes("<script"), sized.slice(0, 300));
+
+  const markupOf = (item: DisplayItem) =>
+    paintItems([item], { nextId: (kind) => `${kind}-${n++}` }).markup;
+  const blended = (mixBlendMode: string) =>
+    markupOf({ kind: "path", d: "M0 0", style: { mixBlendMode } });
+  check(
+    "a blend mode is written as one declaration",
+    blended("multiply") ===
+      '<path d="M0 0" style="mix-blend-mode: multiply;"/>',
+    blended("multiply")
+  );
+  check(
+    "and cannot declare a property of its own",
+    blended("normal; background: url(//evil)") === '<path d="M0 0"/>',
+    blended("normal; background: url(//evil)")
+  );
+  const text = markupOf({ kind: "text", x: 1, y: 2, text: 'a & "b" <c>\r\nd' });
+  check(
+    "text keeps every character, a carriage return too",
+    text === '<text x="1" y="2">a &amp; &quot;b&quot; &lt;c&gt;&#13;\nd</text>',
+    text
+  );
+}
+
+console.log("\n# what a live chart's markup holds");
+{
+  const rect = (id: string): DisplayItem => ({
+    kind: "rect",
+    id,
+    title: id,
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+  });
+  const { markup } = paintItems(
+    [
+      rect("a"),
+      {
+        kind: "composite",
+        id: "c",
+        title: "c",
+        operator: "union",
+        bbox: { x: 0, y: 0, w: 1, h: 1 },
+        operands: [{ paint: [rect("in")] }],
+      },
+    ],
+    {
+      nextId: (kind) => kind,
+      interactive: true,
+      slot: (item) => (item.id === "a" ? 7 : undefined),
+    }
+  );
+  check(
+    "each item's id, and no title of its own",
+    markup.startsWith(
+      '<rect x="0" y="0" width="1" height="1" data-gf-id="a" data-gf-slot="7"/>'
+    ) &&
+      markup.includes('<g style="isolation:isolate" data-gf-id="c"><defs>') &&
+      !markup.includes("<title>a") &&
+      !markup.includes("<title>c"),
+    markup
+  );
+  check("no id inside a def", !markup.includes('"in"'), markup);
 }
 
 // ---------------------------------------------------------------------------

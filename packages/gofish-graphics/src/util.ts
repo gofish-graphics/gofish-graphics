@@ -56,12 +56,12 @@ export const pairs = <T>(xs: T[]): [T, T][] => {
  */
 export const foldFinite = (
   vals: (number | undefined)[],
-  f: (...n: number[]) => number
+  f: (a: number, b: number) => number
 ): number => {
   const finite = vals.filter(
     (v): v is number => typeof v === "number" && Number.isFinite(v)
   );
-  return finite.length ? f(...finite) : 0;
+  return finite.length ? finite.reduce((a, b) => f(a, b)) : 0;
 };
 
 /** The error for a data value placed on an axis with no numeric interval

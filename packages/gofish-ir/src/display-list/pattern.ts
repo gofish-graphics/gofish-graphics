@@ -3,10 +3,9 @@
 // </gofish-wiki>
 
 /**
- * The one place both SVG backends (`render.ts` here, and gofish-graphics'
- * `paintSVG.tsx`) read a pattern paint's `<pattern>` def from, as
- * `compositePlan` is for composites: its attributes, what it draws, its
- * key, and the `fill` / `stroke` value that refers to it.
+ * What the writer (`render.ts`) writes a pattern paint's `<pattern>` def
+ * from, as `compositePlan` is for composites: its attributes, what it draws,
+ * its key, and the `fill` / `stroke` value that refers to it.
  */
 import type { DisplayItem, Paint, PatternPaint } from "./schema.js";
 import { memoKey } from "./markup.js";

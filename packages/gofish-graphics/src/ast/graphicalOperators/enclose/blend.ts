@@ -46,6 +46,7 @@ import { boxGrid, boxOf, type Member, type Pt } from "./prims";
 import { closingRings } from "./arcs";
 import { SegGrid, segsOf } from "./grid";
 import { signedArea2, cross, pointInRing } from "../../geometry/plane";
+import { pushAll } from "../../../util/arrays";
 
 /** The blend's knobs, px. delta: the cusp cut width; h: the grid step; k: a
  *  small pocket's grid step is its size (the square root of its area) over
@@ -1215,7 +1216,7 @@ export function blendRings(MB: Blend, c: number, holes: boolean): Pt[][] {
   const cornerOf = new Map<string, number>();
   corners.forEach((C, k) => cornerOf.set(`${C.mouth}${C.end}`, k));
   const rings: Pt[][] = [];
-  if (!kept.length) rings.push(...spine);
+  if (!kept.length) pushAll(rings, spine);
   else {
     const order = new Map<number, number>();
     kept.forEach(({ k }, q) => order.set(k, q));
@@ -1229,7 +1230,7 @@ export function blendRings(MB: Blend, c: number, holes: boolean): Pt[][] {
         doneA.add(a);
         const pc = pieceFrom.get(a);
         if (!pc) throw new Error("blend: no level curve from a corner");
-        ring.push(...pc.pts);
+        pushAll(ring, pc.pts);
         const mb = corners[pc.end].mouth;
         const nm = kept[(order.get(mb)! + 1) % kept.length].k;
         const B = mouths[mb].b,
@@ -1247,7 +1248,7 @@ export function blendRings(MB: Blend, c: number, holes: boolean): Pt[][] {
       rings.push(ring);
     }
   }
-  rings.push(...closed);
+  pushAll(rings, closed);
   const out = rings.filter((r) => r.length > 2);
   return holes ? out : out.filter((r) => signedArea2(r) > 0);
 }

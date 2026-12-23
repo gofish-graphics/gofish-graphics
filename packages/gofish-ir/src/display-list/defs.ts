@@ -3,9 +3,8 @@
 // </gofish-wiki>
 
 /**
- * The defs a document writes, for both SVG backends (`render.ts` here, and
- * gofish-graphics' `paintSVG.tsx`): each distinct filter, then each
- * distinct pattern paint, under the id the backend mints for it.
+ * The defs a document writes: each distinct filter, then each distinct
+ * pattern paint, under the id the caller mints for it.
  */
 import type { DisplayFilter, DisplayItem, PatternPaint } from "./schema.js";
 import { walkItems } from "./schema.js";

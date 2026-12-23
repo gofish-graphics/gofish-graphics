@@ -12,6 +12,7 @@
  * the arithmetic of claims: the claim walk takes differences of claims in
  * it (`sub`), and tests run the solve and the box ledger in it.
  */
+import { maxOf } from "../../util/arrays";
 import * as Pwl from "./pwl";
 
 export type Arith<T> = {
@@ -57,11 +58,7 @@ export const numbers: Arith<number> = {
   },
   sub: (a, b) => a - b,
   scale: (k, x) => k * x,
-  max: (xs) => {
-    let m = -Infinity;
-    for (const x of xs) m = Math.max(m, x);
-    return m;
-  },
+  max: maxOf,
   negate: (x) => -x,
   abs: Math.abs,
   near: (a, b, tolerance) => Math.abs(a - b) <= tolerance,

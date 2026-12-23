@@ -1,0 +1,97 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
+/**
+ * Paints a render's display list as a live `<svg>`: gofish-ir's writer
+ * (`DisplayList.paintItems`) turns the items into markup, which the browser
+ * parses in one go, and each live channel then keeps its one attribute up to
+ * date. How an item paints is decided by the writer alone.
+ */
+
+import { createRenderEffect } from "solid-js";
+import { DisplayList } from "gofish-ir";
+import { getLiveSlots, type LiveSlots } from "../../interaction/liveSlots";
+
+/** Deterministic id counter for every def (composite, filter, pattern). A
+ *  module-level counter (Math.random is non-reproducible), never reset, so
+ *  ids are unique across every visualization on a page, and removing one
+ *  chart never breaks another's defs. */
+let defIdCounter = 0;
+
+/**
+ * `items` as a new `<svg>`, not yet in the page. `interactive` is
+ * `PaintOptions.interactive`. The live channels are render effects of the
+ * owner this is called under, so they stop when it is disposed.
+ */
+export function paintSVG(
+  items: readonly DisplayList.DisplayItem[],
+  interactive: boolean
+): SVGSVGElement {
+  // The items with live channels, in the order they are written. Each one's
+  // element is tagged with its index, only until it is found below.
+  const live: { kind: DisplayList.DisplayItemKind; slots: LiveSlots }[] = [];
+  const { markup, defs } = DisplayList.paintItems(items, {
+    nextId: (kind) => `gf-${kind}-${defIdCounter++}`,
+    interactive,
+    slot: (item) => {
+      const slots = getLiveSlots(item);
+      return slots && live.push({ kind: item.kind, slots }) - 1;
+    },
+  });
+  // The markup is parsed with its `<svg>` around it, so that every DOM puts
+  // the elements in the SVG namespace (happy-dom, which the tests use, reads
+  // markup inserted into an `<svg>` as HTML).
+  const holder = document.createElement("div");
+  holder.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`;
+  const svg = holder.firstChild as SVGSVGElement;
+  if (live.length === 0) return svg;
+  for (const el of svg.querySelectorAll("[data-gf-slot]")) {
+    const { kind, slots } = live[Number(el.getAttribute("data-gf-slot"))];
+    el.removeAttribute("data-gf-slot");
+    patchLive(el, kind, slots, defs.patternIds);
+  }
+  return svg;
+}
+
+/**
+ * Keep `el`, a `kind` item's element, at the values of its live channels: a
+ * render effect per channel, so Solid tracks the signals a thunk reads and a
+ * change of one sets that one attribute (or the text) and nothing else. Each
+ * effect runs once here, before the `<svg>` is in the page, so the first picture
+ * holds the values as they are now. A channel `kind` does not draw is not
+ * read.
+ */
+function patchLive(
+  el: Element,
+  kind: DisplayList.DisplayItemKind,
+  slots: LiveSlots,
+  patternIds: ReadonlyMap<string, string>
+): void {
+  for (const channel in slots) {
+    const read = slots[channel];
+    if (channel === "text") {
+      if (kind !== "text") continue;
+      // The text follows the element's `<title>`, when it has one.
+      const last = el.lastChild;
+      const text =
+        last?.nodeType === 3
+          ? last
+          : el.appendChild(el.ownerDocument.createTextNode(""));
+      createRenderEffect<string | undefined>((was) => {
+        const now = String(read());
+        if (now !== was) text.nodeValue = now;
+        return now;
+      });
+      continue;
+    }
+    const name = DisplayList.channelAttribute(kind, channel);
+    if (name === undefined) continue;
+    createRenderEffect<unknown>((was) => {
+      const now = DisplayList.channelValue(channel, read(), patternIds);
+      if (now === undefined || now === null) el.removeAttribute(name);
+      else if (now !== was) el.setAttribute(name, String(now));
+      return now;
+    });
+  }
+}

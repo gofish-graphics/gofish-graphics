@@ -48,6 +48,7 @@ import { ringExtent } from "./box";
 import { pointInRing } from "./plane";
 import { hasArea, ringArea, ringCentroid, type Ring } from "./ring";
 import { lcg } from "../../util/lcg";
+import { maxOf } from "../../util/arrays";
 
 /** The loop stops when every cell's area is within this share of its
  *  target area (and the sites have settled). */
@@ -249,9 +250,7 @@ export function fitPowerCells(
   let weights = targets.map(() => 0);
   let cells = powerCells(region, sites, weights);
   const errorOf = (cs: readonly Ring[]) =>
-    Math.max(
-      ...cs.map((c, k) => Math.abs(ringArea(c) - targets[k]) / targets[k])
-    );
+    maxOf(cs.map((c, k) => Math.abs(ringArea(c) - targets[k]) / targets[k]));
   let best = {
     sites: sites.slice(),
     weights: weights.slice(),

@@ -3,9 +3,8 @@
 // </gofish-wiki>
 
 /**
- * The one place both SVG backends (`render.ts` here, and gofish-graphics'
- * `paintSVG.tsx`) read a display filter's `<filter>` def from, as
- * `pattern.ts` is for pattern paints: its attributes, its primitives as
+ * What the writer (`render.ts`) writes a display filter's `<filter>` def
+ * from, as `pattern.ts` is for pattern paints: its attributes, its primitives as
  * markup, its key, and the `filter` attribute of a group drawn under one.
  */
 import type { DisplayFilter, FilterPrimitive } from "./schema.js";
@@ -14,7 +13,7 @@ import { attrMarkup, memoKey } from "./markup.js";
 
 /** The `<filter>` attributes of `f`, less its id: its region in the page's
  *  pixels, run in sRGB, as CSS filters are. */
-export const filterAttributes = (
+const filterAttributes = (
   f: DisplayFilter
 ): Record<string, string | number> => ({
   filterUnits: "userSpaceOnUse",
@@ -25,11 +24,10 @@ export const filterAttributes = (
   "color-interpolation-filters": "sRGB",
 });
 
-/** A filter's primitives as SVG markup, the inside of its `<filter>`. A
- *  backend that builds elements writes it as the def's inner markup, which
- *  also keeps the primitives out of its templates. An element that is not a
- *  filter primitive (`FILTER_PRIMITIVE_TAGS`) is refused. */
-export const filterMarkup = (primitives: readonly FilterPrimitive[]): string =>
+/** A filter's primitives as SVG markup, the inside of its `<filter>`. An
+ *  element that is not a filter primitive (`FILTER_PRIMITIVE_TAGS`) is
+ *  refused. */
+const filterMarkup = (primitives: readonly FilterPrimitive[]): string =>
   primitives
     .map((p) => {
       if (!isFilterPrimitiveTag(p.tag))

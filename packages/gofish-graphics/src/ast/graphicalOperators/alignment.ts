@@ -90,9 +90,7 @@ export const seatedUnion = (
   seat: Seat,
   origin: Origin
 ): Interval.Interval =>
-  Interval.unionAll(
-    ...counted(conts, origin).map((s) => seatedInterval(s, seat))
-  );
+  Interval.unionAll(counted(conts, origin).map((s) => seatedInterval(s, seat)));
 
 /** The cross-section of an overlay: at each u, the union of the seated
  *  cross-sections of the children that count, as {@link seatedUnion} is the
@@ -293,7 +291,7 @@ function overlayClaim(
       .filter((c) => c.extent !== undefined && !isCONTINUOUS(c.space))
       .map(reach)
       .filter((e): e is Extent => e !== undefined);
-    return boxes.length === 0 ? undefined : hullExtent(...boxes);
+    return boxes.length === 0 ? undefined : hullExtent(boxes);
   }
   const above: Pwl.Value[] = [];
   const below: Pwl.Value[] = [];

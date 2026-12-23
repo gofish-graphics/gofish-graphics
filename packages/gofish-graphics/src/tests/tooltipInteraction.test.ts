@@ -1011,7 +1011,7 @@ console.log("# overlapping marks: the box describes the one on top");
   }
 }
 
-console.log("# a composite's title, in both painters");
+console.log("# a composite's title, in an export and in the IR's SVG");
 {
   // A region composite (`intersect`) is one item: its title is its group's
   // first child, as a primitive's is the first child of its element.
@@ -1036,10 +1036,10 @@ console.log("# a composite's title, in both painters");
     .mark(rect({ h: "n" }).tooltip())
     .toSVG({});
   check("a primitive's title is an SVG <title>", /<rect[^>]*><title>/.test(rectSvg), rectSvg.match(/<title[^>]*>/)?.[0]);
-  check("the JS painter writes it first in the group", titled(js), at(js));
+  check("an export writes it first in the group", titled(js), at(js));
   const { displayListToSVG } = (await import("gofish-ir")).DisplayList;
   const ir = displayListToSVG(await lens().toDisplayList({}));
-  check("the IR painter writes it first in the group", titled(ir), at(ir));
+  check("the IR's SVG writes it first in the group", titled(ir), at(ir));
 }
 
 console.log("# the widget path: an IR document rendered by renderIR");

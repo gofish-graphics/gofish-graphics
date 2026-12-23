@@ -233,22 +233,24 @@ The thunks live in a side table, **not on the item**, on purpose: display items
 flow into serialization and normalized-DOM captures, and the `gofish-ir`
 display-list types must stay pure serializable data — no function values.
 
-`paintSVG` (`paintSVG.tsx`) looks each item up in the side table. If a slot
-exists, it _calls the thunk in JSX attribute position_:
+`paintSVG` (`paintSVG.ts`) looks each item up in the side table. If a slot
+exists, it finds the item's element and _calls the thunk in a render effect_:
 
 ```ts
-<rect … fill={live.fill()} />    // Solid tracks the signal read here
+createRenderEffect(() => el.setAttribute("fill", live.fill())); // Solid tracks the signal read here
 ```
 
-Because the call happens inside a Solid JSX accessor, Solid tracks whatever
+Because the call happens inside a Solid effect, Solid tracks whatever
 signals the thunk reads and, on change, patches **only that attribute** — no
 re-lower, no re-layout. A `"text"` slot is special-cased to override text
-_content_ (the box keeps its resolve-time measure). String/headless backends
-(`displayListToSVG`) snapshot a live value by calling the thunk once, untracked.
+_content_ (the box keeps its resolve-time measure). Which attribute a channel sets,
+and how its value is written, is the SVG writer's own table (`attributes.ts` in
+`gofish-ir`), so the first paint and a patch cannot disagree. A headless
+`displayListToSVG` writes the resolve-time value.
 
 A slot named after one of the item's own **geometry** fields (`x`, `y`, `w`,
 `h`, `cx`, `cy`, `rx`, `ry`, `d`) overrides that field instead of a style key,
-through the same call-in-attribute-position path. Geometry is live for the same
+through the same path. Geometry is live for the same
 reason paint is — the value is a paint-time fact while the box it sits in is a
 layout-time one — and it carries the same obligation that live text does: the
 mark claims at layout the room it will use over every value the signal can take,

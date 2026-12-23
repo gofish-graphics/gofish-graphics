@@ -500,7 +500,7 @@ function walkFieldType(
         sameKind(b, value) ? [probes[i]] : []
       );
       if (ofKind.length === 1) {
-        ctx.errors.push(...ofKind[0].errors);
+        for (const e of ofKind[0].errors) ctx.errors.push(e);
         return;
       }
       fail(`value did not match any of the expected shapes: ${shown(value)}`);

@@ -105,12 +105,12 @@ export function boundaryImageBox(
     const [x, y] = transform([minX, minY]);
     return { minX: x, maxX: x, minY: y, maxY: y };
   }
-  return unionAll(
+  return unionAll([
     edgeBox(transform, [minX, minY], [maxX, minY]),
     edgeBox(transform, [minX, maxY], [maxX, maxY]),
     edgeBox(transform, [minX, minY], [minX, maxY]),
-    edgeBox(transform, [maxX, minY], [maxX, maxY])
-  );
+    edgeBox(transform, [maxX, minY], [maxX, maxY]),
+  ]);
 }
 
 /**

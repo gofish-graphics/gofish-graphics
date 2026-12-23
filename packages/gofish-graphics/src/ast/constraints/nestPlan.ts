@@ -183,7 +183,7 @@ export function applyNestExtentPlan(
         effective[i][axis] =
           claim === undefined || plot === undefined || o === 0
             ? claim
-            : hullExtent(claim, padExtent(plot, o));
+            : hullExtent([claim, padExtent(plot, o)]);
       };
       if (e.padX !== undefined) derive(0, e.padX);
       if (e.padY !== undefined) derive(1, e.padY);

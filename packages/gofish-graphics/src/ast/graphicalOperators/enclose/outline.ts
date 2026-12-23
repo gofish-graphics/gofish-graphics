@@ -84,6 +84,7 @@ import {
 } from "./separate";
 import { Frontend } from "gofish-ir";
 import type { BlobShape, FilletShape } from "../../../families/shape";
+import { pushAll } from "../../../util/arrays";
 
 /** enclose's own options, which every outline reads: px between the members
  *  and the outline, and the nodes it stays out of, each grown by `clearance`
@@ -870,7 +871,7 @@ function routeLinks(
         w: wAt(i),
         w2: wAt(i + 1),
       });
-    out.push(...routeLinks(segs, G, pad, own, depth + 1));
+    pushAll(out, routeLinks(segs, G, pad, own, depth + 1));
   }
   return out;
 }
@@ -1096,7 +1097,7 @@ function filletPieces(
       }
     const split = groups.filter((g) => g.some((m) => !isLink.has(m)));
     if (split.length > 1) {
-      todo.push(...split);
+      pushAll(todo, split);
       continue;
     }
     out.push({

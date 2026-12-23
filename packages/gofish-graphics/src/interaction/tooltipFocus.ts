@@ -54,6 +54,7 @@ import {
   isUNDEFINED,
   type UnderlyingSpace,
 } from "../ast/underlyingSpace";
+import { pushAll } from "../util/arrays";
 
 /** A mark a tooltip may describe, as one resolve made it. */
 export type FocusMark = {
@@ -133,7 +134,7 @@ export class TooltipFocus implements InputPrimitive {
    *  with a tooltip in the whole render, before it draws the box. */
   use(marks: FocusMark[]): void {
     this.lowered ??= [];
-    this.lowered.push(...marks);
+    pushAll(this.lowered, marks);
   }
 
   /** The focused candidate: the focused point, or the focused mark. */
