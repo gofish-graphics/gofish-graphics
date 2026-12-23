@@ -1,0 +1,278 @@
+/**
+ * Arrow data as the lists GoFish reads: `chart(table)` for an Apache Arrow
+ * table, and the Python widget's decode of the tables Python sends
+ * (`packages/gofish-python/widget-src/arrowDecode.ts`), so a column means the
+ * same whichever way it arrives.
+ *
+ * The library does not depend on Arrow. A table is known by its shape
+ * ({@link ArrowTable}), and an Arrow type by the numbers of Arrow's own
+ * format (`Type` below).
+ *
+ * Records stay columns: the list is made over the table's columns
+ * (`listOfTable` in columns.ts), each converted when it is first read, by one
+ * recursive conversion chosen by the column's Arrow type (or the extension
+ * type its metadata names):
+ *
+ *  - null stays null (a float NaN stays NaN: GoFish never reads NaN as
+ *    missing);
+ *  - a struct becomes a plain object, each field converting by its own type;
+ *    a list of structs is a list of rows, whose fields are its columns, so
+ *    the list carries their column types (attached the way `typed` attaches
+ *    types):
+ *    a timestamp or a date field is a time, in `Unit.time({ zone })` in the
+ *    timestamp's `timezone` or in UTC, and an integer field is `HasInteger`;
+ *  - a list becomes a plain JS array (nested lists nested arrays);
+ *  - a dictionary-encoded value is the value it stands for;
+ *  - a timestamp is epoch milliseconds, a number (a naive timestamp counts
+ *    its wall clock as UTC), and a date the epoch milliseconds of its UTC
+ *    midnight;
+ *  - a 64-bit integer (a `bigint`) becomes a JS number;
+ *  - a value of the extension type `gofish.ref` (a field whose metadata
+ *    names it) becomes a {@link BridgeRef}, the ref a callback's reply hands
+ *    back by its index in the call's refs.
+ *
+ * One exception, for the fields of the table's own records, which `typed`
+ * column types can name: a naive timestamp (no time zone) or a date there is a
+ * wall-clock value, not an instant, so it becomes an ISO 8601 string without
+ * an offset ("2024-02-28T13:00:00", or "2024-02-28" for a date), typed
+ * in `Unit.time()` (UTC). `applySchema` reads such a string in the zone of the
+ * column's type, so a chart that declares `Unit.time({ zone })` for the
+ * column reads it in that zone, exactly as it reads the same string from JS
+ * data, and a reader that declares nothing reads it in UTC.
+ */
+import { BridgeRef } from "../serialize/bridgeRef";
+import { ColumnTable, columnOf, listOfTable, type AnyColumn } from "./columns";
+import { setColumnTypes, Unit, type ColumnTypes } from "./schema";
+
+/** The type ids of the Arrow format that a conversion reads. */
+const Type = {
+  Int: 2,
+  Float: 3,
+  Date: 8,
+  Timestamp: 10,
+  List: 12,
+  Struct: 13,
+  FixedSizeList: 16,
+  Dictionary: -1,
+} as const;
+
+/** An Arrow data type, by the parts of it that are read. */
+interface ArrowType {
+  readonly typeId: number;
+}
+
+/** A field of an Arrow schema or struct. */
+export interface ArrowField {
+  readonly name: string;
+  readonly type: ArrowType;
+  readonly metadata?: ReadonlyMap<string, string>;
+}
+
+/** An Arrow column. */
+export interface ArrowVector {
+  readonly type: ArrowType;
+  readonly length: number;
+  readonly nullCount: number;
+  get(index: number): any;
+  isValid(index: number): boolean;
+  toArray(): ArrayLike<any>;
+  getChildAt(index: number): ArrowVector | null;
+}
+
+/** An Apache Arrow table whose rows are `Row`s, by the parts of it that are
+ *  read. */
+export interface ArrowTable<Row = any> {
+  readonly schema: { readonly fields: readonly ArrowField[] };
+  readonly numRows: number;
+  getChildAt(index: number): any;
+  get(index: number): Row | null;
+}
+
+/** An Arrow value as a chart's row holds it: a 64-bit integer and a date are
+ *  numbers, a list is an array, and a struct a plain record. */
+type ArrowValue<V> = 0 extends 1 & V
+  ? any
+  : V extends bigint | Date
+    ? number
+    : V extends { toArray(): unknown; get(index: number): infer Item }
+      ? ArrowValue<NonNullable<Item>>[]
+      : V extends { toJSON(): unknown }
+        ? ArrowRow<V>
+        : V;
+
+/** A row of a chart whose data is an Arrow table of `Row`s: the table's
+ *  columns, without the methods Arrow's own rows have. */
+export type ArrowRow<Row> = {
+  [K in keyof Row as K extends "toArray" | "toJSON" | "toString" | symbol
+    ? never
+    : K]: ArrowValue<Row[K]>;
+};
+
+/** Whether `data` is an Arrow table. */
+export const isArrowTable = (data: unknown): data is ArrowTable => {
+  const t = data as Partial<ArrowTable> | null | undefined;
+  return (
+    typeof t === "object" &&
+    t !== null &&
+    typeof t.numRows === "number" &&
+    typeof t.getChildAt === "function" &&
+    Array.isArray(t.schema?.fields)
+  );
+};
+
+/** Chart data as the list a chart reads: an Arrow table as the list of its
+ *  records, and any other data as it is. */
+export const readArrow = <T>(data: T): T | unknown[] =>
+  isArrowTable(data)
+    ? recordsOf(data.numRows, data, data.schema.fields, fromRecordField)
+    : data;
+
+/** The list an Arrow column of the field `item` holds, a table's own
+ *  records when they are structs (see the module comment). */
+export const listOfVector = (
+  vector: ArrowVector,
+  item: ArrowField
+): unknown[] => listOf(vector, item, fromRecordField);
+
+type Convert = (value: any) => any;
+
+/** The type of a field's values: a dictionary's is the type of its entries. */
+const valueType = (f: ArrowField): any =>
+  f.type.typeId === Type.Dictionary ? (f.type as any).dictionary : f.type;
+
+/** Whether `field` holds refs: the extension type `gofish.ref`, which names
+ *  itself in the field's metadata. */
+const isRef = (field: ArrowField): boolean =>
+  field.metadata?.get("ARROW:extension:name") === "gofish.ref";
+
+/** A `gofish.ref` value, `{index}`, as the ref it stands for. */
+const toRef: Convert = (v) => new BridgeRef(Number(v.index));
+
+/** The items of `vector`, the values of the field `item`, as a list. */
+function listOf(
+  vector: ArrowVector,
+  item: ArrowField,
+  field: (f: ArrowField) => Convert | undefined
+): unknown[] {
+  const { type, length } = vector;
+  if (isRef(item) || type.typeId !== Type.Struct) {
+    const convert = orNull(fromArrow(item));
+    return Array.from({ length }, (_, i) => convert(vector.get(i)));
+  }
+  const fields = (type as any).children as ArrowField[];
+  const records = recordsOf(length, vector, fields, field);
+  if (vector.nullCount === 0) return records;
+  // A null among the records is no row, so the list is of items.
+  const items = records.map((r, i) => (vector.isValid(i) ? r : null));
+  return withTypes(items, fields);
+}
+
+/** The records whose `fields` are the child columns of `source`, as a list
+ *  over those columns, each converted by `field` when it is first read. */
+function recordsOf(
+  length: number,
+  source: { getChildAt(index: number): ArrowVector | null },
+  fields: readonly ArrowField[],
+  field: (f: ArrowField) => Convert | undefined
+): unknown[] {
+  const columns = new Map(
+    fields.map((f, j) => [
+      f.name,
+      (): AnyColumn => readVector(source.getChildAt(j)!, f, field(f)),
+    ])
+  );
+  return withTypes(listOfTable(new ColumnTable(length, columns)), fields);
+}
+
+/** The column of the field `f`, its values converted by `convert`. */
+function readVector(
+  vector: ArrowVector,
+  f: ArrowField,
+  convert: Convert | undefined
+): AnyColumn {
+  // `toArray()` of a numeric column is its raw value buffer. It ignores the
+  // validity bitmap (a null slot holds whatever bytes are there), so it is
+  // read only when the column has no nulls.
+  if (vector.nullCount === 0 && isPlainNumeric(f.type))
+    return { kind: "number", values: Float64Array.from(vector.toArray()) };
+  const read = orNull(convert);
+  return columnOf(vector.length, (i) => read(vector.get(i)));
+}
+
+/** How to turn one value of a table record's field `f` into JS (see the
+ *  module comment's exception), or undefined when Arrow's value is already
+ *  it. */
+function fromRecordField(f: ArrowField): Convert | undefined {
+  const type = valueType(f);
+  // Arrow hands back epoch ms; a naive timestamp counts the wall clock as if
+  // it were UTC, so its UTC fields are the wall-clock fields.
+  if (type.typeId === Type.Timestamp && !type.timezone) return wallClock;
+  if (type.typeId === Type.Date)
+    return (v: Date | number) => wallClock(+v).split("T")[0];
+  return fromArrow(f);
+}
+
+/** How to turn one value of the field `f` into JS (see the module comment),
+ *  or undefined when Arrow's value is already it. */
+function fromArrow(f: ArrowField): Convert | undefined {
+  if (isRef(f)) return toRef;
+  const type = valueType(f);
+  switch (type.typeId) {
+    case Type.Date:
+      return (v: Date | number) => +v;
+    case Type.Int:
+      return type.bitWidth === 64 ? Number : undefined;
+    case Type.List:
+    case Type.FixedSizeList: {
+      const item = type.children[0] as ArrowField;
+      return (v: ArrowVector) => listOf(v, item, fromArrow);
+    }
+    case Type.Struct: {
+      const fields = (type.children as ArrowField[]).map(
+        (c) => [c.name, orNull(fromArrow(c))] as const
+      );
+      return (v: any) => {
+        const out: Record<string, any> = {};
+        for (const [name, convert] of fields) out[name] = convert(v[name]);
+        return out;
+      };
+    }
+    // A timestamp is epoch ms already, a naive one's read in UTC.
+    default:
+      return undefined;
+  }
+}
+
+/** `rows`, with the column types of their `fields`: each timestamp or date
+ *  field is a time, in `Unit.time({ zone })` in the timestamp's time
+ *  zone, or UTC for a naive one or a date, and each integer field is
+ *  `HasInteger`. */
+function withTypes(rows: unknown[], fields: readonly ArrowField[]): unknown[] {
+  const types: ColumnTypes = {};
+  for (const f of fields) {
+    const { typeId, timezone } = valueType(f);
+    if (typeId === Type.Timestamp || typeId === Type.Date)
+      types[f.name] = Unit.time({ zone: timezone || "UTC" }).type;
+    else if (typeId === Type.Int) types[f.name] = { HasInteger: {} };
+  }
+  return Object.keys(types).length > 0 ? setColumnTypes(rows, types) : rows;
+}
+
+/** Epoch ms `ms`, read in UTC, as an ISO 8601 date-time without an offset
+ *  ("2024-02-28T13:00:00", with ".250" when it has milliseconds). */
+function wallClock(ms: number): string {
+  const s = new Date(ms).toISOString().slice(0, -1); // drop the "Z"
+  return s.endsWith(".000") ? s.slice(0, -4) : s;
+}
+
+/** `convert`, with null (and undefined) passed through; identity if none. */
+const orNull =
+  (convert: Convert | undefined): Convert =>
+  (v) =>
+    v == null || convert === undefined ? v : convert(v);
+
+/** A flat numeric column whose `toArray()` is its values as JS numbers (a
+ *  half-precision float's is its bits). */
+const isPlainNumeric = (type: any): boolean =>
+  (type.typeId === Type.Float && type.precision !== 0) ||
+  (type.typeId === Type.Int && type.bitWidth <= 32);

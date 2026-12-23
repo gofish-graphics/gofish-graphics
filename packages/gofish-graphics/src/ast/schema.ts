@@ -3,6 +3,7 @@
 // </gofish-wiki>
 
 import type { StackBaseline } from "./constraints/distribute";
+import { readArrow, type ArrowRow, type ArrowTable } from "./arrow";
 import type { Baseline } from "../families/baseline";
 import { CalendarPartition, loadTemporal, temporal } from "./calendar";
 import {
@@ -1231,10 +1232,16 @@ function entriesOf(
  * checks that the rows are unique on the keys and that a `Merge.constant`
  * value is constant.
  */
-export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
+export function typed<Row>(
+  table: ArrowTable<Row>,
+  options?: TypedOptions
+): ArrowRow<Row>[];
+export function typed<T>(rows: readonly T[], options?: TypedOptions): T[];
+export function typed(data: unknown, options: TypedOptions = {}): unknown[] {
+  const rows = readArrow(data);
   if (!Array.isArray(rows))
     throw new Error(
-      `typed: the data must be a list of rows, got ${
+      `typed: the data must be a list of rows or an Arrow table, got ${
         rows === null ? "null" : typeof rows
       }.`
     );

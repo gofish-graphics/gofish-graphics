@@ -1,0 +1,676 @@
+/**
+ * Columns behind lists of rows (`ast/columns.ts`): a chart draws the same
+ * picture whether its data is read a column at a time, row by row, or out of
+ * an Arrow table, and every callback is handed ordinary rows.
+ *
+ * A list of class instances has no table behind it (`scanRows`), so it is
+ * read row by row: the reference each chart here is compared with.
+ *
+ * Run: `pnpm build && tsx src/tests/columns.test.ts` (wired as
+ * `pnpm test:columns`). Rendering imports from `dist`, as the other
+ * rendering tests do.
+ */
+
+import * as Arrow from "apache-arrow";
+// @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
+import * as GoFish from "../../dist/index.js";
+import {
+  copyOf,
+  distinctOf,
+  firstOf,
+  groupCodes,
+  isColumn,
+  joined,
+  partitionBy,
+  readAsTable,
+  readerOf,
+  released,
+  rowIdsOf,
+  subset,
+  unreadTable,
+  valuesOf,
+  viewOf,
+} from "../ast/columns";
+import { readArrow } from "../ast/arrow";
+import {
+  applySchema,
+  getColumnTypes,
+  typed as srcTyped,
+  Unit as SrcUnit,
+} from "../ast/schema";
+import { splitEntries } from "../ast/datumProjection";
+import type { chart as chartType } from "../ast/marks/chartBuilder";
+
+const {
+  chart,
+  spread,
+  stack,
+  scatter,
+  group,
+  table,
+  partition,
+  derive,
+  filter,
+  rect,
+  circle,
+  ribbon,
+  region,
+  field,
+  struct,
+  selectAll,
+  typed,
+  Unit,
+  Binning,
+  Calendar,
+  Serialize,
+} = GoFish as any;
+
+declare const process: { exit(code: number): never };
+
+let passed = 0;
+let failed = 0;
+function check(name: string, ok: boolean, detail?: string): void {
+  if (ok) {
+    passed += 1;
+    console.log(`  ok  ${name}`);
+  } else {
+    failed += 1;
+    console.error(`  FAIL ${name}${detail ? ` — ${detail}` : ""}`);
+  }
+}
+const same = (name: string, a: unknown, b: unknown): void =>
+  check(
+    name,
+    text(a) === text(b),
+    `${text(a).slice(0, 300)}\n  vs ${text(b).slice(0, 300)}`
+  );
+/** JSON that tells NaN, undefined and -0 apart. */
+const text = (v: unknown): string =>
+  JSON.stringify(v, (_, x) =>
+    x === undefined
+      ? "<undefined>"
+      : Number.isNaN(x)
+        ? "<NaN>"
+        : Object.is(x, -0)
+          ? "<-0>"
+          : ArrayBuffer.isView(x)
+            ? Array.from(x as unknown as ArrayLike<unknown>)
+            : x
+  ) ?? "<undefined>";
+
+type Row = Record<string, any>;
+
+/** What a chart draws, or the error it throws. */
+async function drawn(builder: () => any): Promise<string> {
+  try {
+    const { items } = await builder().toDisplayList({ w: 400, h: 300 });
+    // A node's id is its number in this process.
+    return JSON.stringify(items, (k, v) => (k === "id" ? undefined : v));
+  } catch (e) {
+    return `error: ${(e as Error).message}`;
+  }
+}
+
+/** `rows` as a list with no table behind it. */
+class Plain {}
+const plain = (rows: readonly Row[]): any[] =>
+  rows.map((r) => Object.assign(new Plain(), r));
+
+const N = 400;
+let seed = 11;
+const random = () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
+};
+const lakes = ["Erie", "Huron", "Ontario"];
+const species = ["Bass", "Perch", "Trout", "Pike"];
+const rows: Row[] = Array.from({ length: N }, (_, i) => ({
+  lake: lakes[Math.floor(random() * 3)],
+  species: species[Math.floor(random() * 4)],
+  // Amounts whose sum depends on the order they are added in.
+  count: 0.1 + random() * 30,
+  n: Math.floor(random() * 5),
+  // Nothing between 40 and 60, so some cells are empty.
+  x: random() < 0.5 ? random() * 40 : 60 + random() * 40,
+  y: random() * 100,
+  gap: i % 7 === 0 ? null : random() * 10,
+  note: i % 5 === 0 ? null : species[i % 4],
+}));
+
+/** An Arrow table of `rows`' columns, through the bytes a file would hold. */
+function arrow(
+  data: readonly Row[],
+  types: Record<string, Arrow.DataType> = {}
+): Arrow.Table {
+  const columns: Record<string, Arrow.Vector> = {};
+  for (const name of Object.keys(data[0])) {
+    const values = data.map((r) => r[name]);
+    const type =
+      types[name] ??
+      (values.some((v) => typeof v === "string")
+        ? new Arrow.Utf8()
+        : new Arrow.Float64());
+    columns[name] = Arrow.vectorFromArray(values, type);
+  }
+  return Arrow.tableFromIPC(Arrow.tableToIPC(new Arrow.Table(columns)));
+}
+
+const charts: Record<string, (d: any) => any> = {
+  "stacked bars": (d) =>
+    chart(d)
+      .flow(
+        spread({ by: "lake", dir: "x" }),
+        stack({ by: "species", dir: "y" })
+      )
+      .mark(rect({ h: "count", fill: "species" })),
+  "a histogram with empty cells": (d) =>
+    chart(d)
+      .flow(partition({ by: field("x").bin(Binning.step(5)), dir: "x" }))
+      .mark(rect({ h: field("x").count() })),
+  "a heatmap": (d) =>
+    chart(d)
+      .flow(
+        partition({
+          by: {
+            x: field("x").bin(Binning.step(10)),
+            y: field("y").bin(Binning.step(10)),
+          },
+        })
+      )
+      .mark(region({ fill: field("count").mean() })),
+  "polygon cells": (d) =>
+    chart(d)
+      .flow(
+        partition({
+          by: struct({ x: "x", y: "y" }).bin(Binning.hex({ radius: 20 })),
+        })
+      )
+      .mark(region({ fill: field("x").count() })),
+  "a sort by a sum": (d) =>
+    chart(d)
+      .flow(spread({ by: field("lake").sort("count", "desc"), dir: "x" }))
+      .mark(rect({ h: "count" })),
+  "a mean over missing values": (d) =>
+    chart(d)
+      .flow(spread({ by: "lake", dir: "x" }))
+      .mark(rect({ h: field("gap").mean(), fill: "lake" })),
+  "a median and a distinct count": (d) =>
+    chart(d)
+      .flow(spread({ by: "lake", dir: "x" }))
+      .mark(rect({ h: field("gap").median(), w: field("note").distinct() })),
+  "a missing key dropped": (d) =>
+    chart(d)
+      .flow(spread({ by: field("note").dropNulls(), dir: "x" }))
+      .mark(rect({ h: "count" })),
+  "a missing key kept": (d) =>
+    chart(d)
+      .flow(spread({ by: "note", dir: "x" }))
+      .mark(rect({ h: "count" })),
+  "a number key": (d) =>
+    chart(d)
+      .flow(spread({ by: "n", dir: "x" }))
+      .mark(rect({ h: "count" })),
+  "a function key and functions": (d) =>
+    chart(d)
+      .flow(spread({ by: (r: Row) => r.lake[0], dir: "x" }))
+      .mark(
+        rect({ h: (r: Row) => r.count * 2, fill: "lake" }).label(
+          (rs: Row[]) => `${rs.length}`
+        )
+      ),
+  "a table of cells": (d) =>
+    chart(d)
+      .flow(table({ by: { x: "lake", y: (r: Row) => r.species } }))
+      .mark(rect({ fill: field("count").mean() })),
+  "a filter and a derive": (d) =>
+    chart(d)
+      .flow(
+        filter(field("x").between(10, 70)),
+        filter((r: Row) => r.y > 20),
+        derive((rs: Row[]) => rs.map((r) => ({ ...r, twice: r.count * 2 }))),
+        spread({ by: "lake", dir: "x" })
+      )
+      .mark(rect({ h: "twice" })),
+  "a scatter": (d) =>
+    chart(d)
+      .flow(scatter({ x: "x", y: "y" }))
+      .mark(circle({ r: 2, fill: "count" })),
+  "ribbons over a selection": (d) =>
+    chart(d)
+      .flow(
+        spread({ by: "lake", dir: "x", spacing: 24 }),
+        stack({ by: "species", dir: "y" })
+      )
+      .mark(rect({ h: "count", fill: "species" }).name("bars"))
+      .layer(
+        chart(selectAll("bars"))
+          .flow(group({ by: "species" }))
+          .mark(ribbon({ opacity: 0.8 }))
+      ),
+};
+
+async function main() {
+  console.log("Lists over a table");
+  {
+    const list = readAsTable(rows.slice());
+    const { codes, keys } = groupCodes(list, "lake")!;
+    const groups = partitionBy(list, codes, keys.length);
+    const expected = Map.groupBy(rows, (r) => r.lake);
+    same("a split's keys are in order of appearance", keys, [
+      ...expected.keys(),
+    ]);
+    check(
+      "a group holds the same row objects",
+      groups.every((g, i) => g.every((r, j) => r === expected.get(keys[i])![j]))
+    );
+    same(
+      "a group reads its column in the order of its rows",
+      valuesOf(groups[1], "count"),
+      groups[1].map((r) => r.count)
+    );
+    const inner = groupCodes(groups[2], "species")!;
+    same("a group of a group reads its own keys", inner.keys, [
+      ...new Set(groups[2].map((r) => r.species)),
+    ]);
+    same(
+      "joined groups read as their rows one after another",
+      valuesOf(joined(groups), "x"),
+      groups.flat().map((r) => r.x)
+    );
+    const [a, b] = rowIdsOf([list, groups[0]]);
+    check(
+      "a row has one id in every list",
+      a[list.indexOf(groups[0][3])] === b[3]
+    );
+    const [c, d] = rowIdsOf([rows, groups[0]]);
+    check(
+      "lists of two tables are told apart by their rows",
+      c[rows.indexOf(groups[0][3])] === d[3]
+    );
+    const copy = copyOf(groups[0]);
+    copy.reverse();
+    released(copy);
+    same(
+      "a released list reads its own order",
+      valuesOf(copy, "count"),
+      copy.map((r) => r.count)
+    );
+  }
+
+  console.log("Values of a column");
+  {
+    const data: Row[] = [
+      { v: 1, k: "a", mixed: 1, o: { p: 1 }, late: undefined },
+      { v: null, k: null, mixed: "1", o: null },
+      { v: NaN, k: undefined, mixed: true, o: { p: 2 }, late: 5 },
+      { k: true, mixed: null, o: [1] },
+      { v: -0, k: "a", mixed: 1, o: 1 },
+      { v: 0, k: "true", mixed: 1, o: 1 },
+    ];
+    const list = readAsTable(data.slice());
+    for (const name of ["v", "k", "mixed", "o", "late", "none"]) {
+      same(
+        `${name} reads as its rows do`,
+        valuesOf(list, name),
+        data.map((r) => r[name])
+      );
+      same(
+        `${name} groups as Map.groupBy does`,
+        [...splitEntries(name, list)],
+        [...splitEntries(name, data)]
+      );
+      const read = readerOf(list, name);
+      same(
+        `${name} reads one at a time`,
+        data.map((_, j) => read(j)),
+        data.map((r) => r[name])
+      );
+    }
+    check(
+      "a column of several kinds is read off the rows",
+      !isColumn(list, "mixed")
+    );
+    check("so is one of records", !isColumn(list, "o"));
+    same("the distinct values leave out the missing", distinctOf(list, "k"), [
+      "a",
+      true,
+      "true",
+    ]);
+    same(
+      "a first row without the column has no value",
+      firstOf(list.slice(1), "late"),
+      undefined
+    );
+    same(
+      "no rows read as none",
+      valuesOf(subset(list, new Uint32Array(0)), "v"),
+      []
+    );
+  }
+
+  console.log("Domains");
+  {
+    const data = [
+      { a: 3, b: 1, c: "x", d: Infinity },
+      { a: null, b: "2", c: "y", d: 1 },
+      { a: -2, b: 3, c: "x", d: 1, e: 9 },
+    ];
+    const types = getColumnTypes(await applySchema(data as Row[]))!;
+    same(
+      "numbers have one, missing values aside",
+      types.a?.HasDomain && [
+        types.a.HasDomain.lo,
+        types.a.HasDomain.hi,
+        types.a.HasDomain.sorted(),
+      ],
+      [-2, 3, [-2, 3]]
+    );
+    same(
+      "other columns have none",
+      [types.b, types.c, types.d],
+      [undefined, undefined, undefined]
+    );
+    same("a column the first row lacks has one", types.e?.HasDomain?.lo, 9);
+    const day = new Date(Date.UTC(2024, 0, 2));
+    const out = await applySchema([{ t: null }, { t: day }] as Row[]);
+    same(
+      "a Date column is epoch milliseconds",
+      out.map((r) => r.t),
+      [null, +day]
+    );
+    same("and has their domain", getColumnTypes(out)!.t!.HasDomain!.lo, +day);
+  }
+
+  console.log("The same picture from rows, columns and Arrow");
+  for (const [name, build] of Object.entries(charts)) {
+    const expected = await drawn(() => build(plain(rows)));
+    check(`${name}: draws`, !expected.startsWith("error"), expected);
+    same(`${name}: rows`, await drawn(() => build(rows)), expected);
+    same(
+      `${name}: an Arrow table`,
+      await drawn(() => build(arrow(rows))),
+      expected
+    );
+  }
+  {
+    const wild = rows.map((r, i) => ({ ...r, count: i === 9 ? NaN : r.count }));
+    const build = charts["stacked bars"];
+    same(
+      "a NaN is not a missing value",
+      await drawn(() => build(wild)),
+      await drawn(() => build(plain(wild)))
+    );
+  }
+
+  console.log("Rows a caller changes");
+  {
+    const data = rows.map((r) => ({ ...r }));
+    const bars = charts["stacked bars"](data);
+    const before = await drawn(() => bars);
+    data[0].count += 100;
+    data[1].lake = data[1].lake === "Erie" ? "Huron" : "Erie";
+    const after = await drawn(() => bars);
+    check("a second render reads the rows again", before !== after);
+    same(
+      "and draws what they hold",
+      after,
+      await drawn(() => charts["stacked bars"](plain(data)))
+    );
+    const inPlace = (d: any) =>
+      chart(d)
+        .flow(
+          derive((rs: Row[]) => {
+            rs.sort((a, b) => a.count - b.count);
+            rs.length = 5;
+            return rs;
+          }),
+          spread({ by: "species", dir: "x" })
+        )
+        .mark(rect({ h: "count" }));
+    const sorted = await drawn(() => inPlace(plain(rows)));
+    same(
+      "a derive may sort and cut its rows",
+      await drawn(() => inPlace(rows)),
+      sorted
+    );
+    same("of a table too", await drawn(() => inPlace(arrow(rows))), sorted);
+    check("and the caller's list is left as it was", rows.length === N);
+  }
+
+  console.log("The rows a callback is handed");
+  for (const [what, data] of [
+    ["rows", rows],
+    ["an Arrow table", arrow(rows)],
+  ] as const) {
+    const lists: Row[][] = [];
+    const one: Row[] = [];
+    let refs: any[] = [];
+    await drawn(() =>
+      chart(data)
+        .flow(spread({ by: "lake", dir: "x" }))
+        .mark(
+          rect({
+            h: "count",
+            fill: (r: Row) => (one.push(r), "teal"),
+          })
+            .label((rs: Row[]) => (lists.push(rs), ""))
+            .name("bars")
+        )
+        .layer(
+          chart(selectAll("bars"))
+            .flow(derive((rs: any[]) => (refs = rs)))
+            .mark(circle({ r: 1 }))
+        )
+    );
+    const datum: Row[] = refs[0].datum;
+    check(
+      `${what}: a list is an array of plain records`,
+      Array.isArray(datum) &&
+        datum.length > 1 &&
+        Object.getPrototypeOf(datum[0]) === Object.prototype
+    );
+    same(
+      `${what}: with every column`,
+      datum[0],
+      rows.find((r) => r.lake === datum[0].lake)
+    );
+    check(
+      `${what}: a row is one object wherever it is read`,
+      one.length > 0 &&
+        refs.some((r) => r.datum.includes(one[0])) &&
+        lists.some((l) => l[0] === one[0])
+    );
+    if (what === "rows")
+      check("rows: and it is the caller's", rows.includes(one[0]));
+  }
+
+  console.log("Arrow columns");
+  {
+    const midnight = Date.UTC(2024, 1, 28);
+    const data = [
+      {
+        big: 1n,
+        small: 1,
+        day: new Date(midnight),
+        naive: midnight,
+        ny: midnight,
+        k: "a",
+        ok: true,
+        list: [1, 2],
+      },
+      {
+        big: null,
+        small: 2,
+        day: null,
+        naive: null,
+        ny: null,
+        k: null,
+        ok: null,
+        list: null,
+      },
+      {
+        big: 9n,
+        small: 3,
+        day: new Date(midnight),
+        naive: midnight + 1500,
+        ny: midnight,
+        k: "a",
+        ok: false,
+        list: [],
+      },
+    ];
+    const t = arrow(data, {
+      big: new Arrow.Int64(),
+      small: new Arrow.Int32(),
+      day: new Arrow.DateDay(),
+      naive: new Arrow.TimestampMillisecond(),
+      ny: new Arrow.TimestampMicrosecond("America/New_York"),
+      k: new Arrow.Dictionary(new Arrow.Utf8(), new Arrow.Int32()),
+      ok: new Arrow.Bool(),
+      list: new Arrow.List(new Arrow.Field("item", new Arrow.Float64())),
+    });
+    const list = readArrow(t as any) as Row[];
+    check(
+      "the list makes no rows until one is read",
+      unreadTable(list) !== undefined && list.length === 3
+    );
+    const types = getColumnTypes(list);
+    check("nor for its types", unreadTable(list) !== undefined);
+    same("its types are read off the schema", types, {
+      big: { HasInteger: {} },
+      small: { HasInteger: {} },
+      day: SrcUnit.time().type,
+      naive: SrcUnit.time().type,
+      ny: SrcUnit.time({ zone: "America/New_York" }).type,
+    });
+    const applied = await applySchema(
+      srcTyped(list, {
+        values: { naive: SrcUnit.time({ zone: "America/New_York" }) },
+      })
+    );
+    check(
+      "typing makes no rows either",
+      viewOf(applied) !== undefined && unreadTable(list) !== undefined
+    );
+    same(
+      "a naive time is read in the zone the chart declares",
+      applied.map((r) => r.naive),
+      [midnight + 5 * 3600e3, null, midnight + 1500 + 5 * 3600e3]
+    );
+    same(
+      "the rows",
+      [...list],
+      [
+        {
+          big: 1,
+          small: 1,
+          day: "2024-02-28",
+          naive: "2024-02-28T00:00:00",
+          ny: midnight,
+          k: "a",
+          ok: true,
+          list: [1, 2],
+        },
+        {
+          big: null,
+          small: 2,
+          day: null,
+          naive: null,
+          ny: null,
+          k: null,
+          ok: null,
+          list: null,
+        },
+        {
+          big: 9,
+          small: 3,
+          day: "2024-02-28",
+          naive: "2024-02-28T00:00:01.500",
+          ny: midnight,
+          k: "a",
+          ok: false,
+          list: [],
+        },
+      ]
+    );
+    check(
+      "a list whose rows are made is read row by row",
+      unreadTable(list) === undefined
+    );
+    list[0].small = 7;
+    list.push({ small: 8 });
+    same("so a change to it is read", valuesOf(list, "small"), [7, 2, 3, 8]);
+
+    const sales = arrow(rows, { n: new Arrow.Int32() });
+    const byMonth = arrow(
+      rows.map((r, i) => ({ when: Date.UTC(2024, i % 12, 3), count: r.count })),
+      { when: new Arrow.TimestampMillisecond() }
+    );
+    const months = (d: any) =>
+      chart(d)
+        .flow(spread({ by: field("when").bin(Calendar.month), dir: "x" }))
+        .mark(rect({ h: "count" }));
+    same(
+      "a time column of a table is a time",
+      await drawn(() => months(byMonth)),
+      await drawn(() =>
+        months(
+          rows.map((r, i) => ({
+            when: new Date(Date.UTC(2024, i % 12, 3)),
+            count: r.count,
+          }))
+        )
+      )
+    );
+    const priced = (d: any) =>
+      charts["stacked bars"](typed(d, { values: { count: Unit("USD") } }));
+    same(
+      "typed takes a table",
+      await drawn(() => priced(sales)),
+      await drawn(() => priced(rows))
+    );
+    same(
+      "chart(table, options) and a table of option names",
+      await drawn(() =>
+        chart(arrow([{ w: 1, h: 2 }]), { axes: false }).mark(
+          rect({ w: "w", h: "h" })
+        )
+      ),
+      await drawn(() =>
+        chart([{ w: 1, h: 2 }], { axes: false }).mark(rect({ w: "w", h: "h" }))
+      )
+    );
+    same(
+      "a table crosses the wire as its rows do",
+      await Serialize.toJSON(charts["stacked bars"](arrow(rows))),
+      await Serialize.toJSON(charts["stacked bars"](rows))
+    );
+  }
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+}
+
+/** The row type of a chart over a table: its columns, as rows hold them. */
+export function rowsOfATable(
+  chart: typeof chartType,
+  table: Arrow.Table<{
+    id: Arrow.Int64;
+    name: Arrow.Utf8;
+    day: Arrow.DateDay;
+    xs: Arrow.List<Arrow.Float64>;
+  }>
+) {
+  return chart(table).mark((rows) => {
+    const row: { id: number; name: string; day: number; xs: number[] } =
+      rows[0];
+    // @ts-expect-error -- no such column
+    void rows[0].other;
+    return row as any;
+  });
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
