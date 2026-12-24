@@ -31,6 +31,9 @@ A chart or a layer with no `minimize` is settled with what is around it. A rende
 with none is settled by
 `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`.
 
+A cost charges for everything drawn in the chart or layer it is stated on, also for
+what a chart or a layer inside it settled by a `minimize` of its own.
+
 A term of the family is a plain object, `{ kind, ...params }`, which is also its
 wire form. The family is also a module of its own:
 
@@ -53,6 +56,18 @@ import { rows } from "gofish-graphics/cost"; // the same value as Cost.rows
 
 The labels are those of [`firstFit`](/js/api/operators/first-fit#the-check): the axes'
 tick and category labels, and the text of `.label()`.
+
+## `Cost.shrink()`
+
+A scale is the pixels one unit of the data takes, or one `fr`. Each scale is charged
+`-log(scale)`, so scales are compared by ratio: type at half its size costs as much as
+bars at half their length.
+
+A scale that `x` and `y` share, e.g., of an `fr` with an `aspectRatio`, is charged
+once, and what is inside a part it sizes is not charged again. The same goes for the
+scale of the parts of a wrap. Any other scale is charged unless all it sizes are boxes
+whose content finds a scale of its own on that axis, e.g., type as large as fits its
+box.
 
 ## `Cost.badness()`
 
@@ -97,16 +112,17 @@ A row is a row of a wrapped spread or text, or a child of a spread along y:
 | `prev`  | What the term's `carry(row)` returned for the row before it, if it has one |
 
 A box is the whole layout, a chart, a layer, or anything that finds a scale of
-its own:
+its own. `box` is also called for the boxes inside a chart or a layer with a
+`minimize` of its own, and `row` for the rows there:
 
-| Field             | What it is                                                                 |
-| ----------------- | -------------------------------------------------------------------------- |
-| `width`, `height` | How large what is in it is, in pixels                                      |
-| `room`, `tall`    | The width and the height it is given, `undefined` where it is given none   |
-| `scale`           | Pixels for one unit of its data or for `fr(1)`, `undefined` if it has none |
-| `root`            | Whether it is the box `minimize` is stated on, or the whole render         |
-| `past`            | The pixels drawn past the render's size that none of the sizes above says  |
-| `overlap`         | The area its labels cover each other by, in square pixels                  |
+| Field             | What it is                                                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `width`, `height` | How large what is in it is, in pixels                                                                                       |
+| `room`, `tall`    | The width and the height it is given, `undefined` where it is given none                                                    |
+| `scale`           | Pixels for one unit of its data or for `fr(1)`, `undefined` if it has none that [`Cost.shrink()`](#cost-shrink) charges for |
+| `root`            | Whether it is the box `minimize` is stated on, or the whole render                                                          |
+| `past`            | The pixels drawn past the render's size that none of the sizes above says                                                   |
+| `overlap`         | The area its labels cover each other by, in square pixels                                                                   |
 
 A term with functions has no IR form, so it is JS only.
 

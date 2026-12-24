@@ -28,7 +28,6 @@ import { labelAlong } from "../labels/labelPlacement";
 import { DEFAULT_CANVAS_SIZE } from "../length";
 import { largestSize } from "../shapes/text";
 import * as Pwl from "../solver/pwl";
-import { inOneMeasure } from "../solver/scopes";
 import { chosenLabelsIn, roomOfLabel, type ChosenLabel } from "./chosenLabel";
 import {
   CannotSettle,
@@ -38,17 +37,21 @@ import {
   type Cost,
 } from "./cost";
 import {
-  bothScales,
+  boxOf,
   claimInScale,
   costOf,
   finishedCharge,
   fitsOf,
   givenTo,
-  isCharged,
+  inOneScale,
   isSolve,
   labelBoxOf,
   plotGivenTo,
   roomOfWrap,
+  scaleOf,
+  scalesOf,
+  seenIn,
+  sizedByOne,
   sizeOf,
   solveRoot,
   type Finished,
@@ -265,6 +268,8 @@ type Described = {
     fit: boolean;
     /** About how large the scale will be. */
     from?: number;
+    /** The scales charged for, as multiples of the one it finds. */
+    scales?: readonly number[];
     depth: number;
   };
   /** Whether it has type as large as fits, whose measurements are those of
@@ -325,7 +330,10 @@ function agrees(
     if (compareCharges(charge(b), charge(best)) < 0) return false;
     const other = off(b);
     if ([mine, other].some((l) => isPast(l) || isOver(l))) return true;
-    return mine.every(({ is, by }, i) => near(by - other[i].by, is));
+    return mine.every(({ is, by }, i) =>
+      // The charge for a scale is a logarithm, so 0.01 of it is 1% already.
+      near(by - other[i].by, cost[i]?.kind === "shrink" ? 0 : is)
+    );
   });
 }
 
@@ -396,8 +404,9 @@ function describeFlow(
   const describeBlock = (n: GoFishAST): Part => {
     if (!(n instanceof GoFishNode)) return describeOne(n);
     const [w, h] = ([0, 1] as const).map((axis) => {
-      const claim = claimInScale(n, axis);
-      if (claim === undefined) return undefined;
+      if (claimInScale(n, axis) === undefined) return undefined;
+      // A row is laid out by the boxes in it, without their outlines.
+      const claim = n.resolvePlotExtent()[axis]!.width;
       return Pwl.isAffine(claim)
         ? lineOf(claim, 1)
         : cannot("a claim that is not a line in the scale");
@@ -417,7 +426,8 @@ function describeFlow(
       if (decided.has(n)) cannot("a choice inside a chart");
       return asItIs(n);
     }
-    if (n !== top && isSolve(n)) return box(asItIs(n), { counted: true });
+    // What a solve inside this one settled is as it is.
+    if (n !== top && isSolve(n)) return asItIs(n);
     const { wrapRequest: request, arrangement } = n;
     if (request !== undefined) return inRows(n, blocksOf(n));
     if (arrangement !== undefined) {
@@ -432,7 +442,7 @@ function describeFlow(
       return box(
         across
           ? spaced(parts, { w: between.size, loose: between.loose })
-          : under(parts, between.size),
+          : column(parts, between.size),
         { centered: true, ...sizesOf(n) }
       );
     }
@@ -468,15 +478,37 @@ function describeFlow(
     return asItIs(n);
   };
 
-  /** The sizes a box in the layout is given, if the cost sees it. The root's
-   *  are the solve's. */
+  /** Whether `n` is in a part whose size is in a scale that is charged for. */
+  const isScaled = (n: GoFishNode): boolean => {
+    for (let m = n; m !== top && m.parent !== undefined; m = m.parent)
+      if (sizedByOne(rootOf(m), m)) return true;
+    return false;
+  };
+  /** The graphic a node is in. */
+  const rootOf = (n: GoFishNode): GoFishNode => {
+    while (n.parent !== undefined) n = n.parent;
+    return n;
+  };
+  /** A part as it was laid out, with what the cost sees in it. */
+  const asItIs = (n: GoFishAST): Part =>
+    leaf(sizeOf(n, 0), sizeOf(n, 1), {
+      seen:
+        n instanceof GoFishNode
+          ? seenIn(rootOf(n), n, { scaled: isScaled(n) })
+          : undefined,
+    });
+
+  /** The sizes a box in the layout is given, and the scale it was laid out at, if
+   *  the cost sees it. The root's are the solve's. */
   const sizesOf = (n: GoFishNode) => {
     if (n === top || n === content) return undefined;
-    const [w, h] = [givenTo(root, n, 0), givenTo(root, n, 1)];
-    const counted = isCharged(root, n);
+    const graphic = rootOf(n);
+    const [w, h] = [givenTo(graphic, n, 0), givenTo(graphic, n, 1)];
+    const scale = isScaled(n) ? undefined : scaleOf(graphic, n);
+    const counted = n.costBox !== undefined || scale !== undefined;
     return w === undefined && h === undefined && !counted
       ? undefined
-      : { w, h, counted };
+      : { w, h, counted, scale };
   };
 
   /** The parts of a wrap, and the gap between two of them. */
@@ -498,7 +530,7 @@ function describeFlow(
       ofType = true;
       const outline = 2 * n.outlineReach();
       const [room, tall] = ([0, 1] as const).map((axis) =>
-        less(givenTo(root, n.parent as GoFishNode, axis), outline)
+        less(givenTo(rootOf(n), n.parent as GoFishNode, axis), outline)
       );
       const found = largestSize(
         (at) =>
@@ -556,20 +588,6 @@ function describeFlow(
     : { part, given: { ...given, depth: 0 }, ofType };
 }
 
-/** Whether what the part `n` claims on both axes is in one scale. */
-const inOneScale = (n: GoFishNode): boolean => {
-  const [x, y] = ([0, 1] as const).map((axis) => n.parent!.scopeOf(axis));
-  if (x !== y) return false;
-  const [onX, onY] = ([0, 1] as const).map((axis) => ({
-    space: x.scopeSpace(axis),
-    tiedUnit: () => x.tiedUnit(axis),
-  }));
-  return inOneMeasure(onX, onY);
-};
-
-/** A part that is as large as it was laid out. */
-const asItIs = (n: GoFishAST): Part => leaf(sizeOf(n, 0), sizeOf(n, 1));
-
 /** A size in a box, less what is taken from it. */
 const less = (size: number | undefined, taken: number): number | undefined =>
   size === undefined ? undefined : size - taken;
@@ -609,12 +627,6 @@ const rowsOfWrap = (
       )
     : wrapped(parts, () => gap, places);
 };
-
-/** Parts under each other, `gap` between each two. */
-const under = (parts: readonly Part[], gap: number): Part =>
-  column(
-    parts.flatMap((p, i) => (i === 0 || gap === 0 ? [p] : [leaf(0, gap), p]))
-  );
 
 /** `p` in a box with these sizes. A box of its own content is that box. */
 const sized = (
@@ -677,23 +689,42 @@ function describeChart(
 
   /** The scale the cost reads is of both axes, so lengths are in that. */
   const unit = roots.map((r, i) => {
-    const fits = fitsOf(builds[i].result.child, r);
-    const [mine, other] = [fits[axis], fits[1 - axis]];
+    const graphic = builds[i].result.child;
+    const mine = fitsOf(graphic, r)[axis];
+    const { x, y, one } = scalesOf(graphic, r);
     if (mine === undefined) return cannot("a chart with no scale");
-    const both = bothScales(
-      axis === 0 ? mine.sigma : other?.sigma,
-      axis === 0 ? other?.sigma : mine.sigma
-    )!;
     return {
       claim: mine.claim.width,
       sigma: mine.sigma,
-      by: both / mine.sigma,
+      by: one ? 1 : ((axis === 0 ? y : x) ?? 1),
+      counts: (axis === 0 ? x : y) !== undefined,
+      // The scales inside it.
+      inside: seenIn(graphic, r, {
+        top: { ...boxOf(graphic, r), root: true },
+      }).flatMap((s) =>
+        "box" in s && !s.box.root && s.box.scale !== undefined
+          ? [s.box.scale]
+          : []
+      ),
     };
   });
   // Labels past the ends of the axis they are on take room from its bands, so
   // the layout where they take the least is read.
   const by = Math.max(...unit.map((u) => u.by));
   const widest = unit.findIndex((u) => u.by === by);
+  // Most scales inside grow in proportion to the chart's, e.g., of an `fr` as
+  // long as a bar. The others are left out: if the choices change them, the pick
+  // does not cost what is said here (`agrees`).
+  const scales = [
+    ...(unit[0].counts ? [1] : []),
+    ...unit[0].inside.flatMap((_, k) => {
+      const ratios = unit.map((u) => u.inside[k] / (u.sigma * by));
+      return ratios.every((r) => Math.abs(r / ratios[0] - 1) < 1e-6)
+        ? [ratios[0]]
+        : [];
+    }),
+  ];
+  if (scales.length === 0) return cannot("a chart with no scale");
 
   /** How deep the row of axis labels is in each layout. */
   const deep = labels.map((ls) =>
@@ -738,6 +769,7 @@ function describeChart(
       room: axis === 0 ? size : Infinity,
       tall: axis === 1 ? size : undefined,
       fit: true,
+      scales,
       depth: 0,
     },
   };

@@ -15,7 +15,7 @@
  */
 import type { Frontend } from "gofish-ir";
 import { withKindValues } from "../strategyKind";
-import { lenAt, isNumber, max, minus, times, type Len } from "./line";
+import { lenAt, isNumber, max, minus, plus, type Len } from "./line";
 
 /** A row that has ended: a row of a wrapped spread or text, or a child of a
  *  spread along y. */
@@ -37,7 +37,8 @@ export type CostRow = {
 };
 
 /** A box that is done: the whole layout, a chart or a layer, or anything that
- *  finds a scale of its own. */
+ *  finds a scale of its own. One in a solve of its own is seen from the solves
+ *  around it too. */
 export type CostBox = {
   /** How large what is in it is. */
   width: number;
@@ -45,7 +46,8 @@ export type CostBox = {
   /** The width and the height it was given, if any. */
   room: number | undefined;
   tall: number | undefined;
-  /** The scale it found: pixels for one unit of its data, or for `fr(1)`. */
+  /** The scale it found: pixels for one unit of its data, or for `fr(1)`. None
+   *  where that says nothing of how large anything is (`scaleOf`). */
   scale: number | undefined;
   /** Whether it is the root of the solve. */
   root: boolean;
@@ -57,6 +59,23 @@ export type CostBox = {
    *  least spacing it asks for. */
   overlap: number;
 };
+
+/** A row of a part that is laid out, with its loose gaps at their least. */
+export type SeenRow = { width: number; gaps: number; least: number };
+
+/**
+ * What a cost sees in a part that is laid out: the boxes in it, and the blocks
+ * of rows. A block with no `room` is in the room the part is in, `from` pixels
+ * to the right of where the part starts.
+ */
+export type Seen =
+  | { box: CostBox }
+  | {
+      rows: readonly SeenRow[];
+      from: number;
+      room?: number;
+      depth: number;
+    };
 
 /** What a term may read of a row or a box. */
 export type CostField = keyof CostRow | keyof CostBox;
@@ -149,12 +168,17 @@ export const overlap = (): CostTerm => ({
 });
 
 /** How much the layout had to shrink: less for a larger scale, i.e., longer
- *  bars, a larger `fr`, larger cells. */
+ *  bars, a larger `fr`, larger cells. Scales are compared by ratio, since a
+ *  pixel of type and a pixel of a bar are not alike: twice as large counts the
+ *  same for any of them, so the charge is -log(scale). It has no lengths with a
+ *  scale in them, so it is only for a scale that is found. One of 0 is charged
+ *  as the least number above it, so that what is beside it still counts. */
 export const shrink = (): CostTerm => ({
   kind: "shrink",
   monotone: true,
   reads: ["scale"],
-  box: ({ scale }) => (scale === undefined ? 0 : charge(times(-1, len(scale)))),
+  box: ({ scale }) =>
+    scale === undefined ? 0 : -Math.log(Math.max(scale, Number.MIN_VALUE)),
 });
 
 /** 1 for each new row. */
@@ -248,6 +272,43 @@ export const badness = ({ ideal }: { ideal: number }): CostTerm => {
     },
   };
 };
+
+/** What the terms of `cost` charge for what is `seen` in a part that starts at
+ *  `end` in a row of `room` pixels, inside `depth` blocks. */
+export function chargeSeen(
+  cost: Cost,
+  seen: readonly Seen[],
+  { end, room, depth }: { end: Len; room: Len; depth: number }
+): Len[] {
+  const total: Len[] = cost.map(() => 0);
+  const add = (chargedBy: (t: CostTerm) => number | undefined) =>
+    cost.forEach((t, i) => {
+      total[i] = plus(total[i], len(chargedBy(t) ?? 0));
+    });
+  const carries = cost.find((t) => t.carry !== undefined);
+  for (const s of seen) {
+    if ("box" in s) {
+      add((t) => t.box?.(s.box));
+      continue;
+    }
+    const start = s.room === undefined ? plus(end, s.from) : s.from;
+    let prev: unknown;
+    s.rows.forEach(({ width, gaps, least }, i) => {
+      const row: CostRow = {
+        end: charge(plus(start, width)),
+        room: s.room ?? charge(room),
+        gaps,
+        least,
+        depth: depth + s.depth,
+        last: i === s.rows.length - 1,
+        prev,
+      };
+      add((t) => t.row?.(row));
+      prev = carries?.carry!(row);
+    });
+  }
+  return total;
+}
 
 /** What it is to fit: a layout fits when neither term charges for it. It is the
  *  check of a `firstFit`, and what the default cost compares first. */

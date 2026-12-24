@@ -327,7 +327,7 @@ const ASPECT_RATIO_FIELD: FieldSpec = {
 
 const MINIMIZE_FIELD: FieldSpec = {
   type: t.array(t.ref("Cost"), { minItems: 1 }),
-  doc: "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.",
+  doc: "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside cannot change them, but is charged for what is drawn there. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.",
 };
 
 /** The `wrap` of a spread or a text. */
@@ -1518,7 +1518,7 @@ export const STRATEGIES = {
         params: {},
       },
       shrink: {
-        doc: "How much the layout had to shrink: less for a larger scale, i.e., longer bars, a larger `fr`, a larger cell.",
+        doc: "How much the layout had to shrink: less for a larger scale, i.e., longer bars, a larger `fr`, a larger cell. Scales are compared by ratio, so twice as large counts the same for any of them.",
         params: {},
       },
       rows: { doc: "1 for each new row.", params: {} },

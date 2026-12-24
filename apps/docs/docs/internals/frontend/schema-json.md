@@ -5298,7 +5298,7 @@ for the API.
             "$ref": "#/$defs/Cost"
           },
           "minItems": 1,
-          "description": "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function."
+          "description": "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside cannot change them, but is charged for what is drawn there. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function."
         },
         "scales": {
           "$ref": "#/$defs/Scales",

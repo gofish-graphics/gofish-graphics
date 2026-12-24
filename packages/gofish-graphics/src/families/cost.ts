@@ -39,7 +39,8 @@ export const overlap = bareKind(
 );
 
 /** How much the layout had to shrink: less for a larger scale, i.e., longer
- *  bars, a larger `fr`, a larger cell. */
+ *  bars, a larger `fr`, a larger cell. Scales are compared by ratio, so twice as
+ *  large counts the same for any of them. */
 export const shrink = bareKind(
   "Cost.shrink",
   (): FamilyTerm => ({ kind: "shrink" })

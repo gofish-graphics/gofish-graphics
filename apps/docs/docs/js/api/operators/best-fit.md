@@ -104,9 +104,9 @@ chart(fish, {
 ```
 
 A [`chart`](/js/api/core/chart) or a [`layer`](/js/api/operators/layer) that
-states `minimize` settles the choices and wraps inside it by its own terms, and what
-is around it sees only the box that results. One that states none is settled
-together with what is around it.
+states `minimize` settles the choices and wraps inside it by its own terms. What is
+around it cannot change them, and is charged for what is drawn there. One that states
+none is settled together with what is around it.
 
 ## One decision per call {#one-decision-per-call}
 

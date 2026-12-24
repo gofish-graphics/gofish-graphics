@@ -118,7 +118,9 @@ console.log("\n# labels in bars or after them, against every pick");
           ),
         0
       );
-      const c = [over, -scale, after.reduce((a, b) => a + b, 0)];
+      // Compared by ratio, and none at all is as bad as it gets.
+      const small = -Math.log(Math.max(scale, Number.MIN_VALUE));
+      const c = [over, small, after.reduce((a, b) => a + b, 0)];
       if (best === undefined || Cost.compareCharges(c, best) < 0) best = c;
     }
     const ok =
@@ -130,6 +132,82 @@ console.log("\n# labels in bars or after them, against every pick");
     else if (right === i) console.error(bars, room, cost, best);
   }
   check(`the best labels, ${right} of ${n}`, right === n);
+}
+
+console.log("\n# scales inside a layout that finds one, against every pick");
+{
+  // Two decisions. Each alternative has a thing of some pixels, one that grows
+  // with the scale of the whole, and boxes that find scales of their own or were
+  // laid out at one.
+  const makeOne = () => ({
+    px: upTo(40),
+    grows: 1 + upTo(9),
+    boxes: Array.from({ length: upTo(3) }, () => ({
+      w: 10 + upTo(50),
+      units: 1 + upTo(9),
+    })),
+    laidOut: upTo(2) === 0 ? [0.5 + 9 * random()] : [],
+  });
+  type One = ReturnType<typeof makeOne>;
+  const seenAt = (scale: number): Cost.Seen => ({
+    box: {
+      width: 0,
+      height: 0,
+      room: undefined,
+      tall: undefined,
+      scale,
+      root: false,
+      past: 0,
+      overlap: 0,
+    },
+  });
+  const partOf = ({ px, grows, boxes, laidOut }: One): Part =>
+    row([
+      leaf(px, 1, { seen: laidOut.map(seenAt) }),
+      leaf(line(grows), 1),
+      ...boxes.map(({ w, units }) =>
+        box(leaf(line(units), 1), { w, h: 5, fit: true })
+      ),
+    ]);
+  let [right, inside] = [0, 0];
+  const n = 600;
+  for (let i = 0; i < n; i++) {
+    const of = [0, 1].map(() => Array.from({ length: 2 + upTo(3) }, makeOne));
+    const room = 320 + upTo(200);
+    const { cost, picks } = solve(
+      row(of.map((ones, d) => alternatives(`${d}`, ones.map(partOf)))),
+      { room, fit: true, minimize: Cost.defaultCost() }
+    );
+    const all = of[0].flatMap((a, k) =>
+      of[1].map((b, j) => {
+        const both = [a, b];
+        const sum = (f: (o: One) => number) => f(a) + f(b);
+        const px = sum((o) => o.px + o.boxes.reduce((s, x) => s + x.w, 0));
+        const scale = (room - px) / sum((o) => o.grows);
+        const others = both.flatMap((o) => [
+          ...o.boxes.map((x) => x.w / x.units),
+          ...o.laidOut,
+        ]);
+        return {
+          cost: [scale, ...others].reduce((c, s) => c - Math.log(s), 0),
+          scale,
+          at: [k, j].join(),
+        };
+      })
+    );
+    const best = all.reduce((p, q) => (q.cost < p.cost ? q : p));
+    if (Math.max(...all.map((x) => x.scale)) > best.scale) inside++;
+    if (
+      near(cost[2], best.cost) &&
+      [...picks].sort().join() === `0,${best.at[0]},1,${best.at[2]}`
+    )
+      right++;
+  }
+  check(`the least by ratio, ${right} of ${n}`, right === n);
+  check(
+    `the scales inside change the pick, ${inside} times`,
+    inside > 50 && inside < n
+  );
 }
 
 console.log("\n# random descriptions, against every pick");

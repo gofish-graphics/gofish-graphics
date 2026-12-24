@@ -715,16 +715,31 @@ of a cost is the one read off a finished layout (`finishedCharge`,
 terms come two numbers that break a tie: how many alternatives past the first
 were taken, and, for wraps, how many parts are left after each break, so the
 first rows are the full ones. A chart or a layer that states `minimize` is the root
-of a solve (`Straightline.solving`): its decisions are settled by its own terms,
-and the solve around it sees its box. A solve is known across builds by its place, as a
+of a solve (`Straightline.solving`): its decisions are settled by its own terms. The
+solve around it cannot change them, but its cost counts all that is drawn there, rows
+and boxes alike (`seenIn`). So a solve inside another with the same terms, in a room
+that does not depend on the choices, picks what the outer one would. A solve is known across builds by its place, as a
 decision is.
 
-A term is charged for a box with its scale (`ScopeRegistry.solveOf`) and its room. The
+A term is charged for a box with its scale (`scaleOf`) and its room. `Cost.shrink()`
+charges `-log(scale)`, so scales are compared by ratio and a pixel of type is not
+weighed against a pixel of a bar. A scale counts once, and only if it says how large
+something is:
+
+- One that x and y share (`tiedUnit`) says how large all that is in a part it sizes is.
+  It counts, and no scale inside the part is one more.
+- Any other does not count where all it sizes are boxes whose content finds a scale of
+  its own on that axis, i.e., type as large as fits or another scope that is solved.
+  How high such a box is says nothing of how large what it holds is.
+- The rest count, e.g., the scale of bars.
+
+What states the size, an `fr` or data, is not asked. The scale of the parts of a wrap
+that grow (`claimInScale`) always counts, tied or not, and no scale in them is one
+more. By the second rule it would not count where each part is as high as it is in
+pixels and holds type as large as fits. The size of the type is then no line in the
+scale the rows are broken for, and the solver could not describe the wrap. The
 own size of a chart is its plot's, so its axes are added to both sides of the
-comparison, and the size of the render already has them in it (`plotGivenTo`). A part of
-a wrap whose claim has a slope (`claimInScale`) grows with a scale that is charged for
-already, so no scale in it is one more. What sizes the part, an `fr` or data, is not
-asked.
+comparison, and the size of the render already has them in it (`plotGivenTo`).
 
 **Settling many choices together.** Trying every straightline spec doubles the
 work with each place a row can break. So `settle` (`choice/settle.ts`) goes
@@ -736,7 +751,9 @@ those trees it describes every layout the choices can give, as parts in rows
 `fr(2)` and `datum(2)` are described alike. The solver has one scale. A part that
 grows on both axes is described so where the two are one scale (`inOneMeasure`), as an
 `aspectRatio` makes them. Any other such part is described at the size it was laid out
-at. `solve` keeps, for each part, only the layouts no other
+at, together with what the cost sees in it, which is charged by the same function as in
+a finished layout (`chargeSeen`). So is a solve inside this one. `solve` keeps, for each
+part, only the layouts no other
 beats, and finds the picks and the scale together. The solver only picks. The
 picked spec is then built and laid out like any other, so nothing the solver
 says is ever drawn.
@@ -776,7 +793,12 @@ are compared in order, so they are settled one at a time instead:
   every length is a number of pixels. A layout found on the way has a largest scale
   of its own, known exactly, so few scales are tried and the last digits are right.
   Where a room grows with the scale, as it does for a label inside a bar, layouts are
-  kept on ranges of scales (`atOnce`).
+  kept on ranges of scales (`atOnce`). So they are where a choice has other scales in
+  it, since those count as much as the one searched for. The logarithm in
+  `Cost.shrink()` is no line in the scale and needs not be one: the charge is taken when
+  a box is done, and its scale is a number by then. The scales
+  inside a chart are not known then, but most are a multiple of the chart's, e.g., of an
+  `fr` as long as a bar, and each is charged as that multiple.
 - **The height** (`inHeight`). A limit only adds to a cost, so the best layout with
   no limit is the best with one if it is within it. If it is not, every pixel of the
   height is charged for. A layout that reaches the limit is then charged the limit too

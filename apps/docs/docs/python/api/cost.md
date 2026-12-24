@@ -36,6 +36,9 @@ A chart or a layer with no `minimize` is settled with what is around it. A rende
 with none is settled by
 `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`.
 
+A cost charges for everything drawn in the chart or layer it is stated on, also for
+what a chart or a layer inside it settled by a `minimize` of its own.
+
 A term is a plain dict, `{"kind": ..., **params}`. The family is also a module
 of its own:
 
@@ -58,6 +61,18 @@ from gofish.cost import rows  # the same function as Cost.rows
 
 The labels are those of [`first_fit`](/python/api/operators/first-fit#the-check): the axes'
 tick and category labels, and the text of `.label()`.
+
+## `Cost.shrink()`
+
+A scale is the pixels one unit of the data takes, or one `fr`. Each scale is charged
+`-log(scale)`, so scales are compared by ratio: type at half its size costs as much as
+bars at half their length.
+
+A scale that `x` and `y` share, e.g., of an `fr` with an `aspectRatio`, is charged
+once, and what is inside a part it sizes is not charged again. The same goes for the
+scale of the parts of a wrap. Any other scale is charged unless all it sizes are boxes
+whose content finds a scale of its own on that axis, e.g., type as large as fits its
+box.
 
 ## `Cost.badness()`
 

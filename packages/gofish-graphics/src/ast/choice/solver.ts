@@ -57,9 +57,11 @@ import type {
   CostField,
   CostRow,
   CostTerm,
+  Seen,
 } from "./cost";
 import {
   CannotSettle,
+  chargeSeen,
   checkedCharge,
   compareCharges,
   compareScores,
@@ -97,9 +99,12 @@ type PartOf =
       /** How many alternatives past the first taking it means. */
       order?: number;
       picks?: readonly Pick[];
+      /** What the cost sees in it, where it is a part that is laid out. */
+      seen?: readonly Seen[];
     }
-  /** `rest`: how many parts of its wrap are after it. */
-  | { t: "br"; rest?: number; picks?: readonly Pick[] }
+  /** `rest`: how many parts of its wrap are after it. `gap`: the pixels between
+   *  the two rows. */
+  | { t: "br"; rest?: number; gap?: number; picks?: readonly Pick[] }
   | { t: "beside"; a: Part; b: Part }
   | { t: "choose"; parts: readonly Part[] }
   | { t: "edge"; a: Part }
@@ -113,6 +118,8 @@ type PartOf =
       h?: Len;
       /** Whether it finds a scale of its own, the largest that fits. */
       fit?: boolean;
+      /** The scale it has, where that is known. */
+      scale?: number;
       /** Whether what is beside it lines up with its middle, not with its
        *  first row. */
       centered?: boolean;
@@ -148,9 +155,9 @@ export const row = (parts: readonly Part[]): Part =>
     ? leaf(0)
     : parts.reduceRight((rest, first) => beside(first, rest));
 
-/** Parts under each other, from one left edge. */
-export const column = (parts: readonly Part[]): Part =>
-  edge(row(parts.flatMap((p, i) => (i === 0 ? [p] : [br(), p]))));
+/** Parts under each other, from one left edge, `gap` between each two. */
+export const column = (parts: readonly Part[], gap = 0): Part =>
+  edge(row(parts.flatMap((p, i) => (i === 0 ? [p] : [br({ gap }), p]))));
 
 /** The alternatives of `decision`, in order: taking one after the first counts
  *  against a tie. */
@@ -314,6 +321,9 @@ type Layout = {
 };
 type Unranged = Omit<Layout, "lo" | "hi">;
 
+/** The box of a scale that only its scale is known of. */
+const NO_BOX = { width: 0, height: 0, root: false };
+
 const NONE: readonly [Len, Len] = [0, 0];
 const FREE: readonly Len[] = [];
 
@@ -463,8 +473,9 @@ const GROWS: readonly CostTerm["kind"][] = [
  * ends at the exact scale: the first one that is too large just past it.
  *
  * Undefined where that does not hold: where a room grows with the scale, e.g.,
- * a label in a bar, where the scale is not what is best next, or where nothing
- * fits at any scale.
+ * a label in a bar, where the scale is not what is best next, where a choice
+ * has other scales in it, which count as much, or where nothing fits at any
+ * scale.
  */
 function atLargest(root: Part, search: Search): Found | undefined {
   const { minimize, tall, from } = search.given;
@@ -477,6 +488,7 @@ function atLargest(root: Part, search: Search): Found | undefined {
       .slice(at + 1)
       .every((t) => t.reads?.includes("scale") === false) ||
     !growsWithScale(root) ||
+    choosesScales(root) ||
     !oneLimit(minimize, tall)
   )
     return undefined;
@@ -541,6 +553,22 @@ const ROUNDING = 1e-6;
 function hasChoice(p: Part): boolean {
   for (const q of everyPart(p))
     if (q.t === "choose" && q.parts.length > 1) return true;
+  return false;
+}
+
+/** Whether a choice in `p` has a scale in one of its alternatives that is not the
+ *  one of `p`. */
+function choosesScales(p: Part): boolean {
+  const hasScale = (q: Part): boolean =>
+    (q.t === "box" && (q.fit === true || q.scale !== undefined)) ||
+    (q.t === "leaf" &&
+      q.seen?.some((s) => "box" in s && s.box.scale !== undefined) === true);
+  for (const q of everyPart(p, false))
+    if (
+      q.t === "choose" &&
+      q.parts.some((a) => [...everyPart(a)].some(hasScale))
+    )
+      return true;
   return false;
 }
 
@@ -631,6 +659,11 @@ type Given = {
   minimize: Cost;
   /** A scale near the one it finds, if that is known. */
   from?: number;
+  /** The scale it has, where it finds none. */
+  scale?: number;
+  /** The scales charged for in it, each as a multiple of the one it finds. Only
+   *  that one, if omitted. */
+  scales?: readonly number[];
   /** How deep the root is. */
   depth?: number;
   /** Whether it is the whole layout. */
@@ -672,6 +705,12 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
   const fit = fits && heights === "limited";
   const tall = heights === "limited" ? given.tall : undefined;
   const knows = readCost(cost);
+  // A length with a scale in it is refused by a term that cannot take it.
+  const terms = cost.map((t) => ({
+    ...t,
+    row: t.row && ((r: CostRow) => checkedCharge(t.row!(r)) as number),
+    box: t.box && ((b: CostBox) => checkedCharge(t.box!(b)) as number),
+  }));
 
   // A part used in two places is worked out once for each start.
   const seen = new Set<Part>();
@@ -738,11 +777,9 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
       depth: r.at.depth,
       last,
       prev: r.prev,
-      // A length with a scale in it is refused by a term that cannot take it
-      // (`checkedCharge`).
     } as unknown as CostRow;
     return {
-      cost: cost.map((t) => checkedCharge(t.row?.(event) ?? 0)),
+      cost: terms.map((t) => t.row?.(event) ?? 0),
       prev: knows.carries?.carry!(event),
     };
   };
@@ -755,8 +792,23 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
     root: boolean;
   }) => {
     const event = { ...b, past: 0, overlap: 0 } as unknown as CostBox;
-    return cost.map((t) => checkedCharge(t.box?.(event) ?? 0));
+    return terms.map((t) => t.box?.(event) ?? 0);
   };
+  /** What is charged for what is seen in a part that is laid out. What of it is
+   *  in no room of its own depends on where the part starts. */
+  const chargeLaidOut = (
+    { seen = [], id }: Extract<Part, { t: "leaf" }>,
+    { end, room, at: { depth } }: Start
+  ): readonly Len[] => {
+    if (seen.length === 0) return FREE;
+    const charged = () => chargeSeen(terms, seen, { end, room, depth });
+    if (seen.some((s) => "rows" in s && s.room === undefined)) return charged();
+    const key = `${id},${depth}`;
+    let known = laidOut.get(key);
+    if (known === undefined) laidOut.set(key, (known = charged()));
+    return known;
+  };
+  const laidOut = new Map<string, readonly Len[]>();
   /** What breaks a tie, after the terms: see `finishedCharge`. */
   const tieCost = (order = 0, rest = 0): readonly Len[] =>
     (order && ties !== "none") || (rest && ties === "all")
@@ -1191,6 +1243,7 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
             room: Math.min(w, p.room ?? Infinity),
             tall: h,
             fit: p.fit,
+            scale: p.scale,
             minimize: given.minimize,
             depth: depth + 1,
             root: false,
@@ -1238,6 +1291,7 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
       const done = (): Unranged => {
         const { up, down, width, cost } = finished(q, {
           fit: p.fit,
+          scale: p.scale,
           most: offered,
           room: p.w ?? p.room,
           tall: p.h,
@@ -1285,6 +1339,8 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
     q: Inside & { lo: number; hi: number },
     b: {
       fit?: boolean;
+      scale?: number;
+      scales?: readonly number[];
       /** The width what is in it may take, which finds the scale. */
       most: Len;
       room?: Len;
@@ -1297,6 +1353,11 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
     const read = (f: Len) => (scale === undefined ? f : readAt(f, scale));
     const [up, down, width] = [read(q.up), read(q.down), read(q.width)];
     let cost: readonly Len[] = q.cost.map((f) => settled(read(f)));
+    const found = scale ?? b.scale;
+    const [own, ...others] =
+      found === undefined
+        ? []
+        : (b.scales ?? [1]).map((by) => times(by, found));
     if (b.counted)
       cost = addCosts(
         cost,
@@ -1305,10 +1366,12 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
           height: plus(up, down),
           room: b.room,
           tall: b.tall,
-          scale,
+          scale: own,
           root: b.root,
         })
       );
+    for (const s of others)
+      cost = addCosts(cost, chargeBox({ ...NO_BOX, scale: s }));
     return { scale, up, down, width, cost };
   };
 
@@ -1347,7 +1410,7 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
             p.w,
             above,
             minus(p.h, above),
-            tieCost(p.order),
+            addCosts(chargeLaidOut(p, r), tieCost(p.order)),
             p,
             p.loose
           );
@@ -1355,6 +1418,8 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
       case "br":
         return onRange(0, Infinity, () => {
           const row = chargeRow(r, false);
+          const { gap = 0 } = p;
+          const cost = addCosts(row.cost, tieCost(0, p.rest));
           return {
             end: r.at.left,
             gaps: 0,
@@ -1365,8 +1430,11 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
             right: r.at.left,
             first: NONE,
             last: NONE,
-            between: 0,
-            cost: addCosts(row.cost, tieCost(0, p.rest)),
+            between: gap,
+            cost:
+              gap && r.at.reads.height === "charged"
+                ? addCosts(cost, heightCost(gap))
+                : cost,
             trace: p,
           };
         });
@@ -1414,6 +1482,8 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
         for (const f of onRange(q.lo, q.hi, () =>
           finished(q, {
             fit,
+            scale: given.scale,
+            scales: given.scales,
             most: room,
             room,
             tall,
@@ -1469,12 +1539,13 @@ const leastStart = (p: Part): number =>
         ? Math.min(...p.parts.map(leastStart))
         : 0;
 
-/** At most how high a row of things in `p` is: the most above the line of a
- *  row and the most below it. A box is as high as what is in it, which is not
+/** At most how much higher a new row in `p` makes the whole: the gap before it,
+ *  and the most above the line of a row and the most below it. A box is as high as what is in it, which is not
  *  known yet, unless it has a height. */
 function tallestIn(p: Part): number {
-  let [above, below] = [0, 0];
+  let [above, below, gap] = [0, 0, 0];
   for (const q of everyPart(p)) {
+    if (q.t === "br") gap = Math.max(gap, q.gap ?? 0);
     if (q.t !== "leaf" && q.t !== "box") continue;
     if (q.h === undefined) return Infinity;
     const up = (q.t === "leaf" ? q.above : undefined) ?? times(0.5, q.h);
@@ -1483,7 +1554,7 @@ function tallestIn(p: Part): number {
     above = Math.max(above, up);
     below = Math.max(below, down);
   }
-  return above + below;
+  return gap + above + below;
 }
 
 /** Whether `p` starts with a new row. */
