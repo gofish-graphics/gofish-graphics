@@ -100,8 +100,11 @@ export class GoFishRef {
   /** The target's local box, read by `layout` (see `intrinsicDims`). */
   private targetDims?: Dimensions;
   /** The common ancestor of this ref and its target, set by `layout`: the
-   *  ref stands where its target is, read through it (see `transform`). */
+   *  ref stands where its target is, read through it (see `transform`). It
+   *  has none when the ref is in no tree: it then stands on the canvas, so
+   *  its box is where its target is drawn (a tooltip reads its mark so). */
   private lca?: GoFishAST;
+  private _laidOut = false;
   /** The coordinate space it reads its target across ({@link crossing}),
    *  set by `layout`. Every read of a laid-out ref asks it, so it is not
    *  walked for each time. */
@@ -123,12 +126,12 @@ export class GoFishRef {
    *  constrained child in its solve, after laying out its other children),
    *  and the ref follows it. */
   public get transform(): Transform | undefined {
-    if (this.lca === undefined || !this.selectedNode) return undefined;
+    if (!this._laidOut || !this.selectedNode) return undefined;
     return { translate: [this.translateOn(0), this.translateOn(1)] };
   }
   /** The ref's translate on one axis (see {@link transform}). */
   private translateOn(dir: Direction): number | undefined {
-    if (this.lca === undefined || !this.selectedNode) return undefined;
+    if (!this._laidOut || !this.selectedNode) return undefined;
     // Across a coordinate space the ref's local box is in the space's own
     // frame (`intrinsicDims`), so the walk starts at the space. Else it
     // starts at the target, or at the row of it the ref stands for.
@@ -154,7 +157,7 @@ export class GoFishRef {
    * interior out after the ref, or again.
    */
   private get intrinsicDims(): Dimensions | undefined {
-    if (this.lca === undefined || !this.selectedNode) return undefined;
+    if (!this._laidOut || !this.selectedNode) return undefined;
     if (this.across !== undefined)
       return drawnBox(this.selectedNode, this.across, this._row);
     return this._row === undefined
@@ -255,7 +258,7 @@ export class GoFishRef {
 
   /** Whether a tree was laid out with this ref in it (`GoFishNode.laidOut`). */
   public get laidOut(): boolean {
-    return this.lca !== undefined;
+    return this._laidOut;
   }
 
   /** This ref as another place holds it: its target as written, and its
@@ -483,6 +486,7 @@ export class GoFishRef {
     // The ref's own translate is never part of the walks, so laying the
     // ref out again reads the same place (#928).
     this.lca = findLeastCommonAncestor(this, this.selectedNode);
+    this._laidOut = true;
     this.across = this.crossing();
     this.pinned = [undefined, undefined];
 
@@ -1207,10 +1211,12 @@ export const findPathToRoot = (node: GoFishAST): GoFishAST[] => {
   return path;
 };
 
+/** The nearest node both are inside, or undefined when they are in no one
+ *  tree. */
 export const findLeastCommonAncestor = (
   node1: GoFishAST,
   node2: GoFishAST
-): GoFishAST => {
+): GoFishAST | undefined => {
   const path1 = findPathToRoot(node1);
   const path2 = findPathToRoot(node2);
 

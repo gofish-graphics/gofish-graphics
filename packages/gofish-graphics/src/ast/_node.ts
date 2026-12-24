@@ -91,7 +91,6 @@ import {
 } from "./coordinateTransforms/bake";
 import { Frontend, type DisplayList } from "gofish-ir";
 import { setLiveSlots } from "../interaction/liveSlots";
-import { walkItems } from "../interaction/runtime";
 import { readLive, sharedDecision } from "../interaction/live";
 import type { LiveValue } from "../interaction/live";
 import type { AnimationRule } from "../animation/paint";
@@ -1252,13 +1251,6 @@ const collectGlyphUnits = (root: GoFishNode): Map<GoFishNode, UnitVar[]> => {
   return byScope;
 };
 
-/** Make every item in `items`, the items of groups and of composites'
- *  operands included, no pointer target (`GoFishNode.overlay`). */
-const clearPointerEvents = (items: DisplayList.DisplayItem[]): void =>
-  walkItems(items, (item) => {
-    item.style = { ...item.style, pointerEvents: "none" };
-  });
-
 /**
  * A node's size-claim hook: its per-axis {@link Extent} (undefined on an axis
  * whose type is not continuous). It runs in its own walk, after every type is
@@ -1773,12 +1765,6 @@ export class GoFishNode {
    *  all its items when it draws none itself. A static drawing shows it on
    *  hover. */
   public title?: (row: number) => string | undefined;
-  /** Set on a node drawn over the graphic, inside it (a tooltip's box and
-   *  the marker on a line's point): nothing it draws is a pointer target
-   *  (its items paint with `pointerEvents: "none"`), and the canvas is
-   *  sized without it (`drawnOverflow` in `gofish.tsx`), so opening it
-   *  moves nothing else. */
-  public overlay?: true;
   /** Set on a legend the library draws (`legends/guides.ts`): its rows are a
    *  scale's values, not data, so what it draws is chrome, with no datum
    *  under the pointer, as an axis's ticks are. */
@@ -4089,12 +4075,11 @@ export class GoFishNode {
   }
 
   /**
-   * Whether this node or an ancestor is an overlay, no pointer target
-   * ({@link overlay}), or a guide ({@link _guide}).
+   * Whether this node or an ancestor is a guide ({@link _guide}).
    */
-  private under(flag: "overlay" | "_guide"): boolean {
+  private inGuide(): boolean {
     for (let n: unknown = this; n instanceof GoFishNode; n = n.parent)
-      if (n[flag]) return true;
+      if (n._guide) return true;
     return false;
   }
 
@@ -5671,8 +5656,7 @@ export class GoFishNode {
     }
     // A container lowers its leaves through their own `lowerWith`, so each
     // node looks up its ancestors for the flag, as for visibility.
-    if (items.length > 0 && this.under("overlay")) clearPointerEvents(items);
-    if (items.length > 0 && this.under("_guide"))
+    if (items.length > 0 && this.inGuide())
       for (const item of items) {
         item.datum = undefined;
         item.role = roleFor(undefined);

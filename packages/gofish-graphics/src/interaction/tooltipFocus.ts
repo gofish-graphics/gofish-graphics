@@ -14,8 +14,8 @@
  * candidates, one per mark, from the drawn items' boxes (the layout's, not
  * the DOM's) and from where the layout placed each mark. On each event it
  * runs the focus behavior (`focus.ts`), and only when the focused key
- * changes does it invalidate the charts that read it, so a chart re-runs its
- * layout once per change of focus, not once per pointer move.
+ * changes is it out of date (`FramePart`): the box is drawn again once per
+ * change of focus, not once per pointer move, and the chart is not.
  *
  * A mark drawn through rows (a line in shape form) is one candidate with a
  * point per row (`Candidate.points`, from where its display item draws
@@ -26,14 +26,20 @@
  */
 import type { DisplayList } from "gofish-ir";
 import type {
+  FramePart,
   InputPrimitive,
   InteractionEventType,
   InteractionFrame,
-  SpecInvalidator,
   SvgPoint,
 } from "./types";
 import type { Registrar } from "./resolveContext";
-import { itemBox, walkItems, type Affine } from "./runtime";
+import type { KeptFrame } from "../ast/keptFrame";
+import {
+  itemBox,
+  walkItems,
+  type Affine,
+  type InteractionRuntime,
+} from "./runtime";
 import {
   defaultFocus,
   type Box,
@@ -61,7 +67,7 @@ import {
 } from "../ast/underlyingSpace";
 import type { MarkAt } from "../ast/_ref";
 
-/** A mark a tooltip may describe, as one resolve made it. */
+/** A mark a tooltip may describe, in the chart on screen. */
 export type FocusMark = {
   /** Derived from the mark's `.tooltip()` call and data (`tooltipKey`), so
    *  it survives a re-run, which makes every node anew (#673). Marks with
@@ -73,10 +79,10 @@ export type FocusMark = {
 /**
  * The focused row of a mark drawn through rows: its place among the mark's
  * rows, and the color of the line that drew it. The place,
- * not the row: the focus is chosen on one resolve's nodes and read on the
- * next one's, whose rows are new objects when the flow makes them anew (a
+ * not the row: a held focus outlives the resolve it was chosen on, and the
+ * next one's rows are new objects when the flow makes them anew (a
  * `derive` that copies its rows, any Python `derive`), so the row is found
- * by its place in the new mark's rows (`rowAt`).
+ * by its place in the mark's rows (`rowAt`).
  */
 export type FocusPoint = { index: number; color?: string };
 
@@ -93,11 +99,11 @@ const POINTER_EVENTS: InteractionEventType[] = [
   "pointerleave",
 ];
 
-/** A chart's tooltip focus: the focused mark's key and row, and the marks
- *  of the last resolve, of every `.tooltip()` in the chart. */
-export class TooltipFocus implements InputPrimitive {
-  private readonly readers = new Set<SpecInvalidator>();
-  readonly specReaders = [this.readers];
+/** A chart's tooltip focus: the focused mark's key and row, chosen among the
+ *  marks with a `.tooltip()` of the chart on screen. */
+export class TooltipFocus implements InputPrimitive, FramePart {
+  /** No spec reads it: what it changes is the box, a part of the frame. */
+  readonly specReaders = [];
   readonly events = POINTER_EVENTS;
   readonly needsFrame = true;
   /** The focused mark's key, or undefined with no focus. */
@@ -105,17 +111,15 @@ export class TooltipFocus implements InputPrimitive {
   /** On a mark drawn through rows, the focused row (`Candidate.points`);
    *  undefined on any other mark. */
   point: FocusPoint | undefined;
-  private marks: (() => FocusMark[])[] = [];
-  /** The marks of the lowerings since the last frame. A resolve can lay
-   *  its chart out more than once (a spec with `firstFit` choices, or
-   *  `label.angle: "auto"`, lays out one straightline spec per run) and
-   *  paint any one of the runs, not always the last, so the next
-   *  frame reads them all: only the painted run's nodes have items in it
-   *  (`candidatesOf`). */
-  private lowered: (() => FocusMark[])[] | undefined;
-  /** What the last frame drew. */
-  private items: DisplayList.DisplayItem[] = [];
-  /** The candidates of the last frame, and, by key, each candidate and
+  private runtime: InteractionRuntime | undefined;
+  /** The frame on screen. */
+  private frame: InteractionFrame | undefined;
+  /** Its marks with a tooltip ({@link marks}). */
+  private listed: FocusMark[] | undefined;
+  /** The first of them with each key: marks with one key are one
+   *  candidate, and the box is beside the first. */
+  private byKey: Map<string, FocusMark> | undefined;
+  /** The candidates of the frame, and, by key, each candidate and
    *  each point of one, with the mark it belongs to: made at the first
    *  event on the frame ({@link choices}), so a chart no pointer is on makes
    *  none. */
@@ -131,30 +135,19 @@ export class TooltipFocus implements InputPrimitive {
 
   constructor(private readonly behavior: FocusBehavior = defaultFocus) {}
 
-  /**
-   * Called by each resolve of a mark with the tooltip: the input registers
-   * with `registrar` (so the chart publishes frames to it and wires its
-   * events), and the chart becomes a reader of its key (so a change of
-   * focus re-runs it).
-   */
-  read(registrar: Registrar): void {
-    registrar.registerInput(this);
-    this.readers.add(registrar);
+  attach(runtime: InteractionRuntime): void {
+    this.runtime = runtime;
   }
 
-  /** Called by each lowering of the tooltip (`tooltip.ts`) with the marks
-   *  with a tooltip in the whole render, before it draws the box. It takes
-   *  a function that lists them, which only an event on the frame calls. */
-  use(marks: () => FocusMark[]): void {
-    (this.lowered ??= []).push(marks);
+  /** The marks with a tooltip on the frame, listed once, when a pointer or a
+   *  held focus asks for them. */
+  private marks(): FocusMark[] {
+    return (this.listed ??= this.frame?.tooltips?.() ?? []);
   }
 
   private choices(): NonNullable<TooltipFocus["made"]> {
     if (this.made !== undefined) return this.made;
-    const candidates = candidatesOf(
-      this.items,
-      this.marks.flatMap((marks) => marks())
-    );
+    const candidates = candidatesOf(this.frame?.items ?? [], this.marks());
     const byKey = new Map<unknown, { choice: Candidate; mark: Candidate }>();
     for (const c of candidates) {
       byKey.set(c.key, { choice: c, mark: c });
@@ -164,7 +157,7 @@ export class TooltipFocus implements InputPrimitive {
   }
 
   /** The focused candidate: the focused point, or the focused mark. */
-  private focused(): Candidate | undefined {
+  private current(): Candidate | undefined {
     if (this.key === undefined) return undefined;
     const mark = this.choices().byKey.get(this.key)?.mark;
     const point = this.point;
@@ -173,12 +166,28 @@ export class TooltipFocus implements InputPrimitive {
       : mark?.points?.find((p: PointCandidate) => p.index === point.index);
   }
 
-  onFrame(frame: InteractionFrame): void {
-    if (this.lowered !== undefined) {
-      this.marks = this.lowered;
-      this.lowered = undefined;
+  /** What the box describes: the mark on the frame with the focused key, and
+   *  its focused row. */
+  focused(): { mark: FocusMark; point: FocusPoint | undefined } | undefined {
+    if (this.key === undefined) return undefined;
+    if (this.byKey === undefined) {
+      this.byKey = new Map();
+      for (const m of this.marks())
+        if (!this.byKey.has(m.key)) this.byKey.set(m.key, m);
     }
-    this.items = frame.items;
+    const mark = this.byKey.get(this.key);
+    return mark && { mark, point: this.point };
+  }
+
+  /** The box is the part of the frame a change of focus makes out of date. */
+  redraw(frame: KeptFrame): Promise<void> {
+    return frame.drawTooltip();
+  }
+
+  onFrame(frame: InteractionFrame): void {
+    this.frame = frame;
+    this.listed = undefined;
+    this.byKey = undefined;
     this.made = undefined;
   }
 
@@ -186,12 +195,12 @@ export class TooltipFocus implements InputPrimitive {
   detach(): void {
     this.key = undefined;
     this.point = undefined;
-    this.marks = [];
-    this.lowered = undefined;
-    this.items = [];
+    this.runtime = undefined;
+    this.frame = undefined;
+    this.listed = undefined;
+    this.byKey = undefined;
     this.made = undefined;
     this.pointer = undefined;
-    this.readers.clear();
   }
 
   onEvent(
@@ -213,8 +222,8 @@ export class TooltipFocus implements InputPrimitive {
     this.choose();
   }
 
-  /** Run the behavior on the current pointer and candidates, and invalidate
-   *  the readers when the focused mark or point changes. */
+  /** Run the behavior on the current pointer and candidates, and have the box
+   *  drawn again when the focused mark or point changes. */
   private choose(): void {
     // The box is no pointer target: the behavior runs on the frame's
     // geometry, as if the box were not there, so a mark or a row under the
@@ -224,7 +233,7 @@ export class TooltipFocus implements InputPrimitive {
     const choice = this.behavior({
       pointer: this.pointer,
       candidates,
-      current: this.focused(),
+      current: this.current(),
       clicked: false,
     });
     const found = choice && byKey.get(choice.key);
@@ -239,7 +248,7 @@ export class TooltipFocus implements InputPrimitive {
     if (key === this.key && point?.index === this.point?.index) return;
     this.key = key;
     this.point = point;
-    for (const r of this.readers) r.invalidate();
+    this.runtime?.invalidate(this);
   }
 }
 
@@ -257,10 +266,10 @@ export class TooltipFocus implements InputPrimitive {
  */
 const focuses = new WeakMap<Registrar, TooltipFocus>();
 
-/** Whether the chart `registrar` renders resolved a mark with a tooltip:
- *  a chart without one lowers no tooltip layer. */
-export const hasTooltips = (registrar: Registrar | undefined): boolean =>
-  registrar !== undefined && focuses.has(registrar);
+/** The focus of the chart `registrar` renders, or undefined when no resolve
+ *  of it met a `.tooltip()`. */
+export const focusIn = (registrar: Registrar): TooltipFocus | undefined =>
+  focuses.get(registrar);
 
 /** The focus of the chart `registrar` renders, made on its first resolve
  *  that met a `.tooltip()`. */

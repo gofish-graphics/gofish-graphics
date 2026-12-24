@@ -666,16 +666,16 @@ console.log("# a disposed chart's focus lets go");
 {
   const runtime = new InteractionRuntime();
   const focus = new TooltipFocus();
-  focus.read(runtime);
-  focus.use(() => [{ key: "k", node: { uid: "a", children: [] } as any, rows: [] }]);
+  runtime.registerInput(focus);
+  runtime.publishFrame({
+    items: [],
+    tooltips: () => [{ key: "k", node: { uid: "a", children: [] } as any, rows: [] }],
+  });
   focus.key = "k";
+  const held = focus.focused() !== undefined;
   runtime.dispose();
-  check(
-    "dispose: no key, no marks, no reader",
-    focus.key === undefined &&
-      (focus as any).marks.length === 0 &&
-      focus.specReaders[0].size === 0
-  );
+  focus.key = "k";
+  check("dispose: no marks", held && focus.focused() === undefined);
 }
 
 /* -------------------------------- format --------------------------------- */

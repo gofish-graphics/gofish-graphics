@@ -9,10 +9,10 @@
  * the chart builder.
  */
 import { GoFishNode } from "../_node";
-import { GoFishRef } from "../_ref";
+import { GoFishRef, marksOf, type MarkAt } from "../_ref";
 import { copyColumnTypes } from "../schema";
 import type { Registrar } from "../../interaction/resolveContext";
-import { focusOf, type TooltipFocus } from "../../interaction/tooltipFocus";
+import { focusOf, type FocusMark } from "../../interaction/tooltipFocus";
 import {
   rowsOfDatum,
   rowTooltipRows,
@@ -38,35 +38,45 @@ export type TooltipCall = {
  *  mark was drawn from, its key, and the rows its box shows, of its focused
  *  row `point` when it is drawn through rows (`GoFishNode.throughRows`) and
  *  the focus is on one of them. The keys and the rows of a box are made when
- *  they are asked for, which only a pointer or a held focus does. `focus` is
- *  the focus of the chart that resolved the node. */
-export type TooltipRequest = {
+ *  they are asked for, which only a pointer or a held focus does. */
+type TooltipRequest = {
   rows(row: number): unknown[];
   key(row: number): string;
   content(row: number, point?: { row: unknown }): TooltipRow[];
-  focus: TooltipFocus;
 };
 
 const requests = new WeakMap<GoFishNode, TooltipRequest>();
 
-/** Every node under `root` (itself included) with a request, in tree
- *  order, each with its request, which is taken off it: a later lowering
- *  of the same tree draws no second box. */
-export function takeTooltips(
-  root: GoFishNode
-): { node: GoFishNode; request: TooltipRequest }[] {
-  const out: { node: GoFishNode; request: TooltipRequest }[] = [];
+/** Every mark under `root` (itself included) with a tooltip, in tree order.
+ *  Its key and its rows are read when they are asked for. */
+export function tooltipMarks(root: GoFishNode): FocusMark[] {
+  const out: FocusMark[] = [];
   const walk = (n: GoFishNode) => {
     const request = requests.get(n);
-    if (request !== undefined) {
-      out.push({ node: n, request });
-      requests.delete(n);
-    }
+    if (request !== undefined)
+      marksOf(n).forEach((mark, i) =>
+        out.push({
+          ...mark,
+          get key() {
+            return request.key(i);
+          },
+          get rows() {
+            return request.rows(i);
+          },
+        })
+      );
     for (const c of n.children) if (c instanceof GoFishNode) walk(c);
   };
   walk(root);
   return out;
 }
+
+/** The rows the box of `mark`, one of {@link tooltipMarks}, shows: of its
+ *  focused row `point`, when the focus is on one. */
+export const tooltipContent = (
+  { node, row = 0 }: MarkAt,
+  point: { row: unknown } | undefined
+): TooltipRow[] => requests.get(node)!.content(row, point);
 
 /**
  * The key of a mark, from its rows: equal rows, equal keys, across the
@@ -114,8 +124,9 @@ function valueKey(value: unknown): string {
  * each of `datums`. In a static drawing, the rows a mark's box would show are
  * the `title` of its items. In a
  * live chart (`registrar`), which paints no titles, the node's request is
- * recorded for the tooltip layer, and the mark reads its chart's focus
- * there, as a spec reads an input, so a change of focus re-runs the chart.
+ * recorded for the box (`tooltip.ts`), and the chart gets its focus, the
+ * input a pointer moves. The spec does not read it: a change of focus draws
+ * the box again, not the chart.
  * A field list is checked here either way, so a field that is not there
  * fails the render, not a hover. On a node drawn through its rows (a line),
  * a field list names the rows' fields: the box shows them for one row, and
@@ -147,8 +158,7 @@ export function recordTooltip(
     };
     return;
   }
-  const focus = focusOf(registrar);
-  focus.read(registrar);
+  registrar.registerInput(focusOf(registrar));
   const keys: string[] = [];
   requests.set(node, {
     rows: rowsAt,
@@ -164,6 +174,5 @@ export function recordTooltip(
             { rows: copyColumnTypes([point.row], rowsAt(row)), wire },
             fields
           ),
-    focus,
   });
 }

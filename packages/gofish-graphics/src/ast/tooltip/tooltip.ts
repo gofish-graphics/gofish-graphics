@@ -1,13 +1,11 @@
 // <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
-// @wiki Labels — /internals/frontend/labels
 // @wiki The Mark Factory — /internals/frontend/mark-factory
 // </gofish-wiki>
 
 /**
  * `.tooltip()` (#1395): a box that describes the mark under the pointer.
  *
- * A tooltip is a layer over its selection, as a label is
- * (`selectionLayer.ts`): written out, a mark's `.tooltip()` is
+ * Written out, a mark's `.tooltip()` is a layer over its selection:
  *
  *     .layer(
  *       chart(selectAll(<the mark>))
@@ -19,33 +17,29 @@
  * and the box is ordinary marks: a rounded rect around a column of names
  * and a column of values. On a mark drawn through rows (a line), the focus
  * is one row, and the box shows that row, beside its point, with a marker
- * on the point. The tier goes on the render root, over the whole
- * graphic: its box paints over the marks, their labels and the chrome, and
- * stays inside the graphic. The box is ink (it takes no room, so opening it
- * moves nothing), and nothing it draws is a pointer target. With no focus
- * the selection is empty and nothing is lowered, so the drawing is the
- * drawing without `.tooltip()`.
+ * on the point.
  *
- * The one entry point is {@link tooltipLayer}, which the render lowers
- * after the labels (`gofish.tsx`).
+ * It takes no room and nothing in the chart reads it, so it is not laid out
+ * with the chart, as a label's layer is. It is a drawing of its own, laid out
+ * alone and drawn over the chart that is on screen (`keptFrame.ts`), so
+ * opening it moves nothing and costs what the box does. It paints over the
+ * marks, their labels and the chrome, and stays inside the graphic. Nothing
+ * it draws is a pointer target.
  */
-import { GoFishNode } from "../_node";
+import type { DisplayList } from "gofish-ir";
+import type { GoFishNode, Placeable } from "../_node";
+import { lowerToDisplayList } from "../displayList/lower";
+import { runLayout } from "../gofish";
 import { text } from "../shapes/text";
 import { spread } from "../graphicalOperators/spread";
 import { circle, enclose } from "../marks/chart";
 import { LayerContext, resolveMarkResult } from "../marks/markResult";
-import type { SelectionLayer } from "../selectionLayer";
 import { selectMark } from "../marks/resolveRefData";
-import { marksOf, type MarkAt } from "../_ref";
-import {
-  rowAt,
-  type FocusMark,
-  type TooltipFocus,
-} from "../../interaction/tooltipFocus";
-import { createTooltipPlaceConstraint } from "./place";
+import { walkItems } from "../../interaction/runtime";
+import { rowAt, type TooltipFocus } from "../../interaction/tooltipFocus";
 import type { TooltipRow } from "./content";
-import { takeTooltips } from "./request";
-import { MARKER_RADIUS } from "./place";
+import { MARKER_RADIUS, seatBeside } from "./place";
+import { tooltipContent } from "./request";
 
 /** The box: a column of muted, right-aligned names beside a column of
  *  left-aligned values, in a white rounded rect. */
@@ -79,113 +73,63 @@ function box(rows: readonly TooltipRow[]) {
   );
 }
 
-/** One focused mark: the mark, the rows its box shows, and the focused
- *  row on a mark drawn through rows. */
-type TooltipEntry = {
-  mark: MarkAt;
-  rows: TooltipRow[];
-  point: { row: unknown; color?: string } | undefined;
+/** `mark`, a mark that takes no data, as a drawing of its own: laid out by
+ *  the pipeline every chart goes through. */
+const layOutAlone = async (mark: unknown): Promise<GoFishNode> => {
+  const node = await resolveMarkResult(mark as any, new LayerContext());
+  return (await runLayout({ axes: false, legend: false }, node)).child;
+};
+
+/** The items of `node`, a drawing of its own, with its box's start at
+ *  `at`, none of them a pointer target. */
+const drawnAt = (
+  node: GoFishNode,
+  at: [number, number]
+): DisplayList.DisplayItem[] => {
+  node.pinAnchor("x", at[0], "min");
+  node.pinAnchor("y", at[1], "min");
+  const items = lowerToDisplayList(node);
+  walkItems(items, (item) => {
+    item.style = { ...item.style, pointerEvents: "none" };
+  });
+  return items;
 };
 
 /**
- * `.tooltip()` as a layer over its selection (`selectionLayer.ts`). Its
- * stamps are the requests the marks recorded (`takeTooltips`); each call's
- * focus gets the call's marks in the whole render, as candidates, and the
- * selection is the first mark with the focused key (marks with one key are
- * one candidate). Its home is the render root. The tier over it is, per
- * entry, a ref to the mark and its box (and, on a row of a line, the
- * marker on its point), seated after the solve beside the mark, or the
- * row's point, and inside the graphic (`tooltipPlace`).
+ * What the tooltip of `focused` draws over the chart laid out as `root`, in
+ * the canvas's pixels: the marker on the focused row of a line, then the box,
+ * beside the mark (`seatBeside`) and inside the root's box. Nothing with no
+ * focus. The mark is read through a ref that is in no tree, whose box is
+ * where the chart draws the mark (`GoFishRef.lca`), so the chart's tree is
+ * read and not changed.
  */
-export const tooltipLayer: SelectionLayer<TooltipEntry, null> = {
-  take(root) {
-    const byFocus = new Map<TooltipFocus, (() => FocusMark[])[]>();
-    const entries: TooltipEntry[] = [];
-    // The focuses that have their entry: the first mark with the key wins.
-    const found = new Set<TooltipFocus>();
-    for (const { node, request } of takeTooltips(root)) {
-      const focus = request.focus;
-      const marks = marksOf(node);
-      const uses = byFocus.get(focus) ?? [];
-      byFocus.set(focus, uses);
-      uses.push(() =>
-        marks.map((mark, i) => ({
-          ...mark,
-          key: request.key(i),
-          rows: request.rows(i),
-        }))
-      );
-      if (focus.key === undefined || found.has(focus)) continue;
-      const i = marks.findIndex((_, i) => request.key(i) === focus.key);
-      if (i < 0) continue;
-      found.add(focus);
-      // The focused row of this tree, by its place (`FocusPoint`).
-      const point = focus.point && {
-        row: rowAt(request.rows(i), focus.point),
-        color: focus.point.color,
-      };
-      entries.push({
-        mark: marks[i],
-        rows: request.content(i, point),
-        point,
-      });
-    }
-    for (const [focus, uses] of byFocus)
-      focus.use(() => uses.flatMap((marks) => marks()));
-    return entries;
-  },
-  target: (entry) => entry.mark.node,
-  home: (_target, root) => root,
-  async draw(entries) {
-    const nodes: GoFishNode[] = [];
-    type Seat = {
-      stand: GoFishNode;
-      shown: GoFishNode;
-      marker: GoFishNode | undefined;
-      point: { row: unknown; color?: string } | undefined;
-    };
-    const seats: Seat[] = [];
-    // The box and the marker are drawn over the graphic: they take no
-    // room, no pointer lands on them, and they do not size the canvas.
-    const float = (n: GoFishNode) => {
-      n.inkOn = [true, true];
-      n.overlay = true;
-      return n;
-    };
-    for (const { mark, rows, point } of entries) {
-      const stand = selectMark(mark) as unknown as GoFishNode;
-      const shown = float(
-        await resolveMarkResult(box(rows) as any, new LayerContext())
-      );
-      const marker =
-        point &&
-        float(
-          await resolveMarkResult(
-            circle({
-              r: MARKER_RADIUS,
-              fill: "white",
-              // The line's own color: this point, on this line.
-              stroke: point.color ?? VALUE_FILL,
-              strokeWidth: 2,
-            }) as any,
-            new LayerContext()
-          )
-        );
-      nodes.push(stand, ...(marker ? [marker] : []), shown);
-      seats.push({ stand, shown, marker, point });
-    }
-    return {
-      drawn: null,
-      nodes,
-      constraints: (at, inner) =>
-        seats.map(({ stand, shown, marker, point }) =>
-          createTooltipPlaceConstraint(
-            marker
-              ? [at(stand), inner, at(shown), at(marker)]
-              : [at(stand), inner, at(shown)],
-            point
-          )
-        ),
-    };
-  },
-};
+export async function tooltipItems(
+  focused: ReturnType<TooltipFocus["focused"]>,
+  root: GoFishNode
+): Promise<DisplayList.DisplayItem[]> {
+  if (focused === undefined) return [];
+  const { mark, point } = focused;
+  const row = point && { row: rowAt(mark.rows, point) };
+  const shown = await layOutAlone(box(tooltipContent(mark, row)));
+  const target = selectMark(mark);
+  target.layout([NaN, NaN]);
+  const seat = seatBeside(
+    target as Placeable,
+    root,
+    [shown.dims[0].size ?? 0, shown.dims[1].size ?? 0],
+    row
+  );
+  const items = drawnAt(shown, seat.box);
+  if (seat.marker === undefined) return items;
+  const marker = await layOutAlone(
+    circle({
+      r: MARKER_RADIUS,
+      fill: "white",
+      // The line's own color: this point, on this line.
+      stroke: point?.color ?? VALUE_FILL,
+      strokeWidth: 2,
+    })
+  );
+  const [x, y] = seat.marker;
+  return [...drawnAt(marker, [x - MARKER_RADIUS, y - MARKER_RADIUS]), ...items];
+}

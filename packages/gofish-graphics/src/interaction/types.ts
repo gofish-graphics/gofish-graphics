@@ -15,6 +15,8 @@
 import type { DisplayList } from "gofish-ir";
 import type { ToPixel } from "../ast/_node";
 import type { PixelPosScales } from "../ast/gofish";
+import type { KeptFrame } from "../ast/keptFrame";
+import type { FocusMark } from "./tooltipFocus";
 
 /**
  * One published layout frame: the lowered items and the recorded root-level
@@ -35,6 +37,9 @@ export interface InteractionFrame {
   };
   /** Root content size in gofish space (pre-gutter). */
   size?: { width: number; height: number };
+  /** Lists the marks with a `.tooltip()` in the chart the frame draws. A
+   *  function, so that a chart no pointer is on lists none. */
+  tooltips?: () => FocusMark[];
 }
 
 /** A resolved hit under the pointer. */
@@ -77,6 +82,16 @@ export type InteractionEventType =
  *  re-resolve + re-render" (rAF-coalesced, latest-wins). */
 export interface SpecInvalidator {
   invalidate(): void;
+}
+
+/**
+ * A part of a chart that can be done again over the chart on screen, without
+ * the rest of it: a tooltip's box. It is given to the runtime's `invalidate`
+ * when what it shows is out of date.
+ */
+export interface FramePart {
+  /** Do the part again over `frame`, what the last full render kept. */
+  redraw(frame: KeptFrame): Promise<void>;
 }
 
 /**

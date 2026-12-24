@@ -6,8 +6,9 @@
  * InteractionRuntime — owns the interaction side of a rendered chart. It has
  * exactly three jobs and never touches the layout pipeline:
  *
- *   1. an rAF-coalesced, latest-wins re-render scheduler (`invalidate` /
- *      `runRerender`), with a hidden-tab timeout fallback so headless drivers
+ *   1. an rAF-coalesced, latest-wins scheduler (`invalidate` / `runStale`) of
+ *      what is out of date, the whole chart or parts of the frame on screen
+ *      (`FramePart`), with a hidden-tab timeout fallback so headless drivers
  *      and backgrounded tabs don't freeze;
  *   2. delegated DOM event dispatch for the chart's <svg>
  *      (pointermove/down/up/leave/wheel), routed to registered inputs. The
@@ -24,7 +25,9 @@
  * invalidating this chart (a shared input keeps its edges to OTHER charts).
  */
 import type { DisplayList } from "gofish-ir";
+import type { KeptFrame } from "../ast/keptFrame";
 import type {
+  FramePart,
   Hit,
   InputPrimitive,
   InteractionEventType,
@@ -130,8 +133,8 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
    *  can map a pointer position onto a node layout placed. */
   private boxesById = new Map<string, SvgBox>();
   private conv?: FrameConversions;
-  /** The svg the current frame painted (`attachSVG`). */
-  private svg?: SVGSVGElement;
+  /** What the last full render painted and kept (`attachFrame`). */
+  private frame?: KeptFrame;
   /** The element the listeners sit on (`attachHost`). */
   private host?: HTMLElement;
   private detach?: () => void;
@@ -193,12 +196,15 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
       for (const readers of input.specReaders) readers.delete(this);
   }
 
-  /* ---- scheduler: re-resolve + re-render on spec changes ---- */
+  /* ---- scheduler: do again what is out of date ---- */
 
   private rerenderFn?: () => Promise<unknown>;
   private scheduled = false;
   private running = false;
-  private dirty = false;
+  /** What is out of date: the whole chart, because its spec read something
+   *  that changed, or parts of the frame on screen. */
+  private staleSpec = false;
+  private readonly staleParts = new Set<FramePart>();
 
   /** Wired by the render terminal: the thunk that re-runs resolve → layout →
    *  paint into the same container (the pipeline is tree-consuming, so a fresh
@@ -207,18 +213,22 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     this.rerenderFn = fn;
   }
 
-  /** Schedule a re-render (rAF-coalesced; latest-wins while one is running). */
-  invalidate(): void {
+  /** Mark `part` out of date, or with none the whole chart, and schedule a
+   *  run that does what is out of date again (rAF-coalesced; latest-wins
+   *  while one is running). */
+  invalidate(part?: FramePart): void {
     if (!this.rerenderFn) return;
-    if (this.running) {
-      this.dirty = true;
-      return;
-    }
+    if (part === undefined) this.staleSpec = true;
+    else this.staleParts.add(part);
+    if (!this.running) this.schedule();
+  }
+
+  private schedule(): void {
     if (this.scheduled) return;
     this.scheduled = true;
     const run = (): void => {
       this.scheduled = false;
-      void this.runRerender();
+      void this.runStale();
     };
     // rAF is the right cadence for visible interaction, but browsers throttle
     // it to zero in hidden tabs — which would freeze re-renders for headless
@@ -234,19 +244,23 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     }
   }
 
-  private async runRerender(): Promise<void> {
+  /** Do what is out of date again. A full re-render covers every part. */
+  private async runStale(): Promise<void> {
     // A run scheduled before `dispose()` still fires; the chart is gone.
     const rerender = this.rerenderFn;
     if (!rerender) return;
+    const whole = this.staleSpec;
+    const parts = [...this.staleParts];
+    this.staleSpec = false;
+    this.staleParts.clear();
     this.running = true;
     try {
-      await rerender();
+      if (whole) await rerender();
+      else if (this.frame)
+        for (const part of parts) await part.redraw(this.frame);
     } finally {
       this.running = false;
-      if (this.dirty) {
-        this.dirty = false;
-        this.invalidate();
-      }
+      if (this.staleSpec || this.staleParts.size > 0) this.schedule();
     }
   }
 
@@ -287,11 +301,16 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     return set;
   }
 
-  /** The svg a render painted, which events are read against: its
-   *  elements are the hit targets, and its screen transform maps a pointer
-   *  into svg px. A re-run paints a new one. */
-  attachSVG(svg: SVGSVGElement): void {
-    this.svg = svg;
+  /** What a full render painted and kept: the parts that go out of date are
+   *  done again over it, and events are read against its svg, whose
+   *  elements are the hit targets and whose screen transform maps a pointer
+   *  into svg px. A re-run makes a new one. */
+  attachFrame(frame: KeptFrame): void {
+    this.frame = frame;
+  }
+
+  private get svg(): SVGSVGElement | undefined {
+    return this.frame?.svg;
   }
 
   /**
@@ -495,5 +514,7 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     this.itemsById.clear();
     this.boxesById.clear();
     this.conv = undefined;
+    this.frame = undefined;
+    this.staleParts.clear();
   }
 }

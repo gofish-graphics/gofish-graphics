@@ -5,7 +5,7 @@
 // </gofish-wiki>
 
 import { checkScaleKeys } from "./scaleScopes";
-import { createResource, Suspense, type JSX } from "solid-js";
+import { createResource, Suspense, untrack, type JSX } from "solid-js";
 import { type ColorConfig, type GradientScale } from "./colorSchemes";
 import { render as solidRender } from "solid-js/web";
 import {
@@ -101,9 +101,10 @@ import {
 } from "./legends/elaborate";
 import { makeGuides } from "./legends/guides";
 import { labelLayer } from "./labels/elaborate";
-import { lowerSelectionLayers, type SelectionLayer } from "./selectionLayer";
-import { tooltipLayer } from "./tooltip/tooltip";
-import { hasTooltips } from "../interaction/tooltipFocus";
+import { lowerSelectionLayers } from "./selectionLayer";
+import { KeptFrame } from "./keptFrame";
+import { tooltipMarks } from "./tooltip/request";
+import { focusIn } from "../interaction/tooltipFocus";
 import { reportHiddenLabels } from "./labels/placeStep";
 // Fallback extent for an omitted `w`/`h` on a POSITION or data-driven SIZE
 // axis, which needs a concrete canvas to scale data into (see the per-axis
@@ -446,7 +447,6 @@ export async function layout(
     debug = false,
     axes,
     legend,
-    interaction,
     paints,
     hides = [],
   }: {
@@ -458,9 +458,6 @@ export async function layout(
     debug?: boolean;
     axes?: AxesOptions;
     legend?: LegendOptions;
-    /** The chart's interaction runtime: the registrar its resolve read
-     *  inputs through, so a tooltip in it has a focus. */
-    interaction?: InteractionRuntime;
     /** What the render's color pass found: its patterns are laid out here,
      *  once the gradients they may draw in are fit (`layoutPatterns`). A
      *  pattern's unit, laid out by this pipeline too, has none. */
@@ -676,24 +673,14 @@ export async function layout(
     await reresolve(child);
   }
 
-  // The modifiers lowered as layers over their selections
+  // Labels are lowered as layers over their selections
   // (src/ast/selectionLayer.ts), after chrome elaboration (a label may target
-  // a node the chrome pass just wrapped). Labels turn every `.label(...)` spec
-  // into a real `Text` node + constraints (src/ast/labels/elaborate.tsx).
-  // Tooltips draw the box of the focused mark of each `.tooltip()`, as a
-  // layer over the whole graphic (src/ast/tooltip/tooltip.ts), after the
-  // labels, so it paints over them and the chrome.
-  // A chart with no `.tooltip()` mark in its resolve has no tooltip layer.
-  const layers: SelectionLayer<any, any>[] = hasTooltips(interaction)
-    ? [labelLayer, tooltipLayer]
-    : [labelLayer];
-  for (const modifier of layers) {
-    const lowered: { node: GoFishNode; changed: boolean } =
-      await lowerSelectionLayers(child, modifier);
-    if (lowered.changed) {
-      child = lowered.node;
-      await reresolve(child);
-    }
+  // a node the chrome pass just wrapped): every `.label(...)` spec turns into a
+  // real `Text` node + constraints (src/ast/labels/elaborate.tsx).
+  const labeled = await lowerSelectionLayers(child, labelLayer);
+  if (labeled.changed) {
+    child = labeled.node;
+    await reresolve(child);
   }
   perfAdd("axes", perfNow() - __tAxes);
 
@@ -1138,8 +1125,7 @@ type Span = [number, number];
  * node grown by its outline. A coordinate space's interior is in its own
  * coordinates, and its box stands for it, outlines included (`coord`); a
  * node that clips its content to its box (`GoFishNode.clipsToBox`) draws
- * nothing past it, and an overlay (`GoFishNode.overlay`, a tooltip's box)
- * is drawn over the graphic, so it is left out.
+ * nothing past it.
  *
  * `outline` is the part of it the root's claim holds: the outlines of the
  * nodes that take room, ink left out.
@@ -1221,7 +1207,7 @@ function drawnOverflow(root: GoFishNode): {
       offset[1] + (n.projectedTranslate(1) ?? 0),
     ];
     n.children.forEach((c, i) => {
-      if (!(c instanceof GoFishNode) || c.overlay) return;
+      if (!(c instanceof GoFishNode)) return;
       const isInk = ([0, 1] as const).map(
         (axis) => inkLayer && n.claimWalk?.ink[axis].has(i) === true
       ) as [boolean, boolean];
@@ -1336,15 +1322,11 @@ export async function runLayout(
           line === start
             ? { node: first, options }
             : await first.rebuild!(line);
-        // The render's interaction runtime is not part of the spec: the render
-        // terminal adds it to the options after the first resolve
-        // (`renderWithInteraction`), so every straightline spec keeps it.
-        const { interaction } = options;
         const { axes } = surface.options;
         for (const a of axes instanceof FirstFit ? axes.values : [axes])
           rejectChoices(a, "the render's axes", Frontend.t.ref("AxesOptions"));
         return await layoutOnce(
-          straightline({ ...surface.options, interaction }, line),
+          straightline(surface.options, line),
           surface.node,
           line,
           ([0, 1] as const).filter((dim) =>
@@ -1458,7 +1440,6 @@ async function layoutOnce(
         debug,
         axes,
         legend,
-        interaction: options.interaction,
         paints,
         hides,
       },
@@ -1884,6 +1865,7 @@ export const render = (
     posScales,
     domains,
     size: { width, height },
+    tooltips: () => tooltipMarks(child),
   });
   const __tPaint = perfNow();
   const svg = paintSVG(items, interaction !== undefined);
@@ -1891,6 +1873,12 @@ export const render = (
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   if (defs) svg.prepend((<defs>{defs}</defs>) as Element);
-  interaction?.attachSVG(svg);
+  if (interaction) {
+    const frame = new KeptFrame(child, items, svg, focusIn(interaction));
+    interaction.attachFrame(frame);
+    // The render may have a box open. It is laid out in promises that are
+    // already settled, so it is in the page before the browser paints.
+    void untrack(() => frame.drawTooltip());
+  }
   return svg;
 };
