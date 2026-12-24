@@ -3427,12 +3427,8 @@ export class GoFishNode {
    *  data, or `""` for sizes with no unit, an `fr` or a bare number, which
    *  are all in the scope's scale. */
   public tiedUnit(axis: 0 | 1): string | undefined {
-    const unit = this.tryGetRenderSession()?.keyedDomains?.tiedUnitOf(
-      this,
-      axis
-    );
-    if (unit !== undefined || !this.tiesScale()) return unit;
-    return this.carriesUnit(axis) ? undefined : "";
+    if (this.tiesScale() && !this.carriesUnit(axis)) return "";
+    return this.tryGetRenderSession()?.keyedDomains?.tiedUnitOf(this, axis);
   }
 
   /** Whether something in a unit is in its scale on `axis`: what

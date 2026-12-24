@@ -1087,6 +1087,30 @@ console.log("\n# an fr and a data size lay out alike");
         ),
       "50x200, 6",
     ],
+    // What is in a cell has scales of its own.
+    "a wrap of layers with charts": [
+      (u) =>
+        spreadOf(
+          parts(12, () =>
+            layer({ w: u(1), aspectRatio: 1 }, [
+              chart([{ at: 1, v: 3 }], { axes: false, scales: "independent" })
+                .flow(spread({ by: "at", dir: "x" }))
+                .mark(rect({ w: 10, h: "v" })),
+            ])
+          ),
+          true
+        ),
+      "10x67, 4,4,4",
+    ],
+    "a row of layers wider than what is in them": [
+      (u) =>
+        spreadOf(
+          parts(3, () =>
+            layer({ w: u(1), h: 60 }, [rect({ w: 10, h: 10 })])
+          )
+        ),
+      "10x10, 3",
+    ],
     "a wrap in columns": [
       (u) =>
         spreadOf(
@@ -1184,6 +1208,25 @@ console.log("\n# an fr and a data size lay out alike");
       { fr: inShort(a.boxes), data: inShort(b.boxes), a, b }
     );
   }
+  const legend = await lay(
+    layer([
+      spreadOf(
+        parts(9, () =>
+          spread({ dir: "x", spacing: 0 }, [
+            image({ href, w: 30, h: 10 }),
+            rect({ w: 40, h: 20 }),
+          ])
+        ),
+        true
+      ),
+    ])
+  );
+  check(
+    "an image takes the pixels it is given",
+    legend.warned.length === 0 &&
+      Math.max(...legend.boxes.map((b) => b[1])) < 60,
+    legend
+  );
   const circles = await lay(
     spreadOf(
       parts(12, () => circle({ r: datum(1) })),

@@ -11,6 +11,7 @@ import {
   positionOf,
   Transform,
 } from "../dims";
+import { literalBoxExtent, literalBoxExtents } from "../extent";
 import { glyphAxis } from "../underlyingSpace";
 import { isLength, type LengthValue } from "../length";
 import { createMark } from "../withGoFish";
@@ -208,8 +209,8 @@ export const Image = ({
   opacity?: number;
   preserveAspectRatio?: string;
   /** Its box's width over its height. Without one, a size given on one axis
-   *  gives the other by the picture's own ratio, which is not known until the
-   *  picture is loaded, so no claim has it. */
+   *  gives the other by the picture's own ratio, but only as it is drawn: an
+   *  `fr` or a data size claims nothing by it. */
   aspectRatio?: number;
 } & FancyDims<number | LengthValue>) => {
   // A length for its own size (`w: percent(30)`, `w: fr(2)`) is laid out in
@@ -236,6 +237,27 @@ export const Image = ({
         // With no data position or size, the image's intrinsic dimensions are
         // resolved at layout time via resolveRenderedDimensions.
         return [glyphAxis(xPos, dataSize(0)), glyphAxis(yPos, dataSize(1))];
+      },
+      // Its size is its own (#493), as a rect's literal one is, where nothing
+      // but pixels and the picture gives it. The picture is loaded by now.
+      resolveExtent: (_ce, _cs, spaces) => {
+        const [w, h] = [node.fixedBox(0), node.fixedBox(1)];
+        const inPixels = ([0, 1] as const).every(
+          (axis) =>
+            node.ownSizeOn(axis) === undefined ||
+            typeof node.fixedSize(axis) === "number"
+        );
+        if (!inPixels) return literalBoxExtents(spaces, [w, h], aspectRatio);
+        const { width, height } = resolveRenderedDimensions(
+          w.size as number | undefined,
+          h.size as number | undefined,
+          resolveIntrinsicDimensions(href)
+        );
+        const [x, y] = node.heldSize([width, height]);
+        return [
+          literalBoxExtent(spaces[0], { ...w, size: x }),
+          literalBoxExtent(spaces[1], { ...h, size: y }),
+        ];
       },
       layout: (size, scales, children) => {
         // A data size is drawn at the scale of its axis, as a rect's is, and a
