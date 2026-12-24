@@ -1,3 +1,4 @@
+import { tableFromArrays } from "apache-arrow";
 import {
   Binning,
   chart as gofish,
@@ -22,6 +23,7 @@ import {
   rowsOf,
   WIDTH,
   type Chart,
+  type Columns,
   type Tool,
 } from "../charts";
 
@@ -30,7 +32,7 @@ const LINES = {
   scales: { series: { color: Color.palette(LINE_COLORS) } },
 };
 
-const spec = (chart: Chart, rows: any[]) => {
+const spec = (chart: Chart, rows: any) => {
   switch (chart) {
     case "histogram":
       return gofish(rows)
@@ -83,11 +85,14 @@ const MARKS: Record<Chart, string> = {
   lines: "path",
 };
 
-const toolOf = (spec: (chart: Chart, rows: any[]) => any): Tool => ({
+const toolOf = (
+  spec: (chart: Chart, data: any) => any,
+  dataOf: (chart: Chart, columns: Columns) => unknown = rowsOf
+): Tool => ({
   prepare(chart, columns) {
-    const rows = rowsOf(chart, columns);
+    const data = dataOf(chart, columns);
     return async (container) => {
-      const view = await spec(chart, rows).render(container, {
+      const view = await spec(chart, data).render(container, {
         w: WIDTH,
         h: HEIGHT,
       });
@@ -103,6 +108,11 @@ const toolOf = (spec: (chart: Chart, rows: any[]) => any): Tool => ({
 });
 
 export const tool = toolOf(spec);
+
+/** The same charts over an Arrow table. */
+export const arrow = toolOf(spec, (_chart, columns) =>
+  tableFromArrays(columns)
+);
 
 /** The same lines in GoFish's other spelling: each row is placed, and a line
  *  connects the places. */

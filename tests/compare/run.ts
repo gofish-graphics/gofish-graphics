@@ -43,9 +43,16 @@ const SETUP_LIMIT_MS = 300_000;
 const MIN_INK = 0.01;
 
 const TOOLS: Record<Chart, string[]> = {
-  histogram: ["gofish", "mosaic", "vega-lite", "plot"],
-  density: ["gofish", "mosaic", "vega-lite", "plot"],
-  scatter: ["gofish", "genomespy", "vega-lite", "plot", "fastplotlib"],
+  histogram: ["gofish", "gofish-arrow", "mosaic", "vega-lite", "plot"],
+  density: ["gofish", "gofish-arrow", "mosaic", "vega-lite", "plot"],
+  scatter: [
+    "gofish",
+    "gofish-arrow",
+    "genomespy",
+    "vega-lite",
+    "plot",
+    "fastplotlib",
+  ],
   lines: [
     "gofish",
     "gofish-scatter-line",

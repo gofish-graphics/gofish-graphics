@@ -10,6 +10,9 @@ import {
 
 const TOOLS: Record<string, () => Promise<{ tool: Tool }>> = {
   gofish: () => import("../tools/gofish"),
+  "gofish-arrow": async () => ({
+    tool: (await import("../tools/gofish")).arrow,
+  }),
   "gofish-scatter-line": async () => ({
     tool: (await import("../tools/gofish")).scatterLine,
   }),
