@@ -340,7 +340,7 @@ const timed = (ms: number, content: any) =>
     {
       shape: Shape.box({ rx: 3 }),
       padding: 3,
-      fill: datum(ms, "ms"),
+      fill: datum(ms),
       stroke: "white",
       strokeWidth: 0,
     },
