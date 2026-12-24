@@ -21,10 +21,11 @@ import {
   groupCodes,
   isColumn,
   joined,
-  partitionBy,
   readAsTable,
   readerOf,
   rowIdsOf,
+  rowOf,
+  Split,
   subset,
   columnTableOf,
   valuesOf,
@@ -39,10 +40,17 @@ import {
   typed as srcTyped,
   Unit as SrcUnit,
 } from "../ast/schema";
+import { CHANNEL_INFER, inferOver, resolveColumn } from "../ast/channels";
+import { groupCellOf as srcGroupCell } from "../ast/groupCell";
 import { splitEntries } from "../ast/datumProjection";
-import { evalGroup } from "../ast/fieldExpr";
+import { evalGroup, getFieldOps } from "../ast/fieldExpr";
 import {
   Binning as SrcBinning,
+  chunk as srcChunk,
+  datum as srcDatum,
+  literal as srcLiteral,
+  Domain as SrcDomain,
+  Trait as SrcTrait,
   field as srcField,
   struct as srcStruct,
 } from "../lib";
@@ -117,6 +125,13 @@ const text = (v: unknown): string =>
   ) ?? "<undefined>";
 
 type Row = Record<string, any>;
+
+/** The ids of the rows of every group, one group after another. */
+const readsOf = ({ list, at }: { list: readonly any[]; at: Uint32Array }) =>
+  Array.from(at, (j) => rowOf(list)(j).id);
+/** Whether a key puts rows in cells, which needs numbers in every row. */
+const isBinned = (by: any): boolean =>
+  by?.type === "struct" || getFieldOps(by).some((o) => o.op === "bin");
 
 /** What a chart draws, or the error it throws. */
 async function drawn(builder: () => any): Promise<string> {
@@ -239,8 +254,10 @@ const charts: Record<string, (d: any) => any> = {
   "a filter by a row and its place": (d) =>
     chart(d)
       .flow(
-        filter(((r: Row, i: number, all: Row[]) =>
-          i % 3 > 0 && all.length === N && r.y > 20) as any),
+        filter(
+          ((r: Row, i: number, all: Row[]) =>
+            i % 3 > 0 && all.length === N && r.y > 20) as any
+        ),
         spread({ by: (r: Row) => r.lake, dir: "x" }),
         stack({ by: (r: Row) => r.species, dir: "y" })
       )
@@ -289,7 +306,7 @@ async function main() {
   {
     const list = readAsTable(rows.slice());
     const { codes, keys } = groupCodes(list, "lake")!;
-    const groups = partitionBy(list, codes, keys.length);
+    const groups = [...Split.by(list, codes, keys).values()];
     const expected = Map.groupBy(rows, (r) => r.lake);
     same("a split's keys are in order of appearance", keys, [
       ...expected.keys(),
@@ -324,9 +341,12 @@ async function main() {
     );
     check(
       "every list made here is frozen, and no row in it",
-      [...groups, copyOf(groups[0]), joined(groups), joined([rows, rows])].every(
-        (l) => Object.isFrozen(l) && !l.some((r) => Object.isFrozen(r))
-      )
+      [
+        ...groups,
+        copyOf(groups[0]),
+        joined(groups),
+        joined([rows, rows]),
+      ].every((l) => Object.isFrozen(l) && !l.some((r) => Object.isFrozen(r)))
     );
   }
 
@@ -453,7 +473,7 @@ async function main() {
         ),
       ],
     ];
-    const groups = (split: Map<unknown, any[]>) =>
+    const groups = (split: ReadonlyMap<unknown, any[]>) =>
       [...split].map(([k, g]) => [String(k), g.map((r) => r.id)]);
     // A list with its column types, as an operator hands it on.
     const typedAs = (list: any[], from: any[]) => copyColumnTypes(list, from);
@@ -529,14 +549,14 @@ async function main() {
     const expected = keys.map((k) =>
       rows.filter((r, i) => i > 0 && r.lake === k)
     );
-    const groups = partitionBy(list, codes, keys.length);
+    const groups = [...Split.by(list, codes, keys).values()];
     same(
       "a group's length is known before its rows are",
       groups.map((g) => g.length),
       expected.map((g) => g.length)
     );
     const inner = groupCodes(groups[1], "species")!;
-    const nested = partitionBy(groups[1], inner.codes, inner.keys.length);
+    const nested = [...Split.by(groups[1], inner.codes, inner.keys).values()];
     // Reading an item of a list makes its rows: its groups keep theirs.
     const row = groups[1][0];
     same("a group reads its own rows", groups, expected);
@@ -589,19 +609,257 @@ async function main() {
     check("a count makes no rows", columnTableOf(unread) !== undefined);
   }
 
+  console.log("Groups made when they are asked for");
+  {
+    const data = rows.map((r, i) => ({ ...r, id: i, z: i % 9 ? r.x : -0 }));
+    const typing = srcTyped(data, {
+      values: {
+        count: SrcUnit("kg"),
+        species: SrcUnit("kind", {
+          domain: SrcDomain.discrete([...species].reverse()),
+          traits: [SrcTrait.ordered()],
+        }),
+      },
+    } as any) as Row[];
+    const lists: [string, any[]][] = [
+      ["plain", await applySchema(plain(data))],
+      ["rows", await applySchema(data)],
+      ["typed rows", await applySchema(typing)],
+      ["Arrow", await applySchema(readArrow(arrow(data) as any) as Row[])],
+      [
+        "mixed rows",
+        await applySchema(
+          data.map((r, i) =>
+            i % 4 ? r : { id: i, x: i % 8 ? "a" : r.x }
+          ) as Row[]
+        ),
+      ],
+    ];
+    const step = srcField("x").bin(SrcBinning.step(5));
+    const keys: [string, any][] = [
+      ["no key", undefined],
+      ["a chunk", srcChunk(7)],
+      ["a column of text", "lake"],
+      ["a column of numbers", srcField("n")],
+      ["a column with missing values", "note"],
+      ["a path", "a.b"],
+      ["a function", (r: Row, i: number) => `${r.lake}${i % 3}`],
+      ["a sort by key", srcField("n").sort(undefined, "desc")],
+      ["a sort by a sum", srcField("lake").sort("count")],
+      [
+        "a reverse without missing values",
+        srcField("note").dropNulls().reverse(),
+      ],
+      ["an ordered column", "species"],
+      ["cells", step],
+      ["cells in reverse", step.reverse()],
+      [
+        "hexagons",
+        srcStruct({ x: "x", y: "y" }).bin(SrcBinning.hex({ radius: 9 })),
+      ],
+    ];
+    const idsOf = (g: readonly Row[]) => g.map((r) => r.id);
+    const channels: [string, string, () => any][] = [
+      ...["x", "z", "gap", "count", "lake", "nowhere"].flatMap((name) =>
+        ["pos", "size", "area"].map((type): [string, string, () => any] => [
+          name,
+          type,
+          () => name,
+        ])
+      ),
+      ["field(gap)", "pos", () => srcField("gap")],
+      ["a number", "size", () => 4],
+      ["an area", "area", () => 4],
+      ["a datum", "pos", () => srcDatum(3)],
+      ["a literal", "size", () => srcLiteral(3)],
+      ["text", "color", () => "species"],
+      ["numbers", "color", () => srcField("n")],
+      ["missing", "color", () => "note"],
+      ["no column", "color", () => "red"],
+      ["field(nowhere)", "color", () => srcField("nowhere")],
+      ["a literal", "color", () => srcLiteral("lake")],
+    ];
+    // A function, and the rows it is called with.
+    const functions: [string, string, (r: Row) => any][] = [
+      ["a function", "pos", (r) => r.gap],
+      ["a function", "size", (r) => (r.id % 5 ? r.count : undefined)],
+      ["a function to text", "size", (r) => `${r.n}`],
+      ["a function", "color", (r) => (r.id % 3 ? r.lake : srcLiteral("red"))],
+      [
+        "a function that throws",
+        "pos",
+        (r) => {
+          if (r.id === 77) throw new Error("no");
+          return r.x;
+        },
+      ],
+    ];
+    const attempt = (f: () => unknown): string => {
+      try {
+        return text(f());
+      } catch (e) {
+        return (e as Error).message;
+      }
+    };
+    for (const [from, list] of lists)
+      for (const [what, by] of keys) {
+        if (from === "mixed rows" && isBinned(by)) continue;
+        const name = `${what}, ${from}`;
+        const tag = (split: any) =>
+          split.tagged((g: any[]) => void copyColumnTypes(g, list));
+        const split = tag(splitEntries(by, list));
+        // Every list made at once, in order.
+        const eager = [...tag(splitEntries(by, list))];
+        const order = eager.map((_, g) => g).reverse();
+        const lazy = order.map((g) => split.at(g)).reverse();
+        const keyOf = (k: unknown) => String(k);
+        same(
+          `${name}: the groups in any order`,
+          [split.size, [...split.keys()].map(keyOf), lazy.map(idsOf)],
+          [
+            eager.length,
+            eager.map(([k]) => keyOf(k)),
+            eager.map(([, g]) => idsOf(g)),
+          ]
+        );
+        check(
+          `${name}: a group is one frozen list of the same rows`,
+          lazy.every(
+            (g, i) =>
+              g === split.at(i) &&
+              g === split.get(split.keyAt(i)) &&
+              // An empty list of an Arrow table is never made into one.
+              (g.length === 0 || (g[0], Object.isFrozen(g))) &&
+              g.length === split.sizeAt(i) &&
+              g.every((r: Row) => r === list[r.id]) &&
+              getColumnTypes(g) === getColumnTypes(list) &&
+              srcGroupCell(g)?.cell.min === srcGroupCell(eager[i][1])?.cell.min
+          )
+        );
+        const all = split.rows();
+        same(
+          `${name}: the rows of every group`,
+          order.map((g) =>
+            Array.from(
+              all.at.subarray(all.start[g], all.start[g + 1]),
+              (j: any) => (rowOf(all.list) as any)(j).id
+            )
+          ),
+          order.map((g) => idsOf(eager[g][1]))
+        );
+        const some = order.filter((g) => g % 2 === 0);
+        const part = splitEntries(by, list).picked(some);
+        same(
+          `${name}: a part of the groups`,
+          [
+            part.rows().at.length,
+            readsOf(part.rows()),
+            [...part.values()].map(idsOf),
+          ],
+          [
+            some.reduce((n, g) => n + eager[g][1].length, 0),
+            some.flatMap((g) => idsOf(eager[g][1])),
+            some.map((g) => idsOf(eager[g][1])),
+          ]
+        );
+
+        let differ = "";
+        const fresh = () => tag(splitEntries(by, list));
+        for (const [channel, type, make] of channels) {
+          const column = resolveColumn(list, make());
+          const one = (CHANNEL_INFER as any)[type];
+          const expected = attempt(() =>
+            eager.map(([, g]) => one(make(), g, column, "site"))
+          );
+          const over = attempt(() =>
+            inferOver(
+              type as any,
+              make(),
+              fresh(),
+              column,
+              "site",
+              false
+            )?.list()
+          );
+          if (over !== text(undefined) && over !== expected)
+            differ += `${type} ${channel}: ${over.slice(0, 200)} vs ${expected.slice(0, 200)}`;
+        }
+        for (const [channel, type, f] of functions)
+          for (const all of [false, true]) {
+            const run = (go: (f: any) => unknown): string => {
+              const seen: number[] = [];
+              const result = attempt(() =>
+                go((...args: any[]) => {
+                  seen.push(args.length === 1 ? args[0].id : NaN);
+                  return f(args[0]);
+                })
+              );
+              return `${result} ${seen}`;
+            };
+            const one = (CHANNEL_INFER as any)[type];
+            const expected = run((f) => {
+              const values: unknown[] = [];
+              for (const [, g] of eager) {
+                values.push(one(f, g, {}, "site"));
+                if (all && values.at(-1) === undefined) break;
+              }
+              return values;
+            });
+            const over = run((f) => {
+              const values = inferOver(
+                type as any,
+                f,
+                fresh(),
+                {},
+                "site",
+                all
+              )!;
+              const list = values.list();
+              const end = all ? list.indexOf(undefined) : -1;
+              return end < 0 ? list : list.slice(0, end + 1);
+            });
+            if (over !== expected)
+              differ += `${type} ${channel}: ${over.slice(0, 200)} vs ${expected.slice(0, 200)}`;
+          }
+        check(
+          `${name}: a channel over the split is each group's`,
+          differ === "",
+          differ
+        );
+      }
+
+    const unread = splitEntries(undefined, lists[1][1]);
+    let made = 0;
+    unread.tagged(() => made++);
+    inferOver("pos", "x", unread, {}, "site", true);
+    inferOver("pos", (r: Row) => r.x, unread, {}, "site", true);
+    check("a channel over a split makes no list", made === 0, String(made));
+    unread.at(5);
+    unread.at(5);
+    check("asking for a group makes its list, once", made === 1, String(made));
+    let late = 0;
+    unread.tagged(() => late++);
+    check("a tag is put on a list that there is", late === 1);
+    throws(
+      "a group cannot be changed",
+      () => unread.at(5).push({}),
+      "not extensible"
+    );
+  }
+
   console.log("Functions handed one row at a time");
   {
     const data = rows.map((r, i) => ({ ...r, id: i }));
     const table = () =>
       applySchema(readArrow(arrow(data) as any) as Row[]) as Promise<any[]>;
     const array = await applySchema(data);
-    const groups = (split: Map<unknown, any[]>) =>
+    const groups = (split: ReadonlyMap<unknown, any[]>) =>
       [...split].map(([k, g]) => [k, g.map((r) => r.id)]);
     const keys: [string, (r: any, i: number) => any][] = [
       ["text", (r) => r.lake],
       ["a missing value", (r) => r.note],
       ["a number", (r) => Math.floor(r.gap)],
-      ["undefined", (r) => (r.n === 2 ? undefined : r.nowhere ?? r.n)],
+      ["undefined", (r) => (r.n === 2 ? undefined : (r.nowhere ?? r.n))],
       ["the row's place", (r, i) => `${i % 3} ${r.id}`.slice(0, 3)],
       ["what is in the row", (r) => `${"gap" in r} ${Object.keys(r)}`],
     ];
@@ -674,11 +932,11 @@ async function main() {
       { p: 3 },
     ]);
     check("leaves the list columns", columnTableOf(records) !== undefined);
-    same("a path into them", [...splitEntries("o.p", records).keys()], [
-      1,
-      undefined,
-      3,
-    ]);
+    same(
+      "a path into them",
+      [...splitEntries("o.p", records).keys()],
+      [1, undefined, 3]
+    );
     check("so does a path", columnTableOf(records) !== undefined);
     const held = valuesOf(records, "o")[0];
     check("and a row holds the same one", records[0].o === held);

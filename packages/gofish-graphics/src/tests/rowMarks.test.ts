@@ -867,4 +867,62 @@ for (const [name, spec] of Object.entries(readers)) {
   );
 }
 
+/* ----------------------- a row's datum and its key ----------------------- */
+{
+  // Rows 3 and 9 have no place, so the rows of the mark are not the data's.
+  const placed = some.map((r, i) =>
+    i === 3 || i === 9 ? { ...r, x: null } : r
+  );
+  const drawnRows = placed.filter((r) => r.x !== null);
+  const heldBy = async (spec: any) =>
+    [
+      ...breadthFirst(await resolveMarkResult(spec, new LayerContext())),
+    ].find((n) => (n as GoFishNode).rowCount > 1) as GoFishNode;
+  const node = await heldBy(
+    chart(placed as any)
+      .flow(at)
+      .mark(circle({ r: "v", fill: "k" }))
+  );
+  const datums = drawnRows.map((_, i) => node.rowDatum(i)).reverse();
+  check(
+    "a row's datum is a list of its row",
+    node.rowCount === 38 &&
+      datums.every(
+        (d, i) => d.length === 1 && d[0] === drawnRows[drawnRows.length - 1 - i]
+      )
+  );
+  check(
+    "the same frozen list each time",
+    datums.every(
+      (d, i) => Object.isFrozen(d) && d === node.rowDatum(datums.length - 1 - i)
+    )
+  );
+  const pairs = await heldBy(
+    chart(some)
+      .flow(scatter({ by: field("pair").reverse(), x: "x", y: "y" }))
+      .mark(dot)
+  );
+  check(
+    "a row of a split by a key has the rows and the key of its group",
+    pairs.rowCount === 20 &&
+      Array.from({ length: 20 }, (_, i) => 19 - i).every(
+        (pair, row) =>
+          pairs.rowKey!(row) === String(pair) &&
+          pairs.rowDatum(row).length === 2 &&
+          pairs.rowDatum(row)[0] === some[pair * 2]
+      )
+  );
+  const seen: number[] = [];
+  await built(
+    chart(some)
+      .flow(at)
+      .mark(circle({ r: 2, fill: ((d: any) => (seen.push(d.t), d.k)) as any }))
+  );
+  check(
+    "a function is called once per row, in order",
+    seen.length === 40 && seen.every((t, i) => t === i),
+    seen
+  );
+}
+
 report();
