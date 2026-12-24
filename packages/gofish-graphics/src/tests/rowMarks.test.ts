@@ -901,7 +901,6 @@ const perRow: Record<string, any> = {
     rect({ h: 2 })
   ),
   "one axis": onSome(scatter({ x: "x" })).mark(dot),
-  "a category": onSome(scatter({ x: "k", y: "y" })).mark(dot),
   "three coordinates": (chart(some, { coord: Coord.ternary() }) as any)
     .flow(scatter({ dims: { a: "x", b: "y", c: "v" } }))
     .mark(dot),

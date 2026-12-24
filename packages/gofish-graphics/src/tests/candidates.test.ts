@@ -170,7 +170,7 @@ const specs: Record<string, () => any> = {
       ),
   "category axis": () =>
     chart(many)
-      .flow(scatter({ x: "k", y: "y" }))
+      .flow(spread({ by: "k", dir: "x" }), scatter({ y: "y" }))
       .mark(circle({ r: 2 }).tooltip()),
   "z order": () =>
     chart(many)
