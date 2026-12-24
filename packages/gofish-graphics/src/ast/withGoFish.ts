@@ -50,7 +50,7 @@ import {
   type HiddenValue,
 } from "./marks/createOperator";
 import { isValue } from "./data";
-import { CodeColumn, columnOf } from "./columns";
+import { CodeColumn, channelOver } from "./columns";
 import { inks } from "./geometry/outline";
 import {
   isNeedsNodes,
@@ -559,7 +559,7 @@ export function componentMark(inner: Mark<any>): NameableMark<any> {
   return mark as NameableMark<any>;
 }
 
-/** The kinds of channel whose data values are numbers ({@link columnOf}). */
+/** The kinds of channel whose data values are numbers ({@link channelOver}). */
 const NUMERIC_CHANNELS: ReadonlySet<unknown> = new Set(["size", "area", "pos"]);
 
 function buildCreatedMark(
@@ -752,7 +752,7 @@ function buildCreatedMark(
               values[i] = value;
             }
             const kind = channels[propName];
-            const over = columnOf(values, NUMERIC_CHANNELS.has(kind));
+            const over = channelOver(values, NUMERIC_CHANNELS.has(kind));
             if (over === undefined && values[0] !== undefined)
               return needsNodes("the rows disagree about a channel");
             // A shape has an outline and a fill, or none, for all its rows.

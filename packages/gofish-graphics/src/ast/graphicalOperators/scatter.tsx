@@ -22,7 +22,7 @@ import { Constraint, type ConstraintSpec } from "../constraints";
 import { axisName, childSlots } from "../constraints/shared";
 import { createOverlapConstraint } from "../constraints/overlap";
 import type { Overlap } from "../../families/overlap";
-import { columnOf } from "../columns";
+import { channelOver } from "../columns";
 import { needsNodes, type NeedsNodes, type RowPlaces } from "../marks/rowMarks";
 
 const unwrapLodashArray = function <T>(value: T[] | Collection<T>): T[] {
@@ -242,7 +242,7 @@ const placesRows = (
           kept.length
         );
         placement.forEach(({ center }, axis) => {
-          mark.ownDims![axis].center = columnOf(center!, true);
+          mark.ownDims![axis].center = channelOver(center!, true);
         });
       };
       if (axes !== undefined) node._axisOverride = axisOverrideOf(axes);

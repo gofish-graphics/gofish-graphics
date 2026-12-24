@@ -15,7 +15,7 @@ import * as Pwl from "./solver/pwl";
 import { interval, union, width, type Interval } from "../util/interval";
 import type { Size } from "./dims";
 import { isValue, type MaybeValue } from "./data";
-import { NumberColumn, rangeOf } from "./columns";
+import { DataColumn, rangeOf } from "./columns";
 import {
   isCONTINUOUS,
   niceContinuous,
@@ -122,11 +122,11 @@ export const centeredExtent = (
   rows: number
 ): Extent => {
   const { min, max } = rangeOf(center);
-  if (!(size instanceof NumberColumn))
+  if (!(size instanceof DataColumn))
     return Extent(Pwl.affine(max, widest / 2), Pwl.affine(-min, widest / 2));
   const most = size.range.max;
   const place = Float64Array.from({ length: rows }, (_, row) =>
-    center instanceof NumberColumn ? center.values[row] : min
+    center instanceof DataColumn ? center.values[row] : min
   );
   const half = size.values.map((v) =>
     most > 0 ? (v / most) * (widest / 2) : 0
