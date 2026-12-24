@@ -12,6 +12,7 @@ import { LabelText, type LabelMove, type LabelNode } from "./labelNode";
 import { Constraint, type ConstraintSpec } from "../constraints";
 import type { Axis, ConstraintRef } from "../constraints/shared";
 import { HeldRows } from "../marks/rowMarks";
+import { withRegistrar } from "../../interaction/resolveContext";
 import { step } from "../../interaction/steps";
 import type { Outline } from "../geometry";
 import { pointInRing } from "../geometry/plane";
@@ -363,15 +364,12 @@ function callTexts(node: GoFishNode, spec: LabelSpec): CallTexts | undefined {
       node.rowCount === 1 ? undefined : Uint32Array.from(rows)
     );
   };
-  return node.held === undefined
-    ? read()
-    : step(
-        node.tryGetRenderSession()?.steps,
-        node.held,
-        "label",
-        [spec.accessor, font],
-        read
-      );
+  const registrar = node.tryGetRenderSession()?.registrar;
+  return withRegistrar(registrar, () =>
+    node.held === undefined
+      ? read()
+      : step(registrar?.steps, node.held, "label", [spec.accessor, font], read)
+  );
 }
 
 /** Whether a placement is made by the chooser after the solve (a `Placement`

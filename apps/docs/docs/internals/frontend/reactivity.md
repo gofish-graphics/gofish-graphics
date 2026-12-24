@@ -92,7 +92,9 @@ a mark's resolve-time `live()` evaluation, which comes before its first
 `await`), and every user callback GoFish calls after an `await` is wrapped
 where it is called: a `derive` function or `filter` predicate (`mapOperator`),
 a mark's and an operator's channel functions, a `createMark` body, a
-`.hidden(fn)` or `.zOrder(fn)` callback, a relational mark's `produce`, and an
+`.hidden(fn)` or `.zOrder(fn)` callback, a `.label(fn)` accessor (which is called
+during layout, so the render session carries the registrar there,
+`RenderSession.registrar`), a relational mark's `produce`, and an
 operator's layout function (`time.sequence` reads its clock as the first
 statement of its layout, and `time.transition` reads its playhead in its
 `produce`). A root `LayerContext` built with no registrar of its own takes the

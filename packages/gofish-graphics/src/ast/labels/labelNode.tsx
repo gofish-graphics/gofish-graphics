@@ -415,7 +415,13 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
             claim ?? boxExtent(spaces[axis], half[axis], half[axis])
         ) as Size<Extent | undefined>;
       },
-      rowGiven: () => mark?.moves && mark.ref.rowsRead(),
+      rowGiven: () => ({
+        moves,
+        pad,
+        angle: baseAngle,
+        onPage,
+        boxes: mark?.moves && mark.ref.rowsRead(),
+      }),
       // A label is placed, never bent: its box embeds neither axis.
       layout: (_size, _scales, _children, self, _shape, row) => {
         if (row === 0) {
