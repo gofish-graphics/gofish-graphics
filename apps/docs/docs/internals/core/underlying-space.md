@@ -1676,9 +1676,10 @@ claim of a box counts its outline, so the room its parent proposes from that cla
 has the outline in it, and the box is given the room less its outline (`boxRoom` in
 `graphicalOperators/layer.tsx`), along a row and across it. So boxes with a stroke
 that fill their room draw nothing past it, whether they are sized with `fr` or have
-no size. An `fr` still fills whatever room it is given: a group longer than its
-shares come to divides its length among them, and on the edge of a mark `fr(1)` is
-the whole edge, whatever scale is handed down.
+no size. A nest, a table's cell and a span state a box and not a room, so the outlines
+drawn in the child are added to it first (`roomForBox`). An `fr` still fills whatever
+room it is given: a group longer than its shares come to divides its length among them,
+and on the edge of a mark `fr(1)` is the whole edge, whatever scale is handed down.
 
 Each axis of a scope has a σ of its own. The exception is a scope with a wrapped
 spread of cells sized `fr` by `fr`: there an `fr` is one length on both axes

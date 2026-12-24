@@ -701,6 +701,47 @@ async function main() {
     );
   }
 
+  // A nest and a table's cell state a box, so an outlined box is that long
+  // inside a layer of its own too, as gotree's `nest` puts it.
+  {
+    const stroked = () => rect({ stroke: "black", strokeWidth: 3 });
+    const kinds = { bare: stroked, "in a layer": () => layer([stroked()]) };
+    for (const [name, box] of Object.entries(kinds)) {
+      const nested = layer([
+        (box() as any).name("outer"),
+        rect({ w: 96, h: 22 }).name("inner"),
+      ]).relate(({ outer, inner }: any) => [
+        Constraint.nest({ x: 10, y: 10 }, [outer, inner]),
+      ]);
+      const inColumn = await spread({ dir: "y", spacing: 6 }, [
+        nested,
+        rect({ w: 96, h: 22 }),
+      ] as any).toDisplayList({ w: 300, h: 200 });
+      check(
+        `a nest is its content and its padding, ${name}`,
+        rectsOf(inColumn).some((r: any) => close(r.w, 116) && close(r.h, 42)),
+        rectsOf(inColumn)
+      );
+      const cells = [
+        rect({ w: 40, h: 20 }),
+        rect({ w: 30, h: 20 }),
+        box(),
+        box(),
+      ];
+      const dl = await table(
+        { numCols: 2, spacing: 0 },
+        cells as any
+      ).toDisplayList({});
+      check(
+        `a cell's box is its track, ${name}, in a render with no size`,
+        close(rectsOf(dl)[2].w, 40) &&
+          close(rectsOf(dl)[3].w, 30) &&
+          rectsOf(dl)[2].h > 0,
+        rectsOf(dl)
+      );
+    }
+  }
+
   console.log("\n# a share fills the room it is given");
   {
     // The edge of a mark is a room of its own, though the scale handed to it
