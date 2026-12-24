@@ -8,8 +8,6 @@
  * A real node's plan comes from its own sharing rule (`GoFishNode.sharing()`).
  * A data-valued `w`/`h` and `tile` are node-level rules, not constraints.
  * The `position` operator has no rule of its own, so it shares its child.
- *
- * Run: `tsx src/tests/sharing.test.ts` (wired as `pnpm test:sharing`).
  */
 import { planSharing, type SharingPlan } from "../ast/constraints/compose";
 import { Constraint, type ConstraintSpec } from "../ast/constraints";

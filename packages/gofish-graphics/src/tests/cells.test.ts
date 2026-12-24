@@ -7,8 +7,7 @@
  * gives each group its cell on a continuous scale: its 1D form, its product
  * form (#1059), and the region each child gets.
  *
- * Run: `pnpm build && tsx src/tests/cells.test.ts` (wired as `pnpm
- * test:cells`). The rendering checks import from `dist`, like time.test.ts.
+ * The rendering checks import from `dist`, like time.test.ts.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

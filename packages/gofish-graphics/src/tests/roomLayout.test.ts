@@ -7,8 +7,6 @@
  * percent is a part of the nearest room with a size, in the claim walk and
  * in layout alike (#1300). These cases mirror the layout prototype's
  * `flex.test.ts` and `ring.test.ts` through the real engine.
- * Run: `tsx src/tests/roomLayout.test.ts` (wired into `pnpm test` as
- * `test:room-layout`).
  */
 // The library first, so its modules initialize in their usual order.
 import {

@@ -1,8 +1,6 @@
 /**
  * A hand-written value of a unit (`Tone("muted")`, `USD(1200)`): the unit
  * called with a value, which a channel takes where it takes a field.
- *
- * Run: `tsx src/tests/unitValue.test.ts` (wired as `pnpm test:unit-value`).
  */
 import {
   chart,

@@ -3,8 +3,6 @@
  * node's whole box, its chrome included, grown by its padding (the
  * record form `{ fill, padding }`), and painted below it
  * (`backgroundRing` in axes/elaborate.tsx).
- *
- * Run: `tsx src/tests/background.test.ts` (wired as `pnpm test:background`).
  */
 import { chart, spread, rect, layer, Pattern, Theme, Tone, Serialize } from "../lib";
 import { check, items, report, type Item } from "./testHelpers";

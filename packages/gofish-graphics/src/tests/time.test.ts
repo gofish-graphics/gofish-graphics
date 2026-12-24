@@ -7,8 +7,7 @@
  * the rows option, the Temporal polyfill path, and rendered axes (labels and
  * where they sit).
  *
- * Run: `pnpm build && tsx src/tests/time.test.ts` (wired as `pnpm
- * test:time`). The rendering checks import from `dist`, like schema.test.ts.
+ * The rendering checks import from `dist`, like schema.test.ts.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

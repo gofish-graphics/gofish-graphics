@@ -7,9 +7,8 @@
  * the vector of its net value, so with mixed signs the whole is not the flat
  * stack's (#992); these checks use positive parts.
  *
- * Run: `pnpm build && tsx src/tests/nestedStack.test.ts` (wired as
- * `pnpm test:nested-stack`). The rendering checks import from `dist` for
- * the same lodash-ESM reason as `stackOrigin.test.ts`.
+ * Run: `pnpm test src/tests/nestedStack.test.ts`. The rendering checks import
+ * from `dist` for the same lodash-ESM reason as `stackOrigin.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

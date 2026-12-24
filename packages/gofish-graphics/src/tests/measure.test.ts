@@ -13,8 +13,7 @@
  * The first part pins the channel contract (a column's quantity reaches mark
  * channels over split leaves, #534) and the unifier itself, from source. The
  * second renders charts from `dist` (for the same lodash-ESM reason as
- * `axisDims.test.ts`). Run: `pnpm build && tsx src/tests/measure.test.ts`
- * (wired as `pnpm test:measure`).
+ * `axisDims.test.ts`).
  */
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";

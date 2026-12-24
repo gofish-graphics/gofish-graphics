@@ -7,9 +7,7 @@
  * share a baseline, heights are proportional to their data value, x-positions
  * step by width + spacing, and every bar carries its source `datum`.
  *
- * Run: `pnpm build && tsx src/tests/displayListEmit.test.ts` (wired as
- * `pnpm test:display-list`). Imports from `dist` for the same lodash-ESM
- * reason as `serialize.test.ts`.
+ * Imports from `dist` for the same lodash-ESM reason as `serialize.test.ts`.
  */
 
 import { DisplayList } from "gofish-ir";

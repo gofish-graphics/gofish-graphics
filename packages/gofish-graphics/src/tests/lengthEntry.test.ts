@@ -2,8 +2,6 @@
  * The length entry: a space with no origin is a length scale, so it draws
  * no axis, and the legend gets a bracket of a round amount, an ordinary
  * shape whose length is that amount as data, so it takes the plot's scale.
- * Run: `tsx src/tests/lengthEntry.test.ts` (wired into `pnpm test` as
- * `test:length-entry`).
  */
 // The library first, so its modules initialize in their usual order.
 import {

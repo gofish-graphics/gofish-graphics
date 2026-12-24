@@ -3,9 +3,6 @@
  * the shapes a parent hands its children at layout (`geometry/ring.ts`):
  * a `tile`'s cells, an enclosure's oval, and the errors for a shape a
  * child cannot fill.
- *
- * Run: `tsx src/tests/voronoiTreemap.test.ts` (wired as
- * `pnpm test:voronoi-treemap`).
  */
 import {
   fitPowerCells,

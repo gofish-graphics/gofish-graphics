@@ -4,9 +4,8 @@
  * (`lookupName` and `namesIn` in `_ref.tsx`; essay:
  * /internals/core/names-and-scoping).
  *
- * Run: `pnpm build && tsx src/tests/nameScope.test.ts` (wired as
- * `pnpm test:name-scope`). Imports from `dist` for the same lodash-ESM reason
- * as the other dist-backed tests.
+ * Imports from `dist` for the same lodash-ESM reason as the other dist-backed
+ * tests.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

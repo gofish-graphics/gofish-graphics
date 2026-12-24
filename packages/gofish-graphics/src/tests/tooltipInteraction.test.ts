@@ -2,9 +2,6 @@
  * `.tooltip()` live (#1395): the box opens beside the focused bar, takes no
  * pointer, moves nothing, and the chart re-runs only when the focused key
  * changes. A tap focuses and holds.
- *
- * Run: `pnpm build && node --conditions browser --import tsx
- * src/tests/tooltipInteraction.test.ts` (wired as `pnpm test:tooltip-interaction`).
  */
 import { settle } from "./interactionDomSetup";
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
