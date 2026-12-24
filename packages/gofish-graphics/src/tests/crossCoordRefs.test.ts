@@ -6,9 +6,6 @@
  * reads the space's own coordinates, and its path is warped. A constraint
  * across the boundary, and a reader inside a space reading outside it, are
  * errors.
- *
- * Run: `tsx src/tests/crossCoordRefs.test.ts` (wired as
- * `pnpm test:cross-coord`).
  */
 import * as GoFish from "../lib";
 import { check, items, pointsOf, report, type Pt } from "./testHelpers";

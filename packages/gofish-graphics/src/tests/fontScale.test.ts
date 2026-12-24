@@ -4,8 +4,6 @@
  * through the `font` range stated for its unit, as a color is; the
  * built-in themes state the text styles in `em` from one base size, so
  * one `Font.styles({ base })` rescales every style, the axes' included.
- *
- * Run: `tsx src/tests/fontScale.test.ts` (wired as `pnpm test:font-scale`).
  */
 import {
   chart,

@@ -3,7 +3,7 @@
  * preserve. These pin the distinction the two-state `origin: number | null`
  * first cut lost — a baseline magnitude ("free") is NOT a data axis anchored at
  * 0 (`origin: 0`) — so a future re-collapse that overloads `origin === 0` fails
- * here instead of silently corrupting units / over-nicing. Run via `tsx`.
+ * here instead of silently corrupting units / over-nicing.
  */
 import {
   UNDEFINED,

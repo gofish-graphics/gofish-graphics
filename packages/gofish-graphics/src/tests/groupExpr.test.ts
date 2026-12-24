@@ -7,9 +7,8 @@
  * equal to their callbacks on real data. The type-level half is
  * `marks/groupExpr.typetest.ts`.
  *
- * Run: `pnpm build && tsx src/tests/groupExpr.test.ts` (wired as
- * `pnpm test:group-expr`). Charts come from `dist` for the same lodash-ESM
- * reason as `axisDims.test.ts`; the evaluator is imported from source.
+ * Charts come from `dist` for the same lodash-ESM reason as
+ * `axisDims.test.ts`; the evaluator is imported from source.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

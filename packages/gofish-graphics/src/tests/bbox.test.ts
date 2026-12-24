@@ -1,6 +1,5 @@
 /**
  * Unit tests for the per-axis linear-system bbox ledger (#39).
- * Run: `tsx src/tests/bbox.test.ts` (wired into `pnpm test` as `test:bbox`).
  *
  * The bbox is a 2-unknown system in (min, size): each key (min/max/center/
  * size) is one equation; two independent keys are rank 2 and determine the

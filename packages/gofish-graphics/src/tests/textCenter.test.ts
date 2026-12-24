@@ -2,7 +2,7 @@
  * A text placed by its center (`cx`) has the middle of its box there, exactly
  * as a rect of the same size does, whether the center is a pixel literal, a
  * numeric field through a data scale, or an aggregate of a time field inside
- * a partition cell. Run via `tsx` (`pnpm test:text-center`).
+ * a partition cell.
  *
  * Without a DOM, text is measured by the fallback (0.6 em per character), so
  * "WWWW" at 20px is 48px wide.

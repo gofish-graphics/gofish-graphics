@@ -6,9 +6,6 @@
  * bends with the map. Outside one, both axes are pixels, and the lock keeps
  * the circle round where the axes' σ differ. A circle sized in pixels is
  * drawn flat at its mapped center, as before.
- *
- * Run: `tsx src/tests/ellipseInCoord.test.ts` (wired as
- * `pnpm test:ellipse-in-coord`).
  */
 import * as GoFish from "../lib";
 import { check, items, pointsOf, report } from "./testHelpers";

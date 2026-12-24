@@ -1,7 +1,6 @@
 /**
  * The gapminder desugaring tower: four spellings of one animated scatter, one
- * geometry. Run: `pnpm build && node --conditions browser --import tsx
- * src/tests/gapminderTower.test.ts` (wired as `pnpm test:gapminder-tower`).
+ * geometry.
  *
  * The four levels are the ones the stories draw
  * (`stories/animated-vega-lite/GapminderTower.stories.tsx`):

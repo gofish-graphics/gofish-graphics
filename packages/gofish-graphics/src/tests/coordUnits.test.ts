@@ -8,8 +8,6 @@
  * mark does not have there, it is an error. What is
  * measured on the screen is composed outside the space, over refs. A box's
  * aspect lock holds only between sizes in one unit (`lockAspect` in dims.ts).
- *
- * Run: `tsx src/tests/coordUnits.test.ts` (wired as `pnpm test:coord-units`).
  */
 import * as GoFish from "../lib";
 import { coordinatesOf } from "../ast/coordinateTransforms/coord";

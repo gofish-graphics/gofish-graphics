@@ -2,8 +2,6 @@
  * The built-in role units (`Tone`, `TextStyle`) and themes (`Theme.light`,
  * `Theme.dark`): the defaults of marks and guides refer to roles, and a
  * theme spread into a chart's `scales` states their colors there.
- *
- * Run: `tsx src/tests/roles.test.ts` (wired as `pnpm test:roles`).
  */
 import {
   chart,
