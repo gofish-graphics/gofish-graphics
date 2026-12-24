@@ -48,7 +48,9 @@ const drawnOn = new WeakMap<object, string[]>();
 /** The last drawing on `canvas`, which starts with its scale. */
 const drawingOn = (canvas: object): string => {
   const calls = drawnOn.get(canvas) ?? [];
-  return calls.slice(calls.findLastIndex((c) => c.startsWith("scale"))).join("\n");
+  return calls
+    .slice(calls.findLastIndex((c) => c.startsWith("scale")))
+    .join("\n");
 };
 const Canvas = Object.getPrototypeOf(document.createElement("canvas"));
 Canvas.getContext = function (this: HTMLCanvasElement) {
@@ -67,7 +69,8 @@ Canvas.getContext = function (this: HTMLCanvasElement) {
             })
           : name === "isPointInPath" || name === "isPointInStroke"
             ? () => true
-            : (...given: unknown[]) => void to.push(`${String(name)}(${given})`),
+            : (...given: unknown[]) =>
+                void to.push(`${String(name)}(${given})`),
     set: (own, name, v) => {
       own[name] = v;
       to.push(`${String(name)}=${v}`);
@@ -104,7 +107,8 @@ const normalized = (s: string): string => {
 /** Every layer of the chart in `el`, bottom to top, as text. */
 const picture = (el: Element): string => {
   const { root } = stateOf(el).painted;
-  const layers = root.tagName.toLowerCase() === "svg" ? [root] : [...root.children];
+  const layers =
+    root.tagName.toLowerCase() === "svg" ? [root] : [...root.children];
   return normalized(
     `${el.children.length} ${root.getAttribute("style")}\n` +
       layers
@@ -131,8 +135,9 @@ const datums = (el: Element): string => {
         for (let i = 0; i < item.rows.length; i += 97)
           ids.push(`${item.id}/${item.rows[i]}`);
       else ids.push(item.id);
-  return JSON.stringify(ids.map((id) => at(id) ?? null), (_, v) =>
-    v instanceof GoFish.GoFishRef ? v.datum : v
+  return JSON.stringify(
+    ids.map((id) => at(id) ?? null),
+    (_, v) => (v instanceof GoFish.GoFishRef ? v.datum : v)
   );
 };
 
@@ -156,8 +161,7 @@ const many = cloud(5200);
 /* ------------------------------ the charts ------------------------------- */
 
 const at = () => scatter({ x: "x", y: "y" });
-const bins = () =>
-  partition({ by: field("x").bin(Binning.step(2)), dir: "x" });
+const bins = () => partition({ by: field("x").bin(Binning.step(2)), dir: "x" });
 /** The rows `keep` keeps. A `derive` makes a table of its own, whose x values
  *  reach as far as its rows do; a `filter`'s reach as far as its input's. */
 const only = (keep: (r: Row) => boolean) =>
@@ -266,8 +270,14 @@ const specs: Record<string, Spec> = {
   "a map in a field that reads the input": {
     spec: (input) =>
       chart(some)
-        .flow(scatter({ x: "x", y: field("y").map((y: number) => y * input()) }))
-        .mark(circle({ r: 2, fill: "k" }).label(field("v").map((v: number) => v * input()))),
+        .flow(
+          scatter({ x: "x", y: field("y").map((y: number) => y * input()) })
+        )
+        .mark(
+          circle({ r: 2, fill: "k" }).label(
+            field("v").map((v: number) => v * input())
+          )
+        ),
     values: [1, 2, 2, 3, 1],
   },
   "a slider that filters the dots": {
@@ -457,12 +467,11 @@ const specs: Record<string, Spec> = {
       chart(some)
         .flow(
           filter((r: Row) => r.k !== input()),
-          time.sequence({ by: "v" }),
+          time.sequence({ by: "v", playing: false, at: 3 }),
           at()
         )
         .mark(circle({ r: 3, fill: "k" })),
     values: groups,
-    options: { playing: false, at: 0.5 },
   },
   "marks that enter": {
     spec: (input) =>
@@ -471,7 +480,9 @@ const specs: Record<string, Spec> = {
           filter((r: Row) => r.k !== input()),
           at()
         )
-        .mark(circle({ r: 3, fill: "k" }).transition({ enter: Animation.fadeIn() })),
+        .mark(
+          circle({ r: 3, fill: "k" }).transition({ enter: Animation.fadeIn() })
+        ),
     values: groups,
     options: { playing: false, at: 100000 },
     // Marks enter only on the first render. Until then their opacity is live,
@@ -501,37 +512,43 @@ const specs: Record<string, Spec> = {
 };
 
 console.log("# a re-run draws what a fresh chart does");
-for (const [name, { spec, values, options = {}, renderers = [undefined, "canvas", "svg"] }] of Object.entries(specs))
+for (const [
+  name,
+  { spec, values, options = {}, renderers = [undefined, "canvas", "svg"] },
+] of Object.entries(specs))
   for (const renderer of renderers) {
     const given = { w: 300, h: 300, renderer, ...options };
     const input = signal(values[0]);
     // A spec that reads the input as it is written is a component.
     const drawn = async (value: () => any) => {
       const el = freshEl();
-      const thunk = name === "a chart whose size changes" || name === "charts in cells";
-      if (thunk) await gofish(el, given, () => spec(value));
-      else await spec(value).render(el, given);
+      const thunk =
+        name === "a chart whose size changes" || name === "charts in cells";
+      const view = thunk
+        ? await gofish(el, given, () => spec(value))
+        : await spec(value).render(el, given);
       await settle();
-      return el;
+      return { el, view };
     };
-    const el = await drawn(input);
+    const { el, view } = await drawn(input);
     const wrong: unknown[] = [];
     for (const value of values) {
       input.set(value);
       await settle(20);
       // Read as an input too, so the chart is a live one.
       const other = signal(value);
-      const fresh = await drawn(other);
+      const { el: fresh, view: once } = await drawn(other);
       const [a, b] = [picture(el), picture(fresh)];
       if (a !== b) {
         const i = [...a].findIndex((c, i) => c !== b[i]);
         wrong.push([value, a.slice(i - 80, i + 120), b.slice(i - 80, i + 120)]);
       }
       if (datums(el) !== datums(fresh)) wrong.push([value, "datums"]);
-      stateOf(fresh) && GoFish.disposeChart?.(fresh);
+      once.unmount();
       fresh.remove();
     }
     check(`${name} (${renderer ?? "by size"})`, wrong.length === 0, wrong[0]);
+    view.unmount();
     el.remove();
   }
 
@@ -570,11 +587,16 @@ console.log("# what is kept");
   check("the same canvas element", canvases()[0] === canvas);
   check("not drawn on again", drawnOn.get(canvas)!.length === ops);
   check("the same svg element", el.querySelector("svg") === svg);
-  check("the functions that read an input ran again", calls.reads === 2 * first.reads, calls);
+  check(
+    "the functions that read an input ran again",
+    calls.reads === 2 * first.reads,
+    calls
+  );
   check(
     "the ones that read none did not",
     [calls.fill, calls.by, calls.filter, calls.derive].join() ===
-      [first.fill, first.by, first.filter, first.derive].join() && calls.fill > 0,
+      [first.fill, first.by, first.filter, first.derive].join() &&
+      calls.fill > 0,
     [first, calls]
   );
   const { steps } = stateOf(el).runtime;
@@ -585,16 +607,23 @@ console.log("# what is kept");
     input.set(k);
     await settle();
   }
-  check("only the last run's results are kept", size() === n && steps.last.size === 0, [n, size()]);
+  check(
+    "only the last run's results are kept",
+    size() === n && steps.last.size === 0,
+    [n, size()]
+  );
   view.unmount();
-  check("none after the chart is unmounted", size() === 0 && steps.last.size === 0);
+  check(
+    "none after the chart is unmounted",
+    size() === 0 && steps.last.size === 0
+  );
 }
 {
   // Another chart of the same spec keeps results of its own.
   const input = signal("a");
   const spec = linked(many, (r) => r.k === input());
   const [one, two] = [freshEl(), freshEl()];
-  await spec.render(one, { w: 300, h: 300 });
+  const view = await spec.render(one, { w: 300, h: 300 });
   await spec.render(two, { w: 500, h: 200 });
   await settle();
   const canvasOf = (el: Element) => el.querySelector("canvas");
@@ -604,11 +633,21 @@ console.log("# what is kept");
   const alone = freshEl();
   await linked(many, (r) => r.k === input()).render(alone, { w: 500, h: 200 });
   await settle();
-  check("two charts of one spec: each keeps its canvas", canvasOf(one) === before[0] && canvasOf(two) === before[1]);
-  check("two charts of one spec: each its own picture", picture(two) === picture(alone) && picture(one) !== picture(two));
-  const chartOf = (el: HTMLElement) => stateOf(el).runtime;
-  GoFish.disposeChart?.(one);
-  check("one is not the other's", chartOf(two) !== undefined);
+  check(
+    "two charts of one spec: each keeps its canvas",
+    canvasOf(one) === before[0] && canvasOf(two) === before[1]
+  );
+  check(
+    "two charts of one spec: each its own picture",
+    picture(two) === picture(alone) && picture(one) !== picture(two)
+  );
+  view.unmount();
+  input.set("c");
+  await settle();
+  check(
+    "one unmounted: the other runs on",
+    stateOf(one) === undefined && canvasOf(two) === before[1]
+  );
 }
 {
   // The scatter's axis grows: its canvas is another.
@@ -626,7 +665,10 @@ console.log("# what is kept");
   const before = el.querySelector("canvas");
   input.set("c");
   await settle();
-  check("a longer axis draws the dots again", el.querySelector("canvas") !== before);
+  check(
+    "a longer axis draws the dots again",
+    el.querySelector("canvas") !== before
+  );
 }
 
 /* ------------------------------- the edges ------------------------------- */
@@ -682,7 +724,10 @@ console.log("# errors, overlaps and unmounting");
   const fresh = freshEl();
   await spec(signal("b")).render(fresh, { w: 200, h: 200 });
   await settle();
-  check("writes during a run: the last is drawn", picture(el) === picture(fresh));
+  check(
+    "writes during a run: the last is drawn",
+    picture(el) === picture(fresh)
+  );
   input.set("c");
   await settle(1);
   view.unmount();
@@ -696,16 +741,26 @@ console.log("# errors, overlaps and unmounting");
   const input = signal("a");
   const view = await linked(some, (r) => r.k === input()).render(el, {});
   await settle();
-  check("what the container held stays", el.querySelector("p") !== null && el.querySelectorAll("svg").length === 1);
+  check(
+    "what the container held stays",
+    el.querySelector("p") !== null && el.querySelectorAll("svg").length === 1
+  );
   input.set("b");
   await rectChart().render(el, {});
   await settle(20);
-  check("another chart takes over", el.querySelectorAll("svg").length === 1 && el.querySelectorAll("ellipse").length === 0, el.innerHTML.slice(0, 200));
+  check(
+    "another chart takes over",
+    el.querySelectorAll("svg").length === 1 &&
+      el.querySelectorAll("ellipse").length === 0,
+    el.innerHTML.slice(0, 200)
+  );
   view.unmount();
   check("the old view does not unmount it", el.querySelector("svg") !== null);
 }
 function rectChart() {
-  return chart(some.slice(0, 3), { axes: false }).flow(spread({ dir: "x" })).mark(rect({ h: "v" }));
+  return chart(some.slice(0, 3), { axes: false })
+    .flow(spread({ dir: "x" }))
+    .mark(rect({ h: "v" }));
 }
 
 /* ------------------------------- the steps ------------------------------- */
@@ -725,11 +780,17 @@ console.log("# steps");
   const [a, b] = [run([1, { w: [2] }]), run([1, { w: [2] }])];
   check("each time a step is met has its own result", a !== b && done === 2);
   steps.begin();
-  check("given the same, in order", run([1, { w: [2] }]) === a && run([1, { w: [2] }]) === b && done === 2);
+  check(
+    "given the same, in order",
+    run([1, { w: [2] }]) === a && run([1, { w: [2] }]) === b && done === 2
+  );
   steps.begin();
   check("given another", run([1, { w: [3] }]) !== a && done === 3);
   steps.begin();
-  check("a result not used in a run is gone", run([1, { w: [2] }]) !== a && done === 4);
+  check(
+    "a result not used in a run is gone",
+    run([1, { w: [2] }]) !== a && done === 4
+  );
   const list = [1];
   steps.begin();
   run([list]);
@@ -741,7 +802,10 @@ console.log("# steps");
   const kept = run([5], new Uint32Array([1, 2]), true);
   steps.begin();
   const again = run([5], new Uint32Array([1, 2]), true);
-  check("a step that read an input is done again, and an equal result is the last one", again === kept && done === count + 3);
+  check(
+    "a step that read an input is done again, and an equal result is the last one",
+    again === kept && done === count + 3
+  );
   steps.begin();
   check("another is not", run([5], new Uint32Array([1, 3]), true) !== kept);
   steps.begin();
@@ -751,9 +815,17 @@ console.log("# steps");
   const before = done;
   none();
   check("no result is a result", done === before);
-  check("a render that keeps nothing does it", step(undefined, of, "s", [], () => 7) === 7);
+  check(
+    "a render that keeps nothing does it",
+    step(undefined, of, "s", [], () => 7) === 7
+  );
   const failing = () =>
-    steps.run(of, "p", [], () => (done++, Promise.reject(new Error("offline"))));
+    steps.run(
+      of,
+      "p",
+      [],
+      () => (done++, Promise.reject(new Error("offline")))
+    );
   steps.begin();
   await failing().catch(() => {});
   steps.begin();

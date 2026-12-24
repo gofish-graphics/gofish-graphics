@@ -35,12 +35,7 @@ import type {
 import type { Registrar } from "./resolveContext";
 import type { KeptFrame } from "../ast/keptFrame";
 import type { InteractionRuntime } from "./runtime";
-import {
-  defaultFocus,
-  type Candidate,
-  type FocusBehavior,
-  type Point,
-} from "./focus";
+import { defaultFocus, type FocusBehavior, type Point } from "./focus";
 import {
   Candidates,
   Marks,
