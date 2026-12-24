@@ -19,8 +19,7 @@
  *    the list's order, and a value outside the list is an error. The levels
  *    are unordered (nominal) unless the unit lists `Trait.ordered()`.
  *  - `continuous({ min, max })`: the numbers between two ends. A value outside
- *    them is an error, and with both ends an axis over the unit runs from one
- *    to the other. A column's record takes one too, beside its `unit`.
+ *    them is an error. A column's record takes one too, beside its `unit`.
  *
  * A chart's `scales` entry states a field's domain in the chart
  * (`scales: { pct: { domain: Domain.extent() } }`), and that crosses the

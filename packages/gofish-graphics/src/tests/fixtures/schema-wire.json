@@ -52,11 +52,11 @@
       }
     },
     "HasEnds": { "min": 0, "max": 360 },
-    "HasCycle": { "period": 360 }
+    "HasCycle": {}
   },
   "compass": {
     "HasLevels": { "levels": ["N", "E", "S", "W"] },
-    "HasCycle": { "period": 4 }
+    "HasCycle": {}
   },
   "rating": {
     "HasQuantity": { "name": "Rating" },

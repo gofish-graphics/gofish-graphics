@@ -141,10 +141,10 @@ const CLOCK_OPTIONS = ["duration", "loop", "playing", "at"] as const;
  * the other; a clock given with `on` is left as it is.
  *
  * The operator also owns the chart's clock, and builds it lazily: the domain
- * is the field's own range (or its loop's turn), which is not known until the data has been split,
- * so the first read of the playhead is what creates the timer (a read the
- * operator makes through `readLive`, which creates and registers the clock
- * without making it a pipeline dependency). One `sequence` call is one clock,
+ * is the field's own range (or its loop's turn), which is not known until
+ * the data has been split, so the first read of the playhead is what creates
+ * the timer (a read the operator makes through `readLive`, which creates and
+ * registers the clock without making it a pipeline dependency). One `sequence` call is one clock,
  * so two charts on a page keep their own time — unless `on` hands them the
  * same one.
  */

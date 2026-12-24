@@ -1008,6 +1008,36 @@ async function main() {
         .toDisplayList({ w: 400, h: 300 })
     );
     check("marks spread along a cyclic key draw", along === undefined, along);
+    // A unit's name beside its definition is in that unit, loop and all.
+    const named = (merge: any) =>
+      errorOf(() =>
+        typed(
+          wind.map((d) => ({ ...d, gust: d.from })),
+          {
+            keys: { site: {}, hour: {} },
+            values: { from: Degrees, gust: { unit: "°", merge } },
+          }
+        )
+      );
+    for (const merge of [Merge.max, Merge.min]) {
+      const e = await named(merge);
+      check(
+        `Merge.${merge.kind} of a column in a loop's unit by name is refused`,
+        has(e, "has no largest or smallest"),
+        e
+      );
+    }
+    const byName = await errorOf(() =>
+      typed(wind, {
+        keys: { site: {}, hour: "°" },
+        values: { from: Degrees, speed: { merge: { hour: Merge.last } } },
+      })
+    );
+    check(
+      "and so is Merge.last along such a key",
+      has(byName, "is a loop (Trait.cyclic()), which has no first or last."),
+      byName
+    );
   }
 
   report();

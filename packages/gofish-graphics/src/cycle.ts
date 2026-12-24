@@ -9,10 +9,10 @@
  * value.
  *
  * A column of numbers says its line is a loop with `Trait.cyclic()` (`HasCycle`
- * in ast/schema.ts, read with {@link cycleOf}). What the loop means for each reader
- * is here: which number names a value ({@link foldInto}), the run that goes
- * on past its last point to its first ({@link unrollRun}), and the mean of
- * several values ({@link circularMean}).
+ * in ast/schema.ts, read with {@link cycleOf}). What the loop means for each
+ * reader is here: which number names a value ({@link foldInto}), the run that
+ * goes on past its last point to its first ({@link unrollRun}), and the mean
+ * of several values ({@link circularMean}).
  */
 import type { ColumnType } from "./ast/schema";
 
@@ -24,14 +24,16 @@ const mod = (a: number, n: number): number => (n === 0 ? 0 : ((a % n) + n) % n);
 export type Cycle = { origin: number; period: number };
 
 /** The turn a column of numbers is read in, when its type says its line is a
- *  loop: it starts at the low end of the column's domain. Undefined for a
+ *  loop: from one end of the column's domain to the other. Undefined for a
  *  column on a line, and for a loop of levels, which are no numbers. */
 export const cycleOf = (
   type: Pick<ColumnType, "HasCycle" | "HasEnds"> | undefined
-): Cycle | undefined =>
-  type?.HasCycle === undefined || type.HasEnds?.min === undefined
+): Cycle | undefined => {
+  const { min, max } = type?.HasEnds ?? {};
+  return type?.HasCycle === undefined || min === undefined || max === undefined
     ? undefined
-    : { origin: type.HasEnds.min, period: type.HasCycle.period };
+    : { origin: min, period: max - min };
+};
 
 /** The number in `[origin, origin + period)` that names the value `v`: `v`
  *  itself on a line that is no loop. */
@@ -85,6 +87,8 @@ export function circularMean(
   what: string,
   weights?: readonly number[]
 ): number {
+  // The angle of one value is that value only up to rounding error.
+  if (values.length === 1) return foldInto(cycle, values[0]);
   const { origin, period } = cycle;
   let x = 0;
   let y = 0;

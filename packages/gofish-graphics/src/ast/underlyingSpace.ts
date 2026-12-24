@@ -21,7 +21,7 @@ import {
   MeasureClash,
   resolveUnit,
   rootUnit,
-  sumQuantity,
+  totalQuantity,
   unify,
   unionInOrder,
   unitKey,
@@ -34,6 +34,8 @@ import {
 
 export { MeasureClash, type MeasureSite } from "./measure";
 import type { HasEnds, KeyOrder } from "./schema";
+import { NO_ENDS } from "./ends";
+import type { Cycle } from "../cycle";
 import { niceIn } from "./steps";
 import { add, constant, isConstant, type Fun } from "./fun";
 import { Cell, CycleCell, type AxisCell, type KeyCell } from "./cells";
@@ -214,7 +216,8 @@ export const isCONTINUOUS = (
  *  lengths, so the space has {@link CONTINUOUS_TYPE.hasVector}. Their unit
  *  has a zero, on no calendar: a size is never an instant, a temperature or
  *  any other point, which the size channels refuse (`checkHasZero` in
- *  measure.ts). The one constructor of such a space ({@link magnitude} is a datum size's). */
+ *  measure.ts). The one constructor of such a space ({@link magnitude} is a
+ *  datum size's). */
 export const amounts = (
   dataInterval: Interval,
   units: UnitRecord | undefined,
@@ -250,14 +253,14 @@ export const differenceUnits = (r: UnitRecord): UnitRecord => {
 
 /** The units of a sum of `count` values in units `r`, a stack of parts: the
  *  same units, and with none of the parts' ends when it adds several
- *  ({@link sumQuantity}). */
+ *  ({@link totalQuantity}). */
 export const sumUnits = (
   r: UnitRecord | undefined,
   count: number
 ): UnitRecord | undefined =>
-  r?.summands === undefined
-    ? r
-    : { ...r, summands: r.summands.map((q) => sumQuantity(q, count)) };
+  count > 1 && r?.summands?.some((q) => q.ends !== undefined)
+    ? { ...r, summands: r.summands.map(totalQuantity) }
+    : r;
 
 /** The differences {@link differenceQuantity} has made, one per quantity. */
 const differenceQuantities = new WeakMap<Quantity, Quantity>();
@@ -841,39 +844,52 @@ export const spaceUnit = (
 
 /** The hull of two columns' ends: on each side the end farther out, and open
  *  where either is. */
-export const hullEnds = (a: HasEnds, b: HasEnds): HasEnds => ({
-  ...(a.min !== undefined && b.min !== undefined
-    ? { min: Math.min(a.min, b.min) }
-    : {}),
-  ...(a.max !== undefined && b.max !== undefined
-    ? { max: Math.max(a.max, b.max) }
-    : {}),
-});
+export const hullEnds = (a: HasEnds, b: HasEnds): HasEnds => {
+  if (a === b) return a;
+  if (a === NO_ENDS || b === NO_ENDS) return NO_ENDS;
+  return {
+    ...(a.min !== undefined && b.min !== undefined
+      ? { min: Math.min(a.min, b.min) }
+      : {}),
+    ...(a.max !== undefined && b.max !== undefined
+      ? { max: Math.max(a.max, b.max) }
+      : {}),
+  };
+};
+
+/** The quantities a space's values are amounts of; none for a space that is
+ *  not over numbers. */
+const spaceQuantities = (space: UnderlyingSpace): readonly Quantity[] =>
+  (isCONTINUOUS(space) && space.measure?.summands) || [];
 
 /** The ends of the values along a space, the {@link hullEnds} of its
  *  quantities' (`Quantity.ends`). A quantity that declares none is open on
  *  both sides, so it opens the space's. */
 export const spaceEnds = (space: UnderlyingSpace): HasEnds => {
-  const quantities = isCONTINUOUS(space) ? space.measure?.summands : undefined;
-  return quantities === undefined || quantities.length === 0
-    ? {}
-    : quantities.map((q) => q.ends ?? {}).reduce(hullEnds);
+  let hull: HasEnds | undefined;
+  for (const { ends = NO_ENDS } of spaceQuantities(space))
+    hull = hull === undefined ? ends : hullEnds(hull, ends);
+  return hull ?? NO_ENDS;
 };
 
-/** Whether the values along a space are on a loop (`Trait.cyclic()`): the
- *  levels of a cyclic column, or amounts whose every quantity is on one
- *  (`Quantity.cycle`). What runs along it joins its last value to its first
- *  where the axis is a full turn (`GoFishNode.fullTurn`). */
-export const isLoop = (space: UnderlyingSpace | undefined): boolean => {
-  if (space === undefined) return false;
-  if (isORDINAL(space)) return space.keyOrder === "cyclic";
-  const quantities = isCONTINUOUS(space) ? space.measure?.summands : undefined;
-  return (
-    quantities !== undefined &&
-    quantities.length > 0 &&
-    quantities.every((q) => q.cycle !== undefined)
-  );
+/** The loop the numbers along a space are on (`Quantity.cycle`), when every
+ *  one of its quantities is on one. They share an axis, so they are in one
+ *  unit, whose loop it is. */
+export const spaceCycle = (
+  space: UnderlyingSpace | undefined
+): Cycle | undefined => {
+  const quantities = space === undefined ? [] : spaceQuantities(space);
+  return quantities.every((q) => q.cycle !== undefined)
+    ? quantities[0]?.cycle
+    : undefined;
 };
+
+/** Whether the values along a space are on a loop: the levels of a cyclic
+ *  column, or numbers on one ({@link spaceCycle}). */
+export const isLoop = (space: UnderlyingSpace | undefined): boolean =>
+  space !== undefined && isORDINAL(space)
+    ? space.keyOrder === "cyclic"
+    : spaceCycle(space) !== undefined;
 
 /** The key of a space's unit ({@link spaceUnit}, `unitKey`): equal for two
  *  spaces iff they are in one unit. Undefined for a space with none. */

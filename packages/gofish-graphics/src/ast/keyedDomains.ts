@@ -13,10 +13,9 @@
 // one domain wherever they sit, and values of different units never merge.
 // The owning entry's `domain` in the space root's `scales` is each domain's
 // rule: a stated pair replaces the collected interval, and the rule says
-// whether the domain is rounded (`scope`). Where no entry says how the domain
-// is made, the two ends its columns declare do (`Domain.continuous`,
-// `domainRule`). A gradient reads the same table
-// for its unit (`unitDomain`), so a field has one domain in a scope.
+// whether the domain is rounded (`scope`). `domainRule` says how a domain no
+// entry states is made. A gradient reads the same table for its unit
+// (`unitDomain`), so a field has one domain in a scope.
 // See apps/docs/docs/internals/design/measure-keyed-domains.md, section 5.
 //
 // This module reads only the resolved types and the sharing plans

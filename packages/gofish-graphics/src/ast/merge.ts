@@ -44,6 +44,7 @@ import {
   addsUp as quantityAddsUp,
   checkSummable,
   quoteList,
+  sumQuantity,
   type Quantity,
   type Table,
 } from "./measure";
@@ -196,24 +197,15 @@ function isOrderedKey(type: ColumnType | undefined): boolean {
  * Whether the entries of the value `type` add up, which `Merge.sum` needs.
  * The rule is the one every sum reads (`addsUp` in measure.ts): its unit has
  * `CanSum` (`Trait.summable()`), or it has no unit, or what its unit can do
- * is unknown (a unit's name alone). `known` are the unit traits the table's
- * own definitions give each unit name, so a name alone beside a definition
- * of the same name reads the definition's.
+ * is unknown (a unit's name alone).
  */
-function addsUp(
-  type: ColumnType | undefined,
-  known: ReadonlyMap<string, ColumnType["HasUnit"]>
-): boolean {
-  const unit = type?.HasUnit;
-  if (unit === undefined) return true;
-  return quantityAddsUp({
-    unit: { ...unit, traits: unit.traits ?? known.get(unit.unit)?.traits },
-  });
-}
+const addsUp = (type: ColumnType | undefined): boolean =>
+  type?.HasUnit === undefined || quantityAddsUp({ unit: type.HasUnit });
 
 /**
  * The rules on a table's merges that need the whole table, run where
- * `typed` writes its types: `types` are every column's, `keys` the key
+ * `typed` writes its types: `types` are every column's, each unit written as
+ * its name alone read as the table's own definition of it, `keys` the key
  * columns (undefined when the keys are not declared), and `holds` says
  * whether the rows hold a column. Loud errors name the column and the rule:
  *
@@ -241,10 +233,6 @@ export function checkTableMerges(
   holds: (column: string) => boolean
 ): void {
   const isKey = new Set(keys);
-  const known = new Map<string, ColumnType["HasUnit"]>();
-  for (const t of Object.values(types))
-    if (t.HasUnit?.traits !== undefined && !known.has(t.HasUnit.unit))
-      known.set(t.HasUnit.unit, t.HasUnit);
   // A value column of the table: typed and not a key, or held by the rows.
   const valueCheck = (who: string, what: string, name: string): void => {
     if (isKey.has(name))
@@ -359,7 +347,7 @@ export function checkTableMerges(
       // Only a written Merge.sum: a value that sums by default along a key
       // and whose unit does not add is simply never summable, which every
       // sum of it says where it is taken (`checkSummable` in measure.ts).
-      if (m.kind === "sum" && written && !addsUp(type, known)) {
+      if (m.kind === "sum" && written && !addsUp(type)) {
         const unit = type.HasUnit!.unit;
         throw new Error(
           `${who} is ${how}${at}, but its unit "${unit}" does not add up: ` +
@@ -852,9 +840,9 @@ function keyOrder(
  * rows differ in ({@link differingKeys}) say what is combined:
  *
  *  - none (one row, or rows that agree on every key): undefined, and the
- *    channel folds the rows as it always has. Otherwise `{ value }`, the
- *    value undefined when the merge has none (no entries but missing), and
- *    how many entries a sum added in it (`summed`, 1 when no merge sums);
+ *    channel folds the rows as it always has. Otherwise the value, undefined
+ *    when the merge has none (no entries but missing), and the quantity it is
+ *    an amount of: `q`, or a total of it when a merge sums;
  *  - one key: the column's Merge along it ({@link combine});
  *  - two or more: only when along each of them the column sums, or is a
  *    `per` ratio that combines by the mean weighted by its bottom. Those
@@ -873,7 +861,7 @@ export function combineRows(
   site: string,
   q?: Quantity,
   where = site
-): { value: unknown; summed: number } | undefined {
+): { value: unknown; quantity: Quantity | undefined } | undefined {
   const along = differingKeys(rows, table);
   if (along.length === 0) return undefined;
   const merges = along.map((k) => resolve(table.types, column, k));
@@ -913,7 +901,7 @@ export function combineRows(
     const row = r as Record<string, unknown>;
     return [{ row, v: row[column], w: weight && row[weight] }];
   });
-  const present = cells.filter((c) => c.v != null).length;
+  const entries = cells;
   along.forEach((key, i) => {
     const rest = along.slice(i + 1);
     const restIds = rest.map((k) => keyId(table.types, k));
@@ -944,6 +932,12 @@ export function combineRows(
   });
   return {
     value: cells[0]?.v,
-    summed: merges.some((m) => m.kind === "sum") ? present : 1,
+    quantity:
+      q !== undefined && merges.some((m) => m.kind === "sum")
+        ? sumQuantity(
+            q,
+            entries.map((c) => c.v)
+          )
+        : q,
   };
 }

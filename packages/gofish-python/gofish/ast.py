@@ -2804,13 +2804,16 @@ _TRAIT_KINDS = ("ordered", "diverging", "summable", "point", "cyclic")
 
 
 def _in_ends(ends: Dict[str, Any], v: Union[int, float]) -> bool:
-    """Whether ``v`` is within ``ends``, its ends included: JS ``inEnds`` in
-    schema.ts."""
-    return ends.get("min", -math.inf) <= v <= ends.get("max", math.inf)
+    """Whether ``v`` is within ``ends``, its ends included, up to the rounding
+    error of a computed number: JS ``inEnds`` in ends.ts."""
+    slack = 1e-12 * max(abs(x) for x in (v, *ends.values()))
+    return (
+        ends.get("min", -math.inf) - slack <= v <= ends.get("max", math.inf) + slack
+    )
 
 
 def _ends_text(ends: Dict[str, Any]) -> str:
-    """``ends`` in a message: JS ``endsText`` in schema.ts."""
+    """``ends`` in a message: JS ``endsText`` in ends.ts."""
     if "min" not in ends:
         return f"at most {_js_number(ends['max'])}"
     if "max" not in ends:
@@ -2919,10 +2922,9 @@ def _check_point(
         )
 
 
-def _check_cycle(who: str, type_: Dict[str, Any]) -> Union[int, float]:
-    """The rules on a unit with ``Trait.cyclic()``, and the length of its
-    domain, one turn: JS ``checkCycle`` and ``periodOf`` in schema.ts, with
-    the same messages, code spelled in Python."""
+def _check_cycle(who: str, type_: Dict[str, Any]) -> None:
+    """The rules on a unit with ``Trait.cyclic()``: JS ``checkCycle`` in
+    schema.ts, with the same messages, code spelled in Python."""
     levels = type_.get("HasLevels")
     ends = type_.get("HasEnds", {})
     if levels is None and not ("min" in ends and "max" in ends):
@@ -2956,16 +2958,13 @@ def _check_cycle(who: str, type_: Dict[str, Any]) -> Union[int, float]:
             'it: Unit("°", domain=Domain.continuous(min=0, max=360), '
             "traits=[Trait.cyclic()])."
         )
-    return len(levels["levels"]) if levels is not None else ends["max"] - ends["min"]
 
 
-def _fold_into(ends: Dict[str, Any], period: float, value: Any) -> Any:
+def _fold_into(ends: Dict[str, Any], value: Any) -> Any:
     """The number of one turn, ``min`` up to but not including ``max``, that
     names ``value``: JS ``foldInto`` in cycle.ts."""
-    low = ends["min"]
-    if low <= value < low + period:
-        return value
-    return low + (value - low) % period
+    low, high = ends["min"], ends["max"]
+    return value if low <= value < high else low + (value - low) % (high - low)
 
 
 def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, Any]:
@@ -3058,8 +3057,8 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
             _check_midpoint_on_order(levels, at)
         type_["HasMidpoint"] = {"at": at}
     if "cyclic" in kinds:
-        period = _check_cycle(who, type_)
-        type_["HasCycle"] = {"period": period}
+        _check_cycle(who, type_)
+        type_["HasCycle"] = {}
     _check_levels_fit(who, type_)
     return type_
 
@@ -3149,9 +3148,8 @@ class Unit:
                 f"{who}({_show_level(value)}): a value of the unit is a number."
             )
         ends = self._type.get("HasEnds")
-        cycle = self._type.get("HasCycle")
-        if cycle is not None and ends is not None:
-            value = _fold_into(ends, cycle["period"], value)
+        if "HasCycle" in self._type and ends is not None:
+            value = _fold_into(ends, value)
         if ends is not None and not _in_ends(ends, value):
             raise ValueError(
                 f"{who}({_show_level(value)}): the unit's values are "

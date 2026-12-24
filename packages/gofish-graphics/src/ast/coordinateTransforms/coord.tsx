@@ -65,17 +65,18 @@ import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
 import { empty, flipY, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
-import type { HasCycle, HasEnds, HasUnit } from "../schema";
+import type { HasEnds, HasUnit } from "../schema";
 import { checkLengths } from "./axisEnds";
 import { measuredInPixels, PIXEL } from "../measure";
 import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
- * trait name, as a column type is (`ColumnType` in schema.ts), and the two
- * share the records that say one thing of both: `HasCycle` and `HasEnds`.
- * `HasZero` is the axis's own: a column has a zero when its unit names no
- * difference unit (`HasUnit`). `HasZero` and `HasCycle` say what the coord's fit (`fitAxis`)
+ * trait name, as a column type is (`ColumnType` in schema.ts). `HasEnds` is a
+ * column's own record. `HasCycle` also says how long a turn is, since a space
+ * may show less than one, and a column's domain is its turn. `HasZero` is the
+ * axis's own: a column has a zero when its unit names no difference unit
+ * (`HasUnit`). `HasZero` and `HasCycle` say what the coord's fit (`fitAxis`)
  * must preserve on that axis, and `HasEnds` which values it can hold. Each is
  * optional and independent of the others. An axis with none of them
  * (identity, wavy and geo axes) may shift and scale: its content fits the
@@ -92,15 +93,14 @@ export type AxisTraits = {
    */
   HasZero?: Record<string, never>;
   /**
-   * The axis is a loop, declared as a column's is (`HasCycle` in
-   * schema.ts): one `period`, in coordinate units, is one full
+   * The axis is a loop: one `period`, in coordinate units, is one full
    * turn (2π for a polar angle). Coordinate 0 is a fixed angle (the polar
    * baseline angle), and data 0 sits there, whatever the data range, so a
    * centered stack centers on the baseline angle. The space may show less
    * than one period (its `sweep`), and then its two ends do not meet
    * (`isFullTurn`).
    */
-  HasCycle?: HasCycle;
+  HasCycle?: { period: number };
   /**
    * The axis has ends, declared as a column's are (`HasEnds` in schema.ts),
    * from coordinate 0. A length drawn from 0 and a share of a whole must lie
@@ -275,8 +275,9 @@ export type Coordinate = {
   /**
    * What the coord's fit must preserve on this coordinate ({@link
    * AxisTraits}), the one thing that decides how the coord fits its content
-   * to it. Absent: none. The polar family declares θ
-   * `{ HasCycle: { period: 2π } }` and r `{ HasZero: {}, HasEnds: { min: 0 } }`.
+   * to it. Absent: none. The polar family declares
+   * `{ HasCycle: { period: 2π } }` for θ, and
+   * `{ HasZero: {}, HasEnds: { min: 0 } }` for r.
    */
   traits?: AxisTraits;
   /**
@@ -1189,13 +1190,13 @@ export const coord = createNodeOperator(
       if (guidesOn)
         sets.push({
           read: guideRead,
-          // An axis's coordinate holds what the content laid out on that
-          // axis; a coordinate that is not an axis holds its window, in
-          // the quantity its points were written with.
+          // An axis's coordinate holds the domain its content is fit to; a
+          // coordinate that is not an axis holds its window, in the
+          // quantity its points were written with.
           spaces: coordinates.map((c, k) => {
             const axis = axisOfCoordinate(k);
             return axis !== undefined
-              ? (spaceRef.current?.[axis] ?? UNDEFINED)
+              ? (contentOn(node, axis)[0] ?? UNDEFINED)
               : CONTINUOUS(
                   c.window!,
                   "pinned",

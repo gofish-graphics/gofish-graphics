@@ -457,6 +457,7 @@ async function main() {
   }
   console.log("\n# the radius ends at the center (HasEnds)");
   {
+    const { ribbon, Curve } = GoFish as any;
     const size = { w: 300, h: 300 };
     const shops = [
       { shop: "A", usd: 20, low: 5 },
@@ -506,6 +507,13 @@ async function main() {
       const e = await errorOf(c);
       check(`${name} on a radius throws`, e === message, e);
     }
+    const low = await errorOf(
+      chart(
+        [5, -10, 8].map((usd, t) => ({ t, usd })),
+        { coord: Coord.clock(), axes: false }
+      ).mark(ribbon({ x: "t", h: "usd", curve: Curve.smooth() }))
+    );
+    check("a row of a ribbon below 0 throws", low === message, low);
     const drawn: Record<string, any> = {
       "a size from 0 up": wedges(up, rect({ h: "usd" })),
       "a negative position": wedges(shops, rect({ cy: "usd", h: 4 })),
@@ -528,6 +536,19 @@ async function main() {
           stack({ by: "shop", dir: "y" })
         )
         .mark(rect({ h: "usd" })),
+      // Its rows are above 0, though the curve swings below it between them.
+      "a smooth ribbon whose curve overshoots": chart(
+        [0, 40, 0, 0, 40, 0].map((usd, t) => ({ t, usd })),
+        { coord: Coord.clock(), axes: false }
+      ).mark(ribbon({ x: "t", h: "usd", curve: Curve.smooth() })),
+      "a monotone ribbon": chart(
+        [0.1, 0, 0.3, 0.7, 0].map((usd, t) => ({ t: t * 0.1, usd })),
+        { coord: Coord.clock(), axes: false }
+      ).mark(ribbon({ x: "t", h: "usd", curve: Curve.monotone() })),
+      "a size below 0 by rounding": wedges(
+        [...up, { shop: "D", usd: 1 - 0.9 - 0.1 }],
+        rect({ h: "usd" })
+      ),
       "a negative size on a straight axis": wedges(shops, rect({ h: "usd" }), {
         coord: undefined,
       }),

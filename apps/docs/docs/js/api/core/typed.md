@@ -467,8 +467,9 @@ Any other key is an error. `unit` is a `Unit` or a unit's name. `domain` is a
 - On the angle of [`polar`](/js/api/coords/polar) and
   [`clock`](/js/api/coords/clock), the domain fills the full turn.
 - A [`line`](/js/api/marks/line) or a [`ribbon`](/js/api/marks/ribbon) along
-  a cyclic column or key closes where its axis is a full turn. On a straight
-  axis, or on part of a turn, it stays open.
+  a cyclic column or key closes where its axis is a full turn and shows one
+  period. On a straight axis, or on part of a turn, it stays open. A line in
+  the order of another field stays open too.
 - Over numbers, the unit's values are points, as with `Trait.point()`: a
   channel that draws a size refuses them. The difference of two is an amount
   in a unit of its own, `"Δ°"`.

@@ -20,6 +20,7 @@ import {
   INSTANT,
   meetInto,
   quoteList,
+  typeQuantity,
   type UnitOccurrence,
 } from "./measure";
 import { continuous, discrete } from "../families/domain";
@@ -32,6 +33,7 @@ import {
   type MergeOption,
 } from "./merge";
 import { cycleOf, foldInto, type Cycle } from "../cycle";
+import { domainText, endsText, inEnds } from "./ends";
 
 /**
  * Column types (#984): `typed(rows, { values })` declares, per column, the
@@ -64,14 +66,8 @@ import { cycleOf, foldInto, type Cycle } from "../cycle";
  *    is a value, `Trait.diverging(0)`, and a gradient over the column puts
  *    its middle stop there.
  *  - {@link HasCycle}: the two ends of the column's domain are joined.
- *    Declared with `Trait.cyclic()` in the unit's `traits`. Over levels the
- *    last is next to the first, and they are laid out in the list's order.
- *    Over numbers the ends are one value (360° is 0°), every value is read
- *    in one turn, `min` up to but not including `max`, and the unit has no
- *    zero, as with `Trait.point()`. What else reads it: a mean is the mean
- *    direction (`circularMean` in cycle.ts), a line along it closes on an
- *    axis that is a full turn (`closedTurn` in dims.ts), and a
- *    `time.sequence` by it repeats.
+ *    Declared with `Trait.cyclic()` in the unit's `traits`. cycle.ts says
+ *    what a loop means for what reads it.
  *  - {@link HasUnit}: the column's values are amounts. Declared with a
  *    unit in the column's entry: a {@link Unit} definition (`Unit("USD")`),
  *    which says what unit the values are in and what the unit can do (its
@@ -128,8 +124,7 @@ import { cycleOf, foldInto, type Cycle } from "../cycle";
  * A unit definition ({@link Unit}) stands for every trait but HasQuantity,
  * HasDomain and HasInteger: its name is the column's HasUnit (with CanSum
  * when its traits say `Trait.summable()`), its `domain` is HasLevels or
- * HasEnds,
- * `Trait.ordered()` is HasOrder, `Trait.diverging()` is HasMidpoint
+ * HasEnds, `Trait.ordered()` is HasOrder, `Trait.diverging()` is HasMidpoint
  * and HasOrder, and `Trait.cyclic()` is HasCycle.
  *
  * A column made from another keeps that column's type: the cells of
@@ -164,13 +159,11 @@ export type HasLevels = { levels: readonly Level[] };
  *  coord.tsx). */
 export type HasEnds = { min?: number; max?: number };
 
-/** The trait of a line whose two ends are joined, one turn of it `period`
- *  long. A column declares it with `Trait.cyclic()`, and its `period` is the
- *  length of its domain: `max - min` for numbers ({@link HasEnds}, which also
- *  say where the turn starts), and the number of levels for
- *  {@link HasLevels}. A coordinate of a space declares it too (`AxisTraits`
- *  in coord.tsx), where an axis may show less than one period. */
-export type HasCycle = { period: number };
+/** The trait of a column whose domain's two ends are joined
+ *  (`Trait.cyclic()`). It has no options: one turn is the domain, from one of
+ *  its {@link HasEnds} to the other (`cycleOf` in cycle.ts), or its
+ *  {@link HasLevels}, one after the other. */
+export type HasCycle = Record<string, never>;
 
 /** The trait of a column whose levels ({@link HasLevels}) are ordered, first
  *  to last (`Trait.ordered()`). It has no options: the order is the levels'
@@ -445,10 +438,7 @@ export type PointTrait = {
 };
 
 /** A trait that the two ends of a unit's domain are joined
- *  (`Trait.cyclic()`): its columns have {@link HasCycle}, whose period is
- *  the length of the domain. It needs a domain of levels, or of numbers with
- *  both ends. Over numbers it implies {@link PointTrait}: a turn that starts
- *  again has no zero. */
+ *  (`Trait.cyclic()`): its columns have {@link HasCycle}. */
 export type CyclicTrait = { readonly kind: "cyclic" };
 
 /** A trait of a unit's values, one entry of a unit definition's
@@ -575,9 +565,9 @@ const levelText = (v: unknown): string => JSON.stringify(v) ?? String(v);
  * walk as any mark's scale, and is drawn as a value of a column in the unit
  * would be. It never joins the domain the scale collects from the data: the
  * unit declares its values. In a cyclic unit it is read in one turn, as a
- * column's values are (`Degrees(370)` is 10). It records the unit's type and no column
- * (`getValueFieldType`, {@link isUnitValue}), and, for a unit with a name,
- * the unit as its quantity, so a size channel joins it to the unit's
+ * column's values are (`Degrees(370)` is 10). It records the unit's type and
+ * no column (`getValueFieldType`, {@link isUnitValue}), and, for a unit with
+ * a name, the unit as its quantity, so a size channel joins it to the unit's
  * columns. The value must be one the unit has: one of its levels, or a
  * number within its ends.
  */
@@ -609,13 +599,7 @@ export function unitValue(
     );
   return new DatumValueImpl(
     value,
-    type.HasUnit === undefined
-      ? undefined
-      : {
-          unit: type.HasUnit,
-          ...(type.HasEnds !== undefined ? { ends: type.HasEnds } : {}),
-          ...(cycle !== undefined ? { cycle } : {}),
-        },
+    type.HasUnit === undefined ? undefined : typeQuantity(type),
     undefined,
     undefined,
     undefined,
@@ -640,10 +624,9 @@ const unitWho = (name: string | undefined): string =>
  * the same when their names are equal, and a unit the user names has its
  * name as its symbol, which an axis title appends ("Pay (USD)"). Its
  * `domain` is which values it has, a list of levels or the ends its numbers
- * live between, and its `traits` the
- * traits its values have (the `Trait` family). A unit with a domain
- * but no name is a type of levels for the columns that use it, with no
- * unit for an axis to show.
+ * live between, and its `traits` the traits its values have (the `Trait`
+ * family). A unit with a domain but no name is a type of levels for the
+ * columns that use it, with no unit for an axis to show.
  */
 export function Unit(name: string, options?: UnitOptions): Unit;
 export function Unit(options: UnitOptions): Unit;
@@ -770,29 +753,21 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     type.HasMidpoint = { at };
   }
   if (kinds.has("cyclic")) {
-    type.HasCycle = { period: periodOf(type) };
+    type.HasCycle = {};
     checkCycle(who, type);
   }
   checkLevelsFit(who, type);
   return type;
 }
 
-/** The length of the domain of `type`, one turn of a loop over it: how many
- *  levels it has, or its last number less its first (NaN when an end is
- *  open). */
-const periodOf = ({ HasLevels: levels, HasEnds: ends }: ColumnType): number =>
-  levels !== undefined
-    ? levels.levels.length
-    : (ends?.max ?? NaN) - (ends?.min ?? NaN);
-
 /** The rules on a type with {@link HasCycle}, of a unit or of a column from
- *  the wire: it has a domain of levels or of numbers with both ends, one
- *  turn long; it has no first or last, no midpoint and no sum; and over
- *  numbers it is in a named unit with no zero. Python's `Unit` raises the
- *  same messages, with code spelled in Python. */
+ *  the wire: it has a domain of levels or of numbers with both ends; it has no
+ *  first or last, no midpoint and no sum; and over numbers it is in a named
+ *  unit with no zero. Python's `Unit` raises the same messages, with code
+ *  spelled in Python. */
 function checkCycle(who: string, type: ColumnType): void {
-  const { HasLevels: levels, HasCycle: cycle, HasUnit: unit } = type;
-  if (Number.isNaN(periodOf(type)))
+  const { HasLevels: levels, HasUnit: unit } = type;
+  if (levels === undefined && cycleOf(type) === undefined)
     throw new Error(
       `${who}: Trait.cyclic() joins the two ends of a domain, so it needs ` +
         `Domain.discrete(levels), or Domain.continuous({ min, max }) with ` +
@@ -821,11 +796,6 @@ function checkCycle(who: string, type: ColumnType): void {
         `unit of a turn, a difference of two of its values, is named after ` +
         `it: Unit("°", { domain: Domain.continuous({ min: 0, max: 360 }), ` +
         `traits: [Trait.cyclic()] }).`
-    );
-  if (cycle?.period !== periodOf(type))
-    throw new Error(
-      `${who} has HasCycle ${JSON.stringify(cycle)}, but one turn is as ` +
-        `long as the domain, ${periodOf(type)}.`
     );
 }
 
@@ -877,26 +847,6 @@ function meetEnds(
   };
 }
 
-/** Whether `v` is within `ends`, its ends included. */
-export const inEnds = ({ min, max }: HasEnds, v: unknown): boolean =>
-  typeof v !== "number" ||
-  !((min !== undefined && v < min) || (max !== undefined && v > max));
-
-/** `ends` in a message: "from 0 to 1", "at least 0", "at most 100". */
-export const endsText = ({ min, max }: HasEnds): string =>
-  min === undefined
-    ? `at most ${max}`
-    : max === undefined
-      ? `at least ${min}`
-      : `from ${min} to ${max}`;
-
-/** How `Domain.continuous` writes `ends`, in a message. */
-const domainText = (ends: HasEnds): string =>
-  `Domain.continuous({ ${(["min", "max"] as const)
-    .filter((k) => ends[k] !== undefined)
-    .map((k) => `${k}: ${ends[k]}`)
-    .join(", ")} })`;
-
 /**
  * Check that the values of `column` in `rows` are within the ends its type
  * declares ({@link HasEnds}), where a channel or a split reads it: the rule a
@@ -908,11 +858,12 @@ const domainText = (ends: HasEnds): string =>
 function checkInEnds(column: string, type: ColumnType, rows: unknown): void {
   const { HasEnds: ends, HasDomain: spans } = type;
   if (ends === undefined || !Array.isArray(rows)) return;
-  if (spans !== undefined && inEnds(ends, spans.lo) && inEnds(ends, spans.hi))
-    return;
+  const size = spans && Math.max(Math.abs(spans.lo), Math.abs(spans.hi));
+  const within = (v: unknown) => inEnds(ends, v, size);
+  if (spans !== undefined && within(spans.lo) && within(spans.hi)) return;
   const strays = new Set<unknown>();
   for (const row of rows)
-    if (row != null && typeof row === "object" && !inEnds(ends, row[column]))
+    if (row != null && typeof row === "object" && !within(row[column]))
       strays.add(row[column]);
   if (strays.size === 0) return;
   const shown = [...strays].slice(0, 5).map(String).join(", ");
@@ -1000,10 +951,9 @@ Unit.duration = UnitDefinition.of({ HasUnit: DURATION });
  *  unit's type ({@link UnitType}), or a unit's name alone; the ends its own
  *  numbers live between (`domain`, {@link HasEnds}), when they are not its
  *  unit's (revenue and profit are both in USD, and only revenue stops at 0);
- *  and how its
- *  entries from two cells of a key combine: `merge` ({@link HasMerge}), one
- *  Merge for every key or a record of them by key name, or `per`
- *  ({@link HasPer}), the value column that is its bottom. */
+ *  and how its entries from two cells of a key combine: `merge`
+ *  ({@link HasMerge}), one Merge for every key or a record of them by key
+ *  name, or `per` ({@link HasPer}), the value column that is its bottom. */
 export type ColumnRecord = {
   name?: string;
   unit?: Unit | string;
@@ -1088,6 +1038,14 @@ export type ColumnEntry =
 const unitType = (unit: Unit | string): ColumnType =>
   typeof unit === "string" ? { HasUnit: { unit, symbol: unit } } : unit.type;
 
+/** The error for a column with a domain of its own in a cyclic unit. */
+const ownDomainOnLoop = (who: string): Error =>
+  new Error(
+    `${who} has a domain of its own, but its unit has Trait.cyclic(), and ` +
+      `the unit's domain is the loop. For a loop cut at another place, ` +
+      `define another unit.`
+  );
+
 /** The record of traits an entry stands for, before any check: a
  *  unit's ({@link unitType}), a `Cell`'s, a column record's, or the record
  *  itself (the wire form). An object with any other key throws. */
@@ -1134,11 +1092,7 @@ function traitsOf(who: string, entry: ColumnEntry): ColumnType {
     );
   const ofUnit = unit !== undefined ? unitType(unit) : {};
   if (own.HasEnds !== undefined && ofUnit.HasCycle !== undefined)
-    throw new Error(
-      `${who} has a domain of its own, but its unit has Trait.cyclic(), and ` +
-        `the unit's domain is the loop. For a loop cut at another place, ` +
-        `define another unit.`
-    );
+    throw ownDomainOnLoop(who);
   const ends = meetEnds(who, ofUnit.HasEnds, own.HasEnds);
   return {
     ...(name !== undefined ? { HasQuantity: { name } } : {}),
@@ -1165,7 +1119,7 @@ const TRAIT_KEYS: {
   HasEnds: { min: true, max: true },
   HasOrder: {},
   HasMidpoint: { at: true },
-  HasCycle: { period: true },
+  HasCycle: {},
   HasUnit: {
     unit: true,
     symbol: true,
@@ -1259,10 +1213,9 @@ function checkWireRecord(who: string, type: Record<string, unknown>): void {
 /** The record a `values` entry stands for ({@link traitsOf}), checked for the
  *  rules `Unit` enforces (a record from the wire, as Python sends it, is
  *  not a `Unit`): its ends must be ends of numbers, its levels must fit
- *  ({@link checkLevelsFit}), an order
- *  needs levels, a midpoint needs an order and must lie on it, with the
- *  same check `Trait.diverging()` runs, and a loop follows the rules
- *  `Trait.cyclic()` does ({@link checkCycle}). */
+ *  ({@link checkLevelsFit}), an order needs levels, a midpoint needs an order
+ *  and must lie on it, with the same check `Trait.diverging()` runs, and a
+ *  loop follows the rules `Trait.cyclic()` does ({@link checkCycle}). */
 export function columnTypeOf(column: string, entry: ColumnEntry): ColumnType {
   const who = `typed: column "${column}"`;
   let type = traitsOf(who, entry);
@@ -1625,7 +1578,10 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
     ...Object.entries(values),
   ])
     types[column] = columnTypeOf(column, entry);
-  checkTableMerges(types, keyNames, (column) =>
+  // A unit's name alone beside a definition of it is in that unit.
+  const met = { ...types };
+  meetChartUnits(met);
+  checkTableMerges(met, keyNames, (column) =>
     rows.some((r) => r != null && typeof r === "object" && column in r)
   );
   const isKey = new Set(keyNames);
@@ -1934,6 +1890,8 @@ function meetChartUnits(types: ColumnTypes): void {
     const unit = t.HasUnit;
     if (unit === undefined || unit.traits !== undefined) continue;
     const { traits, difference, cycle } = known.get(unit.unit)!;
+    if (cycle !== undefined && t.HasEnds !== undefined)
+      throw ownDomainOnLoop(`typed: column "${column}"`);
     if (traits !== undefined)
       types[column] = {
         ...t,
@@ -1941,7 +1899,7 @@ function meetChartUnits(types: ColumnTypes): void {
         ...(cycle !== undefined
           ? {
               HasEnds: { min: cycle.origin, max: cycle.origin + cycle.period },
-              HasCycle: { period: cycle.period },
+              HasCycle: {},
             }
           : {}),
         HasUnit: {

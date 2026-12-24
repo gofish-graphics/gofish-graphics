@@ -237,6 +237,9 @@ export type InferredRelational = {
    *  the connection variable itself, so a `step` curve lets it advance while
    *  every other coordinate holds (`stepPath` in `spline.ts`). */
   parameterAxis?: "x" | "y";
+  /** The connector's operands are a bag of marks in the order a flow laid them
+   *  out, not a `{ from, to }` pair or a list written by hand. */
+  bag?: true;
   resolved?: boolean;
   /** The flow's temporal tier, for a TEMPORAL relational mark
    *  (`time.transition()`). A spatial connector threads a tier of the flow
@@ -746,8 +749,9 @@ export function splitEntries<T extends Record<string, any>>(
   // A binned key's groups are its cells, in order, empty ones included
   // (`binEntries`). Any other key's are its values, in order of first
   // appearance, or in the order of the column's levels when the data's
-  // column types declare them (HasLevels). How the groups follow each other is
-  // the levels' to say (keyOrderOf); cells are ordered. The ops below reorder from there.
+  // column types declare them (HasLevels). How the groups follow each other
+  // is the levels' to say (keyOrderOf); cells are ordered. The ops below
+  // reorder from there.
   const binned = binKey(by, d);
   const column = fieldNameOf(by);
   const type = readColumnType(d, column);

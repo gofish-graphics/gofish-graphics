@@ -299,9 +299,11 @@ unsized canvas does.
 
 The fit departs from the root only where the coordinate space's domain has
 structure that layout must keep. The transform declares it per coordinate,
-as the `traits` of each entry of its `coordinates`, a record keyed by trait name. `HasEnds` and `HasCycle` are a column's traits, with the same types
-(`ColumnType` in `schema.ts`): a column on a loop and an axis that is a turn
-are the same fact. `HasZero` is the axis's own. A column says it has no zero
+as the `traits` of each entry of its `coordinates`, a record keyed by trait
+name. `HasEnds` and `HasCycle` are named as a column's traits are
+(`ColumnType` in `schema.ts`), and state the same facts. `HasEnds` is the same
+record. An axis's `HasCycle` holds its `period`, since the space may show less
+than one turn, while a column's one turn is its domain. `HasZero` is the axis's own. A column says it has no zero
 through its unit's `difference`. Each trait is an independent fact, and `fitAxis` reads nothing else. An axis with no traits (both axes of `linear`,
 `wavy` and a fitted `geo`) may shift and scale, so it fits as the root does: the
 claim's low edge sits at the box's low edge (`originPx = claim.descent(σ)`), and
@@ -330,6 +332,16 @@ turn (`isFullTurn` in `dims.ts`). An angular spread can then reserve a gap acros
 the seam. A partial arc still has `HasCycle` for its baseline, but its ends
 are distinct.
 
+A line or a ribbon closes on such an axis when the key it runs along is a loop
+(`isLoop`). The shape form (`band.tsx`) runs along its own `x`. A connector
+(`connect.tsx`) runs along the key of the flow, so it closes when the axis draws
+that key (`parameterAxis`), and it then goes around in the key's order. One
+ordered by another field is open, whatever its values are. A connector over a
+plain `selectAll` has no key, and reads its marks in the order the flow laid them
+out, so it closes over the levels of a loop and not over numbers. For numbers,
+one period must also be one turn (`GoFishNode.isOneTurn`, which both forms ask):
+a chart that states a domain of two periods draws an open line.
+
 A mark that reaches a whole period has its two ends on one line too: a sunburst's
 root all the way around. That line is inside the region, so it is no part of the
 outline (`closedByCycle` in `lowerHelpers.ts`), and the mark is drawn as the ring at
@@ -342,7 +354,9 @@ on the axis is past them: polar's radius ends at the center, and a ternary
 space's shares at 0. The coord checks it when it reads its content's type
 (`checkLengths` in `axisEnds.ts`). A size is drawn from 0, and 0 of the data is 0
 of the axis, so a mark whose size reads a negative value is an error on a radius.
-Drawn, it would reach past the center and out the other side. Only what is measured from 0 is checked. A
+Drawn, it would reach past the center and out the other side. A curve is judged
+by its rows' values (`rowHull` on the node), since a smooth one can swing past
+them. Only what is measured from 0 is checked. A
 position is not, since the fit places the range it is in on the axis, and
 neither is a glyph, or a mark in a slot of its own. Only the marks are judged,
 not what holds them: a stream centered on its middle reaches below its 0 with no

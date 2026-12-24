@@ -314,8 +314,8 @@ export const Band = ({
     stroke: strokeColor,
     strokeWidth,
   });
-  /** Whether the band goes all the way around, and so its edges: the type
-   *  walk says, from the axis it sits on, and layout draws what it said. */
+  /** Whether its edges go all the way around the loop: the type walk says,
+   *  from the axis it sits on. */
   let turns = false;
   let edges = open;
   if (!(Number.isFinite(inset) && inset >= 0))
@@ -336,15 +336,15 @@ export const Band = ({
     return p;
   };
   /** The path two edges draw: the upper edge, and for a band the lower
-   *  edge back, closed across each end. Edges that go all the way around
-   *  (`turns`) have no ends, so a band of them is its two edges alone. */
-  const pathOf = (e: BandEdges): Path => {
+   *  edge back, closed across each end. Edges whose two ends meet (`joined`)
+   *  have none, so a band of them is its two edges alone. */
+  const pathOf = (e: BandEdges, joined: boolean): Path => {
     const upper = edgePath(e.upper, point);
     if (!closed) return upper;
     const lower = edgePath(e.lower, point);
     // A band of one row has no width: there is nothing to fill.
     if (upper.length === 0 || lower.length === 0) return [];
-    if (turns) return [...upper, ...reversePath(lower)];
+    if (joined) return [...upper, ...reversePath(lower)];
     const startOf = (path: Path): Point =>
       path[0].type === "line" ? path[0].points[0] : path[0].start;
     const endOf = (path: Path): Point => {
@@ -456,8 +456,14 @@ export const Band = ({
         ];
         translate[axis] = start;
         if (origin === "pinned") translate[across] = pxOf(values!.map!, lo);
-        // A loop has no ends to be drawn in from.
-        const ink = inset > 0 && !turns ? insetEdges(px, inset) : px;
+        // Its two ends meet when one period of its loop is one turn of the
+        // axis, and then there is no end to draw in from.
+        const cycle = parameterQuantity?.cycle;
+        const joined =
+          turns &&
+          cycle !== undefined &&
+          node.isOneTurn(axis, cycle.period, along.sigma);
+        const ink = inset > 0 && !joined ? insetEdges(px, inset) : px;
         // A line's rows, each on its drawn edge. A ribbon is a region (a
         // pointer anywhere inside it is on it), described as a whole, so it
         // gives none.
@@ -470,7 +476,7 @@ export const Band = ({
             });
         const renderData: LaidOutBand = {
           edges: ink ?? px,
-          path: ink === undefined ? [] : pathOf(ink),
+          path: ink === undefined ? [] : pathOf(ink, joined),
           points,
         };
         return {
@@ -555,6 +561,11 @@ export const Band = ({
     []
   );
   if (!closed && rows !== undefined) node.throughRows = true;
+  if (origin === "free" && rows !== undefined) {
+    // An amount runs from 0 to its row's value.
+    const values = rows.map(({ t }) => open.upper.at(t));
+    node.rowHull = [Math.min(0, ...values), Math.max(0, ...values)];
+  }
   return node;
 };
 

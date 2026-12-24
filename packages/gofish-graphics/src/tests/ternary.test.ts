@@ -387,6 +387,8 @@ async function ends() {
   );
   const zero = await draw([{ a: 0, b: 1, c: 2 }]);
   check("a share of 0 draws", zero === undefined, zero);
+  const rounded = await draw([{ a: 0.9, b: 0.1, c: 1 - 0.9 - 0.1 }]);
+  check("a share 0 but for rounding draws", rounded === undefined, rounded);
 }
 
 async function main() {

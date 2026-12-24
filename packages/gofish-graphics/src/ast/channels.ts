@@ -32,7 +32,6 @@ import {
 } from "./measure";
 import { Frontend } from "gofish-ir";
 import {
-  countPresent,
   evalFieldValues,
   getFieldOps,
   holdsBatchStep,
@@ -40,6 +39,7 @@ import {
   meanOf,
   resolveGroupSteps,
   sumIn,
+  sumOf,
   type FieldExpr,
 } from "./fieldExpr";
 import type { ValueExpr } from "./groupExpr";
@@ -382,10 +382,7 @@ const inferNumeric =
         return typeof drawn.value === "number"
           ? columnValue(
               drawn.value,
-              {
-                quantity: sumQuantity(quantity!, drawn.summed),
-                type: column.type,
-              },
+              { quantity: drawn.quantity, type: column.type },
               bare
             )
           : undefined;
@@ -423,22 +420,14 @@ const inferNumeric =
           declared ? stepsText(quantity.column, accessor) : undefined
         )
       );
-    const result = folded
-      ? (values[0] as number | undefined)
-      : agg.fold(values, quantity);
-    if (result === undefined) return undefined;
-    // A sum the channel takes of several rows is a total, which has none of
-    // the column's ends.
-    const drawn = pipelineQuantity ?? quantity;
+    const of = pipelineQuantity ?? quantity;
+    const drawn = folded
+      ? { value: values[0] as number | undefined, quantity: of }
+      : agg.fold(values, of);
+    if (drawn.value === undefined) return undefined;
     return columnValue(
-      result,
-      {
-        quantity:
-          drawn !== undefined && !folded && agg.sums
-            ? sumQuantity(drawn, countPresent(values))
-            : drawn,
-        type: column.type,
-      },
+      drawn.value,
+      { quantity: drawn.quantity, type: column.type },
       fieldNameOf(accessor)
     );
   };
@@ -452,11 +441,15 @@ const stepsText = (column: string, accessor: unknown): string =>
     .join("");
 
 /** How a numeric channel folds its rows when no fold is written: `fold`,
- *  given the column's quantity; whether that fold `sums`; the check on the
+ *  given the values' quantity, gives the value and the quantity it is an
+ *  amount of; whether that fold `sums`; the check on the
  *  quantity the channel draws, if any; and the channel as an error names it
  *  (`where`). */
 type Aggregation = {
-  fold: (values: any[], quantity?: Quantity) => number | undefined;
+  fold: (
+    values: any[],
+    quantity: Quantity | undefined
+  ) => { value: number | undefined; quantity: Quantity | undefined };
   sums: boolean;
   check?: (quantity: Quantity | undefined, site: string) => void;
   where: string;
@@ -467,7 +460,15 @@ type Aggregation = {
  *  what it draws has a zero ({@link checkHasZero}). */
 const inferSum = (channel: string) =>
   inferNumeric({
-    fold: (values, quantity) => sumIn(values, quantity, channel),
+    fold: (values, quantity) => ({
+      // Computed numbers with no declared unit are assumed to sum, which
+      // the channel notes (`assumedSum`).
+      value:
+        quantity?.undeclared === undefined
+          ? sumIn(values, quantity, channel)
+          : sumOf(values),
+      quantity: quantity && sumQuantity(quantity, values),
+    }),
     sums: true,
     check: checkHasZero,
     where: channel,
@@ -480,7 +481,10 @@ export const inferSize = inferSum("A size channel");
 /** Infer a position value (averages the field/function across the data
  *  array, missing values skipped). */
 export const inferPos = inferNumeric({
-  fold: meanOf,
+  fold: (values, quantity) => ({
+    value: meanOf(values, quantity),
+    quantity,
+  }),
   sums: false,
   where: "A position channel",
 });
@@ -727,7 +731,8 @@ export async function resolveValue(
   // once, over every group inference reads, and inference reads the
   // results back by group (`resolveGroupSteps` in fieldExpr.ts).
   if (holdsBatchStep(value)) {
-    await resolveGroupSteps(value, groups);
+    const { quantity } = resolveColumn(rows, value);
+    await resolveGroupSteps(value, groups, quantity);
     return value;
   }
   if (!Frontend.isPlainObject(value) || !holdsBatchAccessor(value)) {

@@ -150,8 +150,10 @@ export type {
   UnitType,
   ColumnType,
   HasLevels,
+  HasEnds,
   HasOrder,
   HasMidpoint,
+  HasCycle,
   HasUnit,
   CanSum,
   HasQuantity,
@@ -183,7 +185,7 @@ export type { LevelOption } from "./ast/axes/levels";
 // one (`Calendar.month`, the month of the year) gives parts of a cycle.
 export type {
   CycleCell,
-  HasCycle,
+  CycleParts,
   BinStep,
   Product,
   Partition,

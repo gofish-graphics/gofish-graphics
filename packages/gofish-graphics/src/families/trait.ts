@@ -12,9 +12,8 @@
  * families, a unit takes a set of traits, not one choice from them, and a
  * `Trait` value never reaches the wire: `Unit` turns each into the trait it
  * declares (`HasOrder`, `HasMidpoint`, `HasCycle`, `CanSum`, a unit's
- * `difference`;
- * `unitTypeOf` in `ast/schema.ts`), and that trait is what the wire carries. So the traits
- * are not in gofish-ir's `STRATEGIES` table.
+ * `difference`; `unitTypeOf` in `ast/schema.ts`), and that trait is what the
+ * wire carries. So the traits are not in gofish-ir's `STRATEGIES` table.
  *
  * A trait may imply another, as a Swift protocol or a Lean class implies
  * its parents: `Trait.diverging()` implies `Trait.ordered()`, since a
@@ -33,8 +32,7 @@
  *    zero (`HasUnit.difference`). It needs a name, and excludes
  *    `summable()`, since two points do not add up.
  *  - `cyclic()`: the two ends of the unit's domain are joined (`HasCycle`).
- *    It needs a domain of levels, or of numbers with both ends, and excludes
- *    `ordered()`, `diverging()` and `summable()`.
+ *    It excludes `ordered()`, `diverging()` and `summable()`.
  */
 import type {
   CyclicTrait,

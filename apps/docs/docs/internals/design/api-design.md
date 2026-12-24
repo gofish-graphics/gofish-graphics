@@ -162,7 +162,7 @@ since a loop has neighbors but no first or last, `Trait.diverging()` and
 reads the loop from the column's type and has no option that says it again:
 `time.sequence` repeats because its field is a cycle. The ends of a domain are the default of the domain a chart's `scales` states, so a fact about the data sets the axis
 and a chart can still choose another one. An axis of a coordinate space
-declares its own ends and its own turn in the same records (`HasEnds`, `HasCycle`). A size must fit both ends, and a line closes when both are a loop.
+declares its own ends and its own turn in the same records (`HasEnds`, `HasCycle`). A size must fit both ends, and a line closes when the key it runs along and its axis are both a loop.
 `Domain` and `Trait` are families, but never
 reach the wire: the wire carries the traits they expand into. Named types such as `Price` or `Revenue` are sugar over the
 traits, like chart templates over operators, so design the traits

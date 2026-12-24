@@ -23,6 +23,7 @@ covers:
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
   - packages/gofish-graphics/src/cycle.ts
+  - packages/gofish-graphics/src/ast/ends.ts
   - packages/gofish-graphics/src/ast/merge.ts
   - packages/gofish-graphics/src/ast/diagnostics.ts
   - packages/gofish-graphics/src/ast/calendar.ts
@@ -2636,6 +2637,16 @@ that:
   shares runs from −1 to 1;
 - a square root, an area channel's length, has their square roots.
 
+`Aggregation.fold` and `combineRows` return a value with the quantity it is an
+amount of, so a channel tags what they give and does not ask how it was made.
+A value the user's `map` computed has the quantity of the unit the map names
+(`typeQuantity`, the one reading of a column type as a quantity), and is
+folded in that one, not the column's.
+
+`src/ast/ends.ts` holds what an end is. `inEnds` lets a computed value be past
+one by a rounding error, a share of the size of the numbers it came from, for
+a column's ends and an axis's alike.
+
 A space over the values reads the ends off its summands (`spaceEnds`): the
 hull, where a summand with no end on a side leaves the side open
 (`hullEnds`). The axis then holds every value of both columns. The ends of one
@@ -2991,21 +3002,25 @@ a unit has one trait of its own (`CanSum`):
   column says its groups are ordered (`SplitGroups.keyOrder`), so an
   ordinal axis starts an outer level's labels at their runs; over
   levels without it, which have no order, it centers them.
-- `HasCycle` (`{ period }`, from `Trait.cyclic()`): the two ends of the domain
-  are joined. The period is the domain's length: how many levels it lists, or
-  its high end less its low end. `checkCycle` holds the rules, for a unit and
+- `HasCycle` (`{}`, from `Trait.cyclic()`): the two ends of the domain
+  are joined. It is a marker over `HasLevels` or `HasEnds`: one turn is the
+  domain, and `cycleOf` reads where it starts and its period off the ends.
+  `checkCycle` holds the rules, for a unit and
   for a column off the wire: the domain is closed, and there is no
   `HasOrder`, `HasMidpoint` or `CanSum`. Numbers on a loop have no zero either,
   so their unit has a `difference`, as a unit of points does, and
   `checkHasZero` is the one check for both. `src/cycle.ts` holds the
   arithmetic of a loop. `applySchema` reads each number in one turn, the low
   end up to but not including the high end (`foldInto`), where it reads times
-  as epoch milliseconds, so every value has one number: 370 is 10, and 360 is 0. A column's own `domain` is refused, since the unit's domain is the loop.
+  as epoch milliseconds, so every value has one number: 370 is 10, and 360 is 0. The numbers a `map` computes in a cyclic unit are read the same way
+  (`inTurn`, `fieldExpr.ts`). A column's own `domain` is refused
+  (`ownDomainOnLoop`), since the unit's domain is the loop.
   The loop is part of the unit's definition, so it reaches a space on its
   quantity (`Quantity.cycle`), and one name with two loops is a clash. A split
   over cyclic levels gives a cyclic ordinal (`keyOrder`). `isLoop(space)`
-  reads both. A `line` or a `ribbon` that runs along such a space closes when
-  the axis it runs along is a full turn as well (`node.fullTurn`). A mean of
+  reads both. A `line` or a `ribbon` closes when the key it runs along is on
+  such a space and the axis that draws the key is a full turn as well
+  ([coord flattening](/internals/layout/coord-flattening)). A mean of
   cyclic numbers is the mean direction (`circularMean`), and a largest, a
   smallest, a first, a last, a median and a sum are errors.
 - `HasMidpoint` (`{ at }`, from `Trait.diverging(midpoint)`): the values
@@ -3651,7 +3666,7 @@ label, its place in the cycle, and no region. The cells of a cycle are read
 off one cell of the cycle unit, the reference cycle (`referencePeriod` in
 calendar.ts: the leap year 2000, so February 29 is a part of the year; its
 31-day January for the days of a month), so a key over them has every part,
-in order, whatever the data holds. That is the key's `HasCycle`: the order,
+in order, whatever the data holds. That is the key's `CycleParts`: the order,
 the whole cycle, and the cycle's unit as a partition whose every cell is one
 cycle (`unit`: `Calendar.year` for the months of a year, `Calendar.week` with
 the parts' week start for the parts of a week). An axis level that groups

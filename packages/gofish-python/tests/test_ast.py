@@ -1533,8 +1533,8 @@ class TestSchema:
             domain=Domain.continuous(min=-180, max=180),
             traits=[Trait.cyclic()],
         )
-        # The period is the domain's length, and numbers on a loop are points.
-        assert degrees.type["HasCycle"] == {"period": 360}
+        # One turn is the domain, and numbers on a loop are points.
+        assert degrees.type["HasCycle"] == {}
         assert degrees.type["HasUnit"]["difference"]["unit"] == "Δ°"
         assert repr(degrees) == (
             "Unit('°', domain=Domain.continuous(min=-180, max=180), "
@@ -1558,7 +1558,7 @@ class TestSchema:
         )
         assert compass.type == {
             "HasLevels": {"levels": ["N", "E", "S", "W"]},
-            "HasCycle": {"period": 4},
+            "HasCycle": {},
         }
         with pytest.raises(TypeError) as error:
             typed(

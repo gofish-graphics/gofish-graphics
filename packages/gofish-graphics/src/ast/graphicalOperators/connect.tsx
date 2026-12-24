@@ -37,6 +37,7 @@ import {
   UNDEFINED,
   UnderlyingSpace,
   isLoop,
+  spaceCycle,
   isPositioningSpace,
   originIs,
 } from "../underlyingSpace";
@@ -179,6 +180,19 @@ function runKnots(
   return numbers.map((v) => sign * v);
 }
 
+/** `d` moved `by` along `axis`. */
+const movedAlong = (d: Dimensions, axis: 0 | 1, by: number): Dimensions =>
+  d.map((side, a) =>
+    a !== axis
+      ? side
+      : {
+          ...side,
+          min: side.min! + by,
+          center: side.center! + by,
+          max: side.max! + by,
+        }
+  );
+
 /** A connector's box as its intrinsic dims; an empty box (nothing to
  *  connect) is zero-sized at the origin. */
 const boxDims = (box: BoundingBox): Size<{ min: number; size: number }> =>
@@ -208,6 +222,7 @@ export const connect = createNodeOperator(
       target,
       along,
       parameterAxis,
+      bag,
     }: {
       // Optional in anchor mode (source/target), where it is ignored.
       direction?: FancyDirection;
@@ -248,6 +263,9 @@ export const connect = createNodeOperator(
       // by the same field it groups them by (a line chart over years). Worked
       // out with the flow (`applyDefaultRelational`); a `step` curve reads it.
       parameterAxis?: "x" | "y";
+      // The operands are a bag of marks in the order a flow laid them out,
+      // not a pair of ends or a list written by hand.
+      bag?: boolean;
     },
     children: GoFishAST[]
   ) => {
@@ -443,41 +461,59 @@ export const connect = createNodeOperator(
             }
             return undefined;
           };
-          // A run along a loop (`Trait.cyclic()`: compass points, degrees)
-          // closes where the axis it runs along is itself a full turn (a
-          // clock's angle): its last point joins its first, one turn on. The
-          // run is built past its last point like any other step, so every
-          // curve draws the seam as it draws the rest. A run that turns back
-          // along the axis stays open, and so does one on an axis that is no
-          // full turn, whose ends are apart.
+          // A run closes when the key it runs along is a loop, drawn on an
+          // axis that is one full turn (a clock's angle) over one period of
+          // the key: its last point joins its first, one turn on. The key is
+          // the flow's (`parameterAxis` says the axis draws it), and the run
+          // then goes around in the key's order. A bag of marks another flow
+          // placed (`bag`) has no key of its own, and is read in the order it
+          // came in, so it closes over the levels of a loop, which that flow
+          // laid out in order, and not over numbers.
           const mainAxis = dir as 0 | 1;
           const own = points.map((i) => placed[i].dims);
           const turn =
-            !threadsTime && own.length >= 2
-              ? node.fullTurn(mainAxis)
-              : undefined;
-          const ways = own.map((d) => centerPoint(d)[mainAxis]);
-          const lap =
+            threadsTime || own.length < 2 ? undefined : node.fullTurn(mainAxis);
+          const keyed = drawnAxis === mainAxis;
+          const ways =
+            turn === undefined ? [] : own.map((d) => centerPoint(d)[mainAxis]);
+          const closes =
             turn !== undefined &&
-            children.every((c) => isLoop(connectionSpaceOf(c))) &&
-            firstStepBack(ways) < 0
-              ? Math.sign(ways[1] - ways[0]) * turn
-              : undefined;
-          /** `d`, `laps` turns on along the axis the run is on. */
-          const turned = (d: Dimensions, laps: -1 | 1): Dimensions =>
-            d.map((side, axis) => {
-              if (axis !== mainAxis) return side;
-              const by = laps * lap!;
-              return {
-                ...side,
-                min: side.min! + by,
-                center: side.center! + by,
-                max: side.max! + by,
-              };
-            });
-          /** The boxes the run goes through, in order: its operands', and
-           *  when it closes, its first one's again, a turn on. */
-          const boxes = lap === undefined ? own : [...own, turned(own[0], 1)];
+            (keyed ||
+              (bag === true &&
+                along === undefined &&
+                firstStepBack(ways) < 0)) &&
+            children.every((c) => {
+              const space = connectionSpaceOf(c);
+              if (!isLoop(space)) return false;
+              const period = spaceCycle(space)?.period;
+              return period === undefined
+                ? true
+                : keyed &&
+                    node.isOneTurn(mainAxis, period, scales?.[mainAxis]?.sigma);
+            }) &&
+            new Set(ways).size === ways.length;
+          /** The run unrolled over the turn before its own, its own turn, and
+           *  on into the next (`unrollOrder`), when it closes. */
+          const around = closes
+            ? unrollOrder(ways, { origin: 0, period: turn! })
+            : undefined;
+          /** Where the run's own turn starts in {@link threadedBoxes}. */
+          const first = around === undefined ? 0 : own.length;
+          /** The boxes a curve is threaded through, in order: the operands',
+           *  each moved to where it stands in the unrolled run. A smooth curve
+           *  then bends at the seam as it does anywhere else. */
+          const threadedBoxes =
+            around === undefined
+              ? own
+              : around.operand.map((i, k) =>
+                  movedAlong(own[i], mainAxis, around.knots[k] - ways[i])
+                );
+          /** The boxes the drawn run goes through: when it closes, its own turn
+           *  and its first one again, a turn on. */
+          const boxes =
+            around === undefined
+              ? own
+              : threadedBoxes.slice(first, 2 * first + 1);
           const bboxPairs = pairs(boxes);
 
           let continuous: boolean | undefined;
@@ -603,18 +639,6 @@ export const connect = createNodeOperator(
           };
           const sequence = sequenceCurve(resolvedCurveName);
           if (sequence !== undefined) {
-            // The curve's neighbors: a run that closes is threaded through the
-            // turn before it and on into the one after, so a smooth curve
-            // bends at the seam as it does anywhere else, and only its own
-            // turn is drawn.
-            const threadedBoxes =
-              lap === undefined
-                ? boxes
-                : [
-                    ...own.map((d) => turned(d, -1)),
-                    ...boxes,
-                    turned(own[1], 1),
-                  ];
             const mains = threadedBoxes.map((d) => centerPoint(d)[mainAxis]);
             // A curve read over the run's parameter (a data-space curve)
             // takes the run's own parameter when it has one (#635), so the
@@ -650,8 +674,8 @@ export const connect = createNodeOperator(
             // it; the smooth curves do not need it. A run that closes reads its
             // positions, which go on past the seam.
             const dataKnots = (): RunParameter | undefined => {
-              if (lap !== undefined) {
-                return { knots: runKnots(mains)!, parameterAxis: mainAxis };
+              if (around !== undefined) {
+                return { knots: around.knots, parameterAxis: mainAxis };
               }
               const time = runKnots(timeKnots);
               if (time !== undefined) {
@@ -674,9 +698,9 @@ export const connect = createNodeOperator(
             const parameter: RunParameter = sequence.takesKnots
               ? (dataKnots() ?? {})
               : {};
-            // A path drawn back along the run (a ribbon's far edge) is the
-            // same curve threaded forward, then reversed.
-            const first = lap === undefined ? 0 : own.length;
+            // Only the run's own turn is drawn. A path drawn back along the
+            // run (a ribbon's far edge) is the same curve threaded forward,
+            // then reversed.
             const thread = (points: [number, number][]): Step[] =>
               sequence
                 .thread(points, parameter)
@@ -696,7 +720,7 @@ export const connect = createNodeOperator(
               const edge = (points: [number, number][]): Path =>
                 thread(points).flatMap((step) => step.segments);
               // A band that closes has no ends to cap: each edge is a ring.
-              if (lap !== undefined)
+              if (around !== undefined)
                 paths.push([...edge(near), ...reversePath(edge(far))]);
               else
                 paths.push([
@@ -898,7 +922,7 @@ export const connect = createNodeOperator(
             // (reverse order; interior caps are zero-length so segments chain
             // exactly), then cap the first — one closed region. Edges that go
             // all the way around are two rings, with no ends to cap.
-            const rings = lap !== undefined && run.length === paths.length;
+            const rings = around !== undefined && run.length === paths.length;
             const cap = (seg: Path[number]): Path => (rings ? [] : [seg]);
             return [
               ...run.map((p) => p[0]),

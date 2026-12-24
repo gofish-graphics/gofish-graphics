@@ -31,8 +31,14 @@
 // import THIS module's class at runtime without a cycle.
 import type { MaybeValue } from "./data";
 import { median } from "d3-array";
-import { checkSummable, sumQuantity, whoOf, type Quantity } from "./measure";
-import { circularMean } from "../cycle";
+import {
+  checkSummable,
+  sumQuantity,
+  typeQuantity,
+  whoOf,
+  type Quantity,
+} from "./measure";
+import { circularMean, foldInto } from "../cycle";
 import { checkWrittenSum } from "./merge";
 import { withWire, wireOf } from "./wire";
 import {
@@ -47,7 +53,7 @@ import {
 } from "./cells";
 import type { CalendarPartition, CalendarUnit } from "./calendar";
 import { identity, type Fun } from "./fun";
-import type { HasUnit } from "./schema";
+import type { ColumnType } from "./schema";
 import {
   heldFun,
   isFunValue,
@@ -594,10 +600,6 @@ export const isMissing = (v: unknown): v is null | undefined => v == null;
 const present = (values: readonly unknown[]): number[] =>
   values.filter((v) => !isMissing(v)) as number[];
 
-/** How many of `values` are not missing: how many a sum of them adds. */
-export const countPresent = (values: readonly unknown[]): number =>
-  present(values).length;
-
 /** The mean of the values of `values` that are not missing, or undefined
  *  when there are none (no rows, or only missing values): a mean has no
  *  value to fall back to, so a channel read as one has no value. Values of a
@@ -657,30 +659,26 @@ export const sumIn = (
 // and the rows it ran on (`stepCache`).
 
 /** A unit as the `unit` option of `map` or `reduce` takes it: a unit's
- *  name, a unit definition (`Unit("USD")`), or the wire form of its traits
- *  (`{ HasUnit }`, which Python sends). */
-export type UnitLike =
-  | string
-  | { readonly type: { readonly HasUnit?: HasUnit } }
-  | { readonly HasUnit?: HasUnit };
+ *  name, a unit definition (`Unit("USD")`), or the wire form of its type
+ *  (`{ HasUnit, HasEnds, ... }`, which Python sends). */
+export type UnitLike = string | { readonly type: ColumnType } | ColumnType;
 
 /** The `unit` option of `map` or `reduce`: one unit for every number of the
  *  result, or a record that mirrors the result's shape, a unit (or a record)
  *  per member. */
 export type UnitSpec = UnitLike | { readonly [member: string]: UnitSpec };
 
-/** The {@link HasUnit} a unit stands for, or undefined when `u` is no unit
- *  (a record of units, or nothing). */
-const hasUnitOf = (u: unknown): HasUnit | undefined => {
-  if (typeof u === "string") return { unit: u, symbol: u };
+/** The type a unit gives its values, or undefined when `u` is no unit (a
+ *  record of units, or nothing). */
+const unitTypeOf = (u: unknown): ColumnType | undefined => {
+  if (typeof u === "string") return { HasUnit: { unit: u, symbol: u } };
   // A declared unit (`Unit("USD")`) is a function: it is called with a
   // value to make a value of the unit.
   if (u === null || (typeof u !== "object" && typeof u !== "function"))
     return undefined;
   const t = (u as any).type;
-  if (t !== null && typeof t === "object" && "HasUnit" in t) return t.HasUnit;
-  if ("HasUnit" in u) return (u as any).HasUnit;
-  return undefined;
+  if (t !== null && typeof t === "object" && "HasUnit" in t) return t;
+  return "HasUnit" in u ? (u as ColumnType) : undefined;
 };
 
 /** The quantity of values whose unit is not declared: amounts of the
@@ -708,20 +706,29 @@ function quantityAt(
 ): Quantity {
   let u = unit;
   for (const key of path) {
-    if (u === undefined || hasUnitOf(u) !== undefined) break;
+    if (u === undefined || unitTypeOf(u) !== undefined) break;
     u = (u as Record<string, unknown>)[key];
   }
   if (u === undefined) return undeclaredQuantity(name, where);
-  const hasUnit = hasUnitOf(u);
-  if (hasUnit === undefined)
+  const type = unitTypeOf(u);
+  if (type === undefined)
     throw new Error(
       `${where}: the unit option mirrors the result's shape, but at ` +
         `${path.length === 0 ? "the result" : `.${path.join("().")}()`} it ` +
         `is a record (${Object.keys(u as object).join(", ")}) where the ` +
         `result has a number. Give one unit there.`
     );
-  return { name, unit: hasUnit };
+  return { name, ...typeQuantity(type) };
 }
+
+/** A computed number of quantity `q`, read in one turn of the loop when `q`
+ *  is on one, as a column's values are; anything else as it is. */
+const inTurn = (v: unknown, q: Quantity | undefined): unknown =>
+  typeof v === "number" ? foldInto(q?.cycle, v) : v;
+
+/** The values a map gave, of quantity `q` ({@link inTurn}). */
+const allInTurn = (xs: unknown[], q: Quantity | undefined): unknown[] =>
+  q?.cycle === undefined ? xs : xs.map((x) => inTurn(x, q));
 
 const RESOLVE_ROWS_KEY = Symbol.for("gofish.resolveRows");
 
@@ -861,7 +868,7 @@ const NAMED_FOLDS = {
       checkSummable(q, "field(...).sum()");
     },
     quantity: (q: Quantity | undefined, xs: readonly unknown[]) =>
-      q && sumQuantity(q, countPresent(xs)),
+      q && sumQuantity(q, xs),
   },
   /** `xs => Σ xs / n` (missing values aside), or the mean direction of
    *  values on a loop. */
@@ -934,7 +941,7 @@ function stepOf(
           lift: () => (path, kind) =>
             kind === "function" &&
             path[path.length - 1] === "domain" &&
-            hasUnitOf(op.unit) !== undefined
+            unitTypeOf(op.unit) !== undefined
               ? undefined
               : quantityAt(name, op.unit, path, where),
         },
@@ -1110,7 +1117,7 @@ export function liftLeaf(
     const quantity = quantityOf(path, "value");
     return {
       kind: "value",
-      value: v ?? undefined,
+      value: inTurn(v ?? undefined, quantity),
       ...(quantity ? { quantity } : {}),
     };
   }
@@ -1274,10 +1281,14 @@ export function evalGroup<T>(
   let quantity = column;
   for (const step of maps) {
     const base = quantity;
-    xs = cachedStep(step.op, rows, `field("${name}").map(...)`, () =>
-      step.all(xs, base)
-    ) as unknown[];
+    const prev = xs;
     quantity = step.quantity(base);
+    xs = allInTurn(
+      cachedStep(step.op, rows, `field("${name}").map(...)`, () =>
+        step.all(prev, base)
+      ) as unknown[],
+      quantity
+    );
   }
   const mapped = maps.length > 0;
   if (fold === undefined)
@@ -1328,10 +1339,13 @@ export function evalFieldValues<T>(
  * ({@link evalGroup}): each callback is one bridge call, with one input per
  * group (the group's values, a list), and the reply has one result per
  * group. JS steps before a Python one run here too, on the same path.
+ * `column` is the quantity of the column the accessor reads, as in
+ * {@link evalGroup}.
  */
 export async function resolveGroupSteps(
   accessor: unknown,
-  groups: readonly (readonly unknown[])[]
+  groups: readonly (readonly unknown[])[],
+  column: Quantity | undefined
 ): Promise<void> {
   const ops = getFieldOps(accessor);
   if (!ops.some((op) => isBatchFn((op as any).fn))) return;
@@ -1339,7 +1353,7 @@ export async function resolveGroupSteps(
   const { maps, fold } = stepsOf(accessor, wire.name);
   const key = keyOf(wire);
   let xsPer: unknown[][] = groups.map((rows) => rows.map(key));
-  let quantity: Quantity | undefined;
+  let quantity = column;
   const run = async (op: FieldOp & object, local: (i: number) => unknown) => {
     const fn = (op as any).fn;
     if (!isBatchFn(fn))
@@ -1353,10 +1367,11 @@ export async function resolveGroupSteps(
   };
   for (const step of maps) {
     const prev = xsPer;
-    xsPer = (await run(step.op, (i) =>
-      step.all(prev[i], undefined)
-    )) as unknown[][];
-    quantity = step.quantity(quantity);
+    const base = quantity;
+    const next = step.quantity(base);
+    const out = await run(step.op, (i) => step.all(prev[i], base));
+    xsPer = out.map((xs) => allInTurn(xs as unknown[], next));
+    quantity = next;
   }
   if (fold !== undefined) {
     const prev = xsPer;
@@ -1501,8 +1516,8 @@ export function applyWindowMaps(
           `Use a JS map, or fold the rows first: .map(...) before .sum().`
       );
     const base = quantity;
-    xs = step.map.all(xs, base);
     quantity = step.map.quantity(base);
+    xs = allInTurn(step.map.all(xs, base), quantity);
   }
   const q = quantity;
   return xs.map(

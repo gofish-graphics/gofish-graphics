@@ -52,6 +52,7 @@ import type { Size } from "./dims";
 import type { Font as FontRange } from "../families/font";
 import type { LegendSlot } from "./legends/guides";
 import type { HasEnds } from "./schema";
+import { NO_ENDS } from "./ends";
 import type {
   Color as ColorRange,
   GradientScale,
@@ -64,11 +65,9 @@ export type ScaleSharing = "shared" | "independent";
 
 /** What a `scales` entry's `domain` states. The chart owns the unit's
  *  domain, and the domain is
- *  - `"independent"`: made as the default is, over the unit's marks under
- *    the chart: the interval between the two ends its columns declare
- *    (`Domain.continuous({ min, max })`), or else what the marks occupy,
- *    rounded (a position outward to the ticks of an axis drawn over it, a
- *    color not at all);
+ *  - `"independent"`: made as the default is ({@link domainRule}), over the
+ *    unit's marks under the chart. A position is rounded outward to the ticks
+ *    of an axis drawn over it, a color not at all;
  *  - a pair of numbers: exactly that interval, on every channel;
  *  - `Domain.extent()`: what the unit's marks under the chart occupy, not
  *    rounded; `Domain.extent().nice()` rounds it outward. */
@@ -307,7 +306,7 @@ export type DomainRule = {
  */
 export const domainRule = (
   statement: DomainStatement | undefined,
-  ends: HasEnds = {}
+  ends: HasEnds = NO_ENDS
 ): DomainRule => {
   if (statement === undefined || statement === "independent")
     return ends.min !== undefined && ends.max !== undefined

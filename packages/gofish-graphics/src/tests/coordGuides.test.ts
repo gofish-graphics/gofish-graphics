@@ -106,6 +106,88 @@ async function cyclicTicks() {
     north.length > 4 && Math.min(...north) === 0 && Math.max(...north) < 360,
     north
   );
+  // The labels start where the axis is drawn from.
+  const labelsOver = async (
+    values: number[],
+    options: { domain: any; traits?: any[] },
+    stated?: any
+  ) =>
+    textsOf(
+      await chart(
+        typed(
+          values.map((v) => ({ v, y: 1 })),
+          { values: { v: Unit("u", options) } }
+        ),
+        {
+          coord: Coord.clock(),
+          axes: { x: true },
+          ...(stated === undefined ? {} : { scales: { u: { domain: stated } } }),
+        }
+      )
+        .flow(scatter({ x: "v", y: "y" }))
+        .mark(circle({ r: 3 }))
+        .toDisplayList({ w: 300, h: 300 })
+    )
+      .map(Number)
+      // The 1 is the radius's.
+      .filter((n) => !Number.isNaN(n) && n !== 1);
+  const loop = (min: number) => ({
+    domain: Domain.continuous({ min, max: min + 360 }),
+    traits: [Trait.cyclic()],
+  });
+  const near = [40, 50, 57];
+  const cases: [string, Promise<number[]>, number, number][] = [
+    [
+      "one declared end",
+      labelsOver(near, { domain: Domain.continuous({ min: 0 }) }),
+      40,
+      57,
+    ],
+    [
+      "two declared ends",
+      labelsOver(near, { domain: Domain.continuous({ min: 0, max: 100 }) }),
+      0,
+      100,
+    ],
+    [
+      "a stated domain",
+      labelsOver(
+        near,
+        { domain: Domain.continuous({ min: 0, max: 100 }) },
+        [40, 60]
+      ),
+      40,
+      60,
+    ],
+    [
+      "a loop with a stated domain",
+      labelsOver([100, 120, 170], loop(0), [90, 180]),
+      90,
+      180,
+    ],
+    [
+      "a loop from -180 with a stated domain",
+      labelsOver([100, 120, 170], loop(-180), [90, 180]),
+      90,
+      180,
+    ],
+    [
+      "a loop over what the marks occupy",
+      labelsOver([100, 120, 170], loop(0), Domain.extent()),
+      100,
+      170,
+    ],
+  ];
+  for (const [name, of, lo, hi] of cases) {
+    const at = await of;
+    const step = at[1] - at[0];
+    check(
+      `cyclic: ${name}: labeled from ${lo} up to ${hi}`,
+      at.length > 4 && at[0] - lo < step && at[0] >= lo && at.at(-1)! < hi &&
+        hi - at.at(-1)! <= 2 * step,
+      at
+    );
+  }
 }
 
 async function clock() {

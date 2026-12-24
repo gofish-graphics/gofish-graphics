@@ -36,6 +36,9 @@ import {
 import { interval } from "../util/interval";
 import schemaWireFixture from "./fixtures/schema-wire.json";
 import { textsOf } from "./testHelpers";
+import { inferPos } from "../ast/channels";
+import { field as srcField } from "../ast/data";
+import { cycleOf } from "../cycle";
 import {
   distributeSpaceFold,
   type StackBaseline,
@@ -1467,8 +1470,8 @@ async function main() {
       traits: [Trait.cyclic()],
     });
     check(
-      "the period is the length of the domain, and its numbers are points",
-      Degrees.type.HasCycle?.period === 360 &&
+      "one turn is the domain, and its numbers are points",
+      cycleOf(Degrees.type)?.period === 360 &&
         Degrees.type.HasUnit?.difference?.unit === "Δ°"
     );
     check(
@@ -1497,19 +1500,6 @@ async function main() {
         rows[0].dir === 190,
       JSON.stringify(turned)
     );
-    const wrong = await errorOf(() =>
-      columnTypeOf("v", {
-        ...Degrees.type,
-        HasCycle: { period: 180 },
-      } as any)
-    );
-    check(
-      "a wire record's period must be its domain's length",
-      wrong ===
-        `typed: column "v" has HasCycle {"period":180}, but one turn is as ` +
-          `long as the domain, 360.`,
-      wrong
-    );
     const own = await errorOf(() =>
       columnTypeOf("v", {
         unit: Degrees,
@@ -1524,6 +1514,64 @@ async function main() {
           `at another place, define another unit.`,
       own
     );
+    const byName = await errorOf(() =>
+      applySchema(
+        srcTyped([{ a: 10, v: 20 }], {
+          values: {
+            a: Degrees,
+            v: { unit: "°", domain: Domain.continuous({ min: 0, max: 90 }) },
+          },
+        })
+      )
+    );
+    check(
+      "nor when it names the unit another column defines",
+      byName === own,
+      byName
+    );
+    // What a map computes is in the unit the map names, not the column's.
+    const wind = (await applySchema(
+      srcTyped([{ dir: 0 }, { dir: 90 }], { values: { dir: Degrees } })
+    )) as any[];
+    const at = (accessor: any): any => inferPos(accessor, wind);
+    for (const options of [undefined, { unit: "km" }]) {
+      const mean = at(srcField("dir").map((d) => 4 * d, options)).datum;
+      check(
+        "a mapped value off the loop has a plain mean" +
+          (options === undefined ? ", with no unit too" : ""),
+        mean === 180,
+        mean
+      );
+    }
+    // A unit a map names gives its ends and its loop too.
+    const back = at(srcField("dir").map((d) => d + 170, { unit: Degrees }));
+    check(
+      "a mapped value on a loop is read in one turn, and its mean is a direction",
+      Math.abs(back.datum - -145) < 1e-9 &&
+        back.quantity.cycle?.origin === -180 &&
+        back.quantity.ends?.max === 180,
+      back
+    );
+    const fold = at(srcField("dir").reduce(() => 190, { unit: Degrees }));
+    check("and so is what a reduce gives", fold.datum === -170, fold);
+  }
+
+  console.log("\n# ends hold up to rounding error");
+  {
+    const Share = SrcUnit("share", {
+      domain: Domain.continuous({ min: 0, max: 1 }),
+    });
+    const read = (v: number) =>
+      errorOf(async () => {
+        const rows = await applySchema(
+          srcTyped([{ v: 0.5 }, { v }], { values: { v: Share } })
+        );
+        return inferPos("v" as any, rows);
+      });
+    for (const v of [1.0000000000000002, 1 - 0.9 - 0.1])
+      check(`${v} is a share`, (await read(v)) === undefined, await read(v));
+    for (const v of [1.0001, -0.0001])
+      check(`${v} is no share`, (await read(v)) !== undefined);
   }
 
   console.log("\n# a column's own domain");

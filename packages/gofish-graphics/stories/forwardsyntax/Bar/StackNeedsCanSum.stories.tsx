@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { initializeContainer } from "../../helper";
+import { initializeContainer, renderRefused } from "../../helper";
 import {
   chart,
   spread,
@@ -57,28 +57,15 @@ export const NoSchema: StoryObj<Args> = {
 };
 
 // The spec is meant to be refused: the story shows the message GoFish throws
-// (render rejects its promise) in place of the chart.
+// in place of the chart.
 export const CelsiusRefused: StoryObj<Args> = {
   args: { w: 460, h: 300 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(typed(cities, { values }), { w: args.w, h: args.h })
+    const spec = chart(typed(cities, { values }), { w: args.w, h: args.h })
       .flow(spread({ by: "month", dir: "x" }), stack({ by: "city", dir: "y" }))
-      .mark(rect({ h: "temp", fill: "city" }))
-      .render(container)
-      .then(
-        () => console.error("Stacking °C was expected to throw"),
-        (err: unknown) => {
-          const box = document.createElement("pre");
-          box.style.cssText =
-            `width: ${args.w}px; box-sizing: border-box; margin: 0; ` +
-            "padding: 12px 16px; white-space: pre-wrap; " +
-            "font: 14px/1.4 monospace; color: #8a1c1c; background: #fdecec; " +
-            "border: 1px solid #e3a0a0; border-radius: 4px;";
-          box.textContent = err instanceof Error ? err.message : String(err);
-          container.replaceChildren(box);
-        }
-      );
+      .mark(rect({ h: "temp", fill: "city" }));
+    renderRefused(container, spec, args.w);
     return container;
   },
 };

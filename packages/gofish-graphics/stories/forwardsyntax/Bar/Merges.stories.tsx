@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { initializeContainer } from "../../helper";
+import { initializeContainer, renderRefused } from "../../helper";
 import {
   chart,
   spread,
@@ -59,18 +59,6 @@ const inventory = typed(rows, {
   },
 });
 
-/** Show the error a refused spec throws in place of its chart. */
-const showRefusal = (container: HTMLElement, w: number) => (err: unknown) => {
-  const box = document.createElement("pre");
-  box.style.cssText =
-    `width: ${w}px; box-sizing: border-box; margin: 0; ` +
-    "padding: 12px 16px; white-space: pre-wrap; " +
-    "font: 14px/1.4 monospace; color: #8a1c1c; background: #fdecec; " +
-    "border: 1px solid #e3a0a0; border-radius: 4px;";
-  box.textContent = err instanceof Error ? err.message : String(err);
-  container.replaceChildren(box);
-};
-
 export const SoldStackedByMonth: StoryObj<Args> = {
   args: { w: 360, h: 300 },
   render: (args: Args) => {
@@ -87,25 +75,18 @@ export const SoldStackedByMonth: StoryObj<Args> = {
 };
 
 // The spec is meant to be refused: stock does not combine along month, so
-// stacking it by month would count the same cans more than once. A stack is
-// checked when the chart is laid out, which `render` does after its promise
-// resolves, so the story lays the chart out with `toDisplayList` to catch
-// the error.
+// stacking it by month would count the same cans more than once.
 export const StockStackedByMonthRefused: StoryObj<Args> = {
   args: { w: 560, h: 300 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(inventory)
+    const spec = chart(inventory, { w: args.w, h: args.h })
       .flow(
         spread({ by: "warehouse", dir: "x" }),
         stack({ by: "month", dir: "y" })
       )
-      .mark(rect({ h: "stock", stroke: "white", strokeWidth: 2 }))
-      .toDisplayList({ w: args.w, h: args.h })
-      .then(
-        () => console.error("Stacking stock by month was expected to throw"),
-        showRefusal(container, args.w)
-      );
+      .mark(rect({ h: "stock", stroke: "white", strokeWidth: 2 }));
+    renderRefused(container, spec, args.w);
     return container;
   },
 };
@@ -184,13 +165,10 @@ export const OneBarOfHighsRefused: StoryObj<Args> = {
   args: { w: 560, h: 300 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(highs, { w: args.w, h: args.h })
-      .mark(rect({ h: "high" }))
-      .render(container)
-      .then(
-        () => console.error("One bar of highs was expected to throw"),
-        showRefusal(container, args.w)
-      );
+    const spec = chart(highs, { w: args.w, h: args.h }).mark(
+      rect({ h: "high" })
+    );
+    renderRefused(container, spec, args.w);
     return container;
   },
 };

@@ -132,6 +132,7 @@ import {
   type Level,
 } from "./schema";
 import { DatumValueImpl } from "./data";
+import { NO_ENDS } from "./ends";
 import * as Theme from "./theme";
 import type { Font as FontRange } from "../families/font";
 import {
@@ -395,15 +396,14 @@ const colorKey = (value: unknown): string => {
  *  none, and the value each value's column of numbers diverges from
  *  (`HasMidpoint` on a unit with no levels, `Trait.diverging(midpoint)`),
  *  `undefined` for a column with none, and the ends of those columns'
- *  numbers (`HasEnds`), their hull (`hullEnds`), undefined before the first
- *  value. */
+ *  numbers (`HasEnds`), `NO_ENDS` for a column with none. */
 type ColorValues = {
   values: unknown[];
   seen: Set<unknown>;
   fields: Set<string>;
   orders: Set<HasLevels | undefined>;
   midpoints: Set<number | undefined>;
-  ends?: HasEnds;
+  ends: Set<HasEnds>;
 };
 
 const emptyColorValues = (): ColorValues => ({
@@ -412,10 +412,8 @@ const emptyColorValues = (): ColorValues => ({
   fields: new Set(),
   orders: new Set(),
   midpoints: new Set(),
+  ends: new Set(),
 });
-
-/** The ends of a column that declares none. */
-const NO_ENDS: HasEnds = {};
 
 /** Whether a `scales` option states a range: an entry's or a kind key's
  *  `color`, or an entry's `font`. */
@@ -1687,6 +1685,10 @@ export class GoFishNode {
    *  tooltip focuses one of its rows, and a field list names the rows'
    *  fields (`tooltip/request.ts`). */
   public throughRows?: true;
+  /** The least and greatest value its rows give it along its value axis, when
+   *  what it draws between them can reach past them (a smooth ribbon). A check
+   *  on the data reads it instead of the node's space (`checkLengths`). */
+  public rowHull?: readonly [number, number];
   /** The box its own options give it (`elaborateOwnDims`), for a construct
    *  whose own `w`/`h` may be a length (#1176 step 6): the same intervals
    *  the construct reads. Its length is read here ({@link lengthOn}). */
@@ -1963,10 +1965,7 @@ export class GoFishNode {
         domain.midpoints.add(
           type?.HasLevels === undefined ? type?.HasMidpoint?.at : undefined
         );
-        const ends = type?.HasEnds ?? NO_ENDS;
-        if (domain.ends !== ends)
-          domain.ends =
-            domain.ends === undefined ? ends : hullEnds(domain.ends, ends);
+        domain.ends.add(type?.HasEnds ?? NO_ENDS);
       }
       for (const child of n.children)
         if (child instanceof GoFishNode) visit(child);
@@ -2363,11 +2362,9 @@ export class GoFishNode {
    * and the keyed domains of its unit in the scope that owns it
    * (`KeyedDomains.unitDomain`). A bar occupies 0 to its value, so a field
    * drawn as bars and filled by itself has a gradient from 0, while a field
-   * drawn only as a fill keeps its own smallest to largest value. A field
-   * whose every column here declares both ends (`Domain.continuous({ min, max
-   * })`) has a gradient over all of them (`domainRule`). A domain
-   * the scope states replaces that (`scales: { v: { domain: [0, 100] } }`),
-   * and `Domain.extent().nice()` rounds it outward. Every gradient drawn
+   * drawn only as a fill keeps its own smallest to largest value. Declared
+   * ends and a domain the scope states replace that (`domainRule`), and
+   * `Domain.extent().nice()` rounds it outward. Every gradient drawn
    * over one domain spans the same interval. Over a field of numbers that
    * diverges from a value (`Trait.diverging(midpoint)` on its unit, in every
    * column the domain reads), each puts its middle stop there
@@ -2382,7 +2379,10 @@ export class GoFishNode {
           (u) => u.colorConfig?._tag === "gradient"
         );
         if (gradients.length === 0) continue;
-        const rule = domainRule(statedDomain(scales, d.names), d.ends);
+        const rule = domainRule(
+          statedDomain(scales, d.names),
+          d.ends.size === 0 ? NO_ENDS : [...d.ends].reduce(hullEnds)
+        );
         let domain: [number, number];
         if (rule.values !== undefined) domain = [...rule.values];
         else {
@@ -3364,6 +3364,22 @@ export class GoFishNode {
     return space !== undefined && isFullTurn(space, axis)
       ? space.coordinates[axis].traits!.HasCycle!.period
       : undefined;
+  }
+
+  /** Whether one `period` of the data on `axis`, drawn at `sigma`, is one
+   *  turn of it ({@link fullTurn}). It is not when a chart states a domain of
+   *  two periods, or of half of one. */
+  public isOneTurn(
+    axis: 0 | 1,
+    period: number,
+    sigma: number | undefined
+  ): boolean {
+    const turn = this.fullTurn(axis);
+    return (
+      turn !== undefined &&
+      sigma !== undefined &&
+      Math.abs(sigma * period - turn) <= 1e-9 * turn
+    );
   }
 
   /**

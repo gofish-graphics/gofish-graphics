@@ -28,6 +28,7 @@ const {
   ribbon,
   group,
   selectAll,
+  resolve,
   fr,
   typed,
   Coord,
@@ -1058,6 +1059,80 @@ async function loops() {
     .flow(stack({ by: "k", dir: "y" }))
     .mark(ribbon({ x: "from", h: "v", fill: "k" }));
   check("loops: stacked ribbons close too", await closes(stacked));
+
+  // A connector closes when the key it runs along is the loop, whatever order
+  // its rows are in and whatever values they hold.
+  const connected = (from: number[], by: string | undefined, scales?: any) =>
+    chart(
+      typed(
+        from.map((from, t) => ({ t, from, v: 3 + t })),
+        { values: { from: Degrees } }
+      ),
+      { ...clock, ...(scales === undefined ? {} : { scales }) }
+    )
+      .flow(scatter({ by, x: "from", y: "v" }))
+      .mark(line());
+  for (const from of [
+    [10, 50, 90],
+    [10, 90, 50],
+    [350, 10, 100],
+  ]) {
+    check(
+      `loops: a run along the loop closes: ${from}`,
+      await closes(connected(from, "from"))
+    );
+    for (const by of ["t", undefined])
+      check(
+        `loops: a run by ${by ?? "row"} stays open: ${from}`,
+        !(await closes(connected(from, by)))
+      );
+  }
+  // Two marks picked out by hand are no run around the loop.
+  const pair = chart(typed(rows, { keys: { at: Compass } }), clock)
+    .flow(
+      spread({
+        by: "at",
+        dir: "x",
+        spacing: Spacing.pitch(fr(1), { at: "middle" }),
+      })
+    )
+    .mark(circle({ y: "v", r: 3 }).name("dots"))
+    .layer(
+      chart([{ a: "N", b: "E" }])
+        .flow(resolve(["a", "b"], { from: selectAll("dots") }))
+        .mark(line({ from: "a", to: "b" }))
+    );
+  check("loops: a line between two marks stays open", !(await closes(pair)));
+  // One period is one turn, or the run does not meet its start.
+  for (const [domain, joined] of [
+    [[0, 360], true],
+    [[0, 720], false],
+    [[90, 450], false],
+    [Domain.extent(), false],
+  ] as const) {
+    const scales = { "°": { domain } };
+    const name = JSON.stringify(domain);
+    check(
+      `loops: a connector over ${name} ${joined ? "closes" : "stays open"}`,
+      (await closes(connected([10, 50, 90], "from", scales))) === joined
+    );
+    if (!Array.isArray(domain)) continue;
+    check(
+      `loops: and a line({ x, y }) does too over ${name}`,
+      (await closes(run(true, { ...clock, scales }, byNumber))) === joined
+    );
+    const band = items(
+      await run(
+        true,
+        { ...clock, scales },
+        ribbon({ x: "from", h: "v" })
+      ).toDisplayList({ w: 300, h: 300, axes: false })
+    ).find((it) => it.kind === "path")!.d as string;
+    check(
+      `loops: a ribbon over ${name} is ${joined ? "a ring" : "one outline"}`,
+      band.split(/(?=M)/).length === (joined ? 2 : 1)
+    );
+  }
 
   // Neighbors around north: 350, 10 and 100 degrees on a clock.
   const dl = await chart(

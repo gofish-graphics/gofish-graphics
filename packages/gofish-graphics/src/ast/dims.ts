@@ -1,8 +1,7 @@
 import { Frontend } from "gofish-ir";
 import type { Coordinate } from "./coordinateTransforms/coord";
 import type { HasEnds, HasUnit } from "./schema";
-import { checkAxisEnds } from "./coordinateTransforms/axisEnds";
-import { PIXEL, sameUnit } from "./measure";
+import { checkAxisEnds, PIXEL, sameUnit } from "./measure";
 import {
   getQuantity,
   getValue,
@@ -520,13 +519,16 @@ const pointOnAxes = (
   const at = lists[0].map((_, i) => {
     if (lists.some((v) => v[i] === undefined)) return undefined;
     const row = lists.map((v) => v[i]);
+    const numbers = row.map(getValue);
+    const size = Math.max(...numbers.map(Math.abs));
     row.forEach((v, k) => {
       const ends = point.ends[k];
       if (ends !== undefined)
         checkAxisEnds(
-          isValue(v) ? (getValue(v) as number) : v,
+          numbers[k],
           getQuantity(v),
           { ends, name: point.names[k], space: point.space },
+          size,
           `The coordinates of a point there are parts of one whole.`
         );
       point.wrote(k, v);

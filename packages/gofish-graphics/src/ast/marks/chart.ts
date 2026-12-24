@@ -1004,6 +1004,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
     // `.mark()`/`.layer()`, and writes it into `inferred`, a cell disjoint
     // from `opts` (see `tagRelationalFusable`'s doc comment). `opts.dir`, if
     // given, still wins over the inferred travel direction.
+    inferred.bag = true;
     const mark: Mark<GoFishRef[]> = async (
       d: GoFishRef[],
       _key,
@@ -1309,6 +1310,7 @@ const lineConnector = createRelationalMark<LineOptions>(
           target: o.target,
           along: inferred.along,
           parameterAxis: inferred.parameterAxis,
+          bag: inferred.bag,
         },
         children
       ),
@@ -1418,6 +1420,7 @@ const ribbonConnector = createRelationalMark<RibbonOptions>(
           curve: o.curve,
           along: inferred.along,
           parameterAxis: inferred.parameterAxis,
+          bag: inferred.bag,
         },
         children
       ),
