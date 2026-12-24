@@ -932,24 +932,27 @@ function keepCell<T>(
 ): void {
   const c = groupCellOf(d);
   if (c === undefined) return;
-  // Only a distribution reads the whole, so it is split when one does.
-  const wholes = once(() => [
-    ...splitEntries(byOpt, c.whole as any[]).values(),
-  ]);
-  for (const group of entries.values()) {
-    if (group.length === 0 || groupCellOf(group) !== undefined) continue;
-    const wholeOf = once(() => {
-      const [ids, ...others] = rowIdsOf([group, ...wholes()]);
-      const found = others.findIndex((o) =>
-        Array.prototype.includes.call(o, ids[0])
-      );
-      return found < 0 ? group : wholes()[found];
+  const groups = [...entries.values()].filter(
+    (group) => group.length > 0 && groupCellOf(group) === undefined
+  );
+  // Only a distribution reads the whole, so it is split when one does: each
+  // group's is the part that has its first row.
+  const wholeOf = once(() => {
+    const wholes = [...splitEntries(byOpt, c.whole as any[]).values()];
+    const ids = rowIdsOf([...groups, ...wholes]);
+    const partOf = new Map<unknown, readonly unknown[]>();
+    wholes.forEach((whole, i) => {
+      const rows = ids[groups.length + i];
+      for (let j = 0; j < rows.length; j++) partOf.set(rows[j], whole);
     });
+    return new Map(groups.map((g, i) => [g, partOf.get(ids[i][0]) ?? g]));
+  });
+  for (const group of groups) {
     setGroupCell(group, {
       variable: c.variable,
       cell: c.cell,
       get whole() {
-        return wholeOf();
+        return wholeOf().get(group)!;
       },
     });
   }
