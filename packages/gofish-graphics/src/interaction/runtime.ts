@@ -20,10 +20,10 @@
  *      drawn on a canvas is looked up by its position (`canvasHits.ts`).
  *
  * Inputs register themselves during resolve (with the registrar in scope, see
- * resolveContext.ts). At the
- * start of each resolve the runtime drops itself from every registered input's
- * `specReaders` sets, so an input read in one resolve but not the next stops
- * invalidating this chart (a shared input keeps its edges to OTHER charts).
+ * resolveContext.ts). At the start of each resolve the runtime drops itself
+ * from every registered input's `specReaders` sets, so an input read in one
+ * resolve but not the next stops invalidating this chart (a shared input keeps
+ * its edges to OTHER charts).
  */
 import { DisplayList } from "gofish-ir";
 import type { KeptFrame } from "../ast/keptFrame";
@@ -550,6 +550,13 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     this.frame = undefined;
     this.staleParts.clear();
     this.steps.clear();
+  }
+
+  /** The resolve or the layout of a run ended, or failed. When the chart went
+   *  away during it, what the run registered and kept since goes too, so an
+   *  input that outlives the chart does not hold its rows. */
+  runEnded(): void {
+    if (this.disposed) this.dispose();
   }
 }
 

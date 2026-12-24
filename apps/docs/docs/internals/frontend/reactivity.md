@@ -181,7 +181,9 @@ build-in on the first render only and to stop that render's build clock (a
 declared shortcut, #914). It resolves to the chart's `View` (see
 [Rendering](/internals/core/rendering)), and a re-render that finishes resolving
 after its chart was unmounted (`runtime.isDisposed()`) returns without mounting
-anything. Every `render` terminal shares it:
+anything, and drops what it registered and kept after the unmount
+(`runtime.runEnded()`), so an input shared with another chart does not hold the rows
+of this one. Every `render` terminal shares it:
 
 - `ChartBuilder.render` and `LayerBuilder.render` — the fluent chart pipeline — and
   a mark's or combinator's `.render`. All of them get `render` from the shared

@@ -837,4 +837,54 @@ console.log("# steps");
   check("runs are counted", currentRun() === now + 1);
 }
 
+console.log("# a chart unmounted while it runs");
+for (const failing of [false, true]) {
+  const name = failing ? "a run that fails" : "a run";
+  const input = signal(10);
+  const el = freshEl();
+  let runs = 0;
+  let resume = () => {};
+  const view = await chart(some, { w: 200, h: 200 })
+    .flow(
+      derive(async (d: Row[]) => {
+        const n = input();
+        if (runs++ > 0) await new Promise<void>((r) => (resume = r));
+        return d.filter((r) => r.id < n);
+      }),
+      // What a run does after it waited.
+      filter((r: Row) => {
+        if (failing && runs > 1) throw new Error("offline");
+        return r.id < input();
+      }),
+      at()
+    )
+    .mark(circle({ r: 2 }).tooltip())
+    .render(el, {});
+  await settle();
+  const state = stateOf(el);
+  const { runtime } = state;
+  const read = runtime.inputs.find((i: any) => i.specReaders.length > 0);
+  const readers = () =>
+    read.specReaders.reduce((n: number, s: Set<unknown>) => n + s.size, 0);
+  check(`${name}: the input knows its reader`, readers() === 1);
+  // A failed run is an unhandled rejection of the scheduler, as on main.
+  const ignore = () => {};
+  process.on("unhandledRejection", ignore);
+  input.set(20);
+  await settle();
+  check(`${name}: it waits`, runs === 2, runs);
+  view.unmount();
+  resume();
+  await settle();
+  process.off("unhandledRejection", ignore);
+  check(
+    `${name}: nothing of it is kept`,
+    runtime.steps.now.size === 0 &&
+      runtime.inputs.length === 0 &&
+      readers() === 0 &&
+      state.painted === undefined,
+    [runtime.steps.now.size, runtime.inputs.length, readers()]
+  );
+}
+
 report();
