@@ -413,6 +413,7 @@ export const coord = createNodeOperator(
       axes,
       padding = 0,
       operand,
+      aspectRatio,
       ...fancyDims
     }: {
       key?: string;
@@ -423,13 +424,14 @@ export const coord = createNodeOperator(
       grid?: GridOptions;
       axes?: CoordAxesOptions;
       padding?: number;
+      aspectRatio?: number;
     } & FancyDims<number | LengthValue>,
     children: GoFishAST[]
   ) => {
     rejectLength("a coordinate space's padding", padding);
     // A length for its box's size (a polar chart's `w: percent(50)`) is laid
     // out in the room it is given, once it is in its tree (#1176 step 6).
-    const own = elaborateOwnDims<number>(fancyDims);
+    const own = elaborateOwnDims<number>(fancyDims, aspectRatio);
     const { dims } = own;
     // The node's children are the operand, first, then the content. The
     // operand is a child so that it is in the tree (a `ref` resolves its
@@ -765,15 +767,15 @@ export const coord = createNodeOperator(
           // The plot is its size of its own, or, with none on an axis, the
           // largest whose box fits the room it is given (`solvePlot`). A
           // space that lands on a shape drawn elsewhere has that shape's box.
-          const room: [number, number] = [origW, origH];
+          const room = node.heldSize([origW, origH]);
           const free: [boolean, boolean] = [
             !sized[0] && !onRef,
             !sized[1] && !onRef,
           ];
           const reuse =
             ready !== undefined &&
-            ready.room[0] === origW &&
-            ready.room[1] === origH;
+            ready.room[0] === room[0] &&
+            ready.room[1] === room[1];
           const solved =
             !reuse && (free[0] || free[1])
               ? solvePlot(node, room, free, plotOf)

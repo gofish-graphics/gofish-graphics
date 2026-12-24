@@ -164,7 +164,8 @@ inside an alternative of another is decided only with that alternative.
 - **Many choices.** Rows, columns, labels beside bars and axis labels are
   settled together without laying out each combination. Where a choice cannot
   be settled that way, e.g., under a coordinate transform, the alternatives are
-  laid out and compared, at most 64 of them. Past that the best of the ones laid
+  laid out and compared, at most 64 of them for one
+  `minimize`. Past that the best of the ones laid
   out is drawn, with a warning.
 - **Rendering.** As with `firstFit`, a spec with choices must be rendered from
   a chart, a mark, or a component thunk passed to

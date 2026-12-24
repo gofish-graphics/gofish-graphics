@@ -445,8 +445,10 @@ export const overflows = (
  *
  *   1. The σ at which `v` is `target` ({@link solve}).
  *   2. Else, where `v` at σ = 0, its fixed parts, already fills the slot
- *      up to rounding ({@link overflows}), σ = 0: nothing is left for what
- *      grows with σ.
+ *      up to rounding ({@link overflows}), the largest σ at which `v` is no
+ *      longer than them. That is 0 for a part that grows after them, for which
+ *      nothing is left, and the σ at which it is as long as they are for one
+ *      that grows beside them.
  *   3. Else, where its fixed parts are longer than the slot, the σ at which
  *      the part of `v` that grows with σ alone fills it ({@link rising}):
  *      `v` drawn as if its fixed parts took no room.
@@ -462,7 +464,8 @@ export const fill = (
   const sigma = solve(v, target);
   if (sigma !== undefined) return sigma;
   const fixed = at(v, 0);
-  if (fixed >= target && !overflows(fixed, target, rounding)) return 0;
+  if (fixed >= target && !overflows(fixed, target, rounding))
+    return solve(v, fixed) ?? 0;
   const grows = rising(v);
   return grows && solve(grows, target);
 };

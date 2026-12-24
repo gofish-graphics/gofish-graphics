@@ -77,6 +77,10 @@ one share. The parts and gaps of a scope divide the room left after its
 fixed parts, in proportion to their weights. A node sized with `fr` is a
 scope for its own content.
 
+With an `aspectRatio`, an `fr` on one axis gives the other axis its size too, and
+is one length on both. It is then as large as fits on both axes, as a data size
+is, and does not stretch to fill its row.
+
 A length has no content minimum. When fixed parts and gaps are larger than
 their room, the layout warns that they overflow.
 

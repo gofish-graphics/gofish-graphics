@@ -202,7 +202,7 @@ def rect(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         key: Internal per-node key override.
         rx: Corner radius, x. Default: `ry`, or 0 when neither is given.
         ry: Corner radius, y. Default: `rx`, or 0 when neither is given.
-        aspect_ratio: w/h ratio to enforce; the constraining axis wins when both are data-driven.
+        aspect_ratio: Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.
         inset: Pixels drawn in from each side of the space the rect fills, on an axis where it has no size or span of its own (a bar's width in a spread or a partition cell), so neighbors are drawn apart. A side the rect sizes itself, such as a bar's data height, is never inset. It changes only what is drawn: the rect's box stays the space it was given. Also `percent(n)`, n percent of that space on each axis: `percent(10)` draws a bar at 80% of its band. The percent and any pixels added to it are each 0 or more. Default 0.
     """
     _kw: Dict[str, Any] = {}
@@ -308,7 +308,7 @@ def ellipse(*, debug: Optional[bool] = None, x: Optional[int | float | str] = No
         stroke_width: Stroke width in pixels. Default 0.
         opacity: Opacity, 0 to 1. Default 1.
         fill_opacity: Opacity of the fill alone, 0 to 1. The stroke keeps `opacity`.
-        aspect_ratio: w/h ratio to enforce. When both dims are data-driven, the constraining axis is used.
+        aspect_ratio: Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.
     """
     _kw: Dict[str, Any] = {}
     for _k, _v in [
@@ -438,7 +438,7 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
             _kw[_k] = _v
     return Mark("text", **_kw)
 
-def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, href: str, opacity: Optional[float] = None, preserve_aspect_ratio: Optional[str] = None) -> Mark:
+def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, href: str, opacity: Optional[float] = None, preserve_aspect_ratio: Optional[str] = None, aspect_ratio: Optional[float] = None) -> Mark:
     """An embedded raster/SVG image. Box geometry via the shared dims channels.
 
     Args:
@@ -459,6 +459,7 @@ def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         href: Image URL or data URI.
         opacity: Opacity, 0 to 1.
         preserve_aspect_ratio: Raw SVG preserveAspectRatio value. Default "xMidYMid meet".
+        aspect_ratio: Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.
     """
     _kw: Dict[str, Any] = {}
     for _k, _v in [
@@ -479,6 +480,7 @@ def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         ("href", href),
         ("opacity", opacity),
         ("preserveAspectRatio", preserve_aspect_ratio),
+        ("aspectRatio", aspect_ratio),
     ]:
         if _v is not None:
             _kw[_k] = _v
@@ -1304,7 +1306,7 @@ def _enclose_opts(*, effect: Optional[dict | list] = None, padding: Optional[int
             opts[_k] = _v
     return opts
 
-def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, alignment: Optional[dict] = None, minimize: Optional[list] = None, coord: Optional[Any] = None, scales: Optional[str | dict] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, transform: Optional[dict] = None, box: Optional[bool] = None) -> Dict[str, Any]:
+def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, alignment: Optional[dict] = None, minimize: Optional[list] = None, aspect_ratio: Optional[float] = None, coord: Optional[Any] = None, scales: Optional[str | dict] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, transform: Optional[dict] = None, box: Optional[bool] = None) -> Dict[str, Any]:
     """Compose children on the same canvas at (0, 0) unless placed by constraints. Also accepts explicit box dims when given a self-scaling size.
 
     Args:
@@ -1323,6 +1325,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         key: Internal per-node key override.
         alignment: Aligns the children on both axes, one anchor per axis ("start" | "middle" | "end" | "baseline"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there.
         minimize: What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.
+        aspect_ratio: Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.
         coord: Coordinate transform (`Coord.polar()`, `Coord.clock()`, `Coord.wavy()`, ...) the children are drawn in. Given one, the layer becomes that coordinate boundary.
         scales: This layer's scales, as a chart's `scales`: an entry's `domain` ("independent", a pair [low, high], or Domain.extent()) makes the layer own that unit's domain, take it over its own children only unless it states it, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range. Default "shared".
         axes: Draw the axes of this layer's `coord`, keyed by its coordinates' names (theta and r under Coord.polar()) or x and y, or of the scales it owns (`scales`). Ignored on a layer with neither.
@@ -1350,6 +1353,7 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         ("key", key),
         ("alignment", _to_wire(("object", {"x": ("x", None), "y": ("y", None)}), alignment, "alignment")),
         ("minimize", _to_wire(("array", ("ref", "Cost")), minimize, "minimize")),
+        ("aspectRatio", aspect_ratio),
         ("coord", coord),
         ("scales", _channel(_to_wire(("ref", "Scales"), scales, "scales"))),
         ("axes", _to_wire(("ref", "CoordAxesOptions"), axes, "axes")),

@@ -179,7 +179,7 @@ export const InsideLabelsNarrow: StoryObj = {
 };
 
 // ─── A waffle with the largest cells ─────────────────────────────────────
-// A cell is one `fr` on each side, and the wrap finds the largest `fr` at
+// A cell is a square one `fr` wide, and the wrap finds the largest `fr` at
 // which the rows fit.
 
 const waffleFish = [
@@ -196,7 +196,7 @@ const waffle = () =>
     .mark(
       rect({
         w: fr(1),
-        h: fr(1),
+        aspectRatio: 1,
         fill: "species",
         stroke: "white",
         strokeWidth: 1,

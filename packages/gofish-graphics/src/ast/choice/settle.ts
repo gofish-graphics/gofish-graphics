@@ -25,10 +25,11 @@
 import { breadthFirst, GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { labelAlong } from "../labels/labelPlacement";
-import { leastOf } from "../length";
+import { DEFAULT_CANVAS_SIZE } from "../length";
 import { largestSize } from "../shapes/text";
 import * as Pwl from "../solver/pwl";
-import { roomOfLabel, type ChosenLabel } from "./chosenLabel";
+import { inOneMeasure } from "../solver/scopes";
+import { chosenLabelsIn, roomOfLabel, type ChosenLabel } from "./chosenLabel";
 import {
   CannotSettle,
   compareCharges,
@@ -38,6 +39,7 @@ import {
 } from "./cost";
 import {
   bothScales,
+  claimInScale,
   costOf,
   finishedCharge,
   fitsOf,
@@ -85,28 +87,29 @@ const cannot = (why: string): never => {
 };
 
 type LaidOut = Laid<Finished>;
-type Settle<R> = NonNullable<Reading<R>["settle"]>;
+type Settle<R> = ReturnType<NonNullable<Reading<R>["settling"]>>;
 type Lay<R> = Parameters<Settle<R>>[1];
 
-/** Settles what the solver can of the decisions of a layout
- *  (`Reading.settle`), for one render. */
+/** Settles what the solver can of the decisions that are settled together
+ *  (`Reading.settling`). */
 export function settling<R extends Finished>(): Settle<R> {
   /** The solves that were not settled, with what the other decisions took. */
   const listed = new Set<string>();
-  return (laid, lay) => settle(laid, lay, listed);
+  return (laid, lay, decisions) => settle(laid, lay, decisions, listed);
 }
 
 async function settle<R extends Finished>(
   laid: Laid<R>,
   lay: Lay<R>,
+  decisions: readonly Decision[],
   listed: Set<string>
 ): Promise<Settled<R> | undefined> {
   // An outer solve sees what an inner one settled on, so the inner is first.
-  const solves = new Set(laid.line.decisions.map((d) => d.solve));
+  const solves = new Set(decisions.map((d) => d.solve));
   const settled = new Set<string>();
   let at = laid;
   for (const name of [...solves].reverse()) {
-    const found = await settleOne(at, name, lay, listed);
+    const found = await settleOne(at, name, lay, solves, listed);
     if (found === undefined) continue;
     at = found.laid;
     for (const id of found.settled) settled.add(id);
@@ -118,6 +121,7 @@ async function settleOne<R extends Finished>(
   laid: Laid<R>,
   name: string,
   lay: Lay<R>,
+  solves: ReadonlySet<string>,
   listed: Set<string>
 ): Promise<Settled<R> | undefined> {
   /** The decisions of the solve this settles, in one layout: those of a wrap,
@@ -133,7 +137,9 @@ async function settleOne<R extends Finished>(
   const count = mine(laid).reduce((n, d) => n * d.count, 1);
   if (count <= SHORT) return undefined;
   const ids = new Set(mine(laid).map((d) => d.id));
-  const given = laid.line.decisions.filter((d) => !ids.has(d.id));
+  const given = laid.line.decisions.filter(
+    (d) => solves.has(d.solve) && !ids.has(d.id)
+  );
   const key = [name, ...given.map((d) => `${d.id}=${d.taken}`)].join(" ");
   if (listed.has(key)) return undefined;
   listed.add(key);
@@ -185,7 +191,7 @@ function decisionsIn(root: GoFishNode): Set<string> {
   const ids = new Set<string>();
   for (const n of breadthFirst(root))
     for (const d of n.chosenBy ?? []) ids.add(d.id);
-  for (const l of root.tryGetRenderSession()?.chosenLabels ?? [])
+  for (const l of chosenLabelsIn(root))
     for (const d of l.chosenBy) ids.add(d.id);
   return ids;
 }
@@ -196,8 +202,7 @@ async function layOut<R>(
   picks: ReadonlyMap<string, number>,
   lay: Lay<R>
 ): Promise<Laid<R> | undefined> {
-  const line = laid.line.with([...takenBy(laid.line.decisions), ...picks]);
-  return lay(line);
+  return lay([...takenBy(laid.line.decisions), ...picks]);
 }
 
 /** Layouts that between them take each alternative of each decision `mine`
@@ -274,9 +279,7 @@ function describe(
   taken: ReadonlyMap<string, number> = new Map()
 ): Described {
   const labels = roots.map((r) => axisLabelsIn(r));
-  const chosen = builds.map(
-    (b) => b.result.child.tryGetRenderSession()?.chosenLabels ?? []
-  );
+  const chosen = roots.map(chosenLabelsIn);
   return labels[0].length > 0 || chosen[0].length > 0
     ? describeChart(builds, roots, labels, chosen, cost)
     : describeFlow(builds, roots, cost, taken);
@@ -332,7 +335,7 @@ const lineOf = (v: Pwl.Affine, unit: number): Len =>
 // ---- a flow
 
 /** The choices of a layout whose parts keep their sizes: rows of words, blocks
- *  in columns, texts in boxes, and cells of `fr` by `fr`. */
+ *  in columns, texts in boxes, and cells that grow with the scale. */
 function describeFlow(
   builds: readonly LaidOut[],
   roots: readonly GoFishNode[],
@@ -388,18 +391,23 @@ function describeFlow(
     );
   };
 
-  /** A part of a spread that wraps. One of `fr` is in the scale of the box
-   *  around it. */
+  /** A part of a spread that wraps. Where its claim grows, it is in the scale
+   *  of the box around it. */
   const describeBlock = (n: GoFishAST): Part => {
     if (!(n instanceof GoFishNode)) return describeOne(n);
     const [w, h] = ([0, 1] as const).map((axis) => {
-      const k = n.shareWeight(axis);
-      return k === undefined
-        ? undefined
-        : line(k, leastOf(n.lengthOn(axis)) ?? 0);
+      const claim = claimInScale(n, axis);
+      if (claim === undefined) return undefined;
+      return Pwl.isAffine(claim)
+        ? lineOf(claim, 1)
+        : cannot("a claim that is not a line in the scale");
     });
     if (w === undefined && h === undefined) return describeOne(n);
-    if (decided.has(n)) cannot("a choice in a part of fr");
+    // The solver has one scale. A part with one on each axis is as it was laid
+    // out, which the finished cost checks.
+    if (w !== undefined && h !== undefined && !inOneScale(n))
+      return describeOne(n);
+    if (decided.has(n)) cannot("a choice in a part that grows");
     scaled = true;
     return leaf(w ?? sizeOf(n, 0), h ?? sizeOf(n, 1));
   };
@@ -532,7 +540,12 @@ function describeFlow(
     );
     return less(sizes.length > 0 ? Math.max(...sizes) : undefined, outlines);
   });
-  const given = { room: w ?? Infinity, tall: h, fit: scaled, from };
+  // A scale on an axis the render gives no size is found in the default canvas.
+  const fits = scaled ? fitsOf(root, top) : [];
+  const [room = Infinity, tall] = [w, h].map(
+    (size, axis) => size ?? (fits[axis] && DEFAULT_CANVAS_SIZE - outlines)
+  );
+  const given = { room, tall, fit: scaled, from };
   // The root is a box itself. One more around the same thing would only have
   // the solver keep layouts for how wide they are.
   return part.t === "box" &&
@@ -542,6 +555,17 @@ function describeFlow(
     ? { part: part.a, given: { ...given, depth: 1 }, ofType }
     : { part, given: { ...given, depth: 0 }, ofType };
 }
+
+/** Whether what the part `n` claims on both axes is in one scale. */
+const inOneScale = (n: GoFishNode): boolean => {
+  const [x, y] = ([0, 1] as const).map((axis) => n.parent!.scopeOf(axis));
+  if (x !== y) return false;
+  const [onX, onY] = ([0, 1] as const).map((axis) => ({
+    space: x.scopeSpace(axis),
+    tiedUnit: () => x.tiedUnit(axis),
+  }));
+  return inOneMeasure(onX, onY);
+};
 
 /** A part that is as large as it was laid out. */
 const asItIs = (n: GoFishAST): Part => leaf(sizeOf(n, 0), sizeOf(n, 1));

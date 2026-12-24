@@ -251,9 +251,14 @@ export function sharesDeclaredMeasure(
   );
 }
 
-/** Whether two axes map one tied unit alone (#1087,
+/** Whether two axes are in one measure, so one σ sizes both: they carry one
+ *  declared unit, or map one tied unit alone (#1087,
  *  `EqualMeasureAxis.tiedUnit`). */
-const inOneTiedUnit = (x: EqualMeasureAxis, y: EqualMeasureAxis): boolean => {
+export const inOneMeasure = (
+  x: Pick<EqualMeasureAxis, "space" | "tiedUnit">,
+  y: Pick<EqualMeasureAxis, "space" | "tiedUnit">
+): boolean => {
+  if (sharesDeclaredMeasure(x.space, y.space)) return true;
   const unit = x.tiedUnit?.();
   return unit !== undefined && unit === y.tiedUnit?.();
 };
@@ -568,8 +573,9 @@ export class ScopeRegistry {
    * boundary). A claim with no σ in it maps no domain (`mapsDomain`), so it
    * is not solved. Any other claim solves `claim.width(σ) = allocated`
    * ({@link solveScope}). When no σ ≥ 0 does, the rest of the one rule for
-   * a claim in its slot (`Pwl.fill`) picks σ: 0 where the claim's fixed
-   * parts fill the slot up to rounding, else, where they need more than
+   * a claim in its slot (`Pwl.fill`) picks σ: where the claim's fixed parts
+   * fill the slot up to rounding, the largest that keeps the claim as long as
+   * they are, else, where they need more than
    * the slot, the σ at which the part of the claim that grows with σ,
    * alone, fills the slot (`Pwl.rising`), as if the fixed parts took no
    * room, and the layout warns once, at `node` (`fixedOverflow`). A claim
@@ -751,11 +757,7 @@ export class ScopeRegistry {
     axes: [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
   ): [EqualizedAxis, EqualizedAxis] | undefined {
     const [ax, ay] = axes;
-    if (
-      ax === undefined ||
-      ay === undefined ||
-      !(sharesDeclaredMeasure(ax.space, ay.space) || inOneTiedUnit(ax, ay))
-    )
+    if (ax === undefined || ay === undefined || !inOneMeasure(ax, ay))
       return undefined;
     // Only an axis with a data width binds: a one-value axis (`isOneValue`)
     // has no width for σ to scale, so any σ fits it.

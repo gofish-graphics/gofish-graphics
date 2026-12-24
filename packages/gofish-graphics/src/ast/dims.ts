@@ -9,6 +9,8 @@ import {
 } from "./coordinateTransforms/coordinateMap";
 import { computeAesthetic } from "../util";
 import {
+  fr,
+  frWeight,
   heldLength,
   isLength,
   rejectLength,
@@ -351,6 +353,32 @@ export const deferAxisDims = (
 };
 
 /**
+ * A box's aspect lock (#1087): `ratio` is its width over its height. It
+ * draws one unit of its size, a value of its data or an `fr`, as a length on
+ * both axes, so the unit is tied: one length on x and on y
+ * (`GoFishNode.tiedUnit`). On an axis given no size while the other is given
+ * one, the size follows the other's ({@link followedSize}).
+ */
+export type AspectLock = { ratio: number };
+
+/** The size a box with the aspect lock `ratio` has on `axis` where only the
+ *  other axis is given one, `other`: that size times the ratio, in pixels, in
+ *  data or in `fr` as that is. Undefined for a percent, which is of the other
+ *  axis's room. */
+export const followedSize = <T>(
+  ratio: number,
+  axis: 0 | 1,
+  other: OwnSize<T> | undefined
+): OwnSize<T> | undefined => {
+  const k = axis === 0 ? ratio : 1 / ratio;
+  if (typeof other === "number") return (k * other) as T;
+  if (!isLength(other))
+    return other && (scaleValue(k, other as MaybeValue<number>) as T);
+  const weight = frWeight(other);
+  return weight === undefined ? undefined : fr(k * weight);
+};
+
+/**
  * A construct's own box, from its options: its own `w`/`h` may be a length
  * (`percent(30)`, `fr(2)`, #1176 step 6), a size beside pixels and data
  * ({@link OwnSize}); a length anywhere else is an error. `bind` gives the
@@ -358,23 +386,15 @@ export const deferAxisDims = (
  * defers the axis-name-keyed `dims` option to the resolveAliases pass
  * ({@link deferAxisDims}).
  */
-/**
- * A box's aspect lock (#1087): it draws one value of its data size's unit
- * as a length on both axes, so the unit is tied (`tieUnit`). On an axis
- * given no size while the other is given a data one, the size is
- * `derived`: the other's, times the ratio, and it follows that size.
- */
-export type AspectLock = { derived: (axis: 0 | 1) => boolean };
-
 export const elaborateOwnDims = <T>(
   options: object,
   aspectRatio?: number
 ): {
   dims: OwnDims<T>;
   /** Its size on an axis as its type reads it ({@link sizeForType}): a
-   *  length is never data. An axis its aspect lock derives
-   *  ({@link AspectLock}) has the other axis's data size times the ratio.
-   *  Read live, after the `dims` option is merged. */
+   *  length is never data. With an aspect lock, one axis can follow the
+   *  other ({@link followedSize}). Read live, after the `dims` option is
+   *  merged. */
   dataSize: (axis: 0 | 1) => T | undefined;
   bind: (node: {
     ownDims?: OwnDims<unknown>;
@@ -386,24 +406,19 @@ export const elaborateOwnDims = <T>(
   for (const [k, v] of Object.entries(fancy))
     if (k !== "w" && k !== "h") rejectLength(`${k} here`, v);
   const dims = intervalsOf(fancy) as OwnDims<T>;
-  const given = (axis: 0 | 1) => sizeForType(dims[axis].size);
   const lock: AspectLock | undefined =
     aspectRatio !== undefined && aspectRatio > 0
-      ? {
-          derived: (axis) =>
-            given(axis) === undefined &&
-            isValue(given((1 - axis) as 0 | 1) as MaybeValue<unknown>),
-        }
+      ? { ratio: aspectRatio }
       : undefined;
   return {
     dims,
     dataSize: (axis) => {
-      if (!lock?.derived(axis)) return given(axis);
-      const k = axis === 0 ? aspectRatio! : 1 / aspectRatio!;
-      return scaleValue(
-        k,
-        given((1 - axis) as 0 | 1) as MaybeValue<number>
-      ) as T;
+      const size = dims[axis].size;
+      return sizeForType(
+        size === undefined && lock !== undefined
+          ? followedSize(lock.ratio, axis, dims[1 - axis].size)
+          : size
+      );
     },
     bind: (node) => {
       node.ownDims = dims as OwnDims<unknown>;

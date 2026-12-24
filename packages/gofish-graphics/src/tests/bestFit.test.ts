@@ -11,15 +11,20 @@ import {
   Baseline,
   bestFit,
   chart,
+  circle,
   datum,
   Cost,
   derive,
   domain,
+  ellipse,
   firstFit,
   fr,
+  image,
   layer,
+  line,
   percent,
   rect,
+  ribbon,
   scatter,
   Serialize,
   Slack,
@@ -489,7 +494,9 @@ console.log("\n# the solver costs what laying out every spec costs");
     "cells of fr": () => ({
       spec: spread(
         { dir: "x", spacing: some([0, 2]), wrap: true },
-        Array.from({ length: 5 + upTo(2) }, () => rect({ w: fr(1), h: fr(1) }))
+        Array.from({ length: 5 + upTo(2) }, () =>
+          rect({ w: fr(1), aspectRatio: 1 })
+        )
       ),
       w: 40 + upTo(200),
       h: 40 + upTo(200),
@@ -676,11 +683,13 @@ console.log("\n# wrap");
     "{ w }: the most a row takes",
     placed(await draw(wrapped({ wrap: { w: 100 } }))) === "0,0 35,0 70,0 0,10"
   );
-  // 23 cells of fr by fr, five in a row, drawn as they are counted.
+  // 23 square cells of fr, five in a row, drawn as they are counted.
   const cells = (options = {}) =>
     spread(
       { dir: "x", spacing: 0, wrap: true },
-      Array.from({ length: 23 }, () => rect({ w: fr(1), h: fr(1), ...options }))
+      Array.from({ length: 23 }, () =>
+        rect({ w: fr(1), aspectRatio: 1, ...options })
+      )
     );
   const perRow = (drawn: Item[]) => {
     const rows = new Map<number, number>();
@@ -875,8 +884,9 @@ console.log("\n# axis labels are settled by their chart's own minimize");
 console.log("\n# a wrap of cells, at any depth");
 {
   const one = { w: fr(1), h: fr(1) };
-  const cell = () => rect(one);
-  const inside = () => layer(one, [cell()]);
+  const square = { w: fr(1), aspectRatio: 1 };
+  const cell = () => rect(square);
+  const inside = () => layer(square, [cell()]);
   const cells = (n: number, make: () => any) =>
     spread(
       { dir: "x", spacing: 0, wrap: true },
@@ -885,8 +895,8 @@ console.log("\n# a wrap of cells, at any depth");
   const parts: Record<string, () => any> = {
     "a rect": cell,
     "a layer": inside,
-    "a layer in a layer": () => layer(one, [inside()]),
-    "a layer with a text": () => layer(one, [cell(), text({ text: "3" })]),
+    "a layer in a layer": () => layer(square, [inside()]),
+    "a layer with a text": () => layer(square, [cell(), text({ text: "3" })]),
   };
   const around: Record<string, (x: any) => any> = {
     nothing: (x) => x,
@@ -946,6 +956,484 @@ console.log("\n# a wrap of cells, at any depth");
       `a render of ${w} by ${h}`,
       rects(await draw(pair(true), w, h)).every((r) => r.w! > 0 && r.h! > 0)
     );
+}
+
+console.log("\n# an fr and a data size lay out alike");
+{
+  type Size = (k: number) => any;
+  const units: Record<string, Size> = { fr, data: (k) => datum(k) };
+  const parts = (n: number, make: (i: number) => any) =>
+    Array.from({ length: n }, (_, i) => make(i));
+  const spreadOf = (children: any[], wrap?: any) =>
+    spread(
+      { dir: "x", spacing: 0, alignment: "middle", wrap } as any,
+      children
+    );
+  const square = (u: Size, k = 1) => rect({ w: u(k), aspectRatio: 1 });
+  /** Each box, the first at the top left: a graphic of data sits at the bottom
+   *  of a room it does not fill. */
+  const boxesOf = (drawn: Item[]) => {
+    const all = drawn
+      .filter((d) => ["rect", "ellipse", "image"].includes(d.kind))
+      .map((d: any) =>
+        d.kind === "ellipse"
+          ? { x: d.cx - d.rx, y: d.cy - d.ry, w: 2 * d.rx, h: 2 * d.ry }
+          : { x: d.x, y: d.y, w: d.w, h: d.h }
+      );
+    const [left, top] = (["x", "y"] as const).map((k) =>
+      Math.min(...all.map((b) => b[k]))
+    );
+    return all.map((b) =>
+      [b.x - left, b.y - top, b.w, b.h].map((v) => Math.round(v * 100) / 100)
+    );
+  };
+  const lay = async (spec: any, w = 300, h = 200) => {
+    const { value, warned } = await quietly(() => draw(spec, w, h));
+    return { boxes: boxesOf(value), warned };
+  };
+  /** How many boxes are in each row, and how large the first is. */
+  const inShort = (boxes: number[][]) => {
+    const rows = new Map<number, number>();
+    for (const [, y, , h] of boxes)
+      rows.set(y + h / 2, (rows.get(y + h / 2) ?? 0) + 1);
+    const [w, h] = boxes[0].slice(2).map(Math.round);
+    return `${w}x${h}, ${[...rows.values()].join()}`;
+  };
+
+  const layers = (u: Size) =>
+    layer({ w: u(1), aspectRatio: 1 }, [
+      layer({ w: u(1), aspectRatio: 1 }, [rect({})]),
+    ]);
+  const mixed = (i: number) => 1 + (i % 3);
+  const href =
+    "data:image/svg+xml," +
+    encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  const same: Record<string, [(u: Size) => any, string]> = {
+    "a square": [(u) => square(u), "200x200, 1"],
+    "a row": [(u) => spreadOf(parts(3, () => square(u))), "100x100, 3"],
+    "a row with a weight of 2": [
+      (u) => spreadOf(parts(3, () => square(u, 2))),
+      "100x100, 3",
+    ],
+    "a row of mixed weights": [
+      (u) => spreadOf(parts(3, (i) => square(u, mixed(i)))),
+      "50x50, 3",
+    ],
+    "a row, given the height": [
+      (u) => spreadOf(parts(3, () => rect({ h: u(1), aspectRatio: 0.5 }))),
+      "100x200, 3",
+    ],
+    "a wrap": [
+      (u) =>
+        spreadOf(
+          parts(12, () => square(u)),
+          true
+        ),
+      "67x67, 4,4,4",
+    ],
+    "a wrap, given the height": [
+      (u) =>
+        spreadOf(
+          parts(12, () => rect({ h: u(1), aspectRatio: 1 })),
+          true
+        ),
+      "67x67, 4,4,4",
+    ],
+    "a wrap with a weight of 2": [
+      (u) =>
+        spreadOf(
+          parts(12, () => square(u, 2)),
+          true
+        ),
+      "67x67, 4,4,4",
+    ],
+    "a wrap of mixed weights": [
+      (u) =>
+        spreadOf(
+          parts(12, (i) => square(u, mixed(i))),
+          true
+        ),
+      "25x25, 6,6",
+    ],
+    "a wrap of layers": [
+      (u) =>
+        spreadOf(
+          parts(12, () => layers(u)),
+          true
+        ),
+      "67x67, 4,4,4",
+    ],
+    "a wrap of ellipses": [
+      (u) =>
+        spreadOf(
+          parts(12, () => ellipse({ w: u(1), aspectRatio: 1 })),
+          true
+        ),
+      "67x67, 4,4,4",
+    ],
+    "a wrap of images": [
+      (u) =>
+        spreadOf(
+          parts(12, () => image({ href, w: u(1), aspectRatio: 2 })),
+          true
+        ),
+      "100x50, 3,3,3,3",
+    ],
+    "a length on each axis, not a square": [
+      (u) =>
+        spreadOf(
+          parts(6, () => rect({ w: u(1), h: u(1) })),
+          true
+        ),
+      "50x200, 6",
+    ],
+    "a wrap in columns": [
+      (u) =>
+        spreadOf(
+          parts(12, () => square(u)),
+          { cols: 6 }
+        ),
+      "50x50, 6,6",
+    ],
+    "a last row that is not full": [
+      (u) =>
+        spreadOf(
+          parts(23, () => square(u)),
+          true
+        ),
+      "50x50, 6,6,6,5",
+    ],
+    "a last row in columns that is not full": [
+      (u) =>
+        spreadOf(
+          parts(12, () => square(u)),
+          { cols: 5 }
+        ),
+      "60x60, 5,5,2",
+    ],
+    "a last row of another shape that is not full": [
+      (u) =>
+        spreadOf(
+          parts(23, () => rect({ w: u(1), aspectRatio: 1 / 0.6 })),
+          true
+        ),
+      "60x36, 5,5,5,5,3",
+    ],
+    "a size on each axis, in columns": [
+      (u) =>
+        spreadOf(
+          parts(23, () => rect({ w: u(1), h: u(0.6) })),
+          { cols: 5 }
+        ),
+      "60x40, 5,5,5,5,3",
+    ],
+    "pixels wide, as high as fits": [
+      (u) =>
+        spreadOf(
+          parts(12, () => rect({ w: 40, h: u(1) })),
+          true
+        ),
+      "40x100, 7,5",
+    ],
+    "pixels high, as wide as fits": [
+      (u) =>
+        spreadOf(
+          parts(12, () => rect({ w: u(1), h: 40 })),
+          true
+        ),
+      "100x40, 3,3,3,3",
+    ],
+    "pixels high, of mixed weights": [
+      (u) =>
+        spreadOf(
+          parts(12, (i) => rect({ w: u(mixed(i)), h: 40 })),
+          true
+        ),
+      "50x40, 3,3,3,3",
+    ],
+    many: [
+      (u) =>
+        spreadOf(
+          parts(200, () => square(u)),
+          true
+        ),
+      `17x17, ${Array(11).fill(18)},2`,
+    ],
+    "in a layer with a size": [
+      (u) =>
+        layer({ w: 100, h: 60 }, [
+          spreadOf(
+            parts(12, () => square(u)),
+            true
+          ),
+        ]),
+      "20x20, 5,5,2",
+    ],
+  };
+  for (const [name, [make, want]] of Object.entries(same)) {
+    const [ofFr, ofData] = await Promise.all(
+      Object.values(units).map((u) => make(u))
+    );
+    const a = await lay(ofFr);
+    const b = await lay(ofData);
+    check(
+      `${name}: ${want}`,
+      inShort(a.boxes) === want &&
+        a.boxes.join(" ") === b.boxes.join(" ") &&
+        a.warned.length + b.warned.length === 0,
+      { fr: inShort(a.boxes), data: inShort(b.boxes), a, b }
+    );
+  }
+  const circles = await lay(
+    spreadOf(
+      parts(12, () => circle({ r: datum(1) })),
+      true
+    )
+  );
+  check(
+    "circles of one value are as large as fits",
+    inShort(circles.boxes) === "67x67, 4,4,4" && circles.warned.length === 0,
+    circles
+  );
+
+  // Their scopes differ in two ways: each row divides its own room among its
+  // parts of `fr`, and across a row each fills it. A data size is in the scale
+  // of the whole graphic.
+  const differ: Record<string, [(u: Size) => any, string, string]> = {
+    "a column of two rows": [
+      (u) =>
+        spread({ dir: "y", spacing: 0 }, [
+          spreadOf(parts(2, () => rect({ w: u(1), h: 20 }))),
+          spreadOf(parts(3, () => rect({ w: u(1), h: 20 }))),
+        ]),
+      "150,150,100,100,100",
+      "100,100,100,100,100",
+    ],
+    "two weights across a row": [
+      (u) => spreadOf(parts(2, (i) => rect({ w: 40, h: u(1 + i) }))),
+      "200,200",
+      "100,200",
+    ],
+  };
+  for (const [name, [make, ofFr, ofData]] of Object.entries(differ)) {
+    const at = name.startsWith("two") ? 3 : 2;
+    const got = [];
+    for (const u of Object.values(units))
+      got.push((await lay(make(u))).boxes.map((b) => Math.round(b[at])).join());
+    check(
+      `not in ${name}: ${ofFr} of fr, ${ofData} of data`,
+      got[0] === ofFr && got[1] === ofData,
+      got
+    );
+  }
+}
+
+console.log("\n# solves beside each other");
+{
+  const random = seeded(11);
+  const upTo = (n: number) => Math.floor(random() * n);
+  /** How many times `spec` is laid out: a chart in it counts its builds. */
+  const counted = async (parts: any[], w: number, h: number) => {
+    let layouts = 0;
+    const counter = chart([{ a: 1 }], { axes: false, w: 1, h: 1 })
+      .flow(derive((rows: any[]) => (layouts++, rows)))
+      .mark(rect({ w: 1, h: 1 }));
+    const { value, warned } = await quietly(() =>
+      draw(spread({ dir: "y", spacing: 0 }, [counter, ...parts]), w, h)
+    );
+    return { layouts, warned, drawn: texts(value) };
+  };
+  const minimize = [Cost.overflow(), Cost.shrink()];
+  const films = Array.from({ length: 40 }, (_, i) => ({
+    // One to eight words: some have too few ways to break to need the solver.
+    words: Array.from({ length: 1 + (i % 8) }, () =>
+      "abcdefghijkl".slice(0, 1 + upTo(10))
+    ).join(" "),
+    w: 40 + upTo(200),
+    h: 20 + upTo(120),
+  }));
+  const title = ({ words, w, h }: (typeof films)[number]) =>
+    layer({ w, h, minimize } as any, [
+      text({
+        text: words,
+        w: fr(1),
+        h: fr(1),
+        font: { size: fr(1) },
+        wrap: true,
+      } as any),
+    ]);
+  const shown = (drawn: Item[]) =>
+    drawn.map((t) => `${t.text}@${t.fontSize.toFixed(6)}`);
+  const alone: string[] = [];
+  for (const film of films)
+    alone.push(...shown((await counted([title(film)], 300, 9000)).drawn));
+  for (const n of [12, 15, 40]) {
+    const { layouts, warned, drawn } = await counted(
+      films.slice(0, n).map(title),
+      300,
+      9000
+    );
+    check(
+      `${n} titles: each is as it is by itself`,
+      shown(drawn).join("|") === alone.slice(0, drawn.length).join("|") &&
+        (n < 40 || drawn.length === alone.length),
+      { got: shown(drawn), alone }
+    );
+    check(
+      `${n} titles: a few layouts, however many there are`,
+      layouts <= 5 && warned.length === 0,
+      { layouts, warned }
+    );
+  }
+
+  // Solves the solver has no description of are listed side by side.
+  const pitched = (n: number) =>
+    layer({ w: 60, minimize: [Cost.overflow(), Cost.rows()] } as any, [
+      spread(
+        {
+          dir: "x",
+          spacing: Spacing.pitch(30, { at: "baseline" }),
+          wrap: true,
+        },
+        Array.from({ length: n }, () => text({ text: "a" }))
+      ),
+    ]);
+  const rowsOf = (drawn: Item[]) =>
+    new Set(drawn.map((t) => Math.round(t.y!))).size;
+  const [one, ten] = [
+    await counted([pitched(6)], 300, 900),
+    await counted(
+      Array.from({ length: 10 }, () => pitched(6)),
+      300,
+      900
+    ),
+  ];
+  check(
+    "ten that are listed take the layouts of one, and one more at most",
+    ten.layouts <= one.layouts + 1 &&
+      ten.warned.length === 0 &&
+      rowsOf(ten.drawn) === 10 * rowsOf(one.drawn),
+    [one, ten]
+  );
+
+  // The rows of the text take room from the title above it.
+  const seeEachOther = async (h: number) => {
+    const type = (options: any) =>
+      layer({ w: fr(1), minimize, ...options } as any, [
+        text({ w: fr(1), wrap: true, ...options } as any),
+      ]);
+    const { value, warned } = await quietly(() =>
+      draw(
+        spread({ dir: "y", spacing: 0 }, [
+          type({
+            text: "one two three four five six",
+            h: fr(1),
+            font: { size: fr(1) },
+          }),
+          type({ text: "a row of small type below it", font: { size: 10 } }),
+        ]),
+        100,
+        h
+      )
+    );
+    const all = texts(value);
+    const large = all.filter((t) => t.fontSize !== 10);
+    const small = all.length - large.length;
+    const { drawn } = await counted(
+      [
+        title({
+          words: "one two three four five six",
+          w: 100,
+          h: h - small * 10,
+        }),
+      ],
+      100,
+      900
+    );
+    return (
+      warned.length === 0 &&
+      small > 1 &&
+      shown(large).join() === shown(drawn).join()
+    );
+  };
+  for (const h of [80, 120, 160])
+    check(`one that takes room from another, ${h}`, await seeEachOther(h));
+
+  // A chart's labels are charged to the chart they are in.
+  const chartOf = (data: any[]) =>
+    bars(() => bestFit(["inset-left", "outset-right"]), data, {
+      w: 120,
+      h: 120,
+      minimize: [Cost.overflow(), Cost.shrink()],
+    });
+  const several = [fish, fish.slice(0, 4), [...fish].reverse()];
+  const labelsOf = (drawn: Item[]) =>
+    drawn.map((t) => `${t.text}@${Math.round(t.x! * 100)}`).join("|");
+  const each: string[] = [];
+  for (const data of several)
+    each.push(labelsOf((await counted([chartOf(data)], 300, 900)).drawn));
+  const all = await counted(several.map(chartOf), 300, 900);
+  check(
+    "charts: each is as it is by itself",
+    labelsOf(all.drawn) === each.join("|") && all.warned.length === 0,
+    { all: labelsOf(all.drawn), each, warned: all.warned }
+  );
+}
+
+console.log("\n# a mark with no room");
+{
+  const rows = [0, 1, 2, 3].map((x) => ({ x, y: 1 + x * x }));
+  const marks = {
+    ribbon: ribbon({ x: "x", h: "y" }),
+    line: line({ x: "x", y: "y" }),
+  };
+  for (const [name, mark] of Object.entries(marks)) {
+    const small = () => chart(rows, { axes: false }).mark(mark as any);
+    for (const [w, h] of [
+      [0, 50],
+      [50, 0],
+      [0, 0],
+    ])
+      check(
+        `a ${name} in ${w} by ${h}`,
+        (await errorOf(() => draw(small(), w, h))) === ""
+      );
+    // On one row the gaps take all of the room, so the charts of that try have
+    // none.
+    const drawn = await draw(
+      layer({ w: 100, h: 100 }, [
+        spread(
+          { dir: "x", spacing: 20, wrap: true },
+          Array.from({ length: 6 }, () =>
+            layer({ w: fr(1), h: fr(1) }, [
+              spread({ dir: "y", spacing: 2 }, [rect({ w: 3, h: 3 }), small()]),
+            ])
+          )
+        ),
+      ])
+    );
+    const paths = drawn.filter((d) => d.kind === "path");
+    check(
+      `a try with no room for its ${name}s loses`,
+      paths.length === 6 && paths.every((d) => String(d.d).length > 0),
+      drawn
+    );
+    // A label as wide as the room but for rounding leaves the mark under it the
+    // whole of it.
+    const under = await draw(
+      layer({ w: 80, h: 100 }, [
+        spread({ dir: "y", spacing: 2, alignment: "start" }, [
+          rect({ w: 80.2, h: 10 }),
+          small(),
+        ]),
+      ])
+    );
+    check(
+      `a ${name} under a label that fills the room`,
+      /[ ,L]80\.\d+,/.test(String(under[1].d)),
+      under
+    );
+  }
 }
 
 console.log("\n# a chart with its own size and axes");
