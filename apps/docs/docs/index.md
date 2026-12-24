@@ -1,10 +1,10 @@
 ---
 layout: page
-title: GoFish — graphics that communicate
+title: GoFish — A unified language for charts, maps, and diagrams
 ---
 
 <script setup>
-import LandingPage from "./.vitepress/theme/components/landing/LandingPage.vue";
+import LandingPage from "./.vitepress/theme/components/landing/UnifiedLanding.vue";
 </script>
 
 <LandingPage />

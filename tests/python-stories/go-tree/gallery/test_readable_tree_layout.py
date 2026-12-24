@@ -2,27 +2,27 @@
 
 from gofish import Curve, circle
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
 def node(d):
-    return circle(r=14, fill=by_depth()(d), stroke="#08306b", stroke_width=1)
+    return circle(r=6, fill=by_depth(GOTREE_BLUES)(d))
 
 
 def story_readable_tree_layout():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
-            link={"curve": Curve.orthogonal(), "stroke": "#555555", "stroke_width": 2},
+            link={"curve": Curve.orthogonal(), "stroke": "#555555", "stroke_width": 1.5},
             parent_child=combine(
                 x={"kind": "align", "alignment": "middle"},
-                y={"kind": "distribute", "spacing": 102},
+                y={"kind": "distribute", "spacing": 260},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": 31},
-                y={"kind": "align", "alignment": "middle"},
+                x={"kind": "distribute", "spacing": 10},
+                y={"kind": "align", "alignment": "start"},
             ),
         ),
-        {"w": 640, "h": 420},
+        {},
     )

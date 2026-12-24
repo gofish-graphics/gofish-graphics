@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { rect } from "gofish-graphics";
+import { rect, datum } from "gofish-graphics";
 import { tree, combine, alternate } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — Treemap (gallery/Treemap/dsl1.json ⇄ dsl2.json).
@@ -18,21 +18,32 @@ const meta: Meta = {
 };
 export default meta;
 
-// Internal/parent nodes nest on BOTH axes, so they must be UNSIZED on both x and
-// y — the rect grows to wrap its subtree. Leaves are sized by data so areas read
-// proportionally (height ∝ d.data.value).
-const node = (d: any) =>
-  d.height === 0
-    ? rect({ w: 92, h: 14 * d.data.value, fill: byDepth()(d) })
-    : rect({ fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 });
-
-const P = 9; // parent→subtree pad (small, constant)
-const G = 9; // sibling spacing
+// Internal/parent nodes nest on BOTH axes, so the rect grows to wrap its
+// subtree. A leaf's width is its value, as a weight the layout fits to the
+// render width. Heights are chosen for flare-vis: every child of the root is
+// one column as tall as four leaves (the most any child holds), and its own
+// children sit centered in it.
+// Depth colors from the dsl's ColorRange, #0c497d → #deebf7.
+const treemapBlues = ["#0c497d", "#759bba", "#deebf7"];
+const P = 10; // parent→subtree pad (small, constant)
+const G = 10; // sibling spacing
+const LEAF_H = 80;
+const COL_H = 4 * LEAF_H + 3 * G + 2 * P;
+const node = (d: any) => {
+  const style = {
+    fill: byDepth(treemapBlues)(d),
+    stroke: "white",
+    strokeWidth: 1.5,
+  };
+  const h = d.depth === 1 ? COL_H : d.height === 0 ? LEAF_H : undefined;
+  const w = d.height === 0 ? datum(d.data.value) : undefined;
+  return rect({ w, h, ...style });
+};
 
 // DICE: siblings side-by-side on x, centered on y.
 const dice = combine({
   x: { kind: "distribute", spacing: G },
-  y: { kind: "align", alignment: "middle" },
+  y: { kind: "align", alignment: "end" },
 });
 // SLICE: siblings stacked on y, centered on x.
 const slice = combine({
@@ -63,8 +74,8 @@ export const Treemap: StoryObj = {
         // Siblings subdivide the parent, swapping dice↔slice every level.
         sibling: alternate([dice, slice]),
       },
-      sampleTree
-    ).render(container, { w: 640, h: 420 });
+      flareVis
+    ).render(container, { w: 800 });
     return container;
   },
 };

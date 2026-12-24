@@ -1,5 +1,12 @@
+import { squareSwatch } from "./rect";
 import { getColumnTypes, setColumnTypes } from "../schema";
-import { datumOfInput } from "../marks/markResult";
+import { impliedExtents, literalBoxExtents } from "../extent";
+import {
+  callMark,
+  datumOfInput,
+  markContext,
+  type LayerContext,
+} from "../marks/markResult";
 import { GoFishNode, outlineOverhang } from "../_node";
 import {
   boxOfDims,
@@ -9,7 +16,8 @@ import {
   ringsEnclosingCircle,
 } from "../geometry";
 import { GoFishAST } from "../_ast";
-import { Size } from "../dims";
+import { Size, type AxisScope } from "../dims";
+import { pointOf } from "../coordinateTransforms/coordinateMap";
 import { UNDEFINED, UnderlyingSpace, CONTINUOUS } from "../underlyingSpace";
 import { createMark } from "../withGoFish";
 import { nameableMark, type NameableMark } from "../marks/createOperator";
@@ -17,17 +25,18 @@ import { layer as Layer } from "../graphicalOperators/layer";
 import { getValue, isValue, MaybeValue, value } from "../data";
 import { posFn } from "../domain";
 import { interval } from "../../util/interval";
-import { resolveColorChannel } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import { lowerStyle, ringItem } from "../displayList/lowerHelpers";
 import { withWire } from "../wire";
 import { MARK_CHANNELS } from "../markChannels.generated";
+import { DEFAULT_TONE } from "../roles";
 
 export type Ring = [number, number][];
 
 export type PolygonProps = {
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   opacity?: number;
   /**
@@ -36,7 +45,10 @@ export type PolygonProps = {
    *   - a plain array is in LOCAL coordinates (pixels), placed by the parent;
    *   - a `value([...])` (what a field-bound `points` produces) is in DATA
    *     coordinates, so the vertices go through the axis position scales and the
-   *     polygon places itself, exactly as a data-positioned `rect` does.
+   *     polygon places itself, exactly as a data-positioned `rect` does. A
+   *     vertex is `[x, y]`, or, under a space whose coordinates are not
+   *     each an axis (ternary), `[a, b, c]` in those coordinates
+   *     ({@link ringInScope}).
    */
   points: MaybeValue<Ring>;
 };
@@ -53,14 +65,14 @@ export type PolygonProps = {
  * under a `geo` coordinate space.
  */
 export const Polygon = ({
-  fill = "black",
+  fill = DEFAULT_TONE.ink,
   stroke = fill,
   strokeWidth = 0,
   opacity = 1,
   points,
 }: PolygonProps) => {
   const dataBound = isValue(points);
-  const ring: Ring = dataBound ? (getValue(points) as Ring) : (points as Ring);
+  let ring: Ring = dataBound ? (getValue(points) as Ring) : (points as Ring);
 
   // Without an explicit guard an empty ring's extent is (Infinity, -Infinity),
   // producing a bbox with size: -Infinity that silently corrupts downstream
@@ -68,7 +80,10 @@ export const Polygon = ({
   if (ring.length < 3) {
     throw new Error(`polygon requires at least 3 points, got ${ring.length}`);
   }
-  const { minX, maxX, minY, maxY } = ringExtent(ring);
+  // A literal ring's extent. A data-bound ring's is read once the space it
+  // is written in is known (it may be in a ternary space's three
+  // coordinates, `ringInScope`).
+  const literalExtent = dataBound ? undefined : ringExtent(ring);
 
   // The vertices in LOCAL coordinates, in the polygon's own axis order, as
   // `layout` resolved them: the literal points, or — when data-bound — the
@@ -79,31 +94,52 @@ export const Polygon = ({
 
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
-  return new GoFishNode(
+  const node: GoFishNode = new GoFishNode(
     {
       type: "polygon",
+      drawnThrough: true,
       // Labeled by its outline: inside it when filled, around it when not.
-      labelPosition: "outline",
-      // Used to seed the unit color scale. Prefer whichever channel is
-      // data-driven — the same rule `rect` follows.
-      color: isValue(fill) ? fill : stroke,
+      labelPlacement: "outline",
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
         _childNodes: readonly GoFishAST[]
-      ): Size<UnderlyingSpace> =>
-        dataBound
-          ? [
-              CONTINUOUS(interval(minX, maxX), "pinned"),
-              CONTINUOUS(interval(minY, maxY), "pinned"),
-            ]
-          : [UNDEFINED, UNDEFINED],
+      ): Size<UnderlyingSpace> => {
+        if (!dataBound) return [UNDEFINED, UNDEFINED];
+        const { minX, maxX, minY, maxY } = ringExtent(ring);
+        return [
+          CONTINUOUS(interval(minX, maxX), "pinned"),
+          CONTINUOUS(interval(minY, maxY), "pinned"),
+        ];
+      },
+      // A literal ring is a shape of known size, as a literal rect is: its
+      // box is the ring's extent, where its own coordinates put it, and it
+      // claims that box (#493), so whatever composes it leaves it room and a
+      // space that lands on it (`Coord.envelope(ref(...))`) has its box to
+      // read. A data-bound ring's size comes from the scales it is drawn
+      // through, so it claims what its space implies.
+      resolveExtent: (_ce, _cs, spaces) => {
+        if (dataBound) return impliedExtents(spaces);
+        const { minX, maxX, minY, maxY } = literalExtent!;
+        return literalBoxExtents(
+          spaces,
+          [
+            { min: minX, max: maxX },
+            { min: minY, max: maxY },
+          ],
+          undefined
+        );
+      },
+      // Its outline is drawn through the space, so its box embeds both axes.
       layout: (_size, scales) => {
         if (!dataBound) {
+          const { minX, maxX, minY, maxY } = literalExtent!;
           return {
             intrinsicDims: [
-              { min: minX, size: maxX - minX },
-              { min: minY, size: maxY - minY },
+              { min: minX, size: maxX - minX, embedded: true },
+              { min: minY, size: maxY - minY, embedded: true },
             ],
             // translate is set by the parent's constraint placement.
             transform: { translate: [undefined, undefined] },
@@ -129,8 +165,8 @@ export const Polygon = ({
         localRef.current = mapped;
         return {
           intrinsicDims: [
-            { min: 0, size: hiX - tx },
-            { min: 0, size: hiY - ty },
+            { min: 0, size: hiX - tx, embedded: true },
+            { min: 0, size: hiY - ty, embedded: true },
           ],
           transform: { translate: [tx, ty] },
         };
@@ -141,14 +177,13 @@ export const Polygon = ({
       // curve the projection makes of it — a country outline, not its
       // vertices joined.
       lower: (
-        { coordinateTransform, toPixel, local },
+        { pageBox, coordinateTransform, toPixel, local },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
         return [
           ringItem(
             localRef.current.map((p) => local(p)),
@@ -178,7 +213,42 @@ export const Polygon = ({
     },
     []
   );
+  // A data-bound ring's vertices are in the coordinates of the space the
+  // polygon is in, known once the axis names are resolved.
+  if (dataBound)
+    node._elaborateInAxisScope = (outer) => {
+      ring = ringInScope(ring, outer);
+    };
+  node.swatch = {
+    draw: squareSwatch,
+    style: { fill, stroke, strokeWidth, opacity },
+  };
+  return node;
 };
+
+/**
+ * A data ring's vertices on the box's axes. Under a space whose coordinates
+ * are not each an axis (ternary), a vertex of three numbers is a point in
+ * those coordinates, placed by the space's map (`pointOf`) as a scatter's
+ * point is; a vertex of two is on the box's axes, `x` and `y`, in every
+ * space.
+ */
+const ringInScope = (ring: Ring, scope: AxisScope): Ring =>
+  ring.every((vertex) => (vertex as number[]).length === 2)
+    ? ring
+    : ring.map((vertex) => {
+        const v = vertex as number[];
+        if (v.length === 2) return vertex;
+        if (scope.point === undefined || v.length !== scope.point.names.length)
+          throw new Error(
+            `polygon: a vertex of ${v.length} numbers, [${v.join(", ")}], but ` +
+              `a vertex here is [x, y]` +
+              (scope.point === undefined
+                ? "."
+                : ` or [${scope.point.names.join(", ")}].`)
+          );
+        return pointOf(scope.point.map, v, "polygon") as [number, number];
+      });
 
 /** `fill`/`stroke` are color channels, as on `rect`: a field name (or
  *  `field(...)`) reads the row's value and goes through the chart's color
@@ -207,7 +277,12 @@ export const polygon = (opts: PolygonMarkProps): NameableMark<any> => {
     return basePolygon(opts as any);
   }
   const field = opts.points;
-  const mark = async (rows: any[]) => {
+  const mark = async (
+    rows: any[],
+    _key?: string | number,
+    given?: LayerContext
+  ) => {
+    const layerContext = markContext(given);
     const types = getColumnTypes(rows);
     const nodes = await Promise.all(
       rows.map(async (row) => {
@@ -225,10 +300,12 @@ export const polygon = (opts: PolygonMarkProps): NameableMark<any> => {
         // mark factory resolves `fill`/`stroke` against
         // the row exactly as it does for a literal ring (and as `rect` does),
         // and the `value(...)` ring passes through as the data-bound reading.
-        const node = (await basePolygon({
-          ...opts,
-          points: value(ring as Ring),
-        } as any)(types ? setColumnTypes([row], types) : [row])) as GoFishNode;
+        const node = (await callMark(
+          basePolygon({ ...opts, points: value(ring as Ring) } as any),
+          types ? setColumnTypes([row], types) : [row],
+          undefined,
+          layerContext
+        )) as GoFishNode;
         node.name("");
         return node;
       })

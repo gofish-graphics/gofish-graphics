@@ -7,6 +7,7 @@ import {
   Constraint,
   Coord,
   Curve,
+  Spacing,
 } from "gofish-graphics";
 import { tree, nest, distribute } from "../src";
 
@@ -125,8 +126,10 @@ const labeledNode = (d: any) =>
     }).name("box"),
     text({
       text: d.data.name,
-      fontSize: 12,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      font: {
+        size: 12,
+        family: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      },
       fill: "#1d3557",
     }).name("label"),
   ]).relate(({ box, label }: any) => [
@@ -221,8 +224,10 @@ const labeledHeader = (d: any) =>
     }).name("box"),
     text({
       text: d.data.name,
-      fontSize: 11,
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      font: {
+        size: 11,
+        family: "ui-monospace, SFMono-Regular, Menlo, monospace",
+      },
       fill: "#1d3557",
     }).name("label"),
   ]).relate(({ box, label }: any) => [
@@ -282,7 +287,7 @@ export const LabeledNestedBoxes: StoryObj<Args> = {
 //    sophisticated radial layout algorithm a la d3-hierarchy).
 //
 // Nodes stay as `circle({r: 8})` — they're points in the polar transform,
-// only their center sweeps through. `anchor: "middle"` on every spread
+// only their center sweeps through. A middle pitch on every spread
 // ignores bbox widths and uses spacing in domain units (radians for theta,
 // r-units for radius).
 // Sunburst — root at the center, leaves at the outer ring, each tree level
@@ -504,21 +509,19 @@ export const RadialNodes: StoryObj<Args> = {
           }),
         link: { curve: Curve.linear(), stroke: "#90a4ae", strokeWidth: 1.5 },
         // distribute on y forward order: parent at LOW y → r=0 (canvas
-        // center), children at HIGH y → outer rings. anchor: "middle" treats
+        // center), children at HIGH y → outer rings. A middle pitch treats
         // children as points (no bbox accumulation) and reads spacing in
         // domain units — r-units here for the radial direction.
         parentChild: distribute({
           dir: "y",
-          spacing: 70,
-          anchor: "middle",
+          spacing: Spacing.pitch(70, { at: "middle" }),
           alignment: "middle",
         }),
-        // anchor: "middle" again for theta — spacing in radians between
+        // A middle pitch again for theta — spacing in radians between
         // sibling centers.
         sibling: distribute({
           dir: "x",
-          spacing: (2 * Math.PI) / 3,
-          anchor: "middle",
+          spacing: Spacing.pitch((2 * Math.PI) / 3, { at: "middle" }),
           alignment: "middle",
         }),
         coord: Coord.clock(),

@@ -1,7 +1,7 @@
 import { GoFishAST } from "../_ast";
 import { GoFishNode } from "../_node";
 import { createNodeOperator } from "../withGoFish";
-import { lowerChildrenOffset } from "../displayList/lowerHelpers";
+import { lowerChildrenOffset, withToPixel } from "../displayList/lowerHelpers";
 
 /**
  * offset: shift a single child by `(x, y)` pixels **at render time only**.
@@ -17,11 +17,13 @@ import { lowerChildrenOffset } from "../displayList/lowerHelpers";
  * translate the parent assigns, inside `render`. Never collapse the
  * `undefined`s to `0`; doing so would steal placement from the parent.
  *
- * The shift is in pixels: a positive `y` moves the content down the screen.
+ * The shift is in pixels on the screen, inside a coordinate space too: a
+ * positive `y` moves the content down the screen, wherever the space draws
+ * it.
  *
  * Exactly one child is required.
  */
-export const offset = createNodeOperator<{ x?: number; y?: number }, GoFishAST>(
+export const Offset = createNodeOperator<{ x?: number; y?: number }, GoFishAST>(
   (opts, children) => {
     if (children.length !== 1) {
       throw new Error("offset expects exactly one child");
@@ -52,10 +54,14 @@ export const offset = createNodeOperator<{ x?: number; y?: number }, GoFishAST>(
             transform: { translate: [undefined, undefined] },
           };
         },
-        // IR lowering — mirror of render: shift the single child by the
-        // parent translate + the render-time (dx, dy), folded into `toPixel`.
-        lower: ({ transform, coordinateTransform }, _children, node) =>
-          lowerChildrenOffset(node, transform, coordinateTransform, dx, dy),
+        // The shift is the last step before the page: it comes after any
+        // space's map, so every mark is moved alike, however it is drawn.
+        lower: ({ transform, coordinateTransform, toPixel }, _children, node) =>
+          withToPixel(
+            node,
+            ([x, y]) => toPixel([x + dx, y + dy]),
+            () => lowerChildrenOffset(node, transform, coordinateTransform)
+          ),
       },
       children
     );

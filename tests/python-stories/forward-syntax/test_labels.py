@@ -13,6 +13,8 @@ from gofish import (
     table,
     text,
     Color,
+    percent,
+    Coord,
 )
 from python_stories.data import SEAFOOD
 from python_stories.vega_data_urls import read_json
@@ -40,7 +42,7 @@ def story_center():
         )
         .mark(
             rect(h="count", fill="species").label(
-                "count", position="center", font_size=10
+                "count", placement="center", font={"size": 10}
             )
         ),
         {},
@@ -53,7 +55,7 @@ def story_above():
     return (
         chart(SEAFOOD, w=400, h=300)
         .flow(spread(by="lake", dir="x"))
-        .mark(rect(h="count").label(field("count").sum(), position="outset")),
+        .mark(rect(h="count").label(field("count").sum(), placement="outset")),
         {},
     )
 
@@ -69,7 +71,7 @@ def story_below():
         )
         .mark(
             rect(w="count", fill="species").label(
-                "count", position="outset-bottom", font_size=9
+                "count", placement="outset-bottom", font={"size": 9}
             )
         ),
         {},
@@ -88,8 +90,8 @@ def story_left():
         .mark(
             rect(w="count", fill="species").label(
                 "count",
-                position="outset-left",
-                font_size=9,
+                placement="outset-left",
+                font={"size": 9},
                 offset=13,
             )
         ),
@@ -105,7 +107,7 @@ def story_right():
         .flow(spread(by="lake", dir="y"))
         .mark(
             rect(w="count").label(
-                field("count").sum(), position="outset-right", offset=15
+                field("count").sum(), placement="outset-right", offset=15
             )
         ),
         {},
@@ -119,11 +121,11 @@ def story_above_start():
         chart(SEAFOOD, w=500, h=300)
         .flow(
             spread(by="lake", dir="x", spacing=24),
-            stack(by="species", dir="x"),
+            spread(by="species", dir="x", spacing=0),
         )
         .mark(
             rect(h="count", fill="species").label(
-                "count", position="outset-top-start", font_size=9
+                "count", placement="outset-top-start", font={"size": 9}
             )
         ),
         {},
@@ -137,11 +139,11 @@ def story_above_end():
         chart(SEAFOOD, w=500, h=300)
         .flow(
             spread(by="lake", dir="x", spacing=24),
-            stack(by="species", dir="x"),
+            spread(by="species", dir="x", spacing=0),
         )
         .mark(
             rect(h="count", fill="species").label(
-                "count", position="outset-top-end", font_size=9
+                "count", placement="outset-top-end", font={"size": 9}
             )
         ),
         {},
@@ -179,7 +181,7 @@ ALL_POSITIONS = [
 def _captioned(caption, body):
     """A chart captioned above with `caption`."""
     return spread(
-        [text(text=caption, font_size=12, font_family="monospace"), body],
+        [text(text=caption, font={"size": 12, "family": "monospace"}), body],
         dir="y",
         spacing=16,
         alignment="start",
@@ -194,13 +196,13 @@ def story_all_positions():
                 .flow(spread(by="lake", dir="x"))
                 .mark(
                     rect(h="count").label(
-                        field("count").sum(), position=position, font_size=9
+                        field("count").sum(), placement=position, font={"size": 9}
                     )
                 ),
                 # 132 px above the bottom of the chart: 32 px above its 100 px
                 # plot when no labels hang below the bars.
                 text(
-                    x=0, y=132, text=position, font_size=12, font_family="monospace"
+                    x=0, y=132, text=position, font={"size": 12, "family": "monospace"}
                 ),
             ]
         )
@@ -229,12 +231,12 @@ def story_label_on_spread():
         chart(SEAFOOD, axes=False, w=500, h=300)
         .flow(
             spread(by="lake", dir="x", spacing=50).label(
-                "lake", position="outset-top-start", font_size=13, rotate=60
+                "lake", placement="outset-top-start", font={"size": 13}, rotate=60
             )
         )
         .mark(
             lambda d: chart(d, axes=False)
-            .flow(stack(by="species", dir="x"))
+            .flow(spread(by="species", dir="x", spacing=0))
             .mark(rect(h="count", fill="species"))
         ),
         {},
@@ -255,11 +257,11 @@ _HEAT_DATA = [
 
 def story_heatmap_with_labels():
     return (
-        chart(_HEAT_DATA, color=Color.gradient(["#e0f3ff", "#08519c"]), w=420, h=280)
+        chart(_HEAT_DATA, scales={"continuous": {"color": Color.gradient(["#e0f3ff", "#08519c"])}}, w=420, h=280)
         .flow(table(by={"x": "hour", "y": "day"}, spacing=4))
         .mark(
             rect(fill="value").label(
-                "value", position="center", font_size=11
+                "value", placement="center", font={"size": 11}
             )
         ),
         {},
@@ -279,7 +281,7 @@ def story_rotated():
                     .flow(spread(by="lake", dir="x"))
                     .mark(
                         rect(h="count").label(
-                            field("count").sum(), position="outset-top", rotate=rotate
+                            field("count").sum(), placement="outset-top", rotate=rotate
                         )
                     ),
                 )
@@ -300,10 +302,10 @@ def story_label_on_stack_operator():
         "packages/gofish-graphics/src/data/titanicPassengers.json"
     )
     return (
-        chart(titanic_passengers, axes=False, w=260, h=300)
+        chart(titanic_passengers, axes=False, h=300)
         .flow(
             stack(by="pclass", dir="y").label(
-                "pclass", position="center", font_size=14, color="white"
+                "pclass", placement="center", font={"size": 14}, color="white"
             )
         )
         .mark(rect(w=120, h=field("survived").count())),
@@ -318,12 +320,12 @@ def story_label_on_stack_aggregate():
         "packages/gofish-graphics/src/data/titanicPassengers.json"
     )
     return (
-        chart(titanic_passengers, axes=False, w=260, h=300)
+        chart(titanic_passengers, axes=False, h=300)
         .flow(
             stack(by="pclass", dir="y").label(
                 field("survived").count(),
-                position="center",
-                font_size=14,
+                placement="center",
+                font={"size": 14},
                 color="white",
             )
         )
@@ -345,11 +347,11 @@ def story_two_labels_per_bar():
             rect(h=field("count").sum())
             .label(
                 field("count").sum(),
-                position="center",
+                placement="center",
                 color="white",
-                font_weight="bold",
+                font={"weight": "bold"},
             )
-            .label("lake", position="outset-top", font_size=9)
+            .label("lake", placement="outset-top", font={"size": 9})
         ),
         {},
     )
@@ -371,7 +373,7 @@ def story_normalized_stacked_bar_with_labels():
     return (
         chart(
             year2000,
-            color=Color.palette({"Female": "#675193", "Male": "#ca8861"}),
+            scales={"discrete": {"color": Color.palette({"Female": "#675193", "Male": "#ca8861"})}},
             axes={"x": {"side": "end", "title": "proportion"}, "y": True},
             w=300,
             h=19 * 17,
@@ -389,7 +391,7 @@ def story_normalized_stacked_bar_with_labels():
             ),
         )
         .mark(
-            rect(fill="sex").label("people", position="center", color="white")
+            rect(fill="sex").label("people", placement="center", color="white")
         ),
         # Keep the continuous proportion x-axis at the bottom (y-end).
         {},
@@ -433,12 +435,42 @@ def story_position_showcase():
     for position in SHOWCASE_LABELS:
         mark = mark.label(
             position,
-            position=position,
-            font_size=11,
-            font_family="monospace",
+            placement=position,
+            font={"size": 11, "family": "monospace"},
             color="#92400e" if position.startswith("outset") else "#1d4ed8",
         )
     return (
         chart([SHOWCASE_LABELS], axes=False).mark(mark),
         {},
     )
+
+
+# ─── under a coordinate transform (#952) ─────────────────────────────────────
+
+WEDGES = [
+    {"k": "a", "v": 3},
+    {"k": "b", "v": 5},
+    {"k": "c", "v": 2},
+    {"k": "d", "v": 4},
+]
+
+
+def _clock_labels(**label_options):
+    return (
+        chart(WEDGES, coord=Coord.clock(inner_radius=percent(30)), w=200, h=200)
+        .flow(spread(by="k", dir="x", spacing=0.1))
+        .mark(rect(h="v", fill="k").label("k", **label_options)),
+        {},
+    )
+
+
+def story_clock_default():
+    return _clock_labels()
+
+
+def story_clock_outset():
+    return _clock_labels(placement="outset")
+
+
+def story_clock_center():
+    return _clock_labels(placement="center")

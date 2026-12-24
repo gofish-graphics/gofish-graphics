@@ -16,7 +16,7 @@ import {
   value,
   text,
   ellipse,
-  treemap,
+  tile,
   table,
   image,
 } from "../lib";
@@ -390,8 +390,8 @@ async function main() {
     await throws("a rect's inset of fr", () =>
       rect({ w: 10, h: 10, inset: fr(1) as any }).toDisplayList({})
     );
-    await throws("a text's fontSize", async () =>
-      text({ text: "a", fontSize: percent(10) as any })
+    await throws("a text's font size", () =>
+      text({ text: "a", font: { size: percent(10) as any } }).toDisplayList({})
     );
     await throws("a chart's padding", async () =>
       chart(rows, { padding: percent(5) as any })
@@ -399,9 +399,9 @@ async function main() {
         .mark(rect({ h: "v" }))
         .toDisplayList({})
     );
-    await throws("a treemap's spacing", () =>
+    await throws("tile's spacing", () =>
       chart(rows, { w: 200, h: 200 })
-        .flow(treemap({ by: "k", size: "v", spacing: percent(5) as any }))
+        .flow(tile({ by: "k", size: "v", spacing: percent(5) as any }))
         .mark(rect({}))
         .toDisplayList()
     );

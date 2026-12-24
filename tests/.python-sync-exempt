@@ -37,16 +37,11 @@ packages/gofish-graphics/stories/bench/Benchmarks.stories.tsx
 # (Vega-Lite ports were brought over from exempt to real parity tests;
 # see tests/python-stories/vega-lite/.)
 
-# Per-export exemption for ViolinPlot.stories.tsx — the JS story uses
-# `fast-kde`'s density1d, while the idiomatic Python port
-# (tests/python-stories/low-level-syntax/test_violin_plot.py) uses
-# `scipy.stats.gaussian_kde`. Both produce a real KDE curve over the same
-# data with the same violin structure/colors/layout, but the two libraries'
-# default bandwidth/extent choices diverge, so the rendered curve can't
-# byte-match the JS baseline — an accepted algorithm divergence, not a
-# missing feature. The port IS captured and IR-validated (mark/operator
-# structure, data, options); only the pixel-for-pixel DOM diff is skipped.
-packages/gofish-graphics/stories/lowlevel/ViolinPlot.stories.tsx::Default
+# Function-valued channels (stack profiles S9): a function value is read at
+# t during layout, which is synchronous, and a Python function is reachable
+# only across the asynchronous bridge, so Python `fun(...)` raises
+# (TODO(#1369) in gofish/ast.py). Nothing here can be ported yet.
+packages/gofish-graphics/stories/forwardsyntax/FunctionChannels.stories.tsx
 
 # ---------------------------------------------------------------------------
 # gofish-gotree (the GoTree tree-DSL package), #792.
@@ -155,11 +150,6 @@ packages/gofish-graphics/stories/forwardsyntax/CurveLadder.stories.tsx
 # rows take Calendar values only. The other Time stories are ported. Port: #1105.
 packages/gofish-graphics/stories/forwardsyntax/Time.stories.tsx::QuarterlyBars
 
-# Time benchmark ports: CircleTimeline sizes each circle in a JS function mark
-# (a literal pixel radius per row), which cannot cross the bridge. StackedArea
-# and SurplusDeficitLine are ported. Port: #1105.
-packages/gofish-graphics/stories/forwardsyntax/TimeBenchmarkPorts.stories.tsx::CircleTimeline
-
 # Enclose shapes: PenguinsFourShapes lays four charts out in a DOM grid (one
 # story renders four containers), and ChartAccentSubSaharanAfrica filters a
 # selectAll bag with a JS lambda over refs (project(ref, "Region")), which
@@ -181,3 +171,24 @@ packages/gofish-graphics/stories/forwardsyntax/LabelPlacement.stories.tsx::Arrow
 # path, so it would only throw: there is no chart to byte-match. NoSchema and
 # UsdStacks are ported.
 packages/gofish-graphics/stories/forwardsyntax/Bar/StackNeedsCanSum.stories.tsx::CelsiusRefused
+
+# Merges: the two refused stories show the error GoFish throws in place of
+# the chart, as CelsiusRefused does, so there is no chart to byte-match. The
+# other Merges stories are ported.
+packages/gofish-graphics/stories/forwardsyntax/Bar/Merges.stories.tsx::StockStackedByMonthRefused
+packages/gofish-graphics/stories/forwardsyntax/Bar/Merges.stories.tsx::OneBarOfHighsRefused
+
+# Scale scopes: the mark is a JS function that picks each panel's options
+# from its rows.
+packages/gofish-graphics/stories/forwardsyntax/ScaleScopes.stories.tsx::ZoomedInset
+
+# Coord Solids: each story's projection is an object { project, facing,
+# outline } built by a JS helper (stories/forwardsyntax/solids.ts). A
+# projection object holds functions, which have no wire form; Python names a
+# projection by its string only. The library ships no named solids.
+packages/gofish-graphics/stories/forwardsyntax/CoordSolids.stories.tsx
+
+# Proposal prototype pictures (#1324): throwaway renders for a design
+# proposal, many drawn with DOM restyling hacks that have no Python form.
+# Not shipped; removed when the proposal is built.
+packages/gofish-graphics/stories/_proposals/ScaleRangesThemes.stories.tsx

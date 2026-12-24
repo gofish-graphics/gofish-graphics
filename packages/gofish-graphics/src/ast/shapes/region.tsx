@@ -2,9 +2,9 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
+import { squareSwatch } from "./rect";
 import type { DisplayList } from "gofish-ir";
-import { color6, resolveColorChannel } from "../../color";
-import { getValue, isValue, type MaybeValue } from "../data";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { displayTranslate, type Dimensions } from "../dims";
 import {
   boxOfDims,
@@ -37,6 +37,7 @@ import { numbers } from "../solver/arith";
 import { axisName } from "../constraints/shared";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
+import { DEFAULT_TONE } from "../roles";
 
 const DEFAULT_SIZE = 16;
 
@@ -45,20 +46,20 @@ const DEFAULT_SIZE = 16;
 export type RegionProps = {
   key?: string;
   /** Pixels drawn in from each side of the cell: each side of the cell's
-   *  outline (a hexagon, a treemap's cell), or, for a cell with no outline,
+   *  outline (a hexagon, a `tile`'s cell), or, for a cell with no outline,
    *  each side on an axis where it is in a cell (the two ends of a 1D
    *  partition's cell). Paint only: its box, which layout reads, stays the
    *  cell. A cell thinner than twice the inset draws nothing. */
   inset?: number;
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   opacity?: number;
 };
 
 /**
  * `region()`'s node (#1059, #1222): it draws the cell it is in, such as a
- * `partition`'s cell or a `treemap`'s, and has no size or position of its
+ * `partition`'s cell or a `tile`'s, and has no size or position of its
  * own.
  *
  * A partition's cell is in data (`enclosingCell`). On each axis where the
@@ -74,14 +75,14 @@ export type RegionProps = {
  * It draws the shape it is laid out in (see `Layout` in `_node.ts`) when its
  * parent hands it one: the outline of a partition's cell of the plane (a
  * hexagon, a Voronoi cell, from a `partition` over `struct({ x, y }).bin(b)`),
- * a treemap's cell, or the shape of an `enclose` around it. Otherwise it
+ * a `tile`'s cell, or the shape of an `enclose` around it. Otherwise it
  * draws its box. Either is drawn in by `inset`. Under a nonlinear coordinate
  * space either one is resampled, so a cell of a polar partition draws as the
  * wedge it is. Its outline is what it draws.
  */
 export const Region = ({
   key,
-  fill = color6[0],
+  fill = DEFAULT_TONE.accent,
   stroke = fill,
   strokeWidth = 0,
   opacity = 1,
@@ -111,10 +112,10 @@ export const Region = ({
     {
       key,
       type: "region",
+      drawnThrough: true,
       args: { key, fill, stroke, strokeWidth, opacity, inset },
-      // Used to seed the unit color scale. Prefer whichever channel is
-      // data-driven, as `rect` does.
-      color: isValue(fill) ? fill : stroke,
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: () => {
         cell = enclosingCell(node);
@@ -130,6 +131,7 @@ export const Region = ({
         };
         return [axisSpace(0), axisSpace(1)];
       },
+      // Its outline is drawn through the space, so its box embeds both axes.
       layout: (size, scales, _children, _node, shape) => {
         // A datum of the cell through the map its parent hands it. Its space
         // claimed the cell on this axis, pinned, so its parent treats it as
@@ -143,9 +145,7 @@ export const Region = ({
                 `to pixels: ${
                   scales[axis]?.map === undefined
                     ? `the region's parent gives it no map for its cell's data on ${axisName(axis)}`
-                    : p === undefined
-                      ? `its datum ${getValue(v as MaybeValue<number>)} is not a number`
-                      : `it maps to ${p}`
+                    : `it maps to ${p}`
                 }. A region is placed by its cell's data, so it must share ` +
                 `the frame of the partition that gives it the cell (an ` +
                 `operator between them that places its children on ` +
@@ -175,7 +175,7 @@ export const Region = ({
         ];
         // The shape it is laid out in (#1222), in its local frame, whose box
         // is its own: the outline of a partition's cell of the plane, or a
-        // treemap's or an enclosure's cell. None is its box.
+        // `tile`'s or an enclosure's cell. None is its box.
         outline =
           shape === undefined || inset === 0
             ? shape
@@ -189,38 +189,53 @@ export const Region = ({
           );
         return {
           intrinsicDims: [
-            { min: x.min, size: x.size },
-            { min: y.min, size: y.size },
+            { min: x.min, size: x.size, embedded: true },
+            { min: y.min, size: y.size, embedded: true },
           ],
           transform: { translate: [x.translate, y.translate] },
         };
       },
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel, local },
+        {
+          toPageBox,
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+          local,
+        },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        // The drawn box where its parent placed it.
+        const drawn = drawnBox(intrinsicDims!, node.type);
+        const [tx, ty] = displayTranslate(transform);
+        const [x0, x1] = [drawn.box.min[0] + tx, drawn.box.max[0] + tx];
+        const [y0, y1] = [drawn.box.min[1] + ty, drawn.box.max[1] + ty];
+        // The outline in layout pixels, through the node's `local` map.
+        const ring = outline?.map(([px, py]) => local([px, py]));
+        const drawnPageBox = toPageBox(
+          () =>
+            ring ?? [
+              [x0, y0],
+              [x1, y1],
+            ]
+        );
+        const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
         const style = lowerStyle({
           fill: resolvedFill,
           stroke: resolvedStroke,
           strokeWidth: strokeWidth ?? 0,
           opacity,
         });
+        // A cell thinner than twice the inset draws nothing.
+        if (ring !== undefined ? ring.length < 3 : drawn.empty) return [];
         const linear =
           coordinateTransform === undefined ||
           coordinateTransform.type === "linear";
-        // A cell thinner than twice the inset draws nothing.
-        const drawn = drawnBox(intrinsicDims!, node.type);
-        if (outline !== undefined ? outline.length < 3 : drawn.empty) return [];
-        // The drawn box where its parent placed it.
-        const [tx, ty] = displayTranslate(transform);
-        const [x0, x1] = [drawn.box.min[0] + tx, drawn.box.max[0] + tx];
-        const [y0, y1] = [drawn.box.min[1] + ty, drawn.box.max[1] + ty];
-        if (outline === undefined && linear)
+        if (ring === undefined && linear)
           return [
             rectItemFromBox(x0, x1, y0, y1, toPixel, {
               rx: 0,
@@ -230,17 +245,13 @@ export const Region = ({
               role: roleFor(node.datum),
             }),
           ];
-        // The outline in layout pixels, through the node's `local` map; the
-        // box's corners when there is no outline.
-        const points: [number, number][] =
-          outline !== undefined
-            ? outline.map(([px, py]) => local([px, py]))
-            : [
-                [x0, y0],
-                [x1, y0],
-                [x1, y1],
-                [x0, y1],
-              ];
+        // The box's corners when there is no outline.
+        const points: [number, number][] = ring ?? [
+          [x0, y0],
+          [x1, y0],
+          [x1, y1],
+          [x0, y1],
+        ];
         return [
           ringItem(points, coordinateTransform, toPixel, node.datum, style),
         ];
@@ -268,6 +279,10 @@ export const Region = ({
     },
     []
   );
+  node.swatch = {
+    draw: squareSwatch,
+    style: { fill, stroke, strokeWidth, opacity },
+  };
   return node;
 };
 

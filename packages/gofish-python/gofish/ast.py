@@ -13,7 +13,9 @@ import sys
 import uuid
 
 from . import _nonfinite
+from .dist import DistAccessor
 from ._nonfinite import KEEP, encode_number
+from ._strategy import StrategyKind
 
 T = TypeVar("T")
 
@@ -30,8 +32,35 @@ class Operator:
         self._translate: Optional[dict] = None
         # One entry per `.label(accessor, options?)` call, in call order —
         # repeated calls append rather than overwrite. Mirrors JS
-        # createOperator.ts's `labelState` array.
+        # createOperator.ts's `groupModifiers` list.
         self._labels: List[dict] = []
+        # The layer name each group the operator makes is filed under
+        # (``.name()``), or None.
+        self._name: Optional[str] = None
+
+    def _copy(self) -> "Operator":
+        """A copy of this operator with the calls chained on it (its name,
+        labels and translate)."""
+        new_op = type(self)(self.op_type, **self.kwargs)
+        new_op._labels = list(self._labels)
+        new_op._translate = self._translate
+        new_op._name = self._name
+        return new_op
+
+    def name(self, name: str) -> "Operator":
+        """Name each group this operator makes (traversal form).
+
+        Mirrors JS ``spread({ by: "site", dir: "x" }).name("sites")``: every
+        node a split leaf produces is filed under ``name``, so
+        ``chart(select_all("sites"))`` gets one ref per group, and a ref's
+        ``datum`` is that group's rows.
+
+        Returns:
+            New Operator (same subclass as self) with the name set.
+        """
+        new_op = self._copy()
+        new_op._name = name
+        return new_op
 
     def translate(
         self,
@@ -45,8 +74,7 @@ class Operator:
         it offsets the arranged result without merging ``x`` / ``y`` into the
         operator's own channel grammar.
         """
-        new_op = type(self)(self.op_type, **self.kwargs)
-        new_op._labels = list(self._labels)
+        new_op = self._copy()
         new_op._translate = {
             k: v for k, v in {"x": x, "y": y}.items() if v is not None
         }
@@ -73,15 +101,14 @@ class Operator:
 
         Python has no function-accessor form; use one of the above.
 
-        `options` are the label options (``position``, ``font_size``,
+        `options` are the label options (``placement``, ``font_size``,
         ``color``, ...), the same as on :meth:`Mark.label`; see the generated
         ``_label_opts`` or the docs options table.
 
         Returns:
             New Operator (same subclass as self) with the label appended.
         """
-        new_op = type(self)(self.op_type, **self.kwargs)
-        new_op._translate = self._translate
+        new_op = self._copy()
         new_op._labels = [*self._labels, _label_spec(accessor, options)]
         return new_op
 
@@ -94,6 +121,8 @@ class Operator:
         }
         if self._translate:
             d["translate"] = self._translate
+        if self._name is not None:
+            d["name"] = self._name
         if self._labels:
             # A mark a label avoids (`avoiding=select_all(...)`) is its IR.
             d["label"] = [_marks_in_options(s, payload) for s in self._labels]
@@ -103,18 +132,10 @@ class Operator:
 class DeriveOperator(Operator):
     """Operator for deriving new data via Python function."""
 
-    def __init__(
-        self,
-        fn: Callable,
-        schema: Optional[dict] = None,
-    ):
+    def __init__(self, fn: Callable):
         super().__init__("derive")
         self.fn = fn
         self.lambda_id = str(uuid.uuid4())
-        # The column types of the result (``derive(fn, schema={...})``), in
-        # the wire form of a chart's ``schema``; JS applies them to the rows
-        # the callback returns.
-        self.schema = schema
 
     def translate(
         self,
@@ -123,7 +144,7 @@ class DeriveOperator(Operator):
         y: Optional[float] = None,
     ) -> "DeriveOperator":
         """Translate a derived operator while preserving its lambda handle."""
-        new_op = DeriveOperator(self.fn, self.schema)
+        new_op = DeriveOperator(self.fn)
         new_op.lambda_id = self.lambda_id
         new_op._labels = list(self._labels)
         new_op._translate = {
@@ -140,18 +161,24 @@ class DeriveOperator(Operator):
             "derive(fn) does not support .label() — it's a data transform, "
             "not a layout operator with per-group leaves to label. Chain "
             ".label() on the layout operator (stack/spread/group/scatter/"
-            "table/treemap) instead."
+            "table/tile) instead."
+        )
+
+    def name(self, *args, **kwargs) -> "DeriveOperator":
+        """`derive(fn)` makes no groups to name (see :meth:`label`)."""
+        raise NotImplementedError(
+            "derive(fn) does not support .name() — it's a data transform "
+            "that makes no groups. Name the layout operator "
+            "(stack/spread/group/scatter/table/tile), or the mark."
         )
 
     def to_dict(self, payload: "_Payload") -> dict:
-        """The lambda id (+ the result's schema, if any). ``payload`` records
-        the callback, which answers with the rows ``fn`` returns."""
+        """The lambda id. ``payload`` records the callback, which answers
+        with the rows ``fn`` returns (typed, if it returns ``typed(...)``)."""
         out = {
             "type": "derive",
             "lambdaId": payload.callback(self.lambda_id, _table_reply(self.fn)),
         }
-        if self.schema is not None:
-            out["schema"] = self.schema
         if self._translate:
             out["translate"] = self._translate
         return out
@@ -176,6 +203,8 @@ def _expand_composed(op: Union[Operator, Composed, "_FlowStepMark"]) -> tuple:
     flow step, ``enclose(...)``: see ``_FlowStepMark``). Mirrors JS
     ``expandComposedOperator`` (ast/marks/compose.ts). Any other mark is an
     error: it belongs in ``.mark(...)``."""
+    if isinstance(op, FirstFit):
+        raise _no_choice("a .flow(...) step")
     if isinstance(op, Mark) and not isinstance(op, _FlowStepMark):
         raise TypeError(
             f"{op.mark_type}(...) is a mark, not a flow step: pass it to "
@@ -258,12 +287,61 @@ class _PendingAccessor:
         self.fn = fn
         self.lambda_id = str(uuid.uuid4())
 
+    def reply(self) -> "_Reply":
+        """The callback the payload records for it: one value per row."""
+        return _accessor_reply(self.fn)
+
+
+class _PendingGroupStep(_PendingAccessor):
+    """A Python ``map`` or ``reduce`` in a ``field(...)`` pipeline. JS calls
+    it once with every group's values (a list of lists), and it answers one
+    result per group: the group's new values for a map, its result for a
+    reduce (``resolveGroupSteps`` in fieldExpr.ts)."""
+
+    def reply(self) -> "_Reply":
+        return _table_reply(self.fn)
+
+
+def _group_steps(field: Any) -> List[_PendingAccessor]:
+    """The Python maps and reduces of a ``field(...)`` pipeline."""
+    wire = field._wire if isinstance(field, _LiftedField) else field
+    return [
+        op["fn"]
+        for op in wire.get("ops", [])
+        if isinstance(op.get("fn"), _PendingAccessor)
+    ]
+
+
+def _wire_field(field: Any, payload: "_Payload") -> "FieldAccessor":
+    """A ``field(...)`` pipeline as the wire carries it: each Python map or
+    reduce becomes its ``{"__gofish_lambda": id}`` sentinel, and ``payload``
+    records its callback."""
+    wire = field._wire if isinstance(field, _LiftedField) else field
+    if not _group_steps(wire):
+        return wire
+    out = FieldAccessor(wire)
+    out["ops"] = [
+        {
+            **op,
+            "fn": {
+                "__gofish_lambda": payload.callback(
+                    op["fn"].lambda_id, op["fn"].reply()
+                )
+            },
+        }
+        if isinstance(op.get("fn"), _PendingAccessor)
+        else op
+        for op in wire["ops"]
+    ]
+    return out
+
 
 def _is_function(v: Any) -> bool:
     """A Python function the user wrote: callable, and not a GoFish value. A
     mark is callable too (``mark(d)`` applies it, as in JS), but it is a mark,
-    not a function to call back."""
-    return callable(v) and not isinstance(v, _Root)
+    not a function to call back, and so is a strategy kind used bare
+    (``Pattern.lines``, which calling sets options on)."""
+    return callable(v) and not isinstance(v, (_Root, StrategyKind))
 
 
 def _holds_node(v: Any) -> bool:
@@ -281,7 +359,7 @@ def _holds_node(v: Any) -> bool:
 def _is_tagged(v: Any) -> bool:
     """A `field(...)` or `datum(...)` value: a dict subclass that already holds
     wire data, so the option walks treat it as a leaf."""
-    return isinstance(v, (FieldAccessor, DatumValue))
+    return isinstance(v, (FieldAccessor, _LiftedField, DatumValue))
 
 
 def _channel(v: Any) -> Any:
@@ -305,7 +383,18 @@ def _channel(v: Any) -> Any:
     )
 
 
-def _scan_options(construct: str, options: Dict[str, Any]) -> Dict[str, List["_PendingAccessor"]]:
+def _no_choice(where: str) -> TypeError:
+    """The error of a ``first_fit`` where the IR takes no choice."""
+    return TypeError(
+        f"{where} does not take a first_fit. A first_fit goes in a chart's "
+        f"options, a mark position, or an axis's label or label angle. Choose "
+        f"between whole marks instead: first_fit([rect(...), rect(...)])."
+    )
+
+
+def _scan_options(
+    construct: str, options: Dict[str, Any], choices: bool = False
+) -> Dict[str, List["_PendingAccessor"]]:
     """The accessors in a construct's options, by option key, in one walk.
 
     A Python callable crosses to JS only as a channel accessor, which the
@@ -314,14 +403,23 @@ def _scan_options(construct: str, options: Dict[str, Any]) -> Dict[str, List["_P
     would reach JS as an RPC handle it never resolves, so it fails loudly
     here. The `Mark` / `Operator` keeps the result, so serializing and
     registering its accessors never walks large options (`join`'s rows) again.
+
+    A ``first_fit`` fails here too. Only a chart's options hold ``choices``,
+    in the fields whose type takes one (``_to_wire`` wrote those): an operator
+    or a layer shares the type of ``axes``, but reads no choice in it.
     """
     found: Dict[str, List[_PendingAccessor]] = {}
     for key, value in options.items():
         accessors: List[_PendingAccessor] = []
 
         def visit(x: Any, key: str = key, accessors: list = accessors) -> Any:
+            if isinstance(x, FirstFit) or (not choices and isinstance(x, _Choice)):
+                raise _no_choice(f"{construct}: {key}")
             if isinstance(x, _PendingAccessor):
                 accessors.append(x)
+                return x
+            if isinstance(x, (FieldAccessor, _LiftedField)):
+                accessors.extend(_group_steps(x))
                 return x
             if _is_tagged(x):
                 return x
@@ -346,10 +444,10 @@ def _wire_accessors(value: Any, payload: "_Payload") -> Any:
     sentinel back into an accessor that calls into Python."""
     return _nonfinite.walk(
         value,
-        lambda x: {
-            "__gofish_lambda": payload.callback(x.lambda_id, _accessor_reply(x.fn))
-        }
+        lambda x: {"__gofish_lambda": payload.callback(x.lambda_id, x.reply())}
         if isinstance(x, _PendingAccessor)
+        else _wire_field(x, payload)
+        if isinstance(x, (FieldAccessor, _LiftedField))
         else x
         if _is_tagged(x)
         else KEEP,
@@ -371,10 +469,11 @@ def _wire_options(
 def _select_ref(proxy: "_RefProxy") -> Dict[str, Any]:
     """A ref by a layer name (`ref(name)`, `select_all(name)`) as its wire
     form, `SelectRefIR`: `{"type": "select", "layer": name, "mode": "one" |
-    "all"}`, "one" for a singular `ref(name)`, "all" for `select_all(name)`.
+    "all"}`, "one" for a singular `ref(name)`, "all" for `select_all(name)`,
+    whose path, if it has one, is `path`.
     Chart data takes it, and so does an option that names nodes."""
-    selection = proxy._sel()
-    if len(selection) != 1 or not isinstance(selection[0], str):
+    layer, *path = proxy._sel()
+    if proxy.multiplicity != "all" and (path or isinstance(layer, Token)):
         raise ValueError(
             "a ref used as a layer selection must be a flat single-name "
             "selection (e.g. `ref(\"bars\")` / `select_all(\"bars\")`); "
@@ -382,18 +481,24 @@ def _select_ref(proxy: "_RefProxy") -> Dict[str, Any]:
         )
     return {
         "type": "select",
-        "layer": selection[0],
+        "layer": layer.to_dict() if isinstance(layer, Token) else layer,
+        **({"path": path} if path else {}),
         "mode": proxy.multiplicity or "one",
     }
 
 
-def _mark_in_option(m: "Mark", payload: "_Payload") -> Any:
-    """A mark named inside an option (a blob's `avoiding`), as the wire names
+def _is_select_all(value: Any) -> bool:
+    return isinstance(value, _RefProxy) and value.multiplicity == "all"
+
+
+def _mark_in_option(m: "_Root", payload: "_Payload") -> Any:
+    """A mark or a chart named inside an option (`enclose`'s `avoiding`,
+    `Coord.along`'s path), as the wire names
     it (`NodeSelectionIR`): `select_all(name)` is every node of the layer, the
     `SelectRefIR` chart data takes; any other mark (a `ref(...)`, a
     `.relate()` operand) is its IR, and ``payload`` collects what ships
     beside it."""
-    if getattr(m, "multiplicity", None) == "all":
+    if _is_select_all(m):
         return _select_ref(m)
     return m.to_dict(payload)
 
@@ -407,7 +512,7 @@ def _marks_in_options(
         k: _nonfinite.walk(
             v,
             lambda x: _mark_in_option(x, payload)
-            if isinstance(x, Mark)
+            if isinstance(x, _Root)
             else x
             if _is_tagged(x)
             else KEEP,
@@ -531,12 +636,14 @@ class Mark(_Root):
         # Set by `.hidden()`: laid out, paints nothing. Mirrors JS
         # `node._hidden` (`.hidden(value)`).
         self._hidden: Any = None
+        # Set by `.tooltip()`: True, or the list of fields the box shows.
+        self._tooltip: Union[None, bool, List[str]] = None
         self._translate: Optional[dict] = None
 
     def _write_meta(self, d: dict, payload: "_Payload") -> dict:
         """Write the modifiers every mark IR carries into ``d``: its
         ``name``, ``zOrder`` and ``hidden`` (a function crosses as an
-        accessor) and ``translate``. The JS side applies them after building the mark
+        accessor), ``tooltip`` and ``translate``. The JS side applies them after building the mark
         (``withMarkMeta`` in fromJSON.ts). Parallel to ``_copy_meta``."""
         if self._name is not None:
             d["name"] = (
@@ -546,6 +653,8 @@ class Mark(_Root):
             d["zOrder"] = _wire_accessors(self._z_order, payload)
         if self._hidden is not None:
             d["hidden"] = _wire_accessors(self._hidden, payload)
+        if self._tooltip is not None:
+            d["tooltip"] = self._tooltip
         if self._translate:
             d["translate"] = self._translate
         return d
@@ -560,6 +669,7 @@ class Mark(_Root):
         target._key = self._key
         target._z_order = self._z_order
         target._hidden = self._hidden
+        target._tooltip = self._tooltip
         target._translate = self._translate
         return target
 
@@ -666,6 +776,35 @@ class Mark(_Root):
         new_mark._hidden = _PendingAccessor(value) if _is_function(value) else value
         return new_mark
 
+    def tooltip(self, fields: Optional[List[str]] = None) -> "Mark":
+        """Show a box that describes the mark under the pointer. Mirrors JS
+        ``mark.tooltip(fields)``.
+
+        With no ``fields``, the box shows every field with one value on the
+        mark, and a size or position channel's field with the value it
+        draws. With ``fields``, it shows exactly those, in order::
+
+            rect(w="share").tooltip(["path", "n", "share"])
+
+        Returns:
+            New Mark (same subclass as self) with the tooltip set.
+
+        Raises:
+            TypeError: ``fields`` is a ``str``, which would read as a list of
+                its letters; one field is a list of one, ``["lake"]``.
+        """
+        if isinstance(fields, str):
+            raise TypeError(
+                f".tooltip() takes a list of field names, not a str: "
+                f'write .tooltip(["{fields}"]) for one field.'
+            )
+        new_mark = type(self)(
+            self.mark_type, _children=self._children, **self.kwargs
+        )
+        self._copy_meta(new_mark)
+        new_mark._tooltip = True if fields is None else list(fields)
+        return new_mark
+
     def translate(
         self,
         *,
@@ -711,7 +850,7 @@ class Mark(_Root):
                 true by construction for a `by` field; raises otherwise), or
                 a `field(...)` aggregate (`field("count").sum()`, etc.)
                 folding the group's rows to one value.
-            **options: Label options (``position``, ``font_size``, ``color``,
+            **options: Label options (``placement``, ``font_size``, ``color``,
                 ...): see the generated ``_label_opts`` or the docs options
                 table. An unknown option raises TypeError.
 
@@ -725,6 +864,40 @@ class Mark(_Root):
         new_mark._labels = [*self._labels, _label_spec(accessor, options)]
         return new_mark
 
+    def anchors(self, **sets: "AnchorSink") -> "Mark":
+        """Hang named sets of anchors off this mark. Each keyword is a set's
+        name, and its value an ``anchor(at=..., size=...)`` or a
+        ``flow(...).anchor(at=..., size=...)`` over the
+        mark's own rows. A trailing underscore is dropped from a name, so
+        ``in_=`` names the set ``"in"``. Mirrors JS
+        ``mark.anchors({ in: ..., out: ... })``.
+
+        It is short for an ``attach`` per set, each wrapping the one before,
+        of the mark so far and the set's chart,
+        ``flow.mark(blank(h=size).name(create_name(name)))`` (``w`` on a y
+        edge), made a component as ``@mark`` makes one, so the sets' names
+        are its own.
+
+        Returns:
+            The component Mark.
+        """
+        result: Mark = self
+        for key, sink in sets.items():
+            if not isinstance(sink, AnchorSink):
+                raise TypeError(
+                    f".anchors({key}=...): each value is an "
+                    "anchor(at=..., size=...) or a "
+                    "flow(...).anchor(at=..., size=...)."
+                )
+            name = key[:-1] if key.endswith("_") else key
+            # The sink's size runs along the edge: an x edge runs along y.
+            along = "h" if str(sink.at).startswith("x") else "w"
+            size = {} if sink.size is None else {along: sink.size}
+            hung = sink.flow.mark(blank(**size).name(create_name(name)))
+            result = attach([result, hung], at=sink.at, alignment=sink.alignment)
+        result._is_scope = True
+        return result
+
     def children(self) -> List[Any]:
         """The mark positions this mark holds: a combinator's children."""
         return self._children or []
@@ -735,7 +908,7 @@ class Mark(_Root):
         the IR (see ``_Payload``)."""
         # Each `_PendingAccessor` (at any depth) becomes its lambda-id
         # sentinel, and the payload records its callback.
-        # A mark named inside an option (a blob's `avoiding`) is its IR.
+        # A mark named inside an option (`enclose`'s `avoiding`) is its IR.
         serialized_kwargs = _marks_in_options(
             _wire_options(self.kwargs, self._accessors, payload), payload
         )
@@ -779,21 +952,22 @@ class Mark(_Root):
         w: int = 800,
         h: int = 600,
         axes: Optional[Any] = None,
-        legend: Optional[bool] = None,
+        legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """
         Render this Mark directly (no Chart wrapper) — mirrors the JS storybook
         pattern `spread({...}, [marks]).render(container, {w, h})`.
 
         The options are the JS ``.render(container, options)`` options
-        (``w``, ``h``, ``axes``, ``legend``, ``debug``); one left
+        (``w``, ``h``, ``axes``, ``legend``, ``debug``, ``strict``); one left
         unset (``None``) takes its default.
 
         Returns a GoFishChartWidget; in a notebook this auto-displays.
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug
+            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
 
     def save(
@@ -802,12 +976,13 @@ class Mark(_Root):
         w: int = 800,
         h: int = 600,
         axes: Optional[Any] = None,
-        legend: Optional[bool] = None,
+        legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """Save this mark's render to ``path`` (see ``ChartBuilder.save``)."""
         widget = self.render(
-            w=w, h=h, axes=axes, legend=legend, debug=debug
+            w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
         widget.save(path)
         return widget
@@ -831,6 +1006,10 @@ _REF_HAS_NO_Z_ORDER = (
 _REF_HAS_NO_HIDDEN = (
     "A ref names a node that another mark drew, so it cannot hide it: call "
     ".hidden() on the mark that draws the node."
+)
+_REF_HAS_NO_TOOLTIP = (
+    "A ref names a node that another mark drew: call .tooltip() on the mark "
+    "that draws the node."
 )
 
 
@@ -889,6 +1068,9 @@ class _InputRef(Mark):
     def hidden(self, value: Any = True) -> "Mark":
         raise TypeError(_REF_HAS_NO_HIDDEN)
 
+    def tooltip(self, fields: Any = None) -> "Mark":
+        raise TypeError(_REF_HAS_NO_TOOLTIP)
+
     def to_dict(self, payload: "_Payload") -> dict:
         d: dict = {"type": "ref", "__inputRef": self.index}
         if self._name is not None:
@@ -923,13 +1105,14 @@ from ._generated import (  # noqa: E402
     atop,
     position,
     arrow,
+    attach,
     _spread_opts,
     _stack_opts,
     _scatter_opts,
     _group_opts,
     _table_opts,
-    _treemap_opts,
-    _treemap_combinator_opts,
+    _tile_opts,
+    _tile_combinator_opts,
     _spread_combinator_opts,
     _stack_combinator_opts,
     _pack_opts,
@@ -940,12 +1123,19 @@ from ._generated import (  # noqa: E402
     _layer_opts,
     _chart_opts,
     _label_opts,
+    _align_constraint_opts,
+    _distribute_constraint_opts,
+    _position_constraint_opts,
+    _nest_constraint_opts,
 )
 
 
 def _label_spec(accessor: Union[str, "FieldAccessor"], options: Dict[str, Any]) -> dict:
     """One `.label(accessor, **options)` call's wire entry, shared by
     `Mark.label` and `Operator.label`."""
+    for key, value in options.items():
+        if isinstance(value, FirstFit):
+            raise _no_choice(f".label({key}=...)")
     return {
         "accessor": dict(accessor) if isinstance(accessor, FieldAccessor) else accessor,
         **_label_opts(**options),
@@ -1174,22 +1364,14 @@ class Constraint:
 
         At least one of `x` or `y` must be provided.
         """
-        if x is None and y is None:
-            raise ValueError("Constraint.align requires at least one of x, y")
-        options: Dict[str, Any] = {}
-        if x is not None:
-            options["x"] = x
-        if y is not None:
-            options["y"] = y
-        return AlignConstraint(refs, options)
+        return AlignConstraint(refs, _align_constraint_opts(x=x, y=y))
 
     @staticmethod
     def distribute(
         refs: List[RefSentinel],
         *,
         dir: str,
-        spacing: Optional[float] = None,
-        anchor: Optional[str] = None,
+        spacing: Optional[Union[float, "LengthValue", Dict[str, Any]]] = None,
         order: Optional[str] = None,
         glue: Optional[bool] = None,
     ) -> DistributeConstraint:
@@ -1198,26 +1380,23 @@ class Constraint:
         Args:
             refs: List of RefSentinels.
             dir: "x" or "y" — required.
-            spacing: Number of pixels between successive refs (default 8).
-            anchor: "edge" (default) — edge-to-edge spacing between facing
-                edges — or a fixed-pitch anchor point (`"start"`, `"middle"`,
-                `"end"`, `"baseline"`) placed at
-                `anchor[i+1] = anchor[i] + spacing`.
+            spacing: How far apart successive refs are, a `Spacing` strategy:
+                `Spacing.box(gap)`, a gap between facing edges, or
+                `Spacing.pitch(distance, at=...)`, a fixed distance between
+                the same point on each ref (`at[i+1] = at[i] + distance`).
+                A bare amount (pixels, `percent(n)`, `fr(k)`) is
+                `Spacing.box(amount)`. Default 8.
             order: "forward" (default) or "reverse" — distribute in reverse order.
             glue: Stack semantics — glue the refs together (their sizes sum
                 into a position at the layer) instead of slicing a budget.
                 Forces `spacing` to 0. Mirrors spread's `glue`.
         """
-        options: Dict[str, Any] = {"dir": dir}
-        if spacing is not None:
-            options["spacing"] = spacing
-        if anchor is not None:
-            options["anchor"] = anchor
-        if order is not None:
-            options["order"] = order
-        if glue is not None:
-            options["glue"] = glue
-        return DistributeConstraint(refs, options)
+        return DistributeConstraint(
+            refs,
+            _distribute_constraint_opts(
+                dir=dir, spacing=spacing, order=order, glue=glue
+            ),
+        )
 
     @staticmethod
     def position(
@@ -1242,18 +1421,9 @@ class Constraint:
             anchor: "start" | "middle" | "end" — which anchor of the ref lands
                 on the coordinate. Defaults to "middle" (the ref's center).
         """
-        if x is None and y is None:
-            raise ValueError(
-                "Constraint.position requires at least one of x, y"
-            )
-        options: Dict[str, Any] = {}
-        if x is not None:
-            options["x"] = x
-        if y is not None:
-            options["y"] = y
-        if anchor is not None:
-            options["anchor"] = anchor
-        return PositionConstraint(refs, options)
+        return PositionConstraint(
+            refs, _position_constraint_opts(x=x, y=y, anchor=anchor)
+        )
 
     @staticmethod
     def nest(
@@ -1281,21 +1451,12 @@ class Constraint:
         At least one of `x` / `y` must be provided, and `refs` must have exactly
         two entries.
         """
-        if x is None and y is None:
-            raise ValueError(
-                "Constraint.nest requires at least one of x, y"
-            )
         if len(refs) != 2:
             raise ValueError(
                 "Constraint.nest requires exactly 2 refs [outer, inner], "
                 f"got {len(refs)}"
             )
-        options: Dict[str, Any] = {}
-        if x is not None:
-            options["x"] = x
-        if y is not None:
-            options["y"] = y
-        return NestConstraint(refs, options)
+        return NestConstraint(refs, _nest_constraint_opts(x=x, y=y))
 
     @staticmethod
     def z_above(a: RefSentinel, b: RefSentinel) -> ZOrderConstraint:
@@ -1461,7 +1622,7 @@ class ChartBuilder(_Root):
         Args:
             data: Input data, or a `_RefProxy` (`ref(name)` /
                 `select_all(name)`) for cross-chart references
-            options: Chart options (w, h, coord, color, etc.)
+            options: Chart options (w, h, coord, scales, etc.)
             operators: List of operators to apply
         """
         self.data = data
@@ -1539,6 +1700,28 @@ class ChartBuilder(_Root):
         the same as a native ``chart(...).layer(...)`` chain.
         """
         return LayerBuilder([self, child])
+
+    def anchor(
+        self,
+        *,
+        at: str,
+        size: Optional[Any] = None,
+        alignment: Optional[str] = None,
+    ) -> "AnchorSink":
+        """End this flow in anchors, for a mark's ``.anchors(...)``:
+        ``flow(...).anchor(at=..., size=..., alignment=...)`` is
+        ``chart(axes=False).flow(...).mark(blank(h=size))`` (``w`` on a y
+        edge), with the edge of the mark the anchors are laid out along (``at``) and where they
+        sit in its length (``alignment``), as ``attach`` takes them. The
+        chart draws no axes. It is not a chart on its own. Mirrors JS
+        ``.anchor({ at, size, alignment })``.
+        """
+        return AnchorSink(
+            flow=self._with(options={**self.options, "axes": False}),
+            at=at,
+            size=size,
+            alignment=alignment,
+        )
 
     def _uses_previous_marks(self) -> bool:
         """True for an empty ``chart()`` scope (data defers to the prev tier)."""
@@ -1620,6 +1803,15 @@ class ChartBuilder(_Root):
             data_ir: Any = {"type": "previous-tier"}
         elif isinstance(self.data, _RefProxy):
             data_ir = _select_ref(self.data)
+        elif isinstance(self.data, DomainSource):
+            data_ir = self.data.to_dict()
+        elif isinstance(self.data, list) and any(map(_is_select_all, self.data)):
+            # A list of `select_all(...)`s: their nodes, one after another.
+            if not all(map(_is_select_all, self.data)):
+                raise TypeError(
+                    "chart data that lists a select_all(...) lists only those"
+                )
+            data_ir = [_select_ref(item) for item in self.data]
         else:
             data_ir = payload.table(self.data)
 
@@ -1633,7 +1825,8 @@ class ChartBuilder(_Root):
             "data": data_ir,
             "operators": [op.to_dict(payload) for op in self.operators],
             "mark": mark_ir,
-            "options": self.options,
+            # A palette may hold a `Pattern.repeat`, whose unit is a mark.
+            "options": _marks_in_options(self.options, payload),
         }
         if self._z_order is not None:
             result["zOrder"] = self._z_order
@@ -1654,8 +1847,9 @@ class ChartBuilder(_Root):
         w: int = 800,
         h: int = 600,
         axes: Optional[Any] = None,
-        legend: Optional[bool] = None,
+        legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """
         Render the chart as an anywidget for Jupyter notebooks.
@@ -1667,10 +1861,15 @@ class ChartBuilder(_Root):
             h: Height of the whole graphic in pixels, axes and legend included
             axes: Draw axes (the JS render option ``axes``). Leave unset to
                 use the chart's own ``axes`` option.
-            legend: Draw the color legend (the JS render option ``legend``).
+            legend: The legend block (the JS render option ``legend``):
+                ``True``, ``False``, or a dict such as
+                ``{"side": "top", "title": "Catch"}``.
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode
+            strict: Whether a note the checks find (``widget.diagnostics``),
+                such as a sum of a number whose merge is not declared, is
+                an error instead (the JS render option ``strict``)
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
@@ -1687,7 +1886,7 @@ class ChartBuilder(_Root):
         if self._mark is None:
             raise ValueError("Chart must have a mark before rendering")
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug
+            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
 
     def save(
@@ -1696,8 +1895,9 @@ class ChartBuilder(_Root):
         w: int = 800,
         h: int = 600,
         axes: Optional[Any] = None,
-        legend: Optional[bool] = None,
+        legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """Save the rendered chart to ``path`` (format inferred from the
         extension — ``.svg`` today; PNG/HTML tracked in #578).
@@ -1711,7 +1911,7 @@ class ChartBuilder(_Root):
             >>> chart(data).mark(rect(h="y")).save("chart.svg")
         """
         widget = self.render(
-            w=w, h=h, axes=axes, legend=legend, debug=debug
+            w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
         widget.save(path)
         return widget
@@ -1806,7 +2006,7 @@ def layer(
         ]).relate(lambda a, b: [Constraint.align([a, b], x="end")])
 
     The options are the JS ``layer(options, children)`` options (box dims,
-    ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
+    ``alignment``, ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
     arguments: ``layer([chart1, chart2], coord=Coord.clock())``. Render
     options such as ``legend`` go to ``.render(...)``, as in JS.
 
@@ -1862,11 +2062,14 @@ class _RefProxy(Mark):
         if name.startswith("_") or name in _REF_PROXY_RESERVED:
             raise AttributeError(name)
         if name == "path":
-            return lambda *segs: _RefProxy(self._sel() + list(segs))
-        return _RefProxy(self._sel() + [name])
+            return self._extend
+        return self._extend(name)
 
     def __getitem__(self, idx):
-        return _RefProxy(self._sel() + [idx])
+        return self._extend(idx)
+
+    def _extend(self, *segs: Any) -> "_RefProxy":
+        return _RefProxy(self._sel() + list(segs), multiplicity=self.multiplicity)
 
     def translate(self, x: Optional[float] = None, y: Optional[float] = None) -> "_RefProxy":
         translated = _RefProxy(self._sel(), multiplicity=self.multiplicity)
@@ -1895,6 +2098,9 @@ class _RefProxy(Mark):
 
     def hidden(self, value: Any = True) -> "Mark":
         raise TypeError(_REF_HAS_NO_HIDDEN)
+
+    def tooltip(self, fields: Any = None) -> "Mark":
+        raise TypeError(_REF_HAS_NO_TOOLTIP)
 
     def to_dict(self, payload: "_Payload") -> dict:
         # `select_all(...)` is a plural chart-data selector, so it has no
@@ -1967,7 +2173,10 @@ def stack(
     **options: Any,
 ) -> Union[Operator, "Mark"]:
     """
-    Stack — polymorphic. Like spread with no spacing between children.
+    Stack — polymorphic. Adds the children's data amounts along an axis:
+    each part starts where the one before it ends. Every part needs a data
+    size along ``dir``; parts that only touch are
+    ``spread(..., spacing=0)``.
 
     Operator form (no positional arg): partitions data by `by` (or iterates
     per-item when omitted) and stacks children along an axis. Used inside
@@ -2018,49 +2227,57 @@ def stack(
     return Operator("stack", **_stack_opts(**options))
 
 
-def derive(fn: Callable, *, schema: Optional[dict] = None) -> DeriveOperator:
+def derive(fn: Callable) -> DeriveOperator:
     """
     Derive operator - apply a Python function to transform data.
 
     Args:
         fn: Function that takes the list of rows and returns the new list of
             rows (a list of dicts, ``None``, or a dataframe). It returns a
-            list even for one row: ``lambda d: [d[0]]``, not ``d[0]``.
-        schema: Column types of the result, keyed by column name, as in
-            ``chart(data, schema={...})``: a ``Unit`` (``Unit.time(zone=...)``
-            for a time), a unit's name, a column record
-            ``{"name": ..., "unit": ...}``, e.g.
-            ``Unit(domain=Domain.discrete(levels), traits=[Trait.ordered()])``.
-            Without it, a result column keeps the
-            type it had in the input while its values still fit it, a
-            datetime column is a time, and any other column has no type. A
-            ``schema`` entry overrides those and converts the column's
-            values, as a chart's schema does.
+            list even for one row: ``lambda d: [d[0]]``, not ``d[0]``. A
+            result column keeps the type it had in the input while its
+            values still fit it, a datetime column is a time, and any other
+            column has no type. To type the result's columns, return
+            ``typed(rows, values={...})``: its entries override those and
+            convert the column's values, as a chart's are.
 
     Returns:
         DeriveOperator object
     """
-    return DeriveOperator(fn, None if schema is None else _schema_wire(schema))
+    return DeriveOperator(fn)
 
 
-def group(*, by: Union[str, "FieldAccessor"], **options: Any) -> Operator:
+def group(
+    *, by: Optional[Union[str, "FieldAccessor"]] = None, **options: Any
+) -> Operator:
     """
-    Group operator — partition data by `by`, wrap each group in a frame.
+    Group operator — partition data by `by` and draw the groups in one
+    layer, which overlays them.
 
     Args:
         by: Field name to group by, or a ``field(...)`` accessor carrying
-            domain ops (``field("site").sort("yield")``).
+            domain ops (``field("site").sort("yield")``). Omitted, each row
+            is its own group.
+        **options: ``alignment``, the groups' anchor on each axis
+            (``alignment={"x": "middle", "y": "start"}``), and the layer's
+            box, as spread's: ``x``, ``y``, ``w``, ``h`` (``w`` and ``h`` may
+            be a field name, sizing it from data).
 
     Returns:
         Operator object
     """
-    options["by"] = by
-    return Operator("group", **_group_opts(**options))
+    return Operator("group", **_group_opts(by=by, **options))
 
 
 def partition(
     *,
-    by: Union["FieldAccessor", Dict[str, "FieldAccessor"], "StructAccessor"],
+    by: Union[
+        str,
+        "FieldAccessor",
+        Dict[str, Union[str, "FieldAccessor"]],
+        "StructAccessor",
+        DistAccessor,
+    ],
     dir: Optional[str] = None,
     **options: Any,
 ) -> Union[Operator, Composed]:
@@ -2072,7 +2289,7 @@ def partition(
     keeps its place. A mark with no size of its own fills its cell, and a mark
     with a size of its own is centered in it.
 
-        chart(daily, schema={"date": Unit.time()}).flow(
+        chart(typed(daily, values={"date": Unit.time()})).flow(
             partition(by=field("date").bin(Calendar.month), dir="x")
         ).mark(rect(h=field("value").sum()))
 
@@ -2082,24 +2299,26 @@ def partition(
 
         chart(movies).flow(
             partition(by={
-                "x": field("IMDB Rating").bin(Bin.step(0.5)),
-                "y": field("Rotten Tomatoes Rating").bin(Bin.step(5)),
+                "x": field("IMDB Rating").bin(Binning.step(0.5)),
+                "y": field("Rotten Tomatoes Rating").bin(Binning.step(5)),
             })
         ).mark(region(fill=field("IMDB Rating").count()))
 
     With two fields binned together, ``struct(x=..., y=...).bin(...)``, it
-    divides the plane into the polygon cells of a ``Bin`` call, hexagons or
+    divides the plane into the polygon cells of a ``Binning`` call, hexagons or
     Voronoi cells:
 
         chart(airports).flow(
-            partition(by=struct(x="longitude", y="latitude").bin(Bin.hex(radius=1)))
+            partition(by=struct(x="longitude", y="latitude").bin(Binning.hex(radius=1)))
         ).mark(region(fill=field("longitude").count()))
 
     Args:
         by: A key that has a region: a binned field, ``field(x).bin(...)``,
-            a dict of one per axis, ``{"x": ..., "y": ...}``, or a binned
-            struct, ``struct(x=..., y=...).bin(...)``. A plain field, or a
-            struct with no bin, has no region and is an error.
+            the name of a column typed ``Cell(...)`` (already binned), a dict
+            of one per axis, ``{"x": ..., "y": ...}``, or a binned struct,
+            ``struct(x=..., y=...).bin(...)``. A field that is neither
+            binned nor typed ``Cell(...)``, or a struct with no bin, has no
+            region and is an error.
         dir: The axis to divide: ``"x"``, ``"y"``, or an axis name the
             enclosing coordinate space declares. Required with a single key,
             and not allowed with a key per axis.
@@ -2111,27 +2330,35 @@ def partition(
     """
 
     def check_key(key: Any) -> None:
-        if not (
-            isinstance(key, FieldAccessor)
-            and any(op.get("op") == "bin" for op in key.get("ops", []))
-        ):
-            name = key["name"] if isinstance(key, FieldAccessor) else key
+        # A field is a key with a region when it is binned or its column is
+        # typed Cell(...). The column's type is on the data, which a
+        # partition does not see, so the render checks it.
+        if not isinstance(key, (str, FieldAccessor)):
             raise ValueError(
                 f"partition: `by` must be a key that has a region, such as "
-                f'field("{name}").bin(Calendar.month) or '
-                f'field("{name}").bin(Bin.step(1)). Each group is placed in its '
-                f"cell, so the key must say what the cells are. To give each "
-                f"value an equal slot instead, use spread(by=..., dir=...)."
+                f'field("date").bin(Calendar.month), got {key!r}.'
             )
 
-    if isinstance(by, StructAccessor):
+    if isinstance(by, DistAccessor):
+        if [op.get("op") for op in by.get("ops", [])] != ["bin"]:
+            raise ValueError(
+                f"partition: `by` must be a key that has a region: bin the "
+                f"distribution, Dist.{by['family']}(...).bin(Binning.quantiles(5)), "
+                f"so each group is placed in its cell."
+            )
+        if dir is None:
+            raise ValueError(
+                'partition: `dir` names the axis to divide, e.g. '
+                'partition(by=d.bin(Binning.quantiles(5)), dir="x").'
+            )
+    elif isinstance(by, StructAccessor):
         if not by.get("ops"):
             fields = by["fields"]
             raise ValueError(
                 f"partition: `by` must be a key that has a region, and "
                 f'struct(x="{fields["x"]}", y="{fields["y"]}") has none until '
-                f"it is binned: add .bin(Bin.hex(radius=...)) or "
-                f".bin(Bin.voronoi(seeds=...)), so each group is placed in its "
+                f"it is binned: add .bin(Binning.hex(radius=...)) or "
+                f".bin(Binning.voronoi(seeds=...)), so each group is placed in its "
                 f"cell."
             )
         if dir is not None or "alignment" in options:
@@ -2173,7 +2400,12 @@ def partition(
     return Operator("partition", **_partition_opts(**options))
 
 
-def resolve(cols: List[str], *, from_: Any, key: Optional[str] = None) -> Operator:
+def resolve(
+    cols: List[str],
+    *,
+    from_: Any,
+    key: Optional[str] = None,
+) -> Operator:
     """Resolve reference columns into the drawn nodes they name.
 
     For each row, the values in ``cols`` are matched against the keyed nodes of
@@ -2185,31 +2417,27 @@ def resolve(cols: List[str], *, from_: Any, key: Optional[str] = None) -> Operat
     Args:
         cols: Column names holding references to resolve in place.
         from_: ``select_all(layer_name)`` (or a layer-name string) whose nodes the
-            columns are matched against.
+            columns are matched against. It may have a path:
+            ``select_all("boxes").out`` is the nodes named ``out`` in each box.
         key: Optional match field; defaults to the field those nodes were grouped
             by (e.g. ``scatter(by="id")`` ⇒ match on ``id``).
 
     Returns:
         Operator object — IR ``{type: "resolve", cols, from, key?}``.
     """
-    if isinstance(from_, _RefProxy):
-        selection = from_._sel()
-        if len(selection) != 1 or not isinstance(selection[0], str):
-            raise ValueError('resolve(from_=...) must be select_all("layer_name")')
-        from_name = selection[0]
-    elif isinstance(from_, str):
-        from_name = from_
-    else:
+    if isinstance(from_, str):
+        from_ = select_all(from_)
+    if not _is_select_all(from_):
         raise TypeError(
-            'resolve(from_=...) expects select_all(name) or a layer-name string'
+            "resolve(from_=...) expects select_all(name) or a layer-name string"
         )
-    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": from_name}
+    op_kwargs: Dict[str, Any] = {"cols": list(cols), "from": _select_ref(from_)}
     if key is not None:
         op_kwargs["key"] = key
     return Operator("resolve", **op_kwargs)
 
 
-def join(right: Any, *, on: str) -> Operator:
+def join(right: Any, *, on: Union[str, Dict[str, str]]) -> Operator:
     """One-to-many equi-join of the incoming rows against another table.
 
     For each incoming (left) row, every ``right`` row whose ``on`` value matches
@@ -2233,12 +2461,22 @@ def join(right: Any, *, on: str) -> Operator:
     Args:
         right: The right-hand table — a list of row dicts, or any dataframe
             narwhals supports (pandas, polars, pyarrow, DuckDB relation, etc.).
-        on: Shared key field matched between the incoming rows and ``right``.
+        on: The key the rows are matched on: a field both the incoming rows
+            and ``right`` have, or one ``{left: right}`` pair, the incoming
+            rows' field and the ``right`` table's
+            (``on={"name": "source"}``).
 
     Returns:
         Operator object — IR ``{type: "join", on, right}``.
     """
     from .arrow_utils import to_records
+
+    if isinstance(on, dict) and (
+        len(on) != 1 or not all(isinstance(v, str) for v in on.values())
+    ):
+        raise ValueError(
+            f'join(on=...): on is a field name, or one {{left: "right"}} pair; got {on!r}'
+        )
 
     right_rows: List[Any] = to_records(right)
     return Operator("join", on=on, right=right_rows)
@@ -2271,26 +2509,26 @@ def scatter(
     return Operator("scatter", **_scatter_opts(**options))
 
 
-def treemap(
+def tile(
     children: Optional[List["Mark"]] = None,
     *,
     by: Optional[Union[str, "FieldAccessor"]] = None,
     **options: Any,
 ) -> Union[Operator, "Mark"]:
     """
-    Treemap — polymorphic. Lays out children in weight-proportional rectangles.
+    Tile — polymorphic. Lays out children in weight-proportional rectangles.
 
     Operator form (no positional arg): partitions data by `by` (or iterates
     per-item when omitted). Used inside `.flow(...)`.
 
-        treemap(by="genre", size="gross")
+        tile(by="genre", size="gross")
 
     Combinator form (positional list of marks): returns a low-level Mark that
     lays out the given pre-data-bound child marks (typically
     `rect(...)(d, key)`) by the per-leaf weight given as `size`, one
     value per child, in child order.
 
-        treemap(
+        tile(
             [rect(fill=datum(genre))({"worldwideGross": gross}, genre)
              for genre, gross in groups],
             size=[gross for genre, gross in groups],
@@ -2304,17 +2542,17 @@ def treemap(
             ``spread``/``group``), or a ``field(...)`` accessor carrying domain
             ops (``field("site").sort("yield")``, ``field("genre").drop_nulls()``).
             Without ``by``, one leaf is emitted per row.
-        **options: The generated ``_treemap_opts`` core's options (the
-            combinator form's: ``_treemap_combinator_opts``); see the docs
+        **options: The generated ``_tile_opts`` core's options (the
+            combinator form's: ``_tile_combinator_opts``); see the docs
             options table. ``size`` sizes each leaf's tile area, one value
-            per split entry. ``tile`` takes a strategy from the ``Tile``
-            family: ``Tile.squarify()`` (the default), ``Tile.slice()``,
-            ``Tile.dice()``, ``Tile.binary()``, or ``Tile.voronoi()``.
+            per split entry. ``tiling`` takes a strategy from the ``Tiling``
+            family: ``Tiling.squarify()`` (the default), ``Tiling.slice()``,
+            ``Tiling.dice()``, ``Tiling.binary()``, or ``Tiling.voronoi()``.
 
     The largest tile (under the default sort) lands at the top left.
 
-    Mirrors JS ``treemap({ by, size, tile, sort, spacing, ... })`` in
-    ``.flow()`` and ``treemap({ size, ... }, marks)`` as a combinator.
+    Mirrors JS ``tile({ by, size, tiling, sort, spacing, ... })`` in
+    ``.flow()`` and ``tile({ size, ... }, marks)`` as a combinator.
 
     Returns:
         Operator (no children) or Mark (with children).
@@ -2322,17 +2560,17 @@ def treemap(
     if children is not None:
         if by is not None:
             raise ValueError(
-                "treemap() combinator form (with children) does not accept "
+                "tile() combinator form (with children) does not accept "
                 "`by` — the layout is over the explicit child list, not data."
             )
         return Mark(
-            "treemap",
+            "tile",
             _children=list(children),
-            **_treemap_combinator_opts(**options),
+            **_tile_combinator_opts(**options),
         )
     if by is not None:
         options["by"] = by
-    return Operator("treemap", **_treemap_opts(**options))
+    return Operator("tile", **_tile_opts(**options))
 
 
 def pack(
@@ -2407,6 +2645,41 @@ def table(
     return Operator("table", **_table_opts(**options))
 
 
+class AnchorSink:
+    """Anchors to hang on an edge, made by ``anchor(at=..., size=...)`` or
+    ``flow(...).anchor(at=..., size=...)``: the value of one keyword of a
+    mark's ``.anchors(...)``. Mirrors the JS ``AnchorSink``."""
+
+    def __init__(
+        self,
+        *,
+        flow: "ChartBuilder",
+        at: str,
+        size: Optional[Any] = None,
+        alignment: Optional[str] = None,
+    ):
+        self.flow = flow
+        self.at = at
+        self.size = size
+        self.alignment = alignment
+
+
+def flow(*ops: Union[Operator, Composed]) -> ChartBuilder:
+    """``flow(*ops)`` is ``chart().flow(*ops)``: a chart with no data of its
+    own, which takes the rows of the place it sits in. Mirrors JS
+    ``flow(...ops)``."""
+    return chart().flow(*ops)
+
+
+def anchor(
+    *, at: str, size: Optional[Any] = None, alignment: Optional[str] = None
+) -> AnchorSink:
+    """``anchor(at=..., size=..., alignment=...)`` is ``flow().anchor(...)``:
+    one anchor for the whole mark, a value of a mark's ``.anchors(...)``.
+    Mirrors JS ``anchor({ at, size, alignment })``."""
+    return flow().anchor(at=at, size=size, alignment=alignment)
+
+
 def log(prefix: Optional[str] = None) -> Operator:
     """
     Log operator - logs data to the console for debugging.
@@ -2475,6 +2748,10 @@ def _check_levels_fit(who: str, column_type: Dict[str, Any]) -> None:
     schema.ts, which explains the rule."""
     for level in column_type.get("HasLevels", {}).get("levels", []):
         for cls, accepts in _ACCEPTS.items():
+            # In a named unit of levels the levels are the unit's values, so
+            # its HasUnit accepts what the levels do (JS ``rejectingTrait``).
+            if cls == "HasUnit":
+                continue
             if cls in column_type and not accepts(level, column_type[cls]):
                 raise TypeError(
                     f"{who} has the level {_show_level(level)}, which is not "
@@ -2524,6 +2801,20 @@ def _check_midpoint_on_order(levels: List[Any], at: Any) -> None:
 _TRAIT_KINDS = ("ordered", "diverging", "summable")
 
 
+def _check_midpoint_value(at: Any) -> None:
+    """The midpoint of a unit of numbers must be a finite number: JS
+    ``checkMidpointValue`` in schema.ts, with the same message."""
+    if (
+        isinstance(at, bool)
+        or not isinstance(at, (int, float))
+        or not math.isfinite(at)
+    ):
+        raise ValueError(
+            "diverging: midpoint must be a finite number, the value the "
+            "unit's numbers diverge from."
+        )
+
+
 def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, Any]:
     """The traits of the unit ``name`` with ``domain`` and ``traits``,
     checked: JS ``unitTypeOf`` in schema.ts, with the same messages, code
@@ -2544,11 +2835,6 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
         from .domain import discrete
 
         discrete(domain["levels"])
-    if name is None and domain is None:
-        raise TypeError(
-            'Unit needs a name, a domain, or both: Unit("USD"), '
-            'Unit(domain=Domain.discrete(["low", "high"])).'
-        )
     if traits is None:
         traits = []
     if not isinstance(traits, (list, tuple)):
@@ -2567,19 +2853,32 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
         kinds.append(kind)
         if kind == "diverging":
             midpoint = trait.get("midpoint")
-    # Trait.diverging() implies Trait.ordered(): a midpoint is a point along
-    # an order. Listing both is allowed.
-    ordered = "ordered" in kinds or "diverging" in kinds
+    # A unit of numbers that diverge from a value needs neither a name nor
+    # levels: the midpoint is what it says.
+    if name is None and domain is None and "diverging" not in kinds:
+        raise TypeError(
+            'Unit needs a name, a domain, or both: Unit("USD"), '
+            'Unit(domain=Domain.discrete(["low", "high"])).'
+        )
+    # Over levels, Trait.diverging() implies Trait.ordered(): a midpoint is a
+    # point along an order. Listing both is allowed. Over numbers, which are
+    # already ordered, the midpoint is a value.
+    ordered = "ordered" in kinds or ("diverging" in kinds and domain is not None)
     # TODO(Domain.continuous): an order over numbers comes with
     # Domain.continuous. Until then, an order is an order of listed levels.
-    if ordered and domain is None:
-        listed = "diverging" if "diverging" in kinds else "ordered"
+    if "ordered" in kinds and domain is None:
         named = "" if name is None else '"' + name + '", '
         raise TypeError(
-            f"{who}: Trait.{listed}() needs a domain of levels to order: "
-            f"Unit({named}domain=Domain.discrete(levels), traits=[Trait.{listed}()]). "
+            f"{who}: Trait.ordered() needs a domain of levels to order: "
+            f"Unit({named}domain=Domain.discrete(levels), traits=[Trait.ordered()]). "
             "A unit's amounts are numbers, which are already ordered; an order "
             "over them comes with Domain.continuous, which is not supported yet."
+        )
+    if "diverging" in kinds and domain is None and midpoint is None:
+        raise TypeError(
+            f"{who}: Trait.diverging() on a unit of numbers needs the value "
+            "they diverge from: Trait.diverging(0). Only an order of levels has "
+            "a middle of its own."
         )
     if "summable" in kinds and name is None:
         raise TypeError(
@@ -2599,12 +2898,24 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
     if ordered:
         type_["HasOrder"] = {}
     if "diverging" in kinds:
-        levels = domain["levels"]
-        at = len(levels) / 2 if midpoint is None else midpoint
-        _check_midpoint_on_order(levels, at)
+        if domain is None:
+            _check_midpoint_value(midpoint)
+            at = midpoint
+        else:
+            levels = domain["levels"]
+            at = len(levels) / 2 if midpoint is None else midpoint
+            _check_midpoint_on_order(levels, at)
         type_["HasMidpoint"] = {"at": at}
     _check_levels_fit(who, type_)
     return type_
+
+
+
+class UnitValue(dict):
+    """A value of a unit written by hand, ``Tone("muted")``: the
+    ``{type: "unitValue", unit, value}`` wire shape, where ``unit`` is the
+    unit's type. A dict subclass, so it crosses the IR bridge unchanged and
+    an option's key renaming passes it through as a channel value."""
 
 
 class Unit:
@@ -2613,7 +2924,7 @@ class Unit:
 
         USD = Unit("USD", traits=[Trait.summable()])
         Likert = Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])
-        chart(ledger, schema={"balance": {"name": "Balance", "unit": USD}})
+        chart(typed(ledger, values={"balance": {"name": "Balance", "unit": USD}}))
 
     Its name is its identity: two units are the same when their names are
     equal. Its ``domain`` (``Domain.discrete(levels)``) is which values it
@@ -2665,6 +2976,25 @@ class Unit:
     def __setattr__(self, key: str, value: Any) -> None:
         raise AttributeError("Unit is immutable.")
 
+    def __call__(self, value: Union[str, int, float]) -> "UnitValue":
+        """A value of the unit that no column supplied, written by hand:
+        ``Tone("muted")``, ``USD(1200)``. A channel takes it where it takes
+        a field, and it maps through the scale of its unit. Mirrors JS
+        ``unitValue`` in schema.ts, and raises its messages."""
+        name = self.name
+        who = "Unit" if name is None else f"Unit({json.dumps(name)})"
+        levels = self._type.get("HasLevels", {}).get("levels")
+        if levels is not None and value not in levels:
+            shown = ", ".join(_show_level(v) for v in levels)
+            raise ValueError(
+                f"{who}({_show_level(value)}): the unit's values are {shown}."
+            )
+        if levels is None and not _is_number(value):
+            raise ValueError(
+                f"{who}({_show_level(value)}): a value of the unit is a number."
+            )
+        return UnitValue(type="unitValue", unit=self.type, value=value)
+
     @staticmethod
     def time(zone: str = "UTC") -> "Unit":
         """The unit of instants read on the calendar of ``zone``, an IANA
@@ -2673,7 +3003,7 @@ class Unit:
         A value may be an ISO 8601 string (``"2024-03-05"`` is the start of
         that day in ``zone``; a string without an offset is a wall-clock time
         in ``zone``), a datetime, or epoch milliseconds. A pandas or polars
-        datetime column is a time without a schema entry. An axis over the
+        datetime column is a time without a ``typed`` entry. An axis over the
         column labels its ticks with calendar cells (see ``Calendar``).
         Instants do not add up; a difference of two is a ``Unit.duration``.
         """
@@ -2737,10 +3067,13 @@ _TRAIT_NAMES = (
     "HasQuantity",
     "HasDomain",
     "HasInteger",
+    "HasCells",
+    "HasMerge",
+    "HasPer",
 )
 
 # The keys a column record takes: JS ``ColumnRecord`` in schema.ts.
-_RECORD_KEYS = ("name", "unit")
+_RECORD_KEYS = ("name", "unit", "merge", "per")
 
 
 def _unit_type(unit: Union[Unit, str]) -> Dict[str, Any]:
@@ -2752,18 +3085,67 @@ def _unit_type(unit: Union[Unit, str]) -> Dict[str, Any]:
     return copy.deepcopy(unit._type)
 
 
+class Cell:
+    """The type of a column of cells: a column already binned by the cutting
+    ``bin``, a Calendar value, a product of them (a list), or a ``Binning``
+    call, as ``field(x).bin`` takes it. ``field(x).bin(c)`` yields a key of
+    type ``Cell(c)``, so a column typed ``Cell(c)`` splits, labels and
+    orders as ``field(x).bin(c)`` does::
+
+        typed(sales, keys={"month": Cell([Calendar.year, Calendar.month])})
+
+    Each value names the cell that holds it: any instant in the cell for a
+    calendar cutting (``"2026-01"``, ``"2026-01-15"``, a datetime), any
+    number in it for a ``Binning``. A calendar ``Cell`` is a time in UTC.
+    Mirrors JS ``Cell(bin)`` in schema.ts."""
+
+    __slots__ = ("_type", "_spelling")
+
+    def __init__(self, bin: Any):
+        wire = _bin_step_wire(bin, "Cell")
+        from ._generated import _OPTION_TYPES
+
+        calendar = isinstance(wire, list) or wire.get("kind") in _OPTION_TYPES[
+            "Calendar"
+        ][2]
+        object.__setattr__(
+            self,
+            "_type",
+            {
+                "HasCells": {"bin": wire},
+                **(Unit.time().type if calendar else {}),
+            },
+        )
+        object.__setattr__(self, "_spelling", repr(bin))
+
+    @property
+    def type(self) -> Dict[str, Any]:
+        """The traits of a column of these cells, as the wire writes them:
+        JS ``CellDefinition.type``."""
+        return copy.deepcopy(self._type)
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        raise AttributeError("Cell is immutable.")
+
+    def __repr__(self) -> str:
+        return f"Cell({self._spelling})"
+
+
 def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
-    """The record of traits a schema entry stands for, the wire form: a
-    unit's, a column record's, or a wire record as is.
-    JS ``traitsOf`` in schema.ts, with the same messages, code spelled in
-    Python."""
-    who = f'schema: column "{column}"'
+    """The record of traits a ``keys`` or ``values`` entry stands for, the
+    wire form: a unit's, a cell's, a column record's, or a wire record as is
+    (``{}`` for a key with no type). JS ``traitsOf`` in schema.ts, with the
+    same messages, code spelled in Python."""
+    who = f'typed: column "{column}"'
     if isinstance(entry, (Unit, str)):
         return _unit_type(entry)
+    if isinstance(entry, Cell):
+        return entry.type
     if not isinstance(entry, dict):
         raise TypeError(
             f"{who} has the entry {entry!r}. A column's entry is a Unit, a "
-            "unit's name, or a column record {\"name\": ..., \"unit\": ...}."
+            "unit's name, a Cell, or a column record "
+            "{\"name\": ..., \"unit\": ...}."
         )
     if all(k in _TRAIT_NAMES for k in entry):
         return dict(entry)
@@ -2772,11 +3154,13 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
         keys = ", ".join(json.dumps(k, ensure_ascii=False) for k in unknown)
         raise TypeError(
             f"{who} has the unknown {'key' if len(unknown) == 1 else 'keys'} "
-            f'{keys}. A column record takes name and unit: {{"name": "Pay", '
-            '"unit": Unit("USD")}.'
+            f"{keys}. A column record takes name, unit, merge and per: "
+            '{"name": "Pay", "unit": Unit("USD")}.'
         )
     name = entry.get("name")
     unit = entry.get("unit")
+    merge = entry.get("merge")
+    per = entry.get("per")
     if name is not None and not isinstance(name, str):
         raise TypeError(f"{who} has the name {name!r}, which is not text.")
     if unit is not None and not isinstance(unit, (Unit, str)):
@@ -2784,19 +3168,144 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
             f"{who} has the unit {unit!r}, which is neither a Unit nor a "
             "unit's name."
         )
+    if merge is not None and not isinstance(merge, dict):
+        raise TypeError(
+            f"{who} has the merge {merge!r}. A value's merge is one Merge for "
+            'every key, "merge": Merge.max, or a dict of them by key name, '
+            '"merge": {"month": Merge.none("overlapping")}.'
+        )
+    if per is not None and not isinstance(per, str):
+        raise TypeError(
+            f"{who} has the per {per!r}. per names the value column that is "
+            'its bottom: "per": "sold".'
+        )
     return {
         **({"HasQuantity": {"name": name}} if name is not None else {}),
         **(_unit_type(unit) if unit is not None else {}),
+        # A Merge is a dict already in its wire form (a bare kind too), and
+        # the JS side checks the merges against the whole table.
+        **({"HasMerge": {"merge": _merge_wire(merge)}} if merge is not None else {}),
+        **({"HasPer": {"per": per}} if per is not None else {}),
     }
 
 
-def _schema_wire(schema: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """A chart's (or a derive's) ``schema`` as the wire carries it: each
-    entry's record of traits (``_column_type_of``), as JS ``schemaToWire``
-    writes it."""
-    if not isinstance(schema, dict):
-        raise TypeError(f"schema must be a dict of column types, got {schema!r}")
-    return {column: _column_type_of(column, e) for column, e in schema.items()}
+def _merge_wire(merge: Dict[str, Any]) -> Dict[str, Any]:
+    """A value's ``merge`` as the wire writes it: one Merge, or a dict of
+    them by key name, each a plain dict (a bare kind is a dict subclass)."""
+    if isinstance(merge.get("kind"), str):
+        return dict(merge)
+    return {k: dict(m) if isinstance(m, dict) else m for k, m in merge.items()}
+
+
+class Typed:
+    """Rows with the types of their columns, what ``typed`` returns: the
+    rows as they were given (a list, a dataframe, ...), ``keys``, the
+    records of the columns that together pick out one row (``None`` when
+    the keys are not declared, ``{}`` when no column does), and ``values``,
+    the records of the other typed columns, each as the wire carries it.
+    ``chart`` and a ``derive``'s result send them together: the table of the
+    rows, and the types on the reference to it. Mirrors the typed copy JS
+    ``typed`` returns."""
+
+    __slots__ = ("rows", "keys", "values")
+
+    def __init__(
+        self,
+        rows: Any,
+        values: Dict[str, Dict[str, Any]],
+        keys: Optional[Dict[str, Dict[str, Any]]] = None,
+    ):
+        self.rows = rows
+        self.keys = keys
+        self.values = values
+
+    def __repr__(self) -> str:
+        keys = "" if self.keys is None else f", keys={self.keys!r}"
+        return f"typed({self.rows!r}{keys}, values={self.values!r})"
+
+
+def _entries_of(group: str, given: Any) -> Dict[str, Any]:
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise TypeError(
+            f"typed: {group} must be a dict of column types, keyed by column "
+            f"name, got {given!r}"
+        )
+    return given
+
+
+def typed(
+    rows: Any,
+    *,
+    keys: Optional[Dict[str, Any]] = None,
+    values: Optional[Dict[str, Any]] = None,
+) -> Typed:
+    """``rows``, typed: the types of their columns, written on the data.
+    Mirrors JS ``typed(rows, { keys, values })``::
+
+        chart(typed(rows, values={"date": Unit.time()}))
+        chart(typed(survey, values={"response": Likert}))
+        chart(typed(stock, keys={"warehouse": {}, "month": Cell(Calendar.month)}))
+        derive(lambda d: typed(summarize(d), values={"day": Unit.time()}))
+
+    Args:
+        rows: The rows: a list of dicts, a dataframe, or rows already typed,
+            whose types the new ones are written over, and whose keys they
+            keep unless ``keys`` is given.
+        keys: The columns that together pick out one row, keyed by column
+            name, each with its type: what a ``values`` entry takes, a
+            ``Cell(...)`` for a column of cells, or ``{}`` for no type. With
+            one key or more, the rows must be unique on the keys. ``{}``
+            says no column picks out a row. Left out, the keys are not
+            declared and nothing is checked.
+        values: The types of the columns that hold the rows' values, keyed by
+            column name: a ``Unit`` (``Unit.time(zone=...)`` for a time), a
+            unit's name (``"km²"``), a ``Cell(...)``, or a column record
+            ``{"name": ..., "unit": ..., "merge": ..., "per": ...}``.
+            ``merge`` is how the value's entries from two cells of a key
+            combine: one ``Merge`` for every key, or a dict of them by key
+            name, where a key it does not name sums. ``per`` names the value
+            column that is the value's bottom, and takes no ``merge``. A
+            column is a key or a value, not both.
+
+    Returns:
+        The rows with their column types, which ``chart`` takes as data and
+        a ``derive`` function may return.
+    """
+    key_entries = _entries_of("keys", keys)
+    value_entries = _entries_of("values", values)
+    inherited = (
+        {**(rows.keys or {}), **rows.values} if isinstance(rows, Typed) else {}
+    )
+    key_names = (
+        list(key_entries)
+        if keys is not None
+        else list(rows.keys)
+        if isinstance(rows, Typed) and rows.keys is not None
+        else None
+    )
+    both = [c for c in value_entries if key_names is not None and c in key_names]
+    if both:
+        names = ", ".join(f'"{c}"' for c in both)
+        raise TypeError(
+            f"typed: {names} {'is' if len(both) == 1 else 'are'} in both keys "
+            "and values. A key picks out a row and a value says something "
+            "about it, so a column is one or the other."
+        )
+    types = {
+        **inherited,
+        **{c: _column_type_of(c, e) for c, e in key_entries.items()},
+        **{c: _column_type_of(c, e) for c, e in value_entries.items()},
+    }
+    base = rows.rows if isinstance(rows, Typed) else rows
+    if key_names is None:
+        return Typed(base, types)
+    return Typed(
+        base,
+        {c: t for c, t in types.items() if c not in key_names},
+        {c: types.get(c, {}) for c in key_names},
+    )
 
 
 # Color helpers (the scales themselves are the `Color` family, color.py)
@@ -2919,8 +3428,8 @@ def assign_gradient_color(gradient_config: dict, t: float) -> str:
 
     Python-side counterpart of `assignGradientColor` (colorSchemes.ts). Meant for
     use inside a `derive()` callback that needs to precompute a literal hex fill
-    (a raw `fill` channel) rather than going through the JS-side `color:
-    Color.gradient(...)` chart option. Gives the same hex as the JS function: evenly
+    (a raw `fill` channel) rather than going through a gradient in the chart's
+    `scales` option. Gives the same hex as the JS function: evenly
     spaced stops mixed linearly in CIE Lab (D65 white point, CSS Color 4
     conversions), clipped to the sRGB gamut and rounded to 8 bits per channel.
 
@@ -2965,7 +3474,7 @@ def assign_gradient_color(gradient_config: dict, t: float) -> str:
 # Layer selection
 
 
-def select_all(layer_name: str) -> _RefProxy:
+def select_all(layer_name: Union[str, Token]) -> _RefProxy:
     """
     Select all named nodes from a sibling chart — one ref per matching node.
 
@@ -2973,8 +3482,15 @@ def select_all(layer_name: str) -> _RefProxy:
     requires exactly one match). Used as the `chart(...)` data argument:
     `chart(select_all("bars"))`.
 
+    A path after it steps into each of those nodes, as a `ref`'s path steps
+    into one: `select_all("boxes").out` is every node named "out" inside a
+    box. `.path("in")` is the same for a name Python cannot write as an
+    attribute. A list of selections is their nodes, one selection after
+    another: `chart([select_all("days").down, select_all("moods").up])`.
+
     Args:
-        layer_name: Name of the layer to select (set via mark.name())
+        layer_name: Name of the layer to select (set via mark.name()), a
+            string or a `create_name(...)` token
 
     Returns:
         `_RefProxy` carrying `multiplicity="all"`.
@@ -3083,6 +3599,8 @@ class LengthValue(dict):
             return NotImplemented
         if "fr" in self:
             raise TypeError(f"fr({self['fr']}) + px: an fr weight takes no offset")
+        if "em" in self:
+            raise TypeError(f"em({self['em']}) + px: an em size takes no offset")
         if not math.isfinite(px):
             raise TypeError(f"percent(...) + px: px must be a finite number, got {px!r}")
         px = self.get("px", 0) + px
@@ -3134,6 +3652,21 @@ def fr(n: float) -> LengthValue:
     if not _is_number(n) or not (0 <= n < float("inf")):
         raise TypeError(f"fr(n): n must be a finite number, 0 or more, got {n!r}")
     return LengthValue({"type": "length", "fr": n})
+
+
+def em(k: float) -> LengthValue:
+    """
+    A font size of `k` times the base size of the ``Font.styles`` table it
+    is stated in: ``Font.styles({"title": {"size": em(1.5)}})``. It is a
+    length only in a font scale; anywhere else it is an error. Mirrors JS
+    `em(k)`.
+
+    Args:
+        k: The factor, a finite number above 0.
+    """
+    if not _is_number(k) or not (0 < k < float("inf")):
+        raise TypeError(f"em(k): k must be a finite number above 0, got {k!r}")
+    return LengthValue({"type": "length", "em": k})
 
 
 class FieldAccessor(dict):
@@ -3211,10 +3744,10 @@ class FieldAccessor(dict):
           ``.bin([Calendar.year, Calendar.month])``, one cell where one cell
           of each level meet, each level a part of the one before it (the
           June of 2015, labeled "Jun 2015").
-        - cells of one width (``.bin(Bin.step(0.5))``),
-          ``Bin.thresholds(...)``, a cell count or a list of edges
-          (``.bin(Bin.thresholds(20))``), or ``Bin.quantiles(...)``, a cell
-          count or a list of probabilities (``.bin(Bin.quantiles(10))``).
+        - cells of one width (``.bin(Binning.step(0.5))``),
+          ``Binning.thresholds(...)``, a cell count or a list of edges
+          (``.bin(Binning.thresholds(20))``), or ``Binning.quantiles(...)``, a cell
+          count or a list of probabilities (``.bin(Binning.quantiles(10))``).
           About 10 cells when none is given.
 
         A second ``.bin(...)`` splits each cell of the first, a chain:
@@ -3225,25 +3758,8 @@ class FieldAccessor(dict):
         empty cells are kept. Valid only in a `by` (domain) slot. Emits the
         wire op ``{"op": "bin", "partition": ...}``, one per ``.bin``."""
         op: dict = {"op": "bin"}
-        if isinstance(partition, (list, tuple)):
-            from ._generated import _OPTION_TYPES, _to_wire
-
-            calendar = _OPTION_TYPES["Calendar"]
-            if len(partition) < 2 or not all(
-                isinstance(p, dict) and p.get("kind") in calendar[2]
-                for p in partition
-            ):
-                raise TypeError(
-                    "field(...).bin: a product of bins is a list of two or more "
-                    "Calendar values, e.g. [Calendar.year, Calendar.month]; got "
-                    f"{partition!r}."
-                )
-            op["partition"] = [
-                _to_wire(calendar, p, f"field(...).bin[{i}]")
-                for i, p in enumerate(partition)
-            ]
-        elif partition is not None:
-            op["partition"] = _check_bin("field", partition, "field(...).bin")
+        if partition is not None:
+            op["partition"] = _bin_step_wire(partition, "field(...).bin")
         return self._with_op(op)
 
     def drop_nulls(self) -> "FieldAccessor":
@@ -3285,6 +3801,85 @@ class FieldAccessor(dict):
         field. Valid only in a value (size/pos) slot."""
         return self._with_op({"op": "distinct"})
 
+    def map(
+        self, fn: Callable[..., Any], *, unit: Any = None
+    ) -> "FieldAccessor":
+        """Map each value of the group to a new one, ``fn(x, i, xs)``, with
+        ``xs`` all the values. ``fn`` may take fewer arguments
+        (``lambda x: x * 2``), as in JS. ``unit`` is the new values' unit;
+        without one their unit is unknown, and they cannot be summed or
+        stacked. Mirrors JS ``field(name).map(fn, { unit })``.
+
+        JS calls ``fn`` across the bridge once per spec, with every group's
+        values."""
+        where = f'field("{self["name"]}").map(...)'
+        call = _positional_call(fn, where)
+
+        def all_groups(groups: List[List[Any]]) -> List[List[Any]]:
+            return [
+                [_check_step_value(call(x, i, xs), where) for i, x in enumerate(xs)]
+                for xs in groups
+            ]
+
+        return self._with_op(_step_op("map", all_groups, unit, where))
+
+    def reduce(self, fn: Callable[[List[Any]], Any], *, unit: Any = None) -> Any:
+        """Fold the group's values into one result, ``fn(xs)``, once per
+        group. The result is lifted by its shape: a number is one value, and
+        a dict an object with one method per key, read with ``s.lo()``. A
+        list is an error, and nothing chains after a value. ``unit`` is one
+        unit for every number of the result, or a dict that mirrors its
+        shape; a number whose unit is not declared cannot be summed or
+        stacked. Mirrors JS ``field(name).reduce(fn, { unit })``.
+
+        A Python reduce cannot return a function of t (``fun``): layout
+        reads a function synchronously, and the bridge is asynchronous."""
+        where = f'field("{self["name"]}").reduce(...)'
+
+        def all_groups(groups: List[List[Any]]) -> List[Any]:
+            return [_check_step_value(fn(xs), where) for xs in groups]
+
+        return _LiftedField(self._with_op(_step_op("reduce", all_groups, unit, where)))
+
+    def _dist_member(self, name: str, args: Optional[List[Any]] = None) -> "FieldAccessor":
+        """The member ``name`` of the distribution the column holds."""
+        op: dict = {"op": "member", "name": name}
+        if args:
+            op["args"] = list(args)
+        return self._with_op(op)
+
+    def density(self) -> "FieldAccessor":
+        """The density of the distribution the column holds: for a kernel
+        density (``derive(kde("x"))``), the values' count per unit of the
+        column, so the densities of several groups add up. Valid only in a
+        channel of ``ribbon`` or ``line``, and only on a column that holds a
+        distribution. Mirrors JS ``field(name).density()``."""
+        return self._dist_member("density")
+
+    def domain(self) -> "FieldAccessor":
+        """``t`` over the interval :meth:`density` is drawn over: the
+        position channel that reads the density at the mark's parameter. In
+        the column's unit. Only on a column that holds a distribution."""
+        return self._dist_member("domain")
+
+    def cdf(self) -> "FieldAccessor":
+        """The share of the distribution's mass at or below t, the integral
+        of its density over its mass. A ratio. Valid only in a channel of
+        ``ribbon`` or ``line``, and only on a column that holds a
+        distribution."""
+        return self._dist_member("cdf")
+
+    def quantile(self, p: float) -> "FieldAccessor":
+        """The value with the share ``p`` of the distribution's mass at or
+        below it, the inverse of its cdf: ``quantile(0.5)`` is ``median()``.
+        In the column's unit. Only on a column that holds a distribution."""
+        if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0 <= p <= 1:
+            raise ValueError(
+                f'field("{self["name"]}").quantile(p): p must be a number in '
+                f"[0, 1], got {p!r}."
+            )
+        return self._dist_member("quantile", [p])
+
     def between(
         self, lo: float, hi: float, *, closed: Optional[str] = None
     ) -> "FieldPredicate":
@@ -3311,6 +3906,101 @@ class FieldAccessor(dict):
         if closed is not None:
             pred["closed"] = closed
         return pred
+
+
+def _positional_call(fn: Callable[..., Any], where: str) -> Callable[..., Any]:
+    """``fn`` called with as many of its arguments as it takes. JS calls a
+    function with every argument and drops the ones it does not take;
+    Python raises, so a ``lambda x: ...`` is called with ``x`` alone."""
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return fn
+    if any(p.kind == p.VAR_POSITIONAL for p in params):
+        return fn
+    n = sum(
+        1 for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)
+    )
+    if n == 0:
+        raise TypeError(f"{where}: the function takes no arguments; it takes x.")
+    return lambda *args: fn(*args[:n])
+
+
+def _check_step_value(value: Any, where: str) -> Any:
+    """A map's or a reduce's result, checked as it crosses to JS: a
+    function cannot cross (see ``fun``), and a list is not one result."""
+    if callable(value):
+        raise TypeError(
+            f"{where} returned a function. A function of t is read during "
+            "layout, which is synchronous, but a Python function can only be "
+            "called across the bridge, which is asynchronous, so a Python "
+            "reduce cannot give one yet. Return its values at sample points "
+            "as rows instead, or write the reduce in JS."
+        )
+    if isinstance(value, (list, tuple)):
+        raise TypeError(
+            f"{where} returned a list. A reduce returns a number or a dict "
+            "of them; for several values, return a dict ({'lo': ..., 'hi': "
+            "...}) and read its members (s.lo())."
+        )
+    if isinstance(value, dict):
+        for v in value.values():
+            _check_step_value(v, where)
+    return value
+
+
+def _unit_spec(unit: Any, where: str) -> Any:
+    """The ``unit`` option of ``map`` or ``reduce`` as the wire writes it:
+    a unit's traits, a unit's name, or a dict that mirrors the result."""
+    if isinstance(unit, Unit):
+        return copy.deepcopy(unit._type)
+    if isinstance(unit, str):
+        return unit
+    if isinstance(unit, dict):
+        return {k: _unit_spec(v, f"{where}[{k!r}]") for k, v in unit.items()}
+    raise TypeError(
+        f"{where}: unit must be a Unit, a unit's name, or a dict of them, "
+        f"got {unit!r}."
+    )
+
+
+def _step_op(kind: str, fn: Callable, unit: Any, where: str) -> dict:
+    """The wire op of a Python ``map`` or ``reduce``."""
+    op: dict = {"op": kind, "fn": _PendingGroupStep(fn)}
+    if unit is not None:
+        op["unit"] = _unit_spec(unit, f"{where} unit")
+    return op
+
+
+class _LiftedField:
+    """What ``field(name).reduce(fn)`` gives: the expression, whose every
+    attribute is a member of the reduce's result, a method that reads it
+    (``s.lo()``). The shape of the result is known only when the reduce
+    runs in JS, so a member is checked there: a member of a number is an
+    error. Mirrors the proxy ``lifted`` in JS ``fieldExpr.ts``."""
+
+    __slots__ = ("_wire",)
+
+    def __init__(self, wire: "FieldAccessor"):
+        object.__setattr__(self, "_wire", wire)
+
+    def __getattr__(self, name: str) -> Callable[..., "_LiftedField"]:
+        if name.startswith("_"):
+            raise AttributeError(name)
+
+        def member(*args: Any) -> "_LiftedField":
+            op: dict = {"op": "member", "name": name}
+            if args:
+                op["args"] = list(args)
+            return _LiftedField(self._wire._with_op(op))
+
+        return member
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        raise AttributeError("a reduce's result is immutable.")
+
+    def __repr__(self) -> str:
+        return f"<field({self._wire['name']!r}).reduce(...)>"
 
 
 class FieldPredicate(dict):
@@ -3352,8 +4042,8 @@ def field(name: str) -> FieldAccessor:
     trichotomy). Equivalent to passing a bare field-name string. Use it when
     a field name could be read as a literal, or to chain a pipeline.
 
-    A column's unit is declared in the chart's schema
-    (``Unit("USD")``), not here. A column with no declared unit may
+    A column's unit is declared on the data with ``typed``
+    (``typed(rows, values={"col": Unit("USD")})``), not here. A column with no declared unit may
     share an axis with any other.
 
     The returned `FieldAccessor` is chainable, mirroring JS's
@@ -3367,6 +4057,32 @@ def field(name: str) -> FieldAccessor:
         name: The field name to read from each row.
     """
     return FieldAccessor({"type": "field", "name": name})
+
+
+def fun(at: Any, *, domain: Any, knots: Any = None) -> Any:
+    """
+    A function value: a function of t over ``domain``, ``(min, max)``,
+    which the shape form of ``ribbon`` and ``line`` reads at one parameter t.
+    Mirrors JS ``fun(at, { domain })`` (``src/ast/groupExpr.ts``).
+
+    Not supported from Python yet: it always raises.
+
+    Raises:
+        NotImplementedError: always.
+    """
+    # TODO(#1369): a Python function value needs the bridge to read
+    # it at t. Layout and drawing read a function value synchronously, many
+    # times (to find its extent, and to draw it to half a pixel), but the
+    # bridge to the Python kernel is asynchronous, so there is no call that
+    # can answer `at(t)` in the middle of layout. A function built in JS
+    # (`field(...).reduce` returning `fun(...)` in a JS spec) works.
+    raise NotImplementedError(
+        "fun(at, domain=...): a function value is read at t during layout, "
+        "which is synchronous, but a Python function can only be called "
+        "across the bridge, which is asynchronous. Python cannot give a "
+        "function value yet; give the function's values at sample points as "
+        "rows instead: ribbon(x='t', h='value')."
+    )
 
 
 class ChunkKey(dict):
@@ -3393,44 +4109,68 @@ def chunk(size: int) -> ChunkKey:
     return ChunkKey({"type": "chunk", "size": size})
 
 
+def _bin_step_wire(partition: Any, where: str) -> Any:
+    """The wire form of the cutting a field is binned by: a Calendar value,
+    a ``Binning`` call, or a product of two or more Calendar values (a
+    list), as ``field(x).bin`` and ``Cell`` take it. JS ``checkBinStep``
+    in cells.ts."""
+    from ._generated import _OPTION_TYPES, _to_wire
+
+    if isinstance(partition, (list, tuple)):
+        calendar = _OPTION_TYPES["Calendar"]
+        if len(partition) < 2 or not all(
+            isinstance(p, dict) and p.get("kind") in calendar[2]
+            for p in partition
+        ):
+            raise TypeError(
+                f"{where}: a product of bins is a list of two or more "
+                "Calendar values, e.g. [Calendar.year, Calendar.month]; got "
+                f"{partition!r}."
+            )
+        return [
+            _to_wire(calendar, p, f"{where}[{i}]") for i, p in enumerate(partition)
+        ]
+    return _check_bin("field", partition, where)
+
+
 def _check_bin(key: str, value: Any, where: str) -> Dict[str, Any]:
     """The cells a key is binned into, in their wire form, on the key that
     takes them: ``"field"`` for ``field(x).bin(...)``, which takes a Calendar
-    value, ``Bin.step``, ``Bin.thresholds`` and ``Bin.quantiles``, and
+    value, ``Binning.step``, ``Binning.thresholds`` and ``Binning.quantiles``, and
     ``"struct"`` for
-    ``struct(x=..., y=...).bin(...)``, which takes ``Bin.hex`` and
-    ``Bin.voronoi``. A kind of the other key is a TypeError naming the key
+    ``struct(x=..., y=...).bin(...)``, which takes ``Binning.hex`` and
+    ``Binning.voronoi``. A kind of the other key is a TypeError naming the key
     that takes it. The kinds of each key are the ``Partition`` and
-    ``StructBin`` option types, each one tagged union (gofish-ir
-    ``BIN_KINDS``). Mirrors JS ``Frontend.checkPartition`` and
-    ``Frontend.checkStructBin``."""
+    ``StructBinning`` option types, each one tagged union (gofish-ir
+    ``BINNING_KINDS``). Mirrors JS ``Frontend.checkPartition`` and
+    ``Frontend.checkStructBinning``."""
     from ._generated import _OPTION_TYPES, _to_wire
 
-    own, other = ("Partition", "StructBin") if key == "field" else ("StructBin", "Partition")
+    own, other = ("Partition", "StructBinning") if key == "field" else ("StructBinning", "Partition")
     kind = value.get("kind") if isinstance(value, dict) else None
     # A Calendar value bins one field only: on a struct it is no other
     # key's kind, just not one of the struct's.
     if kind in _OPTION_TYPES[other][2] and kind not in _OPTION_TYPES["Calendar"][2]:
         if key == "field":
             raise TypeError(
-                f"{where}: Bin.{kind} bins two fields together into cells of "
-                f"the plane. Bin them with struct(x=..., y=...).bin(Bin.{kind}(...)); "
-                "field(x).bin takes Bin.step(size), Bin.thresholds(count_or_edges), "
-                "Bin.quantiles(count_or_probabilities), or a Calendar value."
+                f"{where}: Binning.{kind} bins two fields together into cells of "
+                f"the plane. Bin them with struct(x=..., y=...).bin(Binning.{kind}(...)); "
+                "field(x).bin takes Binning.step(size), Binning.thresholds(count_or_edges), "
+                "Binning.quantiles(count_or_probabilities), or a Calendar value."
             )
         raise TypeError(
-            f"{where}: Bin.{kind} bins one field. Bin each field with "
-            f"field(x).bin(Bin.{kind}(...)); struct(x=..., y=...).bin takes "
-            "Bin.hex(radius=...) or Bin.voronoi(seeds=...)."
+            f"{where}: Binning.{kind} bins one field. Bin each field with "
+            f"field(x).bin(Binning.{kind}(...)); struct(x=..., y=...).bin takes "
+            "Binning.hex(radius=...) or Binning.voronoi(seeds=...)."
         )
     if kind not in _OPTION_TYPES[own][2]:
         expected = (
-            "a Calendar value (Calendar.month, ...), Bin.step(size), "
-            "Bin.thresholds(count_or_edges), or "
-            "Bin.quantiles(count_or_probabilities)"
+            "a Calendar value (Calendar.month, ...), Binning.step(size), "
+            "Binning.thresholds(count_or_edges), or "
+            "Binning.quantiles(count_or_probabilities)"
             if key == "field"
-            else "a call in the Bin family, Bin.hex(radius=...) or "
-            "Bin.voronoi(seeds=...)"
+            else "a call in the Binning family, Binning.hex(radius=...) or "
+            "Binning.voronoi(seeds=...)"
         )
         raise TypeError(f"{where}: expected {expected}, got {value!r}")
     return _to_wire(_OPTION_TYPES[own], value, where)
@@ -3441,13 +4181,13 @@ class StructAccessor(dict):
     The ``{type: "struct", fields: {x, y}, ops?}`` wire shape: a key that
     reads two fields at once, built by :func:`struct`. Mirrors JS's
     ``StructExpr`` (``ast/structExpr.ts``). Its one op is ``bin``, which takes
-    a call in the ``Bin`` family; the JS side bins the rows.
+    a call in the ``Binning`` family; the JS side bins the rows.
     """
 
     def bin(self, cells: Dict[str, Any]) -> "StructAccessor":
         """Map each row's point ``(x, y)`` to its cell in ``cells``, a call
-        in the ``Bin`` family: ``Bin.hex(radius=...)`` or
-        ``Bin.voronoi(seeds=...)``. The groups are the cells over the two
+        in the ``Binning`` family: ``Binning.hex(radius=...)`` or
+        ``Binning.voronoi(seeds=...)``. The groups are the cells over the two
         columns' domain in the chart's data, so every group of a split sees
         the same cells, and empty cells are kept. Emits the wire op
         ``{"op": "bin", "partition": ...}``."""
@@ -3478,11 +4218,11 @@ def struct(*, x: str, y: str) -> StructAccessor:
     """
     A key that reads two fields at once, named after polars' ``pl.struct``:
     ``struct(x="lon", y="lat")``. ``x`` and ``y`` name the column read on each
-    axis. Bin it with ``.bin(...)``, a call in the ``Bin`` family, to give
+    axis. Bin it with ``.bin(...)``, a call in the ``Binning`` family, to give
     each group its cell of the plane:
 
         chart(airports).flow(
-            partition(by=struct(x="longitude", y="latitude").bin(Bin.hex(radius=1)))
+            partition(by=struct(x="longitude", y="latitude").bin(Binning.hex(radius=1)))
         ).mark(region(fill=field("longitude").count()))
 
     Mirrors JS ``struct({ x, y })``. A struct is a key only once it is binned.
@@ -3533,76 +4273,56 @@ def repeat(row: dict, field: str) -> List[dict]:
     return [row] * n
 
 
-def quantile_rows(rows: List[dict], *, x: str, density: str, n: int) -> List[dict]:
+def kde(
+    column: str, *, bandwidth: Optional[float] = None
+) -> Callable[[List[dict]], List[dict]]:
     """
-    ``n`` rows at the quantiles of the density that ``rows`` sample, one at
-    each probability ``(i + 0.5) / n``, so ``Bin.quantiles`` and
-    ``field(x).median()`` over them read the curve, not the grid. Mirrors JS
-    ``quantileRows``.
+    A derive helper, ``derive(kde("x"))``: the rows going in are a sample of
+    the column ``column``, and the one row coming out holds, in that column,
+    the sample smoothed by a normal kernel, a distribution. ``field(column)``'s
+    members read it: ``density()``, ``domain()``, ``cdf()``, ``quantile(p)``,
+    ``median()``, ``mean()``, and ``.bin(Binning.quantiles(n))`` cuts it at its
+    own quantiles. Mirrors JS ``kde(column, { bandwidth })``.
 
-    The rows are a grid of one curve, one row per position, in any order. The density is taken to
-    be linear between grid points, integrated by the trapezoid rule, and each
-    quantile is read off the result by linear interpolation. Each row made
-    holds ``x`` and every other column whose value is the same in all rows
-    (a group's ``month``); columns that vary are dropped.
+    The row also holds every other column whose value is the same in all the
+    rows (a group's species, after a split by it), and nothing else. In a
+    flow after a split, ``derive`` runs once per group, so each group's column
+    holds its own distribution. No rows give no row. Missing values are left
+    out of the sample.
 
-    A shortcut until first-class distributions (#980) replace it.
+    The distribution is data, ``{"type": "dist", "family": "kde", "params":
+    {"values": [...], "bandwidth": ...}}``, and JS computes it.
 
     Args:
-        rows: The grid rows, each a dict with ``x`` and ``density``.
-        x: The column of the grid's positions.
-        density: The column of the density, finite and 0 or more. It need
-            not integrate to 1.
-        n: How many rows to make, a whole number, 1 or more.
+        column: The column of the sample's values.
+        bandwidth: The standard deviation of each value's kernel, in the
+            column's unit. Silverman's rule (R's ``bw.nrd0``) when omitted.
     """
-    where = "quantile_rows(...)"
-    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
-        raise ValueError(f"{where}: n must be a whole number, 1 or more, got {n!r}.")
-    grid = []
-    for r in rows:
-        at, d = r.get(x), r.get(density)
-        if isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at):
-            raise ValueError(f'{where}: the column "{x}" must hold finite numbers, got {at!r}.')
-        if isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d) or d < 0:
-            raise ValueError(
-                f'{where}: the column "{density}" must hold finite numbers, 0 or more, got {d!r}.'
-            )
-        grid.append((float(at), float(d)))
-    grid.sort(key=lambda p: p[0])
-    # A grid has one density at each position: two rows at one position are
-    # two curves mixed together.
-    for i in range(1, len(grid)):
-        if grid[i][0] == grid[i - 1][0]:
-            raise ValueError(
-                f'{where}: two rows have "{x}" {grid[i][0]:g}, so these rows hold '
-                f"more than one curve. Call quantile_rows on each curve's rows: "
-                f"inside derive, after the flow splits the curves apart."
-            )
-    cdf = [0.0]
-    for i in range(1, len(grid)):
-        cdf.append(cdf[-1] + (grid[i][0] - grid[i - 1][0]) * (grid[i][1] + grid[i - 1][1]) / 2)
-    total = cdf[-1]
-    if not total > 0:
-        raise ValueError(
-            f'{where}: the density "{density}" has no area over "{x}", so it has '
-            f"no quantiles. It needs two or more grid points with some density."
-        )
-    first = rows[0]
-    constant = {
-        k: v
-        for k, v in first.items()
-        if k not in (x, density) and all(k in r and r[k] == v for r in rows)
-    }
-    out = []
-    j = 0
-    for i in range(n):
-        target = (i + 0.5) / n * total
-        while cdf[j + 1] < target:
-            j += 1
-        span = cdf[j + 1] - cdf[j]
-        t = (target - cdf[j]) / span if span > 0 else 0.0
-        out.append({**constant, x: grid[j][0] + t * (grid[j + 1][0] - grid[j][0])})
-    return out
+    if bandwidth is not None and (
+        isinstance(bandwidth, bool)
+        or not isinstance(bandwidth, (int, float))
+        or not math.isfinite(bandwidth)
+        or not bandwidth > 0
+    ):
+        raise ValueError(f"kde: bandwidth must be a positive number, got {bandwidth!r}.")
+
+    def smooth(rows: List[dict]) -> List[dict]:
+        if not rows:
+            return []
+        first = rows[0]
+        same = {
+            k: v
+            for k, v in first.items()
+            if k != column and all(k in r and r[k] == v for r in rows)
+        }
+        params: Dict[str, Any] = {
+            "values": [r.get(column) for r in rows if r.get(column) is not None]
+        }
+        if bandwidth is not None:
+            params["bandwidth"] = bandwidth
+        return [{**same, column: {"type": "dist", "family": "kde", "params": params}}]
+
+    return smooth
 
 
 # Mark factory functions
@@ -3617,9 +4337,13 @@ def quantile_rows(rows: List[dict], *, x: str, density: str, n: int) -> List[dic
 
 
 def line(children: Optional[List["Mark"]] = None, **options: Any) -> Mark:
-    """Line mark — a center-mode connector (the path between mark centers).
+    """Line mark: a path.
 
-    Three forms:
+    Given ``x`` and ``y``, the shape form: ``line(x="date", y="price")``
+    draws one path per group through its rows, sorted by ``x``.
+
+    Without them, a center-mode connector (the path between mark centers),
+    in three forms:
       - combinator form ``line([ref(a), ref(b)], dir="x")`` — the low-level
         connector over explicitly listed children (the drop-in for the removed
         ``connect``). ``source``/``target`` pin each endpoint to a normalized
@@ -3652,10 +4376,15 @@ def line(children: Optional[List["Mark"]] = None, **options: Any) -> Mark:
 
 
 def ribbon(children: Optional[List["Mark"]] = None, **options: Any) -> Mark:
-    """Ribbon mark — an edge-mode connector: a filled band between the facing
-    edges of consecutive marks (areas, streamgraphs, sankey ribbons).
+    """Ribbon mark: a filled band.
 
-    Three forms, like :func:`line`: combinator form
+    Given ``x`` (with ``h``) or ``y`` (with ``w``), the shape form:
+    ``ribbon(x="date", h="count")`` draws one band per group from 0 to ``h``
+    at each row's ``x``, sorted by ``x``.
+
+    Without them, an edge-mode connector: a filled band between the facing
+    edges of consecutive marks (streamgraphs, sankey ribbons), in three forms
+    like :func:`line`: combinator form
     ``ribbon([ref(a), ref(b)], dir="x")`` (the low-level connector over listed
     children — drop-in for the removed ``connect``), bag form fused over the
     chart's own flow (split inferred, or pinned with ``along="year"`` — see
@@ -3681,11 +4410,14 @@ def enclose(children: Optional[List["Mark"]] = None, **options: Any) -> Mark:
     a ``shape`` from the ``Shape`` family: the padded bounding box
     (``Shape.box(rx=..., ry=...)``, the default), the smallest ellipse around
     the members (``Shape.oval()``), the padded members with arc corners
-    (``Shape.arcs(radius=...)``), or a smooth region (``Shape.blob(...)``,
-    ``Shape.hull(...)``, ``Shape.spine(...)``).
+    (``Shape.fillet(radius=...)``), or a smooth region (``Shape.blob(...)``,
+    ``Shape.hull(...)``, ``Shape.spine(...)``). ``avoiding`` keeps every
+    shape out of the nodes it names, ``clearance`` away.
 
     Three forms: combinator form ``enclose([a, c], ...)`` (fresh children are
-    laid out as ``layer`` lays them out; ``ref(...)`` children and
+    laid out in the box it is handed less ``padding`` on each side, with
+    their baselines at its origin, which it passes up unchanged;
+    ``ref(...)`` children and
     ``.relate()`` operands are enclosed where they are); bag form
     ``chart(select_all("points")).flow(group(by="species"))
     .mark(enclose(...))``, one outline per group; and flow-step form
@@ -3841,8 +4573,123 @@ def offset(
     return OffsetMark("offset", child=child, x=x, y=y)
 
 
+class DomainSource:
+    """Chart data read off a scale, made by :func:`domain`. Mirrors JS
+    ``DomainSource``."""
+
+    def __init__(self, field: str, **reading: int):
+        self._field = field
+        self._reading = reading
+
+    def ticks(self, count: int = 10) -> "DomainSource":
+        """About ``count`` round values inside a continuous domain."""
+        return DomainSource(self._field, ticks=count)
+
+    def sample(self, count: int) -> "DomainSource":
+        """``count`` evenly spaced values of a continuous domain, 2 or more,
+        both ends included."""
+        return DomainSource(self._field, sample=count)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"type": "domain", "field": self._field, **self._reading}
+
+
+def domain(field: str) -> DomainSource:
+    """
+    Chart data read off a scale: one row per value of the scale the scope
+    around the chart has for ``field``, each value under ``field``.
+
+        chart(domain("species")).flow(spread(dir="y")).mark(...)
+        chart(domain("count").ticks(3))
+
+    Args:
+        field: A key of ``scales``: a declared unit's name, or the name of a
+            column in no declared unit.
+    """
+    return DomainSource(field)
+
+
+def legend(field: str, legend: Optional[Dict[str, Any]] = None) -> Mark:
+    """
+    The legend of a color field, as a node to place by hand. The chart's own
+    legend block does not draw it again.
+
+        layer([plot.name("plot"), legend("species").name("key")]).relate(...)
+
+    Args:
+        field: A key of ``scales``: a declared unit's name, or the name of a
+            column in no declared unit.
+        legend: A member of the ``Legend`` family (``Legend.swatches(dir="x")``).
+            Omitted, the one the field's ``scales`` entry states, else
+            ``Legend.ramp`` for a gradient and ``Legend.swatches`` for a palette.
+    """
+    from ._generated import _to_wire
+
+    if legend is None:
+        return Mark("legend", field=field)
+    return Mark("legend", field=field, legend=_to_wire(("ref", "Legend"), legend, "legend"))
+
+
+class _Choice(dict):
+    """The wire form of a ``FirstFit``."""
+
+
+class FirstFit:
+    """A ``first_fit([a, b, c])`` choice: the alternatives, in order. Mirrors
+    JS ``firstFit`` (``packages/gofish-graphics/src/ast/choice/firstFit.ts``).
+
+    A spec with choices stands for the straightline specs that take one
+    alternative for each choice. The render draws the first whose layout
+    draws nothing past its size and has no two labels overlapping; with
+    several choices, the one written later gives way first. It is a value:
+    it sits where its alternatives would, in a mark position, as a chart's
+    options (``chart(data, first_fit([...]))``), and in the option fields
+    that take one (``axes.x.label``, ``axes.x.label.angle``).
+    """
+
+    _name = None
+
+    def __init__(self, alternatives: List[Any]) -> None:
+        if len(alternatives) == 0:
+            raise ValueError("first_fit: give at least one alternative")
+        self.alternatives = list(alternatives)
+
+    def children(self) -> List[Any]:
+        """The mark positions a choice of marks holds: its alternatives."""
+        return [a for a in self.alternatives if hasattr(a, "children")]
+
+    def to_wire(self, write: Callable[[Any], Any]) -> dict:
+        """The choice's wire form, each alternative written by ``write``."""
+        return _Choice(
+            type="firstFit", alternatives=[write(a) for a in self.alternatives]
+        )
+
+    def to_dict(self, payload: "_Payload") -> dict:
+        """A choice in a mark position: the choice of its marks' IR."""
+        return self.to_wire(lambda alt: _as_mark(alt).to_dict(payload))
+
+
+def first_fit(alternatives: List[Any]) -> FirstFit:
+    """A choice among ``alternatives``, tried in order: the render draws the
+    first straightline spec whose layout fits its size with no two labels
+    overlapping, and, when none does, the least bad, the earlier on a tie.
+
+        chart(visits, first_fit([dict(w=360, h=180, axes=True), dict(axes=False)]))
+        .mark(first_fit([rect(h="count").label("caption"), rect(h="count")]))
+        chart(data, axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}})
+
+    Args:
+        alternatives: The alternatives, in the order they are tried: marks,
+            chart options (dicts of ``chart`` keywords), or values of an
+            option field that takes a choice.
+    """
+    return FirstFit(list(alternatives))
+
+
 def chart(
     data: Any = _PREVIOUS_LAYER_MARKS,
+    choice: Optional[FirstFit] = None,
+    /,
     **options: Any,
 ) -> ChartBuilder:
     """
@@ -3851,8 +4698,8 @@ def chart(
     Chart-level options are keyword arguments (the JS options object
     ``chart(data, { axes, coord, ... })`` becomes kwargs):
 
-        chart(data, color=Color.palette("tableau10"))
-        chart(data, color=Color.gradient("blues"), coord=Coord.clock())
+        chart(data, scales={"discrete": {"color": Color.palette("tableau10")}})
+        chart(data, scales={"continuous": {"color": Color.gradient("blues")}}, coord=Coord.clock())
 
     Axes are a chart option (``.render(axes=...)`` can also set them, as in
     JS). ``axes`` accepts:
@@ -3866,36 +4713,52 @@ def chart(
 
         chart(data, axes=True)
         chart(data, axes={"x": {"title": "Year"}, "y": True})
-        chart(data, coord=Coord.clock(), axes=True, padding=80)   # polar chart
+        chart(data, coord=Coord.clock(), axes=True)   # polar chart
 
     Per-operator overrides use the same shape on spread()/scatter():
 
         spread(by="species", dir="x", axes={"x": True, "y": False})
 
-    ``schema`` declares column types, keyed by column name (see ``Unit``,
-    ``Domain`` and ``Trait``):
+    The data's column types are written on the data with ``typed`` (see
+    ``Unit``, ``Domain`` and ``Trait``):
 
         Likert = Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])
-        chart(survey, schema={"response": Likert})
-        chart(ledger, schema={"balance": {"name": "Balance", "unit": USD}})
+        chart(typed(survey, values={"response": Likert}))
+        chart(typed(ledger, values={"balance": {"name": "Balance", "unit": USD}}))
 
     Keys inside the per-axis dict are snake_case like every kwarg; an
     unknown key (such as the old flat ``"label_angle"``) raises TypeError
     naming the keys it takes.
 
     Args:
-        data: Input data, or `ref(name)` / `select_all(name)` for cross-chart
-            layer references
+        data: Input data (rows, or rows with their column types,
+            ``typed(...)``), or `ref(name)` / `select_all(name)` (or a list of
+            ``select_all``s) for cross-chart layer references
         **options: Chart options as keywords — ``w``, ``h``, ``coord``,
-            ``color``, ``axes``, ``legend``, ``padding``, ``schema``. Any
-            other keyword raises TypeError.
+            ``axes``, ``legend``, ``padding``, ``background``, ``scales``,
+            ``effect``. Any other keyword raises TypeError.
 
     Returns:
         ChartBuilder instance
     """
-    if options.get("schema") is not None:
-        options["schema"] = _schema_wire(options["schema"])
-    return ChartBuilder(data, _chart_opts(**options) or None)
+    if choice is not None:
+        if not isinstance(choice, FirstFit) or options:
+            raise TypeError(
+                "chart(data, choice): the second argument is a first_fit([...]) "
+                "of option dicts, given instead of keyword options"
+            )
+        return ChartBuilder(data, _chart_options(choice))
+    return ChartBuilder(data, _chart_options(options) or None)
+
+
+def _chart_options(options: Union[Dict[str, Any], FirstFit]) -> Dict[str, Any]:
+    """A chart's options in wire form, or those of each alternative of a
+    choice of them."""
+    if isinstance(options, FirstFit):
+        return options.to_wire(_chart_options)
+    opts = _chart_opts(**options)
+    _scan_options("chart", opts, choices=True)
+    return opts
 
 
 # A callback, as a payload records it: the rows JS calls it with and the
@@ -3935,7 +4798,16 @@ class _Payload:
         self._names: Dict[str, str] = {}
 
     def table(self, data: Any) -> dict:
-        """The data IR of a chart over ``data``: its table's id."""
+        """The data IR of a chart over ``data``: its table's id, and, for
+        rows ``typed(...)``, their column types (``keys``, when declared,
+        and ``values``, when any). The types are on the reference, so the
+        same rows typed two ways are one table."""
+        if isinstance(data, Typed):
+            return {
+                **self.table(data.rows),
+                **({"keys": data.keys} if data.keys is not None else {}),
+                **({"values": data.values} if data.values else {}),
+            }
         table_id = self._ids.get(id(data))
         if table_id is None:
             table_id = f"t{len(self._ids)}"
@@ -4137,8 +5009,9 @@ def _render_widget(
     w: int,
     h: int,
     axes: Optional[Any],
-    legend: Optional[bool],
+    legend: Optional[Any],
     debug: bool,
+    strict: bool,
 ):
     """Render ``root`` as a notebook widget: its document and the callbacks
     it names. The options are the JS ``.render(container, options)``
@@ -4154,6 +5027,7 @@ def _render_widget(
         axes=axes,
         legend=legend,
         debug=debug,
+        strict=strict,
     )
 
 
@@ -4195,8 +5069,9 @@ class LayerBuilder(_Root):
         w: int = 800,
         h: int = 600,
         axes: Optional[Any] = None,
-        legend: Optional[bool] = None,
+        legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """
         Render the chain as an anywidget for Jupyter notebooks.
@@ -4208,16 +5083,21 @@ class LayerBuilder(_Root):
             h: Height of the whole graphic in pixels, axes and legend included
             axes: Draw axes (the JS render option ``axes``). Leave unset to
                 use the root tier's own ``axes`` option.
-            legend: Draw the color legend (the JS render option ``legend``).
+            legend: The legend block (the JS render option ``legend``):
+                ``True``, ``False``, or a dict such as
+                ``{"side": "top", "title": "Catch"}``.
                 Leave unset for the default; a ``chart()`` ``legend`` option
                 wins over this one.
             debug: Whether to enable debug mode
+            strict: Whether a note the checks find (``widget.diagnostics``),
+                such as a sum of a number whose merge is not declared, is
+                an error instead (the JS render option ``strict``)
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug
+            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
 
     def save(
@@ -4226,12 +5106,13 @@ class LayerBuilder(_Root):
         w: int = 800,
         h: int = 600,
         axes: Optional[Any] = None,
-        legend: Optional[bool] = None,
+        legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
     ):
         """Save the chain's render to ``path`` (see ``ChartBuilder.save``)."""
         widget = self.render(
-            w=w, h=h, axes=axes, legend=legend, debug=debug
+            w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
         )
         widget.save(path)
         return widget

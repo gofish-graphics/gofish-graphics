@@ -1,4 +1,4 @@
-import { resolveColorChannel } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
 import type { DisplayList } from "gofish-ir";
@@ -22,16 +22,17 @@ import { aesthetic, continuous, Domain } from "../domain";
 import { UnderlyingSpace, pointOrMagnitude } from "../underlyingSpace";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
+import { DEFAULT_TONE } from "../roles";
 /* Implementation inspired by https://web.archive.org/web/20220808041640/http://bl.ocks.org/herrstucki/6199768 */
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Petal = ({
-  fill = "black",
+  fill = DEFAULT_TONE.ink,
   stroke = fill,
   strokeWidth = 0,
   ...fancyDims
 }: {
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
 } & FancyDims<MaybeValue<number>>) => {
   // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
@@ -42,9 +43,8 @@ export const Petal = ({
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
-      // Seed the unit color scale. Prefer whichever channel is data-driven, so
-      // `fill: "species"` registers its category (like rect/ellipse do).
-      color: isValue(fill) ? fill : stroke,
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       // inferDomains: () => {
       //   return [
@@ -85,14 +85,8 @@ export const Petal = ({
 
         return {
           intrinsicDims: [
-            {
-              min: 0,
-              size: w,
-            },
-            {
-              min: 0,
-              size: h,
-            },
+            { min: 0, size: w, embedded: dims[0].embedded },
+            { min: 0, size: h, embedded: dims[1].embedded },
           ],
           transform: {
             /* TODO: handle the case where they are scaled... */
@@ -109,7 +103,7 @@ export const Petal = ({
       // direction of its angular center, baked into each point before
       // `toPixel`.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel },
+        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -119,10 +113,9 @@ export const Petal = ({
         const isYEmbedded = dims[1].embedded;
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill;
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill;
 
         // Both aesthetic — transformed point rect.
         if (!isXEmbedded && !isYEmbedded) {

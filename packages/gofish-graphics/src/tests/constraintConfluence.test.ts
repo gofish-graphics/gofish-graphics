@@ -20,11 +20,14 @@ import {
 } from "../ast/constraints/placementSolver";
 import type { KeyOf, ResolvedOperands } from "../ast/constraints/shared";
 import { numbers } from "../ast/solver/arith";
+import { spacingAmount } from "../ast/constraints/distribute";
 
 /** The gaps of constraints with pixel spacings, as a layer reads them
  *  (`GoFishNode.gapOf`). */
 const pixelGaps: GapOf = (c, axis) =>
-  Pwl.constant((c.type === "grid" ? c.spacing[axis] : c.spacing) as number);
+  Pwl.constant(
+    (c.type === "grid" ? c.spacing[axis] : spacingAmount(c.spacing)) as number
+  );
 import {
   anchorExpr,
   participantFact,
@@ -71,6 +74,7 @@ import {
 } from "../ast/underlyingSpace";
 import { Extent, impliedExtent, niceScope, widenScope } from "../ast/extent";
 import { ScopeRegistry } from "../ast/solver/scopes";
+import { PIXEL } from "../ast/measure";
 import { interval } from "../util/interval";
 
 type Constraint =
@@ -88,7 +92,7 @@ function solveAndSeat(
   constraints: PlacementConstraint[],
   targets: Map<string, Placeable>,
   sizes: [number, number],
-  posScales?: Parameters<typeof solvePlacementCells<number>>[5],
+  posScales?: readonly [unknown, unknown],
   gridTracks?: [TrackLayout, TrackLayout],
   dataPositioned?: [Set<string>, Set<string>]
 ): void {
@@ -98,7 +102,7 @@ function solveAndSeat(
     targets,
     sizes,
     pixelGaps,
-    posScales,
+    posScales && ((_, axis) => posScales[axis] as AxisMap | undefined),
     gridTracks,
     dataPositioned
   );
@@ -296,8 +300,7 @@ const positionedAnchor = (
 const distribute = (names: string[]): DistributeConstraint => ({
   type: "distribute",
   dir: "x",
-  spacing: 5,
-  anchor: "edge",
+  spacing: { kind: "box", gap: 5 },
   order: "forward",
   glue: false,
   children: names.map(child),
@@ -308,7 +311,7 @@ const distributeWithSpacing = (
   spacing: number
 ): DistributeConstraint => ({
   ...distribute(names),
-  spacing,
+  spacing: { kind: "box", gap: spacing },
 });
 
 // The interval form of `position`, replacing the retired `Constraint.span`.
@@ -1407,6 +1410,7 @@ console.log("# constraint confluence: sized nodes solve, the rest inherit");
     const solved: (0 | 1)[] = [];
     const scales = solveLayerScales(
       ownSize,
+      [false, false],
       spaces,
       claims,
       spaces,
@@ -1421,8 +1425,9 @@ console.log("# constraint confluence: sized nodes solve, the rest inherit");
         return niceScope(wide, wideClaim, ticks(axis));
       },
       new ScopeRegistry(),
-      // The layer: only read to name a scope, or to warn at.
-      { key: "test", type: "layer" } as any
+      // The layer: only read for the unit of its axes, to name a scope, or to
+      // warn at.
+      { key: "test", type: "layer", measuredIn: () => PIXEL } as any
     );
     return { ...scales, solved };
   };

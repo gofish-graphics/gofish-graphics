@@ -1,4 +1,4 @@
-import { color6, resolveColorChannel } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
@@ -12,6 +12,7 @@ import {
   FancySize,
   Size,
   centerOf,
+  lockAspect,
   positionOf,
   Transform,
 } from "../dims";
@@ -24,18 +25,23 @@ import {
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { boxOfDims, ellipseOutline, outlinePaint } from "../geometry";
-import { around } from "../../families/place";
+import { around } from "../../families/placement";
 import { literalBoxExtents } from "../extent";
 import { type LengthValue } from "../length";
 import type { DisplayList } from "gofish-ir";
+import type { DrawSwatch } from "../swatch";
 import {
   lowerStyle,
   pathToPixelSVG,
   roleFor,
 } from "../displayList/lowerHelpers";
+import { DEFAULT_TONE } from "../roles";
+/** How many points an ellipse bent by its space is sampled at. */
+const OUTLINE_SAMPLES = 360;
+
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Ellipse = ({
-  fill = color6[0],
+  fill = DEFAULT_TONE.accent,
   stroke = fill,
   strokeWidth = 0,
   opacity = 1,
@@ -43,8 +49,8 @@ export const Ellipse = ({
   aspectRatio,
   ...fancyDims
 }: {
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   opacity?: number;
   /** Opacity of the fill alone, 0 to 1; the stroke keeps `opacity`. */
@@ -55,7 +61,7 @@ export const Ellipse = ({
   // A length for its own size (`w: percent(30)`, `w: fr(2)`) is laid out in
   // the room it is given, known only once it is in its tree (#1176 step 6).
   // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
-  const own = elaborateOwnDims<MaybeValue<number>>(fancyDims);
+  const own = elaborateOwnDims<MaybeValue<number>>(fancyDims, aspectRatio);
   const { dims, dataSize } = own;
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
@@ -63,12 +69,12 @@ export const Ellipse = ({
     {
       type: "ellipse",
       // A dot is labeled around itself.
-      labelPosition: around(),
+      labelPlacement: around(),
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
-      // Used to seed the unit color scale. Prefer whichever channel is data-driven.
-      color: isValue(fill) ? fill : stroke,
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
@@ -92,41 +98,27 @@ export const Ellipse = ({
         ),
       layout: (size, scales, children) => {
         const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
-        let w = isValue(wSize)
-          ? getValue(wSize)! * scales[0]?.sigma!
-          : (wSize ?? size[0]);
-        let h = isValue(hSize)
-          ? getValue(hSize)! * scales[1]?.sigma!
-          : (hSize ?? size[1]);
-
-        if (aspectRatio !== undefined && aspectRatio > 0) {
-          const wIsData = isValue(dims[0].size);
-          const hIsData = isValue(dims[1].size);
-
-          if (wIsData && !hIsData) {
-            h = w / aspectRatio;
-          } else if (hIsData && !wIsData) {
-            w = h * aspectRatio;
-          } else {
-            const containedW = Math.min(w, h * aspectRatio);
-            w = containedW;
-            h = containedW / aspectRatio;
-          }
-        }
+        const [w, h] = lockAspect(
+          [
+            isValue(wSize)
+              ? getValue(wSize)! * scales[0]?.sigma!
+              : (wSize ?? size[0]),
+            isValue(hSize)
+              ? getValue(hSize)! * scales[1]?.sigma!
+              : (hSize ?? size[1]),
+          ],
+          aspectRatio,
+          [dims[0], dims[1]],
+          (axis) => node.measuredIn(axis)
+        );
 
         const x = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
         const y = positionOf(dims[1], posFn(scales[1]?.map), h / 2);
 
         return {
           intrinsicDims: [
-            {
-              min: 0,
-              size: w,
-            },
-            {
-              min: 0,
-              size: h,
-            },
+            { min: 0, size: w, embedded: dims[0].embedded },
+            { min: 0, size: h, embedded: dims[1].embedded },
           ],
           transform: {
             translate: [x, y],
@@ -138,23 +130,22 @@ export const Ellipse = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel },
+        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
         const space = coordinateTransform ?? linear();
 
-        // Ellipse reads embedding from the closure `dims` (elaborateDims), not
-        // from intrinsicDims (whose entries carry no `embedded` flag here).
+        // Ellipse draws by its own `dims`' flag (`resolveEmbedding`), which
+        // its laid-out box records too; connect's `embed()` sets only the box.
         const isXEmbedded = dims[0].embedded;
         const isYEmbedded = dims[1].embedded;
 
         const displayDims = displayDimsOf(intrinsicDims, transform);
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const resolvedFill = resolvePaint(fill, node, pageBox);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,
@@ -267,16 +258,23 @@ export const Ellipse = ({
           return [ellipseItem(cx, cy, width / 2, height / 2)];
         }
 
-        const corners = path(
-          [
-            [displayDims[0].min ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].max ?? 0],
-            [displayDims[0].min ?? 0, displayDims[1].max ?? 0],
-          ],
-          { closed: true, subdivision: 1000 }
+        // An ellipse in the space's coordinates, its outline bent through
+        // the map (its box's corners would map to a wedge).
+        const [cx, cy] = [0, 1].map(
+          (k) => ((displayDims[k].min ?? 0) + (displayDims[k].max ?? 0)) / 2
         );
-        const transformed = transformPath(corners, space);
+        const [rx, ry] = [0, 1].map(
+          (k) => ((displayDims[k].max ?? 0) - (displayDims[k].min ?? 0)) / 2
+        );
+        const outline: [number, number][] = [];
+        for (let i = 0; i < OUTLINE_SAMPLES; i++) {
+          const t = (i / OUTLINE_SAMPLES) * 2 * Math.PI;
+          outline.push([cx + rx * Math.cos(t), cy + ry * Math.sin(t)]);
+        }
+        const transformed = transformPath(
+          path(outline, { closed: true, subdivision: 4 }),
+          space
+        );
 
         return [
           {
@@ -315,7 +313,14 @@ export const Ellipse = ({
     []
   );
   own.bind(node);
+  node.swatch = {
+    draw: circleSwatch,
+    style: { fill, stroke, strokeWidth, opacity, fillOpacity },
+  };
   return node;
 };
 
 export const ellipse = createMark(Ellipse, MARK_CHANNELS.ellipse, "ellipse");
+
+/** A dot's swatch: a circle. */
+const circleSwatch: DrawSwatch = (options) => ellipse(options as any);

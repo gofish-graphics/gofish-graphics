@@ -11,7 +11,7 @@ covers:
 # `createOperator`: turning a layout into a frontend operator
 
 `createOperator` is the factory that wraps a low-level layout node-builder
-(`Spread`, `Scatter`, `Table`, `Frame`) and produces the frontend operator
+(`Spread`, `Scatter`, `Table`, `Layer`) and produces the frontend operator
 (`spread`, `scatter`, `table`, `group`, plus `stack` as a thin wrapper over
 `spread`) used inside `chart(...).flow(...)` and as a combinator inside
 `.mark(...)`.
@@ -62,6 +62,8 @@ arg shape: a second positional argument means combinator form; no second
 arg means operator form.
 
 Both forms also get the standard structural `.translate({ x?, y? })` modifier.
+The combinator form, a mark, also gets `.anchors({ ... })` from
+`attachModifiers`, as every mark does (see the mark factory essay).
 It wraps the operator's produced node instead of merging `x`/`y` into the
 operator's own options. That distinction matters for operators like `scatter`:
 `scatter({ by: "lake", x: "lake" }).translate({ y: 50 })` keeps `x: "lake"` as
@@ -87,7 +89,7 @@ into N pieces, followed by a fan-in back to a single node:
 2. **fmap.** Apply the user's mark to each piece, producing one
    `GoFishNode` per piece.
 3. **Combine.** Hand the array of nodes to the low-level layout function
-   (`Spread`, `Table`, `Scatter`, `Frame`), which positions them.
+   (`Spread`, `Table`, `Scatter`, `Layer`), which positions them.
 
 The combinator form skips `split` entirely — the user already supplied the
 array of marks. The factory loops over them, applies each to the shared
@@ -108,7 +110,11 @@ Three pieces:
 
 1. **The low-level layout function** — `Spread`, the existing
    `createNodeOperator`-built node builder that already knows how to position
-   children along an axis. This is the **combine** step.
+   children along an axis. This is the **combine** step. It is called as
+   `layout(opts, children)` in the registrar scope of the context the operator
+   is applied in, so a layout that reads an input itself, in its synchronous
+   part (`time.sequence`'s clock), registers it with that chart (see
+   [Reactivity](/internals/frontend/reactivity)).
 2. **`split(opts, d)`** — partition `d` into an ordered `Map<key, subdata>`.
    Insertion order matters (it determines layout order). Every piece is a
    list of the items the split was given, and a split never looks inside an
@@ -155,9 +161,9 @@ Walking `createOperator.ts:391-415`:
    `Map<key, subdata>`. (Some operators also return `layoutOpts`, opts the
    split computed that get merged into the layout opts: `table`'s row/column
    labels, or a `stack`'s `origin` when its `by` column has `HasMidpoint`.) Each
-   leaf (always an array) is then re-tagged with `d`'s column types (`copyColumnTypes`,
+   leaf (always an array) is then re-tagged with `d`'s column types and keys (`copyColumnTypes`,
    see [Column
-   types](/internals/core/underlying-space#column-types-the-chart-schema)): a
+   types](/internals/core/underlying-space#column-types-typed-data)): a
    leaf is a fresh sub-array that wouldn't otherwise inherit them, so without
    this a _mark_ channel applied per leaf would lose its column's quantity
    and unit (`HasQuantity`, `HasUnit`) and fall back to the literal field
@@ -183,7 +189,9 @@ Walking `createOperator.ts:391-415`:
    not restate the key. A function `by` has no field name to record, so
    `resolve` errors there unless given an explicit `key`.
 3. **Apply channels** — `applyChannels` runs `inferSize` / `inferPos` /
-   `inferColor` on annotated opts. For an entry-flagged channel
+   `inferColor` on annotated opts. A function value (`fun(...)`) in an
+   operator's channel is an error that names the operator: only the shape
+   form of `ribbon` and `line` reads one. For an entry-flagged channel
    (`{type, entry: true}`), the inference runs once per split entry,
    producing an array of values (one per child); otherwise it aggregates
    over all of `d` and produces one value. Inference is synchronous, so
@@ -205,7 +213,10 @@ Walking `createOperator.ts:391-415`:
    there is no longer any field-name title _hint_ or fallback (the former
    `__axisFields` tag is gone).
 6. **Combine** — call the low-level `layout` with the encoded opts and the
-   array of child nodes.
+   array of child nodes (`layOut`). The notes the channels found (a sum of an
+   undeclared column, `assumed-sum`) and the ones the layout call finds (a
+   `tile`'s sum) are collected in a `collectNotes` scope and kept on the node
+   built (`GoFishNode.notes`), for the render to read.
 
 ### Combinator form (`spread({ dir }, [m1, m2, m3])`)
 
@@ -260,11 +271,11 @@ slot, `applyChannels` looks up that option's own channel spec and applies it,
 so a slot infers exactly as its counterpart: scatter's bare value and
 `center` as `x` (per entry, discrete for a nonnumeric field), its `min` as
 `xMin` (per entry, never discrete). A counterpart with no channel leaves the
-slot as given (treemap's `min` stands for its unannotated `x`), and the
+slot as given (`tile`'s `min` stands for its unannotated `x`), and the
 counterparts on the two axes must share one spec.
 
 A `size` or `pos` channel resolves its column (`resolveColumn`: its quantity
-and its type from the chart's `schema`) off the whole input once, and passes
+and its type from the data's column types) off the whole input once, and passes
 it to every entry's inference, since a split entry's slice may not carry
 the column types. The value then records the type (`fieldType`), which is
 how a scatter's `x` over a `Unit.time()` column puts its points on a
@@ -281,24 +292,32 @@ the relational-mark pass reads to tell whether a path tier draws its own `by`
 on an axis (`inferred.parameterAxis`; see
 [the mark factory](/internals/frontend/mark-factory)).
 
-**Windowed `normalize()` on an entry-flagged `size` channel.** `spread`/
+**Window maps on an entry-flagged `size` channel.** `spread`/
 `stack` declare `size: { type: "size", entry: true }` (#700 Phase 2) — a
 per-entry stack-axis extent, one value per split entry, that `Spread` wraps
 each child in its own sized `layer` with (see [Underlying
 Space](/internals/core/underlying-space#space-filling-spines-normalize-nests-each-part)
-for the layout side). When that channel's value carries a `field(...)
-.normalize()` op (checked via `hasNormalizeOp`), `applyChannels` takes a
-different path than plain per-entry inference: it splits the pipeline at
-`normalize` (`splitAtNormalize`, `fieldExpr.ts`) and runs only the PRE
-expression through the ordinary per-entry channel evaluation — one raw value
-per split entry, exactly as any size accessor would produce — then hands
-that whole array to `applyEntryNormalize`, which replaces it with each
-entry's share of their sum. The **window** `applyEntryNormalize` shares over
-is exactly the operator's own split entries, which is why this lives in
-`createOperator.ts` rather than in `fieldExpr.ts` itself: only the factory
-knows what "this operator's entries" means. `channels.ts` gains no knowledge
-of `normalize` from this — it's `applyChannels` and `fieldExpr.ts` splitting
-the responsibility, not a third aggregation mode bolted onto `inferSize`.
+for the layout side). When that channel's value ends in maps with no fold
+after them (`field(...).normalize()`, the built-in map `x / Σxs`, or a
+user's `.map(fn)`; checked via `hasWindowMaps`), `applyChannels` takes a
+different path than plain per-entry inference: it splits off the trailing
+maps (`splitWindowMaps`, `fieldExpr.ts`) and runs only the expression before
+them through the ordinary per-entry channel evaluation — one raw value per
+split entry, exactly as any size accessor would produce — then hands that
+whole array to `applyWindowMaps`, which runs the maps over it: normalize
+replaces it with each entry's share of their sum. The **window** the maps
+run over is exactly the operator's own split entries, which is why this
+lives in `createOperator.ts` rather than in `fieldExpr.ts` itself: only the
+factory knows what "this operator's entries" means. `channels.ts` gains no
+knowledge of maps from this — it's `applyChannels` and `fieldExpr.ts`
+splitting the responsibility, not a third aggregation mode bolted onto
+`inferSize`.
+
+**Python maps and reduces resolve over the groups.** A Python `map` or
+`reduce` in a channel has only a batch form. `applyChannels` passes
+`resolveChannelAccessors` the groups it will read (the whole input and each
+entry), and the channel's Python steps are called once over all of them
+before inference (`resolveGroupSteps` in `fieldExpr.ts`).
 
 ## 6. Adding a new operator: a worked example
 
@@ -347,41 +366,54 @@ Operators created with `createOperator` automatically support
 composes the ordinary split/channel/combine pipeline with a structural
 translation wrapper around the produced node.
 
-## 7. `.label()` on the operator (traversal) form
+## 7. `.label()` and `.name()` on the operator (traversal) form
 
 `stack({ by: "class", dir: "y" }).label(accessor, options?)` labels each
-**group** the split produces, rather than each mark instance. It is not
-built on the `ModifierConfig`/`attachModifiers` system section 8 describes
-(that system decorates a _mark_; the operator form needs to affect the
-_execution_ of a still-being-called operator, after `.label()` has already
-returned). Instead:
+**group** the split produces, rather than each mark instance. It is the
+mark-side `labelModifier` of section 8 applied to each group node: the
+node(s) one split leaf produced. The operator cannot be decorated the way a
+mark is, because `.label()` has to affect the _execution_ of a
+still-being-called operator, after `.label()` has already returned. So:
 
-- `dual`'s operator branch closes over a `let labelState` that starts
-  `undefined`. `.label()` (`attachLabelOption`) mutates it; the operator's
-  execution closure reads the current value each time it runs (once per
-  `.flow()` render), so `.label()` can be called any time before render,
-  in any position in the chain.
+- `dual`'s operator branch closes over a `let groupModifiers` list that
+  starts empty. `.label()` (`attachChainedMethod`) appends one call to it: the
+  modifier (`labelModifier`) and the arguments its `bind` gives (the
+  accessor, the options, and the one call identity every group of the call
+  shares). The operator's execution closure reads the current list each
+  time it runs (once per `.flow()` render), so `.label()` can be called any
+  time before render, in any position in the chain.
 - In the per-leaf loop (where `applyMark` turns one split leaf into node(s)),
-  if `labelState` is set, every node the leaf produced gets `node.datum ??=
-leaf` (the leaf's own subdata — usually the rows array `split` handed it)
-  and `node.label(labelState.accessor, labelState.options, layerContext)`
-  (the name registry the operator is built in: the chart's, or that of a
-  `layer([...])` combinator nested in it. A `selectAll(name)` in the
-  label's `avoiding` is found there by the widening lookup
-  `LayerContext.lookup`, nearer registries first; the mark-side
-  `labelModifier` passes it the same way). Stamping
-  `datum` here is what makes the label-elaboration pass's `resolveLabelTargets`
+  when the list is not empty, every node the leaf produced gets `node.datum ??=
+leaf` (the leaf's own subdata — usually the rows array `split` handed it),
+  and then each call's `apply(node, layerContext, leaf, ...args)`, as a mark
+  applies its modifiers to its node. For `.label()` that is
+  `node.label(accessor, options, call)`, with a `selectAll(name)` in the
+  label's `avoiding` resolved in the name registry the operator is built in
+  (the chart's, or that of a `layer([...])` combinator nested in it, found by
+  the widening lookup `LayerContext.lookup`, nearer registries first).
+  Stamping `datum` here is what makes a ref to the group read the group's
+  rows, and what makes the label-elaboration pass's `resolveLabelTargets`
   gate ("a node with its own datum keeps its own label instead of propagating
   it to children") fire at the group level — the same effect the pre-#702 manual workaround achieved
   by hand (see the "Label on Spread" story, which now uses the operator
   form instead).
+- `.name(layerName)` (#802) appends a call to the same list: the
+  `groupNameModifier`, whose `apply` gives the group node the name (its
+  `_name`, unless it already has one: a group node can be the mark's own
+  node, and the mark keeps its name) and adds the name to the node's
+  `__layerRegistration` keys. The chart's registration walk files a node
+  under each of its keys, so a node can be both a named mark and a named
+  operator's group, and `selectAll(layerName)` yields one ref per group whose
+  `datum` is the group's rows. A string name rides the wire as the
+  operator's `name` field (`OPERATOR_BASE_FIELDS`); a token does not.
 - `.translate()` wraps the operator in a _new_ function object (`translated`
-  in `translateOperator`), so `.label()` needs to reach the SAME `labelState`
+  in `translateOperator`), so `.label()` needs to reach the SAME `groupModifiers`
   regardless of which wrapper the caller holds. `translateOperator` doesn't
   attach a fresh label-modifier — it delegates: `translated.label(...)`
   calls the base operator's own `.label(...)`, which mutates the base
-  operator's closed-over `labelState`. That's what makes both
+  operator's closed-over `groupModifiers`. That's what makes both
   `.translate().label()` and `.label().translate()` work identically.
+  `.name()` delegates the same way.
 - `resolveLabelText` (`ast/labels/labelPlacement.ts`) resolves the accessor
   over the node's datum, which is always a list of rows, in one of three
   ways, depending on the accessor's shape:
@@ -404,18 +436,20 @@ leaf` (the leaf's own subdata — usually the rows array `split` handed it)
   `tag.label = {accessor: {type: "field", name, ops?}, ...options}`;
   a function accessor warns and is dropped from the emitted IR (functions
   aren't serializable). The options are read through `withKindValues`, so a
-  bare `Place` kind (`position: Place.end`) is stored as its value; the
+  bare `Placement` kind (`placement: Placement.end`) is stored as its value; the
   emitter keeps only the `LABEL_OPTIONS` keys (`wireLabels` in `toJSON.ts`).
   `.translate()`'s wrapper has no tag of its own by
   default (the wrapped function is new), so `translateOperator` copies the
   base operator's wire tag (`wireOf`) onto the wrapper and stamps
   `tag.translate` — without that copy, a translated operator would silently
   serialize as the opaque `{type: "derive"}` fallback, losing both
-  `translate` and any chained `.label()`.
+  `translate` and any chained `.label()`. `translateMark` does the same for a
+  mark (two translates add up), so a translated mark reaches the IR as its
+  base mark's node with a `translate`.
 
 `.transition(spec)` on the operator form (the build-in prototype, see
 `src/animation/`) is built the same way. `dual` closes over a
-`transitionState` that `.transition()` (`attachTransitionOption`) sets, and
+`transitionState` that `.transition()` (`attachChainedMethod`) sets, and
 the execution closure records it on the node `layout` builds
 (`recordOperatorTransition`), so the build-in can read the operator's
 arrangement of its children off the resolved tree. `translateOperator`
@@ -504,9 +538,13 @@ works the same way: `value` is a boolean or a callback on the datum, resolved
 per instance and through `resolveArgs`, and only a constant crosses the IR.
 The two are made by one maker, `datumValueModifier(name, set, isConstant)`.
 `.hidden()` sets the node's hidden flag and nothing else, so it has no
-function form.
+function form. `tooltipModifier` (`.tooltip(fields?)`, #1395) binds one
+`call` object per chained call, so the chart can find every node one call
+made; its `apply` records the box's rows and the node's key on each node
+(`ast/tooltip/request.ts`), and its `tag` remembers the mark's wire, whose
+channel options name the fields the mark draws.
 `nameableMark` attaches one list of modifiers, `NAMEABLE_MODIFIERS` (`name`,
-`label`, `zOrder`, `hidden`, `transition`), and exports their method names as
+`label`, `zOrder`, `hidden`, `transition`, `tooltip`), and exports their method names as
 `NAMEABLE_METHODS`, so a wrapper around a mark that must forward its chain
 (the `image` mark's dimension-awaiting wrapper) forwards every one of them
 from the same list. A mark that wraps marks forwards the same form by
@@ -538,9 +576,12 @@ root (`resolveMarkResult`, with `NO_ROWS`) and installs the build-in its own
 `ChartBuilder` and `LayerBuilder` merge in the chart-level `axes`/`color` config,
 and read the build-in clock's `playing`/`at` (which `TerminalMethods<Extra>` adds to
 their options type). Every
-resolve also sets `node.rebuild` on the resolved root (the same resolve, for the
-same render pass), so a layout that must run once per candidate, such as
-`label.angle: "auto"`, can get a fresh tree for each run. So the
+resolve also sets `node.straightline` and `node.rebuild` on the resolved root:
+the straightline spec it built, and the same resolve, for the same render pass,
+as another straightline spec, which returns the tree and the render options
+together. So a spec with `firstFit` choices, laid out once per straightline
+spec it tries, gets a fresh tree for each try (see
+[Choices](/internals/core/rendering#choices)). So the
 set of
 terminals is defined once — adding one (as `toDisplayList` was) touches a single
 list and lands on every surface at once, instead of being hand-rolled per
@@ -599,7 +640,7 @@ to `createOperator`; Encodable doesn't address layout multiplicity.
   - `spread` and `stack` — `graphicalOperators/spread.tsx`.
   - `scatter` — `graphicalOperators/scatter.tsx`.
   - `table` — `graphicalOperators/table.tsx`.
-  - `group` — `graphicalOperators/group.ts` (sibling of `frame.tsx`,
+  - `group` — `graphicalOperators/group.ts` (sibling of `layer.tsx`,
     extracted to keep the chartBuilder ↔ createOperator import graph
     acyclic).
 - The companion mark factory: [The Mark Factory](/internals/frontend/mark-factory).

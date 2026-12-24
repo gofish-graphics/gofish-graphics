@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   COMBINATOR_MARKS,
+  OPTION_TYPES,
   LEAF_MARKS,
   OPERATORS,
   type NodeKind,
@@ -36,11 +37,13 @@ function channelKind(type: FieldType, where: string): string {
   if (type.kind === "channel") return type.infer;
   if (type.kind === "record" && carriesChannel(type.valueType)) return "dims";
   // A union with a channel among its alternatives (`w`: a size channel or a
-  // Length) infers by that channel; its other alternatives pass through.
+  // Length) infers by that channel; its other alternatives pass through. A
+  // named type with channels of its own (a `Pattern`, beside `fill`'s color)
+  // is one of those: it reads its channels itself.
   if (type.kind === "union") {
     const kinds = new Set(
       type.options
-        .filter(carriesChannel)
+        .filter((m) => m.kind !== "ref" && carriesChannel(m))
         .map((m, i) => channelKind(m, `${where}|${i}`))
     );
     if (kinds.size === 1) return [...kinds][0];
@@ -49,6 +52,28 @@ function channelKind(type: FieldType, where: string): string {
     `${where}: a field that holds a channel must be a channel or a record of ` +
       `channels (a dims bag) for createMark to infer it.`
   );
+}
+
+/** Whether a field's type holds a channel of its own, not only inside a
+ *  named type (a `t.ref`), which reads its channels itself: a `Pattern`
+ *  beside `fill`'s color, or the `Color` of a `scales` entry, whose
+ *  palette may hold patterns. */
+function ownsChannel(type: FieldType): boolean {
+  switch (type.kind) {
+    case "channel":
+      return true;
+    case "union":
+      return type.options.some(ownsChannel);
+    case "record": {
+      // A record of channels (the `dims` bag), its values named or not.
+      const v = type.valueType;
+      return ownsChannel(
+        v.kind === "ref" ? (OPTION_TYPES[v.name]?.type ?? v) : v
+      );
+    }
+    default:
+      return false;
+  }
 }
 
 const lines: string[] = [
@@ -72,7 +97,7 @@ const marks: [NodeKind, string][] = [
 for (const [kind, type] of marks) {
   const fields = acceptedFields(kind, type)!;
   const channelFields = Object.entries(fields).filter(([, spec]) =>
-    carriesChannel(spec.type)
+    ownsChannel(spec.type)
   );
   if (channelFields.length === 0) continue;
   const entries = channelFields.map(

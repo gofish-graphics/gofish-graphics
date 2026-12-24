@@ -67,7 +67,9 @@ spacing·(n−1))` (edge mode; center mode is an `unknown` Monotonic over the
    derives a scale factor by dispatching on its _own_ resolved space — SIZE →
    `domain.inverse(budget)`, POSITION → `budget / width(domain)`, DIFFERENCE →
    `budget / width` — and, when `sharedScale`, _mutates_ the inherited
-   `scaleFactors` array so later siblings see it, and writes `scaleContext`.
+   `scaleFactors` array so later siblings see it, and writes `scaleContext` (a
+   render-global since removed: color scales now live on the scopes that own
+   them).
 3. **The budget slice** (`spread.tsx:304-327`). It proposes to each child
    `[slice, fullCross]` where the slice is `(budget − spacing·(n−1))/n` or
    weight-proportional (`stackWeights`). Important nuance: a data-sized child
@@ -255,7 +257,7 @@ Two findings sharpen the theory:
   inversion machinery — the root already inverts whatever SIZE claim reaches
   it, and the Layer's local solve is interchangeable and idempotent with it.
   The only thing constraints were missing was _reporting the same composed
-  SIZE upward_ that spread reports. `sharedScale`/`scaleContext` never had to
+  SIZE upward_ that spread reports. `sharedScale`/`scaleContext` (since removed) never had to
   move. In other words: the placement halves were already equivalent; the
   entire semantic content of "spread beyond align + distribute" lives in
   `resolveUnderlyingSpace`.
@@ -473,7 +475,7 @@ suggest it will not be needed.
    size-setting design, residual 1.)
 3. ✅ **`spread`/`stack` on the shared machinery** — done as _delegation_
    rather than literal `Layer.relate()` compilation: spread keeps its node
-   type (home for sharedScale mutation, scaleContext, axisDir, reverse,
+   type (home for sharedScale mutation, scaleContext (since removed), axisDir, reverse,
    explicit-dims translate, measure-and-report) but its fold, slicing, align
    walk, and distribute walk are the constraint implementations; the bespoke
    copies are deleted (−128 lines). `capture-diff` vs main: zero geometry

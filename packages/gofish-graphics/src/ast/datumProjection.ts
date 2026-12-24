@@ -31,23 +31,29 @@ import {
   type ChunkKey,
   type FieldAccessor,
 } from "./data";
-import {
-  getFieldOps,
-  binStepsOf,
-  normalizeNotSupportedError,
-  type FieldOp,
-} from "./fieldExpr";
+import { getFieldOps, binStepsOf, heldDist, type FieldOp } from "./fieldExpr";
 import { chainCells, Cell, CycleCell, KeyCell, type Cells } from "./cells";
 import {
   columnType,
   copyColumnTypes,
   getColumnTypes,
   orderByLevels,
+  type HasCells,
   type HasDomain,
 } from "./schema";
 import { describe } from "./calendar";
 import { planeCells, type PolygonCells } from "./polygonCells";
 import { isStruct, structBin, type StructExprWire } from "./structExpr";
+import {
+  distCells,
+  distKeyCells,
+  distVariable,
+  isDistKey,
+  type DistExpr,
+  type DistExprWire,
+} from "./distExpr";
+import { distOf } from "./dist";
+import { groupCellOf, setGroupCell, type CellVariable } from "./groupCell";
 import type { Cycle } from "../timeWindow";
 
 /** Canonical key for value-equality of (possibly object-valued) field values. */
@@ -179,7 +185,9 @@ export type SplitBy =
   | ((r: any, i: number) => unknown)
   | FieldAccessor
   | StructExprWire
-  | ChunkKey;
+  | ChunkKey
+  | DistExpr
+  | DistExprWire;
 
 /** The key of one group of a split: a value of the `by` field (text or a
  *  number), or a cell ({@link KeyCell}): a {@link Cell} or a
@@ -407,26 +415,30 @@ function domainOf(
 /** The cells `field(name).bin(a).bin(b)...` maps values to: the cells of the
  *  chain of bins (one per `bin` op, in order) over the column's domain, the
  *  one its type carries ({@link domainOf}), so every group of a split over
- *  the column has the same cells, whatever rows it holds. Memoized on the
- *  domain and the last `bin` op: an op is made by appending it to an
- *  expression, so the ops before it are always the same. */
+ *  the column has the same cells, whatever rows it holds. A column of cells
+ *  (`HasCells`, `Cell(c)`) is already binned by its cutting, so its chain
+ *  starts with it: `field(name)` alone is `field(x).bin(c)`, and a `.bin`
+ *  on it splits its cells. Memoized on the domain and the last bin (the
+ *  last `bin` op, else the column's `HasCells`): an op is made by appending
+ *  it to an expression, so the bins before it are always the same. */
 function domainCells(
   name: string,
   d: Record<string, any>[],
-  binOps: readonly Extract<FieldOp, { op: "bin" }>[]
+  binOps: readonly Extract<FieldOp, { op: "bin" }>[],
+  own: HasCells | undefined
 ): Cells {
   const where = `field("${name}").bin(...)`;
   const domain = domainOf(d, name, where);
   const build = () =>
     chainCells(
-      binStepsOf(binOps, where),
+      [...(own !== undefined ? [own.bin] : []), ...binStepsOf(binOps, where)],
       domain,
       columnType(d, name)?.HasUnit?.zone,
       where
     );
   return domain === undefined
     ? build()
-    : cellsMemo([domain], binOps[binOps.length - 1], name, build);
+    : cellsMemo([domain], binOps[binOps.length - 1] ?? own!, name, build);
 }
 
 const planeMemo = memoByDomains<PolygonCells>();
@@ -498,11 +510,11 @@ function binKey(
     if (bin === undefined)
       throw new Error(
         `struct({ x: "${x}", y: "${y}" }) as a key needs .bin(...): bin it ` +
-          `with a call in the Bin family, e.g. .bin(Bin.hex({ radius: 1 })), ` +
+          `with a call in the Binning family, e.g. .bin(Binning.hex({ radius: 1 })), ` +
           `so each group is a cell.`
       );
     // A struct from the wire (Python) did not pass `.bin`'s check.
-    Frontend.checkStructBin(bin, where);
+    Frontend.checkStructBinning(bin, where);
     const plane = domainPlane(by.fields, data, bin, where);
     return {
       cells: plane.cells,
@@ -529,16 +541,19 @@ function binKey(
   const binOps = getFieldOps(by).filter(
     (o): o is Extract<FieldOp, { op: "bin" }> => o.op === "bin"
   );
-  if (binOps.length === 0) return undefined;
-  if (!isField(by))
+  // A column of cells (`Cell(c)`) is binned by its type.
+  const own = columnType(data, fieldNameOf(by))?.HasCells;
+  if (binOps.length === 0 && own === undefined) return undefined;
+  if (binOps.length > 0 && !isField(by))
     throw new Error(
       "field(...).bin() requires a field(name) accessor as `by`, not a function."
     );
-  const name = by.name;
+  const name = fieldNameOf(by)!;
   const { cells, cellOf } = domainCells(
     name,
     data as Record<string, any>[],
-    binOps
+    binOps,
+    own
   );
   return {
     cells,
@@ -571,6 +586,28 @@ function binEntries<T extends Record<string, any>>(
     if (cell !== undefined) entries.get(cell)!.push(row);
   }
   return entries;
+}
+
+/** The groups of a key over a distribution, `cells` its cells over `d`'s
+ *  distribution of `variable`: one per cell, in order, each holding every
+ *  row of `d` (the rows give the distribution; they are not in one cell or
+ *  another) and the cell it is (groupCell.ts), so the distribution in it is
+ *  the whole one restricted to it. */
+function distEntries<T extends Record<string, any>>(
+  cells: readonly Cell[],
+  variable: CellVariable,
+  d: T[]
+): Map<SplitKey, T[]> {
+  return new Map(
+    cells.map((cell) => [
+      cell,
+      setGroupCell(copyColumnTypes([...d], d), {
+        variable,
+        cell: { min: cell.start, max: cell.end },
+        whole: d,
+      }),
+    ])
+  );
 }
 
 /** Reorder `entries`: with `values` (#735), by that explicit group-key
@@ -666,6 +703,26 @@ export function splitEntries<T extends Record<string, any>>(
   byOpt: SplitBy | undefined,
   d: T[]
 ): SplitGroups<T> {
+  // A key over a distribution: `d.bin(p)`, or a field binned over a column
+  // that holds one (`derive(kde(x))`), cut at its own quantiles.
+  if (isDistKey(byOpt))
+    return distEntries(distKeyCells(byOpt, d).cells, distVariable(byOpt), d);
+  const held = isField(byOpt) ? heldDist(d, byOpt.name) : undefined;
+  if (held !== undefined) {
+    const name = (byOpt as FieldAccessor).name;
+    const where = `field("${name}").bin(...)`;
+    const ops = getFieldOps(byOpt);
+    if (ops.length !== 1 || ops[0].op !== "bin")
+      throw new Error(
+        `${where}: the column "${name}" holds a distribution, which a key ` +
+          `cuts into cells once, field("${name}").bin(p), with no other op.`
+      );
+    return distEntries(
+      distCells(ops[0].partition, distOf(held), where),
+      { kind: "column", name },
+      d
+    );
+  }
   const by = splitByOf(byOpt);
   const ops = getFieldOps(by);
   let rows = d;
@@ -683,16 +740,28 @@ export function splitEntries<T extends Record<string, any>>(
   }
   // A binned key's groups are its cells, in order, empty ones included
   // (`binEntries`). Any other key's are its values, in order of first
-  // appearance, or in the order of the column's levels when the chart's
-  // `schema` declares them (HasLevels). The groups have an order when the
+  // appearance, or in the order of the column's levels when the data's
+  // column types declare them (HasLevels). The groups have an order when the
   // levels are ordered (HasOrder). The ops below reorder from there.
   const binned = binKey(by, d);
   const column = fieldNameOf(by);
   const type = columnType(d, column);
   const ordered = binned !== undefined || type?.HasOrder !== undefined;
   let entries: Map<SplitKey, T[]>;
-  if (binned !== undefined) entries = binEntries(binned, rows);
-  else {
+  if (binned !== undefined) {
+    entries = binEntries(binned, rows);
+    // Each cell of a column's line is an interval of the column: its group
+    // knows it (groupCell.ts), so a distribution of the column in it is the
+    // whole group's restricted to it.
+    if (column !== undefined)
+      for (const [cell, group] of entries)
+        if (cell instanceof Cell)
+          setGroupCell(group, {
+            variable: { kind: "column", name: column },
+            cell: { min: cell.start, max: cell.end },
+            whole: d,
+          });
+  } else {
     entries = Map.groupBy(rows, splitKeyFn(by, d) as (r: T) => SplitKey);
     if (type?.HasLevels) {
       const keys = orderByLevels(column!, type.HasLevels, [...entries.keys()]);
@@ -719,12 +788,46 @@ export function splitEntries<T extends Record<string, any>>(
             `(e.g. rect({ h: field(...).${op.op}() })), not on \`by\`.`
         );
       case "normalize":
-        throw normalizeNotSupportedError();
+      case "map":
+      case "reduce":
+      case "member":
+        throw new Error(
+          `field(...).${op.op === "member" ? op.name : op.op}(...) computes ` +
+            `values — valid on a value channel (e.g. rect({ h })), not on ` +
+            `\`by\`. To group by computed values, derive a column first.`
+        );
     }
   }
+  keepCell(byOpt, d, entries);
   return ordered
     ? Object.assign(entries, { hasOrder: true as const })
     : entries;
+}
+
+/**
+ * A cell's rows split again (a spread by species in a cell of a binned
+ * partition) are still in the cell: each group keeps the cell's interval,
+ * and its whole is the group the same split gives for its rows in the
+ * cell's whole. So a distribution in it is that group's restricted to the
+ * cell. A group that is a cell of its own keeps its own.
+ */
+function keepCell<T>(
+  byOpt: SplitBy | undefined,
+  d: T[],
+  entries: Map<SplitKey, T[]>
+): void {
+  const c = groupCellOf(d);
+  if (c === undefined) return;
+  let wholeOf: Map<unknown, readonly unknown[]> | undefined;
+  for (const group of entries.values()) {
+    if (group.length === 0 || groupCellOf(group) !== undefined) continue;
+    if (wholeOf === undefined) {
+      wholeOf = new Map();
+      for (const g of splitEntries(byOpt, c.whole as any[]).values())
+        for (const row of g) wholeOf.set(row, g);
+    }
+    setGroupCell(group, { ...c, whole: wholeOf.get(group[0]) ?? group });
+  }
 }
 
 /** Which axes a scatter-family opts object positions: `x`/`y` true when a

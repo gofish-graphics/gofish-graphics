@@ -36,6 +36,7 @@
 
 import type { GoFishAST } from "../_ast";
 import type { Cell } from "../cells";
+import { getValue, isValue } from "../data";
 import { Size } from "../dims";
 import {
   UNDEFINED,
@@ -57,10 +58,10 @@ import { type ConstraintSpec } from ".";
 import * as Interval from "../../util/interval";
 import {
   distributeChildrenInPlacementOrder,
-  distributeOrigin,
+  resolveBaseline,
   distributeSpaceFold,
   type DistributeConstraint,
-  type StackOrigin,
+  type StackBaseline,
 } from "./distribute";
 import { type AlignConstraint } from "./align";
 import {
@@ -205,7 +206,8 @@ type Seg = {
   glue: boolean;
   measure?: string;
   hasOrder?: boolean;
-  origin: StackOrigin<number>;
+  baseline: StackBaseline<number>;
+  hasMidpoint?: boolean;
   keys: (OrdinalKey | undefined)[];
   anonymous: boolean;
 };
@@ -295,7 +297,8 @@ export function planConstraintComposition(
       glue: d.glue,
       measure: d.measure,
       hasOrder: d.hasOrder,
-      origin: distributeOrigin(d, ordered, resolved.keyOf),
+      baseline: resolveBaseline(d, ordered, resolved.keyOf),
+      hasMidpoint: d.hasMidpoint,
       keys: idx.map(keyOf),
       anonymous: idx.length > 0 && idx.every(syntheticOf),
     });
@@ -353,7 +356,7 @@ export function planConstraintComposition(
 // type hook (`ResolveSharing` in `_node.ts`), and `GoFishNode.sharing()`
 // applies it. Two rows of the note's table are node-level rules rather than
 // constraints: a data-valued `w`/`h` (`layer.tsx`, which adds to this plan)
-// and `treemap` (`treemap.tsx`). A node with no rule shares every child.
+// and `tile` (`tile.tsx`). A node with no rule shares every child.
 // The plans are read by the layer's type hook (its own union is its own set),
 // by the keyed domain table (`keyedDomains.ts`), by the layer's placement
 // (which children its frame positions by data), and by the
@@ -370,11 +373,35 @@ export type SharingPlan = {
    *  placement, a spread slot, a grid cell). */
   nested: [Set<number>, Set<number>];
   /** Per axis: children the node gives a room of its own, from outside
-   *  their content (a region's cell, a treemap tile), which makes a child
+   *  their content (a region's cell, a `tile` cell), which makes a child
    *  with content a σ-scope of its own (`GoFishNode.isScope`). None when
    *  absent. */
   rooms?: [Set<number>, Set<number>];
+  /** Per axis: children a datum `position` places, each with the datum, a
+   *  datum interval's first. None when absent. */
+  datumPlaced?: [Map<number, unknown>, Map<number, unknown>];
+  /** Per axis: the data width of the cell a datum interval places a child
+   *  across (an interval coordinate, or a region's span), by child: a
+   *  glyph's room there (#972). A datum-placed child with no entry is
+   *  placed at a point. None when absent. */
+  cells?: [Map<number, number>, Map<number, number>];
+  /** Per axis: how the node's relations read each operand there, by the key
+   *  of the node it resolved to (`KeyOf`), a child or a node inside one: its
+   *  `edges` (a gap between facing edges, a stack, an align at an edge, a
+   *  nest, a grid track) or one `point` of it (a position, an align or a
+   *  pitch at its middle). The edges win where both do. A node with no entry
+   *  is read by none: a baseline is a mark's own 0, which says nothing of
+   *  how far it reaches from it. None when absent. */
+  reads?: [Map<string, ReadAs>, Map<string, ReadAs>];
 };
+
+/** What a relation reads of a child on one axis ({@link SharingPlan.reads}). */
+export type ReadAs = "edges" | "point";
+
+/** What an anchor reads of a mark: an end of its box is an edge, and its
+ *  baseline is neither its edges nor its middle. */
+const anchorReads = (anchor: string | undefined): ReadAs | undefined =>
+  anchor === "baseline" ? undefined : anchor === "middle" ? "point" : "edges";
 
 /** What a child is to its parent on one axis, by the parent's plan:
  *
@@ -382,7 +409,7 @@ export type SharingPlan = {
  *  - `nested`: in the parent's own set, with its own extent in a frame of
  *    its own (placed at a datum, or the content of a data-valued box);
  *  - `slot`: a set of its own in a frame of its own (a spread, grid or
- *    treemap slot, a facet panel);
+ *    `tile` slot, a facet panel);
  *  - `detached`: a set of its own, placed elsewhere (a literal position).
  */
 export type ChildRole = "shared" | "nested" | "slot" | "detached";
@@ -399,10 +426,13 @@ export const childRole = (
 };
 
 /** A layer's plan ({@link planSharing}): its sharing sets, and, per axis, the
- *  children a datum `position` places. The layer's own union leaves those
- *  out, since their own extent is nested at the datum. */
+ *  children a datum `position` places and the cells it places them across.
+ *  The layer's own union leaves those out, since their own extent is nested
+ *  at the datum. */
 export type LayerSharingPlan = SharingPlan & {
-  datumPlaced: [Set<number>, Set<number>];
+  datumPlaced: [Map<number, unknown>, Map<number, unknown>];
+  cells: [Map<number, number>, Map<number, number>];
+  reads: [Map<string, ReadAs>, Map<string, ReadAs>];
 };
 
 export function planSharing(
@@ -418,7 +448,20 @@ export function planSharing(
       .map((r) => directSlot(resolved, r))
       .filter((i): i is number => i !== undefined);
 
-  const datumPlaced: [Set<number>, Set<number>] = [new Set(), new Set()];
+  const datumPlaced: LayerSharingPlan["datumPlaced"] = [new Map(), new Map()];
+  const cells: [Map<number, number>, Map<number, number>] = [
+    new Map(),
+    new Map(),
+  ];
+  const reads: [Map<string, ReadAs>, Map<string, ReadAs>] = [
+    new Map(),
+    new Map(),
+  ];
+  const read = (axis: 0 | 1, r: ConstraintRef, as: ReadAs | undefined) => {
+    const key = resolved.keyOf(r);
+    if (as !== undefined && reads[axis].get(key) !== "edges")
+      reads[axis].set(key, as);
+  };
   const nested: [Set<number>, Set<number>] = [new Set(), new Set()];
   const rooms: [Set<number>, Set<number>] = [new Set(), new Set()];
   const detached: [Set<number>, Set<number>] = [new Set(), new Set()];
@@ -440,11 +483,35 @@ export function planSharing(
         // way. A constraint gives at most one coordinate per axis.
         const idx = idxOf(c.children);
         for (const axis of [0, 1] as const) {
-          const kind = positionCoordKind(axisCoordinates(c, axis)[0]);
+          const coords = axisCoordinates(c, axis);
+          // A datum read in another node's frame (`in`) places the child
+          // by that frame, not this layer's: elsewhere, as a pixel does.
+          const coordKind = positionCoordKind(coords[0]);
+          const kind =
+            c.in !== undefined && coordKind !== undefined ? "pixel" : coordKind;
+          if (coords.length > 0 || c.region?.spans[axis] !== undefined)
+            c.children.forEach((r) => read(axis, r, "point"));
           if (kind === "pixel") detach(axis, idx);
           if (kind === "datum") {
-            idx.forEach((i) => datumPlaced[axis].add(i));
+            const [at] = coords;
+            const datum = isPositionInterval(at) ? at.find(isValue) : at;
+            idx.forEach((i) => {
+              if (!datumPlaced[axis].has(i)) datumPlaced[axis].set(i, datum);
+            });
             nest(axis, idx);
+            // The cell it is placed across: its interval, or its region's
+            // span, in data.
+            const span = coords.find(isPositionInterval)?.map(getValue);
+            if (
+              span !== undefined &&
+              typeof span[0] === "number" &&
+              typeof span[1] === "number"
+            ) {
+              const width = Math.abs(span[1] - span[0]);
+              idx.forEach((i) => {
+                if (!cells[axis].has(i)) cells[axis].set(i, width);
+              });
+            }
           }
           // A region's cell, with no coordinate of its own on the axis, is
           // the child's room there.
@@ -460,6 +527,13 @@ export function planSharing(
         const idx = idxOf(c.children);
         if (isPointAlign(c.x)) joins[0].push(idx);
         if (isPointAlign(c.y)) joins[1].push(idx);
+        for (const axis of [0, 1] as const) {
+          const spec = axis === 0 ? c.x : c.y;
+          if (spec === undefined) continue;
+          c.children.forEach((r, k) =>
+            read(axis, r, anchorReads(Array.isArray(spec) ? spec[k] : spec))
+          );
+        }
         break;
       }
       case "distribute": {
@@ -468,6 +542,11 @@ export function planSharing(
         // A stack adds its parts on one axis, so they share it. A spread
         // gives each part a slot of its own, and the layer's own type there
         // is the ordinal of the keys.
+        const as =
+          !c.glue && c.spacing.kind === "pitch"
+            ? anchorReads(c.spacing.at ?? "baseline")
+            : "edges";
+        c.children.forEach((r) => read(axis, r, as));
         if (c.glue) joins[axis].push(idx);
         else {
           detach(axis, idx);
@@ -480,6 +559,10 @@ export function planSharing(
         const idx = idxOf(c.children);
         if (c.x !== undefined) joins[0].push(idx);
         if (c.y !== undefined) joins[1].push(idx);
+        for (const r of c.children) {
+          if (c.x !== undefined) read(0, r, "edges");
+          if (c.y !== undefined) read(1, r, "edges");
+        }
         break;
       }
       case "grid": {
@@ -488,9 +571,17 @@ export function planSharing(
         for (const axis of [0, 1] as const) {
           detach(axis, idx);
           nest(axis, idx);
+          c.children.forEach((r) => read(axis, r, "edges"));
         }
         break;
       }
+      case "labelPlace":
+        // The chooser puts a label at a place, whatever its size.
+        for (const { label } of c.items) {
+          read(0, label, "point");
+          read(1, label, "point");
+        }
+        break;
       // z-order and overlap move no data, so they contribute nothing.
     }
   }
@@ -526,7 +617,7 @@ export function planSharing(
       return s;
     });
   }
-  return { sets, nested, rooms, datumPlaced };
+  return { sets, nested, rooms, datumPlaced, cells, reads };
 }
 
 const foldOptions = (s: Seg) => ({
@@ -535,7 +626,8 @@ const foldOptions = (s: Seg) => ({
   measure: s.measure,
   hasOrder: s.hasOrder,
   anonymous: s.anonymous,
-  origin: s.origin,
+  baseline: s.baseline,
+  hasMidpoint: s.hasMidpoint,
 });
 
 /** The types of the operands of `axis`'s max-union (each distribute fold,
@@ -544,6 +636,7 @@ const foldOptions = (s: Seg) => ({
 function axisFragments(
   plan: ComposePlan,
   childSpaces: Size<UnderlyingSpace>[],
+  pixelSized: (i: number, axis: 0 | 1) => boolean,
   axis: 0 | 1
 ): UnderlyingSpace[] | undefined {
   const dists = plan.segments.filter((s) => s.dAxis === axis);
@@ -554,8 +647,13 @@ function axisFragments(
   const covered = new Set<number>(plan.spanCover[axis]);
   for (const s of dists) {
     s.idx.forEach((i) => covered.add(i));
+    // A part of content with a size of its own in pixels solves σ for that
+    // content in that size, so to a stack it is a box of pixels, whatever
+    // data it holds: no amount to add.
     const space = distributeSpaceFold(
-      s.idx.map((i) => childSpaces[i][axis]),
+      s.idx.map((i) =>
+        s.glue && pixelSized(i, axis) ? UNDEFINED : childSpaces[i][axis]
+      ),
       s.keys,
       foldOptions(s)
     );
@@ -582,14 +680,15 @@ function axisFragments(
  *  union in place (no distribute or align on that axis). */
 export function composePlanSpaces(
   plan: ComposePlan,
-  childSpaces: Size<UnderlyingSpace>[]
+  childSpaces: Size<UnderlyingSpace>[],
+  pixelSized: (i: number, axis: 0 | 1) => boolean
 ): [UnderlyingSpace | undefined, UnderlyingSpace | undefined] {
   const spaces: [UnderlyingSpace | undefined, UnderlyingSpace | undefined] = [
     undefined,
     undefined,
   ];
   for (const axis of [0, 1] as const) {
-    const axisFrags = axisFragments(plan, childSpaces, axis);
+    const axisFrags = axisFragments(plan, childSpaces, pixelSized, axis);
     if (axisFrags === undefined) continue; // keep default union
     // This axis is covered by an align/distribute, so the FOLD is authoritative
     // — set it even when UNDEFINED, to OVERRIDE (suppress) the layer's default

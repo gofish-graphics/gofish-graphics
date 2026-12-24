@@ -4,8 +4,12 @@
 
 import { evalFieldValues, FieldExpr, FieldExprWire } from "../fieldExpr";
 import { resolveColumn } from "../channels";
-import type { Place } from "../../families/place";
-import type { Nodes } from "../../families/shape";
+import type { DatumValueImpl } from "../data";
+import type { Placement } from "../../families/placement";
+import type { FontSpec } from "../../families/font";
+import { rejectChoices } from "../choice/firstFit";
+import { rejectRemovedFontOptions } from "../font";
+import type { Nodes } from "../nodeSelection";
 import type { LabelBackground, LabelHalo } from "./labelNode";
 
 export type LabelAccessor<D = any> =
@@ -16,31 +20,36 @@ export type LabelAccessor<D = any> =
 
 export interface LabelOptions {
   /** Where the label goes: a position string, one spot by the mark's box
-   *  (`"outset-top"`, `"center"`, ...), or a `Place` strategy, which reads
-   *  the mark's outline and tries spots in order (`Place.around()`,
-   *  `Place.along({ at: 0.6 })`, `Place.end()`, `Place.interior()`).
-   *  Default: by the mark, `Place.around()` for a dot, `Place.end()` for
+   *  (`"outset-top"`, `"center"`, ...), or a `Placement` strategy, which reads
+   *  the mark's outline and tries spots in order (`Placement.around()`,
+   *  `Placement.along({ at: 0.6 })`, `Placement.end()`, `Placement.interior()`).
+   *  Default: by the mark, `Placement.around()` for a dot, `Placement.end()` for
    *  an arrow; for a line, a band or a polygon, by the outline it draws,
-   *  `Place.end()` for an open path, `Place.interior()` for a filled region
-   *  and `Place.around()` for one with no fill; and `"outset"` for anything
+   *  `Placement.end()` for an open path, `Placement.interior()` for a filled region
+   *  and `Placement.around()` for one with no fill; and `"outset"` for anything
    *  else. */
-  position?: LabelPosition | Place;
-  /** Nodes a `Place` label keeps off, beside the labeled marks and the
+  placement?: LabelPlacement;
+  /** Nodes a `Placement` label keeps off, beside the labeled marks and the
    *  other labels: a list of nodes or refs, or one `selectAll(name)`. */
   avoiding?: Nodes;
   /** A text outline behind the glyphs. */
   halo?: LabelHalo;
   /** A filled box behind the text. */
   background?: LabelBackground;
-  fontSize?: number;
-  color?: string;
+  /** The label's font: a text style (`TextStyle("title")`), or a literal
+   *  font filled in field by field from `TextStyle("dataLabel")`. */
+  font?: FontSpec | DatumValueImpl;
+  /** A color, or a role (`Tone("ink")`). */
+  color?: string | DatumValueImpl;
   offset?: number;
   rotate?: number;
-  /** Passed straight through to the label's `Text` node; defaults to the
-   *  elaborator's own font family when unset. */
-  fontFamily?: string;
-  fontWeight?: number | string;
-  fontStyle?: string;
+}
+
+/** Check the options of a `.label()` call for what its type cannot stop in
+ *  untyped code. */
+export function checkLabelOptions(options: LabelOptions | undefined): void {
+  rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
+  rejectChoices(options, "the options of .label()");
 }
 
 export interface LabelSpec<D = any> extends LabelOptions {
@@ -132,6 +141,9 @@ export type LabelPosition =
   | "outset"
   | `${LabelSide}-${LabelEdge}`
   | `${LabelSide}-${LabelEdge}-${LabelAlignment}`;
+
+/** Where a label goes: a position string, or a `Placement` strategy. */
+export type LabelPlacement = LabelPosition | Placement;
 
 const SIDES = new Set<string>(["inset", "outset"]);
 const EDGES = new Set<string>(["top", "bottom", "left", "right"]);

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 
-import { chart, circle, scatter, Color } from "../../src/lib";
+import { chart, circle, scatter, Color, typed } from "../../src/lib";
 
 /**
  * Shared-measure scale equality (#582). When the x and y channels carry the
@@ -49,10 +49,9 @@ export const Sunflower: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(sunflower, {
-      color: Color.gradient(["#fde725", "#21918c", "#440154"]),
-      // Same unit on both axes ⇒ one shared scale ⇒ a true circle.
-      schema: { x: "plane", y: "plane" },
+    // Same unit on both axes ⇒ one shared scale ⇒ a true circle.
+    chart(typed(sunflower, { values: { x: "plane", y: "plane" } }), {
+      scales: { continuous: { color: Color.gradient(["#fde725", "#21918c", "#440154"]) } },
       w: args.w,
       h: args.h,
     })
@@ -72,7 +71,7 @@ export const Uncoupled: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(sunflower, {
-      color: Color.gradient(["#fde725", "#21918c", "#440154"]),
+      scales: { continuous: { color: Color.gradient(["#fde725", "#21918c", "#440154"]) } },
       w: args.w,
       h: args.h,
     })

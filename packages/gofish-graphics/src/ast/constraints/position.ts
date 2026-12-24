@@ -72,7 +72,7 @@ export type ColumnDatum = (v: number) => MaybeValue<number>;
  * `columns` names, per axis, the column the cell is placed along there, as
  * a map from a value to its datum. A cell of a line ({@link Cell}) is placed
  * along one axis, the partition's `dir`; a cell of the plane (a hexagon of
- * `Bin.hex`, a cell of `Bin.voronoi`) along both. The region reads the cell
+ * `Binning.hex`, a cell of `Binning.voronoi`) along both. The region reads the cell
  * through them once: `spans` holds, per axis, the cell's two edges as datums
  * of its column, so they carry the column's measure and type as any datum
  * read from it does, and they make the layer's position domain on that axis.
@@ -90,7 +90,7 @@ export type ColumnDatum = (v: number) => MaybeValue<number>;
  * hexagon gives its children the hexagon's box, cut down to their cells,
  * and not the hexagon clipped to them. The fix is to clip the shape the
  * inner layer is handed (the hexagon) to each cell's box with
- * `intersectRings`, the way `enclose` cuts its oval to a treemap cell.
+ * `intersectRings`, the way `enclose` cuts its oval to a `tile` cell.
  */
 export class PositionRegion {
   readonly spans: readonly [
@@ -194,7 +194,7 @@ export interface PositionOptions {
    *  Point form only — an interval coordinate pins both edges itself. */
   anchor?: AlignAnchor;
   /** Authoritative pin: also reposition a target that ALREADY self-placed during
-   *  its own layout (a Frame / coord glyph arrives with a translate, which makes
+   *  its own layout (a layer / coord glyph arrives with a translate, which makes
    *  the write-once `place()` a no-op). Set by `scatter`, whose `x`/`y` ARE the
    *  child's placement. Off (default) for axis/pie/legend pins, where a
    *  pre-placed target keeps its position (the write-once no-op). Point form
@@ -205,6 +205,17 @@ export interface PositionOptions {
    *  own the position anchor, and a second writer would be a named conflict
    *  rather than a silent no-op needing a per-call opt-out. */
   override?: boolean;
+  /**
+   * The node whose frame a datum coordinate is read in (#1257): `datum(v)`
+   * is the point `v` in that node's frame, wherever the node sits below the
+   * layer, instead of in the layer's own frame. So a tick beside a plot sits
+   * on the plot's scale whether or not it shares the plot's frame (chrome
+   * around a sized plot). It names a node by handle, as any operand does,
+   * and its datums take no part in the layer's own domain or type.
+   * TODO(#1289): internal for now, used by chrome elaboration; making it
+   * public needs a syntax proposal.
+   */
+  in?: ConstraintRef;
 }
 
 export interface PositionConstraint {
@@ -212,6 +223,8 @@ export interface PositionConstraint {
   x?: PositionCoordinate;
   y?: PositionCoordinate;
   region?: PositionRegion;
+  /** See {@link PositionOptions.in}. */
+  in?: ConstraintRef;
   anchor: AlignAnchor;
   override: boolean;
   children: ConstraintRef[];
@@ -229,7 +242,7 @@ const validateInterval = (axis: Axis, interval: PositionInterval): void => {
 };
 
 export const createPositionConstraint = (
-  { x, y, region, anchor, override }: PositionOptions,
+  { x, y, region, anchor, override, in: frame }: PositionOptions,
   children: ConstraintRef[]
 ): PositionConstraint => {
   if (x === undefined && y === undefined && region === undefined) {
@@ -264,6 +277,7 @@ export const createPositionConstraint = (
     x,
     y,
     ...(region !== undefined ? { region } : {}),
+    ...(frame !== undefined ? { in: frame } : {}),
     anchor: anchor ?? "middle",
     override: override ?? false,
     children,

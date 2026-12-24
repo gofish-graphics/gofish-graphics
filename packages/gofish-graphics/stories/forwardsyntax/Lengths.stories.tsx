@@ -5,7 +5,6 @@ import {
   chart,
   spread,
   stack,
-  ribbon,
   rect,
   text,
   layer,
@@ -13,6 +12,10 @@ import {
   percent,
   fr,
   Color,
+  scatter,
+  circle,
+  ribbon,
+  field,
 } from "../../src/lib";
 
 // Lengths (#1176 step 6): a size or a gap given as `percent(n)` of the room
@@ -41,26 +44,27 @@ const north = sales.filter((r) => r.store === "North");
 const panel = (dims: Record<string, unknown>, fill: string, label: string) =>
   layer(dims, [
     rect({ fill, stroke: "#555", strokeWidth: 1 }),
-    text({ text: label, fontSize: 12 }),
+    text({ text: label, font: { size: 12 } }),
   ]);
 
-export const AreaFrGaps: StoryObj = {
+export const RibbonChartFrGaps: StoryObj = {
   tags: ["gallery"],
   parameters: {
     gallery: {
-      title: "Area Chart With Flexible Gaps",
+      title: "Ribbon Chart With Flexible Gaps",
       description:
-        "Fish catch by lake and species as stacked areas whose gaps between lakes share the chart's whole width.",
+        "Fish catch by lake and species as a ribbon chart whose bars keep a fixed width while the gaps between lakes share the rest of the chart's width.",
     },
   },
   render: () => {
     const container = initializeContainer();
-    chart(seafood, { w: 500, h: 200 })
+    chart(seafood, { w: 560, h: 240 })
       .flow(
         spread({ by: "lake", dir: "x", spacing: fr(1) }),
-        stack({ by: "species", dir: "y" })
+        stack({ by: field("species").sort("count"), dir: "y" })
       )
-      .mark(ribbon({ h: "count", fill: "species", opacity: 0.8 }))
+      .mark(rect({ w: 24, h: "count", fill: "species" }))
+      .layer(ribbon({ opacity: 0.8 }))
       .render(container);
     return container;
   },
@@ -179,7 +183,7 @@ export const LegendColumnPercent: StoryObj = {
           w: fr(1),
           h: 200,
           legend: false,
-          color: Color.palette(STORE_COLORS),
+          scales: { discrete: { color: Color.palette(STORE_COLORS) } },
         })
           .flow(
             spread({ by: "quarter", dir: "x", spacing: 8 }),
@@ -192,7 +196,7 @@ export const LegendColumnPercent: StoryObj = {
             Object.entries(STORE_COLORS).map(([store, fill]) =>
               spread({ dir: "x", spacing: 6, alignment: "middle" }, [
                 rect({ w: 12, h: 12, fill }),
-                text({ text: store, fontSize: 12 }),
+                text({ text: store, font: { size: 12 } }),
               ])
             )
           ),
@@ -244,6 +248,44 @@ export const PercentOfBand: StoryObj = {
           rect({ y: value(d[0].sales), w: percent(40), h: 4, fill: "#08519c" }),
         ])
       )
+      .render(container);
+    return container;
+  },
+};
+
+// Room versus box (#1257, #1292). A rect with no height is a filler: it is
+// as tall as the room its parent gives it. The layer around it has no size
+// of its own, so its room is the spread's, which is the plot's.
+export const RoomBarBackdrop: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart([
+      { c: "a", v: 3 },
+      { c: "b", v: 5 },
+    ])
+      .flow(spread({ by: "c", dir: "x" }))
+      .mark(layer([rect({ fill: "#ddd" }), rect({ h: "v" })]))
+      .render(container, { w: 200, h: 150 });
+    return container;
+  },
+};
+
+// One row of labeled dots: the label layer's room is the whole plot, so the
+// chooser can put each label above its dot, although the dots' hull is one
+// dot tall.
+export const RoomOneRowScatterLabels: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    chart(
+      [
+        { n: "alpha", x: 1, y: 1 },
+        { n: "beta", x: 2, y: 1 },
+        { n: "gamma", x: 3, y: 1 },
+      ],
+      { w: 300, h: 120 }
+    )
+      .flow(scatter({ by: "n", x: "x", y: "y" }))
+      .mark(circle({ r: 5 }).label("n"))
       .render(container);
     return container;
   },

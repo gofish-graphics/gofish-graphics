@@ -5,8 +5,10 @@ order: 10
 status: draft
 covers:
   - packages/gofish-graphics/src/ast/underlyingSpace.ts
+  - packages/gofish-graphics/src/ast/fun.ts
   - packages/gofish-graphics/src/ast/extent.ts
   - packages/gofish-graphics/src/ast/keyedDomains.ts
+  - packages/gofish-graphics/src/ast/scaleScopes.ts
   - packages/gofish-graphics/src/ast/_node.ts
   - packages/gofish-graphics/src/ast/graphicalOperators/alignment.ts
   - packages/gofish-graphics/src/ast/graphicalOperators/layer.tsx
@@ -14,15 +16,24 @@ covers:
   - packages/gofish-graphics/src/ast/length.ts
   - packages/gofish-graphics/src/ast/data.ts
   - packages/gofish-graphics/src/ast/fieldExpr.ts
+  - packages/gofish-graphics/src/ast/dist.ts
+  - packages/gofish-graphics/src/ast/distExpr.ts
+  - packages/gofish-graphics/src/families/dist.ts
+  - packages/gofish-graphics/src/ast/groupCell.ts
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
+  - packages/gofish-graphics/src/ast/merge.ts
+  - packages/gofish-graphics/src/ast/diagnostics.ts
   - packages/gofish-graphics/src/ast/calendar.ts
   - packages/gofish-graphics/src/ast/cells.ts
   - packages/gofish-graphics/src/ast/polygonCells.ts
   - packages/gofish-graphics/src/ast/structExpr.ts
-  - packages/gofish-graphics/src/families/bin.ts
+  - packages/gofish-graphics/src/families/baseline.ts
+  - packages/gofish-graphics/src/families/binning.ts
   - packages/gofish-graphics/src/families/calendar.ts
   - packages/gofish-graphics/src/families/domain.ts
+  - packages/gofish-graphics/src/families/spacing.ts
+  - packages/gofish-graphics/src/families/merge.ts
   - packages/gofish-graphics/src/families/trait.ts
   - packages/gofish-graphics/src/ast/graphicalOperators/partition.tsx
   - packages/gofish-graphics/src/ast/shapes/region.tsx
@@ -255,7 +266,9 @@ type CONTINUOUS_TYPE = {
   origin: Origin; // where that origin sits
   measure?: UnitRecord; // { unit?, titles, summands? }
   mirrored?: true;
+  hasVector?: true; // holds lengths laid end to end, not positions
   cells?: readonly Cell[]; // every region placed along the axis is a cell
+  profile?: Fun<Interval>; // the interval covered at each u across
 };
 type ORDINAL_TYPE   = { kind: "ordinal";   domain?: string[]; titles?: string[]; ... };
 type UNDEFINED_TYPE = { kind: "undefined"; ... };
@@ -275,7 +288,12 @@ measure?)`:
   carries the datum's measure.
 - **none**: there is no origin at all, only a width, so the interval is
   `[0, width]` and only differences along it mean anything. A middle-aligned
-  overlay is one.
+  overlay is one. An overlay of an origin-less child and a free one seated
+  on its baseline keeps the free child's interval, so it can start below 0
+  (`none [−20, 7]` for a bar of −20 beside an origin-less bar of 7). Only
+  its width means anything, so what reads one reads its width from the
+  content's start (`differenceSpan`). It is a length scale: it draws no
+  axis, and its guide is a length entry in the legend.
 
 Because the three share one shape, **pinning a free extent is "shift the
 interval and pin the origin"**: `anchorAt(space, at)` turns `free [−d, a]`
@@ -285,6 +303,38 @@ it, and the `position` operator shifts by its datum offset. Alignment does not
 pin: it establishes a shared baseline (see below). What places a free
 baseline is placement: a parent constraint, a data anchor, or the scope root
 (`placeBaseline`).
+
+**The profile.** A continuous type may also hold a **`profile`**: for each
+position u on the other axis, in that axis's data units, the interval the
+content covers along this one, about the same local origin. It is a function
+value, `Fun<Interval>` (`ast/fun.ts`), and `dataInterval` is its hull. A type
+with no profile covers its `dataInterval` at every u, as a box does, and
+everything reads a type's profile through `crossSectionOf(space)`, which
+gives that box a constant one over the whole line. So nothing asks whether a
+type has a profile. A profile that is constant is never stored
+(`withProfile`), so a box's type stays as it is. The shape form of `ribbon`
+(`ribbon({ x, h })`) makes one: the interval between its baseline and its
+edge at each x.
+
+A function value built from rows is exact: it holds one polynomial per
+interval between knots (degree 0 for `Curve.step`, 1 for `Curve.linear`, and
+the cubics of `spline.ts` for `Curve.monotone` and `Curve.smooth`). Sums,
+scales, envelopes and their maxima are exact again, so the folds below get
+the same numbers from constant profiles as from plain intervals. So are
+products (`multiply`) and running integrals (`antiderivative`): a polynomial
+piece integrates in closed form. A function the module cannot see into (a
+kernel density) is read to a tolerance, and its running integral is a set of
+cubic pieces that match it to that tolerance. A function can also be read
+over a new parameter `u = a·t + b` (`reparameterize`), exactly when it has
+pieces: this is how a band takes its edges from data units to pixels in
+layout.
+
+The folds carry profiles pointwise. A stack's chain fold runs at every u
+(`tailSides` and `chainFold` take and return functions), and its type's
+interval is the largest reach over u, not the sum of each part's largest
+reach. An overlay (`overlay` in `alignment.ts`) takes the lower envelope of
+its parts' low edges and the upper envelope of their high edges. `anchorAt`
+shifts the profile with the interval.
 
 **The data interval has no σ in it.** Pixel overhead (a spread's spacing, a
 nest's padding, a fixed pitch, a `transform.scale`) is never part of the data
@@ -297,12 +347,12 @@ sides, like a font's ascent and descent. In the type the two sides are the two
 ends of the interval: the ascent is `max` and the descent is `−min`. In the
 claim they are two values in σ. A rect of value 30 has data ascent 30 and
 claims ascent `30σ`; a rect of value −20 has data descent 20 and claims
-descent `20σ` (a rect length is signed, while a text, image, or treemap size
+descent `20σ` (a rect length is signed, while a text, image, or `tile` size
 is a nonnegative magnitude). Most extents sit wholly above their data 0 and
 never spell the descent. Every claim is measured from data 0, whatever its
 origin state, so a side can be negative: a pinned `[30, 50]` claims ascent
 `50σ` and descent `−30σ` (its low edge lies `30σ` above its 0), and its width
-is `20σ`. An origin-less interval starts at 0, so its descent is 0. The
+is `20σ`. A middle-aligned overlay's origin-less interval starts at 0, so its descent is 0. The
 claim's `width` is `ascent + descent`, computed once by the `Extent`
 constructor, and it is what a scope solves σ against. The places that read
 the two sides:
@@ -340,27 +390,114 @@ the two sides:
   part's tail is where placement puts it (`tailSides`): a free part's tail is
   its baseline, and a pinned or origin-less part, which has no data baseline
   for placement, lies above its tail as a box.
-- The 0 of a stack is its **origin**: its first part's tail by default, as
-  above. A stack whose `by` column has `HasMidpoint` (see
-  [Column types](#column-types-the-chart-schema)) puts its origin at the
-  midpoint of the column's order instead, and the fold shifts the extent so
-  the midpoint sits at 0: the parts before the midpoint (and the share of the
-  level it falls in that lies before it) lie below 0, the rest above. Parts
-  (5, 10, 20, 40, 25) centered on the middle of the 20 span `[−25, 75]`. The
-  parts of a centered stack must be nonnegative (a negative one is an error
-  naming `HasMidpoint`), and the space
-  it builds is **mirrored** (the origin's `mirrored` flag, then
-  `CONTINUOUS_TYPE.mirrored`; see `StackOrigin`): both sides of 0 hold
-  amounts measured away from it, so an axis over it labels each tick with its
-  distance from 0. A union stays mirrored only when every part is.
+- The 0 of a stack is its **baseline** (`StackBaseline` in `distribute.ts`,
+  the `Baseline` family, `families/baseline.ts`). The parts run from the
+  start of the chain (the first part's tail) to its end (the last part's
+  head). `Baseline.start()` is the start, as above, and the default.
+  `Baseline.end()` is the end, `Baseline.middle()` is halfway between, and
+  `Baseline.at(part, point)` is a point on one part: a fraction of the way
+  from its tail to its head, or one of its anchors (`"baseline"` is its
+  own 0, as `alignment` reads it: a bar's tail, or a nested spread's or
+  stack's baseline). `chainFold` computes the 0 at every u and measures both
+  reaches from it. The fold sees a part with no data baseline as a box from
+  its start, so for such a part `"baseline"` is its start there, while
+  placement seats the part's own 0 (a declared shortcut, `TODO` at
+  `pointOnPart`). In a flow, the `at` part is a value of the `by` column, which the
+  split turns into a child index (`stackBaseline` in `schema.ts`). A part the
+  data lacks takes no room, so the split places the 0 on the boundary where
+  it would be, by the column's declared order (`baselineAlongOrder`); with no
+  declared order that is an error. On the way down the part is a child
+  index, an operand of the constraint, and then an index into the parts in
+  placement order (`resolveBaseline`). Placement reads the same 0 from the
+  parts' data offsets (`stackPlaces`, below): each part states its own 0 to
+  the free-origin seat (`StackPoint` in `placementFacts.ts`) as its offset
+  times σ before its tail.
+- A **spread** takes `baseline` too, every value but `wiggle` (an error: its
+  0 moves with the cross-sections a stack glues). It is placement only: the
+  spread's fold ignores it, and its space stays a sequence of separate
+  spaces. It states its 0 to the free-origin seat as a point on one part,
+  or a place `along` the whole chain for `end` and `middle`. The way along
+  is a `ChainPath`, from its first part's start to its last part's end, through the anchors its edges tie (`end` to `start`, or a
+  pitch's anchor), and its gaps, `fr` included, are part of the way. The
+  split resolves an `at` part as for a stack, and a `HasMidpoint` column
+  sets it the same way. A spread with no `baseline` states no 0, and keeps
+  its sequence origin, its start. So `alignment: "start" | "middle" |
+"end"` on a parent draws what each child's `Baseline.start()`, `.middle()`
+  or `.end()` under the default `alignment: "baseline"` draws.
+- A stack whose `by` column has `HasMidpoint` (see
+  [Column types](#column-types-typed-data)) is `Baseline.at` at the
+  midpoint of the column's order: the split builds that baseline from the
+  trait, and the fold shifts the extent so the midpoint sits at 0. The parts
+  before the midpoint (and the share of the level it falls in that lies
+  before it) lie below 0, the rest above. Parts (5, 10, 20, 40, 25) centered
+  on the middle of the 20 span `[−25, 75]`. The parts of a centered stack
+  must be nonnegative: each lies on the side of the midpoint its level is
+  on, so a negative one is an error naming `HasMidpoint`. The split tells
+  the fold that the column has the trait (`hasMidpoint`, beside
+  `hasOrder`). A stack given both the trait and a `baseline` is an error:
+  the trait already puts the 0.
+- Under `Baseline.middle()` and `Baseline.wiggle()` the stack's 0 is no data
+  value, so the stack's space has **no origin** (`"none"`): a position on it
+  is no amount, so it draws no axis: its scale gets a length entry in the
+  legend. Two things are apart
+  here. The space's data origin says whether a position is an amount from 0.
+  The node's own 0 is where a parent lines it up, and that is a placement
+  fact: the point its baseline names. The placement solve seats a stack's
+  baseline point at the layer's data 0 when the layer has one, and at the
+  layer's own 0 (pixel 0) when it has none (`solveRank2Axis`). So a spread
+  of middle stacks with `alignment: "baseline"` lines their middles up on
+  one line. `Baseline.wiggle()` moves its 0 with u: its slope
+  is the average slope of the parts' middles, weighted by their thickness,
+  `Σ wᵢ mᵢ′ / Σ wᵢ` (`wiggleZero`), integrated from the first u. That is
+  d3's `stackOffsetWiggle` in the limit of fine data. It is defined on the
+  functions, so more knots on the same curves do not move it. Over boxes
+  every slope is 0 and it is the start.
+- A stack moves each part by an **offset function**: the part's tail
+  measured from the stack's 0 at every u, in data units (`stackPlaces` in
+  `distribute.ts`, from the same chain as `chainFold`). Over boxes, and
+  over bands of one thickness under a baseline that does not move with u,
+  every offset is a constant. Part k's offset is the sum of the
+  thicknesses before it, moved by the baseline. Each band keeps its
+  thickness at every u; only its cross-section moves. Outside its own domain
+  a band's thickness is 0 (`add` in `fun.ts` reads 0 there), so series
+  sampled at different u stack. `wiggle` here reads the function-level `wiggleZero`, never the box
+  shortcut. Each part reaches over `[min_u(offset − descent),
+max_u(offset + ascent)]` about the stack's 0 (`StackPlace.reach`).
+- A stack whose parts are all nonnegative amounts (no part reaches below its
+  tail), on a 0 that is data 0, builds a **mirrored** space
+  (`CONTINUOUS_TYPE.mirrored`): both sides of 0 hold amounts measured away
+  from it, so an axis over it labels each tick with its distance from 0. The
+  fold reads this from the parts, not from the baseline (a middle or
+  wiggle stack, which has no origin, is never mirrored). With the 0 at the first part's tail every tick is already
+  a distance, so this changes nothing for a plain stack; a centered stack's
+  axis reads `40 20 0 20 40`. A stack with a negative part keeps signed
+  labels. A union stays mirrored only when every part is.
+- An axis that holds net amounts laid end to end (lengths), not positions,
+  has the **`HasVector`** trait (`CONTINUOUS_TYPE.hasVector`). It is a
+  field of the space, as an ordinal's `HasOrder` is (`hasOrder`). Amounts
+  measured from a baseline set it, and one constructor builds such a space
+  (`amounts`): a size channel (`magnitude`, for a free or an origin-less
+  size) and an area's values from its baseline (a free `ribbon`) both go
+  through it. Nothing else sets it: a position (`pointAt`, a rect's data
+  `x`, a line's values), a length placed at a position (`anchorAt`), a
+  glyph's data size about a data position (`glyphAxis`: the glyph spans an
+  interval of positions), a position constraint and a coord's window build
+  spaces without it. A stack keeps it when every part has it
+  (`allHaveVector` in `distributeSpaceFold`), since lengths end to end add
+  to a length, and a union keeps it only when every part has it
+  (`allHaveVector` in the overlay fold, as `allMirrored` is for
+  `mirrored`), so bars and dots on one axis hold positions. A
+  spread is ordinal along its direction, and each slot keeps its own space.
+  It says what the axis holds, not where it is placed: a stack of bars is
+  pinned and still holds lengths, so no reader asks the origin state for
+  it. `Coord.along` reads it (`hasVector`), and only it, to pick its map: a length is
+  measured along each offset line by that line's own length
+  ([Flattening the Scenegraph](../layout/coord-flattening.md)).
 - A spread lays its parts by the same chain fold as a stack (`chainFold`),
   with a different step: an edge chain lays each part's box after the
   previous one's end plus the spacing, and a fixed-pitch chain lays each
   part's anchor one pitch from the previous one's. A baseline-pitched part
-  keeps its signed sides about its baseline; any other part is a box. A
-  stack of parts with no data in common (bands, text) folds no data
-  interval, but it still claims its parts by the stack's step, whatever its
-  `anchor`, since its layout lays them head to tail.
+  keeps its signed sides about its baseline; any other part is a box.
 
 With every descent 0, all of this reduces to a single width.
 
@@ -372,7 +509,10 @@ the titles of the ordinals it overlays, in order. So `spaceTitle(space)` reads a
 **both** continuous and ordinal kinds (only `UNDEFINED` has none), which is what
 lets an axis name itself off its own resolved space — a continuous axis by its
 quantity names, an ordinal axis by its grouping field (see [the layout
-passes](/internals/layout/passes)).
+passes](/internals/layout/passes)). A quantity may have no name (a
+distribution family's variable, in its location column's unit but not that
+column): it titles nothing, and with no declared unit its unit is a fresh
+unknown that binds nothing else.
 
 An `ORDINAL` can also hold **cells** (`ORDINAL_TYPE.cells`, the cells in
 order of their starts, as `CONTINUOUS_TYPE.cells` holds them; a key is its
@@ -390,7 +530,7 @@ space, never off a datatype flag on the column.
 
 An `ORDINAL` also says whether its keys have an order
 (`ORDINAL_TYPE.hasOrder`). Cells are ordered by nature, so an ordinal over
-cells has it. A split over a column the chart's `schema` declares ordered
+cells has it. A split over a column typed as ordered
 (`HasOrder`) says so too: `spread`'s split reads the `by` column's type and
 returns `hasOrder` in its layout options, and the spread passes it through
 its distribute (`DistributeOptions.hasOrder`) to `ordinalOver`, as it passes
@@ -531,13 +671,22 @@ each inherent to what the origin states are:
   scope's σ, so it claims the chain of their claims plus spacing, on an
   ordinal or undefined type; a spread of pinned frames (facet panels) claims
   nothing, and each panel roots its own scope in its slice. A marimekko is a
-  stack, so its widths still add up to one axis.
+  stack, so its widths still add up to one axis. Since a stack adds data
+  amounts, every part must be continuous on the stack's direction: it does
+  not make sense to stack pixels. A part with no data space there (a pixel
+  box, a text, a spread) is an error at the fold (`requireAmount`) that
+  points at `spread({ spacing: 0 })`, since parts that only touch are a
+  spread with no spacing. A part with only a data width (origin `"none"`)
+  is an amount, and lies from its start as a pinned part does.
 - **A share is a claim** (#493 piece 3): on an axis where nothing in a scope
-  is sized or placed by data (`GoFishNode.carriesData`), σ has no data unit,
+  is sized or placed by data (`GoFishNode.carriesData`, which counts no
+  glyph, whose size is pixels to its parent), σ has no data unit,
   and it is the room a node with no size of its own takes
   (`GoFishNode.sharesRoom`). Such a leaf in a slot, or inside a node in a
   slot, claims one σ, so a spread of `n`
-  bands with spacing `g` claims `n·σ + (n − 1)·g`, and whatever hangs off a
+  bands with spacing `g` claims `n·σ + (n − 1)·g`. Around a full turn,
+  two or more bands claim `n·σ + n·g` to leave the same gap at the seam.
+  Whatever hangs off a
   band (a value label, the half of a category label past the last band)
   takes room in the same claim, which narrows the bands. A share is a σ
   weight in its nearest scope, and a node whose room is given (a facet
@@ -551,12 +700,14 @@ each inherent to what the origin states are:
   `isScope`). `percent(p)` is `(p/100)·room`, where the room is found by
   `GoFishNode.roomFor`, walking up from the node that asks: a node with a
   literal or percent size of its own, the canvas at the root (the render
-  size, or 400 px), or a band (`isBand`: a share whose content fills it),
+  size, or 400 px), a coordinate that cycles (its sweep, in its own units:
+  a clock's 2π), or a band (`isBand`: a share whose content fills it),
   whose room is `σ`. A node with no size of its own hugs its content, so it
   passes the question to its parent; a room-given node (a facet panel, a
-  cell, a tile, a coord) is not asked, and a percent under one throws. So a
+  cell, a tile, a coord on any other axis) is not asked, and a percent under one throws. So a
   percent is a constant at a scope, which acts as pixels, or a σ term in a
-  band, which is a share. The length stays in the node's own box as its
+  band, which is a share. (`em(k)` is a length only in a font scale; any
+  other slot rejects it with `rejectEm`.) The length stays in the node's own box as its
   size, a fourth kind beside pixels, data and none (`OwnSize` in
   `ast/dims.ts`), and each reader of that size says what a length is to it:
   the type pass reads no data in it (`sizeForType`), a layout reads the size
@@ -578,38 +729,125 @@ each inherent to what the origin states are:
   chain (`warnFlexibleSizes`). A length has no content minimum: fixed parts
   larger than a sized layer warn `fixed-overflow`.
 - **A plot claim beside the claim**: a layer's plan also computes the
-  claim of the plot, which leaves out dressing (a label placed beside a
-  `ref` stand-in for its mark), a shape's outline (half its stroke past its
-  box, which its claim reaches and its plot leaves out; a node a `nest`
-  derives reaches its own outline past the padded inner's plot,
+  claim of the plot, the part of the layer its axes visualize. A layer's
+  space is a **collection** of its children's spaces, not one space. The
+  type pass gives each child, on each axis, the space it is in in the
+  layer (`ClaimWalk.parts`, `composeLayerTypes` in `layer`):
+  - a child the layer nests in its own space (at a datum a `position`
+    places it at, in a distribute's slot, in a grid's track) is in the
+    space the layer reports there;
+  - a child a literal pixel `position` places elsewhere is in none;
+  - a box placed whole (a chart's box, or a node with a size of its own,
+    `GoFishNode.plotIsBox`) is in none either: it solves its own σ, so to
+    the layer it is a box of pixels;
+  - any other child is in its own type, which a `nest` has unified with
+    the inner it pads (`applyNestSpacePlan`), so the outer box of a nest
+    is in the inner's space;
+  - a `ref` stand-in is in the part its target is in, in its target's
+    layer (`refHome` in `layer`). Reading that layer's parts types it,
+    and where it is being typed already (`GoFishNode.beingTyped`) that
+    would be a cycle: a layer that encloses this one, which the
+    bottom-up type pass types after this one, or a sibling layer whose
+    own ref names a node of this one. A ref into a layer being typed
+    takes its own part in this layer during the type pass, and its
+    target's in the claim walk, when every layer is typed. This is a
+    declared shortcut around evaluation order (#1318). Two layers that
+    each place a node by a ref into the other are a cycle in the claim
+    walk too, which reports it (`resolveExtent`);
+  - a child that is in no continuous or ordinal part by the rules above,
+    and that a point or `"span"` `align` places at a partner that is in
+    one, is in its partner's part on that axis (`alignedParts` in
+    `layer`). An align has no offset or gap, so the child's anchor is at the partner's anchor,
+    which is a datum there: the child is at a datum, as a circle is, with a
+    size of its own in pixels. A polar chart aligned to the end of its
+    stem (`Forward Syntax/Flower Chart`) is in the stem's y part, though
+    it is placed whole. A `"span"` align ties both endpoints of the child
+    to its partner's, so both are at data and the child joins its
+    partner's part the same way. A `"size"` align ties only a length and
+    leaves the child's position free, so no endpoint is at a datum and
+    the child joins nothing. Aligns chain, and a `ref` operand counts as
+    its target's part. A gap is a `distribute`'s `spacing`, not an align,
+    and a node an `enclose` draws around refs is aligned to nothing, so
+    neither joins a part this way.
+
+  This is a shortcut tied to the deferred pixel offset semantics (#1053,
+  #1054). A pixel `.translate()` on an aligned child would put its anchor
+  at a datum plus pixels, which is in no data space. Today the align's
+  solve overrides that translate, so the child sits at the datum and
+  joins. Once pixel offsets have semantics of their own, a child an align
+  places at a pixel offset should stay out of its partner's part.
+
+  The layer's axes attach to the children whose part is continuous or
+  ordinal (`isVisualized` in `underlyingSpace.ts`; the claim walk hands
+  `placeByClaims` the answer as `ClaimChild.visualized`). Every other child of a layer that has such a part is
+  **dressing** (`placeByClaims`): it is beside the part or over it. An
+  `enclose` drawn around refs, a `line` or `ribbon` connecting refs, a
+  `.label()` text a gap sets past its mark's ref (on the axis of the gap;
+  on the axis an align centers it, it is in the mark's part, and a label
+  at `"center"` is in it on both), and a chart of those layered over
+  a scatter (`.layer(chart(selectAll("points")).mark(enclose()))`) all
+  have type `undefined` on both axes, so they are dressing of the layer
+  that holds them, while the layer's own type stays the scatter's
+  continuous one. A layer with no such part (a layer of literal shapes,
+  or a chart placed whole with a caption at a literal pixel beside it)
+  has no dressing. This is a deliberate shortcut until data types and
+  space types are aligned: pixels are no space here, so a text at a
+  literal pixel beside a scatter whose marks the layer holds is dressing,
+  while beside a chart placed whole it is plot.
+
+  The plot also leaves out a shape's outline (half its stroke
+  past its box, which its claim reaches and its plot leaves out; a node a
+  `nest` derives reaches its own outline past the padded inner's plot,
   `applyNestExtentPlan`) and the chrome rings of a nested node, short of
   a node whose plot is its whole box (a node with a size of its own, or
   the outermost ring of a `chart()`: a parent lays a chart out whole,
-  `GoFishNode.plotIsBox`). A chain of parts of the plot lays them by their plots, so dressing never
+  `GoFishNode.plotIsBox`). Chrome is laid beside a third claim, the box
+  without its dressing (`ChildForms.bare`, `GoFishNode.resolveBareExtent`
+  and `GoFishNode.localSpan("bare", …)`; each is undefined where it is
+  the box). Neither of the other two is it. The box holds the
+  dressing, so ovals that reach past a scatter would push its axes out.
+  The plot of a node with a size of its own is its whole box, dressing
+  included, since a parent lays it out whole (#1210); and the plot of a
+  ring leaves out its chrome, so a title laid beside it would cover the
+  tick labels. The box without its dressing keeps inner chrome and leaves
+  the dressing out, and a node with a size of its own has its content's
+  at the σ it solved. So the axes attach to the part of the layer whose
+  space is continuous, and dressing draws over them. A chain of parts of the plot lays them by their plots, so dressing never
   moves the parts it dresses: it reaches past the chain, or sits in the gaps
   (`ClaimChild.plot` in `placeByClaims`). The plot leaves out what is
   placed beside a stand-in, so a chain with a stand-in reaches, in its
   plot, only as far as its stand-ins. A chart with a size of its own maps its plot
   into that size (see
-  [Chrome gutters](/internals/layout/passes#chrome-gutters)).
+  [Chrome around a chart](/internals/layout/passes#chrome-around-a-chart)).
+
 - **Alignment establishes a baseline; it does not pin**: aligning or
   overlaying free children gives a free result with one shared baseline
   (`overlayOrigin`: pinned only when a child is pinned, none when a child has
   no origin, and none for `middle`). The bars of a bar chart are one free
   magnitude until the scope root places its baseline.
-- **Which axis renders** (`axisOver`): pinned renders an absolute axis, none
-  a delta axis, free none, until placed. The render root places a free
+- **Which guide renders** (`domainOver`, `axisOver`): pinned maps
+  `"positions"` and renders an absolute axis. None maps `"widths"`: it is a
+  length scale, so it renders no axis and its scale gets a length entry in
+  the legend ([Legends](/internals/frontend/legends#length-entries)). Free
+  renders none, until placed. The render root places a free
   space's baseline at its `originPx` (`placeBaseline`; `GoFishNode.
 placedSpace`), so a free root renders an absolute axis, niced about its 0;
   the axis's frame seats the free content's baseline at its data 0 (the
   content is left unpinned and the frame's map places it).
 
-A coordinate space is a σ-scope root like any other, so it reports nothing
-upward on either axis: to its parent it is a pixel box. It keeps its own type
-for its own scope, solves that scope in `layout`, and draws its own axes and
+A coordinate space reports nothing upward on either axis: to its parent it is
+a pixel box. Its content is local on both axes, and its fit maps the domain of
+the scope around it (`KeyedDomains.scope`, widened and niced like an axis
+drawn over it) into its budget, so repeated coordinate spaces of one spec
+share their domains. It solves its own σ in `layout`, and draws its own axes and
 their titles in `lower` (see
 [Flattening the Scenegraph](/internals/layout/coord-flattening)). An UNDEFINED
-child carries no opinion in every fold, alignments included.
+child carries no opinion in every fold, alignments included. A `ref` from
+outside the space to a mark inside it is a pixel box too: it reads the mark
+where the space draws it (`GoFishNode.drawInterior`), so it reports
+UNDEFINED and claims nothing. A layer's constraint cannot place a mark inside
+a space it is not inside, since no translate puts it there, so that is an
+error.
 
 ## The contract
 
@@ -687,8 +925,11 @@ each ancestor's data 0 in the next one's, reflected where y runs the
 other way. A constraint operand nested in a child is placed the same way
 up to that child only (`planPlacementInChild`): its offset in the child,
 which holds wherever the layer's solve places the child. A child drawn
-around refs (an `enclose` of `ref`s) has the box its refs give it as its
-forms, so a node nested past it is placed too.
+around refs (an `enclose` of `ref`s, a `coord` over a `ref` operand) has
+the box its refs give it as its forms, so a node nested past it is placed
+too. Its placement, like a `ref` stand-in's, is about its origin at the
+layer's, so layout seats it there on both axes (`seatOf` in `layer.tsx`):
+it has no seat of its own in the layer's scope or band.
 Every continuous axis has
 exactly one claim; `resolveExtent()` checks this. Another axis has one when
 its content's room depends on σ, or when its content has a pixel size of its
@@ -724,13 +965,19 @@ composes its targets' spaces into the layer's claim on that axis:
   With `glue: true` (stack semantics) the extents are laid end to end and
   pinned over the range of their running sums (`[0, Σ]` when no part has a
   descent), by the chain fold (`chainFold`) in data for the type, and by
-  the plan's solve for the claim.
-  A target with no origin (a difference or a non-continuous axis) leaves only
-  the ORDINAL of the keys, if any.
+  the plan's solve for the claim, which places each part by its data offset
+  (below).
+  A glued target that is not continuous is an error (`requireAmount`), and
+  so is a target of content with a size of its own in pixels (a layer
+  `w: 100` around data): it solves its own σ in that size, so it is a box of
+  pixels to the stack (`composePlanSpaces`).
 - `Constraint.align` contributes the alignment fold (`resolveAlignmentSpace`)
   on its axis — but only for a point-anchor value;
   `"span"`/`"size"` (#726, below) contribute nothing to the space fold, since
-  their target is UNDEFINED on that axis by construction.
+  their target is UNDEFINED on that axis by construction. A layer's
+  `alignment: { x, y }` option (and `group`'s, which passes it to its layer)
+  is this constraint over every child, installed by the layer as the
+  `.relate()` it stands for, so it folds the same way.
 - `Constraint.nest` contributes the nesting fold (`nestedSpace` for the type,
   `nestedExtent` for the claim, `constraints/nest.ts`) and a deterministic
   dependency plan
@@ -797,6 +1044,19 @@ composes its targets' spaces into the layer's claim on that axis:
   scatter channel such as `x: "lake"` lowers to discrete placement coordinates
   `i / count · axisSize`; those are placement coordinates, not datum values, so
   they become numeric placement facts without affecting the layer's data domain.
+
+- A `Constraint.position` may read its datums in **another node's frame**
+  (`in: ref`, #1257): `datum(v)` is then the point `v` in the frame of the
+  node `ref` names, wherever that node sits below the layer, not in the
+  layer's own frame. Chrome uses it: an axis's ticks sit on the plot's
+  scale even when the plot is a scope of its own that the ticks are outside
+  of. Such a datum is no part of the layer's domain and does not join its
+  target to the layer's set (`planSharing` treats it as a pixel). The claim
+  walk reads the frame as two points of the named node's plan, its data 0
+  and its data 1, carried up the plans to the layer (`frameIn` in
+  `solver/plan.ts`); layout measures the same two points off the laid-out
+  node (`GoFishNode.layoutFrames`) and the translates between. It is
+  internal for now (#1289).
 
 - `align`'s `"span"`/`"size"` values (#726, `constraints/align.ts`) are the
   **third** size-setting mechanism — ships the unbound-target case from the
@@ -872,29 +1132,32 @@ sharing rule. Like the type hook, each node type has its own rule
 (`resolveSharing`, read through `GoFishNode.sharing()`, which memoizes the plan
 and clears it with the types), and a node without one lets every child share
 (`shareAll`). Three rows of the table are node-level rules: a layer with a
-data-valued `w`/`h` nests its content on that axis, a `treemap` detaches each
+data-valued `w`/`h` nests its content on that axis, a `tile` detaches each
 child and nests it in its tile on both axes (`nestEach`), and the `position`
 operator detaches its child on an axis with a pixel offset and keeps it shared
 on an axis with a datum offset.
 
-`distribute`'s `anchor` option (`"edge" | "start" | "middle" | "end" |
-"baseline"`, default `"edge"`) picks which pair of anchors the chain relates
-between adjacent children: `"edge"` relates the facing edges
+`distribute`'s `spacing` (a `Spacing` value, `families/spacing.ts`) picks
+which pair of anchors the chain relates between adjacent children.
+`createDistributeConstraint` normalizes it once (`spacingOf`: a bare amount is
+`Spacing.box(amount)`, and the strategy is checked against the `Spacing`
+family, even under `glue`, which then uses a zero box), and `distributePlacementAnchors` dispatches on its
+`kind`. `Spacing.box(gap)` relates the facing edges
 (`prev.end → cur.start`, spacing = the gap between them, content-dependent);
-the fixed-pitch anchors relate the _same_ anchor on both sides
-(`prev.anchor → cur.anchor`, spacing = anchor-to-anchor pitch,
-content-independent) — `anchor[i+1] = anchor[i] + spacing`. A glued chain
-(`glue: true`, i.e. `stack`) relates `prev.head → cur.tail` instead
-(`distributePlacementAnchors`). A part's **tail** is where its baseline sits,
-or its start when it is not a baseline magnitude; its **head** is the point as
-far in from its end as the tail is from its start, which is the baseline moved
-by `ascent − descent`. A positive bar's tail is its start and its head its
-end, so with positive parts (or parts with no data baseline, such as text or
-a nested stack) this is exactly the `"edge"` chain; a negative bar's tail is
-its end and its head its start, so the next part starts where it ends.
-`"middle"` is the
-old `mode: "center"` under its new name; `"start"`/`"end"`/`"baseline"` are new
-fixed-pitch siblings reusing the same anchor vocabulary `align` already uses
+`Spacing.pitch(distance, { at })` relates the _same_ anchor on both sides
+(`prev.at → cur.at`, spacing = anchor-to-anchor pitch,
+content-independent) — `at[i+1] = at[i] + distance`, with `at` one of
+`"start" | "middle" | "end" | "baseline"`, default `"baseline"`. A glued
+`distribute` (`glue: true`, i.e. `stack`) relates no anchors: each part is
+placed by its data offset (below). A part's **tail** is where its baseline
+sits, or its start when it is not a baseline magnitude; its **head** is the
+point as far in from its end as the tail is from its start, which is the
+baseline moved by `ascent − descent`. A positive bar's tail is its start and
+its head its end; a negative bar's tail is its end and its head its start, so
+the next part starts where it ends.
+A middle pitch is the
+old `mode: "center"` (later `anchor: "middle"`); the other pitches reuse the
+same anchor vocabulary `align` already uses
 (`constraints/shared.ts`'s `AlignAnchor`). The claim is the layer's plan
 (`solver/plan.ts`), which lays the chain by the placement solve layout
 runs: each part sits about its chain point by its anchor, the next chain
@@ -1066,7 +1329,9 @@ the targets are boxes read off claims and a datum maps through a symbolic σ, an
 results are formulas that layout evaluates at the solved σ with what it measured: the
 laid boxes, the pixel of data 0, and the place of each child that places itself (a
 shape at a literal pixel or a data position, an axis span or a `connect`, which set
-`placedByLayout`). A datum that is not a number has no pixel, so it emits no fact.
+`placedByLayout`). On an axis with no position scale a datum that is not a number
+has no pixel, so it emits no fact; against a real position scale it is an error
+(`compilePlacementCoordinate`).
 Every solved cell writes back through **one path**: a size-strong
 cell sets its extent (`setExtent({min, max})`), a position-only cell pins its
 `min` anchor, a rank-1 size-with-no-position cell (align `"size"`, above)
@@ -1155,25 +1420,50 @@ baseline sits at the origin. Free nodes whose baselines differ (an `end` or
 to the sequence or normalized origin as before. A `distribute` chain along the
 axis places its members' baselines itself (its lowering marks those relations
 `chain`), so the solver (`solveRank2Axis`)
-does not list them as free. A stack puts each part's tail on the previous
-head, so its one baseline is its origin, the 0 its running sums are measured
-from. The stack's lowering names it: it includes the part that carries the
-origin with how far from that part's tail to its head the origin lies
-(`AnchorParticipantFact.origin`), and the solver lists that point whether or
-not the part is a baseline magnitude, and whether or not it is size-strong (a
-size-strong part's tail is its start). By default it is the first part's tail.
+does not list them as free. A stack has no chain: its 0 is the 0 its running
+sums are measured from, and every part states it. The stack's lowering
+includes each part with its data offset times σ before its tail
+(`AnchorParticipantFact.origin`, `{ tail }`), and the solver lists that point
+whether or not the part is a baseline magnitude, and whether or not it is
+size-strong (a size-strong part's tail is its start). Each part is then a
+component of its own, seated at the origin by its stated 0.
+A stack in a layer with no data 0 (a middle or wiggle stack, whose space has
+no origin) still has its own 0: the solver seats the stack's origin at the
+layer's pixel 0, where the free origin would be. Only a free node's baseline
+needs the layer's data 0. So a node's 0 is where its baseline says, and a
+node that says nothing has it at its data 0, else at its start.
+
+Every stack is placed one way (`stackPlaces`). A part whose offset is a
+constant states its tail that offset times σ from the stack's 0, and the
+solve places it there, as it places any box: its claim is its own claim
+moved by σ·offset, its pixel dressing (a stroke) included, and nothing is
+added between parts. A part whose offset changes along u states its tail at
+the stack's 0, and the layer hands it the offset as the `shear` of its
+`AxisScale` on the stack's axis (`composeLayerTypes` → `stackPlacesOf` in
+`layer.tsx`). The band adds it to both edges before it maps them
+(`band.tsx`), so its box, outline and cross-section are where it is drawn,
+and labels, `ref` and `selectAll` read them there. Only a node with a
+`shearAxis` (a band, on its value axis) draws a shear. Any other part with a
+changing offset is an error that names it: a rect or text has one size along
+the axis, and it can't be split along a changing boundary. Every part of a
+stack is an amount (`requireAmount`), so every part has a data offset.
+Overhang still enters a stack's claim in two places: each part's claim, its
+box widened by its stroke, at the stack's two ends and on the cross axis;
+and a sheared band's outline (`placeExtent`, `TODO(#1368)`).
 So a stack seats at the origin like a single bar, a negative first part hangs
 below it, and two stacks of one sign each (grouped by sign) meet on the 0
 tick. A stack over a `HasMidpoint` column carries its origin at the midpoint
 of the order (a fraction of the way through the part it falls in, or the
 tail of the first part past it), so every row of a Likert chart seats its
 midpoint on the 0 tick
-with no other code. A spread packs boxes from its first
+with no other code. A spread with no `baseline` packs boxes from its first
 member's start, which is not a baseline, so it lists none and keeps its
 sequence origin, even when its members' baselines happen to coincide. Its
-lowering marks its relations `chain: "spread"` (a stack's are `"stack"`), and
-the difference graph gives a component that holds one no baseline at all, so
-a free node aligned to one of its members does not seat it either. So a bar
+lowering marks its relations `chain`, and the difference graph gives a component that holds one no baseline at all, so
+a free node aligned to one of its members does not seat it either. A spread
+given a `baseline` states its 0 as a stack does: it carries an origin, the
+solve lists the part that carries it as `stated` (`FreeOriginInput`), and a
+component with a stated 0 is seated by it like a stack's. So a bar
 with value −35 on an axis niced to `[−40, 50]` grows from the 0 tick, not from
 the rounded −40. A free
 layer is itself seated by its parent at its own baseline, so its frame has
@@ -1283,7 +1573,13 @@ fixed-pixel (UNDEFINED) sibling never vetoes the magnitude-preserving path.
 same overlay fold (a category axis wins, a declared window pins), annotate the
 result with the transform that will later map underlying positions to display
 positions, and keep it for their own σ-scope; see
-[Flattening the Scenegraph](/internals/layout/coord-flattening).
+[Flattening the Scenegraph](/internals/layout/coord-flattening). A space is
+written as a layer with a coord, `layer({ coord }, [...])`: the layer is then
+the space's box, and hands the space its dims, key, `axes` and `padding`. A
+chart's node is such a layer over its content (`frameChart`), so a
+`chart({ coord })` is one too. The space gets the layer's node children only.
+A `ref` stand-in is left out, because its place is its target's, and only a
+layer without a coord plans that (`planPlacement`).
 
 ## Worked example: stacked bar chart
 
@@ -1368,6 +1664,277 @@ have a minimum size, such as a spread operator where even if the shapes
 have 0 size, the spacing between the shapes yields some minimum overall
 size).
 
+### Glyph sizes and lengths of the space
+
+A data size is one of two things, by one rule (#972). The rule belongs to
+the size's unit in its scale scope, not to the mark that draws it.
+
+- A **glyph size**. A unit is a glyph unit of a scale scope when some node
+  in the scope is given a size in the unit on an axis where a datum in
+  another unit places the node. Its parent places it there (at a point or
+  in a cell, when the parent's axis is in another unit), or its own value
+  position does (a `cx` in another unit, or an `x` in another unit on an
+  axis where it is given no data size). An `x` and a `w` on one axis are
+  one span, `[x, x + w]`, so the `w` is a length from the `x`, in the
+  `x`'s unit, though the two are different fields: a Gantt bar's
+  `rect({ x: "start", w: "days" })` is a length of x
+  (`GoFishNode.placedElsewhere`). A unit whose scale states a `size` is one
+  too where a mark draws it on an axis that is not in pixels
+  (`GoFishNode.sizedInPixels`). Then every size in that
+  unit in that scope is a glyph size (`GoFishNode.isGlyph`), whatever
+  holds it: a bubble in a scatter, and a circle of the same field in a
+  `group`, in a `spread`, or in a `scatter` at a pixel beside it, which is
+  a key of the bubbles. `circle({ area })` placed on x only is a glyph on
+  y too: it is given one size, in one unit, on both axes. A glyph size is
+  a scale of its own, keyed by its unit in the scope that owns the unit
+  (`KeyedDomains.glyphUnitKey`). No axis's σ scales it, and a coordinate
+  transform does not warp it. An operator places a glyph by its pixels,
+  as it places any child with a size of its own: a spread puts glyphs side
+  by side, and a group lays them over each other.
+- A **length of the space**. Every size in a unit that is no glyph unit of
+  its scope is a length along its axis. The axis's σ scales it, its claim
+  is part of the axis's claim, and a coordinate transform warps it. A bar
+  in a stack, a circle in a spread's slot with no bubble of its unit in the
+  scope, and a histogram bar are lengths. The histogram bar sits in a bin
+  cell on x, but its height is a size on y, where nothing places it at a
+  datum.
+
+A chart with `scales` that owns the unit is a scope of its own, and decides
+for itself: a key of circles under `scales: "independent"` beside a bubble
+chart sizes its circles as lengths of its own space, as before. A unit
+that no mark in a scope draws at a datum stays a length everywhere in it,
+so a chart with no sized mark at a datum draws as it did before the rule
+was per unit.
+
+Two channels of one field can be two units. A bar's `h: "pop"` is in `pop`,
+and a bubble's `area: "pop"` is in `√pop` (`sqrtQuantity`), so bars of
+`pop` beside bubbles of `pop` stay lengths. `circle({ r: "pop" })` and
+`rect({ w: "pop" })` are in one unit. When the circle is placed at a datum,
+the rect's width in the same scope is a glyph size too, drawn at the
+circle's pixels per unit: a circle draws `r` twice its value across, so a
+rect as wide as a value is as wide as that value's circle's radius.
+
+The glyph units are collected once per tree, before the type walk
+(`collectGlyphUnits`, read through `GoFishNode.glyphUnitsIn`), since the
+type walk reads them. Every fact the collection reads is stated before any
+type. The `size` of a unit's scale is in the `scales` of the scope that owns
+it (the root's is in `RenderSession.scales`). A size's unit is the quantity of its value, which a channel gives at
+build time (an `area` hands its mark the square root of its quantity).
+Whether a datum places a node is in its parent's sharing plan, which reads
+only children and constraints. The datum's unit is the quantity of the
+`position` constraint's value. And the scope that owns a unit is the
+nearest node whose `scales` names it, else the root. A node's size reaches
+a datum that places a node around it (`GoFishNode.datumPlacement`) when
+each node between them shares the axis with it (its parent's own set, not
+nested) and reports the size upward. The walk up stops at a slot, at a
+node placed elsewhere, at a coordinate space, at a node with a size of its
+own there, and at a chart that owns the unit. So a circle in a layer with
+its label, placed at a point, makes its unit a glyph unit as the bare
+circle does, while the bars of a 40-pixel chart placed at a point do not:
+the chart's size is pixels, and the bars are lengths of it.
+
+Sizing and embedding ask this one question (`GoFishNode.isGlyph`, decided
+once per node and axis and memoized with the claim walk). The type walk
+asks it too: a glyph's size is no part of its parent's type on any axis
+(`resolveUnderlyingSpace`). It is UNDEFINED there, as a box of pixels is,
+for every kind of parent. Otherwise its unit would join the unit of
+whatever shares the axis with it, as in a key of circles beside a bubble
+plot, whose √population would join the plot's life expectancy. The
+embedding pass keeps a glyph flat (`resolveEmbedding`), layout hands a
+glyph its unit's σ in place of its frame's (`GoFishNode.layout`), and the
+keyed domain table seats a glyph as the top of a set of its own, measured
+from its own origin, as a child placed at a datum is (`KeyedDomains.walk`).
+A layer that holds a glyph has no size in the glyph's unit, so it is no
+glyph itself: it is a box of the glyph's pixels. Its parent reads its
+claim, not its plan (`planOf` in `solver/plan.ts` skips a glyph as it skips
+a scope), so a circle in a layer at a point is placed and sized as the bare
+circle is.
+
+The litmus test is whether the coordinate system should warp the shape. In
+a bubble chart it should not: the bubble's area measures population, and
+the axes measure GDP and life expectancy. In a key of circles beside the
+bubbles it should not either: the key draws the bubbles' sizes. In a spread
+of circles with no bubbles it should: the circles are the axis's extent, as
+the bars of a bar chart are. A histogram bar's height should warp too: in
+polar it becomes a ring segment's depth.
+
+A box declares its aspect lock once (`AspectLock`, from
+`elaborateOwnDims`, shared by rect and ellipse). A size the lock derives is
+not given on its axis, so it adds no glyph unit: it follows the size it is
+derived from, and its data size is that size times the ratio, in that
+size's unit. `circle({ h: "value" })` placed at a year on x only is given
+its height on y, where nothing places it, so unless another mark in the
+scope makes `value` a glyph unit, the height is a length of y and reads
+against the value axis, as the histogram bar's does, and in polar it warps.
+Its width is the height's pixels. On x the width sits at a datum in another
+unit, so its pixels are at y's σ, which no claim on x can be written in: it
+claims nothing there (its size kind is "follows"), and the circles at the
+ends may reach past the plot. `circle({ w: "value" })` there is given its
+width on x, where a year places it, so `value` is a glyph unit, and its
+height is the same glyph size.
+
+Each glyph unit has one σ in each scope, found as the shared-measure σ is (#582): every
+glyph bounds it, and it is the smallest bound
+(`ScopeRegistry.glyphSigma`). A glyph's bound is the σ at which its own
+domain fills its room. A glyph in a cell has the cell for its room (its own
+cell, or the cell of the node around it its size reaches), which is data on
+the axis that places it, so its pixels are known at its frame's σ; the
+largest σ that fits every glyph in its cell is `k = min_i(cell_i / d_i)`.
+A glyph at a point, and a glyph no datum places, has the glyph range for
+its room, the same for every glyph, so the points bound σ by the range over
+the glyph of the top of the unit's domain in the scope
+(`KeyedDomains.glyphScale`). That glyph is the widest one, or, where the
+scope states the domain, the glyph a value at the stated top would be: the
+top times the largest factor the unit's marks in the scope draw a value at
+(a circle's diameter is `2r`, or `2/√π · √area`; `getValueScale`, which
+`scaleValue` records on the value it scales). The keyed domain table records
+that factor per unit and scope as it walks the tree (`KeyedDomains.addFactor`),
+and one function reads it (`KeyedDomains.drawnTop`), for a glyph and for a
+length of the space alike. The range is the `size` the scope's
+`scales` entry states for the unit (`{ Population: { size: 60 } }`), and
+with none an internal constant (`GLYPH_ROOM_PX`, 30 px), the fallback for a
+glyph with nothing to fill. A stated `size` bounds the unit's σ even where
+its glyphs are all in cells. When no room bounds σ, every glyph of
+the unit is 0 wide and is drawn 0 wide at any σ, so σ is 0. The registry
+builds each unit's bounds once, before the claim walk, from every glyph's
+room in the final tree (`ScopeRegistry.fitGlyphs`: the points' bound, and per
+axis the smallest `cell_i / d_i`), and each parent's sharing plan holds the
+cell it places each child in (`SharingPlan.cells`), so sizing N glyphs takes
+time linear in N. A glyph of a guide (a chart of `domain(...)`) is an
+ordinary glyph: its unit is keyed in the scope of the nearest node around it
+that has a seat in the keyed domains (`KeyedDomains.glyphUnitKey`), and it
+gives rooms to the fit as the plot's glyphs do (see
+[Legends](/internals/frontend/legends#late-nodes-guides-follow-the-axis-rule)).
+
+A glyph claims pixels, not σ (`GoFishNode.glyphClaim`). A glyph in a cell
+claims nothing past the cell, since the cell's data already claims the
+cell. Any other glyph claims its size at its unit's σ as the claim walk
+knows it. So the axes the glyphs are placed on fit their positions alone,
+and the glyphs' sizes do not shrink the plot.
+
+Four shortcuts remain. The claim walk runs before any frame's σ is solved,
+so it cannot turn a cell into pixels: it sizes a glyph at a point by the
+points' bound alone (`glyphSigma` with no frame). When a cell of the same
+unit binds lower (a circle in a bin on x, unplaced on y, whose cells are
+narrower than the glyph range), layout draws it smaller than it claims on y:
+the claim is an upper bound, never an overflow. Writing the exact claim
+needs a claim on y that reads x's σ, which a claim, a function of its own
+axis's σ, cannot express. A cell is turned into pixels at the σ of the frame
+asking for the glyph's σ, so every frame that places one unit's glyphs must
+map its axis at one σ, which holds within one chart. The collection
+compares units as the union-find knows them before the type walk, so two
+columns that the walk later unifies through some other axis are two units
+to it. And a node with a size of its own, such as a 40-pixel chart of bars
+at a point, is no glyph: its content's type still reaches its parent, so
+where its parent places it on one axis only, its content's unit joins the
+parent's other axis.
+
+Where both sizes of a locked box are lengths of the space (`circle({ r:
+value(2) })` in a spread), the lock ties their unit, so the ratio already
+holds in data units. The lock then holds exactly when the two sizes are in
+units that compare. A size that is a length of the space is in the unit its
+axis is measured in (`GoFishNode.measuredIn`, see
+[Units of a coordinate](#units-of-a-coordinate)), and a size that is ink is
+in pixels. Outside a coordinate space both axes are pixels, and the lock
+compares the two drawn sizes and keeps the smaller, so a circle stays round
+where the two axes' σ differ. So it does in a space whose two axes are in
+one unit (`Coord.along`'s lanes and `Coord.wavy` are pixels, geo is degrees).
+Where the two are in units that do not compare (radians and pixels in
+polar), the lock compares nothing: each axis maps its own size, and the
+shape bends with the space. A `rect` with an `aspectRatio` and an `ellipse`
+share this rule (`lockAspect` in `dims.ts`).
+
+### Units of a coordinate
+
+A coordinate of a space is measured in pixels unless it names another unit
+(`Coordinate.unit`): a `HasUnit`, the same record a column's values carry. So
+a space that is only a `transform` (its coordinates are then `x` and `y`)
+declares nothing. The space hands its coordinates to its interior with its
+declaration (`SpaceDeclaration.coordinates`), and a node reads the innermost one
+around it (`GoFishNode.measuredIn`; outside every space it is `PIXEL`).
+
+| Space              | Its coordinates' units                                                      | Why                                                   |
+| ------------------ | --------------------------------------------------------------------------- | ----------------------------------------------------- |
+| no coord, `linear` | `pixel`, `pixel`                                                            | the plane                                             |
+| `wavy`             | `pixel`, `pixel`                                                            | it bends the plane but keeps its lengths              |
+| `along`            | `pixel`, `pixel`                                                            | a lane's run and its offset from the path are lengths |
+| `polar`, `clock`   | `radian` (θ), `pixel` (r)                                                   | a radius is a length, an angle is not                 |
+| `spiral`           | `radian`, `pixel`                                                           | as polar                                              |
+| `envelope`         | `pixel` (or `share of the area`) across the cut, `share of a span` along it | a level's run and the operand's span at it            |
+| `geo`              | `degree`, `degree`                                                          | longitude and latitude                                |
+| `ternary`          | `percent` for each share                                                    | a share of a whole                                    |
+
+A position and a gap are amounts of the axis, in its own unit: `x: 1.2` in a
+clock is 1.2 radians, and `spacing: 0.1` on θ is 0.1 radians. A mark's plain
+size is pixels.
+
+So a leaf whose size on an axis is pixels (its claim has no σ in it: a literal
+size, a measured text) has no length to give an axis not in pixels, and the
+relation that places it there says whether it needs one. A relation reads a
+mark in one of three ways (`anchorReads` in `compose.ts`):
+
+- **Its edges.** A gap between facing edges, a stack, a nest, a grid track, and
+  an alignment or a pitch at an end of the box. The mark must have a length on
+  the axis. On one in pixels it does. On any other there is none, and the leaf
+  throws, naming the pitch at the middle or a size in the space as the two ways
+  out (`pointSizes`).
+- **A point of it.** A position, and an alignment or a pitch at the middle. The
+  mark's size does not matter to the relation, so the mark is a point.
+- **Its baseline.** That is the mark's own 0, which says nothing of how far the
+  mark reaches from it. The relation decides nothing, and the walk goes on
+  outward.
+
+The nearest relation that reads the mark on the axis decides
+(`GoFishNode.edgesRead`): the mark's own position first, then its parent's
+relations, then those of each layer around it, whose box the mark's is part
+of. Each layer's plan holds how it reads each operand (`SharingPlan.reads`), a
+child or a node named deep inside one. The
+walk ends at a box whose size comes from outside its content (a space, a layer
+with a size, a cell), since such a box has edges of its own. Where nothing reads
+the edges, the mark is a point.
+
+A point claims nothing: its claim collapses to the middle of its box, less the
+middle's pixel offset from its origin, so it sits where its data puts it or at
+its origin. It lays out at size 0, with its origin at the point, and it is
+drawn at its pixel size about where the space maps that point. A position of
+its own names the point, whichever part of its box it is written for. So pixel
+circles a pitch of `fr(1)` apart in polar fill the turn, and rings of them divide
+the radius evenly from the center, whatever their radii. A larger circle changes
+no angle and no ratio of rings. The space only keeps more room at its rim
+(`GoFishNode.reach`). The rule reads each axis alone. The same circles in a
+`spread` with a gap along r have their edges read there, so each takes its
+diameter of the radius, and is still a point on θ.
+
+A data size is pixels too on such an axis when its unit's scale states a `size`
+(`GoFishNode.sizedInPixels`), since that is what the entry says: how many pixels
+the top of the domain is drawn. Its unit is then a glyph unit of the scope, as
+one placed at a datum in a foreign unit is, so the space's own scale does not
+count it as data, and a size legend outside the space draws the same pixels. A
+size made a length of the space by hand stays one
+(`GoFishNode.lengthByHand`). With no `size` it is a length of the space and bends with it. The relation
+cannot tell the two apart: a wedge around a centered text and a circle in a slot
+are the same relation.
+
+A size in pixels beside one in the space is not a point's. An arc 12 px thick
+sweeps an angle, and its thickness is a length of r, which is in pixels, so
+it takes 12 px there. On an axis not in pixels such a thickness claims
+nothing. A size made a length of the space by hand (`embedded: true`) is one. So
+is the size of a shape whose outline is written in the space's coordinates and
+drawn through it, a polygon or a region (`GoFishNode.drawnThrough`).
+
+`GoFishNode.pointSize` is the one record of the rule: per axis, the pixel size
+a point is drawn at. It is decided once, when the leaf's claim is
+(`claimOnce`), and the size is the one its layout gives it. The two differ for
+a bubble sized by data in a cell, which claims nothing. The readers that draw
+the mark or read it from outside the space use the size: `drawnDims` (which
+`lower` reads), `boxDrawnBy` for where the space draws a node's box (which
+`pageBox`, an effect's region and a ref across the space read), and
+`drawnGeometry` for its shape. A reader inside
+the space sees a box of size 0, which is right for a line between two points,
+since it meets their centers. An outline around discs is measured on the
+screen, so it goes outside the space over refs, and `enclose` inside is an
+error.
+
 ## Layout dispatch
 
 After both walks, layout proceeds on a single principle:
@@ -1416,8 +1983,9 @@ axis's claim is measured from data 0 and is the hull of what the content
 draws, so each side reaches the farther of the claim and the domain's niced
 end: pixels drawn past the data (a mark's size at its datum, a tick label
 past the last tick) take room only where the domain does not already reach
-past them. A delta axis centers its content in the niced width, so it widens
-by `σ·(nicedWidth − dataWidth)`, half on each side.
+past them. Widths (a space with no origin) widen to a keyed domain's width
+centered on the claim, so each side reaches at least `σ·width/2` from the
+middle of its claim. Widening twice to one width changes nothing.
 
 Leaf shapes never need to compute their own scale factors — they receive the
 per-axis `AxisScale` via the `scales` parameter and read its `sigma` in
@@ -1457,11 +2025,12 @@ an axis when its size there is given to it rather than computed from σ:
 - each coordinate transform, sized by its box;
 - a node with a literal `w`/`h`;
 - a node with a data-valued `w`/`h`, whose box its parent's σ sizes and whose
-  content it maps into that box;
-- a node whose room its parent gives it (a region's cell, a treemap tile),
+  content it maps into that box, when that content is in another unit than
+  the size (content in the size's own unit inherits; see below);
+- a node whose room its parent gives it (a region's cell, a `tile` cell),
   with content that σ sizes, sized by that room;
 - a node with pinned data in a slot its parent nests it in (a spread, grid
-  or treemap slot: a facet panel), sized by its slot;
+  or `tile` slot: a facet panel), sized by its slot;
 - a node handed no σ at all because nothing above it could solve one, sized
   by the box it is given.
 
@@ -1533,18 +2102,40 @@ The marginal histogram's layer prints as:
 The registry is the sole producer of every slope. A coord boundary hands down
 the one σ its scope solves, which its map shares, and the #582 equal measure
 (equating x and y when they share a declared unit) is a named `equalizeMeasure`
-operation _on_ the registry, so the dump records the FINAL σ. The render root
-and a chart with a literal size on both axes both go through it. The chart
-solves its two scopes in the claim walk (`solveFixed`) and equalizes them
-there (`equalizeFixed`) before either claim is read. Both take the smaller σ,
-and on the other axis the scope root keeps its box: its claim takes the
-leftover pixels after the content in screen terms, so the content sits at the
-box's top-left and the root still claims its size. The content sits past the
-leftover before it by its seat (`seatInScope`): its data 0 where the scope has
-one, else its box, which starts `startPx` from the scope's start edge. This
-placement is provisional. Only an axis with a data width binds: a one-value
+operation _on_ the registry, so the dump records the FINAL σ. Two axes share
+a unit when both their spaces are in one declared unit, or when each maps
+keyed domains of one unit and no other, and a mark ties that unit
+(`KeyedDomains.tiedUnitOf`). The domains an axis maps are those of the
+set the node is in and of every set under it, not the whole scope's, so a
+glyph of another unit beside it does not untie it. An axis that also maps another unit is
+not in one measure with the other axis: a marginal histogram's counts on
+the top (y) and the right (x) sit beside the scatter's beak lengths, so the
+two count scales stay apart. An aspect-locked mark whose size is data,
+such as a circle, ties its unit (#1087): it draws one value as a length on
+both axes, so its unit is one length on x and y even when it is unknown.
+The type walk records the tie on the unit's class in the union-find
+(`tieUnit`), so it holds for every occurrence the walk unifies with it. So
+a row of `circle({ h: "value" })` in a spread fits both axes at
+`σ = min(H / max v, W / Σv)`, and the value axis reads that σ. The aspect
+lock gives the other axis the same data length (`elaborateOwnDims`'s
+`dataSize`), so
+both axes claim it. The render root, a chart with a literal size on both
+axes, and a node that solves both its axes in layout (a chart with `scales`
+and no size of its own, `solveLayerScales`) all go through it. The chart
+with a size solves its two scopes in the claim walk (`solveFixed`) and
+equalizes them there (`equalizeFixed`) before either claim is read. Both take the smaller σ,
+and on the other axis the scope root's box is its content's size at that σ:
+a stated size there is one the content fits inside, and the root claims no
+room its content does not use (see [Passes](/internals/layout/passes) for
+the rule for content that does not fill a box of a stated size). The
+content sits in its box by its seat (`seatInScope`): its data 0 where the
+scope has one, else its box, which starts `startPx` from the scope's start
+edge. Only an axis with a data width binds: a one-value
 axis (a one-point chart) has no width for σ to scale, so it takes the other
-axis's σ and keeps its value at the middle of its box.
+axis's σ and keeps its box, its value at the middle of it, with half the
+leftover pixels on each side. A root given its size only at render
+(`.render(el, { w, h })`) keeps that size as its picture, and its content
+sits at the top of the canvas.
 
 ### Nicing is a keyed-domain operation, applied on demand
 
@@ -1555,7 +2146,8 @@ reads the same rounded domain (#659). `niceContinuous` (`underlyingSpace.ts`)
 is the one nicing function, and `niceScope` (`extent.ts`) widens the claim to
 match. It nices exactly the spaces that render an axis over their interval
 (`axisOver`), or will once placed: a pinned domain's two ends, a free one's two
-ends about its 0, and a delta axis's width from 0. A **coord scope never
+ends about its 0. A space with no origin draws no axis, so it is not niced:
+its widths fill the scope that maps them. A **coord scope never
 nices** (its domains map into a fixed coordinate range).
 
 A domain nices **to the ticks of the axis drawn over it** (`AxisTicks`): a tick
@@ -1637,14 +2229,109 @@ does not flow into it. Units meet through the one join, `joinUnits`, with
 
 After the type walk, one pass builds the **keyed domain table**
 (`KeyedDomains` in `keyedDomains.ts`), once per render, before chrome and
-labels are elaborated: per space root (the render root, each coordinate
-transform), per axis and per unit after unification, the union of the
+labels are elaborated: per space root, per axis and per unit after
+unification, the union of the
 intervals at the top of every sharing set with that unit. The top of a set is
-where it stops: a child its parent detaches or nests, or the space root. A
+where it stops: a child its parent detaches or nests, or the space root. The
+space root is a function of the unit: the nearest scope around the set that
+owns the unit. The render root owns every unit; a chart or a layer with
+`scales` (`scaleScopes.ts`) owns the units whose entry states a `domain`
+(`{ rain: { domain: "independent" } }`, `{ pct: { domain: [0, 100] } }`,
+`Domain.extent()`; `ownedKeys`), or every unit with `scales: "independent"`.
+An entry is a record of the parts of the unit's scale it states; one that
+states only a `color` or a `legend` (the unit's legend, read by the legend
+block; see [Legends](/internals/frontend/legends)) owns nothing. A stated domain is in the values of the
+unit its key names, so a unit that is the square root of that one (an area
+channel's length) takes the square roots of its ends (`rootDepth`,
+`statedRule`). An entry's `size` fixes the unit's σ in the scope that owns
+it: the top of the domain, its end farthest from 0, is drawn that many
+pixels long (`KeyedDomains.statedSigma`). A stated top is in the values a
+channel reads, so it is drawn at the largest factor the unit's marks draw a
+value at (`KeyedDomains.drawnTop`, the same rule a glyph's room reads): a
+row of circles with `{ count: { domain: [0, 200], size: 40 } }` draws a
+circle of 200 fish 40 px across. Every sized site that maps a
+domain of the unit (the render root, a node with a literal size, a node
+that solves its scales in layout) takes that σ instead of solving one
+(`ScopeRegistry.fit`'s `stated`), so its claim is only pixels, laid out and
+warned about as one. A `size` in an entry with no `domain` is on a chart
+that shares the unit's domain with the chart around it, which sizes every
+mark of the unit at one σ, so it is an error (`checkScaleKeys`), except on
+the render root, which owns every unit. The table keeps each scope root's
+`scales` as it was built (`scopeScales`), since chrome elaboration later
+moves them onto the ring around the chart. A key is always a unit's name
+(#1324, `unitKeyNames` in `measure.ts`, the one rule every part of an entry
+and every channel is matched by): a class bound to a declared unit answers
+to that unit's name only, and a class with no declared unit answers to its
+columns, since a plain column is its own unit named after the column. A
+quantity's name (`HasQuantity`, a column record's `name`) titles an axis and
+names the union-find variable, but is no key. A unit also answers to the
+names of the unit it is the square root of (`UnitVar.rootOf`,
+`unitVarClasses`, `unitVarNames`), so `rain` names the `√rain` an area
+channel draws. A derived quantity is keyed by its unit: a count by `count`,
+a share by its share unit, a sum or mean by its column's unit. A user's
+`map` or `reduce` with no `unit` option is in a unit of its own, named for
+the computation, so a key reaches it only once the option declares one.
+`checkScaleKeys` turns a key that names a column in a declared unit into an
+error that names the unit. An ambiguity exists only where a key exists
+(`checkUnitNames`): a key stated in a `scales` record around a mark (a
+chart's, a layer's, or the theme's, which is outermost and states `tone`
+and `textStyle`) is an error when it is the name of a declared unit under
+the chart that states it (the role units are under every chart) and of a
+plain column the mark draws through a channel the entry states a part for
+(`domain` for any, `color` for a paint, `font` for a font, `size` for a
+position or size). The error says to give the column a unit of its own. A
+plain `count` column beside a `.count()` is fine until a key `count` is
+stated. Nothing else starts a
+scope: a coordinate transform, a size, a slot and a child placed at a datum
+give their content an origin and a range over the scope's domains.
+Such a chart keeps its content's type on an owned axis (`_ownScale`) and
+reports nothing upward there; it is a σ scope
+on that axis (`isScope`), so with no size of its own it fills the room it is
+given (`undefined` claim), and with one it maps its own domain into it. Given
+no room there, it maps its domain into the default canvas and grows to hold
+its claim, as the render root does with no render size
+(`solveLayerScales`). Its
+axes, title and y direction read the owned type (`scopeSpace`, `yFrameIn`).
+Reporting no type upward gives up the domain, not the direction: a layer
+that reports no y type and orders nothing along y keeps the y type of the
+owners it holds (`_heldY`) and reads its direction from it, so a layer of
+owners seats its category axis where a layer of sharing charts does. Its
+`scales` moves to the outermost ring of chrome around it, so the
+scope holds its tick labels. That ring is the chart's box (`_chartRing`),
+for a chart and for a layer with `scales` alike. Where an owner puts its
+plot is one rule (`rangeOf`), the same with axes or without and at any
+depth, since chrome only adds around the plot. With a size of its own on
+the axis, its plot is that size. Otherwise, where its parent maps a domain
+there from siblings that share it (the parent's `scopeSpace`, which an
+owner parent keeps though it reports none), its plot is the plot that
+domain takes in the parent's σ, about the parent's data 0 (`aroundPlot`).
+That data 0 is its origin: its frame is measured from it
+(`solveLayerScales`), its parent seats it there as a free magnitude
+(`seatSpace`), and its baseline is there. Otherwise (along a chain, among
+owners, beside content with no data there) it fills the room it is given
+less its chrome, and with no data 0 to share its baseline is its start
+(`baselineIsStart`). In every case its zero is wherever its own domain
+puts it inside the plot: only the boxes line up, not the values.
+An overlaid child that no chain holds is
+given the room from its own start, where its claim puts it about the
+layer's origin, to the end of the layer's plot, so its plot ends where its
+neighbors' plots do however far its own chrome reaches before the origin,
+and content that claims none of the layer's σ still fills the plot. A
 child nested while it stays in its parent's set (placed at a datum, or the
 content of a data-valued box) measures its own extent from the datum or the
-box, so its domains are keyed in a frame of its own and never widen its
-parent's, even in the same unit.
+box, as does the content of a coordinate transform. Its values are **local**:
+measured from its own origin, so they never widen its parent's domain. The
+local values of a unit share one domain in the scope (the key's `/local`
+suffix), so the glyphs of a scatter or the columns of a mosaic are drawn to
+one domain, each at its own range. A glyph is measured the same way,
+whatever holds it, so a glyph no datum places (a circle of a size key) is
+the top of a set of its own too. Where the scope's axis maps the same unit,
+the local domain also holds the axis's domain of positions (`joinLocal`), so
+a mosaic column's bars of rain are drawn over the whole rain axis, and the
+glyphs of a scatter over a rain axis share one domain that covers it. The
+positions' domain stays their own: a local value never moves where a
+position lands. `/local` is orthogonal to `/width`: `/width` says
+the values are lengths with no origin, `/local` says where the origin is.
 
 Every reader of a plan asks the same question of it: what is this child's
 place in its parent on this axis? `childRole` (`constraints/compose.ts`, next
@@ -1663,15 +2350,15 @@ reads one: a ring or a label wrapper added later reads the seat of the content
 it wraps. Chrome does take room, as pixels: every chrome shape claims its size,
 and a ring's claim is the hull of what it wraps and of its shapes where its
 constraints place them (`placeByClaims`). A layer that wears chrome hands its
-content its slot less its gutters (never less than 0), forms of those claims in σ evaluated where it is laid out, and a node with a
+content what its chrome leaves of its room (never less than 0), and a node with a
 size of its own, a chart or a plain layer, takes that size as its plot and
-adds the gutters its content's claims give around it (#1032; see [Chrome gutters](/internals/layout/passes#chrome-gutters)). A child
+adds what its content's dressing reaches past it (#1032; see [Chrome around a chart](/internals/layout/passes#chrome-around-a-chart)). A child
 placed beside a node inside another child (a label on its mark's ref) takes
 room where the claim walk knows that node lands (`planPlacement`), a band of
 a category axis included (a share is a claim), and is ink where it does not
 (inside a coordinate space, or beside a band in a scope that mixes data and
-bands): left out of its layer's claim and box. A pinned child a layer pins at a literal pixel (a chart's
-content, seated past its chrome's start gutter) shares the layer's frame from
+bands): left out of its layer's claim and box. A pinned child a layer pins at a literal pixel (a ring's
+content, seated at the ring's origin, `wrapRing`) shares the layer's frame from
 that pixel (`childPosScalesFor`): its map's `originPx` is the frame's less
 the pin. The axes drawn over each domain are recorded once `resolveAxes` has
 assigned them (`refreshDemand`, which `layout()` calls once, after the axes
@@ -1689,6 +2376,18 @@ pixels), then niced on demand, then solved. The widen-then-nice is one method,
 `KeyedDomains.scope`, read by every sized layer's solve, by the render root,
 and by the axis drawn over the domain.
 
+The owning entry's `domain` is the domain's rule (`domainRule` in
+`scaleScopes.ts`, read once per keyed domain by `KeyedDomains.build` from the
+space root's `scales`). A stated pair replaces the collected interval, and
+`KeyedDomains.widen` sets the claim's data part to exactly it (`setScope` in
+`extent.ts`) instead of widening: a value past it stays in the claim, so a bar
+longer than the domain is drawn past the axis end, and σ fits the whole claim
+into the room. A pair is never niced, nor is `Domain.extent()`;
+`Domain.extent().nice()` is niced even with no axis (to 10 ticks), and the
+default (`"independent"`, or no statement) is niced on demand as above. The
+same keyed domains give a gradient its domain (`KeyedDomains.unitDomain`, see
+[Color Scales](/internals/layout/color-scales#one-domain-per-field)).
+
 A **literal** `w`/`h` carries no data, so the node reports its content's type
 upward unchanged, and its keyed domain is shared as the sharing sets say. Its
 claim, though, is its own pixels: the box solves its own σ, so its content's σ
@@ -1696,9 +2395,14 @@ claim is not room its parent can scale. The node claims the content's claim
 at the σ it solves, which sums to the size (`fixedClaim` in `layer.tsx`).
 Where its scope has a data 0, the claim keeps the content's split about it,
 since the node reports its content's type upward and a parent reads that
-type's claim from its data 0. Where the scope has none, the node places its
+type's claim from its data 0, which its frame puts `originPx` past the
+box's low edge (a one-value domain's in the middle of the box). Where the
+scope has none, the node places its
 content's box at its start edge (#1032), so the claim runs from there. It solves that σ once, through the
-registry (`solveFixed`), and its layout reuses the solution. A claim that is only pixels over
+registry (`solveFixed`), and its layout reuses the solution: its laid-out
+box is the box it solved, from its frame's 0, whatever its marks cover, so
+a glyph whose bars fill only part of a shared domain keeps its whole size
+and stands on its own baseline. A claim that is only pixels over
 a type wider than one value maps no domain (`mapsDomain` in `extent.ts`): it
 needs no canvas at the root, and a sized node has nothing to solve from it. A **data-valued** `w`/`h` (a field name, a `field(...)`
 expression, a per-entry array) is a value in its parent's unit, so the node
@@ -1709,6 +2413,18 @@ into the box its parent's σ sized. This is the one inherent special case of
 the sharing table, and the note justifies it: a data-valued size already has
 a type on its axis, so its content is a second coordinate inside the box.
 
+That holds only when the content is in another unit than the size. Content
+in the unit the box is sized in is drawn at the σ that sized the box: a
+198 Mb sector holding 198 Mb of bands is full, whatever the longest
+chromosome is. So a data-valued box is a scope of its own (`ownsScopeOn` in
+`layer.tsx`) only when its content's unit (`unitKeyOf` of its resolved
+content type) differs from its own size's unit, or when the content has
+none. This unit comparison is a declared shortcut: a scale is handed to a
+box as a bare number with no unit, so the box has to compare units to know
+whether its parent's σ applies. When scales are handed down keyed by unit
+(#528), a node draws a unit with the scale it is handed for it and fits a
+unit only when handed none, and the comparison goes away.
+
 ### Space-filling spines: `normalize` nests each part
 
 The **space-filling spine** — the conditional axis of a mosaic / marimekko —
@@ -1716,9 +2432,14 @@ is an instance of the data-valued size above, with no layout-side special
 case. Its segments _fill_ the extent in proportion to their value:
 `stack({ by, dir, size: field("count").normalize() })`.
 
-`.normalize()` is a **data** transform, evaluated once, up front, by
-`applyChannels` (`marks/createOperator.ts`) via
-`splitAtNormalize`/`applyEntryNormalize` in `fieldExpr.ts`. For each of the
+`.normalize()` is a **data** transform, the built-in map `x / Σxs`,
+evaluated once, up front, by `applyChannels` (`marks/createOperator.ts`) via
+`splitWindowMaps`/`applyWindowMaps` in `fieldExpr.ts`. On an operator's
+per-entry `size` channel, the maps at the end of an expression, after its
+named fold or with no fold, run over the entries' values (the window)
+instead of a group's rows (`hasWindowMaps`); `normalize` is one such map,
+and a user's `map` is another. Each entry's value is the expression before
+them: `field("n").count().normalize()` is each entry's share of the counts. For each of the
 operator's own split entries it computes the entry's **share** of their sum,
 `v_e / Σv_e`, tagged with a share [unit](#measures-units-are-types)
 (`"<base> share by <by>"`, via `shareQuantity`) so a share axis can never
@@ -1774,7 +2495,7 @@ which unifies with anything. A declared unit is concrete. Two different
 concrete units on one axis are a type error. The concrete units are:
 
 - a column's unit, a `Unit(u)` definition or the name `u` alone (`HasUnit`,
-  see [column types](#column-types-the-chart-schema));
+  see [column types](#column-types-typed-data));
 - `"instant"`, the unit `Unit.time({ zone })` declares for every time
   column, so a start and an end time share an axis. The zone is a parameter
   of the unit (`HasUnit.zone`), not part of its name, so it does not split
@@ -1782,6 +2503,16 @@ concrete units on one axis are a type error. The concrete units are:
   one `HasUnit` their class is bound to (`meetUnits` in `unify`) can read
   only one calendar, so two zones on one shared axis throw;
 - `"count"`, for `.count()` and `.distinct()`;
+- `"pixel"` (`PIXEL`), `"radian"` (`RADIAN`) and `"percent"` (`PERCENT`),
+  the units the other spaces' coordinates are in (`Coordinate.unit`, see
+  [Units of a coordinate](#units-of-a-coordinate)). No column declares
+  them;
+- `"degree"` (`DEGREE`), the unit a geo space's longitude and latitude
+  are in (`Coordinate.unit`). It carries its own tick steps
+  (`HasUnit.steps`, read by `spaceSteps`): 1, 2, 5, 10, 15, 30, 45 and 90,
+  which an axis in it ticks and nices to (see
+  [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)). No column
+  declares it yet;
 - `"duration"` (`Unit.duration`), for a difference of two instants, such
   as a size read from a time column. A unit names its own difference unit
   (`HasUnit.difference`): the instant names the duration, and
@@ -1810,7 +2541,7 @@ name, so every occurrence of one name is one unit, and where two
 occurrences meet their traits meet by one rule, `meetUnitTraits`
 (`measure.ts`): unknown traits and known ones are the known ones, and two
 known definitions that disagree throw an error naming both columns. They
-meet in two places. When a chart's schema is applied, its columns of one
+meet in two places. When a chart types its data, its columns of one
 unit name meet (`meetChartUnits`, `schema.ts`), so a column declared
 `"USD"` beside `Unit("USD", { traits: [Trait.summable()] })` adds up. In the type walk, every
 declared unit read (`unitOf`) meets the figure's other occurrences of its
@@ -1824,8 +2555,8 @@ checks it with `checkSummable`: a size channel's sum over its rows
 takes the op's value and sums nothing), `.sum()` in any channel or label
 (every caller of `evalFieldValues` passes the column's quantity), the
 total of `.normalize()`, and the total of the `normalize(rows, field)` data
-helper. A treemap's layout adds its tiles' weights on every pass, so the
-treemap checks its `size` channel with `checkSummable` once, where it is
+helper. A `tile`'s layout adds its tiles' weights on every pass, so the
+`tile` checks its `size` channel with `checkSummable` once, where it is
 built. A cut's sizes are slices of a whole it adds up, so its per-row size
 channel (`inferEntrySize`) checks its column with `checkSummable` too. These sums read the unit as their
 chart knows it. A stack adds spaces, not values, in the type walk, so a
@@ -1850,7 +2581,7 @@ a group holds. A bar of one date or one temperature is the missing zero
 (`HasZero`, #1051), not this check.
 
 One gap remains. A sum taken while a chart is built (a size channel,
-`.sum()`, a treemap, a cut, `.normalize()`) runs before the type walk, so
+`.sum()`, a `tile`, a cut, `.normalize()`) runs before the type walk, so
 it cannot see a definition of its unit in another chart: a bar chart of
 `"USD"` beside another chart's `Unit("USD")` sums its bars. Only the
 stack's sum, which the walk takes, sees the whole figure. Closing it needs
@@ -1888,7 +2619,11 @@ There is one table per type walk, owned by the walk's root: the render
 session's (`RenderSession.units`) when there is one, else one the root
 node of the first walk over the tree creates and keeps
 (`GoFishNode.walkUnits`). So it is figure-wide, and union-find gives the same
-classes in any order of meetings. The outermost call of the type walk
+classes in any order of meetings. A class's representative is its oldest
+variable (`unify`), so it gives the same keys too (`unitKey` names the
+representative): a chart over `domain()`, typed once the keyed domains are
+fixed, can join a class in a variable of its own and the class keeps the key
+its domains were kept under. The outermost call of the type walk
 (`GoFishNode.resolveUnderlyingSpace`) installs it with `withUnits`, and so do
 the outermost calls of the embedding pass (`resolveEmbedding`) and the
 layout pass (`GoFishNode.layout`, whose layers re-join their position
@@ -1973,8 +2708,9 @@ column's is `"instant"`), or else unknown. A function accessor or a
 literal has no column, so no quantity: its value makes no claim.
 `inferSize`/`inferPos` tag the `value(...)` they emit with it, and a pipeline
 that determines its own quantity (`.count()`) overrides it; `.sum()` and
-`.mean()` keep the column's. The channel aggregators are a sum for size
-and a mean for position (`sumIn` and `meanOf` in `fieldExpr.ts`), and both
+`.mean()` keep the column's. The channel aggregators for an undeclared
+number are a sum for size and a mean for position (a value of a keyed table
+draws its merge instead, `combineRows` below) (`sumIn` and `meanOf` in `fieldExpr.ts`), and both
 skip a missing value (null or undefined, `isMissing`, the rule `dropNulls`
 uses). The mean of no values has no value (see
 [Cells](#cells-a-binned-key)); so has the sum of values that are all
@@ -1982,8 +2718,8 @@ missing, as in SQL, while the sum of no rows is 0. A position with no value leav
 undrawn, and any data channel of a mark with no value leaves the mark
 undrawn, in its place
 ([The Mark Factory](/internals/frontend/mark-factory#what-happens-at-render-time)). A computed column a `derive`
-makes is a fresh variable named by its column, and `derive(fn, { schema })`
-can declare its unit. The ends of a `partition`'s cells are read from the
+makes is a fresh variable named by its column, and the derive can declare
+its unit by returning `typed` rows. The ends of a `partition`'s cells are read from the
 binned column the same way (`resolveColumn` on `field(x).bin(p)`'s `x`), so
 a histogram's x axis is `x`'s, titled and unified as `x` is (see
 [Cells](#cells-a-binned-key)).
@@ -1996,8 +2732,9 @@ operator re-tags each leaf with its parent's column types at the split
 site (`copyColumnTypes`, `schema.ts`, applied in `createOperator`), letting a
 mark bound to a column the chart types read the column's quantity off its
 own data instead of falling back to the literal field name. The column types
-can't ride the rows across the Python derive-RPC bridge; a derive's `schema`
-puts them back on the returned rows. Every leaf is an array: an operator
+can't ride the rows across the Python derive-RPC bridge, so the reply's
+table reference carries the types a Python callback's `typed(...)` gave its
+rows (`values`), and the registry puts them back on the returned rows. Every leaf is an array: an operator
 with no `by` splits by row identity (`chunk(1)`), so each leaf is `[row]` and
 is tagged like any other.
 
@@ -2007,8 +2744,10 @@ extent only when it is in the same unit as the dim's own position — a size in
 a foreign unit (a bubble's area) stays a flat point. It reads the units
 through the render's union-find (`sameValueUnit`, which compares the
 variables with `sameUnitVar`), after the walk: two unknowns are the same unit only when
-they are one column or met on a shared axis. See
-the embedding-resolution pass under
+they are one column or met on a shared axis. A mark its parent places is
+compared the same way: a glyph (`isGlyph`, see
+[Glyph sizes](#glyph-sizes-and-lengths-of-the-space)) stays a flat point.
+See the embedding-resolution pass under
 [layout passes](/internals/layout/passes#pass-8-5-embedding-resolution).
 
 **Constraint-domain measures.** A `position` constraint's datum coordinate
@@ -2038,16 +2777,16 @@ a grouped bar chart over a column declared in dollars and one in euros:
 > "EUR" ("Revenue") (where marks are lined up). One axis can show only one
 > unit.
 > If they are the same kind of quantity, declare the same unit for their
-> columns in the chart's schema, e.g. schema: { "Worldwide Gross":
-> "EUR" }.
+> columns with typed, e.g. typed(rows, { values: { "Worldwide Gross":
+> "EUR" } }).
 > If they are different kinds of quantity, each needs its own axis: give the
 > inner chart its own w and h so it scales on its own.
 
-A schema is keyed by column, so the example names a column of one side, given
+A `typed` entry is keyed by column, so the example names a column of one side, given
 the other side's unit, even when the column declares a quantity of another
 name (each class of the union-find keeps its columns beside its quantity
-names). A side read from no column, a count or a share, has no unit a schema
-can declare, so when neither side has a column the message leaves the
+names). A side read from no column, a count or a share, has no unit a
+`typed` entry can declare, so when neither side has a column the message leaves the
 example out.
 
 Each side lists the quantities bound to its unit, so a clash that a binding
@@ -2085,19 +2824,20 @@ sequel is a unit-keyed _family_ of underlying spaces per axis — true
 multi-scale, where a single axis can host several units at once (dual axes),
 keyed by `spaceUnit` (cf. issues #452, #386).
 
-## Column types: the chart schema
+## Column types: typed data
 
-`chart(data, { schema })` (`schema.ts`, #984) declares, per column, the
-traits the column's values have (`HasLevels`, `HasUnit`, ...). A column's
-entry is a unit definition, a unit's name, or a column record
-`{ name, unit }`:
+`typed(rows, { values })` (`schema.ts`, #984) declares, per column, the
+traits the column's values have (`HasLevels`, `HasUnit`, ...), on the data:
+it returns a copy of the array tagged with the types, which `chart` takes as
+its data and a `derive` may return. A column's entry is a unit definition, a
+unit's name, or a column record `{ name, unit }`:
 
 ```ts
 const Likert = Unit({
   domain: Domain.discrete(LEVELS),
   traits: [Trait.diverging()],
 });
-chart(survey, { schema: { response: Likert } });
+chart(typed(survey, { values: { response: Likert } }));
 ```
 
 A unit definition (`Unit(name?, { domain?, traits? })`, #1197) separates
@@ -2110,33 +2850,57 @@ traits are read when the `Unit` is made (`unitTypeOf`) and never reach the
 wire, which carries only the traits they expand into
 (`UnitDefinition.type`, a `UnitType`):
 
-| Definition                   | Traits                                   |
-| ---------------------------- | ---------------------------------------- |
-| a name `u`                   | `HasUnit { unit: u, symbol: u, traits }` |
-| `Domain.discrete(levels)`    | `HasLevels { levels }`                   |
-| `Trait.ordered()`            | `HasOrder {}`                            |
-| `Trait.diverging(midpoint?)` | `HasOrder {}`, `HasMidpoint { at }`      |
-| `Trait.summable()`           | `CanSum` in `HasUnit.traits`             |
+| Definition                   | Traits                                          |
+| ---------------------------- | ----------------------------------------------- |
+| a name `u`                   | `HasUnit { unit: u, symbol: u, traits }`        |
+| `Domain.discrete(levels)`    | `HasLevels { levels }`                          |
+| `Trait.ordered()`            | `HasOrder {}`                                   |
+| `Trait.diverging(midpoint?)` | `HasMidpoint { at }`, over levels `HasOrder {}` |
+| `Trait.summable()`           | `CanSum` in `HasUnit.traits`                    |
 
-`Trait.diverging` implies `Trait.ordered`, as a Swift protocol or a Lean
-class implies its parents: a midpoint is a point along an order, so it
-writes `HasOrder` too, and listing both is the same unit.
+Over levels, `Trait.diverging` implies `Trait.ordered`, as a Swift
+protocol or a Lean class implies its parents: a midpoint is a point along
+an order, so it writes `HasOrder` too, and listing both is the same unit.
+Over numbers (no domain), which are already ordered, the midpoint is a
+value, which `Trait.diverging(0)` must give (#1324 step 2d).
 
-`unitTypeOf` checks the definition: a unit needs a name or a domain; a
+`unitTypeOf` checks the definition: a unit needs a name or a domain,
+unless it diverges from a value (`Unit({ traits: [Trait.diverging(0)] })`,
+a type of numbers with neither); a
 domain is a `Domain` value (a bare list, an interval or any kind but
 `discrete` is an error: an interval domain, `Domain.continuous`, is a
 follow-up); a domain lists at least one level and no level twice
 (`Domain.discrete`, which `unitTypeOf` calls again on a domain written as a
-record); a trait appears once;
-`Trait.ordered` and `Trait.diverging` need a domain of levels (an order
-over the reals waits for `Domain.continuous`, so no domain is "not
-supported yet"); `Trait.summable` needs a name, since adding up is a trait
+record); `Domain.extent()` is a `scales` entry's domain, not a unit's, so
+it is an error here too (it is a frozen `{ kind: "extent" }` whose `.nice()`
+gives the wire form `{ kind: "extent", rounded: true }`; the key is not
+`nice`, since the method has that name); a trait appears once;
+`Trait.ordered` needs a domain of levels (an order over the reals waits
+for `Domain.continuous`, so no domain is "not supported yet"), and
+`Trait.diverging` needs a domain or a midpoint; `Trait.summable` needs a name, since adding up is a trait
 of a unit and a unit is known by its name. A unit with no name writes no
 `HasUnit`, so its columns are typed one by one, as before the unit existed.
-Two units of one name with different domains are not compared yet.
+Two units of one name with different domains are not compared yet. A named
+unit of levels (`Unit("tone", { domain: Domain.discrete([...]) })`) has
+its levels for values: its `HasUnit` names them, so a `scales` key can name
+the unit, and it accepts what the levels do (`rejectingTrait` skips it).
+
+A unit is also a function (#1324 step 3.1). `UnitDefinition`'s constructor
+returns a function with the class's prototype, so `instanceof` still holds,
+and calling it with a value gives a value of the unit that no column
+supplied (`unitValue`): `Tone("muted")`, `USD(1200)`. It is a
+`DatumValueImpl` with the unit's type as its `fieldType` and no `field`
+(`isUnitValue` reads exactly that), and, for a named unit, the unit as its
+quantity, so on a size channel it joins the unit's columns in the type walk
+and is drawn at their σ, with no rule of its own. On the wire it is
+`{ type: "unitValue", unit, value }`, the unit's type record and the value
+(`toJSON`; `unwrapOpts` reads it back). A color scale takes it in by its
+unit's key, like a column in the unit, but adds the unit's declared levels
+to the domain instead of the value (see
+[Color scales](/internals/layout/color-scales#values-of-a-unit-written-by-hand)).
 
 A column type is a record keyed by trait name (`ColumnType`), and the engine
-reads only the traits, never the definition. Seven column traits exist, and
+reads only the traits, never the definition. Eight column traits exist, and
 a unit has one trait of its own (`CanSum`):
 
 - `HasLevels` (`{ levels }`, from a domain): the values are the levels of a
@@ -2155,20 +2919,26 @@ a unit has one trait of its own (`CanSum`):
   column says its groups are ordered (`SplitGroups.hasOrder`), so an
   ordinal axis starts an outer level's labels at their runs; over
   levels without it, which have no order, it centers them.
-- `HasMidpoint` (`{ at }`, from `Trait.diverging(midpoint)`): the order has a midpoint, the
+- `HasMidpoint` (`{ at }`, from `Trait.diverging(midpoint)`): the values
+  diverge from a midpoint. Over numbers (no `HasLevels`), `at` is a value:
+  a gradient over the column puts its middle stop there (`fitColorDomains`,
+  see [Color scales](/internals/layout/color-scales)), `checkMidpointValue`
+  requires a finite number, and nothing else reads it yet (`stackBaseline`
+  and the spread's `hasMidpoint` read it only over levels). Over levels the
+  order has a midpoint, the
   point `{ at }` along it in edge coordinates. Level `i` spans `[i, i + 1]`,
   so 0 is the first level's leading edge, `n` the last level's trailing
   edge, and 2.25 a quarter of the way into the third level (the `cutoff` of
   ggstats' `gglikert`). `Unit` writes the default `n / 2` into the
   record, so the wire form always carries a number: the middle of the
   middle level when the count is odd, the boundary between the two middle
-  levels when it is even. It requires `HasOrder`: `Trait.diverging`
-  writes both, and `columnTypeOf` rejects a wire record that has a
-  midpoint without an order. A midpoint that is
+  levels when it is even. Over levels it requires `HasOrder`:
+  `Trait.diverging` writes both, and `columnTypeOf` rejects a wire record
+  that has levels and a midpoint without an order. A midpoint that is
   not a finite number in `[0, n]` is an error from `checkMidpointOnOrder`,
   which `Unit` calls at once and `columnTypeOf` calls on a wire
   record; Python's `Unit` raises the same messages, with code spelled in Python. A stack over the column takes the
-  midpoint as its origin (`stackOrigin`, then the stack fold and the
+  midpoint as its baseline (`stackBaseline`, then the stack fold and the
   free-origin seat above): inside a present level, that fraction of its
   part; on a boundary, or inside a level the row lacks, the tail of the
   first part past it (or the last part's head). A stack laid out against the
@@ -2177,7 +2947,7 @@ a unit has one trait of its own (`CanSum`):
   the parts present: a row with no responses for some level keeps the same
   midpoint. So does the side of it each level lies on: the split applies its
   `field(...).sort()` and `.reverse()` to every level of the order
-  (`orderEntries`), and `stackOrigin` reads the stack's direction off that,
+  (`orderEntries`), and `stackBaseline` reads the stack's direction off that,
   so a row with one part puts it where a full row does. A split order that
   is neither the order nor its reverse is an error.
 - A time (`Unit.time({ zone })`, #1057) is a `HasUnit` with a `zone`: the
@@ -2196,13 +2966,13 @@ a unit has one trait of its own (`CanSum`):
   to the rows, as column types. A tz-aware timestamp is an instant: it decodes
   to epoch milliseconds, typed in its own zone. A naive timestamp or a date
   is a wall-clock value: it decodes to an ISO string without an offset,
-  typed UTC, so `applySchema` reads it in the zone of a declared `schema`
-  entry (which wins over the decoded type) exactly as it reads the same
+  typed UTC, so `applySchema` reads it in the zone of a `typed` entry
+  (which wins over the decoded type) exactly as it reads the same
   string from JS data, or in UTC without one. The decode only attaches
-  types: whoever reads the rows converts them first with its own schema (a
-  chart tier is chart data, a lambda accessor's values go through
-  `applySchema` in `serialize/fromJSON.ts`, and a `derive` types its
-  result with its own `schema`, so each holds epoch milliseconds). No schema names
+  types: whoever reads the rows converts them first (a chart tier is chart
+  data, a lambda accessor's values go through `applySchema` in
+  `serialize/fromJSON.ts`, and a `derive` types its result, with the
+  `values` its reply carries, so each holds epoch milliseconds). No `typed` entry names
   a value inside a list or a struct, so a time there decodes to epoch
   milliseconds (a naive one read in UTC), and a list of structs, a list of
   rows, carries its own column types. An instant has no zero. A position read from the column carries the
@@ -2258,9 +3028,26 @@ a unit has one trait of its own (`CanSum`):
   values are all finite numbers (missing values aside; a time's values are
   epoch milliseconds by then), after the other traits. It is what a binned
   key's cells cover (see [Cells](#cells-a-binned-key)). `sorted()` gives
-  the same values in order, for the cells of `Bin.quantiles`: it reads them
+  the same values in order, for the cells of `Binning.quantiles`: it reads them
   off the typed rows on its first call only and keeps them, so a column no
   quantile reads is never copied.
+- `HasCells` (`{ bin }`, from `Cell(c)`): the column is already binned by
+  the cutting `c` (a `Calendar` value, a product list of them, or a
+  `Binning` value; `checkBinStep` checks it as `.bin` does). Each value
+  names the cell that holds it: any instant in the cell for a calendar
+  cutting (`"2026-01"`, `"2026-01-15"`, a `Date`, epoch milliseconds), any
+  number in it for a `Binning`. The rule is the one `.bin` follows:
+  `field(x).bin(c)` yields a key of type `Cell(c)`, so a column typed
+  `Cell(c)` is read as that key. `binKey` (`datumProjection.ts`) puts the
+  column's own cutting first in the chain, so `by: "month"` over a column
+  typed `Cell(c)` splits, labels, orders and sizes as
+  `by: field("month").bin(c)` does, and a further `.bin(d)` refines it as
+  the chain `[c, d]`. `partition` takes the column too (`hasRegion`). A
+  calendar `Cell` writes the time unit as well (UTC, the one zone a `Cell`
+  has), so `applySchema` converts its values to instants and computes its
+  `HasDomain`, which its cells cover. On the wire `bin` is the cutting's
+  wire form (`binStepToJSON`), and `columnTypeOf` reads it back, rejecting a
+  calendar cutting with no time unit beside it.
 - `HasInteger` (`{}`): the values are integers. JS has one number type, so
   no JS column has it and no builder writes it: the Python hosts' Arrow
   decode attaches it to a column that arrived as integers, and their encode
@@ -2270,9 +3057,13 @@ a unit has one trait of its own (`CanSum`):
   type, and a `derive` keeps it only while the column still holds
   integers.
 
-The types ride the chart's data array under the `COLUMN_TYPES` symbol:
-`ChartBuilder` copies the array and tags it (`applySchema`, which keeps the
-types the array already carries, such as a bin's units), `createOperator`
+The types ride the chart's data array under the `COLUMN_TYPES` symbol.
+`typed` checks each entry (`columnTypeOf`) and tags a shallow copy of the
+array with them, on top of the types the array already carries. It is
+synchronous: it converts no values, so `chart(typed(rows, ...))` stays one
+plain expression. `ChartBuilder` then copies the array and applies the types
+it carries (`applySchema`, which converts time values, computes each
+column's domain and meets units of one name), `createOperator`
 copies the tag onto each
 split leaf, and each data-transform operator (`mapOperator` in
 `marks/chart.ts`) types its result by its own typing rule. A `derive`
@@ -2289,12 +3080,13 @@ epoch milliseconds; a string needs a zone to read, so it does not fit. The
 inherited types never reinterpret or check values, so a date rewritten to
 "Mar" is plain text, not an error. Fitting reads values, not meanings: a
 derive that recodes a time to plain numbers (years) keeps its time unit,
-since any finite number is epoch milliseconds (#1089), and
-`derive(fn, { schema })` is the fix. The result's own types override the
-inherited ones column by column, inference types a column of `Date`s as a
-UTC time, and `derive(fn, { schema })` overrides all of that for the columns
-it names and converts their values like a chart's schema (a datetime column
-a Python callback returns arrives typed from the widget's decode). The
+since any finite number is epoch milliseconds (#1089), and a function that
+returns `typed` rows is the fix. The result's own types (what the array the
+function returned carries: its `typed` values, or the types a Python
+callback's reply carries, or a datetime column's type from the widget's
+decode) override the inherited ones column by column, inference types a
+column of `Date`s as a UTC time, and `applySchema` converts the values of
+the columns typed as times. The
 result is a list, as all data is; `derive`'s type says so and nothing checks
 it at run time. The operator never tags the array its
 function returned. `log` returns its input, types and all. A `filter`
@@ -2302,7 +3094,8 @@ returns a subset of its input's row objects, so its typing rule carries the
 input's types over as they are, with no fit check (a predicate that changes
 the rows it tests is not supported); a filter that keeps a value outside an
 order keeps the order, so the stray-level error fires where the order is
-used, and that error names `derive(fn, { schema })` as a fix for an order a
+used, and that error names a typed derive result
+(`derive((rows) => typed(..., { values }))`) as a fix for an order a
 derive's renamed values inherited. `applySchema` copies
 the rows only when some time value is not epoch milliseconds already;
 otherwise it tags a shallow copy of the array. So the stack's split reads
@@ -2313,17 +3106,135 @@ later trait (`HasZero`, `HasCycle`, ...) is one more key on the record.
 
 A column's unit is one of these traits, `HasUnit`, so a unit moves with
 the rest of the column's type, by the same rules: it survives a split, a
-`filter`, and a `derive` whose column still holds numbers, and a `schema`
+`filter`, and a `derive` whose column still holds numbers, and a `typed`
 entry that names the column replaces it with the rest of the type (#994).
-`chart(data, { schema })` and `derive(fn, { schema })` declare it with a
-`Unit(u)` or the name `u`. `columnTypeOf` turns every entry (a builder, a
+`typed(rows, { values })` declares it with a `Unit(u)` or the name `u`. `columnTypeOf` turns every entry (a builder, a
 column record `{ name, unit }`, a `Unit`, a unit's name) into its record of
-traits, the wire form, in one place (`traitsOf`), which Python's `chart`
-mirrors before it serializes. A wire record may have only the keys of the
+traits, the wire form, in one place (`traitsOf`), which Python's `typed`
+mirrors before it serializes. On the wire the record rides the table
+reference (`{ type: "table", id, values }`), for chart data and for a
+callback's reply alike, and `typedRows` (`serialize/registry.ts`) applies
+it with `typed` where the rows are read. A wire record may have only the keys of the
 types: each trait's record has only its own keys, and a `HasUnit`'s
 `traits` is a record keyed by unit trait name. Both key lists are tables
 the compiler holds to the types (`TRAIT_KEYS`, `UNIT_TRAIT_KEYS`), so a
 misspelled key throws instead of being dropped.
+
+**Keys.** `typed(rows, { keys, values })` splits the typed columns in two:
+the keys, which together pick out one row, and the values, which say
+something about it. A key's entry takes what a value's does (an untyped key
+is `{}`), so one grammar, `ColumnEntry`, serves both groups, and a column in
+both is an error. The key names ride the array under a second symbol,
+`TABLE_KEYS`, beside `COLUMN_TYPES`, which holds the types of both groups:
+no `TABLE_KEYS` means the keys were not declared, and `[]` (`keys: {}`)
+declares that no column picks out a row. A third symbol, `TABLE_VALUES`,
+holds the names of the declared values: the columns `values` names, and a
+key that a later `typed`'s `keys` leaves out (its declared type stays, as in
+Python, where it moves to `values`). `typed` without `keys` keeps the
+keys the rows already declare. With one key or more, the rows must be
+unique on them. `applySchema` checks it (`checkKeysUnique`), not `typed`,
+because the check compares converted values: a key typed `Cell(c)`
+compares the cells its values fall in (`binCells(...).cellOf`), which needs
+the values as instants and the column's domain. A repeat is the
+`keys-not-unique` error, which names up to two repeated key tuples with
+their row counts and a column whose values differ inside each repeat. Keys
+are of the table they were declared on. A split leaf or a `filter`'s result
+holds some of the same rows, a part of the same table, so `copyColumnTypes`
+copies the keys and the value names with the types, each when the target
+declares none: one path, the one that already carries the types through
+splits. A `derive` makes a new table: `applySchema` keeps only the keys and
+value names the rows declare, so its result has those its function's
+`typed` rows declare, or none. On the wire the key columns' records ride
+the table reference as `keys`, the declared values' as `values`
+(`typesToWire`), and `typedRows` hands both back to `typed`. A column typed
+only by inference or a host's decode is not written: the other side types
+it the same way, and it stays undeclared.
+
+**Merges.** A value says how its entries from two cells of a key combine
+with `merge`, one Merge for every key or a record of them by key name, or
+with `per`, the value column that is its bottom (the `Merge` family,
+`families/merge.ts`). They are two more traits of the value's column type,
+`HasMerge: { merge }` and `HasPer: { per }`, stored as written: one Merge is
+not spread over the keys, since it holds along keys declared later, and
+`per` is not replaced by the merges it gives, since it re-derives when the
+keys change. So they ride the table reference with the rest of the value's
+record, and a wire record from Python reaches `columnTypeOf` the same way.
+`ast/merge.ts` reads them in four places. `columnTypeOf` checks one
+value's `merge` (`checkMergeOption`: each Merge against the family's
+`STRATEGIES` entry, a bare kind replaced by its value). `typed` checks the
+rules that need the whole table (`checkTableMerges`): a `merge` record names
+keys, `per` and a `weight` name value columns, a `per` chain does not loop,
+`Merge.first`/`last` have an ordered key, `Merge.max`/`min` ordered values,
+and a written `Merge.sum` a unit that adds by the rule every sum reads
+(`addsUp`: `CanSum`, no unit, or a unit's name alone). A default sum is not
+checked there: a value whose unit does not add is never summable, which the
+sum that takes it says (`checkSummable`). `applySchema` checks `Merge.constant` against the converted
+rows beside the key check, with the same key ids (`keyId`), so a key of
+cells compares by cell. Every check that compares keys reads `keyId`,
+including the keys a mark's rows differ in (`differingKeys`). A `typed`
+entry replaces the type its column carries, and `{}` declares a column with
+no type, in both languages. The one exception is a host's decode: a table
+reference's entry of `{}` keeps the type the decode attached to its rows (a
+time, `HasInteger`), since those are the only types the rows carry there
+(`typedRows`, `serialize/registry.ts`). The resolver, `mergeAlong(data, column, key)` and
+`mergesAlongKeys(data, column)`, gives the Merge a value combines by along
+a key after the default and `per` (a bottom that sums or takes a bare mean
+gives `Merge.mean({ weight: bottom })`, a constant bottom `Merge.sum`, any
+other `Merge.none`), and `combine(merge, entries, weights?)` folds entries
+by it. The unit rule for `per`, that the bottom is in the bottom of a ratio
+unit, waits for a ratio unit (`Unit.per`).
+
+**What reads the merges.** A column's `Quantity` carries the table it was
+read from when that declares keys (`Quantity.table`: the key names, the
+declared value names and the column types; `resolveColumn` reads it off the
+data with `tableOfData`, and `columnQuantity` caches one quantity per table
+and column). A value is a column the table names in `TABLE_VALUES`
+(`isDeclaredValue`); any other column is undeclared, whatever type it
+carries, so a time inferred from `Date`s or decoded from a host's datetime
+column, with no merge declared, takes the mean in a position as an
+undeclared number does. Four readers
+share the resolver, all in `ast/merge.ts`:
+
+- `checkDivides(q, divider, record)`: a stack (`distribute.ts`, for each
+  free part's summands, which now list every quantity and not only those in
+  a declared unit; an untyped column's quantity is one shared object per
+  name, so the list stays one entry per column) and a tile (`tile.tsx`, at
+  build, by its children's `keyBy`, whose note it keeps on its node) need `Merge.sum` along their `by` when it is a key, and along
+  every key when it is not. Otherwise `cannot-sum`.
+- `checkWrittenSum(q, rows, site)`: the `sum` fold of a field expression
+  (`NAMED_FOLDS.sum.check`, which now takes the group's rows when no map ran)
+  needs `Merge.sum` along each key the rows differ in (`differingKeys`).
+- `combineRows(rows, column, table, site, q)`: a channel given a column name
+  alone (`bareColumn` in `channels.ts`) over a value of a keyed table, in
+  `inferNumeric`, before the channel's own fold, for a size and a position
+  alike: a position over a value draws its merge, not the mean. With no
+  differing key it returns undefined and the channel sums or averages as an
+  undeclared number does. One key:
+  `combine` by its merge, `Merge.none` the `cannot-combine` error. Two or
+  more: only when every merge is a sum, or the value's `per` weighted mean;
+  those agree in any order, so the rows are combined one key at a time, the
+  bottom along with them by its own merge. Any other mix is `merge-order`.
+  `Merge.first`/`last` sort a key's cells by its levels, else by value.
+- `assumedSum(q, site, along, computed?)`: a sum of an undeclared number
+  goes ahead and makes the note `assumed-sum`, from `inferNumeric` (a size or
+  area channel over several rows that no written fold folded) and from
+  `checkDivides`. A map in the channel's expression computes new values, so
+  `inferNumeric` treats them as undeclared whatever their column declares,
+  and does not read the column's merges; `computed` is then the expression
+  (`field("stock").map(...)`), which the note names as the cause.
+
+The findings are `Diagnostic` records (`ast/diagnostics.ts`: `code`,
+`severity`, `site`, `message`). An error throws a `DiagnosticError`. A note
+goes on the render's one list, `RenderSession.diagnostics`, which the value
+`render` returns exposes as `View.diagnostics` and which `runLayout`
+returns. A note found during layout reaches the list through the type walk's
+`Units`, built with the session's `Diagnostics`. A note found while a chart
+is built, before it has a session, is collected in a synchronous scope
+(`collectNotes`) around a mark's channel inference (`withGoFish.ts`) and an
+operator's channels and layout call (`createOperator.ts`), kept on the node
+built (`GoFishNode.notes`), and read into the list when `layout` starts.
+The render option `strict` makes `Diagnostics.add` throw a note as an error.
+Notes are never printed.
 
 A column's **domain** (`HasDomain`) moves with the rest of its type, by the
 rules above, with one difference: it is of the rows it was computed over.
@@ -2336,7 +3247,7 @@ the domain of the whole data. A chart over a selection
 (`chart(selectAll(...))`) types a list of refs, so `ChartBuilder` passes
 `applySchema` the rows the refs stand for (`rowsReached`, which carries the
 column types of the bags it reads the rows from), and the domain is over
-those. Declaring a domain is not supported yet: a `schema` record that
+those. Declaring a domain is not supported yet: a `typed` record that
 gives a column one (`{ HasDomain: { lo, hi } }`, which no builder writes) is
 a loud error in `columnTypeOf`.
 
@@ -2377,7 +3288,7 @@ error rather than silently doing the wrong thing:
 - **Domain ops** (`.sort(by?, order?)`, `.reverse()`, `.bin(partition?)`,
   `.dropNulls()`) apply to a `by` grouping key. `splitEntries`
   (`datumProjection.ts`) is the shared split-plus-ops helper behind
-  `spread`/`stack`/`group`/`scatter`/`treemap`'s `by` (and `time.sequence`'s,
+  `spread`/`stack`/`group`/`scatter`/`tile`'s `by` (and `time.sequence`'s,
   which splits keyframes the same way — its groups are laid out in one shared
   frame, so the space they occupy is the space of the whole dataset, which is
   what keeps a playing chart's axes still; the `TimeTier` it hands a
@@ -2395,7 +3306,7 @@ error rather than silently doing the wrong thing:
   `floor(i / size)` (an operator with no `by` splits by `chunk(1)`, row
   identity), and the groups come in
   order of first appearance, or in the order of the column's levels when the
-  data declares them (`HasLevels`, from `Domain.discrete`, see [Column types](#column-types-the-chart-schema)). A binned key (`bin`, or a
+  data declares them (`HasLevels`, from `Domain.discrete`, see [Column types](#column-types-typed-data)). A binned key (`bin`, or a
   binned struct) instead keys each row by its **cell**, and its groups are the
   cells of its partition, in order, one entry per cell, empty cells included
   (`binEntries`; see [Cells](#cells-a-binned-key)). The same key function
@@ -2415,13 +3326,138 @@ error rather than silently doing the wrong thing:
   entry-flagged `size`) and fold a group's rows to a single value —
   `evalFieldValues` in `fieldExpr.ts`. A domain op or a second aggregate
   reaching a value slot throws (the fold happens once).
+- **Maps and reduces** (`.map(fn)`, `.reduce(fn)`, stack profiles S10) are
+  the general form of the value slot, and the named methods are built-in
+  callbacks of them on one path, `evalGroup` in `fieldExpr.ts`. Its
+  pipeline is read in three parts, in order: maps (each a function of all
+  the values: `map`'s `fn(x, i, xs)` on each, or `normalize`'s shares), at
+  most one fold (a user's `reduce`, or `sum`, `mean`, `median`, `count`,
+  `distinct` from the `NAMED_FOLDS` table), and then the members a lifted
+  result is read through (`{ op: "member", name, args }`). A member after
+  a named fold, or anything but a member after a lifted result, is the
+  chaining error: nothing chains after a value. A map after a named fold
+  is the chaining error too, except on an operator's `size` channel, where
+  it runs over the entries' values (the window).
+
+### Lifting a reduce's result
+
+A reduce's result is lifted by its shape, which is known only when it runs
+(`liftLeaf`). A number, or no value, is a value; a `Fun` is a function of
+`t`, which only the shape form of `ribbon` and `line` reads (`groupFun` in
+`groupExpr.ts` asks per group); a record is read through the members after
+it, a method member called with its arguments; an array is an error. A
+function value a spec writes (`fun(at, { domain })`) is an expression that
+holds a `Fun` (`heldFun`) and is not one, so `liftLeaf` reads the `Fun` it
+holds wherever one appears in the result. The
+expression holds the members as ops, so the spec can name a member before
+the reduce has run: `field(x).reduce(fn)` is a `Proxy` over the expression
+(`lifted`), whose every property but its own wire and the hooks the runtime
+probes (`OWN_KEYS`) is a member method. The types mirror this: `Lift<V>` in
+`groupExpr.ts` maps a number to `ValueExpr`, a `Fun<number>` to
+`FunctionExpr` (as it maps a `FunValue`), a record to one method per member, and an array to a
+`LiftError`, which no channel takes.
+
+Each step runs once per group. `evalGroup` keeps what a map or a fold
+computed by its op object and the rows array it ran on (`stepCache`, two
+`WeakMap`s), so the channels of one mark, the extent pass and the drawing
+pass all read the one result. A named fold goes through the cache too, so
+there is one path. A Python map or reduce has only a batch form: before
+inference, `resolveChannelAccessors` (`channels.ts`) calls it once over
+every group the channel will read (`resolveGroupSteps`), one bridge call
+whose input is each group's values and whose reply is one result per group,
+and fills the cache. Reading a Python step on a group it was not resolved
+over is an error, not a silent call.
+
+### Distributions
+
+A distribution is the record `Dist` (`dist.ts`): `density`, `cdf` and
+`domain`, each a `Fun<number>` over one interval, `quantile(p)`, `median`,
+`mean` and `mass`. It is a plain record, so a reduce that returns one is
+lifted by the rule above with no case of its own: `d.density()` is a member
+that is a `Fun`, `d.quantile(0.9)` a method member, `d.median()` a number.
+Its `domain` member is the identity over the interval `density` is drawn
+over, which is what the generic `domain()` of a `Fun` gives too, so
+`d.domain()` and `d.density().domain()` are the same function. The record
+has the member; a bare `Fun` has the generic rule in `liftLeaf`. Neither
+knows about the other.
+
+Every `Dist` is built in one place, `distOf` in `dist.ts`, from a
+distribution's data form (`DistData`), a plain tagged record that crosses
+to and from Python: `{ type: "dist", family, params }`, a family with
+numbers for its parameters, or `{ type: "dist", family: "kde", params: {
+values, bandwidth? } }`, a kernel density. A kernel density is one
+self-consistent distribution (`kernelDist`): a normal kernel on each value
+with Silverman's bandwidth when none is given (`silvermanBandwidth` in
+`overlap.ts`), drawn from 3 bandwidths below the least value to 3 above the
+greatest (`KDE_CUT`, seaborn's `cut=3`), with area the number of values
+over the whole line; its cdf is the mean of the kernels' cdfs, the
+density's integral over the mass, its quantile inverts that cdf (Newton's
+method in a bracket), and its mean is the values' mean, the density's mean.
+`distOf` caches each data form's `Dist` by identity.
+
+A column holds a distribution after `derive(kde("x"))`, which writes the
+data form into it. `evalGroup` asks `heldDist` (`fieldExpr.ts`) whether the
+group's column holds one: the first row that is not missing decides, and a
+row with a different one (by identity, then by its JSON) is an error that
+says to split the rows so each group holds one. A column that holds one is
+lifted like a reduce's result: `liftLeaf` reads the `Dist` through the
+expression's member ops (`distMembers`; `median()` and `mean()` become
+members, every other fold is an error naming the members). A column of
+numbers has no distribution: a member op with no fold before it is an error
+in `stepsOf` that names `derive(kde(...))`. A family,
+`Dist.normal({ mean, sd })`, is its own expression (`DistExpr` in
+`distExpr.ts`, wire `{ type: "dist", family, params, ops }`): `evalGroup`
+reads its parameters over the group's rows (`exprDist`), builds the
+family's data form, and lifts its `Dist` through its member ops.
+
+A partition by a key over a variable gives each group its cell, and the
+cell's distribution is the whole one restricted to it. The group's rows
+array carries a tag (`groupCell.ts`, a symbol on the array, as the column
+types are): the variable, a column name or a family's identity, the cell's
+interval, and the whole rows. `splitEntries` writes it for a field binned on
+the line and for a family binned with `d.bin(p)` (`distEntries`, whose cells
+are `distributionCells` over the density's interval, each holding every
+row). A split inside a cell (a spread by species in a binned partition)
+keeps the cell (`keepCell`): each of its groups gets the cell's interval,
+and its whole is the group the same split gives for its rows in the cell's
+whole, so a species' density in a cell is that species' density restricted
+to the cell. A group that is a cell of its own keeps its own; a group holds
+one cell, so a split binned on a second variable replaces the first's.
+Three leaves read it, and only when their variable is the cell's: a
+family's `exprDist` restricts the whole group's `Dist` (`restrictDist`; a
+family is drawn from its 0.001 to its 0.999 quantile, so a cell at an end
+of that interval also holds the tail past it), a column that holds a
+distribution restricts it the same way (`groupDist`; `splitEntries` cuts a
+field binned over such a column at the distribution's own cells,
+`distCells`, as it does a family's), and
+`bandOfRows` builds the band through the whole rows and restricts both
+edges to the cell, so the bands in neighboring cells meet. A distribution of
+another variable is read whole. A fold over the cell's rows that is not a distribution, such as
+`median()` of the column, needs no tag: the cell's rows are the values in
+the cell.
+
+A fold that lifts says the quantity of each leaf (`FoldStep.lift`). A
+reduce reads its `unit` option. A `Dist` reads its variable
+(`distQuantities`): the domain, the quantiles, the median and the mean are
+amounts of the variable (the column; for a family, a quantity with no name
+in its location column's unit, since the variable is not that column), so
+their axes join; the density is the mass per the variable's unit, or per
+its difference unit (a density over instants is per duration), with
+`CanSum`, so densities stack; the cdf is a `ratio`, which does not add up.
+
+The `unit` option mirrors the result's shape: one unit for every number
+below it, or a record with a unit per member (`quantityAt`). A number with
+no declared unit gets a quantity marked `undeclared`, whose unit has no
+`CanSum`, so `checkSummable` refuses to sum or stack it and says to declare
+the unit. A named fold keeps the column's quantity (none of its own), as
+before; `count` and `distinct` report counts.
 
 `.between(lo, hi, { closed })` is deliberately **not** an op. It returns a row
 predicate `(row) => boolean` for the `filter` flow operator, and a predicate
 belongs to none of the three slots: it never decides which groups exist, never
 folds a group to a value, and never scales anything. Giving it an op would mean
 a fourth slot that every evaluation site had to learn to ignore. For the same
-reason it THROWS when the expression carries ops: `field("x").bin(Bin.step(10)).between(...)`
+reason it THROWS when the expression carries ops: `field("x").bin(Binning.step(10)).between(...)`
 would have tested the raw `x`, silently. `closed` is polars' `is_between`
 argument, comparing by value (SQL `RANGE`) rather than by row count (Vega's
 window `frame`). The bounds are plain numbers; a window that follows a `timer()`
@@ -2439,15 +3475,15 @@ never in the expression's `ops`, so the three slots stay as they are.
 
 `field(x).bin(p)` (#1058) is a value transform: it maps each value of `x` to
 its **cell** in the partition `p` (`cells.ts`). A partition is a Calendar
-value (`calendar.ts`), `Bin.step(size)`, `Bin.thresholds(countOrEdges)`
-(a count, or a list of edges), or `Bin.quantiles(countOrProbabilities)`, the
-three `Bin` kinds that bin one field (`families/bin.ts`). Those three are
-objects of a class, `StepBin`, `ThresholdsBin` and `QuantilesBin`, whose own keys are their wire form (`{ kind: "step", size }`)
+value (`calendar.ts`), `Binning.step(size)`, `Binning.thresholds(countOrEdges)`
+(a count, or a list of edges), or `Binning.quantiles(countOrProbabilities)`, the
+three `Binning` kinds that bin one field (`families/binning.ts`). Those three are
+objects of a class, `StepBinning`, `ThresholdsBinning` and `QuantilesBinning`, whose own keys are their wire form (`{ kind: "step", size }`)
 and whose `.format(fn)` is held off those keys, as a Calendar value's is. The
 wire form of the op is `{ op: "bin", partition? }` with the partition's own
-wire form, a Calendar value's `{ kind: "month", every: 1 }` or a `Bin` kind's,
+wire form, a Calendar value's `{ kind: "month", every: 1 }` or a `Binning` kind's,
 one union told apart by `kind`. `checkPartition` reads either form, and
-rejects a `Bin` kind that bins two fields, naming `struct({ x, y }).bin`. A `Cell`
+rejects a `Binning` kind that bins two fields, naming `struct({ x, y }).bin`. A `Cell`
 keeps the whole value: the interval `[start, end)` (its region), its id (its
 start, as text, so `String(cell)` is the key a node gets), its label (the
 partition's `.format(fn)`, else the default: `"0.5–1"`, or the calendar label),
@@ -2463,7 +3499,7 @@ ordered by start.
 
 The cells are defined over the column's **domain**, not over the rows of the
 group being split. `binCells` takes the domain the column's type carries
-(`HasDomain`, see [Column types](#column-types-the-chart-schema)), read off
+(`HasDomain`, see [Column types](#column-types-typed-data)), read off
 the rows being split (`domainOf` in `datumProjection.ts`), and returns the
 cells in order and the cell each value falls in (`cellOf`). Since every
 split leaf has its column's type, `splitEntries` gives every group of a
@@ -2492,13 +3528,13 @@ place to draw it. So `scatter({ by: field("x").bin(p), x, y })` draws one
 point per cell that holds rows, and the empty cells leave the scale of the
 others alone.
 
-A cell holds its start and not its end, and a Calendar value or a `Bin.step`
+A cell holds its start and not its end, and a Calendar value or a `Binning.step`
 puts a value in the cell that holds it whatever the domain (March 1 is in
-March). A `Bin.thresholds` partition is fitted to the domain, so it covers
+March). A `Binning.thresholds` partition is fitted to the domain, so it covers
 the closed domain: the count's step is the one a numeric axis with that many
 ticks uses (`tickIncrement`), and the largest value falls in the last cell
 when it sits on an edge, as in numpy's `histogram` and d3's `bin`. A
-`Bin.quantiles` partition is fitted the same way, with its inner edges at
+`Binning.quantiles` partition is fitted the same way, with its inner edges at
 type-7 quantiles (`quantileSorted`) of the column's values in the data it
 was typed with (`HasDomain.sorted`), so it too reads no group's rows. Two
 edges at one value, as many equal values give, throw rather than merge, as
@@ -2669,7 +3705,7 @@ column each axis it is placed along reads, as a map from a value to its
 datum. It reads the cell through them once: `PositionRegion.spans` holds,
 per axis, the cell's two edges as datums, and each datum carries what the
 column says about its values (its quantity and declared unit, so a
-histogram's x axis is titled and unified as `x` is, and its schema type, so
+histogram's x axis is titled and unified as `x` is, and its column type, so
 a time column gives a time axis). `collectPositionDomains` reads a region's spans
 as it reads an interval (the domain, and the units with their
 calendar), and
@@ -2680,8 +3716,8 @@ cells does. That is read off the cells, not off how they were binned: no two
 cells overlap (a cell in two parts is one interval in both, so `[0, 10)` and
 `[5, 10)` are of two partitions), and calendar cells share a calendar
 partition (`CalendarPartition.sameCells`), since a time axis labels them all
-by one partition's rows. A `Bin.step` over two domains gives the cells of one
-partition; a `Bin.thresholds` fitted to two domains may not. The type is what tells the
+by one partition's rows. A `Binning.step` over two domains gives the cells of one
+partition; a `Binning.thresholds` fitted to two domains may not. The type is what tells the
 axis that it places cells: a time axis over calendar cells ticks at their
 partition and labels each cell between its two boundary ticks
 ([Axes](/internals/frontend/axes)). A numeric axis over numeric cells keeps
@@ -2709,7 +3745,7 @@ child: a `PositionRegion` holds the cell's outline in datums (`outline`,
 The layer of the partition maps it through both of the child's scales into
 the child's frame, in the same walk that gives the child its span
 (`buildChildSpans`, `constraints/proposalPlan.ts`), and hands it to the
-child as its shape, the same channel a `treemap` hands its
+child as its shape, the same channel a `tile` hands its
 tiles down and an `enclose` its outline (see
 [The shape a parent gives a child](/internals/layout/passes#the-shape-a-parent-gives-a-child)).
 A layer passes its shape on to a child it proposes its own box
@@ -2728,9 +3764,9 @@ cells, not the hexagon's outline clipped to them.
 A hexagon depends on two fields together, so a `.bin` on each field cannot
 express it. `struct({ x, y })` (`structExpr.ts`, after polars' `pl.struct`)
 is a key that reads two columns, one per axis, and `.bin(b)` bins it with a
-strategy of the `Bin` family (`families/bin.ts`): `Bin.hex({ radius })` or
-`Bin.voronoi({ seeds })`, the two kinds that bin two fields (a kind that bins
-one field, such as `Bin.step`, is an error here that names `field(x).bin`). Its type carries the same phantom flag as a field
+strategy of the `Binning` family (`families/binning.ts`): `Binning.hex({ radius })` or
+`Binning.voronoi({ seeds })`, the two kinds that bin two fields (a kind that bins
+one field, such as `Binning.step`, is an error here that names `field(x).bin`). Its type carries the same phantom flag as a field
 expression (`StructExpr<true>` once binned), so `partition` over an unbinned
 struct is a type error, and the split checks the wire form. The class's own
 fields are its wire form (`{ type: "struct", fields, ops? }`), so the
@@ -2747,7 +3783,7 @@ the same cells and empty cells are kept (a cache keyed by the two columns'
 
 - **Hexagons.** A pointy-top grid (as in d3-hexbin, ggplot2's `geom_hex` and
   Observable Plot) with a hexagon centered on (0, 0), so the grid does not
-  move with the data, as `Bin.step` cells are aligned to multiples of the
+  move with the data, as `Binning.step` cells are aligned to multiples of the
   step. The radius is in data units, one number or one per axis; a hexagon is
   the unit hexagon scaled by the x radius on x and the y radius on y. A point
   goes to the hexagon with the nearest center (axial coordinates and cube
@@ -2806,13 +3842,23 @@ with no rows is 0.
 **Unit implications.** `count`/`distinct` report values that are counts,
 not the source field's own units — `evalFieldValues` reports the quantity
 `"count"`, in the declared unit `"count"`, for them. Every other pipeline
-reports no quantity of its own, leaving
+without a map reports no quantity of its own, leaving
 [`resolveColumn`](#measures-units-are-types) to the channel as before, so
 `.sum()` and `.mean()` keep the column's unit. `.normalize()`'s share values
 get their own declared unit, `shareQuantity(base, byName)` — see
 [Space-filling spines](#space-filling-spines-normalize-nests-each-part)
 above for why a share is a distinct unit (0–1, not the base quantity's own
-units) that must never silently union with it.
+units) that must never silently union with it. An area channel (#972,
+`CHANNEL_INFER.area` in `channels.ts`) roots its sum, and the root is in a unit of its
+own too, `√q` (`sqrtQuantity` in `measure.ts`), so a circle sized by
+`area: "count"` never shares a scale with a bar of `h: "count"`. A declared
+unit stays declared, as `√unit`, with its symbol rooted too, and an unknown
+one stays unknown, the variable `√name`. The root keeps none of the unit's
+traits: a square root does not preserve sums (√(a + b) is not √a + √b), so
+`√unit` has no `CanSum` and a stack of area circles is refused by the sum
+check. It keeps no `difference` or `zone` either (an area channel sums its
+rows first, so amounts of an instant never reach it), and it records no
+column, since its values are not the column's.
 
 ## Axis inference
 
@@ -2860,8 +3906,8 @@ to a theming API than to axis inference: a discrete color or symbol
 channel resolves by looking up a category in an inherited theme scope,
 with local operators or marks able to override the palette.
 
-The current code does this with a `unit.color` map on `scaleContext`
-(seeded by `resolveColorScale` in `_node.ts`), which is enough for
+The current code does this with one color scale per unit in each color
+scope (made by `resolveColorScale` in `_node.ts`), which is enough for
 GoFish today but is not yet a general theming system. Future work. See
 [Color Scale Resolution](/internals/layout/color-scales) for what is
 implemented today.

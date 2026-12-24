@@ -32,8 +32,9 @@ class GoFishChartWidget(anywidget.AnyWidget):
     # not pass it, so the chart's own option (or the default) decides. `axes`
     # is a boolean or per-axis options (wire spelling), so it is untyped here.
     axes = traitlets.Any(None, allow_none=True).tag(sync=True)
-    legend = traitlets.Bool(None, allow_none=True).tag(sync=True)
+    legend = traitlets.Any(None, allow_none=True).tag(sync=True)
     debug = traitlets.Bool(False).tag(sync=True)
+    strict = traitlets.Bool(False).tag(sync=True)
     container_id = traitlets.Unicode().tag(sync=True)
 
     # The one bridge call: JS posts a request, Python's observer answers it
@@ -54,6 +55,11 @@ class GoFishChartWidget(anywidget.AnyWidget):
     # `.warnings`.
     layout_warnings = traitlets.List(traitlets.Dict()).tag(sync=True)
 
+    # What the checks that read the data's merges found, reported by JS once
+    # the chart mounts: one dict per finding (`view.diagnostics` in JS).
+    # Powers `.diagnostics`.
+    diagnostic_list = traitlets.List(traitlets.Dict()).tag(sync=True)
+
     # Python-only registry: lambda_id -> callback (`_Payload.callbacks`).
     # Never synced. A mark function's reply adds the callbacks it names.
     callbacks = traitlets.Dict().tag(sync=False)
@@ -65,8 +71,9 @@ class GoFishChartWidget(anywidget.AnyWidget):
         width: int = 800,
         height: int = 600,
         axes: Optional[Any] = None,
-        legend: Optional[bool] = None,
+        legend: Optional[Any] = None,
         debug: bool = False,
+        strict: bool = False,
         **kwargs,
     ):
         container_id = f"gofish-chart-{uuid.uuid4().hex[:8]}"
@@ -88,8 +95,9 @@ class GoFishChartWidget(anywidget.AnyWidget):
             # Per-axis options are snake_case in Python and camelCase on the
             # wire, renamed (and checked) as `chart(axes=...)` does.
             axes=_to_wire(("ref", "AxesOptions"), axes, "axes"),
-            legend=legend,
+            legend=_to_wire(("ref", "LegendOptions"), legend, "legend"),
             debug=debug,
+            strict=strict,
             container_id=container_id,
             callbacks=callbacks or {},
             **kwargs,
@@ -206,6 +214,15 @@ class GoFishChartWidget(anywidget.AnyWidget):
         ``parts`` and ``message`` (the JS ``view.warnings``). The browser
         console also prints each one, prefixed ``[gofish:layout]``."""
         return list(self.layout_warnings)
+
+    @property
+    def diagnostics(self) -> List[Dict[str, Any]]:
+        """What the checks that read the data's merges found once the chart
+        has rendered. Each is a dict with ``code``, ``severity``, ``site``
+        and ``message`` (the JS ``view.diagnostics``). A note, such as a sum
+        of a number whose merge is not declared (``assumed-sum``), is never
+        printed; ``render(strict=True)`` makes it an error instead."""
+        return list(self.diagnostic_list)
 
     @property
     def result(self) -> bool:

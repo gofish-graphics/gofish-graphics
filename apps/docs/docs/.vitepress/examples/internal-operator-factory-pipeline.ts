@@ -12,9 +12,8 @@ const OUT = "#d65a4a";
 const lbl = (text, size, fill, weight) =>
   gf.text({
     text,
-    fontSize: size || 12,
+    font: { size: size || 12, weight: weight || "normal" },
     fill: fill || "#444",
-    fontWeight: weight || "normal",
     textAnchor: "middle",
   });
 
@@ -31,7 +30,7 @@ const filledPill = (label, fill, w) =>
           strokeWidth: 1.5,
         })
         .name("r"),
-      gf.text({ text: label, fill: "white", fontSize: 12 }).name("t"),
+      gf.text({ text: label, fill: "white", font: { size: 12 } }).name("t"),
     ])
     .relate(({ r, t }) => [
       gf.Constraint.align({ x: "middle", y: "middle" }, [r, t]),
@@ -50,7 +49,7 @@ const outlinePill = (label, color, w) =>
           rx: 4,
         })
         .name("r"),
-      gf.text({ text: label, fill: color, fontSize: 11 }).name("t"),
+      gf.text({ text: label, fill: color, font: { size: 11 } }).name("t"),
     ])
     .relate(({ r, t }) => [
       gf.Constraint.align({ x: "middle", y: "middle" }, [r, t]),
@@ -58,21 +57,21 @@ const outlinePill = (label, color, w) =>
 
 // One lane: piece -> arrow -> mark.
 const lane = (i) =>
-  gf.stackX({ spacing: 14, alignment: "middle" }, [
+  gf.spreadX({ spacing: 14, alignment: "middle" }, [
     outlinePill(`piece ${i}`, PIECE, 108),
     lbl("→", 16, "#aaa"),
     filledPill(`mark(p${i})`, NODE, 116),
   ]);
 
 // y up — reverse so the first lane reads at the top.
-const lanes = gf.stackY(
+const lanes = gf.spreadY(
   { spacing: 11, alignment: "middle" },
   Array.from({ length: N }, (_, i) => lane(i)).reverse()
 );
 
 // Whole pipeline. Reverse for top-to-bottom reading order:
 // data → split → lanes (fmap implicit) → combine → GoFishNode.
-gf.stackY(
+gf.spreadY(
   { spacing: 14, alignment: "middle" },
   [
     filledPill("data", DATA, 132),
@@ -83,4 +82,4 @@ gf.stackY(
   ]
     .slice()
     .reverse()
-).render(root, { w: 380, h: 360 });
+).render(root);

@@ -210,10 +210,18 @@ export const pathToSVGPath = (path: Path): string => {
   // An empty path draws nothing, which is empty path data (a line cut to a
   // window it does not reach is one — see `windowPath` in `timeWindow.ts`).
   if (path.length === 0) return "";
-  const firstSegment = path[0];
-  const startPoint =
-    firstSegment.type === "line" ? firstSegment.points[0] : firstSegment.start;
-  return `M${startPoint[0]},${startPoint[1]} ${path.map(segmentToSVG).join(" ")}`;
+  // A segment that does not start where the one before it ended starts a
+  // new piece (a path cut at a space's horizon or frame has gaps: `cut.ts`).
+  let d = "";
+  let end: Point | undefined;
+  for (const seg of path) {
+    const start = seg.type === "line" ? seg.points[0] : seg.start;
+    if (end === undefined) d = `M${start[0]},${start[1]}`;
+    else if (!samePoint(start, end)) d += ` M${start[0]},${start[1]}`;
+    d += ` ${segmentToSVG(seg)}`;
+    end = seg.type === "line" ? seg.points[1] : seg.end;
+  }
+  return d;
 };
 
 export const transformPath = (

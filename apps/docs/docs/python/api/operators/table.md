@@ -31,7 +31,7 @@ gf.chart(data, { color: gf.Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"]) })
 ```python
 from gofish import chart, table, rect, Color
 
-chart(data, color=Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"]), axes=True).flow(
+chart(data, scales={"continuous": {"color": Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"])}}, axes=True).flow(
     table(by={"x": "hour", "y": "day"}, spacing=4)
 ).mark(rect(fill="value")).render(w=500, h=300)
 ```
@@ -53,7 +53,7 @@ Returns an `Operator` for use inside [`.flow()`](/python/api/core/flow).
 
 ```python
 # Heatmap: hour on x, day on y, colored by value
-chart(data, color=Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"])).flow(
+chart(data, scales={"continuous": {"color": Color.gradient(["#ffffcc", "#fd8d3c", "#bd0026"])}}).flow(
     table(by={"x": "hour", "y": "day"}, spacing=4)
 ).mark(rect(fill="value"))
 
@@ -71,11 +71,11 @@ chart(data).flow(table(by={"x": "col", "y": "row"}, spacing=(2, 8)))
 field("date").bin(Calendar.weekday)})` is a calendar heatmap, one column per
   week and one row per day of the week.
 - A plain field name's columns and rows come in order of first appearance, or
-  in the order of its levels when the chart's `schema` declares the column
+  in the order of its levels when the column is typed as
   ordered. Sort your data first if you need a specific order.
 - Unlike nested [`spread`](/python/api/operators/spread) calls, `table` exposes
   ordinal axes on **both** dimensions, so axis labels render on x and y.
-- Pair `Color.gradient()` on the chart `color` option with `fill="fieldName"` on the
+- Pair `Color.gradient()` as a `scales` entry's `"color"` with `fill="fieldName"` on the
   mark for heatmap coloring.
 
 ### Cell sizing

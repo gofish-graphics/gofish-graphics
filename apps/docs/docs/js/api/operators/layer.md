@@ -12,7 +12,7 @@ Overlays multiple children in the same coordinate space without any layout offse
 gf.layer([
   gf.rect({ w: 100, h: 80, fill: gf.color.blue[3] }),
   gf.ellipse({ w: 60, h: 60, fill: gf.color.red[3] }),
-]).render(root, { w: 200, h: 150 });
+]).render(root);
 ```
 
 :::
@@ -29,6 +29,40 @@ layer(options?, [child1, child2, ...])
 
 ::: gofish-ref layer
 :::
+
+## Alignment
+
+`alignment` aligns the children on `x`, `y` or both, one anchor per axis. It is
+shorthand for a [`.relate()`](/js/api/constraints/relate) with one `Constraint.align`
+over every child, and a later `.relate()` replaces it. An omitted axis leaves
+each child at its own origin.
+
+```ts
+layer({ alignment: { x: "middle", y: "start" } }, [
+  rect({ w: 40, h: 20 }),
+  rect({ w: 80, h: 60 }),
+]);
+// is
+layer([
+  rect({ w: 40, h: 20 }).name("a"),
+  rect({ w: 80, h: 60 }).name("b"),
+]).relate(({ a, b }) => [
+  Constraint.align({ x: "middle", y: "start" }, [a, b]),
+]);
+```
+
+## Coordinate space
+
+With a `coord`, the layer is the box of that coordinate space: its children are
+drawn in it, and `axes` and `padding` apply to it.
+
+```ts
+layer({ coord: Coord.clock(), w: 300, h: 300 }, [
+  chart(seafood)
+    .flow(stack({ by: "species", dir: "x" }))
+    .mark(rect({ w: "count", fill: "species" })),
+]);
+```
 
 ## Z-ordering
 

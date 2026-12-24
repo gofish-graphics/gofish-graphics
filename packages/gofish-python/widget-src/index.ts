@@ -32,8 +32,9 @@ interface WidgetModel {
   get(key: "width"): number;
   get(key: "height"): number;
   get(key: "axes"): Serialize.RenderIROptions["axes"] | null;
-  get(key: "legend"): boolean | null;
+  get(key: "legend"): Serialize.RenderIROptions["legend"] | null;
   get(key: "debug"): boolean;
+  get(key: "strict"): boolean;
   get(key: "container_id"): string;
   get(key: "call_response"): {
     request_id: string;
@@ -185,6 +186,7 @@ function renderChart(
     axes: model.get("axes") ?? undefined,
     legend: model.get("legend") ?? undefined,
     debug,
+    strict: model.get("strict"),
   };
   log("Rendering with options:", renderOptions);
   return Serialize.renderIR(doc, container, renderOptions, bridge);
@@ -236,7 +238,10 @@ async function captureSVG(
   model: WidgetModel,
   container: HTMLElement,
   log: (...args: any[]) => void,
-  view: Promise<{ warnings: readonly unknown[] }>
+  view: Promise<{
+    warnings: readonly unknown[];
+    diagnostics: readonly unknown[];
+  }>
 ): Promise<void> {
   try {
     const svg = await waitForSVG(container);
@@ -246,6 +251,9 @@ async function captureSVG(
     // The layout's warnings (fixed parts larger than their slot, a drawing
     // past the canvas), for Python's `widget.warnings`.
     model.set("layout_warnings", [...(await view).warnings]);
+    // The checks' findings (a sum assumed for an undeclared number), for
+    // Python's `widget.diagnostics`.
+    model.set("diagnostic_list", [...(await view).diagnostics]);
     model.save_changes();
     log("Reported svg_result to kernel");
   } catch (e) {

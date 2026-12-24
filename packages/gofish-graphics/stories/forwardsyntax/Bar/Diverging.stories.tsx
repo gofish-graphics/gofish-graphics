@@ -9,7 +9,9 @@ import {
   Unit,
   Domain,
   Trait,
+  Baseline,
   Color,
+  typed,
 } from "../../../src/lib";
 
 const meta: Meta = {
@@ -28,8 +30,8 @@ export default meta;
 type Args = { w: number; h: number };
 
 // A 200-person developer survey. Every count is a number of respondents, so
-// no value is negative: the schema's `Trait.diverging()` puts each stack's 0
-// at the center of the response order.
+// no value is negative: the response type's `Trait.diverging()` puts each
+// stack's 0 at the center of the response order.
 const LEVELS = [
   "Strongly disagree",
   "Disagree",
@@ -71,21 +73,62 @@ export const Likert: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
+    chart(
+      typed(survey, {
+        values: {
+          response: Unit({
+            domain: Domain.discrete(LEVELS),
+            traits: [Trait.diverging()],
+          }),
+        },
+      }),
+      {
+        scales: { discrete: { color: likertColors } },
+        axes: { x: { title: "Respondents" }, y: true },
+        w: args.w,
+        h: args.h,
+      }
+    )
+      .flow(
+        spread({ by: "question", dir: "y" }),
+        stack({ by: "response", dir: "x" })
+      )
+      .mark(rect({ w: "count", fill: "response" }))
+      .render(container);
+    return container;
+  },
+};
+
+// The same survey with a gap between the answers of each row. A spread
+// keeps its parts apart, and its baseline puts each row's 0 at the middle of
+// its Neutral bar, so the parent lines the rows up there. A spread has no
+// data axis along itself, so the x axis is off.
+export const LikertWithGaps: StoryObj<Args> = {
+  args: { w: 640, h: 300 },
+  tags: ["gallery"],
+  parameters: {
+    gallery: {
+      title: "Diverging Likert Chart With Gaps",
+      description:
+        "Survey answers laid out with a small gap between each response, every row centered on the middle of its Neutral bar.",
+    },
+  },
+  render: (args: Args) => {
+    const container = initializeContainer();
     chart(survey, {
-      schema: {
-        response: Unit({
-          domain: Domain.discrete(LEVELS),
-          traits: [Trait.diverging()],
-        }),
-      },
-      color: likertColors,
-      axes: { x: { title: "Respondents" }, y: true },
+      scales: { discrete: { color: likertColors } },
+      axes: { x: false, y: true },
       w: args.w,
       h: args.h,
     })
       .flow(
         spread({ by: "question", dir: "y" }),
-        stack({ by: "response", dir: "x" })
+        spread({
+          by: "response",
+          dir: "x",
+          spacing: 3,
+          baseline: Baseline.at("Neutral", 0.5),
+        })
       )
       .mark(rect({ w: "count", fill: "response" }))
       .render(container);
@@ -114,18 +157,22 @@ export const LikertEven: StoryObj<Args> = {
   args: { w: 640, h: 260 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(forcedChoice, {
-      schema: {
-        response: Unit({
-          domain: Domain.discrete(LEVELS4),
-          traits: [Trait.diverging()],
-        }),
-      },
-      color: likertColors,
-      axes: { x: { title: "Respondents" }, y: true },
-      w: args.w,
-      h: args.h,
-    })
+    chart(
+      typed(forcedChoice, {
+        values: {
+          response: Unit({
+            domain: Domain.discrete(LEVELS4),
+            traits: [Trait.diverging()],
+          }),
+        },
+      }),
+      {
+        scales: { discrete: { color: likertColors } },
+        axes: { x: { title: "Respondents" }, y: true },
+        w: args.w,
+        h: args.h,
+      }
+    )
       .flow(
         spread({ by: "question", dir: "y" }),
         stack({ by: "response", dir: "x" })
@@ -176,18 +223,22 @@ export const PopulationPyramid: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(population, {
-      schema: {
-        sex: Unit({
-          domain: Domain.discrete(["Women", "Men"]),
-          traits: [Trait.diverging()],
-        }),
-      },
-      color: Color.palette({ Women: "#c05780", Men: "#3b75af" }),
-      axes: { x: { title: "People (millions)" }, y: true },
-      w: args.w,
-      h: args.h,
-    })
+    chart(
+      typed(population, {
+        values: {
+          sex: Unit({
+            domain: Domain.discrete(["Women", "Men"]),
+            traits: [Trait.diverging()],
+          }),
+        },
+      }),
+      {
+        scales: { discrete: { color: Color.palette({ Women: "#c05780", Men: "#3b75af" }) } },
+        axes: { x: { title: "People (millions)" }, y: true },
+        w: args.w,
+        h: args.h,
+      }
+    )
       .flow(
         spread({ by: field("age").reverse(), dir: "y", spacing: 1 }),
         stack({ by: "sex", dir: "x" })

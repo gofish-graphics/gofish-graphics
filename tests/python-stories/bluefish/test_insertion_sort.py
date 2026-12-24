@@ -81,15 +81,11 @@ def _stage_label(stage: int, length: int) -> str:
 
 CELL_SIZE = 34
 CELL_SPACING = 3
-# Sorted-prefix (teal) border padding at a mid-row prefix boundary — matches
-# Bluefish's DashedBorder padding={4}.
+# Sorted-prefix (teal) border padding: upstream DashedBorder padding={4}.
 BORDER_PADDING = 4
-# Row outline padding — upstream ArrayOutline uses Background's default
+# Row outline padding: upstream ArrayOutline uses Background's default
 # padding of 10.
 OUTLINE_PADDING = 10
-# Dash band's inner edge is tangent to the outline's outer edge (outline
-# outer edge = OUTLINE_PADDING + strokeWidth/2 = 11; dash half-width = 2).
-DASH_OVERHANG = OUTLINE_PADDING + 1 + 2
 
 
 @mark
@@ -102,8 +98,7 @@ def array_entry(value: int, color: str, highlight: bool):
             ellipse(w=26, h=26, fill="rgba(255,255,255,0.6)").name("circle"),
             text(
                 text=str(value),
-                font_family="serif",
-                font_size=14,
+                font={"family": "serif", "size": 14},
                 fill="orangered" if highlight else "black",
             ).name("label"),
         ]
@@ -139,9 +134,8 @@ def story_insertion_sort():
             for i, value in enumerate(ar)
         ]
 
-        # Tier 1: the solid-bordered row of cells. Tier 2: the dashed
-        # sorted-prefix border and the move arrow, both declared after the
-        # row so their ref()s resolve against placed cells.
+        # The solid-bordered row of cells, then the dashed sorted-prefix
+        # border and the move arrow, whose ref()s read the placed cells.
         row_children = [
             # Row outline — upstream ArrayOutline: <Rect fill="none"
             # stroke="black" stroke-width={2} rx={8} />.
@@ -156,25 +150,12 @@ def story_insertion_sort():
         ]
 
         if from_ > 0:
-            # Sorted-prefix border: enclose() collapses every child to a
-            # shared local origin before measuring, discarding refs'
-            # relative offsets — so the box's content size is computed
-            # directly here and handed to enclose as an invisible sizer
-            # rect, which only needs the right w/h (see the JS story for
-            # the full writeup of this workaround).
+            # Sorted-prefix border, upstream DashedBorder: a Background with
+            # padding 4 around refs to the first and last sorted cells.
             row_children.append(
                 enclose(
-                    [
-                        rect(
-                            w=from_ * CELL_SIZE
-                            + (from_ - 1) * CELL_SPACING
-                            + (0 if from_ == len(ar) else BORDER_PADDING - DASH_OVERHANG),
-                            h=CELL_SIZE,
-                            fill="none",
-                            stroke="none",
-                        )
-                    ],
-                    padding=DASH_OVERHANG,
+                    [ref(entry_names[stage][0]), ref(entry_names[stage][from_ - 1])],
+                    padding=BORDER_PADDING,
                     shape=Shape.box(rx=12),
                     fill="none",
                     stroke="teal",
@@ -209,10 +190,7 @@ def story_insertion_sort():
                         [
                             text(
                                 text=_stage_label(stage, len(stages)),
-                                font_family="serif",
-                                font_style="italic",
-                                font_weight=300,
-                                font_size=14,
+                                font={"family": "serif", "style": "italic", "weight": 300, "size": 14},
                                 fill="gray",
                             ),
                             ref(row_names[stage]),

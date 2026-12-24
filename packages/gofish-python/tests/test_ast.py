@@ -2,6 +2,7 @@
 
 import pytest
 from gofish import (
+    first_fit,
     chart,
     layer,
     LayerBuilder,
@@ -30,21 +31,26 @@ from gofish import (
     Trait,
     Unit,
     Calendar,
-    Bin,
+    Binning,
     datum,
     scatter,
     arrow,
     Color,
     Coord,
+    typed,
+    Cell,
+    Merge,
+    Pattern,
+    Tone,
 )
 import base64
 import pathlib
 import json
 
 from gofish.arrow_utils import arrow_to_records
-from gofish.ast import RelatableMark, _RefProxy, ir_payload
+from gofish.ast import RelatableMark, _RefProxy, answer, ir_payload
 
-from ._ir import call, ir
+from ._ir import _b64, call, ir
 
 
 class TestOperators:
@@ -84,15 +90,20 @@ class TestOperators:
         assert "lambdaId" in ir(op)
         assert ir(op)["type"] == "derive"
 
-    def test_derive_schema_round_trips(self):
-        """`derive(fn, schema=...)` carries the result's column types in the
-        wire form of a chart's schema, and keeps them through `.translate`."""
+    def test_a_typed_derive_result_carries_its_types(self):
+        """A derive callback that returns ``typed(...)`` rows answers with a
+        table reference that carries the rows' column types, in the wire
+        form of ``typed``'s values."""
         op = derive(
-            lambda d: d,
-            schema={
-                "month": Unit(domain=Domain.discrete(["Jan", "Feb"]), traits=[Trait.ordered()]),
-                "at": Unit.time(zone="America/New_York"),
-            },
+            lambda d: typed(
+                d,
+                values={
+                    "month": Unit(
+                        domain=Domain.discrete(["Jan", "Feb"]), traits=[Trait.ordered()]
+                    ),
+                    "at": Unit.time(zone="America/New_York"),
+                },
+            )
         )
         expected = {
             "month": {"HasLevels": {"levels": ["Jan", "Feb"]}, "HasOrder": {}},
@@ -105,11 +116,16 @@ class TestOperators:
                 },
             },
         }
-        assert ir(op)["schema"] == expected
-        assert ir(op.translate(x=1))["schema"] == expected
-        assert "schema" not in ir(derive(lambda d: d))
-        node = chart([{"x": 1}]).flow(op).mark(rect(h="x")).to_ir()["root"]
-        assert node["operators"][0]["schema"] == expected
+        _, callbacks = ir_payload(chart([]).flow(op).mark(rect()))
+        rows = [{"month": "Jan", "at": "2024-01-01"}]
+        reply = answer(callbacks, ir(op)["lambdaId"], _b64(rows), _b64([]))
+        assert reply["root"]["type"] == "table"
+        assert reply["root"]["values"] == expected
+        assert "schema" not in ir(op)
+        plain = derive(lambda d: d)
+        _, callbacks = ir_payload(chart([]).flow(plain).mark(rect()))
+        reply = answer(callbacks, ir(plain)["lambdaId"], _b64(rows), _b64([]))
+        assert "values" not in reply["root"]
 
     def test_derive_operator_unique_ids(self):
         """Test derive operators have unique lambda IDs."""
@@ -145,10 +161,10 @@ class TestOperators:
     def test_between_rejects_pipeline_ops(self):
         """A predicate is not a value slot: ops on the field are an error."""
         with pytest.raises(ValueError, match="does not apply the expression"):
-            field("x").bin(Bin.step(10)).between(0, 1)
+            field("x").bin(Binning.step(10)).between(0, 1)
 
     def test_bin_partitions_wire(self):
-        """`.bin` takes a Calendar value, Bin.step or Bin.thresholds, and
+        """`.bin` takes a Calendar value, Binning.step or Binning.thresholds, and
         writes the partition's wire form (camelCase keys, as JS reads them)."""
         assert field("d").bin(Calendar.month(every=3))["ops"] == [
             {"op": "bin", "partition": {"kind": "month", "every": 3}}
@@ -156,16 +172,16 @@ class TestOperators:
         assert field("d").bin(Calendar.week(start="sunday"))["ops"] == [
             {"op": "bin", "partition": {"kind": "week", "start": "sunday"}}
         ]
-        assert field("x").bin(Bin.step(0.5))["ops"] == [
+        assert field("x").bin(Binning.step(0.5))["ops"] == [
             {"op": "bin", "partition": {"kind": "step", "size": 0.5}}
         ]
-        assert field("x").bin(Bin.thresholds([1, 2, 5]))["ops"] == [
+        assert field("x").bin(Binning.thresholds([1, 2, 5]))["ops"] == [
             {"op": "bin", "partition": {"kind": "thresholds", "thresholds": [1, 2, 5]}}
         ]
-        assert field("x").bin(Bin.quantiles(10))["ops"] == [
+        assert field("x").bin(Binning.quantiles(10))["ops"] == [
             {"op": "bin", "partition": {"kind": "quantiles", "quantiles": 10}}
         ]
-        assert field("x").bin(Bin.quantiles([0.25, 0.75]))["ops"] == [
+        assert field("x").bin(Binning.quantiles([0.25, 0.75]))["ops"] == [
             {"op": "bin", "partition": {"kind": "quantiles", "quantiles": [0.25, 0.75]}}
         ]
         assert field("x").bin()["ops"] == [{"op": "bin"}]
@@ -174,34 +190,27 @@ class TestOperators:
         """`.median()` is a fold, written as its op, as `.mean()` is."""
         assert field("y").median()["ops"] == [{"op": "median"}]
 
-    def test_quantile_rows(self):
-        """`quantile_rows` turns a density grid into rows at its quantiles,
-        keeping the columns that are constant, as JS `quantileRows` does."""
-        from statistics import NormalDist
+    def test_kde(self):
+        """`kde` makes one row whose column holds the sample as a kernel
+        density's data form, keeping the columns that are constant, as JS
+        `kde` does."""
+        from gofish import kde
 
-        from gofish import quantile_rows
-
-        nd = NormalDist()
-        grid = [
-            {"month": "Jan", "x": -6 + i * 0.02, "pdf": nd.pdf(-6 + i * 0.02)}
-            for i in range(601)
-        ][::-1]
-        rows = quantile_rows(grid, x="x", density="pdf", n=1000)
-        assert len(rows) == 1000
-        worst = max(abs(r["x"] - nd.inv_cdf((i + 0.5) / 1000)) for i, r in enumerate(rows))
-        assert worst < 0.005
-        assert all(r["month"] == "Jan" and "pdf" not in r for r in rows)
-        flat = quantile_rows([{"x": 0, "d": 2}, {"x": 10, "d": 2}], x="x", density="d", n=4)
-        assert [r["x"] for r in flat] == [1.25, 3.75, 6.25, 8.75]
-        with pytest.raises(ValueError, match="no area"):
-            quantile_rows([{"x": 0, "d": 1}], x="x", density="d", n=3)
-        with pytest.raises(ValueError, match="whole number"):
-            quantile_rows(grid, x="x", density="pdf", n=0)
-        # Two curves mixed together (called before the split by month): two
-        # rows at one position.
-        two_months = grid + [{**r, "month": "Feb"} for r in grid]
-        with pytest.raises(ValueError, match='"x" .*more than one curve.*inside derive'):
-            quantile_rows(two_months, x="x", density="pdf", n=10)
+        rows = [
+            {"month": "Jan", "t": 3.0, "day": 1},
+            {"month": "Jan", "t": None, "day": 2},
+            {"month": "Jan", "t": 5.0, "day": 3},
+        ]
+        assert kde("t")(rows) == [
+            {
+                "month": "Jan",
+                "t": {"type": "dist", "family": "kde", "params": {"values": [3.0, 5.0]}},
+            }
+        ]
+        assert kde("t", bandwidth=0.5)(rows)[0]["t"]["params"]["bandwidth"] == 0.5
+        assert kde("t")([]) == []
+        with pytest.raises(ValueError, match="bandwidth must be a positive number"):
+            kde("t", bandwidth=0)
 
     def test_bin_product_and_chain_wire(self):
         """A product is a list partition on one bin op; a chain is one bin op
@@ -222,23 +231,23 @@ class TestOperators:
         with pytest.raises(TypeError, match="two or more"):
             field("d").bin([Calendar.month])
         with pytest.raises(TypeError, match="two or more"):
-            field("d").bin([Calendar.year, Bin.step(1)])
+            field("d").bin([Calendar.year, Binning.step(1)])
 
     def test_bin_rejects_other_partitions(self):
-        """The untagged forms and the removed kwargs are gone, and a Bin kind
+        """The untagged forms and the removed kwargs are gone, and a Binning kind
         of two fields names the key that takes it."""
         with pytest.raises(TypeError, match="Calendar value"):
             field("x").bin({"step": 1})
         with pytest.raises(TypeError):
             field("x").bin(step=1)
-        with pytest.raises(TypeError, match=r"struct\(x=\.\.\., y=\.\.\.\)\.bin\(Bin\.hex"):
-            field("x").bin(Bin.hex(radius=1))
+        with pytest.raises(TypeError, match=r"struct\(x=\.\.\., y=\.\.\.\)\.bin\(Binning\.hex"):
+            field("x").bin(Binning.hex(radius=1))
         with pytest.raises(ValueError, match="must be > 0"):
-            Bin.step(0)
+            Binning.step(0)
         with pytest.raises(ValueError, match=">= 1"):
-            Bin.thresholds(0)
+            Binning.thresholds(0)
         with pytest.raises(TypeError):
-            Bin.step(size=1)
+            Binning.step(size=1)
 
     def test_filter_callable_is_derive(self):
         """A Python function predicate runs through the derive bridge."""
@@ -333,6 +342,56 @@ class TestMarkZOrder:
         assert call(m, lambda_id, [[BridgeRef(0), BridgeRef(1)]], refs) == [1]
 
 
+class TestMarkTooltip:
+    """`.tooltip(fields=None)`: `True`, or the list of fields, on the mark's IR
+    (#1395)."""
+
+    def test_no_fields(self):
+        assert ir(rect(w="share").tooltip())["tooltip"] is True
+
+    def test_fields_in_order(self):
+        m = rect(w="share").tooltip(["share", "path"])
+        assert ir(m)["tooltip"] == ["share", "path"]
+
+    def test_absent_by_default(self):
+        assert "tooltip" not in ir(rect(w="share"))
+
+    def test_kept_through_other_modifiers(self):
+        m = rect(w="share").tooltip(["n"]).name("bars").z_order(1)
+        node = ir(m)
+        assert node["tooltip"] == ["n"] and node["name"] == "bars"
+
+    def test_a_bare_string_is_an_error(self):
+        # A str is a sequence of letters, not the list of one field.
+        with pytest.raises(TypeError, match=r'\["lake"\]'):
+            rect(w="share").tooltip("lake")
+
+    def test_translate_in_either_order(self):
+        # The IR carries both, whichever comes first; the JS side chains
+        # them in one order and `.translate()` keeps the tooltip on the mark.
+        a = ir(line(x="year", y="v").translate(y=5).tooltip(["year"]))
+        b = ir(line(x="year", y="v").tooltip(["year"]).translate(y=5))
+        assert a == b
+        assert a["tooltip"] == ["year"] and a["translate"] == {"y": 5}
+
+    def test_in_a_chart(self):
+        from gofish import chart, spread
+
+        doc = (
+            chart([{"path": "a", "share": 0.1}])
+            .flow(spread(by="path", dir="y"))
+            .mark(rect(w="share").tooltip())
+            .to_ir()
+        )
+        assert doc["root"]["mark"]["tooltip"] is True
+
+    def test_a_ref_has_no_tooltip(self):
+        from gofish import ref
+
+        with pytest.raises(TypeError, match="tooltip"):
+            ref("bars").tooltip()
+
+
 class TestMarkName:
     """Test Mark.name() method."""
 
@@ -357,6 +416,43 @@ class TestMarkName:
         m = rect(h="value")
         d = ir(m)
         assert "name" not in d
+
+
+class TestOperatorName:
+    """`.name()` on an operator names each group it makes (#802)."""
+
+    def test_name_in_ir(self):
+        d = ir(spread(by="site", dir="x").name("sites"))
+        assert d["name"] == "sites"
+        assert d["type"] == "spread"
+        assert d["by"] == "site"
+
+    def test_no_name_not_in_ir(self):
+        assert "name" not in ir(spread(by="site", dir="x"))
+
+    def test_name_returns_new_operator(self):
+        op = spread(by="site", dir="x")
+        named = op.name("sites")
+        assert named is not op
+        assert op._name is None
+
+    @pytest.mark.parametrize(
+        "op",
+        [
+            spread(by="site", dir="x").name("sites").label("site"),
+            spread(by="site", dir="x").label("site").name("sites"),
+            spread(by="site", dir="x").name("sites").translate(y=5),
+            spread(by="site", dir="x").translate(y=5).name("sites"),
+        ],
+    )
+    def test_name_survives_chained_calls(self, op):
+        d = ir(op)
+        assert d["name"] == "sites"
+        assert "label" in d or "translate" in d
+
+    def test_derive_has_no_name(self):
+        with pytest.raises(NotImplementedError):
+            derive(lambda rows: rows).name("x")
 
 
 class TestRefData:
@@ -425,9 +521,76 @@ class TestColorConfig:
 
     def test_palette_in_chart_options(self):
         """Test palette flows through chart options to IR."""
-        c = chart([{"x": 1}], color=Color.palette("tableau10")).mark(rect(h="x"))
+        c = chart([{"x": 1}], scales={"discrete": {"color": Color.palette("tableau10")}}).mark(rect(h="x"))
         node = c.to_ir()["root"]
-        assert node["options"]["color"] == {"_tag": "palette", "values": "tableau10"}
+        assert node["options"]["scales"]["discrete"]["color"] == {"_tag": "palette", "values": "tableau10"}
+
+    def test_diverging_field(self):
+        """A field's midpoint is stated on its type, and crosses the wire as
+        its column type's HasMidpoint; the gradient takes only its stops."""
+        g = Color.gradient(["#00f", "#fff", "#f00"])
+        assert g == {"_tag": "gradient", "stops": ["#00f", "#fff", "#f00"]}
+        with pytest.raises(TypeError, match=r"Color.gradient takes only its stops"):
+            Color.gradient("blues", midpoint=0)
+        anomaly = Unit(traits=[Trait.diverging(0)])
+        c = chart(
+            typed([{"year": "a", "anomaly": -1.2}], values={"anomaly": anomaly}),
+            scales={"anomaly": {"color": g}},
+        ).mark(rect(w=10, h=10, fill="anomaly"))
+        assert c.to_ir()["root"]["data"]["values"]["anomaly"] == {
+            "HasMidpoint": {"at": 0}
+        }
+        assert repr(anomaly) == "Unit(traits=[Trait.diverging(0)])"
+
+    def test_stated_domains_in_chart_options(self):
+        """A pair, Domain.extent() and Domain.extent().nice() cross as plain
+        values."""
+        assert Domain.extent() == {"kind": "extent"}
+        assert Domain.extent().nice() == {"kind": "extent", "rounded": True}
+        c = chart(
+            [{"x": 1, "y": 2}],
+            scales={
+                "x": {"domain": [0, 100]},
+                "y": {"domain": Domain.extent().nice()},
+            },
+        ).mark(rect(h="x", w="y"))
+        scales = c.to_ir()["root"]["options"]["scales"]
+        assert scales["x"] == {"domain": [0, 100]}
+        assert scales["y"] == {"domain": {"kind": "extent", "rounded": True}}
+
+    def test_size_in_chart_options(self):
+        """An entry's size crosses the wire beside its domain and color."""
+        c = chart(
+            [{"x": 1, "pop": 2}],
+            scales={"pop": {"domain": [0, 1e9], "size": 60, "color": Color.gradient("blues")}},
+        ).mark(circle(area="pop"))
+        entry = c.to_ir()["root"]["options"]["scales"]["pop"]
+        assert entry["size"] == 60 and entry["domain"] == [0, 1e9]
+
+    def test_background_record_in_chart_options(self):
+        """A background is a paint, or a record of its fill and padding; a
+        dict takes the record form by its `fill` and a pattern by its
+        `kind`."""
+        data = [{"x": 1}]
+        bg = lambda b: (
+            chart(data, background=b).mark(rect(h="x")).to_ir()["root"]["options"]["background"]
+        )
+        tone = bg(Tone("background"))
+        assert tone["type"] == "unitValue"
+        assert bg({"fill": Tone("background"), "padding": 12}) == {
+            "fill": tone,
+            "padding": 12,
+        }
+        hatch = Pattern.lines(color="#999")
+        assert bg({"fill": hatch, "padding": 4}) == {"fill": hatch, "padding": 4}
+        assert bg(hatch) == hatch
+        assert bg("#fe0") == "#fe0"
+        with pytest.raises(TypeError, match=r"unexpected key 'shape'"):
+            bg({"fill": "#fe0", "shape": "box"})
+        with pytest.raises(TypeError, match=r"'fill'"):
+            bg({"padding": 12})
+        node = layer([rect(w=1, h=1)], background={"fill": "#eee", "padding": 5}).to_ir()["root"]
+        assert node["options"]["background"] == {"fill": "#eee", "padding": 5}
 
 
 class TestDataUtilities:
@@ -713,7 +876,7 @@ class TestChartBuilder:
         """Test a full chart spec round-trips to IR correctly."""
         data = [{"cat": "a", "grp": "x", "value": 1}]
         c = (
-            chart(data, color=Color.palette("tableau10"))
+            chart(data, scales={"discrete": {"color": Color.palette("tableau10")}})
             .facet(by="cat", dir="x")
             .stack(by="grp", dir="y")
             .mark(rect(h="value", fill="grp").name("bars"))
@@ -721,7 +884,7 @@ class TestChartBuilder:
         node = c.to_ir()["root"]
 
         assert node["data"] == {"type": "table", "id": "t0"}
-        assert node["options"]["color"] == {"_tag": "palette", "values": "tableau10"}
+        assert node["options"]["scales"]["discrete"]["color"] == {"_tag": "palette", "values": "tableau10"}
         assert len(node["operators"]) == 2
         assert node["operators"][0]["type"] == "spread"
         assert node["operators"][1]["type"] == "stack"
@@ -1055,6 +1218,53 @@ class TestSchema:
         }
         assert repr(stars) == "Unit('stars', domain=Domain.discrete([1, 2, 3, 4, 5]), traits=[Trait.ordered()])"
 
+    def test_unit_called_with_a_value(self):
+        # A unit called with a value is a value of the unit that no column
+        # supplied: JS `unitValue`, the same wire node.
+        mood = Unit("mood", domain=Domain.discrete(["calm", "quiet"]))
+        node = (
+            chart([{"k": "a", "v": 1}])
+            .flow(spread(by="k", dir="x"))
+            .mark(rect(h="v", fill=mood("quiet")))
+            .to_ir()["root"]["mark"]
+        )
+        assert node["fill"] == {
+            "type": "unitValue",
+            "unit": mood.type,
+            "value": "quiet",
+        }
+        with pytest.raises(ValueError, match=r'the unit\'s values are "calm", "quiet"'):
+            mood("loud")
+        assert Unit("USD")(1200)["value"] == 1200
+        with pytest.raises(ValueError, match=r"a value of the unit is a number"):
+            Unit("USD")("lots")
+
+    def test_roles_and_themes(self):
+        # The built-in role units and a theme spread into `scales`: the
+        # palette's roles cross the wire as unit values (JS roles.test.ts).
+        from gofish import Tone, TextStyle, Theme, Color
+
+        assert Tone.name == "tone" and TextStyle.name == "textStyle"
+        ir = (
+            chart(
+                [{"k": "a", "v": 1, "yes": "y"}],
+                scales={
+                    **Theme.dark,
+                    "yes": {"color": Color.palette({"y": Tone("accent")})},
+                },
+            )
+            .flow(spread(by="k", dir="x"))
+            .mark(rect(h="v", fill="yes"))
+            .to_ir()["root"]
+        )
+        scales = ir["options"]["scales"]
+        assert scales["tone"]["color"]["values"]["accent"] == "#ffac8a"
+        assert scales["yes"]["color"]["values"]["y"] == {
+            "type": "unitValue",
+            "unit": Tone.type,
+            "value": "accent",
+        }
+
     def test_unit_is_a_definition(self):
         usd = Unit("USD")
         assert usd.name == "USD" and repr(usd) == "Unit('USD')"
@@ -1089,16 +1299,20 @@ class TestSchema:
         "make, message",
         [
             (
-                lambda: Unit(traits=[Trait.diverging()]),
+                lambda: Unit(traits=[Trait.ordered()]),
                 'Unit needs a name, a domain, or both: Unit("USD"), '
                 'Unit(domain=Domain.discrete(["low", "high"])).',
             ),
             (
-                lambda: Unit("pp", traits=[Trait.summable(), Trait.diverging(0)]),
-                'Unit("pp"): Trait.diverging() needs a domain of levels to order: '
-                'Unit("pp", domain=Domain.discrete(levels), traits=[Trait.diverging()]). '
-                "A unit's amounts are numbers, which are already ordered; an order "
-                "over them comes with Domain.continuous, which is not supported yet.",
+                lambda: Unit("pp", traits=[Trait.summable(), Trait.diverging()]),
+                'Unit("pp"): Trait.diverging() on a unit of numbers needs the value '
+                "they diverge from: Trait.diverging(0). Only an order of levels has "
+                "a middle of its own.",
+            ),
+            (
+                lambda: Unit(traits=[Trait.diverging(float("inf"))]),
+                "diverging: midpoint must be a finite number, the value the unit's "
+                "numbers diverge from.",
             ),
             (
                 lambda: Unit("pts", traits=[Trait.ordered()]),
@@ -1154,11 +1368,6 @@ class TestSchema:
                 "Trait.ordered(), Trait.diverging() and Trait.summable().",
             ),
             (
-                lambda: Unit("pts", domain=Domain.discrete(["low", "high"])),
-                'Unit("pts") has the level "low", which is not a value HasUnit '
-                "accepts.",
-            ),
-            (
                 lambda: Domain.discrete(["a", "b", "a"]),
                 'Domain.discrete: the level "a" is listed twice. Each level is '
                 "listed once, in its place.",
@@ -1184,33 +1393,29 @@ class TestSchema:
             make()
         assert str(error.value) == message
 
-    def test_schema_entries_write_the_wire_form(self):
+    def test_typed_entries_write_the_wire_form(self):
         usd = Unit("USD", traits=[Trait.summable()])
-        schema_of = lambda **schema: ir(chart([], schema=schema).mark(rect()))[
-            "options"
-        ]["schema"]
+        values_of = lambda **values: ir(chart(typed([], values=values)).mark(rect()))[
+            "data"
+        ]["values"]
         # A Unit is `{ unit }` with the unit's traits, a name alone is a
         # unit whose traits are unknown (no `traits`), and a record adds
         # the quantity.
         summable_usd = {"unit": "USD", "symbol": "USD", "traits": {"CanSum": {}}}
-        assert schema_of(revenue=usd) == {"revenue": {"HasUnit": summable_usd}}
-        assert schema_of(area="km²") == {
+        assert values_of(revenue=usd) == {"revenue": {"HasUnit": summable_usd}}
+        assert values_of(area="km²") == {
             "area": {"HasUnit": {"unit": "km²", "symbol": "km²"}}
         }
-        assert schema_of(temp={"name": "Temperature", "unit": Unit("°C")}) == {
+        assert values_of(temp={"name": "Temperature", "unit": Unit("°C")}) == {
             "temp": {
                 "HasQuantity": {"name": "Temperature"},
                 "HasUnit": {"unit": "°C", "symbol": "°C", "traits": {}},
             }
         }
-        assert schema_of(q1={"name": "Pay"}) == {"q1": {"HasQuantity": {"name": "Pay"}}}
-        # A derive's schema is written the same way.
-        assert ir(derive(lambda d: d, schema={"x": usd}))["schema"] == {
-            "x": {"HasUnit": summable_usd}
-        }
+        assert values_of(q1={"name": "Pay"}) == {"q1": {"HasQuantity": {"name": "Pay"}}}
 
-    def test_schema_matches_the_js_wire_fixture(self):
-        # The same schema JS's schema.test.ts serializes: both compare with
+    def test_typed_values_match_the_js_wire_fixture(self):
+        # The same values JS's schema.test.ts serializes: both compare with
         # one fixture, so the two languages write the same wire form.
         fixture = pathlib.Path(__file__).parents[2] / (
             "gofish-graphics/src/tests/fixtures/schema-wire.json"
@@ -1218,60 +1423,49 @@ class TestSchema:
         USD = Unit("USD", traits=[Trait.summable()])
         Celsius = Unit("°C")
         Stars = Unit("stars", domain=Domain.discrete([1, 2, 3, 4, 5]), traits=[Trait.ordered()])
-        schema = ir(
+        values = ir(
             chart(
-                [{"balance": 1}],
-                schema={
-                    "balance": {"name": "Balance", "unit": USD},
-                    "revenue": USD,
-                    "area": "km²",
-                    "temp": {"unit": Celsius},
-                    "region": Unit(domain=Domain.discrete(["n", "s"]), traits=[Trait.diverging()]),
-                    "party": Unit(domain=Domain.discrete(["Dem", "Rep", "Ind"])),
-                    "rating": {"name": "Rating", "unit": Stars},
-                    "day": Unit.time(zone="UTC"),
-                    "sold": {"name": "Sold", "unit": Unit.time(zone="America/New_York")},
-                    "wait": Unit.duration,
-                },
+                typed(
+                    [{"balance": 1}],
+                    values={
+                        "balance": {"name": "Balance", "unit": USD},
+                        "revenue": USD,
+                        "area": "km²",
+                        "temp": {"unit": Celsius},
+                        "region": Unit(
+                            domain=Domain.discrete(["n", "s"]),
+                            traits=[Trait.diverging()],
+                        ),
+                        "party": Unit(domain=Domain.discrete(["Dem", "Rep", "Ind"])),
+                        "rating": {"name": "Rating", "unit": Stars},
+                        "day": Unit.time(zone="UTC"),
+                        "sold": {
+                            "name": "Sold",
+                            "unit": Unit.time(zone="America/New_York"),
+                        },
+                        "wait": Unit.duration,
+                    },
+                )
             ).mark(rect())
-        )["options"]["schema"]
-        assert schema == json.loads(fixture.read_text(encoding="utf-8"))
-        # A derive's schema crosses the wire the same way, as JS's does.
-        derive_schema = ir(
-            derive(
-                lambda d: d,
-                schema={
-                    "balance": {"name": "Balance", "unit": USD},
-                    "revenue": USD,
-                    "area": "km²",
-                    "temp": {"unit": Celsius},
-                    "region": Unit(domain=Domain.discrete(["n", "s"]), traits=[Trait.diverging()]),
-                    "party": Unit(domain=Domain.discrete(["Dem", "Rep", "Ind"])),
-                    "rating": {"name": "Rating", "unit": Stars},
-                    "day": Unit.time(zone="UTC"),
-                    "sold": {"name": "Sold", "unit": Unit.time(zone="America/New_York")},
-                    "wait": Unit.duration,
-                },
-            )
-        )["schema"]
-        assert derive_schema == schema
+        )["data"]["values"]
+        assert values == json.loads(fixture.read_text(encoding="utf-8"))
 
     def test_a_column_record_rejects_unknown_keys(self):
         with pytest.raises(TypeError) as error:
-            chart([], schema={"pay": {"name": "Pay", "entity": "grade"}})
+            chart(typed([], values={"pay": {"name": "Pay", "entity": "grade"}}))
         assert str(error.value) == (
-            'schema: column "pay" has the unknown key "entity". A column '
-            'record takes name and unit: {"name": "Pay", "unit": Unit("USD")}.'
+            'typed: column "pay" has the unknown key "entity". A column '
+            'record takes name, unit, merge and per: {"name": "Pay", "unit": Unit("USD")}.'
         )
         with pytest.raises(TypeError, match=r"which is neither a Unit nor"):
-            chart([], schema={"pay": {"unit": 3}})
+            chart(typed([], values={"pay": {"unit": 3}}))
         with pytest.raises(TypeError, match=r"which is not text"):
-            chart([], schema={"pay": {"name": 3}})
+            chart(typed([], values={"pay": {"name": 3}}))
         with pytest.raises(TypeError) as error:
-            chart([], schema={"pay": 3})
+            chart(typed([], values={"pay": 3}))
         assert str(error.value) == (
-            'schema: column "pay" has the entry 3. A column\'s entry is a Unit, '
-            'a unit\'s name, or a column record {"name": ..., "unit": ...}.'
+            'typed: column "pay" has the entry 3. A column\'s entry is a Unit, '
+            'a unit\'s name, a Cell, or a column record {"name": ..., "unit": ...}.'
         )
 
     def test_old_spellings_are_gone(self):
@@ -1284,7 +1478,7 @@ class TestSchema:
         assert not hasattr(Domain, "ordered")
 
     def test_field_takes_no_unit(self):
-        # A column's unit lives in the schema, not on a channel.
+        # A column's unit lives in its typed entry, not on a channel.
         assert field("x") == {"type": "field", "name": "x"}
         with pytest.raises(TypeError):
             field("x", "plane")  # type: ignore[call-arg]
@@ -1339,13 +1533,192 @@ class TestSchema:
             Unit(domain=Domain.discrete(["SD", "D", "N", "A", "SA"]), traits=[Trait.diverging(midpoint)])
         assert str(error.value) == message
 
-    def test_schema_rides_chart_options(self):
+    def test_typed_values_ride_the_table_reference(self):
         node = (
-            chart([{"r": "a"}], schema={"r": Unit(domain=Domain.discrete(["a"]), traits=[Trait.diverging()])})
+            chart(
+                typed(
+                    [{"r": "a"}],
+                    values={
+                        "r": Unit(
+                            domain=Domain.discrete(["a"]), traits=[Trait.diverging()]
+                        )
+                    },
+                )
+            )
             .mark(rect(w=1))
             .to_ir()["root"]
         )
-        assert node["options"]["schema"]["r"]["HasMidpoint"] == {"at": 0.5}
+        assert node["data"]["values"]["r"]["HasMidpoint"] == {"at": 0.5}
+
+
+class TestKeys:
+    """`typed`'s `keys` and `Cell(...)`, mirroring JS typedKeys.test.ts."""
+
+    def test_keys_and_values_ride_the_table_reference(self):
+        rows = typed(
+            [{"warehouse": "North", "month": "2026-01", "sold": 1}],
+            keys={"warehouse": {}, "month": Cell([Calendar.year, Calendar.month])},
+            values={"sold": "items"},
+        )
+        data = ir(chart(rows).mark(rect(h="sold")))["data"]
+        assert data["keys"] == {
+            "warehouse": {},
+            "month": {
+                "HasCells": {"bin": [{"kind": "year"}, {"kind": "month"}]},
+                "HasUnit": {
+                    "unit": "instant",
+                    "traits": {},
+                    "difference": {"unit": "duration", "traits": {"CanSum": {}}},
+                    "zone": "UTC",
+                },
+            },
+        }
+        assert data["values"] == {"sold": {"HasUnit": {"unit": "items", "symbol": "items"}}}
+
+    def test_keys_left_out_and_keys_empty(self):
+        assert "keys" not in ir(chart(typed([], values={"a": "x"})).mark(rect()))["data"]
+        data = ir(chart(typed([], keys={})).mark(rect()))["data"]
+        assert data["keys"] == {} and "values" not in data
+
+    def test_retyping_keeps_the_keys(self):
+        once = typed([], keys={"a": {}})
+        twice = typed(once, values={"b": "x"})
+        assert twice.keys == {"a": {}} and twice.values == {"b": {"HasUnit": {"unit": "x", "symbol": "x"}}}
+        # New keys replace the old: the old key's type stays, as a value.
+        moved = typed(typed([], keys={"a": "u"}), keys={"b": {}})
+        assert moved.keys == {"b": {}} and "a" in moved.values
+
+    def test_an_entry_replaces_an_earlier_type(self):
+        """A declared entry, ``{}`` included, replaces what an earlier
+        ``typed`` declared for its column, as in JS."""
+        once = typed(
+            [{"a": "x", "month": 1}], keys={"a": {}}, values={"month": {"merge": Merge.max}}
+        )
+        twice = typed(once, keys={"a": {}, "month": {}})
+        assert twice.keys == {"a": {}, "month": {}} and twice.values == {}
+        dropped = typed(typed(once, values={"month": "items"}), values={"month": {}})
+        assert dropped.values == {"month": {}}
+
+    def test_an_empty_key_leaves_the_decode_type_to_js(self):
+        """A key typed ``{}`` crosses as ``{}``, over a column whose Arrow
+        type is a time: JS keeps the type its decode attaches
+        (``typedRows``)."""
+        pd = pytest.importorskip("pandas")
+        import pyarrow as pa
+
+        from gofish.arrow_utils import data_to_arrow_bytes
+
+        df = pd.DataFrame({"t": pd.to_datetime(["2024-02-28", "2024-02-29"]), "n": [1, 2]})
+        data = ir(chart(typed(df, keys={"t": {}})).mark(rect(w=1)))["data"]
+        assert data["keys"] == {"t": {}}
+        schema = pa.ipc.open_stream(data_to_arrow_bytes(df)).read_all().schema
+        assert pa.types.is_timestamp(schema.field("item").type.field("t").type)
+
+    def test_a_datetime_column_not_in_values_is_undeclared(self):
+        """A datetime column that ``values`` does not name crosses as its
+        Arrow time only, never under ``values``: JS declares exactly the
+        columns ``values`` names, so a mark over several rows draws its
+        mean, not a sum (``isDeclaredValue``). One ``values`` names, ``{}``
+        included, crosses under ``values`` and is declared."""
+        pd = pytest.importorskip("pandas")
+        df = pd.DataFrame(
+            {
+                "region": ["N", "S"],
+                "task": ["a", "a"],
+                "start": pd.to_datetime(["2024-02-28", "2024-02-29"]),
+                "n": [1, 2],
+            }
+        )
+        data = ir(
+            chart(typed(df, keys={"region": {}, "task": {}}))
+            .flow(spread(by="task", dir="y"))
+            .mark(rect(x="start", w=10))
+        )["data"]
+        assert data["keys"] == {"region": {}, "task": {}} and "values" not in data
+        named = ir(
+            chart(typed(df, keys={"region": {}, "task": {}}, values={"n": {}})).mark(
+                rect()
+            )
+        )["data"]
+        assert named["values"] == {"n": {}}
+
+    def test_a_column_is_a_key_or_a_value(self):
+        with pytest.raises(TypeError) as error:
+            typed([], keys={"m": {}}, values={"m": "x"})
+        assert str(error.value) == (
+            'typed: "m" is in both keys and values. A key picks out a row and '
+            "a value says something about it, so a column is one or the other."
+        )
+        with pytest.raises(TypeError, match="in both keys and values"):
+            typed(typed([], keys={"m": {}}), values={"m": "x"})
+        with pytest.raises(TypeError, match="keys must be a dict"):
+            typed([], keys=["m"])
+
+    def test_cell(self):
+        assert Cell(Calendar.month).type == {
+            "HasCells": {"bin": {"kind": "month"}},
+            "HasUnit": {
+                "unit": "instant",
+                "traits": {},
+                "difference": {"unit": "duration", "traits": {"CanSum": {}}},
+                "zone": "UTC",
+            },
+        }
+        assert Cell(Binning.step(10)).type == {
+            "HasCells": {"bin": {"kind": "step", "size": 10}}
+        }
+        with pytest.raises(TypeError, match="Cell: expected a Calendar value"):
+            Cell("month")
+        with pytest.raises(TypeError, match="two or more"):
+            Cell([Calendar.month])
+
+
+class TestMerge:
+    """The `Merge` family and a value's `merge` and `per`, mirroring JS
+    merge.test.ts. The checks that need the whole table run on the JS side,
+    where the types arrive."""
+
+    def test_members(self):
+        assert Merge.sum == {"kind": "sum"} and Merge.sum() == Merge.sum
+        assert Merge.max == Merge.max() == {"kind": "max"}
+        assert Merge.mean(weight="sold") == {"kind": "mean", "weight": "sold"}
+        assert Merge.none == {"kind": "none"}
+        assert Merge.none("overlapping") == {"kind": "none", "reason": "overlapping"}
+        assert Merge.none("holistic") == {"kind": "none", "reason": "holistic"}
+        with pytest.raises(ValueError, match="overlapping"):
+            Merge.none("never")
+        from gofish.merge import constant
+
+        assert constant is Merge.constant
+
+    def test_merge_and_per_ride_the_value_record(self):
+        rows = typed(
+            [{"warehouse": "North", "month": "2026-01", "sold": 1, "stock": 4, "price": 10}],
+            keys={"warehouse": {}, "month": Cell([Calendar.year, Calendar.month])},
+            values={
+                "sold": {"unit": "items"},
+                "stock": {"unit": "items", "merge": {"month": Merge.none("overlapping")}},
+                "price": {"per": "sold"},
+                "high": {"merge": Merge.max},
+            },
+        )
+        values = ir(chart(rows).mark(rect(h="sold")))["data"]["values"]
+        assert values["stock"] == {
+            "HasUnit": {"unit": "items", "symbol": "items"},
+            "HasMerge": {"merge": {"month": {"kind": "none", "reason": "overlapping"}}},
+        }
+        assert values["price"] == {"HasPer": {"per": "sold"}}
+        # A bare kind is written as its plain dict.
+        assert values["high"] == {"HasMerge": {"merge": {"kind": "max"}}}
+        assert type(values["high"]["HasMerge"]["merge"]) is dict
+
+    def test_record_errors(self):
+        with pytest.raises(TypeError, match="merge is one Merge"):
+            typed([], values={"a": {"merge": "sum"}})
+        with pytest.raises(TypeError, match="per names the value column"):
+            typed([], values={"a": {"per": 3}})
+        with pytest.raises(TypeError, match="takes name, unit, merge and per"):
+            typed([], values={"a": {"along": {}}})
 
 
 class TestTime:
@@ -1355,18 +1728,20 @@ class TestTime:
     def test_unit_time_record(self):
         # A time's unit is the instant, the same INSTANT as JS measure.ts,
         # in its zone, and its difference is a duration.
-        def schema_of(entry):
-            return ir(chart([], schema={"t": entry}).mark(rect()))["options"][
-                "schema"
+        def values_of(entry):
+            return ir(chart(typed([], values={"t": entry})).mark(rect()))["data"][
+                "values"
             ]["t"]
 
-        assert schema_of(Unit.time()) == {"HasUnit": {
-            "unit": "instant",
-            "traits": {},
-            "difference": {"unit": "duration", "traits": {"CanSum": {}}},
-            "zone": "UTC",
-        }}
-        assert schema_of(Unit.time(zone="America/New_York")) == {
+        assert values_of(Unit.time()) == {
+            "HasUnit": {
+                "unit": "instant",
+                "traits": {},
+                "difference": {"unit": "duration", "traits": {"CanSum": {}}},
+                "zone": "UTC",
+            }
+        }
+        assert values_of(Unit.time(zone="America/New_York")) == {
             "HasUnit": {
                 "unit": "instant",
                 "traits": {},
@@ -1374,10 +1749,10 @@ class TestTime:
                 "zone": "America/New_York",
             }
         }
-        assert schema_of({"name": "Sold", "unit": Unit.time()})["HasQuantity"] == {
+        assert values_of({"name": "Sold", "unit": Unit.time()})["HasQuantity"] == {
             "name": "Sold"
         }
-        assert schema_of(Unit.duration) == {
+        assert values_of(Unit.duration) == {
             "HasUnit": {"unit": "duration", "traits": {"CanSum": {}}}
         }
         assert Unit.duration.name == "duration"
@@ -1454,8 +1829,7 @@ class TestTime:
     def test_levels_ride_axes(self):
         node = (
             chart(
-                [{"t": "2024-01-01", "v": 1}],
-                schema={"t": Unit.time()},
+                typed([{"t": "2024-01-01", "v": 1}], values={"t": Unit.time()}),
                 axes={"x": {"levels": [Calendar.month, False, True]}},
             )
             .flow(scatter(by="t", x="t", y="v"))
@@ -1493,7 +1867,7 @@ class TestTime:
             }
         )
         node = chart(df).flow(scatter(by="naive", x="naive", y="n")).mark(line()).to_ir()["root"]
-        assert "schema" not in (node["options"] or {})
+        assert "values" not in node["data"]
         schema = (
             pa.ipc.open_stream(data_to_arrow_bytes(df))
             .read_all()
@@ -1504,15 +1878,15 @@ class TestTime:
         assert schema.field("naive").type.tz is None
         assert schema.field("ny").type.tz == "America/New_York"
 
-    def test_a_declared_schema_wins(self):
+    def test_a_typed_zone_wins(self):
         pd = pytest.importorskip("pandas")
         df = pd.DataFrame({"t": pd.to_datetime(["2024-02-28"]), "n": [1]})
         node = (
-            chart(df, schema={"t": Unit.time(zone="Asia/Tokyo")})
+            chart(typed(df, values={"t": Unit.time(zone="Asia/Tokyo")}))
             .mark(rect(w=1))
             .to_ir()["root"]
         )
-        assert node["options"]["schema"] == {
+        assert node["data"]["values"] == {
             "t": {"HasUnit": {
                 "unit": "instant",
                 "traits": {},
@@ -1523,7 +1897,7 @@ class TestTime:
 
     def test_strings_are_never_inferred(self):
         node = chart([{"t": "2024-01-01", "n": 1}]).mark(rect(w=1)).to_ir()["root"]
-        assert "schema" not in (node["options"] or {})
+        assert "values" not in node["data"]
 
     def test_times_cross_as_arrow_times(self):
         import datetime
@@ -1614,7 +1988,7 @@ class TestEncloseFlowStep:
         from gofish import Shape, enclose, pack
 
         step = (
-            enclose(shape=Shape.arcs(), padding=4)
+            enclose(shape=Shape.fillet(), padding=4)
             .name("region")
             .label("g")
             .z_order(-1)
@@ -1646,3 +2020,67 @@ class TestEncloseFlowStep:
         # a combinator-form enclose is a mark too
         with pytest.raises(TypeError, match=r"enclose\(\.\.\.\) is a mark"):
             chart(self.ROWS).flow(enclose([circle(r=4)]))
+
+
+def test_label_options_take_no_first_fit():
+    choice = first_fit(["outset-top", "inset-top"])
+    with pytest.raises(TypeError, match="does not take a first_fit"):
+        rect(h="n").label("n", placement=choice)
+    with pytest.raises(TypeError, match="does not take a first_fit"):
+        spread(by="k", dir="x").label("k", placement=choice)
+
+
+NO_CHOICE = "does not take a first_fit"
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda c: rect(h=c),
+        lambda c: rect(rx=c),
+        lambda c: spread(by="k", dir="x", spacing=c),
+        lambda c: chart([], w=c),
+        lambda c: chart([], padding=c),
+        lambda c: chart([], axes={"x": {"side": c}}),
+        lambda c: chart([], first_fit([dict(w=c)])),
+        lambda c: spread(by="k", dir="x", axes={"x": {"label": {"angle": c}}}),
+        lambda c: layer([rect()], axes={"x": {"label": c}}),
+        lambda c: chart([]).flow(c),
+        lambda c: chart([]).mark(rect()).render(axes={"x": c}),
+    ],
+)
+def test_first_fit_where_no_choice_goes(build):
+    with pytest.raises(TypeError, match=NO_CHOICE):
+        build(first_fit([1, 2]))
+
+
+def test_first_fit_in_options_and_nested():
+    choice = first_fit([dict(axes=True), first_fit([dict(axes=False), dict(w=40)])])
+    options = chart([], choice).mark(rect()).to_ir()["root"]["options"]
+    assert options == {
+        "type": "firstFit",
+        "alternatives": [
+            {"axes": True},
+            {"type": "firstFit", "alternatives": [{"axes": False}, {"w": 40}]},
+        ],
+    }
+
+
+def test_first_fit_in_render_options():
+    # `.render(axes=...)` reaches the widget beside the document, in the same
+    # wire form as `chart(axes=...)`.
+    axes = {"x": {"label": first_fit([{"angle": first_fit([0, 90])}, {"hidden": True}])}}
+    wire = {
+        "x": {
+            "label": {
+                "type": "firstFit",
+                "alternatives": [
+                    {"angle": {"type": "firstFit", "alternatives": [0, 90]}},
+                    {"hidden": True},
+                ],
+            }
+        }
+    }
+    assert chart([]).mark(rect()).render(axes=axes).axes == wire
+    options = chart([], axes=axes).mark(rect()).to_ir()["root"]["options"]
+    assert options["axes"] == wire

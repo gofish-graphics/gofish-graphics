@@ -18,7 +18,7 @@ gf.chart([{ label: "badge" }])
       h: 64,
     })
   )
-  .render(root, { w: 150, h: 120 });
+  .render(root);
 ```
 
 :::
@@ -26,7 +26,7 @@ gf.chart([{ label: "badge" }])
 ## Signature
 
 ```ts
-image({ href, w?, h?, x?, y?, opacity?, filter?, preserveAspectRatio? })
+image({ href, w?, h?, x?, y?, opacity?, effect?, preserveAspectRatio? })
 ```
 
 ## Parameters
@@ -45,6 +45,19 @@ dimensions when not given:
 - **neither** — the image renders at its intrinsic pixel dimensions. GoFish
   reads these by probing the loaded image (or parsing an SVG `data:` URI), so the
   mark waits for the source to load before it produces a node.
+
+## Outline
+
+An image's outline is the edge of the opaque part of its picture: the pixels
+whose alpha is at least one half, traced and placed where the image is drawn.
+Anything that reads a shape's outline, such as
+[`Coord.envelope`](/js/api/coords/envelope) given a `ref` to the image, reads
+this one. Holes in the opaque part are not kept. A picture with no transparent
+pixel has the rectangle it is drawn in as its outline. GoFish reads the pixels
+only when something reads the outline. Reading them needs a browser and a
+picture from the page's own origin or a `data:` URL. When they cannot be read,
+the outline is the image's box, and `Coord.envelope` throws an error that names
+the image and the reason.
 
 ## Examples
 

@@ -26,9 +26,10 @@ export function stripWrapper(html: string): string {
   // Remove the outermost div with margin:20px that initializeContainer() adds
   let s = html.trim();
 
-  // Strip <div style="margin: 20px;"> wrapper (Storybook only)
+  // Strip <div style="margin: 20px;"> wrapper (Storybook only), with any
+  // style a story adds to it (a page background is chrome, not the chart)
   const marginWrap =
-    /^<div\s+style="margin:\s*20px;?">\s*([\s\S]*?)\s*<\/div>$/i;
+    /^<div\s+style="margin:\s*20px;?[^"]*">\s*([\s\S]*?)\s*<\/div>$/i;
   const m = s.match(marginWrap);
   if (m) {
     s = m[1].trim();

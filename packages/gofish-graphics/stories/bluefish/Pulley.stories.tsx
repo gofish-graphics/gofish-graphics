@@ -73,7 +73,7 @@ const Weight = createMark(
         fill: "#545454",
         stroke: "#545454",
       }).name("body"),
-      text({ text: label, fontSize: 10, fill: "white" }).name("label"),
+      text({ text: label, font: { size: 10 }, fill: "white" }).name("label"),
     ]).relate(({ body, label }) => [
       Constraint.align({ x: "middle", y: "middle" }, [body, label]),
     ])
@@ -108,9 +108,9 @@ export const Pulley: StoryObj<Args> = {
         PulleyCircle({ r }).name("C"),
         Weight({ width: 30, height: 30, label: "W1" }).name("w1"),
         Weight({ width: 3 * r + w2jut, height: 30, label: "W2" }).name("w2"),
-        text({ text: "A", fontSize: 12 }).name("Alabel"),
-        text({ text: "B", fontSize: 12 }).name("Blabel"),
-        text({ text: "C", fontSize: 12 }).name("Clabel"),
+        text({ text: "A", font: { size: 12 } }).name("Alabel"),
+        text({ text: "B", font: { size: 12 } }).name("Blabel"),
+        text({ text: "C", font: { size: 12 } }).name("Clabel"),
       ]).relate((c) => [
         // horizontal pulley cluster — each adjacent pair shares an edge:
         // B.start sits on A.middle (overlap by half a wheel), C.start on B.end.
@@ -119,9 +119,9 @@ export const Pulley: StoryObj<Args> = {
 
         // vertical placement: y-down free space matches Bluefish's ttb order
         // (ceiling on top, pulleys below, weights at the bottom) — #143/#16.
-        Constraint.distribute({ dir: "y", spacing: 40, anchor: "edge" }, [c.ceiling, c.B]),
-        Constraint.distribute({ dir: "y", spacing: 30, anchor: "edge" }, [c.B, c.A]),
-        Constraint.distribute({ dir: "y", spacing: 50, anchor: "edge" }, [c.B, c.C]),
+        Constraint.distribute({ dir: "y", spacing: 40 }, [c.ceiling, c.B]),
+        Constraint.distribute({ dir: "y", spacing: 30 }, [c.B, c.A]),
+        Constraint.distribute({ dir: "y", spacing: 50 }, [c.B, c.C]),
 
         // ceiling centered over the cluster (substitute for Bluefish <Group>)
         Constraint.align({ x: "middle" }, [c.B, c.ceiling]),
@@ -129,9 +129,9 @@ export const Pulley: StoryObj<Args> = {
         // weights (negative spacing offsets each weight so its inset trapezoid
         // top sits under the rope source points — not natural anchor points,
         // so these stay as `distribute`)
-        Constraint.distribute({ dir: "y", spacing: 50, anchor: "edge" }, [c.C, c.w2]),
-        Constraint.distribute({ dir: "x", spacing: -20, anchor: "edge" }, [c.A, c.w2]),
-        Constraint.distribute({ dir: "x", spacing: -15, anchor: "edge" }, [c.w1, c.A]),
+        Constraint.distribute({ dir: "y", spacing: 50 }, [c.C, c.w2]),
+        Constraint.distribute({ dir: "x", spacing: -20 }, [c.A, c.w2]),
+        Constraint.distribute({ dir: "x", spacing: -15 }, [c.w1, c.A]),
         Constraint.align({ y: "middle" }, [c.w2, c.w1]),
 
         // pulley letter labels — 1px gap from the wheel; the label sits on
@@ -144,7 +144,7 @@ export const Pulley: StoryObj<Args> = {
           ] as const
         ).flatMap(({ pulley, label, side, y }) => [
           Constraint.distribute(
-            { dir: "x", spacing: 1, anchor: "edge" },
+            { dir: "x", spacing: 1 },
             side === "right" ? [pulley, label] : [label, pulley]
           ),
           Constraint.align({ y }, [pulley, label]),
@@ -205,7 +205,7 @@ export const Pulley: StoryObj<Args> = {
           { rope: c.ropeQ, label: c.labelQ, yAnchorTo: c.labelS },
           { rope: c.ropeP, label: c.labelP, yAnchorTo: c.labelS },
         ].flatMap(({ rope, label, yAnchorTo }) => [
-          Constraint.distribute({ dir: "x", spacing: 5, anchor: "edge" }, [rope, label]),
+          Constraint.distribute({ dir: "x", spacing: 5 }, [rope, label]),
           Constraint.align({ y: "middle" }, [yAnchorTo, label]),
         ]),
 

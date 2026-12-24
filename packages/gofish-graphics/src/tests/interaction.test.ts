@@ -47,11 +47,13 @@ const {
   slider,
   button,
   spreadY,
-  frame,
   layer,
   Coord,
   intersect,
   image,
+  time,
+  cut,
+  datum,
 } = GoFish as any;
 
 declare const process: { exit(code: number): never };
@@ -584,6 +586,260 @@ async function main() {
     ok("hover caused zero re-runs", resolves === 1, `resolves=${resolves}`);
   }
 
+  console.log("\nconcurrent renders: each chart's inputs register with it");
+  {
+    // Charts on one page render at once (nothing awaits between their
+    // `.render` calls), so their resolves interleave. An input read in one
+    // chart's spec must register with THAT chart's runtime, wherever the other
+    // resolves are: a pointer chart keeps its hit-test hooks, a static chart
+    // next to it gets none, and a `time.sequence` chart (whose clock registers
+    // at resolve, below a `layer` of its keyframes) keeps its own. Each chart's
+    // hooks are checked against the same chart rendered alone.
+    const p = pointer();
+    const n = signal(3);
+    let derived = 0;
+    let autoBuilds = 0;
+    const longNames = ["first category", "second category", "third category"];
+    const charts: Record<string, (box: HTMLElement) => Promise<any>> = {
+      pointer: (box) =>
+        chart(data, { axes: false })
+          .flow(spread({ by: "cat", dir: "x" }))
+          .mark(
+            rect({
+              h: "count",
+              fill: live(() => (p.datum() ? "#f00" : "#00f")),
+            })
+          )
+          .render(box, { w: 200, h: 120 }),
+      static: (box) =>
+        chart(data, { axes: false })
+          .flow(spread({ by: "cat", dir: "x" }))
+          .mark(rect({ h: "count" }))
+          .render(box, { w: 200, h: 120 }),
+      sequence: (box) =>
+        chart(
+          [1, 2, 3].flatMap((t) => data.map((d) => ({ ...d, t }))),
+          { axes: false }
+        )
+          .flow(
+            time.sequence({ by: "t", duration: 300, playing: false }),
+            spread({ by: "cat", dir: "x" })
+          )
+          .mark(rect({ h: "count" }))
+          .render(box, { w: 200, h: 120 }),
+      // Crowded labels, so `label.angle: "auto"` lays the chart out again,
+      // through `GoFishNode.rebuild`, after the resolve has returned.
+      autoAngle: (box) =>
+        chart(
+          longNames.map((cat, i) => ({ cat, count: i + 1 })),
+          { axes: { x: { label: { angle: "auto" } } } }
+        )
+          .flow(
+            derive((rows: any[]) => {
+              autoBuilds++;
+              return rows;
+            }),
+            spread({ by: "cat", dir: "x" })
+          )
+          .mark(
+            rect({
+              h: "count",
+              fill: live(() => (p.datum() ? "#f00" : "#00f")),
+            })
+          )
+          .render(box, { w: 90, h: 120 }),
+      // Two charts read one signal in their specs.
+      signalA: (box) =>
+        chart(data, { axes: false })
+          .flow(
+            derive((rows: any[]) => {
+              derived++;
+              return rows.slice(0, n());
+            }),
+            spread({ by: "cat", dir: "x" })
+          )
+          .mark(rect({ h: "count" }))
+          .render(box, { w: 200, h: 120 }),
+      signalB: (box) =>
+        chart(data, { axes: false })
+          .flow(
+            derive((rows: any[]) => {
+              derived++;
+              return rows.slice(0, n());
+            }),
+            spread({ by: "cat", dir: "x" })
+          )
+          .mark(rect({ h: "count" }))
+          .render(box, { w: 200, h: 120 }),
+    };
+    const ids = (box: HTMLElement) =>
+      box.querySelectorAll("[data-gf-id]").length;
+    const alone: Record<string, number> = {};
+    for (const [name, render] of Object.entries(charts)) {
+      const box = makeContainer();
+      const view = await render(box);
+      await settle();
+      alone[name] = ids(box);
+      view.unmount();
+    }
+    const boxes = Object.fromEntries(
+      Object.keys(charts).map((name) => [name, makeContainer()])
+    );
+    const views = await Promise.all(
+      Object.entries(charts).map(([name, render]) => render(boxes[name]))
+    );
+    await settle();
+    ok(
+      "pointer chart keeps its data-gf-id",
+      ids(boxes.pointer) === 3,
+      String(ids(boxes.pointer))
+    );
+    ok(
+      "static chart beside it emits none",
+      ids(boxes.static) === 0,
+      String(ids(boxes.static))
+    );
+    ok(
+      "sequence chart keeps its data-gf-id",
+      ids(boxes.sequence) > 0,
+      String(ids(boxes.sequence))
+    );
+    ok(
+      "a label.angle auto chart keeps its data-gf-id through its rebuilds",
+      autoBuilds > 2 && ids(boxes.autoAngle) > 0,
+      `builds=${autoBuilds} ids=${ids(boxes.autoAngle)}`
+    );
+    for (const name of Object.keys(charts)) {
+      ok(
+        `${name}: the same hooks rendered at once as rendered alone`,
+        ids(boxes[name]) === alone[name],
+        `${ids(boxes[name])} vs ${alone[name]}`
+      );
+    }
+    const bars = (box: HTMLElement) => box.querySelectorAll("rect").length;
+    derived = 0;
+    n.set(2);
+    await settle();
+    ok(
+      "one signal read by two charts re-runs both",
+      derived === 2 && bars(boxes.signalA) === 2 && bars(boxes.signalB) === 2,
+      `runs=${derived} a=${bars(boxes.signalA)} b=${bars(boxes.signalB)}`
+    );
+    for (const v of views) v.unmount();
+  }
+
+  console.log("\na .hidden(fn) callback reads in its chart's scope");
+  {
+    // `.hidden(fn)` is called after the mark's own `await`, so it is wrapped
+    // where it is called: a signal it reads re-runs the chart.
+    const toggle = signal(false);
+    let runs = 0;
+    const box = makeContainer();
+    const view = await chart(data, { axes: false })
+      .flow(
+        derive((rows: any[]) => {
+          runs++;
+          return rows;
+        }),
+        spread({ by: "cat", dir: "x" })
+      )
+      .mark(rect({ h: "count" }).hidden(() => toggle()))
+      .render(box, { w: 200, h: 120 });
+    await settle();
+    const shown = () => box.querySelectorAll("rect").length;
+    ok("bars drawn while not hidden", shown() === 3, String(shown()));
+    toggle.set(true);
+    await settle();
+    ok(
+      "a write to the signal .hidden reads re-runs the chart",
+      runs === 2 && shown() === 0,
+      `runs=${runs} rects=${shown()}`
+    );
+    view.unmount();
+  }
+
+  console.log("\na chart inside a top-level layer([...]) registers its inputs");
+  {
+    // `layer([...])` is a mark, so it resolves when it is rendered, in the
+    // render's context: a chart inside it registers with that render.
+    const p = pointer();
+    const n = signal(3);
+    const box = makeContainer();
+    const view = await layer([
+      chart(data, { axes: false })
+        .flow(
+          derive((rows: any[]) => rows.slice(0, n())),
+          spread({ by: "cat", dir: "x" })
+        )
+        .mark(
+          rect({
+            h: "count",
+            fill: live(() => (p.datum() ? "#f00" : "#00f")),
+          })
+        ),
+    ]).render(box, { w: 200, h: 120 });
+    await settle();
+    ok(
+      "the pointer chart inside the layer emits data-gf-id",
+      box.querySelectorAll("[data-gf-id]").length === 3,
+      String(box.querySelectorAll("[data-gf-id]").length)
+    );
+    n.set(2);
+    await settle();
+    ok(
+      "a signal read inside the layer's chart re-runs it",
+      box.querySelectorAll("rect").length === 2,
+      String(box.querySelectorAll("rect").length)
+    );
+    view.unmount();
+  }
+
+  console.log("\na cut's source registers its inputs with the chart");
+  {
+    // Each slice of `cut(source, ...)` is a mark, so its source resolves in
+    // the context of the place the slice is a child of: a pointer its paint
+    // reads and a signal it reads register with the render.
+    const p = pointer();
+    const h = signal(40);
+    let sourceRuns = 0;
+    const box = makeContainer();
+    const view = await gofish(box, { w: 240, h: 120 }, () =>
+      spreadX(
+        { spacing: 6 },
+        cut(
+          () => {
+            sourceRuns++;
+            return rect({
+              w: 120,
+              h: h(),
+              fill: live(() => (p.datum() ? "#f00" : "#00f")),
+            });
+          },
+          { dir: "x", size: [datum(1), datum(1), datum(1)] }
+        )
+      )
+    );
+    await settle();
+    const ids = () => box.querySelectorAll("[data-gf-id]").length;
+    ok(
+      "a cut whose source reads a pointer emits data-gf-id",
+      ids() === 3,
+      String(ids())
+    );
+    const runsBefore = sourceRuns;
+    h.set(60);
+    await settle();
+    const heights = Array.from(box.querySelectorAll("rect")).map((r) =>
+      r.getAttribute("height")
+    );
+    ok(
+      "a signal a cut's source reads re-runs it",
+      sourceRuns > runsBefore && heights.some((v) => v === "60"),
+      `runs ${runsBefore}->${sourceRuns} heights=${heights.join(",")}`
+    );
+    view.unmount();
+  }
+
   console.log("\npointer hit-test on a painted composite");
   {
     // A painted intersect is one mark: a pointer over it reports its datum,
@@ -669,6 +925,86 @@ async function main() {
       new P("pointerup", { clientX: 40, clientY: 25, bubbles: true })
     );
     ok("drag inactive after pointerup", dr.isActive() === false);
+  }
+
+  /* ---------- a captured drag: events retargeted to the host ---------- */
+  // A browser retargets every event of a captured pointer to the element that
+  // holds the capture, so after the press a drag's moves and its release
+  // arrive with `target === container`, wherever the pointer is. happy-dom
+  // neither captures nor retargets, so the test does it: it records the
+  // capture the drag asks for and dispatches the later events on the
+  // container itself. A drag whose rule re-runs the chart on every move also
+  // replaces the svg mid-drag, which must not lose the capture.
+  console.log("\na captured drag survives retargeting and re-runs");
+  {
+    const container = makeContainer() as any;
+    const dr = drag();
+    let runs = 0;
+    await chart(data, { axes: false })
+      .flow(spread({ by: "cat", dir: "x" }))
+      .mark(rect({ h: "count" }))
+      .layer(
+        rect({
+          y: () => {
+            runs++;
+            return (dr.current()?.x ?? 0) / 10;
+          },
+          h: 2,
+        })
+      )
+      .render(container, { w: 200, h: 120 });
+    await settle();
+    const captured = new Set<number>();
+    container.setPointerCapture = (id: number) => captured.add(id);
+    container.releasePointerCapture = (id: number) => captured.delete(id);
+    container.hasPointerCapture = (id: number) => captured.has(id);
+    const P = (globalThis as any).PointerEvent;
+    const svg0 = container.querySelector("svg");
+    svg0.dispatchEvent(
+      new P("pointerdown", {
+        clientX: 10,
+        clientY: 10,
+        pointerId: 7,
+        bubbles: true,
+      })
+    );
+    ok("the drag captured the pointer on the host", captured.has(7));
+    await settle();
+    ok(
+      "the press re-ran the chart (the svg was replaced)",
+      container.querySelector("svg") !== svg0 && runs > 1,
+      String(runs)
+    );
+    // Past the svg's right edge: a captured move lands on the host.
+    container.dispatchEvent(
+      new P("pointermove", {
+        clientX: 260,
+        clientY: 20,
+        pointerId: 7,
+        bubbles: true,
+      })
+    );
+    ok(
+      "a captured move reaches the drag",
+      dr.current()?.x === 260,
+      JSON.stringify(dr.current())
+    );
+    await settle();
+    container.dispatchEvent(
+      new P("pointerup", {
+        clientX: 250,
+        clientY: 30,
+        pointerId: 7,
+        bubbles: true,
+      })
+    );
+    ok("a captured release ends the drag", dr.isActive() === false);
+    ok(
+      "the release is where it happened",
+      dr.current()?.x === 250,
+      JSON.stringify(dr.current())
+    );
+    await settle();
   }
 
   /* ------------- local point honors a scaled screen CTM ------------- */
@@ -1411,7 +1747,7 @@ async function main() {
           rect({ w: 60, h: 90, fill: "#2ca02c" }),
           rect({ w: 60, h: 90, fill: "#e0a030" }),
         ]),
-        text({ x: 4, y: 120, fontSize: 16, text: live(() => "state: off") }),
+        text({ x: 4, y: 120, font: { size: 16 }, text: live(() => "state: off") }),
       ])
     );
     await settle();
@@ -1427,7 +1763,7 @@ async function main() {
     await gofish(thunkHost, { w: 320, h: 200 }, () =>
       layer([
         spreadX({ spacing: 18 }, [rect({ w: 60, h: 90, fill: "#00f" })]),
-        text({ x: 4, y: 120, fontSize: 16, text: "thunk" }),
+        text({ x: 4, y: 120, font: { size: 16 }, text: "thunk" }),
       ])
     );
     await settle();
@@ -1555,6 +1891,8 @@ async function main() {
     await chart(rows, {
       coord: Coord.geo("equalEarth", { lon: [-170, -30], lat: [-60, 75] }),
       axes: false,
+      // Its samples are lines too, which would count as threads.
+      legend: false,
     })
       .flow(
         group({ by: "species" }),
@@ -1569,7 +1907,7 @@ async function main() {
       )
       // The panel-B readout: a text tier whose CONTENT is a live channel.
       .layer(
-        text({ text: live(() => p.datum()?.[0]?.species ?? ""), fontSize: 14 })
+        text({ text: live(() => p.datum()?.[0]?.species ?? ""), font: { size: 14 } })
       )
       .render(container, { w: 300, h: 300 });
     await settle();
@@ -1594,7 +1932,7 @@ async function main() {
         .join(",")
     );
 
-    // Text before hovering: the legend's entries only — the readout is empty.
+    // Text before hovering: none, the readout is empty.
     const restingText = readout();
     const target = threads()[0];
     target.dispatchEvent(
@@ -2024,7 +2362,7 @@ async function main() {
     });
     await gofish(container, { w: 400, h: 400, legend: false }, () =>
       spreadY({ spacing: 12 }, [
-        frame({ w: 300, h: 300 }, [map]),
+        layer({ w: 300, h: 300 }, [map]),
         spreadX({ spacing: 8 }, [playButton, timeSlider]),
       ])
     );

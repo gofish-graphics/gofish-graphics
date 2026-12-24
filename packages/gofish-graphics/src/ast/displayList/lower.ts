@@ -26,6 +26,10 @@ export const lowerToDisplayList = (
 ): DisplayList.DisplayItem[] => {
   const session = root.getRenderSession();
   session.toPixel = toPixel;
+  session.drawn = new WeakMap();
+  // The chrome, labels and guides added after the color pass are bound to
+  // their scopes' paints first.
+  root.bindLatePaints();
   return bake(root).flatMap((d) =>
     d.node.INTERNAL_lower(undefined, d.transform)
   );

@@ -19,10 +19,10 @@ import type { AxisScale } from "./domain";
 import { GoFishNode } from "./_node";
 import { GoFishAST } from "./_ast";
 import { MaybeValue } from "./data";
-import { ORDINAL, UnderlyingSpace } from "./underlyingSpace";
+import { ORDINAL, UNDEFINED, UnderlyingSpace } from "./underlyingSpace";
 import type { Extent } from "./extent";
 import type { Placeable, RenderSession } from "./_node";
-import type { Geometry } from "./geometry";
+import { boxOfDims, boxOutline, type Geometry } from "./geometry";
 import type { DisplayList } from "gofish-ir";
 type DisplayListItem = DisplayList.DisplayItem;
 import { isToken, Token } from "./createName";
@@ -74,10 +74,15 @@ export class GoFishRef {
   // a sample instance and must see it regardless of field-init config.
   public readonly multiplicity?: "one" | "all";
 
-  private intrinsicDims?: Dimensions;
+  /** The target's local box, read by `layout` (see `intrinsicDims`). */
+  private targetDims?: Dimensions;
   /** The common ancestor of this ref and its target, set by `layout`: the
    *  ref stands where its target is, read through it (see `transform`). */
   private lca?: GoFishAST;
+  /** The coordinate space it reads its target across ({@link crossing}),
+   *  set by `layout`. Every read of a laid-out ref asks it, so it is not
+   *  walked for each time. */
+  private across?: GoFishNode;
   /** Per axis, a translate an authoritative pin (`pinAnchor`) set, which
    *  replaces the one read off the target. */
   private pinned: [number | undefined, number | undefined] = [
@@ -101,14 +106,33 @@ export class GoFishRef {
   /** The ref's translate on one axis (see {@link transform}). */
   private translateOn(dir: Direction): number | undefined {
     if (this.lca === undefined || !this.selectedNode) return undefined;
-    const walk = (from: GoFishAST | undefined): number => {
-      let sum = 0;
-      for (let n = from; n && n !== this.lca; n = n.parent)
-        sum += n.projectedTranslate(dir) ?? 0;
-      return sum;
-    };
-    return this.pinned[dir] ?? walk(this.selectedNode) - walk(this.parent);
+    // Across a coordinate space the ref's local box is in the space's own
+    // frame (`intrinsicDims`), so the walk starts at the space.
+    return (
+      this.pinned[dir] ??
+      translateUpTo(this.across ?? this.selectedNode, this.lca, dir) -
+        translateUpTo(this.parent, this.lca, dir)
+    );
   }
+
+  /**
+   * The ref's local box, once it is laid out. A ref stands where its target
+   * is drawn. In the usual case its target and its parent sit in frames
+   * that differ by translates only, and the box is a copy of its target's
+   * local box, moved by the ref's translate (`transform`). When the target
+   * is inside a coordinate space the ref is not inside ({@link crossing}),
+   * it is the target's box where the space draws it ({@link drawnBox}), in
+   * the space's own frame, and the translate is read from the space up.
+   * It is read each time, as the translate is: the space may lay its
+   * interior out after the ref, or again.
+   */
+  private get intrinsicDims(): Dimensions | undefined {
+    if (this.lca === undefined || !this.selectedNode) return undefined;
+    return this.across === undefined
+      ? this.targetDims
+      : drawnBox(this.selectedNode, this.across);
+  }
+
   public readonly selection?: string | Token | (Token | string | number)[];
   /** The node this ref was made from, when it was made from one (a handle):
    *  a node, or a named ref, which it reads through (an alias). A `.relate()`
@@ -180,15 +204,80 @@ export class GoFishRef {
     });
   }
 
+  /** Whether a tree was laid out with this ref in it (`GoFishNode.laidOut`). */
+  public get laidOut(): boolean {
+    return this.lca !== undefined;
+  }
+
+  /** This ref as another place holds it: its target as written, and its
+   *  name. A ref to a ref is a ref to what that one names. */
+  public copy(): GoFishRef {
+    const alias = this.directNode;
+    if (alias instanceof GoFishRef) return alias.copy().name(this._name);
+    return new GoFishRef({
+      name: this._name,
+      selection: this.selection,
+      node: alias,
+      multiplicity: this.multiplicity,
+    });
+  }
+
   /** A ref holds its target's box, so it has its target's y frame (see
    *  `axisDirection.ts`). */
   public get yFrame(): YFrame {
+    // Across a coordinate space the ref's box is in pixels of the frame the
+    // ref sits in, not the space's (see `intrinsicDims`).
+    if (this.crossing() !== undefined)
+      return this.parent?.yFrame ?? CANVAS_FRAME;
     return this.targetNode?.yFrame ?? CANVAS_FRAME;
+  }
+
+  /**
+   * The coordinate space this ref reads its target across (see
+   * `intrinsicDims`): the space between the target and their common
+   * ancestor ({@link spacesAbove}), or undefined when there is none. A
+   * reader outside two nested spaces, and a reader inside a space its
+   * target is not inside, are errors: the first would need the outer
+   * space's map of a nested space's interior, which the outer space does
+   * not warp when it draws it, and the second the inverse of the reader's
+   * space.
+   */
+  private crossing(): GoFishNode | undefined {
+    const target = this.selectedNode;
+    if (!target) return undefined;
+    const lca = findLeastCommonAncestor(this, target);
+    const spaces = spacesAbove(target, lca);
+    if (spaces.length > 1)
+      throw new Error(
+        `[gofish] ${this.describe()} reads a mark inside two nested ` +
+          `coordinate spaces from outside both. A mark outside a space ` +
+          `reads a mark inside it where the space draws it, through one ` +
+          `space only. Read it from inside the outer space.`
+      );
+    const [readerSpace] = spacesAbove(this, lca);
+    if (readerSpace !== undefined)
+      throw new Error(
+        `[gofish] ${this.describe()} is inside a ` +
+          `${readerSpace._space?.type ?? readerSpace.type} coordinate space ` +
+          `that the mark it reads is not inside. A mark inside a space ` +
+          `cannot read a mark outside it: that needs the inverse of the ` +
+          `space's transform. Move the reader outside the space, or the ` +
+          `mark inside it.`
+      );
+    return spaces[0];
+  }
+
+  /** How this ref reads in a message. */
+  private describe(): string {
+    if (this.selection !== undefined)
+      return `ref(${JSON.stringify(String(this.selection))})`;
+    const name = this.selectedNode?._name;
+    return typeof name === "string" ? `a ref to "${name}"` : "a ref";
   }
 
   /** Chainable: name this ref so a relate clause can reference it (mirrors
    * GoFishNode.name()). Returns `this` so `ref(token).name("x")` works. */
-  public name(name: string | Token): this {
+  public name(name: string | Token | undefined): this {
     this._name = name;
     return this;
   }
@@ -234,47 +323,17 @@ export class GoFishRef {
     let current: GoFishNode = this.resolveToken(head);
     for (let i = 1; i < selection.length; i++) {
       const seg = selection[i];
-      const pathSoFar = selection
-        .slice(0, i)
-        .map((s) => (isToken(s) ? s.__tag : String(s)))
-        .join(" > ");
-      if (typeof seg === "number") {
-        // A ring is its content: a position counts the content, not the
-        // ring's shapes.
-        const at = current.children[seg];
-        const child = at === undefined ? undefined : contentOf(at);
-        if (child === undefined) {
-          throw new Error(
-            `Ref path: child index ${seg} out of bounds under "${pathSoFar}" (has ${current.children.length} children)`
-          );
-        }
-        if (!(child instanceof GoFishNode)) {
-          throw new Error(
-            `Ref path: child at index ${seg} under "${pathSoFar}" is not a GoFishNode`
-          );
-        }
-        current = child;
-      } else if (typeof seg === "string") {
-        const map = current._scopeMap;
-        if (!map) {
-          throw new Error(
-            `Ref path: "${pathSoFar}" is not a scope root; cannot look up tag "${seg}"`
-          );
-        }
-        const next = map.get(seg);
-        if (!next) {
-          throw new Error(
-            `Ref path: tag "${seg}" not found under "${pathSoFar}". Available: ${Array.from(map.keys()).join(", ")}`
-          );
-        }
-        current = one(next, `ref path tag "${seg}" under "${pathSoFar}"`);
-      } else if (isToken(seg)) {
+      if (isToken(seg)) {
         // Tokens can be used as path segments for future flexibility —
         // look them up globally.
         current = this.resolveToken(seg);
-      } else {
-        throw new Error(`Ref path segment has unsupported type`);
+        continue;
       }
+      const under = pathText(selection.slice(0, i));
+      current = one(
+        stepInto([current], seg, under, "Ref path"),
+        `ref path tag "${seg}" under "${under}"`
+      );
     }
     return current;
   }
@@ -331,19 +390,28 @@ export class GoFishRef {
     return aliasTarget(found, round, this);
   }
 
+  /** A ref embeds its target. Across a coordinate space it does not: the
+   *  ref's box is the target's drawn box in pixels, not an extent of the
+   *  target's space. */
   public embed(direction: FancyDirection): void {
+    if (this.crossing() !== undefined) return;
     this.selectedNode?.embed(direction);
   }
 
+  /** A ref has its target's space. Across a coordinate space it has what
+   *  the space reports to its parent: none, as a pixel box. */
   public resolveUnderlyingSpace(): Size<UnderlyingSpace> {
+    if (this.crossing() !== undefined) return [UNDEFINED, UNDEFINED];
     return (
       this.selectedNode?.resolveUnderlyingSpace() ?? [ORDINAL([]), ORDINAL([])]
     );
   }
 
   /** A ref claims what its target claims. An unresolved ref is ordinal on
-   *  both axes, so it claims nothing. */
+   *  both axes, so it claims nothing, and so does a ref across a coordinate
+   *  space, as the space claims nothing of its interior's data. */
   public resolveExtent(): Size<Extent | undefined> {
+    if (this.crossing() !== undefined) return [undefined, undefined];
     return this.selectedNode?.resolveExtent() ?? [undefined, undefined];
   }
 
@@ -356,11 +424,12 @@ export class GoFishRef {
     // The ref's own translate is never part of the walks, so laying the
     // ref out again reads the same place (#928).
     this.lca = findLeastCommonAncestor(this, this.selectedNode);
+    this.across = this.crossing();
     this.pinned = [undefined, undefined];
 
-    this.intrinsicDims = this.selectedNode.intrinsicDims;
+    this.targetDims = this.selectedNode.intrinsicDims;
 
-    // The copy above is in pixels; the parent reads it in its own axis order.
+    // The box above is in pixels; the parent reads it in its own axis order.
     return orientView(this as Placeable, yDirection(this.parent));
   }
 
@@ -377,7 +446,19 @@ export class GoFishRef {
   public geometry(): Geometry {
     if (!this.selectedNode)
       throw new Error("[gofish] geometry() called on an unresolved ref");
-    return this.selectedNode.geometry();
+    if (this.across === undefined) return this.selectedNode.geometry();
+    // Across a coordinate space, a point mark is drawn unwarped at its
+    // mapped center, so its shape is its own, as drawn; a mark with an
+    // extent is read as its drawn box (`intrinsicDims`).
+    if (!drawnAsPoint(this.selectedNode)) {
+      const box = boxOfDims(this.intrinsicDims!, "ref");
+      const direction = this.yFrame.direction;
+      return {
+        box,
+        outline: () => [{ ...boxOutline(box, direction), bounds: true }],
+      };
+    }
+    return this.selectedNode.drawnGeometry();
   }
 
   /** The ref's origin as a `Placeable.projectedTranslate`. A ref has no
@@ -406,7 +487,8 @@ export class GoFishRef {
     // Until the anchor's local point is determined, only the local min is
     // recordable (mirrors GoFishNode.place).
     if (!anchorDetermined(intrinsic, anchor)) {
-      if (anchor === "min") this.intrinsicDims![dir].min = value;
+      if (anchor === "min" && this.across === undefined)
+        this.targetDims![dir].min = value;
       return;
     }
     // A laid-out ref is where its target is (`transform`), and `place()` is
@@ -781,28 +863,109 @@ export function resolution(node: GoFishNode): ResolvedConstraints {
   );
 }
 
+/** A path as its errors show it: `boxes > out > 0`. */
+export const pathText = (path: readonly (Token | string | number)[]): string =>
+  path.map((s) => (isToken(s) ? s.__tag : String(s))).join(" > ");
+
+/**
+ * One step of a path: what `seg` names in each of `nodes`, in order. A
+ * string is a name in the node's scope ({@link scopeNames}), and a number
+ * the child at that position. A `ref` path steps from one node and wants one
+ * back; a `selectAll` path steps from every node it has so far and keeps all
+ * it finds. A node with no such name gives none, and it is an error when
+ * every node gives none. `under` is the path so far and `what` the kind of
+ * path, for the errors.
+ */
+export function stepInto(
+  nodes: readonly GoFishNode[],
+  seg: string | number,
+  under: string,
+  what: string
+): GoFishNode[] {
+  if (typeof seg === "number") {
+    // A ring is its content: a position counts the content, not the ring's
+    // shapes.
+    const found = nodes
+      .filter((n) => n.children[seg] !== undefined)
+      .map((n) => contentOf(n.children[seg]));
+    if (found.length === 0)
+      throw new Error(
+        `${what}: child index ${seg} out of bounds under "${under}" (has ${Math.max(...nodes.map((n) => n.children.length))} children)`
+      );
+    return found.map((child) => {
+      if (child instanceof GoFishNode) return child;
+      throw new Error(
+        `${what}: child at index ${seg} under "${under}" is not a GoFishNode`
+      );
+    });
+  }
+  if (typeof seg !== "string")
+    throw new Error(`${what} segment has unsupported type`);
+  const scopes = nodes.map(scopeNames).filter((names) => names !== undefined);
+  if (scopes.length === 0)
+    throw new Error(
+      `${what}: "${under}" is not a scope root; cannot look up tag "${seg}"`
+    );
+  const found = scopes.flatMap((names) => names.get(seg) ?? []);
+  if (found.length === 0) {
+    const names = new Set(scopes.flatMap((names) => [...names.keys()]));
+    throw new Error(
+      `${what}: tag "${seg}" not found under "${under}". Available: ${[...names].join(", ") || "none"}`
+    );
+  }
+  return found;
+}
+
+/**
+ * The names a path finds in `node`: those of the scope it is the root of,
+ * or, for a node that only moves its content (a `.translate(...)` around a
+ * component), those of its content. `undefined` when there is no scope root.
+ * The round has them in `_scopeMap`. While the tree is being built, where a
+ * `selectAll` path reads it, they are read off the tree.
+ */
+function scopeNames(node: GoFishNode): Map<string, GoFishNode[]> | undefined {
+  let root = node;
+  while (!root._isScope) {
+    const content = root.movesContent ? root.children[0] : undefined;
+    if (!(content instanceof GoFishNode)) return undefined;
+    root = content;
+  }
+  return root._scopeMap ?? namesInScope(root);
+}
+
+/** The nodes named with a token whose nearest scope root is `scope`, by the
+ *  token's tag, in tree order. A nested scope root's own token is one of
+ *  them; the names inside it are not. */
+function namesInScope(scope: GoFishNode): Map<string, GoFishNode[]> {
+  const names = new Map<string, GoFishNode[]>();
+  const visit = (node: GoFishNode): void => {
+    for (const child of node.children) {
+      if (!(child instanceof GoFishNode)) continue;
+      if (child._name !== undefined && isToken(child._name)) {
+        const tagged = names.get(child._name.__tag);
+        if (tagged === undefined) names.set(child._name.__tag, [child]);
+        else tagged.push(child);
+      }
+      if (!child._isScope) visit(child);
+    }
+  };
+  visit(scope);
+  return names;
+}
+
 /** Register the token name of every node under `node`, pre-order, in
- *  `tokens` and in its nearest scope root. A token is plural: each node that
- *  carries it joins its list. */
+ *  `tokens`, and in its nearest scope root ({@link namesInScope}). A token is
+ *  plural: each node that carries it joins its list. */
 function registerTokens(
   node: GoFishNode,
   tokens: Map<Token, GoFishNode[]>
 ): void {
-  if (node._isScope) node._scopeMap = new Map();
+  if (node._isScope) node._scopeMap = namesInScope(node);
   if (node._name !== undefined && isToken(node._name)) {
     const token = node._name;
     const list = tokens.get(token);
     if (list === undefined) tokens.set(token, [node]);
     else list.push(node);
-    for (let a = node.parent; a; a = a.parent) {
-      if (a._isScope) {
-        const map = (a._scopeMap ??= new Map());
-        const tagged = map.get(token.__tag);
-        if (tagged === undefined) map.set(token.__tag, [node]);
-        else tagged.push(node);
-        break;
-      }
-    }
   }
   for (const child of node.children)
     if (child instanceof GoFishNode) registerTokens(child, tokens);
@@ -864,9 +1027,9 @@ function resolveConstraints(layer: GoFishNode): ResolvedConstraints {
       continue;
     }
     for (const ref of c.children) place(ref, what);
-    // A stack's origin names one of its parts.
-    if (c.type === "distribute" && c.origin !== undefined)
-      place(c.origin.part, what);
+    // A stack's baseline may name one of its parts.
+    if (c.type === "distribute" && c.baseline?.kind === "at")
+      place(c.baseline.part, what);
   }
   const keyOf: KeyOf = (ref) => keys.get(ref) ?? noKey(ref);
   // With every ref resolved, check the relate clauses' dependency order
@@ -946,3 +1109,76 @@ export const findLeastCommonAncestor = (
   }
   return path1[i + 1];
 };
+
+/** The sum of the translates from `from` up to `stop`, `stop`'s own left
+ *  out: where `from`'s frame sits in `stop`'s interior. */
+export const translateUpTo = (
+  from: GoFishAST | undefined,
+  stop: GoFishAST | undefined,
+  dir: Direction
+): number => {
+  let sum = 0;
+  for (let n = from; n && n !== stop; n = n.parent)
+    sum += n.projectedTranslate(dir) ?? 0;
+  return sum;
+};
+
+/** The coordinate spaces `node` is drawn through, innermost first, from its
+ *  parent up to `stop` (left out): each ancestor that opens a space
+ *  (`_space`) whose interior holds `node`. A space's operand (the shape it reads, as
+ *  `Coord.envelope(ref(glass))` reads the glass) is its child but not in
+ *  its interior: it is read in the space's own frame. */
+export const spacesAbove = (
+  node: GoFishAST,
+  stop: GoFishAST | undefined
+): GoFishNode[] => {
+  const spaces: GoFishNode[] = [];
+  for (
+    let child: GoFishAST = node, n = node.parent;
+    n && n !== stop;
+    child = n, n = n.parent
+  )
+    if (n._space !== undefined && n._space.operand !== child) spaces.push(n);
+  return spaces;
+};
+
+/** The innermost coordinate space `node` is drawn through, the first of
+ *  {@link spacesAbove}, or undefined outside every space. */
+export const innermostSpace = (node: GoFishAST): GoFishNode | undefined => {
+  for (let child = node, n = node.parent; n; child = n, n = n.parent)
+    if (n._space !== undefined && n._space.operand !== child) return n;
+  return undefined;
+};
+
+/** Whether `node` draws as ink of a fixed pixel size at one point of a
+ *  coordinate space, on both axes: the box it is drawn at says it embeds on
+ *  neither (see `GoFishNode.resolveEmbedding`): a mark sized in pixels, a
+ *  placed text or image. A node whose box says nothing (a group) is an
+ *  extent of the space. */
+const drawnAsPoint = (node: GoFishNode): boolean =>
+  node.drawnDims()!.every((d) => d.embedded === false);
+
+/**
+ * Where `space` draws `target`, a node inside it, as a box in the space's
+ * own frame (see `GoFishRef.intrinsicDims`): the target sits in the space's
+ * interior at the translates from it up to the space, and the space draws
+ * the interior through its map (`GoFishNode.boxDrawnBy`).
+ */
+function drawnBox(target: GoFishNode, space: GoFishNode): Dimensions {
+  if (target.intrinsicDims === undefined)
+    throw new Error(
+      `[gofish] a mark outside a coordinate space read a mark inside it ` +
+        `before the mark was laid out`
+    );
+  const box = target.boxDrawnBy(space.drawInterior!, [
+    translateUpTo(target, space, 0),
+    translateUpTo(target, space, 1),
+  ]);
+  const axisDims = (min: number, max: number) => ({
+    min,
+    size: max - min,
+    center: (min + max) / 2,
+    max,
+  });
+  return [axisDims(box.minX, box.maxX), axisDims(box.minY, box.maxY)];
+}

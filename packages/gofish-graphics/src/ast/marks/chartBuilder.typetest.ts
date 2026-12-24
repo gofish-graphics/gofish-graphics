@@ -42,6 +42,13 @@ export function chartOverloads(rows: Row[]) {
   // A plural ref flows downstream as an array of refs.
   const refs = chart(selectAll("bars"));
   expectType<Equal<typeof refs, ChartBuilder<GoFishRef[], GoFishRef[]>>>();
+  // So does a list of them.
+  const list = chart([selectAll("bars").in, selectAll("bars").out]);
+  expectType<Equal<typeof list, ChartBuilder<GoFishRef[], GoFishRef[]>>>();
+  // Rows typed `any[]` are rows, not a list of selections.
+  const untyped: any[] = rows;
+  const anyRows = chart(untyped);
+  expectType<Equal<typeof anyRows, ChartBuilder<any[], any[]>>>();
   // A single ref is data too, though it shares the `color` key with options,
   // and like all data it flows downstream as a list (of one ref).
   const one = chart(ref("bars"));

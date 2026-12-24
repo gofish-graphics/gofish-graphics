@@ -211,7 +211,7 @@ export const negate = (v: Value): Value => scale(-1, v);
  * `f` read through `g`: the value `h` of `t` with `h(g(σ)) = f(σ)`, for a
  * `g` that never decreases. It reads a claim in a scope of its own in the
  * σ of the scope around it, where `g` is how long that scope's room is at
- * its own σ (a facet panel's plot, `chromeGutters.ts`). Below `g(0)` no σ
+ * its own σ (a facet panel's plot, `aroundShare`). Below `g(0)` no σ
  * makes `g` that short, so `h` is `f(0)` there; where `g` is flat, `h`
  * takes `f` past the flat stretch, as {@link solve} takes the largest σ.
  */
@@ -258,6 +258,42 @@ export function through(f: Value, g: Value): Value {
       slope: 0,
       intercept: last.slope * last.to + last.intercept,
     });
+  return fromSegments(out);
+}
+
+/**
+ * `f` of `g`: the value `f(g(σ))`, for a `g` that never decreases. It reads
+ * a length `f` gives for a length `t` at the length `g` has at σ: what a
+ * scope of its own draws past a plot of length `t`, at the plot it is given
+ * in the σ of the scope around it (`aroundPlot`).
+ */
+export function compose(f: Value, g: Value): Value {
+  const fs = segmentsOf(f);
+  const out: Segment[] = [];
+  for (const s of segmentsOf(g)) {
+    if (!(s.slope > 0)) {
+      out.push({ ...s, slope: 0, intercept: at(f, at(g, s.from)) });
+      continue;
+    }
+    // f's breakpoints, read back through this stretch of g, cut it.
+    const cuts = [
+      s.from,
+      ...fs
+        .map((x) => (x.to - s.intercept) / s.slope)
+        .filter((x) => x > s.from && x < s.to),
+      s.to,
+    ];
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const mid = (cuts[k] + Math.min(cuts[k + 1], cuts[k] + 1)) / 2;
+      const seg = segmentAt(fs, s.slope * mid + s.intercept);
+      out.push({
+        from: cuts[k],
+        to: cuts[k + 1],
+        slope: seg.slope * s.slope,
+        intercept: seg.slope * s.intercept + seg.intercept,
+      });
+    }
+  }
   return fromSegments(out);
 }
 
@@ -391,16 +427,20 @@ export const rising = (v: Value): Affine | undefined => {
 };
 
 /** Pixels a layout reads as the same when they differ by rounding. */
-const ROUNDING_PX = 0.5;
+export const ROUNDING_PX = 0.5;
 
-/** Whether `needed` pixels are more than `px` by more than rounding: a
- *  claim past its slot, the one test of an overflow. */
-export const overflows = (needed: number, px: number): boolean =>
-  needed > px + ROUNDING_PX;
+/** Whether `needed` is more than `room` by more than `rounding`: a claim past
+ *  its slot, the one test of an overflow. All are in the axis's unit
+ *  (`roundingIn` in `layoutWarnings.ts`). */
+export const overflows = (
+  needed: number,
+  room: number,
+  rounding: number
+): boolean => needed > room + rounding;
 
 /**
  * The σ ≥ 0 at which a claim `v` fills a slot of `target` pixels: the one
- * rule for a claim in its slot, which `ScopeRegistry.fit` and `aroundPlot`
+ * rule for a claim in its slot, which `ScopeRegistry.fit` and `ScopeRegistry.solveFixed`
  * both take.
  *
  *   1. The σ at which `v` is `target` ({@link solve}).
@@ -414,11 +454,15 @@ export const overflows = (needed: number, px: number): boolean =>
  * Undefined when none of these does (a claim that does not grow and is
  * shorter than the slot).
  */
-export const fill = (v: Value, target: number): number | undefined => {
+export const fill = (
+  v: Value,
+  target: number,
+  rounding: number
+): number | undefined => {
   const sigma = solve(v, target);
   if (sigma !== undefined) return sigma;
   const fixed = at(v, 0);
-  if (fixed >= target && !overflows(fixed, target)) return 0;
+  if (fixed >= target && !overflows(fixed, target, rounding)) return 0;
   const grows = rising(v);
   return grows && solve(grows, target);
 };

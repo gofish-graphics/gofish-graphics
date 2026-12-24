@@ -2,24 +2,59 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
-import { GoFishNode, placedByOwnData, type ToPixel } from "../_node";
+import {
+  GoFishNode,
+  placedByOwnData,
+  type Background,
+  type ChainMembers,
+  type Page,
+  type ToPixel,
+} from "../_node";
 import type { DisplayList } from "gofish-ir";
-import { getScopeRegistry, seatInBand, seatInScope } from "../solver/scopes";
+import {
+  getScopeRegistry,
+  seatInBand,
+  seatInScope,
+  type ScopeSolution,
+  type FixedSolve,
+} from "../solver/scopes";
 import { isToken } from "../createName";
 import { Size, elaborateOwnDims, FancyDims, displayTranslate } from "../dims";
-import { UnderlyingSpace, isUNDEFINED, magnitude } from "../underlyingSpace";
+import {
+  UNDEFINED,
+  UnderlyingSpace,
+  isUNDEFINED,
+  isVisualized,
+  magnitude,
+  unitKeyOf,
+} from "../underlyingSpace";
 import { Extent, impliedExtent, padExtent, shiftExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
-import { computeSize, foldFinite } from "../../util";
-import { axisScale } from "../domain";
+import { Frontend } from "gofish-ir";
+import {
+  checkScales,
+  ownsSpace,
+  startsScope,
+  type Scales,
+} from "../scaleScopes";
+import { computeSize, foldFinite, room } from "../../util";
+import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { coord } from "../coordinateTransforms/coord";
 import { bakeChildren } from "../coordinateTransforms/bake";
-import { applyFilter, displayFilter, type FilterOptions } from "../drawFilter";
-import { createNodeOperatorSequential } from "../withGoFish";
+import { placedShift } from "../displayList/lowerHelpers";
+import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
+import {
+  createNodeOperatorSequential,
+  reifyChildren,
+  type GoFishChildrenInput,
+} from "../withGoFish";
 import { GoFishAST } from "../_ast";
+import type { CoordAxesOptions, LegendOptions } from "../gofish";
+import type { GridOptions } from "../axes/coordGuides";
+import { isPattern, type PaintValue } from "../paint";
 import { NestedOperand, nestedGap } from "../constraints/nestedOperand";
 import { fromFrameStart, orientView, rawPlaceable } from "../axisDirection";
 import {
@@ -29,6 +64,8 @@ import {
   gridCellSizesAt,
   cellBoxesOf,
   cellsOf,
+  Constraint,
+  childSlots,
   type ConstraintSpec,
   type ZOrderConstraint,
 } from "../constraints";
@@ -38,12 +75,20 @@ import {
   type ResolvedConstraints,
   type ResolvedOperand,
 } from "../_ref";
-import { applyRelationalZBelowDefaults } from "../constraints/relationalPaint";
+import {
+  applyRelationalZBelowDefaults,
+  targetOf,
+} from "../constraints/relationalPaint";
 import {
   axisIndex,
   axisName,
+  isPointAlign,
+  directSlot,
+  type AlignAnchor,
   type ConstraintPosScales,
+  type ResolvedOperands,
 } from "../constraints/shared";
+import type { LocalSpan } from "../constraints/placementProgramLowerer";
 import {
   applyNestExtentPlan,
   applyNestLayoutProposal,
@@ -54,12 +99,12 @@ import {
   composePlanSpaces,
   planConstraintComposition,
   planSharing,
-  type LayerSharingPlan,
   resolveLayerBaseSpaces,
 } from "../constraints/compose";
 import {
   buildLayerConstraintLayoutPlan,
   buildChildSpans,
+  cellSpans,
   childLayoutSizeProposal,
   childPosScalesFor,
   selectGridConstraint,
@@ -73,19 +118,17 @@ import {
 } from "../constraints/claimPlacement";
 import {
   buildPlan,
+  inTarget,
   planPlacement,
   planPlacementInChild,
+  mapForms,
   plotIn,
   type LayerPlan,
 } from "../solver/plan";
 import { evaluate } from "../solver/formula";
-import {
-  aroundPlot,
-  chromeForms,
-  contentSeat,
-  guttersAt,
-  setChromeForms,
-} from "../chromeGutters";
+import { stackPlaces, type StackPlace } from "../constraints/distribute";
+import { isConstant } from "../fun";
+import { plotForms, reachPast } from "../solver/plotForms";
 
 // ── Z-order resolution ────────────────────────────────────────────────────
 //
@@ -96,6 +139,10 @@ import {
 // (every node that paints its children orders them through the same function).
 
 const sum = ([a, b]: [number, number]) => a + b;
+
+/** Whether `c` is placed from refs (`GoFishNode.placedFromRefs`). */
+const placedFromRefs = (c: GoFishAST) =>
+  c instanceof GoFishNode && c.placedFromRefs !== undefined;
 
 /** `p` grown by an outline drawn `o` pixels past its box on each side
  *  (`GoFishNode.strokeOverhang`). */
@@ -111,54 +158,214 @@ const outlined = (
         extent: padExtent(p.extent, o),
       };
 
-/** Whether `node` is a ring of chrome (`GoFishNode.chrome`): a layer whose
- *  first child is the ring inside it and whose other children are chrome.
- *  (Not every `_transparent` wrapper: a label ring's labels are no chrome.) */
-const isRing = (node: GoFishNode): boolean => {
-  for (let o: GoFishNode | undefined = node; o !== undefined; o = o.parent)
-    if (o.chrome?.rings.includes(node)) return true;
-  return false;
+/**
+ * A plan whose summary covers the node's whole niced domain on `axis` when
+ * a chart's axes are seated beside it (`GoFishNode.coveredDomain`): a plot
+ * covers its domain, rounded as the axis over it is (`KeyedDomains.scope`),
+ * not only the hull of its marks, as it does in layout
+ * (`GoFishNode.domainSpan`).
+ * Every reader of the claim (the node's claim, its plot, a parent's forms
+ * of it) reads the summary, so all of them see the domain.
+ */
+const domainPlan = (
+  node: GoFishNode,
+  axis: 0 | 1,
+  space: UnderlyingSpace | undefined,
+  plan: LayerPlan | undefined
+): LayerPlan | undefined => {
+  const summary = plan?.summary;
+  const placed = node.coveredDomain(axis, space);
+  if (plan === undefined || summary === undefined || placed === undefined)
+    return plan;
+  const widen = (e: Extent): Extent => node.widenToDomain(axis, placed, e);
+  return {
+    ...plan,
+    summary: mapForms(summary, widen),
+    plotWhole: plan.plotWhole && widen(plan.plotWhole),
+  };
 };
+
+/**
+ * The chains of `node` along `axis` (each `distribute` there) that have a
+ * member with no size of its own (`GoFishNode.sizedOn`): per chain, those
+ * members, each with its weight in the chain's slack, in the order the
+ * chain names them. The weight is `GoFishNode.flexWeight` for a member
+ * whose room reaches something that fills it (`GoFishNode.readsRoom`), and
+ * 0 for any other, which takes only its need. They depend on the node's claim alone, so they are read
+ * once per claim (`ClaimMemo.chains`).
+ */
+const chainsOf = (
+  node: GoFishNode,
+  axis: 0 | 1,
+  refs: Pick<ResolvedConstraints, "operands" | "keyOf">
+): ChainMembers[] => {
+  const memo = node._claimMemo.chains[axis];
+  if (memo !== undefined) return memo;
+  const chains: ChainMembers[] = [];
+  for (const c of node.constraints) {
+    if (c.type !== "distribute" || axisIndex(c.dir) !== axis) continue;
+    const flex: ChainMembers = [];
+    for (const ref of c.children) {
+      const k = directSlot(refs, ref);
+      const child = k === undefined ? undefined : node.children[k];
+      // A member whose room reaches nothing that fills it (a legend of
+      // fixed swatches and text) takes only its need: its weight in the
+      // slack is 0 (`GoFishNode.readsRoom`).
+      if (
+        child instanceof GoFishNode &&
+        !child.sizedOn(axis) &&
+        !flex.some((m) => m.child === k)
+      )
+        flex.push({
+          child: k!,
+          weight: child.readsRoom(axis) ? child.flexWeight(axis) : 0,
+        });
+    }
+    if (flex.length > 0) chains.push(flex);
+  }
+  node._claimMemo.chains[axis] = chains;
+  return chains;
+};
+
+/** The literal seats of a ring's children (`seating`), with its content,
+ *  its first child, seated where its frame puts a child of the type it is
+ *  seated by (`seatSpace`, `seatInScope`), on each axis where that frame
+ *  has a data 0. */
+const seatedAtDataZero = (
+  seats: Map<string, [number | undefined, number | undefined]>,
+  content: GoFishAST | undefined,
+  scopes: Size<ScopeSolution | undefined>
+): Map<string, [number | undefined, number | undefined]> => {
+  const at = content && seats.get(content.uid);
+  if (at === undefined) return seats;
+  const seat = ([0, 1] as const).map((axis) => {
+    const s = seatInScope(
+      scopes[axis],
+      (content as GoFishNode).seatSpace(axis)
+    ).seat;
+    return s.anchor === "baseline" ? s.px : at[axis];
+  });
+  if (seat[0] === at[0] && seat[1] === at[1]) return seats;
+  return new Map(seats).set(content!.uid, [seat[0], seat[1]]);
+};
+
+export type LayerOptions = {
+  key?: string;
+  /** Lays the children out in this coordinate space: the layer is then the
+   *  space's box (`coord`), and takes its `axes`, `grid` and `padding`. */
+  coord?: CoordinateTransform;
+  /** The scales this layer owns apart from what is around it
+   *  (`scaleScopes.ts`); a chart's `scales` reaches its frame here. */
+  scales?: Scales;
+  axes?: CoordAxesOptions;
+  grid?: GridOptions;
+  /** The legend of the color scales the layer owns (`scales`), as a
+   *  chart's `legend`. */
+  legend?: LegendOptions;
+  padding?: number;
+  /** A page under the layer's whole box, its chrome included: a rect
+   *  painted with this paint, nested around the layer and drawn below it
+   *  (`elaborateChrome`), or a record `{ fill, padding }` whose padding (px,
+   *  default 0) grows the page past the box on each side. Its role, such as
+   *  `Tone("background")`, is read in the layer's own scales. */
+  background?: Background;
+  transform?: { scale?: { x?: number; y?: number } };
+  box?: boolean;
+  /** Aligns the children on `x`, `y` or both, as the anchor each axis
+   *  names. Shorthand for `.relate((all) => [Constraint.align(alignment,
+   *  all)])` over the children: it is installed as that relate, so a later
+   *  `.relate()` replaces it. An omitted axis leaves each child at its own
+   *  origin. */
+  alignment?: { x?: AlignAnchor; y?: AlignAnchor };
+} & WithEffect &
+  FancyDims;
+
+/** A `background` as a node holds it ({@link Page}): checked against its
+ *  declared type (`OPTION_TYPES.Background`), its paint, a pattern built
+ *  (its unit made, as a mark's pattern is) and any other paint as given,
+ *  and its padding, 0 unless the record form `{ fill, padding }` gives
+ *  one. A plain object that is no paint (a pattern, or a value such as
+ *  `Tone("background")`) is the record form. */
+async function builtPage(
+  background: Background | undefined
+): Promise<Page | undefined> {
+  if (background === undefined) return undefined;
+  Frontend.checkOption("Background", background, "background");
+  const { fill, padding = 0 } =
+    Frontend.isPlainObject(background) &&
+    !isPattern(background) &&
+    !isValue(background as PaintValue)
+      ? (background as Partial<Page> & Pick<Page, "fill">)
+      : { fill: background as PaintValue };
+  if (!isPattern(fill)) return { fill, padding };
+  // Its module builds marks, which import this one, so it is loaded here.
+  const { resolvePattern } = await import("../patternUnits");
+  return { fill: await resolvePattern(fill), padding };
+}
 
 export const layer = createNodeOperatorSequential(
   async (
-    childrenOrOptions:
-      | ({
-          key?: string;
-          coord?: CoordinateTransform;
-          transform?: { scale?: { x?: number; y?: number } };
-          box?: boolean;
-        } & FilterOptions &
-          FancyDims)
-      | GoFishAST[],
+    childrenOrOptions: LayerOptions | GoFishAST[],
     maybeChildren?: GoFishAST[]
   ) => {
-    const options = Array.isArray(childrenOrOptions) ? {} : childrenOrOptions;
+    const options: LayerOptions = Array.isArray(childrenOrOptions)
+      ? {}
+      : childrenOrOptions;
     const children = Array.isArray(childrenOrOptions)
       ? childrenOrOptions
       : maybeChildren || [];
+    // `effect` filters the layer's whole drawing (`drawEffect.ts`), with a
+    // coord or without. It is checked once, here.
+    const filter = displayFilter(options.effect, "layer({ effect })");
+    // The scales it owns apart from what is around it (`scaleScopes.ts`).
+    // `"shared"`, what an omitted option means, owns nothing. A record is
+    // kept even when it owns nothing, so its keys are checked.
+    if (options.scales !== undefined) {
+      checkScales(options.scales, "layer", "scales");
+    }
 
-    // If coord is provided, delegate to coord transform (similar to frame but without transform/box)
-    if (!Array.isArray(childrenOrOptions) && options.coord !== undefined) {
+    // With a coord, the layer is the coordinate space's box: the space takes
+    // the layer's dims (`w`, `h`, `dims`, ...), key, axes and padding (#535).
+    // `transform` (a pixel scale) and `box` have no counterpart in a space.
+    if (options.coord !== undefined) {
+      // A coordinate space shares its scales like any other chart, and owns
+      // the ones it names in `scales`.
       const {
         coord: coordTransform,
-        key,
         transform: _transform,
         box: _box,
-        filter: _filter,
-        ...restDims
+        effect: _effect,
+        scales: _scales,
+        legend,
+        background,
+        alignment,
+        ...rest
       } = options;
-      return applyFilter(
-        await coord(
-          {
-            key,
-            transform: coordTransform,
-            ...restDims,
-          },
-          children.filter((c): c is GoFishNode => c instanceof GoFishNode)
-        ),
-        displayFilter(options.filter, "layer({ filter })")
+      // A coordinate space lays out its children itself, and only a layer
+      // takes `.relate()` constraints, which `alignment` is.
+      if (alignment !== undefined)
+        throw new Error(
+          "layer({ coord, alignment }): a coordinate space does not align " +
+            "its children. Put the alignment on a layer inside it: " +
+            "layer({ coord }, [layer({ alignment }, children)])."
+        );
+      // A coordinate space lays out nodes. A `ref` stand-in's place is its
+      // target's, which only a layer plans (`planPlacement`), so the space
+      // gets the nodes alone.
+      // The shape the space reads (`Coord.along(path)`), made a node as a
+      // child of any combinator is: a mark, a chart, a node or a `ref`.
+      const [operand] =
+        coordTransform.operand === undefined
+          ? []
+          : await reifyChildren(coordTransform.operand as GoFishChildrenInput);
+      const space = await coord(
+        { ...rest, transform: coordTransform, operand },
+        children.filter((c): c is GoFishNode => c instanceof GoFishNode)
       );
+      space._scales = options.scales;
+      space._chartLegend = legend;
+      space.setBackground(await builtPage(background));
+      return applyFilter(space, filter);
     }
 
     // A length for its own size (`w: percent(30)`, `w: fr(2)`, #1176 step
@@ -216,18 +423,80 @@ export const layer = createNodeOperatorSequential(
       return node.children.map((c, i) => ({
         key: c.uid,
         extent: extents[i]?.[axis],
+        stackPlace: placeExtent(i, axis),
         space: c.resolveUnderlyingSpace()[axis],
+        visualized: isVisualized(partAt(layerTypes!.parts[axis], i, axis)),
         standIn: c instanceof GoFishRef,
-        fromRefs: c instanceof GoFishNode && c.placedFromRefs !== undefined,
+        fromRefs: placedFromRefs(c),
         placed: placed[i],
         inkOn:
           (c as GoFishNode).inkOn?.[axis] === true ||
-          (c instanceof GoFishNode &&
-            c.placedFromRefs !== undefined &&
-            placed[i] === undefined) ||
+          (placedFromRefs(c) && placed[i] === undefined) ||
           (alongOwnAxis(c, axis) && (held ??= heldInChain(axis))),
         dataPositioned: placedByOwnData(node, i, axis),
+        startBaseline: c instanceof GoFishNode && c.baselineIsStart(axis),
       }));
+    };
+    // Where a stack lays child `i` on `axis` when it moves it by an offset
+    // that changes along u (`stackPlaces`): the interval it covers about the
+    // stack's 0 over every u, times σ. That is the box it draws, sheared;
+    // its own claim is the box it would draw unmoved.
+    // TODO(#1368): a shortcut. The claim is exact only while a
+    // part's cross-section is all data (σ times an interval). A part with a
+    // pixel term in the box of its cross-section would claim the envelope
+    // over u of `a(u)·σ + b(u)`, an envelope of lines in σ over the knots,
+    // which is no single interval times σ. No band has one: a ribbon's
+    // `inset` draws its ink in and keeps its box, the data box, so a
+    // sheared band with an inset still claims exactly this. A pixel term
+    // that grows a box would be an error here until this claim reads that
+    // envelope.
+    const placeExtent = (i: number, axis: 0 | 1): Extent | undefined => {
+      const place = layerTypes?.places[axis].get(i);
+      return place === undefined
+        ? undefined
+        : Extent(
+            Pwl.affine(place.reach.max, 0),
+            Pwl.affine(-place.reach.min, 0)
+          );
+    };
+    // A `ref` stand-in is in the part its target is in, in its target's
+    // layer, on `axis`: it stands for that node. Where that layer is this
+    // one, the index of that part in this layer's `parts`; where it is
+    // another, that part; undefined where it is not known (the target's
+    // parent is no layer).
+    // TODO(#1318): a shortcut. Reading the parts of the target's layer
+    // types it, and where that layer is being typed (`beingTyped`), that
+    // is a cycle: a layer that encloses this one, which the bottom-up type
+    // pass types after this one, or a sibling whose ref names a node of
+    // this layer (two layers whose aligns each name a ref into the other).
+    // Such a ref takes its own part in this layer instead until the claim
+    // walk, when every layer is typed. The right fix types the collection
+    // of parts in a pass of its own, after every layer's type, so no ref
+    // waits on evaluation order.
+    const refHome = (
+      c: GoFishRef,
+      axis: 0 | 1
+    ): number | UnderlyingSpace | undefined => {
+      const target = targetOf(c);
+      const holder = target?.parent;
+      if (target === undefined || !(holder instanceof GoFishNode)) return;
+      const k = holder.indexOfChild(target);
+      if (k === undefined) return;
+      if (holder === node) return k;
+      if (holder.beingTyped) return;
+      return holder.claimWalk?.parts(axis)?.[k];
+    };
+    // The part of this layer's space child `i` is in on `axis`, given
+    // `parts` (`ClaimWalk.parts`, or the type pass's so far): its own, or a
+    // `ref`'s target's (`refHome`).
+    const partAt = (
+      parts: readonly UnderlyingSpace[],
+      i: number,
+      axis: 0 | 1
+    ): UnderlyingSpace => {
+      const c = node.children[i];
+      const home = c instanceof GoFishRef ? refHome(c, axis) : undefined;
+      return typeof home === "number" ? parts[home] : (home ?? parts[i]);
     };
     // A category label along its own axis takes room only past the ends
     // of its axis (#1115): between neighbors it overdraws them rather than
@@ -295,6 +564,78 @@ export const layer = createNodeOperatorSequential(
       seatingMemo = { of: resolved, seating: fresh };
       return fresh;
     };
+    // A point `align` puts each operand's anchor exactly at its partners'
+    // anchors: it has no offset or gap (a chain's `spacing` is a
+    // `distribute`, not an align). So where a partner is in a continuous or
+    // ordinal part on the axis, the anchor is at a datum there, and an
+    // operand in no such part is in its partner's: it is at that datum, as
+    // a circle is, with a size of its own in pixels (a flower aligned to the
+    // end of its stem). A `"span"` align ties both endpoints, so both are at
+    // data and the operand is in its partner's part the same way. A
+    // `"size"` align ties only a length and leaves the position free, so no
+    // endpoint is at a datum and it joins nothing. Aligns chain, so this
+    // runs until nothing changes. A `ref` operand is in the part its target
+    // is in, in its target's layer (`refHome`), and an align never moves it.
+    // TODO(#1053, #1054): a shortcut. A pixel offset on an aligned operand
+    // (a `.translate()` wrapper) would put its anchor at datum + pixels,
+    // which is in no data space; today the align's solve overrides that
+    // translate, so the anchor is at the datum and the operand joins.
+    // Once pixel offsets have their own semantics, an operand an align
+    // places with a pixel offset should stay out of its partner's part.
+    const alignedParts = (
+      axis: 0 | 1,
+      base: UnderlyingSpace[],
+      aligns: readonly ConstraintSpec[],
+      resolved: ResolvedOperands
+    ): UnderlyingSpace[] => {
+      // Per align, the operands it puts in a part (no `ref`), and where
+      // each operand's part is read: an index into `parts`, or a part of
+      // another layer's.
+      const groups: {
+        moved: number[];
+        reads: (number | UnderlyingSpace)[];
+      }[] = [];
+      for (const c of aligns) {
+        const spec = c.type === "align" ? c[axisName(axis)] : undefined;
+        if (spec !== "span" && !isPointAlign(spec)) continue;
+        const moved: number[] = [];
+        const reads: (number | UnderlyingSpace)[] = [];
+        for (const r of c.children) {
+          const i = directSlot(resolved, r);
+          if (i === undefined) continue;
+          const child = node.children[i];
+          if (child instanceof GoFishRef) reads.push(refHome(child, axis) ?? i);
+          else {
+            moved.push(i);
+            reads.push(i);
+          }
+        }
+        groups.push({ moved, reads });
+      }
+      if (groups.length === 0) return base;
+      const parts = [...base];
+      const read = (r: number | UnderlyingSpace) =>
+        typeof r === "number" ? parts[r] : r;
+      for (let changed = true; changed; ) {
+        changed = false;
+        for (const { moved, reads } of groups) {
+          let at: UnderlyingSpace | undefined;
+          for (const r of reads)
+            if (isVisualized(read(r))) {
+              at = read(r);
+              break;
+            }
+          if (at === undefined) continue;
+          for (const i of moved)
+            if (!isVisualized(parts[i])) {
+              parts[i] = at;
+              changed = true;
+            }
+        }
+      }
+      return parts;
+    };
+
     // The layer's composed per-axis types: the types of its content. A pure
     // function of the children's types: the type hook computes it, reports it
     // (a data-valued size reports its magnitude instead), and keeps it in
@@ -332,9 +673,7 @@ export const layer = createNodeOperatorSequential(
       // axis, merged with any POSITION domain bubbled up from children. This
       // is what lets the layer build a position scale at layout time so
       // `Constraint.position` can map data values to pixels.
-      // A layer's rule is built on `planSharing`, so its plan carries
-      // `datumPlaced`.
-      const sharing = node.sharing() as LayerSharingPlan;
+      const sharing = node.sharing();
       // Only the datums that place children of the layer's own set: a
       // constraint that places a detached child (a chrome ring's tick, which
       // the ring's sharing puts in a set of its own) positions it in the
@@ -354,7 +693,7 @@ export const layer = createNodeOperatorSequential(
       const placed = ([0, 1] as const).map(
         (axis) =>
           new Set([
-            ...sharing.datumPlaced[axis],
+            ...(sharing.datumPlaced?.[axis].keys() ?? []),
             ...sharing.sets[axis].flatMap((s, i) => (s !== 0 ? [i] : [])),
           ])
       ) as [Set<number>, Set<number>];
@@ -377,7 +716,19 @@ export const layer = createNodeOperatorSequential(
       );
       const composed =
         plan !== undefined
-          ? composePlanSpaces(plan, effectiveChildren)
+          ? composePlanSpaces(plan, effectiveChildren, (i, axis) => {
+              // A node of content with a size of its own in pixels (a
+              // literal or a length, not a data value): it solves σ for its
+              // content in that size. A leaf's pixel size is in its type.
+              const child = childNodes[i];
+              if (!(child instanceof GoFishNode)) return false;
+              const size = child.ownDims?.[axis]?.size;
+              return (
+                child.children.length > 0 &&
+                size !== undefined &&
+                !isValue(size)
+              );
+            })
           : undefined;
       if (composed !== undefined) {
         for (const axis of [0, 1] as const) {
@@ -399,12 +750,96 @@ export const layer = createNodeOperatorSequential(
           if (!isUNDEFINED(gridAxes[axis])) resolved[axis] = gridAxes[axis];
         }
       }
+      // The layer's space is a collection of its children's spaces: per
+      // axis, the space each child is in here. A child the layer nests in
+      // its own space (at a datum, in a distribute's slot or a grid's
+      // track) is in the space it reports there. A child a literal pixel
+      // places elsewhere, and a box placed whole (a chart's box, or a node
+      // with a size of its own: it solves its own σ, so to this layer it is
+      // a box of pixels, `GoFishNode.plotIsBox`), is in no space of the
+      // layer's. Any other child is in its own space, which a `nest` has
+      // unified with what it pads (`effectiveChildren`), or, if that is no
+      // continuous or ordinal space, in the part of a partner an `align`
+      // puts it at (`alignedParts`: a flower at its stem's end). The
+      // layer's axes attach to the parts that are continuous or ordinal,
+      // and the rest is dressing (`placeByClaims`).
+      // TODO(type system): a shortcut. A part is one space per child, read
+      // off the sharing plan, and pixels are no space: a text at a literal
+      // pixel and a chart placed whole are both "undefined" here, so a
+      // caption beside a chart is plot, while a caption beside a scatter
+      // whose marks are this layer's is dressing. Once data types and
+      // space types are aligned, pixels should be a space of their own and
+      // the collection keyed by space, not by child.
+      const aligns = constraints.filter((c) => c.type === "align");
+      const parts = ([0, 1] as const).map((axis) =>
+        alignedParts(
+          axis,
+          effectiveChildren.map((c, i) => {
+            if (sharing.nested[axis].has(i)) return resolved[axis];
+            const child = childNodes[i];
+            const whole = child instanceof GoFishNode && child.plotIsBox(axis);
+            return whole || sharing.sets[axis][i] !== 0 ? UNDEFINED : c[axis];
+          }),
+          aligns,
+          { operands, keyOf }
+        )
+      ) as [UnderlyingSpace[], UnderlyingSpace[]];
       return {
         nestPlan,
         effectiveChildren,
         plan,
         resolved,
+        parts,
+        places: stackPlacesOf(plan, effectiveChildren, childNodes),
       };
+    };
+
+    // Per axis, where each stack on that axis lays a part whose offset
+    // changes along u (`stackPlaces`), by child index: the part draws its
+    // offset (`AxisScale.shear`), and the layer claims the part where it
+    // lies. A part whose offset is one number is placed by the solve
+    // instead (`lowerDistributePlacement`). A part that cannot draw a
+    // changing offset (a rect, a circle) is an error that names it.
+    const stackPlacesOf = (
+      plan: ReturnType<typeof planConstraintComposition>,
+      children: Size<UnderlyingSpace>[],
+      childNodes: readonly GoFishAST[]
+    ): [Map<number, StackPlace>, Map<number, StackPlace>] => {
+      const out: [Map<number, StackPlace>, Map<number, StackPlace>] = [
+        new Map(),
+        new Map(),
+      ];
+      for (const seg of plan?.segments ?? []) {
+        if (!seg.glue) continue;
+        const axis = seg.dAxis;
+        const nameOf = (k: number) =>
+          seg.keys[k] !== undefined
+            ? `the part "${seg.keys[k]}"`
+            : `part ${k + 1}`;
+        const places = stackPlaces(
+          seg.idx.map((i) => children[i][axis]),
+          seg.baseline
+        );
+        seg.idx.forEach((i, k) => {
+          if (isConstant(places[k].offset)) return;
+          const child = childNodes[i];
+          if (!(child instanceof GoFishNode) || child.shearAxis !== axis) {
+            const what = child instanceof GoFishNode ? child.type : "reference";
+            const across = axisName(axis === 0 ? 1 : 0);
+            throw new Error(
+              `[gofish] stack: ${nameOf(k)} is a ${what}, which has one ` +
+                `size along ${axisName(axis)}, but the stack moves it by an ` +
+                `offset that changes along ${across}, since some parts are ` +
+                `bands whose thickness changes there, so its boundary ` +
+                `changes too. A ${what} can't be split along a ` +
+                `changing boundary; only a band can. Stack parts that are ` +
+                `all bands (ribbon({ x, h })).`
+            );
+          }
+          out[axis].set(i, places[k]);
+        });
+      }
+      return out;
     };
 
     // The type hook's last composition, read by the claim hook. A node's
@@ -444,12 +879,41 @@ export const layer = createNodeOperatorSequential(
           // a leaf in its parent's set exactly like a rect with `w: "count"`.
           // Its content is nested in that box (see `resolveSharing`). A
           // literal size carries no data, so it changes nothing here.
-          return ([0, 1] as const).map((axis) => {
+          // On an axis whose content's scale the layer owns (`scales`), it
+          // keeps its content's type for its own scope and reports nothing
+          // upward, as a coordinate space does: its parent maps none of its
+          // values, and to its parent it is a box (`scaleScopes.ts`).
+          const ownScale = ([0, 1] as const).map((axis) =>
+            !isValue(dataSize(axis)) &&
+            ownsSpace(node._scales, layerTypes!.resolved[axis])
+              ? layerTypes!.resolved[axis]
+              : undefined
+          ) as [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
+          node._ownScale = ownScale;
+          const reported = ([0, 1] as const).map((axis) => {
             const dsize = dataSize(axis);
+            if (ownScale[axis] !== undefined) return UNDEFINED;
             return isValue(dsize)
               ? magnitude(dsize)
               : layerTypes!.resolved[axis];
           }) as Size<UnderlyingSpace>;
+          // A layer that reports no y type and orders nothing along y
+          // overlays its children's y, so it reads its direction from the
+          // y type of the owners it holds, which they do not report
+          // (`yFrameIn`). Undefined where it holds none.
+          node._heldY = undefined;
+          if (isUNDEFINED(reported[1]) && node.axisDir !== 1)
+            for (const c of _childNodes) {
+              const held =
+                c instanceof GoFishNode
+                  ? (c._ownScale?.[1] ?? c._heldY)
+                  : undefined;
+              if (held !== undefined) {
+                node._heldY = held;
+                break;
+              }
+            }
+          return reported;
         },
         // The claim half: the nest padding on the children's claims, then
         // the layer's plan on each axis.
@@ -486,25 +950,29 @@ export const layer = createNodeOperatorSequential(
             options.transform?.scale?.y ?? 1,
           ];
           const refs = resolution(node);
-          const ring = isRing(node);
+          const ring = node._chromeRing === true;
           // The layer's plan on each axis (`buildPlan`): one solve over
           // every child, by its box, where its constraints place it. Its
           // claim is the envelope of what its children draw there, and its
           // plot the envelope of their plots, leaving out the dressing and
           // the ink. On a grid's track axis it places its cells in their
           // tracks, and its claim is the tracks and gaps (`gridTracks`).
-          const plans = ([0, 1] as const).map((axis) =>
-            buildPlan(
-              node,
-              axis,
-              claimChildren(axis, effectiveExtents, standInPlacements(axis)),
-              node.constraints,
-              refs,
-              nestedPlacement(axis, refs.operands),
-              ring,
-              scale[axis]
+          const plans = ([0, 1] as const)
+            .map((axis) =>
+              buildPlan(
+                node,
+                axis,
+                claimChildren(axis, effectiveExtents, standInPlacements(axis)),
+                node.constraints,
+                refs,
+                nestedPlacement(axis, refs.operands),
+                ring,
+                scale[axis]
+              )
             )
-          ) as [LayerPlan | undefined, LayerPlan | undefined];
+            .map((plan, axis) =>
+              domainPlan(node, axis as 0 | 1, t.resolved[axis], plan)
+            ) as [LayerPlan | undefined, LayerPlan | undefined];
           node._claimMemo.plans = plans;
           const session = node.tryGetRenderSession();
           for (const axis of [0, 1] as const) {
@@ -556,7 +1024,7 @@ export const layer = createNodeOperatorSequential(
           // A node's own size is its plot (#1032): its content's chrome
           // and dressing add around it. So its chrome forms are its
           // content's claim and plot, widened to its keyed domain and
-          // niced (`setChromeForms`), and the literal size is solved once
+          // niced (`plotForms`), and the literal size is solved once
           // as the plot through the registry (`solveFixed`), whose
           // solution `layout` reuses; the node claims the whole at that σ.
           // The node claims its own size and the reach of what dresses it
@@ -567,35 +1035,27 @@ export const layer = createNodeOperatorSequential(
           // scope, the scope seats the content in the box, so the claim
           // keeps the content's split about its data 0 at that σ; content
           // that maps no domain is laid out in the box from its start edge
-          // (`aroundPlot`).
+          // (`ScopeRegistry.fixedBox`).
           // A literal size on both axes over one declared unit keeps one
           // data unit the same length on x and y (#582): both scopes take
           // the binding σ (`equalizeFixed`), so both are solved before
-          // either claim is read. The node still claims its size: its
-          // content sits at the box's top-left, and the leftover stays
-          // empty.
+          // either claim is read. On the axis that did not bind, the node
+          // claims its content's size at that σ, which fits inside its own.
           const keyed: KeyedDomains | undefined = session?.keyedDomains;
           const scopes = getScopeRegistry(session);
-          for (const axis of [0, 1] as const)
-            if (node.fixedSize(axis) !== undefined)
-              setChromeForms(
-                node,
-                axis,
-                resolved[axis],
-                plot[axis],
-                (claim) =>
-                  keyed?.scope(
-                    node,
-                    axis,
-                    t.resolved[axis],
-                    claim,
-                    !isValue(dataSize(axis))
-                  )[1] ?? claim
-              );
           const fixedPx = ([0, 1] as const).map((axis) => {
             const size = node.fixedSize(axis);
             return typeof size === "number" ? size : undefined;
           });
+          // A claim widened to the keyed domain the node maps, and niced, as
+          // its axes are.
+          const widen = (axis: 0 | 1, claim: Extent): Extent =>
+            node.widenToDomain(
+              axis,
+              t.resolved[axis],
+              claim,
+              !isValue(dataSize(axis))
+            );
           for (const axis of [0, 1] as const) {
             const px = fixedPx[axis];
             if (px === undefined) continue;
@@ -607,31 +1067,44 @@ export const layer = createNodeOperatorSequential(
               keyed?.axisKey(node, axis, t.resolved[axis]),
               { kind: "sized", rootKey: node.key ?? node.type, axis },
               space,
-              chromeForms(node, axis),
-              px
+              plotForms(resolved[axis], plot[axis], (claim) =>
+                widen(axis, claim)
+              ),
+              px,
+              keyed?.statedSigma(node, axis, t.resolved[axis])
             );
           }
           if (fixedPx[0] !== undefined && fixedPx[1] !== undefined)
             scopes.equalizeFixed(
               node,
               node.key ?? node.type,
-              node.yFrame.direction
+              keyed && ((axis) => keyed.tiedUnitOf(node, axis))
             );
+          // Where the scope seats its content (`seatInScope`, as `layout`
+          // does): how far past the node's origin its content's data 0 is.
+          // By its baseline, the content keeps its split about its data 0, as
+          // the node reports its content's type upward and a parent reads
+          // the claim of a type with a data 0 from there: 0. By its box, the
+          // content starts at the start edge, so its claim runs from there:
+          // its descent at σ.
+          const seatShift = ({ solution, space, claim }: FixedSolve) =>
+            seatInScope(solution, space).seat.anchor === "baseline"
+              ? 0
+              : Pwl.at(claim.descent, solution.sigma);
           const fixedClaim = (axis: 0 | 1, px: number): Extent => {
             const solved = scopes.fixedSolve(node, axis);
             if (solved === undefined)
-              return Extent(Pwl.constant(aroundPlot(node, axis, px)));
-            const { claim, solution, space, box } = solved;
-            const descent = Pwl.at(claim.descent, solution.sigma);
-            // Where the scope seats its content (`seatInScope`, as `layout`
-            // does): by its baseline, the content keeps its split about its
-            // data 0, as the node reports its content's type upward and a
-            // parent reads the claim of a type with a data 0 from there. By
-            // its box, the content starts at the start edge, so its claim
-            // runs from there.
-            return seatInScope(solution, space).seat.anchor === "baseline"
-              ? Extent(Pwl.constant(box - descent), Pwl.constant(descent))
-              : Extent(Pwl.constant(box));
+              return Extent(Pwl.constant(scopes.fixedBox(node, axis) ?? px));
+            // Its box, with what of it is below its origin: by its
+            // baseline, its data 0, which its frame puts `originPx` past the
+            // box's low edge (a one-value domain's is centered in the box,
+            // `solveScope`); by its box, its box's start.
+            const below =
+              seatShift(solved) === 0 ? (solved.solution.originPx ?? 0) : 0;
+            return Extent(
+              Pwl.constant(solved.box - below),
+              Pwl.constant(below)
+            );
           };
           // A literal start places the layer that many pixels from its
           // parent's origin (`translate` in `layout`), so its claim moves
@@ -646,17 +1119,59 @@ export const layer = createNodeOperatorSequential(
             if (isValue(dataSize(axis))) return impliedExtent(spaces[axis]);
             const px = fixedPx[axis];
             if (px !== undefined) return at(axis, fixedClaim(axis, px));
+            // Content whose scale the layer owns is in a σ of its own, which
+            // the layer solves in the room it is given (`isScope`): its
+            // claim is its content's, which `GoFishNode.resolveExtent`
+            // reads as a scope's (the room it takes around its plot).
             return at(axis, resolved[axis]);
           }) as [Extent | undefined, Extent | undefined];
-          // A ring has its content's plot. (Where its plot is its whole box,
+          // A ring's plot is the plot of what it dresses, its first child,
+          // which it seats at its origin. (Where its plot is its whole box,
           // `GoFishNode.resolvePlotExtent` reads its claim instead.)
-          const chromeContent = node.chrome?.content.resolvePlotExtent();
+          const dressedPlot = ring
+            ? node.dressedBox().resolvePlotExtent()
+            : undefined;
           node._plotExtent =
-            plotIsClaim && chromeContent === undefined
+            plotIsClaim && dressedPlot === undefined
               ? undefined
               : (([0, 1] as const).map((axis) =>
-                  at(axis, (chromeContent ?? plot)[axis])
+                  at(axis, (dressedPlot ?? plot)[axis])
                 ) as [Extent | undefined, Extent | undefined]);
+          // A node with a size of its own claims that size and what its
+          // dressing reaches past it, at the σ it solved. Its box without
+          // its dressing is its content's at that σ, widened as its plot is,
+          // where the scope seats it: what the chrome around it is laid
+          // beside (`GoFishNode.resolveBareExtent`). Undefined where that is
+          // its box.
+          const bareOn = (axis: 0 | 1): Extent | undefined => {
+            const solved = scopes.fixedSolve(node, axis);
+            const bare = plans[axis]?.summary?.bare;
+            if (
+              fixedPx[axis] === undefined ||
+              claims[axis] === undefined ||
+              solved === undefined ||
+              bare === undefined
+            )
+              return undefined;
+            const sigma = solved.solution.sigma;
+            const wide = widen(axis, bare);
+            const shift = seatShift(solved);
+            return at(
+              axis,
+              Extent(
+                Pwl.constant(Pwl.at(wide.ascent, sigma) + shift),
+                Pwl.constant(Pwl.at(wide.descent, sigma) - shift)
+              )
+            );
+          };
+          const bares: Size<Extent | undefined> =
+            fixedPx[0] === undefined && fixedPx[1] === undefined
+              ? [undefined, undefined]
+              : [bareOn(0), bareOn(1)];
+          node._bareExtent =
+            bares[0] === undefined && bares[1] === undefined
+              ? undefined
+              : bares;
           return claims;
         },
         layout: (size, scales, children, node, shape) => {
@@ -677,16 +1192,25 @@ export const layer = createNodeOperatorSequential(
           ];
           // Compute size using dims (w and h) before passing to children. A
           // node's own size is its plot's: what dresses its content adds
-          // around it (`aroundPlot`).
+          // around it, and a literal size is laid out at the box its claim
+          // solved (`ScopeRegistry.fixedBox`).
+          const sized = getScopeRegistry(node.tryGetRenderSession());
+          // A node that takes its range from its siblings (it owns a scale
+          // across them, `GoFishNode.rangeOf`) is laid out at its claim, at
+          // the σ it is handed, as they are, and its origin is their data 0.
+          const ranged = ([0, 1] as const).map((axis) =>
+            node.rangedBox(axis, inheritedScaleFactors[axis])
+          );
           size = ([0, 1] as const).map((axis) => {
             const fixed = node.fixedSize(axis);
+            const range = ranged[axis];
+            if (fixed === undefined && range !== undefined) return range.size;
             return fixed === undefined
               ? size[axis]
-              : aroundPlot(
-                  node,
-                  axis,
-                  computeSize(fixed, inheritedScaleFactors[axis]!, size[axis])
-                );
+              : ((typeof fixed === "number"
+                  ? sized.fixedBox(node, axis)
+                  : undefined) ??
+                  computeSize(fixed, inheritedScaleFactors[axis]!, size[axis]));
           }) as Size;
 
           // The scales this layer hands its children (`solveLayerScales`): on
@@ -703,7 +1227,8 @@ export const layer = createNodeOperatorSequential(
           const viaSet = (axis: 0 | 1) => !isValue(dataSize(axis));
           const scopes = getScopeRegistry(node.tryGetRenderSession());
           const layerScales = solveLayerScales(
-            [node.fixedSize(0) !== undefined, node.fixedSize(1) !== undefined],
+            [node.ownsScopeOn?.(0) === true, node.ownsScopeOn?.(1) === true],
+            [node.ownsScaleOn(0), node.ownsScaleOn(1)],
             layerTypes?.resolved,
             contentExtents,
             node._underlyingSpace,
@@ -718,7 +1243,12 @@ export const layer = createNodeOperatorSequential(
               ],
             scopes,
             node,
-            [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)]
+            [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
+            [ranged[0]?.origin, ranged[1]?.origin],
+            keyed && ((axis) => keyed.tiedUnitOf(node, axis)),
+            keyed &&
+              ((axis, space) =>
+                keyed.statedSigma(node, axis, space, viaSet(axis)))
           );
           const childScaleFactors = layerScales.sigmas;
           // Every reference as the last `resolveReferences` round resolved
@@ -739,20 +1269,19 @@ export const layer = createNodeOperatorSequential(
                 childScaleFactors
               )
             : undefined;
-          // A node dressed in chrome reads its gutters off its chrome forms
-          // at the σ it is laid out at (#1032). It seats its content past
-          // them (`seatsOf`).
-          if (node.chrome !== undefined) {
-            node.chrome.gutters = [
-              guttersAt(node, 0, childScaleFactors[0]),
-              guttersAt(node, 1, childScaleFactors[1]),
-            ];
-          }
-
           // `position` constraints with a datum coordinate resolve against
           // the layer's frame. A child such a constraint places at a datum
           // point gets no map on that axis (`childPosScalesFor`).
           const effectivePosScales = layerScales.frames;
+          // A frame with no data 0 measures from the layer's own 0
+          // (`GoFishNode.layoutFrames`).
+          node.layoutFrames = [0, 1].map(
+            (a) =>
+              effectivePosScales[a] ??
+              (childScaleFactors[a] === undefined
+                ? undefined
+                : { sigma: childScaleFactors[a]!, originPx: 0 })
+          ) as [AxisMap | undefined, AxisMap | undefined];
           // The room each child's position constraints hand it, which it is
           // laid out in: an interval it is pinned across, or its cell
           // (#1059), with the cell's outline as its shape (#1222).
@@ -799,9 +1328,17 @@ export const layer = createNodeOperatorSequential(
             i: number,
             axis: 0 | 1
           ): { px: number; anchor: "baseline" | "min" } => {
+            // A stand-in or a child placed from refs has its origin at this
+            // layer's, where the claim walk places it (its `ref` preset), and
+            // its box is read off the refs there: it has no seat of its own.
+            const child = children[i];
+            if (child instanceof GoFishRef || placedFromRefs(child))
+              return { px: 0, anchor: "baseline" };
             const { seat } = seatInScope(
               layerScales.scopes[axis],
-              cp.spaceOn?.(axis)
+              child instanceof GoFishNode
+                ? child.seatSpace(axis)
+                : cp.spaceOn?.(axis)
             );
             // A scope's seat is in this layer's axis order. With no scope a
             // child's baseline is at its own axis start, which, for a child
@@ -811,7 +1348,7 @@ export const layer = createNodeOperatorSequential(
               axis === 1 &&
               layerScales.scopes[axis] === undefined &&
               direction === 1 &&
-              children[i].yFrame.direction !== 1;
+              child.yFrame.direction !== 1;
             if (!fromBand) return seat;
             const band = Number.isFinite(childFrames[i])
               ? childFrames[i]
@@ -850,20 +1387,146 @@ export const layer = createNodeOperatorSequential(
             if (op?.direct) constrainedChildren.add(op.child);
           }
           // Where a literal position pins each child's origin, read once. A
-          // node dressed in chrome seats its content past its start gutters
-          // instead (`contentSeat`).
-          const literalSeatsByKey = seating().seats;
-          const seatsOf = (
-            i: number
-          ): [number | undefined, number | undefined] => {
-            const lit = literalSeatsByKey.get(node.children[i].uid) ?? [
-              undefined,
-              undefined,
-            ];
-            return i === 0 && node.chrome !== undefined
-              ? [contentSeat(node, 0, lit[0]), contentSeat(node, 1, lit[1])]
-              : lit;
+          // ring seats its content as any layer seats a child: at its data 0
+          // (#1257, #1239), where its frame puts it (`seatInScope`). That is
+          // its own origin, the pixel its literal pin names, except in a
+          // ring that solves a scope of its own (an owner, whose frame is
+          // measured from its parent's data 0 where it takes its range from
+          // its siblings, `GoFishNode.rangeOf`).
+          const literalSeatsByKey =
+            node._chromeRing === true
+              ? seatedAtDataZero(
+                  seating().seats,
+                  node.children[0],
+                  layerScales.scopes
+                )
+              : seating().seats;
+
+          // The σ this layer hands its children on `axis`; 0 where it has
+          // none (a scope no data sizes), so its children's claims are
+          // constants.
+          const sigmaOf = (axis: 0 | 1) => room(childScaleFactors[axis] ?? 0);
+
+          // The room this layer gives the children that are part of its plot
+          // (#1257): its own room less how far what dresses its plot (labels
+          // beside their marks, an outline drawn from refs, a ring's chrome)
+          // reaches past it, its whole claim past its plot claim at the σ it
+          // hands its children (`reachPast`). Dressing adds around the plot
+          // and never moves it, so the plot is laid out in what dressing
+          // leaves. Its dressing and ink are proposed its whole room.
+          const plotRooms = ([0, 1] as const).map((axis) => {
+            const whole = contentExtents[axis];
+            const plot = node._claimMemo.plans[axis]?.plotWhole;
+            if (
+              !Number.isFinite(size[axis]) ||
+              whole === undefined ||
+              plot === undefined
+            )
+              return size[axis];
+            const [start, end] = reachPast({ whole, plot }, sigmaOf(axis));
+            return room(size[axis] - (start + end));
+          }) as Size;
+          const ring = node._chromeRing === true;
+          const inPlot = (i: number, axis: 0 | 1) =>
+            !dressingChildren[axis].has(i) &&
+            !inkChildren[axis].has(i) &&
+            !(ring && i > 0);
+          // The room this layer proposes child `i` on `axis`: what the
+          // dressing leaves (`plotRooms`) for a part of its plot, and its
+          // whole room for anything else.
+          const roomOf = (i: number, axis: 0 | 1) =>
+            inPlot(i, axis) ? plotRooms[axis] : size[axis];
+
+          // The room of each member of a chain along `axis` that has no size
+          // of its own (#1257): its need (its claim at the σ this layer hands
+          // its children) plus its share of the slack, what this layer's
+          // room leaves past the hull of its content's needs (chrome or
+          // labels seated beside a chain included). Each chain splits the
+          // slack among its own members that read their room, so two chains
+          // side by side (two rows of one width) each fill the room. An
+          // `fr(k)` member takes k shares. A member whose room reaches
+          // nothing that fills it (`GoFishNode.readsRoom`: a legend, a ring's
+          // chrome) takes only its need, and where no member reads its room
+          // the slack is left over: each member's room is its need.
+          // TODO(#1257): a chain narrower than the hull gets only the
+          // hull's slack; its own would need the boxes beside it on its row. This is CSS's
+          // `flex: 1 1 auto`. σ is solved from the needs alone, so where the
+          // needs fill the room (a scope fitted to it) the slack is 0, and
+          // on an axis with no room (an unsized render) the members keep
+          // their needs. The chains are read once per claim (`chainsOf`).
+          // A member of two chains on one axis takes the first one's room.
+          //
+          // A part of the plot that no constraint places sits at this
+          // layer's origin with the others it overlays: where it reads its
+          // room and has a claim, its room runs from its own start, where
+          // its claim puts it about that origin, to the end of the plot's
+          // room. So it ends where the plot does whatever its own chrome
+          // reaches before the origin (an overlaid chart whose tick labels
+          // are narrower than its neighbor's), and content that claims none
+          // of this σ (a region beside a ref) still fills the plot.
+          const chainRoomsOn = (
+            axis: 0 | 1
+          ): Map<number, number> | undefined => {
+            if (!Number.isFinite(size[axis])) return undefined;
+            const chains = chainsOf(node, axis, { operands, keyOf });
+            const inChain = new Set(
+              chains.flatMap((flex) => flex.map((m) => m.child))
+            );
+            const overlaid: number[] = [];
+            for (let i = 0; !ring && i < node.children.length; i++) {
+              const c = node.children[i];
+              if (
+                !constrainedChildren.has(i) &&
+                inPlot(i, axis) &&
+                c instanceof GoFishNode &&
+                c.readsRoom(axis) &&
+                c.resolveExtent()[axis] !== undefined &&
+                !inChain.has(i)
+              )
+                overlaid.push(i);
+            }
+            if (chains.length === 0 && overlaid.length === 0) return undefined;
+            const sigma = sigmaOf(axis);
+            const need = (i: number) => {
+              if (inkChildren[axis].has(i)) return 0;
+              const c = node.children[i];
+              const claim =
+                c instanceof GoFishNode ? c.resolveExtent()[axis] : undefined;
+              return claim === undefined ? 0 : Pwl.at(claim.width, sigma);
+            };
+            const whole = contentExtents[axis];
+            const slack = room(
+              size[axis] -
+                (whole === undefined ? 0 : Pwl.at(whole.width, sigma))
+            );
+            const rooms = new Map<number, number>();
+            for (const flex of chains) {
+              const total = flex.reduce((s, m) => s + m.weight, 0);
+              for (const { child, weight } of flex)
+                if (!rooms.has(child))
+                  rooms.set(
+                    child,
+                    need(child) + (total > 0 ? (slack * weight) / total : 0)
+                  );
+            }
+            const plot = node._claimMemo.plans[axis]?.plotWhole ?? whole;
+            const descentOf = (e: Extent | undefined) =>
+              e === undefined ? 0 : Pwl.at(e.descent, sigma);
+            const plotDescent = descentOf(plot);
+            for (const i of overlaid)
+              rooms.set(
+                i,
+                room(
+                  plotRooms[axis] +
+                    descentOf(
+                      (node.children[i] as GoFishNode).resolveExtent()[axis]
+                    ) -
+                    plotDescent
+                )
+              );
+            return rooms;
           };
+          const chainRooms = [chainRoomsOn(0), chainRoomsOn(1)];
 
           const layoutChild = (i: number) => {
             const child = children[i];
@@ -876,51 +1539,34 @@ export const layer = createNodeOperatorSequential(
             // derived). Clamp ≥ 0; non-derived axes keep the normal child
             // proposal, so nest composes with — and wins on its derived axes
             // over — any other proposal.
-            // In a share scope (`sharesRoom`) a child is laid out at its
-            // claim at σ: a band is one σ, and a node that holds bands is
-            // what its claim says at the σ the scope solved. So is a share
-            // in a scope that data sizes (a part whose size flexes).
-            const own = ([0, 1] as const).map((axis) => {
-              const sigma = childScaleFactors[axis];
-              const claim =
-                child instanceof GoFishNode
-                  ? child.resolveExtent()[axis]
-                  : undefined;
-              return claim !== undefined &&
-                sigma !== undefined &&
-                Number.isFinite(sigma) &&
-                (node.sharesRoom(axis) || (child as GoFishNode).flexes(axis))
-                ? Pwl.at(claim.width, sigma)
-                : undefined;
-            }) as Size<number | undefined>;
+            // A member of a chain with no size of its own is laid out at
+            // its need plus its share of the chain's slack (`chainRooms`).
+            // Any other child is proposed this layer's room (its cell, its
+            // span, its grid track): a child with a size of its own keeps
+            // it, and one without fills it.
+            const own: Size<number | undefined> = [
+              chainRooms[0]?.get(i),
+              chainRooms[1]?.get(i),
+            ];
+            // A ring's content is part of its plot, so it is proposed what
+            // the chrome leaves of the ring's room (`plotRooms`).
             const proposal = childLayoutSizeProposal(
               childKey,
-              size,
+              [roomOf(i, 0), roomOf(i, 1)],
               gridCellByKey,
               spanByKey,
               own,
               shape
             );
             const nestEdges = layoutPlan.nestPlan?.byDerived.get(i);
-            const proposed = applyNestLayoutProposal(
+            const layoutSize = applyNestLayoutProposal(
               proposal.size,
               nestEdges,
               childPlaceables
             );
-            // A node dressed in chrome hands its content (its first child)
-            // what the chrome's gutters leave of its slot (#1032), or its
-            // own room in a share scope. Gutters larger than the slot leave
-            // the content no room (the fixed parts overflow, and the scope
-            // that solved the slot warns); an unsized axis (NaN) stays
-            // unsized.
-            const inside = (axis: 0 | 1) =>
-              Math.max(0, proposed[axis] - sum(node.chromeGutters(axis)));
-            const dressed = i === 0 && node.chrome !== undefined;
-            const layoutSize: Size = dressed
-              ? [own[0] ?? inside(0), own[1] ?? inside(1)]
-              : proposed;
+            const dressed = i === 0 && ring;
             // The shape travels with the room it was proposed with: a room
-            // a nest derives from its source, or that chrome's gutters cut
+            // a nest derives from its source, or that a ring's chrome cuts
             // down, is not that room, so it has no shape.
             const childShape =
               nestEdges === undefined && !dressed ? proposal.shape : undefined;
@@ -928,7 +1574,10 @@ export const layer = createNodeOperatorSequential(
             // forwards uniformly (childScaleFactors), the anchored map forwards
             // per child (childPosScalesFor — stripped where a constraint consumed
             // the scale). A stripped map keeps the child's σ.
-            const seats = seatsOf(i);
+            const seats = literalSeatsByKey.get(childKey) ?? [
+              undefined,
+              undefined,
+            ];
             const childMaps = childPosScalesFor(
               (children[i] as GoFishNode)._underlyingSpace,
               targetDims,
@@ -936,11 +1585,13 @@ export const layer = createNodeOperatorSequential(
               seats
             );
             childFrames[i] = layoutSize[1];
+            const shearOf = (axis: 0 | 1) =>
+              layerTypes?.places[axis].get(i)?.offset;
             const childPlaceable = child.layout(
               layoutSize,
               [
-                axisScale(childScaleFactors[0], childMaps[0]),
-                axisScale(childScaleFactors[1], childMaps[1]),
+                axisScale(childScaleFactors[0], childMaps[0], shearOf(0)),
+                axisScale(childScaleFactors[1], childMaps[1], shearOf(1)),
               ],
               childShape
             );
@@ -992,7 +1643,7 @@ export const layer = createNodeOperatorSequential(
               // The operand sits at a fixed pixel offset inside its container
               // (`nestedGap`), in this layer's axis order.
               const containerPx = rawPlaceable(childPlaceables[op.child]);
-              const gapPx = nestedGap(op.node, node.children[op.child]);
+              const gapPx = nestedGap(op, node.children[op.child]);
               const operand = new NestedOperand(
                 op.name,
                 op.node,
@@ -1030,6 +1681,39 @@ export const layer = createNodeOperatorSequential(
             // container (`gap`), the pixel a literal position seats a
             // child's origin at (`lit`), the pixel of data 0 (`origin`), and
             // the layer's box (`size`).
+            // Where the frame a `position` with `in` names sits, as laid
+            // out (`InFrame`): its data 0 from the origin of the child of
+            // this layer that holds it, and one data unit, in this layer's
+            // axis order. A point of a node's frame is at `dir·(σ·v +
+            // originPx)` in its local pixels (a node that reads y upward
+            // stores it reflected), which each node between moves by its
+            // translate.
+            const inTargets = new Map<string, GoFishNode>();
+            for (const c of node.constraints) {
+              const t = inTarget(c, node);
+              if (t !== undefined) inTargets.set(t.uid, t);
+            }
+            const frameAt = (
+              uid: string,
+              axis: 0 | 1
+            ): [number, number] | undefined => {
+              const t = inTargets.get(uid);
+              const frame = t?.layoutFrames?.[axis];
+              if (t === undefined || frame === undefined) return undefined;
+              const dirOf = (n: GoFishNode) =>
+                axis === 0 ? 1 : n.yFrame.direction;
+              // Up to the child that holds `t`, whose own translate is its
+              // origin, which the plan adds.
+              let px = dirOf(t) * frame.originPx;
+              for (let n = t; n.parent !== node; n = n.parent) {
+                const tr = n.projectedTranslate(axis);
+                if (n.parent === undefined || tr === undefined)
+                  return undefined;
+                px += tr;
+              }
+              const dir = axis === 0 ? 1 : direction;
+              return [dir * px, dir * dirOf(t) * frame.sigma];
+            };
             const inputOf =
               (axis: 0 | 1) =>
               (key: string): number | undefined => {
@@ -1039,6 +1723,8 @@ export const layer = createNodeOperatorSequential(
                 const colon = key.indexOf(":");
                 const kind = key.slice(0, colon);
                 const who = key.slice(colon + 1);
+                if (kind === "in0" || kind === "in1")
+                  return frameAt(who, axis)?.[kind === "in0" ? 0 : 1];
                 const nestedKey = who.startsWith("@")
                   ? who.slice(1)
                   : undefined;
@@ -1053,15 +1739,21 @@ export const layer = createNodeOperatorSequential(
                 const hi = p.localAnchor?.(axis, "max");
                 switch (kind) {
                   case "lit":
-                    return seatsOf(i!)[axis];
+                    return literalSeatsByKey.get(node.children[i!].uid)?.[axis];
                   case "lo":
                     return lo;
                   case "hi":
                     return hi;
-                  case "plo":
-                    return p.localPlotSpan?.(axis)?.[0] ?? lo;
-                  case "phi":
-                    return p.localPlotSpan?.(axis)?.[1] ?? hi;
+                  // An end of a local span (`spanInput`), or of its box
+                  // where that is the span.
+                  case "plot0":
+                  case "plot1":
+                  case "bare0":
+                  case "bare1": {
+                    const end = kind.endsWith("0") ? 0 : 1;
+                    const span = kind.slice(0, -1) as LocalSpan;
+                    return p.localSpan?.(span, axis)?.[end] ?? (end ? hi : lo);
+                  }
                   case "at": {
                     const min = p.dims[axis].min;
                     return min === undefined || lo === undefined
@@ -1179,10 +1871,59 @@ export const layer = createNodeOperatorSequential(
               maxs[axis].push(d[axis].max);
             }
           });
-          const minX = foldFinite(mins[0], Math.min);
-          const maxX = foldFinite(maxs[0], Math.max);
-          const minY = foldFinite(mins[1], Math.min);
-          const maxY = foldFinite(maxs[1], Math.max);
+          // A layer's box covers the cells its regions give its children
+          // (`cellSpans`), whatever the children draw in them.
+          const cells = cellSpans(
+            node.constraints,
+            effectivePosScales,
+            (r, axis) => {
+              const op = operands.get(keyOf(r));
+              return !(op?.direct && inkChildren[axis].has(op.child));
+            }
+          );
+          for (const axis of [0, 1] as const)
+            for (const [lo, hi] of cells[axis]) {
+              mins[axis].push(lo);
+              maxs[axis].push(hi);
+            }
+          // A chart's frame covers its niced domain (`domainSpan`).
+          for (const axis of [0, 1] as const) {
+            const domain = node.domainSpan(axis);
+            if (domain === undefined) continue;
+            mins[axis].push(domain[0]);
+            maxs[axis].push(domain[1]);
+          }
+          const hull = ([0, 1] as const).map((axis) => {
+            const lo = foldFinite(mins[axis], Math.min);
+            const hi = foldFinite(maxs[axis], Math.max);
+            // A node with a literal size has that size as its plot (#1032:
+            // `w`/`h` are the plot) whatever its marks cover, as its claim
+            // has (`fixedClaim`). Where it solved a scope, its box is the
+            // box that scope solved (`ScopeRegistry.solveFixed`), whose low
+            // edge is its frame's 0 (`originPx` is measured from there): a
+            // glyph whose marks fill only part of a shared domain keeps its
+            // whole size, so it sits on its own baseline. Under equal
+            // measure (#582) that box is its content's on the axis that did
+            // not bind (`ScopeRegistry.equalizeMeasure`). Where its content
+            // maps no domain it solves none, and its box covers its size
+            // from the screen start of what it holds (below). The size is
+            // the literal one: what reaches past it (a stroke) adds around
+            // it, as it does for any box.
+            const px = node.fixedSize(axis);
+            if (typeof px !== "number") return [lo, hi];
+            const solved = scopes.fixedSolve(node, axis);
+            if (solved !== undefined)
+              return [Math.min(lo, 0), Math.max(hi, solved.box)];
+            // Content that maps no data on an axis has no axis order there,
+            // so it reads in screen order: from the left, and from the top.
+            // On a y that points up (`direction === -1`) the top is the high
+            // end, so the box reaches down from the top of what it holds.
+            if (axis === 1 && direction === -1)
+              return [Math.min(lo, hi - px), hi];
+            return [lo, Math.max(hi, lo + px)];
+          });
+          const [minX, maxX] = hull[0];
+          const [minY, maxY] = hull[1];
           const scaleX = options.transform?.scale?.x ?? 1;
           const scaleY = options.transform?.scale?.y ?? 1;
 
@@ -1212,16 +1953,35 @@ export const layer = createNodeOperatorSequential(
         // resolved by the shared bake walk exactly as the root bake does. A
         // non-identity scale can't fold into coordinates, so it stays a `group`
         // item wrapping the children.
-        lower: ({ transform, coordinateTransform }, _children, node) => {
+        lower: (
+          { intrinsicDims, transform, coordinateTransform },
+          _children,
+          node
+        ) => {
           const scaleX = options.transform?.scale?.x ?? 1;
           const scaleY = options.transform?.scale?.y ?? 1;
-          const [wrapTx, wrapTy] = displayTranslate(transform);
+          const [tx, ty] = displayTranslate(transform);
           // A `box` is a coordinate-transform barrier: its children render in
-          // linear box-local space (the box positions itself in the parent
-          // coord, but its content does not warp). Mirror the render's
-          // `this.type !== "box" ? coordinateTransform : undefined`.
-          const childCoord =
-            node.type === "box" ? undefined : coordinateTransform;
+          // linear box-local space, and inside a coordinate space the box is
+          // placed as a text is: one point of it goes through the transform,
+          // and the box moves with it, upright and unscaled (`placedShift`).
+          // That point is the one its position names: on an axis where it
+          // is placed by its start (`x`, `y`), its start, and elsewhere its
+          // center. Its box here is in the display frame, where a y that
+          // points up runs from its end.
+          const isBox = node.type === "box";
+          const pinned = (axis: 0 | 1): number => {
+            const { min = 0, size = 0 } = intrinsicDims?.[axis] ?? {};
+            const along = dims[axis].min !== undefined ? 0 : 0.5;
+            const flipped = axis === 1 && node.yFrame.direction === -1;
+            const t = axis === 0 ? tx : ty;
+            return t + min + size * (flipped ? 1 - along : along);
+          };
+          const [shiftX, shiftY] = isBox
+            ? placedShift(coordinateTransform, [pinned(0), pinned(1)])
+            : [0, 0];
+          const [wrapTx, wrapTy] = [tx + shiftX, ty + shiftY];
+          const childCoord = isBox ? undefined : coordinateTransform;
 
           // Seed the subtree bake at the box's absolute translate only — scale
           // is applied by the group below, not folded into coordinates.
@@ -1259,6 +2019,10 @@ export const layer = createNodeOperatorSequential(
         return typeof min === "number" ? min : undefined;
       },
       ownSize: (axis) => node.fixedSize(axis),
+      parts: (axis) => {
+        node.resolveUnderlyingSpace();
+        return layerTypes?.parts[axis];
+      },
       plan: (axis) => {
         node.resolveExtent();
         return node._claimMemo.plans[axis];
@@ -1267,15 +2031,41 @@ export const layer = createNodeOperatorSequential(
     // Give it its own box, and defer the axis-name-keyed `dims` option to
     // the resolveAliases pass.
     own.bind(node);
-    // A size of its own makes it a scope of its own there.
-    node.ownsScopeOn = (axis) => node.fixedSize(axis) !== undefined;
+    // A size of its own makes it a scope of its own there, except a
+    // data-valued size whose content is in the unit it is sized in: that
+    // size is a magnitude its parent's σ maps, so the content is drawn at
+    // that σ, and only content in another unit is fitted to the box.
+    //
+    // TODO(#528): declared shortcut. The unit comparison is here because a
+    // scale is handed to a box as a bare number with no unit. When scales
+    // are handed down keyed by unit, a node draws a unit with the scale it
+    // is handed for it and fits a unit only when handed none, and this
+    // branch goes away.
+    node.ownsScopeOn = (axis) => {
+      if (node.fixedSize(axis) === undefined) return false;
+      if (!isValue(dataSize(axis))) return true;
+      const unit = unitKeyOf(layerTypes?.resolved[axis]);
+      return (
+        unit === undefined || unit !== unitKeyOf(node._underlyingSpace?.[axis])
+      );
+    };
+    // Like a chart, a layer that owns scales draws their axes and its color
+    // legend, by its own `axes` and `legend` options.
+    node._scales = options.scales;
+    if (startsScope(options.scales)) {
+      node._chartAxes = options.axes ?? true;
+      node._chartLegend = options.legend;
+    }
+    node.setBackground(await builtPage(options.background));
     // Default zBelow(connector, operand) for relational marks (line/ribbon/…)
     // found anywhere in this layer's subtree, kept apart so a later
     // `.relate()` keeps them (see `applyRelationalZBelowDefaults`).
     node._paintDefaults = applyRelationalZBelowDefaults(node, children);
-    return applyFilter(
-      node,
-      displayFilter(options.filter, "layer({ filter })")
-    );
+    // `alignment` is the relate it stands for: one align over every child.
+    if (options.alignment !== undefined)
+      await node.INTERNAL_relate([
+        Constraint.align(options.alignment, childSlots(node)),
+      ]);
+    return applyFilter(node, filter);
   }
 );

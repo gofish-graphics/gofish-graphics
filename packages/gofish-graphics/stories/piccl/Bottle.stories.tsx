@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
-import { chart, spread, rect, image, text, Constraint, layer, atop, Filter, v } from "../../src/lib";
+import { chart, spread, rect, image, text, Constraint, layer, atop, Effect, v } from "../../src/lib";
 import bottlePng from "../assets/wilsonblanco.png";
 
 const data = [
@@ -32,11 +32,11 @@ export const Default: StoryObj = {
       .mark(layer(
         [
           atop({blendMode: "color"}, [
-          image({ href: bottlePng, h: v(100), filter: Filter.grayscale }),
+          image({ href: bottlePng, h: v(100), effect: Effect.grayscale }),
           rect({h: "amount", w: 175, fill: "#00ff00"}),
         ]).name("bottle"),
         rect({h: 1, fill: "#666", w: 175, y: "amount"}).name("line"),
-        text({fontSize: 35, fill: "#666", text: (d) => `${d.amount}%`}).name("label")
+        text({font: { size: 35 }, fill: "#666", text: (d) => `${d.amount}%`}).name("label")
       ]).relate(({line, label, bottle}) => [
         Constraint.align({ x: "start" }, [bottle, line]),
         Constraint.distribute({ dir: "y", spacing: 0 }, [line, label]),

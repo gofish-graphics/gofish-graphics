@@ -46,9 +46,11 @@ export type OutlinePart = { name: string; from: number; to: number };
  * only along its band; what is behind its inside shows through.
  *
  * An outline that only stands in for its shape says so with `bounds`: the
- * box of a node whose definition gives no outline (an image, a group), or a
- * text's glyph box. It lies around the ink without tracing it. A path boolean (`intersect` with paint)
- * reads only outlines that trace their shape.
+ * box of a node whose definition gives no outline (a group), a text's
+ * glyph box, or the box of an image whose picture's pixels cannot be read
+ * (`reason` says why). It lies around the ink without tracing it. A path
+ * boolean (`intersect` with paint) and a coordinate space built on a shape
+ * read only outlines that trace their shape.
  *
  * An outline may also give its shape exactly, beside the samples, for a
  * consumer that reads a primitive in closed form (the blob in `enclose`):
@@ -68,6 +70,9 @@ export interface Outline {
   width?: number;
   /** True when the outline only bounds the ink, not traces it. */
   bounds?: true;
+  /** On a `bounds` outline of a shape that has a traced outline but could
+   *  not give it: why, for a reader that needs the traced shape to say. */
+  reason?: string;
   parts?: OutlinePart[];
   ellipse?: { cx: number; cy: number; rx: number; ry: number };
   box?: Box;
@@ -273,12 +278,17 @@ export const pathOutline = (
   filled: closed && paint.filled,
 });
 
+/** The widest angle a chord of a circle of radius `r` may span and stay
+ *  within `tolerance` of its arc: the sagitta `r (1 − cos(θ/2))` at most the
+ *  tolerance. A whole turn when the circle is no wider than the tolerance. */
+export const arcStep = (r: number, tolerance: number): number =>
+  r > tolerance / 2 ? 2 * Math.acos(1 - tolerance / r) : 2 * Math.PI;
+
 /** How many equal steps of angle keep a circle of radius `r` within
- *  `tolerance` of its chords: the sagitta `r (1 − cos(θ/2))` at most the
- *  tolerance. At least 8. */
+ *  `tolerance` of its chords (arcStep). At least 8. */
 const circleSteps = (r: number, tolerance: number): number => {
   if (!(r > tolerance)) return 8;
-  const theta = 2 * Math.acos(1 - tolerance / r);
+  const theta = arcStep(r, tolerance);
   return Math.max(8, Math.min(1024, Math.ceil((2 * Math.PI) / theta)));
 };
 

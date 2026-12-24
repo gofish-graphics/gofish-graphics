@@ -47,7 +47,7 @@ def _block(w, color="black"):
 def _blocks(colors, width=18):
     """A flush row of same-colored-or-mixed blocks (Bluefish's <Blocks>)."""
     return spread(
-        [_block(width, c) for c in colors], dir="x", spacing=0, anchor="edge"
+        [_block(width, c) for c in colors], dir="x", spacing=0
     )
 
 
@@ -66,7 +66,7 @@ def _big_bracket(side):
 
 
 def _big_comma():
-    return text(text=",", font_family="monospace", font_size=30)
+    return text(text=",", font={"family": "monospace", "size": 30})
 
 
 def _with_min_width(width, content):
@@ -89,7 +89,7 @@ def _titled_background(title, content):
             spread(
                 [
                     text(
-                        text=title, font_family="serif", font_weight=300, font_size=20
+                        text=title, font={"family": "serif", "weight": 300, "size": 20}
                     ),
                     _with_min_width(CONTENT_WIDTH, content),
                 ],
@@ -108,7 +108,7 @@ def _titled_background(title, content):
 
 def _action_text(t):
     return text(
-        text=t, font_family="monospace", font_weight=500, font_size=20, fill=BLUE
+        text=t, font={"family": "monospace", "weight": 500, "size": 20}, fill=BLUE
     )
 
 
@@ -171,7 +171,7 @@ def _label(anchor, label_text):
         [
             ref(anchor).name("a"),
             text(
-                text=label_text, font_family="serif", font_weight=300, font_size=18
+                text=label_text, font={"family": "serif", "weight": 300, "size": 18}
             ).name("t"),
         ]
     ).relate(
@@ -190,7 +190,7 @@ def _label_lines(anchor, lines):
             ref(anchor).name("a"),
             spread(
                 [
-                    text(text=l, font_family="serif", font_weight=300, font_size=18)
+                    text(text=l, font={"family": "serif", "weight": 300, "size": 18})
                     for l in lines
                 ],
                 dir="y",
@@ -317,9 +317,7 @@ def story_dfscq():
                 LEFT_COLUMN_WIDTH,
                 text(
                     text="activeTxn:",
-                    font_family="monospace",
-                    font_weight=300,
-                    font_size=18,
+                    font={"family": "monospace", "weight": 300, "size": 18},
                 ),
             ),
             _blocks([BLUE, BLUE, BLUE], 18).name(active_txn_block),
@@ -336,9 +334,7 @@ def story_dfscq():
                 LEFT_COLUMN_WIDTH,
                 text(
                     text="committedTxns:",
-                    font_family="monospace",
-                    font_weight=300,
-                    font_size=18,
+                    font={"family": "monospace", "weight": 300, "size": 18},
                 ),
             ),
             _big_bracket("left").name(bigleftbracket),
@@ -392,7 +388,6 @@ def story_dfscq():
         ],
         dir="x",
         spacing=0,
-        anchor="edge",
         x=0,
         y=0,
     ).name(mem)
@@ -441,7 +436,6 @@ def story_dfscq():
         ],
         dir="x",
         spacing=0,
-        anchor="edge",
         x=0,
         y=0,
     ).name(diskdata)
@@ -459,7 +453,6 @@ def story_dfscq():
         ],
         dir="x",
         spacing=0,
-        anchor="edge",
     ).name(diskdata_stack)
 
     disk_data_table = enclose(
@@ -511,10 +504,10 @@ def story_dfscq():
     # Side labels ("disk log:"/"disk data:" monospace captions) + the
     # fan-out arrow anchor above the 5-cell table.
     disk_log_label = text(
-        text="disk log:", font_family="monospace", font_weight=300, font_size=18
+        text="disk log:", font={"family": "monospace", "weight": 300, "size": 18}
     ).name("diskLogLabel")
     disk_data_label = text(
-        text="disk data:", font_family="monospace", font_weight=300, font_size=18
+        text="disk data:", font={"family": "monospace", "weight": 300, "size": 18}
     ).name("diskDataLabel")
     # Two more small self-contained ref-anchored layers (same pattern as
     # `_tick`/`_label`): a placeholder point above the 5-cell table for the
@@ -645,5 +638,5 @@ def story_dfscq():
             x=20,
             y=20,
         ),
-        {"w": 900, "h": 900},
+        {},
     )

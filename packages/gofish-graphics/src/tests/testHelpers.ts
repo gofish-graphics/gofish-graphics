@@ -29,6 +29,11 @@ export const items = (dl: any): Item[] => {
   return out;
 };
 
+/** A seeded random source (a linear congruential generator) on [0, 1), so a
+ *  run is the same every time. */
+export const seeded = (seed: number) => () =>
+  (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+
 let passed = 0;
 let failed = 0;
 
@@ -77,3 +82,14 @@ export const declared = (name: string, unit = name): UnitRecord => {
 /** The units of a column `name` with no declared unit (inside `fresh`). */
 export const unknown = (name: string): UnitRecord =>
   quantityUnits({ name, column: name })!;
+
+/** A point of the page. */
+export type Pt = [number, number];
+
+/** The points of an SVG path's `d`, read as consecutive number pairs. */
+export const pointsOf = (d: string): Pt[] => {
+  const nums = (d.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number);
+  const out: Pt[] = [];
+  for (let i = 0; i + 1 < nums.length; i += 2) out.push([nums[i], nums[i + 1]]);
+  return out;
+};

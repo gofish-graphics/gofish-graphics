@@ -12,7 +12,7 @@ from gofish import layer, rect, ellipse
 layer([
     rect(w=100, h=80, fill="#9ecae1"),
     ellipse(w=60, h=60, fill="#fcae91"),
-]).render(w=200, h=150)
+]).render()
 ```
 
 Both shapes occupy the same space. The ellipse is drawn on top of the rectangle
@@ -37,6 +37,42 @@ sibling relational mark like [`line`](/python/api/marks/line) / `ref`.
 
 ::: gofish-ref layer
 :::
+
+## Alignment
+
+`alignment` aligns the children on `x`, `y` or both, one anchor per axis. It is
+shorthand for a [`.relate(...)`](/python/api/constraints/relate) with one
+`Constraint.align` over every child, and a later `.relate(...)` replaces it. An
+omitted axis leaves each child at its own origin.
+
+```python
+from gofish import layer, rect, Constraint
+
+layer([
+    rect(w=40, h=20),
+    rect(w=80, h=60),
+], alignment={"x": "middle", "y": "start"})
+# is
+layer([
+    rect(w=40, h=20).name("a"),
+    rect(w=80, h=60).name("b"),
+]).relate(lambda a, b: [Constraint.align([a, b], x="middle", y="start")])
+```
+
+## Coordinate space
+
+With `coord=`, the layer is the box of that coordinate space: its children are
+drawn in it, and `axes` and `padding` apply to it.
+
+```python
+from gofish import layer, chart, stack, rect, Coord
+
+layer([
+    chart(seafood)
+    .flow(stack(by="species", dir="x"))
+    .mark(rect(w="count", fill="species")),
+], coord=Coord.clock(), w=300, h=300)
+```
 
 ## Z-ordering
 

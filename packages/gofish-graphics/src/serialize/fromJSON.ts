@@ -13,37 +13,29 @@
  */
 
 // Source-module imports — see the note in registry.ts.
-import {
-  chart,
-  selectAll,
-  LayerBuilder,
-  PREVIOUS_LAYER_MARKS,
-} from "../ast/marks/chart";
-import type { AxesOptions, View } from "../ast/gofish";
+import { domain } from "../ast/legends/domainSource";
+import { firstFit } from "../ast/choice/firstFit";
+import { chart, LayerBuilder, PREVIOUS_LAYER_MARKS } from "../ast/marks/chart";
+import type { AxesOptions, LegendOptions, View } from "../ast/gofish";
 import { createName, type Token } from "../ast/createName";
-import { Constraint, RelateOperand } from "../ast/constraints";
+import { RelateOperand } from "../ast/constraints";
 import type {
   RelateClause,
   RelateEnv,
   RelateFn,
 } from "../ast/constraints/relate";
 import type { GoFishNode } from "../ast/_node";
-import { palette, gradient } from "../families/color";
-import { ref } from "../ast/shapes/ref";
+import { ref, selectAll } from "../ast/shapes/ref";
 import { GoFishRef } from "../ast/_ref";
-import { sealComponent } from "../ast/withGoFish";
-import {
-  forwardInputsResolver,
-  getMarkKind,
-  nameableMark,
-  withMarkKind,
-} from "../ast/marks/createOperator";
+import { componentMark } from "../ast/withGoFish";
+import { forwardInputsResolver } from "../ast/marks/createOperator";
 import { Frontend } from "gofish-ir";
 import { RESOLVE_ROWS } from "../ast/channels";
-import { applySchema } from "../ast/schema";
+import { applySchema, UnitDefinition, unitValue } from "../ast/schema";
 import {
   callBridge,
   callForRows,
+  typedRows,
   rebuild,
   cutSlices,
   cutMark,
@@ -91,10 +83,6 @@ export interface IRContext {
   relateScopes?: Readonly<Record<string, RelateEnv>>;
 }
 
-/** The part of an {@link IRContext} that rebuilding a held node list or a
- *  ref needs: tokens, and the scopes of the enclosing `.relate()` calls. */
-type HeldNodesContext = Pick<IRContext, "resolveToken" | "relateScopes">;
-
 /**
  * The operand a wire `(scope, name)` names: the one the `.relate()` call
  * with that scope id bound to the name, for the instance being rebuilt (see
@@ -104,7 +92,7 @@ type HeldNodesContext = Pick<IRContext, "resolveToken" | "relateScopes">;
 function relateOperandFor(
   scope: string,
   name: string,
-  ctx: HeldNodesContext
+  ctx: IRContext
 ): RelateOperand {
   const env = ctx.relateScopes?.[scope];
   if (!env)
@@ -128,10 +116,13 @@ export function constraintFromIR(
   const operands = c.refs.map((r) =>
     relateOperandFor(r.scope, r.selection, ctx)
   );
-  if (c.type === "zAbove" || c.type === "zBelow") {
-    return (Constraint as any)[c.type](...operands);
-  }
-  return (Constraint as any)[c.type](c.options, operands);
+  // CONSTRAINT_FACTORIES ties each constraint's wire options to its factory.
+  const spec = rebuild("constraint", c.type, c.options as Record<string, any>, {
+    children: operands,
+  });
+  if (spec === undefined)
+    throw new Error(`unknown constraint type ${JSON.stringify(c.type)}`);
+  return spec;
 }
 
 // ---------------------------------------------------------------------------
@@ -215,6 +206,10 @@ export function unwrapOpts(value: any, bridge?: DeriveBridge): any {
   if (Array.isArray(value)) {
     return value.map((item) => unwrapOpts(item, bridge));
   }
+  // A value of a unit written by hand (`Tone("muted")`): the unit's wire
+  // type and the value.
+  if (value.type === "unitValue")
+    return unitValue(UnitDefinition.of(value.unit), value.value);
   if (typeof value.__gofish_lambda === "string") {
     if (bridge === undefined) {
       throw new Error(
@@ -233,29 +228,6 @@ export function unwrapOpts(value: any, bridge?: DeriveBridge): any {
 // ---------------------------------------------------------------------------
 // Mark wrappers and field resolution
 // ---------------------------------------------------------------------------
-
-/**
- * Wrap a Mark so its resolved GoFishNode gets `.scope()` called. Triggered
- * by the `__scope: true` flag the Python `@mark` decorator stamps on a
- * Mark's IR. It is the mark a JS `createMark` component is: the node closed
- * as a component, with the modifiers (`.name`, `.label`, `.zOrder`,
- * `.translate`, …) and terminals of every mark on the outside, wherever it
- * sits (a root renders it directly).
- */
-export function wrapWithScope(inner: any): any {
-  // The same closing step a JS `createMark` component gets. (`createMark` no
-  // longer names its node after the data key, since #923, so neither side
-  // names here: `mapMark` chains `.name(spec.name)` when the IR has one.)
-  const scoped = (m: any): Mark<any> =>
-    withMarkKind(
-      (async (data: any, key: any, layerContext: any) =>
-        sealComponent(await m(data, key, layerContext), data)) as Mark<any>,
-      getMarkKind(inner)
-    );
-  return nameableMark(
-    forwardInputsResolver(scoped(inner), [inner], ([m]) => scoped(m))
-  );
-}
 
 export function resolveNameField(
   rawName: any,
@@ -283,14 +255,15 @@ export function resolveRefSelection(
 // Options resolution (color, coord, …)
 // ---------------------------------------------------------------------------
 
-function resolveColorConfig(colorSpec: Record<string, any>): any {
-  if (colorSpec._tag === "palette") return palette(colorSpec.values);
-  if (colorSpec._tag === "gradient") return gradient(colorSpec.stops);
-  return colorSpec;
-}
-
-function resolveCoordConfig(coordSpec: Record<string, any>): any {
-  const { type, ...opts } = coordSpec;
+function resolveCoordConfig(
+  coordSpec: Record<string, any>,
+  ctx: IRContext
+): any {
+  const { type, ...raw } = coordSpec;
+  // The shape a coord reads (`Coord.along(path)`) is a mark again.
+  const accepted = Frontend.COORDS[type]?.fields;
+  const opts =
+    accepted !== undefined ? resolveHeldNodes(accepted, raw, ctx) : raw;
   const coord = rebuild("coord", type, opts);
   if (coord === undefined) {
     throw new Error(`Unknown coord type: ${String(type)}`);
@@ -300,13 +273,18 @@ function resolveCoordConfig(coordSpec: Record<string, any>): any {
 
 /** A `SelectRefIR` as the ref it stands for: `mode` "all" is
  *  `selectAll(layer)` (every node), "one" or absent is `ref(layer)` (one). */
-export const refOfSelect = (spec: { layer: string; mode?: string }) =>
-  spec.mode === "all" ? selectAll(spec.layer) : ref(spec.layer);
+const refOfSelect = (spec: Frontend.SelectRefIR, ctx: IRContext) => {
+  const name = resolveNameField(spec.layer, ctx.resolveToken)!;
+  return spec.mode === "all"
+    ? selectAll(name).path(...(spec.path ?? []))
+    : ref(name as string);
+};
 
 /**
  * The options of a construct with each field whose declared type names nodes
- * (`Frontend.NodeSelectionIR`, a blob's `avoiding` inside `shape`) rebuilt as
- * the refs it stands for: a list of `{ type: "ref", selection }` becomes a
+ * (`Frontend.NodeSelectionIR`, `enclose`'s `avoiding`) rebuilt as
+ * the refs it stands for, and each held mark (`Pattern.repeat`'s unit) as
+ * its mark: a list of `{ type: "ref", selection }` becomes a
  * list of `ref(selection)`, and a `{ type: "select", layer, mode: "all" }`
  * becomes `selectAll(layer)`. The walk follows the descriptor table
  * (`Frontend.mapHeldNodes`); other fields are as given.
@@ -315,7 +293,7 @@ export function resolveNodeRefs(
   kind: Frontend.NodeKind,
   type: string,
   opts: Record<string, any>,
-  ctx: HeldNodesContext
+  ctx: IRContext
 ): Record<string, any> {
   const accepted = Frontend.acceptedFields(kind, type);
   if (accepted === undefined) return opts;
@@ -324,7 +302,7 @@ export function resolveNodeRefs(
 
 /** A `ref` from its IR. A `.relate()` operand (it carries `scope`) is the
  *  ref of the operand that `.relate()` call bound. */
-function refFromIR(r: Frontend.RefMarkIR, ctx: HeldNodesContext): GoFishRef {
+function refFromIR(r: Frontend.RefMarkIR, ctx: IRContext): GoFishRef {
   if (r.scope === undefined)
     return ref(resolveRefSelection(r.selection, ctx.resolveToken));
   return relateOperandFor(r.scope, r.selection as string, ctx).toRef();
@@ -336,34 +314,59 @@ function refFromIR(r: Frontend.RefMarkIR, ctx: HeldNodesContext): GoFishRef {
 function resolveHeldNodes(
   accepted: Readonly<Record<string, { type: Frontend.FieldType }>>,
   opts: Record<string, any>,
-  ctx: HeldNodesContext
+  ctx: IRContext
 ): Record<string, any> {
-  const nodes = (v: any): any =>
-    Array.isArray(v) ? v.map((r) => refFromIR(r, ctx)) : refOfSelect(v);
+  // A held mark (`Pattern.repeat`'s unit, in a paint or a palette) is
+  // rebuilt as any mark is.
+  const nodes = (v: any, held: string): any =>
+    held === "MarkIR"
+      ? mapMark(v, ctx)
+      : Array.isArray(v)
+        ? v.map((r) => refFromIR(r, ctx))
+        : refOfSelect(v, ctx);
   const out: Record<string, any> = { ...opts };
   for (const [key, value] of Object.entries(opts)) {
     const field = accepted[key];
     if (field !== undefined)
-      out[key] = Frontend.mapHeldNodes(field.type, value, nodes);
+      out[key] = readUnitValues(
+        Frontend.mapHeldNodes(field.type, value, nodes)
+      );
   }
   return out;
 }
 
-export function resolveOptions(raw: Record<string, any>): Record<string, any> {
-  const resolved: Record<string, any> = { ...raw };
+/** `value` with each value of a unit on the wire (`{ type: "unitValue" }`,
+ *  a palette's `Tone("accent")`) read back as the unit called with it.
+ *  Only plain objects and lists are walked, so the nodes already rebuilt
+ *  in it are left as they are. */
+function readUnitValues(value: any): any {
+  if (Array.isArray(value)) return value.map(readUnitValues);
   if (
-    resolved.color &&
-    typeof resolved.color === "object" &&
-    "_tag" in resolved.color
-  ) {
-    resolved.color = resolveColorConfig(resolved.color);
-  }
+    value === null ||
+    typeof value !== "object" ||
+    Object.getPrototypeOf(value) !== Object.prototype
+  )
+    return value;
+  if (value.type === "unitValue")
+    return unitValue(UnitDefinition.of(value.unit), value.value);
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, readUnitValues(v)])
+  );
+}
+
+/** Options with a `coord` read back as the coordinate transform it
+ *  names. */
+export function resolveCoordOption(
+  raw: Record<string, any>,
+  ctx: IRContext
+): Record<string, any> {
+  const resolved: Record<string, any> = { ...raw };
   if (
     resolved.coord &&
     typeof resolved.coord === "object" &&
     "type" in resolved.coord
   ) {
-    resolved.coord = resolveCoordConfig(resolved.coord);
+    resolved.coord = resolveCoordConfig(resolved.coord, ctx);
   }
   return resolved;
 }
@@ -398,11 +401,20 @@ function operatorFromIR(
   ctx: IRContext
 ): Operator<any, any> | null {
   const { bridge } = ctx;
-  const { type, translate, label, ...opts } = op as Record<string, any>;
-  let operator = rebuild("operator", type as string, unwrapOpts(opts, bridge), {
-    bridge,
-  });
+  const { type, translate, label, name, ...opts } = op as Record<string, any>;
+  let operator = rebuild(
+    "operator",
+    type as string,
+    resolveNodeRefs("operator", type as string, unwrapOpts(opts, bridge), ctx),
+    { bridge }
+  );
   if (operator === undefined) return null;
+  if (
+    operator &&
+    name !== undefined &&
+    typeof (operator as any).name === "function"
+  )
+    operator = (operator as any).name(name);
   if (
     operator &&
     label !== undefined &&
@@ -434,16 +446,14 @@ function operatorFromIR(
 
 /**
  * Map an array of combinator-child mark specs to runtime children, expanding
- * any `cut` child into its N slice nodes IN PLACE. The pure `cut(source, opts)`
- * returns a `Promise<GoFishNode>[]`, which combinators (Spread/Stack/…) accept
+ * any `cut` child into its N slices IN PLACE. The pure `cut(source, opts)`
+ * returns an array of slice marks, which combinators (Spread/Stack/…) accept
  * directly as children — so the single source of truth for cut's extent
  * resolution (flexbox sizing, absolute-vs-weight mixing, measure-unit checks)
  * stays in JS and is never reimplemented Python-side. Non-`cut` children map
  * through `mapMark` unchanged.
  *
- * The returned array mixes `Mark` functions and resolved slice-node promises;
- * the combinator factories tolerate both (the pure-JS `Spread(opts, cut(...))`
- * spelling relies on the same tolerance).
+ * Every entry of the returned array is a `Mark`.
  */
 export function mapMarkChildren(specs: MarkSpec[], ctx: IRContext): any[] {
   const out: any[] = [];
@@ -487,6 +497,18 @@ function relateCallback(relate: RelateIR, ctx: IRContext): RelateFn {
   };
 }
 
+/** `value` with every `firstFit` choice in it (`Frontend.FirstFitIR`, in an
+ *  option field whose type declares one) read back as a choice. */
+function choicesFromIR<T>(value: T): T {
+  return Frontend.walk(value, (v) =>
+    Frontend.isPlainObject(v) &&
+    v.type === "firstFit" &&
+    Array.isArray(v.alternatives)
+      ? firstFit(v.alternatives.map(choicesFromIR))
+      : undefined
+  ) as T;
+}
+
 /** Build a single mark from its IR spec. Recurses into combinator children.
  *  `ctx.inputRefs`, when supplied, is the array of real `GoFishRef`s a mark-fn's
  *  input held — an `{__inputRef: i}` sentinel anywhere in the (possibly
@@ -517,7 +539,7 @@ export function mapMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
 /**
  * `mark` with the modifiers its IR carries, chained in the order a JS
  * author writes them: `.translate(...)`, `.name(...)`, `.zOrder(...)`,
- * `.hidden(...)`. A `zOrder` or `hidden` is a constant, or a Python function
+ * `.hidden(...)`, `.tooltip(...)`. A `zOrder` or `hidden` is a constant, or a Python function
  * (`{__gofish_lambda}`), which the mark resolves over the inputs it is
  * applied to (`inputsResolver`), as it calls a JS `.zOrder((d) => ...)` per
  * input.
@@ -529,6 +551,7 @@ function withMarkMeta<M>(
     name?: unknown;
     zOrder?: unknown;
     hidden?: unknown;
+    tooltip?: unknown;
   },
   ctx: IRContext
 ): M {
@@ -544,6 +567,28 @@ function withMarkMeta<M>(
   if (spec.hidden != null && typeof out.hidden === "function") {
     out = out.hidden(unwrapOpts(spec.hidden, ctx.bridge));
   }
+  if (spec.tooltip != null && typeof out.tooltip === "function") {
+    out = out.tooltip(spec.tooltip === true ? undefined : spec.tooltip);
+  }
+  return out;
+}
+
+/** `mark` with a `.label(accessor, opts)` chained per entry of its IR's
+ *  `label` list, in order. */
+function withLabels(
+  mark: Mark<any>,
+  labels: LabelSpec[] | undefined,
+  ctx: IRContext
+): Mark<any> {
+  let out: any = mark;
+  if (typeof out.label !== "function") return out;
+  for (const { accessor, ...opts } of labels ?? [])
+    out = out.label(
+      accessor,
+      Object.keys(opts).length > 0
+        ? resolveHeldNodes(Frontend.LABEL_OPTIONS, opts, ctx)
+        : undefined
+    );
   return out;
 }
 
@@ -551,6 +596,12 @@ function withMarkMeta<M>(
 function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
   const { bridge, resolveToken, inputRefs } = ctx;
   const spec = markSpec as any;
+
+  // A choice among marks (`Frontend.FirstFitIR`): the choice of their marks.
+  if (spec.type === "firstFit")
+    return firstFit(
+      (spec.alternatives as MarkSpec[]).map((alt) => mapMark(alt, ctx))
+    ) as unknown as Mark<any>;
 
   // `{__inputRef: i}` sentinel — round-trip back to the real `GoFishRef` a
   // mark-fn's input held (see `encodeInputRefs` in registry.ts), rather than
@@ -676,7 +727,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
   }
 
   // Combinator-form marks: a layout operator (`spread`, `layer`, `arrow`,
-  // `treemap`, Porter-Duff) used as a mark, with explicit nested children.
+  // `tile`, Porter-Duff) used as a mark, with explicit nested children.
   if (spec.__combinator) {
     const childMarks = mapMarkChildren(
       (spec.children ?? []) as MarkSpec[],
@@ -687,7 +738,7 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
     const opts = resolveNodeRefs(
       "combinator-mark",
       spec.type,
-      resolveOptions(unwrapOpts(spec.options ?? {}, bridge)),
+      resolveCoordOption(unwrapOpts(spec.options ?? {}, bridge), ctx),
       ctx
     );
     let mark = rebuild("combinator-mark", spec.type, opts, {
@@ -700,18 +751,20 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
       mark = (mark as any).relate(relateCallback(spec.relate, ctx));
     }
     if (spec.__scope) {
-      mark = wrapWithScope(mark);
+      mark = componentMark(mark);
     }
+    if (Array.isArray(spec.label)) mark = withLabels(mark, spec.label, ctx);
     return withMarkMeta(mark, spec, ctx);
   }
 
-  // `name`, `zOrder` and `hidden` are not factory options: `withMarkMeta`
+  // `name`, `zOrder`, `hidden` and `tooltip` are not factory options: `withMarkMeta`
   // applies them below.
   const {
     type,
     name: _name,
     zOrder: _zOrder,
     hidden: _hidden,
+    tooltip: _tooltip,
     ...rest
   } = spec as any;
   // Label is an array of `{accessor, ...opts}` specs — pull out and call the
@@ -739,19 +792,9 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
   if (mark === undefined) {
     throw new Error(`Unknown mark type: ${String(type)}`);
   }
-  if (labelSpecs && typeof (mark as any).label === "function") {
-    for (const labelObj of labelSpecs) {
-      const { accessor, ...labelOpts } = labelObj;
-      mark = (mark as any).label(
-        accessor,
-        Object.keys(labelOpts).length > 0
-          ? resolveHeldNodes(Frontend.LABEL_OPTIONS, labelOpts, ctx)
-          : undefined
-      );
-    }
-  }
+  mark = withLabels(mark, labelSpecs, ctx);
   if (spec.__scope) {
-    mark = wrapWithScope(mark);
+    mark = componentMark(mark);
   }
   return withMarkMeta(mark, spec, ctx);
 }
@@ -773,13 +816,14 @@ export function readIR<T = any>(json: T | string): T {
 }
 
 /**
- * A chart's data, by its IR: the rows of the table it names (an array that
- * may carry column types, `setColumnTypes`, which the chart reads as it reads
- * its own `schema`'s, and its `schema` wins), a selection of named marks, or
+ * A chart's data, by its IR: the rows of the table it names, typed with the
+ * reference's `values` (`typed`, over the column types a host's decode put
+ * on the rows, `setColumnTypes`), a selection of named marks, or
  * the empty scope, which `LayerBuilder` (or the mark machinery, in a mark
  * position) binds to the rows of the enclosing scope.
  */
 function dataFromIR(data: Frontend.DataIR, ctx: IRContext): unknown {
+  if (Array.isArray(data)) return data.map((d) => refOfSelect(d, ctx));
   switch (data.type) {
     case "table": {
       const rows = ctx.tables[data.id];
@@ -788,12 +832,17 @@ function dataFromIR(data: Frontend.DataIR, ctx: IRContext): unknown {
           `a chart names table "${data.id}", which its payload does not carry`
         );
       }
-      return rows;
+      return typedRows(rows, data);
     }
     case "select":
-      return refOfSelect(data);
+      return refOfSelect(data, ctx);
     case "previous-tier":
       return PREVIOUS_LAYER_MARKS;
+    case "domain": {
+      const source = domain(data.field);
+      if (data.ticks !== undefined) return source.ticks(data.ticks);
+      return data.sample === undefined ? source : source.sample(data.sample);
+    }
     default:
       throw new Error(
         `unknown chart data type ${JSON.stringify((data as any).type)}`
@@ -816,9 +865,24 @@ function chartFromIR(chartSpec: ChartSpec, ctx: IRContext): ChartBuilder<any> {
     if (op) operators.push(op);
   }
   const mark = mapMark(chartSpec.mark, ctx);
-  const resolvedOptions = resolveOptions(
-    ((chartSpec as any).options ?? {}) as Record<string, any>
-  );
+  // A chart's options are read like any construct's, by their declared
+  // types (`Frontend.CHART_OPTIONS`): a palette's `Pattern.repeat` unit is
+  // its mark again.
+  // A choice among them (`Frontend.FirstFitIR`) is the choice of each read
+  // so, and a choice inside them is a choice again.
+  const readOptions = (options: Record<string, any>) =>
+    resolveHeldNodes(
+      Frontend.CHART_OPTIONS,
+      resolveCoordOption(choicesFromIR(options), ctx),
+      ctx
+    );
+  const specOptions = ((chartSpec as any).options ?? {}) as Record<string, any>;
+  const resolvedOptions =
+    specOptions.type === "firstFit"
+      ? firstFit(
+          (specOptions.alternatives as Record<string, any>[]).map(readOptions)
+        )
+      : readOptions(specOptions);
   const chartData = dataFromIR(chartSpec.data, ctx);
 
   // Cast the flow chain: `chart(...).flow(...).mark(...)` is typed with
@@ -869,8 +933,11 @@ export interface RenderIROptions {
   w?: number;
   h?: number;
   axes?: AxesOptions;
-  legend?: boolean;
+  legend?: LegendOptions;
   debug?: boolean;
+  /** Whether a note the checks find is thrown as an error
+   *  (`GoFishRenderOptions.strict`). */
+  strict?: boolean;
 }
 
 /** Drop undefined fields, so a render option the host left unset is absent
@@ -888,8 +955,7 @@ function definedFields<T extends Record<string, unknown>>(o: T): Partial<T> {
  * `ChartBuilder`, a `LayerBuilder`, or a mark. A root holds anything a mark
  * position does, so it rebuilds as one ({@link mapMark}), reading the
  * document's `tables` (a table may carry column types, `setColumnTypes`,
- * which the chart reads as it reads its own `schema`'s, and its `schema`
- * wins). `bridge` runs the Python callbacks the IR names, and answers each
+ * which a reference's `values` type over). `bridge` runs the Python callbacks the IR names, and answers each
  * call with its reply read the same way. Building throws synchronously on a
  * bad document.
  */
@@ -918,6 +984,6 @@ export function renderIR(
   renderOptions: RenderIROptions,
   bridge?: DeriveBridge
 ): Promise<View> {
-  const options: any = definedFields({ ...renderOptions });
+  const options: any = choicesFromIR(definedFields({ ...renderOptions }));
   return buildIR(doc, bridge).render(container, options);
 }

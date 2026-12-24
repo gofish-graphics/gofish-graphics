@@ -18,7 +18,11 @@
 // so importing back through `lib.ts` would create a cycle that resolves at
 // module-load. Importing directly from each source module keeps the
 // dependency graph acyclic.
+import { legend } from "../ast/legends/guides";
 import {
+  arrow,
+  offset as offsetOp,
+  position,
   ribbon,
   enclose,
   atop,
@@ -28,7 +32,6 @@ import {
   filter,
   resolve as resolveOp,
   join as joinOp,
-  selectAll,
   intersect,
   layer,
   line,
@@ -51,28 +54,40 @@ import { spread, stack } from "../ast/graphicalOperators/spread";
 import { scatter } from "../ast/graphicalOperators/scatter";
 import { group } from "../ast/graphicalOperators/group";
 import { table } from "../ast/graphicalOperators/table";
-import { arrow } from "../ast/graphicalOperators/arrow";
-import { position } from "../ast/graphicalOperators/position";
-import { treemap } from "../ast/graphicalOperators/treemap";
+import { tile } from "../ast/graphicalOperators/tile";
 import { pack } from "../ast/graphicalOperators/pack";
 import { partition } from "../ast/graphicalOperators/partition";
+import { attach } from "../ast/marks/attach";
 // `cut` (the pure slice primitive, returns an array of slice node promises)
 // and `cutMark` (the expand-mark form) — the deserializer dispatches
 // between them by context: a `cut` IR node used as a chart `.mark(...)` →
 // `cutMark`, used as a combinator child → expanded into slices via `cut`.
-// `offset` is the public node operator a `{type:"offset"}` IR node maps to.
+// `offset` is the combinator a `{type:"offset"}` IR node maps to.
 // These need recursive `mapMark` of their `source`/`children`, and they are
 // not in the descriptor table, so they're applied directly in fromJSON.ts
 // rather than through `FACTORIES`.
 import { cut as cutSlices, cutMark } from "../ast/graphicalOperators/cut";
-import { offset as offsetOp } from "../ast/graphicalOperators/offset";
 import { fieldPredicate } from "../ast/fieldExpr";
 import { polar } from "../ast/coordinateTransforms/polar";
 import { clock } from "../ast/coordinateTransforms/clock";
 import { wavy } from "../ast/coordinateTransforms/wavy";
 import { geo } from "../ast/coordinateTransforms/geo";
+import { ternary } from "../ast/coordinateTransforms/ternary";
+import { along } from "../ast/coordinateTransforms/along";
+import { envelope } from "../ast/coordinateTransforms/envelope";
+import { spiral } from "../ast/coordinateTransforms/spiral";
 import { GoFishRef } from "../ast/_ref";
-import { copyColumnTypes } from "../ast/schema";
+import {
+  Constraint,
+  type ConstraintRef,
+  type ConstraintSpec,
+} from "../ast/constraints";
+import {
+  copyColumnTypes,
+  getColumnTypes,
+  typed,
+  type ColumnEntry,
+} from "../ast/schema";
 import { Frontend } from "gofish-ir";
 
 export type { ChartBuilder, Mark, Operator };
@@ -217,6 +232,36 @@ export async function callBridge(
   return { reply: { ...reply, tables }, inputRefs };
 }
 
+/** The rows a table reference names, typed with its `keys` and `values`,
+ *  when it has them (each a record of traits, which `typed` reads as it is). A bridge
+ *  call's reply names the rows a callback returned the same way.
+ *
+ *  The only types `rows` carry here are the ones a host's decode attached
+ *  (a time, `HasInteger`; `setColumnTypes`): the host's own `typed` calls
+ *  arrive as the reference's entries, one record per column. So an entry
+ *  with no traits, `{}`, keeps the decode's type, and any other entry
+ *  replaces it. */
+export const typedRows = (
+  rows: unknown[],
+  ref: Frontend.TableRef
+): unknown[] => {
+  if (ref.keys === undefined && ref.values === undefined) return rows;
+  const decoded = getColumnTypes(rows) ?? {};
+  const over = (
+    entries: Record<string, Record<string, unknown>> | undefined
+  ): Record<string, ColumnEntry> | undefined =>
+    entries &&
+    Object.fromEntries(
+      Object.entries(entries).map(([column, entry]) => [
+        column,
+        Object.keys(entry).length === 0 && decoded[column] !== undefined
+          ? decoded[column]
+          : (entry as ColumnEntry),
+      ])
+    );
+  return typed(rows, { keys: over(ref.keys), values: over(ref.values) });
+};
+
 /**
  * Call a derive or an accessor through `bridge` and return the list its
  * reply names, as the bridge decoded it (rows may carry column types,
@@ -230,16 +275,17 @@ export async function callForRows(
 ): Promise<any[]> {
   if (rows.length === 0) return [];
   const { reply } = await callBridge(bridge, lambdaId, rows);
-  // A derive's or an accessor's reply names a table by contract.
-  const { id } = reply.root as Frontend.TableRef;
-  const result = reply.tables?.[id];
+  // A derive's or an accessor's reply names a table by contract, with the
+  // column types the callback typed its rows with (`typed`), if any.
+  const ref = reply.root as Frontend.TableRef;
+  const result = reply.tables?.[ref.id];
   if (result === undefined) {
     throw new Error(
       `callback ${lambdaId} answered without the table of rows its root ` +
         `names (${JSON.stringify(reply.root)})`
     );
   }
-  return result;
+  return typedRows(result, ref);
 }
 
 /**
@@ -252,7 +298,8 @@ export async function callForRows(
  * across the kinds, apart from those dual forms.
  *
  * The serialize test fails when a descriptor has no entry here (or in
- * {@link OPERATOR_BUILDERS}), or when an entry has no descriptor.
+ * {@link OPERATOR_BUILDERS}, or for a constraint in
+ * {@link CONSTRAINT_FACTORIES}), or when an entry has no descriptor.
  */
 export const FACTORIES: Record<string, (...args: any[]) => any> = {
   // Leaf marks.
@@ -264,6 +311,7 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   image,
   polygon,
   blank,
+  legend: ({ field, legend: member }) => legend(field, member),
   region,
   // Relational marks: a leaf in a chart's `.mark(...)`, a combinator over
   // explicit children.
@@ -277,7 +325,7 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   scatter,
   group,
   table,
-  treemap,
+  tile,
   pack,
   // Operator-only: its children come from the cells of its key.
   partition,
@@ -285,6 +333,7 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   layer,
   position,
   arrow,
+  attach,
   // The compositing operators (#1267).
   union,
   intersect,
@@ -298,7 +347,62 @@ export const FACTORIES: Record<string, (...args: any[]) => any> = {
   clock,
   wavy,
   geo,
+  ternary,
+  along,
+  envelope,
+  spiral,
 };
+
+/** A constraint's wire options, by its type. */
+type ConstraintOptionsIR<T extends Frontend.ConstraintIR["type"]> = Extract<
+  Frontend.ConstraintIR,
+  { type: T }
+>["options"];
+
+/**
+ * The factory that rebuilds each constraint (gofish-ir's `CONSTRAINTS`), as
+ * `(options, refs)`. Constraints are their own namespace of wire types
+ * (`position` is also a combinator mark), so they are looked up here by
+ * their kind, not in {@link FACTORIES}. Each entry is typed by the wire's
+ * `ConstraintIR` and passes the options to its `Constraint` factory as they
+ * are, so an option the factory renames or retypes is a compile error here.
+ * `zAbove` and `zBelow` take their two refs as `(a, b)`.
+ */
+export const CONSTRAINT_FACTORIES: {
+  [T in Frontend.ConstraintIR["type"]]: (
+    options: ConstraintOptionsIR<T>,
+    refs: ConstraintRef[]
+  ) => ConstraintSpec;
+} = {
+  align: (options, refs) => Constraint.align(options, refs),
+  distribute: (options, refs) => Constraint.distribute(options, refs),
+  position: (options, refs) => Constraint.position(options, refs),
+  // The validator holds a nest to exactly two refs, [outer, inner].
+  nest: (options, refs) =>
+    Constraint.nest(options, refs as [ConstraintRef, ConstraintRef]),
+  zAbove: (_options, [a, b]) => Constraint.zAbove(a, b),
+  zBelow: (_options, [a, b]) => Constraint.zBelow(a, b),
+};
+
+/** The constraints whose wire node has options (not `zAbove`/`zBelow`). */
+type OptionedConstraint = Extract<
+  Frontend.ConstraintIR,
+  { options: object }
+>["type"];
+/** Each wire option key, as `"<type>.<key>"`, that its constraint's factory
+ *  options lack: none, unless a JS option was renamed. (A call above checks
+ *  the types, but an optional key the factory does not name passes it.) */
+type UnknownWireOption = {
+  [T in OptionedConstraint]: `${T}.${Exclude<
+    keyof ConstraintOptionsIR<T>,
+    keyof NonNullable<Parameters<(typeof Constraint)[T]>[0]>
+  > &
+    string}`;
+}[OptionedConstraint];
+// A renamed option fails to compile here, naming it: Property
+// '"distribute.order"' is missing in type '{}'.
+const noUnknownWireOption: Record<UnknownWireOption, never> = {};
+void noUnknownWireOption;
 
 /**
  * Operators whose IR is not their factory's options object, so rebuilding
@@ -309,7 +413,8 @@ export const OPERATOR_BUILDERS: Record<
   (opts: Record<string, any>, bridge?: DeriveBridge) => Operator<any, any>
 > = {
   // The IR names a Python lambda: the rebuilt operator calls it through the
-  // bridge and types the returned rows by the operator's `schema`.
+  // bridge, and types the returned rows as a JS function's result, with the
+  // types the reply carries.
   derive: (opts, bridge) => {
     const lambdaId = opts.lambdaId;
     if (!lambdaId) {
@@ -331,23 +436,12 @@ export const OPERATOR_BUILDERS: Record<
       );
     }
     // Data always flows as a list, so the lambda gets the list itself.
-    // `derive` types what it returns with `schema`, as it does a JS
-    // function's result.
-    return derive((d: any[]) => callForRows(bridge, lambdaId, d), {
-      schema: opts.schema,
-    });
+    return derive((d: any[]) => callForRows(bridge, lambdaId, d));
   },
-  // The IR names the layer to resolve against as a string; the factory takes
-  // a selection.
+  // The factory takes the columns as its first argument.
   resolve: (opts) => {
-    if (typeof opts.from !== "string") {
-      throw new Error(
-        "resolve operator IR is missing a string `from` (the layer name to " +
-          "resolve against) — the Python/JS emitters always include it."
-      );
-    }
     return resolveOp(opts.cols as string[], {
-      from: selectAll(opts.from),
+      from: opts.from as GoFishRef,
       key: opts.key as string | undefined,
     });
   },
@@ -355,7 +449,10 @@ export const OPERATOR_BUILDERS: Record<
   // predicate function `field(name).between(...)` builds from it.
   filter: (opts) => filter(fieldPredicate(opts.predicate)),
   // The factory takes the right-hand table as its first argument.
-  join: (opts) => joinOp(opts.right as any[], { on: opts.on as string }),
+  join: (opts) =>
+    joinOp(opts.right as any[], {
+      on: opts.on as string | Record<string, string>,
+    }),
   // The factory takes the prefix as its only argument.
   log: (opts) => log(opts.prefix),
 };
@@ -369,7 +466,9 @@ export const OPERATOR_BUILDERS: Record<
  * The kind decides the call. An operator, a leaf mark or a coord is
  * `factory(opts)`, and a combinator mark is `factory(opts, children)`: a
  * dual-form factory reads a second argument as the combinator form's
- * children, so an operator must not get one. A descriptor's `positional`
+ * children, so an operator must not get one. A constraint is called as a
+ * combinator mark is, with its refs as the children, from
+ * {@link CONSTRAINT_FACTORIES}. A descriptor's `positional`
  * field goes first, before the rest of the options
  * (`geo(projection, { lon, lat })`); a required one that is missing
  * throws, naming it. Only an {@link OPERATOR_BUILDERS} entry
@@ -386,7 +485,9 @@ export function rebuild(
   if (kind === "operator" && Object.hasOwn(OPERATOR_BUILDERS, type)) {
     return OPERATOR_BUILDERS[type](opts, bridge);
   }
-  const factory = FACTORIES[type];
+  const factories: Record<string, (...args: any[]) => any> =
+    kind === "constraint" ? CONSTRAINT_FACTORIES : FACTORIES;
+  const factory = factories[type];
   if (factory === undefined) return undefined;
   const { positional } = table[type];
   let args: unknown[] = [opts];
@@ -402,7 +503,7 @@ export function rebuild(
     }
     args = [first, rest];
   }
-  return kind === "combinator-mark"
+  return kind === "combinator-mark" || kind === "constraint"
     ? factory(...args, children)
     : factory(...args);
 }

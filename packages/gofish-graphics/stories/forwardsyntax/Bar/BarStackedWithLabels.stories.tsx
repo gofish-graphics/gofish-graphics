@@ -38,9 +38,9 @@ export const Default: StoryObj<Args> = {
       )
       .mark(
         rect({ h: "count", fill: "species" }).label("species", {
-          position: "center",
+          placement: "center",
           color: "white",
-          fontSize: 12,
+          font: { size: 12 },
         })
       )
       .render(container);

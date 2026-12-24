@@ -49,7 +49,9 @@ gf.layer([
 
 ```ts
 ref(name: string): GoFishRef;                // singular; see ref mark for all forms
-selectAll(layerName: string | Token): GoFishRef[]; // one ref per matching node
+selectAll(layerName: string | Token): SelectAll; // one ref per matching node
+selectAll(layerName).a.b;                    // the nodes a path finds in each
+chart([selectAll("a"), selectAll("b")]);     // one selection after another
 ```
 
 `ref` has several other inline forms (Token, path, direct node) — see the
@@ -58,10 +60,10 @@ as chart data alongside `selectAll`.
 
 ## Parameters
 
-| Parameter   | Type              | Description                                                                        |
-| ----------- | ----------------- | ---------------------------------------------------------------------------------- |
-| `name`      | `string`          | The name of the layer to reference (registered via `.name()` on a mark)            |
-| `layerName` | `string \| Token` | The name `selectAll` gathers: a string, or a `createName` token given to `.name()` |
+| Parameter   | Type              | Description                                                                            |
+| ----------- | ----------------- | -------------------------------------------------------------------------------------- |
+| `name`      | `string`          | The name of the layer to reference (registered via `.name()` on a mark or an operator) |
+| `layerName` | `string \| Token` | The name `selectAll` gathers: a string, or a `createName` token given to `.name()`     |
 
 ## Singular as data: exactly one
 
@@ -91,13 +93,99 @@ overlay marks position themselves relative to it, and `ref.datum` is **that
 node's data bag**.
 
 ```ts
-const bars = gf.selectAll("bars"); // GoFishRef[]
-bars[0].datum; // the raw row-bag behind the first bar
+gf.chart(gf.selectAll("bars")).flow(
+  // bars: GoFishRef[]; bar.datum: the raw row-bag behind one bar
+  gf.derive((bars) => bars.filter((bar) => bar.datum.length > 1))
+);
 ```
 
 See [`ref.datum`](/js/api/marks/ref#datum) for what the bag contains (a 1-row
 array for a fully-split leaf, all the partition's rows for an auto-summed
 aggregate).
+
+An operator can be named too. `spread({ by: "lake", dir: "x" }).name("lakes")`
+files each group the spread makes under `"lakes"`, so `selectAll("lakes")` is
+one ref per lake, and `ref.datum` is that lake's rows. A callout on one group:
+
+```ts
+chart(seafood)
+  .flow(
+    spread({ by: "lake", dir: "x" }).name("lakes"),
+    stack({ by: "species", dir: "y" })
+  )
+  .mark(rect({ h: "count", fill: "species" }))
+  .layer(
+    chart([{ ref: "Lake B", note: "most fish" }])
+      .flow(resolve(["ref"], { from: selectAll("lakes") }))
+      .mark((rows) =>
+        layer(
+          rows.map((r) =>
+            spread({ dir: "y", spacing: 4, alignment: "middle" }, [
+              text({ text: r.note }),
+              r.ref,
+            ])
+          )
+        )
+      )
+  );
+```
+
+See [`.name()` on operators](/js/api/core/mark#operator-name).
+
+## Paths {#paths}
+
+`selectAll(name).a.b` is the plural of [`ref(token).a.b`](/js/api/marks/ref).
+Each segment steps into every node selected so far and keeps every node it
+finds. A string segment is a name in the node's scope: a part a
+[`createMark`](/js/api/core/mark) component named with `createName`, or
+a set of its [anchors](/js/api/core/mark#anchors). A number is the child at that
+position.
+
+```ts
+gf.chart(nodes)
+  .flow(
+    gf.spread({ by: "depth", dir: "x" }),
+    gf.spread({ by: "name", dir: "y" })
+  )
+  .mark(
+    gf
+      .rect({ w: 12, h: "value" })
+      .anchors({
+        in: gf
+          .flow(
+            gf.join(links, { on: { name: "target" } }),
+            gf.stack({ by: "id", dir: "y" })
+          )
+          .anchor({ at: "x-start", size: "value" }),
+        out: gf
+          .flow(
+            gf.join(links, { on: { name: "source" } }),
+            gf.stack({ by: "id", dir: "y" })
+          )
+          .anchor({ at: "x-end", size: "value" }),
+      })
+      .name("nodes")
+  )
+  .layer(
+    gf
+      .chart([gf.selectAll("nodes").out, gf.selectAll("nodes").in])
+      .flow(gf.group({ by: "id" }))
+      .mark(gf.ribbon({ fill: "source", opacity: 0.45 }))
+  );
+```
+
+- **Order** — the nodes keep the order of the nodes they were found in and,
+  within one, tree order.
+- **A missing name** — a node with no such name gives nothing. When none of
+  the nodes has it, it is an error that lists the names there are.
+- **`.path(...segments)`** — `selectAll("nodes").path("in")` is
+  `selectAll("nodes").in`. A name that a ref uses itself, such as `name`, needs
+  `.path("name")`.
+
+## Lists of selections {#lists}
+
+`chart([selectAll("days").down, selectAll("moods").up])` is the nodes of each
+selection, one after another. Every item of the list is a `selectAll(...)`.
 
 ## Why a ref, not a "selection"?
 

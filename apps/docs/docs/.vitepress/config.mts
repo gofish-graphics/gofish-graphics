@@ -525,12 +525,18 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "chart", link: "/js/api/core/chart" },
-                { text: "Schema", link: "/js/api/core/schema" },
+                { text: "typed", link: "/js/api/core/typed" },
+                {
+                  text: "Tone / TextStyle / Theme",
+                  link: "/js/api/core/theme",
+                },
                 { text: "Calendar", link: "/js/api/core/calendar" },
                 { text: "flow", link: "/js/api/core/flow" },
                 { text: "mark", link: "/js/api/core/mark" },
                 { text: "layer", link: "/js/api/core/layer" },
-                { text: "percent / fr", link: "/js/api/core/lengths" },
+                { text: "tooltip", link: "/js/api/core/tooltip" },
+                { text: "percent / fr / em", link: "/js/api/core/lengths" },
+                { text: "fun", link: "/js/api/core/fun" },
                 { text: "render", link: "/js/api/core/render" },
                 { text: "export (SVG)", link: "/js/api/core/export" },
               ],
@@ -584,9 +590,19 @@ export default defineConfig({
               items: [{ text: "Curve", link: "/js/api/curve" }],
             },
             {
-              text: "Bin",
+              text: "Baseline",
               collapsed: true,
-              items: [{ text: "Bin", link: "/js/api/bin" }],
+              items: [{ text: "Baseline", link: "/js/api/baseline" }],
+            },
+            {
+              text: "Binning",
+              collapsed: true,
+              items: [{ text: "Binning", link: "/js/api/binning" }],
+            },
+            {
+              text: "Dist",
+              collapsed: true,
+              items: [{ text: "Dist", link: "/js/api/dist" }],
             },
             {
               text: "Shape",
@@ -594,9 +610,43 @@ export default defineConfig({
               items: [{ text: "Shape", link: "/js/api/shape" }],
             },
             {
-              text: "Place",
+              text: "Placement",
               collapsed: true,
-              items: [{ text: "Place", link: "/js/api/place" }],
+              items: [{ text: "Placement", link: "/js/api/placement" }],
+            },
+            {
+              text: "Legend",
+              collapsed: true,
+              items: [
+                { text: "Legend", link: "/js/api/legend" },
+                { text: "legend", link: "/js/api/legends/legend" },
+                { text: "domain", link: "/js/api/legends/domain" },
+              ],
+            },
+            {
+              text: "Spacing",
+              collapsed: true,
+              items: [{ text: "Spacing", link: "/js/api/spacing" }],
+            },
+            {
+              text: "Font",
+              collapsed: true,
+              items: [{ text: "Font", link: "/js/api/font" }],
+            },
+            {
+              text: "Effect",
+              collapsed: true,
+              items: [{ text: "Effect", link: "/js/api/effect" }],
+            },
+            {
+              text: "Merge",
+              collapsed: true,
+              items: [{ text: "Merge", link: "/js/api/merge" }],
+            },
+            {
+              text: "Pattern",
+              collapsed: true,
+              items: [{ text: "Pattern", link: "/js/api/pattern" }],
             },
             {
               text: "Reactivity",
@@ -650,12 +700,18 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: "chart", link: "/python/api/core/chart" },
-                { text: "Schema", link: "/python/api/core/schema" },
+                { text: "typed", link: "/python/api/core/typed" },
+                {
+                  text: "Tone / TextStyle / Theme",
+                  link: "/python/api/core/theme",
+                },
                 { text: "Calendar", link: "/python/api/core/calendar" },
                 { text: "flow", link: "/python/api/core/flow" },
                 { text: "mark", link: "/python/api/core/mark" },
                 { text: "layer", link: "/python/api/core/layer" },
-                { text: "percent / fr", link: "/python/api/core/lengths" },
+                { text: "tooltip", link: "/python/api/core/tooltip" },
+                { text: "percent / fr / em", link: "/python/api/core/lengths" },
+                { text: "fun", link: "/python/api/core/fun" },
                 { text: "render", link: "/python/api/core/render" },
                 { text: "export (SVG)", link: "/python/api/core/export" },
               ],
@@ -713,9 +769,19 @@ export default defineConfig({
               items: [{ text: "Curve", link: "/python/api/curve" }],
             },
             {
-              text: "Bin",
+              text: "Baseline",
               collapsed: true,
-              items: [{ text: "Bin", link: "/python/api/bin" }],
+              items: [{ text: "Baseline", link: "/python/api/baseline" }],
+            },
+            {
+              text: "Binning",
+              collapsed: true,
+              items: [{ text: "Binning", link: "/python/api/binning" }],
+            },
+            {
+              text: "Dist",
+              collapsed: true,
+              items: [{ text: "Dist", link: "/python/api/dist" }],
             },
             {
               text: "Shape",
@@ -723,9 +789,43 @@ export default defineConfig({
               items: [{ text: "Shape", link: "/python/api/shape" }],
             },
             {
-              text: "Place",
+              text: "Placement",
               collapsed: true,
-              items: [{ text: "Place", link: "/python/api/place" }],
+              items: [{ text: "Placement", link: "/python/api/placement" }],
+            },
+            {
+              text: "Legend",
+              collapsed: true,
+              items: [
+                { text: "Legend", link: "/python/api/legend" },
+                { text: "legend", link: "/python/api/legends/legend" },
+                { text: "domain", link: "/python/api/legends/domain" },
+              ],
+            },
+            {
+              text: "Spacing",
+              collapsed: true,
+              items: [{ text: "Spacing", link: "/python/api/spacing" }],
+            },
+            {
+              text: "Font",
+              collapsed: true,
+              items: [{ text: "Font", link: "/python/api/font" }],
+            },
+            {
+              text: "Effect",
+              collapsed: true,
+              items: [{ text: "Effect", link: "/python/api/effect" }],
+            },
+            {
+              text: "Merge",
+              collapsed: true,
+              items: [{ text: "Merge", link: "/python/api/merge" }],
+            },
+            {
+              text: "Pattern",
+              collapsed: true,
+              items: [{ text: "Pattern", link: "/python/api/pattern" }],
             },
             {
               text: "GoTree",
@@ -743,6 +843,7 @@ export default defineConfig({
         icon: "github",
         link: "https://github.com/gofish-graphics/gofish-graphics",
       },
+      { icon: "discord", link: "https://discord.gg/RTKDYBBybB" },
     ],
   },
 });

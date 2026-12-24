@@ -6,7 +6,23 @@ QuarterlyBars is exempt: its row labels come from a JS format function.
 import math
 from datetime import datetime, timedelta, timezone
 
-from gofish import chart, scatter, spread, derive, line, circle, rect, Domain, Trait, Unit, Calendar
+from gofish import (
+    chart,
+    scatter,
+    spread,
+    derive,
+    line,
+    circle,
+    rect,
+    Domain,
+    Trait,
+    Unit,
+    Calendar,
+    typed,
+    Cell,
+    partition,
+    stack,
+)
 
 DAY = timedelta(days=1)
 
@@ -44,11 +60,11 @@ def _readings():
     return out
 
 
-# Datetimes: a datetime column is a time without a schema entry.
+# Datetimes: a datetime column is a time without a `typed` entry.
 READINGS = _readings()
 
 # Hourly readings in New York across the spring daylight saving change, as
-# epoch milliseconds read in the schema's zone.
+# epoch milliseconds read in the zone they are typed with.
 NEW_YORK = [
     {
         "time": 1709960400000 + h * 3600000,  # Mar 9 2024, midnight in New York
@@ -94,9 +110,9 @@ VISITS = _visits()
 
 def story_daily_line():
     return (
-        chart(PRICES, schema={"date": Unit.time()}, w=560, h=200)
-        .flow(scatter(by="date", x="date", y="price"))
-        .mark(line(stroke="steelblue", stroke_width=2)),
+        chart(typed(PRICES, values={"date": Unit.time()}), w=560, h=200).mark(
+            line(x="date", y="price", stroke="steelblue", stroke_width=2)
+        ),
         {},
     )
 
@@ -104,8 +120,7 @@ def story_daily_line():
 def story_hourly_line():
     return (
         chart(READINGS, w=560, h=200)
-        .flow(scatter(by="time", x="time", y="temp"))
-        .mark(line(stroke="steelblue", stroke_width=2)),
+        .mark(line(x="time", y="temp", stroke="steelblue", stroke_width=2)),
         {},
     )
 
@@ -113,13 +128,10 @@ def story_hourly_line():
 def story_daylight_saving_zone():
     return (
         chart(
-            NEW_YORK,
-            schema={"time": Unit.time(zone="America/New_York")},
+            typed(NEW_YORK, values={"time": Unit.time(zone="America/New_York")}),
             w=560,
             h=200,
-        )
-        .flow(scatter(by="time", x="time", y="load"))
-        .mark(line(stroke="steelblue", stroke_width=2)),
+        ).mark(line(x="time", y="load", stroke="steelblue", stroke_width=2)),
         {},
     )
 
@@ -127,11 +139,9 @@ def story_daylight_saving_zone():
 def story_event_timeline():
     return (
         chart(
-            RELEASES,
-            schema={"date": Unit.time()},
+            typed(RELEASES, values={"date": Unit.time()}),
             axes={"x": True, "y": False},
             w=560,
-            h=80,
         )
         .flow(scatter(by="name", x="date"))
         .mark(circle(r=5, fill="steelblue")),
@@ -142,21 +152,18 @@ def story_event_timeline():
 def story_week_over_month_rows():
     return (
         chart(
-            VISITS,
-            schema={"day": Unit.time()},
+            typed(VISITS, values={"day": Unit.time()}),
             axes={"x": {"levels": [Calendar.week, Calendar.month]}, "y": True},
             w=560,
             h=200,
-        )
-        .flow(scatter(by="day", x="day", y="visits"))
-        .mark(line(stroke="steelblue", stroke_width=2)),
+        ).mark(line(x="day", y="visits", stroke="steelblue", stroke_width=2)),
         {},
     )
 
 
 def story_vertical_daily_dots():
     return (
-        chart(PRICES, schema={"date": Unit.time()}, w=300, h=480)
+        chart(typed(PRICES, values={"date": Unit.time()}), w=300, h=480)
         .flow(scatter(by="date", x="price", y="date"))
         .mark(circle(r=1.5, fill="steelblue")),
         {},
@@ -180,9 +187,54 @@ def story_monthly_highs():
     return (
         chart([p for p in PRICES if p["date"].startswith("2024")], w=480, h=200)
         .flow(
-            derive(_monthly_highs, schema={"month": Unit(domain=Domain.discrete(MONTHS), traits=[Trait.ordered()])}),
+            derive(
+                lambda rows: typed(
+                    _monthly_highs(rows),
+                    values={
+                        "month": Unit(
+                            domain=Domain.discrete(MONTHS), traits=[Trait.ordered()]
+                        )
+                    },
+                )
+            ),
             spread(by="month", dir="x"),
         )
         .mark(rect(h="price", fill="steelblue")),
+        {},
+    )
+
+
+# Units shipped from two warehouses each month of 2025; no row holds August.
+_SHIPPED = [
+    (1, 120, 80), (2, 135, 90), (3, 150, 110), (4, 160, 105),
+    (5, 170, 125), (6, 185, 140), (7, 175, 150), (9, 190, 160),
+    (10, 205, 170), (11, 230, 190), (12, 260, 210),
+]
+SHIPPED = [
+    {"warehouse": w, "month": f"2025-{m:02d}", "units": n}
+    for m, north, south in _SHIPPED
+    for w, n in (("North", north), ("South", south))
+]
+
+
+def story_monthly_shipments_by_warehouse():
+    return (
+        chart(
+            typed(
+                SHIPPED,
+                keys={
+                    "warehouse": {},
+                    "month": Cell([Calendar.year, Calendar.month]),
+                },
+                values={"units": Unit("units", traits=[Trait.summable()])},
+            ),
+            w=560,
+            h=220,
+        )
+        .flow(
+            partition(by="month", dir="x"),
+            stack(by="warehouse", dir="y"),
+        )
+        .mark(rect(h="units", fill="warehouse")),
         {},
     )

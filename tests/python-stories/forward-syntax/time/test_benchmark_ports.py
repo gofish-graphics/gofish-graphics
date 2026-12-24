@@ -1,11 +1,21 @@
-"""Equivalent of TimeBenchmarkPorts.stories.tsx — Forward Syntax/Time/Benchmark Ports.
-
-CircleTimeline is exempt: it sizes each circle in a JS function mark.
-"""
+"""Equivalent of TimeBenchmarkPorts.stories.tsx — Forward Syntax/Time/Benchmark Ports."""
 
 from datetime import datetime, timezone
 
-from gofish import chart, scatter, stack, group, ribbon, line, blank, Unit, Color, Curve
+from gofish import (
+    chart,
+    circle,
+    scatter,
+    spread,
+    stack,
+    group,
+    ribbon,
+    line,
+    Unit,
+    Color,
+    Curve,
+    typed,
+)
 
 # A synthetic store's sales per category and quarter (the benchmark's
 # `quarterly-sales.json`).
@@ -86,9 +96,23 @@ def _epoch_ms(date):
 
 def story_stacked_area():
     return (
-        chart(QUARTERLY_SALES, schema={"date": Unit.time()}, w=520, h=330)
-        .flow(scatter(by="date", x="date"), stack(by="category", dir="y"))
-        .mark(ribbon(h="sales", fill="category", curve=Curve.linear())),
+        chart(typed(QUARTERLY_SALES, values={"date": Unit.time()}), w=520, h=330)
+        .flow(stack(by="category", dir="y"))
+        .mark(ribbon(x="date", h="sales", fill="category", curve=Curve.linear())),
+        {},
+    )
+
+
+def story_circle_timeline():
+    # Area proportional to sales. A circle placed at a date is a glyph, so
+    # its size is a scale of its own, not a length on the time axis.
+    return (
+        chart(typed(QUARTERLY_SALES, values={"date": Unit.time()}), w=440)
+        .flow(
+            spread(by="category", dir="y", spacing=60),
+            scatter(by="date", x="date", alignment="middle"),
+        )
+        .mark(circle(area="sales", fill="category", opacity=0.8)),
         {},
     )
 
@@ -119,24 +143,26 @@ def story_surplus_deficit_line():
             {"date": d["date"], "side": "Deficit", "balance": min(d["balance"], 0)},
         )
     ]
-    schema = {"date": Unit.time()}
+    values = {"date": Unit.time()}
     return (
         chart(
-            area,
-            schema=schema,
-            color=Color.palette({"Surplus": "#2a9d8f", "Deficit": "#e76f51"}),
+            typed(area, values=values),
+            scales={"discrete": {"color": Color.palette({"Surplus": "#2a9d8f", "Deficit": "#e76f51"})}},
             w=560,
             h=340,
         )
-        .flow(group(by="side"), scatter(by="date", x="date"))
-        .mark(ribbon(h="balance", fill="side", curve=Curve.linear()))
-        # The line: invisible anchors at the monthly values, then a line
-        # through them.
+        .flow(group(by="side"))
+        .mark(ribbon(x="date", h="balance", fill="side", curve=Curve.linear()))
         .layer(
-            chart(rows, schema=schema)
-            .flow(scatter(by="date", x="date", y="balance"))
-            .mark(blank())
-        )
-        .layer(line(stroke="#222", stroke_width=1.5, curve=Curve.linear())),
+            chart(typed(rows, values=values)).mark(
+                line(
+                    x="date",
+                    y="balance",
+                    stroke="#222",
+                    stroke_width=1.5,
+                    curve=Curve.linear(),
+                )
+            )
+        ),
         {},
     )

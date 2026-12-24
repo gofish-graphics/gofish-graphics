@@ -6,6 +6,8 @@ group: Rendering
 status: stable
 covers:
   - packages/gofish-graphics/src/ast/gofish.tsx
+  - packages/gofish-graphics/src/ast/choice/firstFit.ts
+  - packages/gofish-graphics/src/ast/choice/score.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
   - packages/gofish-graphics/src/ast/displayList/paintSVG.tsx
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
@@ -13,6 +15,10 @@ covers:
   - packages/gofish-ir/src/display-list/schema.ts
   - packages/gofish-ir/src/display-list/render.ts
   - packages/gofish-ir/src/display-list/composite.ts
+  - packages/gofish-ir/src/display-list/pattern.ts
+  - packages/gofish-ir/src/display-list/defs.ts
+  - packages/gofish-graphics/src/ast/paint.ts
+  - packages/gofish-graphics/src/ast/patternUnits.ts
 ---
 
 # Rendering
@@ -86,9 +92,11 @@ pins the root's start edge to the frame's start, which already includes any desc
 so adding it would count it twice (#574). See
 [Underlying Space](/internals/core/underlying-space).
 
-**Chrome is ordinary content.** Axes, axis titles, the legend column and the
-colorbar are elaborated as ordinary y-down shapes, in rings around the node that
-owns them (the root, for titles and the legend). Their seating constraints run in
+**Chrome is ordinary content.** Axes, axis titles, the legend column (its
+length entries, swatches or colorbar) are elaborated as ordinary y-down shapes, in rings around the node that
+owns them: the root, for titles and the legend, and a chart or layer that
+owns a scale (`scales`), for that scale's axis and, for a color scale, its
+own legend beside itself. Their seating constraints run in
 the ring's axis order like any other constraint, and the sides are chosen with the
 same `axisDirection` (a title follows its axis line; the legend tops out with the
 content: the `end` of a y that grows upward, the `start` of one that reads top-down).
@@ -112,14 +120,28 @@ and the y title is simply rotated `-90°`.
 path maps each of its control points through `toPixel` and re-serializes
 (`pathToPixelSVG` in `lowerHelpers.ts`), with no resampling. `toPixel` never
 resamples. A coordinate transform does: a closed ring of layout points (a
-`polygon`, or a `region` with an outline) is lowered by `ringItem`
+`polygon`, a `region`, or a `rect` that bends on both axes) is lowered by `ringItem`
 (`lowerHelpers.ts`), which draws the ring straight under a linear coordinate space
 and, under any other, maps it through the space with adaptive resampling
 (`transformPath(..., { resample: true })`), so a straight edge in data space draws as
-the curve the space makes of it. Only then does it go through `toPixel`.
+the curve the space makes of it. Only then does it go through `toPixel`. Where the
+ring covers a whole cycle of a coordinate, `ringItem` draws it without the edges at the
+cycle's two ends (see [Coordinate flattening](/internals/layout/coord-flattening)).
 A rectangle's corner radii follow SVG's rule, in one helper (`cornerRadii` in
 `lowerHelpers.ts`) that `rect` and `enclose`'s box both use: one of `rx` and `ry`
 given is both, and neither is the shape's own default (0 for `rect`, 2 for the box).
+
+A text, an image or a label is not bent by a coordinate transform. It is placed:
+its box's center goes through the transform, and every point it draws moves by
+that same shift (`placedShift` in `lowerHelpers.ts`), so it keeps its size and
+stays upright, as a rect with no embedded axis does. A `layer({ box: true })` is
+placed the same way, and its parts are drawn inside it in pixels. The point that
+goes through the transform is the one its position names: its start on an axis
+where it has `x` or `y`, and its center on an axis where it has neither, so a
+box at `y` is placed by its bottom center. A label also reads the page
+direction an axis of the space takes at a point (`pageDirection`), the image of a
+short step along it, so its pixel gap goes the way "out" goes on the page, and it
+clears what its mark drew there (see [Labels](/internals/frontend/labels)).
 
 ## The lower pass
 
@@ -138,7 +160,10 @@ via `INTERNAL_lower`, which:
 - looks up the node's `_lower` method (its per-primitive lowering — the extension
   point), and the session `toPixel`;
 - calls `_lower({ intrinsicDims, transform, renderData, coordinateTransform, toPixel },
-children, node)`, which returns that node's `DisplayItem[]` fragment.
+children, node)`, which returns that node's `DisplayItem[]` fragment;
+- records that fragment on the render session (`drawn`, which the driver resets each
+  lowering), so a node that lowers later can read what an earlier one drew: a label
+  under a coordinate transform is placed against its mark's drawing.
 
 `.label(...)` contributes nothing special here. It used to lower a raw `TextItem`
 alongside the labeled mark's own fragment (`lowerLabelItems`); a label is now
@@ -146,18 +171,23 @@ alongside the labeled mark's own fragment (`lowerLabelItems`); a label is now
 (`src/ast/labels/elaborate.tsx`, the same technique `elaborateChrome` uses for tick
 labels), so by the time `bake`/`INTERNAL_lower` see the tree, a label is just an
 ordinary sibling shape with its own `_lower` fragment.
+A tooltip's box is lowered the same way, after the labels
+(`src/ast/tooltip/tooltip.ts`): by the time the tree is lowered, it is an
+`enclose` of texts on the render root, painted last, with a circle on the
+point of a line's focused row.
 
 The display list is the **concatenation of every node's fragment**. A node with no
 `_lower` draws only its children, which `bake` lowers directly, so it reaches
 `INTERNAL_lower` only when it has none: then it draws nothing (an operator over a
-group with no rows, such as an empty cell's `pack` or `treemap`). A node with
+group with no rows, such as an empty cell's `pack` or `tile`). A node with
 children and no `_lower` throws: the migration is complete, so every shipping shape
 and every bake boundary supplies one.
 
 A shape's `_lower` switches on the per-axis **`embedded`** flag to decide
 point (0 embedded axes — drawn at pixel size at the transformed center) /
 line (1 — the embedded axis sweeps through the transform into an arc) /
-area (2 — both axes sweep into a wedge). That flag is authored before layout by
+area (2 — both axes sweep: a rect's corners into a wedge, an ellipse's
+outline into a bent oval). That flag is authored before layout by
 the `resolveEmbedding` pass (wired into the pipeline in `gofish.tsx`; see
 [Layout & Render Passes](/internals/layout/passes) and
 [Underlying Space](/internals/core/underlying-space)): a value-sized dim embeds
@@ -202,7 +232,7 @@ Whatever its kind, a boundary that paints its children in turn (`coord`, `box`,
 rule the bake uses, so a z constraint that parts inside a boundary takes effect there.
 A compositor lowers each of its operands as a subtree (`lowerSubtree`, over
 `bakeSubtree` in `bake.ts`, the one-child walk `bakeChildren` runs per child), so an
-operand that only places its children, a `pack` or a `treemap`, lowers its leaves.
+operand that only places its children, a `pack` or a `tile`, lowers its leaves.
 It paints one result from its operands, so it has no
 order to take: it calls `assertNoPaintOrder`, which throws if a z constraint parts at
 it (see [How a layer orders its children](/internals/layout/coord-flattening#how-a-layer-orders-its-children)).
@@ -226,20 +256,62 @@ The item kinds are `rect`, `ellipse`, `path`, `text`, `image`, `group` and
 `composite`. The first five are leaf primitives in absolute pixels with resolved
 `style` (fill/stroke/opacity/…, already mapped through the color scales; a
 label's halo sets `paintOrder: "stroke"` and `strokeLinejoin: "round"`, which
-both backends write as SVG attributes). The last two carry structure the
+both backends write as SVG attributes; a tooltip's box and marker set
+`pointerEvents: "none"`, written as `pointer-events`, so it is no pointer
+target). Any item may carry a `title`, a mark's `.tooltip()` text, which a
+static drawing writes as the item's SVG `<title>` child (a composite's, as the
+first child of its group), made in the SVG namespace, since a browser shows
+no HTML `<title>` inside an svg; a live chart, which draws its tooltip as
+marks, writes none. The last two carry structure the
 flat-absolute fold cannot express on its own:
 
 - **`group`** — an affine transform group, for the rare `box`/`frame` `scale` a flat
-  list can't fold away, and the group a node with a `filter` option draws its whole
-  drawing in (`drawFilter.ts`). Its `filter` is a CSS filter value
-  (`{ kind: "css", value: "grayscale(1)" }`, which `Filter.grayscale` lowers to) or
-  `{ kind: "luminanceToAlpha" }`, which has no CSS function, so a backend writes an
-  SVG `<filter>` def with an `feColorMatrix type="luminanceToAlpha"` in sRGB, once per
-  render that uses it (`usesLuminanceToAlpha`), from `LUMINANCE_TO_ALPHA_FILTER`
-  (`composite.ts`), which both backends write from. Its id is the render's own,
-  drawn from the counter the composite ids come from (`paintDocument` in
-  `paintSVG.tsx`, `displayListToSVG`), so two visualizations on one page do not
-  share it. A
+  list can't fold away, and the group a node with an `effect` option draws its whole
+  drawing in (`drawEffect.ts`). Its `filter` is an SVG filter,
+  `{ region, primitives }`: a chain of filter primitives (`feGaussianBlur`,
+  `feTurbulence`, ...) as `{ tag, attrs, children }`, and the region they run over,
+  in page pixels. Every `Effect` member lowers to one: a list of effects is one
+  chain, each effect reading the result of the one before it (the first reads
+  `SourceGraphic`) and naming its own results after its place in the list, so no
+  two share a name. `Effect.grayscale` is an `feColorMatrix` with the Filter Effects spec's matrix, not
+  CSS `grayscale()`, which WebKit ignores on SVG (#1330). The region is the node's
+  box on the page (`pageBoxOf` in `_node.ts`: `intrinsicDims` placed by its
+  transform, bounded through its space's coordinate transform, then `toPixel`;
+  `INTERNAL_lower` computes it at most once, on first read, and hands the same
+  box to the node's `lower` as `pageBox`) grown by the outlines drawn past it (the
+  most `strokeOverhang` of the node and the nodes under it, `outlineReach`), a
+  declared slack of 4 pixels for other ink past the box (antialiasing, a glyph's
+  overhang, a miter tip; a shortcut until the region is the drawn bounds, #1437),
+  and the
+  pixels its effects reach past it (`NodeFilter.pad`: a shadow's offset and blur, a
+  wobble's amount), in `userSpaceOnUse`, so a flat line
+  keeps a region and a whole figure's region follows its own box (`filterOver`,
+  `GoFishNode.filtered`). Both backends collect the distinct SVG filters of a render
+  (`documentDefs` in `defs.ts`, one walk with `walkItems` in `schema.ts` that
+  gathers the pattern defs too, allocating nothing per item) and write one
+  `<filter>` def each, with
+  `filterAttributes` and `filterMarkup` (the Solid backend sets the markup as the
+  def's `innerHTML`, which keeps the primitives out of its templates).
+  Each id is the render's own, so two visualizations on one page do not share one:
+  the Solid backend draws it from a page-wide counter (`paintDocument` in
+  `paintSVG.tsx`) and passes the render's defs down the painting, so a live
+  attribute evaluated later still reads its own render's ids; the string backend
+  (`displayListToSVG`) puts a hash of the document in front of every id, so the
+  same document is always written the same. It passes its defs and its id
+  counter down the writing, and hashes the document only when it names a first
+  def, so a document with none is never hashed. Both number composites,
+  filters and patterns in one count. Both backends take the group's `filter` attribute from
+  `filterAttribute` (`filter.ts`): `url(#id)` of the def. The
+  filter runs after layout, so an effect never moves a box. An effect covers
+  the drawing of the node it is set on. A chart's labels are drawn in a
+  tier of their own inside the chart, so the effect of a mark, or of a layer
+  inside the chart, does not filter them, and a layer around a whole chart
+  filters everything in it, labels included.
+  A `chart`'s `effect` covers the chart with its chrome: the axes pass moves
+  it onto the outermost chrome ring (`wrapPreservingIdentity`'s
+  `carryEffect`, in `axes/elaborate.tsx`), and the label tier, which sits
+  inside the chart, is filtered with it. A tooltip is an overlay over the
+  render root and is never filtered. A
   filtered node is a bake boundary (`GoFishNode.isBakeBoundary()`): a filtered `layer`
   lowers its own subtree, so the filter sees it as one picture, and a filtered
   node with no lowering of its own (a `spread` a `createMark` returns) lowers its
@@ -345,6 +417,59 @@ item becomes `<rect x y width height …/>`, an `ellipse` becomes `<ellipse cx c
 and so on. The only painter-side cleverness is reconstructing the `composite`
 mask-and-blend-mode graphs and assigning their deterministic def ids.
 
+### Pattern paints
+
+A style's `fill` or `stroke` is a `Paint`: a color string, or a `PatternPaint`
+(`display-list/schema.ts`). A `PatternPaint` carries its tile size `w` × `h`, an
+`angle` (counterclockwise on the screen), an `origin` in page pixels, an
+optional `background`, and its `unit`: the display items of one copy of the
+picture, in the tile's own pixels. A patterned bar is still one `rect` item; only
+its paint differs.
+
+Both painters turn each distinct `PatternPaint` into one `<pattern>` def with
+`patternUnits="userSpaceOnUse"` and write `url(#…)` on the shape
+(`display-list/pattern.ts`: `patternAttributes`, `patternContent`, and
+`paintAttribute` for the `fill` or `stroke` value, keyed by `patternKey` so
+equal paints share one def, gathered with the filters by `documentDefs`). The
+unit's items are painted inside the def by the same item painter, so a unit can
+hold any primitive.
+
+The paint is built before lowering. A node takes its `fill` and `stroke` as
+its `paints`, and the patterns among them are its `patterns`. The color pass,
+which runs once per render before `layout()`, binds the data paints of each
+pattern's unit in the scope of the node the pattern paints, and returns every
+pattern the tree paints with and every color scale it made (`PaintsFound`).
+`layout()` runs `layoutPatterns` (`ast/patternUnits.ts`) once, right after
+`fitColorDomains`, so a pattern drawn in a gradient has its domain. It builds
+each pattern a scale maps a value to (a palette of patterns), from the values
+the scale maps, with no rows, into that scale's `patterns` map, kept apart from
+its `color` map. Then each gathered pattern has its unit laid out by `layout()`
+itself in a session of its own (the unit's nodes hold their bindings from the
+color pass), and lowered with
+`lowerToDisplayList`. Every mark lays out its own unit; marks whose tiles come
+out equal share one def through `patternKey`. So the legend of each scope,
+whose pattern swatches are sized from the tiles and filled with the built
+patterns anchored to each swatch's box, and every lowering find them built.
+`tileOf` (`ast/paint.ts`) cuts the tile from the
+unit's ink (`inkOf`, a `BoundingBox` from `util/bbox.ts`), half of each stroke
+included by the rule a mark's outline follows (`outlinePaint`), plus the
+pattern's spacing, and shifts it so the ink starts on a whole pixel. Text in a
+unit is an error until the display list measures text (#1437), and so is a unit
+whose ink is not finite, because a position or size in it is not a finite
+number. A shape's `lower` then calls `resolvePaint` with the box it draws on
+the page: the `pageBox` its `lower` is given, or, for a shape drawn in by an
+`inset`, that box through `toPageBox`. It returns the color, or the tile with
+its origin (a palette's pattern through the `patterns` map of the scale the
+value is bound to): `[0, 0]`
+for `anchor: "page"`, the corner of the box the shape draws for
+`anchor: "box"`. Under a coordinate transform that corner is the corner of the
+box's bounds on the page, so for a wedge or a band it is the corner of the
+bounding box of the whole shape, not a corner of the warped shape. Since
+`origin` and `angle` are page pixels, a coordinate transform bends the shape and
+leaves the pattern straight. A tween does not interpolate a pattern, as it does not
+interpolate a color: the moving mark wears the paint of the keyframe nearest
+the playhead (`sampleRun` in `graphicalOperators/tween.tsx`).
+
 ## How the live `render()` wires it together
 
 The orchestrator `render()` in `gofish.tsx` is now small. `layout()` has already
@@ -391,8 +516,8 @@ signal during resolve), three things change; when it is absent — the common ca
   patches only that attribute — no re-lower, no re-layout. A `"text"` slot
   overrides text content while the box keeps its measured size, and a slot named
   after one of the item's own geometry fields (`x`, `y`, `w`, `h`, `cx`, `cy`,
-  `rx`, `ry`, `d`) overrides that field, which is how a mark moves without being
-  laid out again — see [Reactivity](/internals/frontend/reactivity). What the
+  `rx`, `ry`, `d`, a group's `transform`) overrides that field, which is how a
+  mark moves without being laid out again — see [Reactivity](/internals/frontend/reactivity). What the
   item carries statically is what serialization and hit-testing see.
 - **Frame publication.** Before painting, `render()` publishes the lowered
   `items`, the root `posScales` (data → layout pixels, read off the placed root
@@ -407,14 +532,21 @@ signal during resolve), three things change; when it is absent — the common ca
   container over, the old chart is torn down entirely: its root and its
   runtime, which detaches its listeners and drops it from every input it read.
 - **The `View` handle.** `gofish()` returns a `View` for the chart it mounted:
-  `{ container, warnings, unmount() }`. `warnings` reads the chart state's
+  `{ container, warnings, diagnostics, unmount() }`. `warnings` reads the chart state's
   latest layout warnings, which each layout replaces (see
   [Layout warnings](/internals/layout/passes#layout-warnings)); the state
-  also keeps the warnings it has printed, so a re-render prints none twice. Every public `render` returns one, synchronously
+  also keeps the warnings it has printed, so a re-render prints none twice.
+  `diagnostics` reads the latest layout's notes from the checks that read the
+  data's merges (`RenderSession.diagnostics`, see [Underlying
+  Space](/internals/core/underlying-space)), which are never printed. Every public `render` returns one, synchronously
   for a node and as a `Promise<View>` wherever a resolve comes first (a chart
   builder, a mark or combinator surface, a component thunk; `gofish()` reifies
   a function child, thunk or mark, through `resolveMarkResult`, which calls it
-  with `NO_ROWS`). `unmount()` runs
+  with `NO_ROWS`). The thunk resolves into a root registry of its own, built
+  with the render's registrar (`new LayerContext(undefined, registrar)`), so
+  the inputs it reads register with this chart and no other (see
+  [Reactivity](/internals/frontend/reactivity)). That same build is the root's
+  `rebuild`, so a rebuild resolves with the same registrar. `unmount()` runs
   the full teardown, `disposeChart(container)`, but only while the container's
   state is still the object the view was made with. That identity check is
   what makes `unmount()` idempotent (the first call clears the state) and
@@ -437,20 +569,105 @@ The mechanism is: `data-gf-id` is the hit-test hook; the side table + JSX
 attribute calls are the paint reactivity; the runtime carries neither — it owns
 scheduling, event dispatch, and hit-testing only.
 
-## Laying out more than once: `label.angle: "auto"`
+## Choices
 
-Every render path reaches layout through `runLayout`, which normally runs the
-pipeline once (`layoutOnce`). The one exception is an axis with
-`label.angle: "auto"`: `runLayout` then hands off to
-`layoutWithAutoLabelAngles` (`axes/autoLabelAngle.ts`), which builds and lays out
-the chart once per candidate angle, scores the finished label geometry per label
-row, and returns the winning `LayoutData` (laying out once more when the rows
-chose different angles). `LayoutData.legendFields` (the fields a rendered
-legend shows) lets it warn when a hidden category row is left unnamed. Paint
-then proceeds from that data
-exactly as above. Because layout writes each node's box once, each run needs a
-fresh tree, which comes from the root's `rebuild` (set by the surface that built
-it). See [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto).
+Every render path reaches layout through `runLayout`, and a spec without
+choices is laid out once (`layoutOnce`). A choice is a `firstFit([a, b, c])`
+value (`choice/firstFit.ts`), or the category row nearest the plot on an axis
+whose `label.angle` is `"auto"`. A spec with choices stands for the ordered
+list of straightline specs, the specs with each choice replaced by one of its
+alternatives. One
+`firstFit` value is one choice wherever it appears, and with several choices
+the one written later gives way first: `[a, b]` then `[x, y]` is tried as ax,
+ay, bx, by.
+
+**The engine.** `firstPassing(start, run, score, passes)` runs one straightline
+spec at a time, from the one the tree in hand was built as, as a `Straightline`: the alternatives taken by the choices met so
+far, in the order they were met. A build or a layout meets a choice and asks
+the `Straightline` for its alternative (`pick`), the first one unless the
+current spec names another. After a run, `next()` advances the last choice met
+that has alternatives left and forgets every choice met after it, so a choice
+met only under one alternative of another is tried only there. A run whose
+`Straightline` met no choice is the only one, and it is not scored. At most
+`MAX_TRIES` (64) specs are laid out: past that the render warns and draws the
+best of those tried. The limit is a count and not a time, so a spec draws the
+same on every machine.
+
+Choices are met in the order they are written in: a chart builder reads its
+options before its flow and its mark (`resolveNodes`), and a combinator builds
+its children in order (`resolveEach`). The exception is the first build of a
+spec, which builds children at the same time, so that a slow one (a Python
+`derive`) does not hold up the others. It takes the first alternative of every
+choice, so its result is the first spec's whatever the order. But the picks it
+records may be in another order, so when the first spec does not pass and it met
+several choices, `next()` gives the same spec again, built in the written order,
+and the search goes on from there. That is one more layout, and the same spec
+draws the same whatever finishes first.
+
+A second exception is what the render makes late, the charts of `domain(...)`
+and the legends (see [Legends](/internals/frontend/legends#late-nodes-guides-follow-the-axis-rule)).
+A choice in the mark of one is met during the layout, after every choice of the
+build, so it gives way before them wherever it is written. Such a part is
+made again on each try's own tree, and nothing of it is carried over.
+
+**Where a choice is replaced.** A choice is replaced where its value is read,
+by `straightline(value, line)`, which copies a plain value with each choice in
+it replaced: a mark position (`resolveMarkResult`), a chart's options
+(`ChartBuilder.options`), the render options (`runLayout`), and the nearest
+category row of an `"auto"` axis (`autoRowSetting`). The build-time places
+read the `Straightline` from the build's
+`LayerContext.straightline`, which each child context inherits, and the
+layout-time places from `RenderSession.straightline`. A root context made
+inside a user call (a mark the code of a component calls directly) takes the
+one of that call, which `withStraightline` scopes as
+`withRegistrar` scopes the registrar (see
+[Reactivity](/internals/frontend/reactivity#the-registrar-scope)). A choice met with
+neither throws: it is outside a render.
+
+**The check.** `runLayout` lays out each straightline spec on a fresh tree,
+which comes from the root's `rebuild` (set by the surface that built it: the
+builder terminals and the `gofish()` component thunk), together with the
+render options that spec renders with, since a chart's own options fill in the
+render's. The render's interaction runtime, which the render terminal adds to
+the options after the first resolve, is carried into every try.
+`scoreLayout` (`choice/score.ts`) scores the finished layout:
+`[pixels drawn past the size, label overlap area, overlapping label pairs]`,
+read off the layout's warnings and the box of every painted label (axis labels
+and the text of `.label()`, `collectLabelBoxes`; a label node's box is centered
+on the middle of its extent, as it is lowered). The first spec with no pixels
+past the size and no overlapping pair is drawn; when none passes, the one with
+the least score, the earlier on a tie. When the spec has no `firstFit` the
+author wrote, the pixels past the size are not counted: its only choice is an
+`"auto"` angle, and hiding the labels would otherwise win whenever the graphic
+draws past its size for a reason of its own. Each try is a full build
+and layout, with no work shared between tries. A node built before the render
+has no `rebuild`, and a rebuild may meet a node laid out before (`await
+chart(...).resolve()`, put in a spec), which layout cannot write again. The build, or the layout that makes the legends, stops there (`BuiltOnce`, in `resolveMarkResult`), before
+it writes on the node, so the tree laid out before stays whole and can still be
+drawn. A ref is a value and not a part: a later build places a copy of it. When
+a node was built once, no other spec can be laid out. If the spec has a `firstFit`
+the author wrote, `runLayout` throws. If its only choice is an `"auto"` axis
+(`Straightline.authored` is false), it warns and draws the layout in hand, so
+a responsive chart does not fail when it gets narrow. A combinator is a mark, so its
+children are built with the spec that holds it, and none of them is such a node.
+
+**What is checked in every alternative.** An error in one alternative should
+not wait for the size that draws it. A choice where no option takes one is an
+error at the call (`rejectChoices`, which reads the option's type in the
+descriptor table), and `label.hidden` on a continuous axis is an error when any
+alternative of the render's `axes` has it (`checkHiddenLabels`), as it is with no
+choice.
+
+**What is not a choice.** A numeric axis draws fewer ticks when its labels
+would overlap, but that needs no second layout: every step's ticks are laid
+out, and `thinTicks` (`axes/thinTicks.ts`), run right after the layout, stops
+all but one step's from painting. So a chart with no choice is built and laid
+out once, and the check reads only the ticks that paint. See
+[Tick steps](/internals/frontend/axes#tick-steps).
+
+After the choice, `warnUnlabeledRows` warns about the hidden category rows of
+the chosen layout (see
+[Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto)).
 
 ## `toDisplayList`: stopping at the IR
 

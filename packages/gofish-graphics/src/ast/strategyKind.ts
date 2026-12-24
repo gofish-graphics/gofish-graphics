@@ -3,7 +3,7 @@
  * options is a value as it is, and calling it sets options:
  * `Curve.monotone` is `Curve.monotone()`, `Calendar.month` is
  * `Calendar.month()`, and `Calendar.month({ every: 3 })` sets its step. A
- * kind with a required option stays a call only (`Bin.step(0.5)`). d3 does
+ * kind with a required option stays a call only (`Binning.step(0.5)`). d3 does
  * the same (`d3.timeMonth`, `d3.curveMonotoneX`), and so do SwiftUI's
  * leading-dot values.
  *
@@ -17,11 +17,12 @@
  * Options enter through a few doors, and each replaces a bare kind by its
  * value once, there, at any depth ({@link kindValue},
  * {@link withKindValues}): a chart's options (`chart(data, options)`), an
- * operator's and a mark's options (`createOperator`, `createMark`,
+ * operator's and a mark's options (`createOperator`, `layer`, `createMark`,
  * `createRelationalMark`), a `.bin(...)` partition (`checkBinStep`), and an
  * axis's `levels` (`levelsFromOption`, which render options reach without
- * passing a chart). So no reader of a strategy, the IR encoder included,
- * ever sees a function.
+ * passing a chart). `curveName` and `displayFilter` read a bare kind
+ * themselves. So no reader of a strategy, the IR encoder included, ever sees
+ * a function.
  */
 
 import { Frontend } from "gofish-ir";
@@ -33,18 +34,36 @@ const BARE: unique symbol = Symbol("gofish.bareKind");
  *  arguments, which can also be called like the factory. */
 export type BareKind<F extends (opts?: never) => object> = F & ReturnType<F>;
 
+/** Whether the kind `label` (`"Merge.none"`) takes its params as
+ *  arguments, as its family declares in gofish-ir's `STRATEGIES`
+ *  (`positional`). */
+const takesArguments = (label: string): boolean => {
+  const [family, name] = label.split(".");
+  const kinds = (
+    Frontend.STRATEGIES as Record<
+      string,
+      { kinds: Record<string, { positional?: readonly string[] }> }
+    >
+  )[family]?.kinds;
+  return (kinds?.[name]?.positional?.length ?? 0) > 0;
+};
+
 /**
  * The bare kind of a factory whose options are all optional. `label` names
  * the kind in errors (`"Curve.arc"`). A call takes one options object, or
- * nothing.
+ * nothing; a kind whose family declares its params positional
+ * (`Merge.none("overlapping")`) takes them as arguments, and its factory
+ * checks them.
  */
 export function bareKind<F extends (opts?: never) => object>(
   label: string,
   make: F
 ): BareKind<F> {
   const value = make();
+  const positional = takesArguments(label);
   const kind = ((opts?: unknown) => {
     if (
+      !positional &&
       opts !== undefined &&
       (opts === null || typeof opts !== "object" || Array.isArray(opts))
     ) {
@@ -106,3 +125,23 @@ export const given = <T extends object>(opts: T): Partial<T> =>
   Object.fromEntries(
     Object.entries(opts).filter(([, v]) => v !== undefined)
   ) as Partial<T>;
+
+/** `value` with each option it leaves unset filled in with the default its
+ *  family declares for it (gofish-ir's `STRATEGIES`), so a strategy's
+ *  defaults are written once. An option with no declared default stays
+ *  unset, so read those from `value` itself. */
+export function withDefaults<V extends { kind: string }>(
+  family: Frontend.StrategyFamilyName,
+  value: V
+): Required<V> {
+  const kinds = Frontend.STRATEGIES[family].kinds as Record<
+    string,
+    { params?: Record<string, { default?: unknown }> }
+  >;
+  const declared = Object.fromEntries(
+    Object.entries(kinds[value.kind]?.params ?? {})
+      .filter(([, p]) => p.default !== undefined)
+      .map(([k, p]) => [k, p.default])
+  );
+  return { ...declared, ...given(value) } as Required<V>;
+}

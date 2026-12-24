@@ -1,39 +1,38 @@
 """Equivalent of gofish-gotree/stories/gallery/OrthogonalGridEmbedding.stories.tsx."""
 
-import math
-
-from gofish import Coord, Curve, circle
+from gofish import Coord, Curve, Spacing, circle, fr
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES
 
 
 def node(d):
-    return circle(r=7, fill=by_depth()(d), stroke="#08306b", stroke_width=1)
+    return circle(
+        r=7,
+        fill=GOTREE_BLUES[min(d["depth"], 2)],
+        stroke="white",
+        stroke_width=1,
+    )
 
 
 def story_orthogonal_grid_embedding():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
-            link={"curve": Curve.linear(), "stroke": "#90a4ae", "stroke_width": 1.5},
+            link={
+                "curve": Curve.orthogonal(turn="start", bend="y"),
+                "stroke": "#5f5f5f",
+                "stroke_width": 1.4,
+            },
             parent_child=combine(
                 x={"kind": "align", "alignment": "middle"},
-                y={
-                    "kind": "distribute",
-                    "spacing": 138,
-                    "anchor": "middle",
-                },
+                y={"kind": "distribute", "spacing": Spacing.pitch(fr(1))},
             ),
             sibling=combine(
-                x={
-                    "kind": "distribute",
-                    "spacing": (2 * math.pi) / 6,
-                    "anchor": "middle",
-                },
-                y={"kind": "align", "alignment": "middle"},
+                x={"kind": "distribute", "slot": fr(1)},
+                y={"kind": "align", "alignment": "baseline"},
             ),
             coord=Coord.clock(),
         ),
-        {},
+        {"w": 500, "h": 500},
     )

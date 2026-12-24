@@ -34,8 +34,15 @@ chart(catchLocationsArray)
   .flow(scatter({ by: "lake", x: "x", y: "y" }))
   .mark(
     chart({ coord: Coord.clock() }) // no data → inherits this lake's partition
-      .flow(stack({ by: "species", dir: "x", h: 20 }))
-      .mark(rect({ w: "count", fill: "species" }))
+      .flow(
+        stack({
+          by: "species",
+          dir: "x",
+          h: 20,
+          size: field("count").normalize(),
+        })
+      )
+      .mark(rect({ fill: "species" }))
   );
 ```
 
@@ -99,8 +106,8 @@ Calling `.label()` more than once appends rather than overwrites — each call
 adds its own label (e.g. a value centered inside a bar plus a category name
 above it), and all of them round-trip through the IR as an array. See the
 [labels guide](/js/guides/labels#multiple-labels-per-mark) for the full
-options list, including `fontFamily`/`fontWeight`/`fontStyle`. A label's
-`position` may also be a value of the [`Place`](/js/api/place) family, which
+options list, including `font`. A label's
+`placement` may also be a value of the [`Placement`](/js/api/placement) family, which
 reads the mark's outline and keeps the labels of one call off the marks, off
 each other, and off the nodes in `avoiding`; `halo` and `background` draw an
 outline or a box behind the text. See
@@ -153,6 +160,16 @@ An ancestor's `.hidden()` wins over a descendant's `.hidden(false)`. A
 hidden child's region and draws none of its paint. `chart(...)` and
 `layer([...])` take `.hidden()` too.
 
+### `.tooltip(fields?)` — a box on hover {#tooltip}
+
+`.tooltip()` shows a box that describes the mark under the pointer: every
+field with one value on the mark, or `fields`, in order. See
+[tooltip](/js/api/core/tooltip).
+
+```ts
+rect({ w: "share" }).tooltip(["path", "n", "share"]);
+```
+
 ### `.translate({ x?, y? })` — pixel offset
 
 `.translate({ x?, y? })` applies a structural pixel translation around the
@@ -169,10 +186,40 @@ chart(data)
   .mark(rect({ w: 0.1, h: "count" }));
 ```
 
+### `.anchors({ ... })` — named sets of anchors {#anchors}
+
+`.anchors(sets)` hangs named sets of anchors, hidden marks, off a mark, for
+connectors to end on. Each key is a set's name, and its value is an
+[`anchor({ at, size?, alignment? })`](/js/api/core/flow#anchor), or a
+`flow(...).anchor(...)` over the mark's own rows for several anchors. Each set is laid out along the mark's edge `at`, as
+[`attach`](/js/api/operators/attach) does, and changes nothing about the mark.
+[`selectAll(name).in`](/js/api/selection/ref#paths) reads the set `in` of every
+mark with that name.
+
+```ts
+rect({ w: 12, h: "value" }).anchors({
+  in: flow(
+    join(links, { on: { name: "target" } }),
+    stack({ by: "id", dir: "y" })
+  ).anchor({ at: "x-start", size: "value" }),
+  out: flow(
+    join(links, { on: { name: "source" } }),
+    stack({ by: "id", dir: "y" })
+  ).anchor({ at: "x-end", size: "value" }),
+});
+```
+
+It is short for one [`attach`](/js/api/operators/attach) per set, each around
+the one before, of the mark so far and the set's
+`flow.mark(blank({ h: size }).name(createName(key)))` (`w` on a y edge),
+sealed as a component. The seal changes no drawing. The sets' names are local to the mark, so two charts with the same set names
+do not see each other's anchors. A name set on the mark before `.anchors` is
+local too; chain `.name()` after it to name the result.
+
 ### `.label()` on operators {#operator-label}
 
 Every dual-mode operator (`spread`, `stack`, `group`, `scatter`, `table`,
-`treemap` — anything with an operator (traversal) form inside `.flow(...)`)
+`tile` — anything with an operator (traversal) form inside `.flow(...)`)
 also accepts `.label(accessor, options?)`, with the same signature as a
 mark's `.label()` (see the [labels guide](/js/guides/labels)). Chaining it on
 the operator instead of the mark labels the **group**, not each individual
@@ -180,7 +227,9 @@ mark instance:
 
 ```ts
 chart(data)
-  .flow(stack({ by: "class", dir: "y" }).label("class", { position: "center" }))
+  .flow(
+    stack({ by: "class", dir: "y" }).label("class", { placement: "center" })
+  )
   .mark(rect({ h: "count" }));
 ```
 
@@ -219,3 +268,23 @@ with a console warning.
 stack({ by: "class", dir: "y" }).translate({ y: 8 }).label("class");
 stack({ by: "class", dir: "y" }).label("class").translate({ y: 8 });
 ```
+
+### `.name()` on operators {#operator-name}
+
+The same dual-mode operators accept `.name(layerName)`, with the same argument
+as a mark's `.name()`: a string, or a `createName` token. Each node a split
+leaf produces is filed under the name, so
+[`selectAll(name)`](/js/api/selection/ref) yields one ref per group, and
+`ref.datum` is that group's rows:
+
+```ts
+chart(seafood)
+  .flow(spread({ by: "lake", dir: "x" }).name("lakes"))
+  .mark(rect({ h: "count" }))
+  .layer(chart(selectAll("lakes")).mark(/* one mark per lake */));
+```
+
+The name follows a mark name's scoping rules, and a node can carry both: a
+named mark that is also a named operator's group is filed under each name. A
+string name round-trips through the [IR](/internals/python/bridge). `.name()`,
+`.label()` and `.translate()` chain in any order.

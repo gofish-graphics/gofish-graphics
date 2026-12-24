@@ -143,17 +143,22 @@ So `"layer"` names one thing, the combinator, and the chain has its own type.
 The type is named for what it is, the `.layer(...)` chain; its `tiers` are
 the tiers that `previous-tier` data (below) speaks of.
 
-A chart's `data` is one of three:
+A chart's `data` is one of four:
 
-- `{type: "table", id}` names rows of the chart's own. The rows travel
+- `{type: "table", id, keys?, values?}` names rows of the chart's own, and
+  `keys` and `values` the column types they were `typed` with. The rows travel
   beside the IR, keyed by that id, in the document's `tables`: JSON rows in a
   document JS `toJSON` or Python `to_ir()` writes, or base64 Arrow when a
   Python host ships it, which the host decodes before rebuilding (§ One
   renderer, two hosts). The ids are the writer's own, unique within one
   document; both writers mint them in walk order (`t0`, `t1`, ...), and the
   same rows object, used by two charts, is one table.
-- `{type: "select", layer, mode?}` reads the marks a sibling named
-  (`ref(name)`, `selectAll(name)`).
+- `{type: "select", layer, path?, mode?}` reads the marks a sibling named
+  (`ref(name)`, `selectAll(name)`). A `selectAll`'s path
+  (`selectAll("nodes").out`) is its `path`, a list of names and positions. A
+  `createName(...)` token crosses as its sentinel in `layer`.
+- A list of such selects, all of mode `"all"`, is
+  `chart([selectAll("a"), selectAll("b")])`.
 - `{type: "previous-tier"}` marks an empty `chart()` scope: its rows are the
   enclosing scope's. Inside a `layer-chain` that is the previous tier's
   marks; in a mark position it is the rows of the partition the chart sits
@@ -164,22 +169,25 @@ A chart's `data` is one of three:
   resolve time. The producer's auto-minted layer name never appears in the
   IR (mirroring how a relational mark's zBelow-by-default paint order stays
   a resolve-time constraint rather than a serialized field).
+- `{type: "domain", field, ticks?, sample?}` is `domain(field)`: rows made
+  from the field's scale at render, not data of the document. `ticks` or
+  `sample` is the count of the reading chosen.
 
 There is no inline form: a chart with rows has a table, by one rule
 wherever it sits, so a nested chart's rows cross as Arrow too, with their
 column types (#1088). Operators are a flat list (`derive`, `resolve`,
-`join`, `filter`, `spread`, `stack`, `group`, `scatter`, `table`, `log`, `treemap`,
-`pack`). `treemap`'s `tile` is a strategy object made by a call in the `Tile`
-family (`Tile.squarify({ ratio })`, `Tile.slice()`, `Tile.dice()`,
-`Tile.binary()`, `Tile.voronoi({ seed })` in both languages). Every strategy has
+`join`, `filter`, `spread`, `stack`, `group`, `scatter`, `table`, `log`, `tile`,
+`pack`). `tile`'s `tiling` is a strategy object made by a call in the `Tiling`
+family (`Tiling.squarify({ ratio })`, `Tiling.slice()`, `Tiling.dice()`,
+`Tiling.binary()`, `Tiling.voronoi({ seed })` in both languages). Every strategy has
 one shape, `{ kind, ...params }`, which is both the JS value and the wire
 form, e.g. `{ "kind": "squarify", "ratio": 1 }`, and the JS layout
 dispatches on `kind`. `scatter`'s `overlap` (the `Overlap` family) and a
 `line` or `ribbon` `curve` (the `Curve` family:
 `{ "kind": "arc", "direction": "down" }`) work the same way; a bare curve name
 is not a curve. So does `enclose`'s `shape` (the `Shape` family:
-`{ "kind": "blob", "convexity": 0, "avoiding": [...] }`). A blob's `avoiding`
-names nodes, so on the wire it is a `NodeSelectionIR`: a list of
+`{ "kind": "blob", "convexity": 0 }`). `enclose`'s `avoiding` names nodes, so
+on the wire it is a `NodeSelectionIR`: a list of
 `{ "type": "ref", "selection": "b" }` refs, or every node of a named layer as
 `{ "type": "select", "layer": "nodes", "mode": "all" }`, the `SelectRefIR`
 chart data takes for `selectAll` (one shape in `schema.ts` and the JSON
@@ -199,9 +207,9 @@ relational mark's combinator form carries its IR tag (`tagCombinator`), and
 a ref child is written as a `RefMarkIR`, so an `enclose(opts, [ref("a")])`
 inside a chart serializes. JS does not serialize a `.relate()` callback (it
 is a closure), so a relate clause's IR comes from Python. A label's
-`position` takes a position string or a strategy of the `Place` family
+`placement` takes a position string or a strategy of the `Placement` family
 (`{ "kind": "along", "at": 0.6, "orient": "sloped" }`), and its `avoiding`
-is a `NodeSelectionIR` like a blob's. A `.label()` chain is not a construct
+is a `NodeSelectionIR` like `enclose`'s. A `.label()` chain is not a construct
 with a descriptor, so the emitter writes it with `wireLabels` in `toJSON.ts`:
 each call's `accessor`, and of its options only the keys `LABEL_OPTIONS`
 declares, kept by the same `wireFields` that `wireOpts` uses, with the nodes
@@ -216,15 +224,35 @@ predicate that also carries its description, so the operator goes on the wire
 as `{ "type": "filter", "predicate": { "field": "day", "between": [100, 120],
 "closed": "right" } }`. The predicate is its own value, not an op in the field
 expression's `ops`. A `filter` over a hand-written JS predicate has no wire
-form and emits the opaque `derive`. A `derive`'s `schema` (`derive(fn, { schema })`, Python
-`derive(fn, schema={...})`) is plain data, the wire form of a chart's
-`schema`, and the registry passes it to the rebuilt `derive`, which applies
-it to the rows the Python callback returns. A chart's `schema` crosses as
-the record of traits each entry stands for, never as the entry a user
-wrote: JS `toJSON` writes a chart's with `schemaToWire` (`schema.ts`), JS
-`derive` keeps its own in that form from the moment it is built, and Python's
-`chart` and `derive` write theirs with `_schema_wire`, so a `Unit`, a unit's name and a
-column record `{ name, unit }` reach the wire the same from both languages.
+form and emits the opaque `derive`. Column types ride the table reference:
+rows written with `typed(rows, { keys, values })` (Python
+`typed(rows, keys={...}, values={...})`) go on the wire as
+`{ "type": "table", "id": "t0", "keys": { ... }, "values": { ... } }`, the
+record of traits each entry stands for, never the entry a user wrote. An
+untyped key is `{}`, and `keys: {}` (no key column) is an empty `keys`,
+which is not the same as no `keys` (keys not declared). That holds for a
+chart's data and for the reply to a bridge call alike, so a Python `derive`
+whose callback returns `typed(...)` rows answers with a table reference that
+carries their types, and the registry applies them (`typedRows`, which calls
+`typed`) to the rows it reads, as `dataFromIR` does for chart data. The only
+types those rows carry are the ones the host's decode attached (a time,
+`HasInteger`), so `typedRows` keeps a column's decoded type when its entry
+is `{}`, and any other entry replaces it. JS
+`toJSON` writes the types an array declares (`typesToWire`: the key
+columns' under `keys`, and under `values` only the columns `typed`'s
+`values` named, `TABLE_VALUES`, never a type inferred or decoded, so a
+round trip keeps declared and undeclared values apart; it writes a `Cell`'s
+cutting in its wire form; the rest is already in wire form since `typed` checks each entry
+with `columnTypeOf`), and Python's
+`typed` turns each entry into its record with `_column_type_of`, so a
+`Unit`, a unit's name and a column record `{ name, unit, merge, per }`
+reach the wire the same from both languages. A value's `merge` and `per`
+ride its record as `HasMerge: { merge }` (each Merge a `STRATEGIES`
+object) and `HasPer: { per }`, the one part of a column type whose shape
+the validator checks (`VALUE_TRAIT_TYPES` in `validate.ts`); the rest of the
+record is the JS side's to check. A JS document writes one table per typed
+array, so the same rows typed twice are two tables; Python's
+`_Payload.table` keys a typed table on its rows, so they are one.
 A unit's traits ride in its `HasUnit`: `Unit("USD", { traits: [Trait.summable()] })` is
 `{ "HasUnit": { "unit": "USD", "symbol": "USD", "traits": { "CanSum": {} } } }`,
 `Unit("°C")` has `"traits": {}`, and the name `"km²"` alone has no
@@ -237,7 +265,7 @@ measure `provenance` map for the rows of the `bin()` data helper; both are
 gone, #1058.) A binned key, `field("date").bin(Calendar.month)`, is an op in
 the field expression's `ops`: `{ "op": "bin", "partition": { "kind": "month",
 "step": 1 } }`, where the partition is a Calendar value's wire form, a
-`Bin` kind that bins one field, `{ "kind": "step", "size": 0.5 }` or
+`Binning` kind that bins one field, `{ "kind": "step", "size": 0.5 }` or
 `{ "kind": "thresholds", "thresholds": 20 }` or
 `{ "kind": "quantiles", "quantiles": 10 }` (`PartitionIR`, one union told
 apart by `kind`), or a list of
@@ -251,11 +279,11 @@ with a JS `.format(fn)` has no wire form, and serializing it is an error. Marks 
 (`rect`, `circle`, `blank`, `ellipse`, `petal`, `text`,
 `image`, `polygon`, plus the Python-bridge `mark-fn`), combinators (with
 `__combinator: true` and a `children` array — `layer`, `spread`, `stack`,
-`arrow`, `position`, `line`, `ribbon`, `enclose`, `treemap`, `pack`, and the
+`arrow`, `position`, `line`, `ribbon`, `enclose`, `tile`, `pack`, and the
 Porter-Duff family),
 refs, the two self-discriminating wrapper marks `offset` and `cut` (below), a
 whole `ChartIR`, or a `LayerChainIR`. The `__combinator` flag stays: `line`,
-`ribbon`, `enclose`, `spread`, `stack`, `treemap` and `pack` are both leaf marks or
+`ribbon`, `enclose`, `spread`, `stack`, `tile` and `pack` are both leaf marks or
 operators and combinators, so their `type` alone does not say which.
 `enclose` is a leaf mark (the bag form) and a combinator, and its leaf mark
 may also stand in `operators` as a flow step (`flowStep: true` on
@@ -276,7 +304,16 @@ partition's rows, as for the JS object. A layer of charts is the `layer`
 combinator mark whose children are `ChartIR`s, like any combinator, at the
 root too. Both emitters write the same thing: Python's walk (`to_ir()`) of a
 chart, a chain or a mark, and JS `toJSON`, where `.mark(chart(...))` and
-`.mark(chain)` store the builder itself as the chart's mark. A nested chart
+`.mark(chain)` store the builder itself as the chart's mark. A `firstFit`
+choice is a value, and crosses as `{ type: "firstFit", alternatives }`
+(`FirstFitIR`): in a mark position (each alternative a `MarkIR`, which
+`mapMark` reads back as the choice of its marks), as a chart's `options`, and
+in an option field whose declared type takes one (`t.choosable`:
+`axes.<axis>.label`, `label.angle`), where the emitter (`choicesToIR`) and the
+reader (`choicesFromIR`) convert it at any depth. One choice used in two places
+crosses as two, since the wire form has no identity. A choice in any other
+option is an error where the mark or operator is made: `withWire` checks the
+options of every construct it tags. A nested chart
 is a pure spec, so it needs no call back into Python, and the notebook widget
 draws it.
 `position` sets a single child's min-corner `(x, y)` in the parent's
@@ -286,7 +323,9 @@ story's combinator trees.
 Operators and marks may also carry `translate: {x?, y?}`. This is canonical
 frontend IR, not a Python-only bridge sentinel: it records the structural
 `.translate({x?, y?})` modifier and the JS deserializer reapplies it as a
-runtime chain.
+runtime chain. An operator may also carry `name`, from `.name("...")` on the
+operator (#802): the deserializer reapplies it before the operator's labels
+and translate, and each group the operator makes is filed under it.
 
 `offset` — `{ type: "offset", x?, y?, children: [<node>] }` — wraps a single
 child and shifts it by `(x, y)` render-pixels without moving the bounds it
@@ -302,8 +341,8 @@ absolute-vs-weight mixing, measure-unit checks) lives in ONE place, JS-side:
 - used as a chart `.mark(...)` → the expand-mark form (`cutMark` /
   `source.cut(opts)`), so a chart flow treats it as an expand mark;
 - used as a **combinator child** (inside a Spread/Stack `children` array) → the
-  deserializer expands it in place into its N slice nodes — the pure
-  `cut(source, opts)` returns a `Promise<GoFishNode>[]` that combinators accept
+  deserializer expands it in place into its N slices — the pure
+  `cut(source, opts)` returns an array of slice marks that combinators accept
   directly as children (see `mapMarkChildren` in `fromJSON.ts`).
 
 **Refs in a callback's input** (#591, #1046) — a Python callback isn't
@@ -365,7 +404,7 @@ writes it as the mark's `__datum` (and `__key`) bridge fields, which
 them once, after it builds the mark of any kind: the position holds a mark that
 ignores the rows it is offered and calls the built mark with `__datum` and
 `__key`, which is what the JS expression `mark(d, key)` puts there. The same
-fields carry a treemap combinator's children, each applied to its own row.
+fields carry a `tile` combinator's children, each applied to its own row.
 The input is data that JSON holds; Python raises when it holds a mark or a
 ref, and a ref, a `cut` and an `offset` (nodes, not mark functions) raise
 when called.
@@ -410,13 +449,17 @@ per-option plumbing, and the descriptor's `positional` field goes first
 across the wire when those options are left out.
 
 Channel values (`h`, `w`, `fill`, …) accept bare primitives (the
-shorthand path) or one of three explicit tagged objects:
+shorthand path) or one of four explicit tagged objects:
 
 - `field(name)` → `{type: "field", name}` — per-row accessor, scaled.
 - `datum(x)` → `{type: "datum", datum: x, measure?}` — inline value, scaled.
+- `unit(x)`, a unit called with a value (`Tone("muted")`) →
+  `{type: "unitValue", unit, value: x}`, where `unit` is the unit's type
+  record: a value of the unit no column supplied, scaled by the unit's
+  scale. `unwrapOpts` (`fromJSON.ts`) reads it back with `unitValue`.
 - `literal(x)` → `{type: "literal", value: x}` — inline constant, not scaled.
 
-These three mirror Vega-Lite's `field` / `datum` / `value` trichotomy.
+`field`, `datum` and `literal` mirror Vega-Lite's `field` / `datum` / `value` trichotomy.
 
 ### Non-finite numbers
 
@@ -493,6 +536,37 @@ layer schedules the clauses exactly as it would for a JS author. The field was
 called `constraints`, and held constraints only, before the `.constrain()` →
 `.relate()` rename.
 
+A constraint is a descriptor kind of its own, `"constraint"`, and
+`CONSTRAINTS` (descriptors.ts) is its table in `DESCRIPTOR_TABLES`, one
+entry per `type`: `align`'s `x`/`y`, `distribute`'s `dir`, `spacing`,
+`order` and `glue`, `position`'s `x`/`y`/`anchor`, `nest`'s padding, and no
+options for `zAbove`/`zBelow`. As a combinator mark's do, its fields sit
+under `options` on the wire, so `acceptedFields("constraint", type)` is
+the set of its option keys and the validator walks a clause's `options`
+with the same code that walks a combinator mark's. A key the entry does
+not declare is an error, and the JSON Schema's `ConstraintIR` is generated
+from the same table. The wire type `position` is both a combinator mark
+and a constraint, two constructs, so every lookup is by (kind, type): the
+docs name the constraint `Constraint.position` (`DESCRIPTOR_NAMESPACES`),
+and its Python core is `_position_constraint_opts`. `distribute`'s `spacing` has spread's `spacing` type,
+one `FieldType` both entries name, so a `Spacing` strategy in a constraint
+is checked as it is in a spread. The Python `Constraint.*` methods keep
+their refs-first signatures and build their options with the generated
+`_<type>_constraint_opts` cores, so a nested value is routed through
+`_to_wire` there too. Options that only JS sets (spread's `origin`,
+`measure` and `hasOrder` on its distribute; partition's `region` and
+scatter's `override` on a position) are not declared. A position's `x`/`y`
+is a pixel or a `DatumValue` (the `datum(v)` wire shape, an `AUTHORED_REFS`
+entry), or a two-item tuple of them. A descriptor's `requireOneOf` (`["x", "y"]`
+for `align`, `position` and `nest`) asks for at least one of those keys,
+and only a constraint sets it: the validator checks it in its walk of a
+nested `options` object (a null key is not given), the JSON Schema writes
+it as an `anyOf` of `required`, and the generated Python core raises
+`Constraint.<type> requires at least one of x, y`. `nest`'s two refs stay a
+hand-written check. `constraintFromIR` resolves the operands and calls
+`rebuild("constraint", ...)` (see "The way back" below), and throws on a
+type it does not know.
+
 ## A worked example
 
 ```ts
@@ -537,7 +611,7 @@ tagged-object form instead.
 chart(data).mark(
   layer([
     rect({ w: 100, h: 40, fill: "steelblue" }),
-    text({ text: "label", fontSize: 14 }),
+    text({ text: "label", font: { size: 14 } }),
   ])
 );
 ```
@@ -555,7 +629,7 @@ chart(data).mark(
       "__combinator": true,
       "children": [
         { "type": "rect", "w": 100, "h": 40, "fill": "steelblue" },
-        { "type": "text", "text": "label", "fontSize": 14 }
+        { "type": "text", "text": "label", "font": { "size": 14 } }
       ]
     }
   },
@@ -569,7 +643,7 @@ chart(data).mark(
 
 The `__combinator: true` flag tells the deserializer to dispatch this
 node through the combinator factory registry (`layer`, `spread`,
-`arrow`, `position`, `line`, `ribbon`, `treemap`, `pack`, Porter-Duff) rather than the
+`arrow`, `position`, `line`, `ribbon`, `tile`, `pack`, Porter-Duff) rather than the
 leaf-mark registry — same `type` discriminator namespace, different code path.
 
 ## The descriptor table — one authored source for construct field lists
@@ -604,42 +678,45 @@ today `AxesOptions` (a boolean, or `{x, y}`), `AxisOptions` (a boolean, or
 value of an axis's `label`), `AxisInterval` (`{min, center, max, size,
 embedded}`), `AxisDimsValue` (a channel value or an `AxisInterval`, the
 value of a `dims` entry), `FieldPredicate` (`{field, between, closed}`,
-the predicate of `filter`), `Calendar`, `Partition` and `StructBin` (the
+the predicate of `filter`), `Scales` (`"shared"`, `"independent"`, or a
+record of one of them per unit, the value of a chart's or a layer's
+`scales`), `Calendar`, `Partition` and `StructBinning` (the
 kinds valid on each key, below), and one entry per strategy family. A
 `t.ref(name)` resolves against it first, so the validator, the JSON Schema,
 and the Python generator all read one declaration of each. `ChartOptions` is
 one of them: `t.object(CHART_OPTIONS)`, the chart-level options (`w`, `h`,
-`coord`, `color`, `axes`, `legend`, `padding`, `schema`), mirroring the JS
-`ChartOptions`. The validator walks `ChartIR.options` as
+`coord`, `color`, `axes`, `legend`, `padding`, `scales`, `effect`),
+mirroring the JS `ChartOptions`. The validator walks `ChartIR.options` as
 `t.ref("ChartOptions")`, the JSON Schema emits its `$def` with the others,
 the Python generator builds `_chart_opts` from `CHART_OPTIONS`, and the docs
 build the chart options table from it (`::: gofish-ref ChartOptions`).
 
 `STRATEGIES` declares the strategy families whose values cross the wire:
-`Tile`, `Overlap`, `Curve`, `Bin`, `Calendar`, `Shape` and `Place`. For each it lists the kinds, each with its
+`Effect`, `Tiling`, `Overlap`, `Curve`, `Binning`, `Calendar`, `Shape`,
+`Placement` and `Spacing`. For each it lists the kinds, each with its
 params (types, defaults and docs), and the presets: a factory that makes a
 kind with some params already set, such as `Overlap.sina()`, which is
 `noise` with `smoothing: "silverman"`. Each family derives its
 `OPTION_TYPES` entry, a union of one object per kind with a literal `kind`,
-so the strategy options are `t.ref("Tile")`, `t.ref("Overlap")`,
-`t.ref("Curve")`, `t.ref("Shape")` and `t.ref("Place")`. A kind may take a param by position
-(`positional: "size"`): `Bin.step(0.5)` in JS, `Bin.step(0.5)` with a
+so an option that takes a family is `t.ref` of its name, as in
+`t.ref("Tiling")`. A kind may take a param by position
+(`positional: "size"`): `Binning.step(0.5)` in JS, `Binning.step(0.5)` with a
 positional-only parameter in Python, and `{ kind: "step", size: 0.5 }` on
 the wire either way. A construct descriptor has the same field: `COORDS.geo`
-takes `projection` by position (`Coord.geo("mercator", { lon })`). The `Bin` kinds bin one of two keys (`BIN_KINDS`):
+takes `projection` by position (`Coord.geo("mercator", { lon })`). The `Binning` kinds bin one of two keys (`BINNING_KINDS`):
 `step`, `thresholds` and `quantiles` cut the line of one field, and `hex` and `voronoi`
-divide the plane of two. `OPTION_TYPES.StructBin` is the kinds of the plane,
-derived from the one `Bin` entry, so a struct's bin op takes a `StructBin`,
-and the JS layout checks a struct's bin with `checkStructBin(value, where)`
+divide the plane of two. `OPTION_TYPES.StructBinning` is the kinds of the plane,
+derived from the one `Binning` entry, so a struct's bin op takes a `StructBinning`,
+and the JS layout checks a struct's bin with `checkStructBinning(value, where)`
 and a field's with `checkPartition(value, where)`, each of which names the
 right key for a kind of the other one.
 
 A field's bin op takes a Calendar value, `{ kind: "month", every? }` or
 `{ kind: "week", every?, start? }` or `{ kind: "weekday", start? }` (a weekday
-has no step), or a `Bin` kind that cuts one field's line.
+has no step), or a `Binning` kind that cuts one field's line.
 The `Calendar` family declares the Calendar kinds, one per level, and
 `OPTION_TYPES.Calendar` is its union. `OPTION_TYPES.Partition` is one tagged
-union of the Calendar kinds and the `Bin` kinds `step`, `thresholds` and
+union of the Calendar kinds and the `Binning` kinds `step`, `thresholds` and
 `quantiles`, so
 the validator, the JSON Schema and the Python generator each read a field's
 partition by its `kind`, and the JS layout checks one with
@@ -686,18 +763,23 @@ a list of quantile probabilities. The validator, the JSON Schema (`minimum`,
 `uniqueItems`) and the Python generator check
 them. When a
 value matches no branch of an untagged union, and only one branch is of the
-value's kind (a number for `Bin.hex`'s `radius: number | { x, y }`), the
+value's kind (a number for `Binning.hex`'s `radius: number | { x, y }`), the
 validator reports that branch's own findings (`expected a number above 0`).
 A union whose branches are all tagged by the same field is checked against
 the one branch its value's tag names: a strategy's `kind`, or the `type` of
 a hand-authored ref that declares a `tag` in `AUTHORED_REFS` (`"field"` for
 `FieldAccessor`, `"struct"` for `StructAccessor`). So `partition`'s `by`, a
 field accessor or a struct, reports what is wrong with a bad bin, not that
-no shape matched. The JS
+no shape matched. Where a branch is told apart by shape alone
+(`hasShapeOf`, which finds the part of a value that holds nodes), an object
+type matches only a plain object holding every field it requires, so a
+strategy, which requires its `kind`, is told apart from a record of options
+such as a `background`'s `{ fill, padding }`, and a tagged authored ref
+matches only an object whose `type` is its tag. The JS
 layout checks a strategy where it reads it, with `checkStrategy(family,
 value, where)` from `validate.ts`, the same walk the validator runs over a
 whole document. Every JS-side check is that one walk (`walkOrThrow`), so
-it throws the validator's own message: `checkPartition`, `checkStructBin`,
+it throws the validator's own message: `checkPartition`, `checkStructBinning`,
 and `checkOption(name, value, where)`, which checks a named option object
 of `OPTION_TYPES` (layout checks each axis's options against
 `AxisOptions` with it, so a JS caller and a Python one get the same
@@ -705,17 +787,16 @@ errors). So an unknown kind, an undeclared param, and a value out of
 bounds each fail in one place, whether the strategy came from a factory, a
 hand-written object, or Python IR. A JS check of an authored value passes
 over a ref whose authored value holds nodes (`holdsNodes` in
-`AUTHORED_REFS`): a blob's `avoiding`, typed `t.ref("NodeSelectionIR")`,
+`AUTHORED_REFS`): `enclose`'s `avoiding`, typed `t.ref("NodeSelectionIR")`,
 holds the nodes themselves in JS, not their IR, so `enclose` checks it as it
 reads the nodes. `Coord` and `Color` are families on the
 two surfaces but not in this table: a coordinate transform is a JS object of
 functions, rebuilt from a `type`-tagged config (`COORDS`), and a color scale
 is tagged by `_tag` and takes its one argument by position.
 
-`schema.ts` keeps the TypeScript types of the strategies, `TileIR`,
-`OverlapIR`, `CurveIR`, `BinIR`, `CalendarPartitionIR`, `ShapeIR` and `PlaceIR`, by hand, and each family's JS type is one of them
-(`Curve.Curve` is `CurveIR`; `Shape.Shape` is `ShapeIR` with `avoiding`
-holding nodes). `descriptors.test.ts` checks that their kinds
+`schema.ts` keeps the TypeScript types of the strategies, `TilingIR`,
+`OverlapIR`, `CurveIR`, `BinningIR`, `CalendarPartitionIR`, `ShapeIR` and `PlacementIR`, by hand, and each family's JS type is one of them
+(`Curve.Curve` is `CurveIR`; `Shape.Shape` is `ShapeIR`). `descriptors.test.ts` checks that their kinds
 and params agree with `STRATEGIES`. Every family is closed: there is no
 public way to add a kind, so every strategy can cross the wire (user-defined
 strategies are designed in #1101).
@@ -724,23 +805,37 @@ A named type may say which Python class builds a value of it (`pyClass`):
 `FieldPredicate` here, and `FieldAccessor`, `StructAccessor` and `ChunkKey`
 in `AUTHORED_REFS`, the list of refs to hand-authored shapes (a struct key,
 `{ type: "struct", fields: { x, y }, ops? }`, is walked by its own walker,
-whose bin op is checked against `OPTION_TYPES.StructBin`). `ChunkKey` is the
+whose bin op is checked against `OPTION_TYPES.StructBinning`). `ChunkKey` is the
 `{ type: "chunk", size }` that `chunk(size)` builds, the `by` key that groups
 consecutive rows; a split operator's `by` takes a field name, a
 `FieldAccessor`, or a `ChunkKey`. Such a value already carries its wire keys, so
 the Python generator passes it through. An authored ref may instead say that
-its value holds nodes (`holdsNodes`: `NodeSelectionIR`). The generator
+its value holds nodes (`holdsNodes`: `NodeSelectionIR`, and `MarkIR`, the unit of
+`Pattern.repeat`, a mark in JS and Python and its IR on the wire). The generator
 passes such a value through unchecked, and `Mark.to_dict` writes each mark in
 an option as its IR (`_marks_in_options` in `ast.py`: a `select_all(name)`
 becomes the `select` form, any other mark its `to_dict(payload)`, so the
-payload collects its callbacks too). One function, `pyType` in
+payload collects its callbacks too). In JS, `toJSON` writes a held mark as a
+placeholder while its walk over the options runs, then fills it with the
+mark's IR (`fillHeldMarks`, since `markToIR` is async), and `fromJSON`
+rebuilds a `MarkIR` with `mapMark`. A chart's options are walked the same
+way, by `CHART_OPTIONS`: its `color` is the `Color` option type, a union of
+a palette and a gradient told apart by `_tag`, whose palette `values` are a
+scheme name, a list of paints or a map of them, so a `Pattern.repeat` in a
+palette crosses as its unit's IR both ways (`wireFields` in `toJSON`,
+`resolveHeldNodes` in `fromJSON`; `mapHeldNodes` picks the list or the map
+by the value's shape, and a test over the tables, in `descriptors.test.ts`,
+checks that no untagged union has two node-holding branches of one shape). Python's `_marks_in_options` walks the chart's
+options as it walks a mark's. A strategy param that is a channel (a
+pattern's `color`) has no Python check either: it is read over the rows
+where JS reads it, as a mark's channel is. One function, `pyType` in
 `descriptors.ts`, gives the Python type of a field: the generated factory
 signatures (the strategy modules' too) annotate with it and the Python docs
 tables print it, so the two agree. A ref prints as its `pyClass` when it has
 one, else as the Python type it stands for (`AxesOptions` is `bool | dict`).
-A strategy family's entry names its Python namespace (`pyFamily`: `Tile`,
+A strategy family's entry names its Python namespace (`pyFamily`: `Tiling`,
 `Overlap`, `Curve`): the docs print that name, since users write
-`Tile.squarify(...)`, and a signature annotates the value it makes (`dict`),
+`Tiling.squarify(...)`, and a signature annotates the value it makes (`dict`),
 since a namespace is not a type.
 
 **What's still authored, not in the table**: the envelope
@@ -749,7 +844,9 @@ since a namespace is not a type.
 `ref` — these are structural or recursive shapes rather than flat field
 bags, and stay hand-written in `schema.ts` and `jsonSchema.ts` (the parts
 of those files the doc comment marks as "stays hand-written below").
-Constraints likewise stay authored.
+`ConstraintIR` stays authored in `schema.ts` as a union by `type`, which
+descriptors.test.ts checks against `CONSTRAINTS`; its JSON Schema is
+generated.
 
 A `dims` option is `t.record(t.ref("AxisDimsValue"))`: each value is a bare
 `ChannelValue` or an interval object with only
@@ -787,7 +884,18 @@ Six consumers read the table:
 - **The JS emitter** (`toJSON`) filters what reaches the wire through it.
   A factory tags its options as the caller passed them; `wireOpts` keeps
   only the keys `acceptedFields(kind, type)` lists, and drops any function
-  value, since a callback has no JSON form. So a key the descriptor does not
+  value, since a callback has no JSON form. It drops a `fun(...)` value for
+  the same reason (`hasNoWireForm` in `ast/groupExpr.ts`): it holds a JS
+  closure. A Python `fun` raises, since a function value is read during
+  layout, which is synchronous, and the bridge is not. A `field(...)` whose
+  `map` or `reduce` holds a JS function is dropped too. A Python `map` or
+  `reduce` does cross: its op is `{ op: "map" | "reduce", fn, unit? }` with
+  `fn` a bridge handle (`{ __gofish_lambda }`), and a member read of the
+  result is `{ op: "member", name, args? }` (`FieldOpIR`; `validate.ts`
+  checks both). `unwrapOpts` turns the handle into a batch accessor, which
+  JS calls once with every group's values (`resolveGroupSteps`), and
+  Python's `_PendingGroupStep` answers one result per group. A Python reply
+  that holds a function raises in Python, for the same reason as `fun`. So a key the descriptor does not
   know never reaches the IR, and a construct with no descriptor (such as
   `time.transition`) has no IR form: `toJSON` throws.
 
@@ -799,7 +907,7 @@ Six consumers read the table:
   `COMBINATOR_OPTIONS_BASE_FIELDS` (`debug`) ride; its other base fields sit on
   the node. The emitter keeps these keys, and the validator checks an operator
   or leaf-mark node against them. On a leaf mark, the base fields that Mark
-  methods set (`name`, `label`, `relate`, `zOrder`, `hidden`, `translate`) are checked by
+  methods set (`name`, `label`, `relate`, `zOrder`, `hidden`, `tooltip`, `translate`) are checked by
   their own walkers, so the check of the mark's channels skips them. The
   emitter writes each `field(...)` or `datum(...)` instance, and each
   strategy kind used bare (`Curve.monotone`), in its plain `toJSON()` form, so the document it returns validates as the wire carries
@@ -831,8 +939,8 @@ Six consumers read the table:
 ## The JSON Schema
 
 The schema is Draft 2020-12. Its envelope (`Root`, `ChartIR`, `LayerChainIR`,
-`DataIR`, `ChannelValue`, `ConstraintIR`, `LabelIR`, and friends) is
-hand-written; the per-operator and per-leaf-mark `$defs` are generated
+`DataIR`, `ChannelValue`, `LabelIR`, and friends) is
+hand-written; the per-operator, per-leaf-mark and per-constraint `$defs` are generated
 from `descriptors.ts` at call time (see the previous section) and merged
 in. It lives in source at
 [`packages/gofish-ir/src/frontend/jsonSchema.ts`](https://github.com/gofish-graphics/gofish-graphics/blob/main/packages/gofish-ir/src/frontend/jsonSchema.ts)
@@ -861,12 +969,12 @@ The high-level structure:
     "Root":       { "$ref": "#/$defs/MarkIR" },
     "ChartIR":    { /* type, data, operators, mark, options, zOrder, ... */ },
     "LayerChainIR": { /* type, tiers (first a ChartIR, then MarkIRs) */ },
-    "DataIR":     { "oneOf": [/* table, select, previous-tier */] },
-    "OperatorIR": { /* GENERATED oneOf: SpreadOperator | StackOperator | ... | TreemapOperator */ },
+    "DataIR":     { "oneOf": [/* table, select, previous-tier, domain */] },
+    "OperatorIR": { /* GENERATED oneOf: SpreadOperator | StackOperator | ... | TileOperator */ },
     "MarkIR":     { "oneOf": [LeafMarkIR, CombinatorMarkIR, RefMarkIR, OffsetMarkIR, CutMarkIR, ChartIR, LayerChainIR] },
     "LeafMarkIR": { /* GENERATED oneOf: RectMark | CircleMark | ... */ },
-    "LabelIR":      { "oneOf": [/* boolean shorthand, array of {accessor, position, fontSize, ...} specs */] },
-    "ConstraintIR": { /* type, options, refs */ },
+    "LabelIR":      { "oneOf": [/* boolean shorthand, array of {accessor, placement, font, ...} specs */] },
+    "ConstraintIR": { /* GENERATED oneOf: AlignConstraint | DistributeConstraint | ... */ },
     "ChannelValue": { "oneOf": [/* primitives, field, datum, literal, bridge sentinels */] },
     "ChartOptions": { /* GENERATED from CHART_OPTIONS: w, h, coord, color, axes, ... */ },
     "AxesOptions":  { /* GENERATED from OPTION_TYPES, as are AxisOptions, AxisInterval, AxisDimsValue, FieldPredicate */ }
@@ -883,8 +991,9 @@ such as the `axes` override on `spread`/`stack`/`scatter`, is walked by the
 same generic interpreter against its `OPTION_TYPES` entry, and so is a
 chart's `options`, against `CHART_OPTIONS`. A nested object rejects a key it
 does not declare. A tagged union (every branch an object with a literal
-`kind`, as a strategy family is) is walked by the branch its `kind` picks, so
-an unknown kind gets its own error. Any other union accepts a value when any
+`kind`, as a strategy family is, or a literal `_tag`, as a `Color` scale
+is) is walked by the branch its tag picks, so an unknown kind gets its own
+error. Any other union accepts a value when any
 branch does, each branch checked into a probe context of its own, which is
 why the JSON Schema writes a union as `anyOf`, not `oneOf`.
 
@@ -900,13 +1009,19 @@ its JSON Schema enum, matching what `descriptors.ts` already modeled.
 [`packages/gofish-python/scripts/generate.ts`](https://github.com/gofish-graphics/gofish-graphics/blob/main/packages/gofish-python/scripts/generate.ts)
 imports the same `descriptors.ts` table (via the `gofish-ir/frontend`
 package export, so it needs `pnpm --filter gofish-ir build` to have run
-first) and emits `gofish/_generated.py` and the family modules
-`gofish/tile.py`, `gofish/overlap.py`, `gofish/curve.py`, `gofish/bin.py`
-and `gofish/calendar.py` (from `STRATEGIES`) and `gofish/coord.py` (from
-`COORDS`) — checked into the repo, with a
+first) and emits `gofish/_generated.py`, one module per family in
+`STRATEGIES` (`gofish/tiling.py` for `Tiling`, and so on) and `gofish/coord.py`
+(from `COORDS`) — checked into the repo, with a
 CI freshness check (`pnpm --filter gofish-python gen` then `git diff
 --exit-code`) rather than a build-time step, matching the "commit the
-generated Python" norm Altair and Plotly.py both follow.
+generated Python" norm Altair and Plotly.py both follow. A family module
+may have the name of a function (`gofish/legend.py` and `legend()`,
+`gofish/domain.py` and `domain()`): `gofish/__init__.py` imports the
+functions after the families, so `gofish.legend` is the function and the
+family is `gofish.Legend`, or `from gofish.legend import swatches`. Each family module
+starts with one marker line, and after writing, the generator deletes any
+`gofish/*.py` that starts with it but was not written in that run (the module
+of a renamed or deleted family), so the freshness check sees the deletion.
 
 Python kwargs are in snake case, while the wire stays in camel case. One
 function in `descriptors.ts`, `pyKwarg(fieldName)`, gives each field's
@@ -921,7 +1036,9 @@ generated core, so none renames by hand: `.label(accessor, **options)` on
 marks and operators calls `_label_opts`, built from `LABEL_OPTIONS` (the
 options of a `LabelSpecIR`, which the JSON Schema's `LabelIR` and the
 validator also read), and `line`/`ribbon`/`enclose` call `_line_opts`/`_ribbon_opts`/`_enclose_opts`.
-The operator form of `enclose` reuses `_enclose_opts`, since its fields are
+Every core is built from the construct's resolved fields (`resolveFields`),
+its own fields with the groups it includes, so a shared group such as
+`withEffect` reaches Python through the one path. The operator form of `enclose` reuses `_enclose_opts`, since its fields are
 the mark's: a childless `enclose(**opts)` is a `_FlowStepMark`, a bag mark
 that `.flow()` and `compose()` keep as a step. Its IR is the mark's in both
 places, modifiers included, and every modifier returns the same class, so a
@@ -946,22 +1063,41 @@ Python's `chart()` now goes through a generated `_chart_opts` core built from
 as in `chart()`.
 
 The conversion is driven by the declared type, never by the dict itself, so
-dicts whose keys are data keep them: a `record` type's keys (a `schema` keyed
-by column name, the axis names of `dims`) are never renamed, and a field
-typed `any` (`color=Color.palette({...})` keyed by category, `coord`) passes
+dicts whose keys are data keep them: a `record` type's keys (the axis names of `dims`, a palette's map keyed by
+category) are never renamed, and a field typed `any` (`coord`) passes
 through whole. A channel value built by `field(...)` or `datum(...)` is a
 dict already in wire form, so `_to_wire` passes it through by its class
 wherever it appears. That is how a `dims` entry works: `field("x")` passes
 through, and any other dict is an interval whose keys are checked
 (`dims={"theta": {"width": 2}}` is a `TypeError`). Two rules keep this
 honest. A union may have only one branch that a dict could match (a channel
-branch does not count, for the reason just given), or generation fails,
-since `_to_wire` would have to guess. The one exception is a tagged union: when every dict branch is an
-object whose `kind` field is a literal or enum, and no two branches share a
-`kind` value (a strategy family: treemap's `tile`, `{kind: "squarify",
+branch does not count, for the reason just given), and only one that a list
+could match, whether or not it has keys to rename, or generation fails,
+since `_to_wire` would have to guess. A
+union with both is an `("either", list_shape, dict_shape)` shape: a list
+takes the first, anything else the second, so a palette's paints are
+checked as a list (`Color.palette([...])`) and as a map, and so is an
+`effect` list. A tuple of another length than its type declares (a
+`spacing` pair given three items) is a `TypeError` naming its path and the
+expected length. A union whose dict branches mix named
+types with a Python class and types without one is told apart by class: the
+generator emits `("class", ((py_class, shape), ...), rest)`, an instance of
+a class takes its type's shape, and any other value takes `rest`. So
+spread's `spacing`, a number, a length or a `Spacing`, walks a
+`LengthValue` (from `percent(n)` or `fr(k)`) as a `Length` and a plain dict
+as a `Spacing`; a length written by hand as a plain dict, or a `chunk(5)`,
+is a `TypeError` there. The other exception is a tagged union: when every dict branch is an
+object whose required `kind` field is a string literal, and no two branches
+share a `kind` value (a strategy family: `tile`'s `tiling`, `{kind: "squarify",
 ratio?}` or `{kind: "slice"}` or ...; scatter's `overlap`; a `curve`), the generator emits a
 `("tagged", "kind", {kind_value: branch_shape})` shape, and `_to_wire` picks
-the branch by the dict's `kind`. A missing or unknown `kind`, or a key that
+the branch by the dict's `kind`. A union tagged by `_tag` instead (a chart's
+`color`, a `Color.palette` or a `Color.gradient`) is a `("tagged", "_tag",
+...)` shape the same way. The generator reads the tags with gofish-ir's
+`taggedBranches`, the rule validation and `mapHeldNodes` use; it does not
+look through a named option type's ref. A bare strategy kind (`Pattern.lines`) is
+callable but is a value, not a function, so a channel walk never makes it
+an accessor (`_is_function` in `ast.py`). A missing or unknown `kind`, or a key that
 branch does not declare (`ratio` on `slice`), is a `TypeError`. And a `t.ref` must name either an `OPTION_TYPES` entry or one of the
 few refs the generator lists as already in wire form (today
 `FieldAccessor`, built by `field(...)`, and `ChunkKey`, built by `chunk(...)`), or generation fails, so a new nested
@@ -977,22 +1113,30 @@ It emits:
   each named by its wire `type`, which is its public name (`union`,
   `intersect`, `subtract`, `exclude`, `atop`).
 - `_opts(...) -> dict` **cores** for the dual-form constructs (`spread`,
-  `stack`, `scatter`, `group`, `table`, `treemap`, `line`, `ribbon`,
+  `stack`, `scatter`, `group`, `table`, `tile`, `line`, `ribbon`,
   `layer`, `pack`), with separate combinator-form
-  cores for `spread`, `stack`, and `treemap` (their combinator entries add
+  cores for `spread`, `stack`, and `tile` (their combinator entries add
   `key`; `spread` and `stack` also include the whole `boxDims` group, since
   JS `Spread` spreads its `FancyDims` into its box), and `_chart_opts` for
   `chart()` and the chart-tier `layer([...])` — just the kwargs→dict half. The
   polymorphic operator-vs-combinator dispatch stays hand-written in
-  `ast.py`, calling into these generated cores.
-- One module per **strategy family** in `STRATEGIES` (`gofish/tile.py`,
-  `gofish/overlap.py`, `gofish/curve.py`, `gofish/bin.py`,
-  `gofish/calendar.py`, `gofish/shape.py`, `gofish/filter_.py`), bound in `__init__.py`
-  under the family name (`Tile`, `Overlap`, `Curve`, `Bin`, `Calendar`, `Shape`,
-  `Filter`): one factory per kind and per preset, named by `pyKwarg`
-  (`Curve.catmull_rom`, `Overlap.separate`). A module whose name is an
-  operator's gets a trailing underscore, as a keyword kwarg does: `gofish.filter`
-  is the `filter` operator, so the `Filter` family is `gofish/filter_.py`.
+  `ast.py`, calling into these generated cores. A field whose type is a
+  number with bounds (`enclose`'s `clearance`, `pack`'s `spacing`:
+  `t.num({ min: 0, finite: true })`) is checked at the call when it is given,
+  by the same checks a strategy factory runs on its params (below):
+  `enclose(clearance=-1)` raises `ValueError`, as JS's
+  `enclose({ clearance: -1 })` throws at render. Every generated function
+  does this, the cores and the leaf and combinator-only factories.
+- One module per **strategy family** in `STRATEGIES`
+  (`packages/gofish-ir/src/frontend/descriptors.ts`; the families are listed
+  above, under the descriptor table), bound in `__init__.py` under the family name (`gofish/tiling.py` as
+  `Tiling`): one factory per kind and per preset, named by `pyKwarg`
+  (`Curve.catmull_rom`, `Overlap.separate`). The module is the family's
+  name in lowercase. A Python package's submodule and its attribute share
+  one name, so a family named like an operator or a mark would replace that
+  construct on import. The
+  [naming rule](/internals/design/api-design#naming) forbids the clash, and
+  the generator stops with an error naming both when one occurs.
   A factory with no required param is decorated with `bare_kind`, so it is
   also the value its call with no arguments makes.
   Each returns `{"kind": ..., **params}` with snake_case param keys, and the
@@ -1006,11 +1150,11 @@ It emits:
   `ValueError` that names the call and the kwarg
   (`Overlap.separate(padding=...) must be >= 0, got -1`). An optional param
   is checked when it is given; a required one always, so `None` is a
-  `TypeError` (`Bin.step(None)`). An unknown kwarg is
+  `TypeError` (`Binning.step(None)`). An unknown kwarg is
   a `TypeError` from the signature, which for a bare kind lists its options
-  (`Calendar.month(step=3)` names `every=...`). A dict param (`Bin.hex`'s
+  (`Calendar.month(step=3)` names `every=...`). A dict param (`Binning.hex`'s
   `radius={"x": 2, "y": 500}`) has its keys and each value checked the
-  same way, and a table param (an array of records: `Bin.voronoi`'s
+  same way, and a table param (an array of records: `Binning.voronoi`'s
   `seeds`) is read first with `to_records`, so a dataframe works too, and
   goes on the wire as dict rows. These are the same constraints
   `checkStrategy` checks on the JS side, read from the same table, so Python
@@ -1025,7 +1169,7 @@ It emits:
   strategy factory does (`Coord.geo("robinson")` raises a `ValueError`), takes
   the descriptor's `positional` field as a positional-only parameter and
   every other option as keyword-only, as JS does
-  (`Coord.geo("mercator", lon=(-170, -30))`, `Coord.polar(inner_radius=0.5)`),
+  (`Coord.geo("mercator", lon=(-170, -30))`, `Coord.polar(inner_radius=percent(50))`),
   and puts a tuple on the wire as a list.
 
 `derive`/`resolve`/`join`/`filter` (real RPC-bridge/ref-shape/DataFrame/
@@ -1090,16 +1234,28 @@ wire type is its factory's name (`intersect` to `intersect`, and so on).
 The coord transforms (`polar`, `clock`, `wavy`, `geo`) are entries of the same
 table. Only an `OPERATOR_BUILDERS` entry sees the bridge.
 
+A constraint is called as a combinator mark is, `factory(opts, refs)` with
+its refs as the children, but from `CONSTRAINT_FACTORIES` rather than
+`FACTORIES`, since its types are a namespace of their own (`position` is
+also a combinator). That table is typed by `ConstraintIR`: each entry
+passes the wire options to its `Constraint` factory as they are, so an
+option the factory retypes is a compile error. A rename is one too:
+beside the table, `Record<UnknownWireOption, never>` must accept `{}`,
+and fails naming the key (`Property '"distribute.order"' is missing`)
+when a wire option is not a key of its factory's options. `zAbove` and
+`zBelow` take their two refs as `(a, b)`, so their entries adapt.
+
 Five operators keep a hand-written builder in `OPERATOR_BUILDERS`, because
 their IR is not their factory's options object: `derive` (it calls a Python
-lambda through the bridge and types the returned rows with its `schema`),
+lambda through the bridge and types the returned rows with the `values` its
+reply's table reference carries),
 `resolve` (the IR names a layer, the factory takes a selection), `join` and
 `log` (their factories take positional arguments), and `filter` (the IR
 describes a field predicate, the factory takes the predicate function, which
 `fieldPredicate` builds from that description). `mark-fn`, `cut`,
 `offset` and `ref` are rebuilt structurally in `fromJSON.ts`'s `mapMark`.
 The serialize test fails when a descriptor has no factory or a factory has no
-descriptor.
+descriptor, looking a constraint up in `CONSTRAINT_FACTORIES`.
 
 User-defined custom marks via the no-channels `createMark((data, props) => …)`
 overload are an open question (deferred to v0.1+ — Olli treats them as
@@ -1133,13 +1289,18 @@ in the design improvements:
 ## Bridge extensions (Python widget)
 
 The Python wrapper emits a few sentinels that are not part of the
-public schema — they extend it for the round-trip across anywidget:
+public schema — they extend it for the round-trip across anywidget. The JS
+emitter writes two of them too: a mark named by a `createName` token gets a
+`{__gofish_token}` sentinel (`TableIds.token`, one id per token in the
+document), and a component built by `componentMark` (`withGoFish.ts`; a
+mark's `.anchors({ ... })` is one) gets `__scope: true`. The deserializer
+reads `__scope` back with the same `componentMark`:
 
 | Sentinel            | Meaning                                                                 |
 | ------------------- | ----------------------------------------------------------------------- |
 | `{__gofish_lambda}` | A Python callable; the JS deserializer wires it to an async accessor.   |
 | `{__gofish_token}`  | A hygienic-name token; resolved via a per-render token map.             |
-| `__scope: true`     | The `@mark` decorator's scope-wrap signal.                              |
+| `__scope: true`     | A component: the `@mark` decorator's (or `componentMark`'s) seal.       |
 | `__datum` / `__key` | A mark applied to its input, Python `mark(d, key)` (JS `mark(d, key)`). |
 
 A `{__gofish_lambda}` sentinel may sit at any depth of a channel option, not
@@ -1245,7 +1406,8 @@ transport:
   the same codec, `arrowBridge(send)`: the rows go out as base64 Arrow, and
   the reply is a document of the same shape, read by `decodeDocument`. Its root
   says what the callback produced: a table reference, `{type: "table",
-id}`, to the list a derive or an accessor returned (`callForRows` in
+id, values?}`, to the list a derive or an accessor returned, with the
+  types a callback's `typed(...)` gave it (`callForRows` in
   `registry.ts` reads it), or the mark-position IR a mark function drew.
   Only `send` differs: the widget sets its `call_request` trait and waits for
   `call_response`, and the harness POSTs to the derive server's
@@ -1282,24 +1444,24 @@ rows_b64)`, which decodes the ref sentinels in the rows, calls the
   accessor's batch call sends the rows inference reads with their types
   (the mark's rows, an operator's input and its split leaves, or the rows
   a group's refs reach, `rowsReached`), never a fresh untyped copy. A list inside a record carries its own types, for the
-  fields of its records. A `schema` entry the reader declares for a column
-  replaces its decoded type, integer included.
+  fields of its records. A `typed` entry for a column (the `values` on the
+  table reference) replaces its decoded type, integer included.
 - **Values.** The decode converts each column once by its Arrow type: a
   tz-aware timestamp becomes epoch milliseconds and marks the column as a
   time (`Unit.time({ zone })` in its zone);
   a naive timestamp or a date is a wall-clock value, so it becomes an ISO
   string without an offset and is marked `Unit.time()` (UTC), which
-  `applySchema` reads in the zone the chart declares for the column, as it
+  `applySchema` reads in the zone the column is typed with, as it
   reads the same string from JS data. The decode attaches types and converts
   no time to an instant itself: every reader of decoded rows runs
-  `applySchema` with its own schema before it reads a value. A table is
+  `applySchema` before it reads a value. A table is
   chart data; an accessor's values go through `applySchema` where the
-  deserializer reads them, and a `derive` types its result with its own
-  `schema` as it does a JS function's, so a derive's result and an
+  deserializer reads them, and a `derive` types its result with the types its
+  reply carries as it does a JS function's, so a derive's result and an
   accessor's result hold epoch milliseconds. A derive's lambda always gets a
   list: data flows as a list, and a split with no `by` hands on `[row]`. A
   list becomes a plain array, a struct a plain object, a 64-bit integer a JS
-  number, and a null stays `null`. No schema names a value inside a list or a
+  number, and a null stays `null`. No `typed` entry names a value inside a list or a
   struct, so a time there decodes to epoch milliseconds (a naive timestamp
   or a date read in UTC, as a chart with no zone reads it), and a list of
   structs, a list of rows, carries its own column types (`Unit.time({ zone })`

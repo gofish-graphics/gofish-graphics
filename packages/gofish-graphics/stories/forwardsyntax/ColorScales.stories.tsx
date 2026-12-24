@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { seafood } from "../../src/data/catch";
-import { chart, spread, stack, rect, derive, assignGradientColor, field, Color } from "../../src/lib";
+import { chart, spread, stack, rect, derive, assignGradientColor, field, Color, Coord } from "../../src/lib";
 import { ribbon } from "../../src/lib";
-import { clock } from "../../src/ast/coordinateTransforms/clock";
 
 const meta: Meta = {
   title: "Forward Syntax/Color Scales",
@@ -43,7 +42,7 @@ export const PaletteNamedScheme: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(seafood, { color: Color.palette("tableau10"), w: args.w, h: args.h })
+    chart(seafood, { scales: { discrete: { color: Color.palette("tableau10") } }, w: args.w, h: args.h })
       .flow(spread({ by: "species",  dir: "x" }))
       .mark(rect({ h: "count", fill: "species" }))
       .render(container);
@@ -60,7 +59,7 @@ export const PaletteStringArray: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(seafood, {
-      color: Color.palette(["#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00"]),
+      scales: { discrete: { color: Color.palette(["#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00"]) } },
       w: args.w,
       h: args.h,
     })
@@ -86,7 +85,7 @@ export const GradientNamedScheme: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(scores, { color: Color.gradient("blues"), w: args.w, h: args.h })
+    chart(scores, { scales: { continuous: { color: Color.gradient("blues") } }, w: args.w, h: args.h })
       .flow(spread({ by: "label",  dir: "x" }))
       .mark(rect({ h: "value", fill: "value" }))
       .render(container);
@@ -103,7 +102,7 @@ export const GradientStringArray: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(scores, {
-      color: Color.gradient(["#f7fbff", "#42c663", "#6b0808"]),
+      scales: { continuous: { color: Color.gradient(["#f7fbff", "#42c663", "#6b0808"]) } },
       w: args.w,
       h: args.h,
     })
@@ -149,7 +148,7 @@ export const PairedPalettes: StoryObj<Args> = {
           });
         }),
         spread({ by: "pair",  dir: "x" }),
-        stack({ by: "type",  dir: "x" })
+        spread({ by: "type",  dir: "x", spacing: 0 })
       )
       .mark(rect({ h: "value", fill: "color" }))
       .render(container);
@@ -168,10 +167,10 @@ export const NestedDerive: StoryObj<Args> = {
     const lakeOrder = ["Lake A", "Lake B", "Lake C", "Lake D", "Lake E", "Lake F"];
 
     chart(seafood, {
-      color: Color.palette({
+      scales: { discrete: { color: Color.palette({
         "salmon-highlight": "#e15759",
         "first-half": "#4e79a7",
-      }),
+      }) } },
       w: args.w,
       h: args.h,
     })
@@ -192,7 +191,7 @@ export const NestedDerive: StoryObj<Args> = {
           })
         ),
         spread({ by: "lake", dir: "x", spacing: 24 }),
-        stack({ by: "species",  dir: "x" })
+        spread({ by: "species",  dir: "x", spacing: 0 })
       )
       .mark(rect({ h: "count", fill: "highlight" }))
       .render(container);
@@ -208,7 +207,7 @@ export const SelectiveDerive: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(seafood, { color: Color.palette({ highlighted: "#e15759" }), w: args.w, h: args.h })
+    chart(seafood, { scales: { discrete: { color: Color.palette({ highlighted: "#e15759" }) } }, w: args.w, h: args.h })
       .flow(
         derive((d) =>
           d.map((item) => ({
@@ -217,7 +216,7 @@ export const SelectiveDerive: StoryObj<Args> = {
           }))
         ),
         spread({ by: "lake", dir: "x", spacing: 24 }),
-        stack({ by: "species",  dir: "x" })
+        spread({ by: "species",  dir: "x", spacing: 0 })
       )
       .mark(rect({ h: "count", fill: "highlight" }))
       .render(container);
@@ -240,10 +239,10 @@ export const SelectiveGroup: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(seafood, { color: Color.palette({ Salmon: "#e15759" }), w: args.w, h: args.h })
+    chart(seafood, { scales: { discrete: { color: Color.palette({ Salmon: "#e15759" }) } }, w: args.w, h: args.h })
       .flow(
         spread({ by: "lake", dir: "x", spacing: 24 }),
-        stack({ by: "species",  dir: "x" })
+        spread({ by: "species",  dir: "x", spacing: 0 })
       )
       .mark(rect({ h: "count", fill: "species" }))
       .render(container);
@@ -266,7 +265,7 @@ export const RibbonHighlight: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(seafood, { color: Color.palette({ Salmon: "#e15759", Trout: "#4e79a7" }), h: args.h })
+    chart(seafood, { scales: { discrete: { color: Color.palette({ Salmon: "#e15759", Trout: "#4e79a7" }) } }, h: args.h })
       .flow(
         spread({ by: "lake", dir: "x", spacing: 64 }),
         stack({ by: field("species").sort("count"), dir: "y" })
@@ -306,16 +305,13 @@ export const RoseGradient: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(roseData, {
-      color: Color.gradient("blues"), coord: clock(), axes: true,
-      // A wider polar inset, so the rotated radial title fits until the
-      // coord reserves what its axes draw (#1165).
-      padding: 40,
+      scales: { continuous: { color: Color.gradient("blues") } }, coord: Coord.clock(), axes: { theta: false },
       w: args.w,
       h: args.h,
     })
       .flow(
         spread({ by: "sector", dir: "x", spacing: 0, axes: false }),
-        stack({ by: "ring", dir: "y", axes: true }),
+        stack({ by: "ring", dir: "y" }),
       )
       .mark(rect({ w: (Math.PI * 2) / NUM_SECTORS, emX: true, h: "value", fill: "ring" }))
       .render(container);

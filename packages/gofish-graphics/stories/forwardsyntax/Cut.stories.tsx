@@ -8,7 +8,6 @@ import {
   text,
   Constraint,
   spread,
-  stack,
   cut,
   datum,
 } from "../../src/lib";
@@ -43,12 +42,11 @@ export default meta;
 type Args = { w: number; h: number };
 
 /** Bottle sliced horizontally by `amount`, arranged vertically by spread. */
-export const ImageCut: StoryObj<Args> = {
-  args: { w: 400, h: 700 },
-  render: (args: Args) => {
+export const ImageCut: StoryObj = {
+  render: () => {
     const container = initializeContainer();
 
-    chart(bottleData, { w: args.w, h: args.h })
+    chart(bottleData)
       .flow(spread({ dir: "y", spacing: 4, reverse: true }))
       .mark(
         image({ href: bottlePng, w: 193, h: 600 }).cut({
@@ -101,14 +99,12 @@ export const ImageCutWithLabels: StoryObj<Args> = {
               layer([
                 d.name("slice"),
                 text({
-                  fontSize: 18,
-                  fontWeight: "bold",
+                  font: { size: 18, weight: "bold" },
                   fill: "#1c5e20",
                   text: d.datum[0].category,
                 }).name("label"),
                 text({
-                  fontSize: 36,
-                  fontFamily: "Impact",
+                  font: { size: 36, family: "Impact" },
                   fill: "#1c5e20",
                   text: `${d.datum[0].amount}`,
                 }).name("amount"),
@@ -136,16 +132,15 @@ export const ImageCutWithLabels: StoryObj<Args> = {
  *  vintage along x; the inner `spread({ dir: "y", spacing: 14, reverse: true })`
  *  collapses each group's array of cut slices into a single node — but with
  *  visible 14px spacing, so each bottle reads as an EXPLODED stack of its three
- *  slices rather than a packed-back-together whole. (We interpose `spread`, not
- *  `stack`, precisely because `stack` recomposes the slices flush — it has no
- *  spacing option — whereas `spread` separates them.) Compare the slice heights
+ *  slices rather than a packed-back-together whole. (The slices are boxes of
+ *  pixels, so they are laid out by `spread`; with `spacing: 0` it would lay
+ *  them flush.) Compare the slice heights
  *  between the two bottles: 2019 splits 40/42/18 (a tall middle band), 2021
  *  splits 55/30/15 (a dominant bottom band) — the differing proportions are the
  *  point. This is the canonical way to combine `by`-grouping with an expand
  *  mark: interpose a layout operator between the grouping and the cut. */
-export const GroupedCut: StoryObj<Args> = {
-  args: { w: 600, h: 760 },
-  render: (args: Args) => {
+export const GroupedCut: StoryObj = {
+  render: () => {
     const container = initializeContainer();
 
     const data = [
@@ -157,7 +152,7 @@ export const GroupedCut: StoryObj<Args> = {
       { vintage: "2021", category: "Other", amount: 15 },
     ];
 
-    chart(data, { w: args.w, h: args.h })
+    chart(data)
       .flow(
         spread({ by: "vintage", dir: "x", spacing: 40 }),
         spread({ dir: "y", spacing: 14, reverse: true })
@@ -177,12 +172,11 @@ export const GroupedCut: StoryObj<Args> = {
 
 /** Solid rect cut into 4 equal slices along x with 4px gaps (one slice per
  *  abcd row, sizes defaulted to equal). */
-export const RectEqualSlices: StoryObj<Args> = {
-  args: { w: 600, h: 200 },
-  render: (args: Args) => {
+export const RectEqualSlices: StoryObj = {
+  render: () => {
     const container = initializeContainer();
 
-    chart(abcdData, { w: args.w, h: args.h })
+    chart(abcdData)
       .flow(spread({ dir: "x", spacing: 4 }))
       .mark(rect({ w: 400, h: 80, fill: "steelblue" }).cut({ dir: "x" }))
       .render(container, { axes: false });
@@ -191,24 +185,23 @@ export const RectEqualSlices: StoryObj<Args> = {
   },
 };
 
-/** Regression coverage for `stack`'s flush recomposition of a cut. The same
- *  rect is cut into 4 equal slices and collapsed back with the `stack`
- *  operator, which recomposes its children flush by design — `StackOptions =
- *  Omit<SpreadOptions, "spacing" | "glue">`, so there is NO spacing option and
- *  adjacent slice windows necessarily tile the source back into a single shape.
- *  The source rect carries a visible stroke — a CORRECT recomposition shows ONE
- *  continuous border around the whole rect, whereas misaligned slice windows
- *  would reveal repeated/broken stroke lines in the interior where the slices
- *  meet. The continuous border is the falsifiable witness. This story exists
- *  purely to pin that flush-recompose behavior; do not use flush `stack` as the
+/** Regression coverage for the flush recomposition of a cut. The same rect
+ *  is cut into 4 equal slices and laid back side by side with
+ *  `spread({ spacing: 0 })`: the slices are boxes of pixels, not data
+ *  amounts, so they touch rather than stack, and adjacent slice windows
+ *  tile the source back into a single shape. The source rect carries a
+ *  visible stroke — a CORRECT recomposition shows ONE continuous border
+ *  around the whole rect, whereas misaligned slice windows would reveal
+ *  repeated/broken stroke lines in the interior where the slices meet. The
+ *  continuous border is the falsifiable witness. This story exists purely to
+ *  pin that flush-recompose behavior; do not use a flush spread as the
  *  collapse operator in stories that demonstrate other features. */
-export const RectFlushStack: StoryObj<Args> = {
-  args: { w: 600, h: 200 },
-  render: (args: Args) => {
+export const RectFlushStack: StoryObj = {
+  render: () => {
     const container = initializeContainer();
 
-    chart(abcdData, { w: args.w, h: args.h })
-      .flow(stack({ dir: "x" }))
+    chart(abcdData)
+      .flow(spread({ dir: "x", spacing: 0 }))
       .mark(
         rect({
           w: 400,
@@ -227,12 +220,11 @@ export const RectFlushStack: StoryObj<Args> = {
 /** Image cut into 3 equal slices along y, then exploded vertically with a 14px
  *  gap between bands — so the bottle reads as three separated horizontal slabs
  *  (top / middle / bottom) rather than one intact image. */
-export const ImageEqualSlices: StoryObj<Args> = {
-  args: { w: 600, h: 700 },
-  render: (args: Args) => {
+export const ImageEqualSlices: StoryObj = {
+  render: () => {
     const container = initializeContainer();
 
-    chart([{ k: "top" }, { k: "mid" }, { k: "bot" }], { w: args.w, h: args.h })
+    chart([{ k: "top" }, { k: "mid" }, { k: "bot" }])
       .flow(spread({ dir: "y", spacing: 14, reverse: true }))
       .mark(image({ href: bottlePng, w: 193, h: 600 }).cut({ dir: "y" }))
       .render(container, { axes: false });
@@ -325,9 +317,8 @@ export const MixedSizes: StoryObj<Args> = {
  *  centered upright figure, so most dir-x slice windows masked empty
  *  whitespace and the story looked like one tiny intact bottle. Keep the
  *  intrinsic aspect (as here), or pass preserveAspectRatio "none" to stretch. */
-export const ImageHorizontalCut: StoryObj<Args> = {
-  args: { w: 700, h: 700 },
-  render: (args: Args) => {
+export const ImageHorizontalCut: StoryObj = {
+  render: () => {
     const container = initializeContainer();
 
     const data = [
@@ -338,7 +329,7 @@ export const ImageHorizontalCut: StoryObj<Args> = {
       { label: "V", weight: 1 },
     ];
 
-    chart(data, { w: args.w, h: args.h })
+    chart(data)
       .flow(spread({ dir: "x", spacing: 12 }))
       .mark(
         image({ href: bottlePng, w: 193, h: 600 }).cut({

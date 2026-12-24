@@ -1,5 +1,12 @@
 import { Frontend } from "gofish-ir";
-import { type MaybeValue } from "./data";
+import type { Coordinate } from "./coordinateTransforms/coord";
+import type { HasUnit } from "./schema";
+import { PIXEL, sameUnit } from "./measure";
+import { isValue, scaleValue, type MaybeValue } from "./data";
+import {
+  pointOf,
+  type CoordinateMap,
+} from "./coordinateTransforms/coordinateMap";
 import { computeAesthetic } from "../util";
 import {
   heldLength,
@@ -58,7 +65,7 @@ export type XYWHDims<T = number> = {
 /**
  * A mark's `dims` option: axis name → value or interval. The legal names are
  * `x`/`y` (always) plus the names the enclosing coordinate space declares in
- * its `aliases` (polar: `theta`/`r`; geo: `lon`/`lat`). A bare value is a
+ * as its coordinates (polar: `theta`/`r`; geo: `lon`/`lat`). A bare value is a
  * position with the same anchor as `x` (`min`); an interval object names its
  * anchors. The channel kind follows from the structure: `size` is a size
  * channel, and a bare value or `min`/`center`/`max` is a position channel. A
@@ -83,6 +90,9 @@ export type IntervalKey = (typeof AXIS_INTERVAL_KEYS)[number];
  */
 export type AxisDimsForm = {
   where: string;
+  /** Each value is a list with one entry per child (a scatter's), not one
+   *  value. */
+  perChild?: boolean;
   bare: AxisDimsSlot;
   topLevel: Partial<Record<IntervalKey, [string, string]>>;
   badKey: string;
@@ -166,39 +176,125 @@ export type AxisScope = {
    *  (`"polar"`, `"geo"`, ...), if any: there the layout frame is not the
    *  screen. */
   readonly warpedBy?: string;
+  /** The coordinates of a space whose coordinates are not each an axis of
+   *  its box (a ternary space's three): a point there is written in all of
+   *  them. */
+  readonly point?: PointCoordinates;
+};
+
+/** A space's coordinates when they are not each an axis of its box: their
+ *  names, in order, the map that places a point written in all of them
+ *  ({@link pointOf}), and where the space hears what each coordinate was
+ *  written with (`wrote`): the values give the coordinates past the box's
+ *  axes their quantity, so their axes are titled as the box's are. */
+export type PointCoordinates = {
+  readonly names: readonly string[];
+  readonly map: CoordinateMap;
+  readonly wrote: (k: number, value: MaybeValue<number>) => void;
+};
+
+/** Whether `space` spans exactly one full period on `axis`, so its two ends
+ *  there meet (a clock's θ). */
+export const isFullTurn = (space: SpaceDeclaration, axis: 0 | 1): boolean => {
+  const period = space.coordinates[axis].traits?.HasCycle?.period;
+  const sweep = space.sweep[axis];
+  return (
+    period !== undefined &&
+    sweep !== undefined &&
+    Math.abs(sweep - period) <= 1e-9 * period
+  );
 };
 
 /** The scope outside every coordinate space. */
 export const BASE_AXIS_SCOPE: AxisScope = { names: { x: 0, y: 1 } };
 
-/** What a `coord` node declares about the space it opens: the names its
- *  transform gives the axes (none for most spaces) and the transform's type. */
+/** What a `coord` node declares about the space it opens: its
+ *  coordinates, in order (`x` and `y` for a space that names none of its
+ *  own), each with what it is measured in (a node reads that through
+ *  `GoFishNode.measuredIn`), and the transform's type. */
 export type SpaceDeclaration = {
-  aliases?: { x?: string; y?: string };
+  coordinates: readonly Coordinate[];
+  /** Per axis that cycles, the part of its period the space spans, in its
+   *  own units (a clock: 2π radians on θ). It is known before layout, so it
+   *  is the room a `percent` on that axis is a share of. */
+  sweep: Size<number | undefined>;
+  /** Set when the coordinates are not each an axis (three of a plane):
+   *  then a point is written in all of them. */
+  point?: PointCoordinates;
   type: string;
+  /** The shape the space reads, when it is a child of the space (an
+   *  inline operand): read, not drawn, so it is no content of the space,
+   *  and its data are its own. */
+  operand?: unknown;
 };
 
-/** The scope inside a coordinate space: `x`/`y` plus the names its transform
- *  declares in `aliases`. Every space establishes its own names, so the
- *  innermost one wins and an outer space's names are not visible inside it.
- *  `warpedBy` is the space's own type unless it is linear, in which case the
- *  outer scope's carries through. */
+/** The scope inside a coordinate space: `x`/`y` plus the names of the
+ *  coordinates its transform declares, coordinate k on axis k, or, for
+ *  coordinates that are not each an axis, the {@link PointCoordinates} a
+ *  point is written in. Every space
+ *  establishes its own names, so the innermost one wins and an outer space's
+ *  names are not visible inside it. `warpedBy` is the space's own type
+ *  unless it is linear, in which case the outer scope's carries through. */
 export const axisScopeFor = (
   space: SpaceDeclaration,
   outer: AxisScope
 ): AxisScope => {
-  const { aliases = {} } = space;
+  const { point } = space;
+  const coordinates = space.coordinates.map((c) => c.name);
   const warpedBy = space.type === "linear" ? outer.warpedBy : space.type;
+  if (point !== undefined)
+    return { names: BASE_AXIS_SCOPE.names, warpedBy, point };
   let names = BASE_AXIS_SCOPE.names;
-  if (aliases.x !== undefined || aliases.y !== undefined) {
+  // A space whose coordinates are `x` and `y` names nothing of its own.
+  if (coordinates.some((name, k) => BASE_AXIS_SCOPE.names[name] !== k)) {
     const own: Record<string, Direction> = { ...BASE_AXIS_SCOPE.names };
-    if (aliases.x !== undefined) own[aliases.x] = 0;
-    if (aliases.y !== undefined) own[aliases.y] = 1;
+    coordinates.forEach((name, k) => (own[name] = k as Direction));
     names = own;
   }
   return names === BASE_AXIS_SCOPE.names && warpedBy === undefined
     ? BASE_AXIS_SCOPE
     : { names, warpedBy };
+};
+
+/** Resolve a coordinate's name against `scope` to its place among the
+ *  space's coordinates: an axis name (`x`, `y`, or a name the space
+ *  declares, `theta`) to its axis, and, in a space whose coordinates are
+ *  not each an axis (`point`), a coordinate's own name to its place among
+ *  them (a ternary space's `c` is 2). A name the scope does not declare is
+ *  the error {@link resolveAxisName} raises. An `axes` or `grid` option
+ *  names its keys this way: a guide may follow a coordinate that is not an
+ *  axis of the box, a mark's `dims` may not. */
+export const resolveCoordinateName = (
+  scope: AxisScope,
+  name: string,
+  where: string
+): number => {
+  const k = scope.point?.names.indexOf(name) ?? -1;
+  return k >= 0 ? k : resolveAxisName(scope, name, where);
+};
+
+/** An option keyed by names (an `axes` or `grid` record) filed by the slot
+ *  each key names (`resolve`, one of `count`), or undefined in a slot no
+ *  key names. Two keys that name one slot are an error. `where` prefixes
+ *  the messages. */
+export const keyBySlot = <T>(
+  opt: Record<string, T>,
+  count: number,
+  resolve: (name: string, where: string) => number,
+  where: string
+): (T | undefined)[] => {
+  const out: (T | undefined)[] = Array.from({ length: count }, () => undefined);
+  const by: (string | undefined)[] = out.map(() => undefined);
+  for (const [key, value] of Object.entries(opt)) {
+    const k = resolve(key, where);
+    if (by[k] !== undefined)
+      throw new Error(
+        `${where}: "${by[k]}" and "${key}" name the same coordinate; give one.`
+      );
+    by[k] = key;
+    out[k] = value;
+  }
+  return out;
 };
 
 /** Resolve an axis name against `scope`, or throw an error that lists the
@@ -210,6 +306,13 @@ export const resolveAxisName = (
 ): Direction => {
   const axis = scope.names[name];
   if (axis !== undefined) return axis;
+  if (scope.point?.names.includes(name))
+    throw new Error(
+      `${where}: "${name}" is a coordinate of this space, but not an axis of ` +
+        `its box: its coordinates are not independent, so a point is ` +
+        `written in all of ${scope.point.names.join(", ")} at once, and an ` +
+        `axis is x or y.`
+    );
   const names = Object.keys(scope.names).join(", ");
   throw new Error(
     scope.names === BASE_AXIS_SCOPE.names
@@ -255,15 +358,27 @@ export const deferAxisDims = (
  * defers the axis-name-keyed `dims` option to the resolveAliases pass
  * ({@link deferAxisDims}).
  */
+/**
+ * A box's aspect lock (#1087): it draws one value of its data size's unit
+ * as a length on both axes, so the unit is tied (`tieUnit`). On an axis
+ * given no size while the other is given a data one, the size is
+ * `derived`: the other's, times the ratio, and it follows that size.
+ */
+export type AspectLock = { derived: (axis: 0 | 1) => boolean };
+
 export const elaborateOwnDims = <T>(
-  options: object
+  options: object,
+  aspectRatio?: number
 ): {
   dims: OwnDims<T>;
   /** Its size on an axis as its type reads it ({@link sizeForType}): a
-   *  length is never data. Read live, after the `dims` option is merged. */
+   *  length is never data. An axis its aspect lock derives
+   *  ({@link AspectLock}) has the other axis's data size times the ratio.
+   *  Read live, after the `dims` option is merged. */
   dataSize: (axis: 0 | 1) => T | undefined;
   bind: (node: {
     ownDims?: OwnDims<unknown>;
+    aspectLock?: AspectLock;
     _elaborateInAxisScope?: AxisScopeHook;
   }) => void;
 } => {
@@ -271,11 +386,28 @@ export const elaborateOwnDims = <T>(
   for (const [k, v] of Object.entries(fancy))
     if (k !== "w" && k !== "h") rejectLength(`${k} here`, v);
   const dims = intervalsOf(fancy) as OwnDims<T>;
+  const given = (axis: 0 | 1) => sizeForType(dims[axis].size);
+  const lock: AspectLock | undefined =
+    aspectRatio !== undefined && aspectRatio > 0
+      ? {
+          derived: (axis) =>
+            given(axis) === undefined &&
+            isValue(given((1 - axis) as 0 | 1) as MaybeValue<unknown>),
+        }
+      : undefined;
   return {
     dims,
-    dataSize: (axis) => sizeForType(dims[axis].size),
+    dataSize: (axis) => {
+      if (!lock?.derived(axis)) return given(axis);
+      const k = axis === 0 ? aspectRatio! : 1 / aspectRatio!;
+      return scaleValue(
+        k,
+        given((1 - axis) as 0 | 1) as MaybeValue<number>
+      ) as T;
+    },
     bind: (node) => {
       node.ownDims = dims as OwnDims<unknown>;
+      node.aspectLock = lock;
       node._elaborateInAxisScope = deferAxisDims(fancy, dims);
     },
   };
@@ -300,6 +432,7 @@ export const mergeAxisDims = (
   const setBy: Record<string, string> = {};
   const origin = (key: IntervalKey, axis: Direction) =>
     setBy[`${key}:${axis}`] ?? form.topLevel[key]![axis];
+  entries = pointOnAxes(entries, scope, form);
   for (const [name, entry] of Object.entries(entries)) {
     if (entry === undefined) continue;
     const where = `${form.where}.${name}`;
@@ -323,6 +456,70 @@ export const mergeAxisDims = (
     }
   }
   return origin;
+};
+
+/**
+ * A `dims` bag with a point written in coordinates that are not each an axis
+ * ({@link PointCoordinates}) rewritten onto the box's axes, `x` and `y`
+ * ({@link pointOf}). Such a point names all of its coordinates,
+ * each as a point (a bare value, or `{ center }`): one alone has no place,
+ * since where it lands depends on the others. Any other bag is returned as
+ * it is.
+ */
+const pointOnAxes = (
+  entries: AxisDims<any>,
+  scope: AxisScope,
+  form: AxisDimsForm
+): AxisDims<any> => {
+  const point = scope.point;
+  if (point === undefined) return entries;
+  const given = point.names.filter((n) => entries[n] !== undefined);
+  if (given.length === 0) return entries;
+  const all = point.names.join(", ");
+  if (given.length < point.names.length)
+    throw new Error(
+      `${form.where}: ${given.join(", ")} without ` +
+        `${point.names.filter((n) => !given.includes(n)).join(", ")}. ` +
+        `This space's coordinates are not independent, so a point is ` +
+        `written in all of ${all}.`
+    );
+  for (const name of ["x", "y"])
+    if (entries[name] !== undefined)
+      throw new Error(
+        `${form.where}: ${name} and ${all} both place the point; give one.`
+      );
+  const values = point.names.map((name) => {
+    const entry = entries[name];
+    if (!isAxisInterval(entry)) return entry;
+    const keys = Object.keys(entry);
+    if (keys.length !== 1 || keys[0] !== "center")
+      throw new Error(
+        `${form.where}.${name}: a coordinate that is not an axis is a ` +
+          `point, a bare value or { center }.`
+      );
+    return entry.center;
+  });
+  // A scatter's values are lists, one entry per child (its form says so,
+  // `perChild`: a value there is a column, and the rewrite is per row, so
+  // the form, not this space, decides the shape); any other's are one point,
+  // a list of one.
+  const lists = (
+    form.perChild ? values : values.map((v) => [v])
+  ) as MaybeValue<number>[][];
+  const at = lists[0].map((_, i) => {
+    if (lists.some((v) => v[i] === undefined)) return undefined;
+    const row = lists.map((v) => v[i]);
+    row.forEach((v, k) => point.wrote(k, v));
+    return pointOf(point.map, row, form.where);
+  });
+  const onAxes = form.perChild
+    ? [at.map((p) => p?.[0]), at.map((p) => p?.[1])]
+    : at[0]!;
+  const rest = Object.fromEntries(
+    Object.entries(entries).filter(([name]) => !point.names.includes(name))
+  );
+  const slot = (v: unknown) => (form.bare === "center" ? v : { center: v });
+  return { ...rest, x: slot(onAxes[0]), y: slot(onAxes[1]) };
 };
 
 /**
@@ -388,6 +585,40 @@ export const positionOf = (
   dim.center !== undefined
     ? startAtCenter(dim.center, scale, middlePx)
     : computeAesthetic(dim.min, scale, undefined);
+
+/**
+ * A box's sizes `[w, h]` held at `w / h = aspectRatio`, where the two sizes
+ * are in units that compare. A size that is a length of its space
+ * (`embedded`) is in the unit its axis is measured in (`unitOn`,
+ * `GoFishNode.measuredIn`), and a size that is ink is in pixels. Two sizes
+ * in one unit (both pixels, as on every axis outside a coordinate space,
+ * or both degrees in a geo space) are held: a data size on one axis sets
+ * the other, and data sizes on both, or on neither, are contained in the
+ * ratio by the smaller. Two sizes in units that do not compare (radians
+ * and pixels in polar) are each kept: a ratio between them says nothing,
+ * so each axis maps its own size and the shape bends with the map.
+ */
+export const lockAspect = (
+  [w, h]: [number, number],
+  aspectRatio: number | undefined,
+  dims: readonly [
+    { size?: unknown; embedded?: boolean },
+    { size?: unknown; embedded?: boolean },
+  ],
+  unitOn: (axis: 0 | 1) => HasUnit
+): [number, number] => {
+  if (aspectRatio === undefined || !(aspectRatio > 0)) return [w, h];
+  const [wUnit, hUnit] = ([0, 1] as const).map((k) =>
+    dims[k].embedded === false ? PIXEL : unitOn(k)
+  );
+  if (!sameUnit(wUnit, hUnit)) return [w, h];
+  const wIsData = isValue(dims[0].size);
+  const hIsData = isValue(dims[1].size);
+  if (wIsData && !hIsData) return [w, w / aspectRatio];
+  if (hIsData && !wIsData) return [h * aspectRatio, h];
+  const containedW = Math.min(w, h * aspectRatio);
+  return [containedW, containedW / aspectRatio];
+};
 
 export type IndexedDims<T = number> = {
   0?: Interval<T>;

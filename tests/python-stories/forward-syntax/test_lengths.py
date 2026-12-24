@@ -8,12 +8,15 @@ divides.
 from gofish import (
     Color,
     chart,
+    circle,
     datum,
+    field,
     fr,
     layer,
     percent,
     rect,
     ribbon,
+    scatter,
     spread,
     stack,
     text,
@@ -35,16 +38,20 @@ NORTH = [r for r in SALES if r["store"] == "North"]
 def _panel(fill, label, **dims):
     """A labeled box: a filled rect that fills its room, and its label."""
     return layer(
-        [rect(fill=fill, stroke="#555", stroke_width=1), text(text=label, font_size=12)],
+        [rect(fill=fill, stroke="#555", stroke_width=1), text(text=label, font={"size": 12})],
         **dims,
     )
 
 
-def story_area_fr_gaps():
+def story_ribbon_chart_fr_gaps():
     return (
-        chart(SEAFOOD, w=500, h=200)
-        .flow(spread(by="lake", dir="x", spacing=fr(1)), stack(by="species", dir="y"))
-        .mark(ribbon(h="count", fill="species", opacity=0.8)),
+        chart(SEAFOOD, w=560, h=240)
+        .flow(
+            spread(by="lake", dir="x", spacing=fr(1)),
+            stack(by=field("species").sort("count"), dir="y"),
+        )
+        .mark(rect(w=24, h="count", fill="species"))
+        .layer(ribbon(opacity=0.8)),
         {},
     )
 
@@ -160,7 +167,7 @@ STORE_COLORS = {"North": "#4e79a7", "Harbor": "#f28e2b", "Hill": "#59a14f"}
 def story_legend_column_percent():
     entries = [
         spread(
-            [rect(w=12, h=12, fill=fill), text(text=store, font_size=12)],
+            [rect(w=12, h=12, fill=fill), text(text=store, font={"size": 12})],
             dir="x",
             spacing=6,
             alignment="middle",
@@ -177,7 +184,7 @@ def story_legend_column_percent():
                             w=fr(1),
                             h=200,
                             legend=False,
-                            color=Color.palette(STORE_COLORS),
+                            scales={"discrete": {"color": Color.palette(STORE_COLORS)}},
                         )
                         .flow(
                             spread(by="quarter", dir="x", spacing=8),
@@ -236,5 +243,31 @@ def story_percent_of_band():
                 ]
             )(d)
         ),
+        {},
+    )
+
+
+def story_room_bar_backdrop():
+    return (
+        chart([{"c": "a", "v": 3}, {"c": "b", "v": 5}])
+        .flow(spread(by="c", dir="x"))
+        .mark(layer([rect(fill="#ddd"), rect(h="v")])),
+        {"w": 200, "h": 150},
+    )
+
+
+def story_room_one_row_scatter_labels():
+    return (
+        chart(
+            [
+                {"n": "alpha", "x": 1, "y": 1},
+                {"n": "beta", "x": 2, "y": 1},
+                {"n": "gamma", "x": 3, "y": 1},
+            ],
+            w=300,
+            h=120,
+        )
+        .flow(scatter(by="n", x="x", y="y"))
+        .mark(circle(r=5).label("n")),
         {},
     )

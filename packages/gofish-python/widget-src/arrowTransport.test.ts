@@ -22,6 +22,7 @@ import {
   layer,
   rect,
   text,
+  typed,
   Unit,
 } from "gofish-graphics";
 import { arrowTableToRows } from "./arrowDecode";
@@ -388,10 +389,12 @@ async function testNaiveTimesReadInTheChartZone(): Promise<boolean> {
   });
   const rows = arrowTableToRows(Arrow.tableFromIPC(Arrow.tableToIPC(table)));
   const labels = async (data: any[], zone: string) => {
-    const dl = await chart(data, {
-      schema: { t: Unit.time({ zone }) },
-      axes: { x: { title: false }, y: false },
-    })
+    const dl = await chart(
+      typed(data, { values: { t: Unit.time({ zone }) } }),
+      {
+        axes: { x: { title: false }, y: false },
+      }
+    )
       .flow(scatter({ by: "t", x: "t", y: "v" }))
       .mark(circle({ r: 2 }))
       .toDisplayList({ w: 300, h: 100 });
@@ -525,7 +528,7 @@ function testWideIntsAndStructs(): boolean {
   return ok;
 }
 
-/** Times inside lists and structs: no schema names them, so they decode to
+/** Times inside lists and structs: no `typed` entry names them, so they decode to
  *  epoch milliseconds (a naive timestamp or a date read in UTC), and a list
  *  of structs is a list of rows that carries its own column types. */
 function testNestedTimesDecodeAsEpochMs(): boolean {
@@ -582,10 +585,12 @@ function testNestedTimesDecodeAsEpochMs(): boolean {
 
 /** A callback's decoded rows are typed before anything reads them: a lambda
  *  accessor's result and a derive's result (always a list) hold epoch ms, not
- *  the decode's wall-clock strings, and `derive(fn, { schema })` reads them
- *  in its zone. The bridge answers as a Python host does: a reply whose root
- *  names a table, of rows with a naive timestamp column (`t`) for the derive,
- *  and of naive timestamp values (a list of values) for the accessor. */
+ *  the decode's wall-clock strings, and a derive whose callback typed its
+ *  rows (`typed(rows, values=...)`, the `values` on its reply's root) reads
+ *  them in that zone. The bridge answers as a Python host does: a reply whose
+ *  root names a table, of rows with a naive timestamp column (`t`) for the
+ *  derive, and of naive timestamp values (a list of values) for the
+ *  accessor. */
 async function testCallbackResultsAreTyped(): Promise<boolean> {
   console.log("Test: callback results are typed before they are read");
   const feb28 = Date.UTC(2024, 1, 28, 13); // the wall clock, counted as UTC
@@ -595,6 +600,8 @@ async function testCallbackResultsAreTyped(): Promise<boolean> {
       new Arrow.TimestampMillisecond()
     );
   const values = (rows: any[]) => new Arrow.Table({ item: naive(rows) });
+  // The column types the derive's callback typed its rows with, if any.
+  let typedWith: Record<string, unknown> | undefined;
   const bridge: Serialize.DeriveBridge = {
     async call(id, rows) {
       const table =
@@ -608,7 +615,11 @@ async function testCallbackResultsAreTyped(): Promise<boolean> {
               ),
             });
       return {
-        root: { type: "table", id: "r" },
+        root: {
+          type: "table",
+          id: "r",
+          ...(id === "g" && typedWith ? { values: typedWith } : {}),
+        },
         tables: {
           r: arrowTableToRows(Arrow.tableFromIPC(Arrow.tableToIPC(table))),
         },
@@ -618,12 +629,13 @@ async function testCallbackResultsAreTyped(): Promise<boolean> {
   // A Python accessor is resolved over its rows in one batch call.
   const accessor = Serialize.unwrapOpts({ __gofish_lambda: "f" }, bridge);
   const [fromAccessor] = await accessor[Serialize.RESOLVE_ROWS]([{ x: 1 }]);
-  const derived = async (schema?: Record<string, unknown>) => {
+  const derived = async (values?: Record<string, unknown>) => {
     let seen: any;
+    typedWith = values;
     const op = Serialize.rebuild(
       "operator",
       "derive",
-      { lambdaId: "g", ...(schema ? { schema } : {}) },
+      { lambdaId: "g" },
       { bridge }
     ) as any;
     await (

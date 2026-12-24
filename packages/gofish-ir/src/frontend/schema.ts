@@ -106,7 +106,8 @@ export interface ChartIR extends BaseIRNode {
   data: DataIR;
   operators?: OperatorIR[];
   mark: MarkIR;
-  options?: Record<string, unknown>;
+  /** The chart's options, or a `firstFit` choice among them. */
+  options?: Record<string, unknown> | FirstFitIR<Record<string, unknown>>;
   zOrder?: number;
   /** `chart(...).hidden(b)`: the chart is laid out and paints nothing. */
   hidden?: boolean;
@@ -143,7 +144,7 @@ export interface LayerChainIR extends BaseIRNode {
 
 /**
  * The data field on a chart. Every chart says where its rows come from, in
- * one of three ways, wherever the chart sits (the root, a mark position, a
+ * one of four ways, wherever the chart sits (the root, a mark position, a
  * tier of a `.layer(...)` chain):
  *
  * - **Table**: `{type: "table", id}` names rows of the chart's own. The rows
@@ -155,6 +156,8 @@ export interface LayerChainIR extends BaseIRNode {
  *   sibling chart's named-mark output at deserialize time. The optional `mode`
  *   discriminates the plural `selectAll()` (`"all"`, an array of refs) from the
  *   singular `ref(name)` used as chart data (`"one"` or absent, a single ref).
+ * - **List of selections**: a list of plural select references, one after
+ *   another (`chart([selectAll("days").down, selectAll("moods").up])`).
  * - **Previous tier**: `{type: "previous-tier"}` marks an empty `chart()` /
  *   `Chart()` scope: its rows are those of the enclosing scope. Inside a
  *   `.layer(...)` chain that is the previous tier's marks; the deserializer
@@ -163,13 +166,35 @@ export interface LayerChainIR extends BaseIRNode {
  *   `selectAll(name)`) runs JS-side. In a mark position
  *   (`.mark(chart().flow(...))`) it is the rows of the partition the chart
  *   sits in.
+ * - **Domain**: `{type: "domain", field, ticks?, sample?}` is
+ *   `domain(field)`: the values of the scale around the chart, with
+ *   `.ticks(n)` or `.sample(n)` of a continuous one.
  */
-export type DataIR = TableRef | SelectRefIR | { type: "previous-tier" };
+export type DataIR =
+  | TableRef
+  | SelectRefIR
+  | (SelectRefIR & { mode: "all" })[]
+  | { type: "previous-tier" }
+  | { type: "domain"; field: string; ticks?: number; sample?: number };
 
 /** A reference to one of a document's `tables`, by id: a chart's rows of
  *  its own. A bridge call's reply names the rows a callback returned the
- *  same way. */
-export type TableRef = { type: "table"; id: string };
+ *  same way. `keys` and `values` are the column types the rows were typed
+ *  with (`typed(rows, { keys, values })`), keyed by column name, each in its
+ *  wire form, a record keyed by trait name (e.g. `{ HasLevels: { levels } }`,
+ *  `{}` for a key with no type). `keys` names the columns that together pick
+ *  out one row; absent, the keys are not declared, and `{}` declares that no
+ *  column does. A value's record may hold its merges, `HasMerge: { merge }`
+ *  (one {@link MergeIR} for every key, or a record of them by key name), and
+ *  the column its `per` names, `HasPer: { per }`. The types are on the
+ *  reference, not on the table, so one table can be typed differently by two
+ *  charts. */
+export type TableRef = {
+  type: "table";
+  id: string;
+  keys?: Record<string, Record<string, unknown>>;
+  values?: Record<string, Record<string, unknown>>;
+};
 
 // ---------------------------------------------------------------------------
 // Operators
@@ -186,7 +211,7 @@ export type OperatorIR =
   | ScatterOperator
   | TableOperator
   | LogOperator
-  | TreemapOperator
+  | TileOperator
   | PackOperator
   | PartitionOperator
   | FlowStepMarkIR;
@@ -202,14 +227,6 @@ export interface DeriveOperator
     OperatorFlagsIR {
   type: "derive";
   lambdaId?: string;
-  /** The column types of the derive's result, keyed by column name, in the
-   *  wire form of a chart's `schema` (e.g. `{ HasLevels: { levels } }`). They
-   *  type the result over the types it keeps or infers, and convert values
-   *  as a chart's schema does. A transform (e.g. Python's `bin`) writes the
-   *  quantities of its output columns here (`{ HasQuantity: { name } }`), since the
-   *  column types the JS-side array carries can't ride the rows across the
-   *  derive RPC. */
-  schema?: Record<string, Record<string, unknown>>;
 }
 
 /**
@@ -227,15 +244,16 @@ export interface ResolveOperator
   type: "resolve";
   /** Local columns holding references to resolve in place. */
   cols: string[];
-  /** Layer name whose nodes the columns are resolved against (a `selectAll`). */
-  from?: string;
+  /** The nodes the columns are resolved against (a `selectAll`). */
+  from: SelectRefIR;
   /** Explicit match field; defaults to the producing operator's `by`. */
   key?: string;
 }
 
 /**
  * `join(right, { on })` — one-to-many equi-join of the incoming rows against
- * an inlined `right` table on a shared `on` key. Each incoming row fans out to
+ * an inlined `right` table on an `on` key (a shared field, or one
+ * `{ left: right }` pair of fields). Each incoming row fans out to
  * one output row per matching `right` row, merging their columns
  * (`{ ...left, ...right }`); unmatched incoming rows drop out. Relates two plain
  * data tables (contrast `resolve`, which dereferences columns into drawn
@@ -246,8 +264,8 @@ export interface JoinOperator
     TranslatableIR,
     OperatorFlagsIR {
   type: "join";
-  /** Shared key field matched between the incoming rows and `right`. */
-  on: string;
+  /** The key: a field both sides have, or one `{ left: right }` pair. */
+  on: string | Record<string, string>;
   /** The right-hand table, inlined as JSON rows. */
   right: Record<string, unknown>[];
 }
@@ -282,29 +300,11 @@ export interface FieldPredicateIR {
   closed?: "both" | "left" | "right" | "none";
 }
 
-export interface SpreadOperator
-  extends BaseIRNode,
-    TranslatableIR,
-    OperatorFlagsIR {
-  type: "spread";
-  /** Set via `.label(accessor, options?)` chained on the operator: each
-   *  split leaf's produced node(s) get a deferred label over the leaf's own
-   *  subdata. String accessors round-trip; function accessors don't (see
-   *  `LabelIR`/`labelIRField` in createOperator.ts). */
-  label?: LabelIR;
-  by?: string | FieldAccessor | ChunkKeyIR;
-  /** `x`/`y`, or an axis name the enclosing coordinate space declares. */
-  dir?: string;
-  /** Pixels, or a length (`percent(n)`, `fr(k)`). */
-  spacing?: number | LengthIR;
-  alignment?: string;
-  anchor?: "edge" | "start" | "middle" | "end" | "baseline";
-  reverse?: boolean;
-  /** Stack semantics: glue children together (sizes sum into a position at
-   *  this level) instead of slicing a budget. Forces `spacing` to 0. */
-  glue?: boolean;
+/** The box `spread`, `stack` and `group` take (`operatorBoxFields` in
+ *  descriptors.ts). */
+interface OperatorBoxIR {
   /** Position of this operator's box in the parent's space (pixels): the JS
-   *  `Spread` spreads its `FancyDims` into the box, as treemap's does. */
+   *  `Spread` spreads its `FancyDims` into the box, as `tile`'s does. */
   x?: ChannelValue;
   y?: ChannelValue;
   /** Data-driven operator extent (#4/#20): a field name or pixel number sizing
@@ -312,6 +312,37 @@ export interface SpreadOperator
    *  or a length (`percent(n)`, `fr(k)`). */
   w?: ChannelValue | LengthIR;
   h?: ChannelValue | LengthIR;
+}
+
+export interface SpreadOperator
+  extends BaseIRNode,
+    TranslatableIR,
+    OperatorFlagsIR,
+    OperatorBoxIR {
+  type: "spread";
+  /** Set via `.label(accessor, options?)` chained on the operator: each
+   *  split leaf's produced node(s) get a deferred label over the leaf's own
+   *  subdata. String accessors round-trip; function accessors don't (see
+   *  `LabelIR`/`labelIRField` in createOperator.ts). */
+  label?: LabelIR;
+  /** From `.name("...")` on the operator: each group node it makes is
+   *  filed under this layer name, so `selectAll(name)` yields one ref per
+   *  group, whose `datum` is the group's rows. */
+  name?: string;
+  by?: string | FieldAccessor | ChunkKeyIR;
+  /** `x`/`y`, or an axis name the enclosing coordinate space declares. */
+  dir?: string;
+  /** A `Spacing` strategy, or a bare amount, which is `Spacing.box(amount)`:
+   *  pixels, or a length (`percent(n)`, `fr(k)`). */
+  spacing?: SpacingOptionIR;
+  alignment?: string;
+  reverse?: boolean;
+  /** Stack semantics: glue children together (sizes sum into a position at
+   *  this level) instead of slicing a budget. Forces `spacing` to 0. */
+  glue?: boolean;
+  /** Where the result puts its own 0 (`Baseline`). Not taken yet without
+   *  `glue`. */
+  baseline?: BaselineIR;
   /** Per-entry stack-axis extent (#700 Phase 2): a field name/accessor or
    *  pixel number sizing each split entry. A `field(name).normalize()`
    *  accessor (a `FieldAccessor` with a `normalize` pipeline op) replaces
@@ -324,27 +355,21 @@ export interface SpreadOperator
 export interface StackOperator
   extends BaseIRNode,
     TranslatableIR,
-    OperatorFlagsIR {
+    OperatorFlagsIR,
+    OperatorBoxIR {
   type: "stack";
-  /** See `SpreadOperator.label` — `stack` is `spread({glue: true})` re-tagged. */
+  /** See `SpreadOperator.label`. */
   label?: LabelIR;
+  /** See `SpreadOperator.name`. */
+  name?: string;
   by?: string | FieldAccessor | ChunkKeyIR;
   /** See `SpreadOperator.dir`. */
   dir?: string;
-  /** Spread-parity passthrough: the JS `stack` is `Spread({...props, glue:
-   *  true})`, so producers may put spread's options on the wire. Glue
-   *  semantics force the effective gap to 0. */
-  spacing?: number;
-  /** Spread-parity passthrough; stack always glues regardless. */
-  glue?: boolean;
   alignment?: string;
-  anchor?: "edge" | "start" | "middle" | "end" | "baseline";
   reverse?: boolean;
-  /** Box position, extent, and per-entry size — see `SpreadOperator`. */
-  x?: ChannelValue;
-  y?: ChannelValue;
-  w?: ChannelValue | LengthIR;
-  h?: ChannelValue | LengthIR;
+  /** Where the stack puts its own 0 (`Baseline`). */
+  baseline?: BaselineIR;
+  /** Per-entry size — see `SpreadOperator`. */
   size?: ChannelValue;
   axes?: AxesOptions;
 }
@@ -352,11 +377,17 @@ export interface StackOperator
 export interface GroupOperator
   extends BaseIRNode,
     TranslatableIR,
-    OperatorFlagsIR {
+    OperatorFlagsIR,
+    OperatorBoxIR {
   type: "group";
   /** See `SpreadOperator.label`. */
   label?: LabelIR;
-  by: string | FieldAccessor | ChunkKeyIR;
+  /** See `SpreadOperator.name`. */
+  name?: string;
+  /** Omitted, each row is its own group. */
+  by?: string | FieldAccessor | ChunkKeyIR;
+  /** The groups' anchor on each axis, as `Constraint.align` takes one. */
+  alignment?: { x?: AlignAnchorIR; y?: AlignAnchorIR };
 }
 
 export interface ScatterOperator
@@ -366,6 +397,8 @@ export interface ScatterOperator
   type: "scatter";
   /** See `SpreadOperator.label`. */
   label?: LabelIR;
+  /** See `SpreadOperator.name`. */
+  name?: string;
   by?: string | FieldAccessor | ChunkKeyIR;
   x?: ChannelValue;
   y?: ChannelValue;
@@ -405,21 +438,29 @@ export interface ScatterOperator
  * depth).
  */
 export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
+/** A chart's or coord layer's axes: per axis, keyed by its name (`x`, `y`,
+ *  or under a coord its coordinates' names, `theta`, `r`, `lon`, `lat`). */
+export type CoordAxesOptions = boolean | Record<string, AxisOptions>;
+/** A coord's grid lines: for every coordinate, or per coordinate name. */
+export type GridOptions = boolean | Record<string, boolean>;
 export type AxisOptions =
   | boolean
   | {
       title?: string | false;
+      /** Under a coord: where the axis sits along the other coordinate. */
+      at?: "start" | "end" | number | string;
       side?: "start" | "end";
-      label?: AxisLabelOptions;
+      label?: AxisLabelOptions | FirstFitIR<AxisLabelOptions>;
       levels?: (boolean | CalendarPartitionIR)[];
       divider?: boolean | boolean[];
     };
 
 /** How one axis's labels are drawn (`axes.x.label`): `angle` and `align`,
  *  each one value for every level or an array per level, nearest the plot
- *  first. */
+ *  first, and `hidden`, which hides every level's labels. */
 export type AxisLabelOptions = {
-  angle?: number | number[] | "auto";
+  angle?: number | number[] | "auto" | FirstFitIR<number | number[]>;
+  hidden?: boolean;
   align?: "start" | "center" | ("start" | "center" | true)[];
 };
 
@@ -443,6 +484,8 @@ export interface TableOperator
   type: "table";
   /** See `SpreadOperator.label`. */
   label?: LabelIR;
+  /** See `SpreadOperator.name`. */
+  name?: string;
   /** The column and row keys, each what `SpreadOperator.by` takes. */
   by: {
     x: string | FieldAccessor | ChunkKeyIR;
@@ -465,35 +508,37 @@ export interface LogOperator
 }
 
 /**
- * `treemap({...})` — d3-hierarchy treemap layout over the flow's rows,
+ * `tile({...})` — d3-hierarchy treemap layout over the flow's rows,
  * fare/weight-proportional. Dual-form like `spread`/`stack`/`scatter`/
  * `group`/`table`: also usable as a low-level combinator mark
- * (`CombinatorMarkType`'s `"treemap"`, disambiguated by `__combinator`).
- * Mirrors JS's `TreemapProps`/`TreemapOptions` (`graphicalOperators/treemap.tsx`)
+ * (`CombinatorMarkType`'s `"tile"`, disambiguated by `__combinator`).
+ * Mirrors JS's `TileProps`/`TileOptions` (`graphicalOperators/tile.tsx`)
  * minus `key`.
  */
-export interface TreemapOperator
+export interface TileOperator
   extends BaseIRNode,
     TranslatableIR,
     OperatorFlagsIR {
-  type: "treemap";
+  type: "tile";
   /** See `SpreadOperator.label`. */
   label?: LabelIR;
+  /** See `SpreadOperator.name`. */
+  name?: string;
   /** Field to partition rows by; also accepts a field(...) accessor carrying
    *  domain ops (sort/reverse/bin/dropNulls). Without `by`, one leaf is
    *  emitted per row. */
   by?: string | FieldAccessor | ChunkKeyIR;
   /** Gap between sibling tiles, in pixels. Default 0. */
   spacing?: number;
-  /** Inset around the outer edge of the treemap, in pixels. Default 0. */
+  /** Inset around the outer edge of the tiled box, in pixels. Default 0. */
   padding?: number;
   round?: boolean;
   /** The tiling strategy. Default `{ kind: "squarify" }`. */
-  tile?: TileIR;
+  tiling?: TilingIR;
   sort?: "asc" | "desc" | "none";
   /** Per-leaf weight driving tile area (entry-flagged per split entry). */
   size?: ChannelValue;
-  /** Position of the box the treemap tiles into, in the parent's space. Both
+  /** Position of the box the operator tiles into, in the parent's space. Both
    *  forms spread `FancyDims` into `elaborateDims`, so the box's position is as
    *  real an option as its size — unlike `w`/`h` these carry no channel
    *  annotation, so they are pixel literals. */
@@ -508,7 +553,7 @@ export interface TreemapOperator
 
 /**
  * `pack({...})` — circle packing: children are placed so their enclosing
- * circles touch without overlapping. Dual-form like `treemap`: also a
+ * circles touch without overlapping. Dual-form like `tile`: also a
  * low-level combinator mark (`CombinatorMarkType`'s `"pack"`). Mirrors JS's
  * `PackOptions` (`graphicalOperators/pack.tsx`).
  */
@@ -519,6 +564,8 @@ export interface PackOperator
   type: "pack";
   /** See `SpreadOperator.label`. */
   label?: LabelIR;
+  /** See `SpreadOperator.name`. */
+  name?: string;
   /** Field to partition rows by. Without `by`, one child per row. */
   by?: string | FieldAccessor | ChunkKeyIR;
   /** Gap between sibling circles, in pixels. Default 0. */
@@ -540,7 +587,7 @@ export type FlowStepMarkIR = LeafMarkIR & { type: "enclose" };
  * continuous scale. `partition({ by: { x, y } })` divides both axes: it is
  * the partition on x, then the partition on y. `partition({ by:
  * struct({ x, y }).bin(cells) })` divides the plane into the polygon cells
- * of a `Bin` strategy (hexagons, Voronoi cells). Operator-only: its children
+ * of a `Binning` strategy (hexagons, Voronoi cells). Operator-only: its children
  * are the groups of its key. Mirrors JS's `PartitionOptions`
  * (`graphicalOperators/partition.tsx`).
  */
@@ -551,9 +598,15 @@ export interface PartitionOperator
   type: "partition";
   /** See `SpreadOperator.label`. */
   label?: LabelIR;
+  /** See `SpreadOperator.name`. */
+  name?: string;
   /** A key that has a region: a binned field accessor, one per axis, or a
    *  binned struct of two fields. */
-  by: FieldAccessor | { x: FieldAccessor; y: FieldAccessor } | StructAccessor;
+  by:
+    | FieldAccessor
+    | { x: FieldAccessor; y: FieldAccessor }
+    | StructAccessor
+    | DistAccessor;
   /** The axis to divide. Required with a single key; not allowed with a
    *  key per axis. */
   dir?: string;
@@ -571,10 +624,10 @@ export interface PartitionOperator
 // type, e.g. `Curve.Curve`) and on the wire. descriptors.test.ts checks that
 // these kinds and params agree with the table.
 
-/** How `treemap` tiles its region, made by a call in the `Tile` family
- *  (`Tile.squarify()`, `Tile.slice()`, `Tile.dice()`, `Tile.binary()`,
- *  `Tile.voronoi()`). */
-export type TileIR =
+/** How `tile` tiles its region, made by a call in the `Tiling` family
+ *  (`Tiling.squarify()`, `Tiling.slice()`, `Tiling.dice()`, `Tiling.binary()`,
+ *  `Tiling.voronoi()`). */
+export type TilingIR =
   | { kind: "squarify"; ratio?: number }
   | { kind: "slice" }
   | { kind: "dice" }
@@ -582,11 +635,68 @@ export type TileIR =
   | { kind: "voronoi"; seed?: number };
 
 /** How a mark's or a layer's drawing is filtered, made by a call in the
- *  `Filter` family (`Filter.grayscale()`, `Filter.luminanceToAlpha()`). The
- *  `filter` option also takes a raw CSS filter string. */
-export type FilterIR =
+ *  `Effect` family (`Effect.shadow()`, `Effect.blur(2)`). The `effect`
+ *  option takes one or a list of them applied in order. */
+export type EffectIR =
+  | { kind: "shadow"; x?: number; y?: number; blur?: number; color?: string }
+  | { kind: "blur"; radius: number }
+  | { kind: "roughen"; amount?: number; scale?: number; seed?: number }
+  | { kind: "grain"; amount?: number; scale?: number; seed?: number }
+  | { kind: "threshold"; spread?: number; level?: number; jitter?: number }
   | { kind: "grayscale"; amount?: number }
   | { kind: "luminanceToAlpha" };
+
+/** Where a pattern's tiles start: at the page's origin, or at the corner
+ *  of the box the shape draws (inside its `inset`). */
+export type PatternAnchorIR = "page" | "box";
+
+/** A paint that repeats a picture across a shape, made by a call in the
+ *  `Pattern` family (`Pattern.lines()`, `Pattern.cross()`,
+ *  `Pattern.dots()`, `Pattern.solid()`, `Pattern.repeat(unit)`). `fill`
+ *  and `stroke` take one beside a color. A `color` or `background` may be a
+ *  field, read from the rows of the mark the pattern paints. `repeat`
+ *  holds a mark, its unit, as its IR. */
+export type PatternIR =
+  | {
+      kind: "lines";
+      angle?: number;
+      gap?: number;
+      width?: number;
+      color?: ChannelValue;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    }
+  | {
+      kind: "cross";
+      angle?: number;
+      gap?: number;
+      width?: number;
+      color?: ChannelValue;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    }
+  | {
+      kind: "dots";
+      gap?: number;
+      r?: number;
+      color?: ChannelValue;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    }
+  | {
+      kind: "solid";
+      color?: ChannelValue;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    }
+  | {
+      kind: "repeat";
+      unit: MarkIR;
+      spacing?: number | [number, number];
+      angle?: number;
+      background?: ChannelValue;
+      anchor?: PatternAnchorIR;
+    };
 
 /** How a paint mixes with what is under it where they overlap: the CSS
  *  `mix-blend-mode` values a `blendMode` option takes. `"normal"` draws the
@@ -616,6 +726,69 @@ export type OverlapIR =
       seed?: number;
     };
 
+/** A point on one part of a stack: a fraction of the way from the part's
+ *  tail to its head, or one of its anchors (`"baseline"` is its tail). */
+export type BaselinePointIR = number | "start" | "middle" | "end" | "baseline";
+
+/** Where a stack puts its own 0, made by a call in the `Baseline` family
+ *  (`Baseline.start()`, `Baseline.end()`, `Baseline.middle()`,
+ *  `Baseline.wiggle()`, `Baseline.at(part, point)`). The `part` of `at` is a
+ *  value of the `by` column in a flow, and a child index in the combinator
+ *  form. */
+export type BaselineIR =
+  | { kind: "start" }
+  | { kind: "end" }
+  | { kind: "middle" }
+  | { kind: "wiggle" }
+  | { kind: "at"; part: string | number; point: BaselinePointIR };
+
+/** How far apart a chain's neighbors are, spread's and distribute's
+ *  `spacing`: a bare amount, which is `Spacing.box(amount)`, or a strategy. */
+export type SpacingOptionIR = number | LengthIR | SpacingIR;
+
+/** How far apart `spread` sets its neighbors, made by a call in the
+ *  `Spacing` family (`Spacing.box(4)`, `Spacing.pitch(70, { at: "baseline" })`).
+ *  `spread`'s `spacing` also takes a bare amount, which is `Spacing.box`'s. */
+export type SpacingIR =
+  | { kind: "box"; gap: number | LengthIR }
+  | {
+      kind: "pitch";
+      distance: number | LengthIR;
+      at?: AlignAnchorIR;
+    };
+
+/** How the entries of a value column from two cells of a key combine, made
+ *  by a member of the `Merge` family (`Merge.sum`, `Merge.mean({ weight })`,
+ *  `Merge.none("overlapping")`, ...): a `typed` value's `merge`, one for every
+ *  key or one per key. On the wire it rides the value's column type, under
+ *  `HasMerge` ({@link TableRef}). */
+export type MergeIR =
+  | { kind: "sum" }
+  | { kind: "max" }
+  | { kind: "min" }
+  | { kind: "first" }
+  | { kind: "last" }
+  | { kind: "constant" }
+  | { kind: "mean"; weight?: string }
+  | { kind: "none"; reason?: "overlapping" | "holistic" };
+
+/** A font, field by field: what a `text`'s or a label's `font` takes as a
+ *  literal, and an entry of `Font.styles`. A size is pixels, or `em(k)` in
+ *  a `Font.styles` table. */
+export interface FontSpecIR {
+  size?: number | LengthIR;
+  family?: string;
+  weight?: number | string;
+  style?: string;
+}
+
+/** A font range, made by a call in the `Font` family (`Font.styles({...})`,
+ *  `Font.modular({ size, ratio, min })`): what a `scales` entry's `font`
+ *  takes. */
+export type FontIR =
+  | { kind: "styles"; styles: Record<string, FontSpecIR> }
+  | { kind: "modular"; size: number; ratio: number; min?: number };
+
 /** How a path runs through its points, made by a call in the `Curve` family
  *  (`Curve.monotone()`, `Curve.arc({ direction: "down" })`, ...). */
 export type CurveIR =
@@ -624,8 +797,12 @@ export type CurveIR =
   | { kind: "monotone" }
   | { kind: "smooth" }
   | { kind: "catmullRom" }
-  | { kind: "bezier" }
-  | { kind: "orthogonal"; bend?: "auto" }
+  | { kind: "bezier"; bend?: "auto" | "x" | "y" }
+  | {
+      kind: "orthogonal";
+      bend?: "auto" | "x" | "y";
+      turn?: "start" | "center" | "end";
+    }
   | { kind: "arc"; direction?: "up" | "down" }
   | {
       kind: "perfectArrows";
@@ -639,58 +816,62 @@ export type CurveIR =
       straights?: boolean;
     };
 
-/** The cells a key is binned into, made by a call in the `Bin` family.
- *  `Bin.step(size)`, `Bin.thresholds(countOrEdges)` and
- *  `Bin.quantiles(countOrProbabilities)` bin one field
- *  (`field(x).bin(...)`, {@link FieldBinIR}); `Bin.hex({ radius })` and
- *  `Bin.voronoi({ seeds })` bin two together (`struct({ x, y }).bin(...)`,
- *  {@link StructBinIR}). */
-export type BinIR = FieldBinIR | StructBinIR;
+/** The cells a key is binned into, made by a call in the `Binning` family.
+ *  `Binning.step(size)`, `Binning.thresholds(countOrEdges)` and
+ *  `Binning.quantiles(countOrProbabilities)` bin one field
+ *  (`field(x).bin(...)`, {@link FieldBinningIR}); `Binning.hex({ radius })` and
+ *  `Binning.voronoi({ seeds })` bin two together (`struct({ x, y }).bin(...)`,
+ *  {@link StructBinningIR}). */
+export type BinningIR = FieldBinningIR | StructBinningIR;
 
-/** The `Bin` kinds that cut the line of one field into intervals. */
-export type FieldBinIR =
+/** The `Binning` kinds that cut the line of one field into intervals. */
+export type FieldBinningIR =
   | { kind: "step"; size: number }
   | { kind: "thresholds"; thresholds: number | number[] }
   | { kind: "quantiles"; quantiles: number | number[] };
 
-/** The `Bin` kinds that divide the plane of two fields into polygons. */
-export type StructBinIR =
+/** The `Binning` kinds that divide the plane of two fields into polygons. */
+export type StructBinningIR =
   | { kind: "hex"; radius: number | { x: number; y: number } }
   | { kind: "voronoi"; seeds: Record<string, unknown>[] };
 
 /** A reference to the nodes of a named layer: `ref(name)` (`mode` "one" or
  *  absent, exactly one node) or `selectAll(name)` (`mode` "all", every node).
+ *  A `selectAll` may have a `path`: `selectAll("boxes").out` steps into each
+ *  of its nodes, by a name inside it (a string) or a position (a number).
  *  Chart data takes it, and so does an option that names nodes. */
 export type SelectRefIR = {
   type: "select";
-  layer: string;
+  /** The name, or a `createName(...)` token's sentinel. */
+  layer: string | { __gofish_token: string; __tag: string };
+  path?: (string | number)[];
   mode?: "one" | "all";
 };
 
-/** Nodes named on the wire inside an option (a blob's `avoiding`): a list of
+/** Nodes named on the wire inside an option (`enclose`'s `avoiding`): a list of
  *  by-name references (`ref(...)` / a `.relate()` operand), or every node of
  *  a named layer (`selectAll(name)`, the plural form a chart's data takes). */
 export type NodeSelectionIR = RefMarkIR[] | (SelectRefIR & { mode: "all" });
 
 /** The outline `enclose` draws, made by a call in the `Shape` family
- *  (`Shape.box()`, `Shape.oval()`, `Shape.blob()`; `Shape.hull()` and
- *  `Shape.spine()` make kind `"blob"` with other params preset). */
+ *  (`Shape.box()`, `Shape.oval()`, `Shape.fillet()`, `Shape.blob()`;
+ *  `Shape.hull()` and `Shape.spine()` make kind `"blob"` with other params
+ *  preset). */
 export type ShapeIR =
   | { kind: "box"; rx?: number; ry?: number }
   | { kind: "oval" }
-  | { kind: "arcs"; radius?: number }
+  | { kind: "fillet"; radius?: number; neck?: number; holes?: boolean }
   | {
       kind: "blob";
       convexity?: number;
-      holes?: boolean;
-      roundness?: number;
+      connection?: number;
       neck?: number;
-      avoiding?: NodeSelectionIR;
-      clearance?: number;
+      holes?: boolean;
+      separate?: boolean;
     };
 
-/** A screen direction from a mark, for `Place.around`. */
-export type PlaceDirectionIR =
+/** A screen direction from a mark, for `Placement.around`. */
+export type PlacementDirectionIR =
   | "top-right"
   | "top-left"
   | "bottom-right"
@@ -700,8 +881,21 @@ export type PlaceDirectionIR =
   | "top"
   | "bottom";
 
-/** A side of an outline, for `Place.along`. */
-export type PlaceSideIR =
+/** What a field's legend is, made by a call in the `Legend` family
+ *  (`Legend.swatches()`, `Legend.ramp()`, `Legend.bracket()`): the value of
+ *  the `legend` part of a `scales` entry. */
+export type LegendIR =
+  | {
+      kind: "swatches";
+      dir?: "x" | "y";
+      title?: string | false;
+      mark?: MarkIR;
+    }
+  | { kind: "ramp"; dir?: "x" | "y"; title?: string | false }
+  | { kind: "bracket"; title?: string | false };
+
+/** A side of an outline, for `Placement.along`. */
+export type PlacementSideIR =
   | "on"
   | "above"
   | "below"
@@ -710,12 +904,12 @@ export type PlaceSideIR =
   | "inset"
   | "outset";
 
-/** Where a label goes on the mark it labels, made by a call in the `Place`
- *  family: a value of a label's `position` beside the position strings. */
-export type PlaceIR =
+/** Where a label goes on the mark it labels, made by a call in the `Placement`
+ *  family: a value of a label's `placement` beside the position strings. */
+export type PlacementIR =
   | {
       kind: "around";
-      directions?: PlaceDirectionIR[];
+      directions?: PlacementDirectionIR[];
       side?: "outset" | "inset" | ("outset" | "inset")[];
       offset?: number;
     }
@@ -730,7 +924,7 @@ export type PlaceIR =
         | "x-max"
         | "y-min"
         | "y-max";
-      side?: PlaceSideIR | PlaceSideIR[];
+      side?: PlacementSideIR | PlacementSideIR[];
       orient?: "horizontal" | "sloped";
       offset?: number;
     }
@@ -741,6 +935,19 @@ export type PlaceIR =
 // ---------------------------------------------------------------------------
 // Marks
 // ---------------------------------------------------------------------------
+
+/**
+ * A `firstFit` choice: the alternatives, in order. A spec with choices
+ * stands for the straightline specs that take one alternative for each; the
+ * render draws the first whose layout fits its size with no two labels
+ * overlapping (gofish-graphics `choice/firstFit.ts`). It sits in a mark
+ * position, as a chart's options, and in the option fields whose type
+ * declares it (`t.choosable`).
+ */
+export interface FirstFitIR<T> {
+  type: "firstFit";
+  alternatives: T[];
+}
 
 /**
  * What a mark position holds: a chart's `mark`, a combinator's child, a cut's
@@ -754,6 +961,7 @@ export type PlaceIR =
  * the same things.
  */
 export type MarkIR =
+  | FirstFitIR<MarkIR>
   | LeafMarkIR
   | CombinatorMarkIR
   | RefMarkIR
@@ -769,6 +977,7 @@ export type LeafMarkType =
   | "ribbon"
   | "enclose"
   | "blank"
+  | "legend"
   | "region"
   | "ellipse"
   | "petal"
@@ -788,13 +997,14 @@ export type CombinatorMarkType =
   | "enclose"
   | "position"
   | "arrow"
+  | "attach"
   // `line`/`ribbon` are derived marks with a low-level combinator form
   // (children = the refs/marks to connect) — the drop-in for the removed
   // `connect`. They are ALSO leaf marks (bag/pairwise forms); the
   // `__combinator` flag disambiguates.
   | "line"
   | "ribbon"
-  | "treemap"
+  | "tile"
   | "pack"
   | "union"
   | "intersect"
@@ -827,6 +1037,8 @@ export interface LeafMarkIR extends BaseIRNode, MarkBridgeFieldsIR {
   relate?: RelateIR;
   zOrder?: number | BridgeLambdaSentinel;
   hidden?: boolean | BridgeLambdaSentinel;
+  /** `.tooltip()` (`true`) or `.tooltip(fields)`. */
+  tooltip?: true | string[];
   translate?: TranslateIR;
   [key: string]: unknown;
 }
@@ -846,6 +1058,8 @@ export interface CombinatorMarkIR extends BaseIRNode, MarkBridgeFieldsIR {
   relate?: RelateIR;
   zOrder?: number | BridgeLambdaSentinel;
   hidden?: boolean | BridgeLambdaSentinel;
+  /** `.tooltip()` (`true`) or `.tooltip(fields)`. */
+  tooltip?: true | string[];
   translate?: TranslateIR;
 }
 
@@ -926,8 +1140,35 @@ export type ChannelValue =
   | boolean
   | null
   | FieldAccessor
+  | DistAccessor
   | DatumValue
+  | UnitValue
   | BridgeLambdaSentinel;
+
+/** The parameters of each distribution family, by name, as
+ *  `Dist.normal({ mean, sd })` takes them. gofish-graphics' `ast/dist.ts`
+ *  reads this table. */
+export const DIST_FAMILIES = {
+  normal: ["mean", "sd"],
+  lognormal: ["meanlog", "sdlog"],
+  uniform: ["min", "max"],
+  exponential: ["rate"],
+} as const;
+
+/** A distribution family's name. */
+export type DistFamilyIR = keyof typeof DIST_FAMILIES;
+
+/** A distribution as a channel holds it, emitted by `Dist.normal({ mean,
+ *  sd })` and the other families: each parameter is a number, a column
+ *  name, or a value expression, read over each group's rows. `ops` are the
+ *  members it is read through (`d.density()` is one `member` op), as for a
+ *  reduce's result. gofish-graphics' `ast/distExpr.ts` mirrors it. */
+export interface DistAccessor {
+  type: "dist";
+  family: DistFamilyIR;
+  params: Record<string, number | string | FieldAccessor>;
+  ops?: FieldOpIR[];
+}
 
 /**
  * A length (#1176 step 6), as `percent(n)` and `fr(k)` build it: `percent`
@@ -938,7 +1179,8 @@ export type ChannelValue =
  */
 export type LengthIR =
   | { type: "length"; percent: number; px?: number }
-  | { type: "length"; fr: number };
+  | { type: "length"; fr: number }
+  | { type: "length"; em: number };
 
 /** One axis of a `dims` option, as an interval: its anchors, each a channel
  *  value (`size` a size channel, the rest positions). */
@@ -968,11 +1210,11 @@ export type AxisDims = Record<string, ChannelValue | AxisInterval>;
  *  aggregate ops (`sum`/`mean`/`median`/`count`/`distinct`) and, only on an
  *  operator's entry-flagged `size` channel, `normalize`. */
 /** A partition's wire form (`field(x).bin(p)`): a Calendar value, or a
- *  `Bin` kind that bins one field (`Bin.step(size)`,
- *  `Bin.thresholds(countOrEdges)`, `Bin.quantiles(countOrProbabilities)`).
+ *  `Binning` kind that bins one field (`Binning.step(size)`,
+ *  `Binning.thresholds(countOrEdges)`, `Binning.quantiles(countOrProbabilities)`).
  *  One tagged union, told apart by `kind`
  *  (`OPTION_TYPES.Partition`). */
-export type PartitionIR = CalendarPartitionIR | FieldBinIR;
+export type PartitionIR = CalendarPartitionIR | FieldBinningIR;
 
 export interface FieldAccessor {
   type: "field";
@@ -983,7 +1225,7 @@ export interface FieldAccessor {
 /** A key built from two fields at once, emitted by `struct({ x, y })`
  *  (after polars' `pl.struct`), with the cells it is binned into. `fields`
  *  names the column read on each axis. Its one op is `bin`, which takes a
- *  `Bin` strategy; a struct is a key only once it is binned (a
+ *  `Binning` strategy; a struct is a key only once it is binned (a
  *  `partition`'s `by`). Mirrors gofish-graphics' `StructExpr`
  *  (`ast/structExpr.ts`). */
 export interface StructAccessor {
@@ -993,7 +1235,7 @@ export interface StructAccessor {
 }
 
 /** One op in a `struct(...)` pipeline: the cells it is binned into. */
-export type StructOpIR = { op: "bin"; partition: StructBinIR };
+export type StructOpIR = { op: "bin"; partition: StructBinningIR };
 
 /** One op in a `field(...)` pipeline — mirrors gofish-graphics'
  *  `FieldOp` (`ast/fieldExpr.ts`) exactly. See {@link FieldAccessor}. */
@@ -1011,8 +1253,8 @@ export type FieldOpIR =
   | {
       op: "bin";
       /** The partition each value is binned into: a Calendar value,
-       *  `Bin.step(size)`, `Bin.thresholds(countOrEdges)` or
-       *  `Bin.quantiles(countOrProbabilities)`, or a product of
+       *  `Binning.step(size)`, `Binning.thresholds(countOrEdges)` or
+       *  `Binning.quantiles(countOrProbabilities)`, or a product of
        *  Calendar values (`[year, month]`: one cell where they meet).
        *  Absent: about 10 cells. A second `bin` op splits the cells of the
        *  one before it (`.bin(Calendar.year).bin(Calendar.month)`). */
@@ -1024,7 +1266,23 @@ export type FieldOpIR =
   | { op: "mean" }
   | { op: "median" }
   | { op: "count" }
-  | { op: "distinct" };
+  | { op: "distinct" }
+  /** `map(fn, unit=...)`: each value to a new one, `fn(x, i, xs)`. Only a
+   *  Python function has a wire form, a bridge handle. */
+  | { op: "map"; fn: BridgeLambdaSentinel; unit?: UnitSpecIR }
+  /** `reduce(fn, unit=...)`: all of a group's values to one result,
+   *  `fn(xs)`, a number or a record of numbers. */
+  | { op: "reduce"; fn: BridgeLambdaSentinel; unit?: UnitSpecIR }
+  /** A member of a reduce's result, or of the distribution the column
+   *  holds, read with `args` (`s.lo()`, `field("x").quantile(0.9)`). */
+  | { op: "member"; name: string; args?: unknown[] };
+
+/** The `unit` option of `map` or `reduce`: a unit's name, a unit's wire
+ *  traits (`{ HasUnit }`), or a record that mirrors the result's shape. */
+export type UnitSpecIR =
+  | string
+  | { HasUnit: unknown; [trait: string]: unknown }
+  | { [member: string]: UnitSpecIR };
 
 /** A post-scale color transform carried by a datum value, applied AFTER the
  *  datum maps through its color scale — the color analog of {@link
@@ -1036,6 +1294,8 @@ export interface ColorOp {
 
 export interface DatumValue {
   type: "datum";
+  /** The data value, mapped through the scale of the slot it is in. */
+  datum: unknown;
   /** Pixel offset applied AFTER the datum maps through its scale — "this
    *  data position, plus pixels". Emitted by `datum(v) + px` in Python and
    *  `datum(v).offset(px)` in JS. */
@@ -1045,6 +1305,16 @@ export interface DatumValue {
    *  `datum(v).lighten(t)` / `.darken(t)`. */
   colorOps?: ColorOp[];
   [key: string]: unknown;
+}
+
+/** A value of a unit written by hand, the unit called with a value
+ *  (`Tone("muted")`, `USD(1200)`): it maps through the scale of its unit,
+ *  as a value of a column in the unit would. `unit` is the unit's type, as
+ *  a schema's wire record writes it (`{ HasUnit, HasLevels, ... }`). */
+export interface UnitValue {
+  type: "unitValue";
+  unit: { [trait: string]: unknown };
+  value: string | number;
 }
 
 /** Python-bridge sentinel for a remote callable. The JS side issues an RPC for each datum. */
@@ -1064,23 +1334,21 @@ export interface BridgeLambdaSentinel {
  */
 export interface LabelSpecIR {
   accessor: string | FieldAccessor;
-  /** A position string (`"outset-top"`), or a `Place` strategy. */
-  position?: string | PlaceIR;
-  /** Nodes a `Place` label keeps off. */
+  /** A position string (`"outset-top"`), or a `Placement` strategy. */
+  placement?: string | PlacementIR;
+  /** Nodes a `Placement` label keeps off. */
   avoiding?: NodeSelectionIR;
   /** An outline behind the glyphs. */
   halo?: { color?: string; width?: number };
   /** A filled box behind the text. */
   background?: { fill?: string; padding?: number | [number, number] };
-  fontSize?: number;
-  color?: string;
+  /** The label's font: a text style (`TextStyle("title")`) or a literal
+   *  font, filled in from the label's text style field by field. */
+  font?: UnitValue | FontSpecIR;
+  /** A color, or a role (`Tone("ink")`). */
+  color?: string | UnitValue;
   offset?: number;
   rotate?: number;
-  /** Passed straight through to the label's `Text` node. Defaults to the
-   *  elaborator's own font family when unset. */
-  fontFamily?: string;
-  fontWeight?: number | string;
-  fontStyle?: string;
 }
 
 /**
@@ -1105,14 +1373,64 @@ export interface LabelSpecIR {
  */
 export type LabelIR = boolean | LabelSpecIR[];
 
-export interface ConstraintIR {
-  type: "align" | "distribute" | "position" | "nest" | "zAbove" | "zBelow";
-  /** Positioning/sizing constraints (`align`/`distribute`/`position`/`nest`)
-   *  carry `options`; z-order constraints don't. `nest` options are
-   *  `{ x?: number, y?: number }` (per-axis padding) over `refs: [outer, inner]`. */
-  options?: Record<string, unknown>;
-  refs: RelateOperandIR[];
-}
+/** A point on an operand that `align` and `position` line up. */
+export type AlignAnchorIR = "start" | "middle" | "end" | "baseline";
+
+/** One axis of an `align` constraint: an anchor or interval statistic for
+ *  every operand, or one anchor per operand. */
+export type AlignAxisIR = AlignAnchorIR | "span" | "size" | AlignAnchorIR[];
+
+/** A constraint over the operands of a `.relate()` call: `{ type, options?,
+ *  refs }`. The keys of each kind's `options` are declared once, in
+ *  gofish-ir's `CONSTRAINTS` table (descriptors.ts), which the validator and
+ *  the Python generator read; these types are checked against it
+ *  (descriptors.test.ts). */
+/** A coordinate of `Constraint.position`: a pixel or a `datum(v)`, or an
+ *  interval `[lo, hi]` of two of them. */
+export type PositionCoordinateIR =
+  | number
+  | DatumValue
+  | [number | DatumValue, number | DatumValue];
+
+export type ConstraintIR =
+  | {
+      type: "align";
+      /** At least one of `x`, `y`. */
+      options: { x?: AlignAxisIR; y?: AlignAxisIR };
+      refs: RelateOperandIR[];
+    }
+  | {
+      type: "distribute";
+      options: {
+        dir: "x" | "y";
+        spacing?: SpacingOptionIR;
+        order?: "forward" | "reverse";
+        glue?: boolean;
+      };
+      refs: RelateOperandIR[];
+    }
+  | {
+      type: "position";
+      /** At least one of `x`, `y`. */
+      options: {
+        x?: PositionCoordinateIR;
+        y?: PositionCoordinateIR;
+        anchor?: AlignAnchorIR;
+      };
+      refs: RelateOperandIR[];
+    }
+  | {
+      type: "nest";
+      /** Per-axis padding over `refs: [outer, inner]`, on at least one of
+       *  `x`, `y`. */
+      options: { x?: number; y?: number };
+      refs: RelateOperandIR[];
+    }
+  | {
+      type: "zAbove" | "zBelow";
+      options?: Record<string, never>;
+      refs: RelateOperandIR[];
+    };
 
 /**
  * A `.relate()` operand on the wire: a ref by name (`RefMarkIR`) whose
@@ -1186,16 +1504,16 @@ export function isLeafMarkIR(mark: MarkIR): mark is LeafMarkIR {
 }
 
 /**
- * The set of operator type discriminators recognized in v0. `treemap` is
- * dual-form (also a combinator mark, `COMBINATOR_MARK_TYPES`'s `"treemap"`)
+ * The set of operator type discriminators recognized in v0. `tile` is
+ * dual-form (also a combinator mark, `COMBINATOR_MARK_TYPES`'s `"tile"`)
  * exactly like `spread`/`stack`/`scatter`/`group`/`table` — confirmed by a
- * real Python story (`atom/titanic-unit-dots`) that uses `treemap(...)` as a
- * `.flow()` operator, producing `{ type: "treemap", ... }` at the top level
- * of `operators`. Originally this list's inclusion of `treemap` looked like
+ * real Python story (`atom/titanic-unit-dots`) that uses `tile(...)` as a
+ * `.flow()` operator, producing `{ type: "tile", ... }` at the top level
+ * of `operators`. Originally this list's inclusion of `tile` looked like
  * drift against `OperatorIR`/the JSON Schema enum (both omitted it) — but
  * the story corpus proved the OTHER two were the ones missing it, not this
  * list; `OperatorIR` and the generated JSON Schema now include
- * `TreemapOperator` too (see `descriptors.ts`'s `OPERATORS.treemap`).
+ * `TileOperator` too (see `descriptors.ts`'s `OPERATORS.tile`).
  */
 export const OPERATOR_TYPES = [
   "derive",
@@ -1208,7 +1526,7 @@ export const OPERATOR_TYPES = [
   "scatter",
   "table",
   "log",
-  "treemap",
+  "tile",
   "pack",
   "partition",
 ] as const;
@@ -1221,6 +1539,7 @@ export const LEAF_MARK_TYPES: readonly LeafMarkType[] = [
   "ribbon",
   "enclose",
   "blank",
+  "legend",
   "region",
   "ellipse",
   "petal",
@@ -1241,9 +1560,10 @@ export const COMBINATOR_MARK_TYPES: readonly CombinatorMarkType[] = [
   "enclose",
   "position",
   "arrow",
+  "attach",
   "line",
   "ribbon",
-  "treemap",
+  "tile",
   "pack",
   "union",
   "intersect",

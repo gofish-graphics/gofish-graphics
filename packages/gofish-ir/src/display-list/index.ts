@@ -11,9 +11,20 @@ export { displayListToSVG } from "./render.js";
 export {
   compositeLayers,
   compositePlan,
-  usesLuminanceToAlpha,
-  LUMINANCE_TO_ALPHA_FILTER,
   type CompositeLayer,
   type CompositeMask,
   type CompositePlan,
 } from "./composite.js";
+export {
+  filterAttribute,
+  filterAttributes,
+  filterKey,
+  filterMarkup,
+} from "./filter.js";
+export { documentDefs, type DocumentDefs } from "./defs.js";
+export {
+  patternAttributes,
+  patternContent,
+  patternKey,
+  paintAttribute,
+} from "./pattern.js";

@@ -14,6 +14,8 @@ from .ast import (
     position,
     Constraint,
     Unit,
+    Cell,
+    typed,
     ref,
     arrow,
     union,
@@ -21,6 +23,7 @@ from .ast import (
     subtract,
     exclude,
     atop,
+    first_fit,
     cut,
     offset,
     spread,
@@ -32,21 +35,25 @@ from .ast import (
     filter,
     group,
     scatter,
-    treemap,
+    tile,
     pack,
     partition,
     table,
     log,
+    flow,
+    AnchorSink,
     select_all,
     assign_gradient_color,
     normalize,
     repeat,
-    quantile_rows,
+    kde,
     rect,
     circle,
     line,
     ribbon,
     blank,
+    anchor,
+    attach,
     region,
     ellipse,
     petal,
@@ -55,9 +62,11 @@ from .ast import (
     polygon,
     datum,
     percent,
+    em,
     fr,
     LengthValue,
     field,
+    fun,
     struct,
     chunk,
 )
@@ -67,18 +76,32 @@ from .charts import bar_chart
 # Strategy families (#1013): one module per family, with a lowercase file
 # name, bound here under its capitalized name. `Curve.monotone` and
 # `from gofish.curve import monotone` are the same function.
-from . import bin as Bin
+from . import baseline as Baseline
+from . import binning as Binning
 from . import calendar as Calendar
 from . import color as Color
 from . import coord as Coord
 from . import curve as Curve
+from . import dist as Dist
 from . import domain as Domain
-from . import filter_ as Filter
+from . import effect as Effect
+from . import font as Font
+from . import legend as Legend
+from . import merge as Merge
 from . import overlap as Overlap
-from . import place as Place
+from . import pattern as Pattern
+from . import placement as Placement
 from . import shape as Shape
-from . import tile as Tile
+from . import spacing as Spacing
+from . import tiling as Tiling
 from . import trait as Trait
+from . import theme as Theme
+from .roles import Tone, TextStyle
+
+# Two functions share a name with a family's module. They are bound after the
+# modules, so `gofish.legend` is the function, `gofish.Legend` the family, and
+# `from gofish.legend import swatches` still reads the module.
+from .ast import domain, legend
 
 __all__ = [
     "chart",
@@ -92,8 +115,17 @@ __all__ = [
     "position",
     "Constraint",
     "Unit",
+    "Cell",
+    "typed",
     "Domain",
+    "domain",
+    "Legend",
+    "legend",
     "Trait",
+    "Merge",
+    "Tone",
+    "TextStyle",
+    "Theme",
     "Calendar",
     "ref",
     "arrow",
@@ -102,6 +134,7 @@ __all__ = [
     "subtract",
     "exclude",
     "atop",
+    "first_fit",
     "cut",
     "offset",
     "spread",
@@ -113,21 +146,25 @@ __all__ = [
     "filter",
     "group",
     "scatter",
-    "treemap",
+    "tile",
     "pack",
     "partition",
     "table",
     "log",
+    "flow",
+    "AnchorSink",
     "select_all",
     "assign_gradient_color",
     "normalize",
     "repeat",
-    "quantile_rows",
+    "kde",
     "rect",
     "circle",
     "line",
     "ribbon",
     "blank",
+    "anchor",
+    "attach",
     "region",
     "ellipse",
     "petal",
@@ -136,23 +173,30 @@ __all__ = [
     "polygon",
     "datum",
     "percent",
+    "em",
     "fr",
     "LengthValue",
     "field",
+    "fun",
     "struct",
     "chunk",
     "pluck",
     "project",
     "bar_chart",
-    "Bin",
+    "Baseline",
+    "Binning",
     "Color",
     "Coord",
     "Curve",
-    "Filter",
+    "Dist",
+    "Effect",
+    "Font",
     "Overlap",
-    "Place",
+    "Pattern",
+    "Placement",
     "Shape",
-    "Tile",
+    "Spacing",
+    "Tiling",
 ]
 
 __version__ = "0.1.0"

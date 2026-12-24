@@ -40,6 +40,11 @@ import {
   isLabelPlaceConstraint,
   type LabelPlaceConstraint,
 } from "../labels/placeStep";
+import {
+  applyTooltipPlacement,
+  isTooltipPlaceConstraint,
+  type TooltipPlaceConstraint,
+} from "../tooltip/place";
 import { namesIn } from "../_ref";
 import {
   NodeOperand,
@@ -82,7 +87,7 @@ export type { GridConstraint } from "./grid";
 export type { OverlapConstraint } from "./overlap";
 export { isOverlapConstraint } from "./overlap";
 // Like overlap, `labelPlace` is a private elaboration target (`.label()` with
-// a `Place` strategy), with no `Constraint.labelPlace`.
+// a `Placement` strategy), with no `Constraint.labelPlace`.
 export type { LabelPlaceConstraint } from "../labels/placeStep";
 export { isLabelPlaceConstraint } from "../labels/placeStep";
 export { isZOrderConstraint } from "./zorder";
@@ -116,7 +121,8 @@ export type ConstraintSpec =
   | NestConstraint
   | GridConstraint
   | OverlapConstraint
-  | LabelPlaceConstraint;
+  | LabelPlaceConstraint
+  | TooltipPlaceConstraint;
 
 // --- Factory ---
 
@@ -244,7 +250,9 @@ export function collectPositionDomains(
 ): PositionDomains {
   const axes = [newAxisDomain(), newAxisDomain()] as const;
   for (const c of constraints) {
-    if (c.type !== "position") continue;
+    // A datum read in another node's frame (`in`) is no part of this
+    // layer's domain.
+    if (c.type !== "position" || c.in !== undefined) continue;
     for (const axis of [0, 1] as const) {
       if (!counts(c, axis)) continue;
       const acc = axes[axis];
@@ -365,4 +373,9 @@ export function applyConstraints(
   for (const constraint of constraints)
     if (isLabelPlaceConstraint(constraint))
       applyLabelPlacement(constraint, keyToPlaceable, keyOf, sizes);
+
+  // A tooltip's box reads where its mark and the chart's marks landed.
+  for (const constraint of constraints)
+    if (isTooltipPlaceConstraint(constraint))
+      applyTooltipPlacement(constraint, keyToPlaceable, keyOf);
 }

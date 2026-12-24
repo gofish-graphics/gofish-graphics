@@ -3,7 +3,7 @@ import {
   tailwindColorsMuted,
   tailwindColorsVivid,
 } from "../color";
-import { rect, spreadX, spreadY, stackX, stackY } from "../lib";
+import { rect, spreadX, spreadY } from "../lib";
 
 export const tailwindColorGrid = () => {
   const colorNames = Object.keys(tailwindColors);
@@ -26,22 +26,8 @@ export const tailwindColorGrid = () => {
       });
     });
 
-    // stack the shade squares horizontally with the color name
-    // return frame([
-    //   // Color name label
-    //   rect({
-    //     w: 80,
-    //     h: 40,
-    //     fill: "oklch(97% 0 0)",
-    //     stroke: "oklch(87% 0 0)",
-    //     strokeWidth: 1,
-    //   }),
-    //   // TODO: Add text label when text support is available
-
-    //   // stack the color squares
+    // stack the color squares
     return spreadX({ spacing: 2 }, shadeSquares);
-    //   // .translate(85, 0),
-    // ]);
   });
 
   // stack all rows vertically
@@ -68,10 +54,10 @@ export const tailwindColorGridCompact = () => {
       });
     });
 
-    return stackX(shadeSquares);
+    return spreadX({ spacing: 0 }, shadeSquares);
   });
 
-  return stackY(colorRows);
+  return spreadY({ spacing: 0 }, colorRows);
   // .translate(20, 20);
 };
 
@@ -119,10 +105,10 @@ const createColorGridCompact = (
       });
     });
 
-    return stackX(shadeSquares);
+    return spreadX({ spacing: 0 }, shadeSquares);
   });
 
-  return stackY(colorRows);
+  return spreadY({ spacing: 0 }, colorRows);
 };
 
 // Muted variant grids

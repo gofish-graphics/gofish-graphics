@@ -2,14 +2,14 @@
 
 import pandas as pd
 
-from gofish import chart, circle, treemap, Color, Tile
+from gofish import chart, circle, tile, Color, Tiling
 
 
 def story_default():
     titanic_passengers = pd.read_json(
         "packages/gofish-graphics/src/data/titanicPassengers.json"
     )
-    # Match JS titanicPassengers.ts: fare must be numeric for treemap's
+    # Match JS titanicPassengers.ts: fare must be numeric for `tile`'s
     # data-driven `h: "fare"` sizing — string fares produce NaN layouts.
 
     tier_fare = {1: 85, 2: 40, 3: 14}
@@ -22,17 +22,17 @@ def story_default():
     return (
         chart(
             titanic_passengers,
-            color=Color.palette(["#2b8cbe", "#ff8408"]),
+            scales={"survived": {"color": Color.palette(["#2b8cbe", "#ff8408"])}},
             w=1000,
             h=320,
         )
         .facet(by="pclass", dir="x")
         .flow(
-            treemap(
+            tile(
                 h="fare",
                 size="fare",
                 spacing=0,
-                tile=Tile.squarify(ratio=1),
+                tiling=Tiling.squarify(ratio=1),
                 sort="desc",
             )
         )

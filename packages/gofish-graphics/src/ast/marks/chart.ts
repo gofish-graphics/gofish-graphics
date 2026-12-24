@@ -9,23 +9,26 @@ import {
 } from "../graphicalOperators/connect";
 import { GoFishNode } from "../_node";
 import {
-  DatumValueImpl,
-  getQuantity,
   getValue,
+  isLiteral,
   isValue,
+  scaleValue,
   value,
   type MaybeValue,
   type Value,
 } from "../data";
 import { predicateWire, sumIn, type FieldExpr } from "../fieldExpr";
 import { columnQuantity } from "../measure";
+import { distOf, type DistData } from "../dist";
 import { GoFishRef } from "../_ref";
 import type { GoFishAST } from "../_ast";
 import type { Token } from "../createName";
-import { type ColorConfig } from "../colorSchemes";
-
-export type { ColorConfig };
-import { colorValue, resolveChannelAccessors } from "../channels";
+import {
+  CHANNEL_INFER,
+  colorValue,
+  resolveChannelAccessors,
+  type ChannelType,
+} from "../channels";
 import { isThenable } from "../../util";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import {
@@ -34,16 +37,27 @@ import {
   type LiveValue,
   type StripLive,
 } from "../../interaction/live";
-import { rect as generatedRect, baseBlank } from "../shapes/rect";
+import { rect as generatedRect, baseBlank, squareSwatch } from "../shapes/rect";
+import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
 import { Ellipse } from "../shapes/ellipse";
 import type { XYWHDims } from "../dims";
 import { Mark, MarkChild, Operator } from "../types";
 import {
-  addRenderMethod,
   createMark,
   reifyChildren,
+  sealComponent,
+  type GoFishChildrenInput,
   type NameableMark,
 } from "../withGoFish";
+import { Band, bandOfFunctions, bandOfRows } from "../shapes/band";
+import {
+  groupFun,
+  isFunValue,
+  type FunctionExpr,
+  type ValueExpr,
+} from "../groupExpr";
+import { linear, monotone } from "../../families/curve";
+import type { ParameterCurve } from "../fun";
 import type { LabelAccessor, LabelOptions } from "../labels/labelPlacement";
 import {
   resolveMarkResult,
@@ -66,9 +80,9 @@ import type { BlendMode } from "../blendMode";
 import {
   applyFilter,
   displayFilter,
-  type FilterOption,
-  type FilterOptions,
-} from "../drawFilter";
+  type EffectValue,
+  type WithEffect,
+} from "../drawEffect";
 import {
   encloseNode,
   type EncloseOptions,
@@ -99,20 +113,33 @@ import {
   chart,
   PREVIOUS_LAYER_MARKS,
 } from "./chartBuilder";
-import { resolveRefData } from "./resolveRefData";
-import type { ChartOptions, RelationalFusable } from "./chartBuilder";
+import { resolveRefData, selectionText } from "./resolveRefData";
+import type {
+  AnchorSink,
+  ChartOptions,
+  RelationalFusable,
+} from "./chartBuilder";
 import { projectByValues, projectPath, rowsReached } from "../datumProjection";
 import {
   applySchema,
   columnType,
   copyColumnTypes,
   getColumnTypes,
-  schemaToWire,
-  type SchemaEntry,
 } from "../schema";
 import { withWire } from "../wire";
+import { rejectChoices } from "../choice/firstFit";
 import { withKindValues } from "../strategyKind";
-import { LayerContext, datumOfInput } from "./markResult";
+import { Position } from "../graphicalOperators/position";
+import { Offset } from "../graphicalOperators/offset";
+import type { PositionNodeOptions } from "../graphicalOperators/positionNode";
+import { Arrow, type ArrowOpts } from "../graphicalOperators/arrow";
+import {
+  LayerContext,
+  datumOfInput,
+  markContext,
+  resolveEach,
+} from "./markResult";
+import { withRegistrar } from "../../interaction/resolveContext";
 import { withFlowStep } from "./compose";
 export { ChartBuilder, LayerBuilder, chart, PREVIOUS_LAYER_MARKS };
 export type { ChartOptions };
@@ -127,13 +154,17 @@ export type { ChartOptions };
  * resolve refs (see `resolve`).
  */
 function mapOperator<T, U>(
-  fn: (d: T, layerContext?: LayerContext) => U | Promise<U>,
+  fn: (d: T, layerContext: LayerContext) => U | Promise<U>,
   serialize: { type: string; opts: Record<string, unknown> },
   typeResult: (out: U, input: T) => U | Promise<U>
 ): Operator<T, U> {
   const op: Operator<T, U> = async (mark: Mark<U>) =>
-    (async (d: T, key?: string | number, layerContext?: LayerContext) => {
-      const out = await fn(d, layerContext);
+    (async (d: T, key?: string | number, given?: LayerContext) => {
+      const layerContext = markContext(given);
+      // The one call of a `derive` function or a `filter` predicate.
+      const out = await withRegistrar(layerContext.registrar, () =>
+        fn(d, layerContext)
+      );
       return resolveMarkResult(
         mark,
         layerContext,
@@ -158,40 +189,26 @@ function mapOperator<T, U>(
  *  2. A column of `Date`s is a time (UTC), inferred as for chart data.
  *  3. Any other column has no type: a `derive` that rewrites a date to
  *     "Mar" makes it plain text.
- *  4. `schema` (the `derive(fn, { schema })` annotation) types the columns it
- *     names over all of that, and converts their values as a chart's schema
- *     does (an ISO string in a time column becomes epoch milliseconds).
  *
- * Types the result carries itself win over 1 and 2 (a datetime column a
- * Python callback returns arrives typed from the widget's decode). The
- * returned array itself is left as `fn` made it: `applySchema` types a copy.
+ * Types the result carries itself win over all of that: a `fn` that returns
+ * `typed(rows, { values })` types the columns it names, and their values
+ * are converted as a chart's are (an ISO string in a time column becomes
+ * epoch milliseconds); a datetime column a Python callback returns arrives
+ * typed from the widget's decode. The returned array itself is left as `fn`
+ * made it: `applySchema` types a copy.
  * The result is a list of rows, as all data is; only the types say so, and
  * nothing here checks its shape.
  */
-const typeLikeChartData =
-  (schema: Record<string, SchemaEntry> = {}) =>
-  async <U>(out: U[], input: unknown): Promise<U[]> =>
-    (await applySchema(out as any[], schema, getColumnTypes(input))) as U[];
-
-/** What `derive` takes besides its function: `schema`, the column types of
- *  its result, as a chart's `schema` takes them (see `typeLikeChartData`). */
-export type DeriveOptions = { schema?: Record<string, SchemaEntry> };
+const typeLikeChartData = async <U>(out: U[], input: unknown): Promise<U[]> =>
+  (await applySchema(out as any[], getColumnTypes(input))) as U[];
 
 export function derive<T, U>(
-  fn: (rows: T[]) => U[] | Promise<U[]>,
-  { schema }: DeriveOptions = {}
+  fn: (rows: T[]) => U[] | Promise<U[]>
 ): Operator<T[], U[]> {
   // The function body is not serializable; the frontend-IR emitter sees
-  // an opaque `{ type: "derive" }` (with its `schema`, if any). The
-  // Python-bridge widget emits its own `{ type: "derive", lambdaId }` shape.
-  // The schema is kept in its wire form (`schemaToWire`), as Python's
-  // `derive` keeps it, so the tag serializes as it stands.
-  const wire = schema !== undefined ? schemaToWire(schema) : undefined;
-  return mapOperator(
-    fn,
-    { type: "derive", opts: wire !== undefined ? { schema: wire } : {} },
-    typeLikeChartData(wire)
-  );
+  // an opaque `{ type: "derive" }`. The Python-bridge widget emits its own
+  // `{ type: "derive", lambdaId }` shape.
+  return mapOperator(fn, { type: "derive", opts: {} }, typeLikeChartData);
 }
 
 /**
@@ -253,6 +270,56 @@ export const normalize = <T, K extends keyof T>(
   }));
 };
 
+/** The options of {@link kde}. */
+export type KdeOptions = {
+  /** The standard deviation of each value's kernel, in the column's unit.
+   *  Silverman's rule (R's `bw.nrd0`) when omitted. */
+  bandwidth?: number;
+};
+
+/**
+ * A derive helper, `derive(kde("x"))`: the rows going in are a sample of
+ * the column `column`, and the one row coming out holds, in that column,
+ * the sample smoothed by a normal kernel, a distribution
+ * (`{ type: "dist", family: "kde", params: { values, bandwidth? } }`, see
+ * `DistData` in dist.ts). `field(column)`'s members read it: `density()`,
+ * `domain()`, `cdf()`, `quantile(p)`, `median()`, `mean()`, and
+ * `.bin(Binning.quantiles(n))` cuts it at its own quantiles.
+ *
+ * The row also holds every other column whose value is the same in all
+ * the rows (a group's species, after a split by it), and nothing else. In a
+ * flow after a split, `derive` runs once per group, so each group's column
+ * holds its own distribution. No rows give no row. Missing values are left
+ * out of the sample.
+ */
+export const kde =
+  (column: string, options: KdeOptions = {}) =>
+  <T>(rows: T[]): Record<string, unknown>[] => {
+    if (rows.length === 0) return [];
+    const records = rows as unknown as (Record<string, unknown> | null)[];
+    const first = records.find((r) => r != null) ?? {};
+    const same = Object.fromEntries(
+      Object.entries(first).filter(
+        ([k, v]) => k !== column && records.every((r) => Object.is(r?.[k], v))
+      )
+    );
+    const data: DistData = {
+      type: "dist",
+      family: "kde",
+      params: {
+        values: records.flatMap((r) =>
+          r?.[column] == null ? [] : [r[column]]
+        ),
+        ...(options.bandwidth !== undefined
+          ? { bandwidth: options.bandwidth }
+          : {}),
+      },
+    };
+    // Built here, so a sample that has no density is an error at the kde.
+    distOf(data);
+    return [{ ...same, [column]: data }];
+  };
+
 export function log<T>(prefix?: string): Operator<T, T> {
   return mapOperator<T, T>(
     (d) => {
@@ -276,7 +343,9 @@ export function log<T>(prefix?: string): Operator<T, T> {
  * matching ref — a many-to-one dereference (no fan-out, grain preserved).
  * The match key defaults to the field the `from` nodes were grouped by
  * (`scatter({ by: "id" })` ⇒ match on `id`); pass `key` to override, e.g.
- * when the producer used a function `by` (no field name to infer).
+ * when the producer used a function `by` (no field name to infer). `from` may
+ * have a path: `selectAll("boxes").out` matches the nodes named `out` in each
+ * box.
  *
  * Drives node-link / labeling: `.layer(edges).flow(resolve(["source",
  * "target"], { from: selectAll("nodes") })).mark(line({ from, to }))`.
@@ -285,19 +354,17 @@ export function resolve(
   cols: string[],
   opts: { from: GoFishRef; key?: string }
 ): Operator<any[], any[]> {
+  // What the columns are matched against, for messages.
+  const fromName = selectionText(opts.from);
   return mapOperator<any[], any[]>(
     (rows, layerContext) => {
-      const refs = resolveRefData(
-        opts.from,
-        layerContext ?? new LayerContext()
-      );
+      const refs = resolveRefData(opts.from, layerContext);
       const matchField = (r: GoFishRef): string => {
         const field = opts.key ?? (r.targetNode as any)?.__splitBy;
         if (typeof field !== "string") {
           throw new Error(
-            `resolve: cannot infer the match key for from=${JSON.stringify(
-              opts.from.selection
-            )} — its nodes were not grouped by a named field (a function \`by\`?). ` +
+            `resolve: cannot infer the match key for from=${fromName} — its ` +
+              `nodes were not grouped by a named field (a function \`by\`?). ` +
               `Pass an explicit { key: "<field>" }.`
           );
         }
@@ -312,9 +379,8 @@ export function resolve(
           const matched = byKey.get(row[c]);
           if (matched === undefined) {
             throw new Error(
-              `resolve: no node in ${JSON.stringify(
-                opts.from.selection
-              )} matches ${JSON.stringify(row[c])} for column "${c}".`
+              `resolve: no node in ${fromName} matches ` +
+                `${JSON.stringify(row[c])} for column "${c}".`
             );
           }
           next[c] = matched;
@@ -326,14 +392,11 @@ export function resolve(
       type: "resolve",
       opts: {
         cols,
-        // `from` is a selectAll(layerName); serialize the layer name it selects.
-        ...(typeof opts.from.selection === "string"
-          ? { from: opts.from.selection }
-          : {}),
+        from: opts.from,
         ...(opts.key !== undefined ? { key: opts.key } : {}),
       },
     },
-    typeLikeChartData()
+    typeLikeChartData
   );
 }
 
@@ -353,31 +416,47 @@ export function resolve(
  * lakes by location, then in each glyph
  * `chart(data).flow(join(seafood, { on: "lake" }), stack(...))` pulls in that
  * lake's catch rows.
+ *
+ * `on` is the key: one field name both sides share, or `{ left: "right" }`,
+ * a key with a different name on each side, the incoming rows' field on the
+ * left and `right`'s on the right (`join(links, { on: { name: "source" } })`
+ * pulls in the links whose `source` is the row's `name`).
  */
 export function join<
   L extends Record<string, any>,
   R extends Record<string, any>,
->(right: R[], opts: { on: string }): Operator<L[], (L & R)[]> {
+>(
+  right: R[],
+  opts: { on: string | Record<string, string> }
+): Operator<L[], (L & R)[]> {
+  const [leftKey, rightKey] = joinKeys(opts.on);
   return mapOperator<L[], (L & R)[]>(
     (left) => {
-      const rightByKey = new Map<unknown, R[]>();
-      for (const r of right) {
-        const k = r[opts.on];
-        const bucket = rightByKey.get(k);
-        if (bucket) bucket.push(r);
-        else rightByKey.set(k, [r]);
-      }
+      const rightByKey = Map.groupBy(right, (r) => r[rightKey]);
       const joined: (L & R)[] = [];
       for (const l of left) {
-        for (const r of rightByKey.get(l[opts.on]) ?? []) {
+        for (const r of rightByKey.get(l[leftKey]) ?? []) {
           joined.push({ ...l, ...r });
         }
       }
       return joined;
     },
     { type: "join", opts: { on: opts.on, right } },
-    typeLikeChartData()
+    typeLikeChartData
   );
+}
+
+/** The two fields `join`'s `on` matches: the incoming rows' and the right
+ *  table's. */
+function joinKeys(on: string | Record<string, string>): [string, string] {
+  if (typeof on === "string") return [on, on];
+  const pairs = Object.entries(on ?? {});
+  if (pairs.length !== 1 || typeof pairs[0][1] !== "string")
+    throw new Error(
+      `join({ on }): on is a field name, or one { left: "right" } pair; ` +
+        `got ${JSON.stringify(on)}.`
+    );
+  return pairs[0];
 }
 
 /* END Data Transformation Operators */
@@ -386,6 +465,10 @@ type CircleProps = XYWHDims<MaybeValue<number>> & {
   /** Radius. The diameter is `2r`, whether `r` is a number, a field, or an
    *  accessor. */
   r?: MaybeValue<number>;
+  /** Area. An area channel hands the circle the side of the square of that
+   *  area (its square root, `CHANNEL_INFER.area` in channels.ts), and the circle
+   *  takes the diameter of the disc of that area, `2/√π` times the side. */
+  area?: MaybeValue<number>;
   fill?: MaybeValue<string>;
   stroke?: MaybeValue<string>;
   strokeWidth?: number;
@@ -394,43 +477,58 @@ type CircleProps = XYWHDims<MaybeValue<number>> & {
   fillOpacity?: number;
 };
 
-/** Twice a size channel's value, in the same measure: a radius as a diameter. */
-const twice = (r: MaybeValue<number>): MaybeValue<number> =>
-  isValue(r) ? new DatumValueImpl(2 * getValue(r), getQuantity(r)) : 2 * r;
+/** The diameter of a disc over the side of the square of the same area. */
+const DISC_PER_SQUARE = 2 / Math.sqrt(Math.PI);
 
 /**
  * A circle: an ellipse locked to a 1:1 aspect ratio. It takes the same box
  * dimensions as `ellipse`. Its one size is the diameter, set by at most one of
- * `r`, `w`, or `h`. All three are size channels: a number is pixels, and a
- * field name, `field(...)`, or accessor is data.
+ * `r`, `area`, `w`, or `h`. A number is pixels (square pixels for `area`), and
+ * a field name, `field(...)`, or accessor is data.
  *
  * - `r` is the radius, so the diameter is `2r` for every kind of value. It has
  *   no axis, so it sizes both axes, and a data `r` claims the same data size
  *   on both (a circle in data space).
- * - `w` or `h` is the diameter along that axis. A data `w` or `h` claims only
- *   its own axis; the other axis follows it through the aspect lock, in
- *   pixels. So `circle({ h: "value" })` in a bar chart reads against the value
- *   axis and takes no data space along the category axis.
+ * - `area` is an area channel (#972): the circle's area is proportional to
+ *   the value. The channel, not the circle, takes the square root, so the
+ *   length it hands the circle is linear in the scale that sizes it. Like
+ *   `r`, it sizes both axes. A number is an exact area in square pixels.
+ * - `w` or `h` is the diameter along that axis. The aspect lock gives the
+ *   other axis the same data length (`Ellipse`, #1087), so a data `w` or `h`
+ *   claims both axes and one σ sizes both: `circle({ h: "value" })` in a
+ *   spread reads against the value axis, and the row of circles fits. Where
+ *   the parent places the circle at a datum of another unit on the other
+ *   axis (a scatter on x only), the other axis follows in pixels and claims
+ *   nothing there (`GoFishNode.isGlyph`).
+ *
+ * A circle its parent places at a datum in another unit (a bubble in a
+ * scatter, a circle in a 2D histogram's cell) is a glyph
+ * (`GoFishNode.isGlyph`): its size is a scale of its own, fit to its room.
+ * So is every circle sized in the same unit in that scale scope, whatever
+ * holds it (a key of circles beside the bubbles).
  *
  * With none of them, the circle fills the space it is given.
  */
 export const circle = createMark(
-  ({ r, w, h, opacity, ...rest }: CircleProps) => {
-    const given = [r, w, h].filter((v) => v !== undefined).length;
+  ({ r, area, w, h, opacity, ...rest }: CircleProps) => {
+    const given = [r, area, w, h].filter((v) => v !== undefined).length;
     if (given > 1) {
       throw new Error(
-        "circle: pass one of r, w, or h. Each one sets the diameter."
+        "circle: pass one of r, area, w, or h. Each one sets the diameter."
       );
     }
     // The other axis copies a pixel diameter and follows a data one.
     const follow = (d: MaybeValue<number> | undefined) =>
       d !== undefined && isValue(d) ? undefined : d;
+    const both = (d: MaybeValue<number>) => ({ w: d, h: d });
     const diameter =
       r !== undefined
-        ? { w: twice(r), h: twice(r) }
-        : w !== undefined
-          ? { w, h: follow(w) }
-          : { w: follow(h), h };
+        ? both(scaleValue(2, r))
+        : area !== undefined
+          ? both(scaleValue(DISC_PER_SQUARE, area))
+          : w !== undefined
+            ? { w, h: follow(w) }
+            : { w: follow(h), h };
     return Ellipse({
       ...rest,
       ...diameter,
@@ -443,25 +541,6 @@ export const circle = createMark(
   MARK_CHANNELS.circle,
   "circle"
 );
-
-// `ref(name)` is the universal singular reference — usable inline in a layout
-// (resolved at layout time) and as chart data (resolved at build time against
-// the per-chart layer registry, erroring unless exactly one named node
-// matches). `selectAll(name)` is the plural form: one ref per matching named
-// node, chart-data only; `name` is a string or a `createName` token, which
-// is plural too (a token on a repeated mark names every node it made). Both
-// defer layer lookup until resolution, so layers can be registered by
-// `.name()` on marks before the selector accesses them.
-export function selectAll(
-  layerName: string | Token
-): GoFishRef & { readonly multiplicity: "all" } {
-  return new GoFishRef({
-    selection: layerName,
-    multiplicity: "all",
-  }) as GoFishRef & {
-    readonly multiplicity: "all";
-  };
-}
 
 // A `RelationalMark` is a mark whose geometry is *derived* from other marks
 // via refs — i.e. a connector. Like `createMark` (leaf shapes) and
@@ -649,6 +728,7 @@ async function resolveGroupPaint<O extends Record<string, unknown>>(
   let resolved = isThenable(pending) ? await pending : pending;
   for (const key of Object.keys(paint)) {
     const raw = (resolved as any)[key];
+    if (isLiteral(raw)) resolved = { ...resolved, [key]: raw.value };
     if (typeof raw !== "string" && typeof raw !== "function") continue;
     const values = projectByValues(group, raw);
     if (values.length === 0) {
@@ -759,13 +839,10 @@ export function createRelationalMark<O extends Record<string, unknown>>(
 ) {
   function relational(
     options: O | undefined,
-    children: GoFishAST[]
-  ): GoFishNode;
+    children: GoFishChildrenInput
+  ): RelatableMark<any>;
   function relational(options?: O): RelationalMark;
-  function relational(
-    options?: O,
-    children?: GoFishAST[]
-  ): GoFishNode | Mark<any> {
+  function relational(options?: O, children?: GoFishChildrenInput): Mark<any> {
     // `live(...)` channels on a connector are ALSO registered as paint slots:
     // the paint layer calls the thunk in attribute position on every paint, so
     // a later pulse patches the attribute without a re-resolve. That is what
@@ -777,10 +854,10 @@ export function createRelationalMark<O extends Record<string, unknown>>(
     // A strategy kind used bare is read as its value from here on.
     const opts = withKindValues((options ?? {}) as O);
     const liveChannels = liveChannelsOf(opts);
-    // Its `filter` filters each connector's whole drawing; checked once.
+    // Its `effect` filters each connector's whole drawing; checked once.
     const filter = displayFilter(
-      opts.filter as FilterOption | undefined,
-      `${type}({ filter })`
+      opts.effect as EffectValue | undefined,
+      `${type}({ effect })`
     );
     /** The cell `ChartBuilder` writes the computed split / travel direction /
      *  time tier into — see `tagRelationalFusable`'s doc comment. Declared
@@ -839,18 +916,21 @@ export function createRelationalMark<O extends Record<string, unknown>>(
       datum: unknown,
       key?: string,
       layerContext?: LayerContext
-    ): Promise<GoFishNode> =>
-      finish(
-        (await produce(
-          resolveLive(await resolveGroupPaint(type, o, group), datum),
+    ): Promise<GoFishNode> => {
+      const paint = await resolveGroupPaint(type, o, group);
+      // The one call of its `produce`, with its `live()` channels evaluated
+      // at resolve, in the scope of the context it is applied in.
+      const node = await withRegistrar(layerContext?.registrar, () =>
+        produce(
+          resolveLive(paint, datum),
           operands,
           inferred,
           key,
           layerContext
-        )) as GoFishNode,
-        operands,
-        datum
+        )
       );
+      return finish(node as GoFishNode, operands, datum);
+    };
     /** The rows a bag of operands reaches: each operand's datum (a ref's is
      *  its node's, a node's its own). */
     const rowsOf = (operands: GoFishAST[]): unknown[] =>
@@ -858,34 +938,19 @@ export function createRelationalMark<O extends Record<string, unknown>>(
 
     // Low-level combinator form: connect the given children directly.
     if (children !== undefined) {
-      // The children may be a PROMISE of an array rather than an array: `map`
-      // is async, so the low-level `line(opts, map(rows, ...))` form hands one
-      // in. `produce` awaits it internally; the group datum and the operand
-      // tagging are read off the children too, so they have to await it as
-      // well. The result stays a thenable carrying the node methods, which is
-      // what this form already returned (`produce` is itself async).
-      // The combinator form carries its IR tag (`tagCombinator`), so a
-      // chart that holds it serializes it with its children.
-      const built = addRenderMethod(
-        (async () => {
-          // The same child list every combinator takes: marks, promises and
-          // nested arrays reify to nodes (`reifyChildren`).
-          const operands = await reifyChildren(children);
+      // It is a mark, as every combinator is, so each build of the spec builds
+      // its children (`firstFit`), and it carries its IR tag. The children may
+      // be a PROMISE of an array: `map` is async, so the low-level
+      // `line(opts, map(rows, ...))` form hands one in.
+      const connector = combinator(
+        (operands) =>
           // The connector's paint is read off its operands' data.
-          return build(
-            opts,
-            rowsOf(operands),
-            operands,
-            groupDatumOf(operands)
-          );
-        })()
-      );
-      return tagCombinator(
-        built,
+          build(opts, rowsOf(operands), operands, groupDatumOf(operands)),
         type,
         opts,
         children
-      ) as unknown as GoFishNode;
+      );
+      return tagCombinator(connector, type, opts, children);
     }
 
     // Pairwise `{ from, to }` form: one connector per row. The SPATIAL
@@ -990,7 +1055,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
   return relational;
 }
 
-export type LineOptions = FilterOptions & {
+export type LineOptions = WithEffect & {
   fill?: MaybeValue<string> | LiveValue;
   stroke?: MaybeValue<string> | LiveValue;
   strokeWidth?: number | LiveValue;
@@ -1025,37 +1090,271 @@ export type LineOptions = FilterOptions & {
   h?: number | string | Value<number> | FieldExpr;
   emX?: boolean;
   emY?: boolean;
+  /** The shape form: each row's position. Given, the line owns its rows and
+   *  draws one path per group through them, sorted by `x`. */
+  x?: ShapeChannel;
+  y?: ShapeChannel;
 };
 
-// `line` — a center-mode connector (the "line" component): the path between the
-// centers of consecutive marks. `route` picks the shape (linear | bezier |
-// orthogonal | arc | perfectArrows | …).
-export const line = createRelationalMark<LineOptions>(
-  "line",
-  (o, children, inferred) =>
-    Connect(
-      {
-        direction: o.dir ?? "x",
-        mode: "center",
+/** A position or value channel of the shape form of `ribbon` and `line`:
+ *  read once per row (a column name, an accessor, or a `field(...)`
+ *  expression), or a function expression read at the mark's parameter t
+ *  (`fun(...)`, `f.domain()`). */
+export type ShapeChannel =
+  | string
+  | ((d: any) => unknown)
+  | FieldExpr
+  | FunctionExpr;
+
+/** The options only the connector form of `ribbon` and `line` reads. */
+const CONNECTOR_ONLY = [
+  "dir",
+  "from",
+  "to",
+  "along",
+  "source",
+  "target",
+  "emX",
+  "emY",
+] as const;
+
+/**
+ * The shape form of `ribbon` and `line`: a mark that owns its rows and
+ * builds one {@link Band} node per group, through them. `parameter` and
+ * `value` name the two channels it reads per row: `x` and `h` for
+ * `ribbon({ x, h })`, `y` and `w` for `ribbon({ y, w })`, `x` and `y` for
+ * `line({ x, y })`. A ribbon's values are amounts from a baseline, which its
+ * parent places, and it is filled; a line's are positions, and it is a path.
+ * Its paint is read once per group, as the connector's is
+ * (`resolveGroupPaint`).
+ */
+function shapeForm(
+  type: "ribbon" | "line",
+  options: Record<string, any>,
+  axis: 0 | 1,
+  parameter: string,
+  value: string
+): NameableMark<any> {
+  const opts = withKindValues(options);
+  for (const key of CONNECTOR_ONLY)
+    if (opts[key] !== undefined)
+      throw new Error(
+        `[gofish] ${type}({ ${parameter}, ${key} }): \`${key}\` belongs to ` +
+          `the connector form, which joins marks another flow placed. The ` +
+          `shape form, with \`${parameter}\`, places its own rows; remove ` +
+          `\`${key}\`, or drop \`${parameter}\` for the connector form.`
+      );
+  for (const key of type === "line" ? ["h", "w"] : [axis === 0 ? "w" : "h"])
+    if (opts[key] !== undefined)
+      throw new Error(
+        `[gofish] ${type}({ ${parameter}, ${key} }): the shape form reads ` +
+          `${parameter} and ${value}; \`${key}\` is not one of its channels.`
+      );
+  if (opts[value] === undefined)
+    throw new Error(
+      `[gofish] ${type}({ ${parameter} }): the shape form needs \`${value}\` ` +
+        `too, the value at each ${parameter}.`
+    );
+  const curve = (opts.curve ?? monotone()) as Curve;
+  if (!["linear", "step", "monotone", "smooth"].includes(curve.kind))
+    throw new Error(
+      `[gofish] ${type}({ ${parameter}, curve: Curve.${curve.kind}() }): the ` +
+        `shape form reads its curve over ${parameter}, so it takes ` +
+        `Curve.linear(), Curve.step(), Curve.monotone() or Curve.smooth().`
+    );
+  const closed = type === "ribbon";
+  const filter = displayFilter(
+    opts.effect as EffectValue | undefined,
+    `${type}({ effect })`
+  );
+  const liveChannels = liveChannelsOf(opts);
+  const channels = (MARK_CHANNELS as Record<string, Record<string, string>>)[
+    type
+  ];
+  const mark: Mark<any[]> = async (rows, key, given) => {
+    const layerContext = markContext(given);
+    const pending = resolveChannelAccessors(opts, channels, () => rows);
+    const accessors = isThenable(pending) ? await pending : pending;
+    const paint = await resolveGroupPaint(type, accessors, rows);
+    const o = withLiveStatics(paint, liveChannels, rows) as Record<string, any>;
+    // A channel that holds a function expression (a function value, or a
+    // reduce that returns a function for this group) gives the mark a
+    // parameter t, which every function channel is read at; rows are not
+    // read at t.
+    const ofT =
+      groupFun(o[parameter], rows) !== undefined ||
+      groupFun(o[value], rows) !== undefined;
+    if (ofT && opts.curve !== undefined)
+      throw new Error(
+        `[gofish] ${type}({ ${parameter}, ${value}, curve }): a curve says ` +
+          `how a ${type} runs between its rows, but these channels hold ` +
+          `functions of t, which run as they are. Remove curve.`
+      );
+    const along = { name: parameter, accessor: o[parameter] };
+    const values = {
+      name: value,
+      accessor: o[value],
+      kind: closed ? ("amount" as const) : ("position" as const),
+    };
+    const node = withRegistrar(layerContext.registrar, () =>
+      Band({
+        axis,
+        ...(ofT
+          ? bandOfFunctions(type, rows, along, values, key)
+          : bandOfRows(
+              type,
+              rows,
+              along,
+              values,
+              curve as ParameterCurve,
+              key
+            )),
+        origin: closed ? "free" : "pinned",
+        closed,
+        inset: opts.inset,
         fill: o.fill,
         stroke: o.stroke,
-        strokeWidth: o.strokeWidth ?? 1,
+        strokeWidth: o.strokeWidth,
         strokeDasharray: o.strokeDasharray,
         opacity: o.opacity,
         blendMode: o.blendMode,
-        // Omitted ⇒ "auto": connect smooths (monotone) when the connected
-        // points share a continuous connection axis, else a straight line.
-        curve: o.curve,
-        source: o.source,
-        target: o.target,
-        along: inferred.along,
-        parameterAxis: inferred.parameterAxis,
-      },
-      children
+      })
+    );
+    node.swatch = closed ? bandSwatch(o) : pathSwatch(o);
+    if (liveChannels) (node as any).__gfLive = liveChannels;
+    applyFilter(node, filter);
+    return sealComponent(node, rows);
+  };
+  return withWire(nameableMark(mark), { type, opts: options });
+}
+
+/** A line's swatch: a short line across the swatch's box, in its stroke, or
+ *  in `fill` where it is given one. */
+const lineSwatch: DrawSwatch = ({ w, h, fill, stroke, ...pen }) =>
+  ((rows: any[], key: any, context: any) => {
+    // The line's two points are one row, whose paint is read once.
+    const paint = fill ?? stroke;
+    return (Layer as any)({ w: 1.6 * w, h }, [
+      line({
+        x: "x",
+        y: () => 0,
+        curve: linear(),
+        ...pen,
+        stroke: typeof paint === "function" ? paint(rows[0]) : paint,
+      } as any)(
+        [0, 1].map((x) => ({ ...rows[0], x })),
+        key,
+        context
+      ),
+    ]);
+  }) as unknown as Mark<any>;
+
+/** The swatch of either form of `line`, drawn in its stroke, or in its fill
+ *  color when it sets none. */
+const pathSwatch = (o: SwatchStyle): Swatch => ({
+  draw: lineSwatch,
+  style: {
+    stroke: o.stroke ?? o.fill,
+    strokeWidth: o.strokeWidth ?? 1,
+    strokeDasharray: o.strokeDasharray,
+    opacity: o.opacity,
+  },
+});
+
+/** The swatch of either form of `ribbon`, a filled band: a square. */
+const bandSwatch = (o: SwatchStyle): Swatch => ({
+  draw: squareSwatch,
+  style: {
+    fill: o.fill,
+    stroke: o.stroke,
+    strokeWidth: o.strokeWidth ?? 0,
+    opacity: o.opacity,
+  },
+});
+
+/** `node`, a connector, with its mark's swatch. */
+const withSwatch = async (
+  node: GoFishNode | PromiseLike<GoFishNode>,
+  swatch: Swatch
+): Promise<GoFishNode> => {
+  const built = await node;
+  built.swatch = swatch;
+  return built;
+};
+
+// `line`'s connector form — a center-mode connector (the "line" component):
+// the path between the centers of consecutive marks. `route` picks the shape
+// (linear | bezier | orthogonal | arc | perfectArrows | …).
+const lineConnector = createRelationalMark<LineOptions>(
+  "line",
+  (o, children, inferred) =>
+    withSwatch(
+      Connect(
+        {
+          // Omitted, a route between points runs along the axis they spread
+          // over more (`widerAxis`, routers.ts).
+          direction: o.dir,
+          mode: "center",
+          fill: o.fill,
+          stroke: o.stroke,
+          strokeWidth: o.strokeWidth ?? 1,
+          strokeDasharray: o.strokeDasharray,
+          opacity: o.opacity,
+          blendMode: o.blendMode,
+          // Omitted ⇒ "auto": connect smooths (monotone) when the connected
+          // points share a continuous connection axis, else a straight line.
+          curve: o.curve,
+          source: o.source,
+          target: o.target,
+          along: inferred.along,
+          parameterAxis: inferred.parameterAxis,
+        },
+        children
+      ),
+      pathSwatch(o as SwatchStyle)
     )
 );
 
-export type RibbonOptions = FilterOptions & {
+/**
+ * `line` has two forms, picked by whether a position channel is given:
+ *
+ * - `line({ x, y })`, the shape form: the mark owns its rows and draws one
+ *   path per group through them, sorted by `x` ({@link shapeForm}).
+ * - `line(opts)` with no `x` or `y`, the connector form: the path between
+ *   the centers of consecutive marks another flow placed, over a ref bag, a
+ *   pairwise `{ from, to }`, or a combinator's children.
+ */
+export function line(
+  options: LineOptions & { x: ShapeChannel; y: ShapeChannel }
+): NameableMark<any>;
+export function line(
+  options: LineOptions | undefined,
+  children: GoFishChildrenInput
+): RelatableMark<any>;
+export function line(options?: LineOptions): RelationalMark;
+export function line(
+  options?: LineOptions,
+  children?: GoFishChildrenInput
+): Mark<any> {
+  if (options?.x === undefined && options?.y === undefined)
+    return children === undefined
+      ? lineConnector(options)
+      : lineConnector(options, children);
+  if (children !== undefined)
+    throw new Error(
+      "[gofish] line({ x, y }, children): the shape form draws its own rows; " +
+        "the combinator form joins its children. Drop x and y to join the " +
+        "children."
+    );
+  if (options.x === undefined)
+    throw new Error(
+      "[gofish] line({ y }): the shape form needs `x` too: a line runs " +
+        "through its rows sorted by x."
+    );
+  return shapeForm("line", options, 0, "x", "y");
+}
+
+export type RibbonOptions = WithEffect & {
   fill?: MaybeValue<string> | LiveValue;
   stroke?: MaybeValue<string> | LiveValue;
   strokeWidth?: number | LiveValue;
@@ -1079,40 +1378,115 @@ export type RibbonOptions = FilterOptions & {
   // a field name, a `Value<number>`, or a `field(...)` pipeline like
   // `field("count").sum()` — since they're forwarded verbatim to the
   // synthesized `blank()`, which evaluates them the same way.
-  w?: number | string | Value<number> | FieldExpr;
-  h?: number | string | Value<number> | FieldExpr;
+  // In the shape form they are the band's values: a column, or a function
+  // expression read at the mark's parameter t.
+  w?: number | string | Value<number> | FieldExpr | FunctionExpr;
+  h?: number | string | Value<number> | FieldExpr | FunctionExpr;
   emX?: boolean;
   emY?: boolean;
+  /** The shape form: pixels the band is drawn in by, from each end of its
+   *  parameter and up from its baseline, so the bands of a partition's
+   *  cells are drawn apart. It changes only what is drawn: the band's box
+   *  is the same. */
+  inset?: number;
+  /** The shape form: each row's position along the band, or a function
+   *  expression's `domain()`. `x` with `h` is a band over x, of height h
+   *  from its baseline; `y` with `w` is a band over y, of width w. */
+  x?: ShapeChannel;
+  y?: ShapeChannel;
 };
 
-// `ribbon` — an edge-mode connector: a filled band between the facing edges of
-// consecutive marks (areas, streamgraphs, sankey ribbons).
-export const ribbon = createRelationalMark<RibbonOptions>(
+// `ribbon`'s connector form — an edge-mode connector: a filled band between
+// the facing edges of consecutive marks (sankey ribbons, bands between
+// discrete marks).
+const ribbonConnector = createRelationalMark<RibbonOptions>(
   "ribbon",
   (o, children, inferred) =>
-    Connect(
-      {
-        direction: o.dir ?? "x",
-        mode: "edge",
-        blendMode: o.blendMode ?? "normal",
-        fill: o.fill,
-        stroke: o.stroke,
-        strokeWidth: o.strokeWidth ?? 0,
-        opacity: o.opacity,
-        // Omitted ⇒ "auto": a smooth (monotone) band over a continuous
-        // connection axis, else a bezier band.
-        curve: o.curve,
-        along: inferred.along,
-        parameterAxis: inferred.parameterAxis,
-      },
-      children
+    withSwatch(
+      Connect(
+        {
+          direction: o.dir ?? "x",
+          mode: "edge",
+          blendMode: o.blendMode ?? "normal",
+          fill: o.fill,
+          stroke: o.stroke,
+          strokeWidth: o.strokeWidth ?? 0,
+          opacity: o.opacity,
+          // Omitted ⇒ "auto": a smooth (monotone) band over a continuous
+          // connection axis, else a bezier band.
+          curve: o.curve,
+          along: inferred.along,
+          parameterAxis: inferred.parameterAxis,
+        },
+        children
+      ),
+      bandSwatch(o as SwatchStyle)
     )
 );
 
 /**
+ * `ribbon` has two forms, picked by whether a position channel is given:
+ *
+ * - `ribbon({ x, h })` or `ribbon({ y, w })`, the shape form: the mark owns
+ *   its rows and draws one band per group, from its baseline to `h` (or
+ *   `w`) at each row's `x` (or `y`), sorted by it ({@link shapeForm}).
+ * - `ribbon(opts)` with no `x` or `y`, the connector form: a band between
+ *   the facing edges of consecutive marks another flow placed, over a ref
+ *   bag, a pairwise `{ from, to }`, or a combinator's children.
+ */
+export function ribbon(
+  options: RibbonOptions & ({ x: ShapeChannel } | { y: ShapeChannel })
+): NameableMark<any>;
+export function ribbon(
+  options: RibbonOptions | undefined,
+  children: GoFishChildrenInput
+): RelatableMark<any>;
+export function ribbon(options?: RibbonOptions): RelationalMark;
+export function ribbon(
+  options?: RibbonOptions,
+  children?: GoFishChildrenInput
+): Mark<any> {
+  if (options?.x === undefined && options?.y === undefined) {
+    for (const [key, at] of [
+      ["h", "x"],
+      ["w", "y"],
+    ] as const)
+      if (isFunValue(options?.[key]))
+        throw new Error(
+          `[gofish] ribbon({ ${key} }): ${key} holds a function of t, which ` +
+            `the shape form reads; give it ${at} too, the function's ` +
+            `domain: ribbon({ ${at}: f.domain(), ${key}: f }).`
+        );
+    if (options?.inset !== undefined)
+      throw new Error(
+        "[gofish] ribbon({ inset }): inset draws in the band of the shape " +
+          "form, ribbon({ x, h }) or ribbon({ y, w }). The connector form " +
+          "joins the edges of other marks, which it does not draw in."
+      );
+    return children === undefined
+      ? ribbonConnector(options)
+      : ribbonConnector(options, children);
+  }
+  if (children !== undefined)
+    throw new Error(
+      "[gofish] ribbon({ x }, children): the shape form draws its own rows; " +
+        "the combinator form joins its children. Drop x and y to join the " +
+        "children."
+    );
+  if (options.x !== undefined && options.y !== undefined)
+    throw new Error(
+      "[gofish] ribbon({ x, y }): the shape form runs along one axis: " +
+        "ribbon({ x, h }) is a band over x, ribbon({ y, w }) a band over y."
+    );
+  return options.x !== undefined
+    ? shapeForm("ribbon", options, 0, "x", "h")
+    : shapeForm("ribbon", options, 1, "y", "w");
+}
+
+/**
  * Draw an outline around nodes, under them: their padded bounding box
  * (`Shape.box()`, the default), the smallest ellipse around them
- * (`Shape.oval()`), the padded members with arc corners (`Shape.arcs()`), or
+ * (`Shape.oval()`), the padded members with arc corners (`Shape.fillet()`), or
  * a smooth region (`Shape.blob()`, `Shape.hull()`, `Shape.spine()`). The node
  * is built in `graphicalOperators/enclose.tsx`.
  *
@@ -1132,14 +1506,14 @@ const encloseMark = createRelationalMark<EncloseOptions>(
 );
 export function enclose(
   options: EncloseOptions | undefined,
-  children: GoFishAST[]
-): GoFishNode;
+  children: GoFishChildrenInput
+): RelatableMark<any>;
 /** The bag form in `.mark(...)`, the flow step in `.flow(...)`. */
 export function enclose(options?: EncloseOptions): FlowStepMark;
 export function enclose(
   options?: EncloseOptions,
-  children?: GoFishAST[]
-): GoFishNode | FlowStepMark {
+  children?: GoFishChildrenInput
+): FlowStepMark | RelatableMark<any> {
   return children === undefined
     ? (encloseMark(options) as unknown as FlowStepMark)
     : encloseMark(options, children);
@@ -1202,6 +1576,8 @@ export type RelatableMark<T> = Mark<T> & {
   zOrder(value: ZOrderValue<T>): RelatableMark<T>;
   hidden(value?: HiddenValue<T>): RelatableMark<T>;
   relate(fn: RelateFn): RelatableMark<T>;
+  /** See `NameableMark.anchors`. */
+  anchors(sets: Record<string, AnchorSink>): NameableMark<T>;
   render(
     container: Parameters<GoFishNode["render"]>[0],
     options: Parameters<GoFishNode["render"]>[1]
@@ -1239,6 +1615,61 @@ function makeRelatableMark<T>(base: Mark<T>): RelatableMark<T> {
   ]) as unknown as RelatableMark<T>;
 }
 
+/** A combinator with a node of its own over its children: `lay` makes the node
+ *  from them. Each child is a mark position over the combinator's own input. */
+function combinator(
+  lay: (children: GoFishAST[]) => GoFishNode | Promise<GoFishNode>,
+  type: string,
+  opts: object,
+  children: GoFishChildrenInput
+): RelatableMark<any> {
+  rejectChoices(opts, `${type}()`);
+  return makeRelatableMark(async (d, key, given) => {
+    const node = await lay(
+      await reifyChildren(children, markContext(given), d, key)
+    );
+    // A connector has the datum of its operands. Any other node has the rows
+    // it is built over, as in every combinator.
+    node.datum ??= datumOfInput(d);
+    return node;
+  });
+}
+
+/** The mark form of a node operator (`position`, `offset`, `arrow`):
+ *  `position({ x, y }, [child])`, or with the options left out. */
+const nodeOperatorMark =
+  <O extends object>(
+    lowLevel: (opts: O, children: GoFishAST[]) => PromiseLike<GoFishAST>,
+    type: string
+  ) =>
+  (
+    ...args: [O, GoFishChildrenInput] | [GoFishChildrenInput]
+  ): RelatableMark<any> => {
+    const [opts, children] = args.length === 2 ? args : [{} as O, args[0]];
+    return combinator(
+      async (nodes) => (await lowLevel(opts, nodes)) as GoFishNode,
+      type,
+      opts,
+      children
+    );
+  };
+
+export const position = nodeOperatorMark<PositionNodeOptions>(
+  Position,
+  "position"
+);
+export const offset = nodeOperatorMark<{ x?: number; y?: number }>(
+  Offset,
+  "offset"
+);
+export const arrow = nodeOperatorMark<ArrowOpts>(Arrow, "arrow");
+
+/** The channels of a layer's options (its box), from its descriptor. */
+const LAYER_CHANNELS = MARK_CHANNELS.layer as Record<
+  string,
+  ChannelType | undefined
+>;
+
 /**
  * Mark-combinator form of layer. Resolves each child against the per-datum
  * data and wraps the resulting nodes in a Layer. Children may be anything a
@@ -1257,7 +1688,7 @@ export function layer<T>(
   marksOrOpts: MarkChild[] | Record<string, any>,
   maybeMarks?: MarkChild[]
 ): RelatableMark<T> {
-  const opts = Array.isArray(marksOrOpts) ? {} : marksOrOpts;
+  const opts = Array.isArray(marksOrOpts) ? {} : withKindValues(marksOrOpts);
   const marks = (Array.isArray(marksOrOpts) ? marksOrOpts : maybeMarks) ?? [];
   const withChildren =
     (children: readonly MarkChild[]): Mark<T> =>
@@ -1270,7 +1701,7 @@ export function layer<T>(
       // `selectAll("bars")` outside the spread gathers every cell's. Resolve
       // sequentially so a child referencing a name sees earlier siblings'
       // registrations.
-      const sharedContext = _layerContext?.child() ?? new LayerContext();
+      const sharedContext = markContext(_layerContext).child();
       const resolved: GoFishNode[] = [];
       for (const m of children) {
         // Each child is a mark position over this layer's rows: an empty-scope
@@ -1278,7 +1709,21 @@ export function layer<T>(
         // (issue #243, #1181), as in every combinator and `.mark(...)`.
         resolved.push(await resolveMarkResult(m, sharedContext, d, key));
       }
-      const node = await Layer(opts, resolved);
+      // Its box is read off its rows, as a mark's channels are
+      // (`MARK_CHANNELS.layer`, from its descriptor): `w: "length"` is the
+      // sum of the rows' lengths, a data-valued size, as on `spread`.
+      const rows = d as unknown as unknown[];
+      const pending = resolveChannelAccessors(opts, LAYER_CHANNELS, () => rows);
+      const accessors = isThenable(pending) ? await pending : pending;
+      const box = withRegistrar(sharedContext.registrar, () =>
+        Object.fromEntries(
+          Object.entries(accessors).map(([k, v]) => {
+            const kind = LAYER_CHANNELS[k];
+            return [k, kind === undefined ? v : CHANNEL_INFER[kind](v, rows)];
+          })
+        )
+      );
+      const node = await Layer(box, resolved);
       node.datum = datumOfInput(d as unknown[]);
       // Its `.relate()` clauses are resolved in the same context.
       node._names = sharedContext;
@@ -1308,9 +1753,10 @@ function makeCompositeCombinator<O extends object>(
     const marks = (Array.isArray(optsOrMarks) ? optsOrMarks : maybeMarks) ?? [];
     const withChildren =
       (children: readonly MarkChild[]): Mark<T> =>
-      async (d, key, layerContext) => {
-        const operands = await Promise.all(
-          children.map((m) => resolveMarkResult(m, layerContext, d, key))
+      async (d, key, given) => {
+        const layerContext = markContext(given);
+        const operands = await resolveEach(children, layerContext, (m) =>
+          resolveMarkResult(m, layerContext, d, key)
         );
         // Its paint (`fill` and `stroke`) is read off its input, as a
         // connector's is off the group it threads.

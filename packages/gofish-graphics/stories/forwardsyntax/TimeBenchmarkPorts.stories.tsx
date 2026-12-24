@@ -9,10 +9,10 @@ import {
   ribbon,
   line,
   circle,
-  blank,
   Color,
   Curve,
   Unit,
+  typed,
 } from "../../src/lib";
 
 // Ports of the three reference programs of the authoring benchmark (#941,
@@ -119,12 +119,19 @@ export const StackedArea: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(quarterlySales, { schema: { date: Unit.time() }, w: args.w, h: args.h })
-      .flow(
-        scatter({ by: "date", x: "date" }),
-        stack({ by: "category", dir: "y" })
+    chart(typed(quarterlySales, { values: { date: Unit.time() } }), {
+      w: args.w,
+      h: args.h,
+    })
+      .flow(stack({ by: "category", dir: "y" }))
+      .mark(
+        ribbon({
+          x: "date",
+          h: "sales",
+          fill: "category",
+          curve: Curve.linear(),
+        })
       )
-      .mark(ribbon({ h: "sales", fill: "category", curve: Curve.linear() }))
       .render(container);
     return container;
   },
@@ -142,22 +149,16 @@ export const CircleTimeline: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    const maxSales = Math.max(...quarterlySales.map((d) => d.sales));
-    // Area proportional to sales, the largest 18 px in radius.
-    const rows = quarterlySales.map((d) => ({
-      ...d,
-      radius: 18 * Math.sqrt(d.sales / maxSales),
-    }));
-    // A data-driven `r` would be a size in data units, scaled with the axes,
-    // so each circle gets a literal pixel `r`.
-    chart(rows, { schema: { date: Unit.time() }, w: args.w })
+    // Area proportional to sales. A circle placed at a date is a glyph, so
+    // its size is a scale of its own, not a length on the time axis.
+    chart(typed(quarterlySales, { values: { date: Unit.time() } }), {
+      w: args.w,
+    })
       .flow(
         spread({ by: "category", dir: "y", spacing: 60 }),
         scatter({ by: "date", x: "date", alignment: "middle" })
       )
-      .mark((d: any) =>
-        circle({ r: d[0].radius, fill: "category", opacity: 0.8 })(d)
-      )
+      .mark(circle({ area: "sales", fill: "category", opacity: 0.8 }))
       .render(container);
     return container;
   },
@@ -196,23 +197,27 @@ export const SurplusDeficitLine: StoryObj<Args> = {
       { date: d.date, side: "Surplus", balance: Math.max(d.balance, 0) },
       { date: d.date, side: "Deficit", balance: Math.min(d.balance, 0) },
     ]);
-    const schema = { date: Unit.time() };
-    chart(area, {
-      schema,
-      color: Color.palette({ Surplus: "#2a9d8f", Deficit: "#e76f51" }),
+    const values = { date: Unit.time() };
+    chart(typed(area, { values }), {
+      scales: { discrete: { color: Color.palette({ Surplus: "#2a9d8f", Deficit: "#e76f51" }) } },
       w: args.w,
       h: args.h,
     })
-      .flow(group({ by: "side" }), scatter({ by: "date", x: "date" }))
-      .mark(ribbon({ h: "balance", fill: "side", curve: Curve.linear() }))
-      // The line: invisible anchors at the monthly values, then a line
-      // through them.
-      .layer(
-        chart(rows, { schema })
-          .flow(scatter({ by: "date", x: "date", y: "balance" }))
-          .mark(blank())
+      .flow(group({ by: "side" }))
+      .mark(
+        ribbon({ x: "date", h: "balance", fill: "side", curve: Curve.linear() })
       )
-      .layer(line({ stroke: "#222", strokeWidth: 1.5, curve: Curve.linear() }))
+      .layer(
+        chart(typed(rows, { values })).mark(
+          line({
+            x: "date",
+            y: "balance",
+            stroke: "#222",
+            strokeWidth: 1.5,
+            curve: Curve.linear(),
+          })
+        )
+      )
       .render(container);
     return container;
   },

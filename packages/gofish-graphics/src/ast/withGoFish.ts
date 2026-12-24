@@ -2,16 +2,15 @@
 // @wiki The Mark Factory — /internals/frontend/mark-factory
 // </gofish-wiki>
 
-import { applyFilter, displayFilter, type FilterOptions } from "./drawFilter";
+import { applyFilter, displayFilter, type WithEffect } from "./drawEffect";
 import { Frontend } from "gofish-ir";
 import { checkLengths } from "./length";
 
-import { getColumnTypes, setColumnTypes } from "./schema";
+import { copyColumnTypes } from "./schema";
 import type { JSX } from "solid-js";
 import { GoFishAST } from "./_ast";
-import { GoFishNode } from "./_node";
+import { breadthFirst, GoFishNode } from "./_node";
 import type { AxesOptions, View } from "./gofish";
-import type { ColorConfig } from "./colorSchemes";
 import _, { ListOfRecursiveArraysOrValues } from "lodash";
 import { ChartBuilder, LayerBuilder } from "./marks/chart";
 // From markResult, which imports neither chartBuilder nor createOperator, so
@@ -19,10 +18,16 @@ import { ChartBuilder, LayerBuilder } from "./marks/chart";
 import {
   LayerContext,
   datumOfInput,
+  markContext,
+  resolveEach,
   resolveMarkResult,
 } from "./marks/markResult";
+import { withRegistrar } from "../interaction/resolveContext";
+import { withStraightline } from "./choice/firstFit";
+import { collectNotes, keepNotes } from "./diagnostics";
 import {
   CHANNEL_INFER,
+  channelSite,
   hasNoValue,
   resolveChannelAccessors,
   ChannelAnnotations,
@@ -32,7 +37,9 @@ import {
 } from "./channels";
 import {
   withMarkKind,
+  getMarkKind,
   nameableMark,
+  forwardInputsResolver,
   type TranslateModifierOptions,
   type MarkKind,
   type ZOrderValue,
@@ -44,12 +51,13 @@ import { Mark, MarkChild } from "./types";
 import type { RelateFn } from "./constraints";
 import type { LabelAccessor, LabelOptions } from "./labels/labelPlacement";
 import type { Token } from "./createName";
+import type { AnchorSink } from "./marks/chartBuilder";
 import type { MarkTransition } from "../animation/transition";
 import { attachTerminals } from "./marks/terminals";
-import { withWire } from "./wire";
+import { withWire, wireOf } from "./wire";
 import { isThenable } from "../util";
-import { breadthFirst } from "./elaborationUtils";
 import { withKindValues } from "./strategyKind";
+import { functionInChannelError, groupFun } from "./groupExpr";
 
 export interface RenderOptions {
   w?: number;
@@ -60,7 +68,6 @@ export interface RenderOptions {
   debug?: boolean;
   defs?: JSX.Element[];
   axes?: AxesOptions;
-  colorConfig?: ColorConfig;
 }
 
 /**
@@ -80,7 +87,7 @@ type GoFishChild =
  * Children input type that can be a recursive structure, a promise of it, or null.
  * Accepts marks (functions) alongside GoFishAST nodes.
  */
-type GoFishChildrenInput =
+export type GoFishChildrenInput =
   | ListOfRecursiveArraysOrValues<GoFishChild>
   | Promise<ListOfRecursiveArraysOrValues<GoFishChild>>
   | null;
@@ -142,10 +149,15 @@ function hasRenderMethod(value: any): value is GoFishNode {
  */
 async function reifyChild(
   child: unknown,
-  layerContext: LayerContext
+  layerContext: LayerContext,
+  rows?: unknown,
+  key?: string | number
 ): Promise<GoFishAST | undefined> {
   if (child == null) return undefined;
-  return (await resolveMarkResult(child as any, layerContext)) ?? undefined;
+  return (
+    (await resolveMarkResult(child as any, layerContext, rows, key)) ??
+    undefined
+  );
 }
 
 /** The GoFishNode methods `addRenderMethod` republishes on a promise: each one
@@ -238,14 +250,13 @@ export async function reifyChildrenSequentially(
     | LayerBuilder
     | Mark<any>
   )[],
-  layerContext?: LayerContext
+  layerContext: LayerContext
 ): Promise<GoFishAST[]> {
   // A thunked promise must resolve before the next child is resolved.
   const resolved: GoFishAST[] = [];
-  const sharedLayerContext = layerContext ?? new LayerContext();
 
   for (const child of children) {
-    const node = await reifyChild(child, sharedLayerContext);
+    const node = await reifyChild(child, layerContext);
     if (node != null) resolved.push(node);
   }
 
@@ -273,7 +284,9 @@ function parseOperatorArgs<T extends Record<string, any>, C>(
 /**
  * Turn a low-level `(opts, children) => node` function into an operator that
  * flattens deeply nested children, awaits promises anywhere in them, and lets
- * `opts` be omitted.
+ * `opts` be omitted. It builds its node when it is called, so it is for
+ * operators called while a build runs; what a user writes in a spec is a mark,
+ * which each build builds (`combinator` in marks/chart.ts).
  */
 export function createNodeOperator<T extends Record<string, any>, R>(
   func: (opts: T, children: GoFishAST[]) => R
@@ -300,7 +313,12 @@ export function createNodeOperator<T extends Record<string, any>, R>(
  * a child list means the same thing to all of them.
  */
 export async function reifyChildren(
-  children: GoFishChildrenInput
+  children: GoFishChildrenInput,
+  // Built before the first `await`, so a node operator called in a user call
+  // (a `createMark` body) takes that call's registrar (`LayerContext.registrar`).
+  layerContext: LayerContext = new LayerContext(),
+  rows?: unknown,
+  key?: string | number
 ): Promise<GoFishAST[]> {
   const flattened = await flattenAndAwaitPromises<
     | GoFishAST
@@ -309,9 +327,8 @@ export async function reifyChildren(
     | LayerBuilder
     | Mark<any>
   >(children);
-  const layerContext = new LayerContext();
-  const resolvedAll = await Promise.all(
-    flattened.map((child) => reifyChild(child, layerContext))
+  const resolvedAll = await resolveEach(flattened, layerContext, (child) =>
+    reifyChild(child, layerContext, rows, key)
   );
   return resolvedAll.filter(
     (child): child is GoFishAST => child != null && !(child instanceof Promise)
@@ -338,6 +355,8 @@ export function createNodeOperatorSequential<T extends Record<string, any>, R>(
         T,
         GoFishChildrenInputWithThunks
       >(args, "createNodeOperatorSequential");
+      // Built before the first `await`, as in `reifyChildren`.
+      const layerContext = new LayerContext();
       // First phase: flatten and await, preserving thunks, marks, and
       // ChartBuilder instances for the sequential second phase.
       const flattenedWithThunks = await flattenAndAwaitPromises<
@@ -347,7 +366,6 @@ export function createNodeOperatorSequential<T extends Record<string, any>, R>(
         | LayerBuilder
         | Mark<any>
       >(children);
-      const layerContext = new LayerContext();
       const resolvedChildren = await reifyChildrenSequentially(
         flattenedWithThunks,
         layerContext
@@ -376,7 +394,15 @@ export type NameableMark<T> = Mark<T> & {
   /** How the mark looks in each phase of an animation: `Animation.grow()`,
    *  `Animation.fadeIn()`, … (see `src/animation/`). */
   transition(spec: MarkTransition): NameableMark<T>;
+  /** A box that describes the mark under the pointer: every field with one
+   *  value on the mark, or `fields`, in order. */
+  tooltip(fields?: readonly string[]): NameableMark<T>;
   translate(opts: TranslateModifierOptions): NameableMark<T>;
+  /** Hang named sets of anchors off the mark: each key is a set's name, and
+   *  its value an `anchor({ at, size })` or a `flow(...).anchor(...)` over the mark's own rows.
+   *  Short for an `attach` of the mark and each set's chart, made a
+   *  component (`anchorsMark` in marks/attach.ts). */
+  anchors(sets: Record<string, AnchorSink>): NameableMark<T>;
   render(
     container: Parameters<GoFishNode["render"]>[0],
     options: Parameters<GoFishNode["render"]>[1]
@@ -426,12 +452,12 @@ export type NameableMark<T> = Mark<T> & {
  */
 export function createMark<P extends Record<string, any>>(
   shapeFn: (props: P) => MarkChild
-): (props: P & FilterOptions) => NameableMark<P>;
+): (props: P & WithEffect) => NameableMark<P>;
 export function createMark<P extends Record<string, any>>(
   shapeFn: (props: P) => MarkChild,
   channels: undefined,
   serialize: string
-): (props: P & FilterOptions) => NameableMark<P>;
+): (props: P & WithEffect) => NameableMark<P>;
 export function createMark<
   ShapeProps extends Record<string, any>,
   C extends ChannelAnnotations<ShapeProps>,
@@ -448,7 +474,7 @@ export function createMark<
   serialize?: string,
   cfg?: { kind?: MarkKind }
 ): <T extends Record<string, any>>(
-  opts: DeriveMarkProps<ShapeProps, C, T> & FilterOptions
+  opts: DeriveMarkProps<ShapeProps, C, T> & WithEffect
 ) => NameableMark<T[]>;
 export function createMark(
   shapeFn: any,
@@ -475,14 +501,43 @@ export function createMark(
  * the names inside it stay hygienic, and mark it a component, where string-name
  * lookup and z-order flattening stop. `_isComponent` is separate from
  * `_isScope` so an operator that scopes for token reasons does not also stop
- * `ref("name")` lookups. Shared by `createMark` and the deserializer's
- * `wrapWithScope` (the Python `@mark` decorator), so both build the same node.
+ * `ref("name")` lookups. Shared by `createMark` and
+ * {@link componentMark} (the Python `@mark` decorator, `.anchors`), so all
+ * build the same node.
  */
 export function sealComponent(node: GoFishNode, datum: unknown[]): GoFishNode {
   node.datum = datumOfInput(datum);
   node.scope();
   node._isComponent = true;
   return node;
+}
+
+/**
+ * `inner` as a component: the mark a JS `createMark` component is, its node
+ * sealed ({@link sealComponent}), with the modifiers (`.name`, `.label`,
+ * `.zOrder`, `.translate`, …) and terminals of every mark on the outside.
+ * Its wire is `inner`'s, marked `__scope: true`, the form the Python `@mark`
+ * decorator writes and the deserializer reads back with this function.
+ * `createMark` names nothing here (since #923), so neither does this.
+ */
+export function componentMark(inner: Mark<any>): NameableMark<any> {
+  const sealed = (m: Mark<any>): Mark<any> =>
+    withMarkKind(
+      (async (data: any, key: any, layerContext: any) =>
+        sealComponent(
+          await (m as any)(data, key, layerContext),
+          data
+        )) as Mark<any>,
+      getMarkKind(inner)
+    );
+  const mark = nameableMark(
+    forwardInputsResolver(sealed(inner), [inner], ([m]) =>
+      sealed(m as Mark<any>)
+    )
+  );
+  const wire = wireOf(inner);
+  if (wire !== undefined) withWire(mark, { ...wire, scope: true });
+  return mark as NameableMark<any>;
 }
 
 function buildCreatedMark(
@@ -499,15 +554,16 @@ function buildCreatedMark(
       serialize,
       markOpts
     );
-  // `filter` is no channel: it filters the built node's whole drawing
-  // (`drawFilter.ts`), whatever the mark draws. It is checked once, here.
-  const { filter: filterOpt, ...channelOpts } = markOpts;
-  const filter = displayFilter(filterOpt, `${serialize ?? "mark"}({ filter })`);
+  // `effect` is no channel: it filters the built node's whole drawing
+  // (`drawEffect.ts`), whatever the mark draws. It is checked once, here.
+  const { effect, ...channelOpts } = markOpts;
+  const filter = displayFilter(effect, `${serialize ?? "mark"}({ effect })`);
   const baseMark: Mark<any> = async (
     d: unknown[],
     key?: string | number,
-    _layerContext?: LayerContext
+    given?: LayerContext
   ) => {
+    const _layerContext = markContext(given);
     if (markOpts.debug) {
       console.log("mark", key, d);
     }
@@ -523,7 +579,8 @@ function buildCreatedMark(
     // `live(...)` channels: the pipeline renders (and measures) the accessor's
     // resolve-time value; the paint layer re-evaluates it reactively per frame
     // via the datum-bound thunk baked at lower time. One split, shared with
-    // every other mark factory — see `splitLiveChannels`.
+    // every other mark factory — see `splitLiveChannels`. It is evaluated
+    // before the first `await`, in the scope `callMark` sets.
     const { static: staticOpts, live: liveChannels } = splitLiveChannels(
       channelOpts,
       d
@@ -537,44 +594,73 @@ function buildCreatedMark(
     // (Vega-Lite's default `invalid: "filter"`). It keeps its place in the
     // layout. A sum or a count of no rows is 0, a value, and draws.
     let noValue = false;
-    for (const propName of Object.keys(resolvedOpts)) {
-      if (propName === "debug") continue;
-      const channelSpec = channels[propName];
-      const markValue = resolvedOpts[propName];
+    // The one call of a mark's channel functions and of a `createMark` body,
+    // after the `await` above, in the scope of the mark's context.
+    // The notes the channels find (a sum of a column whose merge is not
+    // declared) are kept on the node built (`GoFishNode.notes`).
+    const [pendingRaw, notes] = collectNotes(() =>
+      withStraightline(_layerContext.straightline, () =>
+        withRegistrar(_layerContext.registrar, () => {
+          for (const propName of Object.keys(resolvedOpts)) {
+            if (propName === "debug") continue;
+            const channelSpec = channels[propName];
+            const markValue = resolvedOpts[propName];
 
-      const channelType: ChannelType | undefined =
-        typeof channelSpec === "string" ? channelSpec : channelSpec?.type;
-      const isEntry =
-        typeof channelSpec === "object" && channelSpec?.entry === true;
+            const channelType: ChannelType | undefined =
+              typeof channelSpec === "string" ? channelSpec : channelSpec?.type;
+            const isEntry =
+              typeof channelSpec === "object" && channelSpec?.entry === true;
 
-      if (isValue(markValue)) {
-        // Already a Value wrapper (e.g. v(...)) — pass through directly
-        shapeProps[propName] = markValue;
-      } else if (isEntry && channelType === "size") {
-        shapeProps[propName] = inferEntrySize(markValue, d);
-      } else if (channelType !== undefined) {
-        shapeProps[propName] = CHANNEL_INFER[channelType](markValue, d);
-        if (
-          markValue !== undefined &&
-          hasNoValue(channelType, shapeProps[propName])
-        )
-          noValue = true;
-      } else {
-        shapeProps[propName] = markValue;
-      }
-    }
-
-    // For expand-kind marks, hand the data array to shapeFn so it can
-    // build N output nodes 1:1 with input rows. shapeFn may be async.
-    // A component body may return anything a combinator child may be (a
-    // built node, or a mark such as `layer([...])`), so it is reified through
-    // the same `resolveMarkResult` path. The name context is fresh: the
-    // component is a naming boundary. An expand mark (its kind, declared at
-    // `createMark`) returns its array of slice nodes, which pass through as-is.
-    const raw = await shapeFn(shapeProps, kind === "expand" ? d : undefined);
+            if (isEntry && channelType === "size") {
+              // An already-wrapped value (`v(...)`) is the size as it is.
+              shapeProps[propName] = isValue(markValue)
+                ? markValue
+                : inferEntrySize(markValue, d);
+            } else if (channelType !== undefined) {
+              // A function value is read only by a mark that draws along a path
+              // (the shape form of ribbon and line, which is no createMark).
+              if (groupFun(markValue, d) !== undefined)
+                throw functionInChannelError(serialize ?? "mark", propName);
+              // Each kind reads an already-wrapped value (`datum(...)`) itself
+              // (`CHANNEL_INFER`): an area roots it, the others keep it.
+              shapeProps[propName] = CHANNEL_INFER[channelType](
+                markValue,
+                d,
+                undefined,
+                channelSite(serialize ?? "mark", propName, markValue)
+              );
+              if (
+                markValue !== undefined &&
+                hasNoValue(channelType, shapeProps[propName])
+              )
+                noValue = true;
+            } else {
+              shapeProps[propName] = markValue;
+            }
+          }
+          // For expand-kind marks, hand the data array to shapeFn so it can
+          // build N output nodes 1:1 with input rows. shapeFn may be async.
+          // A component body may return anything a combinator child may be (a
+          // built node, or a mark such as `layer([...])`), so it is reified
+          // through the same `resolveMarkResult` path. The name context is fresh:
+          // the component is a naming boundary. An expand mark (its kind,
+          // declared at `createMark`) returns an array of slices, each reified
+          // the same way, in one boundary.
+          return shapeFn(shapeProps, kind === "expand" ? d : undefined);
+        })
+      )
+    );
+    const raw = await pendingRaw;
+    // A fresh ROOT registry, a name boundary, for the same chart.
+    const boundary = new LayerContext(
+      undefined,
+      _layerContext.registrar,
+      _layerContext.straightline
+    );
     if (kind === "expand") {
-      const result = raw as GoFishNode[];
-      const types = getColumnTypes(d);
+      const result = await resolveEach(raw as MarkChild[], boundary, (slice) =>
+        resolveMarkResult(slice, boundary)
+      );
       // Expand path: stamp each slice with its own datum, a one-row group
       // `[row]` tagged with the column types like any split leaf. A slice
       // past the last row (a `size` array longer than the data) has no row of
@@ -582,17 +668,15 @@ function buildCreatedMark(
       for (let i = 0; i < result.length; i++) {
         const node = result[i];
         node.datum =
-          i >= d.length
-            ? datumOfInput(d)
-            : types
-              ? setColumnTypes([d[i]], types)
-              : [d[i]];
+          i >= d.length ? datumOfInput(d) : copyColumnTypes([d[i]], d);
+        keepNotes(node, notes);
         if (liveChannels) node.__gfLive = liveChannels;
         applyFilter(node, filter);
       }
       return result as unknown as GoFishNode;
     }
-    const node = await resolveMarkResult(raw, new LayerContext());
+    const node = await resolveMarkResult(raw, boundary);
+    keepNotes(node, notes);
     if (liveChannels) node.__gfLive = liveChannels;
     applyFilter(node, filter);
     // Its whole drawing, not only its own lowering: a component's children

@@ -18,18 +18,20 @@
  *  - The five compositing operators + enclose/arrow **combinator-only**
  *    marks — pure kwargs-collection, named by their wire `type`.
  *  - `_opts(...) -> dict` **cores** for the dual-form constructs (spread,
- *    stack, scatter, group, table, treemap, line, ribbon, layer) — the
+ *    stack, scatter, group, table, tile, line, ribbon, layer) — the
  *    mechanical kwargs→dict half. The polymorphic
  *    operator-vs-combinator (or bag-vs-pairwise-vs-combinator) DISPATCH stays
- *    hand-written in `ast.py`, calling these cores. `_chart_opts` is the
+ *    hand-written in `ast.py`, calling these cores (every generated
+ *    function checks its bounded number fields at the call: `fieldChecks`).
+ *    `_chart_opts` is the
  *    same kind of core for `chart(data, **options)` (CHART_OPTIONS), and
  *    `_label_opts` for `.label(accessor, **options)` (LABEL_OPTIONS).
  *  - `_OPTION_TYPES` + `_to_wire`: the key structure of each named option
  *    type (OPTION_TYPES) and the one interpreter that renames the keys of a
  *    nested option dict (`axes={"x": {"label": {"angle": 45}}}`) to wire keys by
  *    the field's declared type, raising TypeError on an undeclared key.
- *  - The strategy family modules, `gofish/<family>.py` (`tile.py`,
- *    `overlap.py`, `curve.py`, `bin.py`, `calendar.py`), one factory per kind
+ *  - The strategy family modules, `gofish/<family>.py` (`tiling.py`,
+ *    `overlap.py`, `curve.py`, `binning.py`, `calendar.py`), one factory per kind
  *    and per preset of the STRATEGIES table. Each builds
  *    `{"kind": ..., **params}` with snake_case keys, which `_to_wire` renames
  *    at the option the strategy is passed to (each family is an OPTION_TYPES
@@ -47,7 +49,7 @@
  * `selectAll`, and the Color family module (`color.py`; see the note on
  * STRATEGIES) stay hand-written.
  */
-import { writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -57,13 +59,13 @@ import {
   COORDS,
   OPTION_TYPES,
   CHART_OPTIONS,
-  MARK_BASE_FIELDS,
   PY_LEAF_BASE_KWARGS,
   PY_OPERATOR_BASE_KWARGS,
   LABEL_OPTIONS,
   STRATEGIES,
   pyKwarg,
   resolveFields,
+  type ConstructDescriptor,
   type StrategyFamily,
   type FieldGroup,
   type FieldSpec,
@@ -72,10 +74,24 @@ import {
   pyType,
   refPyClass,
   AUTHORED_REFS,
+  DESCRIPTOR_TABLES,
+  taggedBranches,
+  isChoiceBranch,
 } from "gofish-ir/frontend";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_FILE = join(HERE, "..", "gofish", "_generated.py");
+
+/** The Python classes of the named types (`OPTION_TYPES`, `AUTHORED_REFS`):
+ *  `percent(n)` builds a `LengthValue`, `field(x)` a `FieldAccessor`. */
+const PY_CLASSES = [
+  ...new Set(
+    [
+      ...Object.values(OPTION_TYPES).map((s) => s.pyClass),
+      ...Object.values(AUTHORED_REFS).map((r) => r.pyClass),
+    ].filter((c): c is string => c !== undefined)
+  ),
+].sort();
 
 // ---------------------------------------------------------------------------
 // small helpers
@@ -145,54 +161,151 @@ function acceptsDict(type: FieldType): boolean {
   }
 }
 
-/** The field that tells the branches of a tagged union apart: a dict value's
- *  `kind` names the branch it means. It is the convention the strategy
- *  objects (treemap `tile`, scatter `overlap`) already follow. */
-const DISCRIMINATOR = "kind";
-
-/** The `kind` values that select an object branch of a tagged union, or null
- *  when the branch is not an object whose `kind` field is a string literal or
- *  an enum (named option types are looked through). */
-function branchTags(type: FieldType): readonly string[] | null {
-  if (type.kind === "ref" && type.name in OPTION_TYPES) {
-    return branchTags(OPTION_TYPES[type.name].type);
-  }
-  if (type.kind !== "object") return null;
-  const tag = type.fields[DISCRIMINATOR]?.type;
-  if (tag?.kind === "enum") return tag.values;
-  if (tag?.kind === "literal" && typeof tag.value === "string") {
-    return [tag.value];
-  }
-  return null;
+/** The tagged shape of a union's dict-shaped branches,
+ *  `("tagged", tag_key, {tag_value: branch_shape})`, or null when the
+ *  branches are not a tagged union as gofish-ir reads one
+ *  (`taggedBranches`: each an object tagged by the same field, `kind` or
+ *  `_tag`, no two alike), the rule validation uses too. */
+function taggedShape(branches: FieldType[], where: string): string | null {
+  const tagged = taggedBranches(branches);
+  if (tagged === null) return null;
+  const entries = [...tagged.byTag].map(
+    ([tag, branch]) => `${pyStr(tag)}: ${wireShape(branch, where) ?? "None"}`
+  );
+  return `("tagged", ${pyStr(tagged.key)}, {${entries.join(", ")}})`;
 }
 
-/** The tagged shape of a union's dict-shaped branches,
- *  `("tagged", "kind", {kind_value: branch_shape})`, or null when some branch
- *  has no `kind` tag or two branches share a `kind` value. */
-function taggedShape(branches: FieldType[], where: string): string | null {
-  const byTag = new Map<string, string>();
-  for (const branch of branches) {
-    const tags = branchTags(branch);
-    if (tags === null) return null;
-    const shape = wireShape(branch, where) ?? "None";
-    for (const tag of tags) {
-      if (byTag.has(tag)) return null;
-      byTag.set(tag, shape);
+/** The keys a dict value of `type` must hold, and the keys it may hold, in
+ *  Python spelling, or null when it must hold none. An object must hold its
+ *  required fields, and a tagged union (`taggedBranches`) its tag. */
+function dictKeys(
+  type: FieldType
+): { required: string[]; declared: Set<string> } | null {
+  switch (type.kind) {
+    case "object": {
+      const keys = Object.entries(type.fields);
+      const required = keys
+        .filter(([, f]) => f.required === true)
+        .map(([k]) => pyKwarg(k));
+      return required.length === 0
+        ? null
+        : { required, declared: new Set(keys.map(([k]) => pyKwarg(k))) };
     }
+    case "ref":
+      return type.name in OPTION_TYPES
+        ? dictKeys(OPTION_TYPES[type.name].type)
+        : null;
+    case "union": {
+      const tagged = taggedBranches(type.options);
+      if (tagged === null) return null;
+      const declared = new Set<string>();
+      for (const branch of type.options)
+        for (const k of dictKeys(branch)?.declared ?? []) declared.add(k);
+      return { required: [tagged.key], declared };
+    }
+    default:
+      return null;
   }
-  const entries = [...byTag].map(([tag, shape]) => `${pyStr(tag)}: ${shape}`);
-  return `("tagged", ${pyStr(DISCRIMINATOR)}, {${entries.join(", ")}})`;
+}
+
+/** The keyed shape of a union's dict-shaped branches,
+ *  `("keyed", ((required_keys, branch_shape), ...))`, or null when they are
+ *  not told apart by the keys they require: each branch must hold some key,
+ *  and of any two branches, one requires a key the other does not take, so
+ *  no dict is a value of both. A dict takes the branch whose required keys
+ *  it holds (a `Pattern`, which requires its `kind`, beside a record of
+ *  options that requires its `fill`). */
+function keyedShape(branches: FieldType[], where: string): string | null {
+  const keys = branches.map(dictKeys);
+  if (keys.some((k) => k === null)) return null;
+  const known = keys as { required: string[]; declared: Set<string> }[];
+  const apart = (
+    a: { required: string[] },
+    b: { declared: Set<string> }
+  ): boolean => a.required.some((k) => !b.declared.has(k));
+  for (let i = 0; i < known.length; i++)
+    for (let j = i + 1; j < known.length; j++)
+      if (!apart(known[i], known[j]) && !apart(known[j], known[i])) return null;
+  const entries = branches.map(
+    (b, i) =>
+      `((${known[i].required.map((k) => `${pyStr(k)},`).join(" ")}), ${wireShape(b, where) ?? "None"})`
+  );
+  return `("keyed", (${entries.join(", ")},))`;
+}
+
+/** The shape a dict value of a union takes: its one dict-shaped branch's,
+ *  a ("class", ...) shape, a tagged one, or a keyed one (see
+ *  {@link wireShape}). */
+function dictShape(
+  options: readonly FieldType[],
+  where: string
+): string | null {
+  const dictBranches = options.filter(acceptsDict);
+  const shapes = dictBranches.map((b) => wireShape(b, where));
+  if (shapes.every((sh) => sh === null)) return null;
+  if (dictBranches.length === 1) return shapes[0];
+  // A branch whose named type has a Python class (`Length`: `percent(n)`
+  // builds a `LengthValue`) takes an instance of that class; a plain
+  // dict means one of the other branches.
+  const classed = dictBranches.filter(
+    (b) => b.kind === "ref" && refPyClass(b.name) !== undefined
+  );
+  const plain = dictBranches.filter((b) => !classed.includes(b));
+  if (classed.length > 0 && plain.length > 0) {
+    const byClass = classed.map(
+      (b) =>
+        `(${pyStr(refPyClass((b as { name: string }).name)!)}, ${wireShape(b, where) ?? "None"})`
+    );
+    const rest = wireShape({ kind: "union", options: plain }, where) ?? "None";
+    return `("class", (${byClass.join(", ")},), ${rest})`;
+  }
+  const tagged = taggedShape(dictBranches, where);
+  if (tagged !== null) return tagged;
+  const keyed = keyedShape(dictBranches, where);
+  if (keyed !== null) return keyed;
+  throw new Error(
+    `${where}: a union with more than one dict-shaped branch, one of ` +
+      `them with option keys, and the branches are not told apart by ` +
+      `distinct \`kind\` or \`_tag\` values or by the keys they require; ` +
+      `a Python dict value could mean either.`
+  );
+}
+
+/** Whether a value of `type` may be a list. */
+function acceptsList(type: FieldType): boolean {
+  switch (type.kind) {
+    case "array":
+    case "tuple":
+      return true;
+    case "ref":
+      return (
+        type.name in OPTION_TYPES && acceptsList(OPTION_TYPES[type.name].type)
+      );
+    case "union":
+      return type.options.some(acceptsList);
+    default:
+      return false;
+  }
 }
 
 /** The key structure of a field type, as the Python literal `_to_wire` reads,
  *  or null when a value of this type has no option keys to rename and passes
  *  through unchanged. Object fields use the same `pyKwarg` rule as top-level
  *  kwargs. A union contributes its one dict-shaped branch (a dict value can
- *  only mean that branch). Several dict-shaped branches are allowed only as a
- *  tagged union: each branch an object whose `kind` field (a literal or enum)
- *  takes values no other branch takes, so `_to_wire` picks the branch by the
- *  dict's `kind`. Any other union with several dict-shaped branches would
- *  leave `_to_wire` guessing, so it fails generation. A record's keys are data
+ *  only mean that branch). When a union's dict branches mix named types
+ *  with a Python class and types without one, the generator emits a
+ *  `("class", ((py_class, shape), ...), rest)` shape: an instance of a class
+ *  takes its branch, and any other value takes `rest`, the shape of the
+ *  other dict branches (spread's `spacing` routes a `LengthValue` as a
+ *  `Length` and a plain dict as a `Spacing`). Several
+ *  dict-shaped branches are allowed only as a
+ *  tagged union, as gofish-ir's `taggedBranches` reads one: each branch an
+ *  object with a required string-literal `kind` (or each `_tag`) that no
+ *  other branch takes, so `_to_wire` picks the branch by the dict's tag;
+ *  or as a keyed union, its branches told apart by the keys each requires
+ *  (`keyedShape`). Any other union with several dict-shaped branches would leave
+ *  `_to_wire` guessing, so it fails generation. A list-shaped branch beside
+ *  them makes an `("either", list, dict)` shape. A record's keys are data
  *  (column names, axis names), so only its values are walked. */
 function wireShape(type: FieldType, where: string): string | null {
   switch (type.kind) {
@@ -222,18 +335,28 @@ function wireShape(type: FieldType, where: string): string | null {
       );
     }
     case "union": {
-      const dictBranches = type.options.filter(acceptsDict);
-      const shapes = dictBranches.map((b) => wireShape(b, where));
-      if (shapes.every((sh) => sh === null)) return null;
-      if (dictBranches.length === 1) return shapes[0];
-      const tagged = taggedShape(dictBranches, where);
-      if (tagged !== null) return tagged;
-      throw new Error(
-        `${where}: a union with more than one dict-shaped branch, one of ` +
-          `them with option keys, and the branches are not told apart by ` +
-          `distinct \`${DISCRIMINATOR}\` values; a Python dict value could ` +
-          `mean either.`
-      );
+      // A `firstFit` choice (`t.choosable`) is a `FirstFit` value in Python,
+      // never a dict or a list, so its branch is a shape around the rest's:
+      // `_to_wire` writes a choice only where it meets one.
+      const options = type.options.filter((o) => !isChoiceBranch(o));
+      if (options.length < type.options.length)
+        return `("choice", ${wireShape({ kind: "union", options }, where) ?? "None"})`;
+      // A list value can only mean a list-shaped branch, and a dict value
+      // only a dict-shaped one, so each is shaped apart. Unlike dicts, which
+      // a tag or a class can tell apart, nothing tells two list branches
+      // apart, so a union may have only one: with two, one branch's shape
+      // would be applied to the other's values.
+      const lists = options.filter(acceptsList);
+      if (lists.length > 1)
+        throw new Error(
+          `${where}: a union with more than one list-shaped branch; a ` +
+            `Python list value could mean either.`
+        );
+      const list = lists.length === 1 ? wireShape(lists[0], where) : null;
+      const dict = dictShape(options, where);
+      if (list === null) return dict;
+      if (dict === null) return list;
+      return `("either", ${list}, ${dict})`;
     }
     case "array": {
       const sub = wireShape(type.items, `${where}[]`);
@@ -275,13 +398,60 @@ function renderPairs(ents: Array<[string, string, FieldSpec]>): string {
     .join("\n");
 }
 
+/** Whether a construct field's type is a number with bounds
+ *  (`t.num({ min: 0, finite: true })`, a pixel clearance): a constraint the
+ *  Python annotation does not state, so the generated function checks it at
+ *  the call. */
+const isBoundedNumber = (type: FieldType): boolean =>
+  type.kind === "number" &&
+  (type.min !== undefined ||
+    type.exclusiveMin !== undefined ||
+    type.max !== undefined ||
+    type.exclusiveMax !== undefined ||
+    type.finite === true ||
+    type.integer === true);
+
+/** The checks a construct's generated function runs on its bounded number
+ *  fields when they are given (`pyParamChecks`, as a strategy factory runs on
+ *  its params), so `enclose(clearance=-1)` fails at the Python call, as JS's
+ *  `enclose({ clearance: -1 })` does at render. */
+function fieldChecks(
+  ents: Array<[string, string, FieldSpec]>,
+  construct: string
+): string[] {
+  return ents
+    .filter(([, , spec]) => isBoundedNumber(spec.type))
+    .flatMap(([py, , spec]) => [
+      `    if ${py} is not None:`,
+      ...pyParamChecks(spec.type, py, `${construct}(${py}=...)`).map(
+        (l) => `        ${l}`
+      ),
+    ]);
+}
+
+/** The fields of a construct's `_xxx_opts` core: its resolved fields (its
+ *  own and the groups it includes) with the base kwargs of its kind
+ *  (`debug`) on top. */
+function optsCoreFields(d: ConstructDescriptor): FieldGroup {
+  const base =
+    d.kind === "leaf-mark" ? PY_LEAF_BASE_KWARGS : PY_OPERATOR_BASE_KWARGS;
+  return { ...resolveFields(d), ...base };
+}
+
 /** Render an `_xxx_opts(...) -> dict` core: same kwargs-collection body as a
  *  leaf factory, but returns the dict instead of wrapping it in a Mark/Operator
- *  — used by hand-written dual-form dispatch in ast.py. */
+ *  — used by hand-written dual-form dispatch in ast.py. Its errors name the
+ *  call as `construct` (by default the function's name without `_` and
+ *  `_opts`, so `_pack_combinator_opts` checks its fields as `pack(...)`).
+ *  `requireOneOf`: fields of which at least one must be given. */
 function renderOptsCore(
   fnName: string,
   fields: FieldGroup,
-  doc?: string
+  doc?: string,
+  {
+    construct = fnName.replace(/^_/, "").replace(/(_combinator)?_opts$/, ""),
+    requireOneOf,
+  }: { construct?: string; requireOneOf?: readonly string[] } = {}
 ): string {
   const ents = entries(fields);
   const sig = ents.map(([py, , spec]) => pySig(py, spec)).join(", ");
@@ -294,7 +464,15 @@ function renderOptsCore(
     `    """`,
   ].join("\n");
   const pairs = renderPairs(ents);
+  const oneOf = (requireOneOf ?? []).map(pyKwarg);
   const body = [
+    ...(oneOf.length > 0
+      ? [
+          `    if ${oneOf.map((py) => `${py} is None`).join(" and ")}:`,
+          `        raise ValueError(${pyStr(`${construct} requires at least one of ${oneOf.join(", ")}`)})`,
+        ]
+      : []),
+    ...fieldChecks(ents, construct),
     `    opts: Dict[str, Any] = {}`,
     `    for _k, _v in [`,
     pairs,
@@ -336,6 +514,7 @@ function renderCombinatorFactory(opts: {
   } else {
     const pairs = renderPairs(ents);
     body = [
+      ...fieldChecks(ents, pyName),
       `    kwargs: Dict[str, Any] = {}`,
       `    for _k, _v in [`,
       pairs,
@@ -368,22 +547,14 @@ lambda/RPC bridge) stays hand-written there.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional
 
 from . import ast as _ast
 from .ast import Mark, _channel
 
 if TYPE_CHECKING:
-    from .ast import ${[
-      ...new Set(
-        [
-          ...Object.values(OPTION_TYPES).map((s) => s.pyClass),
-          ...Object.values(AUTHORED_REFS).map((r) => r.pyClass),
-        ].filter((c): c is string => c !== undefined)
-      ),
-    ]
-      .sort()
-      .join(", ")}
+    from .ast import ${PY_CLASSES.join(", ")}
 `);
 
 // --- Nested option dicts ------------------------------------------------------
@@ -403,7 +574,10 @@ parts.push(
       `# The key structure of each named option type (descriptors.ts OPTION_TYPES):`,
       `# ("object", {py_key: (wire_key, shape)}), ("ref", name), ("array", shape),`,
       `# ("tuple", (shape, ...)), ("record", value_shape),`,
-      `# ("tagged", tag_key, {tag_value: shape}); None passes a value through.`,
+      `# ("tagged", tag_key, {tag_value: shape}),`,
+      `# ("keyed", ((required_keys, shape), ...)),`,
+      `# ("class", ((py_class, shape), ...), rest_shape),`,
+      `# ("either", list_shape, dict_shape); None passes a value through.`,
       `_OPTION_TYPES: Dict[str, Any] = {`,
       ...optionTypes,
       `}`,
@@ -419,17 +593,41 @@ parts.push(
       `    Record keys (column names,`,
       `    axis names) and values of any other type pass through unchanged. A`,
       `    tagged union picks its branch by the dict's tag key (\`kind\`); a missing`,
-      `    or unknown tag raises TypeError. A channel value built by field(...) or`,
-      `    datum(...) is a dict already in wire form, so it passes through too:`,
+      `    or unknown tag raises TypeError. A keyed union picks the branch whose`,
+      `    required keys the dict holds; a dict holding none of them raises`,
+      `    TypeError. A channel value built by field(...) or`,
+      `    datum(...), or a unit called with a value, is a dict already in wire`,
+      `    form, so it passes through too:`,
       `    that is how a \`dims\` entry tells a channel value from an interval.`,
+      `    A ("class", ...) shape routes an instance of a named type's class (a`,
+      `    LengthValue from percent(n)) to that type's shape, and any other value`,
+      `    to the rest. An ("either", ...) shape routes a list to its list shape`,
+      `    and any other value to its dict shape. A ("choice", ...) shape also takes`,
+      `    a first_fit(...) choice, written as its wire form with each alternative`,
+      `    shaped by the rest; anywhere else a choice raises TypeError.`,
       `    """`,
+      `    if isinstance(value, _ast.FirstFit):`,
+      `        while shape is not None and shape[0] == "ref":`,
+      `            shape = _OPTION_TYPES[shape[1]]`,
+      `        if shape is None or shape[0] != "choice":`,
+      `            raise _ast._no_choice(path)`,
+      `        return value.to_wire(lambda alt: _to_wire(shape, alt, path))`,
       `    if shape is None or value is None:`,
       `        return value`,
-      `    if isinstance(value, (_ast.FieldAccessor, _ast.DatumValue)):`,
+      `    if isinstance(value, (_ast.FieldAccessor, _ast.DatumValue, _ast.UnitValue)):`,
       `        return value`,
       `    kind = shape[0]`,
       `    if kind == "ref":`,
       `        return _to_wire(_OPTION_TYPES[shape[1]], value, path)`,
+      `    if kind == "choice":`,
+      `        return _to_wire(shape[1], value, path)`,
+      `    if kind == "class":`,
+      `        for cls, sub in shape[1]:`,
+      `            if isinstance(value, getattr(_ast, cls)):`,
+      `                return _to_wire(sub, value, path)`,
+      `        return _to_wire(shape[2], value, path)`,
+      `    if kind == "either":`,
+      `        return _to_wire(shape[1] if isinstance(value, (list, tuple)) else shape[2], value, path)`,
       `    if kind == "object":`,
       `        if not isinstance(value, dict):`,
       `            return value`,
@@ -460,6 +658,14 @@ parts.push(
       `        if not isinstance(branch, str) or branch not in branches:`,
       `            raise TypeError(f"{path}[{tag!r}] got an unexpected value {branch!r}; expected one of {expected}")`,
       `        return _to_wire(branches[branch], value, path)`,
+      `    if kind == "keyed":`,
+      `        if not isinstance(value, dict):`,
+      `            return value`,
+      `        for required, sub in shape[1]:`,
+      `            if all(k in value for k in required):`,
+      `                return _to_wire(sub, value, path)`,
+      `        expected = " or ".join("/".join(map(repr, required)) for required, _ in shape[1])`,
+      `        raise TypeError(f"{path} holds none of the keys its forms require; expected {expected}")`,
       `    if kind == "record":`,
       `        if not isinstance(value, dict):`,
       `            return value`,
@@ -474,6 +680,8 @@ parts.push(
       `    if kind == "tuple":`,
       `        if not isinstance(value, (list, tuple)):`,
       `            return value`,
+      `        if len(value) != len(shape[1]):`,
+      `            raise TypeError(f"{path} got {len(value)} items; expected {len(shape[1])}")`,
       `        return [`,
       `            _to_wire(sub, item, f"{path}[{i}]")`,
       `            for i, (sub, item) in enumerate(zip(shape[1], value))`,
@@ -518,6 +726,7 @@ for (const name of GENERATED_LEAF_MARKS) {
   ].join("\n");
   const pairs = renderPairs(ents);
   const bodyLines = [
+    ...fieldChecks(ents, name),
     `    _kw: Dict[str, Any] = {}`,
     `    for _k, _v in [`,
     pairs,
@@ -545,12 +754,13 @@ const COMBINATOR_ONLY = [
   "atop",
   "position",
   "arrow",
+  "attach",
 ];
 for (const wireType of COMBINATOR_ONLY) {
   const d = COMBINATOR_MARKS[wireType];
   parts.push(
     renderCombinatorFactory({
-      pyName: wireType,
+      pyName: pyKwarg(wireType),
       wireType: d.type,
       doc: d.doc,
       fields: resolveFields(d),
@@ -568,30 +778,23 @@ const DUAL_FORM_OPERATOR_CORES: Array<[string, string]> = [
   ["scatter", "_scatter_opts"],
   ["group", "_group_opts"],
   ["table", "_table_opts"],
-  ["treemap", "_treemap_opts"],
+  ["tile", "_tile_opts"],
   ["pack", "_pack_opts"],
   // Operator-only, like group: the wrapper in ast.py takes `by` and `dir`.
   ["partition", "_partition_opts"],
 ];
 for (const [opType, fnName] of DUAL_FORM_OPERATOR_CORES) {
   const d = OPERATORS[opType];
-  parts.push(
-    renderOptsCore(fnName, { ...d.fields, ...PY_OPERATOR_BASE_KWARGS }, d.doc) +
-      "\n"
-  );
+  parts.push(renderOptsCore(fnName, optsCoreFields(d), d.doc) + "\n");
 }
 
 // The combinator form of a dual-form wrapper gets its own core from its
 // COMBINATOR_MARKS entry, which adds combinator-only fields (`key`) to the
 // operator's. Both kinds of core take the operator base kwargs (`debug`).
-for (const name of ["treemap", "spread", "stack"]) {
+for (const name of ["tile", "spread", "stack"]) {
   const d = COMBINATOR_MARKS[name];
   parts.push(
-    renderOptsCore(
-      `_${name}_combinator_opts`,
-      { ...resolveFields(d), ...PY_OPERATOR_BASE_KWARGS },
-      d.doc
-    ) + "\n"
+    renderOptsCore(`_${name}_combinator_opts`, optsCoreFields(d), d.doc) + "\n"
   );
 }
 
@@ -607,19 +810,29 @@ parts.push(
 // line/ribbon/enclose: same field list for bag/pairwise/combinator forms.
 for (const name of ["line", "ribbon", "enclose"]) {
   const d = LEAF_MARKS[name];
-  parts.push(
-    renderOptsCore(
-      `_${name}_opts`,
-      { ...d.fields, debug: MARK_BASE_FIELDS.debug },
-      d.doc
-    ) + "\n"
-  );
+  parts.push(renderOptsCore(`_${name}_opts`, optsCoreFields(d), d.doc) + "\n");
 }
 
 // layer (marks form): key, transform, box + boxDims.
 {
   const d = COMBINATOR_MARKS["layer"];
   parts.push(renderOptsCore("_layer_opts", resolveFields(d), d.doc) + "\n");
+}
+
+// Constraint.align(refs, **options), ...: each constraint's options (the
+// `constraint` descriptor table). The hand-written Constraint methods in
+// ast.py take the refs first and pass their options through these cores,
+// named `_<type>_constraint_opts` so a constraint never shares a name with
+// a combinator core (`position` is both).
+for (const d of Object.values(DESCRIPTOR_TABLES.constraint)) {
+  const fields = resolveFields(d);
+  if (Object.keys(fields).length === 0) continue;
+  parts.push(
+    renderOptsCore(`_${d.type}_constraint_opts`, fields, d.doc, {
+      construct: `Constraint.${pyKwarg(d.type)}`,
+      requireOneOf: d.requireOneOf,
+    }) + "\n"
+  );
 }
 
 // chart(data, **options): the chart-level options (CHART_OPTIONS).
@@ -655,6 +868,16 @@ function pyFStr(text: string, tail: string): string {
     .slice(0, -1)}${tail}"`;
 }
 
+/** The Python class a strategy param of a named type is checked as (a
+ *  `LengthValue`, which `percent(n)` and `fr(k)` build); the family module
+ *  imports it (`refClasses`). Its fields are checked where JS reads it. */
+function checkedClass(name: string): string {
+  const cls = refPyClass(name);
+  if (cls === undefined)
+    throw new Error(`no Python check for a ref to ${name}`);
+  return cls;
+}
+
 /** A param type in words, for the error messages: `a finite number >= 0`,
  *  `one of "blue", "quasi", "uniform"`, `a number >= 0 or "silverman"`. */
 function describeType(type: FieldType): string {
@@ -668,6 +891,8 @@ function describeType(type: FieldType): string {
       ]
         .filter((b) => b !== "")
         .join(" and")}`;
+    case "record":
+      return "a dict";
     case "object":
       return `a dict with the keys ${Object.keys(type.fields).map(pyKwarg).join(", ")}`;
     case "tuple":
@@ -685,6 +910,10 @@ function describeType(type: FieldType): string {
         : `one of ${type.values.map((v) => JSON.stringify(v)).join(", ")}`;
     case "union":
       return type.options.map(describeType).join(" or ");
+    case "ref":
+      return `a ${checkedClass(type.name)}`;
+    case "literal":
+      return pyLiteral(type.value);
     default:
       throw new Error(`no Python check for a ${type.kind} strategy param`);
   }
@@ -704,11 +933,16 @@ function pyTypeTest(type: FieldType, v: string): string {
     case "boolean":
       return `isinstance(${v}, bool)`;
     case "object":
+    case "record":
       return `isinstance(${v}, dict)`;
     case "array":
       return `isinstance(${v}, list)`;
     case "tuple":
       return `isinstance(${v}, (list, tuple))`;
+    case "ref":
+      return `isinstance(${v}, ${checkedClass(type.name)})`;
+    case "literal":
+      return `${v} is ${pyLiteral(type.value)}`;
     default:
       throw new Error(`no Python check for a ${type.kind} strategy param`);
   }
@@ -842,9 +1076,13 @@ function pyValueChecks(
  *  `checkStrategy`, which reads the same STRATEGIES table. The branches of a
  *  union are told apart by Python type. */
 function pyParamChecks(type: FieldType, v: string, label: string): string[] {
-  // A param that holds marks (a blob's `avoiding`) is checked where JS
+  // A param that holds marks (enclose's `avoiding`) is checked where JS
   // reads it: its marks have no Python type test.
   if (type.kind === "ref" && AUTHORED_REFS[type.name]?.holdsNodes) return [];
+  // A channel param (a pattern's `color`: a color, a field name, `field()`
+  // or a lambda) is read over the rows where JS reads it, as a mark's
+  // channel is.
+  if (type.kind === "channel") return [];
   const branches = type.kind === "union" ? [...type.options] : [type];
   const tests = branches.map((b) => pyTypeTest(b, v));
   if (new Set(tests).size !== tests.length)
@@ -887,6 +1125,17 @@ interface FamilyWire {
   bare: boolean;
 }
 
+/** The Python classes a param type names: each ref with a Python class, at
+ *  any depth of a union. */
+function refClasses(type: FieldType): string[] {
+  if (type.kind === "union") return type.options.flatMap(refClasses);
+  if (type.kind === "ref") {
+    const cls = refPyClass(type.name);
+    return cls === undefined ? [] : [cls];
+  }
+  return [];
+}
+
 /** One member of a family: a function that builds the family's dict. */
 interface FamilyFactory {
   family: string;
@@ -898,9 +1147,9 @@ interface FamilyFactory {
   /** Param values, by field name, this member sets before the caller's. */
   preset: Record<string, unknown>;
   doc: string;
-  /** The param that is positional-only; the rest are keyword-only
-   *  (`StrategyKind.positional`, `ConstructDescriptor.positional`). */
-  positional?: string;
+  /** The params that are positional-only, in order; the rest are
+   *  keyword-only (`StrategyKind.positional`, `ConstructDescriptor.positional`). */
+  positional: readonly string[];
 }
 
 /** One member of a family module. It checks each param at the call, from
@@ -910,14 +1159,16 @@ interface FamilyFactory {
  *  list. */
 function renderFamilyFactory(wire: FamilyWire, f: FamilyFactory): string {
   const { family, name, tag, params, preset, doc, positional } = f;
-  if (positional !== undefined && !Object.hasOwn(params, positional))
-    throw new Error(`${family}.${name}: no param ${positional}`);
+  for (const p of positional)
+    if (!Object.hasOwn(params, p))
+      throw new Error(`${family}.${name}: no param ${p}`);
   const keyOf = (field: string) =>
     wire.keys === "snake" ? pyKwarg(field) : (params[field].wire ?? field);
-  // The positional param comes first.
-  const fields = Object.keys(params).sort(
-    (a, b) => Number(b === positional) - Number(a === positional)
-  );
+  // The positional params come first, in their order.
+  const fields = [
+    ...positional,
+    ...Object.keys(params).filter((field) => !positional.includes(field)),
+  ];
   const ents = fields.map(
     (field) => [field, pyKwarg(field), params[field]] as const
   );
@@ -954,7 +1205,7 @@ function renderFamilyFactory(wire: FamilyWire, f: FamilyFactory): string {
     const lines = pyParamChecks(
       spec.type,
       py,
-      field === positional
+      positional.includes(field)
         ? `${family}.${name}(${py})`
         : `${family}.${name}(${py}=...)`
     );
@@ -990,12 +1241,13 @@ function renderFamilyFactory(wire: FamilyWire, f: FamilyFactory): string {
     `    return out`,
   ].join("\n");
   const sigs = ents.map(([, py, spec]) => pySig(py, spec));
+  const n = positional.length;
   const paramList = (
-    positional === undefined
+    n === 0
       ? [`*`, ...sigs]
-      : sigs.length === 1
-        ? [sigs[0], `/`]
-        : [sigs[0], `/`, `*`, ...sigs.slice(1)]
+      : sigs.length === n
+        ? [...sigs, `/`]
+        : [...sigs.slice(0, n), `/`, `*`, ...sigs.slice(n)]
   ).join(", ");
   return [
     ...bare,
@@ -1004,6 +1256,17 @@ function renderFamilyFactory(wire: FamilyWire, f: FamilyFactory): string {
     body,
   ].join("\n");
 }
+
+/** The first line of every family module this script writes, and of no other
+ *  file. After writing, the script removes any `gofish/*.py` that starts with
+ *  it and was not written in this run: the module of a family that was
+ *  renamed or deleted. `_generated.py` and the hand-written modules never
+ *  start with it, so they are never removed. */
+const FAMILY_MODULE_MARKER =
+  "# GENERATED family module: `pnpm --filter gofish-python gen` deletes it once its family is gone.";
+
+/** The family modules written in this run, by file name. */
+const writtenFamilyModules = new Set<string>();
 
 /** Write `gofish/<module>.py`, the module the package binds as `family`:
  *  one function per factory. */
@@ -1017,13 +1280,9 @@ function writeFamilyModule(opts: {
   factories: FamilyFactory[];
 }): void {
   const { family, doc, table, wire, factories } = opts;
-  // The module is the family's name in lowercase. A Python package's
-  // submodule and its attribute share one name, so importing
-  // `gofish.filter` would replace the `filter` operator: a module whose
-  // name is also an operator's takes a trailing `_` (`gofish.filter_`), as
-  // a kwarg that is a Python keyword does (`from_=`).
+  // The module is the family's name in lowercase. A construct may have that
+  // name too (`legend`): `gofish/__init__.py` binds it after the modules.
   const lower = family.toLowerCase();
-  const module = Object.hasOwn(OPERATORS, lower) ? `${lower}_` : lower;
   const example = factories[0].name;
   const bareExample = wire.bare
     ? factories.find((f) =>
@@ -1035,6 +1294,15 @@ function writeFamilyModule(opts: {
   const typing = ["Any", "Dict", "Literal", "Optional"].filter(
     (n) => n === "Any" || n === "Dict" || code.includes(`${n}[`)
   );
+  // The classes the checks test against (`isinstance(gap, LengthValue)`),
+  // imported at run time: the package imports `.ast` before any family.
+  const classes = [
+    ...new Set(
+      factories.flatMap((f) =>
+        Object.values(f.params).flatMap((spec) => refClasses(spec.type))
+      )
+    ),
+  ].sort();
   const keys =
     wire.keys === "snake"
       ? [
@@ -1043,13 +1311,14 @@ function writeFamilyModule(opts: {
         ]
       : [`camelCase wire keys; the JS side rebuilds the value from it.`];
   const source = [
+    FAMILY_MODULE_MARKER,
     `# GENERATED by packages/gofish-python/scripts/generate.ts from the gofish-ir`,
     `# ${table} table — do not edit; run \`pnpm --filter gofish-python gen\`.`,
     `"""`,
     `The \`\`${family}\`\` family. ${doc}`,
     ``,
     `The package binds this module as \`\`${family}\`\`, so \`\`${family}.${example}\`\` and`,
-    `\`\`from gofish.${module} import ${example}\`\` reach the same member. Each member`,
+    `\`\`from gofish.${lower} import ${example}\`\` reach the same member. Each member`,
     `returns a plain dict, \`\`{"${wire.tag}": ..., **params}\`\`, with`,
     ...keys,
     `Mirrors JS \`\`gofish-graphics/${lower}\`\`.`,
@@ -1064,9 +1333,9 @@ function writeFamilyModule(opts: {
     ``,
     ...(code.includes("math.") ? [`import math`] : []),
     `from typing import ${typing.join(", ")}`,
-    ...(bareExample !== undefined
-      ? [``, `from ._strategy import bare_kind`]
-      : []),
+    ...(bareExample !== undefined || classes.length > 0 ? [``] : []),
+    ...(bareExample !== undefined ? [`from ._strategy import bare_kind`] : []),
+    ...(classes.length > 0 ? [`from .ast import ${classes.join(", ")}`] : []),
     ``,
     `__all__ = [${factories.map((f) => pyStr(f.name)).join(", ")}]`,
     ``,
@@ -1074,8 +1343,9 @@ function writeFamilyModule(opts: {
     code,
     ``,
   ].join("\n");
-  const outFile = join(HERE, "..", "gofish", `${module}.py`);
+  const outFile = join(HERE, "..", "gofish", `${lower}.py`);
   writeFileSync(outFile, source);
+  writtenFamilyModules.add(`${lower}.py`);
   console.log(`wrote ${outFile}`);
 }
 
@@ -1097,7 +1367,7 @@ for (const [family, spec] of Object.entries(STRATEGIES) as Array<
         params: k.params,
         preset: {},
         doc: k.doc,
-        positional: k.positional,
+        positional: k.positional ?? [],
       })),
       ...Object.entries(spec.presets ?? {}).map(([name, p]) => ({
         family,
@@ -1106,6 +1376,7 @@ for (const [family, spec] of Object.entries(STRATEGIES) as Array<
         params: spec.kinds[p.kind].params,
         preset: p.values,
         doc: p.doc,
+        positional: [],
       })),
     ],
   });
@@ -1125,6 +1396,19 @@ writeFamilyModule({
     params: resolveFields(d),
     preset: {},
     doc: d.doc ?? "",
-    positional: d.positional,
+    positional: d.positional === undefined ? [] : [d.positional],
   })),
 });
+
+// Remove the family modules no family wrote in this run (a family renamed or
+// deleted), so the CI freshness check sees a tracked one's deletion. Only a
+// file whose first line is FAMILY_MODULE_MARKER is a family module.
+const GOFISH_DIR = join(HERE, "..", "gofish");
+for (const name of readdirSync(GOFISH_DIR)) {
+  if (!name.endsWith(".py") || writtenFamilyModules.has(name)) continue;
+  const file = join(GOFISH_DIR, name);
+  const firstLine = readFileSync(file, "utf8").split("\n", 1)[0];
+  if (firstLine !== FAMILY_MODULE_MARKER) continue;
+  unlinkSync(file);
+  console.log(`removed stale family module ${file}`);
+}

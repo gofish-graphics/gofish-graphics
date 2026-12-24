@@ -1,7 +1,7 @@
 /**
  * Axis names (#838): a mark's `dims` option and an operator's `dir` name axes
  * the way the enclosing coordinate space does. `x`/`y` mean axis 0/1 in every
- * space; a space adds the names it declares in its transform's `aliases`
+ * space; a space adds the names it declares as its transform's coordinates
  * (polar `theta`/`r`, geo `lon`/`lat`), and those are the only other names.
  *
  * Covers: the named spelling renders exactly like the x/y spelling (polar
@@ -20,11 +20,12 @@ import { check, items, report } from "./testHelpers";
 
 const {
   chart,
+  Spacing,
   spread,
   stack,
   scatter,
   group,
-  treemap,
+  tile,
   rect,
   circle,
   layer,
@@ -124,7 +125,13 @@ async function main() {
     );
     const lonSpread = (dir: string) =>
       chart(places, { coord: Coord.geo("equalEarth", WINDOW) })
-        .flow(spread({ by: "name", dir, spacing: 5 }))
+        .flow(
+          spread({
+            by: "name",
+            dir,
+            spacing: Spacing.pitch(5, { at: "middle" }),
+          })
+        )
         .mark(rect({ w: 10, h: 10, fill: "name" }))
         .toDisplayList(SIZE);
     check(
@@ -443,7 +450,7 @@ async function main() {
     );
   }
 
-  console.log("\n# treemap takes dims");
+  console.log("\n# tile takes dims");
   {
     const rows = [
       { k: "a", v: 1 },
@@ -452,16 +459,16 @@ async function main() {
     const tm = async (opts: any) =>
       (
         await chart(rows)
-          .flow(treemap({ by: "k", size: "v", ...opts }))
+          .flow(tile({ by: "k", size: "v", ...opts }))
           .mark(rect({ fill: "k" }))
           .toDisplayList(SIZE)
       ).items.filter((it: any) => it.kind === "rect");
     const wh = await tm({ w: 120, h: 80 });
     const named = await tm({ dims: { x: { size: 120 }, y: { size: 80 } } });
     const full = await tm({});
-    check("treemap dims {x, y} sizes ≡ w/h", same(wh, named));
+    check("tile dims {x, y} sizes ≡ w/h", same(wh, named));
     check(
-      "treemap dims is not dropped (differs from no size)",
+      "tile dims is not dropped (differs from no size)",
       !same(wh, full)
     );
   }

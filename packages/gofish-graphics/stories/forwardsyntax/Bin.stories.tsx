@@ -10,9 +10,10 @@ import {
   partition,
   Unit,
   Calendar,
-  Bin,
+  Binning,
   table,
   Color,
+  typed,
 } from "../../src/lib";
 
 const meta: Meta = {
@@ -55,7 +56,7 @@ export const RatingHistogram: StoryObj<Args> = {
     chart(movies, { axes: true, w: args.w, h: args.h })
       .flow(
         spread({
-          by: field("rating").bin(Bin.step(0.5)),
+          by: field("rating").bin(Binning.step(0.5)),
           dir: "x",
           spacing: 1,
         })
@@ -100,8 +101,17 @@ export const MonthlyBars: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(daily, { schema: { date: Unit.time() }, axes: true, w: args.w, h: args.h })
-      .flow(spread({ by: field("date").bin(Calendar.year).bin(Calendar.month), dir: "x" }))
+    chart(typed(daily, { values: { date: Unit.time() } }), {
+      axes: true,
+      w: args.w,
+      h: args.h,
+    })
+      .flow(
+        spread({
+          by: field("date").bin(Calendar.year).bin(Calendar.month),
+          dir: "x",
+        })
+      )
       .mark(rect({ h: field("value").sum(), fill: "steelblue" }))
       .render(container);
     return container;
@@ -120,7 +130,11 @@ export const StackedMonthlyBars: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(allDaily, { schema: { date: Unit.time() }, axes: true, w: args.w, h: args.h })
+    chart(typed(allDaily, { values: { date: Unit.time() } }), {
+      axes: true,
+      w: args.w,
+      h: args.h,
+    })
       .flow(
         spread({ by: field("date").bin(Calendar.year).bin(Calendar.month), dir: "x" }),
         stack({ by: "region", dir: "y" })
@@ -144,7 +158,7 @@ export const RatingHistogramContinuous: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(movies, { axes: true, w: args.w, h: args.h })
-      .flow(partition({ by: field("rating").bin(Bin.step(0.5)), dir: "x" }))
+      .flow(partition({ by: field("rating").bin(Binning.step(0.5)), dir: "x" }))
       .mark(rect({ h: field("rating").count(), fill: "steelblue", inset: 0.5 }))
       .render(container);
     return container;
@@ -163,8 +177,17 @@ export const MonthBarsTrueWidths: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(allDaily, { schema: { date: Unit.time() }, axes: true, w: args.w, h: args.h })
-      .flow(partition({ by: field("date").bin([Calendar.year, Calendar.month]), dir: "x" }))
+    chart(typed(allDaily, { values: { date: Unit.time() } }), {
+      axes: true,
+      w: args.w,
+      h: args.h,
+    })
+      .flow(
+        partition({
+          by: field("date").bin([Calendar.year, Calendar.month]),
+          dir: "x",
+        })
+      )
       .mark(rect({ h: field("value").sum(), fill: "steelblue", inset: 1 }))
       .render(container);
     return container;
@@ -183,7 +206,11 @@ export const StackedMonthBarsTrueWidths: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(daily, { schema: { date: Unit.time() }, axes: true, w: args.w, h: args.h })
+    chart(typed(daily, { values: { date: Unit.time() } }), {
+      axes: true,
+      w: args.w,
+      h: args.h,
+    })
       .flow(
         partition({ by: field("date").bin(Calendar.year).bin(Calendar.month), dir: "x" }),
         stack({ by: "region", dir: "y" })
@@ -206,7 +233,11 @@ export const GroupedMonthBarsTrueWidths: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(allDaily, { schema: { date: Unit.time() }, axes: true, w: args.w, h: args.h })
+    chart(typed(allDaily, { values: { date: Unit.time() } }), {
+      axes: true,
+      w: args.w,
+      h: args.h,
+    })
       .flow(
         partition({ by: field("date").bin([Calendar.year, Calendar.month]), dir: "x" }),
         spread({ by: "region", dir: "x" })
@@ -236,7 +267,11 @@ export const SeasonalPrecipitation: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(weather, { schema: { date: Unit.time() }, axes: true, w: args.w, h: args.h })
+    chart(typed(weather, { values: { date: Unit.time() } }), {
+      axes: true,
+      w: args.w,
+      h: args.h,
+    })
       .flow(spread({ by: field("date").bin(Calendar.month), dir: "x" }))
       .mark(rect({ h: field("precipitation").mean(), fill: "steelblue" }))
       .render(container);
@@ -256,12 +291,16 @@ export const MonthBarsProduct: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(between("2014-07-01", "2015-07-01"), {
-      schema: { date: Unit.time() },
-      axes: { x: { label: { angle: "auto" } }, y: true },
-      w: args.w,
-      h: args.h,
-    })
+    chart(
+      typed(between("2014-07-01", "2015-07-01"), {
+        values: { date: Unit.time() },
+      }),
+      {
+        axes: { x: { label: { angle: "auto" } }, y: true },
+        w: args.w,
+        h: args.h,
+      }
+    )
       .flow(
         spread({ by: field("date").bin([Calendar.year, Calendar.month]), dir: "x" })
       )
@@ -283,12 +322,12 @@ export const MonthBarsChained: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(between("2014-01-01", "2016-01-01"), {
-      schema: { date: Unit.time() },
-      axes: true,
-      w: args.w,
-      h: args.h,
-    })
+    chart(
+      typed(between("2014-01-01", "2016-01-01"), {
+        values: { date: Unit.time() },
+      }),
+      { axes: true, w: args.w, h: args.h }
+    )
       .flow(
         spread({
           by: field("date").bin(Calendar.year).bin(Calendar.month),
@@ -319,8 +358,7 @@ export const GroupedMonthBars: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(winter, {
-      schema: { date: Unit.time() },
+    chart(typed(winter, { values: { date: Unit.time() } }), {
       axes: { x: { label: { angle: "auto" } }, y: true },
       w: args.w,
       h: args.h,
@@ -343,8 +381,7 @@ export const GroupedMonthBarsHiddenInner: StoryObj<Args> = {
   args: { w: 640, h: 240 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(winter, {
-      schema: { date: Unit.time() },
+    chart(typed(winter, { values: { date: Unit.time() } }), {
       axes: { x: { levels: [false, true] }, y: true },
       w: args.w,
       h: args.h,
@@ -375,12 +412,12 @@ export const MonthBarsProductTrueWidths: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(between("2014-01-01", "2016-01-01"), {
-      schema: { date: Unit.time() },
-      axes: true,
-      w: args.w,
-      h: args.h,
-    })
+    chart(
+      typed(between("2014-01-01", "2016-01-01"), {
+        values: { date: Unit.time() },
+      }),
+      { axes: true, w: args.w, h: args.h }
+    )
       .flow(
         partition({
           by: field("date").bin([Calendar.year, Calendar.month]),
@@ -407,7 +444,11 @@ export const WeekdayTemperature: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(weather, { schema: { date: Unit.time() }, axes: true, w: args.w, h: args.h })
+    chart(typed(weather, { values: { date: Unit.time() } }), {
+      axes: true,
+      w: args.w,
+      h: args.h,
+    })
       .flow(spread({ by: field("date").bin(Calendar.weekday), dir: "x" }))
       .mark(rect({ h: field("temp_max").mean(), fill: "steelblue" }))
       .render(container);
@@ -427,9 +468,8 @@ export const CalendarHeatmap: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(weather, {
-      schema: { date: Unit.time() },
-      color: Color.gradient(["#fee8c8", "#fd8d3c", "#bd0026"]),
+    chart(typed(weather, { values: { date: Unit.time() } }), {
+      scales: { continuous: { color: Color.gradient(["#fee8c8", "#fd8d3c", "#bd0026"]) } },
       axes: {
         x: { title: false, levels: [false, Calendar.month, Calendar.year] },
         y: { title: false },

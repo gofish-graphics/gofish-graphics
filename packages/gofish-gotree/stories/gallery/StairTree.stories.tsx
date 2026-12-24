@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { rect } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — StairTree.
@@ -17,10 +17,11 @@ export default meta;
 
 // rectangle nodes, colored by depth. Internal nodes are left UNSIZED on y (the
 // nest axis) so the parent box grows to wrap its subtree; leaves are fixed.
+// Sizes chosen for flare-vis: 47 steps of 14 px.
 const node = (d: any) =>
   d.height === 0
-    ? rect({ w: 34, h: 18, fill: byDepth()(d) })
-    : rect({ w: 34, fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 });
+    ? rect({ w: 14, h: 14, fill: byDepth(gotreeBlues)(d) })
+    : rect({ w: 14, fill: byDepth(gotreeBlues)(d) });
 
 export const StairTree: StoryObj = {
   tags: ["gallery"],
@@ -38,16 +39,16 @@ export const StairTree: StoryObj = {
         node,
         link: "none",
         parentChild: combine({
-          x: { kind: "distribute", spacing: 6 },
-          y: { kind: "nest", pad: 6 },
+          x: { kind: "distribute", spacing: 0 },
+          y: { kind: "nest", pad: 0 },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: 6 },
-          y: { kind: "distribute", spacing: 6 },
+          x: { kind: "distribute", spacing: 0 },
+          y: { kind: "distribute", spacing: 0 },
         }),
       },
-      sampleTree
-    ).render(container, { w: 640, h: 420 });
+      flareVis
+    ).render(container);
     return container;
   },
 };

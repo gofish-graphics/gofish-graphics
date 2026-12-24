@@ -6,7 +6,7 @@
  * JSON Schema for the GoFish frontend IR (v0).
  *
  * The envelope (Root/ChartIR/LayerChainIR/DataIR/MarkIR union, ChannelValue,
- * ConstraintIR, ...) stays hand-written below — these are structural/
+ * ...) stays hand-written below — these are structural/
  * recursive shapes, not flat field bags, and are cheap to keep authored.
  *
  * The per-operator `$defs` (a discriminated `oneOf`, one member per operator
@@ -16,7 +16,8 @@
  * `buildOperatorDefs()` / `buildLeafMarkDefs()` below, merged into the
  * authored `$defs` object, as are the named option types (`AxesOptions`,
  * `AxisOptions`, `AxisInterval`, `AxisDimsValue`) from `OPTION_TYPES`
- * (`buildOptionTypeDefs()`), `ChartOptions` among them. Field-level coverage matches `validate.ts` (which
+ * (`buildOptionTypeDefs()`), `ChartOptions` among them, and the
+ * constraints from `CONSTRAINTS` (`buildConstraintDefs()`). Field-level coverage matches `validate.ts` (which
  * interprets the same descriptor table); this file is the wire artifact
  * (consumed by external tooling, language servers, and the Python wrapper's
  * parity-test harness).
@@ -24,16 +25,20 @@
 
 import {
   CHART_OPTIONS,
+  CONSTRAINTS,
+  optionsRequired,
   LABEL_OPTIONS,
   LEAF_MARKS,
   MARK_BASE_FIELDS,
   OPERATORS,
   OPTION_TYPES,
   resolveFields,
+  firstFitOf,
   t,
   type FieldGroup,
   type FieldType,
 } from "./descriptors.js";
+import { DIST_FAMILIES } from "./schema.js";
 
 // ---------------------------------------------------------------------------
 // Descriptor → JSON Schema fragment
@@ -109,6 +114,14 @@ function fieldTypeToSchema(type: FieldType): Record<string, unknown> {
     }
   }
 }
+
+/** A `SelectRefIR` of every node (`selectAll(name)`). */
+const SELECT_ALL = {
+  allOf: [
+    { $ref: "#/$defs/SelectRefIR" },
+    { required: ["mode"], properties: { mode: { const: "all" } } },
+  ],
+};
 
 /** Convert a `FieldGroup` into JSON Schema `properties` + `required`. */
 function fieldsToProperties(fields: FieldGroup): {
@@ -210,6 +223,7 @@ function buildLeafMarkDefs(): Record<string, unknown> {
         relate: fieldTypeToSchema(MARK_BASE_FIELDS.relate.type),
         zOrder: fieldTypeToSchema(MARK_BASE_FIELDS.zOrder.type),
         hidden: fieldTypeToSchema(MARK_BASE_FIELDS.hidden.type),
+        tooltip: fieldTypeToSchema(MARK_BASE_FIELDS.tooltip.type),
         debug: { type: "boolean" },
         translate: { $ref: "#/$defs/Translate" },
       },
@@ -229,8 +243,48 @@ function buildOptionTypeDefs(): Record<string, unknown> {
   return fieldsToProperties(OPTION_TYPES).properties;
 }
 
+/** One `$def` per constraint type (`AlignConstraint`, ...) plus the
+ *  `ConstraintIR` union referencing them: `{ type, options?, refs }`, the
+ *  options as `CONSTRAINTS` declares them. Open to other keys, as the
+ *  operator `$defs` are: rejecting one is validate.ts's job. */
+function buildConstraintDefs(): Record<string, unknown> {
+  const defs: Record<string, unknown> = {};
+  const refs: Record<string, unknown>[] = [];
+  for (const descriptor of Object.values(CONSTRAINTS)) {
+    const defName = `${pascalCase(descriptor.type)}Constraint`;
+    const options = {
+      ...fieldTypeToSchema({
+        kind: "object",
+        fields: resolveFields(descriptor),
+      }),
+      // `requireOneOf`, as an `anyOf` of `required`.
+      ...(descriptor.requireOneOf
+        ? { anyOf: descriptor.requireOneOf.map((k) => ({ required: [k] })) }
+        : {}),
+    };
+    defs[defName] = {
+      ...(descriptor.doc ? { description: descriptor.doc } : {}),
+      type: "object",
+      required: [
+        "type",
+        "refs",
+        ...(optionsRequired("constraint", descriptor.type) ? ["options"] : []),
+      ],
+      properties: {
+        type: { const: descriptor.type },
+        options,
+        refs: { type: "array", items: { $ref: "#/$defs/RelateOperandIR" } },
+      },
+    };
+    refs.push({ $ref: `#/$defs/${defName}` });
+  }
+  defs.ConstraintIR = { oneOf: refs };
+  return defs;
+}
+
 const GENERATED_DEFS: Record<string, unknown> = {
   ...buildOperatorDefs(),
+  ...buildConstraintDefs(),
   ...buildLeafMarkDefs(),
   ...buildOptionTypeDefs(),
 };
@@ -285,11 +339,30 @@ export const FRONTEND_IR_JSON_SCHEMA = {
           properties: {
             type: { const: "table" },
             id: { type: "string" },
+            keys: {
+              type: "object",
+              additionalProperties: { type: "object" },
+              description:
+                "The types of the columns that together pick out one row (typed(rows, { keys })), keyed by column name, each a record keyed by trait name ({} for a key with no type). Absent, the keys are not declared; {} declares that no column picks out a row.",
+            },
+            values: {
+              type: "object",
+              additionalProperties: { type: "object" },
+              description:
+                "The column types the rows were typed with (typed(rows, { values })), keyed by column name, each a record keyed by trait name. A value's record may hold its merges, HasMerge: { merge }, one Merge for every key or a record of them by key name, and the column its per names, HasPer: { per }.",
+            },
           },
           description:
-            "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables).",
+            "Rows of the chart's own, by id: they travel beside the IR (a document's tables, or a Python host's Arrow tables), with the column types they were typed with.",
         },
         { $ref: "#/$defs/SelectRefIR" },
+        {
+          type: "array",
+          minItems: 1,
+          items: SELECT_ALL,
+          description:
+            "A list of selectAll(...) selections, one after another.",
+        },
         {
           type: "object",
           required: ["type"],
@@ -298,6 +371,18 @@ export const FRONTEND_IR_JSON_SCHEMA = {
           },
           description:
             "An empty chart() scope, whose rows are the enclosing scope's: inside a .layer(...) chain the immediately preceding tier's marks; in a mark position the rows of the partition it sits in.",
+        },
+        {
+          type: "object",
+          required: ["type", "field"],
+          properties: {
+            type: { const: "domain" },
+            field: { type: "string" },
+            ticks: { type: "number" },
+            sample: { type: "number" },
+          },
+          description:
+            "domain(field): the values of the scale around the chart, one row each; for a continuous scale, about `ticks` round values, or `sample` evenly spaced ones.",
         },
       ],
     },
@@ -309,7 +394,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
         data: { $ref: "#/$defs/DataIR" },
         operators: { type: "array", items: { $ref: "#/$defs/OperatorIR" } },
         mark: { $ref: "#/$defs/MarkIR" },
-        options: { $ref: "#/$defs/ChartOptions" },
+        options: fieldTypeToSchema(t.choosable(t.ref("ChartOptions"))),
         zOrder: { $ref: "#/$defs/Number" },
         hidden: { type: "boolean" },
         name: {
@@ -366,9 +451,31 @@ export const FRONTEND_IR_JSON_SCHEMA = {
         },
       },
     },
+    DistAccessor: {
+      description:
+        "A distribution, emitted by Dist.normal({ mean, sd }) and the other families. Each parameter is a number, a column name or a field expression, read over each group's rows; ops are the members it is read through (d.density()).",
+      type: "object",
+      required: ["type", "family", "params"],
+      additionalProperties: false,
+      properties: {
+        type: { const: "dist" },
+        family: { enum: Object.keys(DIST_FAMILIES) },
+        params: {
+          type: "object",
+          additionalProperties: {
+            oneOf: [
+              { type: "string" },
+              { $ref: "#/$defs/Number" },
+              { $ref: "#/$defs/FieldAccessor" },
+            ],
+          },
+        },
+        ops: { type: "array", items: { $ref: "#/$defs/FieldOpIR" } },
+      },
+    },
     StructAccessor: {
       description:
-        "A key built from two fields at once, emitted by struct({ x, y }), with the cells it is binned into (its one op, bin, takes Bin.hex or Bin.voronoi). Valid as a partition's `by` only once binned.",
+        "A key built from two fields at once, emitted by struct({ x, y }), with the cells it is binned into (its one op, bin, takes Binning.hex or Binning.voronoi). Valid as a partition's `by` only once binned.",
       type: "object",
       required: ["type", "fields"],
       additionalProperties: false,
@@ -388,7 +495,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
             additionalProperties: false,
             properties: {
               op: { const: "bin" },
-              partition: { $ref: "#/$defs/StructBin" },
+              partition: { $ref: "#/$defs/StructBinning" },
             },
           },
         },
@@ -437,7 +544,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
             op: { const: "bin" },
             partition: {
               description:
-                "The partition each value is binned into: a Calendar value (Calendar.month({ every: 3 }) is { kind: month, every: 3 }), Bin.step(size), Bin.thresholds(countOrEdges) or Bin.quantiles(countOrProbabilities), told apart by kind; or a product of Calendar values (a list, [year, month]: one cell where they meet). Absent: about 10 cells. A second bin op splits the cells of the one before it.",
+                "The partition each value is binned into: a Calendar value (Calendar.month({ every: 3 }) is { kind: month, every: 3 }), Binning.step(size), Binning.thresholds(countOrEdges) or Binning.quantiles(countOrProbabilities), told apart by kind; or a product of Calendar values (a list, [year, month]: one cell where they meet). Absent: about 10 cells. A second bin op splits the cells of the one before it.",
               oneOf: [
                 { $ref: "#/$defs/Partition" },
                 {
@@ -485,10 +592,50 @@ export const FRONTEND_IR_JSON_SCHEMA = {
           required: ["op"],
           properties: { op: { const: "distinct" } },
         },
+        {
+          type: "object",
+          required: ["op", "fn"],
+          properties: {
+            op: { enum: ["map", "reduce"] },
+            fn: { $ref: "#/$defs/BridgeLambdaSentinel" },
+            unit: { $ref: "#/$defs/UnitSpecIR" },
+          },
+          additionalProperties: false,
+        },
+        {
+          type: "object",
+          required: ["op", "name"],
+          properties: {
+            op: { const: "member" },
+            name: { type: "string" },
+            args: { type: "array" },
+          },
+          additionalProperties: false,
+        },
       ],
+    },
+    UnitSpecIR: {
+      description:
+        "The unit option of map or reduce: a unit's name, a unit's wire traits ({ HasUnit }), or a record that mirrors the result's shape.",
+      oneOf: [
+        { type: "string" },
+        { type: "object", required: ["HasUnit"] },
+        {
+          type: "object",
+          not: { required: ["HasUnit"] },
+          additionalProperties: { $ref: "#/$defs/UnitSpecIR" },
+        },
+      ],
+    },
+    FirstFitMarkIR: {
+      description:
+        "A firstFit choice among marks: the alternatives, in the order they are tried. The render draws the first straightline spec whose layout fits its size with no two labels overlapping.",
+      ...fieldTypeToSchema(firstFitOf(t.ref("MarkIR"))),
+      additionalProperties: false,
     },
     MarkIR: {
       oneOf: [
+        { $ref: "#/$defs/FirstFitMarkIR" },
         { $ref: "#/$defs/LeafMarkIR" },
         { $ref: "#/$defs/CombinatorMarkIR" },
         { $ref: "#/$defs/RefMarkIR" },
@@ -546,29 +693,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
         {
           type: "array",
           items: {
-            oneOf: [
-              { $ref: "#/$defs/Number" },
-              {
-                type: "object",
-                required: ["type", "datum"],
-                properties: {
-                  type: { const: "datum" },
-                  datum: {},
-                  offset: { $ref: "#/$defs/Number" },
-                  colorOps: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      required: ["op", "amount"],
-                      properties: {
-                        op: { enum: ["lighten", "darken"] },
-                        amount: { $ref: "#/$defs/Number" },
-                      },
-                    },
-                  },
-                },
-              },
-            ],
+            oneOf: [{ $ref: "#/$defs/Number" }, { $ref: "#/$defs/DatumValue" }],
           },
         },
       ],
@@ -592,7 +717,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
             "arrow",
             "line",
             "ribbon",
-            "treemap",
+            "tile",
             "union",
             "intersect",
             "subtract",
@@ -608,6 +733,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
         relate: fieldTypeToSchema(MARK_BASE_FIELDS.relate.type),
         zOrder: fieldTypeToSchema(MARK_BASE_FIELDS.zOrder.type),
         hidden: fieldTypeToSchema(MARK_BASE_FIELDS.hidden.type),
+        tooltip: fieldTypeToSchema(MARK_BASE_FIELDS.tooltip.type),
         debug: { type: "boolean" },
         translate: { $ref: "#/$defs/Translate" },
       },
@@ -674,27 +800,43 @@ export const FRONTEND_IR_JSON_SCHEMA = {
     },
     NodeSelectionIR: {
       description:
-        "Nodes named inside an option (a blob's `avoiding`): a list of refs, or every node of a named layer (selectAll).",
+        "Nodes named inside an option (`enclose`'s `avoiding`): a list of refs, or every node of a named layer (selectAll).",
       oneOf: [
         { type: "array", items: { $ref: "#/$defs/RefMarkIR" } },
-        {
-          allOf: [
-            { $ref: "#/$defs/SelectRefIR" },
-            { required: ["mode"], properties: { mode: { const: "all" } } },
-          ],
-        },
+        SELECT_ALL,
       ],
     },
     SelectRefIR: {
       description:
-        'A reference to the nodes of a named layer: ref(name) (mode "one" or absent) or selectAll(name) (mode "all").',
+        'A reference to the nodes of a named layer: ref(name) (mode "one" or absent) or selectAll(name) (mode "all"). A selectAll may have a path, which steps into each of its nodes by a name inside it or a position.',
       type: "object",
       required: ["type", "layer"],
       additionalProperties: false,
       properties: {
         type: { const: "select" },
-        layer: { type: "string" },
+        layer: {
+          oneOf: [
+            { type: "string" },
+            {
+              description: "A Python create_name(...) token.",
+              type: "object",
+              required: ["__gofish_token", "__tag"],
+              additionalProperties: false,
+              properties: {
+                __gofish_token: { type: "string" },
+                __tag: { type: "string" },
+              },
+            },
+          ],
+        },
+        path: {
+          type: "array",
+          items: { anyOf: [{ type: "string" }, { type: "integer" }] },
+        },
         mode: { enum: ["one", "all"] },
+      },
+      dependentSchemas: {
+        path: { required: ["mode"], properties: { mode: { const: "all" } } },
       },
     },
     RelateIR: {
@@ -724,17 +866,6 @@ export const FRONTEND_IR_JSON_SCHEMA = {
         { required: ["scope"], properties: { selection: { type: "string" } } },
       ],
     },
-    ConstraintIR: {
-      type: "object",
-      required: ["type", "refs"],
-      properties: {
-        type: {
-          enum: ["align", "distribute", "position", "nest", "zAbove", "zBelow"],
-        },
-        options: { type: "object" },
-        refs: { type: "array", items: { $ref: "#/$defs/RelateOperandIR" } },
-      },
-    },
     ChannelValue: {
       description:
         "Right-hand side of a channel slot. Bare primitives for the shorthand path; tagged objects for the explicit field/datum/literal constructors and Python-bridge sentinels.",
@@ -744,6 +875,7 @@ export const FRONTEND_IR_JSON_SCHEMA = {
         { type: "boolean" },
         { type: "null" },
         { $ref: "#/$defs/FieldAccessor" },
+        { $ref: "#/$defs/DistAccessor" },
         {
           type: "object",
           required: ["type", "value"],
@@ -752,21 +884,50 @@ export const FRONTEND_IR_JSON_SCHEMA = {
             value: {},
           },
         },
-        {
-          type: "object",
-          required: ["type", "datum"],
-          properties: {
-            type: { const: "datum" },
-            datum: {},
-            offset: {
-              $ref: "#/$defs/Number",
-              description:
-                "Pixel offset applied after the datum maps through its scale (datum(v) + px).",
+        { $ref: "#/$defs/DatumValue" },
+        { $ref: "#/$defs/UnitValue" },
+        { $ref: "#/$defs/BridgeLambdaSentinel" },
+      ],
+    },
+    UnitValue: {
+      description:
+        "A value of a unit written by hand, the unit called with a value (Tone(\"muted\"), USD(1200)): it maps through the scale of its unit. unit is the unit's type, as a column type's wire record writes it.",
+      type: "object",
+      required: ["type", "unit", "value"],
+      additionalProperties: false,
+      properties: {
+        type: { const: "unitValue" },
+        unit: { type: "object" },
+        value: { type: ["string", "number"] },
+      },
+    },
+    DatumValue: {
+      description:
+        "A data value, emitted by datum(v): it maps through the scale of the slot it is in. A channel value, a cut slice weight, or a Constraint.position coordinate.",
+      type: "object",
+      required: ["type", "datum"],
+      properties: {
+        type: { const: "datum" },
+        datum: {},
+        offset: {
+          $ref: "#/$defs/Number",
+          description:
+            "Pixel offset applied after the datum maps through its scale (datum(v) + px).",
+        },
+        colorOps: {
+          type: "array",
+          description:
+            "Color transforms applied in order after the datum maps through its color scale (datum(v).lighten(t)).",
+          items: {
+            type: "object",
+            required: ["op", "amount"],
+            properties: {
+              op: { enum: ["lighten", "darken"] },
+              amount: { $ref: "#/$defs/Number" },
             },
           },
         },
-        { $ref: "#/$defs/BridgeLambdaSentinel" },
-      ],
+      },
     },
     BridgeLambdaSentinel: {
       description:

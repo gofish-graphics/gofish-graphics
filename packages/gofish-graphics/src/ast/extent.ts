@@ -19,6 +19,7 @@ import {
   isCONTINUOUS,
   niceContinuous,
   axisOver,
+  domainOver,
   isOneValue,
   placeBaseline,
   type AxisTicks,
@@ -226,6 +227,10 @@ export const shiftExtent = (extent: Extent, by: Pwl.Value): Extent =>
         Pwl.add(extent.descent, Pwl.negate(by))
       );
 
+/** Where the middle of a claim's box sits from its origin. */
+export const extentMiddle = (extent: Extent): Pwl.Pwl =>
+  Pwl.scale(0.5, Pwl.add(extent.ascent, Pwl.negate(extent.descent)));
+
 /** A claim grown by `padding` pixels on each side (a nest's inset). */
 export const padExtent = (extent: Extent, padding: number): Extent =>
   Extent(
@@ -238,7 +243,7 @@ export const padExtent = (extent: Extent, padding: number): Extent =>
  *  niced domain ({@link widenTo}): on an absolute axis each side reaches the
  *  farther of the claim and the domain's end, so pixels the content draws
  *  past its data take room only where the domain does not already reach
- *  past them. A delta axis's width is niced from 0. Only a space that renders an
+ *  past them. Only a space that renders an
  *  axis over its interval ({@link axisOver}), or will once placed (a free
  *  magnitude, {@link placeBaseline}), is niced, and only when some node in
  *  the scope draws that axis: `ticks` are that axis's ticks, which the
@@ -261,8 +266,8 @@ export const niceScope = <S extends UnderlyingSpace | undefined>(
  *  the part of it its own data covers. It is the arithmetic {@link niceScope}
  *  uses ({@link widenTo}): the claim widens to hold the domain. A domain the
  *  type already covers leaves both unchanged,
- *  and so does a space with no axis over its interval (an ordinal, a spread
- *  of magnitudes). */
+ *  and so does a space that maps no domain ({@link domainOver}: an ordinal,
+ *  a spread of magnitudes). */
 export const widenScope = <S extends UnderlyingSpace | undefined>(
   space: S,
   extent: Extent | undefined,
@@ -270,17 +275,40 @@ export const widenScope = <S extends UnderlyingSpace | undefined>(
 ): [S, Extent | undefined] => {
   if (domain === undefined || space === undefined || !isCONTINUOUS(space))
     return [space, extent];
-  const axis = axisOver(placeBaseline(space));
-  if (axis === undefined) return [space, extent];
+  const kind = domainOver(placeBaseline(space));
+  if (kind === undefined) return [space, extent];
   const iv = space.dataInterval;
-  // A delta axis has only a width: it widens to the domain's width, from
-  // its own low edge. An absolute axis widens to the union of the two.
+  // Widths widen to the domain's width, from their own low edge. Positions
+  // widen to the union of the two.
   const to =
-    axis === "delta"
+    kind === "widths"
       ? interval(iv.min, iv.min + Math.max(width(domain), width(iv)))
       : union(iv, domain);
   if (to.min === iv.min && to.max === iv.max) return [space, extent];
   return widenTo(space, extent, to);
+};
+
+/** Set a sized node's type to a domain its scope states, `domain`
+ *  (`scales: { pct: { domain: [0, 100] } }`): its positions run over
+ *  exactly that interval, though its data may lie past it, and its widths
+ *  over that interval's width. The claim widens to hold the domain as in
+ *  {@link widenScope}, and keeps what the content draws past it: a bar
+ *  longer than the domain is drawn past the end of its axis. A space that
+ *  maps no domain is left as it is. */
+export const setScope = <S extends UnderlyingSpace | undefined>(
+  space: S,
+  extent: Extent | undefined,
+  domain: Interval
+): [S, Extent | undefined] => {
+  if (space === undefined || !isCONTINUOUS(space)) return [space, extent];
+  const kind = domainOver(placeBaseline(space));
+  if (kind === undefined) return [space, extent];
+  const iv = space.dataInterval;
+  return widenTo(
+    space,
+    extent,
+    kind === "widths" ? interval(iv.min, iv.min + width(domain)) : domain
+  );
 };
 
 /** `space` with its data interval replaced by `to`, and its claim widened to
@@ -288,9 +316,10 @@ export const widenScope = <S extends UnderlyingSpace | undefined>(
  *  the hull of what the content draws, so each side reaches the farther of
  *  the claim and its end of `to`: pixels the content draws past its data (a
  *  mark's size at a datum, a tick label past the plot) need no more room
- *  when the domain already reaches past them. A delta axis comes from
+ *  when the domain already reaches past them. A space of widths comes from
  *  centering (`middle` alignment), so the content sits centered in the wider
- *  width: half the widening on each side. */
+ *  width: `to`'s width centered on the claim, by the same farther-end rule,
+ *  so widening twice is widening once. */
 const widenTo = <S extends UnderlyingSpace | undefined>(
   space: S,
   extent: Extent | undefined,
@@ -299,8 +328,7 @@ const widenTo = <S extends UnderlyingSpace | undefined>(
   const s = space as CONTINUOUS_TYPE;
   const widenedSpace = { ...s, dataInterval: to } as S;
   if (extent === undefined) return [widenedSpace, undefined];
-  const iv = s.dataInterval;
-  if (axisOver(placeBaseline(s)) !== "delta")
+  if (domainOver(placeBaseline(s)) !== "widths")
     return [
       widenedSpace,
       Extent(
@@ -308,12 +336,16 @@ const widenTo = <S extends UnderlyingSpace | undefined>(
         Pwl.envelope([extent.descent, Pwl.affine(-to.min, 0)])
       ),
     ];
-  const half = (width(to) - width(iv)) / 2;
+  // Centered on the claim's middle, `to` reaches half its width each way;
+  // each side reaches the farther of the claim and that end, so a claim
+  // already as wide (one widened before) is left as it is.
+  const middle = extentMiddle(extent);
+  const reach = Pwl.affine(width(to) / 2, 0);
   return [
     widenedSpace,
     Extent(
-      Pwl.add(extent.ascent, Pwl.affine(half, 0)),
-      Pwl.add(extent.descent, Pwl.affine(half, 0))
+      Pwl.envelope([extent.ascent, Pwl.add(middle, reach)]),
+      Pwl.envelope([extent.descent, Pwl.add(Pwl.negate(middle), reach)])
     ),
   ];
 };

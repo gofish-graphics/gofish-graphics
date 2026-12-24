@@ -55,7 +55,7 @@ const treeChart = () => {
   const node = (label: string) =>
     layer([
       ellipse({ w: 20, h: 20, fill: color6[2] }),
-      text({ text: label, fontSize: 9, fill: "white" }),
+      text({ text: label, font: { size: 9 }, fill: "white" }),
     ]);
   const levels = [["r"], ["a", "b"], ["1", "2", "3"]];
   return spreadY(

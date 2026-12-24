@@ -10,6 +10,7 @@ import math
 from gofish import (
     Constraint,
     Shape,
+    Spacing,
     arrow,
     chart,
     circle,
@@ -58,13 +59,13 @@ def story_nested_operand():
                 stroke="none",
                 shape=Shape.box(rx=16),
             ).name("planets"),
-            text(text="Mercury", fill="#E94560", font_size=14).name("label"),
+            text(text="Mercury", fill="#E94560", font={"size": 14}).name("label"),
         ]).relate(lambda mercury, planets, label: [
             Constraint.align([mercury, label], x="middle"),
             Constraint.distribute([planets, label], dir="y", spacing=20),
             arrow([label, mercury], stroke="#E94560"),
         ]),
-        {"w": 400, "h": 200},
+        {},
     )
 
 
@@ -77,7 +78,6 @@ def story_per_row_names():
                 {"k": "c", "v": 60},
             ],
             axes=False,
-            w=200,
             h=120,
         )
         .flow(spread(by="k", dir="x", spacing=20, axes=False))
@@ -114,7 +114,7 @@ def story_nested_callout():
                 rect(x=55, y=205, w=12, h=12, fill="#D1E4F6", stroke="#467DA8").name(
                     "density"
                 ),
-                text(x=73, y=205, text="standard normal", font_size=12).name("note"),
+                text(x=73, y=205, text="standard normal", font={"size": 12}).name("note"),
             ]).relate(lambda note: [
                 arrow([note, density], stroke="#C0392B", pad_end=2),
             ]),
@@ -191,7 +191,7 @@ def story_median_trend():
     return (
         layer([
             chart(GROUP_DENSITY, w=360, axes=False)
-            .flow(spread(by="g", dir="y", anchor="baseline", spacing=30))
+            .flow(spread(by="g", dir="y", spacing=Spacing.pitch(30, at="baseline")))
             .mark(
                 layer([
                     chart()

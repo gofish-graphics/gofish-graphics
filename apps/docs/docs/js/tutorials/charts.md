@@ -323,7 +323,7 @@ each lake in the dataset:
 gf.chart(seafood)
   .flow(gf.spread({ by: "lake", dir: "x" }))
   .mark(gf.rect({ w: 32, h: 300, fill: gf.color.green[5] }))
-  .render(root, { w: 500, h: 300 });
+  .render(root);
 ```
 
 :::
@@ -348,7 +348,7 @@ quantity.
 gf.chart(seafood)
   .flow(gf.spread({ by: "lake", dir: "x" }))
   .mark(gf.rect({ w: 32, h: "count", fill: gf.color.green[5] }))
-  .render(root, { w: 500, h: 300 });
+  .render(root, { h: 300 });
 ```
 
 :::
@@ -392,7 +392,7 @@ not tied to an argument like `h`, we'll need to pass a `key` field to the object
 :::gofish
 
 ```ts
-stackX(
+spreadX(
   { spacing: 8 },
   map(_.groupBy(seafood, "lake"), (lake, key) =>
     rect({ key, w: 32, h: v(_.sumBy(lake, "count")), fill: gf.color.green[5] })
@@ -550,34 +550,6 @@ gf.layer({ axes: true }, [
 
 :::
 
-<!-- :::gofish
-
-```ts
-frame([
-  stackX(
-    { spacing: 64 },
-    map(_.groupBy(seafood, "lake"), (lake, key) =>
-      stackY(
-        { key, spacing: 1 },
-        map(_.orderBy(lake, "count", "desc"), (d) =>
-          rect({ w: 16, h: v(d.count), fill: v(d.species) }).name(
-            `${d.lake}-${d.species}`
-          )
-        )
-      )
-    )
-  ),
-  map(_.groupBy(seafood, "species"), (items) =>
-    ConnectX(
-      { opacity: 0.8 },
-      map(items, (d) => ref(`${d.lake}-${d.species}`))
-    )
-  ),
-]).render(root, { w: 500, h: 300 });
-```
-
-::: -->
-
 ## Polar Ribbon Chart
 
 Finally it's time to make our polar ribbon chart! To do so, we'll add a `clock` coordinate transform
@@ -594,8 +566,7 @@ gf.layer({ coord: gf.Coord.clock(), axes: true }, [
       gf.spread({
         by: "lake",
         dir: "x",
-        spacing: (2 * Math.PI) / 6,
-        anchor: "middle",
+        spacing: gf.Spacing.pitch((2 * Math.PI) / 6, { at: "middle" }),
         y: 50,
         label: false,
       }),

@@ -2,31 +2,31 @@
 
 from gofish import rect
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
-# Internal nodes leave their height unset so the y nest grows them to wrap
-# their subtree.
+# Internal nodes are unsized on y (the nest axis), so the parent box grows to
+# wrap its subtree. Sizes chosen for flare-vis: 47 steps of 14 px.
 def node(d):
     if d["height"] == 0:
-        return rect(w=34, h=18, fill=by_depth()(d))
-    return rect(w=34, fill=by_depth()(d), stroke="#08306b", stroke_width=1)
+        return rect(w=14, h=14, fill=by_depth(GOTREE_BLUES)(d))
+    return rect(w=14, fill=by_depth(GOTREE_BLUES)(d))
 
 
 def story_stair_tree():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
             link="none",
             parent_child=combine(
-                x={"kind": "distribute", "spacing": 6},
-                y={"kind": "nest", "pad": 6},
+                x={"kind": "distribute", "spacing": 0},
+                y={"kind": "nest", "pad": 0},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": 6},
-                y={"kind": "distribute", "spacing": 6},
+                x={"kind": "distribute", "spacing": 0},
+                y={"kind": "distribute", "spacing": 0},
             ),
         ),
-        {"w": 640, "h": 420},
+        {},
     )

@@ -61,10 +61,66 @@ export const pathToPixelSVG = (path: Path, toPixel: ToPixel): string =>
     )
   );
 
+/** How far from a whole cycle a ring's extent may be, in cycles, and still
+ *  close it: a turn a layout reached by adding shares is off by rounding. */
+const CYCLE_TOLERANCE = 1e-6;
+
+/**
+ * The outline `ring` has once `space` bends it, as closed rings. A ring that
+ * reaches a whole cycle of a coordinate (`HasCycle`: a root's wedge all the
+ * way around a clock) has an edge at each end of the cycle, and the space
+ * draws the two on one line. The region is on both sides of that line, so it
+ * is no part of the outline: what is left is the ring at each end of the
+ * other coordinate, and one drawn at a single place (a disc's, at the pole)
+ * is a point, not an outline. Undefined when nothing closes.
+ */
+const closedByCycle = (
+  ring: readonly Point[],
+  space: CoordinateTransform
+): Point[][] | undefined => {
+  const n = ring.length;
+  const same = ([ax, ay]: Point, [bx, by]: Point) =>
+    Math.hypot(ax - bx, ay - by) < 1e-6;
+  for (const axis of [0, 1] as const) {
+    const period = space.coordinates?.[axis]?.traits?.HasCycle?.period;
+    if (period === undefined) continue;
+    const at = ring.map((p) => p[axis]);
+    const [lo, hi] = [Math.min(...at), Math.max(...at)];
+    const slack = CYCLE_TOLERANCE * period;
+    if (Math.abs(hi - lo - period) > slack) continue;
+    // The one edge along each end of the cycle, by the index it starts at.
+    const along = (end: number) => {
+      const on = ring.flatMap((_, i) =>
+        [i, (i + 1) % n].every((k) => Math.abs(at[k] - end) <= slack) ? [i] : []
+      );
+      return on.length === 1 ? on[0] : undefined;
+    };
+    const [i, j] = [along(lo), along(hi)];
+    if (i === undefined || j === undefined) continue;
+    // The ring between the two edges, from the end of one to the start of
+    // the other.
+    const between = (from: number, to: number) =>
+      Array.from(
+        { length: ((to - from - 1 + n) % n) + 1 },
+        (_, k) => ring[(from + 1 + k) % n]
+      );
+    const rings = [between(i, j), between(j, i)];
+    // The edges are one line when each ring's ends meet.
+    const drawn = rings.map((r) => r.map((p) => space.transform(p)));
+    if (!drawn.every((r) => same(r[0], r[r.length - 1]))) continue;
+    return rings.filter((r) => {
+      const [a, b] = [r[0], r[r.length - 1]];
+      const middle: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      return r.length > 2 || !same(space.transform(a), space.transform(middle));
+    });
+  }
+  return undefined;
+};
+
 /** A closed ring of layout points as a path item, drawn straight under a
  *  linear coordinate space and adaptively resampled under any other, so a
  *  straight edge in data space draws as the curve the space makes of it.
- *  Shared by the polygon and region lower bodies. */
+ *  Shared by the shapes that draw a closed outline through the space. */
 export const ringItem = (
   points: Point[],
   coordinateTransform: CoordinateTransform | undefined,
@@ -72,14 +128,22 @@ export const ringItem = (
   datum: Record<string, unknown>[] | undefined,
   style: DisplayList.Style
 ): DisplayList.PathItem => {
-  const ring = path(points, { closed: true });
-  const drawn =
-    coordinateTransform === undefined || coordinateTransform.type === "linear"
-      ? ring
-      : transformPath(ring, coordinateTransform, { resample: true });
+  const space =
+    coordinateTransform?.type === "linear" ? undefined : coordinateTransform;
+  const draw = (ring: Path) =>
+    pathToPixelSVG(
+      space === undefined
+        ? ring
+        : transformPath(ring, space, { resample: true }),
+      toPixel
+    );
+  const rings = space && closedByCycle(points, space);
   return {
     kind: "path",
-    d: pathToPixelSVG(drawn, toPixel),
+    d:
+      rings === undefined
+        ? draw(path(points, { closed: true }))
+        : rings.map((ring) => `${draw(path(ring, {}))} Z`).join(" "),
     datum,
     role: roleFor(datum),
     style,
@@ -102,6 +166,50 @@ export const pixelBox = (
     w: Math.abs(bx - ax),
     h: Math.abs(by - ay),
   };
+};
+
+/**
+ * How far a coordinate transform moves the point `p` (in the frame `toPixel`
+ * reads): `space.transform(p) - p`, or nothing with no transform. A mark that
+ * is PLACED rather than bent (a text, an image, a label) moves every point it
+ * draws by this shift of its center, so its center goes through the
+ * transform and the mark keeps its own size, upright, as a rect with no
+ * embedded axis does.
+ */
+export const placedShift = (
+  space: CoordinateTransform | undefined,
+  p: Point
+): Point => {
+  if (space === undefined) return [0, 0];
+  const [x, y] = space.transform(p);
+  return [x - p[0], y - p[1]];
+};
+
+/** The step {@link pageDirection} measures a direction over, in the frame's
+ *  pixels. */
+const DIRECTION_STEP = 1e-3;
+
+/**
+ * The page direction that `dir`, a unit vector of the coordinate space,
+ * takes at `p` under `space`: the image of a short step along `dir` that ends
+ * at `p`, as a unit vector. The step is taken back from `p`, so for a point
+ * on a mark's edge and `dir` pointing out of the mark it stays on the mark.
+ * Where the transform folds the step to a point (the center of a polar
+ * space, for a step along θ), there is no direction, and `dir` is kept.
+ */
+export const pageDirection = (
+  space: CoordinateTransform,
+  p: Point,
+  dir: Point
+): Point => {
+  const [x0, y0] = space.transform([
+    p[0] - DIRECTION_STEP * dir[0],
+    p[1] - DIRECTION_STEP * dir[1],
+  ]);
+  const [x1, y1] = space.transform(p);
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  if (!(len > DIRECTION_STEP * 1e-6)) return dir;
+  return [(x1 - x0) / len, (y1 - y0) / len];
 };
 
 /** A rect's corner radii as in SVG: one of `rx` / `ry` given is both, and
@@ -134,8 +242,8 @@ export const rectItemFromBox = (
  *  keys. A `"normal"` blend is no blend, so it is dropped too: a style
  *  carries `mixBlendMode` only when it mixes. */
 export const lowerStyle = (vals: {
-  fill?: string;
-  stroke?: string;
+  fill?: DisplayList.Paint;
+  stroke?: DisplayList.Paint;
   strokeWidth?: number;
   opacity?: number;
   fillOpacity?: number;
@@ -170,7 +278,7 @@ export const fadeItem = (
  *  extra `(dx, dy)` shift — the shared body of the simple translate-only
  *  boundaries (offset, enclose, arrow). Their subtree is flattened as the
  *  root bake and `layer` flatten it (`bakeChildren`), so a fresh child that
- *  only positions its children (a `treemap`, a `pack`, a `spread`) needs no
+ *  only positions its children (a `tile`, a `pack`, a `spread`) needs no
  *  lowering of its own, and each leaf lowers at its baked absolute
  *  transform. The leaves lower under the session's `toPixel`, so this also
  *  works inside a compositor (`union`/`intersect`/…) or a `box` that remapped it to a
@@ -178,14 +286,26 @@ export const fadeItem = (
 export const lowerChildrenOffset = (
   node: GoFishNode,
   transform: Transform | undefined,
-  coordinateTransform: CoordinateTransform | undefined,
-  dx = 0,
-  dy = 0
-): DisplayList.DisplayItem[] => {
-  const [tx, ty] = displayTranslate(transform);
-  return bakeChildren(node, [tx + dx, ty + dy]).flatMap((d) =>
+  coordinateTransform: CoordinateTransform | undefined
+): DisplayList.DisplayItem[] =>
+  bakeChildren(node, displayTranslate(transform)).flatMap((d) =>
     d.node.INTERNAL_lower(coordinateTransform, d.transform)
   );
+
+/** What `lower` draws with `toPixel` as the pixel map of `node`'s render. */
+export const withToPixel = <T>(
+  node: GoFishNode,
+  toPixel: ToPixel,
+  lower: () => T
+): T => {
+  const session = node.getRenderSession();
+  const saved = session.toPixel;
+  session.toPixel = toPixel;
+  try {
+    return lower();
+  } finally {
+    session.toPixel = saved;
+  }
 };
 
 /** Lower one subtree, `child` and what it holds, at `translate`: flattened

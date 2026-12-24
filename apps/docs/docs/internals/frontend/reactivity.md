@@ -14,6 +14,9 @@ covers:
   - packages/gofish-graphics/src/interaction/runtime.ts
   - packages/gofish-graphics/src/interaction/renderTerminal.ts
   - packages/gofish-graphics/src/interaction/widgets.ts
+  - packages/gofish-graphics/src/interaction/focus.ts
+  - packages/gofish-graphics/src/interaction/tooltipFocus.ts
+  - packages/gofish-graphics/src/ast/displayList/drawnRowPoints.ts
 ---
 
 # Reactivity: signals beside a synchronous pipeline
@@ -52,24 +55,58 @@ deliberate — it means the same authoring surface can later grow finer-grained
 incremental layout without an API change (see [Incremental
 outlook](#incremental-outlook)).
 
-## The ambient resolve context
+## The registrar scope
 
 The builder cannot tell whether a chart is interactive by inspecting the method
 chain: `live()` is just a channel value, and a library input read inside a
-`derive()` closure surfaces only when that closure _runs_. So the render
-terminal installs an **ambient context** around resolve and lets inputs announce
-themselves on read.
+`derive()` closure surfaces only when that closure _runs_. So each chart's
+`InteractionRuntime` is handed to its resolve as its **registrar**, and inputs
+announce themselves to it on read.
 
-`resolveContext.ts` holds a single module-level variable (the current
-`AmbientRegistrar`). The **render terminal** (`renderTerminal.ts`,
-`renderWithInteraction`) wraps resolution in `withInteractiveResolve(runtime,
-fn)`, which sets the variable for the duration of the resolve and restores it
-after. Every library input's accessor, when read, runs the `track` half of one
-of the input's **dependencies** (`dependency(input)` in `inputs.ts`):
+The registrar travels explicitly. The **render terminal** (`renderTerminal.ts`,
+`renderWithInteraction`) puts it on the `RenderPass` it hands the resolve. The
+resolve builds its root `LayerContext` with it (`resolveForRender` in
+`chartBuilder.ts`, a mark's terminal in `createOperator.ts`, a component thunk
+in `gofish()`), and every `LayerContext` below carries it on
+(`LayerContext.registrar`): a nested registry has its parent's, and a name
+boundary (a `createMark` body) is a root built with the registrar of the scope
+it bounds. `GoFishNode.rebuild` resolves again with the same registrar, so a
+rebuild for another straightline spec of a spec with `firstFit` choices
+registers with the same chart.
+
+The last hop cannot be explicit. A user callback reads an input through a
+zero-argument accessor (`n()`, `p.datum()`), so there is no argument to hand the
+registrar in. This is the one special case, and it is the one Solid has for its
+tracked reads (its `Listener`): a dynamic scope. `resolveContext.ts` holds one
+module variable, and `withRegistrar(registrar, fn)` sets it for one
+SYNCHRONOUS call and restores it after (it calls `fn` straight through when
+`registrar` is already the one in scope). One rule says where: `callMark`
+scopes the synchronous part of every mark call (a component thunk, a widget,
+a mark's resolve-time `live()` evaluation, which comes before its first
+`await`), and every user callback GoFish calls after an `await` is wrapped
+where it is called: a `derive` function or `filter` predicate (`mapOperator`),
+a mark's and an operator's channel functions, a `createMark` body, a
+`.hidden(fn)` or `.zOrder(fn)` callback, a relational mark's `produce`, and an
+operator's layout function (`time.sequence` reads its clock as the first
+statement of its layout, and `time.transition` reads its playhead in its
+`produce`). A root `LayerContext` built with no registrar of its own takes the
+one in scope (`scopedRegistrar`); that is how a mark user code calls directly, or a
+node operator, which builds when it is called, finds its chart.
+`callMark` and `resolveMarkResult` take the context as a required argument,
+so a call site with no context is a type error rather than a read that
+registers with nothing. User code may still call a mark directly
+(`rect({...})([box])`, to give a component mark a datum); that call is a root
+build, and the mark makes itself a root registry (`markContext`). A primitive that
+returns children to drop into a combinator returns marks, not built nodes, for
+the same reason: each slice of `cut(source, ...)` resolves its source in the
+context of the place it is a child of.
+Every library input's accessor,
+when read, runs the `track` half of one of the input's **dependencies**
+(`dependency(input)` in `inputs.ts`):
 
 ```ts
-const reg = ambientRegistrar();
-if (!reg) return; // read outside a resolve — just a plain read
+const reg = scopedRegistrar();
+if (!reg) return; // no user call in progress: a plain read
 reg.registerInput(input); // wire this input into event dispatch (idempotent)
 if (!inLiveEval()) readers.add(reg); // a spec read → pipeline dependency
 ```
@@ -100,24 +137,36 @@ tick of the value. If nothing registers during a resolve, the runtime reports
 `hasWork() === false` and the chart renders down the static path untouched — no
 `data-gf-id`, output identical to a non-interactive build.
 
-> **Concurrency caveat.** The ambient context is a module variable, so two
-> charts resolving _concurrently_ (interleaving at `await` points — e.g. a Python
-> `derive` RPC) could cross-register. Registration sites are synchronous
-> spec-evaluation code in practice; a scoped-storage mechanism can replace the
-> module var if async marks ever make the race real. Paint is the exception
-> that showed up: a live slot re-runs on a clock tick, and the tick can land
-> while another chart's resolve is suspended at an `await`. So every slot
-> `setLiveSlots` stores reads under `runInLiveEval`, and a paint read never
-> becomes a pipeline dependency of whatever chart is resolving. (It can still
-> register the input with that chart's runtime, which only wires events.)
+> **Concurrent charts.** A page that renders several charts at once interleaves
+> their resolves at `await` points. The scope is set only during a synchronous
+> call, and JavaScript does not interleave synchronous code, so a read always
+> registers with the chart whose call it is in: a `pointer()` chart keeps its
+> hit-test hooks beside a static chart, and two charts that read one signal both
+> re-run when it changes. Lowering and paint are not resolves and register
+> nothing: a node that reads a paint-time value once to have something to lower
+> (`readLive`) and a live slot that re-runs on a clock tick are outside every
+> call. The one limit is Solid's own: a read after an `await` inside an async
+> user callback (a `derive` that fetches, then reads a signal) is outside the
+> call too, so it registers with nothing, and the chart neither re-runs on it
+> nor wires its events: read the input before the first `await`. GoFish does
+> not warn. Every mark call is async, so a count of pending callbacks is never
+> zero during a resolve, and a promise that never settles (a dead Python
+> kernel, a chart unmounted mid-resolve) would leave it stuck.
+>
+> A node operator (`Layer`, `Spread`, ...) builds when it is called, not when
+> its chart resolves, so one called outside every scope (at the top level of a
+> module) has no chart to register with. The public combinators (`layer([...])`,
+> `spread(opts, [...])`, `position(opts, [...])`, `line(opts, [...])`) are marks, which resolve in their caller's context, so
+> this reaches only the internal node operators. Making those lazy too would
+> let the constructor fallback above go.
 
 ## One terminal, three callers — including components
 
 `renderWithInteraction` (in `renderTerminal.ts`) is the single place a resolve is
-run under the ambient context. It is regime- and pipeline-agnostic: given a
+handed its chart's registrar. It is regime- and pipeline-agnostic: given a
 `resolveForRender` thunk that yields a `{ node, options }` pair and a container,
 it creates a fresh `InteractionRuntime`, calls `beginResolve()`, evaluates the
-thunk under `withInteractiveResolve`, threads `options.interaction = runtime`
+thunk with the runtime on its `RenderPass`, threads `options.interaction = runtime`
 **iff** `hasWork()`, and wires `setRerender` to re-invoke the whole resolve into
 the same container. It hands each resolve a `RenderPass` that says whether this
 is the chart's first render or a re-render, and lets the resolve register a
@@ -153,7 +202,7 @@ runtime, and both are unlocked by the _thunk_: a raw node is built once and cann
 re-evaluate its spec, so a `signal()`/`wheel()` read outside `live()` needs a
 thunk the scheduler can re-invoke, and a `pointer()` read inside `live()` needs
 the runtime installed for `data-gf-id` hit-testing (its resolve-time evaluation
-registers the input under the ambient context, flipping `hasWork()` true). The
+registers the input with the thunk's registrar, flipping `hasWork()` true). The
 thunk plays exactly the role the chart builder's immutable rebuild plays.
 
 `renderTerminal.ts` lives in the interaction layer (not `marks/chartBuilder.ts`)
@@ -227,10 +276,23 @@ layout pipeline:
    renders into the _same_ container — hence the container-dispose hook below.
    `dispose()` clears the thunk, so a run scheduled before the chart unmounted
    does nothing when it fires.
-2. **Delegated event dispatch.** `attachSVG` puts one listener per event type
-   (`pointermove/down/up/leave`, `wheel`) on the root `<svg>` and fans each event
-   out to every registered input, with a `data-gf-id` hit-test resolving the
-   display item (and thus datum) under the pointer.
+2. **Delegated event dispatch.** `attachHost` puts one listener per event type
+   (`pointermove/down/up/leave`, `wheel`) on the chart's container and fans
+   each event whose target is in the current `<svg>` (`attachSVG`) out to every
+   registered input, with a `data-gf-id` hit-test resolving the display item
+   (and thus datum) under the pointer. The listeners are on the container
+   because a re-run replaces the svg: a pointer over the old svg is over none
+   of the new one's elements until it moves, so a move straight off the chart
+   fires `pointerleave` on the container only. A move into the container off
+   the svg, or the container's own `pointerleave`, is a leave, and inputs
+   that take `pointerleave` get one. While a re-run has the svg out of the
+   page, a move over the container is not read. A `drag()` captures its
+   pointer on the container (`capturePointer`), not on the svg, since taking
+   a captured element out of the page ends its capture. The browser then
+   sends that pointer's events to the container wherever it is, so until the
+   release they all count as over the chart: the hit is the element under
+   the pointer, and the point is mapped through the last svg that was in the
+   page.
 3. **Hit-testing + frame publication.** `publishFrame` rebuilds an id→item map
    and an id→box map (uids are minted fresh each resolve) and the data↔px
    conversions, then notifies inputs.
@@ -275,6 +337,119 @@ is **attached** to a chart, which happens when the input is `registerInput`-ed �
 i.e. when it is read during that chart's resolve. An input read only from outside
 code (a bare `createEffect`) never attaches, so `dataPos()`/`currentData()` return
 `undefined`.
+
+## A tooltip's focus is an input
+
+A mark's `.tooltip()` (#1395) needs to know which of its marks the pointer is
+on. That is an input like the others, `TooltipFocus` (`tooltipFocus.ts`), and
+nothing about the runtime is special to it. A mark with `.tooltip()` reads
+its chart's focus as it resolves (`focus.read(registrar)` in `recordTooltip`):
+the input registers itself, since no spec code reads it, and the chart becomes
+a reader of its key. The tooltip's lowering (`ast/tooltip/tooltip.ts`) hands
+the focus the marks with a tooltip in the whole render (`focus.use(marks)`).
+A resolve can lay its chart out
+more than once and paint an earlier run than the last (a spec
+with choices is laid out once per straightline spec tried), so the focus keeps the marks of
+every lowering since the last frame, and the next frame reads them all: only
+the painted run's nodes have items in it. One focus lives per chart
+(`focusOf`), for every `.tooltip()` in it, so one pointer opens one box, and
+the focus outlives the resolves that make every node anew. It is not one per
+`.tooltip()` call because a call is not stable across resolves: a call
+written in a mark function, a component thunk or a Python lambda mark is made
+anew on each resolve, once per group the function is called for.
+
+The focus reads geometry the way `nodeBox` does. On each published frame it
+walks the display items once (`walkItems`) for one candidate per key: the
+union of the boxes the mark's subtree drew, an outline (boxes, circles, the
+segments of a stroked path's `d`, `pathSegments`, and regions), and the mark's
+placed position. A path that is filled (its fill is not `none`,
+`transparent` or of zero opacity; SVG fills it closed or not, and a wedge in
+a coordinate space ends on its start with no `Z`) is a region, read from the display item
+alone: a pointer inside it, by the nonzero rule, is on the mark, so a wedge
+or an area is hit anywhere inside, not only near its edge. A position counts
+only on an axis the layout placed the mark along: an ancestor up to the
+chart's box is a chain along that axis (`chainOn`), or the mark is a point
+that data places in an ancestor's frame (`placedByOwnData`, a dot in a
+scatter). A bar's length axis does not count, so the row decides which bar a
+pointer right of a short bar describes. Inside a coordinate space
+(`inCoordinateSpace`), a mark's drawn box is not its data box, so its drawn
+center counts on both screen axes. The candidates are in paint order, by the
+last item each drew in the frame, which the bake has already sorted by
+`zOrder`: where marks overlap, `Focus.hit` takes the last one the pointer is
+inside, the one on top.
+On each pointer event it runs the focus behavior (`focus.ts`, by default
+`Focus.first([Focus.hit(), Focus.closest({stickiness: 4})]).within(16).snap(4)`),
+and it invalidates its readers only when
+the focused key, or the focused point, changes. Thirty moves across
+three bars re-run the chart twice. A key is the JSON of the mark's
+`.tooltip()` call (the wire of the mark it is chained on and its field list)
+and of the mark's rows (a ref or node by its rows, a date by its instant), so
+two marks of one call drawn from equal rows are one candidate, and the marks
+of two calls are not.
+
+The rule is reach first, then position. `within(reach)` narrows the
+frame's candidates before the behavior it is chained on runs: only the marks
+whose drawn outline is within `reach` px of the pointer (0 inside it) are
+considered, and the current focus out to `reach + 4`. With none, there is no
+focus. Then `first([hit, closest])` chooses among them: the one the pointer
+is inside, else the nearest by placed position. So the hole of a donut and a
+wide gap between bars, which are near no mark, show no box, and a pointer
+6 px below a bar's end, in the row of a much shorter bar, gets the box of
+the bar above it, not none. Dragology's `closest(...).whenFar(...)` limits the gap to the
+target it chose; here the reach narrows the targets first, because a mark's
+size is not part of its position: the mark nearest by position can be far
+from the pointer while another is near it. A behavior's result is the mark it
+chose, or none. `snap` is chained after `within`, so on each frame it maps
+the current row to its line before `within` takes the reach: the current
+focus is the line, not its row, and the line keeps the 20 px hysteresis.
+The reach to a line is to its path, so sliding along a line between rows
+far apart keeps the box. The reach,
+`TOOLTIP_REACH`, is 16 px: more than half an ordinary gap between bars, so
+crossing a gap never closes the box, and less than the hole of a donut.
+Observable Plot's pointer uses 40 px to a point's center, Plotly's
+`hoverdistance` 20 px.
+
+The open box (the box the layer drew in the last frame) is
+no pointer target: the behavior runs on the frame's geometry as if the box
+were not there, so a mark or a row under it is reached, and the box is open
+exactly when the behavior chooses a mark. A pointer over the box with no
+mark within reach closes it, and it stays closed: the box's paint does not
+change what the behavior sees, so closing it cannot reopen it. The head
+start and the 4 px of `within` keep a pointer at rest on a boundary from
+flipping. A touch tap holds its point through the `pointerleave` that ends it,
+until the next tap or a mouse move. A tap outside the chart does not close
+it: the runtime hears only events in the chart's container. When the chart is
+disposed, the runtime calls each input's `detach`, and the focus drops its
+marks and its candidates.
+
+A line is one candidate for its whole path: it has no placed position, so it
+is as near as its path. A line drawn through rows also has a point per row
+(`Candidate.points`). The shape form of `line` (`Band`, `shapes/band.tsx`)
+keeps each row's parameter from `bandOfRows`, and its layout puts each row on
+its drawn edge. Its lowering records where each row is drawn, through the
+coordinate transform, on a side table keyed by the path's display item
+(`displayList/drawnRowPoints.ts`), and the focus reads it there as it reads
+the item's `d`. `.snap(stickiness)` runs the inner behavior to pick a line,
+then picks that line's nearest point, with the current point's head start.
+The focused key is the line's key and the point's key (the line's key and
+the row's index), so moving along a line re-runs the chart once per row
+crossed, and not while the nearest row stays the same. The focus keeps the
+row's index, not the row: the next resolve makes the tree the box is drawn
+in, and a flow that makes its rows anew (a `derive` that copies them, any
+Python `derive`) gives it new row objects, so the lowering reads the row at
+that index in the new mark's rows (`rowAt`). The box shows that
+row (`tooltipContent(request, point)`), and `tooltipPlace` seats it beside
+the row's point, read from the line's geometry (`rowPoints`), with a marker
+on the point, a white circle in the line's stroke (each drawn point keeps
+the stroke of the item that drew it). In a future API this would read
+`pointer().snap(selectAll("lines"), { by: ... })`.
+
+A ribbon or area is a region and gives no points, and a line drawn from a
+function (no rows) or a connector between marks gives none either: its box
+describes the whole line, beside its end. TODO(#1395): the right behavior
+there is a continuous focus that shows the function's value at the pointer
+(Dragology's `between`, where snapping to rows is its `closest`), which needs
+content that changes per pointer move without a re-run.
 
 ## The timer is a scale, not a tick counter
 
@@ -548,7 +723,7 @@ scope being the natural measure/arrange invalidation unit), the
 invalidate/coalesce scheduler shell, the recorded scales, and paint-level
 reactivity (the leaf tier of any incremental engine). What gets **replaced**: the
 body of the re-render thunk — "rebuild everything through the builder" — which
-becomes "re-run only the dirty scopes". The ambient-context flags and the
+becomes "re-run only the dirty scopes". The registrar scope, the `inLiveEval` flag and the
 thunk-in-side-table paint path are stable regardless of which direction the
 pipeline's incrementality takes (Solid-izing nodes as memos vs. salsa-style scope
 memoization over the functional pipeline).

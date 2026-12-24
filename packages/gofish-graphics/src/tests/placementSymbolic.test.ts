@@ -12,7 +12,10 @@
  */
 import { Constraint, type ConstraintSpec } from "../ast/constraints";
 import { solvePlacementCells } from "../ast/constraints/placementSolver";
-import type { PlacementConstraint } from "../ast/constraints/placementLowering";
+import {
+  compilePlacementCoordinate,
+  type PlacementConstraint,
+} from "../ast/constraints/placementLowering";
 import type { SolvePlaceable } from "../ast/constraints/placementProgramLowerer";
 import { numbers, values, type Arith } from "../ast/solver/arith";
 import * as Pwl from "../ast/solver/pwl";
@@ -24,6 +27,8 @@ import {
 } from "../ast/underlyingSpace";
 import * as Interval from "../util/interval";
 import { check, report } from "./testHelpers";
+import { spacingAmount } from "../ast/constraints/distribute";
+import { pitch } from "../families/spacing";
 
 /** A child of a problem on one axis: its reach above and below its origin,
  *  each a value in σ, and its type. */
@@ -108,8 +113,12 @@ const solveIn = <T>(
     [NaN, NaN],
     // Pixel spacings, as a layer reads them (`GoFishNode.gapOf`).
     (c, axis) =>
-      Pwl.constant((c.type === "grid" ? c.spacing[axis] : c.spacing) as number),
-    axis === 0 ? [map, undefined] : [undefined, map],
+      Pwl.constant(
+        (c.type === "grid"
+          ? c.spacing[axis]
+          : spacingAmount(c.spacing)) as number
+      ),
+    (_, a) => (a === axis ? map : undefined),
     undefined,
     [new Set(), new Set()],
     undefined,
@@ -134,8 +143,16 @@ function agree(
     (v) => v
   );
   for (const sigma of [0, 1, 10]) {
-    const numeric = solveIn(numbers, axis, children, constraints, sigma, (v) =>
-      Pwl.at(v, sigma)
+    // Numbers at this σ: every value in σ the solve reads (a size, a stack
+    // part's offset) is read at it.
+    const at = (v: Pwl.Value) => Pwl.at(v, sigma);
+    const numeric = solveIn(
+      { ...numbers, fromValue: at },
+      axis,
+      children,
+      constraints,
+      sigma,
+      at
     );
     const misses: string[] = [];
     for (const [name, cell] of numeric.cells) {
@@ -212,14 +229,14 @@ async function main() {
     ];
     agree("r: a child nested in its parent, siblings at a pitch", 1, rings, [
       Constraint.nest({ y: 44 }, [ref("parent"), ref("child")]),
-      Constraint.distribute({ dir: "y", spacing: 44, anchor: "middle" }, [
+      Constraint.distribute({ dir: "y", spacing: pitch(44, { at: "middle" }) }, [
         ref("left"),
         ref("child"),
         ref("right"),
       ]),
     ]);
     agree("θ: siblings at a middle pitch", 0, rings.slice(1), [
-      Constraint.distribute({ dir: "x", spacing: 0.42, anchor: "middle" }, [
+      Constraint.distribute({ dir: "x", spacing: pitch(0.42, { at: "middle" }) }, [
         ref("child"),
         ref("left"),
         ref("right"),
@@ -238,9 +255,33 @@ async function main() {
         ref("label"),
       ]),
     ]);
-    agree("x: a box across a data span", 0, [fixed("band", 0)], [
-      Constraint.position({ x: [datum(2), datum(9)] }, [ref("band")]),
-    ]);
+    agree(
+      "x: a box across a data span",
+      0,
+      [fixed("band", 0)],
+      [Constraint.position({ x: [datum(2), datum(9)] }, [ref("band")])]
+    );
+  }
+
+  console.log("\n# a datum that is not a number throws only against a scale");
+  {
+    // On an axis with no scale the coordinate is not solved there, so it
+    // compiles to nothing; a real position scale takes only numbers.
+    const label = datum("a" as any);
+    let unscaled: unknown = "threw";
+    try {
+      unscaled = compilePlacementCoordinate(numbers, label, undefined);
+    } catch {
+      // left as "threw"
+    }
+    check("with no scale it is undefined", unscaled === undefined, unscaled);
+    let threw = false;
+    try {
+      compilePlacementCoordinate(numbers, label, { sigma: 2, originPx: 0 });
+    } catch {
+      threw = true;
+    }
+    check("with a scale it throws", threw);
   }
 
   report();
