@@ -843,6 +843,193 @@ console.log("\n# wrap");
   );
 }
 
+console.log("\n# axis labels are settled by their chart's own minimize");
+{
+  const three = [
+    { s: "Largemouth bass", count: 31 },
+    { s: "Channel catfish", count: 24 },
+    { s: "Yellow perch", count: 38 },
+  ];
+  const spec = (minimize?: Cost.Cost) =>
+    chart(three, {
+      minimize,
+      axes: { y: false, x: { title: false, label: { wrap: true } } },
+    } as any)
+      .flow(spread({ by: "s", dir: "x" }))
+      .mark(rect({ h: "count" }));
+  const names = "Largemouth bass,Channel catfish,Yellow perch";
+  const rowsOnly = said(await draw(spec([Cost.rows()]), 180, 150));
+  check("one row for each label", rowsOnly.join() === names, rowsOnly);
+  check(
+    "two with the default",
+    said(await draw(spec(), 180, 150)).length === 6
+  );
+  const inLayer = said(
+    await draw(layer([spec([Cost.rows()])] as any), 180, 150)
+  );
+  check("in a layer that states none", inLayer.join() === names, inLayer);
+}
+
+console.log("\n# a wrap of cells, at any depth");
+{
+  const one = { w: fr(1), h: fr(1) };
+  const cell = () => rect(one);
+  const inside = () => layer(one, [cell()]);
+  const cells = (n: number, make: () => any) =>
+    spread(
+      { dir: "x", spacing: 0, wrap: true },
+      Array.from({ length: n }, make)
+    );
+  const parts: Record<string, () => any> = {
+    "a rect": cell,
+    "a layer": inside,
+    "a layer in a layer": () => layer(one, [inside()]),
+    "a layer with a text": () => layer(one, [cell(), text({ text: "3" })]),
+  };
+  const around: Record<string, (x: any) => any> = {
+    nothing: (x) => x,
+    "a layer": (x) => layer([x]),
+    "a layer of fr": (x) => layer(one, [x]),
+    "two layers of fr": (x) => layer(one, [layer(one, [x])]),
+    "a layer of fr in a layer": (x) => layer([layer(one, [x])]),
+    "a column": (x) => spread({ dir: "y", spacing: 0 }, [x]),
+    "a box with a size": (x) => layer({ w: 300, h: 180 }, [x]),
+  };
+  const shape = (drawn: Item[]) =>
+    [
+      ...new Set(
+        rects(drawn).map((r) => `${Math.round(r.w!)}x${Math.round(r.h!)}`)
+      ),
+      new Set(rects(drawn).map((r) => Math.round(r.y!))).size,
+    ].join();
+  for (const [part, make] of Object.entries(parts)) {
+    const wrong: unknown[] = [];
+    for (const [where, put] of Object.entries(around)) {
+      // Six are few enough to lay out every way, and 24 are not.
+      for (const [n, want] of [
+        [6, "90x90,2"],
+        [24, "50x50,4"],
+      ] as const) {
+        const size = n === 6 ? [300, 180] : [300, 200];
+        if (n === 24 && where === "a box with a size") continue;
+        const { value, warned } = await quietly(() =>
+          draw(put(cells(n, make)), size[0], size[1])
+        );
+        if (shape(value) !== want || warned.length > 0)
+          wrong.push({ where, n, got: shape(value), warned });
+      }
+    }
+    check(`cells of ${part} are as wide as high`, wrong.length === 0, wrong);
+  }
+  const beside = await draw(
+    spread({ dir: "y", spacing: 0 }, [rect({ w: 300, h: 20 }), cells(6, cell)]),
+    300,
+    200
+  );
+  check(
+    "a wider thing in the column does not stretch them",
+    shape(beside.filter((r) => r.h !== 20)) === "90x90,2",
+    beside
+  );
+  // A render with no size on an axis gives an fr no room there.
+  const pair = (wrap: boolean) =>
+    layer(one, [
+      spread({ dir: "x", spacing: 0, wrap } as any, [cell(), cell()]),
+    ]);
+  for (const [w, h] of [[100], [undefined, 100], []] as (
+    | number
+    | undefined
+  )[][])
+    check(
+      `a render of ${w} by ${h}`,
+      rects(await draw(pair(true), w, h)).every((r) => r.w! > 0 && r.h! > 0)
+    );
+}
+
+console.log("\n# a chart with its own size and axes");
+{
+  const panel = (w: number, h: number, axes: boolean, fill: string) =>
+    chart(
+      ["Bass", "Perch", "Trout"].map((species, i) => ({
+        species,
+        count: 9 + i,
+      })),
+      { w, h, axes }
+    )
+      .flow(spread({ by: "species", dir: "x" }))
+      .mark(rect({ h: "count", fill }));
+  const pick = async (tall: number) => {
+    const { value } = await quietly(() =>
+      draw(
+        layer([
+          bestFit([
+            panel(200, tall, true, "red"),
+            panel(60, 30, false, "blue"),
+          ]),
+        ]),
+        300,
+        200
+      )
+    );
+    return rects(value).some((r) => r.style.fill === "red") ? "large" : "small";
+  };
+  check("fits with its axes", (await pick(100)) === "large");
+  check("does not fit with its axes", (await pick(190)) === "small");
+}
+
+console.log("\n# a text in a box, by its anchor");
+{
+  const words = "Fish caught in six lakes";
+  const width = { start: 0, middle: 0.5, end: 1 } as const;
+  const xs = async (spec: any, w?: number) =>
+    [...new Set(texts(await draw(spec, w, 100)).map((t) => t.x!))].map(
+      (x) => Math.round(x * 100) / 100
+    );
+  for (const textAnchor of ["start", "middle", "end"] as const) {
+    const type = (options: any) =>
+      text({ text: words, w: 100, textAnchor, ...options } as any);
+    // The rect keeps x: 0 at the left of the drawing.
+    const placed = (options: any) =>
+      xs(
+        layer([
+          rect({ x: 0, y: 90, w: 300, h: 5 }),
+          type({ y: 0, wrap: true, ...options }),
+        ])
+      );
+    const large = { font: { size: fr(1) }, h: 60 };
+    const at = 100 * width[textAnchor];
+    const got = {
+      x: await placed({ x: 120 }),
+      cx: await placed({ cx: 120 }),
+      "x, type of fr": await placed({ x: 120, ...large }),
+      "x, type of fr on one row": await placed({
+        x: 120,
+        ...large,
+        wrap: false,
+      }),
+      "in a row": await xs(
+        spread({ dir: "x", spacing: 10 }, [
+          rect({ w: 20, h: 20 }),
+          type({ wrap: true }),
+          rect({ w: 20, h: 20 }),
+        ])
+      ),
+    };
+    const want = {
+      x: [120],
+      cx: [70 + at],
+      "x, type of fr": [120],
+      "x, type of fr on one row": [120],
+      "in a row": [30 + at],
+    };
+    check(
+      `${textAnchor}: x is the anchor, and the rows align on it`,
+      JSON.stringify(got) === JSON.stringify(want),
+      { got, want }
+    );
+  }
+}
+
 console.log("\n# loose gaps and slack");
 {
   const three = (options: any) =>
