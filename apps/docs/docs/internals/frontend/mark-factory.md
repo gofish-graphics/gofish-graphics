@@ -498,24 +498,22 @@ methods:
   that is another mark, moved (`.translate`) or with others attached to it
   (`attach`, `.anchors`), the tooltip is that mark's, wherever it is in the
   chain (`marks/describedMark.ts`). The mark
-  also reads its chart's focus, so a change of focus re-runs the chart, and
-  a chart whose resolve read no focus lowers no tooltip layer
-  (`hasTooltips`). The render lowers the box after the labels, as a layer over its selection (`tooltipLayer` in
-  `ast/tooltip/tooltip.ts`, through `lowerSelectionLayers`, see
-  [Labels](/internals/frontend/labels)): it takes the requests off the
-  tree, hands the chart's focus every mark with a tooltip, selects the first mark
-  with the focused key, and draws a box beside it on the render root, so
-  the box paints over the marks, their labels and the chrome. With no focus
-  nothing is lowered. The box is ordinary marks (an `enclose` of two
-  `spread` columns of `text`), and it is ink (`inkOn`) that takes no
-  pointer. A post-solve constraint, `tooltipPlace` (`place.ts`, run after
-  `labelPlace`), seats it: right of the mark, else left, centered on its
+  also registers its chart's focus, the input a pointer moves
+  (see [Reactivity](/internals/frontend/reactivity)). The box is not in the
+  chart's tree. `tooltipItems` (`ast/tooltip/tooltip.ts`) draws it over the
+  chart on screen, when the focus changes and at the end of a render that has
+  one, so opening it moves nothing and the chart is not laid out again
+  ([The kept frame](/internals/core/rendering#the-kept-frame)). It paints over
+  the marks, their labels and the chrome. The box is ordinary marks (an
+  `enclose` of two `spread` columns of `text`), laid out alone, and no
+  pointer lands on it. It describes the first mark with the focused key, which
+  it reads through a ref made as `selectAll` makes one. That ref is in no
+  tree, so it stands on the canvas: its box is where the chart draws the mark,
+  through a coordinate space too. `seatBeside` (`place.ts`) says where the box
+  goes: right of the mark, else left, centered on its
   row; else under or over it, flush with its end; else moved into the
-  graphic's box. On a row of a line it seats the box beside the row's
-  point instead, with a marker on the point (see
-  [Reactivity](/internals/frontend/reactivity)). The box and the marker are
-  overlays (`GoFishNode.overlay`): no pointer lands on them, and the canvas
-  is sized without them. The row values come from `content.ts`:
+  graphic's box. On a row of a line it goes beside the row's
+  point instead, with a marker on the point. The row values come from `content.ts`:
   with no list, every field with one value on the mark's rows, and a size
   or position channel's field with the value it draws, inferred as the
   channel infers it (a sum for a size). On a node drawn through its rows

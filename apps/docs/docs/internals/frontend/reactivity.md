@@ -267,9 +267,14 @@ the side table, `paintSVG`, and Solid.
 `InteractionRuntime` (`runtime.ts`) has exactly three jobs and never touches the
 layout pipeline:
 
-1. **rAF-coalesced re-render scheduler.** `invalidate()` schedules one re-render
-   per animation frame; while one is running, further invalidations set a
-   `dirty` flag so the latest state wins and a single follow-up run picks it up.
+1. **rAF-coalesced scheduler.** `invalidate()` marks the whole chart out of
+   date, because its spec read something that changed, and
+   `invalidate(part)` marks one part of the frame on screen (a `FramePart`,
+   today only a tooltip's box, see [below](#a-tooltip-s-focus-is-an-input)).
+   One run per animation frame does what is out of date again. If the whole
+   chart is, the run is a full re-render, which covers every part. Otherwise
+   each part redoes itself over the kept frame. What goes out of date during
+   a run waits for a single follow-up run, so the latest state wins.
    In a hidden tab (where browsers throttle rAF to zero) it falls back to a
    timeout so headless drivers and backgrounded views don't freeze. The
    re-render thunk (`setRerender`, wired by the render terminal) rebuilds the
@@ -280,7 +285,7 @@ layout pipeline:
    does nothing when it fires.
 2. **Delegated event dispatch.** `attachHost` puts one listener per event type
    (`pointermove/down/up/leave`, `wheel`) on the chart's container and fans
-   each event whose target is in the current `<svg>` (`attachSVG`) out to every
+   each event whose target is in the current `<svg>` (`attachFrame`) out to every
    registered input, with a `data-gf-id` hit-test resolving the display item
    (and thus datum) under the pointer. The listeners are on the container
    because a re-run replaces the svg: a pointer over the old svg is over none
@@ -303,9 +308,12 @@ layout pipeline:
    a row's item, with that row's datum. `nodeOfItem` gives the node's uid back,
    which is how a tooltip on a chart finds the marks inside it.
 
-There is **no** caching, no partial layout: any pipeline-dependency change re-runs
+There is **no** partial layout: any pipeline-dependency change re-runs
 everything. That is the point of v1 — correctness first, with the read-location
-split positioned so incremental layout can slot in later.
+split positioned so incremental layout can slot in later. What is kept between
+runs is the frame on screen (`KeptFrame`, see
+[Rendering](/internals/core/rendering#the-kept-frame)), for the parts that are
+drawn over it.
 
 ## Recorded scales → frame conversions
 
@@ -347,17 +355,18 @@ code (a bare `createEffect`) never attaches, so `dataPos()`/`currentData()` retu
 ## A tooltip's focus is an input
 
 A mark's `.tooltip()` (#1395) needs to know which of its marks the pointer is
-on. That is an input like the others, `TooltipFocus` (`tooltipFocus.ts`), and
-nothing about the runtime is special to it. A mark with `.tooltip()` reads
-its chart's focus as it resolves (`focus.read(registrar)` in `recordTooltip`):
-the input registers itself, since no spec code reads it, and the chart becomes
-a reader of its key. The tooltip's lowering (`ast/tooltip/tooltip.ts`) hands
-the focus a function that lists the marks with a tooltip in the whole render (`focus.use(() => marks)`), one for each row of a node that holds many. The focus calls it at the first pointer event on a frame, so a chart nobody points at makes no keys and no candidates.
-A resolve can lay its chart out
-more than once and paint an earlier run than the last (a spec
-with choices is laid out once per straightline spec tried), so the focus keeps the marks of
-every lowering since the last frame, and the next frame reads them all: only
-the painted run's nodes have items in it. One focus lives per chart
+on. That is an input like the others, `TooltipFocus` (`tooltipFocus.ts`), with
+one difference: no spec reads it. What a change of focus makes out of date is
+the box, which is a part of the frame (`FramePart`), so the chart is not run
+again. A mark with `.tooltip()` registers
+its chart's focus as it resolves (`recordTooltip`), and the frame that is
+published carries a function that lists the marks with a tooltip in it
+(`InteractionFrame.tooltips`), one for each row of a node that holds many. The
+focus calls it at the first pointer event on a frame, so a chart nobody points
+at makes no keys and no candidates, and it makes them once per frame, however
+often the box moves. A resolve can lay its chart out more than once (a spec
+with choices is laid out once per straightline spec tried). Only the layout
+that is painted publishes a frame, so only its marks are listed. One focus lives per chart
 (`focusOf`), for every `.tooltip()` in it, so one pointer opens one box, and
 the focus outlives the resolves that make every node anew. It is not one per
 `.tooltip()` call because a call is not stable across resolves: a call
@@ -384,9 +393,9 @@ last item each drew in the frame, which the bake has already sorted by
 inside, the one on top.
 On each pointer event it runs the focus behavior (`focus.ts`, by default
 `Focus.first([Focus.hit(), Focus.closest({stickiness: 4})]).within(16).snap(4)`),
-and it invalidates its readers only when
+and it has the box drawn again only when
 the focused key, or the focused point, changes. Thirty moves across
-three bars re-run the chart twice. A key is the JSON of the mark's
+three bars draw it twice. A key is the JSON of the mark's
 `.tooltip()` call (the wire of the mark it is chained on and its field list)
 and of the mark's rows (a ref or node by its rows, a date by its instant), so
 two marks of one call drawn from equal rows are one candidate, and the marks
@@ -414,7 +423,7 @@ crossing a gap never closes the box, and less than the hole of a donut.
 Observable Plot's pointer uses 40 px to a point's center, Plotly's
 `hoverdistance` 20 px.
 
-The open box (the box the layer drew in the last frame) is
+The open box is
 no pointer target: the behavior runs on the frame's geometry as if the box
 were not there, so a mark or a row under it is reached, and the box is open
 exactly when the behavior chooses a mark. A pointer over the box with no
@@ -437,13 +446,13 @@ item (`displayList/drawnRowPoints.ts`), and the focus reads the points there as
 it reads the item's `d`. They are worked out only when the focus reads them, so
 a long line that nobody points at makes none. `.snap(stickiness)` runs the inner behavior to pick a line,
 then picks that line's nearest point, with the current point's head start.
-The focus on a line is the line's key and the row's index, so moving along a line re-runs the chart once per row
+The focus on a line is the line's key and the row's index, so moving along a line draws the box again once per row
 crossed, and not while the nearest row stays the same. The focus keeps the
-row's index, not the row: the next resolve makes the tree the box is drawn
-in, and a flow that makes its rows anew (a `derive` that copies them, any
-Python `derive`) gives it new row objects, so the lowering reads the row at
-that index in the new mark's rows (`rowAt`). The box shows that
-row (`tooltipContent(request, point)`), and `tooltipPlace` seats it beside
+row's index, not the row: a box that is open when the chart re-renders is
+drawn over the new tree, and a flow that makes its rows anew (a `derive` that
+copies them, any Python `derive`) gives it new row objects, so the row is read
+at that index in the new mark's rows (`rowAt`). The box shows that
+row (`tooltipContent(mark, row)`), and `seatBeside` seats it beside
 the row's point, read from the line's geometry (`rowPoints`), with a marker
 on the point, a white circle in the line's stroke (each drawn point keeps
 the stroke of the item that drew it). In a future API this would read

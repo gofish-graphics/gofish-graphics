@@ -6,7 +6,6 @@ status: draft
 covers:
   - packages/gofish-graphics/src/ast/labels/elaborate.tsx
   - packages/gofish-graphics/src/ast/selectionLayer.ts
-  - packages/gofish-graphics/src/ast/tooltip/tooltip.ts
   - packages/gofish-graphics/src/ast/labels/labelPlacement.ts
   - packages/gofish-graphics/src/ast/labels/autoLabelColor.ts
   - packages/gofish-graphics/src/ast/labels/labelNode.tsx
@@ -70,7 +69,7 @@ node's chrome rings, so at layout time the rings seat their axes, titles, and
 legend past it.
 
 The pass is `.label()` lowered as a **layer over its selection**, the rewrite
-`src/ast/selectionLayer.ts` holds for every modifier that draws over the
+`src/ast/selectionLayer.ts` holds for a modifier that draws over the
 nodes it is chained on. `lowerSelectionLayers` takes a `SelectionLayer`: how
 to take the modifier's stamps off the tree (`take`), the node each stamp is
 drawn over (`target`), and the tier to draw over one chart's selection
@@ -236,15 +235,12 @@ after chrome. Until then the label tier is drawn by
 `lowerSelectionLayers`, the one lowering every modifier of this kind
 shares (#803).
 
-`.tooltip()` is its second user (`tooltipLayer` in `ast/tooltip/tooltip.ts`,
-lowered after the labels). Its stamps are the requests its marks recorded,
-and its selection is the mark the pointer focuses, so with no focus it takes
-nothing and lowers nothing. Its tier is a ref to that mark and the box beside
-it. It differs from a label in where the tier goes: a `SelectionLayer` may
-name its own `home`, and a tooltip's is the render root. Its box is ink and
-is drawn over the whole graphic, so it paints over the chrome and stays
-inside the graphic, not inside the mark's chart. A label keeps the default,
-`homeOf`, since a label takes room in its chart.
+`.tooltip()` means a layer over its selection too, the mark the pointer
+focuses, but it is not lowered here. A label takes room in its chart, so it has
+to be laid out with it. A tooltip's box takes no room and nothing reads it, so
+it is laid out alone and drawn over the chart on screen (see
+[The Mark Factory](/internals/frontend/mark-factory) and
+[Rendering](/internals/core/rendering#the-kept-frame)).
 
 ## Position vocabulary → constraints
 

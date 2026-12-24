@@ -10,6 +10,8 @@ covers:
   - packages/gofish-graphics/src/ast/choice/score.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
   - packages/gofish-graphics/src/ast/displayList/paintSVG.ts
+  - packages/gofish-graphics/src/ast/displayList/patchSVG.ts
+  - packages/gofish-graphics/src/ast/keptFrame.ts
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
   - packages/gofish-graphics/src/ast/displayList/lowerHelpers.ts
   - packages/gofish-ir/src/display-list/schema.ts
@@ -172,10 +174,10 @@ alongside the labeled mark's own fragment (`lowerLabelItems`); a label is now
 (`src/ast/labels/elaborate.tsx`, the same technique `elaborateChrome` uses for tick
 labels), so by the time `bake`/`INTERNAL_lower` see the tree, a label is just an
 ordinary sibling shape with its own `_lower` fragment.
-A tooltip's box is lowered the same way, after the labels
-(`src/ast/tooltip/tooltip.ts`): by the time the tree is lowered, it is an
-`enclose` of texts on the render root, painted last, with a circle on the
-point of a line's focused row.
+A tooltip's box is not in the tree at all. It is an `enclose` of texts, with a
+circle on the point of a line's focused row, that is laid out and lowered as a
+drawing of its own and painted after the chart's items (see [The kept
+frame](#the-kept-frame)).
 
 The display list is the **concatenation of every node's fragment**. A node with no
 `_lower` draws only its children, which `bake` lowers directly, so it reaches
@@ -309,8 +311,8 @@ flat-absolute fold cannot express on its own:
   A `chart`'s `effect` covers the chart with its chrome: the axes pass moves
   it onto the outermost chrome ring (`wrapPreservingIdentity`'s
   `carryEffect`, in `axes/elaborate.tsx`), and the label tier, which sits
-  inside the chart, is filtered with it. A tooltip is an overlay over the
-  render root and is never filtered. A
+  inside the chart, is filtered with it. A tooltip is drawn over the
+  chart and is never filtered. A
   filtered node is a bake boundary (`GoFishNode.isBakeBoundary()`): a filtered `layer`
   lowers its own subtree, so the filter sees it as one picture, and a filtered
   node with no lowering of its own (a `spread` a `createMark` returns) lowers its
@@ -510,7 +512,7 @@ dead-code-eliminated from the published build — see
 
 The [reactive layer](/internals/frontend/reactivity) threads an optional
 `InteractionRuntime` through `render()`. When it is present (a chart read a
-signal during resolve), three things change; when it is absent — the common case
+signal during resolve), these things change; when it is absent — the common case
 — paint is **byte-identical** to a non-interactive build.
 
 - **`data-gf-id`.** The writer's `interactive` option writes each item's `id` as a
@@ -541,6 +543,8 @@ signal during resolve), three things change; when it is absent — the common ca
   the new one into that same object. When a different chart takes the
   container over, the old chart is torn down entirely: its root and its
   runtime, which detaches its listeners and drops it from every input it read.
+- **The kept frame.** After painting, `render()` hands the runtime a
+  `KeptFrame` (below).
 - **The `View` handle.** `gofish()` returns a `View` for the chart it mounted:
   `{ container, warnings, diagnostics, unmount() }`. `warnings` reads the chart state's
   latest layout warnings, which each layout replaces (see
@@ -574,6 +578,41 @@ signal during resolve), three things change; when it is absent — the common ca
   only ticks while something reads it (see the timer section of
   [Reactivity](/internals/frontend/reactivity)), so a timer whose last reader
   was the unmounted chart stops.
+
+### The kept frame
+
+A live chart keeps what its last full render made for as long as that is on
+screen: the laid-out tree, its display items and the painted `<svg>`
+(`KeptFrame`, `ast/keptFrame.ts`). A part of the chart can then be done again
+without the rest, and the runtime's scheduler asks for it
+(`FramePart.redraw(frame)`, see [Reactivity](/internals/frontend/reactivity)).
+None of what is kept is changed. A part reads the tree, and gives another list
+of items to show.
+
+The one part today is a tooltip's box. `drawTooltip()` is the only way it is
+drawn. The scheduler calls it when the focus changes, and `render()` calls it at the end
+of each full render, which may have a box open. It makes the box, runs it
+through the same pipeline as any chart (`runLayout`), reads where the described
+mark is in the kept tree, and lowers the box there (`tooltipItems` in
+`ast/tooltip/tooltip.ts`). What the `<svg>` then shows is the chart's items,
+the same objects, followed by the box's. The box's layout waits for the page's
+fonts, so a drawing can end after the pointer moved on. Each drawing is
+counted, and only the last one asked for is shown. A frame is gone when its Solid
+root is disposed, which a full re-render, an unmount and a takeover of the
+container all do, and a frame that is gone shows nothing.
+
+`patchSVG` (`displayList/patchSVG.ts`) makes the `<svg>` show the new list. An
+item is never changed once it is painted, so an item that is the same object as
+before keeps its element, with its live channels running. It skips what the two
+lists share at both ends, and finds the elements of the rest from the last one
+back, so a change at the end of the list costs one comparison per item and no walk of
+the DOM. Each new item is painted by `paintSVG` on its own, under a Solid root of
+its own, so its defs and its live channels go when it does. The defs and the live
+channels of an item of the first paint stay until the whole frame goes. No
+chart item is replaced today.
+
+The cost of a hover on a large chart is then the browser's: an `<svg>` is
+repainted as a whole when one element in it changes.
 
 The mechanism is: `data-gf-id` is the hit-test hook; the side table + JSX
 attribute calls are the paint reactivity; the runtime carries neither — it owns

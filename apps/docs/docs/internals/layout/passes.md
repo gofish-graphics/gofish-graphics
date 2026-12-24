@@ -1210,9 +1210,7 @@ a shape's outline, drawn past its box: the drawing is the hull of the root's
 box, of every ink child's box, and of every node's box grown by its outline.
 A coordinate space's box stands for its interior, and a node that clips its
 content to its box (an `intersect`, `subtract` or `atop` composite: `GoFishNode.clipsToBox`)
-draws nothing past it. An overlay (`GoFishNode.overlay`: a tooltip's box and
-the marker on a line's point) is drawn over the graphic and left out, so
-opening a tooltip never resizes the canvas. The claim walk records the layers that found ink
+draws nothing past it. The claim walk records the layers that found ink
 children on the render session, and layout records whether a shape draws an
 outline, so a render with neither skips the walk. A literal start or
 pixel offset (`spread({ y: 50 })`, `.translate()`) moves a box, and its claim
@@ -1359,7 +1357,7 @@ helper, which falls back to the box when the node does not answer, except
   its outline. Only the shape form of `line` built from rows answers it
   (`Band`), with each row on its drawn edge; a ribbon is a region and a line
   drawn from a function has no rows, so neither does. A tooltip seats a
-  row's box beside its point (`tooltipPlace`). It has no fallback.
+  row's box beside its point (`seatBeside`). It has no fallback.
 
 - A node definition may pass a `geometry` function next to `lower`. `ellipse`
   answers with the circle of its larger radius and its sampled outline,
