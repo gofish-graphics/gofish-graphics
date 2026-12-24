@@ -651,6 +651,87 @@ ${ul(
 )}
 </section>`;
 
+const pair = (k, note) =>
+  `<div class="plate bf">${[
+    ["today", "Today"],
+    ["prop", "Proposed"],
+  ]
+    .map(
+      ([v, t]) =>
+        `<figure class="bf-p"><figcaption>${t}, ${k.replace("x", " by ")}</figcaption><img src="img/inner-${k}-${v}.png" width="${Math.round((+k.split("x")[0] + 16) * 0.62)}" alt="The poster at ${k.replace("x", " by ")}, ${t.toLowerCase()}"/></figure>`
+    )
+    .join("")}</div><p class="caption">${c(note)}</p>`;
+const inner = `
+<section class="prose-w">
+<h2>Choices inside choices</h2>
+${p(
+  "A proposal from December 24. It is not in the PR. The pictures are from a prototype.",
+  "The poster example chooses twice. Inside, the title picks its line breaks and the charts pick how many go in a row, so each is as large as it can be. Outside, the title goes above the charts or beside them. The outer choice should pick whichever makes the title and the charts larger, but it cannot. A layer with its own `minimize` hides everything in it, so the outer choice sees only a full box either way. That is why the poster needed a cost of its own, which prefers parts three times as wide as tall."
+)}
+<h3 id="inner-rules">The proposal: three rules, no new syntax</h3>
+<ol>
+<li>${c("**A cost counts everything drawn in its box, also what an inner choice settled.** The inner `minimize` still decides the inner choice. It no longer hides the result.")}</li>
+<li>${c("**`Cost.shrink()` compares sizes by ratio, not by pixels.** Type 10% larger and charts 10% larger count the same. Today it adds up pixels, so a chart 100 px wide outweighs a title set in 30 px type.")}</li>
+<li>${c("**An `fr` that only divides up what is left is not a size.** In a column, `h: fr(1)` takes the leftover height, and that says nothing about how large the content is. Type counts, data counts, and `fr` counts where it sets the size of the parts of a wrap.")}</li>
+</ol>
+${p("The poster then needs no cost of its own, and the default one works:")}
+</section>
+<div class="syntax">${await js(`// today
+const wideParts = {
+  box: ({ root, width, height }) =>
+    root ? 0 : Math.abs(Math.log(width / height / 3)),
+};
+layer({ minimize: [Cost.overflow(), wideParts] }, [bestFit([above, beside])]);
+
+// proposed
+layer([bestFit([above, beside])]);`)}</div>
+<section class="prose-w"><h3 id="inner-pictures">What it changes</h3>
+${p('I drew the second spec, with the default cost, at ten sizes. In these pictures "today" is that spec under today\'s rules. The pick changed at four sizes: these three, and 480 by 226. It stayed the same at five. The tenth, 420 by 420, crashes under both, which is a separate bug being fixed in the PR.')}
+</section>
+${pair("300x500", "Today the title and the charts are each squeezed into a narrow column.")}
+${pair("540x430", "The charts are 3% smaller than in today's pick and the title is 5% larger, so by ratio the title above wins, narrowly.")}
+${pair("900x300", "Both are larger with the title above: the charts by 7%, the title by 1%.")}
+<section class="prose-w">
+${p("None of the 51 stories for `bestFit` changed, the showcase ones included.")}
+<h3 id="inner-why">Why all three rules</h3>
+${p("At 540 by 430, dropping any one of them gives the wrong pick. The numbers are the scales in the two layouts:")}
+</section>
+${table(
+  ["Scale, in px", "Title above", "Title beside", "Larger"],
+  ["type of the title", "32.2", "30.7", "above"],
+  ["one `fr` of a chart", "104", "107.5", "beside"],
+  ["the two added", "136.2", "138.2", "beside, by adding pixels"],
+  ["the two multiplied, i.e., by ratio", "3349", "3300", "above"],
+  [
+    "leftover height given to the title",
+    "72",
+    "333",
+    "beside, by far, though the title is smaller",
+  ]
+)}
+<section class="prose-w">
+<h3 id="inner-law">What it means for \`minimize\`</h3>
+${p(
+  "An inner `minimize` would then only say what is best inside. Stating the same cost inside as outside should change nothing when the inner room is fixed, because a sum is least when each part of it is. So you would add an inner `minimize` only to want something different there.",
+  "That is not true in practice yet. Without its inner `minimize` options, the poster runs into the limit of 64 layouts, and at several sizes it crashes. Those are limits of the search, not of the rules."
+)}
+<h3 id="inner-alternatives">What else I considered</h3>
+${ul(
+  "**A cost for empty paper.** It would need a definition of what counts as empty, e.g., inside a line chart. Larger content already means less empty paper.",
+  "**An option to show or hide what is inside.** It is one more thing to learn, and I have no example that wants the inside hidden.",
+  "**Passing the inner cost up as a number.** A paragraph's badness and a chart's shrink are in different units, so they cannot be added."
+)}
+<h3 id="inner-cost">What it would take</h3>
+${ul(
+  "Rules 1 and 3 are small changes to how a finished layout is charged. The solver has to charge the same way.",
+  "Rule 2 is more work in the solver, whose charges are straight lines in the scale, and a ratio is not one. With one scale the pick is the same either way. With several, the settled ones are plain numbers. I think that is enough, but the prototype did not test it: there the outer choice was made by comparing finished layouts.",
+  "A cost term you write yourself would see more boxes than before, since the inner ones are no longer hidden."
+)}
+<h3 id="inner-taste">What it does not fix</h3>
+${p("At 640 by 360 it still picks the title on seven lines beside the charts, because both are nearly the same size as above. Someone who wants a title on few lines would still have to say so in the cost.")}
+</section>
+${pair("640x360", "The pick is the same under both.")}`;
+
 const file = new URL("../index.html", import.meta.url),
   START = "<!-- bf:start, written by best-fit/page.mjs -->",
   END = "<!-- bf:end -->";
@@ -661,6 +742,6 @@ writeFileSync(
   file,
   page.slice(0, a) +
     START +
-    `\n<div class="tab" data-tab="syntax">${syntax}</div>\n<div class="tab" data-tab="design">${design}</div>\n` +
+    `\n<div class="tab" data-tab="syntax">${syntax}</div>\n<div class="tab" data-tab="design">${design}</div>\n<div class="tab" data-tab="inner">${inner}</div>\n` +
     page.slice(b)
 );

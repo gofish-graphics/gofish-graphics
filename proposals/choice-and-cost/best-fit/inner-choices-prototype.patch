@@ -1,0 +1,62 @@
+diff --git a/packages/gofish-graphics/src/ast/choice/cost.ts b/packages/gofish-graphics/src/ast/choice/cost.ts
+index ebcdbbfb0..2378c26ad 100644
+--- a/packages/gofish-graphics/src/ast/choice/cost.ts
++++ b/packages/gofish-graphics/src/ast/choice/cost.ts
+@@ -154,7 +154,7 @@ export const shrink = (): CostTerm => ({
+   kind: "shrink",
+   monotone: true,
+   reads: ["scale"],
+-  box: ({ scale }) => (scale === undefined ? 0 : charge(times(-1, len(scale)))),
++  box: ({ scale }) => (scale === undefined ? 0 : (globalThis as any).__prop && isNumber(len(scale)) ? -Math.log(scale) : charge(times(-1, len(scale)))),
+ });
+ 
+ /** 1 for each new row. */
+diff --git a/packages/gofish-graphics/src/ast/choice/finishedCost.ts b/packages/gofish-graphics/src/ast/choice/finishedCost.ts
+index b100f9be6..baab8bbf0 100644
+--- a/packages/gofish-graphics/src/ast/choice/finishedCost.ts
++++ b/packages/gofish-graphics/src/ast/choice/finishedCost.ts
+@@ -151,14 +151,14 @@ function chargesOf(
+           height: sizeOf(n, 1),
+           room: width,
+           tall,
+-          scale: nested ? undefined : scale,
++          scale: nested && !(globalThis as any).__prop ? undefined : scale,
+           root: n === top,
+           past: n === top ? drawnPast(root, top, warnings, said) : 0,
+           overlap: n === top ? overlapOf(collectLabelBoxes(top)) : 0,
+         });
+       if (n === top) chargeRow(onlyRow(sizeOf(n, 0), width ?? Infinity));
+       // Outside a solve only its box is seen.
+-      if (nested) return;
++      if (nested && !(globalThis as any).__prop) return;
+     }
+     const rows = rowsOf(n);
+     if (rows !== undefined) {
+@@ -332,7 +332,9 @@ export function scaleOf(root: GoFishNode, n: GoFishNode): number | undefined {
+   const box = n.dressedBox();
+   if (box.textScale !== undefined) return box.textScale;
+   if (box.arrangement?.springs) return undefined;
+-  const [x, y] = fitsOf(root, n);
++  const [x, y] = fitsOf(root, n).map((f, i) =>
++    (globalThis as any).__prop && isFree(root, box, i as 0 | 1) ? undefined : f
++  );
+   return bothScales(x?.sigma, y?.sigma);
+ }
+ 
+@@ -415,3 +417,16 @@ const drawnPast = (
+ ): number =>
+   chosenPastMarks(root) +
+   (top === root ? Math.max(0, overflowOf(warnings) - said) : 0);
++
++const isFree = (root: GoFishNode, box: GoFishNode, axis: 0 | 1): boolean => {
++  if (box.tiesShares()) return false;
++  const wrapped = new Set<unknown>(
++    (root.tryGetRenderSession()?.wraps ?? []).flatMap(({ wrapRequest }) =>
++      "nodes" in wrapRequest!.blocks ? wrapRequest!.blocks.nodes : []
++    )
++  );
++  return [...breadthFirst(box)].some(
++      (c) => c !== box && c.shareWeight(axis) !== undefined && !wrapped.has(c) &&
++        (c.parent as any)?.scopeOf(axis) === box
++    );
++};

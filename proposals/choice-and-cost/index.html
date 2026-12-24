@@ -656,12 +656,16 @@
       <header class="prose">
         <h1>Choice, cost and wrap</h1>
         <p class="status">
-          A proposal for <code>bestFit</code> and <code>wrap</code> in GoFish,
-          updated 2026-12-23. Not signed off and not built.
+          <code>bestFit</code> and <code>wrap</code> in GoFish, updated
+          2026-12-24. They are built in PR #1536, which goes by newer names:
+          <code>cost</code> is now <code>minimize</code>, and
+          <code>Cost.largest()</code> is <code>Cost.shrink()</code>. The tab
+          Choices inside choices is a new proposal, not signed off.
         </p>
       </header>
       <nav class="tabs" aria-label="Parts of this page">
         <a href="#syntax">The syntax</a><a href="#design">The design</a
+        ><a href="#inner">Choices inside choices</a
         ><a href="#december-4">December 4 proposal</a>
       </nav>
       <!-- bf:start, written by best-fit/page.mjs -->
@@ -5388,6 +5392,271 @@
             </li>
           </ul>
         </section>
+      </div>
+      <div class="tab" data-tab="inner">
+        <section class="prose-w">
+          <h2>Choices inside choices</h2>
+          <p>
+            A proposal from December 24. It is not in the PR. The pictures are
+            from a prototype.
+          </p>
+          <p>
+            The poster example chooses twice. Inside, the title picks its line
+            breaks and the charts pick how many go in a row, so each is as large
+            as it can be. Outside, the title goes above the charts or beside
+            them. The outer choice should pick whichever makes the title and the
+            charts larger, but it cannot. A layer with its own
+            <code>minimize</code> hides everything in it, so the outer choice
+            sees only a full box either way. That is why the poster needed a
+            cost of its own, which prefers parts three times as wide as tall.
+          </p>
+          <h3 id="inner-rules">The proposal: three rules, no new syntax</h3>
+          <ol>
+            <li>
+              <b
+                >A cost counts everything drawn in its box, also what an inner
+                choice settled.</b
+              >
+              The inner <code>minimize</code> still decides the inner choice. It
+              no longer hides the result.
+            </li>
+            <li>
+              <b
+                ><code>Cost.shrink()</code> compares sizes by ratio, not by
+                pixels.</b
+              >
+              Type 10% larger and charts 10% larger count the same. Today it
+              adds up pixels, so a chart 100 px wide outweighs a title set in 30
+              px type.
+            </li>
+            <li>
+              <b
+                >An <code>fr</code> that only divides up what is left is not a
+                size.</b
+              >
+              In a column, <code>h: fr(1)</code> takes the leftover height, and
+              that says nothing about how large the content is. Type counts,
+              data counts, and <code>fr</code> counts where it sets the size of
+              the parts of a wrap.
+            </li>
+          </ol>
+          <p>
+            The poster then needs no cost of its own, and the default one works:
+          </p>
+        </section>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">// today</span><span class="ln">const wideParts = {</span><span class="ln">  box: ({ root, width, height }) =&gt;</span><span class="ln">    root ? 0 : Math.abs(Math.log(width / height / 3)),</span><span class="ln">};</span><span class="ln">layer({ minimize: [Cost.overflow(), wideParts] }, [bestFit([above, beside])]);</span><span class="ln"></span><span class="ln">// proposed</span><span class="ln">layer([bestFit([above, beside])]);</span></code></pre>
+        </div>
+        <section class="prose-w">
+          <h3 id="inner-pictures">What it changes</h3>
+          <p>
+            I drew the second spec, with the default cost, at ten sizes. In
+            these pictures "today" is that spec under today's rules. The pick
+            changed at four sizes: these three, and 480 by 226. It stayed the
+            same at five. The tenth, 420 by 420, crashes under both, which is a
+            separate bug being fixed in the PR.
+          </p>
+        </section>
+        <div class="plate bf">
+          <figure class="bf-p">
+            <figcaption>Today, 300 by 500</figcaption>
+            <img
+              src="img/inner-300x500-today.png"
+              width="196"
+              alt="The poster at 300 by 500, today"
+            />
+          </figure>
+          <figure class="bf-p">
+            <figcaption>Proposed, 300 by 500</figcaption>
+            <img
+              src="img/inner-300x500-prop.png"
+              width="196"
+              alt="The poster at 300 by 500, proposed"
+            />
+          </figure>
+        </div>
+        <p class="caption">
+          Today the title and the charts are each squeezed into a narrow column.
+        </p>
+        <div class="plate bf">
+          <figure class="bf-p">
+            <figcaption>Today, 540 by 430</figcaption>
+            <img
+              src="img/inner-540x430-today.png"
+              width="345"
+              alt="The poster at 540 by 430, today"
+            />
+          </figure>
+          <figure class="bf-p">
+            <figcaption>Proposed, 540 by 430</figcaption>
+            <img
+              src="img/inner-540x430-prop.png"
+              width="345"
+              alt="The poster at 540 by 430, proposed"
+            />
+          </figure>
+        </div>
+        <p class="caption">
+          The charts are 3% smaller than in today's pick and the title is 5%
+          larger, so by ratio the title above wins, narrowly.
+        </p>
+        <div class="plate bf">
+          <figure class="bf-p">
+            <figcaption>Today, 900 by 300</figcaption>
+            <img
+              src="img/inner-900x300-today.png"
+              width="568"
+              alt="The poster at 900 by 300, today"
+            />
+          </figure>
+          <figure class="bf-p">
+            <figcaption>Proposed, 900 by 300</figcaption>
+            <img
+              src="img/inner-900x300-prop.png"
+              width="568"
+              alt="The poster at 900 by 300, proposed"
+            />
+          </figure>
+        </div>
+        <p class="caption">
+          Both are larger with the title above: the charts by 7%, the title by
+          1%.
+        </p>
+        <section class="prose-w">
+          <p>
+            None of the 51 stories for <code>bestFit</code> changed, the
+            showcase ones included.
+          </p>
+          <h3 id="inner-why">Why all three rules</h3>
+          <p>
+            At 540 by 430, dropping any one of them gives the wrong pick. The
+            numbers are the scales in the two layouts:
+          </p>
+        </section>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>Scale, in px</th>
+                <th>Title above</th>
+                <th>Title beside</th>
+                <th>Larger</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>type of the title</td>
+                <td>32.2</td>
+                <td>30.7</td>
+                <td>above</td>
+              </tr>
+              <tr>
+                <td>one <code>fr</code> of a chart</td>
+                <td>104</td>
+                <td>107.5</td>
+                <td>beside</td>
+              </tr>
+              <tr>
+                <td>the two added</td>
+                <td>136.2</td>
+                <td>138.2</td>
+                <td>beside, by adding pixels</td>
+              </tr>
+              <tr>
+                <td>the two multiplied, i.e., by ratio</td>
+                <td>3349</td>
+                <td>3300</td>
+                <td>above</td>
+              </tr>
+              <tr>
+                <td>leftover height given to the title</td>
+                <td>72</td>
+                <td>333</td>
+                <td>beside, by far, though the title is smaller</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <section class="prose-w">
+          <h3 id="inner-law">What it means for `minimize`</h3>
+          <p>
+            An inner <code>minimize</code> would then only say what is best
+            inside. Stating the same cost inside as outside should change
+            nothing when the inner room is fixed, because a sum is least when
+            each part of it is. So you would add an inner
+            <code>minimize</code> only to want something different there.
+          </p>
+          <p>
+            That is not true in practice yet. Without its inner
+            <code>minimize</code> options, the poster runs into the limit of 64
+            layouts, and at several sizes it crashes. Those are limits of the
+            search, not of the rules.
+          </p>
+          <h3 id="inner-alternatives">What else I considered</h3>
+          <ul>
+            <li>
+              <b>A cost for empty paper.</b> It would need a definition of what
+              counts as empty, e.g., inside a line chart. Larger content already
+              means less empty paper.
+            </li>
+            <li>
+              <b>An option to show or hide what is inside.</b> It is one more
+              thing to learn, and I have no example that wants the inside
+              hidden.
+            </li>
+            <li>
+              <b>Passing the inner cost up as a number.</b> A paragraph's
+              badness and a chart's shrink are in different units, so they
+              cannot be added.
+            </li>
+          </ul>
+          <h3 id="inner-cost">What it would take</h3>
+          <ul>
+            <li>
+              Rules 1 and 3 are small changes to how a finished layout is
+              charged. The solver has to charge the same way.
+            </li>
+            <li>
+              Rule 2 is more work in the solver, whose charges are straight
+              lines in the scale, and a ratio is not one. With one scale the
+              pick is the same either way. With several, the settled ones are
+              plain numbers. I think that is enough, but the prototype did not
+              test it: there the outer choice was made by comparing finished
+              layouts.
+            </li>
+            <li>
+              A cost term you write yourself would see more boxes than before,
+              since the inner ones are no longer hidden.
+            </li>
+          </ul>
+          <h3 id="inner-taste">What it does not fix</h3>
+          <p>
+            At 640 by 360 it still picks the title on seven lines beside the
+            charts, because both are nearly the same size as above. Someone who
+            wants a title on few lines would still have to say so in the cost.
+          </p>
+        </section>
+        <div class="plate bf">
+          <figure class="bf-p">
+            <figcaption>Today, 640 by 360</figcaption>
+            <img
+              src="img/inner-640x360-today.png"
+              width="407"
+              alt="The poster at 640 by 360, today"
+            />
+          </figure>
+          <figure class="bf-p">
+            <figcaption>Proposed, 640 by 360</figcaption>
+            <img
+              src="img/inner-640x360-prop.png"
+              width="407"
+              alt="The poster at 640 by 360, proposed"
+            />
+          </figure>
+        </div>
+        <p class="caption">The pick is the same under both.</p>
       </div>
       <!-- bf:end -->
       <div class="tab" data-tab="december-4">
