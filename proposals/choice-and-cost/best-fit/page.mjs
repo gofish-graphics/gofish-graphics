@@ -686,7 +686,7 @@ layer({ minimize: [Cost.overflow(), wideParts] }, [bestFit([above, beside])]);
 // proposed
 layer([bestFit([above, beside])]);`)}</div>
 <section class="prose-w"><h3 id="inner-pictures">What it changes</h3>
-${p('I drew the second spec, with the default cost, at ten sizes. In these pictures "today" is that spec under today\'s rules. The pick changed at four sizes: these three, and 480 by 226. It stayed the same at five. The tenth, 420 by 420, crashes under both, which is a separate bug being fixed in the PR.')}
+${p('I drew the second spec, with the default cost, at ten sizes. In these pictures "today" is that spec under the rules of today, which mostly go by the leftover height the title is given. The pick changed at four sizes: these three, and 480 by 226. It stayed the same at five. The tenth, 420 by 420, crashes under both, which is a separate bug being fixed in the PR.')}
 </section>
 ${pair("300x500", "Today the title and the charts are each squeezed into a narrow column.")}
 ${pair("540x430", "The charts are 3% smaller than in today's pick and the title is 5% larger, so by ratio the title above wins, narrowly.")}
@@ -694,7 +694,7 @@ ${pair("900x300", "Both are larger with the title above: the charts by 7%, the t
 <section class="prose-w">
 ${p("None of the 51 stories for `bestFit` changed, the showcase ones included.")}
 <h3 id="inner-why">Why all three rules</h3>
-${p("At 540 by 430, dropping any one of them gives the wrong pick. The numbers are the scales in the two layouts:")}
+${p("Without the first rule the outer choice has no sizes to compare. The other two decide the pick at 540 by 430. These are the scales in the two layouts:")}
 </section>
 ${table(
   ["Scale, in px", "Title above", "Title beside", "Larger"],
@@ -710,7 +710,7 @@ ${table(
   ]
 )}
 <section class="prose-w">
-<h3 id="inner-law">What it means for \`minimize\`</h3>
+<h3 id="inner-law">What it means for <code>minimize</code></h3>
 ${p(
   "An inner `minimize` would then only say what is best inside. Stating the same cost inside as outside should change nothing when the inner room is fixed, because a sum is least when each part of it is. So you would add an inner `minimize` only to want something different there.",
   "That is not true in practice yet. Without its inner `minimize` options, the poster runs into the limit of 64 layouts, and at several sizes it crashes. Those are limits of the search, not of the rules."
@@ -728,7 +728,7 @@ ${ul(
   "A cost term you write yourself would see more boxes than before, since the inner ones are no longer hidden."
 )}
 <h3 id="inner-taste">What it does not fix</h3>
-${p("At 640 by 360 it still picks the title on seven lines beside the charts, because both are nearly the same size as above. Someone who wants a title on few lines would still have to say so in the cost.")}
+${p("At 640 by 360 it still picks the title on seven lines beside the charts, because the type of the title is 16% larger there and the charts are only 3% smaller. Someone who wants a title on few lines would still have to say so in the cost.")}
 </section>
 ${pair("640x360", "The pick is the same under both.")}`;
 
