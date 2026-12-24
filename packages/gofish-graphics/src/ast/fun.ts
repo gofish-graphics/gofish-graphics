@@ -182,6 +182,12 @@ function realRoots(c: readonly number[], lo: number, hi: number): number[] {
     return quadraticRoots(p[0], p[1], p[2] ?? 0)
       .filter(inside)
       .sort((a, b) => a - b);
+  // A polynomial too far from 0 at the origin to reach it has none here. Most
+  // pairs of a stack's edges are apart like this.
+  const far = Math.max(Math.abs(lo), Math.abs(hi));
+  let reach = 0;
+  for (let k = deg; k > 0; k--) reach = (reach + Math.abs(p[k])) * far;
+  if (Math.abs(p[0]) > reach) return [];
   // Every root lies within the Cauchy bound, so an infinite end is clamped.
   const bound =
     1 + Math.max(...p.slice(0, deg).map((ck) => Math.abs(ck / p[deg])));
