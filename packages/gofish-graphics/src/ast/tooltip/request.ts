@@ -178,6 +178,10 @@ const [HASHED, HASHED_DEPTH] = [32, 8];
 const DOUBLE = new Float64Array(1);
 const WORDS = new Uint32Array(DOUBLE.buffer);
 
+/** The datum of each mark a node draws, which is asked for when a mark's is
+ *  read. */
+export type Datums = { readonly size: number; at(row: number): unknown };
+
 /** The keys and the hashes of a node's marks, as far as they were asked for. */
 class RowKeys {
   readonly keys: string[] = [];
@@ -200,18 +204,17 @@ class RowKeys {
  */
 export function recordTooltip(
   node: GoFishNode,
-  datums: readonly unknown[],
+  datums: Datums,
   fields: readonly string[] | undefined,
   call: TooltipCall,
   registrar: Registrar | undefined
 ): void {
   const { wire } = call;
-  const rowsAt = (row: number) => rowsOfDatum(datums[row]);
+  const rowsAt = (row: number) => rowsOfDatum(datums.at(row));
   const throughRows = node.throughRows === true;
   if (fields !== undefined)
-    datums.forEach((_, row) =>
-      tooltipValues({ rows: rowsAt(row), wire }, fields, throughRows)
-    );
+    for (let row = 0; row < datums.size; row++)
+      tooltipValues({ rows: rowsAt(row), wire }, fields, throughRows);
   const shown = (row: number) =>
     tooltipRows({ rows: rowsAt(row), wire }, fields, throughRows);
   if (registrar === undefined) {
@@ -237,9 +240,9 @@ export function recordTooltip(
     key: (row) =>
       (kept.keys[row] ??= `${callKey(call, fields)}${rowsKey(rowsAt(row))}`),
     hash: (row) =>
-      (kept.hashes ??= Uint32Array.from(datums, (_, i) => rowsHash(rowsAt(i))))[
-        row
-      ],
+      (kept.hashes ??= Uint32Array.from({ length: datums.size }, (_, i) =>
+        rowsHash(rowsAt(i))
+      ))[row],
     // The row of a point is read as a list of one that carries the column
     // types of the mark's rows, so a time column reads in its zone, and a
     // listed field the row lacks is left out (`rowTooltipRows`).

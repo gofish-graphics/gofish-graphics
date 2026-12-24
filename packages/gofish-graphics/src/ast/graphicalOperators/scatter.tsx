@@ -22,7 +22,7 @@ import { Constraint, type ConstraintSpec } from "../constraints";
 import { axisName, childSlots } from "../constraints/shared";
 import { createOverlapConstraint } from "../constraints/overlap";
 import type { Overlap } from "../../families/overlap";
-import { channelOver } from "../columns";
+import { PerGroup } from "../columns";
 import { needsNodes, type NeedsNodes, type RowPlaces } from "../marks/rowMarks";
 
 const unwrapLodashArray = function <T>(value: T[] | Collection<T>): T[] {
@@ -211,40 +211,35 @@ const placesRows = (
     return needsNodes("the scatter moves its marks apart");
   if ([xMin, xMax, yMin, yMax].some((ends) => ends !== undefined))
     return needsNodes("the scatter places its marks across a span");
-  const centers = [x, y].filter((c) => c !== undefined) as any[][];
+  const centers = [x, y].filter((c) => c !== undefined) as any[];
   let points = true;
   mapAxisDims(
     dims ?? {},
     (values, slot) => {
       points &&= slot === "center";
-      centers.push(values as any[]);
+      centers.push(values);
     },
     SCATTER_DIMS
   );
   if (!points || centers.length !== 2)
     return needsNodes("the scatter does not center its marks on two axes");
-  if (centers.some((c) => !Array.isArray(c) || c.length !== count))
+  // A list the user wrote, or what a channel read.
+  const values = centers.map((c) =>
+    Array.isArray(c) ? new PerGroup(c) : c
+  ) as PerGroup<any>[];
+  if (!values.every((c) => c instanceof PerGroup && c.length === count))
     return needsNodes("a position is not one value per row");
   return {
-    centers: [centers[0], centers[1]],
+    centers: [values[0], values[1]],
     arrange: async (mark, placed) => {
       const { alignment: _alignment, ...rest } = box;
       const node = (await layer({ key, ...rest } as any, [mark])) as GoFishNode;
-      const drawn = <A,>(a: A): A =>
-        (placed.centers[centers.indexOf(a as any)] as A) ?? a;
       // `dims` names its axes the way the enclosing coordinate space does, so
       // which center is on which axis waits for the resolveAliases pass.
       node._elaborateInAxisScope = async (_outer, inner) => {
-        const placement = scatterAxes(
-          { x: drawn(x), y: drawn(y) },
-          dims && mapAxisDims(dims, drawn, SCATTER_DIMS),
-          inner,
-          placed.groups.length
-        );
+        const placement = scatterAxes({ x, y }, dims, inner, count);
         placement.forEach(({ center }, axis) => {
-          mark.ownDims![axis].center =
-            placed.columns[placed.centers.indexOf(center as any)] ??
-            channelOver(center!, true);
+          mark.ownDims![axis].center = placed.columns[centers.indexOf(center)];
         });
       };
       if (axes !== undefined) node._axisOverride = axisOverrideOf(axes);

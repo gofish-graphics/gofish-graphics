@@ -19,20 +19,20 @@ import {
   type SplitKey,
 } from "../ast/datumProjection";
 import { isChunk } from "../ast/data";
-import { joined, rowObjectsOf } from "../ast/rowTable";
+import { joined, rowObjectsOf, Split } from "../ast/rowTable";
 import { copyColumnTypes } from "../ast/schema";
 
 export function groupEntries<C>(
   children: C[],
   rowsOf: (child: C) => unknown[],
   by: SplitBy | undefined
-): Map<SplitKey, C[]> {
+): Split<SplitKey, C> {
   // No `by` (row identity, `chunk(1)`) or a `chunk(size)` key reads only
   // position, so it groups the children themselves, `size` at a time.
   if (by === undefined || isChunk(by))
-    return splitEntries(by, children as Record<string, unknown>[]) as Map<
+    return splitEntries(by, children as Record<string, unknown>[]) as Split<
       SplitKey,
-      C[]
+      C
     >;
   const rows = children.map(rowsOf);
   // All of the rows, with the column types each child's rows carry (a binned
@@ -67,8 +67,7 @@ export function groupEntries<C>(
     }
     group.push(child);
   });
-  for (const [key, group] of groups) if (group.length === 0) groups.delete(key);
-  return groups;
+  return Split.of([...groups].filter(([, group]) => group.length > 0));
 }
 
 /** A node's or a ref's rows: its datum (always a list), or, for an operator

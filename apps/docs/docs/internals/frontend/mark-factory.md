@@ -403,7 +403,15 @@ the same in every row is not a column, and `at` gives it back as it is, so
 the body does not ask which it has. `circle`, `ellipse`, `rect` and `blank`
 hold rows.
 
-`createMark` reads each row's channels with the rules above, over the group the row's mark is drawn for (one row of the data, or several under a `scatter` with a `by`), and `channelOver` gathers a channel's values into a column. The
+`createMark` reads each row's channels with the rules above, over the group the
+row's mark is drawn for (one row of the data, or several under a `scatter` with
+a `by`). `inferOver` (`channels.ts`) reads a column, or a function of a row,
+over every group in one pass, so no group's list is made for it. An expression
+with steps is read a group at a time. Either way the result is a `PerGroup`
+(what each group gave, and how that is made a value), and `channelOver` makes
+it a column. The operator's own positions are read the same way. Where there
+is a node per group after all, its layout function is given the values as
+lists. The
 operator gives the node its positions as a column on each axis, the centers
 in `ownDims`. So a circle with rows under a scatter is `circle({ cx, cy, r
 })` with columns: its own data places it, and the scatter's layer has one
@@ -427,7 +435,9 @@ The passes read the node like this:
   over ten thousand rows has one operand.
 
 The rows and their columns are one object, `HeldRows` (`marks/rowMarks.ts`), which
-the node is given. In a live chart it outlives the node: a re-run that has the same
+the node is given. The rows are the operator's `Split`, so a row's datum, a list,
+is made when a hit, a tooltip or a function asks for it, and is the same list
+each time. In a live chart it outlives the node: a re-run that has the same
 rows and the same channels gives the new node the same object, and with it the last
 run's boxes and display item ([What a re-run
 keeps](/internals/frontend/reactivity#what-a-re-run-keeps)).

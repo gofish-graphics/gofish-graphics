@@ -1392,7 +1392,7 @@ export class GoFishNode {
   public keyBy?: SplitBy;
   /** The key of each row's group, on a node that holds several
    *  ({@link rowCount}) whose split has a `by` ({@link keyBy}). */
-  public rowKeys?: readonly string[];
+  public rowKey?: (row: number) => string;
   public _name?: string | Token;
   public _isScope: boolean = false;
   /**
@@ -3299,13 +3299,13 @@ export class GoFishNode {
   /** The datum of one row: the mark's own, or the row's when it holds
    *  several ({@link rowCount}). It is what the row's items carry. */
   public rowDatum(row: number): any {
-    return this._held?.groups[row] ?? this.datum;
+    return this._held?.datum(row) ?? this.datum;
   }
 
   /** Make this mark hold `rows`, one per row its channels' columns have
    *  ({@link rowCount}). */
   public holdRows(rows: HeldRows): void {
-    this.rowCount = rows.groups.length;
+    this.rowCount = rows.groups.size;
     this._held = rows;
     this.uid = rows.uid ??= this.uid;
   }

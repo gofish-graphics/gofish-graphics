@@ -3304,12 +3304,20 @@ or two columns of it. `rowTable.ts` keeps a **table** beside the list, which
 holds each column that is read as one array: numbers as a `Float64Array`
 (with a mask for the missing ones, so null is never confused with NaN), text
 and booleans as a code per row and the list of distinct values. A split
-(`partitionBy`) does not copy columns. A group is the numbers of its rows in
+(`Split.by`) does not copy columns. A group is the numbers of its rows in
 the table, in the order of the data, and a fold over the group reads the
 column at those numbers. So each column is read off the rows once per render,
 however many groups there are. A fold is handed its group's values unread
 (`GroupValues` in `fieldExpr.ts`), so `count()`, which needs only how many
 there are, reads none.
+
+The groups of a split are one object, a `Split`, whatever the `by`: the keys,
+and the numbers of every group's rows in one array, group after group. It reads
+as a `Map` from each key to its group's list. A list is made, and given its
+column types and its cell (`tagged`), the first time it is asked for, and it is
+the same list after that. A reader of every group (`inferOver` in `channels.ts`,
+for a channel) goes over that one array instead (`rows`), so a million groups
+of one row each cost two arrays, not a million lists.
 
 Nothing about the data changes. A group is still a list of the same row
 objects, and the table rides beside it in a `WeakMap` (`viewOf`). A reader
@@ -3318,12 +3326,13 @@ the list has a table:
 
 | Reader                         | Reads                                                 |
 | ------------------------------ | ----------------------------------------------------- |
-| `groupCodes`, `partitionBy`    | the groups of a split (`splitEntries`)                |
+| `groupCodes`, `Split`          | the groups of a split (`splitEntries`)                |
 | `valuesOf`                     | a column's values over a group, for folds and domains |
 | `numbersOf`                    | a column's numbers over a group, for bins             |
 | `readerOf`                     | one value at a time, for filters, key checks          |
 | `rowObjectsOf`                 | the rows, for a function handed one row at a time     |
 | `firstOf`                      | the first row's value, for a color or a position      |
+| `namedOf`                      | one value at a time, and which rows lack the column   |
 | `distinctOf`                   | a path's values over a group (`projectBy`)            |
 | `rowIdsOf`, `joined`, `subset` | which rows two lists share, and lists made of them    |
 

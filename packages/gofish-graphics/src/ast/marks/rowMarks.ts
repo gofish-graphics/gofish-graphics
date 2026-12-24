@@ -17,8 +17,9 @@
  * nothing in a spec says which it is. {@link oneMark} decides.
  */
 import { getQuantity, isValue, type MaybeValue } from "../data";
-import { channelOver, rangeOf } from "../columns";
-import { joined } from "../rowTable";
+import { channelOver, rangeOf, type PerGroup } from "../columns";
+import { subset, type Split } from "../rowTable";
+import type { SplitKey } from "../datumProjection";
 import { copyColumnTypes } from "../schema";
 import { Units, sameUnitVar, unitOf, withUnits } from "../measure";
 import type { GoFishNode } from "../_node";
@@ -33,6 +34,11 @@ export const needsNodes = (why: string): NeedsNodes => ({ needsNodes: why });
 
 export const isNeedsNodes = (v: object): v is NeedsNodes => "needsNodes" in v;
 
+/** The groups a mark is drawn for, one mark for each: a row of the mark is one
+ *  of them. The list of a group is made when something asks for it (a
+ *  function, a hit's datum), so most are never made. */
+export type RowGroups = Split<SplitKey, any>;
+
 /**
  * A shape that can hold rows, as the mark factory leaves it on the mark it
  * makes (`createMark`'s `overRows`): it reads the mark's channels over a
@@ -42,7 +48,7 @@ export const isNeedsNodes = (v: object): v is NeedsNodes => "needsNodes" in v;
  */
 export type RowLeaf = {
   node(
-    groups: readonly unknown[][],
+    groups: RowGroups,
     data: unknown[],
     context: LayerContext
   ): Promise<GoFishNode | NeedsNodes>;
@@ -57,9 +63,9 @@ export class HeldRows {
    *  the ids of what they are drawn as stay. */
   uid?: string;
   /** The datum of a row. */
-  readonly datum = (row: number): any => this.groups[row];
+  readonly datum = (row: number): any => this.groups.at(row);
   constructor(
-    readonly groups: readonly unknown[][],
+    readonly groups: RowGroups,
     readonly columns: Readonly<Record<string, unknown>>,
     readonly notes: readonly Diagnostic[]
   ) {}
@@ -83,7 +89,7 @@ export const modifiedLeaf = (
   apply: (
     node: GoFishNode,
     context: LayerContext,
-    groups: readonly unknown[][]
+    groups: RowGroups
   ) => NeedsNodes | void | Promise<NeedsNodes | void>
 ): RowLeaf => ({
   async node(groups, data, context) {
@@ -96,11 +102,11 @@ export const modifiedLeaf = (
 /**
  * How an operator places the marks of a split, one for each group, when it
  * does it by data alone (`OperatorConfig.placesRows`): the values it centers
- * them at, one list for each of the two axes, and the node it builds around
+ * them at, on each of the two axes, and the node it builds around
  * the one mark that holds the rows that have a place.
  */
 export type RowPlaces = {
-  centers: Pair<readonly (MaybeValue<number> | undefined)[]>;
+  centers: Pair<PerGroup<MaybeValue<number>>>;
   arrange(mark: GoFishNode, placed: PlacedRows): Promise<GoFishNode>;
 };
 
@@ -110,11 +116,9 @@ type Pair<T> = readonly [T, T];
  *  has none, so it is not drawn. */
 export class PlacedRows {
   constructor(
-    readonly groups: readonly unknown[][],
+    readonly groups: RowGroups,
     readonly data: unknown[],
-    /** The values the rows are centered at (`RowPlaces.centers`). */
-    readonly centers: Pair<readonly MaybeValue<number>[]>,
-    /** Each list of `centers` as a column. */
+    /** Each of `RowPlaces.centers`, over these rows, as a column. */
     readonly columns: Pair<MaybeValue<number>>
   ) {}
 }
@@ -163,7 +167,7 @@ export class PlacedRows {
  */
 export async function oneMark(q: {
   leaf: RowLeaf | undefined;
-  groups: readonly unknown[][];
+  groups: RowGroups;
   data: unknown[];
   places: () => Promise<RowPlaces | NeedsNodes>;
   context: LayerContext;
@@ -192,24 +196,29 @@ export async function oneMark(q: {
  *  node each. */
 function placedRows(
   { centers }: RowPlaces,
-  groups: readonly unknown[][],
+  groups: RowGroups,
   data: unknown[]
 ): PlacedRows | NeedsNodes {
-  const kept = groups.flatMap((_, i) =>
-    centers.every((values) => values[i] !== undefined) ? [i] : []
+  const [x, y] = centers;
+  let kept = new Uint32Array(groups.size);
+  let count = 0;
+  for (let i = 0; i < kept.length; i++)
+    if (x.has(i) && y.has(i)) kept[count++] = i;
+  if (count === 0) return needsNodes("there are no rows to draw");
+  const all = count === groups.size;
+  kept = kept.subarray(0, count);
+  const [cx, cy] = centers.map((values) =>
+    channelOver(all ? values : values.picked(kept), true)
   );
-  if (kept.length === 0) return needsNodes("there are no rows to draw");
-  const [x, y] = centers.map((values) => kept.map((i) => values[i]!));
-  const [cx, cy] = [x, y].map((values) => channelOver(values, true));
   if (![cx, cy].every((c) => c !== undefined && isValue(c)))
     return needsNodes("a position is no number of data");
-  const all = kept.length === groups.length;
-  return new PlacedRows(
-    all ? groups : kept.map((i) => groups[i]),
-    all ? data : copyColumnTypes(joined(kept.map((i) => groups[i])), data),
-    [x, y],
-    [cx as MaybeValue<number>, cy as MaybeValue<number>]
-  );
+  const placed = all ? groups : groups.picked(kept);
+  const rowsOf = ({ list, at }: ReturnType<RowGroups["rows"]>) =>
+    copyColumnTypes(subset(list, at), data);
+  return new PlacedRows(placed, all ? data : rowsOf(placed.rows()), [
+    cx as MaybeValue<number>,
+    cy as MaybeValue<number>,
+  ]);
 }
 
 /** Why the sizes of `node`, a mark over rows centered at `centers`, need a

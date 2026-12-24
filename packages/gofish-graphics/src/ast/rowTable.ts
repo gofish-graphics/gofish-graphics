@@ -10,7 +10,9 @@
  * column it draws. A {@link Table} keeps the columns that are read, each as
  * one array, read once per render however many groups there are. A group is
  * then the numbers of its rows in the table, in the order of the data, and
- * folding a channel over it reads the column at those numbers.
+ * folding a channel over it reads the column at those numbers. The groups of
+ * a split are one object ({@link Split}), which makes a group's list when it
+ * is asked for, so a channel read over every group makes none.
  *
  * It changes how a list is read, never what is in it:
  *
@@ -215,7 +217,7 @@ export class ColumnTable implements Table {
 
 /** Where a list's rows are in its table: item `j` is row `at[j]`, or row `j`
  *  when `at` is absent (the whole table). Reading `at` may compute it
- *  ({@link partitionBy}), so a reader takes it once, before its loop. */
+ *  ({@link Split}), so a reader takes it once, before its loop. */
 type View<T extends Table = Table> = {
   readonly table: T;
   readonly at?: Uint32Array;
@@ -361,40 +363,196 @@ export function rowIdsOf(
   return found.map((v, i) => v!.at ?? Uint32Array.from(lists[i], (_, j) => j));
 }
 
-/** `list` divided by `codes`: item `j` goes to group `codes[j]` of `count`,
- *  or to none when it is -1. A group keeps the order of the list.
+/** The items of every group of a {@link Split} in one list: group `g` has the
+ *  items `at[start[g]]` up to `at[start[g + 1]]` of `list`, in order. */
+export type GroupedRows<T> = {
+  readonly list: readonly T[];
+  readonly at: Uint32Array;
+  readonly start: Uint32Array;
+};
+
+/** Where each group starts when group `g` has `sizes[g]` items. */
+const startsOf = (sizes: ArrayLike<number>): Uint32Array => {
+  const start = new Uint32Array(sizes.length + 1);
+  for (let g = 0; g < sizes.length; g++) start[g + 1] = start[g] + sizes[g];
+  return start;
+};
+
+/**
+ * The groups of a split, in order: a key and a list of rows for each. It is
+ * read as a `Map` of them is, or by place ({@link at}, {@link keyAt}), or, for
+ * a channel that folds a column, over every group at once ({@link rows}).
  *
- *  When `list` was given as columns, the numbers of the groups' rows are
- *  computed the first time one of them is read, for all the groups at once: a
- *  count needs only how many rows each has. `codes` is kept until then, so
- *  the caller must not change it. */
-export function partitionBy<T>(
-  list: readonly T[],
-  codes: Int32Array,
-  count: number
-): T[][] {
-  const start = new Uint32Array(count + 1);
-  for (let j = 0; j < codes.length; j++)
-    if (codes[j] >= 0) start[codes[j] + 1]++;
-  for (let g = 0; g < count; g++) start[g + 1] += start[g];
-  const lazy = columnTableOf(list);
-  // Each group's items, group after group: their numbers in the table when
-  // the list was given as columns, else their places in the list.
-  const numbers = once(() => {
-    const at = new Uint32Array(start[count]);
-    const next = start.slice();
-    const from = lazy?.at;
-    for (let j = 0; j < codes.length; j++)
-      if (codes[j] >= 0)
-        at[next[codes[j]]++] = from === undefined ? j : from[j];
-    return at;
-  });
-  return Array.from({ length: count }, (_, g) => {
-    const items = () => numbers().subarray(start[g], start[g + 1]);
-    return lazy === undefined
-      ? subset(list, items())
-      : (listOfTable(lazy.table, start[g + 1] - start[g], items) as T[]);
-  });
+ * The list of a group is made the first time it is asked for, and is the same
+ * object after that: a split with a group per row holds two arrays of row
+ * numbers, not a list for every row, until something reads the lists.
+ */
+export class Split<K, T> implements ReadonlyMap<K, T[]> {
+  /** The keys have an order (`HasOrder`, schema.ts). */
+  hasOrder?: true;
+  private readonly made: T[][] = [];
+  private readonly tags: ((group: T[], g: number) => void)[] = [];
+  private places?: Map<K, number>;
+
+  private constructor(
+    private readonly keyList: readonly K[],
+    /** Where each group starts, all the items one after another. */
+    private readonly start: Uint32Array,
+    private readonly make: (g: number) => T[],
+    /** The rows of all the groups, for a reader of every group. */
+    readonly rows: () => GroupedRows<T>
+  ) {}
+
+  /** The groups `entries` gives, whose lists there are already. */
+  static of<K, T>(entries: Iterable<readonly [K, T[]]>): Split<K, T> {
+    const pairs = [...entries];
+    const lists = pairs.map(([, group]) => group);
+    const start = startsOf(lists.map((group) => group.length));
+    return new Split(
+      pairs.map(([key]) => key),
+      start,
+      (g) => lists[g],
+      once(() => ({
+        list: joined(lists) as T[],
+        at: Uint32Array.from({ length: start[lists.length] }, (_, j) => j),
+        start,
+      }))
+    );
+  }
+
+  /** `list` divided by `codes`: item `j` goes to the group with key
+   *  `keys[codes[j]]`, or to none when it is -1. A group keeps the order of
+   *  the list.
+   *
+   *  Which items a group has is computed the first time one of them is read,
+   *  for all the groups at once: a count needs only how many each has.
+   *  `codes` is kept until then, so the caller must not change it. */
+  static by<K, T>(
+    list: readonly T[],
+    codes: Int32Array,
+    keys: readonly K[]
+  ): Split<K, T> {
+    const sizes = new Uint32Array(keys.length);
+    for (let j = 0; j < codes.length; j++) if (codes[j] >= 0) sizes[codes[j]]++;
+    const start = startsOf(sizes);
+    const rows = once(() => {
+      const at = new Uint32Array(start[keys.length]);
+      const next = start.slice();
+      for (let j = 0; j < codes.length; j++)
+        if (codes[j] >= 0) at[next[codes[j]]++] = j;
+      return { list, at, start };
+    });
+    // The numbers of the same items in the table, when the list was given as
+    // columns.
+    const lazy = columnTableOf(list);
+    const numbers = once(() => {
+      const from = lazy?.at;
+      const { at } = rows();
+      return from === undefined ? at : at.map((j) => from[j]);
+    });
+    return new Split(
+      keys,
+      start,
+      (g) =>
+        lazy === undefined
+          ? subset(list, rows().at.subarray(start[g], start[g + 1]))
+          : (listOfTable(lazy.table, start[g + 1] - start[g], () =>
+              numbers().subarray(start[g], start[g + 1])
+            ) as T[]),
+      rows
+    );
+  }
+
+  /** The groups at the places `order` gives, in that order: a part of the
+   *  split, or all of it reordered. */
+  picked(order: ArrayLike<number>): Split<K, T> {
+    const places = Uint32Array.from(order);
+    const start = startsOf(places.map((g) => this.sizeAt(g)));
+    const picked = new Split(
+      Array.from(places, (g) => this.keyList[g]),
+      start,
+      (i) => this.at(places[i]),
+      once(() => {
+        const rows = this.rows();
+        const at = new Uint32Array(start[places.length]);
+        places.forEach((g, i) =>
+          at.set(rows.at.subarray(rows.start[g], rows.start[g + 1]), start[i])
+        );
+        return { list: rows.list, at, start };
+      })
+    );
+    picked.hasOrder = this.hasOrder;
+    return picked;
+  }
+
+  /** Have `tag` done to the list of each group, given its place: now when the
+   *  list has been read, else when it is made. A tag is beside a list
+   *  (arrayTag.ts), so it changes nothing in it. */
+  tagged(tag: (group: T[], g: number) => void): this {
+    this.made.forEach(tag);
+    this.tags.push(tag);
+    return this;
+  }
+
+  /** How many groups there are. */
+  get size(): number {
+    return this.keyList.length;
+  }
+
+  /** The list of the group at place `g`. */
+  at(g: number): T[] {
+    let group = this.made[g];
+    if (group === undefined) {
+      group = this.made[g] = this.make(g);
+      for (const tag of this.tags) tag(group, g);
+    }
+    return group;
+  }
+
+  /** The key of the group at place `g`. */
+  keyAt(g: number): K {
+    return this.keyList[g];
+  }
+
+  /** How many rows the group at place `g` has. */
+  sizeAt(g: number): number {
+    return this.start[g + 1] - this.start[g];
+  }
+
+  /** The place of the group with key `key`, or undefined when there is none. */
+  placeOf(key: K): number | undefined {
+    this.places ??= new Map(this.keyList.map((k, g) => [k, g]));
+    return this.places.get(key);
+  }
+
+  get(key: K): T[] | undefined {
+    const g = this.placeOf(key);
+    return g === undefined ? undefined : this.at(g);
+  }
+
+  has(key: K): boolean {
+    return this.placeOf(key) !== undefined;
+  }
+
+  forEach(f: (group: T[], key: K, split: ReadonlyMap<K, T[]>) => void): void {
+    for (const [key, group] of this) f(group, key, this);
+  }
+
+  keys(): MapIterator<K> {
+    return this.keyList.values();
+  }
+
+  *values(): Generator<T[], undefined> {
+    for (let g = 0; g < this.size; g++) yield this.at(g);
+  }
+
+  *entries(): Generator<[K, T[]], undefined> {
+    for (let g = 0; g < this.size; g++) yield [this.keyList[g], this.at(g)];
+  }
+
+  [Symbol.iterator](): Generator<[K, T[]], undefined> {
+    return this.entries();
+  }
 }
 
 /** The column `name` of `list`'s table, if it has one. */
@@ -417,13 +575,20 @@ export const isColumn = (list: unknown, name: string): boolean =>
  *  row objects in an array of their own, which has no table and is not to be
  *  handed on in the list's place. Any other list is its own rows. */
 export function rowObjectsOf<T>(list: readonly T[]): readonly T[] {
+  if (columnTableOf(list) === undefined) return list;
+  const row = rowOf(list);
+  const rows: T[] = new Array(list.length);
+  for (let j = 0; j < rows.length; j++) rows[j] = row(j);
+  return rows;
+}
+
+/** Item `j` of `list`, for each `j`: for a list given as columns, that row's
+ *  object, and no other row's. */
+export function rowOf<T>(list: readonly T[]): (j: number) => T {
   const lazy = columnTableOf(list);
-  if (lazy === undefined) return list;
+  if (lazy === undefined) return (j) => list[j];
   const { table, at } = lazy;
-  const rows: unknown[] = new Array(list.length);
-  for (let j = 0; j < rows.length; j++)
-    rows[j] = table.row(at === undefined ? j : at[j]);
-  return rows as T[];
+  return (j) => table.row(at === undefined ? j : at[j]) as T;
 }
 
 /** Item `j`'s value of the column `name`, for each `j`. */
@@ -490,16 +655,34 @@ export const recordsOf = (
     ? () => true
     : (j) => list[j] != null && typeof list[j] === "object";
 
+/** Whether item `j` of `list` is there to read, for each `j`: it is not null
+ *  or undefined. */
+export const hasRowOf = (list: readonly unknown[]): ((j: number) => boolean) =>
+  columnTableOf(list) !== undefined ? () => true : (j) => list[j] != null;
+
 /** Whether `list` has a first row that can be read. */
 export const hasFirstRow = (list: readonly unknown[]): boolean =>
-  list.length > 0 && (columnTableOf(list) !== undefined || list[0] != null);
+  list.length > 0 && hasRowOf(list)(0);
 
 /** The first row of `list`, if it has one. */
-export const firstRow = (list: readonly unknown[]): unknown => {
+export const firstRow = (list: readonly unknown[]): unknown =>
+  list.length === 0 ? undefined : rowOf(list)(0);
+
+/** Item `j`'s value of `name`, for each `j`, or `absent` when there is no row
+ *  or the row has no such column. */
+export function namedOf(
+  list: readonly unknown[],
+  name: string,
+  absent: unknown
+): (j: number) => unknown {
   const lazy = columnTableOf(list);
-  if (lazy === undefined || list.length === 0) return list[0];
-  return lazy.table.row(lazy.at === undefined ? 0 : lazy.at[0]);
-};
+  if (lazy !== undefined)
+    return lazy.table.has(name) ? readerOf(list, name) : () => absent;
+  return (j) => {
+    const row = list[j] as Record<string, unknown> | null | undefined;
+    return row != null && name in row ? row[name] : absent;
+  };
+}
 
 /** The value of `name` on the first row of `list`: undefined when there is no
  *  row to read, or the row has no such column. */
@@ -508,15 +691,8 @@ export function firstOf(
   name: string
 ): { value: unknown } | undefined {
   if (list.length === 0) return undefined;
-  const lazy = columnTableOf(list);
-  if (lazy !== undefined)
-    return lazy.table.has(name)
-      ? {
-          value: lazy.table.value(lazy.at === undefined ? 0 : lazy.at[0], name),
-        }
-      : undefined;
-  const row = list[0] as Record<string, unknown> | null | undefined;
-  return row != null && name in row ? { value: row[name] } : undefined;
+  const value = namedOf(list, name, firstOf)(0);
+  return value === firstOf ? undefined : { value };
 }
 
 /** A column's distinct values as keys to group by: a code per row, and the

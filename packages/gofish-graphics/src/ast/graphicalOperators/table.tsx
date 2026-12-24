@@ -6,7 +6,7 @@ import { layer } from "./layer";
 import { createGridConstraint } from "../constraints/grid";
 import type { Gap } from "../constraints/gap";
 import { childSlots } from "../constraints/shared";
-import { partitionBy, rowIdsOf } from "../rowTable";
+import { rowIdsOf, Split } from "../rowTable";
 import { splitEntries, type SplitBy } from "../datumProjection";
 import { fieldNameOf } from "../data";
 import type { OrdinalKey } from "../underlyingSpace";
@@ -124,17 +124,17 @@ export const table = createOperator<any, TableOptions>(Table, {
       for (let j = 0; j < group.length; j++) rowOf.set(group[j], i);
     });
     const cellsOf = colGroups.map((group, c) =>
-      partitionBy(
+      Split.by(
         group,
         Int32Array.from(ids[c], (id) => rowOf.get(id) ?? -1),
-        rows.size
+        [...rows.keys()]
       )
     );
-    const entries = new Map<number, any[]>();
+    const entries: [number, any[]][] = [];
     for (let r = 0; r < rows.size; r++)
-      for (const cells of cellsOf) entries.set(entries.size, cells[r]);
+      for (const cells of cellsOf) entries.push([entries.length, cells.at(r)]);
     return {
-      entries,
+      entries: Split.of(entries),
       layoutOpts: {
         colKeys: [...cols.keys()],
         rowKeys: [...rows.keys()],

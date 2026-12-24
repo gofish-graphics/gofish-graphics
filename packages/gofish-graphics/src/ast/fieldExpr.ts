@@ -621,13 +621,37 @@ const addUp = (vs: ArrayLike<number>): number => {
   return sum;
 };
 
-/** The mean of the values of `values` that are not missing, or undefined
+/** A fold of a group's values that reads them through their sum: its value
+ *  given the sum of the values that are not missing, how many those are, and
+ *  how many rows there are. So it folds a list (`foldOf`), or every group of a
+ *  split in one pass over a column (`inferOver` in channels.ts). */
+export type SumFold = (
+  sum: number,
+  present: number,
+  rows: number
+) => number | undefined;
+
+const foldOf =
+  (fold: SumFold) =>
+  (values: Values): number | undefined => {
+    const vs = present(values);
+    return fold(addUp(vs), vs.length, values.length);
+  };
+
+/** The mean of the values that are not missing, or undefined
  *  when there are none (no rows, or only missing values): a mean has no
  *  value to fall back to, so a channel read as one has no value. */
-export const meanOf = (values: Values): number | undefined => {
-  const vs = present(values);
-  return vs.length === 0 ? undefined : addUp(vs) / vs.length;
-};
+export const MEAN: SumFold = (sum, present) =>
+  present === 0 ? undefined : sum / present;
+
+/** The sum of the values that are not missing. Over no rows it
+ *  is 0, the sum of nothing. Over rows whose values are all missing it is
+ *  undefined, as in SQL: their sum is unknown, not 0. */
+export const SUM: SumFold = (sum, present, rows) =>
+  present === 0 && rows > 0 ? undefined : sum;
+
+/** The {@link MEAN} of `values`. */
+export const meanOf = foldOf(MEAN);
 
 /** The median of the values of `values` that are not missing (d3's
  *  `median`, the type-7 quantile at 0.5), or undefined when there are none,
@@ -635,13 +659,8 @@ export const meanOf = (values: Values): number | undefined => {
 export const medianOf = (values: Values): number | undefined =>
   median(present(values));
 
-/** The sum of the values of `values` that are not missing. Over no rows it
- *  is 0, the sum of nothing. Over rows whose values are all missing it is
- *  undefined, as in SQL: their sum is unknown, not 0. */
-export const sumOf = (values: Values): number | undefined => {
-  const vs = present(values);
-  return vs.length === 0 && values.length > 0 ? undefined : addUp(vs);
-};
+/** The {@link SUM} of `values`. */
+export const sumOf = foldOf(SUM);
 
 /** {@link sumOf}, checked: the sum `where` takes of values of quantity
  *  `quantity`, whose unit must add up (`checkSummable`, #1197). */

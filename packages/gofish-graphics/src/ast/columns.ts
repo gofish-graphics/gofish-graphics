@@ -37,6 +37,7 @@ import {
   scaleValue,
   type MaybeValue,
 } from "./data";
+import { Frontend } from "gofish-ir";
 import type { Interval } from "../util/interval";
 
 /** Data numbers of one quantity, one per row. */
@@ -233,23 +234,107 @@ const isPlain = (v: MaybeValue<unknown>): boolean =>
   getValueOffset(v) === 0 && getValueColorOps(v).length === 0;
 
 /**
+ * What a channel has in each group of a split (`inferOver` in channels.ts):
+ * one value per group, or none where its rows give none.
+ *
+ * It holds the values as they are given (`of` left out: a list a user wrote,
+ * or one read a group at a time), or what was read off the rows of each
+ * group and how one is made a value (`of`), which is asked for a value only
+ * when something reads one. An operator that places a node per group reads
+ * them as a {@link list}, and a mark over all the groups as a column
+ * ({@link channelOver}).
+ */
+export class PerGroup<T = unknown> {
+  private listed?: (T | undefined)[];
+
+  constructor(
+    readonly read: ArrayLike<unknown>,
+    readonly of?: (read: any) => T,
+    /** 1 for a group with no value, when values are made of what was read and
+     *  some group has none. */
+    private readonly none?: Uint8Array
+  ) {}
+
+  get length(): number {
+    return this.read.length;
+  }
+
+  /** Whether group `g` has a value. */
+  has(g: number): boolean {
+    return this.of === undefined
+      ? this.read[g] !== undefined
+      : this.none === undefined || this.none[g] === 0;
+  }
+
+  /** Whether every group has a value. */
+  get complete(): boolean {
+    for (let g = 0; g < this.length; g++) if (!this.has(g)) return false;
+    return true;
+  }
+
+  /** The value of group `g`. */
+  at(g: number): T | undefined {
+    if (this.of === undefined) return this.read[g] as T;
+    return this.has(g) ? this.of(this.read[g]) : undefined;
+  }
+
+  /** The value of every group, as a list. */
+  list(): (T | undefined)[] {
+    return (this.listed ??=
+      this.of === undefined && Array.isArray(this.read)
+        ? this.read
+        : Array.from({ length: this.length }, (_, g) => this.at(g)));
+  }
+
+  /** The values of the groups at the places `order` gives. */
+  picked(order: Uint32Array): PerGroup<T> {
+    return new PerGroup(
+      Array.from(order, (g) => this.read[g]),
+      this.of,
+      this.none && Uint8Array.from(order, (g) => this.none![g])
+    );
+  }
+}
+
+/** `options`, with each {@link PerGroup} in it, also in a `dims` bag, as a
+ *  list: what a layout function takes. */
+export const withLists = <O extends Record<string, any>>(options: O): O => {
+  const listed = (v: unknown, depth: number): unknown =>
+    v instanceof PerGroup
+      ? v.list()
+      : depth > 0 && Frontend.isPlainObject(v)
+        ? Object.fromEntries(
+            Object.entries(v).map(([k, w]) => [k, listed(w, depth - 1)])
+          )
+        : v;
+  return Object.fromEntries(
+    Object.entries(options).map(([k, v]) => [
+      k,
+      listed(v, k === "dims" ? 2 : 0),
+    ])
+  ) as O;
+};
+
+/**
  * A channel's values, one per row, as a channel over the rows: the value
  * itself when every row has the same one, a {@link DataColumn} for data
  * numbers of one quantity when `numeric`, and otherwise a
  * {@link CodeColumn}, of data values or of literal strings (the colors a
  * `literal(...)` per row gives). Undefined when the rows' values are of
  * different kinds (data and literals, two quantities, a value with a pixel
- * offset, a number that is not finite), which no one column holds.
+ * offset, a number that is not finite), which no one column holds. Every row
+ * of `values` has one.
  */
 export const channelOver = <T>(
-  values: ArrayLike<T>,
+  values: PerGroup<T>,
   numeric: boolean
 ): OverRows<T> | undefined => {
-  const first = values[0];
+  const { read, of } = values;
+  const first = values.at(0) as T;
   if (!isValue(first as MaybeValue<unknown>)) {
     let same = true;
-    for (let i = 1; same && i < values.length; i++)
-      same = Object.is(values[i], first);
+    for (let i = 1; same && i < read.length; i++)
+      same = Object.is(values.at(i), first);
     if (same) return first;
     return numeric ? undefined : codesOf(values, (v) => typeof v === "string");
   }
@@ -258,11 +343,14 @@ export const channelOver = <T>(
   const plain = (v: MaybeValue<any>) =>
     v === one || (isValue(v) && isPlain(v) && alike(v, one));
   if (numeric) {
-    const numbers = new Float64Array(values.length);
-    for (let i = 0; i < values.length; i++) {
-      const v = values[i] as MaybeValue<any>;
-      if (!plain(v) || !Number.isFinite(getValue(v))) return undefined;
-      numbers[i] = getValue(v);
+    const numbers = new Float64Array(read.length);
+    for (let i = 0; i < read.length; i++) {
+      // The values made of numbers that were read (`of`) differ in their
+      // datum alone, which is that number.
+      const v = read[i] as MaybeValue<any>;
+      const n = of !== undefined ? v : plain(v) ? getValue(v) : undefined;
+      if (!Number.isFinite(n)) return undefined;
+      numbers[i] = n;
     }
     const column = new DataColumn(numbers, one);
     const { min, max } = column.range;
@@ -274,19 +362,28 @@ export const channelOver = <T>(
 /** `values`, one per row, as a column of codes, or undefined when `holds`
  *  says that the column cannot hold one of them. */
 const codesOf = <T>(
-  values: ArrayLike<T>,
+  values: PerGroup<T>,
   holds: (value: T) => boolean
 ): OverRows<T> | undefined => {
-  const codes = new Uint32Array(values.length);
+  const { read, of } = values;
+  const codes = new Uint32Array(read.length);
   const distinct: T[] = [];
   const codeOf = new Map<unknown, number>();
-  for (let i = 0; i < values.length; i++) {
-    if (!holds(values[i])) return undefined;
-    const key = getValue(values[i] as MaybeValue<any>);
-    let code = codeOf.get(key);
+  // The code of each thing that was read, so a value is made and checked once
+  // for each different one.
+  const codeOfRead = new Map<unknown, number>();
+  for (let i = 0; i < read.length; i++) {
+    let code = codeOfRead.get(read[i]);
     if (code === undefined) {
-      codeOf.set(key, (code = distinct.length));
-      distinct.push(values[i]);
+      const value = values.at(i) as T;
+      if (!holds(value)) return undefined;
+      const key = getValue(value as MaybeValue<any>);
+      code = codeOf.get(key);
+      if (code === undefined) {
+        codeOf.set(key, (code = distinct.length));
+        distinct.push(value);
+      }
+      if (of !== undefined) codeOfRead.set(read[i], code);
     }
     codes[i] = code;
   }

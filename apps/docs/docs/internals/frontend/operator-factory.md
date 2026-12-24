@@ -115,8 +115,9 @@ Three pieces:
    is applied in, so a layout that reads an input itself, in its synchronous
    part (`time.sequence`'s clock), registers it with that chart (see
    [Reactivity](/internals/frontend/reactivity)).
-2. **`split(opts, d)`** — partition `d` into an ordered `Map<key, subdata>`.
-   Insertion order matters (it determines layout order). Every piece is a
+2. **`split(opts, d)`** — partition `d` into groups, each with a key: a `Split`
+   (`rowTable.ts`), which reads as an ordered `Map<key, subdata>` and makes a
+   group's list when it is asked for. The order matters (it determines layout order). Every piece is a
    list of the items the split was given, and a split never looks inside an
    item, so an item that is itself an array is still one item. When `by` is
    omitted, the split is by row identity, `chunk(1)` (`splitByOf` applies
@@ -133,8 +134,8 @@ Three pieces:
    [Field expressions](/internals/core/underlying-space#field-expressions-a-pipeline-orthogonal-to-channel-aggregation)
    for the domain-op (`sort`/`reverse`/`bin`) semantics. `by`-string/function
    callers carry no ops, so `splitEntries` gives them the groups
-   `Map.groupBy` would. It finds each row's group first and makes the lists
-   second, over the data's columns where it has them (see [Columns behind the
+   `Map.groupBy` would. It finds each row's group first, over the data's columns
+   where it has them, and the lists are made only for what reads them (see [Columns behind the
    rows](/internals/core/underlying-space#columns-behind-the-rows)). A key is a `SplitKey`: a value of the
    field, a `Cell` for a binned key (`field(x).bin(p)`), or a `PolygonCell`
    for a binned struct (`struct({ x, y }).bin(b)`), each of which stands for
@@ -160,10 +161,10 @@ throws, so a length is never silently dropped by the wire's key filter.
 Walking `createOperator.ts:391-415`:
 
 1. **Split** — `cfg.split(opts, d)` partitions the input into a
-   `Map<key, subdata>`. (Some operators also return `layoutOpts`, opts the
+   `Split`. (Some operators also return `layoutOpts`, opts the
    split computed that get merged into the layout opts: `table`'s row/column
    labels, or a `stack`'s `origin` when its `by` column has `HasMidpoint`.) Each
-   leaf (always an array) is then re-tagged with `d`'s column types and keys (`copyColumnTypes`,
+   leaf (always an array) is re-tagged, when it is made, with `d`'s column types and keys (`copyColumnTypes`,
    see [Column
    types](/internals/core/underlying-space#column-types-typed-data)): a
    leaf is a fresh sub-array that wouldn't otherwise inherit them, so without
@@ -344,8 +345,7 @@ export type WrapOptions = {
 };
 
 export const wrap = createOperator<any, WrapOptions>(Wrap, {
-  split: ({ by }, d) =>
-    by ? Map.groupBy(d, (r) => r[by]) : new Map(d.map((r, i) => [i, r])),
+  split: ({ by }, d) => splitEntries(by, d),
 });
 ```
 
@@ -366,7 +366,7 @@ so consumers can pass a field name there.
 
 If your operator needs to feed extra data (like `colKeys`/`rowKeys`) into
 the layout opts, return the wrapped `{entries, layoutOpts}` form from `split`
-instead of a bare Map — see `table.tsx` for an example, and `spread.tsx`'s
+instead of the bare groups — see `table.tsx` for an example, and `spread.tsx`'s
 split for a stack's `origin`.
 
 Operators created with `createOperator` automatically support
@@ -639,7 +639,7 @@ mark-level table. `createOperator` adds two pieces Encodable doesn't have:
 
 | step                       | what it does                                          | Encodable analogue                                                                           |
 | -------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `split`                    | partition the input data into an ordered Map          | none — Encodable encodes a single component, not a layout                                    |
+| `split`                    | partition the input data into ordered groups          | none — Encodable encodes a single component, not a layout                                    |
 | `channels`                 | parse user opts into rendering parameters             | `Encoder` / `ChannelEncoder`                                                                 |
 | `layout`                   | combine partitioned children into one node            | none — Encodable's encoders feed a renderer outside the grammar layer                        |
 | `entry: true` channel flag | per-partition aggregation (e.g. mean x of each group) | extension; closest analogue is Encodable's per-channel scale resolution against grouped data |

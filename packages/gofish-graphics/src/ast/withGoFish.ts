@@ -31,6 +31,7 @@ import {
   CHANNEL_INFER,
   channelSite,
   hasNoValue,
+  inferOver,
   needsResolving,
   resolveChannelAccessors,
   resolveColumn,
@@ -51,13 +52,14 @@ import {
   type HiddenValue,
 } from "./marks/createOperator";
 import { isValue } from "./data";
-import { CodeColumn, channelOver } from "./columns";
+import { CodeColumn, PerGroup, channelOver } from "./columns";
 import { inks } from "./geometry/outline";
 import {
   HeldRows,
   isNeedsNodes,
   needsNodes,
   withRowLeaf,
+  type RowGroups,
   type RowLeaf,
 } from "./marks/rowMarks";
 import { liveChannelsOf, splitLiveChannels } from "../interaction/live";
@@ -564,6 +566,10 @@ export function componentMark(inner: Mark<any>): NameableMark<any> {
 /** The kinds of channel whose data values are numbers ({@link channelOver}). */
 const NUMERIC_CHANNELS: ReadonlySet<unknown> = new Set(["size", "area", "pos"]);
 
+const channelTypeOf = (
+  spec: ChannelType | { type: ChannelType } | undefined
+): ChannelType | undefined => (typeof spec === "string" ? spec : spec?.type);
+
 function buildCreatedMark(
   shapeFn: any,
   channels: Record<string, any>,
@@ -594,8 +600,7 @@ function buildCreatedMark(
     column?: ColumnInfo
   ): { value: unknown; noValue: boolean } => {
     const channelSpec = channels[propName];
-    const channelType: ChannelType | undefined =
-      typeof channelSpec === "string" ? channelSpec : channelSpec?.type;
+    const channelType = channelTypeOf(channelSpec);
     const isEntry =
       typeof channelSpec === "object" && channelSpec?.entry === true;
     // An already-wrapped value (`v(...)`) is the size as it is.
@@ -623,6 +628,36 @@ function buildCreatedMark(
       value,
       noValue: markValue !== undefined && hasNoValue(channelType, value),
     };
+  };
+  // {@link read} over each of `groups`, or undefined when a data channel has
+  // no value over one of them.
+  const overGroups = (
+    propName: string,
+    markValue: any,
+    groups: RowGroups,
+    column: ColumnInfo
+  ): PerGroup | undefined => {
+    const type = channelTypeOf(channels[propName]);
+    // An option that is no channel is the same for every group.
+    if (type === undefined)
+      return new PerGroup(new Array(groups.size).fill(markValue));
+    const values = inferOver(
+      type,
+      markValue,
+      groups,
+      column,
+      channelSite(serialize ?? "mark", propName, markValue),
+      true
+    );
+    if (values !== undefined)
+      return markValue === undefined || values.complete ? values : undefined;
+    const each: unknown[] = [];
+    for (const group of groups.values()) {
+      const { value, noValue } = read(propName, markValue, group, column);
+      if (noValue) return undefined;
+      each.push(value);
+    }
+    return new PerGroup(each);
   };
   const baseMark: Mark<any> = async (
     d: unknown[],
@@ -749,21 +784,12 @@ function buildCreatedMark(
             for (const [propName, option] of Object.entries(channelOpts)) {
               if (propName === "debug") continue;
               const column = resolveColumn(data, option);
-              const values: unknown[] = new Array(groups.length);
-              for (let i = 0; i < groups.length; i++) {
-                const { value, noValue } = read(
-                  propName,
-                  option,
-                  groups[i],
-                  column
-                );
-                if (noValue)
-                  return needsNodes("a channel has no value in a row");
-                values[i] = value;
-              }
+              const values = overGroups(propName, option, groups, column);
+              if (values === undefined)
+                return needsNodes("a channel has no value in a row");
               const kind = channels[propName];
               const over = channelOver(values, NUMERIC_CHANNELS.has(kind));
-              if (over === undefined && values[0] !== undefined)
+              if (over === undefined && values.at(0) !== undefined)
                 return needsNodes("the rows disagree about a channel");
               // A shape has an outline and a fill, or none, for all its rows.
               if (over instanceof CodeColumn && !over.distinct.every(inks))

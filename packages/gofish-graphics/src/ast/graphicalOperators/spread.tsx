@@ -6,6 +6,7 @@ import { fieldNameOf, MaybeValue } from "../data";
 import { AxisName, Direction, FancyDims, resolveAxisName } from "../dims";
 import { Collection } from "lodash";
 import { SplitBy, orderEntries, splitEntries } from "../datumProjection";
+import { Split } from "../rowTable";
 import { isField } from "../data";
 import { columnType, stackBaseline } from "../schema";
 import type { StackBaseline } from "../constraints/distribute";
@@ -289,7 +290,7 @@ export const spread = createOperator<any, SpreadOptions>(Spread as any, {
         ? [
             ...orderEntries(
               by,
-              new Map(levels.map((level) => [level, entries.get(level) ?? []]))
+              Split.of(levels.map((level) => [level, entries.get(level) ?? []]))
             ).keys(),
           ]
         : undefined;

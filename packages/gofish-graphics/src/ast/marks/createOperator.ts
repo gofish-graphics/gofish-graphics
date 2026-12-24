@@ -51,6 +51,7 @@ import { step } from "../../interaction/steps";
 import { collectNotes, keepNotes, type Diagnostic } from "../diagnostics";
 import {
   CHANNEL_INFER,
+  inferOver,
   channelSite,
   isBatchAccessor,
   resolveChannelAccessors,
@@ -67,7 +68,8 @@ import type {
   ChannelType as MarkChannelType,
 } from "../channels";
 import { discretePosition } from "../data";
-import { readerOf, rowObjectsOf } from "../rowTable";
+import { readerOf, rowObjectsOf, Split } from "../rowTable";
+import { PerGroup, withLists } from "../columns";
 import { copyColumnTypes } from "../schema";
 import {
   isNeedsNodes,
@@ -76,12 +78,18 @@ import {
   rowLeafOf,
   withRowLeaf,
   type NeedsNodes,
+  type RowGroups,
   type RowLeaf,
   type RowPlaces,
 } from "./rowMarks";
 import { KeyCell } from "../cells";
 import { fieldNameOf, isChunk } from "../data";
-import { splitByOf, type SplitBy, type SplitKey } from "../datumProjection";
+import {
+  splitByOf,
+  type SplitBy,
+  type SplitGroups,
+  type SplitKey,
+} from "../datumProjection";
 import type { MaybeValue, Value } from "../data";
 import {
   hasWindowMaps,
@@ -236,13 +244,13 @@ export type ModifierConfig<Args extends any[] = any[]> = {
     ...args: Args
   ) => void | Promise<void>;
   /** The modifier on the one node that holds every row a mark is drawn for
-   *  (`GoFishNode.rowCount`): `data` is what each row's own node would be
+   *  (`GoFishNode.rowCount`): `groups` gives what each row's own node would be
    *  called with. It may answer why it needs those nodes. A modifier with no
    *  such form is applied to the node of each row (`marks/rowMarks.ts`). */
   applyRows?: (
     node: GoFishNode,
     layerContext: LayerContext,
-    data: readonly unknown[][],
+    groups: RowGroups,
     ...args: Args
   ) => NeedsNodes | void;
   tag?: (wrapped: Mark<any>, base: Mark<any>, ...args: Args) => void;
@@ -302,17 +310,14 @@ function splitBy(node: GoFishNode, by: SplitBy | undefined): void {
 }
 
 /** `leaf` with each row keyed as the node of its group is: by the key that
- *  the split by `by` gave the group in `entries`. */
+ *  the split by `by` gave the group. */
 const keyedLeaf = (
   leaf: RowLeaf | undefined,
-  entries: ReadonlyMap<unknown, unknown[]>,
   by: SplitBy | undefined
 ): RowLeaf | undefined => {
   if (leaf === undefined || by === undefined) return leaf;
   return modifiedLeaf(leaf, (node, _context, groups) => {
-    const keys = new Map<unknown, string>();
-    for (const [key, group] of entries) keys.set(group, String(idOfKey(key)));
-    node.rowKeys = groups.map((group) => keys.get(group)!);
+    node.rowKey = (row) => String(idOfKey(groups.keyAt(row)));
     splitBy(node, by);
   });
 };
@@ -771,13 +776,14 @@ function datumValueModifier<V extends number | boolean>(
           : v
       );
     },
-    applyRows: (node, layerContext, data, value) => {
+    applyRows: (node, layerContext, groups, value) => {
       const v = valueOf(value);
       if (typeof v !== "function") set(node, v);
       else
-        withRegistrar(layerContext.registrar, () =>
-          data.forEach((datum, row) => set(node, v(datum), row))
-        );
+        withRegistrar(layerContext.registrar, () => {
+          for (let row = 0; row < groups.size; row++)
+            set(node, v(groups.at(row)), row);
+        });
     },
     resolveArgs: (value) =>
       isBatchAccessor(value)
@@ -870,7 +876,7 @@ export const tooltipModifier = {
   apply: (node, layerContext, datum, fields, call) => {
     recordTooltip(
       describedNode(node),
-      [datum],
+      { size: 1, at: () => datum },
       fields,
       call!,
       layerContext?.registrar
@@ -953,21 +959,21 @@ export function attachTransformModifiers<M extends object>(
 }
 
 /**
- * What a split returns. Insertion order is preserved (ES Map spec), which
- * matters for layout ordering.
+ * What a split returns: its groups in the order they are laid out in
+ * ({@link SplitGroups}).
  *
- * Each bucket is a group: a list of the items the split was given. A split
+ * Each group is a list of the items the split was given. A split
  * never looks inside an item, so an item that is itself an array is just an
  * item. With no `by` the split is by row identity, and each group is `[item]`.
  *
  * If the split also computes opts for the layout function (the axis labels
  * `{colKeys, rowKeys}` for table, a stack's `origin`), return the wrapped
- * `{entries, layoutOpts}` form instead of a bare Map.
+ * `{entries, layoutOpts}` form instead of the bare groups.
  */
 export type SplitResult<Datum> =
-  | Map<SplitKey, Datum[]>
+  | SplitGroups<Datum>
   | {
-      entries: Map<SplitKey, Datum[]>;
+      entries: SplitGroups<Datum>;
       layoutOpts?: Record<string, unknown>;
     };
 
@@ -1047,8 +1053,8 @@ export type LayoutFn<Options> = (
 /**
  * Config for createOperator (second positional arg).
  *
- * - `split` (required): split the data into an ordered Map of (key, subdata)
- *   entries. Can also return `keys` — axis labels (colKeys/rowKeys for table)
+ * - `split` (required): split the data into its groups, in order, each with
+ *   a key. Can also return `keys` — axis labels (colKeys/rowKeys for table)
  *   that merge into opts before `layout` is called.
  * - `channels` (optional): per-opt data-aware encodings, applied to the opts
  *   before they reach `layout`. Mirrors createMark's channel annotations.
@@ -1278,7 +1284,7 @@ function isNonNumericEntryField(
  * - Plain channels ("size"/"pos"/"color") aggregate over all of `d` and
  *   produce a single value.
  * - Entry-flagged channels (`{type, entry: true}`) run once per split entry
- *   and collect the results into an array, one value per entry.
+ *   and collect the results, one value per entry ({@link PerGroup}).
  * - If the opts value is already an array, channels pass it through unchanged
  *   (user supplied the final form directly).
  */
@@ -1286,7 +1292,7 @@ function applyChannels<Options extends Record<string, any>>(
   opts: Options,
   channels: ChannelAnnotations<Options> | undefined,
   d: any,
-  entries: Map<SplitKey, any> | undefined,
+  entries: SplitGroups<any> | undefined,
   operator: string
 ): Options {
   if (!channels) return opts;
@@ -1374,7 +1380,7 @@ function applyChannel(
   discrete: boolean,
   val: any,
   wholeData: any[],
-  entries: Map<SplitKey, any> | undefined,
+  entries: SplitGroups<any> | undefined,
   opts: Record<string, any>,
   site: string
 ): any {
@@ -1393,6 +1399,14 @@ function applyChannel(
       ? resolveColumn(wholeData, val)
       : undefined;
   if (perEntry && entries !== undefined) {
+    /** `accessor` over each entry's rows. */
+    const over = (accessor: any): PerGroup<any> =>
+      inferOver(type, accessor, entries, column ?? {}, site, false) ??
+      new PerGroup(
+        Array.from(entries.values(), (items) =>
+          CHANNEL_INFER[type](accessor, items, column, site)
+        )
+      );
     if (type === "pos" && discrete && isNonNumericEntryField(val, wholeData)) {
       return [...entries.keys()].map((_, i) =>
         discretePosition(i, entries.size)
@@ -1408,11 +1422,8 @@ function applyChannel(
     // shares). `channels.ts` gains no ops knowledge from this.
     if (type === "size" && hasWindowMaps(val)) {
       const { pre, maps } = splitWindowMaps(val);
-      const rawEntryValues = [...entries.values()].map((items) =>
-        CHANNEL_INFER[type](pre, items, column, site)
-      );
       return applyWindowMaps(
-        rawEntryValues,
+        over(pre).list(),
         maps,
         fieldNameOf(val) ?? "value",
         fieldNameOf(opts.by)
@@ -1421,9 +1432,7 @@ function applyChannel(
     // Value aggregation uses each entry's items; the column comes from
     // `wholeData` (the binned array still carries the symbol — each per-entry
     // slice does not).
-    return [...entries.values()].map((items) =>
-      CHANNEL_INFER[type](val, items, column, site)
-    );
+    return over(val);
   }
   return CHANNEL_INFER[type](val, wholeData, column, site);
 }
@@ -1454,7 +1463,7 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
   channels: ChannelAnnotations<Options> | undefined,
   opts: Options,
   d: Datum[],
-  entries: Map<SplitKey, Datum[]> | undefined,
+  entries: SplitGroups<Datum> | undefined,
   layoutOpts: Record<string, unknown> | undefined,
   layerContext: LayerContext,
   operator = "operator",
@@ -1665,28 +1674,30 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         // the literal field name, matching the operator-channel path (#534) —
         // and a nested split or a mark's color channel still sees an ordered
         // column.
-        const [entries, groups, splitLayoutOpts] = step(
+        const [entries, splitLayoutOpts] = step(
           steps,
           operator,
           "split",
           [d, isExpand],
           () => {
             const result = isExpand
-              ? new Map<number, Datum[]>([[0, d]])
+              ? Split.of<SplitKey, Datum>([[0, d]])
               : cfg.split(opts, d);
             const [entries, layoutOpts] =
-              result instanceof Map
+              result instanceof Split
                 ? [result, undefined]
                 : [result.entries, result.layoutOpts];
-            for (const leaf of entries.values()) copyColumnTypes(leaf, d);
-            return [entries, [...entries.values()], layoutOpts] as const;
+            entries.tagged((leaf) => void copyColumnTypes(leaf, d));
+            return [entries, layoutOpts] as const;
           }
         );
         // Resolve the mark's batch accessors (a Python `zOrder` callback)
         // over every group at once, rather than once per group. A mark with
         // none is applied as it is, with no async step.
         const resolveMark = inputsResolver(mark);
-        const leafMark = resolveMark ? await resolveMark(groups) : mark;
+        const leafMark = resolveMark
+          ? await resolveMark([...entries.values()])
+          : mark;
         // The options `layout` takes, read once, and only after the marks
         // unless the mark holds the rows itself.
         let layoutOpts: ReturnType<typeof buildLayoutOpts<Datum, Options>>;
@@ -1707,9 +1718,9 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           const one = await oneMark({
             leaf: groupModifiers.reduce(
               modifiedRows,
-              keyedLeaf(rowLeafOf(leafMark), entries, by)
+              keyedLeaf(rowLeafOf(leafMark), by)
             ),
-            groups,
+            groups: entries,
             data: d,
             places: async () => {
               const [options] = await readLayoutOpts();
@@ -1796,7 +1807,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         );
         const nodes = nodesPerLeaf.flat();
         const [read, notes] = await readLayoutOpts();
-        const lowOpts = { ...read };
+        const lowOpts = withLists(read);
         // Carry the grouping field (e.g. spread's `by`) into the node operator
         // so it can stamp the ORDINAL space it builds with a `measure` — the
         // discrete axis names itself off its own space, mirroring how a

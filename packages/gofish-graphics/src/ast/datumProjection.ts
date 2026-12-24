@@ -59,10 +59,10 @@ import {
   distinctOf,
   groupCodes,
   numbersOf,
-  partitionBy,
   readerOf,
   rowIdsOf,
   rowObjectsOf,
+  Split,
   subset,
   valuesOf,
   viewOf,
@@ -238,12 +238,12 @@ export type SplitBy =
  *  (`String(cell)`). */
 export type SplitKey = string | number | KeyCell;
 
-/** The groups of a split, in order, keyed by their key, and whether the
- *  keys have an order (`HasOrder`): the column the key names is declared
+/** The groups of a split, in order, by their keys ({@link Split}), and whether
+ *  the keys have an order (`HasOrder`): the column the key names is declared
  *  ordered (`Trait.ordered()`), or the key is binned (cells are ordered by
  *  nature). An operator
  *  that folds the groups into an ordinal space reads the order here. */
-export type SplitGroups<T> = Map<SplitKey, T[]> & { readonly hasOrder?: true };
+export type SplitGroups<T> = Split<SplitKey, T>;
 
 /**
  * The mutable cell `ChartBuilder` writes the computed default split/travel
@@ -329,17 +329,14 @@ const isColumnName = (name: string): boolean => {
  *  Projected keys are runtime strings/numbers/cells (or `undefined` for
  *  ill-posed groups, where the bag disagrees on the key, and for a row with
  *  no value); the assertion bridges the honest `unknown` produced by
- *  projection + homogeneity collapse. A key function and a `chunk(size)`
- *  also read the row's position `i`. */
+ *  projection + homogeneity collapse. A key function
+ *  also reads the row's position `i`. A `chunk(size)` reads only that, so it
+ *  has no key of a row ({@link keyCodes}). */
 export function splitKeyFn(
-  by: SplitBy,
+  by: Exclude<SplitBy, ChunkKey>,
   data: unknown
 ): (r: any, i: number) => SplitKey | undefined {
   if (typeof by === "function") return by as (r: any, i: number) => SplitKey;
-  if (isChunk(by)) {
-    const size = by.size;
-    return (_r, i) => Math.floor(i / size);
-  }
   const binned = binKey(by, data);
   if (binned !== undefined) return binned.key;
   const segments = toPath(fieldNameOf(by)!);
@@ -356,7 +353,7 @@ export function splitKeyFn(
  * key under a tier is the key that tier's split gave the group the ref's
  * mark is in: the `key` of the mark's ancestor that the split made, which
  * `createOperator` stamps with the split's `by` (`GoFishNode.keyBy`), or the
- * key of the ref's row where one node holds the groups (`rowKeys`). So it
+ * key of the ref's row where one node holds the groups (`rowKey`). So it
  * is the split's own key in every form: a field's value, a key function's, a
  * `chunk(n)`'s position within its parent group, or a binned key's cell over
  * the split's domain. Nothing is recomputed from the mark's rows, which do
@@ -370,7 +367,7 @@ export function splitByTiers(
     for (let n = r.targetNode; n !== undefined; n = n.parent)
       if (n.keyBy === by)
         return n === r.targetNode && r._row !== undefined
-          ? n.rowKeys![r._row]
+          ? n.rowKey!(r._row)
           : n.key;
     return undefined;
   };
@@ -677,6 +674,14 @@ type Codes = { codes: Int32Array; keys: readonly (SplitKey | undefined)[] };
 /** `rows` coded by any other key: a group per key, in order of first
  *  appearance. A row with no key is in the group of undefined. */
 function keyCodes(by: SplitBy, rows: readonly unknown[], d: unknown): Codes {
+  if (isChunk(by)) {
+    const { size } = by;
+    const codes = new Int32Array(rows.length);
+    for (let j = 0; j < codes.length; j++) codes[j] = Math.floor(j / size);
+    const keys: number[] = [];
+    for (let k = 0; k * size < codes.length; k++) keys.push(k);
+    return { codes, keys };
+  }
   const name = fieldNameOf(by);
   const found =
     name !== undefined && isColumnName(name)
@@ -684,8 +689,7 @@ function keyCodes(by: SplitBy, rows: readonly unknown[], d: unknown): Codes {
       : undefined;
   if (found !== undefined) return found as Codes;
   const keyOf = splitKeyFn(by, d);
-  // A chunk reads only the row's place.
-  const objects = isChunk(by) ? [] : rowObjectsOf(rows);
+  const objects = rowObjectsOf(rows);
   const codes = new Int32Array(rows.length);
   const place = new Map<SplitKey | undefined, number>();
   for (let j = 0; j < codes.length; j++) {
@@ -706,10 +710,10 @@ function distEntries<T extends Record<string, any>>(
   cells: readonly Cell[],
   variable: CellVariable,
   d: T[]
-): Map<SplitKey, T[]> {
-  return new Map(
+): SplitGroups<T> {
+  return Split.of(
     cells.map((cell) => [
-      cell,
+      cell as SplitKey,
       setGroupCell(copyColumnTypes(copyOf(d), d), {
         variable,
         cell: { min: cell.start, max: cell.end },
@@ -730,10 +734,11 @@ const groupSum = (group: readonly unknown[], by: string): number =>
  *  `by`, by the SUM of that field over each entry's rows; with neither, by
  *  the entry's own group key (numeric-aware). */
 function sortEntries<T>(
-  entries: Map<SplitKey, T[]>,
+  entries: SplitGroups<T>,
   op: Extract<FieldOp, { op: "sort" }>
-): Map<SplitKey, T[]> {
-  const pairs = [...entries.entries()];
+): SplitGroups<T> {
+  const places = [...entries.keys()].map((_, g) => g);
+  const key = (g: number) => entries.keyAt(g);
   if (op.values !== undefined) {
     const rank = new Map<unknown, number>(op.values.map((v, i) => [v, i]));
     // A cell is listed by its start (or its id).
@@ -743,35 +748,35 @@ function sortEntries<T>(
         : k instanceof KeyCell
           ? rank.get(k.id)
           : rank.get(k);
-    pairs.sort(([ka], [kb]) => {
-      const ra = rankOf(ka);
-      const rb = rankOf(kb);
+    places.sort((a, b) => {
+      const ra = rankOf(key(a));
+      const rb = rankOf(key(b));
       if (ra !== undefined && rb !== undefined) return ra - rb;
       if (ra !== undefined) return -1;
       if (rb !== undefined) return 1;
-      return compareKeys(ka, kb);
+      return compareKeys(key(a), key(b));
     });
-    return new Map(pairs);
+    return entries.picked(places);
   }
   const dir = op.order === "desc" ? -1 : 1;
   if (op.by !== undefined) {
     const by = op.by;
-    const sums = new Map(pairs.map(([, g]) => [g, groupSum(g, by)]));
-    pairs.sort(([, a], [, b]) => dir * (sums.get(a)! - sums.get(b)!));
+    const sums = places.map((g) => groupSum(entries.at(g), by));
+    places.sort((a, b) => dir * (sums[a] - sums[b]));
   } else {
-    pairs.sort(([ka], [kb]) => dir * compareKeys(ka, kb));
+    places.sort((a, b) => dir * compareKeys(key(a), key(b)));
   }
-  return new Map(pairs);
+  return entries.picked(places);
 }
 
 /** `entries` reordered by one `sort` or `reverse` op. */
 function reorderEntries<T>(
-  entries: Map<SplitKey, T[]>,
+  entries: SplitGroups<T>,
   op: Extract<FieldOp, { op: "sort" | "reverse" }>
-): Map<SplitKey, T[]> {
+): SplitGroups<T> {
   return op.op === "sort"
     ? sortEntries(entries, op)
-    : new Map([...entries.entries()].reverse());
+    : entries.picked([...entries.keys()].map((_, g) => entries.size - 1 - g));
 }
 
 /** `entries` reordered by the `sort` and `reverse` ops a `field(...)`
@@ -781,8 +786,8 @@ function reorderEntries<T>(
  *  levels out in even when a row has only some of them. */
 export function orderEntries<T>(
   by: SplitBy | undefined,
-  entries: Map<SplitKey, T[]>
-): Map<SplitKey, T[]> {
+  entries: SplitGroups<T>
+): SplitGroups<T> {
   for (const op of getFieldOps(by)) {
     if (op.op === "sort" || op.op === "reverse")
       entries = reorderEntries(entries, op);
@@ -806,7 +811,7 @@ export const splitByOf = (by: SplitBy | undefined): SplitBy => by ?? chunk(1);
  *   - `dropNulls` filters out rows whose value at `by`'s field is
  *     `null`/`undefined`, BEFORE grouping, so it is equivalent regardless of
  *     where `dropNulls` sits in the chain.
- *   - `sort` / `reverse` reorder the entries Map.
+ *   - `sort` / `reverse` reorder the groups.
  *   - a value-slot op (`sum`/`mean`/`count`/`distinct`) in a `by` slot, or
  *     `normalize`, throws — those aren't domain ops.
  * No `by` is a split by row identity ({@link splitByOf}).
@@ -869,23 +874,24 @@ export function splitEntries<T extends Record<string, any>>(
     binned !== undefined
       ? { codes: binned.codes(rows), keys: binned.cells }
       : keyCodes(by, rows, d);
-  const groups = partitionBy(rows, codes, keys.length);
-  let entries = new Map(keys.map((k, i) => [k as SplitKey, groups[i]]));
+  let entries = Split.by(rows, codes, keys as readonly SplitKey[]);
   if (binned !== undefined) {
     // Each cell of a column's line is an interval of the column: its group
     // knows it (groupCell.ts), so a distribution of the column in it is the
     // whole group's restricted to it.
     if (column !== undefined)
-      for (const [cell, group] of entries)
+      entries.tagged((group, g) => {
+        const cell = keys[g];
         if (cell instanceof Cell)
           setGroupCell(group, {
             variable: { kind: "column", name: column },
             cell: { min: cell.start, max: cell.end },
             whole: d,
           });
+      });
   } else if (type?.HasLevels) {
     const ordered = orderByLevels(column!, type.HasLevels, [...entries.keys()]);
-    entries = new Map(ordered.map((k) => [k, entries.get(k)!]));
+    entries = entries.picked(ordered.map((k) => entries.placeOf(k)!));
   }
   for (const op of ops) {
     switch (op.op) {
@@ -918,9 +924,8 @@ export function splitEntries<T extends Record<string, any>>(
     }
   }
   keepCell(byOpt, d, entries);
-  return ordered
-    ? Object.assign(entries, { hasOrder: true as const })
-    : entries;
+  if (ordered) entries.hasOrder = true;
+  return entries;
 }
 
 /**
@@ -933,16 +938,14 @@ export function splitEntries<T extends Record<string, any>>(
 function keepCell<T>(
   byOpt: SplitBy | undefined,
   d: T[],
-  entries: Map<SplitKey, T[]>
+  entries: SplitGroups<T>
 ): void {
   const c = groupCellOf(d);
   if (c === undefined) return;
-  const groups = [...entries.values()].filter(
-    (group) => group.length > 0 && groupCellOf(group) === undefined
-  );
   // Only a distribution reads the whole, so it is split when one does: each
   // group's is the part that has its first row.
   const wholeOf = once(() => {
+    const groups = [...entries.values()].filter((group) => group.length > 0);
     const wholes = [...splitEntries(byOpt, c.whole as any[]).values()];
     const ids = rowIdsOf([...groups, ...wholes]);
     const sought = new Set<unknown>(groups.map((_, i) => ids[i][0]));
@@ -954,7 +957,8 @@ function keepCell<T>(
     });
     return new Map(groups.map((g, i) => [g, partOf.get(ids[i][0]) ?? g]));
   });
-  for (const group of groups) {
+  entries.tagged((group) => {
+    if (group.length === 0 || groupCellOf(group) !== undefined) return;
     setGroupCell(group, {
       variable: c.variable,
       cell: c.cell,
@@ -962,7 +966,7 @@ function keepCell<T>(
         return wholeOf().get(group)!;
       },
     });
-  }
+  });
 }
 
 /** Which axes a scatter-family opts object positions: `x`/`y` true when a
