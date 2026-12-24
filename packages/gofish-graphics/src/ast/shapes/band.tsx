@@ -22,9 +22,9 @@
  *   cubic Béziers for monotone and smooth ones, then, under a coordinate
  *   transform, one adaptive resampling of the drawn path through it.
  * - A band whose parameter is on a loop (`Trait.cyclic()`) closes where the
- *   parameter's axis is a full turn (`GoFishNode.fullTurn`, a clock's
- *   angle): every pass then reads its edges over the whole turn
- *   ({@link BandProps.loop}), whose two ends are one place.
+ *   parameter's axis is a full turn (a clock's angle) and shows one period of
+ *   the loop (`GoFishNode.turnShown`): every pass then reads its edges over
+ *   that whole turn ({@link BandProps.loop}), whose two ends are one place.
  * - Geometry gives the box, the outline of the same path, and the
  *   cross-section along the value axis; a line drawn through rows also
  *   gives each row's point (`rowPoints`), which lowering records where it
@@ -103,10 +103,11 @@ export type BandProps = {
    *  run along the other. */
   axis: 0 | 1;
   edges: BandEdges;
-  /** The edges over one whole turn of the parameter's loop, when it is on
-   *  one: past the last row they go on to the first. Read in place of
-   *  `edges` on an axis that is a full turn. */
-  loop?: () => BandEdges;
+  /** The edges over the whole turn of the parameter's loop that starts at
+   *  `from`, when it is on one: past the last row they go on to the first.
+   *  Undefined when a row is not in that turn. Read in place of `edges` on an
+   *  axis that shows exactly that turn. */
+  loop?: (from: number) => BandEdges | undefined;
   /** What the values are: `"free"` for amounts from a baseline (a band's
    *  `h`), which its parent places; `"pinned"` for positions (a line's
    *  `y`). */
@@ -119,10 +120,10 @@ export type BandProps = {
    *  (`rect.inset`). The box is the band's own (ink only). A closed band
    *  only. */
   inset?: number;
-  /** The rows the band is drawn through, each at its parameter value, in
-   *  order ({@link bandOfRows}); none when its edges are functions
+  /** The rows the band is drawn through, each at its parameter value `t`
+   *  with its value `v`, in order ({@link bandOfRows}); none when its edges are functions
    *  ({@link bandOfFunctions}). */
-  rows?: readonly { row: unknown; t: number }[];
+  rows?: readonly { row: unknown; t: number; v: number }[];
   /** What the parameter's and the values' columns measure, read into
    *  units in the type walk. An amount's units are those of a difference of
    *  its values, as a rect's data size is (`magnitude`). */
@@ -314,9 +315,9 @@ export const Band = ({
     stroke: strokeColor,
     strokeWidth,
   });
-  /** Whether its edges go all the way around the loop: the type walk says,
-   *  from the axis it sits on. */
-  let turns = false;
+  /** Its edges all the way around the loop, when the axis it sits on shows
+   *  one turn of it: the type walk says, from the domain the axis is given. */
+  let around: BandEdges | undefined;
   let edges = open;
   if (!(Number.isFinite(inset) && inset >= 0))
     throw new Error(
@@ -374,14 +375,20 @@ export const Band = ({
         _children: Size<UnderlyingSpace>[],
         _childNodes: readonly GoFishAST[]
       ) => {
-        turns = loop !== undefined && node.fullTurn(axis) !== undefined;
-        edges = turns ? loop!() : open;
+        const along = quantityUnits(parameterQuantity);
+        const cycle = parameterQuantity?.cycle;
+        const from =
+          loop === undefined || cycle === undefined || along?.unit === undefined
+            ? undefined
+            : node.turnShown(axis, cycle, along.unit);
+        around = from === undefined ? undefined : loop!(from);
+        edges = around ?? open;
         const { domain } = edges.upper;
         const [lo, hi] = hullOfEdges(edges);
         const parameter = CONTINUOUS(
           interval(domain.min, domain.max),
           "pinned",
-          quantityUnits(parameterQuantity)
+          along
         );
         const units = quantityUnits(valueQuantity);
         // Free, its values are amounts from its baseline, as a bar's are.
@@ -401,6 +408,14 @@ export const Band = ({
             `[gofish] ${node.type}: its parameter's axis has no position ` +
               `scale, so its rows cannot be placed.`
           );
+        // Its two ends meet when one period of its loop is one turn of the
+        // axis. When another mark widened the axis past the turn, it is open.
+        const cycle = parameterQuantity?.cycle;
+        const joined =
+          around !== undefined &&
+          cycle !== undefined &&
+          node.isOneTurn(axis, cycle.period, along.sigma);
+        edges = joined ? around! : open;
         // The parameter in local pixels, from 0 at its first value.
         const start = pxOf(along, edges.upper.domain.min);
         const values = scales[across];
@@ -456,13 +471,7 @@ export const Band = ({
         ];
         translate[axis] = start;
         if (origin === "pinned") translate[across] = pxOf(values!.map!, lo);
-        // Its two ends meet when one period of its loop is one turn of the
-        // axis, and then there is no end to draw in from.
-        const cycle = parameterQuantity?.cycle;
-        const joined =
-          turns &&
-          cycle !== undefined &&
-          node.isOneTurn(axis, cycle.period, along.sigma);
+        // Joined, it has no end to draw in from.
         const ink = inset > 0 && !joined ? insetEdges(px, inset) : px;
         // A line's rows, each on its drawn edge. A ribbon is a region (a
         // pointer anywhere inside it is on it), described as a whole, so it
@@ -563,7 +572,7 @@ export const Band = ({
   if (!closed && rows !== undefined) node.throughRows = true;
   if (origin === "free" && rows !== undefined) {
     // An amount runs from 0 to its row's value.
-    const values = rows.map(({ t }) => open.upper.at(t));
+    const values = rows.map(({ v }) => v);
     node.rowHull = [Math.min(0, ...values), Math.max(0, ...values)];
   }
   return node;
@@ -730,8 +739,8 @@ export function bandOfFunctions(
  * - In a cell of the parameter's column (a partition by
  *   `field(x).bin(p)`, groupCell.ts), it is the band through the whole
  *   group's rows, restricted to the cell, so the cells of one band meet.
- * - A parameter on a loop (`Trait.cyclic()`) also gives the edges over one
- *   whole turn ({@link BandProps.loop}): the curve through the rows of the
+ * - A parameter on a loop (`Trait.cyclic()`) also gives the edges over any
+ *   whole turn that holds its rows ({@link BandProps.loop}): the curve through the rows of the
  *   turn before and after too, so it is one curve across the seam. A cell of
  *   it is a part of the turn, so it has none.
  */
@@ -862,15 +871,17 @@ export function bandOfRows(
     // Two rows or more: one row is a point, on a loop as on a line.
     ...(cycle !== undefined && points.length > 1
       ? {
-          loop: () => {
+          loop: (from: number) => {
+            const turn = { min: from, max: from + cycle.period };
+            if (
+              points[0].t < turn.min ||
+              points[points.length - 1].t > turn.max
+            )
+              return undefined;
             const run = unrollRun(
               points.map((p) => p.t),
               cycle
             );
-            const turn = {
-              min: cycle.origin,
-              max: cycle.origin + cycle.period,
-            };
             const around = through(
               run.knots,
               run.index.map((i) => points[i].v),
@@ -880,6 +891,6 @@ export function bandOfRows(
           },
         }
       : {}),
-    rows: points.map(({ row, t }) => ({ row, t })),
+    rows: points,
   };
 }

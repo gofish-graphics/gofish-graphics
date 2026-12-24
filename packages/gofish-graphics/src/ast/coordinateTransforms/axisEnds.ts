@@ -8,7 +8,7 @@
  * from the axis's 0 must lie within them. Polar's radius ends at the center,
  * so no size on it is below 0, and no share of a ternary space is.
  */
-import { inEnds } from "../ends";
+import { inEnds, largestOf } from "../ends";
 import { checkAxisEnds, type EndedAxis } from "../measure";
 import { hasVector } from "../underlyingSpace";
 import { childRole } from "../constraints/compose";
@@ -24,19 +24,22 @@ import type { GoFishAST } from "../_ast";
  * is measured from somewhere else is not checked: a position (the fit puts
  * its least value at the axis's start), a mark in a slot, or placed at a
  * pixel or a datum, a glyph, and the content of a nested space, which reports
- * no data on the axis.
+ * no data on the axis. `drawnWith` is the largest number on the axis, whose
+ * rounding every value on it may have (`inEnds`): the largest under the node
+ * the check starts from.
  */
 export const checkLengths = (
   node: GoFishAST,
   axis: 0 | 1,
-  on: EndedAxis
+  on: EndedAxis,
+  drawnWith?: number
 ): void => {
   if (!(node instanceof GoFishNode) || node.isGlyph(axis)) return;
   const space = scopeSpaceOf(node, axis);
   if (space === undefined || space.kind !== "continuous") return;
   const { dataInterval } = space;
   const [min, max] = node.rowHull ?? [dataInterval.min, dataInterval.max];
-  const size = Math.max(Math.abs(min), Math.abs(max));
+  const size = drawnWith ?? largestOf([min, max]);
   if (inEnds(on.ends, min, size) && inEnds(on.ends, max, size)) return;
   const plan = node.sharing();
   const parts = node.children.filter(
@@ -48,7 +51,7 @@ export const checkLengths = (
   // An offset in data moves its content off the axis's 0.
   if (parts.length > 0) {
     if (node.type !== "position")
-      for (const part of parts) checkLengths(part, axis, on);
+      for (const part of parts) checkLengths(part, axis, on, size);
     return;
   }
   if (!hasVector(space) || space.origin === "none") return;

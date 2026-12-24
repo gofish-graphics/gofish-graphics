@@ -1285,6 +1285,7 @@ function applyChannel(
         rawEntryValues,
         maps,
         fieldNameOf(val) ?? "value",
+        wholeData,
         fieldNameOf(opts.by)
       );
     }

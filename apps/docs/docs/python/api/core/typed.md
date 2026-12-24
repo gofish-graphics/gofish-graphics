@@ -582,8 +582,11 @@ declared, such as the time a datetime column gets.
   printed. `render(strict=True)` makes the note an error. A mark over
   one row, and a fold written in the channel, sum nothing to note.
 - A map computes new values, so `field("stock").map(lambda v: v * 2)` is an
-  undeclared number even when `stock` is a declared value: a size over its
-  rows sums it and records the note, and does not read `stock`'s merges.
+  undeclared number even when `stock` is a declared value, and it does not
+  read `stock`'s merges. When `stock` has no declared unit, a size over its
+  rows sums the new values and records the note. When it has one, the size is
+  an error, as `.sum()` after the map is, unless the map's `unit=` is a unit
+  that adds up.
 
 ```text
 error[cannot-sum] at stack({ by: "month" })

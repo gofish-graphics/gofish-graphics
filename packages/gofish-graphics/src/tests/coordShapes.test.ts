@@ -9,7 +9,14 @@
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
-import { check, items, pointsOf, report, type Pt } from "./testHelpers";
+import {
+  check,
+  items,
+  pointsOf,
+  report,
+  textsOf,
+  type Pt,
+} from "./testHelpers";
 
 const {
   chart,
@@ -29,6 +36,9 @@ const {
   group,
   selectAll,
   resolve,
+  field,
+  partition,
+  Binning,
   fr,
   typed,
   Coord,
@@ -1116,7 +1126,6 @@ async function loops() {
       `loops: a connector over ${name} ${joined ? "closes" : "stays open"}`,
       (await closes(connected([10, 50, 90], "from", scales))) === joined
     );
-    if (!Array.isArray(domain)) continue;
     check(
       `loops: and a line({ x, y }) does too over ${name}`,
       (await closes(run(true, { ...clock, scales }, byNumber))) === joined
@@ -1133,6 +1142,111 @@ async function loops() {
       band.split(/(?=M)/).length === (joined ? 2 : 1)
     );
   }
+
+  // The two forms agree on when an axis shows one turn, and draw no further
+  // than their rows when it does not.
+  const shapeOver = (mark: any, options: any, from = [100, 120, 170]) =>
+    chart(
+      typed(
+        from.map((from, t) => ({ from, v: 3 + t })),
+        { values: { from: Degrees } }
+      ),
+      { ...clock, ...options }
+    ).mark(mark);
+  /** The first and last point of the one path `c` draws. */
+  const endsOf = async (c: any): Promise<Pt[]> => {
+    const dl = await c.toDisplayList({ w: 300, h: 300, axes: false });
+    const [path] = items(dl).filter((it) => it.kind === "path");
+    const ps = pointsOf(path.d);
+    return [ps[0], ps[ps.length - 1]];
+  };
+  for (const [domain, joined] of [
+    [[0, 360], true],
+    [[90, 450], true],
+    [[-180, 180], true],
+    [[0, 720], false],
+    [[90, 180], false],
+    [Domain.extent(), false],
+  ] as const) {
+    const options = { scales: { "°": { domain } } };
+    const name = JSON.stringify(domain);
+    const connector = connected([100, 120, 170], "from", options.scales);
+    const shape = shapeOver(byNumber, options);
+    check(
+      `loops: over ${name}, both forms ${joined ? "close" : "stay open"}`,
+      (await closes(connector)) === joined && (await closes(shape)) === joined
+    );
+    const band = shapeOver(ribbon({ x: "from", h: "v" }), options);
+    const outline = items(
+      await band.toDisplayList({ w: 300, h: 300, axes: false })
+    ).find((it) => it.kind === "path")!.d as string;
+    check(
+      `loops: and so does a ribbon over ${name}`,
+      outline.split(/(?=M)/).length === (joined ? 2 : 1)
+    );
+    // The labels of the angle: the shape widens no axis.
+    const read = textsOf(
+      await shapeOver(byNumber, {
+        ...options,
+        axes: { x: true },
+      }).toDisplayList({ w: 300, h: 300 })
+    )
+      .map(Number)
+      // The radius is labeled up to 5.
+      .filter((n) => n < 0 || n > 5);
+    check(
+      `loops: the axis over ${name} holds no more than it states`,
+      read.length > 2 &&
+        (!Array.isArray(domain) ||
+          read.every((n) => n >= domain[0] && n <= domain[1])),
+      read
+    );
+    if (joined) continue;
+    const [a, b] = [await endsOf(shape), await endsOf(connector)];
+    check(
+      `loops: over ${name}, both forms run from the first row to the last`,
+      near(a[0], b[0], 0.01) && near(a[1], b[1], 0.01),
+      [a, b]
+    );
+  }
+  // Another mark can widen the axis past the turn: the shape is then open.
+  const degrees = typed(
+    [100, 120, 170, 350].map((from, t) => ({ from, v: 3 + t })),
+    { values: { from: Degrees } }
+  );
+  const seams: Pt[][] = [];
+  for (const [kind, over] of [
+    ["line({ x, y })", chart(degrees).mark(byNumber)],
+    [
+      "connector",
+      chart(degrees)
+        .flow(scatter({ by: "from", x: "from", y: "v" }))
+        .mark(line()),
+    ],
+  ] as [string, any][]) {
+    const wide = chart(degrees, clock)
+      .flow(partition({ by: field("from").bin(Binning.step(100)), dir: "x" }))
+      .mark(rect({ h: 1 }))
+      .layer(over);
+    const dl = await wide.toDisplayList({ w: 300, h: 300, axes: false });
+    const drawn = pointsOf(
+      items(dl).filter(
+        (it) => it.kind === "path" && it.style?.fill === "none"
+      )[0]?.d ?? "M0 0"
+    );
+    check(
+      `loops: a ${kind} on an axis bins widen past a turn stays open`,
+      drawn.length > 2 && !near(drawn[0], drawn[drawn.length - 1], 1e-3),
+      [drawn[0], drawn.at(-1)]
+    );
+    seams.push([drawn[0], drawn[drawn.length - 1]]);
+  }
+  check(
+    "loops: and both run from the first row to the last there",
+    near(seams[0][0], seams[1][0], 0.01) &&
+      near(seams[0][1], seams[1][1], 0.01),
+    seams
+  );
 
   // Neighbors around north: 350, 10 and 100 degrees on a clock.
   const dl = await chart(

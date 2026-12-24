@@ -38,6 +38,7 @@ import schemaWireFixture from "./fixtures/schema-wire.json";
 import { textsOf } from "./testHelpers";
 import { inferPos } from "../ast/channels";
 import { field as srcField } from "../ast/data";
+import { applyWindowMaps } from "../ast/fieldExpr";
 import { cycleOf } from "../cycle";
 import {
   distributeSpaceFold,
@@ -1554,6 +1555,33 @@ async function main() {
     );
     const fold = at(srcField("dir").reduce(() => 190, { unit: Degrees }));
     check("and so is what a reduce gives", fold.datum === -170, fold);
+    // A name alone is the unit the chart's columns define by it.
+    for (const [name, by] of [
+      ["a mapped", srcField("dir").map((d) => d + 170, { unit: "°" })],
+      ["a reduced", srcField("dir").reduce(() => 215, { unit: "°" })],
+    ] as const) {
+      const named = at(by);
+      check(
+        `${name} value in a unit by name is in the chart's unit of that name`,
+        Math.abs(named.datum - -145) < 1e-9 &&
+          named.quantity.unit.difference?.unit === "Δ°" &&
+          named.quantity.cycle?.period === 360,
+        named
+      );
+    }
+    const other = at(srcField("dir").map((d) => d + 170, { unit: "km" }));
+    check("and a name no column defines is a new unit", other.datum === 215);
+    const windowed = applyWindowMaps(
+      [10, 350] as any,
+      [{ op: "map", fn: (d: number) => d + 180, unit: "°" }],
+      "dir",
+      wind
+    ) as any[];
+    check(
+      "and so for a map over an operator's entries",
+      windowed[0].datum === -170 && windowed[1].datum === 170,
+      JSON.stringify(windowed)
+    );
   }
 
   console.log("\n# ends hold up to rounding error");
@@ -1570,8 +1598,65 @@ async function main() {
       });
     for (const v of [1.0000000000000002, 1 - 0.9 - 0.1])
       check(`${v} is a share`, (await read(v)) === undefined, await read(v));
-    for (const v of [1.0001, -0.0001])
+    for (const v of [1.0001, -0.0001, Infinity, -Infinity])
       check(`${v} is no share`, (await read(v)) !== undefined);
+    check(
+      "Infinity is no value of the unit",
+      !!(await errorOf(() => Share(Infinity)))
+    );
+    // Another value of the column excuses none, however large.
+    for (const ends of [{ min: 0 }, { min: 0, max: 1e15 }]) {
+      const Amount = SrcUnit("n", { domain: Domain.continuous(ends) });
+      const e = await errorOf(async () =>
+        inferPos(
+          "v" as any,
+          (await applySchema(
+            srcTyped([{ v: 1e15 }, { v: -500 }], { values: { v: Amount } })
+          )) as any[]
+        )
+      );
+      check(
+        `-500 beside 1e15 is not ${JSON.stringify(ends)}`,
+        e?.includes("outside its ends: -500.") === true,
+        e
+      );
+    }
+    // What a map or a reduce computes is checked as a column is.
+    const rows = [{ v: 1 }, { v: 2 }];
+    const doubled = (options: any) =>
+      srcField("v").map((x: number) => x * 2, options);
+    for (const [by, how, value] of [
+      [doubled({ unit: Share }), "map(...)", "values", "2, 4"],
+      [
+        srcField("v").reduce(() => 1.5, { unit: Share }),
+        "reduce(...)",
+        "a value",
+        "1.5",
+      ],
+      [
+        (srcField("v").reduce(() => ({ hi: 3 }), { unit: Share }) as any).hi(),
+        "reduce(...).hi()",
+        "a value",
+        "3",
+      ],
+    ].map(([by, how, one, v]) => [
+      by,
+      how,
+      `${one} outside the ends of its unit: ${v}.`,
+    ])) {
+      const e = await errorOf(() => inferPos(by as any, rows));
+      check(
+        `${how} past its unit's ends throws`,
+        e?.startsWith(`field("v").${how} gives ${value} `) === true &&
+          e.includes("every value is from 0 to 1"),
+        e
+      );
+    }
+    const inside = inferPos(
+      srcField("v").map((x: number) => x / 2, { unit: Share }) as any,
+      rows
+    ) as any;
+    check("and one within them does not", inside.datum === 0.75);
   }
 
   console.log("\n# a column's own domain");

@@ -340,7 +340,11 @@ ordered by another field is open, whatever its values are. A connector over a
 plain `selectAll` has no key, and reads its marks in the order the flow laid them
 out, so it closes over the levels of a loop and not over numbers. For numbers,
 one period must also be one turn (`GoFishNode.isOneTurn`, which both forms ask):
-a chart that states a domain of two periods draws an open line.
+a chart that states a domain of two periods draws an open line. The shape form's
+type depends on the answer, since a closed curve claims the whole turn, so it
+first asks in the type walk, of the domain the axis is given
+(`GoFishNode.turnShown`). A closed one goes around the turn that domain states:
+from 90 to 450, not from 0 to 360. An open one claims only its rows.
 
 A mark that reaches a whole period has its two ends on one line too: a sunburst's
 root all the way around. That line is inside the region, so it is no part of the
@@ -356,7 +360,8 @@ space's shares at 0. The coord checks it when it reads its content's type
 of the axis, so a mark whose size reads a negative value is an error on a radius.
 Drawn, it would reach past the center and out the other side. A curve is judged
 by its rows' values (`rowHull` on the node), since a smooth one can swing past
-them. Only what is measured from 0 is checked. A
+them. Each value may be past an end by a rounding error of the largest number on
+the axis (`inEnds` in `ends.ts`). Only what is measured from 0 is checked. A
 position is not, since the fit places the range it is in on the axis, and
 neither is a glyph, or a mark in a slot of its own. Only the marks are judged,
 not what holds them: a stream centered on its middle reaches below its 0 with no

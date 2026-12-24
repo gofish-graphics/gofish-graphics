@@ -449,8 +449,8 @@ export function checkHasZero(q: Quantity | undefined, where: string): void {
 export type EndedAxis = { ends: HasEnds; name: string; space: string };
 
 /** The error for the value `v` of quantity `q` when it is past an axis's
- *  ends ({@link inEnds}, which reads `size`). `fix` says what to draw
- *  instead. */
+ *  ends ({@link inEnds}, which reads `size`, the largest number drawn on it).
+ *  `fix` says what to draw instead. */
 export function checkAxisEnds(
   v: number,
   q: Quantity | undefined,

@@ -28,6 +28,7 @@ import {
   type ScaleEntry,
   type Scales,
 } from "./scaleScopes";
+import type { Cycle } from "../cycle";
 import { nice as d3Nice } from "d3-array";
 import { parse as parseColor } from "../colorModes";
 import type { SplitBy } from "./datumProjection";
@@ -2658,6 +2659,15 @@ export class GoFishNode {
     return n;
   }
 
+  /** The `scales` of the scope that owns `unit` ({@link scaleScopeOf}): the
+   *  render takes the root's off it. */
+  private scalesOwning(unit: UnitVar): Scales | undefined {
+    const scope = this.scaleScopeOf(unit);
+    return scope.parent === undefined
+      ? this.tryGetRenderSession()?.scales
+      : scope._scales;
+  }
+
   /** Adds to `byScope` the glyph units this node gives its scopes
    *  ({@link glyphUnitsIn}): the unit of each data size it has on an axis
    *  where a datum in another unit places it, under the scope that owns the
@@ -2697,12 +2707,9 @@ export class GoFishNode {
     if (unit === undefined || this.children.length > 0) return false;
     if (measuredInPixels(this.measuredIn(axis))) return false;
     if (this.lengthByHand(axis)) return false;
-    const scope = this.scaleScopeOf(unit);
-    const scales =
-      scope.parent === undefined
-        ? this.tryGetRenderSession()?.scales
-        : scope._scales;
-    return statedSize(scales, unitVarNames(unit)) !== undefined;
+    return (
+      statedSize(this.scalesOwning(unit), unitVarNames(unit)) !== undefined
+    );
   }
 
   /** Whether its size on `axis`, which is not in pixels, is a length of the
@@ -3380,6 +3387,26 @@ export class GoFishNode {
       sigma !== undefined &&
       Math.abs(sigma * period - turn) <= 1e-9 * turn
     );
+  }
+
+  /** Where the turn `axis` shows starts, when it is a full turn
+   *  ({@link fullTurn}) whose domain is one period of the loop `cycle` of
+   *  values in `unit`: the domain the scope that owns the unit states, else
+   *  the loop's own ends (`domainRule`). Undefined otherwise. Read in the
+   *  type walk, before a scale is fit. A mark can still widen the domain past
+   *  what is stated, which {@link isOneTurn} sees in the scale. */
+  public turnShown(
+    axis: 0 | 1,
+    { origin, period }: Cycle,
+    unit: UnitVar
+  ): number | undefined {
+    if (this.fullTurn(axis) === undefined) return undefined;
+    const { values, ends } = domainRule(
+      statedDomain(this.scalesOwning(unit), unitVarNames(unit)),
+      { min: origin, max: origin + period }
+    );
+    const [lo, hi] = values ?? ends ?? [0, 0];
+    return Math.abs(hi - lo - period) <= 1e-9 * period ? lo : undefined;
   }
 
   /**

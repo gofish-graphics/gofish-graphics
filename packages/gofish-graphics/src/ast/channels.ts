@@ -423,7 +423,7 @@ const inferNumeric =
     const of = pipelineQuantity ?? quantity;
     const drawn = folded
       ? { value: values[0] as number | undefined, quantity: of }
-      : agg.fold(values, of);
+      : agg.fold(values, of, quantity);
     if (drawn.value === undefined) return undefined;
     return columnValue(
       drawn.value,
@@ -441,14 +441,16 @@ const stepsText = (column: string, accessor: unknown): string =>
     .join("");
 
 /** How a numeric channel folds its rows when no fold is written: `fold`,
- *  given the values' quantity, gives the value and the quantity it is an
- *  amount of; whether that fold `sums`; the check on the
+ *  given the values' quantity and the quantity of the column they were read or
+ *  computed from (`source`), gives the value and the quantity it is an amount
+ *  of; whether that fold `sums`; the check on the
  *  quantity the channel draws, if any; and the channel as an error names it
  *  (`where`). */
 type Aggregation = {
   fold: (
     values: any[],
-    quantity: Quantity | undefined
+    quantity: Quantity | undefined,
+    source: Quantity | undefined
   ) => { value: number | undefined; quantity: Quantity | undefined };
   sums: boolean;
   check?: (quantity: Quantity | undefined, site: string) => void;
@@ -460,13 +462,14 @@ type Aggregation = {
  *  what it draws has a zero ({@link checkHasZero}). */
 const inferSum = (channel: string) =>
   inferNumeric({
-    fold: (values, quantity) => ({
-      // Computed numbers with no declared unit are assumed to sum, which
-      // the channel notes (`assumedSum`).
+    fold: (values, quantity, source) => ({
+      // A sum is assumed, which the channel notes (`assumedSum`), only while
+      // nothing is declared: neither the unit of what a map computed nor that
+      // of the column it read. Any other sum is checked as a written one is.
       value:
-        quantity?.undeclared === undefined
-          ? sumIn(values, quantity, channel)
-          : sumOf(values),
+        quantity?.undeclared !== undefined && source?.unit === undefined
+          ? sumOf(values)
+          : sumIn(values, quantity, channel),
       quantity: quantity && sumQuantity(quantity, values),
     }),
     sums: true,

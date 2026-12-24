@@ -2,6 +2,7 @@ import { Frontend } from "gofish-ir";
 import type { Coordinate } from "./coordinateTransforms/coord";
 import type { HasEnds, HasUnit } from "./schema";
 import { checkAxisEnds, PIXEL, sameUnit } from "./measure";
+import { largestOf } from "./ends";
 import {
   getQuantity,
   getValue,
@@ -520,7 +521,7 @@ const pointOnAxes = (
     if (lists.some((v) => v[i] === undefined)) return undefined;
     const row = lists.map((v) => v[i]);
     const numbers = row.map(getValue);
-    const size = Math.max(...numbers.map(Math.abs));
+    const size = largestOf(numbers);
     row.forEach((v, k) => {
       const ends = point.ends[k];
       if (ends !== undefined)

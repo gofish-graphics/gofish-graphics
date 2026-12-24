@@ -33,7 +33,7 @@ import {
   type MergeOption,
 } from "./merge";
 import { cycleOf, foldInto, type Cycle } from "../cycle";
-import { domainText, endsText, inEnds } from "./ends";
+import { domainText, endsText, inEnds, outsideEnds } from "./ends";
 
 /**
  * Column types (#984): `typed(rows, { values })` declares, per column, the
@@ -858,19 +858,19 @@ function meetEnds(
 function checkInEnds(column: string, type: ColumnType, rows: unknown): void {
   const { HasEnds: ends, HasDomain: spans } = type;
   if (ends === undefined || !Array.isArray(rows)) return;
-  const size = spans && Math.max(Math.abs(spans.lo), Math.abs(spans.hi));
-  const within = (v: unknown) => inEnds(ends, v, size);
-  if (spans !== undefined && within(spans.lo) && within(spans.hi)) return;
-  const strays = new Set<unknown>();
-  for (const row of rows)
-    if (row != null && typeof row === "object" && !within(row[column]))
-      strays.add(row[column]);
-  if (strays.size === 0) return;
-  const shown = [...strays].slice(0, 5).map(String).join(", ");
-  const one = strays.size === 1;
+  if (spans !== undefined && inEnds(ends, spans.lo) && inEnds(ends, spans.hi))
+    return;
+  const strays = outsideEnds(
+    ends,
+    rows.map((row) =>
+      row != null && typeof row === "object" ? row[column] : undefined
+    )
+  );
+  if (strays === undefined) return;
+  const { one, shown } = strays;
   throw new Error(
     `typed: column "${column}" has ${one ? "a value" : "values"} outside its ` +
-      `ends: ${shown}${strays.size > 5 ? ", ..." : ""}. HasEnds (declared ` +
+      `ends: ${shown}. HasEnds (declared ` +
       `with ${domainText(ends)}) says every value of the column is ` +
       `${endsText(ends)}, so fix the ${one ? "value" : "values"} or the ` +
       `ends, filter those rows out, or, if a derive changed the values, type ` +
@@ -1875,6 +1875,14 @@ export async function applySchema<T>(
  * the chart to be built inside the figure's walk scope.
  */
 function meetChartUnits(types: ColumnTypes): void {
+  const known = unitsOf(types);
+  for (const [column, t] of Object.entries(types))
+    types[column] = asDefined(t, known, `typed: column "${column}"`);
+}
+
+/** What the columns of `types` say of each unit they are in, by its name,
+ *  where they meet ({@link meetInto}). */
+function unitsOf(types: ColumnTypes): Map<string, UnitOccurrence> {
   const known = new Map<string, UnitOccurrence>();
   for (const [column, t] of Object.entries(types)) {
     const unit = t.HasUnit;
@@ -1886,29 +1894,54 @@ function meetChartUnits(types: ColumnTypes): void {
       who: { name: column, column },
     });
   }
-  for (const [column, t] of Object.entries(types)) {
-    const unit = t.HasUnit;
-    if (unit === undefined || unit.traits !== undefined) continue;
-    const { traits, difference, cycle } = known.get(unit.unit)!;
-    if (cycle !== undefined && t.HasEnds !== undefined)
-      throw ownDomainOnLoop(`typed: column "${column}"`);
-    if (traits !== undefined)
-      types[column] = {
-        ...t,
-        // The domain of a cyclic unit is its loop, part of what the unit is.
-        ...(cycle !== undefined
-          ? {
-              HasEnds: { min: cycle.origin, max: cycle.origin + cycle.period },
-              HasCycle: {},
-            }
-          : {}),
-        HasUnit: {
-          ...unit,
-          traits,
-          ...(difference !== undefined ? { difference } : {}),
-        },
-      };
-  }
+  return known;
+}
+
+/** `t`, the type of the values `who` names, with its unit as `known` defines
+ *  it when `t` has the unit's name alone. */
+function asDefined(
+  t: ColumnType,
+  known: ReadonlyMap<string, UnitOccurrence>,
+  who: string
+): ColumnType {
+  const unit = t.HasUnit;
+  if (unit === undefined || unit.traits !== undefined) return t;
+  const { traits, difference, cycle } = known.get(unit.unit) ?? {};
+  if (cycle !== undefined && t.HasEnds !== undefined)
+    throw ownDomainOnLoop(who);
+  if (traits === undefined) return t;
+  return {
+    ...t,
+    // The domain of a cyclic unit is its loop, part of what the unit is.
+    ...(cycle !== undefined
+      ? {
+          HasEnds: { min: cycle.origin, max: cycle.origin + cycle.period },
+          HasCycle: {},
+        }
+      : {}),
+    HasUnit: {
+      ...unit,
+      traits,
+      ...(difference !== undefined ? { difference } : {}),
+    },
+  };
+}
+
+/** The units of each typed table ({@link unitsOf}), read once. */
+const tableUnits = new WeakMap<ColumnTypes, Map<string, UnitOccurrence>>();
+
+/** `t`, the type a `map` or `reduce` (`who`) gives its values, with its unit
+ *  as the columns of `rows` define it, as a column in the unit has it. */
+export function unitTypeIn(
+  rows: unknown,
+  t: ColumnType,
+  who: string
+): ColumnType {
+  const types = getColumnTypes(rows);
+  if (types === undefined) return t;
+  let known = tableUnits.get(types);
+  if (known === undefined) tableUnits.set(types, (known = unitsOf(types)));
+  return asDefined(t, known, who);
 }
 
 /** The domain ({@link HasDomain}) of each column of `rows` whose values are

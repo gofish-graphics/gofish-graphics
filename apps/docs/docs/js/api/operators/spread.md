@@ -255,7 +255,9 @@ and a run-time error.
 
 `unit` mirrors the result's shape. It is one unit for every number of the
 result, or a record with a unit per member. A number whose unit is not
-declared cannot be summed or stacked.
+declared cannot be summed or stacked. A unit's name alone (`"°"`) is the unit
+the chart's columns define by that name, if one does. A number outside the ends
+of its unit's `domain` is an error, as a column's value is.
 
 ```ts
 const box = field("body_mass_g").reduce(

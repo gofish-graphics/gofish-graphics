@@ -2804,12 +2804,16 @@ _TRAIT_KINDS = ("ordered", "diverging", "summable", "point", "cyclic")
 
 
 def _in_ends(ends: Dict[str, Any], v: Union[int, float]) -> bool:
-    """Whether ``v`` is within ``ends``, its ends included, up to the rounding
-    error of a computed number: JS ``inEnds`` in ends.ts."""
-    slack = 1e-12 * max(abs(x) for x in (v, *ends.values()))
-    return (
-        ends.get("min", -math.inf) - slack <= v <= ends.get("max", math.inf) + slack
-    )
+    """Whether ``v`` is within ``ends``, its ends included, up to rounding:
+    past an end by at most 1e-12 of that end, or a few units in the last place
+    of the larger end. JS ``inEnds`` in ends.ts."""
+    largest = max(abs(end) for end in ends.values())
+
+    def slack(end: Union[int, float]) -> float:
+        return max(1e-12 * abs(end), 4 * sys.float_info.epsilon * largest)
+
+    lo, hi = ends.get("min"), ends.get("max")
+    return (lo is None or v >= lo - slack(lo)) and (hi is None or v <= hi + slack(hi))
 
 
 def _ends_text(ends: Dict[str, Any]) -> str:

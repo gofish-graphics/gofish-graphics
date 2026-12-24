@@ -1359,6 +1359,15 @@ class TestSchema:
                 'Unit("m")(-1): the unit\'s values are at least 0.',
             ),
             (
+                lambda: Unit("m", domain=Domain.continuous(max=1))(float("inf")),
+                'Unit("m")(inf): the unit\'s values are at most 1.',
+            ),
+            (
+                lambda: Unit("m", domain=Domain.continuous(min=0, max=1e15))(-500),
+                'Unit("m")(-500): the unit\'s values are from 0 to '
+                "1000000000000000.",
+            ),
+            (
                 lambda: Unit(
                     domain=Domain.discrete(["SD", "D", "N", "A", "SA"]),
                     traits=[Trait.ordered(), Trait.ordered()],

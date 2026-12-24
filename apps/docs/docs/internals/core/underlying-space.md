@@ -2641,11 +2641,18 @@ that:
 amount of, so a channel tags what they give and does not ask how it was made.
 A value the user's `map` computed has the quantity of the unit the map names
 (`typeQuantity`, the one reading of a column type as a quantity), and is
-folded in that one, not the column's.
+folded in that one, not the column's. A unit named alone there is the one the
+table's columns define, by the lookup a column's unit goes through
+(`unitTypeIn`, `asDefined` in `schema.ts`), and the values are checked to be
+within its ends (`computedIn` in `fieldExpr.ts`), as a column's are
+(`checkInEnds`).
 
-`src/ast/ends.ts` holds what an end is. `inEnds` lets a computed value be past
-one by a rounding error, a share of the size of the numbers it came from, for
-a column's ends and an axis's alike.
+`src/ast/ends.ts` holds what an end is. `inEnds` lets a value be past an end by
+a rounding error: `1e-12` of that end, or four units in the last place of the
+largest number read with it. For a column's values that number is the larger of
+its two ends, so no value of the column excuses another. For an axis of a
+coordinate space it is also the largest number drawn on the axis, since a share
+of 0 is what is left of the others. An infinite value is past any end.
 
 A space over the values reads the ends off its summands (`spaceEnds`): the
 hull, where a summand with no end on a side leaves the side open
@@ -3019,7 +3026,7 @@ a unit has one trait of its own (`CanSum`):
   quantity (`Quantity.cycle`), and one name with two loops is a clash. A split
   over cyclic levels gives a cyclic ordinal (`keyOrder`). `isLoop(space)`
   reads both. A `line` or a `ribbon` closes when the key it runs along is on
-  such a space and the axis that draws the key is a full turn as well
+  such a space and the axis that draws the key is one full turn of it
   ([coord flattening](/internals/layout/coord-flattening)). A mean of
   cyclic numbers is the mean direction (`circularMean`), and a largest, a
   smallest, a first, a last, a median and a sum are errors.
@@ -3325,7 +3332,10 @@ share the resolver, all in `ast/merge.ts`:
   `checkDivides`. A map in the channel's expression computes new values, so
   `inferNumeric` treats them as undeclared whatever their column declares,
   and does not read the column's merges; `computed` is then the expression
-  (`field("stock").map(...)`), which the note names as the cause.
+  (`field("stock").map(...)`), which the note names as the cause. The sum is
+  assumed only when the column has no declared unit either. When it has one,
+  the channel's sum is checked as a written `.sum()` is (`sumIn`), so it needs
+  a map whose `unit` adds up.
 
 The findings are `Diagnostic` records (`ast/diagnostics.ts`: `code`,
 `severity`, `site`, `message`). An error throws a `DiagnosticError`. A note

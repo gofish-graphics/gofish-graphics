@@ -858,8 +858,9 @@ async function main() {
 
   console.log("\n# a map's values are undeclared");
   {
-    // stock is Merge.none along month: the bare column is refused, and a
-    // map's values sum as an undeclared number does, with the note.
+    // stock is Merge.none along month: the bare column is refused. A map's
+    // values are in no declared unit, so they add only by assumption, which
+    // a column with a declared unit does not leave room for.
     const sized = (h: any) =>
       chart(inventory())
         .flow(spread({ by: "warehouse", dir: "x" }))
@@ -870,14 +871,55 @@ async function main() {
       has(bare, "error[cannot-combine]"),
       bare
     );
-    const doubled = () => field("stock").map((v: number) => v * 2);
-    const mappedHs = await heights(sized(doubled()));
+    const twice = (v: number) => v * 2;
+    const heightOf = (values: any, h: any) =>
+      errorOf(() =>
+        layoutOf(
+          chart(typed([{ v: 20 }, { v: 70 }], { values })).mark(rect({ h }))
+        )
+      );
+    for (const [name, unit] of [
+      ["does not add", Unit("%", { traits: [] })],
+      ["is points", Unit("°C", { traits: [Trait.point()] })],
+      ["adds", Items],
+    ]) {
+      const implicit = await heightOf({ v: unit }, field("v").map(twice));
+      const written = await heightOf({ v: unit }, field("v").map(twice).sum());
+      check(
+        `a size over a map of a column whose unit ${name} is refused, as .sum() is`,
+        has(implicit, "whose unit is not declared, so they cannot be summed") &&
+          implicit.split(" sums ")[1] === written?.split(" sums ")[1],
+        [implicit, written]
+      );
+      const declared = await heightOf(
+        { v: unit },
+        field("v").map(twice, { unit: Items })
+      );
+      check(
+        "unless the map declares one that adds",
+        declared === undefined,
+        declared
+      );
+    }
+    const plainMap = await heightOf({}, field("v").map(twice));
+    check(
+      "a map of a column with no unit sums",
+      plainMap === undefined,
+      plainMap
+    );
+    // The same table, its stock declared in no unit.
+    const unitless = () => typed(inventory(), { values: { stock: {} } });
+    const sizedMap = () =>
+      chart(unitless())
+        .flow(spread({ by: "warehouse", dir: "x" }))
+        .mark(rect({ h: field("stock").map(twice) }));
+    const mappedHs = await heights(sizedMap());
     check(
       "a size over a map of stock draws the sum",
       mappedHs.length === 2 && close(mappedHs[1] / mappedHs[0], 1200 / 2100),
       mappedHs
     );
-    const notes = (await layoutOf(sized(doubled()))).diagnostics;
+    const notes = (await layoutOf(sizedMap())).diagnostics;
     check(
       "it records one assumed-sum note that names the map",
       notes.length === 1 &&
@@ -888,7 +930,7 @@ async function main() {
         ),
       notes
     );
-    const strict = await errorOf(() => layoutOf(sized(doubled()), true));
+    const strict = await errorOf(() => layoutOf(sizedMap(), true));
     check(
       "strict makes the note an error",
       has(strict, "error[assumed-sum]"),
@@ -932,10 +974,7 @@ async function main() {
     const means: Record<string, () => Promise<number[]>> = {
       "Merge.mean": () => dots(merged(Merge.mean), "from"),
       "field().mean()": () =>
-        dots(
-          typed(wind, { values: { from: Degrees } }),
-          field("from").mean()
-        ),
+        dots(typed(wind, { values: { from: Degrees } }), field("from").mean()),
     };
     for (const [name, draw] of Object.entries(means)) {
       const [a, b] = await draw();

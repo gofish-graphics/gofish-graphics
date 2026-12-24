@@ -514,6 +514,24 @@ async function main() {
       ).mark(ribbon({ x: "t", h: "usd", curve: Curve.smooth() }))
     );
     check("a row of a ribbon below 0 throws", low === message, low);
+    // Neither a large value beside it nor its own size excuses one below 0.
+    for (const usd of [-500, -1e-19, -Infinity]) {
+      const beside = usd === -500 ? 1e15 : 0;
+      const e = await errorOf(
+        wedges(
+          [
+            { shop: "A", usd: beside },
+            { shop: "B", usd },
+          ],
+          rect({ h: "usd" })
+        )
+      );
+      check(
+        `${usd} beside ${beside} throws`,
+        e?.includes(`has the value ${usd} on the r axis`) === true,
+        e
+      );
+    }
     const drawn: Record<string, any> = {
       "a size from 0 up": wedges(up, rect({ h: "usd" })),
       "a negative position": wedges(shops, rect({ cy: "usd", h: 4 })),
