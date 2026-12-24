@@ -87,7 +87,8 @@ const MARKS: Record<Chart, string> = {
 
 const toolOf = (
   spec: (chart: Chart, data: any) => any,
-  dataOf: (chart: Chart, columns: Columns) => unknown = rowsOf
+  dataOf: (chart: Chart, columns: Columns) => unknown = rowsOf,
+  renderer?: "svg"
 ): Tool => ({
   prepare(chart, columns) {
     const data = dataOf(chart, columns);
@@ -95,12 +96,16 @@ const toolOf = (
       const view = await spec(chart, data).render(container, {
         w: WIDTH,
         h: HEIGHT,
+        renderer,
       });
       // `render` resolves before the chart is laid out, so wait for its SVG,
       // which arrives whole.
       await svgIn(container);
       return {
-        marks: () => container.querySelectorAll(MARKS[chart]).length,
+        // Marks on a canvas are not in the DOM.
+        marks: container.querySelector("canvas")
+          ? undefined
+          : () => container.querySelectorAll(MARKS[chart]).length,
         destroy: () => view.unmount(),
       };
     };
@@ -108,6 +113,9 @@ const toolOf = (
 });
 
 export const tool = toolOf(spec);
+
+/** The same charts with every mark drawn as SVG. */
+export const svg = toolOf(spec, rowsOf, "svg");
 
 /** The same charts over an Arrow table. */
 export const arrow = toolOf(spec, (_chart, columns) =>
