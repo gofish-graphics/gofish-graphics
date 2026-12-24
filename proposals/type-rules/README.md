@@ -2,7 +2,7 @@
 
 A prototype of typing rules for the data, the operators and the coordinate
 systems of a chart. It is a design sketch and is not part of the library. The
-proposal itself is the Rules tab of the
+proposal itself is the Hierarchy and Rules tabs of the
 [GoFish Type System page](https://claude.ai/artifact/AofV4dWnFyeZiFunfxKjKs).
 
 - `check.ts` reads a chart's serialized form and a table's declared types, and
@@ -12,6 +12,8 @@ proposal itself is the Rules tab of the
   the counts say what the rules cover, not how often the errors happen.
 - `laws.ts` draws small charts and checks which claims survive a change that
   should not matter, such as °C to °F, and which laws the operators keep.
+- `hierarchy.ts` derives which questions a name, level, angle, position, size and
+  vector can each answer, from the changes that do not matter to them.
 - `coords.ts` measures what each coordinate system does to equal lengths and
   areas.
 

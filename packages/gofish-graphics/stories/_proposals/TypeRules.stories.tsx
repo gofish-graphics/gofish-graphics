@@ -10,12 +10,16 @@ import {
   circle,
   Color,
   Coord,
+  Domain,
   line,
   rect,
   scatter,
   selectAll,
   spread,
   stack,
+  Trait,
+  typed,
+  Unit,
 } from "../../src/lib";
 
 const meta: Meta = { title: "Proposals/Type Rules" };
@@ -194,3 +198,63 @@ export const Mosaic = story(() =>
       })
     )
 );
+
+// Profit goes below zero, and a radius does not.
+const profit = [
+  { shop: "A", usd: 20 },
+  { shop: "B", usd: -10 },
+  { shop: "C", usd: 15 },
+];
+export const ProfitOnStraight = story(() =>
+  chart(profit, size)
+    .flow(spread({ by: "shop", dir: "x" }))
+    .mark(rect({ h: "usd", fill: "shop" }))
+);
+export const ProfitOnRadius = story(() =>
+  chart(profit, { w: 220, h: 220, coord: Coord.clock(), axes: false })
+    .flow(spread({ by: "shop", dir: "x", spacing: 0 }))
+    .mark(rect({ h: "usd", fill: "shop" }))
+);
+
+// Two sides that do not cancel, against two signs that do.
+const people = [
+  { side: "men", count: 10 },
+  { side: "women", count: 12 },
+];
+export const TwoSides = story(() =>
+  chart(
+    typed(people, {
+      values: {
+        side: Unit({
+          domain: Domain.discrete(["men", "women"]),
+          traits: [Trait.diverging()],
+        }),
+      },
+    }),
+    { w: 240, h: 60 }
+  )
+    .flow(stack({ by: "side", dir: "x" }))
+    .mark(rect({ w: "count", h: 40, fill: "side" }))
+);
+const flow = [
+  { move: "in", usd: 12 },
+  { move: "out", usd: -10 },
+];
+export const TwoSigns = story(() =>
+  chart(flow, { w: 240, h: 60 })
+    .flow(stack({ by: "move", dir: "x" }))
+    .mark(rect({ w: "usd", h: 40, fill: "move", opacity: 0.6 } as any))
+);
+
+// Twice as much and half as much are the same size of change.
+const change = [
+  { shop: "A", factor: 2 },
+  { shop: "B", factor: 0.5 },
+  { shop: "C", factor: 1 },
+].map((d) => ({ ...d, minus_one: d.factor - 1, log2: Math.log2(d.factor) }));
+const factorBars = (h: string) => () =>
+  chart(change, size)
+    .flow(spread({ by: "shop", dir: "x" }))
+    .mark(rect({ h, fill: "#6b7fa8" }));
+export const FactorsFromOne = story(factorBars("minus_one"));
+export const FactorsAsLogs = story(factorBars("log2"));
