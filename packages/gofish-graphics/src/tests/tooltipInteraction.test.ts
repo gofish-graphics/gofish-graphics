@@ -1477,6 +1477,49 @@ console.log("# a signal and a live() channel, with a box open");
   check("the live channel still updates", fills().size === 1 && fills().has("blue"), [...fills()]);
 }
 
+console.log("# marks that move on the frame: the pointer finds them where they are drawn");
+{
+  const { Animation, live, signal } = GoFish as any;
+  const bars = [
+    { k: "a", n: 10 },
+    { k: "b", n: 6 },
+  ];
+  // A build-in paints the bars at no height first, and grows them.
+  const el = freshEl();
+  await chart(bars, { w: 200, h: 200, axes: false })
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "n" }).tooltip().transition({ enter: Animation.grow({ duration: 100 }) }))
+    .render(el, {});
+  await settle();
+  moveOver(el, 40, 20);
+  await settle();
+  check("at the start of a build-in, over where the bar will be: no box", boxTexts(el).length === 0, boxTexts(el));
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  moveOver(el, 41, 20);
+  await settle();
+  check("once it has grown: its box", boxTexts(el).includes("a"), boxTexts(el));
+
+  // A bar's live width, moved by a signal.
+  const wide = signal(10);
+  const el2 = freshEl();
+  await chart([bars[0]], { w: 200, h: 200, axes: false })
+    .flow(spread({ by: "k", dir: "y" }))
+    .mark(rect({ w: live(() => wide()) }).tooltip(["k"]))
+    .render(el2, {});
+  await settle();
+  moveOver(el2, 100, 100);
+  await settle();
+  const narrow = boxTexts(el2).length;
+  wide.set(150);
+  moveOver(el2, 101, 100);
+  await settle();
+  check("a live width: found once it reaches the pointer", narrow === 0 && boxTexts(el2).includes("a"), [
+    narrow,
+    boxTexts(el2),
+    el2.innerHTML,
+  ]);
+}
+
 console.log("# what happens while a box is laid out");
 {
   // The box's layout waits for the page's fonts: hold it there.

@@ -24,6 +24,7 @@
  * move to another point is a change of focus, like a move to another bar,
  * and the box describes that row.
  */
+import { createReaction, createRoot } from "solid-js";
 import type { DisplayList } from "gofish-ir";
 import type {
   FramePart,
@@ -33,6 +34,7 @@ import type {
   SvgPoint,
 } from "./types";
 import type { Registrar } from "./resolveContext";
+import { GEOMETRY_CHANNELS, itemNow } from "./liveSlots";
 import type { KeptFrame } from "../ast/keptFrame";
 import {
   itemBox,
@@ -122,13 +124,21 @@ export class TooltipFocus implements InputPrimitive, FramePart {
   /** The candidates of the frame, and, by key, each candidate and
    *  each point of one, with the mark it belongs to: made at the first
    *  event on the frame ({@link choices}), so a chart no pointer is on makes
-   *  none. */
+   *  none. A mark that moves on the frame (a live geometry channel, a
+   *  build-in) drops them, and the next event makes them where the marks
+   *  are then. */
   private made:
     | {
         candidates: Candidate[];
         byKey: Map<unknown, { choice: Candidate; mark: Candidate }>;
       }
     | undefined;
+  private readonly tracked = createRoot((dispose) => ({
+    /** Run a function, and drop the candidates once a signal it read
+     *  changes. */
+    run: createReaction(() => (this.made = undefined)),
+    dispose,
+  }));
   /** The pointer of the last event (a tap holds it, see `onEvent`). */
   private pointer: Point | undefined;
   private touch = false;
@@ -147,7 +157,10 @@ export class TooltipFocus implements InputPrimitive, FramePart {
 
   private choices(): NonNullable<TooltipFocus["made"]> {
     if (this.made !== undefined) return this.made;
-    const candidates = candidatesOf(this.frame?.items ?? [], this.marks());
+    let candidates!: Candidate[];
+    this.tracked.run(() => {
+      candidates = candidatesOf(this.frame?.items ?? [], this.marks());
+    });
     const byKey = new Map<unknown, { choice: Candidate; mark: Candidate }>();
     for (const c of candidates) {
       byKey.set(c.key, { choice: c, mark: c });
@@ -200,6 +213,7 @@ export class TooltipFocus implements InputPrimitive, FramePart {
     this.listed = undefined;
     this.byKey = undefined;
     this.made = undefined;
+    this.tracked.dispose();
     this.pointer = undefined;
   }
 
@@ -309,7 +323,13 @@ export function candidatesOf(
     let drawn = parts.get(m);
     if (drawn === undefined) parts.set(m, (drawn = emptyDrawn()));
     drawn.top = order;
-    addParts(drawn, outlineOf(item, at));
+    addParts(
+      drawn,
+      outlineOf(
+        itemNow(item, item.kind === "path" ? PATH_CHANNELS : GEOMETRY_CHANNELS),
+        at
+      )
+    );
     const color = item.style?.stroke;
     for (const { row, x, y } of drawnRowPoints(item) ?? [])
       drawn.points.push({
@@ -446,6 +466,15 @@ function addParts(drawn: Pick<Drawn, "outline" | "box">, parts: Outline): void {
     if (p.box.y1 > box.y1) box.y1 = p.box.y1;
   }
 }
+
+/** The channels a path's outline is read from: where it is drawn, and
+ *  whether it is filled ({@link isFilled}). */
+const PATH_CHANNELS: ReadonlySet<string> = new Set([
+  ...GEOMETRY_CHANNELS,
+  "fill",
+  "fillOpacity",
+  "opacity",
+]);
 
 /** The outline parts one drawn item adds, in svg px. A text item carries
  *  no box, so it adds none. A box is the item's box (`itemBox`) with its

@@ -391,6 +391,10 @@ center counts on both screen axes. The candidates are in paint order, by the
 last item each drew in the frame, which the bake has already sorted by
 `zOrder`: where marks overlap, `Focus.hit` takes the last one the pointer is
 inside, the one on top.
+An item holds what was first painted, so an item with a live geometry channel (a
+bar a build-in grows) is read as its slots say it is now (`itemNow`). The
+candidates are kept until a signal they were read from changes
+(`createReaction`), and the next pointer event makes them again.
 On each pointer event it runs the focus behavior (`focus.ts`, by default
 `Focus.first([Focus.hit(), Focus.closest({stickiness: 4})]).within(16).snap(4)`),
 and it has the box drawn again only when

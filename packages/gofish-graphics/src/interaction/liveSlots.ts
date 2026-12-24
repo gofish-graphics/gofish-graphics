@@ -106,6 +106,24 @@ export function writeChannel(
   }
 }
 
+/** `item` with each of `channels` it has a slot for as the slot reads now:
+ *  what is drawn, where the item holds what was first painted. The item
+ *  itself when it has no such slot. */
+export function itemNow(
+  item: DisplayList.DisplayItem,
+  channels: ReadonlySet<string>
+): DisplayList.DisplayItem {
+  const live = slots.get(item);
+  if (live === undefined) return item;
+  let now = item;
+  for (const c in live)
+    if (channels.has(c)) {
+      if (now === item) now = { ...item };
+      writeChannel(now, c, live[c]());
+    }
+  return now;
+}
+
 /**
  * The paint tier of a mark that moves with a clock (`time.transition()`, a
  * build-in): each of `items` gets a slot per name in `channels[j]`, reading
