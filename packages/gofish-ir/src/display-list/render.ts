@@ -22,6 +22,7 @@ import type {
   DisplayItem,
   DisplayListDocument,
   GroupItem,
+  PathItem,
 } from "./schema.js";
 import {
   GEOMETRY_ATTRIBUTES,
@@ -48,6 +49,9 @@ export interface PaintOptions {
   /** A tag to write on a primitive's element, as `data-gf-slot`, or
    *  undefined for none, so that the caller can find the element. */
   slot?: (item: DisplayItem) => number | undefined;
+  /** The path data to write for a path, `item.d` without it. A caller that
+   *  sets a long one on the element itself has none written here. */
+  pathData?: (item: PathItem) => string;
 }
 
 /** The markup being written: its options and its defs. */
@@ -70,7 +74,12 @@ const primitiveToSVG = (
   const { kind } = item;
   let attrs = "";
   for (const [field, name] of GEOMETRY_ATTRIBUTES[kind])
-    attrs += attr(name, item[field as keyof typeof item]);
+    attrs += attr(
+      name,
+      item.kind === "path" && field === "d" && w.pathData
+        ? w.pathData(item)
+        : item[field as keyof typeof item]
+    );
   let text = "";
   if (item.kind === "text") {
     text = esc(String(item.text ?? ""));
