@@ -142,11 +142,13 @@ const line = (n: number, style: object = {}): DisplayList.PolylineItem => ({
   points: Float64Array.from({ length: 2 * n }, () => random() * 200),
   style: { fill: "none", stroke: "blue", strokeWidth: 3, ...style },
   id: "line",
+  datum: new Array(n).fill(0),
 });
 const path = (n: number): DisplayList.PathItem => ({
   kind: "path",
   d: `M0,0 ${"C1,1 2,2 3,3 ".repeat(n - 1)}`,
   style: { fill: "none", stroke: "blue" },
+  datum: new Array(n).fill(0),
 });
 const text: Item = { kind: "text", x: 1, y: 1, text: "a" };
 const rect = (style: object = {}, more: object = {}): DisplayList.RectItem => ({
@@ -187,6 +189,15 @@ for (const [name, of] of Object.entries({ rows, line, path })) {
   check(`4,999 of ${name}: one svg`, layersOf([of(4999)]) === "svg");
   check(`5,000 of ${name}: a canvas`, layersOf([of(5000)]) === "svg canvas");
 }
+
+check(
+  "a curve of many segments through a few rows: one svg",
+  layersOf([{ ...path(5000), datum: [1, 2] }]) === "svg"
+);
+check(
+  "a cell of many rows with a few corners: one svg",
+  layersOf([{ ...path(6), datum: new Array(5000).fill(0) }]) === "svg"
+);
 
 console.log("# the renderer option");
 check("svg: at any size", layersOf([rows(5000), line(5000)], "svg") === "svg");

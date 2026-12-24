@@ -22,7 +22,7 @@ import type {
 } from "../gofish";
 import { keyBySlot, resolveAxisName } from "../dims";
 import type { GridOptions } from "../axes/coordGuides";
-import { Mark, MarkChild, Operator } from "../types";
+import { Mark, MarkChild, Operator, ReadonlyRows } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
 import { GoFishRef, isInside, visibleNodes } from "../_ref";
@@ -774,7 +774,17 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   // here the mark is kept as given, and the binding decides: `inScope`
   // replays this call once the rows are bound, and `withData` checks the
   // mark the way a chart over refs is checked here (`rejectUnfusedOptions`).
+  //
+  // A function written in place is given read-only rows, and is typed as a
+  // method (see `ReadonlyRows`).
   mark(mark: RelationalMark): ChartBuilder<TInput, TOutput> | LayerBuilder;
+  mark(
+    mark: {
+      f(
+        ...args: Parameters<Mark<ReadonlyRows<TOutput>>>
+      ): ReturnType<Mark<any>>;
+    }["f"]
+  ): ChartBuilder<TInput, TOutput>;
   mark(
     mark:
       | Mark<TOutput>
@@ -784,7 +794,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   ): ChartBuilder<TInput, TOutput>;
   mark(
     mark:
-      | Mark<TOutput>
+      | Mark<any>
       | ChartBuilder<any, any>
       | LayerBuilder
       | FirstFit<MarkChild>
@@ -1350,6 +1360,11 @@ export function chart<Row>(
   table: ArrowTable<Row>,
   options?: Choosable<ChartOptions>
 ): ChartBuilder<ArrowRow<Row>[], ArrowRow<Row>[]>;
+// A read-only list, such as the rows a mark function is given, is data too.
+export function chart<T>(
+  data: readonly T[],
+  options?: Choosable<ChartOptions>
+): ChartBuilder<T[], T[]>;
 export function chart<T>(
   data: T,
   options?: Choosable<ChartOptions>

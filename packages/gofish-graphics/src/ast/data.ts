@@ -10,22 +10,6 @@ import { sameUnitVar, unitOf, type Quantity } from "./measure";
 export type { FieldOp } from "./fieldExpr";
 export { FieldExpr } from "./fieldExpr";
 
-/**
- * Tag a data array with `value` under the symbol `sym`: a non-enumerable own
- * property, so the tag rides the array (not each row, and not an enumerable
- * key that would leak into `{...d}` spreads). The column types and the
- * domain (schema.ts) ride a data array this way.
- */
-export const tagArray = <T>(data: T, sym: symbol, value: unknown): T => {
-  Object.defineProperty(data, sym, {
-    value,
-    enumerable: false,
-    configurable: true,
-    writable: true,
-  });
-  return data;
-};
-
 export type Value<T> = T | DatumValue | DatumValueImpl;
 export type MaybeValue<T> = T | Value<T>;
 

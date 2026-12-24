@@ -18,6 +18,7 @@
  */
 import { getQuantity, isValue, type MaybeValue } from "../data";
 import { channelOver, rangeOf } from "../columns";
+import { joined } from "../rowTable";
 import { copyColumnTypes } from "../schema";
 import { Units, sameUnitVar, unitOf, withUnits } from "../measure";
 import type { GoFishNode } from "../_node";
@@ -205,12 +206,7 @@ function placedRows(
   const all = kept.length === groups.length;
   return new PlacedRows(
     all ? groups : kept.map((i) => groups[i]),
-    all
-      ? data
-      : copyColumnTypes(
-          kept.flatMap((i) => groups[i]),
-          data
-        ),
+    all ? data : copyColumnTypes(joined(kept.map((i) => groups[i])), data),
     [x, y],
     [cx as MaybeValue<number>, cy as MaybeValue<number>]
   );

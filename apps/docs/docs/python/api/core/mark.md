@@ -141,8 +141,10 @@ draws with no call back into Python, in the notebook too.
 
 The older callback form `mark(lambda data: chart(data, ...).flow(...).mark(...))`
 still works and is equivalent — the function receives each group's data slice and
-returns a nested chart. A callback is Python code, so JS calls back into Python
-once per group to run it.
+returns a nested chart. The rows are read-only: to sort them, copy the list
+(`sorted(rows, key=...)`), and to change a row, copy the row (`{**row, ...}`).
+A callback is Python code, so JS calls back into Python once per group to run
+it.
 
 ## Mark-fn over refs — value labels
 

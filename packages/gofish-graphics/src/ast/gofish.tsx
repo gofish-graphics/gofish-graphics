@@ -1268,9 +1268,9 @@ export type GoFishRenderOptions = {
    *  error instead. Default false. */
   strict?: boolean;
   /** What draws the marks: `"svg"` elements, or a `"canvas"`, which draws every
-   *  mark it can draw the same way as SVG. By default, a mark of 5,000 rows
-   *  or more, and a path through as many points, is drawn on a canvas, and
-   *  the rest as SVG. */
+   *  mark it can draw the same way as SVG. By default, a mark that draws
+   *  5,000 rows or more, such as a line through as many points, is drawn on
+   *  a canvas, and the rest as SVG. */
   renderer?: Renderer;
   /**
    * Interaction runtime (see src/interaction/). When present, the render pass

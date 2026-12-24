@@ -36,7 +36,17 @@ new ones: a list of dicts, `None`, or a dataframe from any backend
 [narwhals](https://narwhals-dev.github.io/narwhals/) supports. It returns a
 list even for one row (`lambda d: [d[0]]`); a bare dict is not data. To
 give the result column types, `fn` returns [`typed`](/python/api/core/typed)
-rows. `derive` takes no options:
+rows.
+
+The rows are read-only: `fn` returns new rows, and does not change the ones it
+is given. To sort them, copy the list; to change a row, copy the row:
+
+```python
+derive(lambda rows: sorted(rows, key=lambda r: r["count"]))
+derive(lambda rows: [{**r, "count": r["count"] * 2} for r in rows])
+```
+
+`derive` takes no options:
 
 ::: gofish-ref derive
 :::

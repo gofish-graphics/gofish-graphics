@@ -364,9 +364,9 @@ Four rules make it safe.
   what it gave last time, the last object is handed on, so the steps after it
   stop there. Numbers are compared exactly. A list is equal only to itself,
   since a list of rows has its column types beside it.
-- **Nothing kept is changed.** Rows are not changed in place, by GoFish or by
-  a spec. A function of the spec that gets a list gets one of its own, which it may
-  sort. A node is never kept, since layout writes on it.
+- **Nothing kept is changed.** Rows are read-only in a spec's functions, and
+  every list of rows GoFish makes is frozen. A node is never kept, since layout
+  writes on it.
 - **Only the last run is kept.** A result this run did not use goes at its end,
   and all of them go at unmount. A mark that is met twice in a run has a result for
   each time. A static render has no runtime and keeps nothing.

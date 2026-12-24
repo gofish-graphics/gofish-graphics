@@ -26,7 +26,7 @@ gofish(container, options, () => node): Promise<View>  // a component thunk reso
 | `options.axes`     | `AxesOptions`       | Auto-generate axes, labels, and legends. See [Axes](#axes) below.                                                                                                                                |
 | `options.legend`   | `LegendOptions?`    | Which legend entries to draw: `true`, `false`, or `{ color?, x?, y? }`. Default `true`; see [chart › Legend](/js/api/core/chart#legend). A `chart()` option of the same name wins over this one. |
 | `options.strict`   | `boolean?`          | Whether a note in `view.diagnostics` is thrown as an error instead. Default `false`. See [Diagnostics](#diagnostics) below.                                                                      |
-| `options.renderer` | `"svg" \| "canvas"` | What draws the marks. Default: a mark of 5,000 rows or more, or a path through as many points, is drawn on a canvas, and everything else as SVG. See [Renderer](#renderer) below.                |
+| `options.renderer` | `"svg" \| "canvas"` | What draws the marks. Default: a mark that draws 5,000 rows or more, such as a line through as many points, is drawn on a canvas, and everything else as SVG. See [Renderer](#renderer) below.   |
 
 ## Returns
 

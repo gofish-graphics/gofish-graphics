@@ -22,9 +22,11 @@
  *  - Data that arrives as columns (an Arrow table, ./arrow.ts) has no row
  *    objects. Its lists make them the first time an item is read, so a
  *    function that is handed one sees ordinary rows, and a chart with no
- *    function never makes any. A function that is handed one row at a time
- *    is given it by {@link rowObjectsOf}, and the list stays columns: such a
- *    function must not change the row, since its columns are not read again.
+ *    function never makes any.
+ *
+ * Rows are read-only in a spec's functions, so a list says what its table
+ * does for as long as it lasts. Every list made here is frozen, and so is a
+ * row made from columns. The caller's own rows and arrays never are.
  *
  * `applySchema` (schema.ts) makes a table where data enters a chart or comes
  * out of a `derive`. It lasts one render, or, in a live chart, as long as its
@@ -193,7 +195,7 @@ export class ColumnTable implements Table {
       this.all ??= this.names.map((name) => [name, this.read(name)]);
       row = {};
       for (const [name, column] of this.all) row[name] = valueIn(column, i);
-      this.made[i] = row;
+      this.made[i] = Object.freeze(row);
     }
     return row;
   }
@@ -225,10 +227,9 @@ const views = new WeakMap<object, View>();
 export const viewOf = (list: unknown): View | undefined =>
   typeof list === "object" && list !== null ? views.get(list) : undefined;
 
-/** The table of `list` when it has columns and no row objects yet. A list
- *  loses its table when its rows are made ({@link listOfTable}), so one that
- *  has it holds what its columns hold. */
-export function unreadTable(list: unknown): View<ColumnTable> | undefined {
+/** The table of `list` when it was given as columns ({@link listOfTable}), so
+ *  reading it makes no row objects. */
+export function columnTableOf(list: unknown): View<ColumnTable> | undefined {
   const view = viewOf(list);
   return view?.table instanceof ColumnTable
     ? (view as View<ColumnTable>)
@@ -240,10 +241,8 @@ const isIndex = (key: string | symbol): boolean =>
 
 /** `length` rows of `table` as a list: the rows `numbers` gives, or the first
  *  ones when it is absent or gives none. The row objects are made the first
- *  time an item is read (or written). Its length and the types it carries
- *  are read without making them, or asking which rows they are. After that it
- *  is the plain array it wraps, read row by row: whoever read an item may
- *  have changed it. */
+ *  time an item is read (or written to, which fails: the list is frozen).
+ *  Its length is read without making them, or asking which rows they are. */
 export function listOfTable(
   table: ColumnTable,
   length = table.length,
@@ -253,10 +252,10 @@ export function listOfTable(
   const make = (): void => {
     for (const trap of Object.keys(traps) as (keyof typeof traps)[])
       delete traps[trap];
-    views.delete(list);
     const at = numbers?.();
     for (let j = 0; j < length; j++)
       target[j] = table.row(at === undefined ? j : at[j]);
+    Object.freeze(target);
   };
   const traps: ProxyHandler<unknown[]> = {
     get(t, key, self) {
@@ -302,37 +301,29 @@ export function readAsTable<T>(rows: T[]): T[] {
   return rows;
 }
 
-/** `list` read row by row from here on, for a function that may change it in
- *  place (`ownList` in schema.ts). A list of columns is, once the function
- *  has read an item. */
-export function released<T>(list: T[]): T[] {
-  if (!unreadTable(list)) views.delete(list);
-  return list;
-}
-
 /** The items `at` of `list`, as a list. */
 export function subset<T>(list: readonly T[], at: Uint32Array): T[] {
   const view = viewOf(list);
   const from = view?.at;
   const rows = from === undefined ? at : at.map((j) => from[j]);
-  const lazy = unreadTable(list);
+  const lazy = columnTableOf(list);
   if (lazy !== undefined)
     return listOfTable(lazy.table, rows.length, () => rows) as T[];
   const out: T[] = new Array(at.length);
   for (let j = 0; j < at.length; j++) out[j] = list[at[j]];
   if (view !== undefined) views.set(out, { table: view.table, at: rows });
-  return out;
+  return Object.freeze(out) as T[];
 }
 
 /** A copy of `list`, over the same rows. */
 export function copyOf<T>(list: readonly T[]): T[] {
-  const lazy = unreadTable(list);
+  const lazy = columnTableOf(list);
   if (lazy !== undefined)
     return listOfTable(lazy.table, list.length, () => lazy.at) as T[];
   const out = [...list];
   const view = viewOf(list);
   if (view !== undefined) views.set(out, view);
-  return out;
+  return Object.freeze(out) as T[];
 }
 
 /** The lists one after another, as a list. */
@@ -342,7 +333,7 @@ export function joined(lists: readonly (readonly unknown[])[]): unknown[] {
   const table = found[0]?.table;
   // The groups of one split are parts of one table, and so is their join.
   if (table === undefined || !found.every((v) => v?.table === table))
-    return lists.flat();
+    return Object.freeze(lists.flat()) as unknown[];
   const at = new Uint32Array(lists.reduce((n, l) => n + l.length, 0));
   let next = 0;
   found.forEach((v, i) => {
@@ -354,7 +345,7 @@ export function joined(lists: readonly (readonly unknown[])[]): unknown[] {
     return listOfTable(table, at.length, () => at);
   const out = lists.flat();
   views.set(out, { table, at });
-  return out;
+  return Object.freeze(out) as unknown[];
 }
 
 /** What tells a row from the others in `lists`, for each item of each list:
@@ -373,7 +364,7 @@ export function rowIdsOf(
 /** `list` divided by `codes`: item `j` goes to group `codes[j]` of `count`,
  *  or to none when it is -1. A group keeps the order of the list.
  *
- *  When `list` is still only columns, the numbers of the groups' rows are
+ *  When `list` was given as columns, the numbers of the groups' rows are
  *  computed the first time one of them is read, for all the groups at once: a
  *  count needs only how many rows each has. `codes` is kept until then, so
  *  the caller must not change it. */
@@ -386,9 +377,9 @@ export function partitionBy<T>(
   for (let j = 0; j < codes.length; j++)
     if (codes[j] >= 0) start[codes[j] + 1]++;
   for (let g = 0; g < count; g++) start[g + 1] += start[g];
-  const lazy = unreadTable(list);
+  const lazy = columnTableOf(list);
   // Each group's items, group after group: their numbers in the table when
-  // the list is still only columns, else their places in the list.
+  // the list was given as columns, else their places in the list.
   const numbers = once(() => {
     const at = new Uint32Array(start[count]);
     const next = start.slice();
@@ -422,11 +413,11 @@ export const isColumn = (list: unknown, name: string): boolean =>
   viewOf(list)?.table.column(name) !== undefined;
 
 /** The rows of `list` for the engine to walk, to hand a function one at a
- *  time or to read a path off each. A list that is still only columns stays
- *  so: these are its row objects in an array of their own, which is not to be
+ *  time or to read a path off each. For a list given as columns they are its
+ *  row objects in an array of their own, which has no table and is not to be
  *  handed on in the list's place. Any other list is its own rows. */
 export function rowObjectsOf<T>(list: readonly T[]): readonly T[] {
-  const lazy = unreadTable(list);
+  const lazy = columnTableOf(list);
   if (lazy === undefined) return list;
   const { table, at } = lazy;
   const rows: unknown[] = new Array(list.length);
@@ -442,7 +433,7 @@ export function readerOf(
 ): (j: number) => unknown {
   const found = columnBehind(list, name);
   if (found === undefined) {
-    const lazy = unreadTable(list);
+    const lazy = columnTableOf(list);
     if (lazy === undefined) return (j) => (list[j] as any)?.[name];
     const { table, at } = lazy;
     return (j) => table.value(at === undefined ? j : at[j], name);
@@ -501,11 +492,11 @@ export const recordsOf = (
 
 /** Whether `list` has a first row that can be read. */
 export const hasFirstRow = (list: readonly unknown[]): boolean =>
-  list.length > 0 && (unreadTable(list) !== undefined || list[0] != null);
+  list.length > 0 && (columnTableOf(list) !== undefined || list[0] != null);
 
 /** The first row of `list`, if it has one. */
 export const firstRow = (list: readonly unknown[]): unknown => {
-  const lazy = unreadTable(list);
+  const lazy = columnTableOf(list);
   if (lazy === undefined || list.length === 0) return list[0];
   return lazy.table.row(lazy.at === undefined ? 0 : lazy.at[0]);
 };
@@ -517,7 +508,7 @@ export function firstOf(
   name: string
 ): { value: unknown } | undefined {
   if (list.length === 0) return undefined;
-  const lazy = unreadTable(list);
+  const lazy = columnTableOf(list);
   if (lazy !== undefined)
     return lazy.table.has(name)
       ? {

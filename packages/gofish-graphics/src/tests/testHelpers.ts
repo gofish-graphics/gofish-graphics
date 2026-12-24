@@ -1,6 +1,7 @@
 /**
  * Helpers shared by the unit, space and schema tests. Not a test itself.
  */
+import { DisplayList } from "gofish-ir";
 import { hasUnits, Units, withUnits } from "../ast/measure";
 import { quantityUnits, type UnitRecord } from "../ast/underlyingSpace";
 
@@ -17,15 +18,15 @@ export type Item = {
   [key: string]: any;
 };
 
-/** Every drawn item of a display list, flattened out of its groups, in
- *  paint order. */
+/** Every drawn item of a display list, or of a lowered tree, flattened out of
+ *  its groups, in paint order. */
 export const items = (dl: any): Item[] => {
   const out: Item[] = [];
   const walk = (it: any) => {
     if (it.kind !== "group") out.push(it);
     for (const c of it.children ?? []) walk(c);
   };
-  dl.items.forEach(walk);
+  dl.items.flatMap(DisplayList.toDisplayItems).forEach(walk);
   return out;
 };
 

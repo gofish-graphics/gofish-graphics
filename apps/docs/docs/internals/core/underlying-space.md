@@ -23,6 +23,7 @@ covers:
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
   - packages/gofish-graphics/src/ast/rowTable.ts
+  - packages/gofish-graphics/src/ast/arrayTag.ts
   - packages/gofish-graphics/src/ast/arrow.ts
   - packages/gofish-graphics/src/ast/merge.ts
   - packages/gofish-graphics/src/ast/diagnostics.ts
@@ -3077,7 +3078,9 @@ a unit has one trait of its own (`CanSum`):
   type, and a `derive` keeps it only while the column still holds
   integers.
 
-The types ride the chart's data array under the `COLUMN_TYPES` symbol.
+The types are a tag of the chart's data array, `COLUMN_TYPES`. A tag
+(`arrayTag.ts`) is kept beside the array in a `WeakMap`, so a frozen list
+can have one.
 `typed` checks each entry (`columnTypeOf`) and tags a shallow copy of the
 array with them, on top of the types the array already carries. It is
 synchronous: it converts no values, so `chart(typed(rows, ...))` stays one
@@ -3144,10 +3147,10 @@ misspelled key throws instead of being dropped.
 the keys, which together pick out one row, and the values, which say
 something about it. A key's entry takes what a value's does (an untyped key
 is `{}`), so one grammar, `ColumnEntry`, serves both groups, and a column in
-both is an error. The key names ride the array under a second symbol,
+both is an error. The key names are a second tag of the array,
 `TABLE_KEYS`, beside `COLUMN_TYPES`, which holds the types of both groups:
 no `TABLE_KEYS` means the keys were not declared, and `[]` (`keys: {}`)
-declares that no column picks out a row. A third symbol, `TABLE_VALUES`,
+declares that no column picks out a row. A third tag, `TABLE_VALUES`,
 holds the names of the declared values: the columns `values` names, and a
 key that a later `typed`'s `keys` leaves out (its declared type stays, as in
 Python, where it moves to `values`). `typed` without `keys` keeps the
@@ -3329,25 +3332,25 @@ does a list that is not all plain records, and any path with a step in it
 Data given as columns has no row objects. `ColumnTable` holds its columns, each
 converted when it is first read (`arrow.ts` for an Arrow table), and
 `listOfTable` makes the list over it: a `Proxy` of an array of the right
-length that makes its rows the first time an item is read, and is that plain
-array from then on. Which rows a group of such a list holds is computed the
+length that makes its rows the first time an item is read. Which rows a group of such a list holds is computed the
 first time a reader asks, for all the groups of the split at once. Each row is made once, so every list that holds a row
 holds the same object. A chart with no callback never makes any. A callback
 that is handed one row at a time (a `by` function, a channel function, a
 `filter` predicate) gets it from the table (`rowObjectsOf`), and the list stays
-columns. Such a function must not change its row: the columns were read without
-it, so a sum after it would not see the change.
+columns.
 
-A table must not outlive a change to the rows. `applySchema` makes the table of
-a list of rows, where data enters a chart or comes out of a `derive`, and never
-looks one up for the caller's array, so rows changed between two renders are
-read again. A function that is handed a list may change it in place, so
-`derive`, a function in a mark position and a function that gives a label let
-go of the list's table first (`released`), and a list whose rows
-were made for a reader has none. `callMark` tells a spec's own function from
-the library's marks by `libraryMark` (`markResult.ts`), which records each
-mark that the factories and operators make: those only read their rows, so
-they keep the table.
+Rows are read-only in a function of the spec, so a list and its table always
+agree. Every list GoFish makes (the copy `applySchema` takes, a group, a
+filter's result) is frozen where it is made, and so is each row `ColumnTable`
+makes, so a function that sorts its rows gets a `TypeError`. The author's own
+row objects and arrays are never frozen: only the types say that they are
+read-only (`ReadonlyRows` in `types.ts`, which `derive`, `filter` and `.mark`
+give their functions). A field written on such a row in a function is
+not seen by the reads of a column that was already read.
+
+Between two renders the author may change their data. `applySchema` makes the
+table of a list of rows, where data enters a chart or comes out of a `derive`,
+and never looks one up for the author's array, so the rows are read again.
 
 ## Field expressions: a pipeline orthogonal to channel aggregation
 

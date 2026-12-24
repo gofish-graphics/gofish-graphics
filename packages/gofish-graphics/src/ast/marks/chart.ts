@@ -47,7 +47,7 @@ import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
 import { Ellipse } from "../shapes/ellipse";
 import { mapRows } from "../columns";
 import type { XYWHDims } from "../dims";
-import { Mark, MarkChild, Operator } from "../types";
+import { Mark, MarkChild, Operator, ReadonlyRow, ReadonlyRows } from "../types";
 import {
   createMark,
   reifyChildren,
@@ -132,7 +132,6 @@ import {
   columnType,
   copyColumnTypes,
   getColumnTypes,
-  ownList,
 } from "../schema";
 import { withWire } from "../wire";
 import { rejectChoices } from "../choice/firstFit";
@@ -144,7 +143,6 @@ import { Arrow, type ArrowOpts } from "../graphicalOperators/arrow";
 import {
   LayerContext,
   datumOfInput,
-  libraryMark,
   markContext,
   resolveEach,
 } from "./markResult";
@@ -167,7 +165,7 @@ function mapOperator<T, U>(
   serialize: { type: string; opts: Record<string, unknown> }
 ): Operator<T, U> {
   const op: Operator<T, U> = async (mark: Mark<U>) =>
-    libraryMark(async (d: T, key?: string | number, given?: LayerContext) => {
+    (async (d: T, key?: string | number, given?: LayerContext) => {
       const layerContext = markContext(given);
       // The one call of a `derive` function or a `filter` predicate.
       const out = await withRegistrar(layerContext.registrar, () =>
@@ -225,15 +223,20 @@ const ofRows =
 const typeLikeChartData = async <U>(out: U[], input: unknown): Promise<U[]> =>
   (await applySchema(out as any[], getColumnTypes(input))) as U[];
 
+/** `fn` is typed as a method: see {@link ReadonlyRows}. */
 export function derive<T, U>(
-  fn: (rows: T[]) => U[] | Promise<U[]>
+  fn: {
+    f(rows: ReadonlyRows<T[]>): readonly U[] | Promise<readonly U[]>;
+  }["f"]
 ): Operator<T[], U[]> {
   // The function body is not serializable; the frontend-IR emitter sees
   // an opaque `{ type: "derive" }`. The Python-bridge widget emits its own
   // `{ type: "derive", lambdaId }` shape.
-  // `fn` may sort the rows in place, so it gets a list of its own.
   return mapOperator(
-    ofRows((rows: T[]) => fn(ownList(rows)), typeLikeChartData),
+    ofRows(
+      (rows: T[]) => fn(rows as ReadonlyRows<T[]>) as U[] | Promise<U[]>,
+      typeLikeChartData
+    ),
     { type: "derive", opts: {} }
   );
 }
@@ -250,7 +253,7 @@ export function derive<T, U>(
  *
  * Typing: `filter` returns a subset of its input's row objects, so its
  * result carries the input's column types as they are, with no check of the
- * values. A predicate that changes the rows it tests is not supported.
+ * values.
  *
  * Serialization: a field predicate carries its own description, so the
  * operator goes on the wire as `{ type: "filter", predicate: { field,
@@ -258,7 +261,9 @@ export function derive<T, U>(
  * hand-written predicate is a live JS callback with no JSON form, so that
  * filter carries `derive`'s opaque `{ type: "derive" }` tag.
  */
-export function filter<T>(pred: (row: T) => boolean): Operator<T[], T[]> {
+export function filter<T>(
+  pred: { f(row: ReadonlyRow<T>): boolean }["f"]
+): Operator<T[], T[]> {
   const predicate = predicateWire(pred);
   // The numbers of the rows it keeps. The same numbers are the same rows.
   const kept = (d: T[]): Uint32Array => {
@@ -295,7 +300,7 @@ export const repeat = <T, K extends keyof T>(
  *  total adds the column, so its unit must add up (`sumIn`), as for
  *  `field(...).normalize()`. */
 export const normalize = <T, K extends keyof T>(
-  data: T[],
+  data: readonly T[],
   field: K & (T[K] extends number ? K : never)
 ): T[] => {
   const column = field as string;
@@ -335,7 +340,7 @@ export type KdeOptions = {
  */
 export const kde =
   (column: string, options: KdeOptions = {}) =>
-  <T>(rows: T[]): Record<string, unknown>[] => {
+  <T>(rows: readonly T[]): Record<string, unknown>[] => {
     if (rows.length === 0) return [];
     const records = rows as unknown as (Record<string, unknown> | null)[];
     const first = records.find((r) => r != null) ?? {};
@@ -465,7 +470,7 @@ export function join<
   L extends Record<string, any>,
   R extends Record<string, any>,
 >(
-  right: R[],
+  right: readonly R[],
   opts: { on: string | Record<string, string> }
 ): Operator<L[], (L & R)[]> {
   const [leftKey, rightKey] = joinKeys(opts.on);

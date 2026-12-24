@@ -6,7 +6,7 @@
  */
 import { chart } from "./chartBuilder";
 import type { ChartBuilder, LayerBuilder } from "./chartBuilder";
-import { line } from "./chart";
+import { derive, filter, line, normalize } from "./chart";
 import {
   stack,
   scatter,
@@ -68,6 +68,70 @@ export function markReturnTypes(rows: Row[]) {
     .flow(scatter({ by: "lake", x: "x" }))
     .mark(line({ along: "lake" }).name("path"));
   expectType<Equal<typeof path, ChartBuilder<Row[], any[]> | LayerBuilder>>();
+}
+
+/** Rows are read-only in a function that is given them. */
+export function readonlyRows(rows: Row[]) {
+  const bar = rect({ w: 4, h: "count" });
+  chart(rows).flow(
+    // @ts-expect-error -- sorting changes the list.
+    derive((d) => d.sort((a, b) => a.count - b.count))
+  );
+  chart(rows).flow(
+    derive((d) => {
+      // @ts-expect-error -- writing a field changes the row.
+      for (const r of d) r.count = 0;
+      return d;
+    })
+  );
+  // @ts-expect-error -- as in a derive.
+  chart(rows).flow(filter((r) => (r.count = 1) > 0));
+  chart(rows).mark((d) => {
+    // @ts-expect-error -- as in a derive.
+    d.sort((a, b) => a.count - b.count);
+    // @ts-expect-error -- as in a derive.
+    d[0].count = 0;
+    return bar(d);
+  });
+
+  // A copy may be changed, and its rows have the input's type.
+  const sorted = chart(rows).flow(
+    derive((d) => [...d].sort((a, b) => a.count - b.count))
+  );
+  expectType<Equal<typeof sorted, ChartBuilder<Row[], Readonly<Row>[]>>>();
+  const copied = chart(rows).flow(
+    derive((d) => d.map((r) => ({ ...r, count: r.count + 1 })))
+  );
+  expectType<Equal<typeof copied, ChartBuilder<Row[], Row[]>>>();
+  const later = chart(rows).flow(derive(async (d) => d.map((r) => ({ ...r }))));
+  expectType<Equal<typeof later, ChartBuilder<Row[], Row[]>>>();
+  const kept = chart(rows).flow(filter((r) => r.count > 0));
+  expectType<Equal<typeof kept, ChartBuilder<Row[], Row[]>>>();
+  const drawn = chart(rows).mark((d) => bar([...d]));
+  expectType<Equal<typeof drawn, ChartBuilder<Row[], Row[]>>>();
+
+  // Read-only rows are data for a nested chart and for a helper.
+  chart(rows).mark((d) =>
+    chart(d)
+      .flow(
+        derive((inner) => normalize(inner, "count")),
+        filter((r) => r.count > 0)
+      )
+      .mark(bar)
+  );
+
+  // A function that writes its parameter as plain rows still fits.
+  chart(rows)
+    .flow(
+      derive((d: Row[]) => d.slice(1)),
+      filter((r: Row) => r.count > 0)
+    )
+    .mark((d: Row[]) => bar(d));
+  // Rows typed `any` stay `any`.
+  const untyped: any[] = rows;
+  chart(untyped)
+    .flow(derive((d) => d.map((r) => r.count.anything)))
+    .mark((d) => bar(d));
 }
 
 // The Flower Chart story's spec (stories/forwardsyntax/FlowerChart.stories.tsx),

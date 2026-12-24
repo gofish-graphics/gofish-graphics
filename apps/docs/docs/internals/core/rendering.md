@@ -470,8 +470,10 @@ mask-and-blend-mode graphs and assigning their deterministic def ids.
 ### Layers: SVG and canvas
 
 An element per row is what a browser is slowest at. So `paintLayers`
-(`displayList/paintLayers.ts`) puts an item of 5,000 rows or more, or a path through as
-many points, on a `<canvas>`, and everything else stays SVG. It walks the items in
+(`displayList/paintLayers.ts`) puts an item that draws 5,000 rows or more on a
+`<canvas>`, and everything else stays SVG. A line or a ribbon counts by the rows it is
+drawn through, not by the segments of its path: a smooth band through a hundred rows can
+have thousands. It walks the items in
 paint order and splits them into runs that go on a canvas and runs that are SVG. Each
 run is a layer, and the layers are stacked in one element of the chart's size, so an
 annotation after the dots is an `<svg>` over their canvas. The lowest layer is always an

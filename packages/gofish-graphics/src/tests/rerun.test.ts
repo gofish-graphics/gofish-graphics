@@ -280,12 +280,12 @@ const specs: Record<string, Spec> = {
         .mark(circle({ r: 1.5, fill: "k" }).tooltip()),
     values: [5200, 5100, 20, 0, 5100, 5200],
   },
-  "a derive that reads the input, and sorts in place": {
+  "a derive that reads the input, and sorts": {
     spec: (input) =>
       chart(some)
         .flow(
           derive((d: Row[]) =>
-            d.sort((a, b) => (input() ? a.x - b.x : b.y - a.y))
+            d.toSorted((a, b) => (input() ? a.x - b.x : b.y - a.y))
           ),
           spread({ dir: "x" })
         )
