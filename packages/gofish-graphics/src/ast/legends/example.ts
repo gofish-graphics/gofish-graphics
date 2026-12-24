@@ -27,6 +27,7 @@ import {
   isValue,
   sameValue,
 } from "../data";
+import { rowObjectsOf } from "../rowTable";
 import { rowsOfDatum } from "../tooltip/content";
 import type { Straightline } from "../choice/firstFit";
 import { holdsNode } from "../scaleScopes";
@@ -55,7 +56,8 @@ const compact = new Intl.NumberFormat("en-US", {
   maximumSignificantDigits: 3,
 });
 
-const rowsIn = (n: GoFishNode): Row[] => rowsOfDatum(n.datum) as Row[];
+const rowsIn = (n: GoFishNode): readonly Row[] =>
+  rowObjectsOf(rowsOfDatum(n.datum) as Row[]);
 
 /** The mark of the plot whose rows all hold the values of `where`. */
 const pickMark = (

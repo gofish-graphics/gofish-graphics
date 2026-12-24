@@ -41,7 +41,7 @@ import {
   type Values,
 } from "./fieldExpr";
 import type { ValueExpr } from "./groupExpr";
-import { firstOf, firstRow, hasFirstRow } from "./rowTable";
+import { firstOf, firstRow, hasFirstRow, rowObjectsOf } from "./rowTable";
 import { columnType, type ColumnType } from "./schema";
 import {
   assumedSum,
@@ -283,14 +283,16 @@ export const inferEntrySize = <T>(
   if (accessor === undefined) return undefined;
   if (Array.isArray(accessor)) return accessor;
   if (typeof accessor === "function") {
-    return data.map((d) => value(accessor(d)));
+    return rowObjectsOf(data).map((d) => value(accessor(d)));
   }
   if (typeof accessor === "string") {
     checkSummable(
       resolveColumn(data, accessor).quantity,
       "A per-row size channel"
     );
-    return data.map((d) => value(Number((d as any)[accessor]) || 0));
+    return rowObjectsOf(data).map((d) =>
+      value(Number((d as any)[accessor]) || 0)
+    );
   }
   return undefined;
 };

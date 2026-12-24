@@ -22,7 +22,9 @@
  *  - Data that arrives as columns (an Arrow table, ./arrow.ts) has no row
  *    objects. Its lists make them the first time an item is read, so a
  *    function that is handed one sees ordinary rows, and a chart with no
- *    function never makes any.
+ *    function never makes any. A function that is handed one row at a time
+ *    is given it by {@link rowObjectsOf}, and the list stays columns: such a
+ *    function must not change the row, since its columns are not read again.
  *
  * A table lasts one render. `applySchema` (schema.ts) makes it where data
  * enters a chart or comes out of a `derive`, so rows a caller changes between
@@ -419,13 +421,32 @@ const columnBehind = (
 export const isColumn = (list: unknown, name: string): boolean =>
   viewOf(list)?.table.column(name) !== undefined;
 
+/** The rows of `list` for the engine to walk, to hand a function one at a
+ *  time or to read a path off each. A list that is still only columns stays
+ *  so: these are its row objects in an array of their own, which is not to be
+ *  handed on in the list's place. Any other list is its own rows. */
+export function rowObjectsOf<T>(list: readonly T[]): readonly T[] {
+  const lazy = unreadTable(list);
+  if (lazy === undefined) return list;
+  const { table, at } = lazy;
+  const rows: unknown[] = new Array(list.length);
+  for (let j = 0; j < rows.length; j++)
+    rows[j] = table.row(at === undefined ? j : at[j]);
+  return rows as T[];
+}
+
 /** Item `j`'s value of the column `name`, for each `j`. */
 export function readerOf(
   list: readonly unknown[],
   name: string
 ): (j: number) => unknown {
   const found = columnBehind(list, name);
-  if (found === undefined) return (j) => (list[j] as any)?.[name];
+  if (found === undefined) {
+    const lazy = unreadTable(list);
+    if (lazy === undefined) return (j) => (list[j] as any)?.[name];
+    const { table, at } = lazy;
+    return (j) => table.value(at === undefined ? j : at[j], name);
+  }
   const { column, at } = found;
   return at === undefined
     ? (j) => valueIn(column, j)

@@ -68,7 +68,7 @@ import {
   type DistData,
 } from "./dist";
 import { cellOn } from "./groupCell";
-import { isColumn, valuesOf } from "./rowTable";
+import { isColumn, readerOf, rowObjectsOf, valuesOf } from "./rowTable";
 import { evalDistGroup, isDistExpr, type DistExprWire } from "./distExpr";
 
 /** The calendar levels that are a part of nothing, so a bin of one alone
@@ -1138,7 +1138,7 @@ const accessorValues = <T>(
   rows: readonly T[]
 ): Values =>
   typeof accessor === "function"
-    ? rows.map((r) => accessor(r))
+    ? rowObjectsOf(rows).map((r) => accessor(r))
     : valuesOf(rows, typeof accessor === "string" ? accessor : accessor.name);
 
 /** `values` as a list, which is what a user's callback is given. */
@@ -1159,8 +1159,9 @@ export function heldDist(
   // A column of numbers or of text holds none.
   if (isColumn(rows, name)) return undefined;
   let held: DistData | undefined;
-  for (const r of rows) {
-    const v = (r as Record<string, unknown> | null)?.[name];
+  const read = readerOf(rows, name);
+  for (let j = 0; j < rows.length; j++) {
+    const v = read(j);
     if (isMissing(v)) continue;
     if (held === undefined) {
       if (!isDistData(v)) return undefined;

@@ -64,7 +64,7 @@ import {
 } from "../groupExpr";
 import { linear, monotone } from "../../families/curve";
 import type { ParameterCurve } from "../fun";
-import { joined, readerOf, released, subset } from "../rowTable";
+import { joined, readerOf, released, rowObjectsOf, subset } from "../rowTable";
 import type { LabelAccessor, LabelOptions } from "../labels/labelPlacement";
 import {
   resolveMarkResult,
@@ -249,9 +249,10 @@ export function filter<T>(pred: (row: T) => boolean): Operator<T[], T[]> {
   return mapOperator<T[], T[]>(
     (d) => {
       let keeps: (j: number) => boolean;
-      if (predicate === undefined)
-        keeps = (j) => (pred as (...args: unknown[]) => boolean)(d[j], j, d);
-      else {
+      if (predicate === undefined) {
+        const rows = rowObjectsOf(d);
+        keeps = (j) => (pred as (...args: unknown[]) => boolean)(rows[j], j, d);
+      } else {
         const [test, read] = [
           predicateTest(predicate),
           readerOf(d, predicate.field),
@@ -398,7 +399,7 @@ export function resolve(
       const byKey = new Map<unknown, GoFishRef>();
       for (const r of refs) byKey.set(projectPath(r.datum, matchField(r)), r);
 
-      return rows.map((row) => {
+      return rowObjectsOf(rows).map((row) => {
         const next: Record<string, any> = { ...row };
         for (const c of cols) {
           const matched = byKey.get(row[c]);

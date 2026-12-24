@@ -62,6 +62,7 @@ import {
   partitionBy,
   readerOf,
   rowIdsOf,
+  rowObjectsOf,
   subset,
   valuesOf,
   viewOf,
@@ -165,7 +166,7 @@ function walkRows(
         values.forEach(visit);
         return;
       }
-      for (const el of current) walk(el, i);
+      for (const el of rowObjectsOf(current)) walk(el, i);
       return;
     }
     if (i === segments.length) {
@@ -628,7 +629,7 @@ function binKey(
       key: (r) => plane.cells[codeOf(r)],
       codes: (rows) =>
         codePoints(numbersOf(rows, x), numbersOf(rows, y), plane, outside) ??
-        Int32Array.from(rows, codeOf),
+        Int32Array.from(rowObjectsOf(rows), codeOf),
     };
   }
   const binOps = getFieldOps(by).filter(
@@ -661,7 +662,7 @@ function binKey(
     key: (r) => line.cells[codeOf(r)],
     codes: (rows) =>
       codeNumbers(numbersOf(rows, name), line, outside) ??
-      Int32Array.from(rows, codeOf),
+      Int32Array.from(rowObjectsOf(rows), codeOf),
   };
 }
 
@@ -680,11 +681,11 @@ function keyCodes(by: SplitBy, rows: readonly unknown[], d: unknown): Codes {
   if (found !== undefined) return found as Codes;
   const keyOf = splitKeyFn(by, d);
   // A chunk reads only the row's place.
-  const rowAt = isChunk(by) ? () => undefined : (j: number) => rows[j];
+  const objects = isChunk(by) ? [] : rowObjectsOf(rows);
   const codes = new Int32Array(rows.length);
   const place = new Map<SplitKey | undefined, number>();
   for (let j = 0; j < codes.length; j++) {
-    const key = keyOf(rowAt(j), j);
+    const key = keyOf(objects[j], j);
     let code = place.get(key);
     if (code === undefined) place.set(key, (code = place.size));
     codes[j] = code;
@@ -718,7 +719,7 @@ function distEntries<T extends Record<string, any>>(
 const groupSum = (group: readonly unknown[], by: string): number =>
   isColumnName(by)
     ? sumBy(valuesOf(group, by) as ArrayLike<number>, (v) => v)
-    : sumBy(group, by);
+    : sumBy(rowObjectsOf(group), by);
 
 /** Reorder `entries`: with `values` (#735), by that explicit group-key
  *  order — groups not listed are appended after, in natural sort order; with

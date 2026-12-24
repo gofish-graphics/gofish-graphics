@@ -67,6 +67,7 @@ import type {
   ChannelType as MarkChannelType,
 } from "../channels";
 import { discretePosition } from "../data";
+import { readerOf, rowObjectsOf } from "../rowTable";
 import { copyColumnTypes } from "../schema";
 import {
   isNeedsNodes,
@@ -1163,12 +1164,12 @@ function isNonNumericEntryField(
   data: Record<string, unknown>[]
 ): accessor is string {
   if (typeof accessor !== "string") return false;
-  return data.some((row) => {
-    const value = row?.[accessor];
-    return (
-      value !== undefined && value !== null && !Number.isFinite(Number(value))
-    );
-  });
+  const read = readerOf(data, accessor);
+  for (let j = 0; j < data.length; j++) {
+    const value = read(j);
+    if (value != null && !Number.isFinite(Number(value))) return true;
+  }
+  return false;
 }
 
 /**
@@ -1363,9 +1364,9 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
     opts,
     channels,
     () => {
-      const rows = new Set<unknown>(d);
+      const rows = new Set<unknown>(rowObjectsOf(d));
       for (const items of entries?.values() ?? []) {
-        for (const row of items) rows.add(row);
+        for (const row of rowObjectsOf(items)) rows.add(row);
       }
       // The input's rows, with its column types (a Python accessor's call
       // sends them, typed, across the bridge).
