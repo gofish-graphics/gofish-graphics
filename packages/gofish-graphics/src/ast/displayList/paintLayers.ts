@@ -20,8 +20,7 @@ import { paintSVG } from "./paintSVG";
 /** What draws the marks. By default, GoFish decides mark by mark. */
 export type Renderer = "svg" | "canvas";
 
-/** How many rows, or points of a path, a mark draws before it goes on a
- *  canvas by itself. */
+/** How many rows a mark draws before it goes on a canvas by itself. */
 const MANY = 5000;
 
 /** A painted chart. */
@@ -123,20 +122,24 @@ function wantsCanvas(
   return renderer === "canvas" ? item.role !== "overlay" : isMany(item);
 }
 
-/** Whether `item` draws many rows, or a path through many points. */
+/** Whether `item` draws many rows. A path's datum is the rows it is drawn
+ *  through, but a cell of a density holds its rows and has a few corners, so
+ *  a path has to have the points too. */
 function isMany(item: DisplayList.PaintItem): boolean {
   switch (item.kind) {
     case "rows":
       return item.rows.length >= MANY;
     case "polyline":
-      return item.points.length / 2 >= MANY;
+      return holdsMany(item) && item.points.length / 2 >= MANY;
     case "path":
-      // A command draws to one point. The shortest takes two characters.
+      // A command draws to one point.
       return (
-        item.d.length >= 2 * MANY &&
-        (item.d.match(/[mlhvcsqta]/gi)?.length ?? 0) >= MANY
+        holdsMany(item) && (item.d.match(/[mlhvcsqta]/gi)?.length ?? 0) >= MANY
       );
     default:
       return false;
   }
 }
+
+const holdsMany = ({ datum }: DisplayList.BaseDisplayItem): boolean =>
+  Array.isArray(datum) && datum.length >= MANY;
