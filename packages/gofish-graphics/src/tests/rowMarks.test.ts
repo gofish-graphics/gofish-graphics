@@ -12,11 +12,13 @@ import {
   circle,
   Coord,
   ellipse,
+  field,
   group,
   layer,
   line,
   live,
   Overlap,
+  partition,
   rect,
   ribbon,
   scatter,
@@ -24,6 +26,7 @@ import {
   spread,
   time,
 } from "../lib";
+import * as Bin from "../families/binning";
 import { breadthFirst, GoFishNode } from "../ast/_node";
 import { LayerContext, resolveMarkResult } from "../ast/marks/markResult";
 import { check, items, report, seeded, type Item } from "./testHelpers";
@@ -233,6 +236,37 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
   );
 }
 
+{
+  // A transition between named groups pairs the marks of one with another's.
+  const between = async (mark: any) =>
+    drawn(
+      layer([
+        chart(some)
+          .flow(group({ by: "yr" }).name("years"), at)
+          .mark(mark),
+        chart(selectAll("years")).mark(
+          time.transition({ along: "yr", at: 2000.5 }) as any
+        ),
+      ] as any)
+    );
+  const mark = circle({ r: "v" });
+  check(
+    "a transition between named groups moves each row's mark",
+    sameDrawing(await between(mark), await between(mark.name("m")))
+  );
+}
+
+{
+  // A size at a datum is a bubble's there, not a share of the cell around it.
+  const cells = partition({ by: field("x").bin(Bin.step(10)), dir: "x" });
+  const inCells = (mark: any) => drawn(chart(some).flow(cells, at).mark(mark));
+  const mark = circle({ r: "v" });
+  check(
+    "bubbles in the cells of a partition keep their size",
+    sameDrawing(await inCells(mark), await inCells(mark.name("m")))
+  );
+}
+
 /* ---------------------- the cases with a node per row --------------------- */
 
 const dot = circle({ r: 2 });
@@ -289,6 +323,13 @@ const perRow: Record<string, any> = {
       enter: Animation.grow(),
     })
   ),
+  "a label on a layer around them": layer([
+    chart(some).flow(at).mark(dot),
+  ]).label("k"),
+  "a name on the groups around them": onSome(
+    group({ by: "yr" }).name("years"),
+    at
+  ).mark(dot),
   "a ribbon through them": onSome(at).mark(dot).layer(ribbon()),
   "a chart over them": onSome(at)
     .mark(dot)
