@@ -131,7 +131,7 @@ const datums = (el: Element): string => {
   );
   for (const drawings of painted.canvases.values())
     for (const { item } of drawings)
-      if (item.kind === "rows")
+      if (item.kind === "rows" || item.kind === "labels")
         for (let i = 0; i < item.rows.length; i += 97)
           ids.push(`${item.id}/${item.rows[i]}`);
       else ids.push(item.id);
@@ -434,6 +434,21 @@ const specs: Record<string, Spec> = {
               .label("id")
               .label("k", { placement: "outset-right" })
           ),
+        chart(some)
+          .flow(
+            filter((r: Row) => r.k === input()),
+            at()
+          )
+          .mark(circle({ r: 5, stroke: "k", fill: "none" })),
+      ]),
+    values: groups,
+  },
+  "labels drawn on a canvas": {
+    spec: (input) =>
+      layer([
+        chart(many)
+          .flow(at())
+          .mark(circle({ r: 2, fill: "k" }).label("id")),
         chart(some)
           .flow(
             filter((r: Row) => r.k === input()),

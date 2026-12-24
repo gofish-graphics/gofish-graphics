@@ -284,17 +284,17 @@ function wantsCanvas(
   interactive: boolean,
   renderer: Renderer | undefined
 ): boolean {
-  if (renderer === "svg" || (renderer !== "canvas" && !isMany(item)))
-    return false;
+  if (renderer === "svg") return false;
+  // An axis, a legend or an annotation is no mark. A mark's labels are not
+  // chrome, though they carry no data of their own.
+  const chrome = item.role === "overlay" && item.kind !== "labels";
+  if (renderer === "canvas" ? chrome : !isMany(item)) return false;
   if (item.title !== undefined && !interactive) return false;
-  if (
-    !DisplayList.hasInstances(item) &&
-    item.kind !== "polyline" &&
-    getLiveSlots(item)
-  )
-    return false;
-  // An axis, a legend or an annotation is no mark.
-  return renderer !== "canvas" || item.role !== "overlay";
+  return (
+    DisplayList.hasInstances(item) ||
+    item.kind === "polyline" ||
+    !getLiveSlots(item)
+  );
 }
 
 /** Whether `item` draws many rows, or the labels of many. A path's datum is the

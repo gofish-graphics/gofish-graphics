@@ -1029,6 +1029,36 @@ export type RowShape = {
   ) => OverRows<DisplayList.Style>;
 };
 
+/** Where the rows of a node are drawn, as `lower` is told it for one row, and
+ *  the rows to draw, in paint order. */
+export type RowsFrame = {
+  rows: readonly number[];
+  transform: Transform | undefined;
+  space: CoordinateTransform | undefined;
+  toPixel: ToPixel;
+};
+
+/** An item that draws many rows, without what every one has of its node. */
+type InstancesDrawn<T> = T extends DisplayList.InstancesItem
+  ? Omit<T, "rows" | "id" | "role" | "datum" | "title">
+  : never;
+
+/** The rows of a node as one item: which it draws, what the drawing reads
+ *  besides the frame and the rows' boxes (`interaction/steps.ts`), and the
+ *  drawing, undefined when some row needs an item of its own. */
+export type RowsTogether = {
+  rows: readonly number[];
+  given: object;
+  draw: () => InstancesDrawn<DisplayList.InstancesItem> | undefined;
+};
+
+/** How a node draws the rows it holds as one item, undefined where each needs
+ *  its own. Its `lower` draws a row by itself the same way. */
+export type LowerRows = (
+  node: GoFishNode,
+  frame: RowsFrame
+) => RowsTogether | undefined;
+
 /** A `chart`'s or a `layer`'s `background` as written: the paint of the
  *  page under its whole box, or a record of that paint and how many pixels
  *  past the box the page reaches on each side (`padding`, default 0). */
@@ -1521,6 +1551,8 @@ export class GoFishNode {
   /** How it draws a row as one plain rect or ellipse, for a shape that
    *  does ({@link RowShape}). */
   private readonly _rowShape?: RowShape;
+  /** How it draws its rows together, for a node that is no {@link RowShape}. */
+  private readonly _lowerRows?: LowerRows;
   /** Shape queries (see {@link GeometryFn}); absent means the default. */
   private readonly _geometryFn?: GeometryFn;
   /** Memo for {@link geometry}; cleared by every `layout()`. */
@@ -1973,6 +2005,7 @@ export class GoFishNode {
       layout,
       lower,
       rowShape,
+      lowerRows,
       geometry,
       color,
       paints,
@@ -1992,6 +2025,8 @@ export class GoFishNode {
       lower?: Lower;
       /** See {@link RowShape}. */
       rowShape?: RowShape;
+      /** See {@link LowerRows}. */
+      lowerRows?: LowerRows;
       geometry?: GeometryFn;
       /** See {@link GoFishNode.color}: a function of the row, for a mark that
        *  can hold several. */
@@ -2028,6 +2063,7 @@ export class GoFishNode {
     this._lower = lower;
     this._ownLower = lower;
     this._rowShape = rowShape;
+    this._lowerRows = lowerRows;
     this._geometryFn = geometry;
     this.children = children;
     children.forEach((child) => {
@@ -5823,11 +5859,8 @@ export class GoFishNode {
       liveChannels === undefined &&
       !(hides && rows.some((row) => this.rowHidden(row)))
         ? this.lowerTogether(
-            transform,
-            toPixel,
-            coordinateTransform,
-            pageBox,
-            rows
+            { rows, transform, space: coordinateTransform, toPixel },
+            pageBox
           )
         : undefined;
     let items: DisplayList.PaintItem[] = together ? [together] : [];
@@ -5949,44 +5982,63 @@ export class GoFishNode {
     return items;
   }
 
-  /** The drawing of `rows` as one item, for a mark that holds many and draws
-   *  each as a plain rect or ellipse in a color ({@link RowShape}), or
-   *  undefined for any other mark. */
+  /** The drawing of the rows of `frame` as one item, for a node that holds many
+   *  and draws each as a plain rect or ellipse in a color ({@link RowShape}) or
+   *  as a text ({@link LowerRows}), or undefined for any other. */
   private lowerTogether(
-    transform: Transform | undefined,
-    toPixel: ToPixel,
-    space: CoordinateTransform | undefined,
-    pageBox: () => PageBox,
-    rows: readonly number[]
-  ): DisplayList.RowsItem | undefined {
-    if (
-      this._rowShape === undefined ||
-      this.rowCount === 1 ||
-      rows.length === 0
-    )
-      return undefined;
-    const { shape, rx, ry, box, style } = this._rowShape;
-    const styles = style(this, pageBox);
+    frame: RowsFrame,
+    pageBox: () => PageBox
+  ): DisplayList.InstancesItem | undefined {
+    if (this.rowCount === 1 || frame.rows.length === 0) return undefined;
+    const together =
+      this._rowShape === undefined
+        ? this._lowerRows?.(this, frame)
+        : this.boxesTogether(this._rowShape, frame, pageBox);
+    if (together === undefined) return undefined;
     const inGuide = this.inGuide();
     const { title } = this;
+    const { rows, given, draw } = together;
     const item = this.rowStep(
       "item",
-      {
-        rows,
+      { ...given, ...frame, rows, inGuide, title, boxes: this._rowBoxes },
+      (): DisplayList.InstancesItem | undefined => {
+        const drawn = draw();
+        return (
+          drawn && {
+            ...drawn,
+            rows: Uint32Array.from(rows),
+            id: this.uid,
+            role: roleFor(inGuide ? undefined : this.rowDatum(rows[0])),
+            datum: inGuide ? noDatum : this._held!.datum,
+            title,
+          }
+        );
+      }
+    );
+    item?.rows.forEach((row, i) => {
+      this._paintedStyles[row] ??= item.styles[item.styleOf[i]];
+    });
+    return item;
+  }
+
+  /** The rows of a shape that draws each as a rect or an ellipse. */
+  private boxesTogether(
+    { shape, rx, ry, box, style }: RowShape,
+    { rows, transform, space, toPixel }: RowsFrame,
+    pageBox: () => PageBox
+  ): RowsTogether {
+    const styles = style(this, pageBox);
+    return {
+      rows,
+      given: {
         styles:
           styles instanceof CodeColumn ? { ...styles } : { distinct: [styles] },
-        inGuide,
-        title,
-        transform,
-        space,
-        toPixel,
-        boxes: this._rowBoxes,
         inks: this._rowInk,
         pointSize: this.pointSize,
         dims: statedDims(this),
         embedded: this.intrinsicDims!.map((d) => d.embedded),
       },
-      (): DisplayList.RowsItem | undefined => {
+      draw: () => {
         // A pattern may be anchored to the box of the row it fills.
         const colors = distinctValues(styles).filter(
           (s): s is DisplayList.RowStyle =>
@@ -6015,18 +6067,9 @@ export class GoFishNode {
           ry,
           styles: colors,
           styleOf,
-          rows: Uint32Array.from(rows),
-          id: this.uid,
-          role: roleFor(inGuide ? undefined : this.rowDatum(rows[0])),
-          datum: inGuide ? noDatum : this._held!.datum,
-          title,
         };
-      }
-    );
-    item?.rows.forEach((row, i) => {
-      this._paintedStyles[row] ??= item.styles[item.styleOf[i]];
-    });
-    return item;
+      },
+    };
   }
 
   /** The id of the items that draw row `row`: the node's own, or one per row

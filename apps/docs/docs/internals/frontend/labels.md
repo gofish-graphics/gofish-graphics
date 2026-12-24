@@ -161,16 +161,23 @@ more than ten thousand dots.
   nodes' origins places every label.
 - **Claim.** The claim is the hull of the boxes of all the rows, each beside
   what its row of the mark claims (`rowExtents` in `solver/plan.ts`).
-- **Drawing.** `lower` runs once per row, so each label has its own item, with
-  the id of its row. When a mark has several `.label()` calls, `lowerEntries` in
+- **Drawing.** The node lowers to one `labels` item (`lowerRows` in
+  `labelNode.tsx`), which holds the start, the text, the angle and the color of
+  every label in arrays (see [Items held as
+  numbers](/internals/core/rendering#items-held-as-numbers)). From 5,000 labels
+  on, a canvas draws it. An exported SVG has a text per label, with the id of its
+  row. Labels with a background, and labels in a coordinate space, have an item
+  per label instead, because `lower` runs once per row for them. So do labels
+  that move or have a live color. When a mark has several `.label()` calls, `lowerEntries` in
   `lowerHelpers.ts` puts the items of their nodes in the order of the mark's
   rows: all the labels of one row, then those of the next. That is the order a
   node per row would draw them in.
 - **Re-runs.** The texts, the boxes, and the spots the chooser gave are steps of
   the run (see [What a re-run
   keeps](/internals/frontend/reactivity#what-a-re-run-keeps)), so moving the
-  pointer over labeled dots does not place the labels again. The claim is
-  worked out in every run, and so are the text items.
+  pointer over labeled dots does not place the labels again. The
+  `labels` item is a step too, so a run that moves no label draws none of them
+  again. The claim is worked out in every run.
 
 The cost is that a label is not in its mark's subtree, though it is part of
 the mark. So the pass records the link the other way, in both directions:

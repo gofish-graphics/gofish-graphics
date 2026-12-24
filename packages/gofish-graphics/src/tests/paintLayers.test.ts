@@ -271,8 +271,9 @@ check(
 );
 check("svg: labels at any size", layersOf([labels(5000)], "svg") === "svg");
 check(
-  "canvas: labels of no data stay svg",
-  layersOf([labels(1, { role: "overlay" })], "canvas") === "svg"
+  "canvas: labels, which carry no data of their own",
+  layersOf([labels(1, { role: "overlay" })], "canvas") === "svg canvas" &&
+    layersOf([labels(5000, { role: "overlay" })]) === "svg canvas"
 );
 check(
   "canvas: a mark of one shape",
@@ -821,6 +822,73 @@ check(
   ]);
   const svg = ids(await spec.toSVG({ w: 400, h: 200 }));
   check("an export is svg", svg.split("<ellipse").length === 5001, svg.length);
+}
+
+console.log("# the labels of a mark");
+{
+  const labeled = (n: number, options: object, coord?: object) =>
+    chart(
+      data(n).map((d) => ({ ...d, name: `n${d.i}` })),
+      { coord }
+    )
+      .flow(scatter({ x: "x", y: "y" }))
+      .mark(circle({ r: 2 }).label("name", options));
+  /** How many labels are drawn on a canvas, and how many are elements. */
+  const drawn = async (spec: any, options: object = {}) => {
+    const { container, view } = await mount(spec, options);
+    const { painted } = (container as any).__gofishState;
+    const items = [...painted.canvases.values()]
+      .flat()
+      .map((d: any) => d.item)
+      .filter((item: Item) => item.kind === "labels");
+    const found = {
+      items,
+      canvas: items.reduce((n, item) => n + item.rows.length, 0),
+      svg: [...container.querySelectorAll("text")].filter((t) =>
+        /^n\d+$/.test(t.textContent!)
+      ).length,
+    };
+    view.unmount();
+    return found;
+  };
+  const top = { placement: "outset-top" };
+  const counts = async (name: string, want: number[], ...of: [any, any?]) => {
+    const { canvas, svg } = await drawn(...of);
+    check(name, canvas === want[0] && svg === want[1], [canvas, svg]);
+  };
+  await counts("4,999 are svg", [0, 4999], labeled(4999, top));
+  await counts("5,000 are on a canvas", [5000, 0], labeled(5000, top));
+  await counts('5,000, renderer: "svg"', [0, 5000], labeled(5000, top), {
+    renderer: "svg",
+  });
+  const canvas = { renderer: "canvas" };
+  await counts('9, renderer: "canvas"', [9, 0], labeled(9, top), canvas);
+  await counts(
+    "with a background: svg",
+    [0, 9],
+    labeled(9, { ...top, background: { fill: "white" } }),
+    canvas
+  );
+  await counts(
+    "in a coordinate space: svg",
+    [0, 9],
+    labeled(9, top, GoFish.Coord.polar()),
+    canvas
+  );
+  const { items: flat } = await drawn(labeled(9, top), canvas);
+  const { items: turned } = await drawn(
+    labeled(9, { ...top, rotate: 30 }),
+    canvas
+  );
+  check(
+    "one item for all, with angles when one is turned",
+    flat.length === 1 &&
+      flat[0].rotate === undefined &&
+      turned.length === 1 &&
+      turned[0].rotate.every((a: number) => a === turned[0].rotate[0]) &&
+      turned[0].rotate[0] !== 0,
+    [flat, turned]
+  );
 }
 
 console.log("# a pointer over a chart of layers");

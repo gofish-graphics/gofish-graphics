@@ -4,10 +4,15 @@
 
 import { plainItems } from "../displayList/plainItems";
 import { Frontend, type DisplayList } from "gofish-ir";
-import { GoFishNode } from "../_node";
+import { GoFishNode, type LowerRows } from "../_node";
 import type { GoFishAST } from "../_ast";
 import type { GoFishRef, MarkAt } from "../_ref";
-import { displayTranslate, type Size } from "../dims";
+import {
+  displayTranslate,
+  type Dimensions,
+  type Size,
+  type Transform,
+} from "../dims";
 import { UNDEFINED } from "../underlyingSpace";
 import { boxExtent, Extent } from "../extent";
 import { rowExtents } from "../solver/plan";
@@ -319,6 +324,96 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
     }) as Size<Extent | undefined>;
   };
 
+  /** What a label draws behind its own glyphs. */
+  const backdrop: LabelBackdrop = {
+    background:
+      opts.background === undefined
+        ? undefined
+        : (opts.background.fill ?? BACKGROUND.fill),
+    halo: opts.halo === undefined ? undefined : (opts.halo.color ?? HALO.color),
+  };
+  /** The middle of a label's box where its node is drawn at `transform`. */
+  const middleOf = (
+    [x, y]: Dimensions,
+    transform: Transform | undefined
+  ): [number, number] => {
+    const [tx, ty] = displayTranslate(transform);
+    return [tx + x.min! + x.size! / 2, ty + y.min! + y.size! / 2];
+  };
+  /** Where the glyphs of label `row` start on the baseline, when the middle of
+   *  its box is at `middle` and it is turned by `deg` degrees. */
+  const glyphsAt = (row: number, deg: number, middle: [number, number]) =>
+    turnPoint(
+      [-texts.w[row] / 2, -texts.h[row] / 2 + texts.ascent[row]],
+      deg,
+      middle
+    );
+  const fillOf = (
+    self: GoFishNode,
+    row: number,
+    inside: boolean | undefined
+  ): string | undefined =>
+    typeof opts.fill === "string"
+      ? opts.fill
+      : typeof opts.fill === "function"
+        ? opts.fill(row, backdrop, inside)
+        : self.roleColor(opts.fill);
+  const glyphStyle = (fill: string | undefined) => {
+    const style = lowerStyle({
+      fill,
+      stroke: backdrop.halo,
+      strokeWidth:
+        opts.halo === undefined ? 0 : (opts.halo.width ?? HALO.width),
+    });
+    if (opts.halo !== undefined) {
+      style.paintOrder = "stroke";
+      style.strokeLinejoin = "round";
+    }
+    return style;
+  };
+
+  // The labels as one item: a text each, in one font. A background is an item
+  // of its own under its text, and a label in a coordinate space is placed
+  // against what its mark drew there.
+  const lowerRows: LowerRows = (self, { rows, transform, space, toPixel }) => {
+    if (opts.background !== undefined || space !== undefined || onPage)
+      return undefined;
+    const drawn = rows.filter((row) => !hidden[row]);
+    if (drawn.length === 0) return undefined;
+    // Each color once, and which one each label has.
+    const codes = new Map<string | undefined, number>();
+    const styleOf = Uint32Array.from(drawn, (row) => {
+      const fill = fillOf(self, row, undefined);
+      const code = codes.get(fill) ?? codes.size;
+      if (code === codes.size) codes.set(fill, code);
+      return code;
+    });
+    const rotate = Float64Array.from(drawn, (row) => angle[row]);
+    const styles = [...codes.keys()].map(glyphStyle) as DisplayList.RowStyle[];
+    return {
+      rows: drawn,
+      given: { texts, styleOf, rotate, styles },
+      draw: () => {
+        const n = drawn.length;
+        const [x, y] = [new Float64Array(n), new Float64Array(n)];
+        drawn.forEach((row, i) => {
+          const middle = middleOf(self.drawnDims(row)!, transform);
+          [x[i], y[i]] = glyphsAt(row, rotate[i], toPixel(middle));
+        });
+        return {
+          kind: "labels",
+          x,
+          y,
+          text: drawn.map((row) => texts.text[row]),
+          ...(rotate.some((deg) => deg !== 0) && { rotate }),
+          font,
+          styles,
+          styleOf,
+        };
+      },
+    };
+  };
+
   const node: GoFishNode = new GoFishNode(
     {
       type: "label",
@@ -372,6 +467,7 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
           transform: { translate: [undefined, undefined] },
         };
       },
+      lowerRows,
       lower: (
         { intrinsicDims, transform, coordinateTransform, toPixel, row },
         _children,
@@ -393,13 +489,7 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
           culledMark(markAt(row), self.getRenderSession().culled)
         )
           return [];
-        const [tx, ty] = displayTranslate(transform);
-        const x = intrinsicDims![0];
-        const y = intrinsicDims![1];
-        const center: [number, number] = [
-          tx + x.min! + x.size! / 2,
-          ty + y.min! + y.size! / 2,
-        ];
+        const center = middleOf(intrinsicDims!, transform);
         // The box's center, in pixels, and, placed against its mark's
         // drawing, whether it landed inside it.
         const deg = angle[row];
@@ -416,18 +506,8 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
                   inside: undefined,
                 }
               : labelOnPage(row, coordinateTransform, center, half, toPixel);
-        const [w, h, ascent] = [texts.w[row], texts.h[row], texts.ascent[row]];
+        const [w, h] = [texts.w[row], texts.h[row]];
         const items: DisplayList.DisplayItem[] = [];
-        const backdrop: LabelBackdrop = {
-          background:
-            opts.background === undefined
-              ? undefined
-              : (opts.background.fill ?? BACKGROUND.fill),
-          halo:
-            opts.halo === undefined
-              ? undefined
-              : (opts.halo.color ?? HALO.color),
-        };
         if (backdrop.background !== undefined) {
           const fill = backdrop.background;
           const bw = w / 2 + pad[0];
@@ -459,24 +539,7 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
               style,
             });
         }
-        // The glyph anchor: the start of the baseline.
-        const [gx, gy] = turnPoint([-w / 2, -h / 2 + ascent], deg, [cx, cy]);
-        const fill =
-          typeof opts.fill === "string"
-            ? opts.fill
-            : typeof opts.fill === "function"
-              ? opts.fill(row, backdrop, inside)
-              : self.roleColor(opts.fill);
-        const style = lowerStyle({
-          fill,
-          stroke: backdrop.halo,
-          strokeWidth:
-            opts.halo === undefined ? 0 : (opts.halo.width ?? HALO.width),
-        });
-        if (opts.halo !== undefined) {
-          style.paintOrder = "stroke";
-          style.strokeLinejoin = "round";
-        }
+        const [gx, gy] = glyphsAt(row, deg, [cx, cy]);
         const item: DisplayList.TextItem = {
           kind: "text",
           x: gx,
@@ -488,11 +551,11 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
           fontWeight: font.weight,
           textAnchor: "start",
           dominantBaseline: "auto",
-          role: roleFor(self.datum),
+          ...(deg !== 0 && { rotate: deg }),
+          style: glyphStyle(fillOf(self, row, inside)),
           datum: self.datum,
-          style,
+          role: roleFor(self.datum),
         };
-        if (deg) item.rotate = deg;
         items.push(item);
         return items;
       },

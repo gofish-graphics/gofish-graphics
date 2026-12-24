@@ -425,8 +425,7 @@ one of three items that keep their numbers in typed arrays:
 - **`labels`**: the labels of a mark, in one font. It holds the start of each one's
   baseline, its text and its angle, and shares the rest with `rows`: the styles with a
   code per label (a halo is part of a style), the row each is drawn for, and the id
-  and datum of a row. A label that is hidden or empty is not in it. Nothing lowers to
-  it yet: a label is a node of its own, which lowers to one text.
+  and datum of a row. A label that is hidden or empty is not in it.
 - **`polyline`**: a path that is one unbroken run of straight segments, as its
   points. Its path data is written from them (`polylineData`).
 
@@ -437,6 +436,8 @@ its shape draws a row as a plain rect or ellipse. The shape says so with a `RowS
 (`_node.ts`): the box it draws a row in, which its own `lower` calls too, and the
 style of each row. A row that needs an item of its own gets one, as before: a shape
 its coordinate space bends into a path, a pattern paint, a live channel, an animation.
+The labels of such a mark are one `labels` item in the same way
+([one label node for many rows](/internals/frontend/labels#one-label-node-for-many-rows)).
 A line and an area lower through `pathItem` (`lowerHelpers.ts`), and `drawnPath`
 (`path.ts`) finds in one walk whether the path is a straight run.
 
@@ -492,8 +493,8 @@ annotation after the dots is an `<svg>` over their canvas. The lowest layer is a
 chart. A chart with nothing on a canvas is one `<svg>` and no more.
 
 The `renderer` option of a render overrides the choice. `"svg"` draws everything as SVG,
-and the export terminals always do. `"canvas"` draws every item that carries data and
-that a canvas can draw on one, whatever its size.
+and the export terminals always do. `"canvas"` draws every item that carries data, and
+every `labels` item, on one when a canvas can draw it, whatever its size.
 
 **The picture is the same.** `canvasDrawing` (`displayList/canvasInk.ts`) turns an item
 into pens and outlines, and returns nothing for an item a canvas cannot draw the same
