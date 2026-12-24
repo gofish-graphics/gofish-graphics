@@ -382,6 +382,29 @@ export const opaque = <T>(
   o: { domain: Interval; knots?: readonly number[] }
 ): Fun<T> => ({ at, domain: o.domain, ...(o.knots ? { knots: o.knots } : {}) });
 
+/** The function `make` builds, built when it is first read. A function that
+ *  only some charts read (a cross-section, which a stack reads and an overlay
+ *  does not) costs nothing in the others. */
+export function deferred<T>(make: () => Fun<T>): Fun<T> {
+  let made: Fun<T> | undefined;
+  const f = () => (made ??= make());
+  return {
+    get domain() {
+      return f().domain;
+    },
+    at: (t) => f().at(t),
+    get knots() {
+      return f().knots;
+    },
+    get curve() {
+      return f().curve;
+    },
+    get pieces() {
+      return f().pieces;
+    },
+  };
+}
+
 /** The identity `t ↦ t` over `domain`: what `domain()` gives, the
  *  parameter itself, for a mark's position channel. It is exact (one
  *  linear piece). */

@@ -34,7 +34,7 @@ import {
 
 export { MeasureClash, type MeasureSite } from "./measure";
 import { niceIn } from "./steps";
-import { add, constant, isConstant, type Fun } from "./fun";
+import { add, constant, deferred, isConstant, type Fun } from "./fun";
 import { Cell, CycleCell, type AxisCell, type KeyCell } from "./cells";
 import { niceToCells, tickPartition, type CalendarPartition } from "./calendar";
 
@@ -137,8 +137,7 @@ export type CONTINUOUS_TYPE = {
    *  the other axis (u in that axis's data units), about the same local
    *  origin as `dataInterval`, which is its hull. Absent, the content covers
    *  `dataInterval` at every u, as a box does. Read it with
-   *  {@link crossSectionOf}; set it with {@link withProfile}, which never
-   *  stores a constant one. */
+   *  {@link crossSectionOf}; set it with {@link withProfile}. */
   profile?: Fun<Interval>;
 };
 
@@ -499,6 +498,20 @@ export const withProfile = <T extends CONTINUOUS_TYPE>(
   profile: Fun<Interval>
 ): T => (isConstant(profile) ? space : { ...space, profile });
 
+/** {@link withProfile} for a cross-section that is built when it is first
+ *  read ({@link deferred}). A constant one then reads as a space without a
+ *  profile does. */
+export const withDeferredProfile = <T extends CONTINUOUS_TYPE>(
+  space: T,
+  make: () => Fun<Interval>
+): T => ({
+  ...space,
+  profile: deferred(() => {
+    const profile = make();
+    return isConstant(profile) ? constant(space.dataInterval) : profile;
+  }),
+});
+
 /** Pin a continuous space with its local origin at data coordinate `at`: shift
  *  its interval (and its profile) by `at` and pin the origin. A free `[−descent, ascent]` lands
  *  on `[at − descent, at + ascent]`; an origin-less `[0, width]` lands its low
@@ -519,9 +532,11 @@ export const anchorAt = (
     ? pinned
     : {
         ...pinned,
-        profile: add(
-          space.profile,
-          constant({ min: at, max: at }, space.profile.domain)
+        profile: deferred(() =>
+          add(
+            space.profile!,
+            constant({ min: at, max: at }, space.profile!.domain)
+          )
         ),
       };
 };

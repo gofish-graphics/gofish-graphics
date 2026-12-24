@@ -70,7 +70,7 @@ import {
   amounts,
   CONTINUOUS,
   quantityUnits,
-  withProfile,
+  withDeferredProfile,
   type UnderlyingSpace,
 } from "../underlyingSpace";
 import type { Quantity } from "../measure";
@@ -136,11 +136,15 @@ const crossSectionOfEdges = ({ lower, upper }: BandEdges): Fun<Interval> =>
     max: upperEnvelope([lower, upper]),
   });
 
-/** The smallest and largest value of two edges. */
-const hullOfEdges = ({ lower, upper }: BandEdges): [number, number] => [
-  Math.min(minimum(lower), minimum(upper)),
-  Math.max(maximum(lower), maximum(upper)),
-];
+/** The smallest and largest value of two edges, which are one function for a
+ *  path. */
+const hullOfEdges = ({ lower, upper }: BandEdges): [number, number] =>
+  lower === upper
+    ? [minimum(upper), maximum(upper)]
+    : [
+        Math.min(minimum(lower), minimum(upper)),
+        Math.max(maximum(lower), maximum(upper)),
+      ];
 
 /** `f` with its values read through `v ↦ k·v + c`. */
 const mapValues = (f: Fun<number>, k: number, c: number): Fun<number> =>
@@ -305,6 +309,9 @@ export const Band = ({
     strokeWidth,
   });
   const domain = edges.upper.domain;
+  /** The edges' hull in data units, which every type walk and layout reads. */
+  let dataHull: [number, number] | undefined;
+  const hullOfData = () => (dataHull ??= hullOfEdges(edges));
   if (!(Number.isFinite(inset) && inset >= 0))
     throw new Error(
       `[gofish] ribbon({ inset: ${inset} }): inset is a number of pixels, 0 ` +
@@ -359,7 +366,7 @@ export const Band = ({
         _children: Size<UnderlyingSpace>[],
         _childNodes: readonly GoFishAST[]
       ) => {
-        const [lo, hi] = hullOfEdges(edges);
+        const [lo, hi] = hullOfData();
         const parameter = CONTINUOUS(
           interval(domain.min, domain.max),
           "pinned",
@@ -367,11 +374,11 @@ export const Band = ({
         );
         const units = quantityUnits(valueQuantity);
         // Free, its values are amounts from its baseline, as a bar's are.
-        const values = withProfile(
+        const values = withDeferredProfile(
           origin === "free"
             ? amounts(interval(lo, hi), units)
             : CONTINUOUS(interval(lo, hi), origin, units),
-          crossSectionOfEdges(edges)
+          () => crossSectionOfEdges(edges)
         );
         return axis === 0 ? [parameter, values] : [values, parameter];
       },
@@ -389,7 +396,7 @@ export const Band = ({
         // A position is read through its map, from 0 at its lowest value;
         // an amount from its baseline (local 0) through σ alone, as a
         // rect's data size is.
-        const [lo] = hullOfEdges(edges);
+        const [lo] = hullOfData();
         let k: number;
         let c: number;
         if (origin === "pinned") {
@@ -423,9 +430,10 @@ export const Band = ({
             k,
             c
           );
+        const upper = local(edges.upper);
         const px: BandEdges = {
-          lower: local(edges.lower),
-          upper: local(edges.upper),
+          lower: edges.lower === edges.upper ? upper : local(edges.lower),
+          upper,
         };
         const [vMin, vMax] = hullOfEdges(px);
         const width = px.upper.domain.max - px.upper.domain.min;

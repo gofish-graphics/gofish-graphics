@@ -23,7 +23,7 @@ import {
   CONTINUOUS,
   originIs,
   crossSectionOf,
-  withProfile,
+  withDeferredProfile,
 } from "../underlyingSpace";
 import {
   add,
@@ -94,22 +94,25 @@ export const seatedUnion = (
 
 /** The cross-section of an overlay: at each u, the union of the seated
  *  cross-sections of the children that count, as {@link seatedUnion} is the
- *  union of their intervals. */
+ *  union of their intervals. It is built when something reads it, which an
+ *  overlay itself never does. */
 const seatedProfileUnion = (
   conts: CONTINUOUS_TYPE[],
   seat: Seat,
   origin: Origin
-): Fun<Interval.Interval> | undefined => {
+): (() => Fun<Interval.Interval>) | undefined => {
   const children = counted(conts, origin);
   // Children with no profile are boxes, and the union of boxes is the box of
   // the union, which the interval already is. Skipping them saves building
   // a constant function per child of a large overlay (a scatter's points).
   if (!children.some((s) => s.profile !== undefined)) return undefined;
-  const parts = children.map((s) => seatedCrossSection(s, seat));
-  return record({
-    min: lowerEnvelope(parts.map((p) => field(p, "min"))),
-    max: upperEnvelope(parts.map((p) => field(p, "max"))),
-  });
+  return () => {
+    const parts = children.map((s) => seatedCrossSection(s, seat));
+    return record({
+      min: lowerEnvelope(parts.map((p) => field(p, "min"))),
+      max: upperEnvelope(parts.map((p) => field(p, "max"))),
+    });
+  };
 };
 
 /**
@@ -138,7 +141,7 @@ function overlay(
   const profile = seatedProfileUnion(conts, seat, origin);
   return mirrored(
     withCells(
-      profile === undefined ? space : withProfile(space, profile),
+      profile === undefined ? space : withDeferredProfile(space, profile),
       mergeCells(conts.map((s) => s.cells))
     ),
     origin !== "none" && allMirrored(conts)

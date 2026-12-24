@@ -312,7 +312,10 @@ console.log("# fun: multiply and antiderivative");
         close(fg.at(u), f.at(u) * g.at(u))
       )
   );
-  const opaque = F.multiply(F.map(f, (v) => v), g);
+  const opaque = F.multiply(
+    F.map(f, (v) => v),
+    g
+  );
   ok(
     "a product with an opaque function is opaque",
     opaque.pieces === undefined && close(opaque.at(1.7), f.at(1.7) * g.at(1.7))
@@ -350,6 +353,21 @@ console.log("# fun: multiply and antiderivative");
     W.pieces !== undefined &&
       [0.3, 1, 2, Math.PI].every((u) => close(W.at(u), 1 - Math.cos(u), 1e-8)),
     JSON.stringify([0.3, 1, 2, Math.PI].map((u) => W.at(u) - (1 - Math.cos(u))))
+  );
+}
+
+{
+  let builds = 0;
+  const line = F.through([0, 2], [1, 5], { kind: "linear" });
+  const f = F.deferred(() => (builds++, line));
+  ok("a deferred function is not built before it is read", builds === 0);
+  ok(
+    "and is built once, as the function it stands for",
+    f.at(1) === 3 &&
+      f.domain === line.domain &&
+      f.pieces === line.pieces &&
+      F.maximum(f) === 5 &&
+      builds === 1
   );
 }
 
