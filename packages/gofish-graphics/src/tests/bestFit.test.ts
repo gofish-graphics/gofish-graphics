@@ -835,8 +835,7 @@ console.log("\n# what a cost charges for");
     boxes
   );
 
-  // 2. Scales are compared by ratio. The second has bars 5% shorter in pixels
-  // for one unit, and type twice as large.
+  // 2. Scales are compared by ratio, and not by how many pixels each changes.
   const bar = (w: number) =>
     layer({ w, h: 10 }, [rect({ w: datum(1), h: 10 })]);
   const word = (h: number) =>
@@ -844,18 +843,20 @@ console.log("\n# what a cost charges for");
   const both = (w: number, h: number) =>
     spread({ dir: "y", spacing: 0, alignment: "start" }, [bar(w), word(h)]);
   check(
-    "twice as large type is worth 5% of a bar",
-    (await picked([both(380, 20), both(361, 40)])) === 1
+    "type twice as large for a bar 10% shorter",
+    (await picked([both(380, 20), both(342, 40)])) === 1
   );
   check(
-    "and 5% larger type is not worth half of one",
-    (await picked([both(380, 40), both(190, 42)])) === 0
+    "no type 30% larger for a bar half as long",
+    (await picked([both(40, 100), both(20, 130)])) === 0
   );
 
   // 3. How high the room of a text is says nothing of how large the text is.
   const inRoom = (h: number, w: number) =>
     layer({ w, h }, [
-      text({ text: "Fish", w: fr(1), h: fr(1), font: { size: fr(1) } } as any),
+      spread({ dir: "y", spacing: 0 }, [
+        text({ text: "Fish", w, h: fr(1), font: { size: fr(1) } } as any),
+      ]),
     ]);
   check(
     "a high box around smaller type is not better",
