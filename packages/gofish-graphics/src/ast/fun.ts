@@ -10,7 +10,9 @@
  * There are two kinds, and every operation below takes both:
  *
  * - An **exact** function holds its pieces: one polynomial per interval
- *   between knots. A function built from rows ({@link through}) has degree 0
+ *   between knots, as columns with an entry per piece ({@link Pieces}), so a
+ *   function through a million rows is a few flat arrays and every operation
+ *   on it is a loop over them. A function built from rows ({@link through}) has degree 0
  *   pieces for `Curve.step`, degree 1 for `Curve.linear`, and the cubic
  *   Hermite pieces of `spline.ts` for `Curve.monotone` and `Curve.smooth`. A
  *   constant ({@link constant}) is one piece of degree 0. Sums, scales,
@@ -22,16 +24,18 @@
  *   {@link map} and {@link zip}, which apply a function the module cannot
  *   see into). A query on it is answered to a tolerance, by sampling.
  *
- * Pieces hold numbers or flat records of numbers, so a cross-section's two
- * edges travel together ({@link record}, {@link field}). Only a `Fun<number>`
- * has a maximum, a minimum, an envelope or an integral.
+ * A function's values are numbers or flat records of numbers, so a
+ * cross-section's two edges travel together ({@link record}, {@link field}).
+ * A record holds a function of numbers for each member, all over the same
+ * pieces. Only a `Fun<number>` has a maximum, a minimum, an envelope or an
+ * integral.
  *
  * Nothing here samples an exact function, and nothing here reads pixels:
  * the parameter is in data units.
  */
 import type { Curve } from "../families/curve";
 import { channelSpline } from "../spline";
-import { maxOf, pushAll } from "../util/arrays";
+import { maxOf } from "../util/arrays";
 
 export type Interval = { readonly min: number; readonly max: number };
 
@@ -43,18 +47,28 @@ export type ParameterCurve = Extract<
   { kind: "linear" | "step" | "monotone" | "smooth" }
 >;
 
-/** What an exact function's pieces hold: a number, or a flat record of
+/** What a function that adds and scales gives: a number, or a flat record of
  *  numbers (an interval, a pair of sides). */
 export type Linear = number | { readonly [key: string]: number };
 
-/** One polynomial of an exact function, over `[from, to)`: the value at `t`
- *  is `Σ coeffs[k] · (t − at0)^k`. A piece with `from === to` holds the value
- *  at one point (the last knot of a row-built function). */
-export type Piece<T> = {
-  readonly from: number;
-  readonly to: number;
-  readonly at0: number;
-  readonly coeffs: readonly T[];
+/**
+ * The pieces of an exact function of numbers, as columns with one entry per
+ * piece. Piece `i` is a polynomial over `[from[i], to[i])`: its value at `t`
+ * is `Σ coeffs[k][i] · (t − at0[i])^k`, over `k` below `terms[i]`. A piece
+ * whose `from` is its `to` holds the value at one point (the last knot of a
+ * row-built function). Pieces are sorted, do not overlap, and cover the
+ * domain. Columns are never written after they are made, so functions share
+ * the ones they have in common.
+ */
+export type Pieces = {
+  readonly from: Float64Array;
+  readonly to: Float64Array;
+  readonly at0: Float64Array;
+  /** How many coefficients each piece has, at least one. */
+  readonly terms: Uint8Array;
+  /** The coefficients, the constants first. A piece reads 0 past its
+   *  `terms`. */
+  readonly coeffs: readonly Float64Array[];
 };
 
 /** A function of one parameter, with the interval it is defined over. */
@@ -69,9 +83,11 @@ export type Fun<T> = {
    *  `linear` functions is `linear`, and of two `step` functions `step`; any
    *  other combination has none, but stays exact through its pieces. */
   readonly curve?: ParameterCurve;
-  /** The exact form, when there is one. Pieces are sorted, do not overlap,
-   *  and cover the domain. */
-  readonly pieces?: readonly Piece<T>[];
+  /** The exact form of a function of numbers, when there is one. */
+  readonly pieces?: Pieces;
+  /** The exact form of a function of records: each member, all of them over
+   *  the same pieces. */
+  readonly members?: { readonly [key: string]: Fun<number> };
 };
 
 /** The default tolerance of a query on an opaque function, relative to the
@@ -109,48 +125,28 @@ const zeroLike = <T extends Linear>(a: T): T => {
 };
 
 // ---------------------------------------------------------------------------
-// Polynomials with coefficients in T.
+// Polynomials, the constant first.
 
 /** Horner's rule. A degree 0 polynomial is its coefficient, at any `s`, so a
  *  constant over the whole line reads the same everywhere. */
-const evalPoly = <T extends Linear>(c: readonly T[], s: number): T => {
+const evalPoly = (c: readonly number[], s: number): number => {
   let r = c[c.length - 1];
-  for (let i = c.length - 2; i >= 0; i--) r = vadd(c[i], vscale(r, s));
+  for (let i = c.length - 2; i >= 0; i--) r = c[i] + s * r;
   return r;
 };
 
 /** The same polynomial expanded about `at0 + d` (a Taylor shift). */
-export const shiftPoly = <T extends Linear>(
-  c: readonly T[],
-  d: number
-): T[] => {
+export const shiftPoly = (c: readonly number[], d: number): number[] => {
   const out = [...c];
-  if (d === 0 || out.length < 2) return out;
+  if (d === 0) return out;
   const n = out.length;
   for (let i = 0; i < n - 1; i++)
-    for (let j = n - 2; j >= i; j--)
-      out[j] = vadd(out[j], vscale(out[j + 1], d));
+    for (let j = n - 2; j >= i; j--) out[j] += d * out[j + 1];
   return out;
 };
 
-const addPoly = <T extends Linear>(a: readonly T[], b: readonly T[]): T[] => {
-  const n = Math.max(a.length, b.length);
-  const out: T[] = [];
-  for (let i = 0; i < n; i++)
-    out.push(
-      i < a.length && i < b.length
-        ? vadd(a[i], b[i])
-        : i < a.length
-          ? a[i]
-          : b[i]
-    );
-  return out;
-};
-
-const derivePoly = <T extends Linear>(c: readonly T[]): T[] =>
-  c.length < 2
-    ? [zeroLike(c[0])]
-    : c.slice(1).map((ck, k) => (k === 0 ? ck : vscale(ck, k + 1)));
+const derivePoly = (c: readonly number[]): number[] =>
+  c.length < 2 ? [0] : c.slice(1).map((ck, k) => (k + 1) * ck);
 
 /** Drop trailing zero coefficients, keeping at least one. */
 const trim = (c: readonly number[]): number[] => {
@@ -163,6 +159,16 @@ const trim = (c: readonly number[]): number[] => {
 const originOf = (a: number, b: number): number =>
   Number.isFinite(a) ? a : Number.isFinite(b) ? b : 0;
 
+/** The real roots of `c0 + c1·s + c2·s²`, which is not a constant. */
+const quadraticRoots = (c0: number, c1: number, c2: number): number[] => {
+  if (c2 === 0) return [-c0 / c1];
+  const disc = c1 * c1 - 4 * c2 * c0;
+  if (disc < 0) return [];
+  if (disc === 0) return [-c1 / (2 * c2)];
+  const q = -0.5 * (c1 + Math.sign(c1 || 1) * Math.sqrt(disc));
+  return [q / c2, q === 0 ? 0 : c0 / q];
+};
+
 /** The real roots of the polynomial `c` (in `s`) strictly inside `(lo, hi)`,
  *  sorted. Closed form up to degree 2; above it, the roots of the
  *  derivative split the interval into monotone runs, each bisected to the
@@ -172,16 +178,10 @@ function realRoots(c: readonly number[], lo: number, hi: number): number[] {
   const deg = p.length - 1;
   if (deg < 1) return [];
   const inside = (r: number) => r > lo && r < hi;
-  if (deg === 1) return [-p[0] / p[1]].filter(inside);
-  if (deg === 2) {
-    const [c0, c1, c2] = p;
-    const disc = c1 * c1 - 4 * c2 * c0;
-    if (disc < 0) return [];
-    if (disc === 0) return [-c1 / (2 * c2)].filter(inside);
-    const q = -0.5 * (c1 + Math.sign(c1 || 1) * Math.sqrt(disc));
-    const rs = [q / c2, q === 0 ? 0 : c0 / q].sort((a, b) => a - b);
-    return rs.filter(inside);
-  }
+  if (deg <= 2)
+    return quadraticRoots(p[0], p[1], p[2] ?? 0)
+      .filter(inside)
+      .sort((a, b) => a - b);
   // Every root lies within the Cauchy bound, so an infinite end is clamped.
   const bound =
     1 + Math.max(...p.slice(0, deg).map((ck) => Math.abs(ck / p[deg])));
@@ -228,93 +228,158 @@ const hull = (a: Interval, b: Interval): Interval => ({
 const inside = (f: Fun<unknown>, t: number): boolean =>
   t >= f.domain.min && t <= f.domain.max;
 
-const isPoint = <T>(p: Piece<T>): boolean => p.from === p.to;
+/** One piece by itself, for a function that is built or read a piece at a
+ *  time. */
+type Piece = {
+  from: number;
+  to: number;
+  at0: number;
+  coeffs: readonly number[];
+};
+
+/** The columns of a list of pieces. */
+const columnsOf = (list: readonly Piece[]): Pieces => {
+  const degrees = list.reduce((k, p) => Math.max(k, p.coeffs.length), 1);
+  return {
+    from: Float64Array.from(list, (p) => p.from),
+    to: Float64Array.from(list, (p) => p.to),
+    at0: Float64Array.from(list, (p) => p.at0),
+    terms: Uint8Array.from(list, (p) => p.coeffs.length),
+    coeffs: Array.from({ length: degrees }, (_, k) =>
+      Float64Array.from(list, (p) => p.coeffs[k] ?? 0)
+    ),
+  };
+};
+
+/** The coefficients of piece `i`. */
+export const polyOf = (
+  { terms, coeffs }: Pick<Pieces, "terms" | "coeffs">,
+  i: number
+): number[] => {
+  const c: number[] = [];
+  for (let k = 0; k < terms[i]; k++) c.push(coeffs[k][i]);
+  return c;
+};
+
+const isPoint = (p: Pieces, i: number): boolean => p.from[i] === p.to[i];
 
 /** The index of the last piece that starts at or before `t` (the first
  *  piece when `t` is before every piece). */
-const lastStartingBy = <T>(pieces: readonly Piece<T>[], t: number): number => {
+const lastStartingBy = (from: Float64Array, t: number): number => {
   let lo = 0;
-  let hi = pieces.length - 1;
+  let hi = from.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (pieces[mid].from <= t) lo = mid;
+    if (from[mid] <= t) lo = mid;
     else hi = mid - 1;
   }
   return lo;
 };
 
-/** The index of the piece that holds `t`. A point piece sorts before the
- *  span that starts at its point, and holds its point: it is the value
- *  there when the function jumps (a step's last knot, or an envelope where
- *  one member's domain ends). */
-const pieceIndex = <T>(pieces: readonly Piece<T>[], t: number): number => {
-  const i = lastStartingBy(pieces, t);
-  return i > 0 && isPoint(pieces[i - 1]) && pieces[i - 1].from === t
-    ? i - 1
-    : i;
+/** The index of the piece that holds `t`, given the last one that starts by
+ *  it. A point piece sorts before the span that starts at its point, and
+ *  holds its point: it is the value there when the function jumps (a step's
+ *  last knot, or an envelope where one member's domain ends). */
+const holding = (p: Pieces, last: number, t: number): number =>
+  last > 0 && isPoint(p, last - 1) && p.from[last - 1] === t ? last - 1 : last;
+
+/** The value of piece `i` at `s`, measured from its origin. */
+const evalPiece = ({ terms, coeffs }: Pieces, i: number, s: number): number => {
+  let k = terms[i] - 1;
+  let r = coeffs[k][i];
+  while (--k >= 0) r = coeffs[k][i] + s * r;
+  return r;
 };
 
-/** The span piece (not a point piece) that covers `[t, t + ε)`, or
- *  undefined when there is none. */
-const spanPiece = <T>(
-  pieces: readonly Piece<T>[],
-  t: number
-): Piece<T> | undefined => {
-  let i = lastStartingBy(pieces, t);
-  while (i >= 0 && isPoint(pieces[i])) i--;
-  const p = pieces[i];
-  return p !== undefined && p.from <= t && t < p.to ? p : undefined;
-};
-
-const readPiece = <T extends Linear>(p: Piece<T>, t: number): T =>
-  evalPoly(p.coeffs, t - p.at0);
+/** The value of piece `i` at `t`. */
+const readPiece = (p: Pieces, i: number, t: number): number =>
+  evalPiece(p, i, t - p.at0[i]);
 
 /** An exact function from its pieces: it reads its pieces, and its knots
  *  are where they start. */
-const exact = <T extends Linear>(
+const exact = (
   domain: Interval,
-  pieces: readonly Piece<T>[],
+  pieces: Pieces,
   curve?: ParameterCurve
-): Fun<T> => ({
+): Fun<number> => ({
   domain,
-  at: (t) => readPiece(pieces[pieceIndex(pieces, t)], t),
-  knots: [...new Set(pieces.map((p) => p.from).filter(Number.isFinite))],
+  at: (t) =>
+    readPiece(pieces, holding(pieces, lastStartingBy(pieces.from, t), t), t),
+  get knots() {
+    return [...new Set(pieces.from.filter(Number.isFinite))];
+  },
   ...(curve !== undefined ? { curve } : {}),
   pieces,
 });
+
+/** An exact function of records from its members, which are over the same
+ *  pieces. */
+const exactRecord = <T>(members: {
+  readonly [key: string]: Fun<number>;
+}): Fun<T> => {
+  const keys = Object.keys(members);
+  const [first] = Object.values(members);
+  return {
+    domain: first.domain,
+    at: (t) => {
+      const out: Record<string, number> = {};
+      for (const k of keys) out[k] = members[k].at(t);
+      return out as T;
+    },
+    get knots() {
+      return first.knots;
+    },
+    members,
+  };
+};
+
+/** An operation on an exact function of numbers, applied to one of either
+ *  kind: to its pieces, or to each member of a record. Undefined for an
+ *  opaque function. */
+const onExact = <T>(
+  f: Fun<T>,
+  op: (f: Fun<number>, pieces: Pieces, key: string) => Fun<number>
+): Fun<T> | undefined => {
+  if (f.pieces) return op(f as Fun<any>, f.pieces, "") as Fun<any>;
+  if (f.members)
+    return exactRecord(
+      Object.fromEntries(
+        Object.entries(f.members).map(([k, m]) => [k, op(m, m.pieces!, k)])
+      )
+    );
+  return undefined;
+};
 
 /** A function with the value `value` everywhere in `domain` (the whole line
  *  by default): what a box answers for its cross-section. */
 export const constant = <T extends Linear>(
   value: T,
   domain: Interval = { min: -Infinity, max: Infinity }
-): Fun<T> =>
-  exact(
-    domain,
-    [
-      {
-        from: domain.min,
-        to: domain.max,
-        at0: originOf(domain.min, domain.max),
-        coeffs: [value],
-      },
-    ],
-    { kind: "linear" }
+): Fun<T> => {
+  const { min: from, max: to } = domain;
+  const of = (v: number) =>
+    exact(
+      domain,
+      columnsOf([{ from, to, at0: originOf(from, to), coeffs: [v] }]),
+      { kind: "linear" }
+    );
+  if (isNumber(value)) return of(value) as Fun<any>;
+  return exactRecord(
+    Object.fromEntries(Object.entries(value).map(([k, v]) => [k, of(v)]))
   );
+};
 
 /** Whether `f` is one value over its whole domain, as {@link constant}
  *  makes it. */
-export const isConstant = (f: Fun<Linear>): boolean =>
-  f.pieces !== undefined &&
-  f.pieces.every((p) => p.coeffs.length === 1) &&
-  f.pieces.every((p) => sameValue(p.coeffs[0], f.pieces![0].coeffs[0]));
-
-const sameValue = (a: Linear, b: Linear): boolean =>
-  isNumber(a)
-    ? Object.is(a, b)
-    : Object.keys(a).every((k) =>
-        Object.is(a[k], (b as Record<string, number>)[k])
-      );
+export const isConstant = (f: Fun<Linear>): boolean => {
+  if (f.members) return Object.values(f.members).every(isConstant);
+  if (f.pieces === undefined) return false;
+  const { terms, coeffs } = f.pieces;
+  return (
+    terms.every((n) => n === 1) &&
+    coeffs[0].every((c) => Object.is(c, coeffs[0][0]))
+  );
+};
 
 /**
  * The function through `values` at `knots` (strictly ascending), running
@@ -324,8 +389,8 @@ const sameValue = (a: Linear, b: Linear): boolean =>
  * `spline.ts`), and it reads each value at its knot exactly.
  */
 export function through(
-  knots: readonly number[],
-  values: readonly number[],
+  knots: ArrayLike<number>,
+  values: ArrayLike<number>,
   curve: ParameterCurve
 ): Fun<number> {
   const n = knots.length;
@@ -340,38 +405,40 @@ export function through(
         `through: the knots must be strictly ascending, but knot ${i} ` +
           `(${knots[i]}) is not after knot ${i - 1} (${knots[i - 1]}).`
       );
-  const pieces: Piece<number>[] = [];
-  const bezier =
-    curve.kind === "monotone" || curve.kind === "smooth"
-      ? channelSpline(curve.kind, [...knots], [...values]).bezier
-      : undefined;
-  for (let i = 0; i + 1 < n; i++) {
-    const t0 = knots[i];
-    const h = knots[i + 1] - t0;
-    const v0 = values[i];
-    let coeffs: number[];
-    if (curve.kind === "step") coeffs = [v0];
-    else if (curve.kind === "linear") coeffs = [v0, (values[i + 1] - v0) / h];
-    else {
+  // One piece per interval, from its knot to the next, and one for the last
+  // knot's own value, read exactly. A piece starts at its own origin.
+  const ends = new Float64Array(n + 1);
+  ends.set(knots);
+  ends[n] = knots[n - 1];
+  const from = ends.subarray(0, n);
+  const to = ends.subarray(1);
+  const cubic = curve.kind === "monotone" || curve.kind === "smooth";
+  const degree = curve.kind === "step" ? 0 : cubic ? 3 : 1;
+  const coeffs = [Float64Array.from(values)];
+  for (let k = 1; k <= degree; k++) coeffs.push(new Float64Array(n));
+  if (cubic) {
+    const { bezier } = channelSpline(curve.kind, knots, values);
+    const [, c1, c2, c3] = coeffs;
+    for (let i = 0; i + 1 < n; i++) {
       // A Bézier segment over u = (t − t0) / h, in powers of (t − t0).
-      const [b0, b1, b2, b3] = bezier!(i);
-      coeffs = [
-        v0,
-        (3 * (b1 - b0)) / h,
-        (3 * (b0 - 2 * b1 + b2)) / (h * h),
-        (b3 - 3 * b2 + 3 * b1 - b0) / (h * h * h),
-      ];
+      const h = to[i] - from[i];
+      const [b0, b1, b2, b3] = bezier(i);
+      c1[i] = (3 * (b1 - b0)) / h;
+      c2[i] = (3 * (b0 - 2 * b1 + b2)) / (h * h);
+      c3[i] = (b3 - 3 * b2 + 3 * b1 - b0) / (h * h * h);
     }
-    pieces.push({ from: t0, to: knots[i + 1], at0: t0, coeffs });
+  } else if (degree === 1) {
+    const [v, slope] = coeffs;
+    for (let i = 0; i + 1 < n; i++)
+      slope[i] = (v[i + 1] - v[i]) / (to[i] - from[i]);
   }
-  // The last knot's own value, read exactly.
-  pieces.push({
-    from: knots[n - 1],
-    to: knots[n - 1],
-    at0: knots[n - 1],
-    coeffs: [values[n - 1]],
-  });
-  return exact({ min: knots[0], max: knots[n - 1] }, pieces, curve);
+  const terms = new Uint8Array(n).fill(degree + 1);
+  terms[n - 1] = 1;
+  return exact(
+    { min: knots[0], max: knots[n - 1] },
+    { from, to, at0: from, terms, coeffs },
+    curve
+  );
 }
 
 /** Make an opaque function: only its `at` and its domain. `knots` are places
@@ -402,6 +469,9 @@ export function deferred<T>(make: () => Fun<T>): Fun<T> {
     get pieces() {
       return f().pieces;
     },
+    get members() {
+      return f().members;
+    },
   };
 }
 
@@ -418,38 +488,53 @@ export const identity = (domain: Interval): Fun<number> =>
 // ---------------------------------------------------------------------------
 // Combining exact functions piece by piece.
 
+/** Two ascending columns merged into one, each value once. */
+const mergeAscending = (a: Float64Array, b: Float64Array): Float64Array => {
+  const out = new Float64Array(a.length + b.length);
+  let [i, j, n] = [0, 0, 0];
+  while (i < a.length || j < b.length) {
+    const t = j === b.length || a[i] <= b[j] ? a[i++] : b[j++];
+    if (n === 0 || out[n - 1] !== t) out[n++] = t;
+  }
+  return out.subarray(0, n);
+};
+
 /** The places where any of `fs` starts a new piece or ends its domain,
  *  within `domain`, sorted. */
 const boundaries = (
   fs: readonly Fun<unknown>[],
   domain: Interval
-): number[] => {
-  const ts = new Set<number>([domain.min, domain.max]);
-  for (const f of fs) {
-    ts.add(f.domain.min);
-    ts.add(f.domain.max);
-    for (const p of f.pieces ?? []) ts.add(p.from);
-  }
-  return [...ts]
-    .filter((t) => t >= domain.min && t <= domain.max)
-    .sort((a, b) => a - b);
+): Float64Array => {
+  const all = (columns: readonly Float64Array[]): Float64Array => {
+    if (columns.length === 1) return columns[0];
+    const half = columns.length >> 1;
+    return mergeAscending(
+      all(columns.slice(0, half)),
+      all(columns.slice(half))
+    );
+  };
+  const ts = all([
+    Float64Array.of(domain.min, domain.max),
+    ...fs.flatMap((f) => [
+      Float64Array.of(f.domain.min, f.domain.max),
+      f.pieces!.from,
+    ]),
+  ]);
+  return ts.filter((t) => t >= domain.min && t <= domain.max);
 };
 
-/** The pieces of `fs` over the common pieces of `domain`: for each span
- *  `[a, b)` between neighboring boundaries (and the point at the last one),
- *  each function's polynomial there expanded about one origin, or undefined
- *  where the function is not defined. `combine` makes the result's
- *  polynomial from them. */
-function overPieces<T extends Linear, R extends Linear>(
-  fs: readonly Fun<T>[],
-  domain: Interval,
-  combine: (
-    polys: (readonly T[] | undefined)[],
-    a: number,
-    b: number,
-    at0: number
-  ) => Piece<R>[]
-): Piece<R>[] {
+/** Functions over common pieces: the pieces' columns, and each function's
+ *  terms and coefficients in them. A function has 0 terms, and reads 0, in a
+ *  piece outside its domain. */
+type Aligned = Pick<Pieces, "from" | "to" | "at0"> & {
+  polys: Pick<Pieces, "terms" | "coeffs">[];
+};
+
+/** The exact functions `fs` over the common pieces of `domain`: one for each
+ *  span `[a, b)` between neighboring boundaries, and one for the point at
+ *  the last. Each function's polynomials are expanded about the common
+ *  pieces' origins. */
+function align(fs: readonly Fun<number>[], domain: Interval): Aligned {
   const bs = boundaries(fs, domain);
   // A point needs a piece of its own where a member's value there is not
   // the one its span goes on with: where its domain ends, or where it has
@@ -457,39 +542,72 @@ function overPieces<T extends Linear, R extends Linear>(
   const points = new Set<number>();
   for (const f of fs) {
     points.add(f.domain.max);
-    for (const p of f.pieces!) if (isPoint(p)) points.add(p.from);
+    const p = f.pieces!;
+    for (let i = 0; i < p.from.length; i++)
+      if (isPoint(p, i)) points.add(p.from[i]);
   }
-  const spans: [number, number][] = [];
+  const room = bs.length + points.size + 1;
+  const from = new Float64Array(room);
+  const to = new Float64Array(room);
+  let n = 0;
+  const span = (a: number, b: number) => {
+    from[n] = a;
+    to[n++] = b;
+  };
   for (let i = 0; i < bs.length; i++) {
     const t = bs[i];
-    const next = bs[i + 1];
-    if (Number.isFinite(t) && (points.has(t) || next === undefined))
-      spans.push([t, t]);
-    if (next !== undefined) spans.push([t, next]);
+    const last = i + 1 === bs.length;
+    if (Number.isFinite(t) && (last || points.has(t))) span(t, t);
+    if (!last) span(t, bs[i + 1]);
   }
-  if (spans.length === 0) spans.push([bs[0], bs[0]]);
-  const out: Piece<R>[] = [];
-  for (const [a, b] of spans) {
-    const at0 = originOf(a, b);
-    // A finite point inside the span, to find which piece holds it.
-    const probe = Number.isFinite(a)
-      ? a
-      : Number.isFinite(b)
-        ? b - (Math.abs(b) + 1)
-        : 0;
-    const polys = fs.map((f) => {
-      const p =
-        a === b
-          ? inside(f, a)
-            ? f.pieces![pieceIndex(f.pieces!, a)]
-            : undefined
-          : spanPiece(f.pieces!, probe);
-      return p === undefined ? undefined : shiftPoly(p.coeffs, at0 - p.at0);
-    });
-    pushAll(out, combine(polys, a, b, at0));
-  }
-  return out;
+  if (n === 0) span(bs[0], bs[0]);
+  const at0 = new Float64Array(n);
+  for (let i = 0; i < n; i++) at0[i] = originOf(from[i], to[i]);
+  const polys = fs.map(({ domain: own, pieces }) => {
+    const p = pieces!;
+    const terms = new Uint8Array(n);
+    const coeffs = p.coeffs.map(() => new Float64Array(n));
+    // The last piece of `p` that starts by the place read, which only moves
+    // on.
+    let last = 0;
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [from[i], to[i]];
+      // A finite point inside the span, to find which piece holds it.
+      const t = Number.isFinite(a)
+        ? a
+        : Number.isFinite(b)
+          ? b - (Math.abs(b) + 1)
+          : 0;
+      while (last + 1 < p.from.length && p.from[last + 1] <= t) last++;
+      let j = last;
+      if (a === b) {
+        if (!(a >= own.min && a <= own.max)) continue;
+        j = holding(p, last, t);
+      } else {
+        while (j >= 0 && isPoint(p, j)) j--;
+        if (j < 0 || !(p.from[j] <= t && t < p.to[j])) continue;
+      }
+      const m = (terms[i] = p.terms[j]);
+      for (let k = 0; k < m; k++) coeffs[k][i] = p.coeffs[k][j];
+      const d = at0[i] - p.at0[j];
+      if (d === 0) continue;
+      // The Taylor shift of `shiftPoly`, in place.
+      for (let l = 0; l < m - 1; l++)
+        for (let k = m - 2; k >= l; k--) coeffs[k][i] += d * coeffs[k + 1][i];
+    }
+    return { terms, coeffs };
+  });
+  return { from: from.subarray(0, n), to: to.subarray(0, n), at0, polys };
 }
+
+/** The most terms any of `polys` has in each piece, at least one. */
+const mostTerms = (polys: Aligned["polys"]): Uint8Array => {
+  const out = new Uint8Array(polys[0].terms.length).fill(1);
+  for (const { terms } of polys)
+    for (let i = 0; i < out.length; i++)
+      if (terms[i] > out[i]) out[i] = terms[i];
+  return out;
+};
 
 /** The curve of a sum: linear plus linear is linear, step plus step is
  *  step. */
@@ -537,20 +655,24 @@ const evaluate = (f: Fun<number>, u: number): number =>
 /** Add two pointwise, over the hull of their domains. Outside its own
  *  domain each reads 0. Exact when both are. */
 export function add<T extends Linear>(f: Fun<T>, g: Fun<T>): Fun<T> {
+  if (f.members && g.members)
+    return onExact(f, (m, _, key) => add(m, g.members![key]))!;
   const domain = hull(f.domain, g.domain);
   if (f.pieces && g.pieces) {
-    const pieces = overPieces<T, T>([f, g], domain, ([p, q], a, b, at0) => {
-      const coeffs =
-        p && q
-          ? addPoly(p, q)
-          : p
-            ? [...p]
-            : q
-              ? [...q]
-              : [zeroLike(f.pieces![0].coeffs[0])];
-      return [{ from: a, to: b, at0, coeffs }];
+    const { polys, ...spans } = align([f, g] as Fun<any>[], domain);
+    const [p, q] = polys.map((poly) => poly.coeffs);
+    const [long, short] = p.length >= q.length ? [p, q] : [q, p];
+    const coeffs = long.map((c, k) => {
+      if (k >= short.length) return c;
+      const [d, sum] = [short[k], new Float64Array(c.length)];
+      for (let i = 0; i < sum.length; i++) sum[i] = c[i] + d[i];
+      return sum;
     });
-    return exact(domain, pieces, sumCurve(f.curve, g.curve));
+    return exact(
+      domain,
+      { ...spans, terms: mostTerms(polys), coeffs },
+      sumCurve(f.curve, g.curve)
+    ) as Fun<any>;
   }
   return {
     domain,
@@ -568,19 +690,30 @@ export function add<T extends Linear>(f: Fun<T>, g: Fun<T>): Fun<T> {
   };
 }
 
-/** Multiply every value by `k`. */
-export function scale<T extends Linear>(f: Fun<T>, k: number): Fun<T> {
-  if (f.pieces)
-    return exact(
-      f.domain,
-      f.pieces.map((p) => ({
-        ...p,
-        coeffs: p.coeffs.map((c) => vscale(c, k)),
-      })),
-      f.curve
+/** Read every value `v` as `k·v + c`: a value in data units in pixels, or
+ *  a box moved to another place. */
+export const affine = <T extends Linear>(f: Fun<T>, k: number, c: T): Fun<T> =>
+  onExact(f, ({ domain, curve }, p, key) => {
+    const by = isNumber(c) ? c : c[key];
+    const coeffs = p.coeffs.map((column, i) =>
+      moved(column, k, i === 0 ? by : 0)
     );
-  return { ...f, at: (t) => vscale(f.at(t), k) };
-}
+    return exact(domain, { ...p, coeffs }, curve);
+  }) ?? { ...f, at: (t) => vadd(vscale(f.at(t), k), c) };
+
+/** Multiply every value by `k`. */
+export const scale = <T extends Linear>(f: Fun<T>, k: number): Fun<T> =>
+  onExact(f, ({ domain, curve }, p) =>
+    exact(domain, { ...p, coeffs: p.coeffs.map((c) => moved(c, k, 0)) }, curve)
+  ) ?? { ...f, at: (t) => vscale(f.at(t), k) };
+
+/** A column with every number `v` read as `k·v + c`. */
+const moved = (column: Float64Array, k: number, c: number): Float64Array => {
+  if (k === 1 && c === 0) return column;
+  const out = new Float64Array(column.length);
+  for (let i = 0; i < out.length; i++) out[i] = k * column[i] + c;
+  return out;
+};
 
 /** `f − g`, as `f + (−1)·g`, which is the same number in floating point. */
 export const subtract = <T extends Linear>(f: Fun<T>, g: Fun<T>): Fun<T> =>
@@ -602,17 +735,21 @@ export function reparameterize<T extends Linear>(
     );
   const u = (t: number) => a * t + b;
   const domain = { min: u(f.domain.min), max: u(f.domain.max) };
-  if (f.pieces)
+  const exactly = onExact(f, ({ curve }, p) => {
+    const from = moved(p.from, a, b);
     return exact(
       domain,
-      f.pieces.map((p) => ({
-        from: u(p.from),
-        to: u(p.to),
-        at0: u(p.at0),
-        coeffs: p.coeffs.map((c, k) => vscale(c, a ** -k)),
-      })),
-      f.curve
+      {
+        from,
+        to: moved(p.to, a, b),
+        at0: p.at0 === p.from ? from : moved(p.at0, a, b),
+        terms: p.terms,
+        coeffs: p.coeffs.map((c, k) => moved(c, a ** -k, 0)),
+      },
+      curve
     );
+  });
+  if (exactly !== undefined) return exactly;
   return {
     domain,
     at: (s) => f.at((s - b) / a),
@@ -632,20 +769,32 @@ export function restrict<T>(f: Fun<T>, cell: Interval): Fun<T> {
       `restrict: the cell [${cell.min}, ${cell.max}] does not meet the ` +
         `domain [${f.domain.min}, ${f.domain.max}].`
     );
-  if (f.pieces) {
-    const pieces = f.pieces
-      .filter(
-        (p) => p.to > domain.min || (p.from === p.to && p.from >= domain.min)
-      )
-      .filter((p) => p.from <= domain.max)
-      .map((p) => ({
-        ...p,
-        from: Math.max(p.from, domain.min),
-        to: Math.min(p.to, domain.max),
-      }));
-    const out = exact(domain, pieces as Piece<T & Linear>[], f.curve) as Fun<T>;
-    return out;
-  }
+  const cut = onExact(f, ({ curve }, p) => {
+    // The pieces that hold some of the cell are neighbors, so their columns
+    // are views of the whole's.
+    let end = p.from.length;
+    while (end > 0 && p.from[end - 1] > domain.max) end--;
+    let start = 0;
+    while (
+      start < end &&
+      !(p.to[start] > domain.min || p.from[start] >= domain.min)
+    )
+      start++;
+    const part = <C extends Float64Array | Uint8Array>(column: C): C =>
+      column.subarray(start, end) as C;
+    return exact(
+      domain,
+      {
+        from: part(p.from).map((t) => Math.max(t, domain.min)),
+        to: part(p.to).map((t) => Math.min(t, domain.max)),
+        at0: part(p.at0),
+        terms: part(p.terms),
+        coeffs: p.coeffs.map(part),
+      },
+      curve
+    );
+  });
+  if (cut !== undefined) return cut;
   return {
     ...f,
     domain,
@@ -661,24 +810,25 @@ export function restrict<T>(f: Fun<T>, cell: Interval): Fun<T> {
 export function record<K extends string>(fields: {
   readonly [key in K]: Fun<number>;
 }): Fun<{ readonly [key in K]: number }> {
-  type R = { readonly [key in K]: number };
   const keys = Object.keys(fields) as K[];
   const fs = keys.map((k) => fields[k]);
   const domain = fs.slice(1).reduce((d, f) => hull(d, f.domain), fs[0].domain);
-  const curves = fs.map((f) => f.curve);
-  const curve = curves.reduce((a, b) => sumCurve(a, b));
   if (fs.every((f) => f.pieces)) {
-    const pieces = overPieces<number, R>(fs, domain, (polys, a, b, at0) => {
-      const n = Math.max(...polys.map((p) => p?.length ?? 1));
-      const coeffs: R[] = [];
-      for (let i = 0; i < n; i++) {
-        const c = {} as Record<K, number>;
-        keys.forEach((k, j) => (c[k] = polys[j]?.[i] ?? 0));
-        coeffs.push(c);
-      }
-      return [{ from: a, to: b, at0, coeffs }];
-    });
-    return exact(domain, pieces, curve);
+    const { polys, ...spans } = align(fs, domain);
+    const terms = mostTerms(polys);
+    const most = Math.max(...polys.map((p) => p.coeffs.length));
+    const zeros = new Float64Array(terms.length);
+    return exactRecord(
+      Object.fromEntries(
+        keys.map((key, j) => {
+          const coeffs = Array.from(
+            { length: most },
+            (_, k) => polys[j].coeffs[k] ?? zeros
+          );
+          return [key, exact(domain, { ...spans, terms, coeffs }, fs[j].curve)];
+        })
+      )
+    );
   }
   return {
     domain,
@@ -696,12 +846,7 @@ export function field<
   R extends { readonly [key: string]: number },
   K extends keyof R & string,
 >(f: Fun<R>, key: K): Fun<number> {
-  if (f.pieces)
-    return exact(
-      f.domain,
-      f.pieces.map((p) => ({ ...p, coeffs: p.coeffs.map((c) => c[key]) })),
-      f.curve
-    );
+  if (f.members) return f.members[key];
   return {
     domain: f.domain,
     at: (t) => f.at(t)[key],
@@ -714,37 +859,55 @@ export function field<
  *  opaque function, its domain's ends and its knots. */
 export const breakpoints = <T>(f: Fun<T>): number[] => {
   const ts = new Set<number>([f.domain.min, f.domain.max]);
-  for (const p of f.pieces ?? []) ts.add(p.from);
   for (const k of f.knots ?? []) ts.add(k);
   return [...ts].filter((t) => inside(f, t)).sort((a, b) => a - b);
 };
 
 /** Whether piece `i` is followed by a piece that starts where it ends, so
  *  the value at its end is read by the next piece. */
-const continued = <T>(pieces: readonly Piece<T>[], i: number): boolean =>
-  i + 1 < pieces.length && pieces[i + 1].from === pieces[i].to;
+const continued = ({ from, to }: Pieces, i: number): boolean =>
+  i + 1 < from.length && from[i + 1] === to[i];
 
-/** The largest value of a polynomial over `[a, b]` (b included only when
- *  `withEnd`), with the limit at an infinite end. */
-function polyMax(
-  c: readonly number[],
-  a: number,
-  b: number,
-  at0: number,
-  withEnd: boolean
-): number {
-  const p = trim(c);
-  const deg = p.length - 1;
-  if (deg === 0) return p[0];
-  const lead = p[deg];
-  const limit = (dir: 1 | -1) =>
-    Math.sign(lead) * (dir === -1 && deg % 2 === 1 ? -1 : 1) * Infinity;
-  const vals: number[] = [];
-  vals.push(Number.isFinite(a) ? evalPoly(p, a - at0) : limit(-1));
-  if (withEnd) vals.push(Number.isFinite(b) ? evalPoly(p, b - at0) : limit(1));
-  for (const r of realRoots(derivePoly(p), a - at0, b - at0))
-    vals.push(evalPoly(p, r));
-  return Math.max(...vals);
+/** The least and the greatest value of an exact function: at a piece's ends
+ *  or at a root of its derivative, or the limit at an infinite end. A
+ *  piece's end counts only when no piece goes on from it. */
+function exactExtent(p: Pieces): Interval {
+  const { from, to, at0, terms, coeffs } = p;
+  let [min, max] = [Infinity, -Infinity];
+  const meet = (v: number) => {
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+  };
+  for (let i = 0; i < from.length; i++) {
+    let n = terms[i];
+    while (n > 1 && coeffs[n - 1][i] === 0) n--;
+    if (n === 1) {
+      meet(coeffs[0][i]);
+      continue;
+    }
+    /** The value at the infinite end on the side `dir`. */
+    const limit = (dir: 1 | -1) =>
+      Math.sign(coeffs[n - 1][i]) *
+      (dir === -1 && n % 2 === 0 ? -1 : 1) *
+      Infinity;
+    const [a, b] = [from[i], to[i]];
+    meet(Number.isFinite(a) ? readPiece(p, i, a) : limit(-1));
+    if (!continued(p, i))
+      meet(Number.isFinite(b) ? readPiece(p, i, b) : limit(1));
+    // A straight piece turns nowhere.
+    if (n === 2) continue;
+    const turns =
+      n > 4
+        ? realRoots(derivePoly(polyOf(p, i)), a - at0[i], b - at0[i])
+        : quadraticRoots(
+            coeffs[1][i],
+            2 * coeffs[2][i],
+            n === 4 ? 3 * coeffs[3][i] : 0
+          );
+    for (const s of turns)
+      if (s > a - at0[i] && s < b - at0[i]) meet(evalPiece(p, i, s));
+  }
+  return { min, max };
 }
 
 /** Golden-section search for the largest value of `g` in `[a, b]`. */
@@ -797,14 +960,7 @@ const samples = (f: Fun<unknown>): number[] => {
  *  piece's end or a root of its derivative), and to `tolerance` (relative to
  *  the domain's width, in the place) for an opaque one. */
 export function maximum(f: Fun<number>, tolerance = TOLERANCE): number {
-  if (f.pieces) {
-    const ps = f.pieces;
-    return maxOf(
-      ps.map((p, i) =>
-        polyMax(p.coeffs, p.from, p.to, p.at0, !continued(ps, i))
-      )
-    );
-  }
+  if (f.pieces) return exactExtent(f.pieces).max;
   finiteDomain(f, "maximum");
   const ts = samples(f);
   const vs = ts.map((t) => f.at(t));
@@ -818,7 +974,14 @@ export function maximum(f: Fun<number>, tolerance = TOLERANCE): number {
 
 /** The smallest value over the domain ({@link maximum} of `−f`). */
 export const minimum = (f: Fun<number>, tolerance = TOLERANCE): number =>
-  -maximum(scale(f, -1), tolerance);
+  f.pieces ? exactExtent(f.pieces).min : -maximum(scale(f, -1), tolerance);
+
+/** The {@link minimum} and the {@link maximum} together: the interval the
+ *  function's values are in. */
+export const extent = (f: Fun<number>, tolerance = TOLERANCE): Interval =>
+  f.pieces
+    ? exactExtent(f.pieces)
+    : { min: minimum(f, tolerance), max: maximum(f, tolerance) };
 
 /** The pointwise maximum of `fs` over the hull of their domains: the upper
  *  envelope. A function reads nothing outside its domain, and where none is
@@ -828,70 +991,67 @@ export function upperEnvelope(fs: readonly Fun<number>[]): Fun<number> {
   if (fs.length === 0) throw new Error("upperEnvelope: no functions.");
   const domain = fs.slice(1).reduce((d, f) => hull(d, f.domain), fs[0].domain);
   if (fs.every((f) => f.pieces)) {
-    const pieces = overPieces<number, number>(
-      fs,
-      domain,
-      (polys, a, b, at0) => {
-        const live = polys.filter((p): p is number[] => p !== undefined);
-        if (live.length === 0)
-          return [{ from: a, to: b, at0, coeffs: [-Infinity] }];
-        if (a === b) {
-          const vs = live.map((p) => p[0]);
-          const top = maxOf(vs);
-          return [
-            {
-              from: a,
-              to: b,
-              at0,
-              coeffs: [vs.find((v) => Object.is(v, top)) ?? top],
-            },
-          ];
-        }
-        // Split where any two cross, then take the one on top in each part.
-        // Two constants never cross, so only a pair with a slope can.
-        const sloped = live.map((p) => trim(p).length > 1);
-        const cuts = new Set<number>();
-        for (let i = 0; i < live.length; i++) {
-          if (!sloped[i]) continue;
-          for (let j = 0; j < live.length; j++) {
-            if (j === i || (sloped[j] && j < i)) continue;
-            const diff = addPoly(
-              live[i],
-              live[j].map((c) => -c)
-            );
-            for (const r of realRoots(diff, a - at0, b - at0))
-              cuts.add(r + at0);
-          }
-        }
-        const ends = [a, ...[...cuts].sort((x, y) => x - y), b];
-        const out: Piece<number>[] = [];
-        for (let k = 0; k + 1 < ends.length; k++) {
-          const [l, r] = [ends[k], ends[k + 1]];
-          const mid =
-            Number.isFinite(l) && Number.isFinite(r)
-              ? (l + r) / 2
-              : Number.isFinite(l)
-                ? l + 1
-                : Number.isFinite(r)
-                  ? r - 1
-                  : 0;
-          const vs = live.map((p) => evalPoly(p, mid - at0));
-          const top = maxOf(vs);
-          const winner =
-            live[vs.findIndex((v) => Object.is(v, top))] ??
-            live[vs.indexOf(top)];
-          const o = originOf(l, r);
-          out.push({
-            from: l,
-            to: r,
-            at0: o,
-            coeffs: shiftPoly(winner, o - at0),
-          });
-        }
-        return out;
+    const { from, to, at0, polys } = align(fs, domain);
+    const out: Piece[] = [];
+    for (let i = 0; i < from.length; i++) {
+      const [a, b, o] = [from[i], to[i], at0[i]];
+      const live = polys.filter((p) => p.terms[i] > 0).map((p) => polyOf(p, i));
+      if (live.length === 0) {
+        out.push({ from: a, to: b, at0: o, coeffs: [-Infinity] });
+        continue;
       }
-    );
-    return exact(domain, pieces);
+      if (a === b) {
+        const vs = live.map((p) => p[0]);
+        const top = maxOf(vs);
+        out.push({
+          from: a,
+          to: b,
+          at0: o,
+          coeffs: [vs.find((v) => Object.is(v, top)) ?? top],
+        });
+        continue;
+      }
+      // Split where any two cross, then take the one on top in each part.
+      // Two constants never cross, so only a pair with a slope can.
+      const sloped = live.map((p) => trim(p).length > 1);
+      const cuts = new Set<number>();
+      for (let j = 0; j < live.length; j++) {
+        if (!sloped[j]) continue;
+        for (let l = 0; l < live.length; l++) {
+          if (l === j || (sloped[l] && l < j)) continue;
+          const [p, q] = [live[j], live[l]];
+          const diff = Array.from(
+            { length: Math.max(p.length, q.length) },
+            (_, k) => (p[k] ?? 0) - (q[k] ?? 0)
+          );
+          for (const r of realRoots(diff, a - o, b - o)) cuts.add(r + o);
+        }
+      }
+      const ends = [a, ...[...cuts].sort((x, y) => x - y), b];
+      for (let j = 0; j + 1 < ends.length; j++) {
+        const [l, r] = [ends[j], ends[j + 1]];
+        const mid =
+          Number.isFinite(l) && Number.isFinite(r)
+            ? (l + r) / 2
+            : Number.isFinite(l)
+              ? l + 1
+              : Number.isFinite(r)
+                ? r - 1
+                : 0;
+        const vs = live.map((p) => evalPoly(p, mid - o));
+        const top = maxOf(vs);
+        const winner =
+          live[vs.findIndex((v) => Object.is(v, top))] ?? live[vs.indexOf(top)];
+        const own = originOf(l, r);
+        out.push({
+          from: l,
+          to: r,
+          at0: own,
+          coeffs: shiftPoly(winner, own - o),
+        });
+      }
+    }
+    return exact(domain, columnsOf(out));
   }
   return {
     domain,
@@ -948,15 +1108,16 @@ function simpson(
 export function integrate(f: Fun<number>, tolerance = TOLERANCE): number {
   if (f.pieces) {
     let s = 0;
-    for (const p of f.pieces) {
-      if (p.from === p.to) continue;
-      const c = trim(p.coeffs);
-      if (!Number.isFinite(p.from) || !Number.isFinite(p.to)) {
+    const { from, to, at0 } = f.pieces;
+    for (let i = 0; i < from.length; i++) {
+      if (isPoint(f.pieces, i)) continue;
+      const c = trim(polyOf(f.pieces, i));
+      if (!Number.isFinite(from[i]) || !Number.isFinite(to[i])) {
         if (c.length === 1 && c[0] === 0) continue;
         return c.length === 1 ? Math.sign(c[0]) * Infinity : NaN; // only constants extend past every knot
       }
-      const sa = p.from - p.at0;
-      const sb = p.to - p.at0;
+      const sa = from[i] - at0[i];
+      const sb = to[i] - at0[i];
       let pa = sa;
       let pb = sb;
       for (let k = 0; k < c.length; k++) {
@@ -984,11 +1145,17 @@ export function integrate(f: Fun<number>, tolerance = TOLERANCE): number {
  *  the derivative on either side, 0); a central difference to a tolerance
  *  for an opaque one. */
 export function derivative(f: Fun<number>, tolerance = TOLERANCE): Fun<number> {
-  if (f.pieces)
-    return exact(
-      f.domain,
-      f.pieces.map((p) => ({ ...p, coeffs: derivePoly(p.coeffs) }))
-    );
+  if (f.pieces) {
+    const { terms, coeffs } = f.pieces;
+    return exact(f.domain, {
+      ...f.pieces,
+      terms: terms.map((n) => Math.max(1, n - 1)),
+      coeffs:
+        coeffs.length < 2
+          ? [new Float64Array(terms.length)]
+          : coeffs.slice(1).map((c, k) => moved(c, k + 1, 0)),
+    });
+  }
   finiteDomain(f, "derivative");
   const { min, max } = f.domain;
   const h = Math.cbrt(tolerance) * Math.max(max - min, 1e-300);
@@ -1009,18 +1176,22 @@ export function derivative(f: Fun<number>, tolerance = TOLERANCE): Fun<number> {
 export function multiply(f: Fun<number>, g: Fun<number>): Fun<number> {
   const domain = hull(f.domain, g.domain);
   if (f.pieces && g.pieces) {
-    const pieces = overPieces<number, number>(
-      [f, g],
-      domain,
-      ([p, q], a, b, at0) => {
-        if (p === undefined || q === undefined)
-          return [{ from: a, to: b, at0, coeffs: [0] }];
-        const coeffs = new Array<number>(p.length + q.length - 1).fill(0);
-        p.forEach((pi, i) => q.forEach((qj, j) => (coeffs[i + j] += pi * qj)));
-        return [{ from: a, to: b, at0, coeffs: trim(coeffs) }];
-      }
+    const { polys, ...spans } = align([f, g], domain);
+    const [p, q] = polys;
+    const n = spans.from.length;
+    const terms = new Uint8Array(n).fill(1);
+    const coeffs = Array.from(
+      { length: p.coeffs.length + q.coeffs.length - 1 },
+      () => new Float64Array(n)
     );
-    return exact(domain, pieces);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < p.terms[i]; j++)
+        for (let k = 0; k < q.terms[i]; k++)
+          coeffs[j + k][i] += p.coeffs[j][i] * q.coeffs[k][i];
+      for (let k = 1; k < coeffs.length; k++)
+        if (coeffs[k][i] !== 0) terms[i] = k + 1;
+    }
+    return exact(domain, { ...spans, terms, coeffs });
   }
   return zip(f, g, (a, b) => a * b, [0, 0]);
 }
@@ -1049,29 +1220,35 @@ export function antiderivative(
     // Each span's integral as a polynomial about its own origin, plus a
     // constant that makes it start where the span before it ends. A point
     // piece holds the value the span before it reaches there.
-    const out: Piece<number>[] = [];
+    const out: Piece[] = [];
     let reached = 0;
-    for (const p of f.pieces) {
-      if (isPoint(p)) {
+    for (let i = 0; i < f.pieces.from.length; i++) {
+      const p = {
+        from: f.pieces.from[i],
+        to: f.pieces.to[i],
+        at0: f.pieces.at0[i],
+      };
+      if (isPoint(f.pieces, i)) {
         out.push({ ...p, coeffs: [reached] });
         continue;
       }
-      const coeffs = [0, ...p.coeffs.map((c, k) => c / (k + 1))];
+      const coeffs = [0, ...polyOf(f.pieces, i).map((c, k) => c / (k + 1))];
       if (out.length > 0 && Number.isFinite(p.from))
         coeffs[0] = reached - evalPoly(coeffs, p.from - p.at0);
-      const piece = { ...p, coeffs };
-      out.push(piece);
+      out.push({ ...p, coeffs });
       if (Number.isFinite(p.to)) reached = evalPoly(coeffs, p.to - p.at0);
     }
     // Then the whole is moved so it reads 0 at `from`. A piece of 0 slope
     // keeps one coefficient, so the integral of 0 is a constant.
-    const zero = exact(f.domain, out).at(from);
+    const zero = exact(f.domain, columnsOf(out)).at(from);
     return exact(
       f.domain,
-      out.map((p) => ({
-        ...p,
-        coeffs: trim([p.coeffs[0] - zero, ...p.coeffs.slice(1)]),
-      }))
+      columnsOf(
+        out.map((p) => ({
+          ...p,
+          coeffs: trim([p.coeffs[0] - zero, ...p.coeffs.slice(1)]),
+        }))
+      )
     );
   }
   finiteDomain(f, "antiderivative");
@@ -1086,7 +1263,7 @@ export function antiderivative(
   const zero = values.get(from)!;
   // Cubic Hermite pieces through the integral, with `f` as the slope at
   // each end, bisected until they match the integral inside.
-  const pieces: Piece<number>[] = [];
+  const pieces: Piece[] = [];
   const fit = (
     a: number,
     b: number,
@@ -1134,5 +1311,5 @@ export function antiderivative(
     at0: last,
     coeffs: [values.get(last)! - zero],
   });
-  return exact(f.domain, pieces);
+  return exact(f.domain, columnsOf(pieces));
 }

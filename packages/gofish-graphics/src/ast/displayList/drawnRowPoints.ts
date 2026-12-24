@@ -14,11 +14,16 @@ import type { DisplayList } from "gofish-ir";
 /** One row, drawn at (`x`, `y`). */
 export type DrawnRowPoint = { row: unknown; x: number; y: number };
 
-const table = new WeakMap<DisplayList.DisplayItem, DrawnRowPoint[]>();
+const table = new WeakMap<
+  DisplayList.DisplayItem,
+  () => readonly DrawnRowPoint[]
+>();
 
+/** `points` gives the points when something reads them: a chart nobody
+ *  points at makes none. */
 export const setDrawnRowPoints = (
   item: DisplayList.DisplayItem,
-  points: DrawnRowPoint[]
+  points: () => readonly DrawnRowPoint[]
 ): void => {
   table.set(item, points);
 };
@@ -27,4 +32,4 @@ export const setDrawnRowPoints = (
  *  item drawn through no rows. */
 export const drawnRowPoints = (
   item: DisplayList.DisplayItem
-): DrawnRowPoint[] | undefined => table.get(item);
+): readonly DrawnRowPoint[] | undefined => table.get(item)?.();

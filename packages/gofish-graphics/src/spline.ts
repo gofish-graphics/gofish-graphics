@@ -54,7 +54,7 @@ import {
 
 /** Throw unless the knots are strictly ascending: every data-space curve
  *  divides by the length of each interval. A NaN knot is not caught here. */
-function assertAscending(t: number[], where: string): void {
+function assertAscending(t: ArrayLike<number>, where: string): void {
   for (let i = 1; i < t.length; i++) {
     if (t[i] - t[i - 1] <= 0) {
       throw new Error(
@@ -99,7 +99,10 @@ const sign = (x: number): number => (x < 0 ? -1 : 1);
  * values) treat a negated slope as they treat the original. It does not
  * commute with a map that mixes the channels, such as a rotation.
  */
-export function monotoneSlopes(t: number[], v: number[]): number[] {
+export function monotoneSlopes(
+  t: ArrayLike<number>,
+  v: ArrayLike<number>
+): number[] {
   assertAscending(t, "monotoneSlopes");
   const n = t.length;
   if (n < 2) return n === 1 ? [0] : [];
@@ -153,7 +156,10 @@ export function monotoneSlopes(t: number[], v: number[]): number[] {
  * depends only on the values of the five knots around it, so the curve is
  * local. The knots must be strictly ascending, as for `monotoneSlopes`.
  */
-export function smoothSlopes(t: number[], v: number[]): number[] {
+export function smoothSlopes(
+  t: ArrayLike<number>,
+  v: ArrayLike<number>
+): number[] {
   assertAscending(t, "smoothSlopes");
   const n = t.length;
   if (n < 2) return n === 1 ? [0] : [];
@@ -212,8 +218,8 @@ export type ChannelSpline = {
  *  ascending). */
 export function channelSpline(
   curve: SmoothCurve,
-  knots: number[],
-  values: number[]
+  knots: ArrayLike<number>,
+  values: ArrayLike<number>
 ): ChannelSpline {
   const slopes = curve === "monotone" ? monotoneSlopes : smoothSlopes;
   const cubics = hermiteCubics(knots, values, slopes(knots, values));
@@ -256,8 +262,8 @@ function catmullRomSlopes(knots: number[], values: number[]): number[] {
  * knot parameter.
  */
 function hermiteCubics(
-  knots: number[],
-  values: number[],
+  knots: ArrayLike<number>,
+  values: ArrayLike<number>,
   slopes: number[]
 ): number[] {
   const cubics: number[] = [];
@@ -329,7 +335,7 @@ function cubicAt(cubics: number[], i: number, u: number): number {
  *  acceleration jumps there, so the derivatives belong to one segment. They
  *  divide by its length, `knots[i + 1] − knots[i]`. */
 function cubicJet(
-  knots: number[],
+  knots: ArrayLike<number>,
   cubics: number[],
   i: number,
   u: number

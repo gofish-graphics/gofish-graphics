@@ -760,7 +760,7 @@ function pointOnPart(
 
 /** One over the value of a constant total, or 0 for an empty one. */
 const reciprocalOf = (total: Fun<number>): number => {
-  const v = total.pieces![0].coeffs[0];
+  const v = total.pieces!.coeffs[0][0];
   return v === 0 ? 0 : 1 / v;
 };
 
