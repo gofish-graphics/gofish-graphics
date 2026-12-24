@@ -242,6 +242,29 @@ async function main() {
     );
   }
 
+  {
+    // Five choices of two in each alternative of a sixth, and every
+    // straightline spec is as bad. The first is laid out twice, so the limit is
+    // met with not all of the second alternative laid out.
+    const row = () => Array.from({ length: 5 }, () => firstFit([0, 1]));
+    const outer = firstFit([
+      { name: "A", row: row() },
+      { name: "B", row: row() },
+    ]);
+    const { warn } = console;
+    console.warn = () => {};
+    const result = await search(
+      new Straightline(),
+      async (l) => straightline<any>(outer, l),
+      { score: () => [1], passes: () => false }
+    ).finally(() => (console.warn = warn));
+    check(
+      "past the limit, a tie goes to the earlier alternative",
+      result.name === "A" && result.row.join() === "0,0,0,0,0",
+      result
+    );
+  }
+
   console.log("\n# the label check");
   {
     const box = (x: number, y: number, rotate = 0, w = 20): LabelBox => ({

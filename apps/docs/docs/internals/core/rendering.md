@@ -607,8 +607,8 @@ that has alternatives left and forgets every choice met after it, so a choice
 met only under one alternative of another is tried only there. A run whose
 `Straightline` met no choice is the only one, and it is not scored. At most
 `MAX_TRIES` (64) specs are laid out, and none of them twice: past that the render
-warns and draws the best of all that were laid out. The limit is a count and not a time, so a spec draws the
-same on every machine.
+warns and draws the best of all that were laid out, the earlier on a tie. The limit
+is a count and not a time, so a spec draws the same on every machine.
 
 Choices are met in the order they are written in: a chart builder reads its
 options before its flow and its mark (`resolveNodes`), and a combinator builds

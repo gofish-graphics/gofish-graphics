@@ -489,16 +489,16 @@ export async function search<R>(
     return c;
   };
   const fits = (laid: Laid<R>) => passes(scoreOf(laid));
-  /** Whether `a` is better than `b`, for a decision that chooses between them,
-   *  `b` first. */
-  const better = (
+  /** Negative when `a` is better than `b`, for a decision that chooses between
+   *  them, and 0 on a tie. */
+  const compare = (
     a: Laid<R>,
     b: Laid<R>,
     { kind, solve }: Decision
-  ): boolean =>
+  ): number =>
     kind === "bestFit"
-      ? compareCharges(chargeOf(a, solve), chargeOf(b, solve)) < 0
-      : compareScores(scoreOf(a), scoreOf(b)) < 0;
+      ? compareCharges(chargeOf(a, solve), chargeOf(b, solve))
+      : compareScores(scoreOf(a), scoreOf(b));
 
   let laid: Laid<R> | undefined = first;
   if (start.outOfOrder) {
@@ -522,7 +522,7 @@ export async function search<R>(
     for (let i = decisions.length - 1; i >= 0; i--) {
       const d = decisions[i];
       const sofar = best[i];
-      if (sofar !== undefined && !better(candidate, sofar, d))
+      if (sofar !== undefined && compare(candidate, sofar, d) >= 0)
         candidate = sofar;
       best = best.slice(0, i);
       if (d.kind !== "bestFit" && fits(candidate)) continue;
@@ -537,13 +537,15 @@ export async function search<R>(
     if (laid !== undefined) continue;
     if (tries >= MAX_TRIES) warnTooMany(decisions);
     // The best of all that were laid out, by the first decision two of them
-    // take differently.
+    // take differently, the earlier alternative of it on a tie.
     for (const other of known.values()) {
       const taken = new Map(takenBy(other.line.decisions));
       const d = candidate.line.decisions.find(
         ({ id, taken: t }) => (taken.get(id) ?? t) !== t
       );
-      if (d !== undefined && better(other, candidate, d)) candidate = other;
+      if (d === undefined) continue;
+      const by = compare(other, candidate, d) || taken.get(d.id)! - d.taken;
+      if (by < 0) candidate = other;
     }
     return candidate.result;
   }
