@@ -591,13 +591,7 @@ const panels = spread(
   { dir: "x", spacing: 14, wrap: true },
   industries.map(panel)
 );
-/** Nothing for a part three times as wide as it is tall, and more the further
- *  its shape is from that. */
-const wideParts: Cost.CostTerm = {
-  box: ({ root, width, height }) =>
-    root ? 0 : Math.abs(Math.log(width / height / 3)),
-};
-const poster = layer({ minimize: [Cost.overflow(), wideParts] }, [
+const poster = layer([
   bestFit([
     spread({ dir: "y", spacing: 14, alignment: "start" }, [
       layer({ w: fr(1), h: fr(1) }, [heading]),
