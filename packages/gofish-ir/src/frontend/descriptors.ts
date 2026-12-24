@@ -321,7 +321,7 @@ const PERCENT_FR =
 
 const COST_FIELD: FieldSpec = {
   type: t.array(t.ref("Cost"), { minItems: 1 }),
-  doc: "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.largest(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.",
+  doc: "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.largest(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.",
 };
 
 /** The `wrap` of a spread or a text. */
@@ -1504,7 +1504,11 @@ export const STRATEGIES = {
     doc: "One term of a `cost`: what a `bestFit` or a `wrap` in a chart or a layer is charged for. A cost is a list of terms, compared in order.",
     kinds: {
       overflow: {
-        doc: "How far the layout runs past its room, in pixels: each row past the width it is given, each box past its height, and labels over each other.",
+        doc: "How far the layout runs past its room, in pixels: each row past the width it is given, and each box past its height.",
+        params: {},
+      },
+      overlap: {
+        doc: "The area the labels cover each other by, in square pixels, each with the least spacing it asks for.",
         params: {},
       },
       largest: {

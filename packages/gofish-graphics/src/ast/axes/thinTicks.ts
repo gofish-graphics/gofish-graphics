@@ -10,7 +10,7 @@
  * out again.
  */
 import type { GoFishNode } from "../_node";
-import { collectLabelBoxes, scoreLabels } from "../choice/score";
+import { collectLabelBoxes, overlapOf } from "../choice/score";
 
 /** A numeric axis's ticks: the values of each step it may take, densest
  *  first, and the nodes that draw each value. */
@@ -25,7 +25,7 @@ export function thinTicks({ steps, nodes }: TickRow): void {
     [...nodes].map(([v, ns]) => [v, ns.flatMap(collectLabelBoxes)] as const)
   );
   const clears = (values: readonly number[]) =>
-    scoreLabels(values.flatMap((v) => boxes.get(v)!))[1] === 0;
+    overlapOf(values.flatMap((v) => boxes.get(v)!)) === 0;
   const drawn = new Set(steps.find(clears) ?? steps[steps.length - 1]);
   for (const [v, ns] of nodes) if (!drawn.has(v)) ns.forEach((n) => n.hidden());
 }

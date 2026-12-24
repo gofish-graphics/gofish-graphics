@@ -28,7 +28,7 @@
  * decisions met in the same alternative ({@link Straightline.pick}).
  *
  * `search` settles the decisions: a `firstFit` takes the first alternative
- * whose laid-out result passes the check (`choice/score.ts`), or the least
+ * whose laid-out result passes the check (`choice/finishedCost.ts`), or the least
  * bad, and a `bestFit` the least cost.
  */
 

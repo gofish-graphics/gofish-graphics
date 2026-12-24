@@ -76,9 +76,12 @@ import {
   Straightline,
   type Choosable,
 } from "./choice/firstFit";
-import { layoutPasses, scoreLayout } from "./choice/score";
 import { settling } from "./choice/settle";
-import { finishedCharge } from "./choice/finishedCost";
+import {
+  finishedCharge,
+  layoutPasses,
+  scoreLayout,
+} from "./choice/finishedCost";
 import { applyWraps, checkWrap, wrapNode, type Wrap } from "./choice/wrap";
 import { thinTicks } from "./axes/thinTicks";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
@@ -1374,7 +1377,7 @@ type LayoutData = {
  * A spec with `firstFit` choices (`choice/firstFit.ts`), in it or in the
  * render's options, or an axis whose `label.angle` is `"auto"`, stands
  * for a list of straightline specs. They are laid out in order, each on a tree built fresh as that straightline spec
- * (`GoFishNode.rebuild`), until one passes the check (`choice/score.ts`);
+ * (`GoFishNode.rebuild`), until one passes the check (`scoreLayout`);
  * when none passes, the one with the least score is drawn. A spec with no
  * choice is laid out once, as `child`. When the spec cannot be built again, a
  * `firstFit` is an error, and `"auto"` keeps its labels upright.

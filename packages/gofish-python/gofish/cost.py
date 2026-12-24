@@ -20,13 +20,19 @@ from typing import Any, Dict
 
 from ._strategy import bare_kind
 
-__all__ = ["overflow", "largest", "rows", "badness", "depth", "height"]
+__all__ = ["overflow", "overlap", "largest", "rows", "badness", "depth", "height"]
 
 
 @bare_kind("Cost")
 def overflow() -> Dict[str, Any]:
-    """How far the layout runs past its room, in pixels: each row past the width it is given, each box past its height, and labels over each other."""
+    """How far the layout runs past its room, in pixels: each row past the width it is given, and each box past its height."""
     return {"kind": "overflow"}
+
+
+@bare_kind("Cost")
+def overlap() -> Dict[str, Any]:
+    """The area the labels cover each other by, in square pixels, each with the least spacing it asks for."""
+    return {"kind": "overlap"}
 
 
 @bare_kind("Cost")

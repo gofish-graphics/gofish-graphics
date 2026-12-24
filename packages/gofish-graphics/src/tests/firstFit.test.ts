@@ -3,7 +3,7 @@
  * stands for the straightline specs that take one alternative for each, in
  * order, the choice written later giving way first; the render draws the
  * first whose layout draws nothing past its size and has no two labels
- * overlapping (choice/score.ts), and when none passes, the least bad, the
+ * overlapping (choice/finishedCost.ts), and when none passes, the least bad, the
  * earlier on a tie.
  */
 import {
@@ -15,7 +15,7 @@ import {
   takenBy,
 } from "../ast/choice/firstFit";
 import { compareScores, type Score } from "../ast/choice/cost";
-import { scoreLabels, type LabelBox } from "../ast/choice/score";
+import { overlapOf, type LabelBox } from "../ast/choice/score";
 import {
   chart,
   circle,
@@ -249,28 +249,30 @@ async function main() {
       rotate,
       rel: { minX: -w / 2, maxX: w / 2, minY: -5, maxY: 5 },
     });
-    check("apart: no overlap", scoreLabels([box(0, 0), box(30, 0)])[1] === 0);
+    check("apart: no overlap", overlapOf([box(0, 0), box(30, 0)]) === 0);
     check(
-      "overlapping: one pair, with its area",
-      (() => {
-        const [area, pairs] = scoreLabels([box(0, 0), box(10, 0)]);
-        return pairs === 1 && Math.abs(area - 100) < 1e-6;
-      })()
+      "overlapping: the area, with the clearance between them",
+      Math.abs(overlapOf([box(0, 0), box(10, 0)]) - 12 * 12) < 1e-6
     );
     check(
-      "closer than the clearance counts, with no area",
-      (() => {
-        const [area, pairs] = scoreLabels([box(0, 0), box(21, 0)]);
-        return pairs === 1 && area === 0;
-      })()
+      "closer than the clearance counts",
+      Math.abs(overlapOf([box(0, 0), box(21, 0)]) - 1 * 12) < 1e-6
+    );
+    check(
+      "the space a label asks for counts",
+      Math.abs(
+        overlapOf([{ ...box(0, 0), spacing: 14 }, box(30, 0)]) - 4 * 24
+      ) < 1e-6
     );
     check(
       "parallel slanted labels are compared exactly",
-      scoreLabels([box(0, 0, 45, 40), box(20, 0, 45, 40)])[1] === 0
+      overlapOf([box(0, 0, 45, 40), box(20, 0, 45, 40)]) === 0
     );
     check(
       "labels of different rows are checked too",
-      scoreLabels([box(0, 0), box(30, 0), box(0, 4), box(30, 4)])[1] === 2
+      Math.abs(
+        overlapOf([box(0, 0), box(30, 0), box(0, 4), box(30, 4)]) - 2 * 22 * 8
+      ) < 1e-6
     );
   }
 

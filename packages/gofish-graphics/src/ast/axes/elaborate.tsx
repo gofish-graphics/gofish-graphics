@@ -70,7 +70,7 @@ import {
 } from "../calendar";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import type { ResolvedFont } from "../font";
-import { placeInTree, type Wrap } from "../choice/wrap";
+import { leastRoomOf, placeInTree, type Wrap } from "../choice/wrap";
 import { edgeInRoot } from "../_ref";
 
 /**
@@ -1092,7 +1092,9 @@ function elaborateOrdinalAxis(
   });
 
   // The room of a label that wraps: what it may take along the axis and still
-  // be `spacing` from its neighbors, with each centered on what it labels.
+  // be `spacing` from its neighbors, with each centered on what it labels. Two
+  // neighbors get as much each, but one that needs more, e.g., for a long word,
+  // gets it where the other can spare it.
   levels.forEach((_, k) => {
     const { wrap, spacing } = settings[k].fit ?? {};
     if (settings[k].hidden || wrap === undefined) return;
@@ -1105,14 +1107,23 @@ function elaborateOrdinalAxis(
         2
       );
     };
+    const least = labels[k].map((label) => {
+      let known: number | undefined;
+      return () => (known ??= leastRoomOf(label.wrapRequest!, dim));
+    });
     labels[k].forEach((label, r) => {
       label.axisLabel!.spacing = apart;
       label.axisLabel!.room = () =>
         Math.min(
           ...[r - 1, r + 1]
             .filter((other) => other in labels[k])
-            .map((other) => Math.abs(middle(other) - middle(r)))
-        ) - apart;
+            .map((other) => {
+              const half = Math.abs(middle(other) - middle(r)) - apart;
+              const [mine, its] = [least[r](), least[other]()];
+              if (mine + its > 2 * half) return half;
+              return its > half ? 2 * half - its : Math.max(half, mine);
+            })
+        );
     });
   });
 

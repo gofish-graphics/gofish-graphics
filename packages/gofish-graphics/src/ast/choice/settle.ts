@@ -29,7 +29,13 @@ import { leastOf } from "../length";
 import { largestSize } from "../shapes/text";
 import * as Pwl from "../solver/pwl";
 import { roomOfLabel, type ChosenLabel } from "./chosenLabel";
-import { CannotSettle, compareCharges, type Charge, type Cost } from "./cost";
+import {
+  CannotSettle,
+  compareCharges,
+  FITS,
+  type Charge,
+  type Cost,
+} from "./cost";
 import {
   bothScales,
   costOf,
@@ -269,8 +275,12 @@ function describe(
  * Whether the pick costs what the solver said, and no more than anything laid
  * out before it. A description leaves out what every layout has, e.g., the rows
  * of bars that no choice changes, so what is compared is the difference
- * between two layouts. One that runs past its room is not compared: how far it
- * does depends on what it pushes aside.
+ * between two layouts. One that does not fit is not compared: how far it runs
+ * past its room depends on what it pushes aside.
+ *
+ * The solver does not know where labels cover each other. A pick whose labels do
+ * is wrong if they all have the room they need. If they do not, no breaks would
+ * keep them apart.
  */
 function agrees(
   best: LaidOut,
@@ -286,17 +296,21 @@ function agrees(
     const is = charge(b);
     return is.map((c, i) => ({ is: c, by: c - (said[i] ?? 0) }));
   };
-  const past = cost.findIndex((t) => t.kind === "overflow");
+  const [past, over] = FITS.map((f) =>
+    cost.findIndex((t) => t.kind === f.kind)
+  );
+  const isPast = (b: ReturnType<typeof off>) => past >= 0 && b[past].is > 0.01;
+  const isOver = (b: ReturnType<typeof off>) => over >= 0 && b[over].is > 0.01;
   const near = (by: number, size: number) =>
     Math.abs(by) <= 0.01 * (1 + Math.abs(size));
   const mine = off(best);
   if (past >= 0 && !near(mine[past].by, mine[past].is)) return false;
+  if (isOver(mine) && !isPast(mine)) return false;
   return builds.every((b) => {
     if (b === best) return true;
     if (compareCharges(charge(b), charge(best)) < 0) return false;
     const other = off(b);
-    if (past >= 0 && Math.max(other[past].is, mine[past].is) > 0.01)
-      return true;
+    if ([mine, other].some((l) => isPast(l) || isOver(l))) return true;
     return mine.every(({ is, by }, i) => near(by - other[i].by, is));
   });
 }
@@ -588,7 +602,15 @@ const axisLabelsIn = (root: GoFishNode): GoFishNode[] =>
 
 /** What a chart's cost can be about for its description to hold: how long its
  *  bars are, and how many rows its labels take. */
-const OF_A_CHART = new Set(["end", "room", "tall", "overlap", "scale", "last"]);
+const OF_A_CHART = new Set([
+  "end",
+  "room",
+  "tall",
+  "past",
+  "overlap",
+  "scale",
+  "last",
+]);
 
 /** The choices of a chart: how its axis labels wrap, and where its marks'
  *  labels go. Both take room from one axis, whose scale finds what is left. */

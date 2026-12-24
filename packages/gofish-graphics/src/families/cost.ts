@@ -25,10 +25,17 @@ type FamilyTerm = Frontend.CostIR;
 export type Cost = readonly (FamilyTerm | CostTerm)[];
 
 /** How far the layout runs past its room, in pixels: each row past the width
- *  it is given, each box past its height, and labels over each other. */
+ *  it is given, and each box past its height. */
 export const overflow = bareKind(
   "Cost.overflow",
   (): FamilyTerm => ({ kind: "overflow" })
+);
+
+/** The area the labels cover each other by, in square pixels, each with the
+ *  least spacing it asks for. */
+export const overlap = bareKind(
+  "Cost.overlap",
+  (): FamilyTerm => ({ kind: "overlap" })
 );
 
 /** Less for a larger scale: longer bars, a larger `fr`, a larger cell. */

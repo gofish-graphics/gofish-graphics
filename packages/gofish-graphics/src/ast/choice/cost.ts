@@ -49,8 +49,12 @@ export type CostBox = {
   scale: number | undefined;
   /** Whether it is the root of the solve. */
   root: boolean;
-  /** Pixels its labels cover each other by, which only a finished layout
-   *  knows. */
+  /** Pixels drawn past where they may be that no size says, e.g., a stroke past
+   *  the render's size, or a label past the mark it is put in. Only a finished
+   *  layout knows them, and the overlap. */
+  past: number;
+  /** The area its labels cover each other by, in square pixels, each with the
+   *  least spacing it asks for. */
   overlap: number;
 };
 
@@ -119,20 +123,29 @@ const past = (f: number, room: number): Len => {
   return isNumber(over) && over < 1e-6 ? 0 : max(0, over);
 };
 
-/** How far the layout runs past its room: each row past the width it is given,
- *  each box past its height, and how much its labels cover each other. */
+/** How many pixels the layout runs past its room: each row past the width it is
+ *  given, and each box past its height. */
 export const overflow = (): CostTerm => ({
   kind: "overflow",
   monotone: true,
   nonneg: true,
-  reads: ["end", "room", "tall", "overlap"],
+  reads: ["end", "room", "tall", "past"],
   row: ({ end, room }) => charge(past(end, room)),
-  box: ({ height, tall, overlap }) =>
+  box: ({ height, tall, past: drawn }) =>
     tall === undefined
-      ? overlap
-      : overlap === 0
+      ? drawn
+      : drawn === 0
         ? charge(past(height, tall))
-        : charge(past(height, tall)) + overlap,
+        : charge(past(height, tall)) + drawn,
+});
+
+/** The area the labels of the layout cover each other by. */
+export const overlap = (): CostTerm => ({
+  kind: "overlap",
+  monotone: true,
+  nonneg: true,
+  reads: ["overlap"],
+  box: ({ overlap }) => overlap,
 });
 
 /** Less for a larger scale: longer bars, a larger `fr`, larger cells. */
@@ -235,14 +248,18 @@ export const badness = ({ ideal }: { ideal: number }): CostTerm => {
   };
 };
 
+/** What it is to fit: a layout fits when neither term charges for it. It is the
+ *  check of a `firstFit`, and what the default cost compares first. */
+export const FITS: Cost = [overflow(), overlap()];
+
 /** The cost of a solve that states none. */
-export const defaultCost = (): Cost => [overflow(), largest(), rows()];
+export const defaultCost = (): Cost => [...FITS, largest(), rows()];
 
 /** The terms of the `Cost` family, by kind. */
 const TERMS: Record<
   Frontend.CostIR["kind"],
   (params: { ideal: number }) => CostTerm
-> = { overflow, largest, rows, badness, depth, height };
+> = { overflow, overlap, largest, rows, badness, depth, height };
 
 /** A cost as it is on the wire: a term of the `Cost` family is its own wire
  *  form, and one with functions has none. */

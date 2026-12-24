@@ -71,7 +71,7 @@ console.log("\n# rows inside rows, against every way to break them");
     if (fitting.length === 0) continue;
     fit++;
     const { cost } = solve(partOf(t), { room, cost: Cost.defaultCost() });
-    if (cost[0] === 0 && cost[2] === Math.min(...fitting.map(([, n]) => n)))
+    if (cost[0] === 0 && cost[3] === Math.min(...fitting.map(([, n]) => n)))
       right++;
   }
   check(
@@ -123,8 +123,8 @@ console.log("\n# labels in bars or after them, against every pick");
     }
     const ok =
       near(cost[0], best![0]) &&
-      near(cost[1], best![1]) &&
-      cost[3] === best![2] &&
+      near(cost[2], best![1]) &&
+      cost[4] === best![2] &&
       picks.size === bars.length;
     if (ok) right++;
     else if (right === i) console.error(bars, room, cost, best);

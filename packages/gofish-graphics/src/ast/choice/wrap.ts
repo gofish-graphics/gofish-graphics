@@ -84,6 +84,30 @@ export const rowsOf = (parts: number, cols: number): RowSpan[] =>
     Math.min(parts, (i + 1) * cols),
   ]);
 
+/** The least room the words of a text that wraps can be put in on an axis: the
+ *  widest that stays on one row on x, and its fewest rows on y. */
+export function leastRoomOf(
+  { wrap, blocks }: WrapRequest,
+  axis: 0 | 1
+): number {
+  if (!("words" in blocks)) return 0;
+  const { widths, space, line } = blocks.words();
+  const widthOf = ([start, end]: RowSpan): number =>
+    widths.slice(start, end).reduce((sum, w) => sum + w + space, -space);
+  const cols = wrap !== true && "cols" in wrap ? wrap.cols : undefined;
+  if (axis === 0)
+    return Math.max(...rowsOf(widths.length, cols ?? 1).map(widthOf));
+  if (cols !== undefined) return rowsOf(widths.length, cols).length * line;
+  const most = wrapWidth(wrap) ?? Infinity;
+  let [rows, start] = [1, 0];
+  for (let end = 1; end <= widths.length; end++)
+    if (end - 1 > start && widthOf([start, end]) > most) {
+      rows++;
+      start = end - 1;
+    }
+  return rows * line;
+}
+
 /** The rows of a wrap over `parts` parts in `line`, with the names of its
  *  decisions, one for each place between two parts. `id` is the wrap's own
  *  name, and `solve` the solve it is part of. */

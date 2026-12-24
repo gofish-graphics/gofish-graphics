@@ -397,6 +397,7 @@ const SCHEMA_STRATEGY_KEYS: Record<
   } satisfies StrategyKeys<SlackIR>,
   Cost: {
     overflow: {},
+    overlap: {},
     largest: {},
     rows: {},
     badness: { ideal: true },

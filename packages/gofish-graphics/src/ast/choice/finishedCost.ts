@@ -5,7 +5,7 @@
 /**
  * What a finished layout costs (`cost.ts`): the terms of a solve charge for the
  * rows and boxes read off the laid-out tree, in pixels. It is the meaning of a
- * cost. The solver (`solver.ts`) charges for the same rows and boxes before
+ * cost, and of what fits ({@link scoreLayout}). The solver (`solver.ts`) charges for the same rows and boxes before
  * anything is laid out, and `bestFit.test.ts` compares the two.
  */
 import { breadthFirst, GoFishNode } from "../_node";
@@ -15,11 +15,11 @@ import type { LayoutWarning } from "../layoutWarnings";
 import { chosenPastMarks } from "./chosenLabel";
 import type { Extent } from "../extent";
 import * as Pwl from "../solver/pwl";
-import type { Charge, Cost, CostBox, CostRow } from "./cost";
-import { defaultCost } from "./cost";
+import type { Charge, Cost, CostBox, CostRow, Score } from "./cost";
+import { defaultCost, FITS } from "./cost";
 import { WHOLE, type Straightline } from "./firstFit";
 import { wrapWidth } from "./wrap";
-import { collectLabelBoxes, overflowOf, scoreLabels } from "./score";
+import { collectLabelBoxes, overflowOf, overlapOf } from "./score";
 
 /** How a spread reads in rows, which a cost charges for. */
 export type Arrangement = {
@@ -62,7 +62,53 @@ export function finishedCharge(
 ): Charge {
   const top = solveRoot(root, solve);
   if (top === undefined) return [];
-  const cost = costOf(top, solve);
+  const total = chargesOf({ child: root, warnings }, top, costOf(top, solve));
+
+  let [order, rest] = [0, 0];
+  for (const d of line.decisions) {
+    if (d.solve !== solve || d.kind !== "bestFit") continue;
+    if (d.wrap === undefined) order += d.taken;
+    else rest += d.taken * d.wrap;
+  }
+  return [...total, order, rest];
+}
+
+/** How far a straightline spec's laid-out result is from fitting, which a
+ *  `firstFit` reads: what each term of {@link FITS} charges for the graphic,
+ *  whose room is the render's size. A spec whose only choice is
+ *  `label.angle: "auto"` is checked for overlap alone: its graphic may draw past
+ *  its size for a reason no label angle mends, and hiding the labels would then
+ *  always score best. */
+export function scoreLayout(
+  { child: root, warnings }: Finished,
+  line: Straightline
+): Score {
+  const graphic: CostBox = {
+    width: sizeOf(root, 0),
+    height: sizeOf(root, 1),
+    // What is drawn past the size is in `past`.
+    room: undefined,
+    tall: undefined,
+    scale: undefined,
+    root: true,
+    past: line.authored ? drawnPast(root, root, warnings) : 0,
+    overlap: overlapOf(collectLabelBoxes(root)),
+  };
+  return FITS.map((term) => term.box!(graphic));
+}
+
+/** The check of a `firstFit`: nothing past its room, and no two labels over
+ *  each other. */
+export const layoutPasses = (score: Score): boolean =>
+  score.every((c) => c <= 1e-6);
+
+/** What each term of `cost` charges for the rows and boxes under `top` in a
+ *  finished layout. Of a solve inside it only the box is charged for. */
+function chargesOf(
+  { child: root, warnings }: Finished,
+  top: GoFishNode,
+  cost: Cost
+): number[] {
   const total = cost.map(() => 0);
   const chargeRow = (row: CostRow) =>
     cost.forEach((t, i) => (total[i] += t.row?.(row) ?? 0));
@@ -93,7 +139,8 @@ export function finishedCharge(
           tall: givenTo(root, n, 1),
           scale: nested ? undefined : scaleOf(root, n),
           root: n === top,
-          overlap: n === top ? overlapIn(root, top, warnings) : 0,
+          past: n === top ? drawnPast(root, top, warnings) : 0,
+          overlap: n === top ? overlapOf(collectLabelBoxes(top)) : 0,
         });
       if (n === top) chargeRow(onlyRow(sizeOf(n, 0), width ?? Infinity));
       // Outside a solve only its box is seen.
@@ -132,6 +179,7 @@ export function finishedCharge(
           tall: label.tall,
           scale: undefined,
           root: false,
+          past: 0,
           overlap: 0,
         });
     }
@@ -182,14 +230,7 @@ export function finishedCharge(
     return rows.map((r) => sizesOfRow(r as GoFishNode));
   };
   visit(top, { left: 0, width: Infinity }, 0, undefined);
-
-  let [order, rest] = [0, 0];
-  for (const d of line.decisions) {
-    if (d.solve !== solve || d.kind !== "bestFit") continue;
-    if (d.wrap === undefined) order += d.taken;
-    else rest += d.taken * d.wrap;
-  }
-  return [...total, order, rest];
+  return total;
 }
 
 export const sizeOf = (n: GoFishAST, axis: 0 | 1): number =>
@@ -309,23 +350,11 @@ export function solveRoot(
   return undefined;
 }
 
-/** What only a finished layout knows is past its room: labels over each other,
- *  a chosen label past the mark it is put in, and what the graphic draws past
- *  the render's size. */
-function overlapIn(
+/** The pixels past its room that only a finished layout knows: a chosen label
+ *  past the mark it is put in, and what the graphic draws past the render's
+ *  size. */
+const drawnPast = (
   root: GoFishNode,
   top: GoFishNode,
   warnings: readonly LayoutWarning[]
-): number {
-  // The labels of an axis that wrap are charged for their room.
-  const [area, pairs] = scoreLabels(
-    collectLabelBoxes(top),
-    (a, b) => a.wraps !== undefined && a.wraps === b.wraps
-  );
-  return (
-    area +
-    pairs +
-    chosenPastMarks(root) +
-    (top === root ? overflowOf(warnings) : 0)
-  );
-}
+): number => chosenPastMarks(root) + (top === root ? overflowOf(warnings) : 0);

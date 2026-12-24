@@ -469,7 +469,7 @@ function solveOnce(
     scale?: Len;
     root: boolean;
   }) => {
-    const event = { ...b, overlap: 0 } as unknown as CostBox;
+    const event = { ...b, past: 0, overlap: 0 } as unknown as CostBox;
     return cost.map((t) => checkedCharge(t.box?.(event) ?? 0));
   };
   /** What breaks a tie, after the terms: see `finishedCharge`. */

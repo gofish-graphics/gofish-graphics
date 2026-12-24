@@ -295,12 +295,105 @@ const labels = async (spec: any, w: number, h: number) =>
     thin.length === 6 && thin.every((t) => near(Math.abs(t.rotate ?? 0), 45)),
     thin
   );
-  const cost = [Cost.overflow(), Cost.rows(), Cost.largest()];
+  const cost = [Cost.overflow(), Cost.overlap(), Cost.rows(), Cost.largest()];
   const rowsFirst = await labels(under({ cost }), 460, 190);
   check(
     "460 with rows first: slanted",
     rowsFirst.length === 6 && rowsFirst.every((t) => t.rotate)
   );
+}
+
+{
+  // A long word may take room its neighbors do not need, so labels that keep
+  // their distance fit for a bestFit where they do for a firstFit.
+  const options = [{ wrap: true }, { angle: -45 }, { angle: -90 }];
+  const drawnAs = async (pick: any, w: number, first: object) => {
+    const [, ...rest] = options;
+    const spec = under({
+      axes: { y: false, x: { label: pick([first, ...rest]) } },
+    });
+    const drawn = await labels(spec, w, 190);
+    return drawn.map((t) => `${t.text} ${t.x},${t.y},${t.rotate}`).join("|");
+  };
+  for (const first of [{ wrap: true }, { wrap: true, spacing: 0 }]) {
+    const differ: number[] = [];
+    let [wraps, slants] = [0, 0];
+    for (let w = 260; w <= 700; w += 10) {
+      const [a, b] = [
+        await drawnAs(firstFit, w, first),
+        await drawnAs(bestFit, w, first),
+      ];
+      if (a !== b) differ.push(w);
+      if (a.includes("-45")) slants++;
+      else wraps++;
+    }
+    check(
+      `${JSON.stringify(first)}: firstFit and bestFit agree from 260 to 700`,
+      differ.length === 0 && wraps > 5 && slants > 5,
+      { differ, wraps, slants }
+    );
+  }
+  // Uneven bands and labels on y, where the room is of a label's height.
+  const heights: number[] = [];
+  for (let h = 40; h <= 200; h += 8) {
+    const beside = (pick: any) =>
+      chart(fish, {
+        axes: {
+          x: false,
+          y: { label: pick([{ wrap: { w: 62 } }, { angle: 0 }]) },
+        },
+      } as any)
+        .flow(spread({ by: "species", dir: "y" }))
+        .mark(rect({ w: "count" }));
+    const [a, b] = [
+      await labels(beside(firstFit), 200, h),
+      await labels(beside(bestFit), 200, h),
+    ];
+    // A bestFit takes the longer bars, which are the wrapped ones, wherever
+    // they fit, and so does a firstFit, which has them first.
+    if (a.length !== b.length) heights.push(h);
+  }
+  check("labels on y as well", heights.length === 0, heights);
+}
+
+console.log("\n# past the room, or over each other");
+{
+  // Six panels in a row: as wide as their labels need, which is past the
+  // room, or as wide as the room gives, where the labels cover each other.
+  const panel = (i: number, options: object) =>
+    chart(
+      fish.slice(0, 3).map((d) => ({ ...d, count: d.count + i })),
+      options
+    )
+      .flow(spread({ by: "species", dir: "x", spacing: 4 }))
+      .mark(rect({ h: "count" }));
+  const panels = (options: object) =>
+    spread(
+      { dir: "x", spacing: 16 },
+      Array.from({ length: 6 }, (_, i) => panel(i, options))
+    );
+  const picked = async (cost?: Cost.Cost) => {
+    const { value } = await quietly(() =>
+      draw(
+        layer({ cost } as any, [
+          bestFit([panels({ w: 260, axes: true }), panels({ axes: true })]),
+        ]),
+        600,
+        120
+      )
+    );
+    const right = Math.max(...rects(value).map((r) => r.x! + r.w!));
+    return right > 600 ? "past" : "over";
+  };
+  check(
+    "overflow first: the labels cover each other",
+    (await picked([Cost.overflow(), Cost.overlap()])) === "over"
+  );
+  check(
+    "overlap first: the panels run past the room",
+    (await picked([Cost.overlap(), Cost.overflow()])) === "past"
+  );
+  check("the default has overflow first", (await picked()) === "over");
 }
 
 console.log("\n# the solver costs what laying out every spec costs");
@@ -317,7 +410,7 @@ console.log("\n# the solver costs what laying out every spec costs");
     }));
   const costs = [
     undefined,
-    [Cost.overflow(), Cost.rows(), Cost.largest()],
+    [Cost.overflow(), Cost.overlap(), Cost.rows(), Cost.largest()],
     [Cost.overflow(), Cost.height()],
     [Cost.overflow(), Cost.depth(), Cost.height()],
     [Cost.overflow(), Cost.badness({ ideal: 6 })],

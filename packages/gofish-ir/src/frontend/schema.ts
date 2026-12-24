@@ -767,6 +767,7 @@ export type SlackIR =
  *  family (`Cost.rows()`). */
 export type CostIR =
   | { kind: "overflow" }
+  | { kind: "overlap" }
   | { kind: "largest" }
   | { kind: "rows" }
   | { kind: "badness"; ideal: number }

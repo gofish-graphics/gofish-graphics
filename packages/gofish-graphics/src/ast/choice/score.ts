@@ -3,25 +3,15 @@
 // </gofish-wiki>
 
 /**
- * The check a straightline spec's laid-out result must pass to be drawn
- * (`choice/firstFit.ts`): nothing is drawn past the render's size, and no
- * two labels overlap (axis labels and the text of `.label()`). Its score is
- * `[pixels drawn past the size, label overlap area, overlapping pairs]`,
- * lower is better, and it passes when the first and the last are zero.
- *
- * The check reads the finished layout: one score for the whole result. A spec
- * whose only choice is `label.angle: "auto"` is checked for overlap alone. Its
- * graphic may draw past its size for a reason no label angle mends, and hiding
- * the labels would then always score best.
+ * What only a finished layout knows of whether it fits (`finishedCost.ts`): the
+ * area its labels cover each other by (axis labels and the text of
+ * `.label()`), and the pixels it warned are drawn past the render's size.
  */
 import { GoFishNode } from "../_node";
 import type { LayoutWarning } from "../layoutWarnings";
 import { labelNodes } from "../labels/labelNode";
 import { turnPoint, turnedBox } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
-import type { Score } from "./cost";
-import type { Straightline } from "./firstFit";
-import { chosenPastMarks } from "./chosenLabel";
 
 /** Clearance (px) two labels need to count as not overlapping. */
 const LABEL_GAP = 2;
@@ -40,8 +30,6 @@ export type LabelBox = {
   rel: BoundingBox;
   /** The least distance from another label, if it states one. */
   spacing?: number;
-  /** Of an axis label that wraps: the axis it is on. */
-  wraps?: GoFishNode;
 };
 
 /** Where `n`'s local origin is in the root's frame, plus `local`. */
@@ -122,7 +110,6 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
             maxY: layout.bbox.maxY - layout.anchor.y,
           },
           spacing: n.axisLabel.spacing,
-          wraps: n.wrapRequest === undefined ? undefined : n.parent,
         });
       }
     }
@@ -131,16 +118,21 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
   visit(root);
   if (skipped > 0)
     console.warn(
-      `[gofish:layout] firstFit check: ${skipped} label(s) have no finite ` +
+      `[gofish:layout] ${skipped} label(s) have no finite ` +
         "box after layout and are left out of the overlap check."
     );
   return out;
 }
 
-/** Overlap of [a0, a1] and [b0, b1], after widening each by `pad` on both
- *  sides; negative when they are apart. */
-const overlap1 = (a0: number, a1: number, b0: number, b1: number, pad = 0) =>
-  Math.min(a1, b1) - Math.max(a0, b0) + 2 * pad;
+/** Overlap of [a0, a1] and [b0, b1], which have to be `gap` apart; negative
+ *  when they are further. */
+const overlap1 = (
+  a0: number,
+  a1: number,
+  b0: number,
+  b1: number,
+  gap: number
+) => Math.min(a1, b1) - Math.max(a0, b0) + gap;
 
 /** `b`'s box, turned by `turn` about the frame's origin first: in the
  *  frame where labels at angle `-turn` are upright. */
@@ -155,35 +147,23 @@ const boxIn = (b: LabelBox, turn: number): BoundingBox => {
   };
 };
 
-/** Whether two boxes overlap with the clearance, and the area they share. */
-function boxOverlap(
-  a: BoundingBox,
-  b: BoundingBox,
-  gap: number
-): { hit: boolean; area: number } {
-  const pad = gap / 2;
-  const ox = overlap1(a.minX, a.maxX, b.minX, b.maxX, pad);
-  const oy = overlap1(a.minY, a.maxY, b.minY, b.maxY, pad);
-  if (ox <= EPS || oy <= EPS) return { hit: false, area: 0 };
-  const ax = overlap1(a.minX, a.maxX, b.minX, b.maxX);
-  const ay = overlap1(a.minY, a.maxY, b.minY, b.maxY);
-  return { hit: true, area: ax > EPS && ay > EPS ? ax * ay : 0 };
+/** The area two boxes that have to be `gap` apart share. */
+function boxOverlap(a: BoundingBox, b: BoundingBox, gap: number): number {
+  const ox = overlap1(a.minX, a.maxX, b.minX, b.maxX, gap);
+  const oy = overlap1(a.minY, a.maxY, b.minY, b.maxY, gap);
+  return ox <= EPS || oy <= EPS ? 0 : ox * oy;
 }
 
 /**
- * Score a set of labels: `[overlap area, overlapping pairs]`. A pair
- * overlaps when the boxes, each widened by half of `LABEL_GAP` on every
- * side, overlap; the area counts only the unwidened overlap. Two labels at
- * one angle are compared in the frame where they are upright, which is
- * exact (a slanted label's axis-aligned bounding box would report overlaps
- * between parallel slanted labels that do not touch); two at different
- * angles are compared by their bounding boxes on the screen. The pairs `apart`
- * is true of are left out.
+ * The area a set of labels cover each other by. Two labels have to be as far
+ * apart as the one that asks for more says, or else `LABEL_GAP`, and the area
+ * counts that space: it is the overlap of the two boxes, each widened by half
+ * of it on every side. Two labels at one angle are compared in the frame where
+ * they are upright, which is exact (a slanted label's axis-aligned bounding box
+ * would report overlaps between parallel slanted labels that do not touch); two
+ * at different angles are compared by their bounding boxes on the screen.
  */
-export function scoreLabels(
-  labels: readonly LabelBox[],
-  apart: (a: LabelBox, b: LabelBox) => boolean = () => false
-): [number, number] {
+export function overlapOf(labels: readonly LabelBox[]): number {
   /** How far apart two labels have to be. */
   const gapOf = (a: LabelBox, b?: LabelBox) =>
     Math.max(a.spacing ?? LABEL_GAP, b?.spacing ?? LABEL_GAP);
@@ -193,25 +173,23 @@ export function scoreLabels(
   // end, no later box (sorted by start) can touch it.
   screen.sort((a, b) => a.box.minX - b.box.minX);
   let area = 0;
-  let pairs = 0;
   for (let i = 0; i < screen.length; i++) {
     const a = screen[i];
     for (let j = i + 1; j < screen.length; j++) {
       const b = screen[j];
       if (b.box.minX > a.box.maxX + widest) break;
-      if (apart(a.b, b.b)) continue;
       const gap = gapOf(a.b, b.b);
-      let o = boxOverlap(a.box, b.box, gap);
-      if (!o.hit) continue;
-      if (a.b.rotate === b.b.rotate) {
-        o = boxOverlap(boxIn(a.b, -a.b.rotate), boxIn(b.b, -a.b.rotate), gap);
-        if (!o.hit) continue;
-      }
-      pairs++;
-      area += o.area;
+      let shared = boxOverlap(a.box, b.box, gap);
+      if (shared > 0 && a.b.rotate === b.b.rotate)
+        shared = boxOverlap(
+          boxIn(a.b, -a.b.rotate),
+          boxIn(b.b, -a.b.rotate),
+          gap
+        );
+      area += shared;
     }
   }
-  return [area, pairs];
+  return area;
 }
 
 /** How many pixels a layout's graphic draws past where it may: its fixed
@@ -226,20 +204,3 @@ export function overflowOf(warnings: readonly LayoutWarning[]): number {
   }
   return px;
 }
-
-/** The score of a laid-out result (see the module header). */
-export function scoreLayout(
-  data: { child: GoFishNode; warnings: readonly LayoutWarning[] },
-  line: Straightline
-): Score {
-  const [area, pairs] = scoreLabels(collectLabelBoxes(data.child));
-  return [
-    line.authored ? overflowOf(data.warnings) + chosenPastMarks(data.child) : 0,
-    area,
-    pairs,
-  ];
-}
-
-/** The check: nothing past the size, and no two labels overlapping. */
-export const layoutPasses = (score: Score): boolean =>
-  score[0] <= EPS && score[2] === 0;

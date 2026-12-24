@@ -1662,7 +1662,7 @@ export class GoFishNode {
   /** Set on a tick or category label `Text` made by axis elaboration: the
    *  axis it belongs to (`dim`), and whether it labels categories or
    *  continuous ticks (`kind`).
-   *  The check of a laid-out result reads them (`choice/score.ts`). */
+   *  What a laid-out result costs reads them (`choice/score.ts`). */
   public axisLabel?: Pick<LabelRow, "dim" | "kind"> & {
     /** The least distance from the next label of its axis. */
     spacing?: number;

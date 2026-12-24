@@ -146,8 +146,8 @@ export type ChartOptions = {
    *  list of `Cost` terms, compared in order (`choice/cost.ts`). They are all
    *  settled together by it, and what is outside the chart sees only the box
    *  that results. A chart that states none is part of the solve around it, and
-   *  the whole render is one with `[Cost.overflow(), Cost.largest(),
-   *  Cost.rows()]`. */
+   *  the whole render is one with `[Cost.overflow(), Cost.overlap(),
+   *  Cost.largest(), Cost.rows()]`. */
   cost?: Cost;
   /** A filter over the whole figure, its axes, titles and legend included
    *  (`drawEffect.ts`): an `Effect` strategy or a list of them. It moves
