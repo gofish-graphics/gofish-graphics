@@ -17,6 +17,7 @@ import {
   path,
   transformPath,
   type Path,
+  type PathTrace,
   type Point,
   pathToSVGPath,
 } from "../../path";
@@ -41,26 +42,10 @@ export const roleFor = (
 
 /** Map every point of a path through `toPixel`, then serialize to an SVG `d`.
  *  `toPixel` is a translate, so no resampling is needed. */
-export const pathToPixelSVG = (path: Path, toPixel: ToPixel): string =>
-  pathToSVGPath(
-    path.map((seg) =>
-      seg.type === "line"
-        ? {
-            type: "line",
-            points: [toPixel(seg.points[0]), toPixel(seg.points[1])] as [
-              Point,
-              Point,
-            ],
-          }
-        : {
-            type: "bezier",
-            start: toPixel(seg.start),
-            control1: toPixel(seg.control1),
-            control2: toPixel(seg.control2),
-            end: toPixel(seg.end),
-          }
-    )
-  );
+export const pathToPixelSVG = (
+  path: Path | PathTrace,
+  toPixel: ToPixel
+): string => pathToSVGPath(path, toPixel);
 
 /** How far from a whole cycle a ring's extent may be, in cycles, and still
  *  close it: a turn a layout reached by adding shares is off by rounding. */
