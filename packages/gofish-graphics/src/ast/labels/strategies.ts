@@ -123,9 +123,18 @@ const TIE = 0.75;
 
 /** What `extremePoint` reads of a target's outlines, once: their box, and
  *  how far they reach in each direction. */
-type Reach = { box: BoundingBox; max: Record<Direction, number> };
+type Reach = {
+  box: BoundingBox;
+  max: Record<Direction, number>;
+  /** The {@link extremePoint} of each direction asked for. */
+  points: Partial<Record<Direction, Pt>>;
+};
 const DIRECTIONS = Object.keys(COMPASS) as Direction[];
 const reaches = new WeakMap<Outline[], Reach>();
+
+/** The box around `outlines`, not finite when they have no point. */
+export const boxAround = (outlines: Outline[]): BoundingBox =>
+  reachOf(outlines).box;
 
 function reachOf(outlines: Outline[]): Reach {
   let r = reaches.get(outlines);
@@ -150,6 +159,7 @@ function reachOf(outlines: Outline[]): Reach {
     max: Object.fromEntries(
       DIRECTIONS.map((dir, k) => [dir, max[k]])
     ) as Record<Direction, number>,
+    points: {},
   };
   reaches.set(outlines, r);
   return r;
@@ -162,7 +172,10 @@ function reachOf(outlines: Outline[]): Reach {
  * facing right), the one nearest the middle of that side of the outlines'
  * box wins, then the upper one.
  */
-export function extremePoint(outlines: Outline[], dir: Direction): Pt {
+export const extremePoint = (outlines: Outline[], dir: Direction): Pt =>
+  (reachOf(outlines).points[dir] ??= findExtreme(outlines, dir));
+
+function findExtreme(outlines: Outline[], dir: Direction): Pt {
   const d = unit(COMPASS[dir]);
   const { box, max: reach } = reachOf(outlines);
   const max = reach[dir];

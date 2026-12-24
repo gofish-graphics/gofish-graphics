@@ -135,37 +135,40 @@ export const corners = (spot: Spot, size: HalfSize, pad = 0): Pt[] =>
     [spot.cx, spot.cy]
   );
 
-/** Whether two convex polygons overlap with positive area or touch along a
- *  segment (separating axes; a segment is a two-point polygon). */
-export function convexOverlap(a: Pt[], b: Pt[]): boolean {
-  for (const poly of [a, b]) {
-    const n = poly.length;
-    for (let i = 0; i < (n === 2 ? 1 : n); i++) {
-      const p = poly[i];
-      const q = poly[(i + 1) % n];
-      const ax = q[1] - p[1];
-      const ay = p[0] - q[0];
-      let a0 = Infinity;
-      let a1 = -Infinity;
-      for (const r of a) {
-        const d = r[0] * ax + r[1] * ay;
-        if (d < a0) a0 = d;
-        if (d > a1) a1 = d;
-      }
-      let b0 = Infinity;
-      let b1 = -Infinity;
-      for (const r of b) {
-        const d = r[0] * ax + r[1] * ay;
-        if (d < b0) b0 = d;
-        if (d > b1) b1 = d;
-      }
-      if (a1 <= b0 || b1 <= a0) return false;
+/** Whether the normal of an edge of `poly` (a segment is a two-point polygon)
+ *  separates the convex polygons `a` and `b`, which may touch at it. */
+function separates(poly: Pt[], a: Pt[], b: Pt[]): boolean {
+  const n = poly.length;
+  for (let i = 0; i < (n === 2 ? 1 : n); i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % n];
+    const ax = q[1] - p[1];
+    const ay = p[0] - q[0];
+    let a0 = Infinity;
+    let a1 = -Infinity;
+    for (const r of a) {
+      const d = r[0] * ax + r[1] * ay;
+      if (d < a0) a0 = d;
+      if (d > a1) a1 = d;
     }
+    let b0 = Infinity;
+    let b1 = -Infinity;
+    for (const r of b) {
+      const d = r[0] * ax + r[1] * ay;
+      if (d < b0) b0 = d;
+      if (d > b1) b1 = d;
+    }
+    if (a1 <= b0 || b1 <= a0) return true;
   }
-  // Two segments with no area are separated only along their normals,
-  // tested above; a segment against a polygon also needs the polygon's.
-  return true;
+  return false;
 }
+
+/** Whether two convex polygons overlap with positive area or touch along a
+ *  segment (separating axes; a segment is a two-point polygon). Two segments
+ *  with no area are separated only along their normals; a segment against a
+ *  polygon also needs the polygon's. */
+export const convexOverlap = (a: Pt[], b: Pt[]): boolean =>
+  !separates(a, a, b) && !separates(b, a, b);
 
 // ── Obstacles ──────────────────────────────────────────────────────────────
 
@@ -180,11 +183,15 @@ export function convexOverlap(a: Pt[], b: Pt[]): boolean {
  *    one of its corners is inside; its boundary is filed as segments beside
  *    it.
  *  - `box`: a placed label, a convex polygon.
+ *  - `drawing`: all a mark draws, as the pieces of its own frame
+ *    ({@link drawingPieces}), which marks of one shape share, and where that
+ *    frame is.
  */
 export type Obstacle = (
   | { kind: "segment"; a: Pt; b: Pt; w?: number }
   | { kind: "area"; ring: Pt[] }
   | { kind: "box"; poly: Pt[] }
+  | { kind: "drawing"; pieces: ObstacleGrid; at: Pt }
 ) & {
   owner: unknown;
   /** Who it is an obstacle for: everyone when undefined. */
@@ -222,8 +229,14 @@ export function covers(poly: Pt[], o: Obstacle): boolean {
       return convexOverlap(poly, o.poly);
     case "area":
       return poly.some((p) => pointInRing(p, o.ring));
+    case "drawing":
+      return o.pieces.hits(movedBack(poly, o.at));
   }
 }
+
+/** `poly` as it reads in the frame that sits at `at`. */
+export const movedBack = (poly: Pt[], [x, y]: Pt): Pt[] =>
+  poly.map((p) => [p[0] - x, p[1] - y]);
 
 /**
  * The obstacles an outline's ink stands for: its pieces
@@ -251,8 +264,20 @@ export function outlineObstacles(
   return out;
 }
 
+/** The pieces of a mark whose outlines are `outlines`, in the frame they are
+ *  in, filed in cells `cell` wide. */
+export function drawingPieces(
+  outlines: readonly Outline[],
+  cell: number
+): ObstacleGrid {
+  const pieces = new ObstacleGrid(cell);
+  for (const outline of outlines)
+    for (const o of outlineObstacles(outline, undefined)) pieces.add(o);
+  return pieces;
+}
+
 /** The convex polygon of an obstacle's ink, for a segment or a box; an
- *  area has none (its ring may be concave). */
+ *  area has none (its ring may be concave), nor has a whole drawing. */
 const inkOf = (o: Obstacle): Pt[] | undefined =>
   o.kind === "segment"
     ? segmentInk(o.a, o.b, o.w)
@@ -260,14 +285,40 @@ const inkOf = (o: Obstacle): Pt[] | undefined =>
       ? o.poly
       : undefined;
 
+/** The box around what an obstacle covers, whose ink is `ink`. */
+const boxOf = (o: Obstacle, ink: Pt[] | undefined): BoundingBox =>
+  o.kind === "drawing"
+    ? movedBox(o.pieces.box, o.at)
+    : ringExtent(ink ?? (o as { ring: Pt[] }).ring);
+
+const movedBox = (b: BoundingBox, [x, y]: Pt): BoundingBox => ({
+  minX: b.minX + x,
+  maxX: b.maxX + x,
+  minY: b.minY + y,
+  maxY: b.maxY + y,
+});
+
 /** A grid cell's key: its column and row, packed into one number (rows
  *  within ±2^19 of the origin, far beyond any drawing). */
 const cellKey = (i: number, j: number) => i * 1048576 + j;
 
+/** Whether `poly` is an upright rectangle: it is its box. */
+const isUpright = (poly: Pt[]): boolean =>
+  poly.length === 4 &&
+  poly.every((p, i) => {
+    const q = poly[(i + 1) % 4];
+    return p[0] === q[0] || p[1] === q[1];
+  });
+
+/** Whether two boxes share some area, or a line with one of them. */
+const crosses = (a: BoundingBox, b: BoundingBox): boolean =>
+  a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+
 /**
  * A uniform grid of obstacles: each is filed in every cell its box touches,
- * and a query visits each obstacle near a box once, in the order filed, so
- * a placement is the same every time.
+ * or, for a mark's drawing over several cells, in those the boxes of its
+ * pieces touch. A query visits each obstacle near a box once, in the order
+ * filed, so a placement is the same every time.
  */
 export class ObstacleGrid {
   private readonly cells = new Map<number, number[]>();
@@ -277,6 +328,13 @@ export class ObstacleGrid {
     box: BoundingBox;
     ink: Pt[] | undefined;
   }[] = [];
+  /** The box around every obstacle. */
+  readonly box: BoundingBox = {
+    minX: Infinity,
+    maxX: -Infinity,
+    minY: Infinity,
+    maxY: -Infinity,
+  };
   private stamp = 0;
   private readonly seen: number[] = [];
 
@@ -294,25 +352,39 @@ export class ObstacleGrid {
 
   add(o: Obstacle): void {
     const ink = inkOf(o);
-    const box = ringExtent(ink ?? (o as { ring: Pt[] }).ring);
+    const box = boxOf(o, ink);
     if (![box.minX, box.minY, box.maxX, box.maxY].every(Number.isFinite))
       return;
     const id = this.items.length;
     this.items.push({ o, box, ink });
     this.seen.push(0);
-    const [i0, j0, i1, j1] = this.range(box);
+    const all = this.box;
+    all.minX = Math.min(all.minX, box.minX);
+    all.maxX = Math.max(all.maxX, box.maxX);
+    all.minY = Math.min(all.minY, box.minY);
+    all.maxY = Math.max(all.maxY, box.maxY);
+    const range = this.range(box);
+    if (o.kind === "drawing" && (range[0] < range[2] || range[1] < range[3]))
+      for (const piece of o.pieces.items)
+        this.file(id, this.range(movedBox(piece.box, o.at)));
+    else this.file(id, range);
+  }
+
+  /** File obstacle `id`, the last one added, in a range of cells. */
+  private file(id: number, [i0, j0, i1, j1]: [number, number, number, number]) {
     for (let i = i0; i <= i1; i++)
       for (let j = j0; j <= j1; j++) {
         const k = cellKey(i, j);
         const bucket = this.cells.get(k);
-        if (bucket) bucket.push(id);
-        else this.cells.set(k, [id]);
+        if (bucket === undefined) this.cells.set(k, [id]);
+        else if (bucket[bucket.length - 1] !== id) bucket.push(id);
       }
   }
 
   /** Whether `poly` covers any obstacle `keep` accepts. */
-  hits(poly: Pt[], keep: (o: Obstacle) => boolean): boolean {
+  hits(poly: Pt[], keep: (o: Obstacle) => boolean = () => true): boolean {
     const box = ringExtent(poly);
+    const upright = isUpright(poly);
     const stamp = ++this.stamp;
     const [i0, j0, i1, j1] = this.range(box);
     for (let i = i0; i <= i1; i++)
@@ -324,7 +396,14 @@ export class ObstacleGrid {
           this.seen[id] = stamp;
           const { o, box: ob, ink } = this.items[id];
           if (!overlaps(box, ob) || !keep(o)) continue;
-          if (ink ? convexOverlap(poly, ink) : covers(poly, o)) return true;
+          if (ink === undefined) {
+            if (covers(poly, o)) return true;
+          } else if (
+            upright
+              ? crosses(box, ob) && !separates(ink, poly, ink)
+              : convexOverlap(poly, ink)
+          )
+            return true;
         }
       }
     return false;
