@@ -13,7 +13,8 @@
  * - {@link DataColumn}: data numbers of one quantity, in a `Float64Array`.
  *   It is a data value as far as a type is concerned (`isValue`, its
  *   quantity, its field), whose datum is an interval ({@link rangeOf})
- *   rather than one number.
+ *   rather than one number. A row with no value (a null in the data) is NaN
+ *   in it, and reads as undefined.
  * - {@link CodeColumn}: any other values (a fill's), as the distinct ones in
  *   the order the rows first have them, and each row's index into that list
  *   in a `Uint32Array`. So a pass that reads the values (the color pass)
@@ -44,6 +45,8 @@ import type { Interval } from "../util/interval";
 export class DataColumn extends DatumValueImpl {
   /** The least and the greatest of the values. */
   readonly range: Interval;
+  /** Whether some row has no value. */
+  readonly hasGaps: boolean;
 
   /** `like` is any value of the column: the quantity, field, type and scale
    *  they share. */
@@ -71,15 +74,19 @@ export class DataColumn extends DatumValueImpl {
       },
     });
     let [min, max] = [Infinity, -Infinity];
+    let hasGaps = false;
     for (const v of values) {
       if (v < min) min = v;
       if (v > max) max = v;
+      if (v !== v) hasGaps = true;
     }
     this.range = { min, max };
+    this.hasGaps = hasGaps;
   }
 
   /** The value of one row, as a mark with that row alone would hold it. */
-  at(row: number): DatumValueImpl {
+  at(row: number): DatumValueImpl | undefined {
+    if (Number.isNaN(this.values[row])) return undefined;
     return new DatumValueImpl(
       this.values[row],
       this.quantity,
@@ -127,6 +134,12 @@ export const at = <T>(channel: OverRows<T>, row: number | undefined): T =>
     ? (channel.at(row) as T)
     : (channel as T);
 
+/** Whether a size has no value in some row, or in `row`. */
+export const hasGap = (size: unknown, row?: number): boolean =>
+  size instanceof DataColumn &&
+  size.hasGaps &&
+  (row === undefined || Number.isNaN(size.values[row]));
+
 /** An axis of a mark's box in one row: its center and its size there. A mark
  *  over many rows has no other end of its own (`marks/rowMarks.ts`). */
 export const inRow = <I extends { center?: any; size?: any }>(
@@ -148,7 +161,7 @@ export const rangeOf = (channel: MaybeValue<number>): Interval => {
   return { min: v, max: v };
 };
 
-/** The number a channel has in each of `rows` rows. */
+/** The number a channel has in each of `rows` rows, NaN where it has none. */
 export const valuesOver = (
   channel: MaybeValue<number>,
   rows: number
@@ -194,6 +207,17 @@ export const joinColumns = <A extends readonly unknown[], U>(
     first = firstRows(joined);
   }
   return new CodeColumn(joined, first.map(inRow));
+};
+
+/** A channel a shape may be given, with `other` where it has no value. */
+export const orElse = <T>(
+  channel: OverRows<T | undefined> | undefined,
+  other: OverRows<T>
+): OverRows<T> => {
+  if (channel === undefined) return other;
+  return distinctValues(channel).includes(undefined)
+    ? joinColumns((value: T | undefined, or: T) => value ?? or, channel, other)
+    : (channel as OverRows<T>);
 };
 
 /** The first row that holds each code, which are given out in the order the
@@ -324,31 +348,38 @@ export const withLists = <O extends Record<string, any>>(options: O): O => {
   ) as O;
 };
 
+/** What {@link channelOver} gives for rows that no one column holds. */
+export const DISAGREE = Symbol("the rows disagree");
+
 /**
  * A channel's values, one per row, as a channel over the rows: the value
  * itself when every row has the same one, a {@link DataColumn} for data
  * numbers of one quantity when `numeric`, and otherwise a
  * {@link CodeColumn}, of data values or of literal strings (the colors a
- * `literal(...)` per row gives). Undefined when the rows' values are of
- * different kinds (data and literals, two quantities, a value with a pixel
- * offset, a number that is not finite), which no one column holds. Every row
- * of `values` has one.
+ * `literal(...)` per row gives). A row may have no value beside rows of data
+ * values. {@link DISAGREE} when the rows' values are of different kinds (data
+ * and literals, two quantities, a value with a pixel offset, a number that is
+ * not finite), which no one column holds, and undefined when no row has a
+ * value.
  */
 export const channelOver = <T>(
   values: PerGroup<T>,
   numeric: boolean
-): OverRows<T> | undefined => {
+): OverRows<T> | undefined | typeof DISAGREE => {
   const { read, of } = values;
-  const first = values.at(0) as T;
+  let present = 0;
+  while (present < read.length && !values.has(present)) present++;
+  if (present === read.length) return undefined;
+  const first = values.at(present) as T;
   if (!isValue(first as MaybeValue<unknown>)) {
-    let same = true;
+    let same = present === 0;
     for (let i = 1; same && i < read.length; i++)
       same = Object.is(values.at(i), first);
     if (same) return first;
-    return numeric ? undefined : codesOf(values, (v) => typeof v === "string");
+    return numeric ? DISAGREE : codesOf(values, (v) => typeof v === "string");
   }
   const one = first as MaybeValue<any>;
-  if (!isPlain(one)) return undefined;
+  if (!isPlain(one)) return DISAGREE;
   const plain = (v: MaybeValue<any>) =>
     v === one || (isValue(v) && isPlain(v) && alike(v, one));
   if (numeric) {
@@ -356,24 +387,31 @@ export const channelOver = <T>(
     for (let i = 0; i < read.length; i++) {
       // The values made of numbers that were read (`of`) differ in their
       // datum alone, which is that number.
+      if (!values.has(i)) {
+        numbers[i] = NaN;
+        continue;
+      }
       const v = read[i] as MaybeValue<any>;
       const n = of !== undefined ? v : plain(v) ? getValue(v) : undefined;
-      if (!Number.isFinite(n)) return undefined;
+      if (!Number.isFinite(n)) return DISAGREE;
       numbers[i] = n;
     }
     const column = new DataColumn(numbers, one);
     const { min, max } = column.range;
-    return min === max ? first : (column as T);
+    return min === max && !column.hasGaps ? first : (column as T);
   }
-  return codesOf(values, (v) => plain(v as MaybeValue<any>));
+  return codesOf(values, (v) => v === undefined || plain(v as MaybeValue<any>));
 };
 
-/** `values`, one per row, as a column of codes, or undefined when `holds`
+/** What a row with no value is told by. */
+const GAP = Symbol("no value");
+
+/** `values`, one per row, as a column of codes, or {@link DISAGREE} when `holds`
  *  says that the column cannot hold one of them. */
 const codesOf = <T>(
   values: PerGroup<T>,
   holds: (value: T) => boolean
-): OverRows<T> | undefined => {
+): OverRows<T> | typeof DISAGREE => {
   const { read, of } = values;
   const codes = new Uint32Array(read.length);
   const distinct: T[] = [];
@@ -382,17 +420,18 @@ const codesOf = <T>(
   // for each different one.
   const codeOfRead = new Map<unknown, number>();
   for (let i = 0; i < read.length; i++) {
-    let code = codeOfRead.get(read[i]);
+    const has = values.has(i);
+    let code = codeOfRead.get(has ? read[i] : GAP);
     if (code === undefined) {
       const value = values.at(i) as T;
-      if (!holds(value)) return undefined;
-      const key = getValue(value as MaybeValue<any>);
+      if (!holds(value)) return DISAGREE;
+      const key = has ? getValue(value as MaybeValue<any>) : GAP;
       code = codeOf.get(key);
       if (code === undefined) {
         codeOf.set(key, (code = distinct.length));
         distinct.push(value);
       }
-      if (of !== undefined) codeOfRead.set(read[i], code);
+      if (of !== undefined) codeOfRead.set(has ? read[i] : GAP, code);
     }
     codes[i] = code;
   }

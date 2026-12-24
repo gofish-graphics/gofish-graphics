@@ -433,6 +433,13 @@ The passes read the node like this:
   row has its own datum (`rowDatum`) and an id, the node's `uid` and the row
   (`rowId`; `drawerOf` reads both back off it). A coordinate space that
   leaves out what lies past its frame, or behind its surface, leaves out rows.
+- A row that some channel has **no value** in draws nothing
+  (`INTERNAL_emitNothing`, given the row), and a connector still goes
+  through its place. In a `DataColumn` such a row is NaN, and `at` reads it as
+  undefined. If the size is what is missing, the row does what a mark with no
+  size does. It claims nothing, and layout gives it the room of the whole plot,
+  centered on its datum. Where that room has no size (a coordinate space with no
+  `w` or `h`), the row has no place, and the node's box leaves it out.
 - A **connector** goes through one point per row of each operand, so a line
   over ten thousand rows has one operand.
 

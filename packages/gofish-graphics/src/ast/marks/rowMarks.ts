@@ -17,7 +17,7 @@
  * nothing in a spec says which it is. {@link oneMark} decides.
  */
 import { isValue, type MaybeValue } from "../data";
-import { channelOver, rangeOf, type PerGroup } from "../columns";
+import { channelOver, DISAGREE, rangeOf, type PerGroup } from "../columns";
 import { subset, type Split } from "../rowTable";
 import type { SplitKey } from "../datumProjection";
 import { copyColumnTypes } from "../schema";
@@ -66,13 +66,16 @@ export class HeldRows {
     /** The datum of a row. */
     readonly datum: (row: number) => any,
     readonly columns: Readonly<Record<string, unknown>>,
-    readonly notes: readonly Diagnostic[]
+    readonly notes: readonly Diagnostic[],
+    /** The rows that some channel of the mark has no value in: they keep
+     *  their place and draw nothing. */
+    readonly silent: Uint32Array
   ) {}
 
   /** `count` rows with no data of their own (labels, whose data is their
    *  marks'). */
   static withoutData(count: number): HeldRows {
-    return new HeldRows(count, () => undefined, {}, []);
+    return new HeldRows(count, () => undefined, {}, [], new Uint32Array());
   }
 }
 
@@ -161,17 +164,19 @@ export class PlacedRows {
  *   one, which is a design question and changes the picture.
  * - A channel of the mark needs its row's own node (the mark's own answer,
  *   `RowLeaf.node`): an `effect`, a `live()` value, a callback in
- *   Python, a pattern, a position of its own, or no value in some row, which
- *   leaves that mark undrawn.
+ *   Python, a pattern, or a position of its own. A row that some channel has
+ *   no value in needs none: its mark keeps its place and draws nothing
+ *   ({@link HeldRows.silent}).
  * - The rows disagree about what a channel is: data in one row and a literal
  *   in another, or literal numbers that differ, which no column holds
  *   (`channelOver`). Literal colors may differ, but not where a color is `none`
  *   in only some rows: whether a shape has a fill is one answer for all.
  * - The mark's size on an axis is no number of its own: a percent or `fr` is
- *   a share of a room, and a mark with no size fills the room it is given, so
- *   each is laid out where the row is placed. A size in pixels, or in data of
- *   any unit, is a number: a glyph's (`GoFishNode.isGlyph`) or a length of
- *   the axis, half on each side of the row's datum.
+ *   a share of a room, and a mark with no size, or with a size that has no
+ *   value in any row, fills the room it is given, so each is laid out where
+ *   the row is placed. A size in pixels, or in data of any unit, is a
+ *   number: a glyph's (`GoFishNode.isGlyph`) or a length of the axis, half on
+ *   each side of the row's datum.
  * - A size in data is less than 0 in some row.
  *   TODO: an ellipse with a negative radius lays out a box of negative size,
  *   which a parent and its own center place apart. Once it keeps a box of
@@ -222,7 +227,7 @@ function placedRows(
   const [cx, cy] = centers.map((values) =>
     channelOver(all ? values : values.picked(kept), true)
   );
-  if (![cx, cy].every((c) => c !== undefined && isValue(c)))
+  if (![cx, cy].every((c) => c !== DISAGREE && isValue(c)))
     return needsNodes("a position is no number of data");
   const placed = all ? groups : groups.picked(kept);
   const rowsOf = ({ list, at }: ReturnType<RowGroups["rows"]>) =>

@@ -1401,7 +1401,7 @@ function applyChannel(
   if (perEntry && entries !== undefined) {
     /** `accessor` over each entry's rows. */
     const over = (accessor: any): PerGroup<any> =>
-      inferOver(type, accessor, entries, column ?? {}, site, false) ??
+      inferOver(type, accessor, entries, column ?? {}, site) ??
       new PerGroup(
         Array.from(entries.values(), (items) =>
           CHANNEL_INFER[type](accessor, items, column, site)

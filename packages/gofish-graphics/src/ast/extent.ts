@@ -121,7 +121,7 @@ export const greatestSize = (size: MaybeValue<number>): number => {
  * the hull of the rows' claims, the envelope of one line per row, `(at +
  * a·size/2)·σ + b·size/2`, less the lines another row's covers at every σ
  * (one at least as steep and as high). So lengths of the axis are the one
- * line of the row that reaches the farthest.
+ * line of the row that reaches the farthest. A row with no size is a point.
  */
 export const centeredExtent = (
   center: MaybeValue<number>,
@@ -130,7 +130,7 @@ export const centeredExtent = (
   rows: number
 ): Extent => {
   const { slope: a, intercept: b } = unit;
-  const half = valuesOver(size, rows).map((v) => Math.abs(v) / 2);
+  const half = valuesOver(size, rows).map((v) => Math.abs(v || 0) / 2);
   const place = valuesOver(center, rows);
   // The side that reaches along `sign`, from the steepest line down.
   const side = (sign: 1 | -1): Pwl.Value => {

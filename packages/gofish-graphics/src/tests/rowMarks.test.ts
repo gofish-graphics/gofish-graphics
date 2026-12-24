@@ -283,9 +283,7 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
   "a length in a ratio with the other axis": (d, m) =>
     chart(d)
       .flow(at)
-      .mark(
-        m(ellipse({ w: (r: any) => r.x / 10, aspectRatio: 2 } as any))
-      ),
+      .mark(m(ellipse({ w: (r: any) => r.x / 10, aspectRatio: 2 } as any))),
   "lengths, some of them 0": (d, m) =>
     chart(d)
       .flow(at)
@@ -512,6 +510,222 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
   );
 }
 
+/* --------------------- rows some channel has no value in ------------------ */
+
+/** Specs over `d`, whose `v` and `w` are null in some rows. `w` is a length
+ *  of the x axis. */
+const missing: Record<string, (d: any[], m: (mark: any) => any) => any> = {
+  "a radius": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }))),
+  "an area, with a tooltip": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ area: "v", stroke: "k" }).tooltip())),
+  "a width beside pixels": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: "v", h: 3, stroke: "black", strokeWidth: 2 }))),
+  "a width and a height": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: "v", h: "w" }))),
+  "a width in a ratio with the height": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(ellipse({ w: "v", aspectRatio: 2 }))),
+  "the width of a circle": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ w: "w" }))),
+  "a length of its axis": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: "w", h: 3, fill: "k" }))),
+  "a color from a mean": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: 3, fill: field("v").mean() }))),
+  "a stroke from a mean, in the fill's color elsewhere": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(
+        m(rect({ w: 5, h: 5, fill: "k", stroke: field("v").mean() } as any))
+      ),
+  "an opacity from a mean": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: 3, opacity: field("o").mean() } as any))),
+  "groups of rows": (d, m) =>
+    chart(d)
+      .flow(scatter({ by: "pair", x: "x", y: "y" }))
+      .mark(m(circle({ r: field("v").mean() }))),
+  "a radius in polar": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }))),
+  "a width in polar": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(rect({ w: "v", h: 4 }))),
+  "a height in polar": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(rect({ w: 4, h: "v" }))),
+  "lengths of the space in polar": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(rect({ w: "w", h: 4 }))),
+  "a radius on a map": (d, m) =>
+    chart(d, {
+      coord: Coord.geo("equalEarth", { lon: [0, 50], lat: [0, 30] }),
+    })
+      .flow(at)
+      .mark(m(circle({ r: "v" }))),
+  "a radius in a wavy space": (d, m) =>
+    chart(d, { coord: Coord.wavy() })
+      .flow(at)
+      .mark(m(circle({ r: "v" }))),
+  "in a spread": (d, m) =>
+    chart(d)
+      .flow(spread({ by: "k", dir: "x" }), at)
+      .mark(m(circle({ r: "v", fill: "k" }))),
+  "in a spread, lengths": (d, m) =>
+    chart(d)
+      .flow(spread({ by: "k", dir: "x" }), at)
+      .mark(m(rect({ w: "w", h: "v" }))),
+  "in groups, each with an outline": (d, m) =>
+    chart(d)
+      .flow(group({ by: "k" }), enclose({ padding: 2 }), at)
+      .mark(m(circle({ r: "v" }))),
+  "under a line in the color of the first": (d, m) =>
+    chart(d)
+      .flow(scatter({ x: "t", y: "y" }))
+      .mark(m(circle({ r: 3, fill: field("v").mean() } as any)))
+      .layer(line()),
+  "under a line": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" })))
+      .layer(line()),
+  "a line of blanks": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(blank({ w: 2, h: "v" })))
+      .layer(ribbon()),
+  "a selection of them": (d, m) =>
+    layer([
+      chart(d)
+        .flow(at)
+        .mark(m(circle({ r: "v" }).name("m"))),
+      chart(selectAll("m"))
+        .flow(group({ by: "t" }))
+        .mark(enclose({ padding: 1 })),
+    ]),
+  "a label beside each": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }).label("t"))),
+  "a label above each": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(
+        m(rect({ w: "v", h: "v" }).label("t", { placement: "outset-top" }))
+      ),
+  "a label above each, beside a legend": (d, m) =>
+    chart(d, { axes: true })
+      .flow(at)
+      .mark(
+        m(circle({ r: "v", fill: "k" }).label("t", { placement: "outset-top" }))
+      ),
+  "a label in polar": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(circle({ r: "v" }).label("t"))),
+  "ordered and hidden": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(
+        m(
+          circle({ r: "v", fill: "k" })
+            .zOrder((r: any) => -r[0].t)
+            .hidden((r: any) => r[0].k === "b")
+        )
+      ),
+  "in a mask": (d, m) =>
+    intersect([
+      rect({ w: 100, h: 80, fill: "gold" }),
+      chart(d)
+        .flow(at)
+        .mark(m(circle({ r: "v" }))),
+    ] as any),
+  "beside a chart of the same rows": (d, m) =>
+    spread({ dir: "x", spacing: 9 }, [
+      chart(d)
+        .flow(at)
+        .mark(m(circle({ r: "v" }))),
+      chart(d).flow(at).mark(dot),
+    ]),
+};
+/** The rows with no value: the first, the last two, one that has the least and
+ *  the greatest place, and all but one. */
+const gaps: Record<string, (i: number, n: number) => boolean> = {
+  "the first": (i) => i === 0,
+  "the last two": (i, n) => i > n - 3,
+  "every third": (i) => i % 3 === 1,
+  "all but the last": (i, n) => i < n - 1,
+};
+for (const [name, spec] of Object.entries(missing))
+  for (const [where, isGap] of Object.entries(gaps))
+    for (const size of [{ w: 300, h: 200, axes: true }, { axes: false }]) {
+      const d = some.slice(0, 12).map((r, i) => ({
+        ...r,
+        ...(i === 0 && { x: 130, y: -20 }),
+        v: isGap(i, 12) ? null : r.v,
+        w: isGap(i, 12) ? null : r.x / 9,
+        o: isGap(i, 12) ? null : r.v / 20,
+      }));
+      const draw = async (m: (mark: any) => any) => {
+        const doc = await (spec(d, m) as any).toDisplayList(size);
+        const { w, h } = doc.viewport;
+        return [{ kind: "rect", x: 0, y: 0, w, h } as Item, ...items(doc)];
+      };
+      const label = `${name}: ${where} with no value, ${JSON.stringify(size)}`;
+      const a = await draw(same);
+      // A row that fills a room with no size has no place, and a node per row
+      // has no layout for the label beside one: its solve throws. One node
+      // draws the rest.
+      if (name === "a label in polar" && size.w === undefined) {
+        const threw = await draw(each).then(
+          () => false,
+          () => true
+        );
+        const left = d.filter((r) => r.v !== null).length;
+        const of = (kind: string) => a.filter((item) => item.kind === kind);
+        check(
+          label,
+          threw &&
+            !JSON.stringify(a).includes("null") &&
+            of("ellipse").length === left &&
+            of("text").length === left,
+          a
+        );
+        continue;
+      }
+      check(label, sameDrawing(a, await draw(each)));
+    }
+for (const [name, spec] of Object.entries(missing)) {
+  const d = some.map((r, i) => ({
+    ...r,
+    v: i % 5 ? r.v : null,
+    w: i % 5 ? r.x : null,
+    o: i % 5 ? r.v / 20 : null,
+  }));
+  const { rows: held } = await built(spec(d, same));
+  check(`${name}: one node holds them`, held > 1, held);
+}
+
 /* ---------------------- the cases with a node per row --------------------- */
 
 const onSome = (...flow: any[]) => (chart(some) as any).flow(...flow);
@@ -539,8 +753,8 @@ const perRow: Record<string, any> = {
   "three coordinates": (chart(some, { coord: Coord.ternary() }) as any)
     .flow(scatter({ dims: { a: "x", b: "y", c: "v" } }))
     .mark(dot),
-  "a channel with no value in a row": (
-    chart(some.map((r, i) => (i === 3 ? { ...r, v: null } : r))) as any
+  "a size with no value in any row": (
+    chart(some.map((r) => ({ ...r, v: null }))) as any
   )
     .flow(at)
     .mark(circle({ r: "v" })),
@@ -1067,9 +1281,9 @@ for (const [name, spec] of Object.entries(readers)) {
   );
   const drawnRows = placed.filter((r) => r.x !== null);
   const heldBy = async (spec: any) =>
-    [
-      ...breadthFirst(await resolveMarkResult(spec, new LayerContext())),
-    ].find((n) => (n as GoFishNode).rowCount > 1) as GoFishNode;
+    [...breadthFirst(await resolveMarkResult(spec, new LayerContext()))].find(
+      (n) => (n as GoFishNode).rowCount > 1
+    ) as GoFishNode;
   const node = await heldBy(
     chart(placed as any)
       .flow(at)

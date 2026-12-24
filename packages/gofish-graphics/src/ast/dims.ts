@@ -3,6 +3,7 @@ import type { Coordinate } from "./coordinateTransforms/coord";
 import type { HasUnit } from "./schema";
 import { PIXEL, sameUnit } from "./measure";
 import { isValue, scaleValue, type MaybeValue } from "./data";
+import { hasGap, inRow } from "./columns";
 import {
   pointOf,
   type CoordinateMap,
@@ -376,6 +377,10 @@ export const elaborateOwnDims = <T>(
    *  ({@link AspectLock}) has the other axis's data size times the ratio.
    *  Read live, after the `dims` option is merged. */
   dataSize: (axis: 0 | 1) => T | undefined;
+  /** Its box on an axis in one of the rows it holds ({@link inRow}). In a row
+   *  with no size there it embeds, as every box with no size does
+   *  (`GoFishNode.resolveEmbedding`). */
+  boxIn: (axis: 0 | 1, row: number) => Interval<OwnSize<T>>;
   bind: (node: {
     ownDims?: OwnDims<unknown>;
     dataSize: (axis: 0 | 1) => unknown;
@@ -410,6 +415,10 @@ export const elaborateOwnDims = <T>(
   return {
     dims,
     dataSize,
+    boxIn: (axis, row) => ({
+      ...inRow(dims[axis], row),
+      embedded: hasGap(dataSize(axis), row) || dims[axis].embedded,
+    }),
     bind: (node) => {
       node.ownDims = dims as OwnDims<unknown>;
       node.dataSize = dataSize;

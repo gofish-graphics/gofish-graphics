@@ -68,6 +68,7 @@ import {
   at,
   CodeColumn,
   distinctValues,
+  hasGap,
   rangeOf,
   type OverRows,
 } from "./columns";
@@ -178,6 +179,7 @@ import {
   impliedExtents,
   centeredExtent,
   greatestSize,
+  hullExtent,
   Extent,
   padExtent,
   scalesWithSigma,
@@ -1388,6 +1390,14 @@ export const axisOverrideOf = (
 /** The rows of a node that holds one. */
 const ONE_ROW: readonly number[] = [0];
 
+/** Whether a laid out row has a place on both axes. One that fills a room
+ *  with no size has none, nor has a label beside it. */
+const hasPlace = (laid: { dims: Dimensions; transform: Transform }): boolean =>
+  laid.dims.every(
+    ({ min }, axis) =>
+      !Number.isNaN(min! + (laid.transform.translate[axis] ?? 0))
+  );
+
 /** The box a mark's options state, as it is now. */
 const statedDims = (node: GoFishNode) => node.ownDims?.map((d) => ({ ...d }));
 
@@ -1502,7 +1512,8 @@ export class GoFishNode {
    *  then on y. Undefined for one row, whose box is the node's. */
   public _rowBoxes?: Float64Array;
   /** Each row's pixel size on x and y where it is a point of its space
-   *  ({@link pointSize}). Undefined where no row is, and for one row. */
+   *  ({@link pointSize}), and NaN where it is none. Undefined where no row is,
+   *  and for one row. */
   private _rowInk?: Float64Array;
   /** Paint-time reactive channels (a `live()` value per channel), stamped by the
    *  mark builders at resolve. Baked into the `liveSlots` side table at lower
@@ -1869,6 +1880,9 @@ export class GoFishNode {
    *  Layout size is separate from drawn size (#493), as a CSS box's ink
    *  overflow or a Typst box's `outset` is. */
   public inkOn?: [boolean, boolean];
+  /** Per axis, the rows this node holds that are ink there, as {@link inkOn}
+   *  is of a whole node: they draw, but its box leaves them out. */
+  public inkRows?: Size<ReadonlySet<number>>;
   /** The text that describes each row of this node, written as the `title`
    *  of the items the row draws itself (a mark's `.tooltip()` content), or of
    *  all its items when it draws none itself. A static drawing shows it on
@@ -3303,8 +3317,9 @@ export class GoFishNode {
     claim: Size<Extent | undefined>,
     row?: number
   ): Size<Extent | undefined> {
+    const point = row === undefined ? this.pointSize : this.pointIn(row);
     return claim.map((e, dim) => {
-      if (e === undefined || this.pointSize[dim] === undefined) return e;
+      if (e === undefined || point[dim] === undefined) return e;
       const center = this.ownCenter(dim as 0 | 1, row);
       if (center !== undefined) return impliedExtent(pointAt(center));
       const middle = extentMiddle(e);
@@ -3321,7 +3336,7 @@ export class GoFishNode {
     return ([0, 1] as const).map((axis) => ({
       min: boxes[4 * row + 2 * axis],
       size: boxes[4 * row + 2 * axis + 1],
-      embedded: this.intrinsicDims![axis].embedded,
+      embedded: this.fillsIn(axis, row) || this.intrinsicDims![axis].embedded,
     }));
   }
 
@@ -3361,6 +3376,7 @@ export class GoFishNode {
     return this.localRowDims(row)?.map((d, dim) => {
       if (this.pointSize[dim] === undefined) return d;
       const ink = this._rowInk?.[2 * (row ?? 0) + dim] ?? this.pointSize[dim];
+      if (Number.isNaN(ink)) return d;
       const mid = d.min ?? 0;
       return { ...d, min: mid - ink / 2, size: ink };
     });
@@ -3496,6 +3512,13 @@ export class GoFishNode {
     return this._oneSided ? this.children.slice(0, 1) : this.children;
   }
 
+  /** Whether this mark has no size of its own on `dim` in row `row`, or, with
+   *  no `row`, in some of the rows it holds. That row fills the room the mark
+   *  is given, as a mark with no size does. */
+  private fillsIn(dim: 0 | 1, row?: number): boolean {
+    return hasGap(this.dataSize(dim), row);
+  }
+
   /** The claim of one row ({@link resolveExtent}): the steps of the claim of
    *  a leaf with a size of its own, which every mark that holds rows is
    *  (`marks/rowMarks.ts`), read over that row. */
@@ -3503,6 +3526,15 @@ export class GoFishNode {
     this.resolveExtent();
     if (!hasUnits())
       return withUnits(this.walkUnits(), () => this.rowClaim(row));
+    const claim = this.bareRowClaim(row);
+    const o = this.claimedOverhang;
+    return o === 0
+      ? claim
+      : (claim.map((e) => e && padExtent(e, o)) as Size<Extent | undefined>);
+  }
+
+  /** {@link rowClaim} less the mark's outline. */
+  private bareRowClaim(row: number): Size<Extent | undefined> {
     const own = this._resolveExtent(
       [],
       [],
@@ -3511,11 +3543,9 @@ export class GoFishNode {
       this.constraints,
       row
     );
-    const claim = this.pointClaim(this.glyphClaim(own, row), row);
-    const o = this.claimedOverhang;
-    return o === 0
-      ? claim
-      : (claim.map((e) => e && padExtent(e, o)) as Size<Extent | undefined>);
+    return this.pointClaim(this.glyphClaim(own, row), row).map((e, dim) =>
+      this.fillsIn(dim as 0 | 1, row) ? undefined : e
+    ) as Size<Extent | undefined>;
   }
 
   /**
@@ -3579,6 +3609,19 @@ export class GoFishNode {
     }) as [number | undefined, number | undefined];
     this.pointSize = this.pointSizes(pixels);
     const extent = this.pointClaim(glyph);
+    // Where the rows are points, one with no size on an axis is none, and its
+    // size on the other can be a length ({@link pointIn}).
+    if (this.isPoint() && (this.fillsIn(0) || this.fillsIn(1))) {
+      const lengths: Size<Extent | undefined>[] = [];
+      for (let row = 0; row < this.rowCount; row++)
+        if (this.fillsIn(0, row) || this.fillsIn(1, row))
+          lengths.push(this.bareRowClaim(row));
+      for (const dim of [0, 1] as const)
+        extent[dim] &&= hullExtent([
+          extent[dim],
+          ...lengths.flatMap((claim) => claim[dim] ?? []),
+        ]);
+    }
     if (this._plotExtent !== undefined)
       this._plotExtent =
         this._plotExtent === own
@@ -3654,7 +3697,8 @@ export class GoFishNode {
     // room: it fills, or it has no scope of its own and some child reads
     // the room it hands that child.
     this._claimMemo.reads = ([0, 1] as const).map((dim) => {
-      if (this.children.length === 0) return this._claimMemo.fills![dim];
+      if (this.children.length === 0)
+        return this._claimMemo.fills![dim] || this.fillsIn(dim);
       const own = this.ownsScope(dim);
       return (
         !own &&
@@ -4790,15 +4834,19 @@ export class GoFishNode {
     const layRow = (row: number) =>
       this.settle(
         this._layout(size, oriented, this.children, this, fitted, row),
-        direction
+        direction,
+        this.pointIn(row)
       );
-    const { ink, ...first } = layRow(0);
+    // The first row that has a place gives the others their frame.
+    let frame = layRow(0);
+    for (let row = 1; row < this.rowCount && !hasPlace(frame); row++)
+      frame = layRow(row);
+    const { ink, ...first } = frame;
     this.intrinsicDims = first.dims;
     this.transform = first.transform;
     this.renderData = first.renderData;
-    this.pointSize = ink;
-    if (this.rowCount > 1)
-      this.joinRows(layRow, { size, scales: oriented, direction, fitted });
+    if (this.rowCount === 1) this.pointSize = ink;
+    else this.joinRows(layRow, { size, scales: oriented, direction, fitted });
     this._geometry = undefined;
     this._rowGeometries.clear();
     this._paintedStyles = [];
@@ -4826,12 +4874,24 @@ export class GoFishNode {
     return orientView(this, parentDirection);
   }
 
+  /** {@link pointSize} for row `row` alone: a row with no size of its own on
+   *  an axis is no point there, nor on the other where its size is a length. */
+  private pointIn(row: number): GoFishNode["pointSize"] {
+    const sizes = this.pointSize.map((size, dim) =>
+      this.fillsIn(dim as 0 | 1, row) ? undefined : size
+    ) as GoFishNode["pointSize"];
+    return sizes.every((size, dim) => size === this.pointSize[dim])
+      ? sizes
+      : this.pointSizes(sizes);
+  }
+
   /** One run of a node's layout, in pixels: its box and translate, with
-   *  each axis it is a point on ({@link pointSize}) at size 0, and the size
-   *  it is drawn at there (`ink`). */
+   *  each axis it is a point on (`ink`, {@link pointSize}) at size 0, and the
+   *  size it is drawn at there, which it writes to `ink`. */
   private settle(
     laid: ReturnType<Layout>,
-    direction: AxisDirection
+    direction: AxisDirection,
+    ink: GoFishNode["pointSize"]
   ): {
     dims: Dimensions;
     transform: Transform;
@@ -4843,7 +4903,6 @@ export class GoFishNode {
       elaborateTransform(laid.transform),
       direction
     );
-    const ink: [number | undefined, number | undefined] = [...this.pointSize];
     // A point of its space lays out at size 0 (`pointSize`, `drawnDims`),
     // with its origin at the point. A position of its own is where the point
     // is, whichever part of its box it names: its pixels are no length of
@@ -4882,8 +4941,9 @@ export class GoFishNode {
       {
         ...given,
         dims: statedDims(this),
-        pointSize: this.pointSize,
+        pointOn: this.pointSize.map((size) => size !== undefined),
         units: [this.measuredIn(0), this.measuredIn(1)],
+        ink: this.inkRows?.map((rows) => [...rows]),
         read: this._rowGiven?.(),
       },
       () => this.rowBoxes(layRow)
@@ -4902,7 +4962,9 @@ export class GoFishNode {
   /** Each row's box and pixel size ({@link _rowBoxes}, {@link _rowInk}), the
    *  greatest pixel size, and the hull of the boxes. */
   private rowBoxes(layRow: (row: number) => ReturnType<GoFishNode["settle"]>) {
-    const pointSize: GoFishNode["pointSize"] = [...this.pointSize];
+    const pointSize = this.pointSize.map(
+      (size) => size && 0
+    ) as GoFishNode["pointSize"];
     const boxes = new Float64Array(4 * this.rowCount);
     const inks = this.isPoint()
       ? new Float64Array(2 * this.rowCount)
@@ -4918,7 +4980,11 @@ export class GoFishNode {
         // A node something else places (a label) has no origin yet, which
         // its rows then share.
         const shift = at === from ? 0 : at! - from!;
-        if (Number.isNaN(shift) || min === undefined || size === undefined)
+        if (
+          (at === undefined) !== (from === undefined) ||
+          min === undefined ||
+          size === undefined
+        )
           throw new Error(
             `[gofish] ${this.type}: a mark that holds rows places each by ` +
               `its own data, but row ${row} has no place on axis ${axis}.`
@@ -4926,13 +4992,16 @@ export class GoFishNode {
         const start = min + shift;
         boxes[4 * row + 2 * axis] = start;
         boxes[4 * row + 2 * axis + 1] = size;
-        lo[axis] = Math.min(lo[axis], start);
-        hi[axis] = Math.max(hi[axis], start + size);
+        // A row with no place takes no room ({@link hasPlace}).
+        if (!Number.isNaN(start) && this.inkRows?.[axis].has(row) !== true) {
+          lo[axis] = Math.min(lo[axis], start);
+          hi[axis] = Math.max(hi[axis], start + size);
+        }
         if (inks !== undefined) {
-          const px = ink[axis] ?? 0;
-          inks[2 * row + axis] = px;
+          const px = ink[axis];
+          inks[2 * row + axis] = px ?? NaN;
           if (pointSize[axis] !== undefined)
-            pointSize[axis] = Math.max(pointSize[axis], px);
+            pointSize[axis] = Math.max(pointSize[axis], px ?? 0);
         }
       }
     }

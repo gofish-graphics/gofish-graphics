@@ -160,7 +160,10 @@ more than ten thousand dots.
   it reads through the ref (`localRowDims`). Then one relation between the two
   nodes' origins places every label.
 - **Claim.** The claim is the hull of the boxes of all the rows, each beside
-  what its row of the mark claims (`rowExtents` in `solver/plan.ts`).
+  what its row of the mark claims (`rowExtents` in `solver/plan.ts`). A row
+  whose size has no value claims nothing, so its label is ink
+  (`GoFishNode.inkRows`): it is drawn, but neither the claim nor the node's box
+  holds it.
 - **Drawing.** The node lowers to one `labels` item (`lowerRows` in
   `labelNode.tsx`), which holds the start, the text, the angle and the color of
   every label in arrays (see [Items held as

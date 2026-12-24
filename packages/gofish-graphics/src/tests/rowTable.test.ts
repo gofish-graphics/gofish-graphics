@@ -772,55 +772,32 @@ async function main() {
             eager.map(([, g]) => one(make(), g, column, "site"))
           );
           const over = attempt(() =>
-            inferOver(
-              type as any,
-              make(),
-              fresh(),
-              column,
-              "site",
-              false
-            )?.list()
+            inferOver(type as any, make(), fresh(), column, "site")?.list()
           );
           if (over !== text(undefined) && over !== expected)
             differ += `${type} ${channel}: ${over.slice(0, 200)} vs ${expected.slice(0, 200)}`;
         }
-        for (const [channel, type, f] of functions)
-          for (const all of [false, true]) {
-            const run = (go: (f: any) => unknown): string => {
-              const seen: number[] = [];
-              const result = attempt(() =>
-                go((...args: any[]) => {
-                  seen.push(args.length === 1 ? args[0].id : NaN);
-                  return f(args[0]);
-                })
-              );
-              return `${result} ${seen}`;
-            };
-            const one = (CHANNEL_INFER as any)[type];
-            const expected = run((f) => {
-              const values: unknown[] = [];
-              for (const [, g] of eager) {
-                values.push(one(f, g, {}, "site"));
-                if (all && values.at(-1) === undefined) break;
-              }
-              return values;
-            });
-            const over = run((f) => {
-              const values = inferOver(
-                type as any,
-                f,
-                fresh(),
-                {},
-                "site",
-                all
-              )!;
-              const list = values.list();
-              const end = all ? list.indexOf(undefined) : -1;
-              return end < 0 ? list : list.slice(0, end + 1);
-            });
-            if (over !== expected)
-              differ += `${type} ${channel}: ${over.slice(0, 200)} vs ${expected.slice(0, 200)}`;
-          }
+        for (const [channel, type, f] of functions) {
+          const run = (go: (f: any) => unknown): string => {
+            const seen: number[] = [];
+            const result = attempt(() =>
+              go((...args: any[]) => {
+                seen.push(args.length === 1 ? args[0].id : NaN);
+                return f(args[0]);
+              })
+            );
+            return `${result} ${seen}`;
+          };
+          const one = (CHANNEL_INFER as any)[type];
+          const expected = run((f) =>
+            eager.map(([, g]) => one(f, g, {}, "site"))
+          );
+          const over = run((f) =>
+            inferOver(type as any, f, fresh(), {}, "site")!.list()
+          );
+          if (over !== expected)
+            differ += `${type} ${channel}: ${over.slice(0, 200)} vs ${expected.slice(0, 200)}`;
+        }
         check(
           `${name}: a channel over the split is each group's`,
           differ === "",
@@ -831,8 +808,8 @@ async function main() {
     const unread = splitEntries(undefined, lists[1][1]);
     let made = 0;
     unread.tagged(() => made++);
-    inferOver("pos", "x", unread, {}, "site", true);
-    inferOver("pos", (r: Row) => r.x, unread, {}, "site", true);
+    inferOver("pos", "x", unread, {}, "site");
+    inferOver("pos", (r: Row) => r.x, unread, {}, "site");
     check("a channel over a split makes no list", made === 0, String(made));
     unread.at(5);
     unread.at(5);

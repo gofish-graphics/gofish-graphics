@@ -52,7 +52,7 @@ import {
   type HiddenValue,
 } from "./marks/createOperator";
 import { isValue } from "./data";
-import { CodeColumn, PerGroup, channelOver } from "./columns";
+import { CodeColumn, DISAGREE, PerGroup, channelOver } from "./columns";
 import { inks } from "./geometry/outline";
 import {
   HeldRows,
@@ -629,14 +629,14 @@ function buildCreatedMark(
       noValue: markValue !== undefined && hasNoValue(channelType, value),
     };
   };
-  // {@link read} over each of `groups`, or undefined when a data channel has
-  // no value over one of them.
+  // {@link read} over each of `groups`, undefined for one a data channel has no
+  // value over.
   const overGroups = (
     propName: string,
     markValue: any,
     groups: RowGroups,
     column: ColumnInfo
-  ): PerGroup | undefined => {
+  ): PerGroup => {
     const type = channelTypeOf(channels[propName]);
     // An option that is no channel is the same for every group.
     if (type === undefined)
@@ -646,18 +646,17 @@ function buildCreatedMark(
       markValue,
       groups,
       column,
-      channelSite(serialize ?? "mark", propName, markValue),
-      true
+      channelSite(serialize ?? "mark", propName, markValue)
     );
-    if (values !== undefined)
-      return markValue === undefined || values.complete ? values : undefined;
-    const each: unknown[] = [];
-    for (const group of groups.values()) {
-      const { value, noValue } = read(propName, markValue, group, column);
-      if (noValue) return undefined;
-      each.push(value);
-    }
-    return new PerGroup(each);
+    return (
+      values ??
+      new PerGroup(
+        Array.from(
+          groups.values(),
+          (group) => read(propName, markValue, group, column).value
+        )
+      )
+    );
   };
   const baseMark: Mark<any> = async (
     d: unknown[],
@@ -781,27 +780,36 @@ function buildCreatedMark(
         const [columns, notes] = collectNotes(() =>
           withRegistrar(context.registrar, () => {
             const props: Record<string, any> = {};
+            // The rows a data channel has no value in, which draw nothing.
+            const silent = new Set<number>();
             for (const [propName, option] of Object.entries(channelOpts)) {
               if (propName === "debug") continue;
               const column = resolveColumn(data, option);
               const values = overGroups(propName, option, groups, column);
-              if (values === undefined)
-                return needsNodes("a channel has no value in a row");
+              if (option !== undefined && !values.complete)
+                for (let row = 0; row < values.length; row++)
+                  if (!values.has(row)) silent.add(row);
               const kind = channels[propName];
               const over = channelOver(values, NUMERIC_CHANNELS.has(kind));
-              if (over === undefined && values.at(0) !== undefined)
+              if (over === DISAGREE)
                 return needsNodes("the rows disagree about a channel");
               // A shape has an outline and a fill, or none, for all its rows.
               if (over instanceof CodeColumn && !over.distinct.every(inks))
                 return needsNodes("a color is none in some rows");
               props[propName] = over;
             }
-            return props;
+            return { props, silent: Uint32Array.from(silent) };
           })
         );
         return isNeedsNodes(columns)
           ? columns
-          : new HeldRows(groups.size, (row) => groups.at(row), columns, notes);
+          : new HeldRows(
+              groups.size,
+              (row) => groups.at(row),
+              columns.props,
+              notes,
+              columns.silent
+            );
       }
     );
     if (isNeedsNodes(rows)) return rows;
@@ -815,6 +823,7 @@ function buildCreatedMark(
     );
     keepNotes(node, [...rows.notes, ...notes]);
     node.holdRows(rows);
+    rows.silent.forEach((row) => node.INTERNAL_emitNothing(row));
     return sealComponent(node, data);
   };
   withMarkKind(baseMark, kind);

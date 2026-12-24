@@ -285,9 +285,9 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
   const markRow = (row: number) => mark?.rows?.[row] ?? 0;
 
   // The claim of the labels a position string seats: on each axis, the hull
-  // of their boxes, each beside its mark's own claim. Undefined on an axis
-  // where the claim walk does not know where the mark lands: the labels are
-  // ink there.
+  // of their boxes, each beside its mark's own claim. A label is ink on an
+  // axis where the claim walk does not know where its mark lands. The claim is
+  // undefined where that is every label, and the node is then ink there.
   const seatedClaim = (): Size<Extent | undefined> => {
     const target = mark?.ref.targetNode;
     if (mark?.moves === undefined || target === undefined)
@@ -300,11 +300,15 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
     const reach = [0, 1].map(() => ({
       before: [] as Pwl.Value[],
       after: [] as Pwl.Value[],
+      ink: new Set<number>(),
     }));
     for (let row = 0; row < rows; row++) {
       const halves = laidOutHalf(row);
       extents(markRow(row)).forEach((e, axis) => {
-        if (e === undefined) return;
+        if (e === undefined) {
+          reach[axis].ink.add(row);
+          return;
+        }
         const [lo, hi] =
           inLayer[axis] === 1
             ? [Pwl.negate(e.descent), e.ascent]
@@ -315,6 +319,12 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         reach[axis].after.push(Pwl.addConstant(center, half));
       });
     }
+    node.inkRows = reach.map(({ ink }) =>
+      ink.size < rows ? ink : new Set<number>()
+    ) as Size<Set<number>>;
+    const session = node.tryGetRenderSession();
+    if (session !== undefined && node.inkRows.some((ink) => ink.size > 0))
+      (session.inkLayers ??= new Set()).add(layer);
     return reach.map(({ before, after }, axis) => {
       if (before.length === 0) return undefined;
       const [start, end] = [Pwl.envelope(before), Pwl.envelope(after)];
@@ -490,6 +500,8 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         )
           return [];
         const center = middleOf(intrinsicDims!, transform);
+        // Nor is there where its mark has no place (`GoFishNode.rowBoxes`).
+        if (center.some(Number.isNaN)) return [];
         // The box's center, in pixels, and, placed against its mark's
         // drawing, whether it landed inside it.
         const deg = angle[row];

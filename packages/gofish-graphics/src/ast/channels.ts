@@ -940,8 +940,7 @@ function firstReader<K, T>(
  * at the first row of each group (a color), and a value that is the same for
  * every group. The rows are read group after group, so a function is called
  * with the same rows in the same order as when each group is inferred
- * alone. With `all`, every group must have a value, and the reading stops at
- * the first that has none.
+ * alone.
  *
  * Undefined for any other channel, which is inferred a group at a time: an
  * expression with steps, which reads a group's rows as a list, a column of
@@ -953,8 +952,7 @@ export function inferOver<K, T>(
   accessor: any,
   groups: Split<K, T>,
   column: ColumnInfo,
-  site: string,
-  all: boolean
+  site: string
 ): PerGroup<any> | undefined {
   const count = groups.size;
   if (count === 0) return new PerGroup([]);
@@ -977,10 +975,7 @@ export function inferOver<K, T>(
   for (let g = 0; g < count; g++) {
     const v = reader.read(g);
     if (v !== NO_VALUE) read[g] = v;
-    else {
-      (none ??= new Uint8Array(count))[g] = 1;
-      if (all) break;
-    }
+    else (none ??= new Uint8Array(count))[g] = 1;
   }
   return new PerGroup(read, reader.made, none);
 }

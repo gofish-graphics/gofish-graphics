@@ -1131,7 +1131,8 @@ type Span = [number, number];
  * How far what `root` draws reaches past its box, in pixels before and after
  * it on each axis, in the canvas's pixel order. A node's box holds what it
  * draws, except a layer's ink children (`placeByClaims`), which its box
- * leaves out, and a shape's outline, drawn past its box by its
+ * leaves out, the rows that are ink in a node that holds many
+ * (`GoFishNode.inkRows`), and a shape's outline, drawn past its box by its
  * `strokeOverhang`: the drawing is the hull of the root's box, of the box of
  * every ink child below it on the axes it is ink on, and of the box of every
  * node grown by its outline. A coordinate space's interior is in its own
@@ -1173,8 +1174,8 @@ function drawnOverflow(root: GoFishNode): {
       ],
       farthest,
     };
-  const box = (n: GoFishNode, axis: 0 | 1): Span | undefined => {
-    const { min, max } = n.dims[axis];
+  const box = (n: GoFishNode, axis: 0 | 1, row?: number): Span | undefined => {
+    const { min, max } = (row === undefined ? n.dims : n.rowDims(row))[axis];
     return min !== undefined &&
       max !== undefined &&
       Number.isFinite(min) &&
@@ -1191,9 +1192,10 @@ function drawnOverflow(root: GoFishNode): {
     n: GoFishNode,
     axis: 0 | 1,
     offset: number,
-    ink: boolean
+    ink: boolean,
+    row?: number
   ) => {
-    const b = box(n, axis);
+    const b = box(n, axis, row);
     if (b === undefined) return;
     const o = n.strokeOverhang;
     const [min, max] = [b[0] + offset - o, b[1] + offset + o];
@@ -1232,6 +1234,10 @@ function drawnOverflow(root: GoFishNode): {
           add(all, c, axis, inner[axis], false);
           if (!ink[axis]) add(held, c, axis, inner[axis], false);
         }
+        if (inkLayer && !isInk[axis])
+          c.inkRows?.[axis].forEach((row) =>
+            add(all, c, axis, inner[axis], true, row)
+          );
       }
       visit(c, inner, ink);
     });

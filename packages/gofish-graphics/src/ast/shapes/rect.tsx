@@ -38,6 +38,7 @@ import {
   at,
   inRow,
   joinColumns,
+  orElse,
   valuesInOrder,
   type OverRows,
 } from "../columns";
@@ -88,8 +89,8 @@ const DEFAULT_RECT_SIZE = 16;
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Rect = ({
   key,
-  fill = DEFAULT_TONE.accent,
-  stroke = fill,
+  fill: fillGiven,
+  stroke: strokeGiven,
   strokeWidth = 0,
   rx: rxGiven,
   ry: ryGiven,
@@ -99,8 +100,8 @@ export const Rect = ({
   ...fancyDims
 }: {
   key?: string;
-  fill?: OverRows<PaintValue>;
-  stroke?: OverRows<PaintValue>;
+  fill?: OverRows<PaintValue | undefined>;
+  stroke?: OverRows<PaintValue | undefined>;
   strokeWidth?: number;
   rx?: number;
   ry?: number;
@@ -117,6 +118,8 @@ export const Rect = ({
    *  added to it are each 0 or more. */
   inset?: number | LengthValue;
 } & FancyDims<MaybeValue<number> | LengthValue>) => {
+  const fill = orElse(fillGiven, DEFAULT_TONE.accent);
+  const stroke = orElse(strokeGiven, fill);
   // A length for its own size (`w: percent(30)`, `w: fr(2)`) is laid out in
   // the room it is given, known only once it is in its tree (#1176 step 6).
   // `embedded` is authored by the resolveEmbedding pass (after underlying-space
@@ -342,7 +345,7 @@ export const Rect = ({
         const [w, h] = lockAspect(
           [sizeOn(0), sizeOn(1)],
           aspectRatio,
-          [dims[0], dims[1]],
+          [own.boxIn(0, row), own.boxIn(1, row)],
           (axis) => node.measuredIn(axis)
         );
 

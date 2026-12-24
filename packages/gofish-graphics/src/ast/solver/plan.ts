@@ -609,10 +609,10 @@ const throughPlans = (
     const base = Pwl.add(Pwl.add(box.lo, f.box.descent), f.zero);
     // One row of a mark that holds several reaches as far about the mark's
     // data 0 as its own claim does.
-    const own =
-      n === target && row !== undefined
-        ? rowBoxOf(target, row)[axis]
-        : undefined;
+    const ofRow = n === target && row !== undefined;
+    const own = ofRow ? rowBoxOf(target, row)[axis] : undefined;
+    // A row with no size of its own has no claim.
+    if (ofRow && own === undefined) return undefined;
     at =
       at === undefined
         ? own === undefined
@@ -732,7 +732,10 @@ export function rowExtents(
   });
   return (row) => {
     const box = rowBoxOf(target, row);
-    return [reads[0]?.(box[0]!), reads[1]?.(box[1]!)];
+    return ([0, 1] as const).map((axis) => {
+      const e = box[axis];
+      return e && reads[axis]?.(e);
+    }) as Size<Extent | undefined>;
   };
 }
 
