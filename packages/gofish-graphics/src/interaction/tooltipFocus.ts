@@ -113,10 +113,13 @@ export class TooltipFocus implements InputPrimitive, FramePart {
   }
 
   private candidates(): Candidates {
-    this.tracked.run(() => {
-      const { items = [], size = { width: 0, height: 0 } } = this.frame ?? {};
-      this.drawn ??= new Candidates(items, this.marks(), size);
-    });
+    // Only when there are none: a run follows the signals it reads and no
+    // longer those of the run before.
+    if (this.drawn === undefined)
+      this.tracked.run(() => {
+        const { items = [], size = { width: 0, height: 0 } } = this.frame ?? {};
+        this.drawn = new Candidates(items, this.marks(), size);
+      });
     return this.drawn!;
   }
 
