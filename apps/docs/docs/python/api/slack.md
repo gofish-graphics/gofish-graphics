@@ -49,6 +49,9 @@ from gofish.slack import even  # the same function as Slack.even
 With `wrap`, each row has its own slack. `Slack.even()` leaves the gaps of the
 last row at their least, as a justified paragraph does.
 
+`Slack.center()`, `Slack.end()` and `Slack.even()` share the room with the children
+that have no size or an `fr`, so those children get smaller.
+
 ## See also
 
 - [`spread`](/python/api/operators/spread)
