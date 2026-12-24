@@ -71,6 +71,9 @@ export type Pieces = {
   readonly coeffs: readonly Float64Array[];
 };
 
+/** Where the pieces are, without their polynomials. */
+type Spans = Pick<Pieces, "from" | "to" | "at0">;
+
 /** A function of one parameter, with the interval it is defined over. */
 export type Fun<T> = {
   readonly domain: Interval;
@@ -302,21 +305,32 @@ const readPiece = (p: Pieces, i: number, t: number): number =>
   evalPiece(p, i, t - p.at0[i]);
 
 /** An exact function from its pieces: it reads its pieces, and its knots
- *  are where they start. */
+ *  are where they start. A class, so the functions a fold over many boxes
+ *  makes are small objects of one shape. */
+class ExactFun implements Fun<number> {
+  constructor(
+    readonly domain: Interval,
+    readonly pieces: Pieces,
+    readonly curve?: ParameterCurve
+  ) {}
+  readonly at = (t: number): number => {
+    const { pieces } = this;
+    return readPiece(
+      pieces,
+      holding(pieces, lastStartingBy(pieces.from, t), t),
+      t
+    );
+  };
+  get knots(): number[] {
+    return [...new Set(this.pieces.from.filter(Number.isFinite))];
+  }
+}
+
 const exact = (
   domain: Interval,
   pieces: Pieces,
   curve?: ParameterCurve
-): Fun<number> => ({
-  domain,
-  at: (t) =>
-    readPiece(pieces, holding(pieces, lastStartingBy(pieces.from, t), t), t),
-  get knots() {
-    return [...new Set(pieces.from.filter(Number.isFinite))];
-  },
-  ...(curve !== undefined ? { curve } : {}),
-  pieces,
-});
+): Fun<number> => new ExactFun(domain, pieces, curve);
 
 /** An exact function of records from its members, which are over the same
  *  pieces. */
@@ -356,17 +370,34 @@ const onExact = <T>(
   return undefined;
 };
 
+/** The columns of one piece over all of `domain`. */
+const spanOf = ({ min, max }: Interval): Spans => ({
+  from: Float64Array.of(min),
+  to: Float64Array.of(max),
+  at0: Float64Array.of(originOf(min, max)),
+});
+
+/** The one piece of every constant over the whole line, so boxes share it
+ *  and their sums and envelopes need no aligning ({@link align}). */
+const WHOLE_LINE = spanOf({ min: -Infinity, max: Infinity });
+
+/** The terms of one piece that is a constant. */
+const ONE_TERM = Uint8Array.of(1);
+
 /** A function with the value `value` everywhere in `domain` (the whole line
  *  by default): what a box answers for its cross-section. */
 export const constant = <T extends Linear>(
   value: T,
   domain: Interval = { min: -Infinity, max: Infinity }
 ): Fun<T> => {
-  const { min: from, max: to } = domain;
+  const span =
+    domain.min === -Infinity && domain.max === Infinity
+      ? WHOLE_LINE
+      : spanOf(domain);
   const of = (v: number) =>
     exact(
       domain,
-      columnsOf([{ from, to, at0: originOf(from, to), coeffs: [v] }]),
+      { ...span, terms: ONE_TERM, coeffs: [Float64Array.of(v)] },
       { kind: "linear" }
     );
   if (isNumber(value)) return of(value) as Fun<any>;
@@ -532,15 +563,30 @@ const boundaries = (
 /** Functions over common pieces: the pieces' columns, and each function's
  *  terms and coefficients in them. A function has 0 terms, and reads 0, in a
  *  piece outside its domain. */
-type Aligned = Pick<Pieces, "from" | "to" | "at0"> & {
+type Aligned = Spans & {
   polys: Pick<Pieces, "terms" | "coeffs">[];
 };
 
 /** The exact functions `fs` over the common pieces of `domain`: one for each
  *  span `[a, b)` between neighboring boundaries, and one for the point at
  *  the last. Each function's polynomials are expanded about the common
- *  pieces' origins. */
+ *  pieces' origins. Functions that already share their pieces' columns (the
+ *  constants over the whole line, the members of a record, a function and
+ *  its scale) are over common pieces as they are. */
 function align(fs: readonly Fun<number>[], domain: Interval): Aligned {
+  const { from: from0, to: to0, at0: origins } = fs[0].pieces!;
+  if (
+    fs.every(
+      ({ pieces: p }) =>
+        p!.from === from0 && p!.to === to0 && p!.at0 === origins
+    )
+  )
+    return {
+      from: from0,
+      to: to0,
+      at0: origins,
+      polys: fs.map((f) => f.pieces!),
+    };
   const bs = boundaries(fs, domain);
   // A point needs a piece of its own where a member's value there is not
   // the one its span goes on with: where its domain ends, or where it has
@@ -608,6 +654,7 @@ function align(fs: readonly Fun<number>[], domain: Interval): Aligned {
 
 /** The most terms any of `polys` has in each piece, at least one. */
 const mostTerms = (polys: Aligned["polys"]): Uint8Array => {
+  if (polys.every((p) => p.terms === polys[0].terms)) return polys[0].terms;
   const out = new Uint8Array(polys[0].terms.length).fill(1);
   for (const { terms } of polys)
     for (let i = 0; i < out.length; i++)
@@ -823,13 +870,14 @@ export function record<K extends string>(fields: {
     const { polys, ...spans } = align(fs, domain);
     const terms = mostTerms(polys);
     const most = Math.max(...polys.map((p) => p.coeffs.length));
-    const zeros = new Float64Array(terms.length);
+    let zeros: Float64Array | undefined;
     return exactRecord(
       Object.fromEntries(
         keys.map((key, j) => {
           const coeffs = Array.from(
             { length: most },
-            (_, k) => polys[j].coeffs[k] ?? zeros
+            (_, k) =>
+              polys[j].coeffs[k] ?? (zeros ??= new Float64Array(terms.length))
           );
           return [key, exact(domain, { ...spans, terms, coeffs }, fs[j].curve)];
         })

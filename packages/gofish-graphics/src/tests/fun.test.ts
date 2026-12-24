@@ -402,6 +402,15 @@ console.log("# fun: pieces in columns");
     "the members of a record are over the same pieces",
     box.members!.min.pieces!.from === box.members!.max.pieces!.from
   );
+  const sum = F.subtract(F.constant(5), F.constant(2));
+  const top = F.add(f, F.scale(f, 0.5));
+  ok(
+    "functions over the same pieces are combined over those pieces",
+    sum.at(0) === 3 &&
+      sum.pieces!.from === F.constant(0).pieces!.from &&
+      [0, 0.5, 1, 2, 3].every((t) => close(top.at(t), 1.5 * f.at(t))) &&
+      top.pieces!.from === p.from
+  );
   const o = F.affine(F.opaque((t) => t, { domain: { min: 0, max: 1 } }), 3, 1);
   ok("an opaque function too", o.pieces === undefined && o.at(0.5) === 2.5);
 }

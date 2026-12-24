@@ -338,7 +338,10 @@ and one column per power of its coefficients. So a line through a million rows
 is a few flat arrays, and each operation is a loop over them. A function of
 intervals holds one function of numbers for each member, all over the same
 pieces (`record`). Any operation on several functions (a sum, a product, an
-envelope, a record) first puts them over common pieces (`align`).
+envelope, a record) first puts them over common pieces (`align`). Functions
+that share their pieces' columns are over common pieces already. Every box's
+cross-section is a constant over the whole line, and those share one piece, so
+a stack of many boxes aligns nothing.
 
 The folds carry profiles pointwise. A stack's chain fold runs at every u
 (`tailSides` and `chainFold` take and return functions), and its type's

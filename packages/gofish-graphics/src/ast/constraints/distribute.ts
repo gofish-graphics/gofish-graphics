@@ -661,19 +661,18 @@ export function chainFold(
   return chain(parts, baseline).reach();
 }
 
-/** {@link chainFold}, worked out when it is asked for, and each part's tail
- *  measured from the stack's 0 at every u: the offset the stack moves that
- *  part by, in data units. */
+/** {@link chainFold}, and each part's tail measured from the stack's 0 at
+ *  every u: the offset the stack moves that part by, in data units. Each is
+ *  worked out when it is asked for, since a type reads only the first and
+ *  placement only the second. */
 function chain(
   parts: Fun<Sides>[],
   baseline: StackBaseline<number>
-): { reach: () => Fun<Sides>; tails: Fun<number>[] } {
+): { reach: () => Fun<Sides>; tails: () => Fun<number>[] } {
   const domain = parts
     .map((p) => p.domain)
     .reduce((a, b) => Interval.union(a, b), parts[0]?.domain ?? ALL);
   const start = constant<number>(0, domain);
-  const up: Fun<number>[] = [start];
-  const down: Fun<number>[] = [start];
   // Each part's middle and thickness, which `wiggle` reads.
   const middles: Fun<number>[] = [];
   const thicknesses: Fun<number>[] = [];
@@ -686,8 +685,6 @@ function chain(
     const descent = field(part, "descent");
     const step = subtract(ascent, descent);
     tails.push(at);
-    up.push(add(at, ascent));
-    down.push(subtract(descent, at));
     if (baseline.kind === "wiggle") {
       middles.push(add(at, scale(step, 0.5)));
       thicknesses.push(add(ascent, descent));
@@ -700,12 +697,17 @@ function chain(
   if (baseline.kind === "middle") zero = scale(at, 0.5);
   if (baseline.kind === "wiggle") zero = wiggleZero(middles, thicknesses);
   return {
-    reach: () =>
-      record({
-        ascent: subtract(upperEnvelope(up), zero),
-        descent: add(upperEnvelope(down), zero),
-      }),
-    tails: tails.map((tail) => subtract(tail, zero)),
+    reach: () => {
+      const up = parts.map((part, k) => add(tails[k], field(part, "ascent")));
+      const down = parts.map((part, k) =>
+        subtract(field(part, "descent"), tails[k])
+      );
+      return record({
+        ascent: subtract(upperEnvelope([start, ...up]), zero),
+        descent: add(upperEnvelope([start, ...down]), zero),
+      });
+    },
+    tails: () => tails.map((tail) => subtract(tail, zero)),
   };
 }
 
@@ -728,7 +730,7 @@ export function stackPlaces(
   baseline: StackBaseline<number>
 ): StackPlace[] {
   const sides = (spaces as CONTINUOUS_TYPE[]).map(tailSides);
-  const { tails } = chain(sides, baseline);
+  const tails = chain(sides, baseline).tails();
   return tails.map((offset, k) => ({
     offset,
     reach: Interval.interval(
