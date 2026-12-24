@@ -458,6 +458,33 @@ const specs: Record<string, Spec> = {
       ]),
     values: groups,
   },
+  "text marks": {
+    spec: (input) =>
+      layer([
+        chart(many)
+          .flow(at())
+          .mark(text({ text: "id", fill: "k" }).name("words")),
+        chart(some)
+          .flow(
+            filter((r: Row) => r.k === input()),
+            at()
+          )
+          .mark(circle({ r: 5, stroke: "k", fill: "none" })),
+      ]),
+    values: groups,
+  },
+  "text marks whose texts read the input": {
+    spec: (input) =>
+      chart(many.slice(0, 400))
+        .flow(at())
+        .mark(
+          text({
+            text: (r: Row) => (r.k === input() ? `row ${r.id}` : r.k),
+            textAnchor: "middle",
+          })
+        ),
+    values: groups,
+  },
   "labels whose marks and texts read the input": {
     spec: (input) =>
       chart(many.slice(0, 400))

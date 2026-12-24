@@ -97,7 +97,7 @@ function draw(ctx: CanvasRenderingContext2D, drawing: CanvasDrawing): void {
   }
   if (drawing.kind === "labels") {
     const { labels, pens } = drawing;
-    takeFont(ctx, labels.font);
+    takeFont(ctx, labels);
     drawEach(ctx, pens, labels.styleOf, (i, pen) =>
       drawLabel(ctx, drawing, i, pen)
     );
@@ -126,7 +126,7 @@ function drawEach(
   }
 }
 
-/** Draw label `i`, turned about the start of its baseline. */
+/** Draw label `i`, turned about its point. */
 function drawLabel(
   ctx: CanvasRenderingContext2D,
   { labels, texts }: Extract<CanvasDrawing, { kind: "labels" }>,

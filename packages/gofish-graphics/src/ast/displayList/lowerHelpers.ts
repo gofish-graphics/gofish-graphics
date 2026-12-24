@@ -8,11 +8,12 @@
  * means rect/ellipse/petal/connect/coord lower their warped paths identically.
  */
 
-import type { DisplayList } from "gofish-ir";
+import { DisplayList } from "gofish-ir";
 import type { GoFishNode, ToPixel } from "../_node";
 import type { GoFishAST } from "../_ast";
 import type { CoordinateTransform } from "../coordinateTransforms/coord";
 import { displayTranslate, type Transform } from "../dims";
+import { CodeColumn, distinctValues, type OverRows } from "../columns";
 import {
   path,
   transformPath,
@@ -263,6 +264,25 @@ export const lowerStyle = (vals: {
   if (vals.strokeDasharray !== undefined)
     style.strokeDasharray = vals.strokeDasharray;
   return style;
+};
+
+/** The styles of `rows` as an item that holds many has them (`RowStyle`): the
+ *  distinct ones, and which each row has. Undefined where one is painted with a
+ *  pattern, which may be anchored to the box of the row it fills. */
+export const rowStyles = (
+  styles: OverRows<DisplayList.Style>,
+  rows: readonly number[]
+): { styles: DisplayList.RowStyle[]; styleOf: Uint32Array } | undefined => {
+  const colors = distinctValues(styles).filter(
+    (s): s is DisplayList.RowStyle =>
+      !DisplayList.isPatternPaint(s.fill) &&
+      !DisplayList.isPatternPaint(s.stroke)
+  );
+  if (colors.length < distinctValues(styles).length) return undefined;
+  const styleOf = Uint32Array.from(rows, (row) =>
+    styles instanceof CodeColumn ? styles.codes[row] : 0
+  );
+  return { styles: colors, styleOf };
 };
 
 /** A display item with its opacity (1 when unset) multiplied by `alpha`. How

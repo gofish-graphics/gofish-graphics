@@ -153,7 +153,8 @@ the same code. So ten thousand labeled dots are two nodes and one constraint
 more than ten thousand dots.
 
 - **Texts.** `callTexts` reads the accessor for each row and measures each
-  distinct text once (`labelTexts`). A row whose accessor gives no text has no
+  distinct text once (`measureTexts` in `shapes/text.tsx`, which a `text` mark
+  calls too). A row whose accessor gives no text has no
   label, so the node also holds which row of the mark each label is for (`rows`).
 - **Place.** The label node's local frame is its mark's. Its `layout` runs once
   per row and puts the label's box beside the box of its row of the mark, which

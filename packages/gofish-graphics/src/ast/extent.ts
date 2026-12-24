@@ -117,7 +117,8 @@ export const greatestSize = (size: MaybeValue<number>): number => {
  * The claim of a mark its own data sizes (`size`) and centers at a datum
  * (`center`): half its size on each side of the datum, when one unit of the
  * size is `unit` wide. A size that is a length of the axis is `σ` wide per
- * unit, and a glyph's a number of pixels. For a mark that holds rows it is
+ * unit, and a glyph's a number of pixels, as is each number of a list, which
+ * holds what the rows measure (a text's). For a mark that holds rows it is
  * the hull of the rows' claims, the envelope of one line per row, `(at +
  * a·size/2)·σ + b·size/2`, less the lines another row's covers at every σ
  * (one at least as steep and as high). So lengths of the axis are the one
@@ -125,7 +126,7 @@ export const greatestSize = (size: MaybeValue<number>): number => {
  */
 export const centeredExtent = (
   center: MaybeValue<number>,
-  size: MaybeValue<number>,
+  size: MaybeValue<number> | Float64Array,
   unit: Pwl.Affine,
   rows: number
 ): Extent => {

@@ -7,13 +7,8 @@ import { pitch } from "../../families/spacing";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import type { GoFishRef } from "../_ref";
-import {
-  LabelText,
-  labelTexts,
-  type LabelMove,
-  type LabelNode,
-  type LabelTexts,
-} from "./labelNode";
+import { measureTexts, type MeasuredTexts } from "../shapes/text";
+import { LabelText, type LabelMove, type LabelNode } from "./labelNode";
 import { Constraint, type ConstraintSpec } from "../constraints";
 import type { Axis, ConstraintRef } from "../constraints/shared";
 import { HeldRows } from "../marks/rowMarks";
@@ -340,7 +335,7 @@ type LabelPair = {
 class CallTexts {
   readonly held: HeldRows;
   constructor(
-    readonly texts: LabelTexts,
+    readonly texts: MeasuredTexts,
     readonly rows: Uint32Array | undefined
   ) {
     this.held = HeldRows.withoutData(texts.text.length);
@@ -364,7 +359,7 @@ function callTexts(node: GoFishNode, spec: LabelSpec): CallTexts | undefined {
     }
     if (text.length === 0) return undefined;
     return new CallTexts(
-      labelTexts(text, font),
+      measureTexts(text, font),
       node.rowCount === 1 ? undefined : Uint32Array.from(rows)
     );
   };

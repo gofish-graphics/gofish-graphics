@@ -489,6 +489,10 @@ console.log("# show: another list of items over the painted chart");
 }
 
 console.log("# labels on a canvas");
+const drawnAlign = (item: Item): string => {
+  const [canvas] = paint([item], "canvas").canvases.keys();
+  return (contexts.get(canvas) as any).textAlign;
+};
 {
   const drawn = (item: Item) => {
     const { canvases } = paint([item], "canvas");
@@ -532,6 +536,30 @@ console.log("# labels on a canvas");
       "stroke a 1,2 white 3; fill a 1,2 red 1; at 5,6 by -90 fill b c 0,0 red 1",
     styled.calls
   );
+}
+
+{
+  /** What a pointer is on around `abcde`, 30 px wide, at 100, 50. */
+  const hits = (textAnchor: "start" | "middle" | "end") => {
+    const one = labels(1, {
+      x: Float64Array.of(100),
+      y: Float64Array.of(50),
+      text: ["abcde"],
+      textAnchor,
+    });
+    const on = canvasHits([canvasDrawing(one)!], 200, 100);
+    return [60, 72, 90, 110, 128].map((x) => (on(x, 45) ? 1 : 0)).join("");
+  };
+  const aligned = (textAnchor: "start" | "middle" | "end") =>
+    drawnAlign(labels(1, { textAnchor }));
+  for (const [anchor, align, want] of [
+    ["start", "start", "00011"],
+    ["middle", "center", "00110"],
+    ["end", "end", "01100"],
+  ] as const) {
+    check(`at its ${anchor}`, aligned(anchor) === align, aligned(anchor));
+    check(`a pointer on it there`, hits(anchor) === want, hits(anchor));
+  }
 }
 
 console.log("# a font that loads draws the labels again");

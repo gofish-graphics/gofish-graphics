@@ -161,14 +161,17 @@ export const rangeOf = (channel: MaybeValue<number>): Interval => {
   return { min: v, max: v };
 };
 
-/** The number a channel has in each of `rows` rows, NaN where it has none. */
+/** The number a channel has in each of `rows` rows, NaN where it has none. A
+ *  list of them is that already. */
 export const valuesOver = (
-  channel: MaybeValue<number>,
+  channel: MaybeValue<number> | Float64Array,
   rows: number
 ): Float64Array =>
-  channel instanceof DataColumn
-    ? channel.values
-    : new Float64Array(rows).fill(getValue(channel)!);
+  channel instanceof Float64Array
+    ? channel
+    : channel instanceof DataColumn
+      ? channel.values
+      : new Float64Array(rows).fill(getValue(channel)!);
 
 /** `f` of a channel's value in every row. */
 export const mapRows = <T, U>(

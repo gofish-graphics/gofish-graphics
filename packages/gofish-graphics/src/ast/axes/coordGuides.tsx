@@ -41,13 +41,9 @@ import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { path, transformPath } from "../../path";
 import { DEFAULT_STYLE } from "../roles";
+import { measureTexts } from "../shapes/text";
 import type { ResolvedFont } from "../font";
-import {
-  LabelText,
-  labelTexts,
-  placeOnPage,
-  type LabelNode,
-} from "../labels/labelNode";
+import { LabelText, placeOnPage, type LabelNode } from "../labels/labelNode";
 import { linear } from "../coordinateTransforms/linear";
 import { itemsContain } from "../displayList/reach";
 import type { HalfSize, Pt } from "../labels/collide";
@@ -632,7 +628,7 @@ export function coordGuides(
       center: (space, half) => tickLabelCenter(tickOptions, tick, space, half),
     };
     placed.label = LabelText({
-      texts: labelTexts([text], font),
+      texts: measureTexts([text], font),
       fill: muted,
       rotate: angle || undefined,
       // A tick label lowers where the guides placed it: against its tick by

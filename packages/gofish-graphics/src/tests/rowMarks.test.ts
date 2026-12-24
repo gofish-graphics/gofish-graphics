@@ -34,8 +34,10 @@ import {
   selectAll,
   spread,
   table,
+  text,
   time,
 } from "../lib";
+import * as Font from "../families/font";
 import * as Bin from "../families/binning";
 import { breadthFirst, GoFishNode } from "../ast/_node";
 import { GoFishRef } from "../ast/_ref";
@@ -85,20 +87,25 @@ const throwsAsync = async (
 
 /* ---------------------------- the same picture --------------------------- */
 
+const isItem = (v: any): v is Item =>
+  typeof v?.kind === "string" && "style" in v;
 const number = /-?\d+\.?\d*(?:e-?\d+)?/g;
 /** Whether two display lists draw the same items in the same order, with
  *  every number equal up to rounding, whichever nodes drew them. A ref in an
- *  item's datum stands for the rows of its mark. */
+ *  item's datum stands for the rows of its mark, and the order an item's
+ *  fields are written in says nothing. */
 const sameDrawing = (a: Item[], b: Item[]): boolean => {
-  const text = (list: Item[]) =>
+  const written = (list: Item[]) =>
     JSON.stringify(list, (key, value) =>
       key === "id"
         ? undefined
         : value instanceof GoFishRef
           ? value.datum
-          : value
+          : isItem(value)
+            ? Object.fromEntries(Object.entries(value).sort())
+            : value
     );
-  const [s, t] = [text(a), text(b)];
+  const [s, t] = [written(a), written(b)];
   const [m, n] = [s.match(number) ?? [], t.match(number) ?? []];
   return (
     s.replace(number, "#") === t.replace(number, "#") &&
@@ -113,6 +120,110 @@ const drawn = async (spec: any): Promise<Item[]> =>
 const each = (mark: any) => (d: any, key: any, context: any) =>
   mark(d, key, context);
 const same = (mark: any) => mark;
+
+/** Text marks over `d`, whose `name` is the same in many rows and empty in
+ *  some. */
+const named = (d: any[]) =>
+  d.map((r, i) => ({ ...r, name: ["Ann", "Bo Lee", "", "Christine"][i % 4] }));
+const turned = { text: "name", rotate: 30 } as const;
+const texts: Record<string, (d: any[], m: (mark: any) => any) => any> = {
+  "a text": (d, m) =>
+    chart(named(d))
+      .flow(at)
+      .mark(m(text({ text: "name" }))),
+  "a text, a color from data and a literal font": (d, m) =>
+    chart(named(d))
+      .flow(at)
+      .mark(
+        m(text({ text: "name", fill: "k", font: { size: 9, weight: 600 } }))
+      ),
+  "a text with an outline, about its middle": (d, m) =>
+    chart(named(d))
+      .flow(at)
+      .mark(
+        m(
+          text({
+            text: "name",
+            textAnchor: "middle",
+            fill: "v",
+            stroke: "k",
+            strokeWidth: 2,
+          } as any)
+        )
+      ),
+  "a text turned about its end": (d, m) =>
+    chart(named(d))
+      .flow(at)
+      .mark(m(text({ ...turned, textAnchor: "end" }))),
+  "a text with its debug box": (d, m) =>
+    chart(named(d))
+      .flow(at)
+      .mark(m(text({ ...turned, debugBoundingBox: true }))),
+  "numbers as text": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(text({ text: "v" }))),
+  "dates as text": (d, m) =>
+    chart(d.map((r) => ({ ...r, day: new Date(2020, 0, 1 + (r.t % 9)) })))
+      .flow(at)
+      .mark(m(text({ text: "day" }))),
+  "one text": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(text({ text: literal("x") }))),
+  "a text a function gives": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(text({ text: (r: any) => `${r.k}, ${r.t}` }))),
+  "a text with no value in some rows": (d, m) =>
+    chart(d.map((r, i) => ({ ...r, w: i % 3 ? r.v : null })))
+      .flow(at)
+      .mark(m(text({ text: field("w").mean() } as any))),
+  "a text in a size it does not read": (d, m) =>
+    chart(named(d))
+      .flow(at)
+      .mark(m(text({ text: "name", w: 20 }))),
+  "a text of groups of rows": (d, m) =>
+    chart(named(d))
+      .flow(scatter({ by: "pair", x: "x", y: "y" }))
+      .mark(m(text({ text: field("v").count() } as any))),
+  "a text in polar": (d, m) =>
+    chart(named(d), { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(text({ ...turned, fill: "k" }))),
+  "a text on a map": (d, m) =>
+    chart(named(d), {
+      coord: Coord.geo("equalEarth", { lon: [0, 50], lat: [0, 30] }),
+    })
+      .flow(at)
+      .mark(m(text({ text: "name", textAnchor: "middle" }))),
+  "a text in a spread": (d, m) =>
+    chart(named(d))
+      .flow(spread({ by: "k", dir: "x" }), at)
+      .mark(m(text({ text: "name", fill: "k" }))),
+  "a text in groups, each with an outline": (d, m) =>
+    chart(named(d))
+      .flow(group({ by: "k" }), enclose({ padding: 2 }), at)
+      .mark(m(text(turned))),
+  "a line through texts": (d, m) =>
+    chart(named(d))
+      .flow(at)
+      .mark(m(text({ text: "name", fill: "k" })))
+      .layer(line()),
+  "a text with a tooltip, a name, an order and a label": (d, m) =>
+    chart(named(d))
+      .flow(at)
+      .mark(
+        m(
+          text({ text: "k" })
+            .name("m")
+            .tooltip()
+            .zOrder((r: any) => -r[0].v)
+            .hidden((r: any) => r[0].k === "b")
+            .label("t", { placement: "outset-top" })
+        )
+      ),
+};
 
 /** Specs over `d`, whose mark goes through `m`: `same` or `each`. */
 const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
@@ -315,7 +426,9 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
     chart(d)
       .flow(scatter({ x: "x", y: "y" }).name("m"))
       .mark(m(circle({ r: "v", fill: "k" }))),
+  ...texts,
 };
+// A selection needs a mark to select.
 for (const [name, spec] of Object.entries(specs))
   for (const n of [0, 1, 2, 40]) {
     const [a, b] = [
@@ -325,9 +438,16 @@ for (const [name, spec] of Object.entries(specs))
     check(`${name}: ${n} rows draw the same items`, sameDrawing(a, b));
   }
 
-// A mark beside each row's, aligned with it: at an edge, or on its baseline.
+// A mark beside each row's, aligned with it: at an edge, or on its baseline,
+// which on x is a box's start and a text's anchor.
 const beside: Record<string, any> = {
   rects: rect({ w: "v", h: 9 }),
+  ...Object.fromEntries(
+    (["start", "middle", "end"] as const).map((textAnchor) => [
+      `texts anchored at their ${textAnchor}`,
+      text({ text: "k", textAnchor }),
+    ])
+  ),
 };
 for (const [name, mark] of Object.entries(beside))
   for (const alignment of ["start", "end", "baseline"] as const)
@@ -753,6 +873,11 @@ for (const [name, spec] of Object.entries(missing)) {
   check(`${name}: one node holds them`, held > 1, held);
 }
 
+for (const [name, spec] of Object.entries(texts)) {
+  const { rows: held } = await built(spec(some, same));
+  check(`${name}: one node holds them`, held > 1, held);
+}
+
 /* ---------------------- the cases with a node per row --------------------- */
 
 const onSome = (...flow: any[]) => (chart(some) as any).flow(...flow);
@@ -795,6 +920,14 @@ const perRow: Record<string, any> = {
     circle({ r: 2, fill: (d: any) => (d.t < 3 ? literal("red") : d.k) } as any)
   ),
   "no size": onSome(at).mark(rect({ w: 2 })),
+  "a text in fonts from data": (
+    chart(some, {
+      scales: { k: { font: Font.modular({ size: 20, ratio: 0.8, min: 10 }) } },
+    }) as any
+  )
+    .flow(at)
+    .mark(text({ text: "k", font: "k" })),
+  "a text in a width from data": onSome(at).mark(text({ text: "k", w: "v" })),
   "a time.sequence in the flow": onSome(
     time.sequence({ by: "yr", duration: 100 }),
     at

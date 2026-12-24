@@ -25,7 +25,7 @@ import {
   pageDirection,
   roleFor,
 } from "../displayList/lowerHelpers";
-import { estimateTextDimensions, type TextDimensions } from "../shapes/text";
+import type { MeasuredTexts } from "../shapes/text";
 import {
   ringPathData,
   turnPoint,
@@ -35,7 +35,6 @@ import {
 import { halfAlong, type HalfSize } from "./collide";
 import type { LabelBackdrop } from "./autoLabelColor";
 import type { DatumValueImpl } from "../data";
-import type { ResolvedFont } from "../font";
 
 /** A text outline painted behind the glyphs (SVG `paint-order: stroke`),
  *  so a label stays legible over lines and fills. */
@@ -74,8 +73,8 @@ const BACKGROUND = {
 
 export type LabelNodeOptions = {
   /** The text of each label, one for each row the node holds
-   *  (`GoFishNode.rowCount`), measured in its font ({@link labelTexts}). */
-  texts: LabelTexts;
+   *  (`GoFishNode.rowCount`), measured in its font (`measureTexts`). */
+  texts: MeasuredTexts;
   /** The text color, or a function that picks it when a label is lowered
    *  (the auto color reads where the label landed), given the label's row,
    *  the paint the label draws behind its own glyphs, and, for a label
@@ -139,41 +138,11 @@ export type LabelMove = {
   readonly gap: number;
 };
 
-/** The texts of a label node, one for each row, with their font and their
- *  measured size in pixels. */
-export type LabelTexts = {
-  readonly text: readonly string[];
-  readonly font: ResolvedFont;
-  /** Each text's width, its height (ascent + descent), and its ascent. */
-  readonly w: Float64Array;
-  readonly h: Float64Array;
-  readonly ascent: Float64Array;
-};
-
-/** `text` measured in `font`, each distinct text once. */
-export function labelTexts(
-  text: readonly string[],
-  font: ResolvedFont
-): LabelTexts {
-  const n = text.length;
-  const [w, h, ascent] = [0, 0, 0].map(() => new Float64Array(n));
-  const measured = new Map<string, TextDimensions>();
-  text.forEach((t, row) => {
-    let dims = measured.get(t);
-    if (dims === undefined)
-      measured.set(t, (dims = estimateTextDimensions(t, font)));
-    w[row] = dims.width;
-    h[row] = dims.height;
-    ascent[row] = dims.ascent;
-  });
-  return { text, font, w, h, ascent };
-}
-
 /** A label node, which holds a label for each of its rows, and what a
  *  placement step may change on each after layout. Every layout resets it. */
 export type LabelNode = {
   node: GoFishNode;
-  texts: LabelTexts;
+  texts: MeasuredTexts;
   /** The angle each label is drawn at (a sloped label takes its path's). */
   angle: Float64Array;
   /** Whether each label is hidden (no free spot): 1 when it is. */

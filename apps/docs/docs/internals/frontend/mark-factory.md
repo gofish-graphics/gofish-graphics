@@ -400,8 +400,8 @@ the distinct values, in the order they first appear. The shape reads a
 channel with `at(value, row)`, and what it declares once for the whole mark
 (its type, its paints) with `rangeOf` and `valuesInOrder`. A value that is
 the same in every row is not a column, and `at` gives it back as it is, so
-the body does not ask which it has. `circle`, `ellipse`, `rect` and `blank`
-hold rows.
+the body does not ask which it has. `circle`, `ellipse`, `rect`, `blank` and
+`text` hold rows.
 
 `createMark` reads each row's channels with the rules above, over the group the
 row's mark is drawn for (one row of the data, or several under a `scatter` with
@@ -423,6 +423,11 @@ The passes read the node like this:
   the rows' claims (`centeredExtent` in `extent.ts`). A size in data reaches
   half of itself on each side of the row's datum, whether it is a glyph's or
   a length of the axis.
+- A **text** is as big as its glyphs, which no option states, so the shape tells
+  the node the measured box of each row (`GoFishNode.measuredBox`). The claim is
+  then the hull of the rows' boxes, each centered at its datum, in pixels. Each
+  distinct text is measured once. The texts need one font: when the font is read
+  from a column, there is a node per row.
 - **Layout** runs the shape's `layout` once per row and keeps the boxes in
   one array. The node's box is the box around them, and `rowDims(row)` is
   one row's. On an axis with no scale every row sits at the origin, where the

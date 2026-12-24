@@ -793,9 +793,14 @@ function buildCreatedMark(
               const over = channelOver(values, NUMERIC_CHANNELS.has(kind));
               if (over === DISAGREE)
                 return needsNodes("the rows disagree about a channel");
-              // A shape has an outline and a fill, or none, for all its rows.
-              if (over instanceof CodeColumn && !over.distinct.every(inks))
-                return needsNodes("a color is none in some rows");
+              if (over instanceof CodeColumn) {
+                // A shape has an outline and a fill, or none, for all its rows.
+                if (kind === "color" && !over.distinct.every(inks))
+                  return needsNodes("a color is none in some rows");
+                // An item of many texts has one font.
+                if (kind === "font")
+                  return needsNodes("the rows are in several fonts");
+              }
               props[propName] = over;
             }
             return { props, silent: Uint32Array.from(silent) };

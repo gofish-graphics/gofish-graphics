@@ -142,8 +142,8 @@ export class PlacedRows {
  * needed when:
  *
  * - The mark is not a bare shape that holds rows (`circle`, `ellipse`,
- *   `rect`, `blank`). A function, a chart or a combinator can build anything
- *   for a row, a connector or a text has no form over many, and some
+ *   `rect`, `blank`, `text`). A function, a chart or a combinator can build
+ *   anything for a row, a connector has no form over many, and some
  *   modifiers (`.transition`, `.translate`, `.cut`, and others with no
  *   `ModifierConfig.applyRows`) are applied to the node of each row. The
  *   mark carries no {@link RowLeaf}.
@@ -177,6 +177,10 @@ export class PlacedRows {
  *   the row is placed. A size in pixels, or in data of any unit, is a
  *   number: a glyph's (`GoFishNode.isGlyph`) or a length of the axis, half on
  *   each side of the row's datum.
+ *   A text has the size of its glyphs (`GoFishNode.measuredBox`), unless it is
+ *   given one in data, which is its type and not the size it draws.
+ * - The font of a text differs between rows (a `font` read from a column): the
+ *   item that draws many texts has one font.
  * - A size in data is less than 0 in some row.
  *   TODO: an ellipse with a negative radius lays out a box of negative size,
  *   which a parent and its own center place apart. Once it keeps a box of
@@ -242,6 +246,11 @@ function placedRows(
  *  ({@link oneMark}), if they do. */
 function sizesNeedNodes(node: GoFishNode): NeedsNodes | undefined {
   for (const axis of [0, 1] as const) {
+    if (node.measuredBox !== undefined) {
+      if (isValue(node.ownDims?.[axis].size))
+        return needsNodes("a size it measures itself is given as data");
+      continue;
+    }
     const size = node.dataSize(axis);
     if (typeof size === "number" && Number.isFinite(size)) continue;
     if (!isValue(size as MaybeValue<number>))

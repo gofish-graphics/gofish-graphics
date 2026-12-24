@@ -20,6 +20,7 @@ import {
   type Pen,
 } from "../ast/displayList/canvasInk";
 import { turnPoint, turnedBox } from "../ast/geometry/plane";
+import { beforeAnchor } from "../ast/shapes/text";
 import { BoxGrid, type Box } from "./grid";
 
 /** An item under a point, and which of its rows, for one that holds them. */
@@ -193,24 +194,27 @@ function partsOf(
  * text is hit from up to a pixel before it or above it.
  */
 function labelParts(
-  {
-    item,
-    labels: { x, y, rotate, styleOf, font },
-    texts,
-    pens,
-  }: Extract<CanvasDrawing, { kind: "labels" }>,
+  { item, labels, texts, pens }: Extract<CanvasDrawing, { kind: "labels" }>,
   ctx: CanvasRenderingContext2D
 ): Parts {
-  takeFont(ctx, font);
+  const { x, y, rotate, styleOf, textAnchor } = labels;
+  takeFont(ctx, labels);
   const widths = Float64Array.from(texts, (t) => ctx.measureText(t).width);
   const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } =
     ctx.measureText("");
+  const before = beforeAnchor(textAnchor);
   return {
     item,
     count: texts.length,
     bounds: (i, out) => {
+      const start = -before * widths[i];
       const { minX, maxX, minY, maxY } = turnedBox(
-        { minX: -1, maxX: widths[i], minY: -ascent - 1, maxY: descent },
+        {
+          minX: start - 1,
+          maxX: start + widths[i],
+          minY: -ascent - 1,
+          maxY: descent,
+        },
         rotate?.[i] ?? 0
       );
       out.x0 = x[i] + minX;
@@ -221,10 +225,11 @@ function labelParts(
     isOn: (i, px, py) => {
       const { target, fill, stroke } = pens[styleOf[i]];
       if (!target || (fill === undefined && stroke === undefined)) return false;
-      const [along, down] = turnPoint(
+      const [across, down] = turnPoint(
         [px - x[i], py - y[i]],
         -(rotate?.[i] ?? 0)
       );
+      const along = across + before * widths[i];
       return (
         widths[i] > 0 &&
         along >= -1 &&

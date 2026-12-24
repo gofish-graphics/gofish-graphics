@@ -422,8 +422,9 @@ one of three items that keep their numbers in typed arrays:
   It holds the four box numbers of each, the distinct styles with a code per row,
   and the row each is drawn for. A row's id, datum and title are worked out from
   the item and the row when something asks (`rowItem`).
-- **`labels`**: the labels of a mark, in one font. It holds the start of each one's
-  baseline, its text and its angle, and shares the rest with `rows`: the styles with a
+- **`labels`**: the labels of a mark, or the texts of a `text` mark, in one font. It
+  holds a point of each one's baseline (its start, or the middle or the end that
+  `textAnchor` names), its text and its angle, and shares the rest with `rows`: the styles with a
   code per label (a halo is part of a style), the row each is drawn for, and the id
   and datum of a row. A label that is hidden or empty is not in it.
 - **`polyline`**: a path that is one unbroken run of straight segments, as its
@@ -437,7 +438,8 @@ its shape draws a row as a plain rect or ellipse. The shape says so with a `RowS
 style of each row. A row that needs an item of its own gets one, as before: a shape
 its coordinate space bends into a path, a pattern paint, a live channel, an animation.
 The labels of such a mark are one `labels` item in the same way
-([one label node for many rows](/internals/frontend/labels#one-label-node-for-many-rows)).
+([one label node for many rows](/internals/frontend/labels#one-label-node-for-many-rows)),
+and so are the rows of a `text` mark. Both say how with `lowerRows`.
 A line and an area lower through `pathItem` (`lowerHelpers.ts`), and `drawnPath`
 (`path.ts`) finds in one walk whether the path is a straight run.
 

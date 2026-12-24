@@ -12,7 +12,7 @@
  * cannot draw the same way has no drawing here, and stays SVG.
  */
 import type { DisplayList } from "gofish-ir";
-import { cssFont, type ResolvedFont } from "../font";
+import { cssFont } from "../font";
 
 /** Rects or ellipses, as a mark's rows hold them. */
 type Boxes = Pick<
@@ -246,13 +246,14 @@ export function takePen(ctx: CanvasRenderingContext2D, pen: Pen): void {
   ctx.setLineDash(pen.dash);
 }
 
-/** Set what of a text the font of `labels` decides, as SVG draws and measures
+/** Set what every text of `labels` has in common, as SVG draws and measures
  *  one. */
 export function takeFont(
   ctx: CanvasRenderingContext2D,
-  font: ResolvedFont
+  { font, textAnchor }: Pick<DisplayList.LabelsItem, "font" | "textAnchor">
 ): void {
   ctx.font = cssFont(font);
+  ctx.textAlign = textAnchor === "middle" ? "center" : (textAnchor ?? "start");
   // A canvas leaves the kerning to the browser, which leaves it out.
   ctx.fontKerning = "normal";
   // On a page that reads right to left too, where layout placed the start.

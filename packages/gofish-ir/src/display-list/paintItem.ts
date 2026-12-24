@@ -5,7 +5,7 @@
 /**
  * What a painter is handed. A {@link PaintItem} is a display item, or one of
  * three items that hold in arrays what a document writes out in full: the
- * rows of a mark ({@link RowsItem}), its labels ({@link LabelsItem}), and the
+ * rows of a mark ({@link RowsItem}), its texts ({@link LabelsItem}), and the
  * points of a straight path ({@link PolylineItem}). They live in memory only. A painter reads their
  * numbers, and a document, which is JSON, holds the plain items they stand
  * for ({@link toDisplayItems}).
@@ -57,13 +57,16 @@ export interface RowsItem extends Instances {
   ry?: number;
 }
 
-/** The labels of a mark, in one font. Label `i` is `text[i]`, whose baseline
- *  starts at `x[i]`, `y[i]`. */
+/** The texts of a mark, or its labels, in one font. Text `i` is `text[i]`, whose
+ *  baseline starts at `x[i]`, `y[i]`, or has its middle or its end there
+ *  (`textAnchor`). */
 export interface LabelsItem extends Instances {
   kind: "labels";
   text: readonly string[];
-  /** Degrees each is turned by about the start of its baseline, as
-   *  `TextItem.rotate`. Omitted, none is turned. */
+  /** The part of every baseline that is at its point. Omitted, its start. */
+  textAnchor?: TextItem["textAnchor"];
+  /** Degrees each is turned by about that point, as `TextItem.rotate`.
+   *  Omitted, none is turned. */
   rotate?: Float64Array;
   font: {
     size: number;
@@ -120,7 +123,7 @@ export function rowItem(
       fontFamily: family,
       fontStyle: style,
       fontWeight: weight,
-      textAnchor: "start",
+      textAnchor: item.textAnchor ?? "start",
       dominantBaseline: "auto",
       // One that is not turned has no transform.
       rotate: item.rotate?.[i] || undefined,

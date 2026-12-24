@@ -584,8 +584,18 @@ const moved = (
  *  (`GoFishNode.rowAlone`), about `target`'s data 0, when `claim` is the row's
  *  box there. A mark that holds no rows is
  *  placed by its data 0. */
-const rowZero = (target: GoFishNode, claim: Extent): Pwl.Value =>
-  target.held === undefined ? Pwl.ZERO : Pwl.negate(claim.descent);
+const rowZero = (
+  target: GoFishNode,
+  claim: Extent,
+  axis: 0 | 1,
+  row: number
+): Pwl.Value =>
+  target.held === undefined
+    ? Pwl.ZERO
+    : Pwl.addConstant(
+        Pwl.negate(claim.descent),
+        target.beforeOrigin(axis, row)
+      );
 
 /**
  * `target`'s box and data 0 up the plans of its ancestors to `n`, the
@@ -627,7 +637,7 @@ const throughPlans = (
           : [
               sub(base, own.descent),
               Pwl.add(base, own.ascent),
-              Pwl.add(base, rowZero(target, own)),
+              Pwl.add(base, rowZero(target, own, axis, row!)),
             ]
         : moved({ at: base, sign: flips(p, n, axis) ? -1 : 1 }, ...at);
     at = at.map(out) as [Pwl.Value, Pwl.Value, Pwl.Value];
@@ -672,7 +682,7 @@ export function planPlacement(
     if (b === undefined) return undefined;
     lo = Pwl.negate(b.descent);
     hi = b.ascent;
-    zero = row === undefined ? Pwl.ZERO : rowZero(target, b);
+    zero = row === undefined ? Pwl.ZERO : rowZero(target, b, axis, row);
   } else {
     const walked = throughPlans(target, shared, axis, row);
     if (walked === undefined) return undefined;
