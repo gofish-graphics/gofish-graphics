@@ -45,7 +45,7 @@ export interface PaintOptions {
    *  a live chart draws its tooltips as marks, and the browser would show a
    *  `<title>` beside them. */
   interactive?: boolean;
-  /** A tag to write on a primitive's element, as `data-gf-slot`, or
+  /** A tag to write on a primitive's or a group's element, as `data-gf-slot`, or
    *  undefined for none, so that the caller can find the element. */
   slot?: (item: DisplayItem) => number | undefined;
 }
@@ -62,6 +62,23 @@ const titleOf = (item: DisplayItem, w: Writer): string =>
 
 const idOf = (item: DisplayItem, w: Writer): string =>
   w.interactive ? attr("data-gf-id", item.id) : "";
+
+const slotOf = (item: DisplayItem, w: Writer): string =>
+  attr("data-gf-slot", w.slot?.(item));
+
+/** `item`'s style, as the attributes its kind draws. */
+const styleOf = ({ kind, style }: DisplayItem, w: Writer): string => {
+  let attrs = "";
+  for (const key in style) {
+    const name = channelAttribute(kind, key);
+    if (name !== undefined)
+      attrs += attr(
+        name,
+        channelValue(key, style[key as keyof typeof style], w.defs.patternIds)
+      );
+  }
+  return attrs;
+};
 
 const primitiveToSVG = (
   item: Extract<DisplayItem, { kind: PrimitiveKind }>,
@@ -95,16 +112,7 @@ const primitiveToSVG = (
       attr("href", item.href) +
       attr("preserveAspectRatio", item.preserveAspectRatio);
   }
-  const { style } = item;
-  for (const key in style) {
-    const name = channelAttribute(kind, key);
-    if (name !== undefined)
-      attrs += attr(
-        name,
-        channelValue(key, style[key as keyof typeof style], w.defs.patternIds)
-      );
-  }
-  attrs += idOf(item, w) + attr("data-gf-slot", w.slot?.(item));
+  attrs += styleOf(item, w) + idOf(item, w) + slotOf(item, w);
   const inner = titleOf(item, w) + text;
   return inner ? `<${kind}${attrs}>${inner}</${kind}>` : `<${kind}${attrs}/>`;
 };
@@ -119,7 +127,9 @@ const groupToSVG = (item: GroupItem, w: Writer): string => {
     .join(" ");
   const attrs =
     attr("transform", transform || undefined) +
-    attr("filter", filterAttribute(item.filter, w.defs.filterIds));
+    attr("filter", filterAttribute(item.filter, w.defs.filterIds)) +
+    styleOf(item, w) +
+    slotOf(item, w);
   return `<g${attrs}>${titleOf(item, w)}${itemsToSVG(item.children, w)}</g>`;
 };
 

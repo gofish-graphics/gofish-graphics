@@ -387,6 +387,17 @@ console.log("\n# every value is escaped where it is written");
     blended("normal; background: url(//evil)") === '<path d="M0 0"/>',
     blended("normal; background: url(//evil)")
   );
+  const group = markupOf({
+    kind: "group",
+    transform: { translate: [1, 2] },
+    style: { opacity: 0.2 },
+    children: [],
+  });
+  check(
+    "a group's style is written",
+    group === '<g transform="translate(1 2)" opacity="0.2"></g>',
+    group
+  );
   const text = markupOf({ kind: "text", x: 1, y: 2, text: 'a & "b" <c>\r\nd' });
   check(
     "text keeps every character, a carriage return too",
