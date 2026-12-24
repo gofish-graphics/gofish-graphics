@@ -270,7 +270,9 @@ channels: {
 field name like `x: "miles"` becomes a per-group mean position
 (`src/ast/graphicalOperators/scatter.tsx:336`). Its point channels also set
 `discrete: true`, so a grouped nonnumeric field such as `x: "lake"` becomes a
-slot coordinate instead of an invalid numeric mean.
+slot coordinate instead of an invalid numeric mean. Without a `by`, the entries
+are rows and not categories, so a nonnumeric field is an error that points to
+`spread`.
 
 A `{ type: "dims", form }` channel is an axis-name-keyed bag
 (`scatter({ dims: { theta: "bearing", r: "distance" } })`). `form` is the
