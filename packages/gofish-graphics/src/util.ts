@@ -34,11 +34,6 @@ export const clamp = (v: number, lo: number, hi: number): number =>
 export const room = (px: number): number =>
   Number.isFinite(px) ? Math.max(0, px) : 0;
 
-/** Euclidean modulo: `a % n` with the sign of `n`, so a negative `a` wraps
- *  around to the top of the range. */
-export const mod = (a: number, n: number): number =>
-  n === 0 ? 0 : ((a % n) + n) % n;
-
 export const pairs = <T>(xs: T[]): [T, T][] => {
   const result: [T, T][] = [];
   for (let i = 0; i < xs.length - 1; i++) {

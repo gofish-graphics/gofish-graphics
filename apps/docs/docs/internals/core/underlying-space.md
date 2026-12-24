@@ -22,6 +22,7 @@ covers:
   - packages/gofish-graphics/src/ast/groupCell.ts
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
+  - packages/gofish-graphics/src/cycle.ts
   - packages/gofish-graphics/src/ast/merge.ts
   - packages/gofish-graphics/src/ast/diagnostics.ts
   - packages/gofish-graphics/src/ast/calendar.ts
@@ -433,8 +434,7 @@ the two sides:
   on the middle of the 20 span `[−25, 75]`. The parts of a centered stack
   must be nonnegative: each lies on the side of the midpoint its level is
   on, so a negative one is an error naming `HasMidpoint`. The split tells
-  the fold that the column has the trait (`hasMidpoint`, beside
-  `hasOrder`). A stack given both the trait and a `baseline` is an error:
+  the fold that the column has the trait (`hasMidpoint`, beside `keyOrder`). A stack given both the trait and a `baseline` is an error:
   the trait already puts the 0.
 - Under `Baseline.middle()` and `Baseline.wiggle()` the stack's 0 is no data
   value, so the stack's space has **no origin** (`"none"`): a position on it
@@ -474,7 +474,7 @@ max_u(offset + ascent)]` about the stack's 0 (`StackPlace.reach`).
   labels. A union stays mirrored only when every part is.
 - An axis that holds net amounts laid end to end (lengths), not positions,
   has the **`HasVector`** trait (`CONTINUOUS_TYPE.hasVector`). It is a
-  field of the space, as an ordinal's `HasOrder` is (`hasOrder`). Amounts
+  field of the space, as an ordinal's order is (`keyOrder`). Amounts
   measured from a baseline set it, and one constructor builds such a space
   (`amounts`): a size channel (`magnitude`, for a free or an origin-less
   size) and an area's values from its baseline (a free `ribbon`) both go
@@ -528,14 +528,15 @@ places cells, not points: an axis over cells labels each cell between its
 boundary ticks ([Axes](/internals/frontend/axes)). It is read off the
 space, never off a datatype flag on the column.
 
-An `ORDINAL` also says whether its keys have an order
-(`ORDINAL_TYPE.hasOrder`). Cells are ordered by nature, so an ordinal over
-cells has it. A split over a column typed as ordered
-(`HasOrder`) says so too: `spread`'s split reads the `by` column's type and
-returns `hasOrder` in its layout options, and the spread passes it through
-its distribute (`DistributeOptions.hasOrder`) to `ordinalOver`, as it passes
+An `ORDINAL` also says which order its keys have (`ORDINAL_TYPE.keyOrder`):
+`"ordered"`, first to last, `"cyclic"`, a loop with no first or last, or none.
+Cells are ordered by nature, so an ordinal over
+cells is ordered. A split over a column with `HasOrder` or `HasCycle` says so
+too (`keyOrderOf`): `spread`'s split reads the `by` column's type and
+returns `keyOrder` in its layout options, and the spread passes it through
+its distribute (`DistributeOptions.keyOrder`) to `ordinalOver`, as it passes
 the grouping field as the `measure`. `unionChildSpaces` keeps it when every
-unioned ordinal has it. The axis reads it to place an outer level's labels:
+unioned ordinal has the same one. The axis reads it to place an outer level's labels:
 at the start of each run of ordered keys, centered over unordered ones
 ([Axes](/internals/frontend/axes)).
 
@@ -2987,9 +2988,26 @@ a unit has one trait of its own (`CanSum`):
 - `HasOrder` (`{}`, from `Trait.ordered`, or implied by `Trait.diverging`):
   the levels are ordered. It is a
   marker over `HasLevels`, which `columnTypeOf` requires. A split over the
-  column says its groups are ordered (`SplitGroups.hasOrder`), so an
+  column says its groups are ordered (`SplitGroups.keyOrder`), so an
   ordinal axis starts an outer level's labels at their runs; over
   levels without it, which have no order, it centers them.
+- `HasCycle` (`{ period }`, from `Trait.cyclic()`): the two ends of the domain
+  are joined. The period is the domain's length: how many levels it lists, or
+  its high end less its low end. `checkCycle` holds the rules, for a unit and
+  for a column off the wire: the domain is closed, and there is no
+  `HasOrder`, `HasMidpoint` or `CanSum`. Numbers on a loop have no zero either,
+  so their unit has a `difference`, as a unit of points does, and
+  `checkHasZero` is the one check for both. `src/cycle.ts` holds the
+  arithmetic of a loop. `applySchema` reads each number in one turn, the low
+  end up to but not including the high end (`foldInto`), where it reads times
+  as epoch milliseconds, so every value has one number: 370 is 10, and 360 is 0. A column's own `domain` is refused, since the unit's domain is the loop.
+  The loop is part of the unit's definition, so it reaches a space on its
+  quantity (`Quantity.cycle`), and one name with two loops is a clash. A split
+  over cyclic levels gives a cyclic ordinal (`keyOrder`). `isLoop(space)`
+  reads both. A `line` or a `ribbon` that runs along such a space closes when
+  the axis it runs along is a full turn as well (`node.fullTurn`). A mean of
+  cyclic numbers is the mean direction (`circularMean`), and a largest, a
+  smallest, a first, a last, a median and a sum are errors.
 - `HasMidpoint` (`{ at }`, from `Trait.diverging(midpoint)`): the values
   diverge from a midpoint. Over numbers (no `HasLevels`), `at` is a value:
   a gradient over the column puts its middle stop there (`fitColorDomains`,
@@ -3173,8 +3191,7 @@ the rows only when some time value is not epoch milliseconds already;
 otherwise it tags a shallow copy of the array. So the stack's split reads
 its `by` column's type off the data it splits, and a color channel's
 `DatumValueImpl` records the type of the field it read (`fieldType`), which
-lets the categorical color scale list its domain in the column's order. A
-later trait (`HasZero`, `HasCycle`, ...) is one more key on the record.
+lets the categorical color scale list its domain in the column's order. A later trait is one more key on the record.
 
 A column's unit is one of these traits, `HasUnit`, so a unit moves with
 the rest of the column's type, by the same rules: it survives a split, a
@@ -3365,7 +3382,7 @@ error rather than silently doing the wrong thing:
   frame, so the space they occupy is the space of the whole dataset, which is
   what keeps a playing chart's axes still; the `TimeTier` it hands a
   `time.transition()` is declared in the same module and carries the clock,
-  the keyframes, the cycle of the time axis when the sequence is `cyclic`, and
+  the keyframes, the cycle of the time axis when the field is on a loop (`HasCycle`), and
   the clock's milliseconds per unit of the field). A
   build-in stagger's `by` reuses `splitEntries` for the order of its groups
   (`src/animation/grouping.ts`). `dropNulls` filters out
@@ -3565,7 +3582,7 @@ bin is recorded once, on the ordinal space over them: the field it groups by
 (its title, the split's `by`), so an axis can tell levels that partition one
 value (a year and a month of one date) from categories of different columns
 ([Axes](/internals/frontend/axes#levels)). A split says whether its keys have
-an order with its groups (`SplitGroups.hasOrder` from `splitEntries`): cells
+an order with its groups (`SplitGroups.keyOrder` from `splitEntries`): cells
 always do, and so do the levels of a column declared ordered. Cells are
 ordered by start.
 

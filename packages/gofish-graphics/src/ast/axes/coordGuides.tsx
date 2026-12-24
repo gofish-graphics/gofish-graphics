@@ -59,6 +59,7 @@ import {
   isCONTINUOUS,
   isORDINAL,
   isUNDEFINED,
+  spaceEnds,
   spaceSteps,
   spaceTitle,
   type UnderlyingSpace,
@@ -861,8 +862,8 @@ export function coordGuides(
         // axis that cycles, the data may start anywhere in the turn and run
         // past its end, around again (a domain-inherent case: a coordinate
         // past one period is the same point as one inside it). Its ticks are
-        // then one axis's length of data from where the data starts, each
-        // kept where it lands on the axis, a whole number of turns over.
+        // then one axis's length of data from where the data starts (the low
+        // end its column declares, if it does: -180 for a bearing), each kept where it lands on the axis, a whole number of turns over.
         // A scope over one value has no scale (σ 0): its axis ticks the data
         // itself, as a Cartesian axis ticks its domain.
         const f = frameOf(k)!;
@@ -874,7 +875,7 @@ export function coordGuides(
         else {
           vLo =
             cycle !== undefined && data !== undefined
-              ? data.min
+              ? (spaceEnds(space).min ?? data.min)
               : (lo - f.originPx) / f.sigma;
           vHi = vLo + (hi - lo) / f.sigma;
         }

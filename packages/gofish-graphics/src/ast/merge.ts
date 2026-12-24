@@ -47,6 +47,7 @@ import {
   type Quantity,
   type Table,
 } from "./measure";
+import { circularMean, cycleOf, type Cycle } from "../cycle";
 import { diagnostic, fail, type Diagnostic } from "./diagnostics";
 
 /** What a value's `merge` option holds: one Merge for every key, or a record
@@ -182,9 +183,10 @@ export function mergesAlongKeys(
 
 /** Whether the key `type` is ordered, which `Merge.first` and `Merge.last`
  *  need: cells of a cutting of a line (not the parts of a cycle), a time,
- *  amounts in a unit (numbers), or levels with an order. */
+ *  amounts in a unit (numbers), or levels with an order. A loop
+ *  (`Trait.cyclic()`) has no first or last, so it is not. */
 function isOrderedKey(type: ColumnType | undefined): boolean {
-  if (type === undefined) return false;
+  if (type === undefined || type.HasCycle !== undefined) return false;
   if (type.HasCells !== undefined) return !isCycleStep(type.HasCells.bin);
   if (type.HasLevels !== undefined) return type.HasOrder !== undefined;
   return type.HasUnit !== undefined;
@@ -224,7 +226,7 @@ function addsUp(
  *    ({@link isOrderedKey}); with one Merge and no keys declared there is
  *    no key yet to check.
  *  - `Merge.max` and `Merge.min` need ordered values: levels with no order
- *    are refused.
+ *    are refused, and so are numbers on a loop.
  *  - A written `Merge.sum` needs a unit whose amounts add ({@link addsUp}).
  *    The default is not checked: a value whose unit does not add is never
  *    summable, and a sum of it is refused where it is taken. A value with
@@ -329,7 +331,10 @@ export function checkTableMerges(
       if ((m.kind === "first" || m.kind === "last") && key !== undefined)
         if (!isOrderedKey(types[key]))
           throw new Error(
-            `${who} is ${how}${at}, and "${key}" has no order. ` +
+            `${who} is ${how}${at}, and "${key}" ` +
+              (types[key]?.HasCycle !== undefined
+                ? `is a loop (Trait.cyclic()), which has no first or last. `
+                : `has no order. `) +
               `Merge.first and Merge.last need an ordered key: a Cell of a ` +
               `cutting of a line, such as Cell([Calendar.year, ` +
               `Calendar.month]), a time, amounts in a unit, or levels with ` +
@@ -344,6 +349,12 @@ export function checkTableMerges(
           `${who} is ${how}${at}, but its levels have no order. Merge.max ` +
             `and Merge.min need ordered values: numbers, or levels with ` +
             `Trait.ordered().`
+        );
+      if ((m.kind === "max" || m.kind === "min") && cycleOf(type) !== undefined)
+        throw new Error(
+          `${who} is ${how}${at}, but its values are on a loop ` +
+            `(Trait.cyclic()), which has no largest or smallest. Use ` +
+            `Merge.mean, the mean direction.`
         );
       // Only a written Merge.sum: a value that sums by default along a key
       // and whose unit does not add is simply never summable, which every
@@ -426,12 +437,15 @@ export function checkConstantMerges(
  * out. With no entries left, a sum is 0 and every other Merge gives
  * undefined. Entries are numbers, but for `first`, `last` and `constant`,
  * which take any value. `Merge.none` throws, and so does `Merge.constant`
- * over entries that differ.
+ * over entries that differ. A mean of entries on a loop, `cycle`, is their
+ * mean direction, and `what` names them in its error.
  */
 export function combine(
   merge: Merge,
   entries: readonly unknown[],
-  weights?: readonly unknown[]
+  weights?: readonly unknown[],
+  cycle?: Cycle,
+  what = "Merge.mean"
 ): unknown {
   const weighted = merge.kind === "mean" && merge.weight !== undefined;
   if (weighted && (weights === undefined || weights.length !== entries.length))
@@ -490,6 +504,8 @@ export function combine(
       const total = w.reduce((a, b) => a + b, 0);
       // Weights that add to 0 weigh nothing, so the mean has no value.
       if (total === 0) return undefined;
+      if (cycle !== undefined)
+        return circularMean(cycle, values as number[], what, w);
       return (values as number[]).reduce((a, v, k) => a + v * w[k], 0) / total;
     }
   }
@@ -918,7 +934,9 @@ export function combineRows(
         v: combine(
           merges[i],
           sorted.map((c) => c.v),
-          ws
+          ws,
+          cycleOf(table.types[column]),
+          `the column "${column}"`
         ),
         w: weightMerge === undefined ? undefined : combine(weightMerge, ws),
       };

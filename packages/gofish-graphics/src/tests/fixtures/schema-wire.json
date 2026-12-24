@@ -40,6 +40,24 @@
   "party": {
     "HasLevels": { "levels": ["Dem", "Rep", "Ind"] }
   },
+  "heading": {
+    "HasUnit": {
+      "unit": "°",
+      "symbol": "°",
+      "traits": {},
+      "difference": {
+        "unit": "Δ°",
+        "symbol": "Δ°",
+        "traits": { "CanSum": {} }
+      }
+    },
+    "HasEnds": { "min": 0, "max": 360 },
+    "HasCycle": { "period": 360 }
+  },
+  "compass": {
+    "HasLevels": { "levels": ["N", "E", "S", "W"] },
+    "HasCycle": { "period": 4 }
+  },
   "rating": {
     "HasQuantity": { "name": "Rating" },
     "HasUnit": { "unit": "stars", "symbol": "stars", "traits": {} },

@@ -31,6 +31,7 @@ import {
   checkTableMerges,
   type MergeOption,
 } from "./merge";
+import { cycleOf, foldInto, type Cycle } from "../cycle";
 
 /**
  * Column types (#984): `typed(rows, { values })` declares, per column, the
@@ -62,6 +63,15 @@ import {
  *    stack over the column puts its origin (its 0) at it. Over numbers it
  *    is a value, `Trait.diverging(0)`, and a gradient over the column puts
  *    its middle stop there.
+ *  - {@link HasCycle}: the two ends of the column's domain are joined.
+ *    Declared with `Trait.cyclic()` in the unit's `traits`. Over levels the
+ *    last is next to the first, and they are laid out in the list's order.
+ *    Over numbers the ends are one value (360° is 0°), every value is read
+ *    in one turn, `min` up to but not including `max`, and the unit has no
+ *    zero, as with `Trait.point()`. What else reads it: a mean is the mean
+ *    direction (`circularMean` in cycle.ts), a line along it closes on an
+ *    axis that is a full turn (`closedTurn` in dims.ts), and a
+ *    `time.sequence` by it repeats.
  *  - {@link HasUnit}: the column's values are amounts. Declared with a
  *    unit in the column's entry: a {@link Unit} definition (`Unit("USD")`),
  *    which says what unit the values are in and what the unit can do (its
@@ -119,15 +129,15 @@ import {
  * HasDomain and HasInteger: its name is the column's HasUnit (with CanSum
  * when its traits say `Trait.summable()`), its `domain` is HasLevels or
  * HasEnds,
- * `Trait.ordered()` is HasOrder, and `Trait.diverging()` is HasMidpoint
- * and HasOrder.
+ * `Trait.ordered()` is HasOrder, `Trait.diverging()` is HasMidpoint
+ * and HasOrder, and `Trait.cyclic()` is HasCycle.
  *
  * A column made from another keeps that column's type: the cells of
  * `field(x).bin(p)` are amounts of `x`'s quantity, in `x`'s unit, and a
  * `.count()` is a count.
  *
- * A column type is a record keyed by trait name, so a later trait (`HasZero`,
- * `HasCycle`, ...) is one more optional key. The record is also the wire form:
+ * A column type is a record keyed by trait name, so a later trait
+ * is one more optional key. The record is also the wire form:
  * {@link columnTypeOf} turns every `values` entry into it, `toJSON` writes
  * the records a data array carries, and `typed` accepts them as they are
  * (that is what arrives from Python, which turns its entries into them the
@@ -154,10 +164,34 @@ export type HasLevels = { levels: readonly Level[] };
  *  coord.tsx). */
 export type HasEnds = { min?: number; max?: number };
 
+/** The trait of a line whose two ends are joined, one turn of it `period`
+ *  long. A column declares it with `Trait.cyclic()`, and its `period` is the
+ *  length of its domain: `max - min` for numbers ({@link HasEnds}, which also
+ *  say where the turn starts), and the number of levels for
+ *  {@link HasLevels}. A coordinate of a space declares it too (`AxisTraits`
+ *  in coord.tsx), where an axis may show less than one period. */
+export type HasCycle = { period: number };
+
 /** The trait of a column whose levels ({@link HasLevels}) are ordered, first
  *  to last (`Trait.ordered()`). It has no options: the order is the levels'
  *  list. It requires {@link HasLevels}. */
 export type HasOrder = Record<string, never>;
+
+/** How the keys of a column follow each other: `"ordered"`, first to last
+ *  ({@link HasOrder}, or cells), or `"cyclic"`, the last next to the first
+ *  ({@link HasCycle}). A split over the column hands it to the ordinal space
+ *  it lays out. */
+export type KeyOrder = "ordered" | "cyclic";
+
+/** The {@link KeyOrder} the levels of `type` declare, if any. */
+export const keyOrderOf = (
+  type: ColumnType | undefined
+): KeyOrder | undefined =>
+  type?.HasOrder !== undefined
+    ? "ordered"
+    : type?.HasCycle !== undefined && type.HasLevels !== undefined
+      ? "cyclic"
+      : undefined;
 
 /** The trait of a column whose values diverge from a midpoint, `at`. Over
  *  an order of levels, `at` is a point along the order, in edge
@@ -278,6 +312,7 @@ export type ColumnType = {
   HasEnds?: HasEnds;
   HasOrder?: HasOrder;
   HasMidpoint?: HasMidpoint;
+  HasCycle?: HasCycle;
   HasUnit?: HasUnit;
   HasQuantity?: HasQuantity;
   HasDomain?: HasDomain;
@@ -302,7 +337,8 @@ const isEpochMs = (v: unknown): boolean =>
  *  - `HasEnds`: numbers, and instants and distributions, as `HasUnit`. A
  *    number outside the ends still fits, so the ends stay and their error
  *    fires where the column is read ({@link checkInEnds}).
- *  - `HasOrder`, `HasMidpoint`: anything; their values are the levels'.
+ *  - `HasOrder`, `HasMidpoint`, `HasCycle`: anything; their values are the
+ *    levels' or the ends'.
  *  - `HasUnit`: numbers, the amounts the unit measures. In a unit read on a
  *    calendar (one with a `zone`), an instant: epoch milliseconds (a finite
  *    number) or a valid `Date`. A `Date` is an instant, so turning it into
@@ -329,6 +365,7 @@ const ACCEPTS: {
     v == null || typeof v === "number" || isDistData(v) || isDate(v),
   HasOrder: () => true,
   HasMidpoint: () => true,
+  HasCycle: () => true,
   HasUnit: (v, { zone }) =>
     v == null ||
     isDistData(v) ||
@@ -407,9 +444,21 @@ export type PointTrait = {
   readonly difference?: Unit;
 };
 
+/** A trait that the two ends of a unit's domain are joined
+ *  (`Trait.cyclic()`): its columns have {@link HasCycle}, whose period is
+ *  the length of the domain. It needs a domain of levels, or of numbers with
+ *  both ends. Over numbers it implies {@link PointTrait}: a turn that starts
+ *  again has no zero. */
+export type CyclicTrait = { readonly kind: "cyclic" };
+
 /** A trait of a unit's values, one entry of a unit definition's
  *  `traits` (the `Trait` family, `families/trait.ts`). */
-export type Trait = OrderedTrait | DivergingTrait | SummableTrait | PointTrait;
+export type Trait =
+  | OrderedTrait
+  | DivergingTrait
+  | SummableTrait
+  | PointTrait
+  | CyclicTrait;
 
 /** The kinds of {@link Trait}. */
 const TRAIT_KINDS: readonly Trait["kind"][] = [
@@ -417,6 +466,7 @@ const TRAIT_KINDS: readonly Trait["kind"][] = [
   "diverging",
   "summable",
   "point",
+  "cyclic",
 ];
 
 /** A finite domain of levels, in the order to lay them out in
@@ -448,7 +498,7 @@ export type UnitOptions = {
   domain?: Domain;
   /** The traits of the unit's values: `Trait.ordered()`,
    *  `Trait.diverging(midpoint?)`, `Trait.summable()`,
-   *  `Trait.point({ difference? })`. */
+   *  `Trait.point({ difference? })`, `Trait.cyclic()`. */
   traits?: readonly Trait[];
 };
 
@@ -457,7 +507,7 @@ export type UnitOptions = {
  *  the traits its `traits` declare. */
 export type UnitType = Pick<
   ColumnType,
-  "HasUnit" | "HasLevels" | "HasEnds" | "HasOrder" | "HasMidpoint"
+  "HasUnit" | "HasLevels" | "HasEnds" | "HasOrder" | "HasMidpoint" | "HasCycle"
 >;
 
 /**
@@ -524,15 +574,24 @@ const levelText = (v: unknown): string => JSON.stringify(v) ?? String(v);
  * field's value: it is looked up in the scale of its unit, found by the same
  * walk as any mark's scale, and is drawn as a value of a column in the unit
  * would be. It never joins the domain the scale collects from the data: the
- * unit declares its values. It records the unit's type and no column
+ * unit declares its values. In a cyclic unit it is read in one turn, as a
+ * column's values are (`Degrees(370)` is 10). It records the unit's type and no column
  * (`getValueFieldType`, {@link isUnitValue}), and, for a unit with a name,
  * the unit as its quantity, so a size channel joins it to the unit's
  * columns. The value must be one the unit has: one of its levels, or a
  * number within its ends.
  */
-export function unitValue(unit: UnitDefinition, value: Level): DatumValueImpl {
+export function unitValue(
+  unit: UnitDefinition,
+  written: Level
+): DatumValueImpl {
   const type = unit.type;
   const who = unitWho(unit.name);
+  const cycle = cycleOf(type);
+  const value =
+    cycle !== undefined && typeof written === "number"
+      ? foldInto(cycle, written)
+      : written;
   const levels = type.HasLevels?.levels;
   if (levels !== undefined && !levels.includes(value))
     throw new Error(
@@ -555,6 +614,7 @@ export function unitValue(unit: UnitDefinition, value: Level): DatumValueImpl {
       : {
           unit: type.HasUnit,
           ...(type.HasEnds !== undefined ? { ends: type.HasEnds } : {}),
+          ...(cycle !== undefined ? { cycle } : {}),
         },
     undefined,
     undefined,
@@ -637,7 +697,7 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
       throw new Error(
         `${who} has the trait ${JSON.stringify(trait) ?? String(trait)}. A ` +
           `unit's traits are Trait.ordered(), Trait.diverging(), ` +
-          `Trait.summable() and Trait.point().`
+          `Trait.summable(), Trait.point() and Trait.cyclic().`
       );
     if (kinds.has(kind as Trait["kind"]))
       throw new Error(`${who} lists Trait.${String(kind)}() twice.`);
@@ -678,6 +738,11 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     );
   if (kinds.has("point"))
     checkPoint(who, name, levels, kinds.has("summable"), pointDifference);
+  // Over numbers, Trait.cyclic() implies Trait.point(): a line whose ends are
+  // joined has no zero, and a difference of two of its values is a turn, an
+  // amount of its own. Listing both is allowed.
+  const points =
+    kinds.has("point") || (kinds.has("cyclic") && levels === undefined);
   const type: UnitType = {
     ...(name !== undefined
       ? {
@@ -685,7 +750,7 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
             unit: name,
             symbol: name,
             traits: kinds.has("summable") ? { CanSum: {} } : {},
-            ...(kinds.has("point")
+            ...(points
               ? {
                   difference:
                     pointDifference?.type.HasUnit ?? defaultDifference(name),
@@ -704,8 +769,64 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     else checkMidpointValue(at, ends);
     type.HasMidpoint = { at };
   }
+  if (kinds.has("cyclic")) {
+    type.HasCycle = { period: periodOf(type) };
+    checkCycle(who, type);
+  }
   checkLevelsFit(who, type);
   return type;
+}
+
+/** The length of the domain of `type`, one turn of a loop over it: how many
+ *  levels it has, or its last number less its first (NaN when an end is
+ *  open). */
+const periodOf = ({ HasLevels: levels, HasEnds: ends }: ColumnType): number =>
+  levels !== undefined
+    ? levels.levels.length
+    : (ends?.max ?? NaN) - (ends?.min ?? NaN);
+
+/** The rules on a type with {@link HasCycle}, of a unit or of a column from
+ *  the wire: it has a domain of levels or of numbers with both ends, one
+ *  turn long; it has no first or last, no midpoint and no sum; and over
+ *  numbers it is in a named unit with no zero. Python's `Unit` raises the
+ *  same messages, with code spelled in Python. */
+function checkCycle(who: string, type: ColumnType): void {
+  const { HasLevels: levels, HasCycle: cycle, HasUnit: unit } = type;
+  if (Number.isNaN(periodOf(type)))
+    throw new Error(
+      `${who}: Trait.cyclic() joins the two ends of a domain, so it needs ` +
+        `Domain.discrete(levels), or Domain.continuous({ min, max }) with ` +
+        `both ends.`
+    );
+  if (type.HasMidpoint !== undefined)
+    throw new Error(
+      `${who} has both Trait.cyclic() and Trait.diverging(). A loop has no ` +
+        `two sides, so it has no midpoint to diverge from.`
+    );
+  if (type.HasOrder !== undefined)
+    throw new Error(
+      `${who} has both Trait.cyclic() and Trait.ordered(). A loop has ` +
+        `neighbors but no first or last. Its levels are laid out in the ` +
+        `order of the domain without Trait.ordered().`
+    );
+  if (unit?.traits?.CanSum !== undefined)
+    throw new Error(
+      `${who} has both Trait.cyclic() and Trait.summable(). Two places on a ` +
+        `loop do not add up (two directions, two hours of the day); only ` +
+        `their differences do.`
+    );
+  if (levels === undefined && unit?.difference === undefined)
+    throw new Error(
+      `${who}: Trait.cyclic() over numbers needs a unit with a name. The ` +
+        `unit of a turn, a difference of two of its values, is named after ` +
+        `it: Unit("°", { domain: Domain.continuous({ min: 0, max: 360 }), ` +
+        `traits: [Trait.cyclic()] }).`
+    );
+  if (cycle?.period !== periodOf(type))
+    throw new Error(
+      `${who} has HasCycle ${JSON.stringify(cycle)}, but one turn is as ` +
+        `long as the domain, ${periodOf(type)}.`
+    );
 }
 
 /** The trait the domain `domain` of `who` declares: {@link HasLevels} for a
@@ -1012,6 +1133,12 @@ function traitsOf(who: string, entry: ColumnEntry): ColumnType {
         `domain is the ends of its numbers, Domain.continuous({ min, max }).`
     );
   const ofUnit = unit !== undefined ? unitType(unit) : {};
+  if (own.HasEnds !== undefined && ofUnit.HasCycle !== undefined)
+    throw new Error(
+      `${who} has a domain of its own, but its unit has Trait.cyclic(), and ` +
+        `the unit's domain is the loop. For a loop cut at another place, ` +
+        `define another unit.`
+    );
   const ends = meetEnds(who, ofUnit.HasEnds, own.HasEnds);
   return {
     ...(name !== undefined ? { HasQuantity: { name } } : {}),
@@ -1038,6 +1165,7 @@ const TRAIT_KEYS: {
   HasEnds: { min: true, max: true },
   HasOrder: {},
   HasMidpoint: { at: true },
+  HasCycle: { period: true },
   HasUnit: {
     unit: true,
     symbol: true,
@@ -1132,8 +1260,9 @@ function checkWireRecord(who: string, type: Record<string, unknown>): void {
  *  rules `Unit` enforces (a record from the wire, as Python sends it, is
  *  not a `Unit`): its ends must be ends of numbers, its levels must fit
  *  ({@link checkLevelsFit}), an order
- *  needs levels, and a midpoint needs an order and must lie on it, with the
- *  same check `Trait.diverging()` runs. */
+ *  needs levels, a midpoint needs an order and must lie on it, with the
+ *  same check `Trait.diverging()` runs, and a loop follows the rules
+ *  `Trait.cyclic()` does ({@link checkCycle}). */
 export function columnTypeOf(column: string, entry: ColumnEntry): ColumnType {
   const who = `typed: column "${column}"`;
   let type = traitsOf(who, entry);
@@ -1182,6 +1311,7 @@ export function columnTypeOf(column: string, entry: ColumnEntry): ColumnType {
         `levels; declare them with a unit's domain: ` +
         `Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }).`
     );
+  if (type.HasCycle !== undefined) checkCycle(who, type);
   if (type.HasMidpoint === undefined) return type;
   // A column of numbers diverges from a value of its own.
   if (type.HasLevels === undefined) {
@@ -1707,12 +1837,23 @@ export async function applySchema<T>(
   const timeColumns = Object.entries(types).flatMap(([column, t]) =>
     t.HasUnit?.zone !== undefined ? [[column, t.HasUnit.zone] as const] : []
   );
-  const isConverted = (row: T): boolean =>
-    row == null ||
-    typeof row !== "object" ||
-    timeColumns.every(([column]) =>
-      isEpochMs((row as Record<string, unknown>)[column])
+  // The columns of numbers on a loop, with its turn: a value is read in the
+  // one turn, so each value has one number, and rows that hold 0 and 360 are
+  // at one place.
+  const cyclicColumns = Object.entries(types).flatMap(([column, t]) => {
+    const cycle = cycleOf(t);
+    return cycle === undefined ? [] : [[column, cycle] as const];
+  });
+  const folded = (v: unknown, cycle: Cycle): unknown =>
+    typeof v === "number" ? foldInto(cycle, v) : v;
+  const isConverted = (row: T): boolean => {
+    if (row == null || typeof row !== "object") return true;
+    const r = row as Record<string, unknown>;
+    return (
+      timeColumns.every(([column]) => isEpochMs(r[column])) &&
+      cyclicColumns.every(([column, c]) => folded(r[column], c) === r[column])
     );
+  };
   let out: T[] = [...rows];
   if (timeColumns.length > 0) {
     await loadTemporal();
@@ -1736,6 +1877,8 @@ export async function applySchema<T>(
           copy[column] = epochMs(copy[column], zone, column);
         }
       }
+      for (const [column, cycle] of cyclicColumns)
+        if (column in copy) copy[column] = folded(copy[column], cycle);
       return copy as T;
     });
   }
@@ -1783,16 +1926,24 @@ function meetChartUnits(types: ColumnTypes): void {
     meetInto(known, unit.unit, {
       traits: unit.traits,
       difference: unit.difference,
+      cycle: cycleOf(t),
       who: { name: column, column },
     });
   }
   for (const [column, t] of Object.entries(types)) {
     const unit = t.HasUnit;
     if (unit === undefined || unit.traits !== undefined) continue;
-    const { traits, difference } = known.get(unit.unit)!;
+    const { traits, difference, cycle } = known.get(unit.unit)!;
     if (traits !== undefined)
       types[column] = {
         ...t,
+        // The domain of a cyclic unit is its loop, part of what the unit is.
+        ...(cycle !== undefined
+          ? {
+              HasEnds: { min: cycle.origin, max: cycle.origin + cycle.period },
+              HasCycle: { period: cycle.period },
+            }
+          : {}),
         HasUnit: {
           ...unit,
           traits,

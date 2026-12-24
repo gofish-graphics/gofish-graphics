@@ -34,6 +34,7 @@
 // Distribute interleaved with a point `position` pin (the sum relative to the
 // pin) is not modeled: such a layer is left to the default union too.
 
+import type { KeyOrder } from "../schema";
 import type { GoFishAST } from "../_ast";
 import type { Cell } from "../cells";
 import { getValue, isValue } from "../data";
@@ -205,7 +206,7 @@ type Seg = {
   idx: number[];
   glue: boolean;
   measure?: string;
-  hasOrder?: boolean;
+  keyOrder?: KeyOrder;
   baseline: StackBaseline<number>;
   hasMidpoint?: boolean;
   keys: (OrdinalKey | undefined)[];
@@ -296,7 +297,7 @@ export function planConstraintComposition(
       idx,
       glue: d.glue,
       measure: d.measure,
-      hasOrder: d.hasOrder,
+      keyOrder: d.keyOrder,
       baseline: resolveBaseline(d, ordered, resolved.keyOf),
       hasMidpoint: d.hasMidpoint,
       keys: idx.map(keyOf),
@@ -624,7 +625,7 @@ const foldOptions = (s: Seg) => ({
   axis: s.dAxis,
   glue: s.glue,
   measure: s.measure,
-  hasOrder: s.hasOrder,
+  keyOrder: s.keyOrder,
   anonymous: s.anonymous,
   baseline: s.baseline,
   hasMidpoint: s.hasMidpoint,

@@ -77,6 +77,7 @@ const {
   Merge,
   Unit,
   Trait,
+  Domain,
   stack,
   tile,
   normalize,
@@ -1288,6 +1289,59 @@ console.log("# measure: Trait.point");
     "a stack of a name another chart defines as points reads its difference",
     /^stack sums .* in "Δ°C", do/.test(stackedName ?? ""),
     stackedName
+  );
+}
+
+// ── Loops: a number on a loop has no zero, and its loop is its definition ───
+
+console.log("# measure: Trait.cyclic");
+{
+  const degrees = (min: number, traits: unknown[] = [Trait.cyclic()]) =>
+    Unit("°", {
+      domain: Domain.continuous({ min, max: min + 360 }),
+      traits,
+    });
+  const wind = [
+    { day: "Mon", from: 350, gust: 340 },
+    { day: "Tue", from: 10, gust: 20 },
+  ];
+  const drawn = (values: any, ...marks: any[]) =>
+    errorOf(() =>
+      layer(
+        marks.map((mark) =>
+          chart(typed(wind, { values }))
+            .flow(spread({ by: "day", dir: "x" }))
+            .mark(mark)
+        )
+      ).toDisplayList(SIZE)
+    );
+  const bar = await drawn({ from: degrees(0) }, rect({ h: "from" }));
+  ok(
+    "a bar of a number on a loop throws as a point's does",
+    bar?.includes(
+      `draws a size from 0, but it reads the column "from", in the unit "°", ` +
+        `whose values are points with no zero of their own`
+    ) === true,
+    bar
+  );
+  const dots = [circle({ cy: "from", r: 4 }), circle({ cy: "gust", r: 4 })];
+  const one = await drawn({ from: degrees(0), gust: "°" }, ...dots);
+  ok("a bare name beside a loop is on the loop", one === undefined, one);
+  const cut = await drawn({ from: degrees(0), gust: degrees(-180) }, ...dots);
+  ok(
+    "one unit cut in two places is two definitions",
+    cut?.includes("they define it differently") === true,
+    cut
+  );
+  const line360 = await drawn(
+    { from: degrees(0), gust: degrees(0, [Trait.point()]) },
+    ...dots
+  );
+  ok(
+    "a loop beside a line of the same name throws, and says Trait.cyclic()",
+    line360?.includes("they define it differently") === true &&
+      line360.includes("traits: [Trait.cyclic()]"),
+    line360
   );
 }
 

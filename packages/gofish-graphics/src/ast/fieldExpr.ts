@@ -31,7 +31,8 @@
 // import THIS module's class at runtime without a cycle.
 import type { MaybeValue } from "./data";
 import { median } from "d3-array";
-import { checkSummable, sumQuantity, type Quantity } from "./measure";
+import { checkSummable, sumQuantity, whoOf, type Quantity } from "./measure";
+import { circularMean } from "../cycle";
 import { checkWrittenSum } from "./merge";
 import { withWire, wireOf } from "./wire";
 import {
@@ -599,11 +600,16 @@ export const countPresent = (values: readonly unknown[]): number =>
 
 /** The mean of the values of `values` that are not missing, or undefined
  *  when there are none (no rows, or only missing values): a mean has no
- *  value to fall back to, so a channel read as one has no value. */
-export const meanOf = (values: readonly unknown[]): number | undefined => {
+ *  value to fall back to, so a channel read as one has no value. Values of a
+ *  `quantity` on a loop have a mean direction ({@link circularMean}). */
+export const meanOf = (
+  values: readonly unknown[],
+  quantity?: Quantity
+): number | undefined => {
   const vs = present(values);
-  return vs.length === 0
-    ? undefined
+  if (vs.length === 0) return undefined;
+  return quantity?.cycle !== undefined
+    ? circularMean(quantity.cycle, vs, whoOf(quantity))
     : vs.reduce((a, b) => a + b, 0) / vs.length;
 };
 
@@ -798,7 +804,7 @@ type MapStep = {
  *  reduce) says the quantity of each leaf. */
 type FoldStep = {
   op: FieldOp & object;
-  fn: (xs: readonly unknown[]) => unknown;
+  fn: (xs: readonly unknown[], quantity: Quantity | undefined) => unknown;
   /** Checks run on the values' quantity before the fold (`sum` adds), given
    *  the group's rows when the values are the column's own (no map ran). */
   check?: (
@@ -857,10 +863,22 @@ const NAMED_FOLDS = {
     quantity: (q: Quantity | undefined, xs: readonly unknown[]) =>
       q && sumQuantity(q, countPresent(xs)),
   },
-  /** `xs => Σ xs / n` (missing values aside). */
-  mean: { fn: (xs: readonly unknown[]) => meanOf(xs) },
-  /** `xs => d3.median(xs)` (missing values aside). */
-  median: { fn: (xs: readonly unknown[]) => medianOf(xs) },
+  /** `xs => Σ xs / n` (missing values aside), or the mean direction of
+   *  values on a loop. */
+  mean: { fn: meanOf },
+  /** `xs => d3.median(xs)` (missing values aside). Values on a loop have no
+   *  middle one. */
+  median: {
+    fn: (xs: readonly unknown[]) => medianOf(xs),
+    check: (q: Quantity | undefined) => {
+      if (q?.cycle === undefined) return;
+      throw new Error(
+        `field(${JSON.stringify(q.column)}).median(): the values are on a ` +
+          `loop (Trait.cyclic()), which has no first or last value, so no ` +
+          `middle one. Use .mean(), the mean direction.`
+      );
+    },
+  },
   /** `xs => xs.length`, in the unit "count". */
   count: {
     fn: (xs: readonly unknown[]) => xs.length,
@@ -1266,8 +1284,9 @@ export function evalGroup<T>(
     return { kind: "rows", values: xs, ...(mapped ? { quantity } : {}) };
   fold.check?.(quantity, mapped ? undefined : rows);
   const values = xs;
+  const base = quantity;
   const result = cachedStep(fold.op, rows, `field("${name}").reduce(...)`, () =>
-    fold.fn(values)
+    fold.fn(values, base)
   );
   if (fold.lift === undefined) {
     const q =
@@ -1320,6 +1339,7 @@ export async function resolveGroupSteps(
   const { maps, fold } = stepsOf(accessor, wire.name);
   const key = keyOf(wire);
   let xsPer: unknown[][] = groups.map((rows) => rows.map(key));
+  let quantity: Quantity | undefined;
   const run = async (op: FieldOp & object, local: (i: number) => unknown) => {
     const fn = (op as any).fn;
     if (!isBatchFn(fn))
@@ -1336,10 +1356,11 @@ export async function resolveGroupSteps(
     xsPer = (await run(step.op, (i) =>
       step.all(prev[i], undefined)
     )) as unknown[][];
+    quantity = step.quantity(quantity);
   }
   if (fold !== undefined) {
     const prev = xsPer;
-    await run(fold.op, (i) => fold.fn(prev[i]));
+    await run(fold.op, (i) => fold.fn(prev[i], quantity));
   }
 }
 

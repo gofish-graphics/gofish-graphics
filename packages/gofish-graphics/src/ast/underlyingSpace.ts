@@ -33,7 +33,7 @@ import {
 } from "./measure";
 
 export { MeasureClash, type MeasureSite } from "./measure";
-import type { HasEnds } from "./schema";
+import type { HasEnds, KeyOrder } from "./schema";
 import { niceIn } from "./steps";
 import { add, constant, isConstant, type Fun } from "./fun";
 import { Cell, CycleCell, type AxisCell, type KeyCell } from "./cells";
@@ -123,7 +123,7 @@ export type CONTINUOUS_TYPE = {
    *  length placed at a position ({@link anchorAt}), and a glyph's width
    *  about a data position ({@link glyphAxis}) never have it; a spread
    *  is ordinal, and each slot keeps its own space. Held as a field, as
-   *  {@link ORDINAL_TYPE.hasOrder} holds an ordinal's `HasOrder`. Read by
+   *  {@link ORDINAL_TYPE.keyOrder} holds an ordinal's `HasOrder`. Read by
    *  `Coord.along`, which measures each offset line by its own length when
    *  `x` has it. */
   hasVector?: true;
@@ -168,13 +168,16 @@ export type ORDINAL_TYPE = {
    *  one cell (axes/elaborate.tsx). A union keeps them only when every part
    *  has them ({@link mergeAxisCells}), as a continuous axis's cells are. */
   cells?: readonly AxisCell[];
-  /** True when the keys have an order: they are the levels of a column the
-   *  data's types declare ordered (`HasOrder`), or cells, which are
+  /** How the keys follow each other: `"ordered"` for the levels of a column
+   *  the data's types declare ordered (`HasOrder`), and for cells, which are
    *  ordered by nature (cells of the line by their starts, parts of a cycle
-   *  by the cycle). An axis puts an outer level's labels over ordered keys at
+   *  by the cycle); `"cyclic"` for the levels of a loop (`HasCycle`), whose
+   *  last key is next to the first, so a line through them closes on an axis
+   *  that is a full turn (graphicalOperators/connect.tsx). Absent for keys
+   *  in no order. An axis puts an outer level's labels over ordered keys at
    *  the start of each run, and centers them over unordered ones
    *  (axes/elaborate.tsx). A union keeps it only when every part has it. */
-  hasOrder?: boolean;
+  keyOrder?: KeyOrder;
 };
 
 export type UNDEFINED_TYPE = {
@@ -267,7 +270,7 @@ const differenceQuantity = (q: Quantity): Quantity => {
   if (q.unit?.difference === undefined) return q;
   let d = differenceQuantities.get(q);
   if (d === undefined) {
-    const { ends: _, ...rest } = q;
+    const { ends: _, cycle: __, ...rest } = q;
     d = { ...rest, unit: q.unit.difference };
     differenceQuantities.set(q, d);
   }
@@ -533,14 +536,18 @@ export const ORDINAL = (
   title?: string,
   anonymous?: boolean,
   cells?: readonly AxisCell[],
-  hasOrder?: boolean
+  keyOrder?: KeyOrder
 ): UnderlyingSpace => ({
   kind: "ordinal",
   domain,
   titles: title === undefined ? undefined : [title],
   anonymous,
   ...(cells !== undefined ? { cells } : {}),
-  ...(hasOrder || cells !== undefined ? { hasOrder: true } : {}),
+  ...(cells !== undefined
+    ? { keyOrder: "ordered" as const }
+    : keyOrder !== undefined
+      ? { keyOrder }
+      : {}),
 });
 
 /** An ordinal axis's keys: plain text, or cells (`field(x).bin(p)`), which
@@ -554,14 +561,14 @@ export const ordinalOver = (
   keys: readonly OrdinalKey[],
   title?: string,
   anonymous?: boolean,
-  hasOrder?: boolean
+  keyOrder?: KeyOrder
 ): UnderlyingSpace => {
   const cells = keys.every(
     (k): k is AxisCell => k instanceof Cell || k instanceof CycleCell
   )
     ? mergeAxisCells([keys])
     : undefined;
-  return ORDINAL(keys.map(String), title, anonymous, cells, hasOrder);
+  return ORDINAL(keys.map(String), title, anonymous, cells, keyOrder);
 };
 
 /** The cells of a union of ordinal parts: {@link mergeCells} for cells of
@@ -851,6 +858,21 @@ export const spaceEnds = (space: UnderlyingSpace): HasEnds => {
   return quantities === undefined || quantities.length === 0
     ? {}
     : quantities.map((q) => q.ends ?? {}).reduce(hullEnds);
+};
+
+/** Whether the values along a space are on a loop (`Trait.cyclic()`): the
+ *  levels of a cyclic column, or amounts whose every quantity is on one
+ *  (`Quantity.cycle`). What runs along it joins its last value to its first
+ *  where the axis is a full turn (`GoFishNode.fullTurn`). */
+export const isLoop = (space: UnderlyingSpace | undefined): boolean => {
+  if (space === undefined) return false;
+  if (isORDINAL(space)) return space.keyOrder === "cyclic";
+  const quantities = isCONTINUOUS(space) ? space.measure?.summands : undefined;
+  return (
+    quantities !== undefined &&
+    quantities.length > 0 &&
+    quantities.every((q) => q.cycle !== undefined)
+  );
 };
 
 /** The key of a space's unit ({@link spaceUnit}, `unitKey`): equal for two

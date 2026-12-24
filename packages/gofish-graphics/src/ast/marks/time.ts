@@ -48,12 +48,11 @@ import {
   markHistory,
   markSequence,
   sequenceWindow,
-  foldTime,
   unrollOrder,
-  unrollRun,
-  type Cycle,
   type SequenceWindow,
 } from "../../timeWindow";
+import { cycleOf, foldInto, unrollRun, type Cycle } from "../../cycle";
+import { columnType } from "../schema";
 import type { Mark, Operator } from "../types";
 import type { GoFishRef } from "../_ref";
 import type { NameableMark } from "../withGoFish";
@@ -87,16 +86,6 @@ export type SequenceOptions = {
    *  domain and its own playback, so `duration`, `loop`, `playing` and `at`
    *  are errors alongside it. */
   on?: Timer<number>;
-  /** The field is a cycle (a day of the year, an hour of the day): time
-   *  repeats every period, so the last keyframe's band runs up to the next
-   *  cycle's first keyframe, and whatever reads the time axis reads it around
-   *  the seam (`time.history`, a chained `.transition({ update })`, a threaded
-   *  `line`). `true` infers the period from the keyframes, the last minus the
-   *  first plus one step between them, which needs evenly spaced keyframes
-   *  (days 1 to 365 give 365); a number is the period itself. The keyframes
-   *  must fit in one period. A sequence that builds its own clock plays one
-   *  period and loops; a clock given with `on` is left as it is. */
-  cyclic?: boolean | number;
 };
 
 /** The options a sequence's own clock is built from — the ones a supplied
@@ -143,8 +132,16 @@ const CLOCK_OPTIONS = ["duration", "loop", "playing", "at"] as const;
  * mark and a `time.history` of the same marks are separate layers of one
  * mark, so the moving head is drawn over the trail rather than cut out of it.
  *
+ * When the field is on a loop (its column is in a unit with `Trait.cyclic()`:
+ * a day of the year, an hour of the day), so is time: the last keyframe's band
+ * runs up to the next cycle's first keyframe, and whatever reads the time axis
+ * reads it around the seam (`time.history`, a chained
+ * `.transition({ update })`, a threaded `line`). A sequence that builds its
+ * own clock plays one turn of the loop, from one end of the field's domain to
+ * the other; a clock given with `on` is left as it is.
+ *
  * The operator also owns the chart's clock, and builds it lazily: the domain
- * is the field's own range, which is not known until the data has been split,
+ * is the field's own range (or its loop's turn), which is not known until the data has been split,
  * so the first read of the playhead is what creates the timer (a read the
  * operator makes through `readLive`, which creates and registers the clock
  * without making it a pipeline dependency). One `sequence` call is one clock,
@@ -156,17 +153,9 @@ export function sequence(opts: SequenceOptions) {
    *  domain from the first to the last. */
   let keyframes: number[] = [];
   let clock: Timer<number> | undefined = opts.on;
-  /** The time axis's cycle, once the keyframes are known (`cyclic`). */
+  /** The time axis's cycle, when the field is on a loop, once the data is
+   *  known. */
   let cycle: Cycle | undefined;
-
-  const { cyclic } = opts;
-  if (typeof cyclic === "number" && !(Number.isFinite(cyclic) && cyclic > 0)) {
-    throw new Error(
-      `[gofish] time.sequence({ by: "${opts.by}", cyclic: ${cyclic} }): a ` +
-        `period is a positive length of time in "${opts.by}"'s own units ` +
-        `(365 for days of a year), or \`cyclic: true\` to infer it.`
-    );
-  }
 
   if (opts.on !== undefined) {
     const owned = CLOCK_OPTIONS.filter((k) => opts[k] !== undefined);
@@ -205,45 +194,6 @@ export function sequence(opts: SequenceOptions) {
     if (bad >= 0) throw notNumbers({ value: values[bad] });
     if (numbers.length === 0) return;
     keyframes = [...new Set(numbers)].sort((a, b) => a - b);
-    cycle = cycleOf(keyframes);
-  };
-
-  /** The cycle `cyclic` asks for over these keyframes, checked: the period is
-   *  given, or the span plus one step between evenly spaced keyframes, and
-   *  the keyframes fit in one period. */
-  const cycleOf = (times: number[]): Cycle | undefined => {
-    if (cyclic === undefined || cyclic === false) return undefined;
-    const where = `time.sequence({ by: "${opts.by}", cyclic: ${cyclic} })`;
-    const [first, last] = [times[0], times[times.length - 1]];
-    let period: number;
-    if (typeof cyclic === "number") {
-      period = cyclic;
-    } else {
-      const steps = times.slice(1).map((t, i) => t - times[i]);
-      const step = steps[0];
-      const even =
-        step !== undefined &&
-        steps.every((s) => Math.abs(s - step) <= 1e-9 * Math.abs(step));
-      if (!even) {
-        throw new Error(
-          `[gofish] ${where}: the period is inferred as one step past the ` +
-            `last keyframe, which needs at least two keyframes spaced evenly, ` +
-            `and "${opts.by}" has ` +
-            (step === undefined ? `one value` : `uneven steps`) +
-            `. Give the period instead, e.g. \`cyclic: 365\`.`
-        );
-      }
-      period = last - first + step;
-    }
-    if (last - first >= period) {
-      throw new Error(
-        `[gofish] ${where}: "${opts.by}" runs from ${first} to ${last}, more ` +
-          `than one period of ${period}. A cyclic sequence plays one cycle; ` +
-          `to fold several cycles onto one, derive the position in the cycle ` +
-          `first (e.g. derive a day of the year from a date).`
-      );
-    }
-    return { origin: first, period };
   };
 
   // Built per call so the split hook can close over this sequence's own
@@ -272,6 +222,7 @@ export function sequence(opts: SequenceOptions) {
       split: ({ by }, d) => {
         const entries = splitEntries(by, d);
         observe([...entries.keys()]);
+        cycle = cycleOf(columnType(d, by));
         return entries;
       },
       // Positions nothing in x or y; its `by` is the tier a
@@ -285,13 +236,13 @@ export function sequence(opts: SequenceOptions) {
   const ownClock = (): Timer<number> => {
     if (clock === undefined) {
       if (keyframes.length === 0) throw notNumbers();
-      // One pass is one cycle when the axis repeats, so the last keyframe's
+      // One pass is one turn when the axis repeats, so the last keyframe's
       // band gets its time before the clock loops back to the first.
       clock = timer<number>({
-        domain: [
-          keyframes[0],
-          cycle === undefined ? keyframes.at(-1)! : cycle.origin + cycle.period,
-        ],
+        domain:
+          cycle === undefined
+            ? [keyframes[0], keyframes.at(-1)!]
+            : [cycle.origin, cycle.origin + cycle.period],
         duration: opts.duration ?? 5000,
         loop: opts.loop ?? true,
         playing: opts.playing ?? true,
@@ -462,8 +413,8 @@ export const transition = createRelationalMark<TransitionOptions>(
       : undefined;
     const at =
       typeof playhead === "function"
-        ? () => foldTime(playhead(), cycle)
-        : foldTime(playhead, cycle);
+        ? () => foldInto(cycle, playhead())
+        : foldInto(cycle, playhead);
     // The playhead, read ONCE, HERE: the value the tween lowers to, and the
     // read that registers the clock with this chart (`produce` is called in
     // its chart's scope; the tween is built after an `await`, outside it).

@@ -20,8 +20,21 @@ import {
   type Pt,
 } from "./testHelpers";
 
-const { chart, layer, scatter, spread, circle, rect, polygon, percent, Coord } =
-  GoFish as any;
+const {
+  chart,
+  layer,
+  scatter,
+  spread,
+  circle,
+  rect,
+  polygon,
+  percent,
+  typed,
+  Coord,
+  Domain,
+  Trait,
+  Unit,
+} = GoFish as any;
 import { linear } from "../ast/coordinateTransforms/linear";
 
 const points = [
@@ -57,6 +70,45 @@ const circleOf = (ps: Pt[]): { c: Pt; r: number } | undefined => {
   const r = rs.reduce((a, b) => a + b, 0) / rs.length;
   return rs.every((x) => Math.abs(x - r) < 0.5) ? { c, r } : undefined;
 };
+
+/** The ticks around a loop are its column's own numbers: a loop cut at -180
+ *  labels -150, not 210. */
+async function cyclicTicks() {
+  const labels = async (min: number) =>
+    textsOf(
+      await chart(
+        typed(
+          [-100, 10, 100].map((from) => ({ from, y: 1 })),
+          {
+            values: {
+              from: Unit("°", {
+                domain: Domain.continuous({ min, max: min + 360 }),
+                traits: [Trait.cyclic()],
+              }),
+            },
+          }
+        ),
+        { coord: Coord.clock(), axes: { x: true } }
+      )
+        .flow(scatter({ x: "from", y: "y" }))
+        .mark(circle({ r: 3 }))
+        .toDisplayList({ w: 300, h: 300 })
+    )
+      .map(Number)
+      .filter((n) => !Number.isNaN(n));
+  const south = await labels(-180);
+  const north = await labels(0);
+  check(
+    "cyclic: a loop from -180 to 180 is labeled from -180 up to 180",
+    south.length > 4 && Math.min(...south) < 0 && Math.max(...south) < 180,
+    south
+  );
+  check(
+    "cyclic: a loop from 0 to 360 is labeled from 0 up to 360",
+    north.length > 4 && Math.min(...north) === 0 && Math.max(...north) < 360,
+    north
+  );
+}
 
 async function clock() {
   const dl = await chart(points, { coord: Coord.clock(), axes: true })
@@ -531,6 +583,7 @@ async function nestedAxes() {
 await clock();
 await nestedAxes();
 await oneValue();
+await cyclicTicks();
 await polarAt();
 await wavy();
 await geo();

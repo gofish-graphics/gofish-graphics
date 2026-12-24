@@ -60,6 +60,7 @@ import {
   type OwnDims,
   type AspectLock,
   type Interval,
+  isFullTurn,
   sizeForType,
 } from "./dims";
 import {
@@ -3350,6 +3351,19 @@ export class GoFishNode {
       n = p;
     }
     return n;
+  }
+
+  /**
+   * The length of one turn of `axis`, in the units of the space this node is
+   * laid out in, when its content there spans the space's own axis
+   * ({@link unnestedScope}) and that is a full turn ({@link isFullTurn}, a
+   * clock's angle), so what runs along it can close. Undefined otherwise.
+   */
+  public fullTurn(axis: 0 | 1): number | undefined {
+    const space = this.unnestedScope(axis)?._space;
+    return space !== undefined && isFullTurn(space, axis)
+      ? space.coordinates[axis].traits!.HasCycle!.period
+      : undefined;
   }
 
   /**

@@ -6,11 +6,14 @@ The package binds this module as ``Trait``, so ``Trait.summable()`` and
 ``from gofish.trait import summable`` reach the same function. A unit takes a
 set of traits, not one choice from them, and a ``Trait`` value never reaches
 the wire: ``Unit`` turns each into the trait it declares (``HasOrder``,
-``HasMidpoint``, ``CanSum``, a unit's ``difference``). Mirrors JS ``gofish-graphics/trait``.
+``HasMidpoint``, ``HasCycle``, ``CanSum``, a unit's ``difference``). Mirrors JS
+``gofish-graphics/trait``.
 
 A trait may imply another, as a Swift protocol or a Lean class implies its
 parents: over levels, ``Trait.diverging()`` implies ``Trait.ordered()``,
-since a midpoint is a point along an order. Listing both is allowed.
+since a midpoint is a point along an order, and over numbers
+``Trait.cyclic()`` implies ``Trait.point()``, since a loop has no zero.
+Listing both is allowed.
 
 - ``ordered()``: the unit's levels are ordered, first to last
   (``HasOrder``). It needs a domain of levels, ``Domain.discrete(levels)``.
@@ -23,6 +26,9 @@ since a midpoint is a point along an order. Listing both is allowed.
 - ``point(difference=None)``: the unit's values are points with no real zero
   (``HasUnit.difference``). It needs a name, and excludes ``summable()``,
   since two points do not add up.
+- ``cyclic()``: the two ends of the unit's domain are joined (``HasCycle``).
+  It needs a domain of levels, or of numbers with both ends, and excludes
+  ``ordered()``, ``diverging()`` and ``summable()``.
 """
 
 from typing import TYPE_CHECKING, Any, Dict, Optional
@@ -30,7 +36,7 @@ from typing import TYPE_CHECKING, Any, Dict, Optional
 if TYPE_CHECKING:
     from .ast import Unit
 
-__all__ = ["ordered", "diverging", "summable", "point"]
+__all__ = ["ordered", "diverging", "summable", "point", "cyclic"]
 
 
 def ordered() -> Dict[str, Any]:
@@ -78,3 +84,16 @@ def point(*, difference: "Optional[Unit]" = None) -> Dict[str, Any]:
     if difference is None:
         return {"kind": "point"}
     return {"kind": "point", "difference": difference}
+
+
+def cyclic() -> Dict[str, Any]:
+    """The two ends of the unit's domain are joined: north-northwest is next
+    to north, and 360° is 0°. The domain is one turn, so it is a list of
+    levels or numbers with both ends, and it says where the loop is cut on a
+    straight axis: 0 to 360, or -180 to 180. Numbers are read in one turn,
+    ``min`` up to but not including ``max``, so 370 is 10 and 360 is 0. A mean
+    of them is the mean direction, and a sum, a median, a largest and a
+    smallest are errors. Numbers on a loop have no zero, so the trait implies
+    ``Trait.point()``. A line that runs along the loop closes where its axis
+    is a full turn."""
+    return {"kind": "cyclic"}

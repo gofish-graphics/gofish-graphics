@@ -23,6 +23,8 @@ import {
   Calendar,
   Merge,
   Trait,
+  Domain,
+  circle,
 } from "../lib";
 import { runLayout } from "../ast/gofish";
 import { inferPos, inferSize } from "../ast/channels";
@@ -893,6 +895,120 @@ async function main() {
       has(strict, "error[assumed-sum]"),
       strict
     );
+  }
+
+  console.log("\n# a column on a loop (Trait.cyclic())");
+  {
+    const Degrees = Unit("°", {
+      domain: Domain.continuous({ min: 0, max: 360 }),
+      traits: [Trait.cyclic()],
+    });
+    const Compass = Unit({
+      domain: Domain.discrete(["N", "E", "S", "W"]),
+      traits: [Trait.cyclic()],
+    });
+    const wind = [
+      { site: "A", hour: 1, at: "N", from: 350, speed: 1 },
+      { site: "A", hour: 2, at: "E", from: 10, speed: 3 },
+      { site: "B", hour: 1, at: "N", from: 80, speed: 2 },
+      { site: "B", hour: 2, at: "E", from: 100, speed: 5 },
+    ];
+    const merged = (merge: any, extra: any = {}) =>
+      typed(wind, {
+        keys: { site: {}, hour: {} },
+        values: { from: { unit: Degrees, merge }, at: Compass, ...extra },
+      });
+    /** The y pixel of each site's dot at its `y`. */
+    const dots = async (data: any, y: any) =>
+      items(
+        await chart(data)
+          .flow(spread({ by: "site", dir: "x" }))
+          .mark(circle({ y, r: 3 }))
+          .toDisplayList({ w: 400, h: 360, axes: false })
+      )
+        .filter((i) => i.kind === "ellipse")
+        .map((i) => i.cy as number);
+    /** The value at site A, from where its dot is: the column's domain, 0 to
+     *  360, and site B's 90 say how many pixels a degree is. */
+    const means: Record<string, () => Promise<number[]>> = {
+      "Merge.mean": () => dots(merged(Merge.mean), "from"),
+      "field().mean()": () =>
+        dots(
+          typed(wind, { values: { from: Degrees } }),
+          field("from").mean()
+        ),
+    };
+    for (const [name, draw] of Object.entries(means)) {
+      const [a, b] = await draw();
+      check(
+        `${name} of 350 and 10 is 0, a quarter of the axis from 90`,
+        close((a - b) / 360, 0.25, 0.02),
+        [a, b]
+      );
+    }
+    const cancel = await errorOf(() =>
+      dots(
+        typed(
+          [
+            { site: "A", from: 0 },
+            { site: "A", from: 180 },
+          ],
+          { values: { from: Degrees } }
+        ),
+        field("from").mean()
+      )
+    );
+    check(
+      "directions that cancel have no mean",
+      has(cancel, '"from"', "has no mean here", "0, 180 cancel out"),
+      cancel
+    );
+    const refused: Record<string, [() => unknown, string]> = {
+      "Merge.max": [() => dots(merged(Merge.max), "from"), "no largest"],
+      "Merge.min": [() => dots(merged(Merge.min), "from"), "no largest"],
+      "Merge.sum": [() => dots(merged(Merge.sum), "from"), "Merge.sum"],
+      "field().median()": [
+        () => dots(merged(Merge.mean), field("from").median()),
+        "Use .mean(), the mean direction.",
+      ],
+      "field().sum()": [
+        () =>
+          dots(typed(wind, { values: { from: Degrees } }), field("from").sum()),
+        "do not add up",
+      ],
+    };
+    for (const [name, [draw, says]] of Object.entries(refused)) {
+      const message = await errorOf(draw);
+      check(`${name} is refused`, has(message, says), message);
+    }
+    const last = await errorOf(() =>
+      chart(
+        typed(wind, {
+          keys: { site: {}, at: Compass },
+          values: { speed: { merge: { at: Merge.last, site: Merge.mean } } },
+        })
+      )
+        .flow(spread({ by: "site", dir: "x" }))
+        .mark(rect({ h: "speed" }))
+        .toDisplayList({ w: 400, h: 300 })
+    );
+    check(
+      "Merge.last along a loop has no last",
+      has(last, "is a loop (Trait.cyclic()), which has no first or last."),
+      last
+    );
+    const along = await errorOf(() =>
+      chart(
+        typed(wind.slice(0, 2), {
+          keys: { at: Compass },
+          values: { speed: Unit("m/s") },
+        })
+      )
+        .flow(spread({ by: "at", dir: "x" }))
+        .mark(circle({ y: "speed", r: 3 }))
+        .toDisplayList({ w: 400, h: 300 })
+    );
+    check("marks spread along a cyclic key draw", along === undefined, along);
   }
 
   report();

@@ -610,7 +610,7 @@ a length scale, whose guide is a length entry in the
   order. A start-aligned label marks where a run of ordered values begins,
   as a calendar's month labels do. So an outer level over ordered groups
   (cells, or a split over a column with `HasOrder`, read off the space's
-  `ORDINAL_TYPE.hasOrder`; calendar levels from `levels` entries are cells)
+  `ORDINAL_TYPE.keyOrder`; calendar levels from `levels` entries are cells)
   puts each label at the start of its run, and every other level centers:
   an outer level over categories, and the innermost level, one label per
   slot. A start-aligned label centers on a `runStartBox`

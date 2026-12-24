@@ -299,10 +299,10 @@ unsized canvas does.
 
 The fit departs from the root only where the coordinate space's domain has
 structure that layout must keep. The transform declares it per coordinate,
-as the `traits` of each entry of its `coordinates`, a record keyed by trait name in the style of a column type
-(`ColumnType` in `schema.ts`, whose `HasZero` and `HasCycle` these anticipate;
-whether columns get them too is #1195, and `HasEnds` is a column trait
-already). Each trait is an independent fact, and `fitAxis` reads nothing else. An axis with no traits (both axes of `linear`,
+as the `traits` of each entry of its `coordinates`, a record keyed by trait name. `HasEnds` and `HasCycle` are a column's traits, with the same types
+(`ColumnType` in `schema.ts`): a column on a loop and an axis that is a turn
+are the same fact. `HasZero` is the axis's own. A column says it has no zero
+through its unit's `difference`. Each trait is an independent fact, and `fitAxis` reads nothing else. An axis with no traits (both axes of `linear`,
 `wavy` and a fitted `geo`) may shift and scale, so it fits as the root does: the
 claim's low edge sits at the box's low edge (`originPx = claim.descent(σ)`), and
 a pixel offset inside it is taken up. `polarPreset` declares θ

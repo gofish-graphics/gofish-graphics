@@ -1401,8 +1401,8 @@ class TestSchema:
             (
                 lambda: Unit("USD", traits=["summable"]),  # type: ignore[list-item]
                 'Unit("USD") has the trait \'summable\'. A unit\'s traits are '
-                "Trait.ordered(), Trait.diverging(), Trait.summable() and "
-                "Trait.point().",
+                "Trait.ordered(), Trait.diverging(), Trait.summable(), "
+                "Trait.point() and Trait.cyclic().",
             ),
             (
                 lambda: Unit(traits=[Trait.point(), Trait.diverging(0)]),
@@ -1423,6 +1423,57 @@ class TestSchema:
                 ),
                 'Unit("grade"): Trait.point() is for a unit of numbers, but its '
                 "domain is a list of levels, and two levels have no difference.",
+            ),
+            (
+                lambda: Unit("°", traits=[Trait.cyclic()]),
+                'Unit("°"): Trait.cyclic() joins the two ends of a domain, so '
+                "it needs Domain.discrete(levels), or "
+                "Domain.continuous(min=..., max=...) with both ends.",
+            ),
+            (
+                lambda: Unit(
+                    "°", domain=Domain.continuous(min=0), traits=[Trait.cyclic()]
+                ),
+                'Unit("°"): Trait.cyclic() joins the two ends of a domain, so '
+                "it needs Domain.discrete(levels), or "
+                "Domain.continuous(min=..., max=...) with both ends.",
+            ),
+            (
+                lambda: Unit(
+                    domain=Domain.discrete(["N", "S"]),
+                    traits=[Trait.ordered(), Trait.cyclic()],
+                ),
+                "Unit has both Trait.cyclic() and Trait.ordered(). A loop has "
+                "neighbors but no first or last. Its levels are laid out in "
+                "the order of the domain without Trait.ordered().",
+            ),
+            (
+                lambda: Unit(
+                    domain=Domain.discrete(["N", "S"]),
+                    traits=[Trait.diverging(), Trait.cyclic()],
+                ),
+                "Unit has both Trait.cyclic() and Trait.diverging(). A loop "
+                "has no two sides, so it has no midpoint to diverge from.",
+            ),
+            (
+                lambda: Unit(
+                    "°",
+                    domain=Domain.continuous(min=0, max=360),
+                    traits=[Trait.summable(), Trait.cyclic()],
+                ),
+                'Unit("°") has both Trait.cyclic() and Trait.summable(). Two '
+                "places on a loop do not add up (two directions, two hours of "
+                "the day); only their differences do.",
+            ),
+            (
+                lambda: Unit(
+                    domain=Domain.continuous(min=0, max=360),
+                    traits=[Trait.cyclic()],
+                ),
+                "Unit: Trait.cyclic() over numbers needs a unit with a name. "
+                "The unit of a turn, a difference of two of its values, is "
+                'named after it: Unit("°", domain=Domain.continuous(min=0, '
+                "max=360), traits=[Trait.cyclic()]).",
             ),
             (
                 lambda: Unit("°C", traits=[Trait.point(difference=Unit("K"))]),
@@ -1475,6 +1526,50 @@ class TestSchema:
         # Points may diverge from a value.
         about = Unit("°C", traits=[Trait.point(), Trait.diverging(20)])
         assert about.type["HasMidpoint"] == {"at": 20}
+
+    def test_a_cyclic_unit_joins_the_ends_of_its_domain(self):
+        degrees = Unit(
+            "°",
+            domain=Domain.continuous(min=-180, max=180),
+            traits=[Trait.cyclic()],
+        )
+        # The period is the domain's length, and numbers on a loop are points.
+        assert degrees.type["HasCycle"] == {"period": 360}
+        assert degrees.type["HasUnit"]["difference"]["unit"] == "Δ°"
+        assert repr(degrees) == (
+            "Unit('°', domain=Domain.continuous(min=-180, max=180), "
+            "traits=[Trait.cyclic()])"
+        )
+        assert degrees == Unit(
+            "°",
+            domain=Domain.continuous(min=-180, max=180),
+            traits=[Trait.point(), Trait.cyclic()],
+        )
+        # A value is read in one turn, its high end excluded.
+        assert [degrees(v)["value"] for v in (190, 180, -180, 10, -190)] == [
+            -170,
+            -180,
+            -180,
+            10,
+            170,
+        ]
+        compass = Unit(
+            domain=Domain.discrete(["N", "E", "S", "W"]), traits=[Trait.cyclic()]
+        )
+        assert compass.type == {
+            "HasLevels": {"levels": ["N", "E", "S", "W"]},
+            "HasCycle": {"period": 4},
+        }
+        with pytest.raises(TypeError) as error:
+            typed(
+                [],
+                values={"v": {"unit": degrees, "domain": Domain.continuous(min=0)}},
+            )
+        assert str(error.value) == (
+            'typed: column "v" has a domain of its own, but its unit has '
+            "Trait.cyclic(), and the unit's domain is the loop. For a loop cut "
+            "at another place, define another unit."
+        )
 
     def test_a_continuous_domain_is_its_ends(self):
         longitude = Unit(
@@ -1581,6 +1676,15 @@ class TestSchema:
                             traits=[Trait.diverging()],
                         ),
                         "party": Unit(domain=Domain.discrete(["Dem", "Rep", "Ind"])),
+                        "heading": Unit(
+                            "°",
+                            domain=Domain.continuous(min=0, max=360),
+                            traits=[Trait.cyclic()],
+                        ),
+                        "compass": Unit(
+                            domain=Domain.discrete(["N", "E", "S", "W"]),
+                            traits=[Trait.cyclic()],
+                        ),
                         "rating": {"name": "Rating", "unit": Stars},
                         "day": Unit.time(zone="UTC"),
                         "sold": {

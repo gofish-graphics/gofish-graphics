@@ -815,8 +815,8 @@ async function main() {
         "a trait that is not one",
         () => Unit("USD", { traits: ["summable"] } as any),
         `Unit("USD") has the trait "summable". A unit's traits are ` +
-          `Trait.ordered(), Trait.diverging(), Trait.summable() and ` +
-          `Trait.point().`,
+          `Trait.ordered(), Trait.diverging(), Trait.summable(), ` +
+          `Trait.point() and Trait.cyclic().`,
       ],
       [
         "points without a name",
@@ -842,6 +842,68 @@ async function main() {
           }),
         `Unit("grade"): Trait.point() is for a unit of numbers, but its ` +
           `domain is a list of levels, and two levels have no difference.`,
+      ],
+      [
+        "a loop with no domain",
+        () => Unit("°", { traits: [Trait.cyclic()] }),
+        `Unit("°"): Trait.cyclic() joins the two ends of a domain, so it needs ` +
+          `Domain.discrete(levels), or Domain.continuous({ min, max }) with ` +
+          `both ends.`,
+      ],
+      [
+        "a loop with one end",
+        () =>
+          Unit("°", {
+            domain: Domain.continuous({ min: 0 }),
+            traits: [Trait.cyclic()],
+          }),
+        `Unit("°"): Trait.cyclic() joins the two ends of a domain, so it needs ` +
+          `Domain.discrete(levels), or Domain.continuous({ min, max }) with ` +
+          `both ends.`,
+      ],
+      [
+        "a loop with a first and a last",
+        () =>
+          Unit({
+            domain: Domain.discrete(["N", "S"]),
+            traits: [Trait.ordered(), Trait.cyclic()],
+          }),
+        `Unit has both Trait.cyclic() and Trait.ordered(). A loop has ` +
+          `neighbors but no first or last. Its levels are laid out in the ` +
+          `order of the domain without Trait.ordered().`,
+      ],
+      [
+        "a loop with a midpoint",
+        () =>
+          Unit({
+            domain: Domain.discrete(["N", "S"]),
+            traits: [Trait.diverging(), Trait.cyclic()],
+          }),
+        `Unit has both Trait.cyclic() and Trait.diverging(). A loop has no two ` +
+          `sides, so it has no midpoint to diverge from.`,
+      ],
+      [
+        "a loop whose values add up",
+        () =>
+          Unit("°", {
+            domain: Domain.continuous({ min: 0, max: 360 }),
+            traits: [Trait.summable(), Trait.cyclic()],
+          }),
+        `Unit("°") has both Trait.cyclic() and Trait.summable(). Two places on ` +
+          `a loop do not add up (two directions, two hours of the day); only ` +
+          `their differences do.`,
+      ],
+      [
+        "a loop of numbers with no name",
+        () =>
+          Unit({
+            domain: Domain.continuous({ min: 0, max: 360 }),
+            traits: [Trait.cyclic()],
+          }),
+        `Unit: Trait.cyclic() over numbers needs a unit with a name. The unit ` +
+          `of a turn, a difference of two of its values, is named after it: ` +
+          `Unit("°", { domain: Domain.continuous({ min: 0, max: 360 }), ` +
+          `traits: [Trait.cyclic()] }).`,
       ],
       [
         "a difference that does not add up",
@@ -1352,6 +1414,14 @@ async function main() {
               traits: [Trait.diverging()],
             }),
             party: Unit({ domain: Domain.discrete(["Dem", "Rep", "Ind"]) }),
+            heading: Unit("°", {
+              domain: Domain.continuous({ min: 0, max: 360 }),
+              traits: [Trait.cyclic()],
+            }),
+            compass: Unit({
+              domain: Domain.discrete(["N", "E", "S", "W"]),
+              traits: [Trait.cyclic()],
+            }),
             rating: { name: "Rating", unit: Stars },
             day: Unit.time({ zone: "UTC" }),
             sold: {
@@ -1388,6 +1458,72 @@ async function main() {
       "and the wire form reads back with the area's unit name alone",
       getColumnTypes(back)?.area?.HasUnit?.traits === undefined &&
         getColumnTypes(back)?.revenue?.HasUnit?.traits?.CanSum !== undefined
+    );
+  }
+
+  console.log("\n# a loop: Trait.cyclic()");
+  {
+    const Degrees = SrcUnit("°", {
+      domain: Domain.continuous({ min: -180, max: 180 }),
+      traits: [Trait.cyclic()],
+    });
+    check(
+      "the period is the length of the domain, and its numbers are points",
+      Degrees.type.HasCycle?.period === 360 &&
+        Degrees.type.HasUnit?.difference?.unit === "Δ°"
+    );
+    check(
+      "naming Trait.point() too is the same unit",
+      JSON.stringify(
+        SrcUnit("°", {
+          domain: Domain.continuous({ min: -180, max: 180 }),
+          traits: [Trait.point(), Trait.cyclic()],
+        }).type
+      ) === JSON.stringify(Degrees.type)
+    );
+    const values = (...vs: number[]) =>
+      vs.map((v) => (Degrees(v) as any).datum).join(",");
+    check(
+      "a value is read in one turn, its high end excluded",
+      values(190, 180, -180, 10, -190) === "-170,-180,-180,10,170",
+      values(190, 180, -180, 10, -190)
+    );
+    const rows = [{ dir: 190 }, { dir: 10 }, { dir: null }, { dir: 180 }];
+    const turned = (await applySchema(
+      srcTyped(rows, { values: { dir: Degrees } })
+    )) as any[];
+    check(
+      "a column's values are too, on copies of the rows",
+      turned.map((r) => r.dir).join(",") === "-170,10,,-180" &&
+        rows[0].dir === 190,
+      JSON.stringify(turned)
+    );
+    const wrong = await errorOf(() =>
+      columnTypeOf("v", {
+        ...Degrees.type,
+        HasCycle: { period: 180 },
+      } as any)
+    );
+    check(
+      "a wire record's period must be its domain's length",
+      wrong ===
+        `typed: column "v" has HasCycle {"period":180}, but one turn is as ` +
+          `long as the domain, 360.`,
+      wrong
+    );
+    const own = await errorOf(() =>
+      columnTypeOf("v", {
+        unit: Degrees,
+        domain: Domain.continuous({ min: 0 }),
+      } as any)
+    );
+    check(
+      "a column in a cyclic unit has no domain of its own",
+      own ===
+        `typed: column "v" has a domain of its own, but its unit has ` +
+          `Trait.cyclic(), and the unit's domain is the loop. For a loop cut ` +
+          `at another place, define another unit.`,
+      own
     );
   }
 

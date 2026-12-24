@@ -124,11 +124,10 @@ export const closesTurn = (
   node: GoFishNode,
   chain: DistributeConstraint,
   axis: 0 | 1
-): boolean => {
-  if (chain.glue || chain.children.length < 2) return false;
-  const space = node.unnestedScope(axis)?._space;
-  return space !== undefined && isFullTurn(space, axis);
-};
+): boolean =>
+  !chain.glue &&
+  chain.children.length >= 2 &&
+  node.fullTurn(axis) !== undefined;
 
 /** `node` as its operator or mark and key: `spread(by: "site")`,
  *  `stack(by: "species")`, `chart`, `rect(key: "Lake A")`. */

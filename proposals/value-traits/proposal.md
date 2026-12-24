@@ -2,7 +2,7 @@
 
 **In short.** Three facts about numbers are missing: a value can be a point with no zero, a space can have ends, and its ends can be joined. They are written the way main writes order and sums: the `domain` says which values exist, and the `traits` say how they behave. That adds two traits, `Trait.point()` and `Trait.cyclic()`, and one domain, `Domain.continuous({ min, max })`.
 
-This is Claude’s proposal of 2026-12-24. Josh chose traits over the other two approaches, and the word `point`. Section 9 lists what is still open. `Trait.point()` and `Domain.continuous` are built, and `Trait.cyclic()` is not yet.
+This is Claude’s proposal of 2026-12-24. Josh chose traits over the other two approaches, and the word `point`. Section 9 lists what is still open. `Trait.point()`, `Domain.continuous` and `Trait.cyclic()` are built. The wrap on a straight axis is not.
 
 ## 1. The example: one weather station
 
@@ -157,7 +157,7 @@ chart(typed(wind, { values: { degrees: Unit("°") } }), {
 )
 ```
 
-**With Trait.cyclic()** (proposed). The domain fills the turn. I made this picture by adding hidden rows. A chart can also set the range by hand today.
+**With Trait.cyclic()** (built since). The domain fills the turn. I made this picture by adding hidden rows. A chart can also set the range by hand today.
 
 ![With Trait.cyclic()](wind-on-clock-with-period.png)
 
@@ -194,7 +194,7 @@ chart(typed(rose, { keys: { point: Ordered } }), {
 )
 ```
 
-**The same, closed** (proposed). A line over a cyclic key joins its last point to its first. I made both pictures from a column of angles, and this one by repeating N.
+**The same, closed** (built since). A line over a cyclic key joins its last point to its first. I made both pictures from a column of angles, and this one by repeating N.
 
 ![The same, closed](rose-closed.png)
 
@@ -373,7 +373,7 @@ Two new errors follow from the hierarchy, when the unit is made: `Trait.summable
 | Part                                    | What happens                                                                                                                                                                                                                                                                                          |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Time                                    | `Unit.time()` becomes an ordinary unit with `Trait.point({ difference: Unit.duration })`. Today that is special to the engine.                                                                                                                                                                        |
-| Merges                                  | a mean of a cyclic column would be the circular mean, so 350° and 10° give 0°. `Merge.max` on it is refused.                                                                                                                                                                                          |
+| Merges                                  | a mean of a cyclic column is the circular mean, so 350° and 10° give 0°. `Merge.max` on it is refused.                                                                                                                                                                                                |
 | Color                                   | a cyclic column asks for a palette that comes back around. That can come later.                                                                                                                                                                                                                       |
 | Diverging                               | unchanged. `Trait.diverging(0)` still says where the middle is.                                                                                                                                                                                                                                       |
 | Calendar cycles                         | unchanged. `Cell(Calendar.month({ of: Calendar.year }))` already says it, and sets the same fact.                                                                                                                                                                                                     |
@@ -390,7 +390,7 @@ One thing stays fuzzy on purpose: whether `Unit("°C")` alone should ever refuse
 3. `Trait.cyclic()` on the clock, then on a line over names ([#1052](https://github.com/gofish-graphics/gofish-graphics/issues/1052), cyclic columns).
 4. The wrap on a straight axis ([#1427](https://github.com/gofish-graphics/gofish-graphics/issues/1427)). It needs a line that can be cut, so it is its own step.
 
-The first three can be one PR.
+The first three can be one PR, and they are built. `time.sequence` had a `cyclic` option that said the same fact about its field. It is gone, and the sequence reads the trait.
 
 ## 9. What Josh decided, and what is open
 

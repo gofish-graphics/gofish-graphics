@@ -9,6 +9,7 @@ import type {
   HasUnit,
   UnitTraits,
 } from "./schema";
+import { cycleOf, type Cycle } from "../cycle";
 import { Diagnostics } from "./diagnostics";
 
 /**
@@ -56,7 +57,9 @@ import { Diagnostics } from "./diagnostics";
  * A unit whose differences are in a unit of their own (`HasUnit.difference`:
  * a temperature's, a time's) has values that are points, with no zero
  * (`Trait.point()`). A size is drawn from 0, so every size channel checks
- * that the values it reads have one ({@link checkHasZero}).
+ * that the values it reads have one ({@link checkHasZero}). Numbers on a loop
+ * (`Trait.cyclic()`) are points too, so a unit has a zero when it names no
+ * difference unit, and nothing else is asked.
  *
  * A quantity also carries the ends its values live between, when its column
  * declares them (`Domain.continuous`, {@link Quantity.ends}). They are facts
@@ -81,6 +84,9 @@ export type Quantity = {
   /** The ends every value lies between, as its column declares them
    *  (`HasEnds`). Absent: the values have none, or none that are known. */
   ends?: HasEnds;
+  /** The loop every value is on (`HasCycle`), whose turn is from one of its
+   *  `ends` to the other. Absent: the values are on a line. */
+  cycle?: Cycle;
   /** The column the values were read from, when they were read from one (a
    *  count or a share was not): what `typed` declares a unit for. */
   column?: string;
@@ -263,11 +269,13 @@ export const columnQuantity = (
   else byColumn = getOrMake(columnQuantities, type, () => new Map());
   let q = byColumn.get(column);
   if (q === undefined) {
+    const cycle = cycleOf(type);
     q = {
       name: type?.HasQuantity?.name ?? column,
       column,
       ...(type?.HasUnit !== undefined ? { unit: type.HasUnit } : {}),
       ...(type?.HasEnds !== undefined ? { ends: type.HasEnds } : {}),
+      ...(cycle !== undefined ? { cycle } : {}),
       ...(table !== undefined ? { table } : {}),
     };
     byColumn.set(column, q);
@@ -417,9 +425,9 @@ export function checkHasZero(q: Quantity | undefined, where: string): void {
 
 /** What a unit's definition says about its values, as occurrences of the
  *  unit meet on it: its traits (undefined when they are unknown, a unit's
- *  name alone), and the unit of its differences, when its values are
- *  points. */
-type Definition = Pick<HasUnit, "traits" | "difference">;
+ *  name alone), the unit of its differences, when its values are points, and
+ *  the loop its values are on, when they are on one. */
+type Definition = Pick<HasUnit, "traits" | "difference"> & { cycle?: Cycle };
 
 /** One occurrence of a unit's definition, as {@link meetUnitTraits} reads
  *  it: what it says there, and the values it is the unit of, which a message
@@ -448,7 +456,21 @@ export const defaultDifference = (name: string): HasUnit => ({
 const definitionOf = (name: string, d: Definition): string => {
   const traits: string[] = [];
   if (d.traits?.CanSum !== undefined) traits.push("Trait.summable()");
-  if (d.difference !== undefined)
+  const domain =
+    d.cycle === undefined
+      ? ""
+      : `domain: Domain.continuous({ min: ${d.cycle.origin}, max: ` +
+        `${d.cycle.origin + d.cycle.period} }), `;
+  if (d.cycle !== undefined) traits.push("Trait.cyclic()");
+  // A loop of numbers is points already, so only a difference unit of its own
+  // is left to say.
+  if (
+    d.difference !== undefined &&
+    !(
+      d.cycle !== undefined &&
+      d.difference.unit === defaultDifference(name).unit
+    )
+  )
     traits.push(
       d.difference.unit === defaultDifference(name).unit
         ? "Trait.point()"
@@ -457,18 +479,21 @@ const definitionOf = (name: string, d: Definition): string => {
     );
   return traits.length === 0
     ? `Unit(${JSON.stringify(name)})`
-    : `Unit(${JSON.stringify(name)}, { traits: [${traits.join(", ")}] })`;
+    : `Unit(${JSON.stringify(name)}, { ${domain}traits: [${traits.join(", ")}] })`;
 };
 
 /** Whether two known definitions of one unit are the same: the same traits,
- *  and both amounts or both points whose differences are in one unit. */
+ *  both amounts or both points whose differences are in one unit, and the
+ *  same loop, if either is one. */
 const sameDefinition = (a: Definition, b: Definition): boolean => {
   const ka = Object.keys(a.traits!).sort();
   const kb = Object.keys(b.traits!).sort();
   return (
     ka.length === kb.length &&
     ka.every((k, i) => k === kb[i]) &&
-    a.difference?.unit === b.difference?.unit
+    a.difference?.unit === b.difference?.unit &&
+    a.cycle?.origin === b.cycle?.origin &&
+    a.cycle?.period === b.cycle?.period
   );
 };
 
@@ -477,7 +502,8 @@ const sameDefinition = (a: Definition, b: Definition): boolean => {
  * name, so they are one unit, and its traits are what either knows.
  * Unknown traits (a unit's name alone) and known ones are the known ones;
  * two known definitions that disagree are a loud error naming both, since
- * one unit cannot both add up and not, or be both points and amounts. Its
+ * one unit cannot both add up and not, be both points and amounts, or be cut
+ * at two places on a loop. Its
  * `difference` is part of the definition, and meets with it. It runs wherever occurrences meet:
  * among one chart's columns (`applySchema` in schema.ts) and across the
  * figure ({@link Units}).
@@ -739,6 +765,7 @@ export class Units {
     const met = meetInto(this.definitions, name, {
       traits: unit.traits,
       difference: unit.difference,
+      cycle: q.cycle,
       who: q,
     });
     if (met.traits === undefined) return;

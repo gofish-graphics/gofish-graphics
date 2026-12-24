@@ -33,6 +33,7 @@ Trait.diverging(midpoint); // the same, at `midpoint`; over numbers, the value t
 Trait.summable(); // the unit's amounts add up (CanSum)
 Trait.point(); // the values are points with no real zero; their differences are in "Δ" and the unit's name
 Trait.point({ difference }); // the same, with their differences in the Unit `difference`
+Trait.cyclic(); // the two ends of the domain are joined (HasCycle)
 
 Unit.time(); // the unit of instants (a time), read in UTC
 Unit.time({ zone }); // the same, read in the time zone `zone`
@@ -54,7 +55,7 @@ unit; // a Unit: the same as { unit }
 A column type is a set of traits. A unit definition separates which values
 exist, its `domain`, from everything else about them, its `traits`: an
 order, a midpoint, whether they add up, whether they are points with no
-real zero.
+real zero, whether the ends of the domain are joined.
 `Domain` and `Trait` are families: a unit takes one domain and a list of
 traits. A `Unit` is declared once and used by every column in it, so its
 columns agree on what it can do:
@@ -101,6 +102,7 @@ Any other key is an error. `unit` is a `Unit` or a unit's name. `domain` is a
 | `Unit.duration`                   | `HasUnit`, `CanSum`       | The column's values are spans of time.                  |
 | `Trait.summable()`                | `CanSum`                  | The unit's amounts add up. See below.                   |
 | `Trait.point()`                   | `HasUnit`                 | The values are points with no real zero. See below.     |
+| `Trait.cyclic()`                  | `HasCycle`                | The two ends of the domain are joined. See below.       |
 | `{ unit }`, a unit's name         | `HasUnit`                 | The same, with no word on whether the amounts add up.   |
 | `{ name }`                        | `HasQuantity`             | The column's values are amounts of the quantity `name`. |
 | `Cell(bin)`                       | `HasCells`                | The column is already binned by `bin`. See below.       |
@@ -109,22 +111,22 @@ Any other key is an error. `unit` is a `Unit` or a unit's name. `domain` is a
 
 ## Parameters
 
-| Parameter    | Type                             | Description                                                                                                                                                                                                                                                                                        |
-| ------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rows`       | `T[]`                            | The rows to type. `typed` returns a new array of the same rows; `rows` itself is left as it is.                                                                                                                                                                                                    |
-| `keys`       | `Record<string, entry>`          | The columns that together pick out one row, keyed by column name, each with its type: what `values` takes, or `{}` for a column with no type. `{}` says no column picks out a row. Default: the keys are not declared.                                                                             |
-| `values`     | `Record<string, entry>`          | The column types, keyed by column name: a `Unit`, a unit's name, a `Cell`, or a column record `{ name, unit, domain, merge, per }`.                                                                                                                                                                |
-| `bin`        | `Calendar \| Binning`            | `Cell`'s cutting, as `field(x).bin` takes it: a `Calendar` value, a list of them (a product), or a `Binning` value.                                                                                                                                                                                |
-| `name`       | `string`                         | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `name` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                                                                                                    |
-| `domain`     | `Domain`                         | Which values the unit has: `Domain.discrete(levels)`, or `Domain.continuous({ min, max })`, numbers with ends. Without it, a named unit's values are amounts (numbers) with no ends. A record's `domain` is the ends of the column's own numbers, `Domain.continuous({ min, max })`.               |
-| `traits`     | `Trait[]`                        | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` (and `HasOrder` over levels), `Trait.summable()` declares `CanSum`, and `Trait.point()` declares the `difference` of `HasUnit`. Each appears at most once. |
-| `levels`     | `(string \| number)[]`           | Every value the column takes, in the order to lay them out in.                                                                                                                                                                                                                                     |
-| `min`, `max` | `number`                         | The ends of `Domain.continuous`, both included: finite numbers, with `min` below `max`. At least one is given. A side left out is open.                                                                                                                                                            |
-| `midpoint`   | `number`                         | Over levels, where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last), default `n / 2`. Over numbers, the value they diverge from, required, between the ends of their domain.                                                                             |
-| `zone`       | `string`                         | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                                                                                                  |
-| `unit`       | `Unit \| string`                 | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                                                                                       |
-| `merge`      | `Merge \| Record<string, Merge>` | How a value's entries from two cells of a key combine: one [`Merge`](/js/api/merge) for every key, or a record of them by key name. A key the record does not name sums. Default: `Merge.sum` along every key.                                                                                     |
-| `per`        | `string`                         | The value column that is the value's bottom. A value with `per` takes no `merge`.                                                                                                                                                                                                                  |
+| Parameter    | Type                             | Description                                                                                                                                                                                                                                                                                                                              |
+| ------------ | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`       | `T[]`                            | The rows to type. `typed` returns a new array of the same rows; `rows` itself is left as it is.                                                                                                                                                                                                                                          |
+| `keys`       | `Record<string, entry>`          | The columns that together pick out one row, keyed by column name, each with its type: what `values` takes, or `{}` for a column with no type. `{}` says no column picks out a row. Default: the keys are not declared.                                                                                                                   |
+| `values`     | `Record<string, entry>`          | The column types, keyed by column name: a `Unit`, a unit's name, a `Cell`, or a column record `{ name, unit, domain, merge, per }`.                                                                                                                                                                                                      |
+| `bin`        | `Calendar \| Binning`            | `Cell`'s cutting, as `field(x).bin` takes it: a `Calendar` value, a list of them (a product), or a `Binning` value.                                                                                                                                                                                                                      |
+| `name`       | `string`                         | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `name` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                                                                                                                                          |
+| `domain`     | `Domain`                         | Which values the unit has: `Domain.discrete(levels)`, or `Domain.continuous({ min, max })`, numbers with ends. Without it, a named unit's values are amounts (numbers) with no ends. A record's `domain` is the ends of the column's own numbers, `Domain.continuous({ min, max })`.                                                     |
+| `traits`     | `Trait[]`                        | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` (and `HasOrder` over levels), `Trait.summable()` declares `CanSum`, `Trait.point()` declares the `difference` of `HasUnit`, and `Trait.cyclic()` declares `HasCycle`. Each appears at most once. |
+| `levels`     | `(string \| number)[]`           | Every value the column takes, in the order to lay them out in.                                                                                                                                                                                                                                                                           |
+| `min`, `max` | `number`                         | The ends of `Domain.continuous`, both included: finite numbers, with `min` below `max`. At least one is given. A side left out is open.                                                                                                                                                                                                  |
+| `midpoint`   | `number`                         | Over levels, where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last), default `n / 2`. Over numbers, the value they diverge from, required, between the ends of their domain.                                                                                                                   |
+| `zone`       | `string`                         | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                                                                                                                                        |
+| `unit`       | `Unit \| string`                 | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                                                                                                                             |
+| `merge`      | `Merge \| Record<string, Merge>` | How a value's entries from two cells of a key combine: one [`Merge`](/js/api/merge) for every key, or a record of them by key name. A key the record does not name sums. Default: `Merge.sum` along every key.                                                                                                                           |
+| `per`        | `string`                         | The value column that is the value's bottom. A value with `per` takes no `merge`.                                                                                                                                                                                                                                                        |
 
 ## Behavior
 
@@ -243,13 +245,17 @@ Any other key is an error. `unit` is a `Unit` or a unit's name. `domain` is a
 - `Domain.extent()` is not a unit's domain: it is the `domain` of an entry
   in a chart's [`scales`](/js/api/core/chart#scales), where a pair of numbers
   states an interval.
-- Over levels, `Trait.diverging()` implies `Trait.ordered()`. Listing both
-  is the same unit.
+- Over levels, `Trait.diverging()` implies `Trait.ordered()`, and over
+  numbers `Trait.cyclic()` implies `Trait.point()`. Listing both is the same
+  unit.
 - A trait listed twice is an error. `Trait.ordered()` needs a domain,
   `Trait.diverging()` needs a domain or a midpoint, and `Trait.summable()`
   and `Trait.point()` need a name. `Trait.point()` takes no domain of
   levels, and is an error beside `Trait.summable()`, since two points do not
   add up. Its `difference` must be a `Unit` with `Trait.summable()`.
+  `Trait.cyclic()` needs a domain with both ends or a list of levels, and
+  over numbers a name. It is an error beside `Trait.ordered()`,
+  `Trait.diverging()` or `Trait.summable()`.
   Each is checked when the `Unit` is made.
 
 **`HasLevels`.**
@@ -432,6 +438,47 @@ Any other key is an error. `unit` is a `Unit` or a unit's name. `domain` is a
   up. `Unit("°C", { traits: [Trait.point()] })` makes that unit and names it
   `"Δ°C"`. `Trait.point({ difference })` uses a unit of your own.
 - A column in °C with no `Trait.point()` keeps its zero.
+
+**`HasCycle`.**
+
+- `Trait.cyclic()` says the two ends of the unit's domain are joined. The
+  domain is one turn, and its length is the period: 360 for degrees, 8 for
+  eight compass points.
+
+  ```ts
+  const Compass = Unit({
+    domain: Domain.discrete(["N", "NE", "E", "SE", "S", "SW", "W", "NW"]),
+    traits: [Trait.cyclic()],
+  });
+  const Degrees = Unit("°", {
+    domain: Domain.continuous({ min: 0, max: 360 }),
+    traits: [Trait.cyclic()],
+  });
+  ```
+
+- Its domain is a list of levels, or numbers with both ends.
+- The domain also says where the loop is cut on a straight axis: 0 to 360, or
+  -180 to 180. A column record with a `domain` of its own is an error in a cyclic
+  unit.
+- Numbers are read in one turn, from `min` up to but not including `max`. In
+  degrees, 370 is 10, and 360 is 0.
+- Levels are laid out in the order of the domain. The last level is next to
+  the first, and neither is first or last.
+- On the angle of [`polar`](/js/api/coords/polar) and
+  [`clock`](/js/api/coords/clock), the domain fills the full turn.
+- A [`line`](/js/api/marks/line) or a [`ribbon`](/js/api/marks/ribbon) along
+  a cyclic column or key closes where its axis is a full turn. On a straight
+  axis, or on part of a turn, it stays open.
+- Over numbers, the unit's values are points, as with `Trait.point()`: a
+  channel that draws a size refuses them. The difference of two is an amount
+  in a unit of its own, `"Δ°"`.
+- A mean of numbers is their mean direction: the mean of 350 and 10 is 0.
+  Directions that cancel, such as 0 and 180, have no mean, which is an error.
+  `.sum()`, `.median()`, `Merge.sum`, `Merge.max` and `Merge.min` of the
+  column are errors.
+- `Merge.first` and `Merge.last` along a cyclic key are errors.
+- A [`time.sequence`](/js/animation#time-that-repeats) by a cyclic column of
+  numbers repeats.
 
 **`CanSum`.**
 

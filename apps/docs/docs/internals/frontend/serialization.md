@@ -556,7 +556,7 @@ is checked as it is in a spread. The Python `Constraint.*` methods keep
 their refs-first signatures and build their options with the generated
 `_<type>_constraint_opts` cores, so a nested value is routed through
 `_to_wire` there too. Options that only JS sets (spread's `origin`,
-`measure` and `hasOrder` on its distribute; partition's `region` and
+`measure` and `keyOrder` on its distribute; partition's `region` and
 scatter's `override` on a position) are not declared. A position's `x`/`y`
 is a pixel or a `DatumValue` (the `datum(v)` wire shape, an `AUTHORED_REFS`
 entry), or a two-item tuple of them. A descriptor's `requireOneOf` (`["x", "y"]`

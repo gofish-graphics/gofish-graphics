@@ -36,6 +36,7 @@ import { Domain, axisScale } from "../domain";
 import {
   UNDEFINED,
   UnderlyingSpace,
+  isLoop,
   isPositioningSpace,
   originIs,
 } from "../underlyingSpace";
@@ -411,9 +412,6 @@ export const connect = createNodeOperator(
               axisScale(scales?.[1]?.sigma, undefined),
             ])
           );
-          const childPlaceables = points.map((i) => placed[i]);
-          const bboxPairs = pairs(childPlaceables.map((child) => child.dims));
-
           // Whether the connected points share a homogeneous *continuous*
           // space on the connection axis, i.e. they are samples of one
           // continuous variable. Both the `"auto"` curve and a smooth run's
@@ -445,6 +443,43 @@ export const connect = createNodeOperator(
             }
             return undefined;
           };
+          // A run along a loop (`Trait.cyclic()`: compass points, degrees)
+          // closes where the axis it runs along is itself a full turn (a
+          // clock's angle): its last point joins its first, one turn on. The
+          // run is built past its last point like any other step, so every
+          // curve draws the seam as it draws the rest. A run that turns back
+          // along the axis stays open, and so does one on an axis that is no
+          // full turn, whose ends are apart.
+          const mainAxis = dir as 0 | 1;
+          const own = points.map((i) => placed[i].dims);
+          const turn =
+            !threadsTime && own.length >= 2
+              ? node.fullTurn(mainAxis)
+              : undefined;
+          const ways = own.map((d) => centerPoint(d)[mainAxis]);
+          const lap =
+            turn !== undefined &&
+            children.every((c) => isLoop(connectionSpaceOf(c))) &&
+            firstStepBack(ways) < 0
+              ? Math.sign(ways[1] - ways[0]) * turn
+              : undefined;
+          /** `d`, `laps` turns on along the axis the run is on. */
+          const turned = (d: Dimensions, laps: -1 | 1): Dimensions =>
+            d.map((side, axis) => {
+              if (axis !== mainAxis) return side;
+              const by = laps * lap!;
+              return {
+                ...side,
+                min: side.min! + by,
+                center: side.center! + by,
+                max: side.max! + by,
+              };
+            });
+          /** The boxes the run goes through, in order: its operands', and
+           *  when it closes, its first one's again, a turn on. */
+          const boxes = lap === undefined ? own : [...own, turned(own[0], 1)];
+          const bboxPairs = pairs(boxes);
+
           let continuous: boolean | undefined;
           const continuousConnectionAxis = (): boolean =>
             (continuous ??=
@@ -539,8 +574,8 @@ export const connect = createNodeOperator(
           // operands the run's pairs join (a run of one point joins none),
           // however many points each stands at.
           let box = empty();
-          const ends = bboxPairs.length > 0 ? new Set(childPlaceables) : [];
-          for (const { dims: b } of ends) {
+          const ends = bboxPairs.length > 0 ? new Set(own) : [];
+          for (const b of ends) {
             if (mode === "center") {
               const cx = (b[0].min! + b[0].max!) / 2;
               const cy = (b[1].min! + b[1].max!) / 2;
@@ -560,7 +595,6 @@ export const connect = createNodeOperator(
           // facing boundaries of the band — forward along the near edge, a
           // cap across, back along the far edge — so a continuous stacked
           // area curves like its line-chart sibling.
-          const mainAxis = dir as 0 | 1;
           const edgePoint = (main: number, cross: number): [number, number] => {
             const p: [number, number] = [0, 0];
             p[mainAxis] = main;
@@ -569,9 +603,19 @@ export const connect = createNodeOperator(
           };
           const sequence = sequenceCurve(resolvedCurveName);
           if (sequence !== undefined) {
-            const mains = childPlaceables.map(
-              (c) => centerPoint(c.dims)[mainAxis]
-            );
+            // The curve's neighbors: a run that closes is threaded through the
+            // turn before it and on into the one after, so a smooth curve
+            // bends at the seam as it does anywhere else, and only its own
+            // turn is drawn.
+            const threadedBoxes =
+              lap === undefined
+                ? boxes
+                : [
+                    ...own.map((d) => turned(d, -1)),
+                    ...boxes,
+                    turned(own[1], 1),
+                  ];
+            const mains = threadedBoxes.map((d) => centerPoint(d)[mainAxis]);
             // A curve read over the run's parameter (a data-space curve)
             // takes the run's own parameter when it has one (#635), so the
             // curve follows the data rather than the distances between its
@@ -603,8 +647,12 @@ export const connect = createNodeOperator(
             // tier the run threads places its groups on an axis by the same
             // field it groups them by (`parameterAxis`, worked out where the
             // flow is known), such as a line chart over years. `step` reads
-            // it; the smooth curves do not need it.
+            // it; the smooth curves do not need it. A run that closes reads its
+            // positions, which go on past the seam.
             const dataKnots = (): RunParameter | undefined => {
+              if (lap !== undefined) {
+                return { knots: runKnots(mains)!, parameterAxis: mainAxis };
+              }
               const time = runKnots(timeKnots);
               if (time !== undefined) {
                 return { knots: time, parameterAxis: drawnAxis };
@@ -628,32 +676,38 @@ export const connect = createNodeOperator(
               : {};
             // A path drawn back along the run (a ribbon's far edge) is the
             // same curve threaded forward, then reversed.
+            const first = lap === undefined ? 0 : own.length;
             const thread = (points: [number, number][]): Step[] =>
-              sequence.thread(points, parameter);
+              sequence
+                .thread(points, parameter)
+                .slice(first, first + boxes.length - 1);
             if (mode === "center") {
-              const centers = childPlaceables.map((c) => centerPoint(c.dims));
+              const centers = threadedBoxes.map((d) => centerPoint(d));
               const threaded = thread(centers);
               paths.push(threaded.flatMap((step) => step.segments));
               steps = threaded;
             } else {
               const near: [number, number][] = [];
               const far: [number, number][] = [];
-              childPlaceables.forEach((c, i) => {
-                const b = c.dims;
+              threadedBoxes.forEach((b, i) => {
                 near.push(edgePoint(mains[i], b[1 - mainAxis].min!));
                 far.push(edgePoint(mains[i], b[1 - mainAxis].max!));
               });
               const edge = (points: [number, number][]): Path =>
                 thread(points).flatMap((step) => step.segments);
-              paths.push([
-                ...edge(near),
-                {
-                  type: "line",
-                  points: [near[near.length - 1], far[far.length - 1]],
-                },
-                ...reversePath(edge(far)),
-                { type: "line", points: [far[0], near[0]] },
-              ]);
+              // A band that closes has no ends to cap: each edge is a ring.
+              if (lap !== undefined)
+                paths.push([...edge(near), ...reversePath(edge(far))]);
+              else
+                paths.push([
+                  ...edge(near),
+                  {
+                    type: "line",
+                    points: [near[near.length - 1], far[far.length - 1]],
+                  },
+                  ...reversePath(edge(far)),
+                  { type: "line", points: [far[0], near[0]] },
+                ]);
             }
           } else if (mode === "center") {
             const { router, options: routeOpts } = resolveCurve(resolvedCurve);
@@ -666,7 +720,7 @@ export const connect = createNodeOperator(
                 ? (dir as 0 | 1)
                 : (drawnAxis ??
                   (sameUnit(node.measuredIn(0), node.measuredIn(1))
-                    ? widerAxis(childPlaceables.map((c) => c.dims))
+                    ? widerAxis(boxes)
                     : 0));
             for (const [b0, b1] of bboxPairs) {
               paths.push(router(b0, b1, { dir: runDir, opts: routeOpts }));
@@ -828,7 +882,7 @@ export const connect = createNodeOperator(
             // center mode connects exact center points — always contiguous
             if (mode === "center") return true;
             // the joint between paths[i] and paths[i+1] is child i+1
-            const b = childPlaceables[i + 1].dims;
+            const b = boxes[i + 1];
             return Math.abs((b[dir].max ?? 0) - (b[dir].min ?? 0)) < EPS;
           };
 
@@ -842,15 +896,18 @@ export const connect = createNodeOperator(
             // [leadingEdge, endCap, trailingEdge, startCap]. Trace every leading
             // edge forward, cap the last segment, trace every trailing edge back
             // (reverse order; interior caps are zero-length so segments chain
-            // exactly), then cap the first — one closed region.
+            // exactly), then cap the first — one closed region. Edges that go
+            // all the way around are two rings, with no ends to cap.
+            const rings = lap !== undefined && run.length === paths.length;
+            const cap = (seg: Path[number]): Path => (rings ? [] : [seg]);
             return [
               ...run.map((p) => p[0]),
-              run[run.length - 1][1],
+              ...cap(run[run.length - 1][1]),
               ...run
                 .slice()
                 .reverse()
                 .map((p) => p[2]),
-              run[0][3],
+              ...cap(run[0][3]),
             ];
           };
 
@@ -863,7 +920,7 @@ export const connect = createNodeOperator(
           // cubic segment, whose own parameter is then the time.
           let timeRun: TimeRun | undefined;
           if (timeKnots !== undefined) {
-            const centers = childPlaceables.map((c) => centerPoint(c.dims));
+            const centers = boxes.map((d) => centerPoint(d));
             const ends = (seg: Path[number]): [number, number][] =>
               seg.type === "line" ? seg.points : [seg.start, seg.end];
             const threads = steps.every(({ segments }, i) => {

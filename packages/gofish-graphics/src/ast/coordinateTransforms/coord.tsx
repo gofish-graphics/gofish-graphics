@@ -65,16 +65,17 @@ import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
 import { empty, flipY, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
-import type { HasEnds, HasUnit } from "../schema";
+import type { HasCycle, HasEnds, HasUnit } from "../schema";
 import { checkLengths } from "./axisEnds";
 import { measuredInPixels, PIXEL } from "../measure";
 import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
- * trait name, in the style of a column type (`ColumnType` in schema.ts, whose
- * `HasZero` and `HasCycle` these anticipate; whether columns get them too is
- * #1195). `HasZero` and `HasCycle` say what the coord's fit (`fitAxis`)
+ * trait name, as a column type is (`ColumnType` in schema.ts), and the two
+ * share the records that say one thing of both: `HasCycle` and `HasEnds`.
+ * `HasZero` is the axis's own: a column has a zero when its unit names no
+ * difference unit (`HasUnit`). `HasZero` and `HasCycle` say what the coord's fit (`fitAxis`)
  * must preserve on that axis, and `HasEnds` which values it can hold. Each is
  * optional and independent of the others. An axis with none of them
  * (identity, wavy and geo axes) may shift and scale: its content fits the
@@ -91,12 +92,15 @@ export type AxisTraits = {
    */
   HasZero?: Record<string, never>;
   /**
-   * The axis is periodic: one `period`, in coordinate units, is one full
+   * The axis is a loop, declared as a column's is (`HasCycle` in
+   * schema.ts): one `period`, in coordinate units, is one full
    * turn (2π for a polar angle). Coordinate 0 is a fixed angle (the polar
    * baseline angle), and data 0 sits there, whatever the data range, so a
-   * centered stack centers on the baseline angle.
+   * centered stack centers on the baseline angle. The space may show less
+   * than one period (its `sweep`), and then its two ends do not meet
+   * (`isFullTurn`).
    */
-  HasCycle?: { period: number };
+  HasCycle?: HasCycle;
   /**
    * The axis has ends, declared as a column's are (`HasEnds` in schema.ts),
    * from coordinate 0. A length drawn from 0 and a share of a whole must lie

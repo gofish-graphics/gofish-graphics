@@ -2738,6 +2738,7 @@ _ACCEPTS: Dict[str, Callable[[Any, Any], bool]] = {
     "HasEnds": lambda v, c: v is None or _is_number(v),
     "HasOrder": lambda v, c: True,
     "HasMidpoint": lambda v, c: True,
+    "HasCycle": lambda v, c: True,
     "HasUnit": _accepts_amount,
     "HasQuantity": lambda v, c: True,
 }
@@ -2799,7 +2800,7 @@ def _check_midpoint_on_order(levels: List[Any], at: Any) -> None:
         )
 
 
-_TRAIT_KINDS = ("ordered", "diverging", "summable", "point")
+_TRAIT_KINDS = ("ordered", "diverging", "summable", "point", "cyclic")
 
 
 def _in_ends(ends: Dict[str, Any], v: Union[int, float]) -> bool:
@@ -2918,6 +2919,55 @@ def _check_point(
         )
 
 
+def _check_cycle(who: str, type_: Dict[str, Any]) -> Union[int, float]:
+    """The rules on a unit with ``Trait.cyclic()``, and the length of its
+    domain, one turn: JS ``checkCycle`` and ``periodOf`` in schema.ts, with
+    the same messages, code spelled in Python."""
+    levels = type_.get("HasLevels")
+    ends = type_.get("HasEnds", {})
+    if levels is None and not ("min" in ends and "max" in ends):
+        raise TypeError(
+            f"{who}: Trait.cyclic() joins the two ends of a domain, so it needs "
+            "Domain.discrete(levels), or Domain.continuous(min=..., max=...) "
+            "with both ends."
+        )
+    if "HasMidpoint" in type_:
+        raise TypeError(
+            f"{who} has both Trait.cyclic() and Trait.diverging(). A loop has no "
+            "two sides, so it has no midpoint to diverge from."
+        )
+    if "HasOrder" in type_:
+        raise TypeError(
+            f"{who} has both Trait.cyclic() and Trait.ordered(). A loop has "
+            "neighbors but no first or last. Its levels are laid out in the "
+            "order of the domain without Trait.ordered()."
+        )
+    unit = type_.get("HasUnit", {})
+    if "CanSum" in unit.get("traits", {}):
+        raise TypeError(
+            f"{who} has both Trait.cyclic() and Trait.summable(). Two places on "
+            "a loop do not add up (two directions, two hours of the day); only "
+            "their differences do."
+        )
+    if levels is None and "difference" not in unit:
+        raise TypeError(
+            f"{who}: Trait.cyclic() over numbers needs a unit with a name. The "
+            "unit of a turn, a difference of two of its values, is named after "
+            'it: Unit("°", domain=Domain.continuous(min=0, max=360), '
+            "traits=[Trait.cyclic()])."
+        )
+    return len(levels["levels"]) if levels is not None else ends["max"] - ends["min"]
+
+
+def _fold_into(ends: Dict[str, Any], period: float, value: Any) -> Any:
+    """The number of one turn, ``min`` up to but not including ``max``, that
+    names ``value``: JS ``foldInto`` in cycle.ts."""
+    low = ends["min"]
+    if low <= value < low + period:
+        return value
+    return low + (value - low) % period
+
+
 def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, Any]:
     """The traits of the unit ``name`` with ``domain`` and ``traits``,
     checked: JS ``unitTypeOf`` in schema.ts, with the same messages, code
@@ -2938,8 +2988,8 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
         if kind not in _TRAIT_KINDS:
             raise TypeError(
                 f"{who} has the trait {trait!r}. A unit's traits are "
-                "Trait.ordered(), Trait.diverging(), Trait.summable() and "
-                "Trait.point()."
+                "Trait.ordered(), Trait.diverging(), Trait.summable(), "
+                "Trait.point() and Trait.cyclic()."
             )
         if kind in kinds:
             raise TypeError(f"{who} lists Trait.{kind}() twice.")
@@ -2988,7 +3038,9 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
             "symbol": name,
             "traits": {"CanSum": {}} if "summable" in kinds else {},
         }
-        if "point" in kinds:
+        # Over numbers, Trait.cyclic() implies Trait.point(): a line whose ends
+        # are joined has no zero. Listing both is allowed.
+        if "point" in kinds or ("cyclic" in kinds and levels is None):
             type_["HasUnit"]["difference"] = (
                 _default_difference(name)
                 if difference is None
@@ -3005,6 +3057,9 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
             at = len(levels) / 2 if midpoint is None else midpoint
             _check_midpoint_on_order(levels, at)
         type_["HasMidpoint"] = {"at": at}
+    if "cyclic" in kinds:
+        period = _check_cycle(who, type_)
+        type_["HasCycle"] = {"period": period}
     _check_levels_fit(who, type_)
     return type_
 
@@ -3094,6 +3149,9 @@ class Unit:
                 f"{who}({_show_level(value)}): a value of the unit is a number."
             )
         ends = self._type.get("HasEnds")
+        cycle = self._type.get("HasCycle")
+        if cycle is not None and ends is not None:
+            value = _fold_into(ends, cycle["period"], value)
         if ends is not None and not _in_ends(ends, value):
             raise ValueError(
                 f"{who}({_show_level(value)}): the unit's values are "
@@ -3160,10 +3218,14 @@ class Unit:
         if unit is not None and "CanSum" in (unit.get("traits") or {}):
             traits.append("Trait.summable()")
         difference = None if unit is None else unit.get("difference")
-        if difference is not None:
-            made = difference == _default_difference(unit["unit"])
+        cyclic = "HasCycle" in self._type
+        made = unit is not None and difference == _default_difference(unit["unit"])
+        # Trait.cyclic() implies Trait.point(), so it is written alone.
+        if difference is not None and not (cyclic and made):
             of = "" if made else f"difference={Unit._of({'HasUnit': difference})!r}"
             traits.append(f"Trait.point({of})")
+        if cyclic:
+            traits.append("Trait.cyclic()")
         if traits:
             args.append(f"traits=[{', '.join(traits)}]")
         return f"Unit({', '.join(args)})"
@@ -3179,6 +3241,7 @@ _TRAIT_NAMES = (
     "HasEnds",
     "HasOrder",
     "HasMidpoint",
+    "HasCycle",
     "HasUnit",
     "HasQuantity",
     "HasDomain",
@@ -3293,6 +3356,12 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
             "Domain.continuous(min=..., max=...)."
         )
     of_unit = _unit_type(unit) if unit is not None else {}
+    if "HasEnds" in own and "HasCycle" in of_unit:
+        raise TypeError(
+            f"{who} has a domain of its own, but its unit has Trait.cyclic(), "
+            "and the unit's domain is the loop. For a loop cut at another "
+            "place, define another unit."
+        )
     ends = _meet_ends(who, of_unit.get("HasEnds"), own.get("HasEnds"))
     if ends is not None and "HasLevels" in of_unit:
         raise TypeError(

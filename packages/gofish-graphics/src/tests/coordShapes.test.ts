@@ -27,8 +27,17 @@ const {
   line,
   ellipse,
   polygon,
+  ribbon,
+  group,
+  selectAll,
+  fr,
+  typed,
   Coord,
+  Domain,
   Serialize,
+  Spacing,
+  Trait,
+  Unit,
 } = GoFish as any;
 
 const near = (p: Pt, q: Pt, eps = 1e-6) =>
@@ -946,6 +955,137 @@ async function alongBandOnRef() {
   );
 }
 
+/** A line or a ribbon along a cyclic column (`Trait.cyclic()`) closes when
+ *  its axis is a full turn, and only then. */
+async function loops() {
+  const Degrees = Unit("°", {
+    domain: Domain.continuous({ min: 0, max: 360 }),
+    traits: [Trait.cyclic()],
+  });
+  const points = ["N", "E", "S", "W"];
+  const Compass = Unit({
+    domain: Domain.discrete(points),
+    traits: [Trait.cyclic()],
+  });
+  const Listed = Unit({ domain: Domain.discrete(points) });
+  const rows = points.map((at, i) => ({ at, from: 20 + 90 * i, v: 3 + i }));
+  const numbers = (cyclic: boolean) =>
+    cyclic ? typed(rows, { values: { from: Degrees } }) : rows;
+  /** Whether each piece of each stroked or filled path `c` draws ends where
+   *  it starts. */
+  const closes = async (c: any): Promise<boolean> => {
+    const dl = await c.toDisplayList({ w: 300, h: 300, axes: false });
+    const pieces = items(dl)
+      .filter((it) => it.kind === "path")
+      .flatMap((it) => (it.d as string).split(/(?=M)/))
+      .map((d) => pointsOf(d));
+    return (
+      pieces.length > 0 &&
+      pieces.every((ps) => near(ps[0], ps[ps.length - 1], 1e-3))
+    );
+  };
+  const clock = { coord: Coord.clock() };
+  const half = { coord: Coord.polar({ centralAngle: Math.PI }) };
+  const run = (cyclic: boolean, options: any, mark: any) =>
+    chart(numbers(cyclic), options).mark(mark);
+  const byNumber = line({ x: "from", y: "v" });
+  check(
+    "loops: a line over a cyclic number closes on a clock",
+    await closes(run(true, clock, byNumber))
+  );
+  check(
+    "loops: over a plain number it stays open",
+    !(await closes(run(false, clock, byNumber)))
+  );
+  check(
+    "loops: on half a turn it stays open",
+    !(await closes(run(true, half, byNumber)))
+  );
+  check(
+    "loops: on a straight axis it stays open",
+    !(await closes(run(true, {}, byNumber)))
+  );
+
+  // A line through marks spread by a cyclic key of levels.
+  const byKey = (unit: any, options: any) =>
+    chart(typed(rows, { keys: { at: unit } }), options)
+      .flow(
+        spread({
+          by: "at",
+          dir: "x",
+          spacing: Spacing.pitch(fr(1), { at: "middle" }),
+        })
+      )
+      .mark(circle({ y: "v", r: 3 }).name("dots"))
+      .layer(chart(selectAll("dots")).mark(line({})));
+  check(
+    "loops: a line through marks spread by a cyclic key closes on a clock",
+    await closes(byKey(Compass, clock))
+  );
+  check(
+    "loops: through a key that is no loop it stays open",
+    !(await closes(byKey(Listed, clock)))
+  );
+  check(
+    "loops: a cyclic key on a straight axis stays open",
+    !(await closes(byKey(Compass, {})))
+  );
+
+  // An open band is one outline, down one edge and back up the other; a band
+  // all the way around is two loops.
+  const outlines = async (cyclic: boolean) => {
+    const dl = await run(
+      cyclic,
+      clock,
+      ribbon({ x: "from", h: "v" })
+    ).toDisplayList({ w: 300, h: 300, axes: false });
+    const d = items(dl).find((it) => it.kind === "path")!.d as string;
+    return d.split(/(?=M)/).length;
+  };
+  check(
+    "loops: a ribbon over a cyclic number is a ring on a clock",
+    (await outlines(true)) === 2 && (await outlines(false)) === 1,
+    [await outlines(true), await outlines(false)]
+  );
+  const two = rows.flatMap((r) => [
+    { ...r, k: "a" },
+    { ...r, k: "b" },
+  ]);
+  const stacked = chart(
+    typed(two, {
+      values: { from: Degrees, v: Unit("h", { traits: [Trait.summable()] }) },
+    }),
+    clock
+  )
+    .flow(stack({ by: "k", dir: "y" }))
+    .mark(ribbon({ x: "from", h: "v", fill: "k" }));
+  check("loops: stacked ribbons close too", await closes(stacked));
+
+  // Neighbors around north: 350, 10 and 100 degrees on a clock.
+  const dl = await chart(
+    typed(
+      [350, 10, 100, 360].map((from) => ({ from, v: 1 })),
+      { values: { from: Degrees } }
+    ),
+    clock
+  )
+    .flow(scatter({ x: "from", y: "v" }))
+    .mark(circle({ r: 3 }))
+    .toDisplayList({ w: 300, h: 300, axes: false });
+  const [a, b, c, north] = items(dl)
+    .filter((it) => it.kind === "ellipse")
+    .map((it): Pt => [it.cx, it.cy]);
+  const far = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const chord = (degrees: number) => Math.sin((degrees * Math.PI) / 360);
+  check(
+    "loops: 350 and 10 are 20 degrees apart, and 360 is north between them",
+    Math.abs(far(a, b) / far(b, c) - chord(20) / chord(90)) < 1e-3 &&
+      Math.abs(far(a, north) - far(north, b)) < 1e-3 &&
+      Math.abs(a[0] + b[0] - 2 * north[0]) < 1e-3,
+    { a, b, c, north }
+  );
+}
+
 async function main() {
   alongMap();
   alongSpiral();
@@ -953,6 +1093,7 @@ async function main() {
   spiralMap();
   await charts();
   await alongBandOnRef();
+  await loops();
   report();
 }
 
