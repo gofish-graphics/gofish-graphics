@@ -541,7 +541,7 @@ const periods = unemployment.flatMap((d) => [
   ...(d.date >= crisis ? [{ ...d, period: "crisis" }] : []),
 ]);
 const panel = (series: string) =>
-  layer({ w: fr(1.6), h: fr(1) }, [
+  layer({ w: fr(1), aspectRatio: 1.6 }, [
     spread({ dir: "y", spacing: 2, alignment: "start" }, [
       text({ text: series, font: { size: 11, weight: 600 }, fill: ink }),
       chart(
@@ -666,7 +666,11 @@ const catches = spread({ dir: "y", spacing: 10, alignment: "start" }, [
           .filter((d) => d.lake === lake)
           .flatMap((d) =>
             Array.from({ length: Math.round(d.count / 5) }, () =>
-              image({ href: fish(speciesColor[d.species]), w: fr(2), h: fr(1) })
+              image({
+                href: fish(speciesColor[d.species]),
+                w: fr(1),
+                aspectRatio: 2,
+              })
             )
           )
       ),
