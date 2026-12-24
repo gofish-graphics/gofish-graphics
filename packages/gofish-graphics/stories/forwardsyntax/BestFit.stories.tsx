@@ -46,17 +46,39 @@ const fish = [
   { species: "Northern pike", count: 9 },
 ];
 
+// ─── Circles in a row or a column ────────────────────────────────────────
+// The circles share one scale, the largest that fits. Which of the two leaves
+// them larger depends on the room. `firstFit` draws the row wherever it fits,
+// and a row that can shrink always does.
+
+const circles = [46, 31, 24].map((n) =>
+  circle({ r: datum(n), fill: "steelblue" })
+);
+const rowOrColumn = [
+  spread({ dir: "x", spacing: 8 }, circles),
+  spread({ dir: "y", spacing: 8 }, circles),
+];
+
+export const CirclesWide: StoryObj = {
+  render: show(() => layer([bestFit(rowOrColumn)]), 400, 140),
+};
+export const CirclesTall: StoryObj = {
+  render: show(() => layer([bestFit(rowOrColumn)]), 140, 400),
+};
+export const CirclesWideFirstFit: StoryObj = {
+  render: show(() => layer([firstFit(rowOrColumn)]), 400, 140),
+};
+export const CirclesTallFirstFit: StoryObj = {
+  render: show(() => layer([firstFit(rowOrColumn)]), 140, 400),
+};
+
 // ─── Axis labels that wrap, slant or stand ───────────────────────────────
 // Wide, every name is on one row. Narrower, the names wrap. Narrower still,
-// they slant.
+// they slant. The first that fits is drawn.
 
-const axisLabels = (minimize?: Cost.Cost) =>
-  chart(fish, {
-    minimize,
-    axes: {
-      x: { label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }]) },
-    },
-  })
+const labelAngles = [{ wrap: true }, { angle: -45 }, { angle: -90 }];
+const axisLabels = (label: any = firstFit(labelAngles), minimize?: Cost.Cost) =>
+  chart(fish, { minimize, axes: { x: { label } } })
     .flow(spread({ by: "species", dir: "x" }))
     .mark(rect({ h: "count", fill: "steelblue" }).label("count"));
 
@@ -69,7 +91,7 @@ export const AxisLabelsMedium: StoryObj = {
     gallery: {
       title: "Wrapped Axis Labels",
       description:
-        "Names under the bars that wrap onto more rows, slant or stand on end, whichever leaves the bars longest.",
+        "Names under the bars that wrap onto more rows, slant where they do not fit that way, and stand on end where they do not slant either.",
     },
   },
   render: () => {
@@ -82,11 +104,17 @@ export const AxisLabelsNarrow: StoryObj = {
   render: show(axisLabels, 270, 190),
 };
 
-// The same chart with the fewest rows ahead of the longest bars: the names
-// slant where they would wrap.
+// The best of the three, with the fewest rows ahead of the longest bars: the
+// names slant where they would wrap.
 export const AxisLabelsFewestRows: StoryObj = {
   render: show(
-    () => axisLabels([Cost.overflow(), Cost.rows(), Cost.shrink()]),
+    () =>
+      axisLabels(bestFit(labelAngles), [
+        Cost.overflow(),
+        Cost.overlap(),
+        Cost.rows(),
+        Cost.shrink(),
+      ]),
     460,
     190
   ),
@@ -400,7 +428,7 @@ export const CodeNarrow: StoryObj = {
 };
 
 // ─── Small multiples in a row or a column ────────────────────────────────
-// This layer brings a cost term of its own, for the shape of a panel. It
+// This layer brings a term of its own to minimize, for the shape of a panel. It
 // charges nothing for a square one, and more the further it is from square.
 
 const square: Cost.CostTerm = {
@@ -418,7 +446,7 @@ const panel = (lake: string) =>
     .mark(rect({ h: "count", fill: "steelblue" }));
 const lakes = ["Lake A", "Lake B", "Lake C"];
 const panels = () =>
-  layer({ minimize: [Cost.overflow(), square] }, [
+  layer({ minimize: [Cost.overflow(), Cost.overlap(), square] }, [
     bestFit([
       spread({ dir: "x", spacing: 24 }, lakes.map(panel)),
       spread({ dir: "y", spacing: 24 }, lakes.map(panel)),

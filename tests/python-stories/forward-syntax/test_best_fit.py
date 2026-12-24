@@ -1,11 +1,11 @@
 """Equivalent of forwardsyntax/BestFit.stories.tsx — Forward Syntax/Best Fit.
 
 `best_fit([a, b, c])` is a choice whose alternatives are compared by the
-`cost` of the chart around it, and `wrap` is a `best_fit` over every way to
+`minimize` of the chart around it, and `wrap` is a `best_fit` over every way to
 break a row. Each group of stories renders one spec at a few sizes, so the
 switch shows.
 
-The panels are not ported: their cost has a term with a function of its own,
+The panels are not ported: they minimize a term with a function of its own,
 which is JS only.
 """
 
@@ -45,11 +45,37 @@ FISH = [
 ]
 
 
+# ─── Circles in a row or a column ────────────────────────────────────────
+
+CIRCLES = [circle(r=datum(n), fill="steelblue") for n in [46, 31, 24]]
+ROW_OR_COLUMN = [
+    spread(CIRCLES, dir="x", spacing=8),
+    spread(CIRCLES, dir="y", spacing=8),
+]
+
+
+def story_circles_wide():
+    return (layer([best_fit(ROW_OR_COLUMN)]), {"w": 400, "h": 140})
+
+
+def story_circles_tall():
+    return (layer([best_fit(ROW_OR_COLUMN)]), {"w": 140, "h": 400})
+
+
+def story_circles_wide_first_fit():
+    return (layer([first_fit(ROW_OR_COLUMN)]), {"w": 400, "h": 140})
+
+
+def story_circles_tall_first_fit():
+    return (layer([first_fit(ROW_OR_COLUMN)]), {"w": 140, "h": 400})
+
+
 # ─── Axis labels that wrap, slant or stand ───────────────────────────────
 
+LABEL_ANGLES = [{"wrap": True}, {"angle": -45}, {"angle": -90}]
 
-def _axis_labels(**options):
-    label = best_fit([{"wrap": True}, {"angle": -45}, {"angle": -90}])
+
+def _axis_labels(label=first_fit(LABEL_ANGLES), **options):
     return (
         chart(FISH, axes={"x": {"label": label}}, **options)
         .flow(spread(by="species", dir="x"))
@@ -71,7 +97,10 @@ def story_axis_labels_narrow():
 
 def story_axis_labels_fewest_rows():
     minimize = [Cost.overflow(), Cost.overlap(), Cost.rows(), Cost.shrink()]
-    return (_axis_labels(cost=cost), {"w": 460, "h": 190})
+    return (
+        _axis_labels(best_fit(LABEL_ANGLES), minimize=minimize),
+        {"w": 460, "h": 190},
+    )
 
 
 # ─── Labels with space between them ──────────────────────────────────────
