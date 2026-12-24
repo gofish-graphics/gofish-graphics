@@ -16,6 +16,7 @@ import {
   toDisplayItems,
   type DisplayItem,
   type PaintItem,
+  type LabelsItem,
   type RowsItem,
   type DisplayListDocument,
 } from "../display-list/index.js";
@@ -521,6 +522,82 @@ console.log("\n# items that hold numbers write what the plain ones do");
           (it, i) =>
             it.role === item.role &&
             JSON.stringify(it.datum) === JSON.stringify({ row: item.rows[i] })
+        )
+    );
+  }
+
+  const halo = {
+    fill: "red",
+    stroke: 'a"<',
+    strokeWidth: 3,
+    paintOrder: "stroke",
+    strokeLinejoin: "round",
+  };
+  const texts = ["a", '<b> & "c"', "  two  spaces ", "ü", ""];
+  const angles = [0, 30, -90.5];
+  const labels = (more: Partial<LabelsItem>): LabelsItem => ({
+    kind: "labels",
+    x: each(at),
+    y: each((i) => at(i + 1)),
+    text: Array.from({ length: n }, (_, i) => texts[i % 5]),
+    font: { size: 11, family: '"A b", serif' },
+    styles: [{ fill: "red", strokeWidth: 0 }, halo],
+    styleOf: Uint32Array.from({ length: n }, (_, i) => i % 2),
+    rows: Uint32Array.from({ length: n }, (_, i) => 3 * (n - i)),
+    id: "node-2",
+    datum: (row) => ({ row }),
+    ...more,
+  });
+  for (const [name, item] of Object.entries({
+    labels: labels({}),
+    "turned labels": labels({
+      rotate: each((i) => angles[i % 3]),
+      font: { size: 9.5, family: "x", style: "italic", weight: 700 },
+      role: "node",
+    }),
+  })) {
+    // As one label node lowers its text.
+    const plain: DisplayItem[] = Array.from(item.rows, (row, i) => {
+      const deg = item.rotate ? angles[i % 3] : 0;
+      return {
+        kind: "text",
+        x: at(i),
+        y: at(i + 1),
+        text: texts[i % 5],
+        fontSize: item.font.size,
+        fontFamily: item.font.family,
+        fontStyle: item.font.style,
+        fontWeight: item.font.weight,
+        textAnchor: "start",
+        dominantBaseline: "auto",
+        role: item.role,
+        datum: { row },
+        style: item.styles[i % 2],
+        id: `node-2/${row}`,
+        ...(deg && { rotate: deg }),
+      };
+    });
+    for (const interactive of [false, true])
+      check(
+        `${name}${interactive ? ", live" : ""}`,
+        markup([item], interactive) === markup(plain, interactive)
+      );
+    const doc = (items: DisplayItem[]): DisplayListDocument => ({
+      irVersion: 0,
+      ir: "gofish-display-list",
+      viewport: { w: 9, h: 9 },
+      items,
+    });
+    const made = doc(toDisplayItems(item));
+    check(
+      `${name}: as a document`,
+      displayListToSVG(made) === displayListToSVG(doc(plain))
+    );
+    check(
+      `${name}: the plain items have the rows' data`,
+      made.items.length === n &&
+        made.items.every(
+          (it, i) => JSON.stringify(it.datum) === `{"row":${item.rows[i]}}`
         )
     );
   }

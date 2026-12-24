@@ -78,10 +78,11 @@ chart(seafood).flow(spread(by="lake", dir="x")).mark(rect(h="count")).to_ir()
 
 By default, GoFish chooses mark by mark, as in JS (see
 [render › Renderer](/js/api/core/render#renderer)): a mark that draws 5,000
-rows or more, or a line through 5,000 points or more, is drawn on a
-`<canvas>`, and everything else is SVG. `renderer="svg"` draws the whole chart
-as SVG. `renderer="canvas"` puts every mark that a canvas can draw on one. Any
-other value raises an error. [`save` and `to_svg`](/python/api/core/export)
+rows or more, a line through 5,000 points or more, or a mark's labels when it
+draws 5,000 or more, is drawn on a `<canvas>`, and everything else is SVG.
+`renderer="svg"` draws the whole chart as SVG. `renderer="canvas"` puts every
+mark that a canvas can draw on one, with its labels. Labels on a canvas cannot
+be selected. Any other value raises an error. [`save` and `to_svg`](/python/api/core/export)
 write the whole chart as SVG with any `renderer`.
 
 ```python

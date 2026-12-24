@@ -28,8 +28,8 @@ import {
   polylineData,
   rowItem,
   type PaintItem,
+  type InstancesItem,
   type PolylineItem,
-  type RowsItem,
 } from "./paintItem.js";
 import {
   GEOMETRY_ATTRIBUTES,
@@ -55,7 +55,8 @@ export interface PaintOptions {
   interactive?: boolean;
   /** A tag to write on a primitive's or a group's element, as `data-gf-slot`, or
    *  undefined for none, so that the caller can find the element. `d` is a
-   *  path's data. A mark's rows are asked for none. */
+   *  path's data. A mark's rows and
+   *  its labels are asked for none. */
   slot?: (
     item: DisplayItem | PolylineItem,
     d: string | undefined
@@ -116,8 +117,8 @@ const pathToSVG = (
   return title ? `<path${attrs}>${title}</path>` : `<path${attrs}/>`;
 };
 
-/** A mark's rows, an element each. */
-const rowsToSVG = (item: RowsItem, w: Writer): string => {
+/** A mark's rows or its labels, an element each. */
+const instancesToSVG = (item: InstancesItem, w: Writer): string => {
   const inRow = { ...w, slot: undefined };
   let out = "";
   for (let i = 0; i < item.rows.length; i++)
@@ -185,7 +186,8 @@ const itemToSVG = (item: PaintItem, w: Writer): string => {
     case "polyline":
       return pathToSVG(item, polylineData(item.points), w);
     case "rows":
-      return rowsToSVG(item, w);
+    case "labels":
+      return instancesToSVG(item, w);
     case "rect":
     case "ellipse":
     case "text":

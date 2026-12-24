@@ -411,12 +411,17 @@ a per-frame artifact, not a cached document.
 A mark of a million rows is a million items in a document, and a line through a
 million points is one item with a very long string. A painter needs neither. So
 lowering hands painters a `PaintItem` (`paintItem.ts`), which is a `DisplayItem` or
-one of two items that keep their numbers in typed arrays:
+one of three items that keep their numbers in typed arrays:
 
 - **`rows`**: the rects or the ellipses a mark draws, one per row, in paint order.
   It holds the four box numbers of each, the distinct styles with a code per row,
   and the row each is drawn for. A row's id, datum and title are worked out from
   the item and the row when something asks (`rowItem`).
+- **`labels`**: the labels of a mark, in one font. It holds the start of each one's
+  baseline, its text and its angle, and shares the rest with `rows`: the styles with a
+  code per label (a halo is part of a style), the row each is drawn for, and the id
+  and datum of a row. A label that is hidden or empty is not in it. Nothing lowers to
+  it yet: a label is a node of its own, which lowers to one text.
 - **`polyline`**: a path that is one unbroken run of straight segments, as its
   points. Its path data is written from them (`polylineData`).
 
@@ -433,7 +438,7 @@ A line and an area lower through `pathItem` (`lowerHelpers.ts`), and `drawnPath`
 These items exist only in the list a painter is handed. A group's children, a
 composite's operands and a pattern's unit are `DisplayItem[]`, and so is a document,
 which is JSON. Whatever needs plain items there, or changes items one by one, takes
-them through `plainItems` (`displayList/plainItems.ts`), which writes out what the two
+them through `plainItems` (`displayList/plainItems.ts`), which writes out what the three
 kinds stand for. The types keep the two apart, so a reader that has not thought of the
 new kinds does not compile.
 
@@ -441,7 +446,8 @@ new kinds does not compile.
 
 One function decides how an item is written as SVG: the **SVG writer**, `paintItems`
 (`gofish-ir/src/display-list/render.ts`), a `switch` on `item.kind` from display items
-to SVG markup, with no DOM and no GoFish-runtime dependency. It writes a `rows` item one element at a time, in the
+to SVG markup, with no DOM and no GoFish-runtime dependency. It writes a `rows`
+or a `labels` item one element at a time, in the
 markup its plain items would have. It has two callers:
 
 - **`paintSVG`** (`displayList/paintSVG.ts`) is the live path. The browser parses the
@@ -470,8 +476,8 @@ mask-and-blend-mode graphs and assigning their deterministic def ids.
 ### Layers: SVG and canvas
 
 An element per row is what a browser is slowest at. So `paintLayers`
-(`displayList/paintLayers.ts`) puts an item that draws 5,000 rows or more on a
-`<canvas>`, and everything else stays SVG. A line or a ribbon counts by the rows it is
+(`displayList/paintLayers.ts`) puts an item that draws 5,000 rows or more, or as many
+labels, on a `<canvas>`, and everything else stays SVG. A line or a ribbon counts by the rows it is
 drawn through, not by the segments of its path: a smooth band through a hundred rows can
 have thousands. It walks the items in
 paint order and splits them into runs that go on a canvas and runs that are SVG. Each
@@ -488,11 +494,12 @@ that a canvas can draw on one, whatever its size.
 into pens and outlines, and returns nothing for an item a canvas cannot draw the same
 way, which then stays SVG:
 
-- a text, an image, a group (a `scale`, an `effect`) and a composite;
-- a pattern paint, a blend mode or a `paint-order`;
-- a color that only the element can read (`currentColor`, `var(...)`), or that a canvas
-  does not read at all;
-- a faded path with a fill and a stroke, or a faded box whose stroke is see-through.
+- a text that is an item of its own, an image, a group (a `scale`, an `effect`) and a composite;
+- a pattern paint, a blend mode or a `paint-order` other than `stroke`;
+- a color or a font that only the element can read (`currentColor`, `var(...)`), or that
+  a canvas does not read at all;
+- a faded path or label with a fill and a stroke, or a faded box whose stroke is
+  see-through.
   SVG's `opacity` fades the fill and the stroke as one picture, and a canvas has no such
   group. For a box with an opaque stroke, the fill is drawn up to the stroke's inner
   edge, which is the same picture.
@@ -509,6 +516,21 @@ to draw on, as in a headless DOM, everything is SVG.
 size, up to a limit that every browser can draw. A change of the screen's resolution
 (browser zoom, another monitor) draws it again, until the chart is disposed. SVG's
 defaults hold: a black fill, a miter limit of 4.
+
+**Labels on a canvas** are drawn as Chromium draws a `<text>`: with the font's kerning,
+which a canvas leaves out by default, each run of white space as one space, the halo
+under the glyphs, and turned about the start of the baseline. Chromium rounds the
+place of a `<text>` down to a 64th of a pixel, so a glyph can fall a quarter of a pixel
+apart in the two pictures. Otherwise the pixels are equal.
+
+The browser draws a `<text>` again when its font loads. A canvas with labels is out of
+date then, and `paintLayers` puts a new one in its place. The pointer's lookup is made
+anew with it, since the texts have other widths in the new font.
+
+A canvas knows only the font of the item. A `<text>` also inherits from the CSS of the
+page, such as a `letter-spacing`, or a `font-weight` when the item has none. The layout,
+which measures texts on a canvas, does not know of that either. A text on a canvas
+cannot be selected, and the browser's page search and a screen reader do not find it.
 
 A pointer over a canvas is matched by position, from the same pens and outlines. See
 [Reactivity](/internals/frontend/reactivity).
