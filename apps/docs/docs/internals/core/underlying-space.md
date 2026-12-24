@@ -3329,8 +3329,12 @@ A table must not outlive a change to the rows. `applySchema` makes the table of
 a list of rows, where data enters a chart or comes out of a `derive`, and never
 looks one up for the caller's array, so rows changed between two renders are
 read again. A function that is handed a list may change it in place, so
-`derive` lets go of the list's table first (`released`), and a list whose rows
-were made for a reader has none.
+`derive`, a function in a mark position and a function that gives a label let
+go of the list's table first (`released`), and a list whose rows
+were made for a reader has none. `callMark` tells a spec's own function from
+the library's marks by `libraryMark` (`markResult.ts`), which records each
+mark that the factories and operators make: those only read their rows, so
+they keep the table.
 
 ## Field expressions: a pipeline orthogonal to channel aggregation
 

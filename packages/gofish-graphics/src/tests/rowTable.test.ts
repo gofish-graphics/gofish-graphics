@@ -440,7 +440,10 @@ async function main() {
         groups(splitEntries(by, typedAs(g, list)))
       );
     for (const [what, by] of keys) {
-      const [expected, inner] = [split(by, lists[0][1]), nested(by, lists[0][1])];
+      const [expected, inner] = [
+        split(by, lists[0][1]),
+        nested(by, lists[0][1]),
+      ];
       check(
         `${what}: rows land in more than one cell`,
         expected.filter(([, ids]) => ids.length > 0).length > 1
@@ -616,6 +619,34 @@ async function main() {
     );
     same("of a table too", await drawn(() => inPlace(arrow(rows))), sorted);
     check("and the caller's list is left as it was", rows.length === N);
+
+    // A function in a mark position rewrites its rows, and adds one.
+    const barsOf = (d: any, mark: any) =>
+      chart(d)
+        .flow(spread({ by: "lake", dir: "x" }))
+        .mark(mark);
+    const rewritten = rows.map((r) => ({ ...r, count: 1 + r.n }));
+    const wanted = await drawn(() =>
+      barsOf(
+        [...rewritten, ...lakes.map((lake) => ({ lake, count: 500 }))],
+        rect({ h: "count" })
+      )
+    );
+    for (const [what, data] of [
+      ["rows", rows.map((r) => ({ ...r }))],
+      ["a table", arrow(rows)],
+    ] as const)
+      same(
+        `a mark function may rewrite its rows and add to them (${what})`,
+        await drawn(() =>
+          barsOf(data, (rs: Row[]) => {
+            for (const r of rs) r.count = 1 + r.n;
+            rs.push({ lake: rs[0].lake, count: 500 } as unknown as Row);
+            return rect({ h: "count" })(rs as any);
+          })
+        ),
+        wanted
+      );
   }
 
   console.log("The rows a callback is handed");
@@ -925,7 +956,11 @@ async function main() {
       );
       const oneByOne = readAsTable(expected.map((v) => ({ w: v })));
       same(`a dictionary, ${name}: values`, valuesOf(list, "w"), expected);
-      same(`a dictionary, ${name}: column`, column, viewOf(oneByOne)!.table.column("w"));
+      same(
+        `a dictionary, ${name}: column`,
+        column,
+        viewOf(oneByOne)!.table.column("w")
+      );
       same(`a dictionary, ${name}: groups`, keyed(list), keyed(oneByOne));
     };
     for (const [name, [type, index, runs, inKeys]] of Object.entries(
@@ -945,9 +980,7 @@ async function main() {
         w: coded(utf8, new Arrow.Int64(), several) as any,
       }) as any
     ) as Row[];
-    same("a dictionary, 64-bit indices", valuesOf(wide, "w"), [
-      ...whole,
-    ]);
+    same("a dictionary, 64-bit indices", valuesOf(wide, "w"), [...whole]);
 
     const sales = arrow(rows, { n: new Arrow.Int32() });
     const byMonth = arrow(

@@ -143,6 +143,7 @@ import { Arrow, type ArrowOpts } from "../graphicalOperators/arrow";
 import {
   LayerContext,
   datumOfInput,
+  libraryMark,
   markContext,
   resolveEach,
 } from "./markResult";
@@ -166,7 +167,7 @@ function mapOperator<T, U>(
   typeResult: (out: U, input: T) => U | Promise<U>
 ): Operator<T, U> {
   const op: Operator<T, U> = async (mark: Mark<U>) =>
-    (async (d: T, key?: string | number, given?: LayerContext) => {
+    libraryMark(async (d: T, key?: string | number, given?: LayerContext) => {
       const layerContext = markContext(given);
       // The one call of a `derive` function or a `filter` predicate.
       const out = await withRegistrar(layerContext.registrar, () =>
