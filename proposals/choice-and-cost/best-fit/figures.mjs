@@ -1,6 +1,14 @@
 // The pictures of the proposal page, one list of panels for each example: `node figures.mjs` checks them and prints what was chosen.
 // They use the default cost the page proposes: the least overflow, the largest scale, the fewest new rows, the earlier alternative.
-import { chart, knuthPlass, railroad } from "./costs.mjs";
+import {
+  chart,
+  inOrder,
+  knuthPlass,
+  largest,
+  overflow,
+  railroad,
+  rows,
+} from "./costs.mjs";
 import {
   box,
   br,
@@ -35,9 +43,33 @@ const BEST = { worth: (s) => times(-1, s) },
 const ordered = (xs) =>
   choose(xs.map((x, i) => (i ? priced([0, 0, 0, i], x) : x)));
 export const said = [];
+export const asked = []; // every description with its room, for cost-terms.mjs
+// the pictures charge new rows and the order of the alternatives in the description. Here rows are a term of the cost, and the
+// order comes after the last term
+export const retold = (d, n, done = new Map()) => {
+  if (!d) return d;
+  if (!done.has(d)) {
+    const { xs, a, b, cost } = d,
+      o = { ...d };
+    if (cost) {
+      if (cost[3]) o.cost = [...Array(n).fill(0), cost[3]];
+      else if (d.t === "br") delete o.cost;
+    }
+    done.set(d, o);
+    if (xs) o.xs = xs.map((x) => retold(x, n, done));
+    if (a) o.a = retold(a, n, done);
+    if (b) o.b = retold(b, n, done);
+  }
+  return done.get(d);
+};
 // the best layout under the default cost, checked against the list of trades between rows and scale: the last has the largest scale
-const best = (d, W, H, name, check = true) => {
-  const s = solve(box(d, { w: W, h: H, fit: true }), W, chart(BEST));
+const best = (d, W, H, name, check = true, terms) => {
+  if (terms) {
+    const q = retold(box(d, { w: W, h: H, fit: true }), terms.length);
+    return { all: places(solve(q, W, inOrder(terms)).m) };
+  }
+  asked.push({ name, kind: "best", d: box(d, { w: W, h: H, fit: true }), W });
+  const s = solve(asked.at(-1).d, W, chart(BEST));
   const last = check && steps(solve(box(d, { w: W, h: H }), W, chart())).at(-1);
   const near = (a = 0, b = 0) => Math.abs(a - b) < 1e-6;
   const agrees = !check
@@ -71,7 +103,7 @@ const label = (name, w, h) =>
   );
 
 // ---- labels under bars
-const under = (W, H = 190) => {
+const under = (W, H = 190, terms, title) => {
   const n = fish.length;
   const plot = (margin, lab) => {
     const band = (W - margin) / n;
@@ -120,7 +152,9 @@ const under = (W, H = 190) => {
     ordered([plot(0, (name, w) => label(name, w - 6)), turned(45), turned(90)]),
     W,
     H,
-    `under ${W}`
+    `under ${W}`,
+    true,
+    terms
   );
   const g = [],
     bars = all.filter((q) => q.d.s?.bar);
@@ -150,7 +184,7 @@ const under = (W, H = 190) => {
   }
   for (const { i, y, t } of rows.values())
     g.push(text((i + 0.5) * band, y + 11, t.join(" "), 'text-anchor="middle"'));
-  return panel(`${W} px`, W, H + 4, g.join(""));
+  return panel(title ?? `${W} px`, W, H + 4, g.join(""));
 };
 
 // ---- labels beside bars, no closer than `apart`
@@ -353,30 +387,28 @@ const paragraph = (W) => {
     "A line of text is a row of words with a spring between each two. The row picks how far its springs move so that it fills the room it has, which is how a flex row shares what is left over, and how a chart picks the scale of its axis.".split(
       " "
     );
-  const s = solve(
-      edge(
-        row([
-          ...words.flatMap((t, i) => {
-            const word = leaf(w(t.length * CH), w(LH + 1), t);
-            return i
-              ? [
-                  choose([
-                    leaf(w(CH), 0, undefined, {
-                      stretch: w(CH / 2),
-                      shrink: w(CH / 2),
-                    }),
-                    br(),
-                  ]),
-                  word,
-                ]
-              : [word];
-          }),
-          leaf(0, 0, undefined, { stretch: 1e15 }),
-        ])
-      ),
-      w(W),
-      knuthPlass({ tolerance: 10000 })
-    ),
+  const d = edge(
+    row([
+      ...words.flatMap((t, i) => {
+        const word = leaf(w(t.length * CH), w(LH + 1), t);
+        return i
+          ? [
+              choose([
+                leaf(w(CH), 0, undefined, {
+                  stretch: w(CH / 2),
+                  shrink: w(CH / 2),
+                }),
+                br(),
+              ]),
+              word,
+            ]
+          : [word];
+      }),
+      leaf(0, 0, undefined, { stretch: 1e15 }),
+    ])
+  );
+  asked.push({ name: `paragraph ${W}`, kind: "paragraph", d, W: w(W) });
+  const s = solve(d, w(W), knuthPlass({ tolerance: 10000 })),
     all = places(s.m);
   said.push(`paragraph ${W}: ${s.ms} ms`);
   return panel(
@@ -419,16 +451,14 @@ const code = (cols) => {
             v(")" + after),
           ]),
         ]);
-  const s = solve(
-      pretty([
-        "chart",
-        "fish",
-        ["spread", "species", "x"],
-        ["rect", ["height", "count"], ["fill", "lake", "blues"]],
-      ]),
-      cols * CH,
-      chart()
-    ),
+  const d = pretty([
+    "chart",
+    "fish",
+    ["spread", "species", "x"],
+    ["rect", ["height", "count"], ["fill", "lake", "blues"]],
+  ]);
+  asked.push({ name: `code ${cols}`, kind: "best", d, W: cols * CH });
+  const s = solve(d, cols * CH, chart()),
     all = places(s.m);
   said.push(`code ${cols}: cost ${s.cost}, ${s.ms} ms`);
   return panel(
@@ -500,6 +530,7 @@ const rails = (W) => {
     { a: ["WHERE", "condition"], b: ["GROUP", "BY", "column"] },
     ";",
   ]);
+  asked.push({ name: `railroad ${W}`, kind: "railroad", d: g.d, W });
   const s = solve(g.d, W, railroad),
     all = places(s.m);
   said.push(`railroad ${W}: ${s.ms} ms`);
@@ -637,6 +668,10 @@ const tidy = (W) => {
 };
 
 export const figures = {
+  costs: [
+    under(460, 190, [overflow(), largest(), rows()], "largest(), then rows()"),
+    under(460, 190, [overflow(), rows(), largest()], "rows(), then largest()"),
+  ],
   under: [690, 460, 270].map((w) => under(w)),
   beside: [beside(180, 2), beside(180, 10), beside(250, 10)],
   inside: [420, 260, 150].map(inside),

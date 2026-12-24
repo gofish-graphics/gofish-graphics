@@ -715,62 +715,304 @@
                 </td>
               </tr>
               <tr>
+                <td><code>clamp(3, 6, 9)</code> and <code>atLeast(6)</code></td>
                 <td>
-                  <code>min</code>, <code>max</code> and <code>slack</code>
+                  a gap: <code>spacing</code>, <code>Spacing.contour</code>
                 </td>
-                <td><code>Spacing.box(6, { min: 3, max: 9 })</code></td>
                 <td>
-                  The gap would like to be 6 and stays between 3 and 9.
-                  <code>slack</code> says where leftover room goes.
+                  A loose gap, between two hard bounds. <code>slack</code> on
+                  <code>spread</code> says where leftover room goes.
                 </td>
               </tr>
               <tr>
                 <td><code>cost</code></td>
                 <td><code>chart</code> and <code>layer</code></td>
                 <td>
-                  Replace the default rule for what is best. Two examples below
-                  need it.
+                  What is best. A list of terms, and you can write your own.
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
         <section class="prose-w">
-          <h3 id="best">What "best" means</h3>
+          <h3 id="best">What is best is a cost</h3>
           <p>
-            <code>bestFit</code> compares layouts by these, in order. A later
-            one matters only when the earlier ones tie.
+            <code>bestFit</code> and <code>wrap</code> have no rule of their
+            own. They pick the layout with the least cost, and the
+            <code>chart</code> or <code>layer</code> around them says what the
+            cost is. A cost is a list of terms. A later term only matters when
+            the earlier ones tie.
           </p>
-          <ol>
+        </section>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">chart(fish, { cost: [Cost.overflow(), Cost.largest(), Cost.rows()] });</span></code></pre>
+        </div>
+        <section class="prose-w">
+          <p>
+            Here is one chart, 460 px wide, with its last two terms in either
+            order. With the scale first, the names wrap to give the bars more
+            width. With rows first, the names stay on one row and slant.
+          </p>
+        </section>
+        <div class="plate bf">
+          <figure class="bf-p">
+            <figcaption>largest(), then rows()</figcaption>
+            <svg
+              viewBox="-1 -1 462 196"
+              width="462"
+              role="img"
+              aria-label="One chart under two costs, largest(), then rows()"
+              font-family="'IBM Plex Mono', Menlo, monospace"
+              font-size="11"
+              fill="#222"
+            >
+              <rect
+                x="0"
+                y="0"
+                width="460"
+                height="194"
+                fill="none"
+                stroke="#ddd"
+              />
+              <rect x="9.2" y="14" width="58.27" height="142" fill="#4c78a8" />
+              <text x="38.33" y="10" text-anchor="middle">46</text>
+              <rect
+                x="85.87"
+                y="60.3"
+                width="58.27"
+                height="95.7"
+                fill="#4c78a8"
+              />
+              <text x="115" y="56.3" text-anchor="middle">31</text>
+              <rect
+                x="162.53"
+                y="81.91"
+                width="58.27"
+                height="74.09"
+                fill="#4c78a8"
+              />
+              <text x="191.67" y="77.91" text-anchor="middle">24</text>
+              <rect
+                x="239.2"
+                y="38.7"
+                width="58.27"
+                height="117.3"
+                fill="#4c78a8"
+              />
+              <text x="268.33" y="34.7" text-anchor="middle">38</text>
+              <rect
+                x="315.87"
+                y="103.52"
+                width="58.27"
+                height="52.48"
+                fill="#4c78a8"
+              />
+              <text x="345" y="99.52" text-anchor="middle">17</text>
+              <rect
+                x="392.53"
+                y="128.22"
+                width="58.27"
+                height="27.78"
+                fill="#4c78a8"
+              />
+              <text x="421.67" y="124.22" text-anchor="middle">9</text>
+              <text x="38.33" y="173" text-anchor="middle">Bluegill</text>
+              <text x="115" y="173" text-anchor="middle">Largemouth</text>
+              <text x="115" y="187" text-anchor="middle">bass</text>
+              <text x="191.67" y="173" text-anchor="middle">Channel</text>
+              <text x="191.67" y="187" text-anchor="middle">catfish</text>
+              <text x="268.33" y="173" text-anchor="middle">Yellow</text>
+              <text x="268.33" y="187" text-anchor="middle">perch</text>
+              <text x="345" y="173" text-anchor="middle">Rainbow</text>
+              <text x="345" y="187" text-anchor="middle">trout</text>
+              <text x="421.67" y="173" text-anchor="middle">Northern</text>
+              <text x="421.67" y="187" text-anchor="middle">pike</text>
+            </svg>
+          </figure>
+          <figure class="bf-p">
+            <figcaption>rows(), then largest()</figcaption>
+            <svg
+              viewBox="-1 -1 462 196"
+              width="462"
+              role="img"
+              aria-label="One chart under two costs, rows(), then largest()"
+              font-family="'IBM Plex Mono', Menlo, monospace"
+              font-size="11"
+              fill="#222"
+            >
+              <rect
+                x="0"
+                y="0"
+                width="460"
+                height="194"
+                fill="none"
+                stroke="#ddd"
+              />
+              <rect
+                x="13.42"
+                y="14"
+                width="57.72"
+                height="90.1"
+                fill="#4c78a8"
+              />
+              <text x="42.28" y="10" text-anchor="middle">46</text>
+              <rect
+                x="89.37"
+                y="43.38"
+                width="57.72"
+                height="60.72"
+                fill="#4c78a8"
+              />
+              <text x="118.23" y="39.38" text-anchor="middle">31</text>
+              <rect
+                x="165.32"
+                y="57.09"
+                width="57.72"
+                height="47.01"
+                fill="#4c78a8"
+              />
+              <text x="194.18" y="53.09" text-anchor="middle">24</text>
+              <rect
+                x="241.27"
+                y="29.67"
+                width="57.72"
+                height="74.43"
+                fill="#4c78a8"
+              />
+              <text x="270.13" y="25.67" text-anchor="middle">38</text>
+              <rect
+                x="317.22"
+                y="70.8"
+                width="57.72"
+                height="33.3"
+                fill="#4c78a8"
+              />
+              <text x="346.08" y="66.8" text-anchor="middle">17</text>
+              <rect
+                x="393.17"
+                y="86.47"
+                width="57.72"
+                height="17.63"
+                fill="#4c78a8"
+              />
+              <text x="422.03" y="82.47" text-anchor="middle">9</text>
+              <text
+                transform="translate(45.11,115.75) rotate(-45)"
+                text-anchor="end"
+              >
+                Bluegill
+              </text>
+              <text
+                transform="translate(121.06,115.75) rotate(-45)"
+                text-anchor="end"
+              >
+                Largemouth bass
+              </text>
+              <text
+                transform="translate(197.01,115.75) rotate(-45)"
+                text-anchor="end"
+              >
+                Channel catfish
+              </text>
+              <text
+                transform="translate(272.96,115.75) rotate(-45)"
+                text-anchor="end"
+              >
+                Yellow perch
+              </text>
+              <text
+                transform="translate(348.91,115.75) rotate(-45)"
+                text-anchor="end"
+              >
+                Rainbow trout
+              </text>
+              <text
+                transform="translate(424.85,115.75) rotate(-45)"
+                text-anchor="end"
+              >
+                Northern pike
+              </text>
+            </svg>
+          </figure>
+        </div>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>Term</th>
+                <th>What it charges</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>Cost.overflow()</code></td>
+                <td>how far the layout runs past its room</td>
+              </tr>
+              <tr>
+                <td><code>Cost.largest()</code></td>
+                <td>
+                  less for a larger scale: longer bars, a larger
+                  <code>fr</code>, a larger cell
+                </td>
+              </tr>
+              <tr>
+                <td><code>Cost.rows()</code></td>
+                <td>1 for each new row</td>
+              </tr>
+              <tr>
+                <td><code>Cost.badness()</code></td>
+                <td>Knuth and Plass's charge for tight and loose rows</td>
+              </tr>
+              <tr>
+                <td><code>Cost.depth()</code></td>
+                <td>
+                  16 for a row one level deeper, 256 for two, as in the railroad
+                  paper
+                </td>
+              </tr>
+              <tr>
+                <td><code>Cost.height()</code></td>
+                <td>the height of the layout</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <section class="prose-w">
+          <p>
+            A term is a plain object that charges for a row when it ends, or for
+            a box when it is done. <code>rows</code> and <code>height</code> are
+            written this way, and yours can be too:
+          </p>
+        </section>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">const rows = { row: ({ last }) =&gt; (last ? 0 : 1) };</span><span class="ln">const height = { box: ({ root, height }) =&gt; (root ? height : 0) };</span></code></pre>
+        </div>
+        <section class="prose-w">
+          <ul>
             <li>
-              <b>The least overflow.</b> A layout that fits always beats one
-              that does not.
+              <b>The default is a value too.</b> A chart that states no cost
+              gets the list in the first example. You could write it out and get
+              the same picture.
             </li>
             <li>
-              <b>The largest scale.</b> The scale is whatever the chart is free
-              to choose: the length of its bars, an <code>fr</code>, the size of
-              a cell.
+              <b>A tie goes to the earlier alternative.</b> Something has to
+              break a tie, and the order is there.
             </li>
             <li>
-              <b>The fewest rows.</b> Each new row of a wrap or of a vertical
-              spread counts.
+              <b><code>firstFit</code> is the shortest cost.</b> Under
+              <code>[Cost.overflow()]</code>, one <code>bestFit</code> picks the
+              first alternative that fits.
             </li>
-            <li><b>The earlier alternative.</b></li>
-          </ol>
-          <p>Where nothing has a scale, as in code, the fewest rows win.</p>
-          <p>
-            So <code>firstFit</code> and <code>bestFit</code> differ in what
-            decides. With <code>firstFit</code> it is your order. With
-            <code>bestFit</code> it is size, and your order breaks ties.
-            <code>firstFit</code> is on main and does not change. Use it when
-            the order is all that matters, e.g., a full chart or a sparkline.
-          </p>
-          <p>
-            The weakness is that <code>bestFit</code> slants every label even
-            when the bars get only 1 percent longer. An option such as
-            <code>minGain: percent(10)</code> could stop that. None of the
-            examples needs it, so it is left out.
-          </p>
+            <li>
+              <b>Not every cost is fast.</b> The solver drops a layout early
+              when a term promises that a longer row never costs less. A term
+              that promises nothing is still exact, but slower.
+            </li>
+          </ul>
           <h3 id="rules">Three rules</h3>
           <ul>
             <li>
@@ -818,13 +1060,12 @@
           ><code data-lang="javascript"><span class="ln">bestFit([</span><span class="ln">  row([a, b, c]),</span><span class="ln">  column([a, row([b, c])]),</span><span class="ln">  column([row([a, b]), c]),</span><span class="ln">  column([a, b, c]),</span><span class="ln">]);</span></code></pre>
         </div>
         <section class="prose-w">
-          <h3 id="spacing">One kind of gap</h3>
+          <h3 id="spacing">Loose gaps</h3>
           <p>
-            A gap has a size it would like to be and two hard bounds. Both
-            bounds are the size itself unless you state them, so
-            <code>Spacing.box(6)</code> is exactly 6, as today. This one option
-            covers justified text here and the minimum gaps of Layouts in User
-            Space.
+            A number is an exact gap. A loose gap has its own name, so you can
+            see it. It is a kind of length, so it goes wherever a gap does,
+            whatever the gap is measured between. This replaces
+            <code>Spacing.atLeast</code> in Layouts in User Space.
           </p>
         </section>
         <div class="tw">
@@ -837,34 +1078,37 @@
             </thead>
             <tbody>
               <tr>
-                <td><code>Spacing.box(6)</code></td>
-                <td>exactly 6</td>
+                <td><code>spacing: 6</code></td>
+                <td>exactly 6, as today</td>
               </tr>
               <tr>
-                <td><code>Spacing.box(6, { min: 3 })</code></td>
-                <td>6, or down to 3 when the row is too long</td>
+                <td><code>spacing: clamp(3, 6, 9)</code></td>
+                <td>6, but down to 3 or up to 9 when the row needs it</td>
               </tr>
               <tr>
-                <td><code>Spacing.box(6, { max: 9 })</code></td>
-                <td>6, or up to 9</td>
+                <td><code>spacing: atLeast(6)</code></td>
+                <td>6 or more, short for <code>clamp(6, 6, Infinity)</code></td>
               </tr>
               <tr>
-                <td><code>Spacing.box(6, { max: Infinity })</code></td>
-                <td>
-                  6 or more. <code>Spacing.atLeast(6)</code> is short for this
-                </td>
+                <td><code>Spacing.contour(atLeast(12))</code></td>
+                <td>12 or more between outlines, as in a tidy tree</td>
               </tr>
             </tbody>
           </table>
         </div>
         <section class="prose-w">
           <p>
-            <code>slack</code> is the option from the other proposal.
+            The outer numbers are hard bounds. The middle one is the size when
+            nothing pushes. CSS has a <code>clamp</code> with the same three
+            numbers in the same order. How much it costs to leave the middle
+            size is up to the cost, e.g., <code>Cost.badness()</code>.
+          </p>
+          <p>
+            <code>slack</code> goes on the <code>spread</code>.
             <code>Slack.start()</code> is the default and leaves spare room
             after the last item. <code>Slack.even()</code> shares it between the
-            gaps, up to their <code>max</code>. It is not built, and it is meant
-            for rows. In a tidy tree one gap can be in several constraints, and
-            sharing evenly there needs more than this.
+            gaps, up to their largest size. In a tidy tree one gap can be in
+            several constraints, and sharing evenly there needs more than this.
           </p>
         </section>
         <h2 id="examples">Examples</h2>
@@ -1348,12 +1592,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">chart(fish, { axes: { y: { label: { wrap: true, spacing: 10 } } } })</span><span class="ln">  .flow(spread({ by: "species", dir: "y" }))</span><span class="ln">  .mark(rect({ w: "count" }).label("count"));</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">chart(fish, { axes: { y: { label: { wrap: true, spacing: atLeast(10) } } } })</span><span class="ln">  .flow(spread({ by: "species", dir: "y" }))</span><span class="ln">  .mark(rect({ w: "count" }).label("count"));</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">chart(fish, axes={"y": {"label": {"wrap": True, "spacing": 10}}}).flow(</span><span class="ln">    spread(by="species", dir="y")</span><span class="ln">).mark(rect(w="count").label("count"))</span></code></pre>
+            ><code data-lang="python"><span class="ln">chart(</span><span class="ln">    fish, axes={"y": {"label": {"wrap": True, "spacing": at_least(10)}}}</span><span class="ln">).flow(spread(by="species", dir="y")).mark(rect(w="count").label("count"))</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -3590,23 +3834,20 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">layer({ w: 330, cost: Cost.badness() }, [</span><span class="ln">  spread(</span><span class="ln">    {</span><span class="ln">      dir: "x",</span><span class="ln">      spacing: Spacing.box(6.6, {</span><span class="ln">        min: 3.3,</span><span class="ln">        max: Infinity,</span><span class="ln">        slack: Slack.even(),</span><span class="ln">      }),</span><span class="ln">      wrap: true,</span><span class="ln">    },</span><span class="ln">    words.map((word) =&gt; text({ text: word }))</span><span class="ln">  ),</span><span class="ln">]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">layer({ w: 330, cost: [Cost.overflow(), Cost.badness()] }, [</span><span class="ln">  spread(</span><span class="ln">    {</span><span class="ln">      dir: "x",</span><span class="ln">      spacing: clamp(3.3, 6.6, Infinity),</span><span class="ln">      slack: Slack.even(),</span><span class="ln">      wrap: true,</span><span class="ln">    },</span><span class="ln">    words.map((word) =&gt; text({ text: word }))</span><span class="ln">  ),</span><span class="ln">]);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        spread(</span><span class="ln">            [text(text=word) for word in words],</span><span class="ln">            dir="x",</span><span class="ln">            spacing=Spacing.box(6.6, min=3.3, max=inf, slack=Slack.even()),</span><span class="ln">            wrap=True,</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    w=330,</span><span class="ln">    cost=Cost.badness(),</span><span class="ln">)</span></code></pre>
+            ><code data-lang="python"><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        spread(</span><span class="ln">            [text(text=word) for word in words],</span><span class="ln">            dir="x",</span><span class="ln">            spacing=clamp(3.3, 6.6, inf),</span><span class="ln">            slack=Slack.even(),</span><span class="ln">            wrap=True,</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    w=330,</span><span class="ln">    cost=[Cost.overflow(), Cost.badness()],</span><span class="ln">)</span></code></pre>
           </details>
           <div class="note">
             <ul>
-              <li>
-                Overflow always comes first, so a cost never has to say it.
-              </li>
               <li>The last row is not stretched.</li>
               <li>
                 <code>Cost.badness()</code> charges for how far a gap is from
                 the size it would like to be. A tight row is measured against
-                <code>min</code>. A loose row is measured against half the gap,
+                the smallest gap. A loose row is measured against half the gap,
                 as in TeX's default fonts.
               </li>
             </ul>
@@ -4154,12 +4395,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">const sequence = (items) =&gt;</span><span class="ln">  spread({ dir: "x", spacing: 12, wrap: true }, items);</span><span class="ln"></span><span class="ln">// `rails` draws the lines. It is not designed yet.</span><span class="ln">const branch = (top, bottom) =&gt;</span><span class="ln">  rails(spread({ dir: "y", spacing: 0 }, [top, bottom]));</span><span class="ln"></span><span class="ln">layer({ w: 420, cost: Cost.depth() }, [</span><span class="ln">  sequence([</span><span class="ln">    token("SELECT"),</span><span class="ln">    branch(token("DISTINCT"), token("ALL")),</span><span class="ln">    branch(token("*"), sequence([token("column"), alias])),</span><span class="ln">    token("FROM"),</span><span class="ln">  ]),</span><span class="ln">]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">const sequence = (items) =&gt;</span><span class="ln">  spread({ dir: "x", spacing: 12, wrap: true }, items);</span><span class="ln"></span><span class="ln">// `rails` draws the lines. It is not designed yet.</span><span class="ln">const branch = (top, bottom) =&gt;</span><span class="ln">  rails(spread({ dir: "y", spacing: 0 }, [top, bottom]));</span><span class="ln"></span><span class="ln">layer({ w: 420, cost: [Cost.overflow(), Cost.depth(), Cost.height()] }, [</span><span class="ln">  sequence([</span><span class="ln">    token("SELECT"),</span><span class="ln">    branch(token("DISTINCT"), token("ALL")),</span><span class="ln">    branch(token("*"), sequence([token("column"), alias])),</span><span class="ln">    token("FROM"),</span><span class="ln">  ]),</span><span class="ln">]);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">def sequence(items):</span><span class="ln">    return spread(items, dir="x", spacing=12, wrap=True)</span><span class="ln"></span><span class="ln"></span><span class="ln"># rails draws the lines. It is not designed yet.</span><span class="ln">def branch(top, bottom):</span><span class="ln">    return rails(spread([top, bottom], dir="y", spacing=0))</span><span class="ln"></span><span class="ln"></span><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        sequence(</span><span class="ln">            [</span><span class="ln">                token("SELECT"),</span><span class="ln">                branch(token("DISTINCT"), token("ALL")),</span><span class="ln">                branch(token("*"), sequence([token("column"), alias])),</span><span class="ln">                token("FROM"),</span><span class="ln">            ]</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    w=420,</span><span class="ln">    cost=Cost.depth(),</span><span class="ln">)</span></code></pre>
+            ><code data-lang="python"><span class="ln">def sequence(items):</span><span class="ln">    return spread(items, dir="x", spacing=12, wrap=True)</span><span class="ln"></span><span class="ln"></span><span class="ln"># rails draws the lines. It is not designed yet.</span><span class="ln">def branch(top, bottom):</span><span class="ln">    return rails(spread([top, bottom], dir="y", spacing=0))</span><span class="ln"></span><span class="ln"></span><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        sequence(</span><span class="ln">            [</span><span class="ln">                token("SELECT"),</span><span class="ln">                branch(token("DISTINCT"), token("ALL")),</span><span class="ln">                branch(token("*"), sequence([token("column"), alias])),</span><span class="ln">                token("FROM"),</span><span class="ln">            ]</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    w=420,</span><span class="ln">    cost=[Cost.overflow(), Cost.depth(), Cost.height()],</span><span class="ln">)</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -4168,9 +4409,8 @@
                 a text in a rounded rect.
               </li>
               <li>
-                <code>Cost.depth()</code> is the paper's cost. It counts a row
-                one level deeper as 16 rows, and then prefers the shorter
-                diagram.
+                This is the paper's cost. A row one level deeper counts as 16
+                rows, and then the shorter diagram wins.
               </li>
             </ul>
           </div>
@@ -4577,12 +4817,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">const tree = (t, width) =&gt; {</span><span class="ln">  const label = text({ text: t.name, wrap: { w: width } });</span><span class="ln">  if (!t.children) return label;</span><span class="ln">  const kids = spread(</span><span class="ln">    { dir: "x", spacing: Spacing.contour(12), alignment: "start" },</span><span class="ln">    t.children.map((child) =&gt; tree(child, width))</span><span class="ln">  );</span><span class="ln">  // the label is over the middle of its first and last child</span><span class="ln">  return under(label, kids);</span><span class="ln">};</span><span class="ln"></span><span class="ln">// one choice, of the whole tree</span><span class="ln">bestFit([180, 110, 70].map((width) =&gt; tree(fishFamilies, width)));</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">const tree = (t, width) =&gt; {</span><span class="ln">  const label = text({ text: t.name, wrap: { w: width } });</span><span class="ln">  if (!t.children) return label;</span><span class="ln">  const kids = spread(</span><span class="ln">    { dir: "x", spacing: Spacing.contour(atLeast(12)), alignment: "start" },</span><span class="ln">    t.children.map((child) =&gt; tree(child, width))</span><span class="ln">  );</span><span class="ln">  // the label is over the middle of its first and last child</span><span class="ln">  return under(label, kids);</span><span class="ln">};</span><span class="ln"></span><span class="ln">// one choice, of the whole tree</span><span class="ln">bestFit([180, 110, 70].map((width) =&gt; tree(fishFamilies, width)));</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">def tree(t, width):</span><span class="ln">    label = text(text=t.name, wrap={"w": width})</span><span class="ln">    if not t.children:</span><span class="ln">        return label</span><span class="ln">    kids = spread(</span><span class="ln">        [tree(c, width) for c in t.children],</span><span class="ln">        dir="x",</span><span class="ln">        spacing=Spacing.contour(12),</span><span class="ln">        alignment="start",</span><span class="ln">    )</span><span class="ln">    # the label is over the middle of its first and last child</span><span class="ln">    return under(label, kids)</span><span class="ln"></span><span class="ln"></span><span class="ln"># one choice, of the whole tree</span><span class="ln">best_fit([tree(fish_families, width) for width in [180, 110, 70]])</span></code></pre>
+            ><code data-lang="python"><span class="ln">def tree(t, width):</span><span class="ln">    label = text(text=t.name, wrap={"w": width})</span><span class="ln">    if not t.children:</span><span class="ln">        return label</span><span class="ln">    kids = spread(</span><span class="ln">        [tree(c, width) for c in t.children],</span><span class="ln">        dir="x",</span><span class="ln">        spacing=Spacing.contour(at_least(12)),</span><span class="ln">        alignment="start",</span><span class="ln">    )</span><span class="ln">    # the label is over the middle of its first and last child</span><span class="ln">    return under(label, kids)</span><span class="ln"></span><span class="ln"></span><span class="ln"># one choice, of the whole tree</span><span class="ln">best_fit([tree(fish_families, width) for width in [180, 110, 70]])</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -4626,7 +4866,10 @@
               </tr>
               <tr>
                 <td>With no cost: least overflow, then least unused space</td>
-                <td>Least overflow, then the largest scale</td>
+                <td>
+                  The default is the list
+                  <code>[Cost.overflow(), Cost.largest(), Cost.rows()]</code>
+                </td>
                 <td>
                   Empty space says nothing about how long the bars are. For a
                   waffle the two agree.
@@ -4642,13 +4885,14 @@
               </tr>
               <tr>
                 <td>
-                  <code>Cost.overflow()</code>, <code>lines()</code>,
-                  <code>waste()</code>, <code>weighted()</code>
+                  One <code>Cost</code>, or <code>Cost.weighted()</code> of
+                  several
                 </td>
-                <td>gone</td>
+                <td>A list of terms, in order</td>
                 <td>
-                  The default cost covers them. <code>Cost.badness()</code> is
-                  left, and <code>Cost.depth()</code> is new.
+                  A weight between pixels of overflow and rows has no meaning
+                  you could pick. <code>lines()</code> is now
+                  <code>rows()</code>, and <code>waste()</code> is gone.
                 </td>
               </tr>
               <tr>
@@ -4777,13 +5021,12 @@
           </p>
           <h3 id="springs">Springs</h3>
           <p>
-            Inside the solver, a gap with a <code>min</code> and a
-            <code>max</code> is a spring: it can say how far it may stretch and
-            shrink. When a row ends, the solver works out how far its springs
-            move to fill the row, and tells the cost. A flex row written with
-            springs and one written with a scale came out the same in 1000 of
-            1000 random cases, so justified text and <code>fr</code> are one
-            mechanism.
+            Inside the solver, a loose gap is a spring: it can say how far it
+            may stretch and shrink. When a row ends, the solver works out how
+            far its springs move to fill the row, and tells the cost. A flex row
+            written with springs and one written with a scale came out the same
+            in 1000 of 1000 random cases, so justified text and
+            <code>fr</code> are one mechanism.
           </p>
           <h3 id="small">What a part reports has to be small</h3>
           <p>
@@ -4942,21 +5185,19 @@
           <h3 id="order">Order to build</h3>
           <ol>
             <li>
-              <b><code>bestFit</code> on <code>firstFit</code>'s loop.</b> Lay
-              out each combination and keep the best. This is a small step from
-              main, works with any layout, and covers slanted labels and code.
-              It is slow with many separate choices.
+              <b
+                ><code>bestFit</code> and <code>cost</code> on
+                <code>firstFit</code>'s loop.</b
+              >
+              Lay out each combination and keep the one with the least cost.
+              This is a small step from main, works with any layout, and covers
+              slanted labels and code. It is slow with many separate choices.
             </li>
             <li>
               <b><code>wrap</code> with the solver</b>, for text, axis labels
               and labels inside or after bars.
             </li>
-            <li>
-              <b
-                ><code>min</code> and <code>max</code> on gaps, and
-                <code>cost</code></b
-              >, for paragraphs and railroads.
-            </li>
+            <li><b>Loose gaps</b>, for paragraphs.</li>
           </ol>
           <h3 id="left">What is not solved</h3>
           <ul>

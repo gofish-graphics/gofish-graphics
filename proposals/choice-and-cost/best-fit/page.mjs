@@ -61,29 +61,51 @@ ${table(
     "Start a new row where that is best. `w` is the most a row may take.",
   ],
   [
-    "`min`, `max` and `slack`",
-    "`Spacing.box(6, { min: 3, max: 9 })`",
-    "The gap would like to be 6 and stays between 3 and 9. `slack` says where leftover room goes.",
+    "`clamp(3, 6, 9)` and `atLeast(6)`",
+    "a gap: `spacing`, `Spacing.contour`",
+    "A loose gap, between two hard bounds. `slack` on `spread` says where leftover room goes.",
   ],
   [
     "`cost`",
     "`chart` and `layer`",
-    "Replace the default rule for what is best. Two examples below need it.",
+    "What is best. A list of terms, and you can write your own.",
   ]
 )}
 <section class="prose-w">
-<h3 id="best">What "best" means</h3>
-${p("`bestFit` compares layouts by these, in order. A later one matters only when the earlier ones tie.")}
-<ol>
-<li>${c("**The least overflow.** A layout that fits always beats one that does not.")}</li>
-<li>${c("**The largest scale.** The scale is whatever the chart is free to choose: the length of its bars, an `fr`, the size of a cell.")}</li>
-<li>${c("**The fewest rows.** Each new row of a wrap or of a vertical spread counts.")}</li>
-<li>${c("**The earlier alternative.**")}</li>
-</ol>
-${p(
-  "Where nothing has a scale, as in code, the fewest rows win.",
-  "So `firstFit` and `bestFit` differ in what decides. With `firstFit` it is your order. With `bestFit` it is size, and your order breaks ties. `firstFit` is on main and does not change. Use it when the order is all that matters, e.g., a full chart or a sparkline.",
-  "The weakness is that `bestFit` slants every label even when the bars get only 1 percent longer. An option such as `minGain: percent(10)` could stop that. None of the examples needs it, so it is left out."
+<h3 id="best">What is best is a cost</h3>
+${p("`bestFit` and `wrap` have no rule of their own. They pick the layout with the least cost, and the `chart` or `layer` around them says what the cost is. A cost is a list of terms. A later term only matters when the earlier ones tie.")}
+</section>
+<div class="syntax">${await js(`chart(fish, { cost: [Cost.overflow(), Cost.largest(), Cost.rows()] });`)}</div>
+<section class="prose-w">
+${p("Here is one chart, 460 px wide, with its last two terms in either order. With the scale first, the names wrap to give the bars more width. With rows first, the names stay on one row and slant.")}
+</section>
+<div class="plate bf">${figures.costs.map((f) => svg(f, "One chart under two costs")).join("")}</div>
+${table(
+  ["Term", "What it charges"],
+  ["`Cost.overflow()`", "how far the layout runs past its room"],
+  [
+    "`Cost.largest()`",
+    "less for a larger scale: longer bars, a larger `fr`, a larger cell",
+  ],
+  ["`Cost.rows()`", "1 for each new row"],
+  ["`Cost.badness()`", "Knuth and Plass's charge for tight and loose rows"],
+  [
+    "`Cost.depth()`",
+    "16 for a row one level deeper, 256 for two, as in the railroad paper",
+  ],
+  ["`Cost.height()`", "the height of the layout"]
+)}
+<section class="prose-w">
+${p("A term is a plain object that charges for a row when it ends, or for a box when it is done. `rows` and `height` are written this way, and yours can be too:")}
+</section>
+<div class="syntax">${await js(`const rows = { row: ({ last }) => (last ? 0 : 1) };
+const height = { box: ({ root, height }) => (root ? height : 0) };`)}</div>
+<section class="prose-w">
+${ul(
+  "**The default is a value too.** A chart that states no cost gets the list in the first example. You could write it out and get the same picture.",
+  "**A tie goes to the earlier alternative.** Something has to break a tie, and the order is there.",
+  "**`firstFit` is the shortest cost.** Under `[Cost.overflow()]`, one `bestFit` picks the first alternative that fits.",
+  "**Not every cost is fast.** The solver drops a layout early when a term promises that a longer row never costs less. A term that promises nothing is still exact, but slower."
 )}
 <h3 id="rules">Three rules</h3>
 ${ul(
@@ -96,23 +118,27 @@ ${p("`wrap: true` on `[a, b, c]` stands for this, with `row` and `column` short 
 </section>
 <div class="syntax">${await js(`bestFit([row([a, b, c]), column([a, row([b, c])]), column([row([a, b]), c]), column([a, b, c])]);`)}</div>
 <section class="prose-w">
-<h3 id="spacing">One kind of gap</h3>
-${p(
-  "A gap has a size it would like to be and two hard bounds. Both bounds are the size itself unless you state them, so `Spacing.box(6)` is exactly 6, as today. This one option covers justified text here and the minimum gaps of Layouts in User Space."
-)}
+<h3 id="spacing">Loose gaps</h3>
+${p("A number is an exact gap. A loose gap has its own name, so you can see it. It is a kind of length, so it goes wherever a gap does, whatever the gap is measured between. This replaces `Spacing.atLeast` in Layouts in User Space.")}
 </section>
 ${table(
   ["Gap", "Meaning"],
-  ["`Spacing.box(6)`", "exactly 6"],
-  ["`Spacing.box(6, { min: 3 })`", "6, or down to 3 when the row is too long"],
-  ["`Spacing.box(6, { max: 9 })`", "6, or up to 9"],
+  ["`spacing: 6`", "exactly 6, as today"],
   [
-    "`Spacing.box(6, { max: Infinity })`",
-    "6 or more. `Spacing.atLeast(6)` is short for this",
+    "`spacing: clamp(3, 6, 9)`",
+    "6, but down to 3 or up to 9 when the row needs it",
+  ],
+  ["`spacing: atLeast(6)`", "6 or more, short for `clamp(6, 6, Infinity)`"],
+  [
+    "`Spacing.contour(atLeast(12))`",
+    "12 or more between outlines, as in a tidy tree",
   ]
 )}
 <section class="prose-w">
-${p("`slack` is the option from the other proposal. `Slack.start()` is the default and leaves spare room after the last item. `Slack.even()` shares it between the gaps, up to their `max`. It is not built, and it is meant for rows. In a tidy tree one gap can be in several constraints, and sharing evenly there needs more than this.")}
+${p(
+  "The outer numbers are hard bounds. The middle one is the size when nothing pushes. CSS has a `clamp` with the same three numbers in the same order. How much it costs to leave the middle size is up to the cost, e.g., `Cost.badness()`.",
+  "`slack` goes on the `spread`. `Slack.start()` is the default and leaves spare room after the last item. `Slack.even()` shares it between the gaps, up to their largest size. In a tidy tree one gap can be in several constraints, and sharing evenly there needs more than this."
+)}
 </section>
 <h2 id="examples">Examples</h2>
 ${await ex(
@@ -137,9 +163,9 @@ ${await ex(
   [
     "Wrapping the names leaves more room for the bars. In the first picture the names wrap, but each is as close to the next as its own two rows are to each other, so they are hard to read. `spacing` is the least distance between two labels. At 10 px the wrapped names no longer fit in 180 px, and they come back when the chart is taller.",
   ],
-  `chart(fish, { axes: { y: { label: { wrap: true, spacing: 10 } } } })
+  `chart(fish, { axes: { y: { label: { wrap: true, spacing: atLeast(10) } } } })
   .flow(spread({ by: "species", dir: "y" })).mark(rect({ w: "count" }).label("count"));`,
-  `chart(fish, axes={"y": {"label": {"wrap": True, "spacing": 10}}}).flow(spread(by="species", dir="y")).mark(rect(w="count").label("count"))`,
+  `chart(fish, axes={"y": {"label": {"wrap": True, "spacing": at_least(10)}}}).flow(spread(by="species", dir="y")).mark(rect(w="count").label("count"))`,
   [
     "The default should be clearly more than the space between two rows of one label. I suggest three quarters of the type size.",
   ]
@@ -245,17 +271,16 @@ ${await ex(
   [
     "Every gap would like to be 6.6 px, can go down to 3.3, and grows as far as it has to. The cost is Knuth and Plass's, which TeX uses. It looks at the whole paragraph, so one row is not filled at the expense of the next.",
   ],
-  `layer({ w: 330, cost: Cost.badness() }, [
+  `layer({ w: 330, cost: [Cost.overflow(), Cost.badness()] }, [
   spread(
-    { dir: "x", spacing: Spacing.box(6.6, { min: 3.3, max: Infinity, slack: Slack.even() }), wrap: true },
+    { dir: "x", spacing: clamp(3.3, 6.6, Infinity), slack: Slack.even(), wrap: true },
     words.map((word) => text({ text: word }))
   ),
 ]);`,
-  `layer([spread([text(text=word) for word in words], dir="x", spacing=Spacing.box(6.6, min=3.3, max=inf, slack=Slack.even()), wrap=True)], w=330, cost=Cost.badness())`,
+  `layer([spread([text(text=word) for word in words], dir="x", spacing=clamp(3.3, 6.6, inf), slack=Slack.even(), wrap=True)], w=330, cost=[Cost.overflow(), Cost.badness()])`,
   [
-    "Overflow always comes first, so a cost never has to say it.",
     "The last row is not stretched.",
-    "`Cost.badness()` charges for how far a gap is from the size it would like to be. A tight row is measured against `min`. A loose row is measured against half the gap, as in TeX's default fonts.",
+    "`Cost.badness()` charges for how far a gap is from the size it would like to be. A tight row is measured against the smallest gap. A loose row is measured against half the gap, as in TeX's default fonts.",
   ]
 )}
 ${await ex(
@@ -323,7 +348,7 @@ ${await ex(
 // \`rails\` draws the lines. It is not designed yet.
 const branch = (top, bottom) => rails(spread({ dir: "y", spacing: 0 }, [top, bottom]));
 
-layer({ w: 420, cost: Cost.depth() }, [
+layer({ w: 420, cost: [Cost.overflow(), Cost.depth(), Cost.height()] }, [
   sequence([
     token("SELECT"),
     branch(token("DISTINCT"), token("ALL")),
@@ -338,10 +363,10 @@ layer({ w: 420, cost: Cost.depth() }, [
 def branch(top, bottom):
     return rails(spread([top, bottom], dir="y", spacing=0))
 
-layer([sequence([token("SELECT"), branch(token("DISTINCT"), token("ALL")), branch(token("*"), sequence([token("column"), alias])), token("FROM")])], w=420, cost=Cost.depth())`,
+layer([sequence([token("SELECT"), branch(token("DISTINCT"), token("ALL")), branch(token("*"), sequence([token("column"), alias])), token("FROM")])], w=420, cost=[Cost.overflow(), Cost.depth(), Cost.height()])`,
   [
     "The code is the first part of the picture. `token` is a text in a rounded rect.",
-    "`Cost.depth()` is the paper's cost. It counts a row one level deeper as 16 rows, and then prefers the shorter diagram.",
+    "This is the paper's cost. A row one level deeper counts as 16 rows, and then the shorter diagram wins.",
   ]
 )}
 ${await ex(
@@ -355,7 +380,7 @@ ${await ex(
   const label = text({ text: t.name, wrap: { w: width } });
   if (!t.children) return label;
   const kids = spread(
-    { dir: "x", spacing: Spacing.contour(12), alignment: "start" },
+    { dir: "x", spacing: Spacing.contour(atLeast(12)), alignment: "start" },
     t.children.map((child) => tree(child, width))
   );
   // the label is over the middle of its first and last child
@@ -368,7 +393,7 @@ bestFit([180, 110, 70].map((width) => tree(fishFamilies, width)));`,
     label = text(text=t.name, wrap={"w": width})
     if not t.children:
         return label
-    kids = spread([tree(c, width) for c in t.children], dir="x", spacing=Spacing.contour(12), alignment="start")
+    kids = spread([tree(c, width) for c in t.children], dir="x", spacing=Spacing.contour(at_least(12)), alignment="start")
     # the label is over the middle of its first and last child
     return under(label, kids)
 
@@ -391,7 +416,7 @@ ${table(
   ],
   [
     "With no cost: least overflow, then least unused space",
-    "Least overflow, then the largest scale",
+    "The default is the list `[Cost.overflow(), Cost.largest(), Cost.rows()]`",
     "Empty space says nothing about how long the bars are. For a waffle the two agree.",
   ],
   [
@@ -400,9 +425,9 @@ ${table(
     "The first alternative is nearly always the one you would rather have.",
   ],
   [
-    "`Cost.overflow()`, `lines()`, `waste()`, `weighted()`",
-    "gone",
-    "The default cost covers them. `Cost.badness()` is left, and `Cost.depth()` is new.",
+    "One `Cost`, or `Cost.weighted()` of several",
+    "A list of terms, in order",
+    "A weight between pixels of overflow and rows has no meaning you could pick. `lines()` is now `rows()`, and `waste()` is gone.",
   ],
   [
     "`wrap: true` fills each row in turn",
@@ -466,7 +491,7 @@ ${p("Everything else is written with these. For example, `wrap: true` puts this 
 ${p("A box can find its own scale: the largest at which its rows fit. The same mechanism gives the length of bars, `fr` in a flex row, the cell of a waffle and the largest type. Boxes nest, so a chart can sit in the label of another chart.")}
 ${p("With choices, the size a part needs is no longer one line. The width a bar and its label need is one line while the label is after the bar, and drops to another when the label fits inside. You suggested this view, and it replaced a version where the scale and the choices took turns.")}
 <h3 id="springs">Springs</h3>
-${p("Inside the solver, a gap with a `min` and a `max` is a spring: it can say how far it may stretch and shrink. When a row ends, the solver works out how far its springs move to fill the row, and tells the cost. A flex row written with springs and one written with a scale came out the same in 1000 of 1000 random cases, so justified text and `fr` are one mechanism.")}
+${p("Inside the solver, a loose gap is a spring: it can say how far it may stretch and shrink. When a row ends, the solver works out how far its springs move to fill the row, and tells the cost. A flex row written with springs and one written with a scale came out the same in 1000 of 1000 random cases, so justified text and `fr` are one mechanism.")}
 <h3 id="small">What a part reports has to be small</h3>
 ${p("A part of a paragraph reports where it leaves off. That is one or two numbers, so most layouts can be compared and dropped. A subtree of a tidy tree reports an outline, a pair of numbers for each level. Two outlines are rarely comparable, so almost all are kept.")}
 </section>
@@ -528,9 +553,9 @@ ${p("Waffles are slow because each cell is its own choice. Equal cells need only
 ${p("`bestFit` needs two things from whatever lays out an alternative: how much space it takes from a given start, and its cost. GoFish's constraints can answer that, and so can an optimizer. The pick is exact as long as nothing outside depends on anything else about the alternative. A constraint that aligns something inside an alternative with something outside breaks this.")}
 <h3 id="order">Order to build</h3>
 <ol>
-<li>${c("**`bestFit` on `firstFit`'s loop.** Lay out each combination and keep the best. This is a small step from main, works with any layout, and covers slanted labels and code. It is slow with many separate choices.")}</li>
+<li>${c("**`bestFit` and `cost` on `firstFit`'s loop.** Lay out each combination and keep the one with the least cost. This is a small step from main, works with any layout, and covers slanted labels and code. It is slow with many separate choices.")}</li>
 <li>${c("**`wrap` with the solver**, for text, axis labels and labels inside or after bars.")}</li>
-<li>${c("**`min` and `max` on gaps, and `cost`**, for paragraphs and railroads.")}</li>
+<li>${c("**Loose gaps**, for paragraphs.")}</li>
 </ol>
 <h3 id="left">What is not solved</h3>
 ${ul(

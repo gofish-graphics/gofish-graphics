@@ -134,3 +134,63 @@ export function typst({ size = 11, hyphen = 135, lone = 100 } = {}) {
     },
   };
 }
+// ---------------- the proposed syntax: a cost is a list of terms, compared in order
+// Each term charges one number, with the same functions as above: `row` when a row ends, `box` when a box is done, `extend` as a
+// row grows. `carry` tells the next row something.
+export const inOrder = (terms) => {
+  const has = (k) => terms.some((t) => t[k]),
+    all = (k) => terms.every((t) => t[k]);
+  const charge = (k) =>
+    has(k) ? (a) => terms.map((t) => t[k]?.(a) ?? 0) : undefined;
+  const carriers = terms.filter((t) => t.carry);
+  if (carriers.length > 1) throw Error("two terms with a carry");
+  return {
+    monotone: all("monotone"),
+    nonneg: !!terms[0]?.nonneg,
+    sums: [...new Set(terms.flatMap((t) => t.sums ?? []))],
+    reads: [...new Set(terms.flatMap((t) => t.reads ?? []))],
+    extend: charge("extend"),
+    row: charge("row"),
+    box: charge("box"),
+    carry: carriers[0]?.carry,
+  };
+};
+const beyond = (f, room) => max(0, minus(f, plus(room, 1e-9)));
+export const overflow = () => ({
+  monotone: true,
+  nonneg: true,
+  extend: ({ from, to, room }) =>
+    minus(beyond(to.end, room), beyond(from.end, room)),
+  box: ({ height, tall }) => (tall === undefined ? 0 : beyond(height, tall)),
+});
+// what can shrink does not overflow until it has
+export const tightOverflow = () => ({
+  nonneg: true,
+  extend: ({ from, to, room }) =>
+    Math.max(0, to.end - to.shrink - room) -
+    Math.max(0, from.end - from.shrink - room),
+});
+export const largest = () => ({
+  monotone: true,
+  box: ({ scale }) => (scale === undefined ? 0 : minus(0, scale)),
+});
+export const rows = () => ({
+  monotone: true,
+  nonneg: true,
+  row: ({ last }) => (last ? 0 : 1),
+});
+export const depth = () => ({
+  monotone: true,
+  nonneg: true,
+  row: ({ depth }) => 16 ** depth,
+});
+export const height = () => ({
+  monotone: true,
+  nonneg: true,
+  reads: ["height"],
+  box: ({ root, height }) => (root ? height : 0),
+});
+export const badness = (options) => {
+  const kp = knuthPlass({ tolerance: 10000, ...options });
+  return { nonneg: true, carry: kp.carry, row: (r) => kp.row(r)[2] };
+};
