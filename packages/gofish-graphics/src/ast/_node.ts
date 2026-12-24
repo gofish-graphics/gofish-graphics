@@ -1573,10 +1573,10 @@ export class GoFishNode {
   public _labels?: LabelSpec[];
   /** Where a `.label()` with no `placement` goes (see the constructor). */
   public labelPlacement?: LabelPlacement | "outline";
-  /** By row, nodes that belong to this node as a mark but live OUTSIDE its subtree:
-   *  today the label `Text`s the label pass seats for it in the tier above
-   *  (`labels/elaborate.tsx`), which stay out of the subtree so they never
-   *  inflate this node's box. Whoever takes the mark over (a
+  /** By row, nodes that belong to this node as a mark but live OUTSIDE its
+   *  subtree: today the label `Text`s the label pass seats for it in the tier
+   *  above (`labels/elaborate.tsx`), which stay out of the subtree so they
+   *  never inflate this node's box. Whoever takes the mark over (a
    *  `time.transition()`) takes these with it. */
   private _attachments?: Map<number, GoFishNode[]>;
   /** What is attached to row `row` of this node ({@link INTERNAL_attach}). */
@@ -5352,8 +5352,9 @@ export class GoFishNode {
    * Record that `node` belongs to this node as a mark though it lives outside
    * its subtree (a label the label pass seats in the tier above), in both
    * directions: `this._attachments` lists it, and `node._attachedTo` names
-   * this node, and which of its rows when it holds several. Whoever takes the mark over (a `time.transition()`) takes its
-   * attachments with it, and an attachment paints under its mark's animation.
+   * this node, and which of its rows when it holds several. Whoever takes the
+   * mark over (a `time.transition()`) takes its attachments with it, and an
+   * attachment paints under its mark's animation.
    */
   public INTERNAL_attach(node: GoFishNode, row?: number): void {
     const all = (this._attachments ??= new Map());

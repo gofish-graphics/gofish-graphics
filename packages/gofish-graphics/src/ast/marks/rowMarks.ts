@@ -33,8 +33,8 @@ export const isNeedsNodes = (v: object): v is NeedsNodes => "needsNodes" in v;
 /**
  * A shape that can hold rows, as the mark factory leaves it on the mark it
  * makes (`createMark`'s `overRows`): it reads the mark's channels over a
- * list of rows, one group of one row each, and builds the one node over
- * them. A modifier wraps the mark in a new one, which has such a record when
+ * list of groups, each the rows one mark is drawn for, and builds the one
+ * node over them. A modifier wraps the mark in a new one, which has such a record when
  * the modifier can be applied to that node ({@link modifiedLeaf}).
  */
 export type RowLeaf = {
@@ -74,7 +74,7 @@ export const modifiedLeaf = (
 });
 
 /**
- * How an operator places the marks of a split into one row each, when it
+ * How an operator places the marks of a split, one for each group, when it
  * does it by data alone (`OperatorConfig.placesRows`): the values it centers
  * them at, one list for each of the two axes, and the node it builds around
  * the one mark that holds the rows `kept`.
@@ -91,8 +91,11 @@ export type RowPlaces = {
  * The one node that holds every row a mark is drawn for (`leaf`, the mark's
  * record over rows), or why there must be a node for each. This is the one
  * place that is decided, and every case is here or in the answers it asks
- * for. A name, a later tier and a legend need no node per row: they read a
- * row of the node as they read a mark (`MarkAt` in `_ref.tsx`). A node per row is needed when:
+ * for. A name, a label, a tooltip, an order, a later tier and a legend need no
+ * node per row: they read a row of the node as they read a mark (`MarkAt` in
+ * `_ref.tsx`). A row here is one group of the operator's split, which holds
+ * several rows of the data when the split has a `by`. A node per row is
+ * needed when:
  *
  * - The mark is not a bare shape that holds rows (`circle`, `ellipse`,
  *   `rect`, `blank`). A function, a chart or a combinator can build anything
@@ -102,15 +105,13 @@ export type RowPlaces = {
  *   mark carries no {@link RowLeaf}.
  * - The marks are matched one by one by something further out
  *   (`LayerContext.oneByOne`): a `time.sequence` around them, which moves
- *   each mark from one keyframe to the next, or a `.transition()`,
- *   or `.label()` on their operator or on what they are part of. A
- *   transition animates each from its own place, and a label on a group with
- *   no datum goes to each mark inside it.
+ *   each mark from one keyframe to the next, or a `.transition()` on their
+ *   operator or on what they are part of, which animates each from its own
+ *   place.
  * - The operator does not place each row at one datum on both axes
- *   (`places`, from the operator): it groups rows with a `by`, so a mark is
- *   drawn for several rows; it moves marks apart (`overlap`) or aligns them
- *   on an axis with no field, which reads each mark's box; it stretches them
- *   across a span; or it writes a point in three coordinates.
+ *   (`places`, from the operator): it moves marks apart (`overlap`) or
+ *   aligns them on an axis with no field, which reads each mark's box; it
+ *   stretches them across a span; or it writes a point in three coordinates.
  * - A position is not a finite number of one quantity: a category, whose
  *   place is an index; a literal pixel; a value moved by pixels.
  * - A channel of the mark needs its row's own node (the mark's own answer,
@@ -118,11 +119,13 @@ export type RowPlaces = {
  *   Python, a pattern, a position of its own, or no value in some row, which
  *   leaves that mark undrawn.
  * - The rows disagree about what a channel is: data in one row and a literal
- *   in another, or literals that differ, which no column holds
- *   (`columnOf`).
+ *   in another, or literal numbers that differ, which no column holds
+ *   (`columnOf`). Literal colors may differ, but not where a color is `none`
+ *   in only some rows: whether a shape has a fill is one answer for all.
  * - The mark's size on an axis is not its own pixels, nor a glyph's (data in
  *   another unit than the axis, `GoFishNode.isGlyph`). A size in the axis's
- *   own unit is a length along it, a percent or `fr` is a share of a room,
+ *   own unit, one a function computes from the data included, is a length
+ *   along it, a percent or `fr` is a share of a room,
  *   and a mark with no size fills the room it is given: each is laid out
  *   where the row is placed.
  */

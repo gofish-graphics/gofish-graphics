@@ -593,12 +593,17 @@ the registry files the tier's marks under a key no string and no other tier
 can reach. It is the one name the library still writes into `_name`, where
 its tag answers to the string `"__gofish_layer"` like any token's tag. The
 tier needs only the registry, so the fix is to file its marks there without
-a tree name (#905). A mark with a name the user wrote is a node per row. A
-mark with this one may still be one node that holds every row, and the
-registry then has that node alone, when the later tier reads the rows (a
-`line`) or no marks at all (`ChartBuilder.readByRow`, see [One node for many
-rows](/internals/frontend/mark-factory#one-node-for-many-rows)). A ref to
-such a node has its rows' boxes (`GoFishRef.rowDims`).
+a tree name (#905).
+
+A name means the marks the spec defines, and one node may hold many of them
+(see [One node for many
+rows](/internals/frontend/mark-factory#one-node-for-many-rows)). The registry
+then has that node alone, and a reader turns it into marks: a mark is a node
+and which of its rows (`MarkAt` in `_ref.tsx`). `selectAll` gives one ref per
+row (`selectMarks` in `resolveRefData.ts`), each with its row's datum and box,
+and a singular `ref` that meets a node with several rows is ambiguous, with the
+number of marks in the message. A mark drawn through every ref of a selection,
+such as a `line`, joins the refs to the rows of one node into one operand (`joinRows` in `connect.tsx`) and reads its rows' boxes (`GoFishRef.rowDims`), so it costs no child per row.
 
 A token is plural like a string. `resolveReferences` registers every token
 before it resolves any ref, and each node that carries a token joins its

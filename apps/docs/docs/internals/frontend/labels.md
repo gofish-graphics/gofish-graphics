@@ -144,8 +144,12 @@ all of its marks, and every chooser label of a chart is placed in one run.
 
 The cost is that a label is not in its mark's subtree, though it is part of
 the mark. So the pass records the link the other way, in both directions:
-`target.INTERNAL_attach(label)` pushes each label `Text` onto its target's
-`_attachments` and sets the label's `_attachedTo` to the target. A consumer
+`target.INTERNAL_attach(label, row)` files each label `Text` in its target's
+`_attachments` and sets the label's `_attachedTo` to the target. The target of a
+label is a mark, i.e., a node and which of its rows when the node
+[holds several](/internals/frontend/mark-factory#one-node-for-many-rows), so a
+scatter's labels each belong to one row of one node, and a row whose accessor
+gives no text has no label node at all. A consumer
 that takes a mark over takes its attachments with it; today that is
 `time.transition()`, which moves a bar's label with the bar
 (`src/ast/graphicalOperators/tween.tsx`). The other direction is for paint: a
@@ -374,7 +378,7 @@ its labels, as the auto label color also relies on. A label is drawn unless
 its space culled its mark: before its content lowers, the coord records the
 marks it leaves undrawn (outside a framed window, or behind a solid that faces
 away there) in the render session's `culled` set, and a label whose mark is
-among them draws nothing. A mark that draws nothing of its own, such as a
+among them draws nothing. The set holds the ids of marks (`markIdOf`), so one row of a node can be culled alone. A mark that draws nothing of its own, such as a
 `blank()` or a hidden mark, is not culled, so its label is drawn at its
 center. The coord does not cull a label by its own laid-out box, which is not
 where it is drawn.
@@ -571,7 +575,7 @@ holds the target, paints before its labels, so the target has lowered by then. N
 reorders a ring's children: the content's own `.zOrder()` moves to the ring with its
 key (`wrapPreservingIdentity`), since it orders the content among its own siblings,
 and the label's nodes have no names, so no z constraint can reach them. Each lowering
-records, as `GoFishNode.paintedStyle`, the style of the node's first own item that
+records, as `GoFishNode.paintedStyle(row)`, the style of the first own item of the node, or of that row of it, that
 puts down paint (a fill or a stroke). An own item with no paint of its own, such as a
 scaled box's `group` or a compositor's `composite`, is skipped, so a label
 on a compositor gets the plain fallback below. Every `layout()` clears it, so it is

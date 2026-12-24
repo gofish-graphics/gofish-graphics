@@ -403,8 +403,7 @@ the same in every row is not a column, and `at` gives it back as it is, so
 the body does not ask which it has. `circle`, `ellipse`, `rect` and `blank`
 hold rows.
 
-`createMark` reads each row's channels with the rules above, over the row's
-one-row group, and `columnOf` gathers a channel's values into a column. The
+`createMark` reads each row's channels with the rules above, over the group the row's mark is drawn for (one row of the data, or several under a `scatter` with a `by`), and `columnOf` gathers a channel's values into a column. The
 operator gives the node its positions as a column on each axis, the centers
 in `ownDims`. So a circle with rows under a scatter is `circle({ cx, cy, r
 })` with columns: its own data places it, and the scatter's layer has one
@@ -427,14 +426,33 @@ The passes read the node like this:
 `oneMark` in `marks/rowMarks.ts` decides whether the mark is one node, when
 an operator that can place rows (`OperatorConfig.placesRows`, which only
 `scatter` has) meets a mark that can hold them. Its comment lists every case
-that needs a node per row, with the reason: a modifier on the mark or on the
-scatter, a scatter with `by`, `overlap` or a span, a position on one axis or
-at a category, a size in the unit of its axis, and so on. In each of them it
+that needs a node per row, with the reason: a `.transition()`, a
+`.translate()` or a `.cut()`, a scatter with `overlap` or a span, a position
+on one axis or at a category, a size in the unit of its axis, and so on. In each of them it
 returns why (`needsNodes`), and the operator builds a node per row. A mark
 is also a node per row where something further out matches marks one by one:
-a `time.sequence`, or a `.transition()`, `.label()` or `.name()` on what the
-mark is part of (`LayerContext.oneByOne`, which the operator or the modifier sets on the
+a `time.sequence`, or a `.transition()` on what the mark is part of
+(`LayerContext.oneByOne`, which the operator or the modifier sets on the
 scope it builds its marks in).
+
+Everything else that reads marks reads a **mark**, not a node: a node, and
+which of its rows (`MarkAt` in `_ref.tsx`; `marksOf(node)` lists them). So a
+modifier can have a second form, `ModifierConfig.applyRows`, which is given
+the one node and the data of every row. `modifiedLeaf` puts it on the mark's
+record over rows, so the modified mark holds rows too:
+
+- `.name()` files the one node, and a selection has one ref per row (see [Name
+  Resolution](/internals/core/names-and-scoping)).
+- `.zOrder()` with a callback gives each row a place among the node's rows,
+  and `.hidden()` with one hides rows. A constant sets the node.
+- `.tooltip()` in a static drawing gives each row a `title`. In a live chart it
+  records one request for the node, whose rows, keys and content are made
+  for a row when they are read.
+- `.label()` keeps one label spec on the node, and the label pass seats a
+  label for each row (see [Labels](/internals/frontend/labels)).
+
+A modifier with no such form gives the mark no record over rows, so the mark is
+a node per row.
 
 ## `.name()`, `.label()`, `.zOrder()`, and `.translate()`
 
@@ -473,7 +491,7 @@ methods:
 - `mark.tooltip(fields?)`, in a static drawing, writes on every produced
   node the rows a box describing it would show, as the node's `title`. In
   a live chart, which paints no titles, it records on every node a request:
-  its rows, a key from its call and its data, and the rows its box shows when the call
+  for each row the node holds, its rows, a key from its call and its data, and the rows its box shows when the call
   names its fields (checked there, so a missing field fails the render);
   without a list, the rows are made only for the focused node. On a mark
   that is another mark, moved (`.translate`) or with others attached to it
@@ -818,9 +836,8 @@ The anchor tier is invisible in the strong sense: a `blank` node is a hidden
 rect, and the bake stops at a hidden node no compositor reads, so it lowers to
 no display items at all (see [Render Pass 4](/internals/layout/passes)). The
 anchors are one node that holds the rows where nothing needs one each (see
-[One node for many rows](#one-node-for-many-rows)): `line` goes through a
-point per row (`readsRows` in its descriptor), so it does not need them,
-while a `ribbon` still gets an anchor node per row. They cost layout but no
+[One node for many rows](#one-node-for-many-rows)), and a connector goes
+through a point per row of it. They cost layout but no
 DOM element and no hit-test entry. Never painting is the blank's own: a label on it shows unless
 the blank is `.hidden()`. Since no option makes it paint, `blank()` takes no paint-only
 options (no stroke or corner radius); its `fill` stays only to seed the color

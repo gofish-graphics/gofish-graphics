@@ -181,7 +181,8 @@ Walking `createOperator.ts:391-415`:
 2. **One node for the rows**: when data alone places the marks of the split
    (`cfg.placesRows`, which `scatter` declares) and the mark can hold rows,
    `oneMark` builds one node over all the entries, and the steps below do not
-   run. See [One node for many
+   run. With a `by`, the node keeps the key of each row's group (`rowKeys`)
+   next to `keyBy`, where a fused connector reads it. See [One node for many
    rows](/internals/frontend/mark-factory#one-node-for-many-rows).
 3. **fmap** — for each `(key, subdata)` entry, call the user's mark with
    that subdata and a parent-prefixed key (`${key}-${i}`). The result is
@@ -467,9 +468,9 @@ under a `time.sequence`, where it is not built yet. Animation is
 JavaScript-only, so nothing reaches the IR.
 
 An operator that follows each mark from one of its children to the next sets
-`oneByOne` in its config (`time.sequence`), and so does a mark modifier that
-acts on every mark inside what it is chained on (`.transition()`, `.label()`,
-`.name()`). An operator with one of these chained on it does the same. The marks
+`oneByOne` in its config (`time.sequence`), and so does the mark modifier that
+acts on every mark inside what it is chained on (`.transition()`). An operator
+with it chained on does the same. The marks
 below are then built in the same registry read as `oneByOne`
 (`LayerContext.matchedOneByOne`), so each is a node of its own.
 

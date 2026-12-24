@@ -718,7 +718,7 @@ function buildCreatedMark(
     if (noValue) for (const n of breadthFirst(node)) n.INTERNAL_emitNothing();
     return sealComponent(node, d);
   };
-  // The one node that holds the mark over many rows, a group of one row each
+  // The one node that holds the mark over many rows, one for each group
   // (`RowLeaf`): every channel read over each group exactly as `baseMark`
   // reads it over its rows, and kept as a column.
   const nodeOverRows: RowLeaf["node"] = async (groups, data, context) => {

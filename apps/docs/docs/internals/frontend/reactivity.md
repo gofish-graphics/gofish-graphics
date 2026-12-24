@@ -352,7 +352,7 @@ nothing about the runtime is special to it. A mark with `.tooltip()` reads
 its chart's focus as it resolves (`focus.read(registrar)` in `recordTooltip`):
 the input registers itself, since no spec code reads it, and the chart becomes
 a reader of its key. The tooltip's lowering (`ast/tooltip/tooltip.ts`) hands
-the focus the marks with a tooltip in the whole render (`focus.use(marks)`).
+the focus a function that lists the marks with a tooltip in the whole render (`focus.use(() => marks)`), one for each row of a node that holds many. The focus calls it at the first pointer event on a frame, so a chart nobody points at makes no keys and no candidates.
 A resolve can lay its chart out
 more than once and paint an earlier run than the last (a spec
 with choices is laid out once per straightline spec tried), so the focus keeps the marks of
@@ -364,8 +364,7 @@ the focus outlives the resolves that make every node anew. It is not one per
 written in a mark function, a component thunk or a Python lambda mark is made
 anew on each resolve, once per group the function is called for.
 
-The focus reads geometry the way `nodeBox` does. On each published frame it
-walks the display items once (`walkItems`) for one candidate per key: the
+The focus reads geometry the way `nodeBox` does. At the first pointer event on a published frame it walks the display items once (`walkItems`) for one candidate per key: the
 union of the boxes the mark's subtree drew, an outline (boxes, circles, the
 segments of a stroked path's `d`, `pathSegments`, and regions), and the mark's
 placed position. A path that is filled (its fill is not `none`,
@@ -437,8 +436,7 @@ coordinate transform, on a side table keyed by the path's display item
 (`displayList/drawnRowPoints.ts`), and the focus reads it there as it reads
 the item's `d`. `.snap(stickiness)` runs the inner behavior to pick a line,
 then picks that line's nearest point, with the current point's head start.
-The focused key is the line's key and the point's key (the line's key and
-the row's index), so moving along a line re-runs the chart once per row
+The focus on a line is the line's key and the row's index, so moving along a line re-runs the chart once per row
 crossed, and not while the nearest row stays the same. The focus keeps the
 row's index, not the row: the next resolve makes the tree the box is drawn
 in, and a flow that makes its rows anew (a `derive` that copies them, any

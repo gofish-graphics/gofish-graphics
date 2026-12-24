@@ -244,8 +244,8 @@ export type ModifierConfig<Args extends any[] = any[]> = {
     ...args: Args
   ) => NeedsNodes | void;
   tag?: (wrapped: Mark<any>, base: Mark<any>, ...args: Args) => void;
-  /** It acts on each mark inside what it is chained on, so those marks are
-   *  a node each (`LayerContext.oneByOne`). */
+  /** It acts on each mark inside what it is chained on (`.transition()`), so
+   *  those marks are a node each (`LayerContext.oneByOne`). */
   oneByOne?: boolean;
   /** Called once per chained call, with the arguments it was given; what
    *  it returns is what `apply` and `resolveArgs` receive, for every node
