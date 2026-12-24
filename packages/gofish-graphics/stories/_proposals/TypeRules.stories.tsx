@@ -11,6 +11,7 @@ import {
   Color,
   Coord,
   Domain,
+  group,
   line,
   rect,
   scatter,
@@ -258,3 +259,82 @@ const factorBars = (h: string) => () =>
     .mark(rect({ h, fill: "#6b7fa8" }));
 export const FactorsFromOne = story(factorBars("minus_one"));
 export const FactorsAsLogs = story(factorBars("log2"));
+
+// A bar between two positions: its length is the gap, so °C is fine.
+const ranges = [
+  { day: "Mon", low: 6, high: 13 },
+  { day: "Tue", low: 11, high: 22 },
+  { day: "Wed", low: 9, high: 16 },
+];
+export const TempRanges = story(() =>
+  chart(ranges, size)
+    .flow(spread({ by: "day", dir: "x" }))
+    .mark(rect({ y: "low", y2: "high", fill: "#c8553d" } as any))
+);
+
+// A humidity is a share of a whole, and no day reached the whole.
+const humidity = [
+  { day: "Mon", humidity: 0.42 },
+  { day: "Tue", humidity: 0.61 },
+  { day: "Wed", humidity: 0.55 },
+];
+const humidityBars = (scales?: any) => () =>
+  chart(humidity, { ...size, ...(scales ? { scales } : {}) } as any)
+    .flow(spread({ by: "day", dir: "x" }))
+    .mark(rect({ h: "humidity", fill: "#4f86a6" }));
+export const HumidityToData = story(humidityBars());
+export const HumidityToFull = story(
+  humidityBars({ humidity: { domain: [0, 1] } })
+);
+
+// Hours of wind from each compass point. The closed line repeats north, which
+// a cyclic key would do by itself.
+const points = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+const hours = [9, 6, 3, 2, 4, 8, 11, 12];
+const rose = [...points, "N again"].map((point, i) => ({
+  point,
+  angle: (i * Math.PI) / 4,
+  hours: hours[i % 8]!,
+}));
+const roseLine = (rows: typeof rose) => () =>
+  chart(rows, {
+    w: 220,
+    h: 220,
+    coord: Coord.clock(),
+    scales: {
+      angle: { domain: [0, 2 * Math.PI] },
+      hours: { domain: [0, 12] },
+    },
+  } as any).mark(
+    line({ x: "angle", y: "hours", stroke: "#3d5a80", strokeWidth: 2 } as any)
+  );
+export const RoseOpen = story(roseLine(rose.slice(0, 8)));
+export const RoseClosed = story(roseLine(rose));
+
+// A ship crosses the date line, where 180 and -180 are one place.
+const ship = [
+  { leg: 1, lon: 120, lat: 10 },
+  { leg: 1, lon: 150, lat: 18 },
+  { leg: 1, lon: 172, lat: 25 },
+  { leg: 1, lon: -165, lat: 30 },
+  { leg: 1, lon: -130, lat: 34 },
+];
+const cut = 25 + (30 - 25) * (8 / 23);
+const wrapped = [
+  ...ship.slice(0, 3),
+  { leg: 1, lon: 180, lat: cut },
+  { leg: 2, lon: -180, lat: cut },
+  ...ship.slice(3).map((d) => ({ ...d, leg: 2 })),
+];
+const shipLine = (rows: typeof ship) => () =>
+  chart(rows, {
+    w: 260,
+    h: 130,
+    scales: { lon: { domain: [-180, 180] } },
+  } as any)
+    .flow(group({ by: "leg" }))
+    .mark(
+      line({ x: "lon", y: "lat", stroke: "#3d5a80", strokeWidth: 2 } as any)
+    );
+export const ShipJumps = story(shipLine(ship));
+export const ShipWraps = story(shipLine(wrapped));
