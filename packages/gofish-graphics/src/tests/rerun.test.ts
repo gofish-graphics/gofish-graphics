@@ -3,9 +3,6 @@
  * chart at the same input does, whatever it kept from the run before, and it
  * does again only the steps whose inputs changed. The DOM draws nothing on a
  * canvas, so a context that records what is drawn on it stands in.
- *
- * Run: `pnpm build && node --conditions browser --import tsx
- * src/tests/rerun.test.ts` (wired as `pnpm test:rerun`).
  */
 import { settle } from "./interactionDomSetup";
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

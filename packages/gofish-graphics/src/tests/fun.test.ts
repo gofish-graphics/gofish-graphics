@@ -1,7 +1,6 @@
 /**
  * Function values (ast/fun.ts): exact pieces for functions built from rows,
  * and tolerance reads for opaque ones.
- * Run: `tsx src/tests/fun.test.ts` (wired into `pnpm test` as `test:fun`).
  */
 import * as F from "../ast/fun";
 import { channelSpline } from "../spline";

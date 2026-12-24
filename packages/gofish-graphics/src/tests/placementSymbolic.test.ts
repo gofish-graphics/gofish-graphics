@@ -6,9 +6,7 @@
  * row), a baseline stack (signed bars glued from their origin, in a row of
  * stacks on a shared baseline), the nested rings of GoTree's TornadoTree (a
  * child nested in its parent by its middle, siblings at a middle pitch, every
- * size in data units), and marks at data positions. Run:
- * `tsx src/tests/placementSymbolic.test.ts` (wired into `pnpm test` as
- * `test:placement-symbolic`).
+ * size in data units), and marks at data positions.
  */
 import { Constraint, type ConstraintSpec } from "../ast/constraints";
 import { solvePlacementCells } from "../ast/constraints/placementSolver";

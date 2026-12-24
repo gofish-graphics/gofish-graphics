@@ -12,9 +12,8 @@
  * and the schema keeping the column types (a column's quantity and unit)
  * its data carries.
  *
- * Run: `pnpm build && tsx src/tests/schema.test.ts` (wired as
- * `pnpm test:schema`). The rendering checks import from `dist` for the same
- * lodash-ESM reason as `axisDims.test.ts`.
+ * The rendering checks import from `dist` for the same lodash-ESM reason as
+ * `axisDims.test.ts`.
  *
  * The repo's test files are not typechecked, so this file checks the runtime
  * counterparts of the builder's type-level rules (schema.ts), on records as

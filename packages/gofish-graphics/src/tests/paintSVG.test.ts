@@ -3,9 +3,6 @@
  * markup gofish-ir's writer gives becomes elements, and a live channel sets
  * its own attribute, or text, and nothing else. What the markup holds is
  * tested with the writer (gofish-ir's `displayList.test.ts`).
- *
- * Run: `node --conditions browser --import tsx src/tests/paintSVG.test.ts`
- * (wired into `pnpm test` as `test:paint-svg`).
  */
 import "./interactionDomSetup";
 import { createRoot, createSignal } from "solid-js";

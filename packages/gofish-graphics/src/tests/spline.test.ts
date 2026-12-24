@@ -1,8 +1,7 @@
 /**
  * Unit tests for the smooth curves (`src/spline.ts`): the monotone cubic,
  * which `time.transition()`, `interpolate()`, `line` and `ribbon` go through,
- * and the screen-space centripetal Catmull-Rom. Run:
- * `tsx src/tests/spline.test.ts` (wired into `pnpm test` as `test:spline`).
+ * and the screen-space centripetal Catmull-Rom.
  *
  * The monotone contract: it is Steffen's cubic with zero-curvature ends, the
  * same curve as d3's `curveMonotoneX`; between two knots each channel stays

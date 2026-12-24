@@ -4,9 +4,7 @@
  * drawn through the coord, an axis is the one on an edge of its box, its
  * ticks are short straight segments, and its labels sit past them.
  *
- * Run: `pnpm build && tsx src/tests/coordGuides.test.ts` (wired as
- * `pnpm test:coord-guides`). Imports from `dist` for the same lodash-ESM
- * reason as `baseline.test.ts`.
+ * Imports from `dist` for the same lodash-ESM reason as `baseline.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

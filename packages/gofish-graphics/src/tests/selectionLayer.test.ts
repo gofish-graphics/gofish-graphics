@@ -8,7 +8,7 @@
  *
  * one tier on the chart's content: a hygienic layer of the content, one ref
  * per labeled node (made as `selectAll` makes one, its `datum` the node's
- * rows), and one label per ref. Run via `tsx` (`pnpm test:selection-layer`).
+ * rows), and one label per ref.
  */
 import { GoFishNode } from "../ast/_node";
 import { GoFishRef } from "../ast/_ref";

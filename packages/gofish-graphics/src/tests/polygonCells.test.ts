@@ -7,9 +7,7 @@
  * form, the errors for a struct with no bin), and the `partition` operator
  * over polygon cells, which hands each child its outline.
  *
- * Run: `pnpm build && tsx src/tests/polygonCells.test.ts` (wired as `pnpm
- * test:polygon-cells`). The rendering checks import from `dist`, like
- * cells.test.ts.
+ * The rendering checks import from `dist`, like cells.test.ts.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

@@ -6,8 +6,6 @@
  * across each edge of the frame. Then the bird migration map, whose window
  * cuts Greenland at the frame's right edge, at the root, in a larger box,
  * and beside another mark in a layer.
- *
- * Run: `tsx src/tests/frameCut.test.ts` (wired as `pnpm test:frame-cut`).
  */
 import { adaptiveResamplePath } from "../adaptive-resampling";
 import { path, type Path, type Point } from "../path";

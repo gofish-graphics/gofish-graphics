@@ -3,9 +3,6 @@
  * pointer, moves nothing, and is drawn again only when the focused key
  * changes, over a chart that is kept: a hover never runs the chart again. A
  * tap focuses and holds.
- *
- * Run: `pnpm build && node --conditions browser --import tsx
- * src/tests/tooltipInteraction.test.ts` (wired as `pnpm test:tooltip-interaction`).
  */
 import { nextTick, settle } from "./interactionDomSetup";
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

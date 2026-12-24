@@ -7,9 +7,8 @@
  * `stackOffsetWiggle` and independent of where the rows are sampled, series
  * sampled at different x, and the error for a part that is not a band.
  *
- * Run: `pnpm build && tsx src/tests/stackProfile.test.ts` (wired as
- * `pnpm test:stack-profile`). The rendering checks import from `dist` for
- * the same lodash-ESM reason as `axisDims.test.ts`.
+ * The rendering checks import from `dist` for the same lodash-ESM reason as
+ * `axisDims.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

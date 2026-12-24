@@ -5,9 +5,6 @@
  *
  * The markup (`displayListToSVG`) and the page's elements (`.render`, under
  * happy-dom) both hold the filter as an SVG `filter` attribute. An effect never moves a box.
- *
- * Run: `pnpm build && node --conditions browser --import tsx
- * src/tests/effect.test.ts` (wired as `pnpm test:effect`).
  */
 // The headless DOM goes first, so its globals exist before the built library
 // and solid-js/web evaluate.

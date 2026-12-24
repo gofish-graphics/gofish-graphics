@@ -3,8 +3,6 @@
  * content of the box, the number format, where the box sits, the static
  * `<title>`, and the wire. The interaction (hover, re-runs) is in
  * `tooltipInteraction.test.ts`.
- *
- * Run: `tsx src/tests/tooltip.test.ts` (wired as `pnpm test:tooltip`).
  */
 import {
   chart,

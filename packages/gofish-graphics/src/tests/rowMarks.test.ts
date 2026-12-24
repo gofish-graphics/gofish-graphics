@@ -2,7 +2,6 @@
  * One node for all the rows of a mark (`marks/rowMarks.ts`): it draws what a
  * node per row draws, the number of nodes stays the same as the rows grow,
  * and every case that needs a node per row (`oneMark`) gets one.
- * Run via `tsx` (`pnpm test:row-marks`).
  */
 import {
   Animation,

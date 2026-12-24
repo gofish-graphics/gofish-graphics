@@ -5,10 +5,6 @@
  *
  * A list of class instances has no table behind it (`scanRows`), so it is
  * read row by row: the reference each chart here is compared with.
- *
- * Run: `pnpm build && tsx src/tests/rowTable.test.ts` (wired as
- * `pnpm test:row-table`). Rendering imports from `dist`, as the other
- * rendering tests do.
  */
 
 import * as Arrow from "apache-arrow";

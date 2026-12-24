@@ -2,7 +2,6 @@
  * Unit tests for the folds over arrays that grow with the data
  * (`util/arrays.ts`): each reads as the `Math` or `push` call it stands for,
  * and takes an array longer than one call can take as arguments.
- * Run: `tsx src/tests/arrays.test.ts` (wired into `pnpm test` as `test:arrays`).
  */
 
 import { foldFinite } from "../util";

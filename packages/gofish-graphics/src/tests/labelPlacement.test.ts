@@ -2,7 +2,7 @@
  * Label placement with the `Placement` family: the strategies' candidates
  * (`labels/strategies.ts`), the chooser (`labels/placeStep.ts`) through real
  * charts, the defaults by geometry, the auto color read from where a label
- * landed, and the errors. Run via `tsx` (`pnpm test:label-placement`).
+ * landed, and the errors.
  *
  * Without a DOM, text is measured by the fallback (0.6 em per character, a
  * 1 em line), which is enough to check geometry.

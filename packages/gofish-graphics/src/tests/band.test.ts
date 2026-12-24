@@ -2,7 +2,6 @@
  * The shape form of `ribbon` and `line` (ast/shapes/band.tsx): the edges a
  * mark builds from its rows, the space it reports, and the errors for rows
  * it cannot draw.
- * Run: `tsx src/tests/band.test.ts` (wired into `pnpm test` as `test:band`).
  */
 import { Band, bandOfRows, traceEdge } from "../ast/shapes/band";
 import { setGroupCell } from "../ast/groupCell";

@@ -11,8 +11,6 @@
  * whole (a chart's box, a node with a size of its own) is pixels to its
  * layer, as a text at a literal pixel is: neither is in the layer's space.
  * Dressing takes room but is no part of the plot.
- * Run: `tsx src/tests/plotSpace.test.ts` (wired into `pnpm test` as
- * `test:plot-space`).
  */
 // The library first, so its modules initialize in their usual order.
 import {

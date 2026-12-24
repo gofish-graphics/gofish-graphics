@@ -2,8 +2,6 @@
  * The candidates of a tooltip near the pointer (`interaction/candidates.ts`):
  * the focus chooses among those as it does among all of the frame's, over
  * charts of every kind of mark, as a pointer wanders over them.
- *
- * Run: `tsx src/tests/candidates.test.ts` (wired as `pnpm test:candidates`).
  */
 import * as GoFish from "../lib";
 import { DisplayList } from "gofish-ir";

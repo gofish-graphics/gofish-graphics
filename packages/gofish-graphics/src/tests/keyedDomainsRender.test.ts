@@ -3,9 +3,6 @@
  * display list, one per review finding on PR #1129, each checking where the
  * marks land. The unit checks of the table and the sharing plans are in
  * `keyedDomains.test.ts` and `sharing.test.ts`.
- *
- * Run: `tsx src/tests/keyedDomainsRender.test.ts` (wired as
- * `pnpm test:keyed-domains-render`).
  */
 import { Rect as rect } from "../ast/shapes/rect";
 import { Text } from "../ast/shapes/text";

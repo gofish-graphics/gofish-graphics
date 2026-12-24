@@ -8,9 +8,8 @@
  * is a mask function, which a stand-in `Image` loads and a stand-in canvas
  * draws.
  *
- * Run: `pnpm build && tsx src/tests/imageOutline.test.ts` (wired as
- * `pnpm test:image-outline`). Charts are drawn with `dist`, for the same
- * lodash-ESM reason as `baseline.test.ts`.
+ * Charts are drawn with `dist`, for the same lodash-ESM reason as
+ * `baseline.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

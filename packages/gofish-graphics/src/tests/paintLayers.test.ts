@@ -5,9 +5,6 @@
  * chart lets go. This DOM draws nothing on a canvas, so a context that only
  * keeps the current path stands in. Pixels, and hits as the browser finds
  * them, are checked in Chromium by `pnpm --filter @gofish/tests canvas-live`.
- *
- * Run: `pnpm build && node --conditions browser --import tsx
- * src/tests/paintLayers.test.ts` (wired as `pnpm test:paint-layers`).
  */
 import { settle } from "./interactionDomSetup";
 import { createRoot } from "solid-js";

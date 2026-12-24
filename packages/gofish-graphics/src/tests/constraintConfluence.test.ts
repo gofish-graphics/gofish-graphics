@@ -1,7 +1,5 @@
 /**
  * Permutation tests for the production relational placement solver.
- *
- * Run: `pnpm --filter gofish-graphics test:confluence`
  */
 
 import type { Placeable } from "../ast/_node";

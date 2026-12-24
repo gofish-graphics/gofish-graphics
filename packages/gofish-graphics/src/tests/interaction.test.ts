@@ -1,8 +1,7 @@
 /**
- * Reactive interaction-layer tests. Run: `pnpm test:interaction`
- * (`pnpm build && tsx src/tests/interaction.test.ts` — the rendering tests
- * import the built library so the SVG backend's Solid JSX is compiled by
- * Vite's solid plugin, not tsx/esbuild).
+ * Reactive interaction-layer tests. The rendering tests import the built
+ * library so the SVG backend's Solid JSX is compiled by Vite's solid plugin,
+ * not tsx/esbuild.
  *
  * Covers: the rAF-coalesced scheduler; `frameScales` affine inversion;
  * static-path purity (no `data-gf-id`, no reactivity when nothing registers);
