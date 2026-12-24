@@ -417,9 +417,11 @@ The passes read the node like this:
   one array. The node's box is the box around them, and `rowDims(row)` is
   one row's. On an axis with no scale every row sits at the origin, where the
   solver puts a node per row (it reads a data position at σ 0).
-- **Lowering** runs `lower` once per row. Each item carries that row's datum
-  (`rowDatum`) and an id of its own, the node's `uid` and the row
-  (`rowId`; `nodeOfItem` reads the node back off it). A coordinate space that
+- **Lowering** makes one item that holds the rows' boxes and styles as numbers
+  (see [Items held as numbers](/internals/core/rendering#items-held-as-numbers)),
+  or runs `lower` once per row where a row needs an item of its own. Either way each
+  row has its own datum (`rowDatum`) and an id, the node's `uid` and the row
+  (`rowId`; `drawerOf` reads both back off it). A coordinate space that
   leaves out what lies past its frame, or behind its surface, leaves out rows.
 - A **connector** goes through one point per row of each operand, so a line
   over ten thousand rows has one operand.

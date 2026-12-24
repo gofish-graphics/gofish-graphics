@@ -27,6 +27,7 @@ import type { DisplayList } from "gofish-ir";
 import { runLayout, type GoFishRenderOptions } from "../gofish";
 import { GoFishNode } from "../_node";
 import { lowerToDisplayList } from "./lower";
+import { plainItems } from "./plainItems";
 import { reportLayoutWarnings } from "../layoutWarnings";
 
 /**
@@ -43,6 +44,6 @@ export async function toDisplayList(
     irVersion: 0,
     ir: "gofish-display-list",
     viewport: { w: data.width, h: data.height },
-    items: lowerToDisplayList(data.child),
+    items: plainItems(lowerToDisplayList(data.child)),
   };
 }

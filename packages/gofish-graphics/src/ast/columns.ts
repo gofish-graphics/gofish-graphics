@@ -154,6 +154,48 @@ export const mapRows = <T, U>(
 ): OverRows<U> =>
   channel instanceof CodeColumn ? channel.map(f) : f(channel as T);
 
+/** `f` of the values several channels have in a row (a fill, a stroke and an
+ *  opacity, as one style), for each different set of them once. */
+export const joinColumns = <A extends readonly unknown[], U>(
+  f: (...values: A) => U,
+  ...channels: { [K in keyof A]: OverRows<A[K]> }
+): OverRows<U> => {
+  // A row's values are told by its codes, and channels that share their
+  // codes (a stroke that is the fill) by one of them.
+  const codes = [
+    ...new Set(
+      channels.flatMap((c) => (c instanceof CodeColumn ? [c.codes] : []))
+    ),
+  ];
+  const inRow = (row: number) => f(...(channels.map((c) => at(c, row)) as any));
+  if (codes.length === 0) return inRow(0);
+  let joined = codes[0];
+  // The first row of each distinct set of values.
+  let first = firstRows(joined);
+  for (const next of codes.slice(1)) {
+    const codeOf = new Map<number, number>();
+    const n = firstRows(next).length;
+    joined = joined.map((code, row) => {
+      const key = code * n + next[row];
+      let to = codeOf.get(key);
+      if (to === undefined) codeOf.set(key, (to = codeOf.size));
+      return to;
+    });
+    first = firstRows(joined);
+  }
+  return new CodeColumn(joined, first.map(inRow));
+};
+
+/** The first row that holds each code, which are given out in the order the
+ *  rows meet them. */
+const firstRows = (codes: Uint32Array): number[] => {
+  const rows: number[] = [];
+  codes.forEach((code, row) => {
+    if (code === rows.length) rows.push(row);
+  });
+  return rows;
+};
+
 /** The distinct values of a channel over the rows. */
 export const distinctValues = <T>(channel: OverRows<T>): readonly T[] =>
   channel instanceof CodeColumn ? channel.distinct : [channel as T];

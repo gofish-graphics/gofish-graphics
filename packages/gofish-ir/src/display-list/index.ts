@@ -1,4 +1,5 @@
 export * from "./schema.js";
+export * from "./paintItem.js";
 export {
   validate,
   isDisplayListDocument,
