@@ -81,7 +81,9 @@ export interface ArrowVector {
   readonly nullCount: number;
   get(index: number): any;
   isValid(index: number): boolean;
-  toArray(): ArrayLike<any>;
+  /** An array of the values; Arrow types it `unknown` for a vector whose
+   *  type is not known. */
+  toArray(): any;
   getChildAt(index: number): ArrowVector | null;
 }
 
