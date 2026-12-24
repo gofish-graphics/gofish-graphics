@@ -5,8 +5,7 @@ name: Unit Tests
 # Python-parity regressions that need Playwright + MS core fonts.
 #
 # Covers:
-#   - gofish-graphics: path / font helpers + the frontend-IR emitter
-#     (round-trip assertions against the gofish-ir validator).
+#   - gofish-graphics: every src/tests/*.test.ts.
 #   - gofish-gotree: tree() over gofish-graphics' dist.
 #   - gofish-ir: schema + per-operator + channel-expr validator tests,
 #     hand-curated example IRs, JSON Schema build artifact.
@@ -68,15 +67,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Builds gofish-ir's dist + emits the JSON Schema artifact.
-      # gofish-graphics' test script also builds gofish-graphics
-      # so its dist/index.js is importable (lodash's CJS named exports
-      # don't survive Node ESM resolution without bundling).
       - name: Build gofish-ir
         run: pnpm --filter gofish-ir build
 
       - name: gofish-ir tests
         run: pnpm --filter gofish-ir test
 
+      # Builds the library first, since many of the tests import its dist.
       - name: gofish-graphics tests
         run: pnpm --filter gofish-graphics test
 

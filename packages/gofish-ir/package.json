@@ -38,7 +38,7 @@
   "scripts": {
     "build": "tsc && tsx scripts/emit-jsonschema.ts",
     "prepare": "pnpm run build",
-    "test": "tsx src/tests/schema.test.ts && tsx src/tests/displayList.test.ts && tsx src/tests/descriptors.test.ts",
+    "test": "tsx --test --test-reporter spec",
     "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {

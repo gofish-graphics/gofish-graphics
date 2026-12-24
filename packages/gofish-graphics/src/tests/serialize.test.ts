@@ -12,8 +12,7 @@ import { resolveLabelText } from "../ast/labels/labelPlacement";
 // Import from the built dist rather than source: lodash's named exports
 // don't survive Node ESM resolution without bundling, but the Vite-built
 // dist has them inlined.
-// @ts-ignore -- dist may not exist at typecheck time, but `pnpm test`
-//  runs the build first.
+// @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
 
 /** A display list's top-level items as JSON, for comparing two renders.
