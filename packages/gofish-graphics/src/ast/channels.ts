@@ -34,12 +34,29 @@ import {
   getFieldOps,
   holdsBatchStep,
   isMissing,
+  MEAN,
   meanOf,
   resolveGroupSteps,
+  SUM,
   sumIn,
   type FieldExpr,
+  type SumFold,
+  type Values,
 } from "./fieldExpr";
 import type { ValueExpr } from "./groupExpr";
+import {
+  firstOf,
+  firstRow,
+  hasFirstRow,
+  hasRowOf,
+  isColumn,
+  namedOf,
+  readerOf,
+  rowObjectsOf,
+  rowOf,
+  type Split,
+} from "./rowTable";
+import { PerGroup } from "./columns";
 import { columnType, type ColumnType } from "./schema";
 import {
   assumedSum,
@@ -86,7 +103,7 @@ export type ChannelType =
  */
 export type ChannelSpec<C extends ChannelType = ChannelType> =
   | C
-  | { type: C; entry?: boolean; discrete?: boolean }
+  | { type: C; entry?: boolean }
   | ("dims" extends C ? DimsChannelSpec : never);
 
 /**
@@ -254,7 +271,7 @@ export const channelSite = (
 /** The column a channel names bare: a column name, or `field(name)` with no
  *  steps. Only such a channel draws the column's merges, since a step
  *  changes the values the merges are of. */
-const bareColumn = (accessor: unknown): string | undefined =>
+export const bareColumn = (accessor: unknown): string | undefined =>
   typeof accessor === "string"
     ? accessor
     : isField(accessor) && getFieldOps(accessor).length === 0
@@ -281,14 +298,16 @@ export const inferEntrySize = <T>(
   if (accessor === undefined) return undefined;
   if (Array.isArray(accessor)) return accessor;
   if (typeof accessor === "function") {
-    return data.map((d) => value(accessor(d)));
+    return rowObjectsOf(data).map((d) => value(accessor(d)));
   }
   if (typeof accessor === "string") {
     checkSummable(
       resolveColumn(data, accessor).quantity,
       "A per-row size channel"
     );
-    return data.map((d) => value(Number((d as any)[accessor]) || 0));
+    return rowObjectsOf(data).map((d) =>
+      value(Number((d as any)[accessor]) || 0)
+    );
   }
   return undefined;
 };
@@ -412,38 +431,46 @@ const stepsText = (column: string, accessor: unknown): string =>
     .join("");
 
 /** How a numeric channel folds its rows when no fold is written: `fold`,
- *  given the column's quantity; whether that fold `sums`; and the channel
+ *  given the column's quantity; the same fold over `parts` of a column, whose
+ *  quantity `check` has checked; whether that fold `sums`; and the channel
  *  as an error names it (`where`). */
 type Aggregation = {
-  fold: (values: any[], quantity?: Quantity) => number | undefined;
+  fold: (values: Values, quantity?: Quantity) => number | undefined;
+  parts: SumFold;
+  check?: (quantity?: Quantity) => void;
   sums: boolean;
   where: string;
 };
 
 /** A channel that sums the field/function across the data array, missing
  *  values skipped, checking that the column's amounts add (`sumIn`). */
-const inferSum = (channel: string) =>
-  inferNumeric({
-    fold: (values, quantity) => sumIn(values, quantity, channel),
-    sums: true,
-    where: channel,
-  });
+const sumFor = (channel: string): Aggregation => ({
+  fold: (values, quantity) => sumIn(values, quantity, channel),
+  parts: SUM,
+  check: (quantity) => checkSummable(quantity, channel),
+  sums: true,
+  where: channel,
+});
 
+const SIZE = sumFor("A size channel");
 /** Infer a size value (sums the field/function across the data array,
  *  missing values skipped). */
-export const inferSize = inferSum("A size channel");
+export const inferSize = inferNumeric(SIZE);
 
-/** Infer a position value (averages the field/function across the data
- *  array, missing values skipped). */
-export const inferPos = inferNumeric({
+const POSITION: Aggregation = {
   fold: meanOf,
+  parts: MEAN,
   sums: false,
   where: "A position channel",
-});
+};
+/** Infer a position value (averages the field/function across the data
+ *  array, missing values skipped). */
+export const inferPos = inferNumeric(POSITION);
 
 /** The sum an area channel encodes: a size channel's sum, since areas add
  *  up (the area of a group is the sum of its rows' areas). */
-const inferAreaSum = inferSum("An area channel");
+const AREA = sumFor("An area channel");
+const inferAreaSum = inferNumeric(AREA);
 
 /**
  * The square root of an area: the side of the square of that area, in the
@@ -461,19 +488,23 @@ const sqrtArea = (
       "An area channel takes a number (square pixels) or data, not a " +
         "length such as percent(...) or fr(...)."
     );
-  const amount = getValue(area);
+  const side = sideOf(getValue(area));
+  return isValue(area) ? sideValue(side, getQuantity(area)) : side;
+};
+
+/** The side of the square of area `amount`. */
+const sideOf = (amount: number): number => {
   if (!(amount >= 0))
     throw new Error(
       `An area channel's value must be a number of at least 0, but it is ` +
         `${amount}.`
     );
-  if (!isValue(area)) return Math.sqrt(amount);
-  const quantity = getQuantity(area);
-  return new DatumValueImpl(
-    Math.sqrt(amount),
-    quantity === undefined ? undefined : sqrtQuantity(quantity)
-  );
+  return Math.sqrt(amount);
 };
+
+/** `side` as data, the side of an area of quantity `area`. */
+const sideValue = (side: number, area: Quantity | undefined): DatumValueImpl =>
+  new DatumValueImpl(side, area === undefined ? undefined : sqrtQuantity(area));
 
 /**
  * Shared core of the non-aggregating channels ({@link inferColor} /
@@ -495,7 +526,6 @@ function firstRowValue<T extends Record<string, any>>(
   | { kind: "row"; value: unknown; field?: string }
   | { kind: "none" } {
   if (isLiteral(accessor)) return { kind: "literal", value: accessor.value };
-  const row = data.length > 0 && data[0] != null ? data[0] : undefined;
   if (isField(accessor)) {
     // An expression pipeline with an aggregate folds the group's rows
     // itself, as for a size channel (`evalFieldValues`): `.count()` is the
@@ -517,18 +547,22 @@ function firstRowValue<T extends Record<string, any>>(
           ? { kind: "none" }
           : { kind: "row", value: values[0] };
     }
-    return row === undefined
-      ? { kind: "none" }
-      : { kind: "row", value: row[accessor.name], field: accessor.name };
+    return hasFirstRow(data)
+      ? {
+          kind: "row",
+          value: firstOf(data, accessor.name)?.value,
+          field: accessor.name,
+        }
+      : { kind: "none" };
   }
   if (typeof accessor === "function") {
-    return row === undefined
-      ? { kind: "none" }
-      : { kind: "row", value: accessor(row) };
+    return hasFirstRow(data)
+      ? { kind: "row", value: accessor(firstRow(data) as T) }
+      : { kind: "none" };
   }
-  if (row !== undefined && accessor in row) {
-    return { kind: "row", value: row[accessor], field: accessor };
-  }
+  const first = firstOf(data, accessor);
+  if (first !== undefined)
+    return { kind: "row", value: first.value, field: accessor };
   return { kind: "literal", value: accessor };
 }
 
@@ -696,6 +730,18 @@ export async function resolveValue(
   return Object.fromEntries(entries.map(([k], i) => [k, resolved[i]]));
 }
 
+/** Whether a channel value is one {@link resolveChannelAccessors} resolves
+ *  over the rows before inference: a batch accessor or a pattern. */
+const toResolve = (spec: unknown, value: unknown): boolean =>
+  holdsBatchAccessor(value) || isPatternChannel(spec, value);
+
+/** Whether {@link resolveChannelAccessors} has anything to do for `opts`. */
+export const needsResolving = (
+  opts: Record<string, unknown>,
+  channels: Record<string, unknown>
+): boolean =>
+  Object.keys(channels).some((k) => toResolve(channels[k], opts[k]));
+
 /**
  * Resolve the batch accessors in the channels of `opts`, so channel inference
  * stays synchronous (#1080). A Python lambda reaches JS as an accessor with a
@@ -716,9 +762,8 @@ export function resolveChannelAccessors<O extends Record<string, any>>(
   rowsOf: () => readonly unknown[],
   groupsOf?: () => readonly (readonly unknown[])[]
 ): O | Promise<O> {
-  const keys = Object.keys(channels ?? {}).filter(
-    (k) =>
-      holdsBatchAccessor(opts[k]) || isPatternChannel(channels![k], opts[k])
+  const keys = Object.keys(channels ?? {}).filter((k) =>
+    toResolve(channels![k], opts[k])
   );
   if (keys.length === 0) return opts;
   const rows = rowsOf();
@@ -783,6 +828,157 @@ export const CHANNEL_INFER: Record<
     );
   },
 };
+
+/** How each numeric channel folds its rows. */
+const AGGREGATIONS: { readonly [K in ChannelType]?: Aggregation } = {
+  size: SIZE,
+  area: AREA,
+  pos: POSITION,
+};
+
+/** Whether an accessor of a `type` channel is the channel's value, whatever
+ *  the rows are. */
+const isFixed = (type: ChannelType, accessor: unknown): boolean =>
+  accessor === undefined ||
+  isLiteral(accessor) ||
+  isValue(accessor as MaybeValue<unknown>) ||
+  (type in AGGREGATIONS
+    ? typeof accessor === "number" || isLength(accessor)
+    : isResolvedPattern(accessor));
+
+/** What {@link inferOver} reads for a group that has no value. */
+const NO_VALUE = Symbol("no value");
+
+/** How {@link inferOver} reads a channel: what it reads for the group at a
+ *  place, and the channel's value made of that. */
+type GroupReader = {
+  readonly read: (g: number) => unknown;
+  readonly made: (read: any) => unknown;
+};
+
+/** A row's value, a column's (`name`) or a function's, summed over each
+ *  group's rows and folded by `agg`, as {@link inferNumeric} does for one
+ *  group. */
+function foldReader<K, T>(
+  agg: Aggregation,
+  accessor: any,
+  name: string | undefined,
+  groups: Split<K, T>,
+  column: ColumnInfo,
+  site: string
+): GroupReader | undefined {
+  const { quantity } = column;
+  if (quantity?.table !== undefined) return undefined;
+  const { list, at, start } = groups.rows();
+  if (name !== undefined && !isColumn(list, name)) return undefined;
+  const row = rowOf(list);
+  const valueAt =
+    name === undefined ? (j: number) => accessor(row(j)) : readerOf(list, name);
+  agg.check?.(quantity);
+  // Every such group would make the same note, and a render keeps it once.
+  let noted = !agg.sums || quantity?.column === undefined;
+  return {
+    read: (g) => {
+      const rows = start[g + 1] - start[g];
+      if (rows > 1 && !noted) {
+        noted = true;
+        report(assumedSum(quantity!, site, undefined));
+      }
+      let sum: any = 0;
+      let present = 0;
+      for (let j = start[g]; j < start[g + 1]; j++) {
+        const v = valueAt(at[j]);
+        if (isMissing(v)) continue;
+        sum += v;
+        present++;
+      }
+      const folded = agg.parts(sum, present, rows);
+      if (folded === undefined) return NO_VALUE;
+      return agg === AREA ? sideOf(folded) : folded;
+    },
+    made:
+      agg === AREA
+        ? (side) => sideValue(side, quantity)
+        : (v) => columnValue(v, column, name),
+  };
+}
+
+/** The first row's value of each group, a column's (`name`) or a function's,
+ *  as {@link inferColor} reads one group's. */
+function firstReader<K, T>(
+  accessor: any,
+  name: string | undefined,
+  groups: Split<K, T>
+): GroupReader {
+  const { list, at, start } = groups.rows();
+  const isThere = hasRowOf(list);
+  const row = rowOf(list);
+  // A string that names no column of the row is the color it says.
+  const literal =
+    typeof accessor === "string"
+      ? { type: "literal", value: accessor }
+      : undefined;
+  const valueAt =
+    name === undefined
+      ? (j: number) => accessor(row(j))
+      : namedOf(list, name, literal);
+  // The groups of a split carry the same column types.
+  const typed = groups.at(0);
+  return {
+    read: (g) =>
+      start[g] < start[g + 1] && isThere(at[start[g]])
+        ? valueAt(at[start[g]])
+        : (literal ?? NO_VALUE),
+    made: (v) => colorValue(v, name, typed),
+  };
+}
+
+/**
+ * What {@link CHANNEL_INFER} gives for each group of a split, read off the
+ * rows of all the groups at once, so no group's list is made: a column named
+ * bare or a function of a row, folded (a size, an area, a position) or read
+ * at the first row of each group (a color), and a value that is the same for
+ * every group. The rows are read group after group, so a function is called
+ * with the same rows in the same order as when each group is inferred
+ * alone.
+ *
+ * Undefined for any other channel, which is inferred a group at a time: an
+ * expression with steps, which reads a group's rows as a list, a column of
+ * no one kind, and a column of a table with keys, whose merges are found
+ * from what the rows of each group differ in.
+ */
+export function inferOver<K, T>(
+  type: ChannelType,
+  accessor: any,
+  groups: Split<K, T>,
+  column: ColumnInfo,
+  site: string
+): PerGroup<any> | undefined {
+  const count = groups.size;
+  if (count === 0) return new PerGroup([]);
+  if (isFixed(type, accessor))
+    return new PerGroup(
+      new Array(count).fill(CHANNEL_INFER[type](accessor, [], column, site))
+    );
+  const name = bareColumn(accessor);
+  if (name === undefined && typeof accessor !== "function") return undefined;
+  const agg = AGGREGATIONS[type];
+  const reader =
+    agg !== undefined
+      ? foldReader(agg, accessor, name, groups, column, site)
+      : type === "color"
+        ? firstReader(accessor, name, groups)
+        : undefined;
+  if (reader === undefined) return undefined;
+  const read: unknown[] = new Array(count);
+  let none: Uint8Array | undefined;
+  for (let g = 0; g < count; g++) {
+    const v = reader.read(g);
+    if (v !== NO_VALUE) read[g] = v;
+    else (none ??= new Uint8Array(count))[g] = 1;
+  }
+  return new PerGroup(read, reader.made, none);
+}
 
 /**
  * Whether a channel that was given a value has no value once inferred (the

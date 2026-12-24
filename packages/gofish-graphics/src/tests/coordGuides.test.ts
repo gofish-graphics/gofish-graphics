@@ -367,7 +367,7 @@ async function operatorAxesOff() {
       .toDisplayList({ w: 300, h: 300 })
       // Node ids count up across renders; the drawing is the rest.
       .then((dl: unknown) =>
-        JSON.stringify(dl).replace(/"node-\d+"/g, '"node"')
+        JSON.stringify(dl).replace(/"node-\d+(\/\d+)?"/g, '"node"')
       );
   const plain = await render(undefined);
   for (const axes of [false, { x: false }, { x: false, y: false }])

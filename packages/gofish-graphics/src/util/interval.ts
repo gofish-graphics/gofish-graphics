@@ -66,7 +66,7 @@ export const union = (a: Interval, b: Interval): Interval => {
 /**
  * Computes the union of multiple intervals
  */
-export const unionAll = (...intervals: Interval[]): Interval => {
+export const unionAll = (intervals: readonly Interval[]): Interval => {
   if (intervals.length === 0) {
     return interval(0, 0);
   }

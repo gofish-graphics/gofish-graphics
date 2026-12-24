@@ -54,6 +54,7 @@
  * set of the READABLE it read (one of the input's `specReaders`), so writes to
  * that readable schedule a full re-run of every chart that read it.
  */
+import type { Steps } from "./steps";
 import type { InputPrimitive, SpecInvalidator } from "./types";
 
 /** The registration surface library inputs see. It is also a
@@ -63,6 +64,8 @@ import type { InputPrimitive, SpecInvalidator } from "./types";
  *  registrar, so `registerInput` and `invalidate` are the same object. */
 export interface Registrar extends SpecInvalidator {
   registerInput(input: InputPrimitive): void;
+  /** What the steps of the chart's last run gave, for this one (`steps.ts`). */
+  readonly steps?: Steps;
 }
 
 /** The registrar of the synchronous user call in progress, if any. Set only by

@@ -7,8 +7,8 @@
  * per-channel reactive thunks.
  *
  * A `live()` channel bakes a datum-bound thunk here at lower time; `paintSVG`
- * looks the item up and, if present, CALLS each thunk in JSX attribute
- * position so Solid tracks the signal reads and patches only that attribute.
+ * looks the item up and, if present, calls each thunk in a render effect of its
+ * own, so Solid tracks the signal reads and patches only that attribute.
  * The thunks live OUTSIDE the display item on purpose: display items flow into
  * serialization and normalized-DOM captures, and the gofish-ir display-list
  * types must stay pure data (no function values).
@@ -104,6 +104,24 @@ export function writeChannel(
   } else {
     item.style = { ...item.style, [channel]: value };
   }
+}
+
+/** `item` with each of `channels` it has a slot for as the slot reads now:
+ *  what is drawn, where the item holds what was first painted. The item
+ *  itself when it has no such slot. */
+export function itemNow(
+  item: DisplayList.DisplayItem,
+  channels: ReadonlySet<string>
+): DisplayList.DisplayItem {
+  const live = slots.get(item);
+  if (live === undefined) return item;
+  let now = item;
+  for (const c in live)
+    if (channels.has(c)) {
+      if (now === item) now = { ...item };
+      writeChannel(now, c, live[c]());
+    }
+  return now;
 }
 
 /**

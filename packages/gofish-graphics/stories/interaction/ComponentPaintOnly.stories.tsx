@@ -10,8 +10,8 @@
  * frame.
  *
  * That is the point: paint reactivity is runtime-INDEPENDENT. A `live()` channel
- * bakes a per-item thunk at lower time and `paintSVG` calls it in Solid JSX
- * attribute position regardless of any runtime, so Solid tracks whatever signals
+ * bakes a per-item thunk at lower time and `paintSVG` calls it in a Solid
+ * render effect regardless of any runtime, so Solid tracks whatever signals
  * the thunk reads and patches only that one attribute. Here the signals are a
  * RAW Solid `createSignal` (imported straight from `solid-js`, not a gofish
  * input primitive) and a gofish `timer()` read inside `live()`.

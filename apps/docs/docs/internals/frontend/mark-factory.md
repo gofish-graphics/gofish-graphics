@@ -6,6 +6,8 @@ status: draft
 covers:
   - packages/gofish-graphics/src/ast/withGoFish.ts
   - packages/gofish-graphics/src/ast/channels.ts
+  - packages/gofish-graphics/src/ast/columns.ts
+  - packages/gofish-graphics/src/ast/marks/rowMarks.ts
   - packages/gofish-graphics/src/ast/marks/chart.ts
   - packages/gofish-graphics/src/ast/marks/markResult.ts
   - packages/gofish-graphics/src/ast/constraints/relationalPaint.ts
@@ -381,6 +383,111 @@ empty scope's `.mark(...)`: over rows it fuses, over marks it connects them
 a `layer([...])` child or the mark of a flow, and a chain sits in each of
 them by the same rule as a chart.
 
+### One node for many rows
+
+`chart(rows).flow(scatter({ x, y })).mark(circle({ r }))` draws the circle
+once per row, and nothing in it asks for the circles one by one. So the
+circle is one node that holds every row (`GoFishNode.rowCount`), instead of
+a node per row that every pass visits and the solver places (#1009). It is
+the same mark by the same rules, and a spec does not say which it is.
+
+A shape that can hold rows is written once, over rows, and a mark of one row
+is the case where there is one. `createMark(Ellipse, channels, "ellipse", { overRows: true })` says that the shape is written that way. Its channels may
+then be **columns** (`columns.ts`): a `DataColumn` is a data value of one
+quantity whose numbers are a `Float64Array`, and a `CodeColumn` holds
+anything else, a color above all, as an integer code per row and the list of
+the distinct values, in the order they first appear. The shape reads a
+channel with `at(value, row)`, and what it declares once for the whole mark
+(its type, its paints) with `rangeOf` and `valuesInOrder`. A value that is
+the same in every row is not a column, and `at` gives it back as it is, so
+the body does not ask which it has. `circle`, `ellipse`, `rect`, `blank` and
+`text` hold rows.
+
+`createMark` reads each row's channels with the rules above, over the group the
+row's mark is drawn for (one row of the data, or several under a `scatter` with
+a `by`). `inferOver` (`channels.ts`) reads a column, or a function of a row,
+over every group in one pass, so no group's list is made for it. An expression
+with steps is read a group at a time. Either way the result is a `PerGroup`
+(what each group gave, and how that is made a value), and `channelOver` makes
+it a column. The operator's own positions are read the same way. Where there
+is a node per group after all, its layout function is given the values as
+lists. The
+operator gives the node its positions as a column on each axis, the centers
+in `ownDims`. So a circle with rows under a scatter is `circle({ cx, cy, r
+})` with columns: its own data places it, and the scatter's layer has one
+child and no constraint.
+
+The passes read the node like this:
+
+- Its **type** covers the rows' values, and its **claim** is the envelope of
+  the rows' claims (`centeredExtent` in `extent.ts`). A size in data reaches
+  half of itself on each side of the row's datum, whether it is a glyph's or
+  a length of the axis.
+- A **text** is as big as its glyphs, which no option states, so the shape tells
+  the node the measured box of each row (`GoFishNode.measuredBox`). The claim is
+  then the hull of the rows' boxes, each centered at its datum, in pixels. Each
+  distinct text is measured once. The texts need one font: when the font is read
+  from a column, there is a node per row.
+- **Layout** runs the shape's `layout` once per row and keeps the boxes in
+  one array. The node's box is the box around them, and `rowDims(row)` is
+  one row's. On an axis with no scale every row sits at the origin, where the
+  solver puts a node per row (it reads a data position at σ 0).
+- **Lowering** makes one item that holds the rows' boxes and styles as numbers
+  (see [Items held as numbers](/internals/core/rendering#items-held-as-numbers)),
+  or runs `lower` once per row where a row needs an item of its own. Either way each
+  row has its own datum (`rowDatum`) and an id, the node's `uid` and the row
+  (`rowId`; `drawerOf` reads both back off it). A coordinate space that
+  leaves out what lies past its frame, or behind its surface, leaves out rows.
+- A row that some channel has **no value** in draws nothing
+  (`INTERNAL_emitNothing`, given the row), and a connector still goes
+  through its place. In a `DataColumn` such a row is NaN, and `at` reads it as
+  undefined. If the size is what is missing, the row does what a mark with no
+  size does. It claims nothing, and layout gives it the room of the whole plot,
+  centered on its datum. Where that room has no size (a coordinate space with no
+  `w` or `h`), the row has no place, and the node's box leaves it out.
+- A **connector** goes through one point per row of each operand, so a line
+  over ten thousand rows has one operand.
+
+The rows and their columns are one object, `HeldRows` (`marks/rowMarks.ts`), which
+the node is given. The rows are the operator's `Split`, so a row's datum, a list,
+is made when a hit, a tooltip or a function asks for it, and is the same list
+each time. In a live chart it outlives the node: a re-run that has the same
+rows and the same channels gives the new node the same object, and with it the last
+run's boxes and display item ([What a re-run
+keeps](/internals/frontend/reactivity#what-a-re-run-keeps)).
+
+`oneMark` in `marks/rowMarks.ts` decides whether the mark is one node, when
+an operator that can place rows (`OperatorConfig.placesRows`, which only
+`scatter` has) meets a mark that can hold them. Its comment lists every case
+that needs a node per row, with the reason: a `.transition()`, a
+`.translate()` or a `.cut()`, a scatter with `overlap` or a span, a position
+on one axis or at a category, a size that is a share of a room, and so on. In each of them it
+returns why (`needsNodes`), and the operator builds a node per row. A mark
+is also a node per row where something further out matches marks one by one:
+a `time.sequence`, or a `.transition()` on what the mark is part of
+(`LayerContext.oneByOne`, which the operator or the modifier sets on the
+scope it builds its marks in).
+
+Everything else that reads marks reads a **mark**, not a node: a node, and
+which of its rows (`MarkAt` in `_ref.tsx`; `marksOf(node)` lists them). So a
+modifier can have a second form, `ModifierConfig.applyRows`, which is given
+the one node and the data of every row. `modifiedLeaf` puts it on the mark's
+record over rows, so the modified mark holds rows too:
+
+- `.name()` files the one node, and a selection has one ref per row (see [Name
+  Resolution](/internals/core/names-and-scoping)).
+- `.zOrder()` with a callback gives each row a place among the node's rows,
+  and `.hidden()` with one hides rows. A constant sets the node.
+- `.tooltip()` in a static drawing gives each row a `title`. In a live chart it
+  records one request for the node, whose rows, keys and content are made
+  for a row when they are read.
+- `.label()` keeps one label spec on the node, and the label pass makes one label
+  node that holds a label for each row (see
+  [Labels](/internals/frontend/labels#one-label-node-for-many-rows)).
+
+A modifier with no such form gives the mark no record over rows, so the mark is
+a node per row.
+
 ## `.name()`, `.label()`, `.zOrder()`, and `.translate()`
 
 `createMark` returns a `NameableMark`, which is the base mark plus chainable
@@ -418,30 +525,28 @@ methods:
 - `mark.tooltip(fields?)`, in a static drawing, writes on every produced
   node the rows a box describing it would show, as the node's `title`. In
   a live chart, which paints no titles, it records on every node a request:
-  its rows, a key from its call and its data, and the rows its box shows when the call
+  for each row the node holds, its rows, a key from its call and its data, and the rows its box shows when the call
   names its fields (checked there, so a missing field fails the render);
   without a list, the rows are made only for the focused node. On a mark
   that is another mark, moved (`.translate`) or with others attached to it
   (`attach`, `.anchors`), the tooltip is that mark's, wherever it is in the
   chain (`marks/describedMark.ts`). The mark
-  also reads its chart's focus, so a change of focus re-runs the chart, and
-  a chart whose resolve read no focus lowers no tooltip layer
-  (`hasTooltips`). The render lowers the box after the labels, as a layer over its selection (`tooltipLayer` in
-  `ast/tooltip/tooltip.ts`, through `lowerSelectionLayers`, see
-  [Labels](/internals/frontend/labels)): it takes the requests off the
-  tree, hands the chart's focus every mark with a tooltip, selects the first mark
-  with the focused key, and draws a box beside it on the render root, so
-  the box paints over the marks, their labels and the chrome. With no focus
-  nothing is lowered. The box is ordinary marks (an `enclose` of two
-  `spread` columns of `text`), and it is ink (`inkOn`) that takes no
-  pointer. A post-solve constraint, `tooltipPlace` (`place.ts`, run after
-  `labelPlace`), seats it: right of the mark, else left, centered on its
+  also registers its chart's focus, the input a pointer moves
+  (see [Reactivity](/internals/frontend/reactivity)). The box is not in the
+  chart's tree. `tooltipItems` (`ast/tooltip/tooltip.ts`) draws it over the
+  chart on screen, when the focus changes and at the end of a render that has
+  one, so opening it moves nothing and the chart is not laid out again
+  ([The kept frame](/internals/core/rendering#the-kept-frame)). It paints over
+  the marks, their labels and the chrome. The box is ordinary marks (an
+  `enclose` of two `spread` columns of `text`), laid out alone, and no
+  pointer lands on it. It describes the first mark with the focused key, which
+  it reads through a ref made as `selectAll` makes one. That ref is in no
+  tree, so it stands on the canvas: its box is where the chart draws the mark,
+  through a coordinate space too. `seatBeside` (`place.ts`) says where the box
+  goes: right of the mark, else left, centered on its
   row; else under or over it, flush with its end; else moved into the
-  graphic's box. On a row of a line it seats the box beside the row's
-  point instead, with a marker on the point (see
-  [Reactivity](/internals/frontend/reactivity)). The box and the marker are
-  overlays (`GoFishNode.overlay`): no pointer lands on them, and the canvas
-  is sized without them. The row values come from `content.ts`:
+  graphic's box. On a row of a line it goes beside the row's
+  point instead, with a marker on the point. The row values come from `content.ts`:
   with no list, every field with one value on the mark's rows, and a size
   or position channel's field with the value it draws, inferred as the
   channel infers it (a sum for a size). On a node drawn through its rows
@@ -761,9 +866,11 @@ plus a connector tier —
 
 The anchor tier is invisible in the strong sense: a `blank` node is a hidden
 rect, and the bake stops at a hidden node no compositor reads, so it lowers to
-no display items at all (see [Render Pass 4](/internals/layout/passes)). The one
-anchor per row costs layout and a `selectAll` target but no DOM element and no
-hit-test entry. Never painting is the blank's own: a label on it shows unless
+no display items at all (see [Render Pass 4](/internals/layout/passes)). The
+anchors are one node that holds the rows where nothing needs one each (see
+[One node for many rows](#one-node-for-many-rows)), and a connector goes
+through a point per row of it. They cost layout but no
+DOM element and no hit-test entry. Never painting is the blank's own: a label on it shows unless
 the blank is `.hidden()`. Since no option makes it paint, `blank()` takes no paint-only
 options (no stroke or corner radius); its `fill` stays only to seed the color
 scale.
@@ -1000,10 +1107,7 @@ GoFish's twist is that a mark also produces a node in a layout AST rather
 than a render directly, and the channel set is smaller (`size`, `pos`,
 `color`) — Encodable's vega-lite-flavored channel taxonomy is richer.
 [The Operator Factory](/internals/frontend/operator-factory) extends the same pattern
-to layout operators (split + per-partition application). Operator channels add
-one layout-only wrinkle: entry-position channels may opt into categorical
-`discrete` placement, which produces layout slots rather than datum-scaled
-positions.
+to layout operators (split + per-partition application).
 
 ## Pointers
 

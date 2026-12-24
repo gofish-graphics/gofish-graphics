@@ -23,11 +23,10 @@ import {
   CONTINUOUS,
   originIs,
   crossSectionOf,
-  withProfile,
+  withDeferredProfile,
 } from "../underlyingSpace";
 import {
-  add,
-  constant,
+  affine,
   field,
   lowerEnvelope,
   record,
@@ -71,7 +70,7 @@ const seatedCrossSection = (
   const cs = crossSectionOf(s);
   if (atOwnData(s, seat)) return cs;
   const by = -s.dataInterval.min;
-  return add(cs, constant({ min: by, max: by }, cs.domain));
+  return affine(cs, 1, { min: by, max: by });
 };
 
 /** The children of an overlay of `conts` whose result has origin `origin`
@@ -90,28 +89,29 @@ export const seatedUnion = (
   seat: Seat,
   origin: Origin
 ): Interval.Interval =>
-  Interval.unionAll(
-    ...counted(conts, origin).map((s) => seatedInterval(s, seat))
-  );
+  Interval.unionAll(counted(conts, origin).map((s) => seatedInterval(s, seat)));
 
 /** The cross-section of an overlay: at each u, the union of the seated
  *  cross-sections of the children that count, as {@link seatedUnion} is the
- *  union of their intervals. */
+ *  union of their intervals. It is built when something reads it, which an
+ *  overlay itself never does. */
 const seatedProfileUnion = (
   conts: CONTINUOUS_TYPE[],
   seat: Seat,
   origin: Origin
-): Fun<Interval.Interval> | undefined => {
+): (() => Fun<Interval.Interval>) | undefined => {
   const children = counted(conts, origin);
   // Children with no profile are boxes, and the union of boxes is the box of
   // the union, which the interval already is. Skipping them saves building
   // a constant function per child of a large overlay (a scatter's points).
   if (!children.some((s) => s.profile !== undefined)) return undefined;
-  const parts = children.map((s) => seatedCrossSection(s, seat));
-  return record({
-    min: lowerEnvelope(parts.map((p) => field(p, "min"))),
-    max: upperEnvelope(parts.map((p) => field(p, "max"))),
-  });
+  return () => {
+    const parts = children.map((s) => seatedCrossSection(s, seat));
+    return record({
+      min: lowerEnvelope(parts.map((p) => field(p, "min"))),
+      max: upperEnvelope(parts.map((p) => field(p, "max"))),
+    });
+  };
 };
 
 /**
@@ -140,7 +140,7 @@ function overlay(
   const profile = seatedProfileUnion(conts, seat, origin);
   return mirrored(
     withCells(
-      profile === undefined ? space : withProfile(space, profile),
+      profile === undefined ? space : withDeferredProfile(space, profile),
       mergeCells(conts.map((s) => s.cells))
     ),
     origin !== "none" && allMirrored(conts)
@@ -293,7 +293,7 @@ function overlayClaim(
       .filter((c) => c.extent !== undefined && !isCONTINUOUS(c.space))
       .map(reach)
       .filter((e): e is Extent => e !== undefined);
-    return boxes.length === 0 ? undefined : hullExtent(...boxes);
+    return boxes.length === 0 ? undefined : hullExtent(boxes);
   }
   const above: Pwl.Value[] = [];
   const below: Pwl.Value[] = [];

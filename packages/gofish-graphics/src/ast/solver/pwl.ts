@@ -14,6 +14,7 @@
  * Ported from the symbolic layout kernel (layout-engine-prototype `affine.ts`
  * and `piecewise.ts`, #1176), whose layout solve works in the same values.
  */
+import { maxOf, pushAll } from "../../util/arrays";
 
 /** The line `slope·σ + intercept`. */
 export type Affine = {
@@ -301,7 +302,28 @@ export function compose(f: Value, g: Value): Value {
  *  slope order each line enters and leaves the envelope once, so one pass
  *  over a stack keeps the lines that bound it (a monotone hull). */
 function hull(lines: readonly Segment[], lo: number, hi: number): Segment[] {
-  const sorted = [...lines].sort(
+  // A line below another at 0 that rises no faster is never above it. The
+  // highest at 0 and the steepest leave most lines out before the sort.
+  let [highest, steepest] = [lines[0], lines[0]];
+  for (const line of lines) {
+    const [slope, height] = [line.slope, line.intercept];
+    if (
+      height > highest.intercept ||
+      (height === highest.intercept && slope > highest.slope)
+    )
+      highest = line;
+    if (
+      slope > steepest.slope ||
+      (slope === steepest.slope && height > steepest.intercept)
+    )
+      steepest = line;
+  }
+  const under = (line: Segment, top: Segment) =>
+    line !== top && line.slope <= top.slope && line.intercept <= top.intercept;
+  const kept = lines.filter(
+    (line) => !under(line, highest) && !under(line, steepest)
+  );
+  const sorted = kept.sort(
     (a, b) => a.slope - b.slope || b.intercept - a.intercept
   );
   const stack: { line: Segment; start: number }[] = [];
@@ -360,7 +382,7 @@ export function envelope(vs: readonly Value[]): Value {
       while (segments[next[i]].to <= from) next[i]++;
       return segments[next[i]];
     });
-    out.push(...hull(active, from, to));
+    pushAll(out, hull(active, from, to));
     from = to;
   }
   return fromSegments(out);
@@ -481,7 +503,7 @@ export const approxEqual = (a: Value, b: Value, tolerance = 1e-6): boolean => {
   const breaks = [...segmentsOf(a), ...segmentsOf(b)]
     .map((s) => s.to)
     .filter(Number.isFinite);
-  const last = Math.max(1, ...breaks);
+  const last = maxOf(breaks, 1);
   return [0, 1, ...breaks, last + 1].every(close);
 };
 

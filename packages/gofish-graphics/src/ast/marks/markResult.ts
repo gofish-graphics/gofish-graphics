@@ -150,6 +150,15 @@ export class LayerContext {
    */
   readonly straightline: Straightline | undefined;
 
+  /**
+   * Whether the marks built in this scope are matched one by one by
+   * something around them, so each is a node of its own (`oneMark` in
+   * rowMarks.ts): a `time.sequence` moves a mark from one keyframe to the
+   * next, and a `.transition()` animates each mark of what it is chained on.
+   * It is carried as the registrar is.
+   */
+  readonly oneByOne: boolean;
+
   constructor(
     readonly parent?: LayerContext,
     registrar?: Registrar,
@@ -162,7 +171,15 @@ export class LayerContext {
     this.straightline = parent
       ? parent.straightline
       : (straightline ?? scopedStraightline());
+    this.oneByOne = parent?.oneByOne ?? false;
     parent?.kids.push(this);
+  }
+
+  /** This same registry, for marks that are matched {@link oneByOne}. */
+  matchedOneByOne(): LayerContext {
+    return this.oneByOne
+      ? this
+      : Object.create(this, { oneByOne: { value: true } });
   }
 
   /** A fresh registry nested in this one. */

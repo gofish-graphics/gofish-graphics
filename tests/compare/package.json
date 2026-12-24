@@ -1,0 +1,33 @@
+{
+  "name": "gofish-compare",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.6.0+sha512.3ef68f951cb111ac204b4a5a16f0b2ddf0da56a96e0413e81d855d9f0b55ef926714709028e1cd00c405c2c5fb7b9e8ec4dc46777c805d0373c2f2ff00fd20ec",
+  "description": "Times GoFish next to other visualization tools on large data. Not part of the pnpm workspace.",
+  "scripts": {
+    "compare": "tsx run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@duckdb/duckdb-wasm": "1.33.1-dev136.0",
+    "@genome-spy/core": "1.4.0",
+    "@observablehq/plot": "0.6.19",
+    "@uwdata/flechette": "2.9.0",
+    "@uwdata/vgplot": "0.36.0",
+    "apache-arrow": "15.0.2",
+    "solid-js": "1.9.21",
+    "uplot": "1.6.32",
+    "vega": "6.4.3",
+    "vega-lite": "6.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/pngjs": "6.0.5",
+    "playwright": "1.64.0",
+    "pngjs": "7.0.0",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  }
+}

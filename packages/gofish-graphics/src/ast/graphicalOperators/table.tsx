@@ -6,6 +6,7 @@ import { layer } from "./layer";
 import { createGridConstraint } from "../constraints/grid";
 import type { Gap } from "../constraints/gap";
 import { childSlots } from "../constraints/shared";
+import { rowIdsOf, Split } from "../rowTable";
 import { splitEntries, type SplitBy } from "../datumProjection";
 import { fieldNameOf } from "../data";
 import type { OrdinalKey } from "../underlyingSpace";
@@ -112,29 +113,28 @@ export const table = createOperator<any, TableOptions>(Table, {
       );
     const cols = splitEntries(by.x, d);
     const rows = splitEntries(by.y, d);
-    // One pass over the rows: each row's row key, then each column's rows
-    // into their cells, which are made first, every one, in row-major order,
-    // each keyed by its place in that order. A cell is found by its column
-    // key and then its row key, never by a string of the two: keys may hold
+    // Each row's place among the row keys, then each column's rows divided
+    // by it. There is a cell for every pair, in row-major order, keyed by its
+    // place in that order, never by a string of its two keys: keys may hold
     // any text ("6-15", "-5").
-    const rowOf = new Map<unknown, unknown>();
-    for (const [rowKey, rowRows] of rows)
-      for (const r of rowRows) rowOf.set(r, rowKey);
-    const cellOf = new Map<unknown, Map<unknown, any[]>>(
-      [...cols.keys()].map((colKey) => [colKey, new Map()])
+    const colGroups = [...cols.values()];
+    const ids = rowIdsOf([...colGroups, ...rows.values()]);
+    const rowOf = new Map<unknown, number>();
+    ids.slice(colGroups.length).forEach((group, i) => {
+      for (let j = 0; j < group.length; j++) rowOf.set(group[j], i);
+    });
+    const cellsOf = colGroups.map((group, c) =>
+      Split.by(
+        group,
+        Int32Array.from(ids[c], (id) => rowOf.get(id) ?? -1),
+        [...rows.keys()]
+      )
     );
-    const entries = new Map<number, any[]>();
-    for (const rowKey of rows.keys())
-      for (const colKey of cols.keys()) {
-        const cell: any[] = [];
-        cellOf.get(colKey)!.set(rowKey, cell);
-        entries.set(entries.size, cell);
-      }
-    for (const [colKey, colRows] of cols)
-      for (const r of colRows)
-        if (rowOf.has(r)) cellOf.get(colKey)!.get(rowOf.get(r))!.push(r);
+    const entries: [number, any[]][] = [];
+    for (let r = 0; r < rows.size; r++)
+      for (const cells of cellsOf) entries.push([entries.length, cells.at(r)]);
     return {
-      entries,
+      entries: Split.of(entries),
       layoutOpts: {
         colKeys: [...cols.keys()],
         rowKeys: [...rows.keys()],

@@ -13,6 +13,7 @@ covers:
   - packages/gofish-graphics/src/serialize/toJSON.ts
   - packages/gofish-graphics/src/serialize/fromJSON.ts
   - packages/gofish-graphics/src/serialize/registry.ts
+  - packages/gofish-graphics/src/serialize/bridgeRef.ts
   - packages/gofish-graphics/src/ast/wire.ts
   - packages/gofish-python/scripts/generate.ts
 ---
@@ -1426,9 +1427,13 @@ rows_b64)`, which decodes the ref sentinels in the rows, calls the
   encode builds the item type from the values by one rule at every depth.
   Python wraps a dataframe's columns as one struct column without copying
   them (`_records_table` in `arrow_utils.py`), and a list goes through
-  `pa.array` of its items. The JS decode reads a struct column a field at a
-  time, from its child vectors (`listOf` in `arrowDecode.ts`), so a table
-  of records costs what one column per field cost.
+  `pa.array` of its items. The JS decode is the one `chart(table)`
+  reads an Arrow table with (`Serialize.listOfVector`, in `ast/arrow.ts`). A
+  struct column stays columns: each child vector is converted when it is
+  first read, and the row objects are made only if something reads a row
+  (see [Columns behind the
+  rows](/internals/core/underlying-space#columns-behind-the-rows)). A bridge
+  call walks its rows for refs, so it does make them.
 - **Column types cross both ways.** The decode attaches each record field's
   type with `Serialize.setColumnTypes`, and the encode reads the types the
   list carries (`getColumnTypes`) to pick each column's Arrow type. So a
@@ -1446,7 +1451,7 @@ rows_b64)`, which decodes the ref sentinels in the rows, calls the
   a group's refs reach, `rowsReached`), never a fresh untyped copy. A list inside a record carries its own types, for the
   fields of its records. A `typed` entry for a column (the `values` on the
   table reference) replaces its decoded type, integer included.
-- **Values.** The decode converts each column once by its Arrow type: a
+- **Values.** The decode converts each column at most once, by its Arrow type: a
   tz-aware timestamp becomes epoch milliseconds and marks the column as a
   time (`Unit.time({ zone })` in its zone);
   a naive timestamp or a date is a wall-clock value, so it becomes an ISO
@@ -1460,8 +1465,9 @@ rows_b64)`, which decodes the ref sentinels in the rows, calls the
   reply carries as it does a JS function's, so a derive's result and an
   accessor's result hold epoch milliseconds. A derive's lambda always gets a
   list: data flows as a list, and a split with no `by` hands on `[row]`. A
-  list becomes a plain array, a struct a plain object, a 64-bit integer a JS
-  number, and a null stays `null`. No `typed` entry names a value inside a list or a
+  list becomes a plain array, a struct a plain object, a 64-bit integer or a
+  decimal a JS number, a time of day or a duration a number in the column's
+  own unit, and a null stays `null`. No `typed` entry names a value inside a list or a
   struct, so a time there decodes to epoch milliseconds (a naive timestamp
   or a date read in UTC, as a chart with no zone reads it), and a list of
   structs, a list of rows, carries its own column types (`Unit.time({ zone })`

@@ -523,6 +523,8 @@ This is where the actual positioning and sizing happens. Each node's `layout` fu
 
 It applies layout algorithms (stacking, positioning, etc.), calculates intrinsic dimensions for each node, and handles nested layouts and complex arrangements.
 
+A mark that [holds rows](/internals/frontend/mark-factory#one-node-for-many-rows) runs its shape's `layout` once per row, with the row's place on each axis read from its center column (`joinRows`). Its boxes are kept in one array, and its own box is the box around them.
+
 #### Axis direction
 
 Layout stores every node's geometry (its local box, its translate, its bbox ledger)
@@ -1208,9 +1210,7 @@ a shape's outline, drawn past its box: the drawing is the hull of the root's
 box, of every ink child's box, and of every node's box grown by its outline.
 A coordinate space's box stands for its interior, and a node that clips its
 content to its box (an `intersect`, `subtract` or `atop` composite: `GoFishNode.clipsToBox`)
-draws nothing past it. An overlay (`GoFishNode.overlay`: a tooltip's box and
-the marker on a line's point) is drawn over the graphic and left out, so
-opening a tooltip never resizes the canvas. The claim walk records the layers that found ink
+draws nothing past it. The claim walk records the layers that found ink
 children on the render session, and layout records whether a shape draws an
 outline, so a render with neither skips the walk. A literal start or
 pixel offset (`spread({ y: 50 })`, `.translate()`) moves a box, and its claim
@@ -1357,7 +1357,7 @@ helper, which falls back to the box when the node does not answer, except
   its outline. Only the shape form of `line` built from rows answers it
   (`Band`), with each row on its drawn edge; a ribbon is a region and a line
   drawn from a function has no rows, so neither does. A tooltip seats a
-  row's box beside its point (`tooltipPlace`). It has no fallback.
+  row's box beside its point (`seatBeside`). It has no fallback.
 
 - A node definition may pass a `geometry` function next to `lower`. `ellipse`
   answers with the circle of its larger radius and its sampled outline,
@@ -1469,7 +1469,8 @@ constraint (`labels/placeStep.ts`), another step the solver never sees:
 `applyConstraints` runs it last, after `overlap`, when the labeled marks and
 the labels a position string placed are where they land. It reads each
 labeled mark's `outline` through its `ref()`, picks each label's first free
-candidate spot, and writes the label's box with `setExtent`. A node definition
+candidate spot, and writes the boxes into the label nodes, one for each row
+(`GoFishNode.seatRows`). A node definition
 may also pass `labelPlacement`, where a `.label()` with no `placement` goes on
 it: a strategy by convention, or `"outline"`, read from its outline when the
 label is placed. After the root's layout, `gofish.tsx` prints one note for the
@@ -1652,7 +1653,7 @@ per-shape transform. See [Rendering](/internals/core/rendering).
 **Location**: `src/ast/gofish.tsx` (`render()`), `src/ast/displayList/lower.ts`
 
 ```typescript
-const paintBaked = () => lowerToDisplayList(child).map(paintSVG);
+const svg = paintSVG(lowerToDisplayList(child), interactive);
 ```
 
 `lowerToDisplayList(child)` bakes the resolved tree into a globally z-ordered list of
@@ -1766,12 +1767,12 @@ space it was given. Its corner radii follow SVG's rule (`cornerRadii`): one of
 anchored to the box starts at the corner of the box drawn, not the space given:
 a shape that draws inside its layout box (an inset `rect` or `region`, a ribbon
 drawn in by its `inset`) resolves its paints over the box it draws, through the
-`toPageBox` its `lower` is given.
+`toPageBox` its `lower` is given. A mark that holds rows runs its `lower` once per
+row, with that row's box and datum.
 
-A single backend then paints each item. `paintSVG`
-(`src/ast/displayList/paintSVG.tsx`) emits SolidJS JSX for the live path; its
-pure-string sibling `displayListToSVG` (in `gofish-ir`) emits markup with no DOM. Both
-consume the **same** list and a cross-check test keeps them in lockstep. Because items
+A single backend then paints the items: the SVG writer in `gofish-ir` turns them into
+markup, with no DOM. `paintSVG` (`src/ast/displayList/paintSVG.ts`) has the browser
+parse it for the live path, and `displayListToSVG` returns it as a document. Because items
 are in final absolute pixels, painting is verbatim — a `rect` item becomes
 `<rect x y width height …/>`. See [Rendering](/internals/core/rendering) for the IR's
 item kinds (`rect`/`ellipse`/`path`/`text`/`image`/`group`/`composite`) and the
@@ -1877,7 +1878,7 @@ This creates:
 2. **Axes**: already part of the node tree (elaborated during layout), so
    the category labels, the y tick marks, and the axis titles lower alongside the
    bars — nothing axis-related is drawn separately.
-3. **Paint**: `paintSVG` turns each `rect` item into `<rect x y width height …/>`;
+3. **Paint**: the SVG writer turns each `rect` item into `<rect x y width height …/>`;
    the whole list paints directly under the `<svg>` with no flip group.
 
 ## Debug Support

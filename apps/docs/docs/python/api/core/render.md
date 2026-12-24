@@ -17,7 +17,7 @@ chart(seafood, axes=True).flow(spread(by="lake", dir="x")).mark(
 ## Signature
 
 ```python
-ChartBuilder.render(w=800, h=600, axes=None, legend=None, debug=False, strict=False)
+ChartBuilder.render(w=800, h=600, axes=None, legend=None, debug=False, strict=False, renderer=None)
 ```
 
 `layer([...])` (a mark), `.layer(...)` chains (`LayerBuilder`) and bare marks take the
@@ -26,14 +26,15 @@ case.
 
 ## Parameters
 
-| Parameter | Type                   | Default | Description                                                                                                                                                                                                               |
-| --------- | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `w`       | `int`                  | `800`   | Width of the whole graphic in pixels, axes, titles and legend included                                                                                                                                                    |
-| `h`       | `int`                  | `600`   | Height of the whole graphic in pixels, axes, titles and legend included                                                                                                                                                   |
-| `axes`    | `bool \| dict \| None` | `None`  | Auto-generate axes, labels, and legends; same shape as `chart(axes=...)`. Overrides the outermost chart's `axes` only. Unset, the chart's own `axes` option decides.                                                      |
-| `legend`  | `bool \| dict \| None` | `None`  | The legend block: `True`, `False`, or a dict such as `{"side": "top"}`; see [chart › Legend](/python/api/core/chart#legend). Unset, the default (`True`) applies. A `chart()` option of the same name wins over this one. |
-| `debug`   | `bool`                 | `False` | Whether to enable debug rendering                                                                                                                                                                                         |
-| `strict`  | `bool`                 | `False` | Whether a note in `widget.diagnostics` is raised as an error instead. See [Diagnostics](#diagnostics) below.                                                                                                              |
+| Parameter  | Type                        | Default | Description                                                                                                                                                                                                               |
+| ---------- | --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `w`        | `int`                       | `800`   | Width of the whole graphic in pixels, axes, titles and legend included                                                                                                                                                    |
+| `h`        | `int`                       | `600`   | Height of the whole graphic in pixels, axes, titles and legend included                                                                                                                                                   |
+| `axes`     | `bool \| dict \| None`      | `None`  | Auto-generate axes, labels, and legends; same shape as `chart(axes=...)`. Overrides the outermost chart's `axes` only. Unset, the chart's own `axes` option decides.                                                      |
+| `legend`   | `bool \| dict \| None`      | `None`  | The legend block: `True`, `False`, or a dict such as `{"side": "top"}`; see [chart › Legend](/python/api/core/chart#legend). Unset, the default (`True`) applies. A `chart()` option of the same name wins over this one. |
+| `debug`    | `bool`                      | `False` | Whether to enable debug rendering                                                                                                                                                                                         |
+| `strict`   | `bool`                      | `False` | Whether a note in `widget.diagnostics` is raised as an error instead. See [Diagnostics](#diagnostics) below.                                                                                                              |
+| `renderer` | `"svg" \| "canvas" \| None` | `None`  | What draws the marks. Unset, GoFish chooses mark by mark. See [Renderer](#renderer) below.                                                                                                                                |
 
 Returns a `GoFishChartWidget`.
 
@@ -71,6 +72,24 @@ debugging or testing:
 
 ```python
 chart(seafood).flow(spread(by="lake", dir="x")).mark(rect(h="count")).to_ir()
+```
+
+## Renderer
+
+By default, GoFish chooses mark by mark, as in JS (see
+[render › Renderer](/js/api/core/render#renderer)): a mark that draws 5,000
+rows or more, a line through 5,000 points or more, or a mark's labels when it
+draws 5,000 or more, is drawn on a `<canvas>`, and everything else is SVG.
+`renderer="svg"` draws the whole chart as SVG. `renderer="canvas"` puts every
+mark that a canvas can draw on one, and its labels where a canvas can draw them.
+A `text` mark that draws many rows, as in a `scatter`, goes on a canvas as labels do.
+A text in a `spread` and a single text are SVG. Text on a canvas cannot be selected. Any other value raises an error. [`save` and `to_svg`](/python/api/core/export)
+write the whole chart as SVG with any `renderer`.
+
+```python
+chart(rows).flow(scatter(x="x", y="y")).mark(circle(r=2)).render(
+    w=600, h=400, renderer="svg"
+)
 ```
 
 ## Layout warnings

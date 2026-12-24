@@ -246,5 +246,9 @@ chart(data).flow(scatter(by="lake", x="x", y="y")).mark(circle(r=8))
 - With `by`, each group is positioned at the mean of its members' `x`/`y`.
   Without `by`, every row is positioned individually, and the mark gets the
   one-row group `[row]` (see [spread](./spread#without-by)).
+- `scatter` places marks at numbers, with a `by` or without one. An `x`, `y` or
+  span edge that holds categories is an error. [`spread`](./spread) gives each
+  category a place of its own:
+  `.flow(spread(by="species", dir="x", spacing=Spacing.pitch(80)), scatter(y="mass"))`.
 - Use the range accessors (`x_min`/`x_max`/`y_min`/`y_max`) when a group should span
   an interval rather than sit at a point.

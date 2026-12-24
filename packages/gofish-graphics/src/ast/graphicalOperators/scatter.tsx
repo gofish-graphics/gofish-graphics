@@ -1,6 +1,6 @@
 import { axisOverrideOf, GoFishNode } from "../_node";
 import type { AxisOptions } from "../gofish";
-import { MaybeValue, type PositionValue } from "../data";
+import type { MaybeValue } from "../data";
 import {
   FancyDims,
   type Direction,
@@ -22,6 +22,8 @@ import { Constraint, type ConstraintSpec } from "../constraints";
 import { axisName, childSlots } from "../constraints/shared";
 import { createOverlapConstraint } from "../constraints/overlap";
 import type { Overlap } from "../../families/overlap";
+import { PerGroup } from "../columns";
+import { needsNodes, type NeedsNodes, type RowPlaces } from "../marks/rowMarks";
 
 const unwrapLodashArray = function <T>(value: T[] | Collection<T>): T[] {
   if (typeof value === "object" && value !== null && "value" in value) {
@@ -32,15 +34,15 @@ const unwrapLodashArray = function <T>(value: T[] | Collection<T>): T[] {
 
 export type ScatterProps = {
   key?: string;
-  x?: PositionValue[];
-  y?: PositionValue[];
+  x?: MaybeValue<number>[];
+  y?: MaybeValue<number>[];
   /** Range form: position each child so it spans [xMin[i], xMax[i]] in data space. */
   xMin?: MaybeValue<number>[];
   xMax?: MaybeValue<number>[];
   yMin?: MaybeValue<number>[];
   yMax?: MaybeValue<number>[];
   /** Per-child placement by axis name; see {@link ScatterOptions}. */
-  dims?: AxisDims<PositionValue[]>;
+  dims?: AxisDims<MaybeValue<number>[]>;
   alignment?: Alignment;
   /** How children on a free axis keep clear of each other; see
    *  {@link ScatterOptions.overlap}. */
@@ -76,7 +78,7 @@ const SCATTER_DIMS: AxisDimsForm = {
  */
 function scatterAxes(
   xy: Pick<ScatterProps, "x" | "y" | "xMin" | "xMax" | "yMin" | "yMax">,
-  dims: AxisDims<PositionValue[]> | undefined,
+  dims: AxisDims<MaybeValue<number>[]> | undefined,
   scope: AxisScope,
   count: number
 ): AxisPlacement[] {
@@ -165,11 +167,11 @@ function assertLinearSpace(scope: AxisScope): void {
 function placedChildren(
   children: GoFishAST[],
   xy: Pick<ScatterProps, "x" | "y" | "xMin" | "xMax" | "yMin" | "yMax">,
-  dims: AxisDims<PositionValue[]> | undefined
+  dims: AxisDims<MaybeValue<number>[]> | undefined
 ): {
   children: GoFishAST[];
   xy: Pick<ScatterProps, "x" | "y" | "xMin" | "xMax" | "yMin" | "yMax">;
-  dims: AxisDims<PositionValue[]> | undefined;
+  dims: AxisDims<MaybeValue<number>[]> | undefined;
 } {
   const count = children.length;
   const perChild = (a: unknown): a is unknown[] =>
@@ -192,6 +194,59 @@ function placedChildren(
       dims === undefined ? undefined : mapAxisDims(dims, pick, SCATTER_DIMS),
   };
 }
+
+/**
+ * How a scatter places its marks when each is centered at one datum on both
+ * axes, so one mark can hold all of them (`RowPlaces`): the mark takes the
+ * positions as its own centers, as `circle({ cx, cy })` does, and the
+ * scatter's layer places nothing.
+ */
+const placesRows = (
+  options: ScatterOptions,
+  count: number
+): RowPlaces | NeedsNodes => {
+  const { key, x, y, xMin, xMax, yMin, yMax, dims, overlap, axes, ...box } =
+    options as ScatterProps;
+  if (overlap !== undefined)
+    return needsNodes("the scatter moves its marks apart");
+  if ([xMin, xMax, yMin, yMax].some((ends) => ends !== undefined))
+    return needsNodes("the scatter places its marks across a span");
+  const centers = [x, y].filter((c) => c !== undefined) as any[];
+  let points = true;
+  mapAxisDims(
+    dims ?? {},
+    (values, slot) => {
+      points &&= slot === "center";
+      centers.push(values);
+    },
+    SCATTER_DIMS
+  );
+  if (!points || centers.length !== 2)
+    return needsNodes("the scatter does not center its marks on two axes");
+  // A list the user wrote, or what a channel read.
+  const values = centers.map((c) =>
+    Array.isArray(c) ? new PerGroup(c) : c
+  ) as PerGroup<any>[];
+  if (!values.every((c) => c instanceof PerGroup && c.length === count))
+    return needsNodes("a position is not one value per row");
+  return {
+    centers: [values[0], values[1]],
+    arrange: async (mark, placed) => {
+      const { alignment: _alignment, ...rest } = box;
+      const node = (await layer({ key, ...rest } as any, [mark])) as GoFishNode;
+      // `dims` names its axes the way the enclosing coordinate space does, so
+      // which center is on which axis waits for the resolveAliases pass.
+      node._elaborateInAxisScope = async (_outer, inner) => {
+        const placement = scatterAxes({ x, y }, dims, inner, count);
+        placement.forEach(({ center }, axis) => {
+          mark.ownDims![axis].center = placed.columns[centers.indexOf(center)];
+        });
+      };
+      if (axes !== undefined) node._axisOverride = axisOverrideOf(axes);
+      return node;
+    },
+  };
+};
 
 const Scatter = createNodeOperator(
   async (
@@ -255,8 +310,8 @@ const Scatter = createNodeOperator(
       const cs: ConstraintSpec[] = [];
       childList.forEach((_, i) => {
         const pos: {
-          x?: PositionValue;
-          y?: PositionValue;
+          x?: MaybeValue<number>;
+          y?: MaybeValue<number>;
           override: boolean;
         } = { override: true };
         const span: {
@@ -319,9 +374,9 @@ const Scatter = createNodeOperator(
  */
 export type ScatterOptions = {
   by?: SplitBy;
-  x?: string | number | PositionValue[];
-  y?: string | number | PositionValue[];
-  dims?: AxisDims<string | number | PositionValue[]>;
+  x?: string | number | MaybeValue<number>[];
+  y?: string | number | MaybeValue<number>[];
+  dims?: AxisDims<string | number | MaybeValue<number>[]>;
   xMin?: string | MaybeValue<number>[];
   xMax?: string | MaybeValue<number>[];
   yMin?: string | MaybeValue<number>[];
@@ -348,8 +403,8 @@ export type ScatterOptions = {
 export const scatter = createOperator<any, ScatterOptions>(Scatter as any, {
   split: ({ by }, d) => splitEntries(by, d),
   channels: {
-    x: { type: "pos", entry: true, discrete: true },
-    y: { type: "pos", entry: true, discrete: true },
+    x: { type: "pos", entry: true },
+    y: { type: "pos", entry: true },
     xMin: { type: "pos", entry: true },
     xMax: { type: "pos", entry: true },
     yMin: { type: "pos", entry: true },
@@ -372,5 +427,6 @@ export const scatter = createOperator<any, ScatterOptions>(Scatter as any, {
   // travel-axis rule, which runs at build time, does not see it.
   // TODO(#838 follow-up): resolve the travel axis by name too.
   arrangement: { kind: "value", positions: scatterPositions },
+  placesRows,
   serialize: "scatter",
 });

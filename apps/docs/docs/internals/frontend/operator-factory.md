@@ -66,9 +66,9 @@ The combinator form, a mark, also gets `.anchors({ ... })` from
 `attachModifiers`, as every mark does (see the mark factory essay).
 It wraps the operator's produced node instead of merging `x`/`y` into the
 operator's own options. That distinction matters for operators like `scatter`:
-`scatter({ by: "lake", x: "lake" }).translate({ y: 50 })` keeps `x: "lake"` as
-scatter's discrete placement encoding, while `y: 50` belongs to the outer
-translation wrapper.
+`scatter({ by: "lake", x: "depth" }).translate({ y: 50 })` keeps `x: "depth"` as
+scatter's placement channel, while `y: 50` belongs to the outer translation
+wrapper.
 
 The operator (traversal) form also gets `.label(accessor, options?)` — see
 section 7 below. Unlike `.translate`, it's operator-form-only: the combinator
@@ -115,8 +115,9 @@ Three pieces:
    is applied in, so a layout that reads an input itself, in its synchronous
    part (`time.sequence`'s clock), registers it with that chart (see
    [Reactivity](/internals/frontend/reactivity)).
-2. **`split(opts, d)`** — partition `d` into an ordered `Map<key, subdata>`.
-   Insertion order matters (it determines layout order). Every piece is a
+2. **`split(opts, d)`** — partition `d` into groups, each with a key: a `Split`
+   (`rowTable.ts`), which reads as an ordered `Map<key, subdata>` and makes a
+   group's list when it is asked for. The order matters (it determines layout order). Every piece is a
    list of the items the split was given, and a split never looks inside an
    item, so an item that is itself an array is still one item. When `by` is
    omitted, the split is by row identity, `chunk(1)` (`splitByOf` applies
@@ -132,8 +133,10 @@ Three pieces:
    bare string), then applies any pipeline ops the accessor carries — see
    [Field expressions](/internals/core/underlying-space#field-expressions-a-pipeline-orthogonal-to-channel-aggregation)
    for the domain-op (`sort`/`reverse`/`bin`) semantics. `by`-string/function
-   callers are unaffected — they carry no ops, so `splitEntries` reduces to
-   the old `Map.groupBy` behavior. A key is a `SplitKey`: a value of the
+   callers carry no ops, so `splitEntries` gives them the groups
+   `Map.groupBy` would. It finds each row's group first, over the data's columns
+   where it has them, and the lists are made only for what reads them (see [Columns behind the
+   rows](/internals/core/underlying-space#columns-behind-the-rows)). A key is a `SplitKey`: a value of the
    field, a `Cell` for a binned key (`field(x).bin(p)`), or a `PolygonCell`
    for a binned struct (`struct({ x, y }).bin(b)`), each of which stands for
    its id.
@@ -158,10 +161,10 @@ throws, so a length is never silently dropped by the wire's key filter.
 Walking `createOperator.ts:391-415`:
 
 1. **Split** — `cfg.split(opts, d)` partitions the input into a
-   `Map<key, subdata>`. (Some operators also return `layoutOpts`, opts the
+   `Split`. (Some operators also return `layoutOpts`, opts the
    split computed that get merged into the layout opts: `table`'s row/column
    labels, or a `stack`'s `origin` when its `by` column has `HasMidpoint`.) Each
-   leaf (always an array) is then re-tagged with `d`'s column types and keys (`copyColumnTypes`,
+   leaf (always an array) is re-tagged, when it is made, with `d`'s column types and keys (`copyColumnTypes`,
    see [Column
    types](/internals/core/underlying-space#column-types-typed-data)): a
    leaf is a fresh sub-array that wouldn't otherwise inherit them, so without
@@ -176,7 +179,13 @@ Walking `createOperator.ts:391-415`:
    `partition` reads to give the node its cell. The node also keeps the
    `by` it was keyed by (`keyBy`), so a fused connector's default split can
    read a mark's key under each tier off its ancestors.
-2. **fmap** — for each `(key, subdata)` entry, call the user's mark with
+2. **One node for the rows**: when data alone places the marks of the split
+   (`cfg.placesRows`, which `scatter` declares) and the mark can hold rows,
+   `oneMark` builds one node over all the entries, and the steps below do not
+   run. With a `by`, the node keeps the key of each row's group (`rowKeys`)
+   next to `keyBy`, where a fused connector reads it. See [One node for many
+   rows](/internals/frontend/mark-factory#one-node-for-many-rows).
+3. **fmap** — for each `(key, subdata)` entry, call the user's mark with
    that subdata and a parent-prefixed key (`${key}-${i}`). The result is
    resolved to a `GoFishNode`. `node.setKey(...)` makes downstream
    coordinators able to look it back up. When `by` is a string **or a
@@ -188,7 +197,7 @@ Walking `createOperator.ts:391-415`:
    was grouped by (`scatter({ by: "id" })` ⇒ join on `id`), so the user need
    not restate the key. A function `by` has no field name to record, so
    `resolve` errors there unless given an explicit `key`.
-3. **Apply channels** — `applyChannels` runs `inferSize` / `inferPos` /
+4. **Apply channels** — `applyChannels` runs `inferSize` / `inferPos` /
    `inferColor` on annotated opts. A function value (`fun(...)`) in an
    operator's channel is an error that names the operator: only the shape
    form of `ribbon` and `line` reads one. For an entry-flagged channel
@@ -200,9 +209,9 @@ Walking `createOperator.ts:391-415`:
    inference reads: the rows of `d` plus each split entry's rows, with
    `d`'s column types, so the bridge sends each column with its type. That
    row set is built only when some channel holds a Python accessor.
-4. **Strip factory keys** — `by` and `debug` never reach the low-level
+5. **Strip factory keys** — `by` and `debug` never reach the low-level
    layout; remove them from opts.
-5. **Inject the grouping measure** — `by` is stripped, but a grouping operator
+6. **Inject the grouping measure** — `by` is stripped, but a grouping operator
    needs its field to name the ORDINAL axis it builds. So the resolved per-axis
    grouping field (`cfg.axisFields?.(opts)`, e.g. `{ x: "lake" }`) is passed
    through to the low-level layout in opts as `axisMeasures`, where the node
@@ -212,7 +221,7 @@ Walking `createOperator.ts:391-415`:
    continuous space's quantity names or an ordinal space's grouping field);
    there is no longer any field-name title _hint_ or fallback (the former
    `__axisFields` tag is gone).
-6. **Combine** — call the low-level `layout` with the encoded opts and the
+7. **Combine** — call the low-level `layout` with the encoded opts and the
    array of child nodes (`layOut`). The notes the channels found (a sum of an
    undeclared column, `assumed-sum`) and the ones the layout call finds (a
    `tile`'s sum) are collected in a `collectNotes` scope and kept on the node
@@ -250,18 +259,18 @@ channels: {
 }
 ```
 
-| spec                                           | what it does                                                                         |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `"size"` / `"pos"` / `"color"`                 | aggregate over all of `d`, produce one value (single number/string)                  |
-| `{ type: "size", entry: true }`                | run once per split entry, collect into array (one value per child)                   |
-| `{ type: "pos", entry: true, discrete: true }` | for nonnumeric categorical fields, emit evenly spaced discrete placement coordinates |
-| user passed an array                           | already final form — pass through unchanged                                          |
+| spec                            | what it does                                                          |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `"size"` / `"pos"` / `"color"`  | aggregate over all of `d`, produce one value (single number/string)   |
+| `{ type: "size", entry: true }` | run once per split entry, collect into array (one value per child)    |
+| `{ type: "pos", entry: true }`  | the same for a position, and an error when the field holds categories |
+| user passed an array            | already final form — pass through unchanged                           |
 
 `scatter` uses `entry: true` for `x`/`y`/`xMin`/`xMax`/`yMin`/`yMax` so a
 field name like `x: "miles"` becomes a per-group mean position
-(`src/ast/graphicalOperators/scatter.tsx:336`). Its point channels also set
-`discrete: true`, so a grouped nonnumeric field such as `x: "lake"` becomes a
-slot coordinate instead of an invalid numeric mean.
+(`src/ast/graphicalOperators/scatter.tsx:336`). A scatter places marks at
+numbers, so a field that holds categories, such as `x: "lake"`, is an error that
+names `spread` (`checkNoCategory`), with a `by` or without one.
 
 A `{ type: "dims", form }` channel is an axis-name-keyed bag
 (`scatter({ dims: { theta: "bearing", r: "distance" } })`). `form` is the
@@ -269,8 +278,7 @@ same `AxisDimsForm` the operator later merges the bag with, and its
 `topLevel` table names the top-level option each anchor stands for. For each
 slot, `applyChannels` looks up that option's own channel spec and applies it,
 so a slot infers exactly as its counterpart: scatter's bare value and
-`center` as `x` (per entry, discrete for a nonnumeric field), its `min` as
-`xMin` (per entry, never discrete). A counterpart with no channel leaves the
+`center` as `x`, its `min` as `xMin`. A counterpart with no channel leaves the
 slot as given (`tile`'s `min` stands for its unannotated `x`), and the
 counterparts on the two axes must share one spec.
 
@@ -336,8 +344,7 @@ export type WrapOptions = {
 };
 
 export const wrap = createOperator<any, WrapOptions>(Wrap, {
-  split: ({ by }, d) =>
-    by ? Map.groupBy(d, (r) => r[by]) : new Map(d.map((r, i) => [i, r])),
+  split: ({ by }, d) => splitEntries(by, d),
 });
 ```
 
@@ -358,7 +365,7 @@ so consumers can pass a field name there.
 
 If your operator needs to feed extra data (like `colKeys`/`rowKeys`) into
 the layout opts, return the wrapped `{entries, layoutOpts}` form from `split`
-instead of a bare Map — see `table.tsx` for an example, and `spread.tsx`'s
+instead of the bare groups — see `table.tsx` for an example, and `spread.tsx`'s
 split for a stack's `origin`.
 
 Operators created with `createOperator` automatically support
@@ -458,6 +465,13 @@ phases can play depends on the chart's clock, so the build-in checks the
 recorded phases when it reads them (`checkPhases`), including an arrangement
 under a `time.sequence`, where it is not built yet. Animation is
 JavaScript-only, so nothing reaches the IR.
+
+An operator that follows each mark from one of its children to the next sets
+`oneByOne` in its config (`time.sequence`), and so does the mark modifier that
+acts on every mark inside what it is chained on (`.transition()`). An operator
+with it chained on does the same. The marks
+below are then built in the same registry read as `oneByOne`
+(`LayerContext.matchedOneByOne`), so each is a node of its own.
 
 ## 8. The relationship with `createMark`
 
@@ -624,7 +638,7 @@ mark-level table. `createOperator` adds two pieces Encodable doesn't have:
 
 | step                       | what it does                                          | Encodable analogue                                                                           |
 | -------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `split`                    | partition the input data into an ordered Map          | none — Encodable encodes a single component, not a layout                                    |
+| `split`                    | partition the input data into ordered groups          | none — Encodable encodes a single component, not a layout                                    |
 | `channels`                 | parse user opts into rendering parameters             | `Encoder` / `ChannelEncoder`                                                                 |
 | `layout`                   | combine partitioned children into one node            | none — Encodable's encoders feed a renderer outside the grammar layer                        |
 | `entry: true` channel flag | per-partition aggregation (e.g. mean x of each group) | extension; closest analogue is Encodable's per-channel scale resolution against grouped data |

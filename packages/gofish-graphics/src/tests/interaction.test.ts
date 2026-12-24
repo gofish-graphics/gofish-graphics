@@ -751,7 +751,12 @@ async function main() {
     await settle();
     ok(
       "a write to the signal .hidden reads re-runs the chart",
-      runs === 2 && shown() === 0,
+      shown() === 0,
+      String(shown())
+    );
+    ok(
+      "a derive that reads no input is not called again",
+      runs === 1,
       `runs=${runs} rects=${shown()}`
     );
     view.unmount();
@@ -970,8 +975,8 @@ async function main() {
     ok("the drag captured the pointer on the host", captured.has(7));
     await settle();
     ok(
-      "the press re-ran the chart (the svg was replaced)",
-      container.querySelector("svg") !== svg0 && runs > 1,
+      "the press re-ran the chart, in the svg it had",
+      container.querySelector("svg") === svg0 && runs > 1,
       String(runs)
     );
     // Past the svg's right edge: a captured move lands on the host.

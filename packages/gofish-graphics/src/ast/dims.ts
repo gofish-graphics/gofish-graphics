@@ -3,6 +3,7 @@ import type { Coordinate } from "./coordinateTransforms/coord";
 import type { HasUnit } from "./schema";
 import { PIXEL, sameUnit } from "./measure";
 import { isValue, scaleValue, type MaybeValue } from "./data";
+import { hasGap, inRow } from "./columns";
 import {
   pointOf,
   type CoordinateMap,
@@ -376,8 +377,13 @@ export const elaborateOwnDims = <T>(
    *  ({@link AspectLock}) has the other axis's data size times the ratio.
    *  Read live, after the `dims` option is merged. */
   dataSize: (axis: 0 | 1) => T | undefined;
+  /** Its box on an axis in one of the rows it holds ({@link inRow}). In a row
+   *  with no size there it embeds, as every box with no size does
+   *  (`GoFishNode.resolveEmbedding`). */
+  boxIn: (axis: 0 | 1, row: number) => Interval<OwnSize<T>>;
   bind: (node: {
     ownDims?: OwnDims<unknown>;
+    dataSize: (axis: 0 | 1) => unknown;
     aspectLock?: AspectLock;
     _elaborateInAxisScope?: AxisScopeHook;
   }) => void;
@@ -395,18 +401,27 @@ export const elaborateOwnDims = <T>(
             isValue(given((1 - axis) as 0 | 1) as MaybeValue<unknown>),
         }
       : undefined;
+  // The last size the lock derived, since scaling a column reads every row.
+  let derived: { from: unknown; size: T } | undefined;
+  const dataSize = (axis: 0 | 1): T | undefined => {
+    if (!lock?.derived(axis)) return given(axis);
+    const from = given((1 - axis) as 0 | 1);
+    if (derived === undefined || derived.from !== from) {
+      const k = axis === 0 ? aspectRatio! : 1 / aspectRatio!;
+      derived = { from, size: scaleValue(k, from as MaybeValue<number>) as T };
+    }
+    return derived.size;
+  };
   return {
     dims,
-    dataSize: (axis) => {
-      if (!lock?.derived(axis)) return given(axis);
-      const k = axis === 0 ? aspectRatio! : 1 / aspectRatio!;
-      return scaleValue(
-        k,
-        given((1 - axis) as 0 | 1) as MaybeValue<number>
-      ) as T;
-    },
+    dataSize,
+    boxIn: (axis, row) => ({
+      ...inRow(dims[axis], row),
+      embedded: hasGap(dataSize(axis), row) || dims[axis].embedded,
+    }),
     bind: (node) => {
       node.ownDims = dims as OwnDims<unknown>;
+      node.dataSize = dataSize;
       node.aspectLock = lock;
       node._elaborateInAxisScope = deferAxisDims(fancy, dims);
     },

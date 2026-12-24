@@ -4,19 +4,21 @@
 
 import { evalFieldValues, FieldExpr, FieldExprWire } from "../fieldExpr";
 import { resolveColumn } from "../channels";
+import { valuesOf } from "../rowTable";
 import type { DatumValueImpl } from "../data";
 import type { Placement } from "../../families/placement";
 import type { FontSpec } from "../../families/font";
 import { rejectChoices } from "../choice/firstFit";
 import { rejectRemovedFontOptions } from "../font";
 import type { Nodes } from "../nodeSelection";
+import type { ReadonlyRows } from "../types";
 import type { LabelBackground, LabelHalo } from "./labelNode";
 
 export type LabelAccessor<D = any> =
   | string
   | FieldExprWire
   | FieldExpr
-  | ((d: D) => string);
+  | { f(rows: ReadonlyRows<D>): string }["f"];
 
 export interface LabelOptions {
   /** Where the label goes: a position string, one spot by the mark's box
@@ -97,9 +99,9 @@ export function resolveLabelText(
   const values = isExpr
     ? evalFieldValues(accessor, rows, resolveColumn(rows, accessor).quantity)
         .values
-    : rows.map((row) => row?.[accessor]);
+    : valuesOf(rows, accessor);
   const first = values[0];
-  if (values.length > 1 && !values.every((v) => v === first)) {
+  if (values.length > 1 && ![].every.call(values, (v) => v === first)) {
     const field = isExpr ? accessor.name : accessor;
     const shown = isExpr ? `field("${field}")` : `"${field}"`;
     throw new Error(

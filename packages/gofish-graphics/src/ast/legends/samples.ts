@@ -23,6 +23,7 @@ import {
 } from "../_node";
 import isEqual from "lodash/isEqual";
 import { getValueField, isValue } from "../data";
+import { distinctValues, type OverRows } from "../columns";
 import { isUnitValue } from "../schema";
 import {
   isPattern,
@@ -34,6 +35,7 @@ import { squareSwatch } from "../shapes/rect";
 import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
 import type { Mark } from "../types";
 import { swatchSizeOf } from "./elaborate";
+import { pushAll } from "../../util/arrays";
 
 const square = (): Swatch => ({ draw: squareSwatch, style: {} });
 
@@ -109,14 +111,16 @@ export function sampleOf(
     const parts = swatches.map((s) => s.style[key as keyof SwatchStyle]);
     const live = marks.some((n) => n.__gfLive?.[key] !== undefined);
     if (key !== "fill" && key !== "stroke") {
-      if (!live) style[key] = agreed(parts);
+      if (!live) style[key] = agreed(parts.flatMap((p) => distinctValues(p)));
       continue;
     }
     const sample = (live
       ? undefined
       : agreed(
-          parts.map((p, i) =>
-            samplePaint(marks[i], p as PaintValue, unit, column)
+          parts.flatMap((p, i) =>
+            distinctValues(p as OverRows<PaintValue | undefined>).map((paint) =>
+              samplePaint(marks[i], paint, unit, column)
+            )
           )
         )) ?? {
       paint: key === "fill" ? OWN : "none",
@@ -126,7 +130,10 @@ export function sampleOf(
     if (isPattern(sample.paint)) {
       // It starts at each sample's corner, so all of them look alike.
       style[key] = { ...sample.paint, anchor: "box" };
-      patterns.push(...marks.flatMap((n) => n.patterns));
+      pushAll(
+        patterns,
+        marks.flatMap((n) => n.patterns)
+      );
     } else style[key] = sample.paint === OWN ? own : sample.paint;
   }
   // Every sample shows its value: as its fill, when no paint the marks

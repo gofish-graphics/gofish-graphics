@@ -1,6 +1,11 @@
-import { shapeColor, resolvePaint, type PaintValue } from "../paint";
+import {
+  shapeColor,
+  resolvePaint,
+  type PageBox,
+  type PaintValue,
+} from "../paint";
 import { path, transformPath } from "../../path";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode, outlineOverhang, type RowShape } from "../_node";
 import { GoFishAST } from "../_ast";
 import { linear } from "../coordinateTransforms/linear";
 import { getValue, isValue, MaybeValue, Value } from "../data";
@@ -22,6 +27,14 @@ import {
   glyphAxis,
   pointOrMagnitude,
 } from "../underlyingSpace";
+import {
+  at,
+  inRow,
+  joinColumns,
+  orElse,
+  valuesInOrder,
+  type OverRows,
+} from "../columns";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { boxOfDims, ellipseOutline, outlinePaint } from "../geometry";
@@ -41,23 +54,26 @@ const OUTLINE_SAMPLES = 360;
 
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Ellipse = ({
-  fill = DEFAULT_TONE.accent,
-  stroke = fill,
+  fill: fillGiven,
+  stroke: strokeGiven,
   strokeWidth = 0,
-  opacity = 1,
+  opacity: opacityGiven,
   fillOpacity,
   aspectRatio,
   ...fancyDims
 }: {
-  fill?: PaintValue;
-  stroke?: PaintValue;
+  fill?: OverRows<PaintValue | undefined>;
+  stroke?: OverRows<PaintValue | undefined>;
   strokeWidth?: number;
-  opacity?: number;
+  opacity?: OverRows<number | undefined>;
   /** Opacity of the fill alone, 0 to 1; the stroke keeps `opacity`. */
   fillOpacity?: number;
   /** w/h ratio to enforce. When both dims are data-driven, the constraining axis is used. */
   aspectRatio?: number;
 } & FancyDims<MaybeValue<number> | LengthValue>) => {
+  const fill = orElse(fillGiven, DEFAULT_TONE.accent);
+  const stroke = orElse(strokeGiven, fill);
+  const opacity = orElse(opacityGiven, 1);
   // A length for its own size (`w: percent(30)`, `w: fr(2)`) is laid out in
   // the room it is given, known only once it is in its tree (#1176 step 6).
   // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
@@ -65,39 +81,111 @@ export const Ellipse = ({
   const { dims, dataSize } = own;
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
+  const styleWith = (
+    fill: PaintValue | undefined,
+    stroke: PaintValue | undefined,
+    opacity: number,
+    node: GoFishNode,
+    pageBox: () => PageBox
+  ): DisplayList.Style => {
+    const resolvedFill = resolvePaint(fill, node, pageBox);
+    return lowerStyle({
+      fill: resolvedFill,
+      stroke: resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black",
+      strokeWidth: strokeWidth ?? 0,
+      opacity,
+      fillOpacity,
+    });
+  };
+  // The ellipse draws by its own `dims`' flag (`resolveEmbedding`), which its
+  // laid-out box records too; connect's `embed()` sets only the box.
+  const embedded = () => [dims[0].embedded, dims[1].embedded];
+  /** Its center and radii on the page, or undefined where the space bends it
+   *  into another shape. */
+  const drawnEllipse: RowShape["box"] = (
+    box,
+    transform,
+    space = linear(),
+    toPixel
+  ) => {
+    const drawn = displayDimsOf(box, transform);
+    const [xEmbedded, yEmbedded] = embedded();
+    // Both dimensions aesthetic: a transformed point.
+    if (!xEmbedded && !yEmbedded) {
+      const [w, h] = [drawn[0].size, drawn[1].size];
+      const [cx, cy] = toPixel(
+        space.transform([drawn[0].min + w / 2, drawn[1].min + h / 2])
+      );
+      return [cx, cy, w / 2, h / 2];
+    }
+    if (space.type !== "linear") return undefined;
+    // An embedded dimension spans its two ends.
+    const [[mx, rx], [my, ry]] = drawn.map(({ min, max, size }, axis) => {
+      const spans = max - min;
+      if (xEmbedded && yEmbedded) return [min + spans / 2, spans / 2];
+      return embedded()[axis]
+        ? [(min + max) / 2, spans / 2]
+        : [min + size / 2, size / 2];
+    });
+    const [cx, cy] = toPixel([mx, my]);
+    return [cx, cy, rx, ry];
+  };
   const node: GoFishNode = new GoFishNode(
     {
       type: "ellipse",
+      rowShape: {
+        shape: "ellipse",
+        box: drawnEllipse,
+        style: (node, pageBox) =>
+          joinColumns(
+            (
+              ...values: [
+                PaintValue | undefined,
+                PaintValue | undefined,
+                number,
+              ]
+            ) => styleWith(...values, node, pageBox),
+            fill,
+            stroke,
+            opacity
+          ),
+      },
       // A dot is labeled around itself.
       labelPlacement: around(),
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
-      color: shapeColor(fill, stroke),
-      paints: [fill, stroke],
+      color: (row) => shapeColor(at(fill, row), at(stroke, row)),
+      paints: valuesInOrder(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
-        _childNodes: readonly GoFishAST[]
+        _childNodes: readonly GoFishAST[],
+        _constraints,
+        row
       ) => {
         // A box placed by its center is a glyph, as a text or an image is.
         const axisSpace = (axis: 0 | 1) => {
-          const center = centerOf(dims[axis]);
+          const center = at(centerOf(dims[axis]), row);
+          const size = at(dataSize(axis), row);
           return center !== undefined
-            ? glyphAxis(center, dataSize(axis))
-            : pointOrMagnitude(dims[axis].min, dataSize(axis));
+            ? glyphAxis(center, size)
+            : pointOrMagnitude(dims[axis].min, size);
         };
         return [axisSpace(0), axisSpace(1)];
       },
       // A literal pixel size is the ellipse's own (#493), as a rect's is.
-      resolveExtent: (_ce, _cs, spaces) =>
+      resolveExtent: (_ce, _cs, spaces, _children, _constraints, row) =>
         literalBoxExtents(
           spaces,
-          [node.fixedBox(0), node.fixedBox(1)],
+          [inRow(node.fixedBox(0), row), inRow(node.fixedBox(1), row)],
           aspectRatio
         ),
-      layout: (size, scales, children) => {
-        const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
+      layout: (size, scales, _children, _node, _shape, row) => {
+        const [wSize, hSize] = [
+          at(node.fixedSize(0), row),
+          at(node.fixedSize(1), row),
+        ];
         const [w, h] = lockAspect(
           [
             isValue(wSize)
@@ -108,12 +196,12 @@ export const Ellipse = ({
               : (hSize ?? size[1]),
           ],
           aspectRatio,
-          [dims[0], dims[1]],
+          [own.boxIn(0, row), own.boxIn(1, row)],
           (axis) => node.measuredIn(axis)
         );
 
-        const x = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
-        const y = positionOf(dims[1], posFn(scales[1]?.map), h / 2);
+        const x = positionOf(inRow(dims[0], row), posFn(scales[0]?.map), w / 2);
+        const y = positionOf(inRow(dims[1], row), posFn(scales[1]?.map), h / 2);
 
         return {
           intrinsicDims: [
@@ -130,65 +218,40 @@ export const Ellipse = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { pageBox, intrinsicDims, transform, coordinateTransform, toPixel },
+        {
+          pageBox,
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+          row,
+        },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const space = coordinateTransform ?? linear();
-
-        // Ellipse draws by its own `dims`' flag (`resolveEmbedding`), which
-        // its laid-out box records too; connect's `embed()` sets only the box.
-        const isXEmbedded = dims[0].embedded;
-        const isYEmbedded = dims[1].embedded;
-
-        const displayDims = displayDimsOf(intrinsicDims, transform);
-
-        const resolvedFill = resolvePaint(fill, node, pageBox);
-        const resolvedStroke =
-          resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black";
-
-        const elementStyle = lowerStyle({
-          fill: resolvedFill,
-          stroke: resolvedStroke,
-          strokeWidth: strokeWidth ?? 0,
-          opacity,
-          fillOpacity,
-        });
-
-        // Build an EllipseItem from a display-space center; radii are unchanged
-        // by `toPixel` (it is a translate).
-        const ellipseItem = (
-          cx: number,
-          cy: number,
-          rx: number,
-          ry: number
-        ): DisplayList.EllipseItem => {
-          const [px, py] = toPixel([cx, cy]);
-          return {
-            kind: "ellipse",
-            cx: px,
-            cy: py,
-            rx,
-            ry,
-            style: elementStyle,
-            datum: node.datum,
-            role: roleFor(node.datum),
-          };
-        };
-
-        // Both dimensions aesthetic — transformed point.
-        if (!isXEmbedded && !isYEmbedded) {
-          const center: [number, number] = [
-            (displayDims[0].min ?? 0) + (displayDims[0].size ?? 0) / 2,
-            (displayDims[1].min ?? 0) + (displayDims[1].size ?? 0) / 2,
-          ];
-          const [transformedX, transformedY] = space.transform(center);
-          const width = displayDims[0].size ?? 0;
-          const height = displayDims[1].size ?? 0;
-          return [
-            ellipseItem(transformedX, transformedY, width / 2, height / 2),
-          ];
+        const datum = node.rowDatum(row);
+        const rowOpacity = at(opacity, row);
+        const style = styleWith(
+          at(fill, row),
+          at(stroke, row),
+          rowOpacity,
+          node,
+          pageBox
+        );
+        const flat = drawnEllipse(
+          intrinsicDims!,
+          transform,
+          coordinateTransform,
+          toPixel
+        );
+        if (flat !== undefined) {
+          const [cx, cy, rx, ry] = flat;
+          const role = roleFor(datum);
+          return [{ kind: "ellipse", cx, cy, rx, ry, style, datum, role }];
         }
+        const space = coordinateTransform!;
+        const [isXEmbedded, isYEmbedded] = embedded();
+        const displayDims = displayDimsOf(intrinsicDims, transform);
 
         // One dimension data — line.
         if (isXEmbedded !== isYEmbedded) {
@@ -198,24 +261,7 @@ export const Ellipse = ({
             (displayDims[aestheticAxis].min ?? 0) +
             (displayDims[aestheticAxis].size ?? 0) / 2;
 
-          // For linear spaces, render as an ellipse spanning the data axis.
-          if (space.type === "linear") {
-            const cx = isXEmbedded
-              ? ((displayDims[0].min ?? 0) + (displayDims[0].max ?? 0)) / 2
-              : aestheticMid;
-            const cy = isXEmbedded
-              ? aestheticMid
-              : ((displayDims[1].min ?? 0) + (displayDims[1].max ?? 0)) / 2;
-            const rx = isXEmbedded
-              ? ((displayDims[0].max ?? 0) - (displayDims[0].min ?? 0)) / 2
-              : thickness / 2;
-            const ry = isXEmbedded
-              ? thickness / 2
-              : ((displayDims[1].max ?? 0) - (displayDims[1].min ?? 0)) / 2;
-            return [ellipseItem(cx, cy, rx, ry)];
-          }
-
-          // Nonlinear — warped line path along the midline.
+          // Warped line path along the midline.
           const linePath = path(
             [
               [
@@ -235,27 +281,16 @@ export const Ellipse = ({
             {
               kind: "path",
               d: pathToPixelSVG(transformed, toPixel),
-              datum: node.datum,
-              role: roleFor(node.datum),
+              datum,
+              role: roleFor(datum),
               style: lowerStyle({
                 fill: "none",
-                stroke: resolvedStroke,
+                stroke: style.stroke,
                 strokeWidth: thickness + 0.5,
-                opacity,
+                opacity: rowOpacity,
               }),
             },
           ];
-        }
-
-        // Both dimensions data — area.
-        if (space.type === "linear") {
-          const x = displayDims[0].min ?? 0;
-          const y = displayDims[1].min ?? 0;
-          const width = (displayDims[0].max ?? 0) - x;
-          const height = (displayDims[1].max ?? 0) - y;
-          const cx = x + width / 2;
-          const cy = y + height / 2;
-          return [ellipseItem(cx, cy, width / 2, height / 2)];
         }
 
         // An ellipse in the space's coordinates, its outline bent through
@@ -280,15 +315,9 @@ export const Ellipse = ({
           {
             kind: "path",
             d: pathToPixelSVG(transformed, toPixel),
-            datum: node.datum,
-            role: roleFor(node.datum),
-            style: lowerStyle({
-              fill: resolvedFill,
-              stroke: resolvedStroke,
-              strokeWidth: strokeWidth ?? 0,
-              opacity,
-              fillOpacity,
-            }),
+            datum,
+            role: roleFor(datum),
+            style,
           },
         ];
       },
@@ -320,7 +349,9 @@ export const Ellipse = ({
   return node;
 };
 
-export const ellipse = createMark(Ellipse, MARK_CHANNELS.ellipse, "ellipse");
+export const ellipse = createMark(Ellipse, MARK_CHANNELS.ellipse, "ellipse", {
+  overRows: true,
+});
 
 /** A dot's swatch: a circle. */
 const circleSwatch: DrawSwatch = (options) => ellipse(options as any);

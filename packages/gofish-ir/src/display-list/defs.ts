@@ -3,11 +3,11 @@
 // </gofish-wiki>
 
 /**
- * The defs a document writes, for both SVG backends (`render.ts` here, and
- * gofish-graphics' `paintSVG.tsx`): each distinct filter, then each
- * distinct pattern paint, under the id the backend mints for it.
+ * The defs a document writes: each distinct filter, then each distinct
+ * pattern paint, under the id the caller mints for it.
  */
-import type { DisplayFilter, DisplayItem, PatternPaint } from "./schema.js";
+import type { PaintItem } from "./paintItem.js";
+import type { DisplayFilter, PatternPaint } from "./schema.js";
 import { walkItems } from "./schema.js";
 import { filterKey } from "./filter.js";
 import { patternKey } from "./pattern.js";
@@ -28,7 +28,7 @@ export type DocumentDefs = {
  *  walk finds both, in first-use order, a pattern's unit before the
  *  pattern; `nextId` is called only when there is a def to name. */
 export function documentDefs(
-  items: readonly DisplayItem[],
+  items: readonly PaintItem[],
   nextId: (kind: "filter" | "pattern") => string
 ): DocumentDefs {
   const filters = new Map<string, DisplayFilter>();

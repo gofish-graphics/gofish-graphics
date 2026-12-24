@@ -3,9 +3,8 @@
  * in one group under its filter: an `Effect` strategy or a list of them,
  * drawn as one SVG `<filter>` def.
  *
- * Both backends are checked: the string backend (`displayListToSVG`) and the
- * DOM backend (`.render`, under happy-dom) draw the filter as an SVG `filter`
- * attribute. An effect never moves a box.
+ * The markup (`displayListToSVG`) and the page's elements (`.render`, under
+ * happy-dom) both hold the filter as an SVG `filter` attribute. An effect never moves a box.
  */
 // The headless DOM goes first, so its globals exist before the built library
 // and solid-js/web evaluate.
@@ -130,7 +129,7 @@ console.log("# a layer's filter wraps its whole subtree");
   );
   const svg = DisplayList.displayListToSVG(dl);
   check(
-    "the string backend draws the feColorMatrix def",
+    "the markup holds the feColorMatrix def",
     /<feColorMatrix in="SourceGraphic" type="luminanceToAlpha" result="e0"\/>/.test(
       svg
     ) && svg.includes('color-interpolation-filters="sRGB"'),
@@ -143,13 +142,13 @@ console.log("# a layer's filter wraps its whole subtree");
     svg
   );
   check(
-    "the string backend writes no effect attribute",
+    "the markup holds no effect attribute",
     !svg.includes("effect="),
     svg
   );
 }
 
-console.log("# the DOM backend draws the same filter attribute");
+console.log("# a rendered chart holds the same filter attribute");
 {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -175,7 +174,7 @@ console.log("# the DOM backend draws the same filter attribute");
     filters
   );
   check(
-    "the DOM backend writes no effect attribute",
+    "the chart holds no effect attribute",
     container.querySelectorAll("[effect]").length === 0,
     container.innerHTML
   );

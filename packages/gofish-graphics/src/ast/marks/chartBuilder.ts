@@ -6,8 +6,14 @@ import { checkLengths, type LengthValue } from "../length";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { type ColorConfig } from "../colorSchemes";
 import { applySchema } from "../schema";
+import {
+  isArrowTable,
+  readArrow,
+  type ArrowRow,
+  type ArrowTable,
+} from "../arrow";
 import { withKindValues } from "../strategyKind";
-import { rowsReached } from "../datumProjection";
+import { listsReached } from "../datumProjection";
 import type {
   AxesOptions,
   AxisOptions,
@@ -16,11 +22,10 @@ import type {
 } from "../gofish";
 import { keyBySlot, resolveAxisName } from "../dims";
 import type { GridOptions } from "../axes/coordGuides";
-import { Mark, MarkChild, Operator } from "../types";
+import { Mark, MarkChild, Operator, ReadonlyRows } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
 import { GoFishRef, isInside, visibleNodes } from "../_ref";
-import { ref } from "../shapes/ref";
 import { fieldNameOf, isField } from "../data";
 import {
   type SplitBy,
@@ -28,13 +33,19 @@ import {
   type TimeTier,
 } from "../datumProjection";
 import type { RenderPass } from "../../interaction/renderTerminal";
+import { step } from "../../interaction/steps";
 import {
   attachBuilderTerminals,
   type RenderOptions,
   type TerminalMethods,
 } from "./terminals";
 import { expandComposedOperator } from "./compose";
-import { isSelection, resolveRefData, selectionsOf } from "./resolveRefData";
+import {
+  isSelection,
+  resolveRefData,
+  selectionsOf,
+  selectMarks,
+} from "./resolveRefData";
 import { nameableMark, type RegistrationTag } from "./createOperator";
 import type { RelationalMark } from "./chart";
 import {
@@ -763,7 +774,17 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   // here the mark is kept as given, and the binding decides: `inScope`
   // replays this call once the rows are bound, and `withData` checks the
   // mark the way a chart over refs is checked here (`rejectUnfusedOptions`).
+  //
+  // A function written in place is given read-only rows, and is typed as a
+  // method (see `ReadonlyRows`).
   mark(mark: RelationalMark): ChartBuilder<TInput, TOutput> | LayerBuilder;
+  mark(
+    mark: {
+      f(
+        ...args: Parameters<Mark<ReadonlyRows<TOutput>>>
+      ): ReturnType<Mark<any>>;
+    }["f"]
+  ): ChartBuilder<TInput, TOutput>;
   mark(
     mark:
       | Mark<TOutput>
@@ -773,7 +794,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   ): ChartBuilder<TInput, TOutput>;
   mark(
     mark:
-      | Mark<TOutput>
+      | Mark<any>
       | ChartBuilder<any, any>
       | LayerBuilder
       | FirstFit<MarkChild>
@@ -1192,11 +1213,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       this.defaultRelationalTier(tier);
       transitions.push(
         await resolveMarkResult(
-          tier(
-            marks.map((n) => ref({ __ref: n })) as any,
-            undefined,
-            this.state.layerContext
-          ),
+          tier(selectMarks(marks) as any, undefined, this.state.layerContext),
           this.state.layerContext
         )
       );
@@ -1286,13 +1303,19 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
           "scale exists for it to read: place it beside the chart it reads."
       );
     if (!isSelection(this.state.data))
-      return applySchema(this.state.data as any);
+      return step(
+        this.state.layerContext.registrar?.steps,
+        this.state.operators,
+        "data",
+        [this.state.data],
+        () => applySchema(this.state.data as any)
+      );
     // A list of refs stands for the rows of the marks it names: its columns'
     // domains are over those rows.
     const refs = selectionsOf(this.state.data).flatMap((selection) =>
       resolveRefData(selection, this.state.layerContext)
     );
-    return applySchema(refs as any, undefined, rowsReached(refs));
+    return applySchema(refs as any, undefined, listsReached(refs));
   }
 
   withLayerContext(layerContext: LayerContext): ChartBuilder<TInput, TOutput> {
@@ -1333,6 +1356,15 @@ export function chart(
   data: DomainSource,
   options?: Choosable<ChartOptions>
 ): ChartBuilder<Record<string, unknown>[], Record<string, unknown>[]>;
+export function chart<Row>(
+  table: ArrowTable<Row>,
+  options?: Choosable<ChartOptions>
+): ChartBuilder<ArrowRow<Row>[], ArrowRow<Row>[]>;
+// A read-only list, such as the rows a mark function is given, is data too.
+export function chart<T>(
+  data: readonly T[],
+  options?: Choosable<ChartOptions>
+): ChartBuilder<T[], T[]>;
 export function chart<T>(
   data: T,
   options?: Choosable<ChartOptions>
@@ -1342,7 +1374,7 @@ export function chart<T>(
   options?: Choosable<ChartOptions>
 ): ChartBuilder<any, any> {
   // Disambiguate `chart(options)` from `chart(data)`: chart data is always an
-  // array or a ref, never a bare options-shaped object, so a lone first arg
+  // array, an Arrow table or a ref, never a bare options-shaped object, so a lone first arg
   // whose keys are all ChartOptions keys is options for an empty scope. (No
   // real call passes a single plain datum object as data.)
   if (dataOrOptions instanceof FirstFit && !isChartOptions(dataOrOptions))
@@ -1350,7 +1382,9 @@ export function chart<T>(
   const emptyScope =
     arguments.length === 0 ||
     (options === undefined && isChartOptions(dataOrOptions));
-  const resolvedData = emptyScope ? PREVIOUS_LAYER_MARKS : (dataOrOptions as T);
+  const resolvedData = emptyScope
+    ? PREVIOUS_LAYER_MARKS
+    : readArrow(dataOrOptions);
   const resolvedOptions = emptyScope
     ? (dataOrOptions as Choosable<ChartOptions> | undefined)
     : options;
@@ -1429,7 +1463,8 @@ function checkedChartOptions(
 function isChartOptions(x: unknown): x is Choosable<ChartOptions> {
   if (x instanceof FirstFit) return x.values.every(isChartOptions);
   if (x === null || typeof x !== "object") return false;
-  if (Array.isArray(x) || x instanceof GoFishRef) return false;
+  if (Array.isArray(x) || x instanceof GoFishRef || isArrowTable(x))
+    return false;
   return Object.keys(x).every((k) => CHART_OPTION_KEYS.has(k));
 }
 
@@ -1669,10 +1704,11 @@ export class LayerBuilder extends RenderableBuilder {
     // tier's go into one frame, the root chart's (`frameNodes`), and the
     // coord's domain inference then sees all the tiers' positions at once.
     let root = this.rootChart();
-    // The previous tier's marks, as a `GoFishRef[]` bag — offered uniformly to
-    // every tier (see class doc). `undefined` before any tier has produced
-    // named nodes (the root tier, or after a producer with no name).
-    let prevRefs: GoFishRef[] | undefined;
+    // The previous tier's marks, offered as a `GoFishRef[]` bag uniformly to
+    // every tier that reads them (see class doc). `undefined` before any tier
+    // has produced named nodes (the root tier, or after a producer with no
+    // name).
+    let previous: readonly GoFishNode[] | undefined;
     // Sequential so each tier's name registrations (and the bag built from
     // them) are visible to the next tier.
     for (let i = 0; i < this.tiers.length; i++) {
@@ -1684,7 +1720,7 @@ export class LayerBuilder extends RenderableBuilder {
       if (
         tier instanceof RenderableBuilder &&
         tier.usesPreviousLayerMarks() &&
-        prevRefs === undefined
+        previous === undefined
       ) {
         throw new Error(
           ".layer(Chart()) with an empty scope has no previous tier's " +
@@ -1711,7 +1747,7 @@ export class LayerBuilder extends RenderableBuilder {
       // Bound here, not as a mark position binds (`inScope`): what it binds
       // is marks, not rows, so a relational mark in it connects them.
       if (tier instanceof RenderableBuilder && tier.usesPreviousLayerMarks())
-        tier = tier.withData(prevRefs);
+        tier = tier.withData(selectMarks(previous!));
 
       if (tier instanceof ChartBuilder) {
         // The root tier's clock, offered to every later tier the way the
@@ -1740,9 +1776,7 @@ export class LayerBuilder extends RenderableBuilder {
           root = tier;
           nodes.push(await Layer({}, await tier.resolveNodes()));
         } else nodes.push(await tier.resolve());
-        prevRefs = autoName
-          ? sharedContext.get(autoName).map((n) => ref({ __ref: n }))
-          : undefined;
+        previous = autoName ? sharedContext.get(autoName) : undefined;
       } else {
         // Mark tier: resolve the bare mark against the shared layer context
         // (so a `.name(...)`-tagged annotation still registers) and pass the
@@ -1753,11 +1787,15 @@ export class LayerBuilder extends RenderableBuilder {
         // the bag above. With no previous bag (the previous tier named
         // nothing), the tier has no rows.
         nodes.push(
-          await resolveMarkResult(tier, sharedContext, prevRefs ?? NO_ROWS)
+          await resolveMarkResult(
+            tier,
+            sharedContext,
+            previous === undefined ? NO_ROWS : selectMarks(previous)
+          )
         );
         // A bare mark tier isn't auto-named, so it never becomes the next
         // tier's producer.
-        prevRefs = undefined;
+        previous = undefined;
       }
     }
     // The root chart's frame holds every tier, so every tier is laid out in

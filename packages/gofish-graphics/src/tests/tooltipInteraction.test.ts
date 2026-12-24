@@ -1,9 +1,10 @@
 /**
  * `.tooltip()` live (#1395): the box opens beside the focused bar, takes no
- * pointer, moves nothing, and the chart re-runs only when the focused key
- * changes. A tap focuses and holds.
+ * pointer, moves nothing, and is drawn again only when the focused key
+ * changes, over a chart that is kept: a hover never runs the chart again. A
+ * tap focuses and holds.
  */
-import { settle } from "./interactionDomSetup";
+import { nextTick, settle } from "./interactionDomSetup";
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
 import { check, report } from "./testHelpers";
@@ -42,6 +43,10 @@ const marks = () =>
     .map((r) => ["x", "y", "width", "height"].map((a) => r.getAttribute(a)).join(","));
 const texts = () =>
   [...container.querySelectorAll("text")].map((t) => t.textContent);
+/** Run the chart in `el` again, whole, as a change its spec read does. */
+const rerun = (el: Element) => (el as any).__gofishState.runtime.invalidate();
+/** What the last whole run of the chart in `el` kept: another after each. */
+const frameOf = (el: Element) => (el as any).__gofishState.runtime.frame;
 const send = (type: string, x: number, y: number, pointerType = "mouse") =>
   svg().dispatchEvent(
     new (globalThis as any).PointerEvent(type, {
@@ -64,7 +69,7 @@ console.log("# hover the first bar");
 // Bars sit at y 0-64, 68-132, 136-200; x from 72.
 send("pointermove", 100, 30);
 await settle();
-check("one more run", resolves === 2, resolves);
+check("the chart did not run again", resolves === 1, resolves);
 const box = boxOf();
 check("a box", box !== undefined);
 check(
@@ -105,15 +110,16 @@ console.log("# over the box, a mark under it is reached");
   send("pointermove", 410, 100);
   await settle();
   check("the second bar's box", texts().includes("9811"), texts());
-  check("one re-run", resolves === runs + 1, resolves - runs);
-  // At rest there for a second: the focus holds, nothing re-runs.
-  const still = resolves;
+  check("no re-run", resolves === runs, resolves - runs);
+  // At rest there for a second: the focus holds, and the box is not drawn
+  // again.
+  const still = boxOf();
   const t0 = performance.now();
   while (performance.now() - t0 < 1000) {
     send("pointermove", 410, 100);
     await settle(1);
   }
-  check("at rest over a box for 1 s: no re-run", resolves === still, resolves - still);
+  check("at rest over a box for 1 s: not drawn again", boxOf() === still);
   check("at rest over a box for 1 s: the same box", texts().includes("9811"), texts());
   // Down through the first bar's box (x 366.8-472, y 72-132) at x 395,
   // over the second bar's end (401): bar 1, then bar 2, and a box on every
@@ -143,24 +149,26 @@ console.log("# over the box, a mark under it is reached");
 console.log("# 30 moves across 3 bars");
 {
   const start = resolves;
+  const boxes = new Set([boxOf()]);
   for (let i = 0; i < 30; i++) {
     const row = Math.floor(i / 10);
     send("pointermove", 100 + i * 3, row * 68 + 20 + (i % 10));
     await settle(2);
+    boxes.add(boxOf());
   }
   await settle();
   // Already on bar 1, so the key changes twice (to bar 2, then bar 3).
-  check("re-runs only when the key changes: 2", resolves - start === 2, resolves - start);
-  console.log(`  30 moves, ${resolves - start} re-runs`);
+  check("the box is drawn again only when the key changes: 2", boxes.size - 1 === 2, boxes.size - 1);
+  check("no re-run", resolves === start, resolves - start);
   check("now on the third bar", texts().includes("5310"), texts());
 }
 
-console.log("# the time of one re-run with the box open");
+console.log("# the time of one change of focus");
 {
   const t0 = performance.now();
   send("pointermove", 100, 30);
   while (!texts().includes("11,902")) await settle(1);
-  console.log(`  one re-run: ${(performance.now() - t0).toFixed(1)} ms`);
+  console.log(`  one change: ${(performance.now() - t0).toFixed(1)} ms`);
 }
 
 console.log("# leave");
@@ -169,16 +177,22 @@ await settle();
 check("the box closes", boxOf() === undefined);
 check("back to the first drawing", JSON.stringify(texts()) === JSON.stringify(beforeTexts));
 
-console.log("# a re-run replaced the svg: the container hears the leave");
+console.log("# a re-run replaced the marks: the container hears the leave");
 {
-  // Each re-run paints a new svg. In a browser the pointer that was over the
-  // old one is over none of the new one's elements until it moves, so a
+  // A full re-run draws new elements. In a browser the pointer that was over an
+  // old one is over none of the new ones until it moves, so a
   // move straight off the chart fires `pointerleave` on the container (and
   // its ancestors) only, which does not bubble.
   send("pointermove", 100, 30);
   await settle();
   const first = svg();
-  check("open, in a new svg", boxOf() !== undefined && first.isConnected);
+  const frame = frameOf(container);
+  rerun(container);
+  await settle();
+  check(
+    "open after it, in the same svg",
+    boxOf() !== undefined && svg() === first && frameOf(container) !== frame
+  );
   container.dispatchEvent(
     new (globalThis as any).PointerEvent("pointerleave", {
       clientX: 1000,
@@ -388,13 +402,13 @@ console.log("# a line drawn through rows: the box describes its nearest row");
       );
     }
   }
-  console.log("# a sweep along a line: one re-run per row crossed");
+  console.log("# a sweep along a line: one box per row crossed, no re-run");
   {
     const pts = rowsOf("Revenue");
     move(pts[0][0], pts[0][1]);
     await settle();
     const before = runs;
-    const svgs = new Set<Element>();
+    const boxes = new Set([boxRect()]);
     for (let k = 0; k <= 80; k++) {
       const t = k / 80;
       const seg = Math.min(3, Math.floor(t * 4));
@@ -403,26 +417,43 @@ console.log("# a line drawn through rows: the box describes its nearest row");
       const [bx, by] = pts[seg + 1];
       move(ax + f * (bx - ax), ay + f * (by - ay) - 1);
       await settle();
-      svgs.add(el.querySelector("svg")!);
+      boxes.add(boxRect());
     }
     check(
-      `from the first row to the last: four re-runs (${runs - before})`,
-      runs - before === 4,
-      runs - before
+      `from the first row to the last: four new boxes (${boxes.size - 1})`,
+      boxes.size - 1 === 4 && runs === before,
+      [boxes.size - 1, runs - before]
     );
-    const still = runs;
+    const still = boxRect();
     const [lx, ly] = pts[4];
     for (let k = 0; k < 10; k++) {
       move(lx - 3 + k * 0.5, ly - 1);
       await settle();
     }
-    check("moving about one row: no re-run", runs === still, runs - still);
+    check("moving about one row: the same box", boxRect() === still);
   }
   for (const [fields, want] of [
     [["year", "value"], ["year", "value", "2020", "1.5"]],
     [["series", "value"], ["series", "value", "Cost", "1.5"]],
   ] as const) {
-    console.log(`# a line's row: the field list ${JSON.stringify(fields)}`);
+    console.log("# a mark with no field to show has no box");
+{
+  const { ribbon } = GoFish as any;
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  await chart([{ v: 1 }, { v: 2 }, { v: 3 }])
+    .mark(ribbon({ x: "v", h: "v" }).tooltip())
+    .render(el, { w: 300, h: 100 });
+  await settle();
+  const before = el.querySelector("svg")!.outerHTML;
+  el.querySelector("svg")!.dispatchEvent(
+    new PointerEvent("pointermove", { clientX: 150, clientY: 80, bubbles: true })
+  );
+  await settle();
+  check("over a ribbon whose rows agree on no field", el.querySelector("svg")!.outerHTML === before);
+}
+
+console.log(`# a line's row: the field list ${JSON.stringify(fields)}`);
     const el2 = document.createElement("div");
     document.body.appendChild(el2);
     await lineChart([...fields]).render(el2, {});
@@ -560,13 +591,13 @@ console.log("# over the box, no mark near: the box closes and stays closed");
     moveTo(spot[0], spot[1]);
     await settle();
     check("the box closes", boxRect() === undefined, [name(), opened]);
-    check("one re-run, to close it", runs === before + 1, runs - before);
+    check("no re-run, to close it", runs === before, runs - before);
     for (let k = 1; k < 5; k++) {
       moveTo(spot[0] + k, spot[1]);
       await settle();
     }
     check("at rest where it was: it stays closed", boxRect() === undefined, name());
-    check("no re-run after", runs === before + 1, runs - before);
+    check("no re-run after", runs === before, runs - before);
   }
 }
 
@@ -685,7 +716,14 @@ console.log("# a .tooltip() rebuilt on every resolve keeps one focus");
   const shapes: [string, (el: HTMLElement, count: () => void) => Promise<unknown>][] = [
     [
       "a function mark",
-      (el, count) => bars(count).mark((d: any) => rect({ w: "share" }).tooltip()(d)).render(el, {}),
+      (el, count) =>
+        bars(() => {})
+          .mark((d: any) => {
+            // Called once per bar: a run is the call for the first one.
+            if (d[0].path === "VO→VO") count();
+            return rect({ w: "share" }).tooltip()(d);
+          })
+          .render(el, {}),
     ],
     [
       "a component thunk",
@@ -726,13 +764,16 @@ console.log("# a .tooltip() rebuilt on every resolve keeps one focus");
     await settle();
     check(`${name}: hover opens a box`, boxTexts(el).includes("VO→VO"), [boxTexts(el), el.querySelectorAll("title").length, inputCount(el)]);
     const opened = runs;
-    check(`${name}: one re-run to open it`, opened - first === 1, opened - first);
+    check(`${name}: no re-run to open it`, opened === first, opened - first);
     const inputs = inputCount(el);
     for (let i = 0; i < 20; i++) {
       moveOver(el, 100 + (i % 3), i % 2 === 0 ? 100 : 30);
       await settle();
+      rerun(el);
+      await settle();
     }
-    check(`${name}: one re-run per change of focus`, runs - opened === 20, runs - opened);
+    check(`${name}: 20 full re-runs`, runs - opened === 20, runs - opened);
+    check(`${name}: they keep the box open`, boxTexts(el).includes("VO→VO"), boxTexts(el));
     check(
       `${name}: the inputs do not grow with re-runs`,
       inputCount(el) === inputs && inputs !== undefined,
@@ -742,6 +783,7 @@ console.log("# a .tooltip() rebuilt on every resolve keeps one focus");
 }
 
 console.log("# a line whose flow makes new rows on every run: the box is at the row");
+// Hovered, then run again whole with the box open.
 {
   const { group, line } = GoFish as any;
   const series = [2018, 2019, 2020, 2021, 2022].map((year, i) => ({
@@ -770,6 +812,8 @@ console.log("# a line whose flow makes new rows on every run: the box is at the 
   for (const i of [1, 2]) {
     const [x, y] = pts[i];
     moveOver(el, x + 3, y);
+    await settle();
+    rerun(el);
     await settle();
     const m = marker();
     check(
@@ -1008,7 +1052,7 @@ console.log("# overlapping marks: the box describes the one on top");
   }
 }
 
-console.log("# a composite's title, in both painters");
+console.log("# a composite's title, in an export and in the IR's SVG");
 {
   // A region composite (`intersect`) is one item: its title is its group's
   // first child, as a primitive's is the first child of its element.
@@ -1033,10 +1077,10 @@ console.log("# a composite's title, in both painters");
     .mark(rect({ h: "n" }).tooltip())
     .toSVG({});
   check("a primitive's title is an SVG <title>", /<rect[^>]*><title>/.test(rectSvg), rectSvg.match(/<title[^>]*>/)?.[0]);
-  check("the JS painter writes it first in the group", titled(js), at(js));
+  check("an export writes it first in the group", titled(js), at(js));
   const { displayListToSVG } = (await import("gofish-ir")).DisplayList;
   const ir = displayListToSVG(await lens().toDisplayList({}));
-  check("the IR painter writes it first in the group", titled(ir), at(ir));
+  check("the IR's SVG writes it first in the group", titled(ir), at(ir));
 }
 
 console.log("# the widget path: an IR document rendered by renderIR");
@@ -1196,6 +1240,404 @@ console.log("# a donut: its hole is dead");
   check("22 px past: closed", (await atR(outer + 22)) === undefined);
   check("coming back, 18 px past: still closed", (await atR(outer + 18)) === undefined);
   check("14 px past: the wedge's box", (await atR(outer + 14))?.includes("p") === true);
+}
+
+console.log("# dots that one node holds: each is focused as a node of its own is");
+{
+  const { scatter, circle, Coord } = GoFish as any;
+  // The dots at t = 3 and t = 4 lie on one another.
+  const dots = Array.from({ length: 24 }, (_, i) => ({
+    t: i,
+    x: i === 4 ? 21 : (i * 7) % 40,
+    y: (i === 4 ? 9 : (i * 3) % 25) + 1,
+    v: 1 + (i % 6),
+  }));
+  const each = (mark: any) => (d: any, key: any, context: any) =>
+    mark(d, key, context);
+  const same = (mark: any) => mark;
+  /** The texts of the box and the box itself after a move to each place of a
+   *  grid, and how often the chart ran. */
+  const sweep = async (spec: (m: any) => any) => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    await spec(same).render(el, { w: 200, h: 120 });
+    await settle();
+    const seen: string[] = [];
+    for (let y = 5; y < 120; y += 23)
+      for (let x = 5; x < 200; x += 13) {
+        el.querySelector("svg")!.dispatchEvent(
+          new (globalThis as any).PointerEvent("pointermove", {
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+            pointerType: "mouse",
+          })
+        );
+        await settle();
+        const box = [...el.querySelectorAll("rect")].find(
+          (r) => r.getAttribute("stroke") === "#c9ced6"
+        );
+        // To a millionth of a pixel: a row's place and a node's are sums of
+        // the same translates, added in another order.
+        const px = (a: string) => box && Number(box.getAttribute(a)).toFixed(6);
+        seen.push(
+          [px("x"), px("y")].join() +
+            [...el.querySelectorAll("text")].map((t) => t.textContent).join()
+        );
+      }
+    el.remove();
+    return seen;
+  };
+  const at = scatter({ x: "x", y: "y" });
+  const specs: Record<string, (m: any) => any> = {
+    circles: (m) =>
+      chart(dots)
+        .flow(at)
+        .mark(m(circle({ r: 4 }).tooltip())),
+    "rects as tall as their data": (m) =>
+      chart(dots)
+        .flow(at)
+        .mark(m(rect({ w: 4, h: "v" }).tooltip(["t"]))),
+    "circles in polar": (m) =>
+      chart(dots, { coord: Coord.polar() })
+        .flow(at)
+        .mark(m(circle({ r: 3 }).tooltip())),
+  };
+  for (const [name, spec] of Object.entries(specs)) {
+    const one = await sweep(spec);
+    const many = await sweep(() => spec(each));
+    const boxes = new Set(one).size;
+    check(
+      `${name}: the same box at every place (${boxes})`,
+      boxes > 5 && JSON.stringify(one) === JSON.stringify(many),
+      one.flatMap((s, i) => (s === many[i] ? [] : [[i, s, many[i]]])).slice(0, 3)
+    );
+  }
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  await chart(dots)
+    .flow(at)
+    .mark(circle({ r: 4 }).tooltip(["t"]))
+    .render(el, { w: 200, h: 120, axes: false });
+  await settle();
+  const dot = el.querySelectorAll("ellipse")[3];
+  el.querySelector("svg")!.dispatchEvent(
+    new (globalThis as any).PointerEvent("pointermove", {
+      clientX: Number(dot.getAttribute("cx")),
+      clientY: Number(dot.getAttribute("cy")),
+      bubbles: true,
+      pointerType: "mouse",
+    })
+  );
+  await settle();
+  const said = [...el.querySelectorAll("text")].map((t) => t.textContent);
+  check("of two dots in one place, the one on top", said.includes("4"), said);
+  el.remove();
+}
+
+console.log("# a hover keeps the chart: its elements stay, and only the box is new");
+/** The charts a hover is checked on, each with a mark function or a derive
+ *  that counts its calls. */
+const keptCharts = () => {
+  const { stack, scatter, circle, line, group, Coord } = GoFish as any;
+  const counts = [
+    { lake: "A", species: "s1", count: 3 },
+    { lake: "A", species: "s2", count: 4 },
+    { lake: "B", species: "s1", count: 5 },
+  ];
+  const dots = Array.from({ length: 40 }, (_, i) => ({
+    t: i,
+    x: (i * 7) % 40,
+    y: ((i * 13) % 25) + 1,
+  }));
+  const years = ["R", "S"].flatMap((s, k) =>
+    [1, 3, 2, 5, 4].map((v, i) => ({ s, year: 2018 + i, v: v + k }))
+  );
+  return (count: () => void) => {
+    const counted = derive((r: any) => (count(), r));
+    return {
+      "a bar chart": chart(counts, { w: 300, h: 200 })
+        .flow(counted, spread({ by: "lake", dir: "x" }), stack({ by: "species", dir: "y" }))
+        .mark(rect({ h: "count", fill: "species" }).tooltip()),
+      "a scatter with many rows on one mark": chart(dots, { w: 300, h: 200 })
+        .flow(counted, scatter({ x: "x", y: "y" }))
+        .mark(circle({ r: 4 }).tooltip()),
+      "a line": chart(years, { w: 300, h: 200 })
+        .flow(counted, group({ by: "s" }))
+        .mark(line({ x: "year", y: "v", stroke: "s" }).tooltip()),
+      "a chart per group": chart(counts, { w: 300, h: 200 })
+        .flow(counted, spread({ by: "lake", dir: "x", spacing: 40 }))
+        .mark(
+          chart()
+            .flow(stack({ by: "species", dir: "y" }))
+            .mark(rect({ h: "count" }).tooltip())
+        ),
+      "a polar chart": chart(dots, { coord: Coord.polar(), w: 300, h: 300 })
+        .flow(counted, scatter({ x: "x", y: "y" }))
+        .mark(circle({ r: 3 }).tooltip()),
+    };
+  };
+};
+/** What `el` shows, less the ids each run makes anew. */
+const picture = (el: Element) =>
+  el.innerHTML.replace(/ data-gf-id="[^"]*"/g, "").replace(/gf-(filter|pattern|comp)-\d+/g, "gf");
+/** The elements of the chart in `el`, those a pointer can land on. */
+const chartElements = (el: Element) =>
+  [...el.querySelectorAll("svg > *")].filter(
+    (e) => e.getAttribute("pointer-events") !== "none"
+  );
+{
+  let runs = 0;
+  const make = keptCharts();
+  for (const [name, spec] of Object.entries(make(() => runs++))) {
+    const el = freshEl();
+    const view: any = await (spec as any).render(el, {});
+    await settle();
+    const svg = el.querySelector("svg")!;
+    const elements = chartElements(el);
+    const closed = picture(el);
+    const first = runs;
+    const warnings = view.warnings;
+    const [w, h] = ["width", "height"].map((a) => Number(svg.getAttribute(a)));
+    const seen = new Set<string>();
+    let same = true;
+    let equal = true;
+    for (let i = 0; i < 6; i++)
+      for (let j = 0; j < 6; j++) {
+        moveOver(el, (w * (i + 0.5)) / 6, (h * (j + 0.5)) / 6);
+        await settle(4);
+        const now = chartElements(el);
+        same &&=
+          el.querySelector("svg") === svg &&
+          now.length === elements.length &&
+          now.every((e, k) => e === elements[k]);
+        const shown = picture(el);
+        equal &&= shown.startsWith(closed.slice(0, closed.lastIndexOf("</svg>")));
+        seen.add(shown);
+      }
+    check(`${name}: the hovers opened boxes`, seen.size > 3, seen.size);
+    check(`${name}: no run`, runs === first, runs - first);
+    check(`${name}: the same elements`, same);
+    check(`${name}: the same chart, with the box after it`, equal);
+    check(`${name}: the same warnings`, view.warnings === warnings);
+    // The same focus, and the whole chart drawn again. The two last places
+    // a box was open at.
+    let agree = 0;
+    for (const [x, y] of [[0.42, 0.75], [0.25, 0.58], [0.58, 0.42], [0.75, 0.25]]) {
+      moveOver(el, w * x, h * y);
+      await settle(4);
+      if (boxOfEl(el) === undefined) continue;
+      const hovered = picture(el);
+      const before = frameOf(el);
+      rerun(el);
+      await settle();
+      check(
+        `${name}: a hover draws what a full render with its focus does`,
+        frameOf(el) !== before && picture(el) === hovered,
+        [hovered, picture(el)]
+      );
+      agree++;
+    }
+    check(`${name}: a box was compared`, agree > 0);
+    moveOver(el, -500, -500);
+    el.dispatchEvent(
+      new (globalThis as any).PointerEvent("pointerleave", { bubbles: false, pointerType: "mouse" })
+    );
+    await settle();
+    check(`${name}: leaving gives the chart back`, picture(el) === closed);
+    view.unmount();
+  }
+}
+
+console.log("# a signal and a live() channel, with a box open");
+{
+  const { signal, live } = GoFish as any;
+  const tick = signal(0);
+  const tint = signal("red");
+  const el = freshEl();
+  let runs = 0;
+  await chart(rows, { w: 400, h: 200 })
+    .flow(
+      derive((r: any[]) => (runs++, tick(), r)),
+      spread({ by: "path", dir: "y", spacing: 4 })
+    )
+    .mark(rect({ w: "share", fill: live(() => tint()) }).tooltip(["path"]))
+    .render(el, {});
+  await settle();
+  const boxes = () =>
+    [...el.querySelectorAll("rect")].filter((r) => r.getAttribute("stroke") === "#c9ced6").length;
+  const fills = () =>
+    new Set(
+      [...el.querySelectorAll("rect")]
+        .map((r) => r.getAttribute("fill"))
+        .filter((f) => ["red", "green", "blue"].includes(f!))
+    );
+  moveOver(el, 100, 30);
+  await settle();
+  const bar = [...el.querySelectorAll("rect")].find((r) => r.getAttribute("fill") === "red")!;
+  const opened = runs;
+  tint.set("green");
+  await settle();
+  check(
+    "a live channel updates the kept element after a hover",
+    fills().size === 1 && fills().has("green") && bar.isConnected && runs === opened,
+    [...fills()]
+  );
+  // `.set` during the same frame as a move: the spec's run covers the box.
+  for (const [k, y] of [30, 100, 170].entries()) {
+    moveOver(el, 100, y);
+    tick.set(k + 1);
+    await settle();
+    check(
+      `a re-run with a move in its frame: one run, one box (${k})`,
+      boxes() === 1 && runs === opened + k + 1,
+      [boxes(), runs - opened]
+    );
+    check(
+      `it describes the bar under the pointer (${k})`,
+      boxTexts(el).includes(rows[k].path),
+      boxTexts(el)
+    );
+  }
+  tint.set("blue");
+  await settle();
+  check("the live channel still updates", fills().size === 1 && fills().has("blue"), [...fills()]);
+}
+
+console.log("# marks that move on the frame: the pointer finds them where they are drawn");
+{
+  const { Animation, live, signal } = GoFish as any;
+  const bars = [
+    { k: "a", n: 10 },
+    { k: "b", n: 6 },
+  ];
+  // A build-in paints the bars at no height first, and grows them.
+  const el = freshEl();
+  await chart(bars, { w: 200, h: 200, axes: false })
+    .flow(spread({ by: "k", dir: "x" }))
+    .mark(rect({ h: "n" }).tooltip().transition({ enter: Animation.grow({ duration: 100 }) }))
+    .render(el, {});
+  await settle();
+  moveOver(el, 40, 20);
+  await settle();
+  check("at the start of a build-in, over where the bar will be: no box", boxTexts(el).length === 0, boxTexts(el));
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  moveOver(el, 41, 20);
+  await settle();
+  check("once it has grown: its box", boxTexts(el).includes("a"), boxTexts(el));
+
+  // A bar's live width, moved by a signal.
+  const wide = signal(10);
+  const el2 = freshEl();
+  await chart([bars[0]], { w: 200, h: 200, axes: false })
+    .flow(spread({ by: "k", dir: "y" }))
+    .mark(rect({ w: live(() => wide()) }).tooltip(["k"]))
+    .render(el2, {});
+  await settle();
+  moveOver(el2, 100, 100);
+  await settle();
+  const narrow = boxTexts(el2).length;
+  wide.set(150);
+  moveOver(el2, 101, 100);
+  await settle();
+  check("a live width: found once it reaches the pointer", narrow === 0 && boxTexts(el2).includes("a"), [
+    narrow,
+    boxTexts(el2),
+    el2.innerHTML,
+  ]);
+}
+
+console.log("# what happens while a box is laid out");
+{
+  // The box's layout waits for the page's fonts: hold it there.
+  let release!: () => void;
+  const hold = () => {
+    (document as any).fonts = {
+      ready: new Promise<void>((resolve) => (release = resolve)),
+      check: () => true,
+    };
+  };
+  const fonts = (document as any).fonts;
+  const free = () => {
+    release();
+    (document as any).fonts = fonts;
+  };
+  const make = async () => {
+    const el = freshEl();
+    const view = await chart(rows, { w: 400, h: 200 })
+      .flow(spread({ by: "path", dir: "y", spacing: 4 }))
+      .mark(rect({ w: "share" }).tooltip(["path"]))
+      .render(el, {});
+    await settle();
+    return { el, view };
+  };
+  const boxes = (el: Element) =>
+    [...el.querySelectorAll("rect")].filter((r) => r.getAttribute("stroke") === "#c9ced6").length;
+  {
+    const { el, view } = await make();
+    hold();
+    moveOver(el, 100, 30);
+    await settle();
+    view.unmount();
+    free();
+    await settle();
+    check("unmounted: nothing is left", el.innerHTML === "", el.innerHTML);
+  }
+  {
+    const { el } = await make();
+    hold();
+    moveOver(el, 100, 30);
+    await settle();
+    await chart([{ a: 1 }], { w: 50, h: 50 }).mark(rect({ w: 5, h: 5 })).render(el, {});
+    free();
+    await settle();
+    check("another chart took the container: no box", boxes(el) === 0 && el.querySelector("svg") !== null);
+  }
+  {
+    const { el } = await make();
+    hold();
+    moveOver(el, 100, 30);
+    await settle();
+    moveOver(el, 100, 170);
+    await nextTick();
+    free();
+    await settle();
+    check("moved on: one box, the last mark's", boxes(el) === 1 && boxTexts(el).includes("PK→PK"), boxTexts(el));
+  }
+  {
+    const { el } = await make();
+    hold();
+    moveOver(el, 100, 30);
+    await settle();
+    rerun(el);
+    moveOver(el, 100, 170);
+    await settle();
+    free();
+    await settle();
+    check("a re-run asked for: one box, the last mark's", boxes(el) === 1 && boxTexts(el).includes("PK→PK"), boxTexts(el));
+  }
+}
+
+console.log("# a mark that moves on the frame after two moves of the pointer");
+{
+  const { signal, live } = GoFish as any;
+  const wide = signal(50);
+  const el = freshEl();
+  await chart([{ a: "one" }], { w: 400, h: 200, axes: false })
+    .mark(rect({ w: live(() => wide()), h: 40 }).tooltip())
+    .render(el, {});
+  await settle();
+  const y = Number(el.querySelector("rect")!.getAttribute("y")) + 20;
+  for (const x of [300, 302]) {
+    moveOver(el, x, y);
+    await settle();
+  }
+  check("off the bar: no box", boxTexts(el).length === 0, boxTexts(el));
+  wide.set(350);
+  await settle();
+  moveOver(el, 304, y);
+  await settle();
+  check("on it once it is wide: a box", boxTexts(el).includes("one"), boxTexts(el));
 }
 
 report();

@@ -1,3 +1,5 @@
+import { maxOf, minOf } from "./arrays";
+
 export type BoundingBox = {
   minX: number;
   maxX: number;
@@ -90,16 +92,16 @@ export const union = (a: BoundingBox, b: BoundingBox): BoundingBox => {
 /**
  * Computes the union of multiple bounding boxes
  */
-export const unionAll = (...bboxes: BoundingBox[]): BoundingBox => {
+export const unionAll = (bboxes: readonly BoundingBox[]): BoundingBox => {
   if (bboxes.length === 0) {
     return bbox(0, 0, 0, 0);
   }
 
   return bbox(
-    Math.min(...bboxes.map((b) => b.minX)),
-    Math.max(...bboxes.map((b) => b.maxX)),
-    Math.min(...bboxes.map((b) => b.minY)),
-    Math.max(...bboxes.map((b) => b.maxY))
+    minOf(bboxes.map((b) => b.minX)),
+    maxOf(bboxes.map((b) => b.maxX)),
+    minOf(bboxes.map((b) => b.minY)),
+    maxOf(bboxes.map((b) => b.maxY))
   );
 };
 

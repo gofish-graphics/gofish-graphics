@@ -955,19 +955,27 @@ class Mark(_Root):
         legend: Optional[Any] = None,
         debug: bool = False,
         strict: bool = False,
+        renderer: Optional[str] = None,
     ):
         """
         Render this Mark directly (no Chart wrapper) — mirrors the JS storybook
         pattern `spread({...}, [marks]).render(container, {w, h})`.
 
         The options are the JS ``.render(container, options)`` options
-        (``w``, ``h``, ``axes``, ``legend``, ``debug``, ``strict``); one left
-        unset (``None``) takes its default.
+        (``w``, ``h``, ``axes``, ``legend``, ``debug``, ``strict``,
+        ``renderer``); one left unset (``None``) takes its default.
 
         Returns a GoFishChartWidget; in a notebook this auto-displays.
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
+            self,
+            w=w,
+            h=h,
+            axes=axes,
+            legend=legend,
+            debug=debug,
+            strict=strict,
+            renderer=renderer,
         )
 
     def save(
@@ -1675,7 +1683,8 @@ class ChartBuilder(_Root):
                 binds the rows of the partition it sits in, wherever it sits.
                 A callable `(data) -> mark | chart` receives the per-group
                 data slice and returns what to draw for it, calling back into
-                Python.
+                Python. The rows are read-only: copy the list to sort it and
+                a row to change it.
 
         Returns:
             New ChartBuilder with mark set
@@ -1850,6 +1859,7 @@ class ChartBuilder(_Root):
         legend: Optional[Any] = None,
         debug: bool = False,
         strict: bool = False,
+        renderer: Optional[str] = None,
     ):
         """
         Render the chart as an anywidget for Jupyter notebooks.
@@ -1870,6 +1880,9 @@ class ChartBuilder(_Root):
             strict: Whether a note the checks find (``widget.diagnostics``),
                 such as a sum of a number whose merge is not declared, is
                 an error instead (the JS render option ``strict``)
+            renderer: ``"svg"`` or ``"canvas"``, what draws the marks (the
+                JS render option ``renderer``). Leave unset for GoFish to
+                choose mark by mark.
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
@@ -1886,7 +1899,14 @@ class ChartBuilder(_Root):
         if self._mark is None:
             raise ValueError("Chart must have a mark before rendering")
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
+            self,
+            w=w,
+            h=h,
+            axes=axes,
+            legend=legend,
+            debug=debug,
+            strict=strict,
+            renderer=renderer,
         )
 
     def save(
@@ -2233,7 +2253,10 @@ def derive(fn: Callable) -> DeriveOperator:
 
     Args:
         fn: Function that takes the list of rows and returns the new list of
-            rows (a list of dicts, ``None``, or a dataframe). It returns a
+            rows (a list of dicts, ``None``, or a dataframe). The rows it
+            takes are read-only: copy the list to sort it
+            (``sorted(rows, key=...)``) and a row to change it
+            (``{**row, "x": 1}``). It returns a
             list even for one row: ``lambda d: [d[0]]``, not ``d[0]``. A
             result column keeps the type it had in the input while its
             values still fit it, a datetime column is a time, and any other
@@ -4019,7 +4042,8 @@ def filter(
     ``field("day").between(100, 120, closed="right")``, goes on the wire as
     ``{type: "filter", predicate}``. A plain Python function of one row is a
     callback, so that filter is a :func:`derive` and runs in Python, like
-    JS's ``filter`` over a hand-written predicate.
+    JS's ``filter`` over a hand-written predicate. The row it is given is
+    read-only.
 
     Returns:
         Operator object for use inside ``.flow()``.
@@ -5012,6 +5036,7 @@ def _render_widget(
     legend: Optional[Any],
     debug: bool,
     strict: bool,
+    renderer: Optional[str],
 ):
     """Render ``root`` as a notebook widget: its document and the callbacks
     it names. The options are the JS ``.render(container, options)``
@@ -5028,6 +5053,7 @@ def _render_widget(
         legend=legend,
         debug=debug,
         strict=strict,
+        renderer=renderer,
     )
 
 
@@ -5072,6 +5098,7 @@ class LayerBuilder(_Root):
         legend: Optional[Any] = None,
         debug: bool = False,
         strict: bool = False,
+        renderer: Optional[str] = None,
     ):
         """
         Render the chain as an anywidget for Jupyter notebooks.
@@ -5092,12 +5119,22 @@ class LayerBuilder(_Root):
             strict: Whether a note the checks find (``widget.diagnostics``),
                 such as a sum of a number whose merge is not declared, is
                 an error instead (the JS render option ``strict``)
+            renderer: ``"svg"`` or ``"canvas"``, what draws the marks (the
+                JS render option ``renderer``). Leave unset for GoFish to
+                choose mark by mark.
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
+            self,
+            w=w,
+            h=h,
+            axes=axes,
+            legend=legend,
+            debug=debug,
+            strict=strict,
+            renderer=renderer,
         )
 
     def save(

@@ -25,7 +25,7 @@
  * reads what the tiers of the charts inside it drew, already placed.
  *
  * A tier reads each selected node through a ref made the way `selectAll`
- * makes one (`selectNode` in `marks/resolveRefData.ts`), so it sees what a
+ * makes one (`selectMark` in `marks/resolveRefData.ts`), so it sees what a
  * hand-written `chart(selectAll(...))` tier sees: one ref per node, whose
  * `datum` is the node's rows.
  *
@@ -59,17 +59,10 @@ export type SelectionLayer<E, D> = {
   /** The node a stamp is drawn over. */
   target(entry: E): GoFishNode;
   /**
-   * The node a target's tier goes on, `root` being the render root. By
-   * default the content of the target's chart ({@link homeOf}), so the tier
-   * takes room in that chart, as a label does. A tier that takes no room and
-   * is drawn over the whole graphic (a tooltip) goes on `root`.
-   */
-  home?(target: GoFishNode, root: GoFishNode): GoFishNode;
-  /**
    * The tier over one home: `entries` are the home's stamps, in order;
    * `inside` is what the tiers of the homes inside this one drew. Called
    * once per home, when its content is about to be wrapped. A tier reads a
-   * node through a ref made as `selectAll` makes one (`selectNode`).
+   * node through a ref made as `selectAll` makes one (`selectMark`).
    */
   draw(
     entries: E[],
@@ -103,9 +96,8 @@ export async function lowerSelectionLayers<E, D>(
   const entries = modifier.take(root);
   if (entries.length === 0) return { node: root, changed: false };
   const homes = new Map<GoFishNode, E[]>();
-  const homeFor = modifier.home ?? homeOf;
   for (const e of entries) {
-    const home = homeFor(modifier.target(e), root);
+    const home = homeOf(modifier.target(e), root);
     const here = homes.get(home);
     if (here === undefined) homes.set(home, [e]);
     else here.push(e);

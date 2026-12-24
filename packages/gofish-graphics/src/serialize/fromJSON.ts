@@ -17,6 +17,7 @@ import { domain } from "../ast/legends/domainSource";
 import { firstFit } from "../ast/choice/firstFit";
 import { chart, LayerBuilder, PREVIOUS_LAYER_MARKS } from "../ast/marks/chart";
 import type { AxesOptions, LegendOptions, View } from "../ast/gofish";
+import type { Renderer } from "../ast/displayList/paintLayers";
 import { createName, type Token } from "../ast/createName";
 import { RelateOperand } from "../ast/constraints";
 import type {
@@ -45,6 +46,7 @@ import {
   type Mark,
   type Operator,
 } from "./registry";
+import { pushAll } from "../util/arrays";
 
 export type ChartSpec = Frontend.ChartIR;
 export type MarkSpec = Frontend.MarkIR;
@@ -467,7 +469,7 @@ export function mapMarkChildren(specs: MarkSpec[], ctx: IRContext): any[] {
         size: unwrapOpts(child.size, ctx.bridge),
         inset: child.inset,
       });
-      out.push(...slices);
+      pushAll(out, slices);
     } else {
       out.push(mapMark(child as MarkSpec, ctx));
     }
@@ -938,6 +940,8 @@ export interface RenderIROptions {
   /** Whether a note the checks find is thrown as an error
    *  (`GoFishRenderOptions.strict`). */
   strict?: boolean;
+  /** What draws the marks (`GoFishRenderOptions.renderer`). */
+  renderer?: Renderer;
 }
 
 /** Drop undefined fields, so a render option the host left unset is absent

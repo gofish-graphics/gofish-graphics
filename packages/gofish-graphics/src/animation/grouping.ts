@@ -19,26 +19,27 @@ import {
   type SplitKey,
 } from "../ast/datumProjection";
 import { isChunk } from "../ast/data";
+import { joined, rowObjectsOf, Split } from "../ast/rowTable";
 import { copyColumnTypes } from "../ast/schema";
 
 export function groupEntries<C>(
   children: C[],
   rowsOf: (child: C) => unknown[],
   by: SplitBy | undefined
-): Map<SplitKey, C[]> {
+): Split<SplitKey, C> {
   // No `by` (row identity, `chunk(1)`) or a `chunk(size)` key reads only
   // position, so it groups the children themselves, `size` at a time.
   if (by === undefined || isChunk(by))
-    return splitEntries(by, children as Record<string, unknown>[]) as Map<
+    return splitEntries(by, children as Record<string, unknown>[]) as Split<
       SplitKey,
-      C[]
+      C
     >;
   const rows = children.map(rowsOf);
   // All of the rows, with the column types each child's rows carry (a binned
   // key reads its column's domain off them).
   const allRows = rows.reduce<Record<string, unknown>[]>(
     (all, r) => copyColumnTypes(all, r),
-    rows.flat() as Record<string, unknown>[]
+    joined(rows) as Record<string, unknown>[]
   );
   const groups = new Map<SplitKey, C[]>(
     [...splitEntries(by, allRows).keys()].map((k) => [k, []])
@@ -49,7 +50,7 @@ export function groupEntries<C>(
   const rowKey = splitKeyFn(by, allRows);
   const keyOf = (rows: unknown[]): SplitKey | undefined => {
     if (typeof by !== "function") return rowKey(rows, 0);
-    const keys = new Set(rows.map((row, i) => rowKey(row, i)));
+    const keys = new Set(rowObjectsOf(rows).map((row, i) => rowKey(row, i)));
     return keys.size === 1 ? [...keys][0] : undefined;
   };
   children.forEach((child, i) => {
@@ -66,8 +67,7 @@ export function groupEntries<C>(
     }
     group.push(child);
   });
-  for (const [key, group] of groups) if (group.length === 0) groups.delete(key);
-  return groups;
+  return Split.of([...groups].filter(([, group]) => group.length > 0));
 }
 
 /** A node's or a ref's rows: its datum (always a list), or, for an operator

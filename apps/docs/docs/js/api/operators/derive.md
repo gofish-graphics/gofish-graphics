@@ -28,11 +28,26 @@ derive(fn);
 
 ## Parameters
 
-`fn` (required, `(rows: T[]) => U[] | Promise<U[]>`) receives the rows at
+`fn` (required, `(rows: readonly T[]) => U[] | Promise<U[]>`) receives the rows at
 this point in the flow (inside `.flow()`, the current group's rows) and returns
 the list of rows the rest of the pipeline sees. It returns a list even for one
 row (`(d) => [d[0]]`). It may be `async`. To give the result column types,
-`fn` returns [`typed`](/js/api/core/typed) rows. `derive` takes no options:
+`fn` returns [`typed`](/js/api/core/typed) rows.
+
+The rows are read-only: `fn` returns new rows, and does not change the ones it
+is given. Sorting or adding to the list throws a `TypeError`. To sort, copy the
+list; to change a row, copy the row:
+
+```ts
+derive((rows) => [...rows].sort((a, b) => a.count - b.count));
+derive((rows) => rows.map((r) => ({ ...r, count: r.count * 2 })));
+```
+
+When a [signal](/js/reactivity) changes, `fn` is called again if it reads the
+signal or if its rows are new. See
+[When the data is read again](/js/api/core/chart#when-the-data-is-read-again).
+
+`derive` takes no options:
 
 ::: gofish-ref derive
 :::

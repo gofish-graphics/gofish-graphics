@@ -6,8 +6,7 @@
  * The lower emit driver — turns a resolved, baked scenegraph into a flat
  * display-list item array.
  *
- * Exact structural mirror of `renderBaked()` in `gofish.tsx`: `bake(root)`
- * flattens + z-orders the tree into `{node, transform}` entries, and each node
+ * `bake(root)` flattens + z-orders the tree into `{node, transform}` entries, and each node
  * lowers itself (and its boundary subtree) at its absolute transform via
  * {@link GoFishNode.INTERNAL_lower}. Layout geometry is already y-down pixels,
  * placed on the canvas, so the root's `toPixel` is the identity (a coordinate
@@ -17,20 +16,21 @@
 import type { DisplayList } from "gofish-ir";
 import type { GoFishNode, ToPixel } from "../_node";
 import { bake } from "../coordinateTransforms/bake";
+import { lowerEntries } from "./lowerHelpers";
+
+const onCanvas: ToPixel = (p) => p;
 
 /** Drive the lower emit: install `toPixel` on the render session and lower
  *  every baked draw entry at its absolute transform. */
 export const lowerToDisplayList = (
   root: GoFishNode,
-  toPixel: ToPixel = (p) => p
-): DisplayList.DisplayItem[] => {
+  toPixel: ToPixel = onCanvas
+): DisplayList.PaintItem[] => {
   const session = root.getRenderSession();
   session.toPixel = toPixel;
   session.drawn = new WeakMap();
   // The chrome, labels and guides added after the color pass are bound to
   // their scopes' paints first.
   root.bindLatePaints();
-  return bake(root).flatMap((d) =>
-    d.node.INTERNAL_lower(undefined, d.transform)
-  );
+  return lowerEntries(bake(root), undefined);
 };

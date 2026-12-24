@@ -22,9 +22,12 @@
  * lower / paint / fonts (see packages/gofish-graphics/src/ast/perf.ts).
  *
  * Usage:
- *   tsx scripts/bench.ts [mode] [--filter <substr>] [--quick]
+ *   tsx scripts/bench.ts [mode] [--filter <substr>] [--quick] [--n <sizes>]
  *     mode: all (default) | synthetic | examples-js | examples-py
  *     --quick: tiny sweeps / few examples for a local smoke test
+ *     --n 100000,300000: the sizes to run every synthetic family at, instead
+ *       of its own sweep (`nest` keeps its depths). For local runs: a family
+ *       with a mark per row takes many seconds per render at 100,000.
  */
 
 import {
@@ -95,9 +98,10 @@ const FILTER_LC = FILTER?.toLowerCase();
 const abDirIdx = argv.indexOf("--ab-dir");
 const abOutIdx = argv.indexOf("--ab-out");
 const rulerIdx = argv.indexOf("--ruler");
+const nIdx = argv.indexOf("--n");
 // Flag values must not be parsed as the positional MODE.
 const flagValueIdxs = new Set(
-  [filterIdx, abDirIdx, abOutIdx, rulerIdx]
+  [filterIdx, abDirIdx, abOutIdx, rulerIdx, nIdx]
     .filter((i) => i >= 0)
     .map((i) => i + 1)
 );
@@ -121,10 +125,15 @@ const MEASURE_BUDGET_MS = QUICK ? 300 : 1500;
 const MEASURE_MIN = QUICK ? 2 : 4;
 const MEASURE_MAX = 20;
 
-// Synthetic sweep. Capped to keep the DOM/paint from OOMing.
+// Synthetic sweep. Each count family runs it up to its own `maxN`
+// (tests/bench/specs.ts), which keeps the DOM/paint from OOMing.
 const COUNT_NS = QUICK
   ? [10, 100, 1000]
-  : [10, 30, 100, 300, 1000, 3000, 10000, 30000];
+  : [10, 30, 100, 300, 1000, 3000, 10000, 30000, 100_000, 300_000, 1_000_000];
+// --n <sizes>: replaces the sweep of every count family.
+const N_OVERRIDE = nIdx >= 0 ? argv[nIdx + 1]?.split(",").map(Number) : null;
+if (nIdx >= 0 && !N_OVERRIDE?.every((n) => Number.isInteger(n) && n > 0))
+  throw new Error("--n takes positive integers, e.g. --n 100000,300000");
 const NEST_DEPTHS = QUICK ? [2, 8] : [1, 2, 4, 8, 16, 32, 64, 128];
 // A measured render slower than this ends its synthetic family: the point is
 // healthy but too slow to sample further, and the asymptote is already caught.
@@ -779,7 +788,8 @@ type SyntheticSample = {
   counts?: Counts;
 };
 
-/** One synthetic render on `page` via the harness's __runSyntheticBench__. */
+/** One synthetic render on `page` via the harness's __runSyntheticBench__, or
+ *  null (logged, with the side it was on) if it errored. */
 async function evalSyntheticSample(
   page: Page,
   family: string,
@@ -794,6 +804,8 @@ async function evalSyntheticSample(
     )) as SyntheticSample;
   } catch (err) {
     if (err instanceof RenderTimeout) throw err;
+    const side = page.url().includes(`:${AB_HARNESS_PORT}/`) ? "base" : "HEAD";
+    process.stdout.write(`${side}: ${String(err).split("\n")[0]} ... `);
     return null;
   }
 }
@@ -877,8 +889,15 @@ function openBenchRunner(context: BrowserContext, port: number, tag?: string) {
   );
 }
 
+/** What a harness's `__listSyntheticFamilies__` returns. */
+type SyntheticFamilies = {
+  count: string[];
+  maxN: Record<string, number>;
+  nest: boolean;
+};
+
 /** The (family, n) sweep points, in order — shared by the plain and A/B paths. */
-function syntheticSweep(families: { count: string[]; nest: boolean }): {
+function syntheticSweep(families: SyntheticFamilies): {
   family: string;
   n: number;
 }[] {
@@ -887,7 +906,9 @@ function syntheticSweep(families: { count: string[]; nest: boolean }): {
     ? families.count.filter((f) => f.includes(FILTER_LC))
     : families.count;
   for (const family of countFamilies)
-    for (const n of COUNT_NS) out.push({ family, n });
+    for (const n of N_OVERRIDE ??
+      COUNT_NS.filter((n) => n <= families.maxN[family]))
+      out.push({ family, n });
   if (families.nest && (!FILTER_LC || "nest".includes(FILTER_LC)))
     for (const depth of NEST_DEPTHS) out.push({ family: "nest", n: depth });
   return out;
@@ -905,11 +926,15 @@ async function benchSynthetic(context: BrowserContext): Promise<SyntheticRun> {
   let page = await open();
   const families = (await page.evaluate(() =>
     (window as any).__listSyntheticFamilies__()
-  )) as { count: string[]; nest: boolean };
+  )) as SyntheticFamilies;
 
   const points: SyntheticPoint[] = [];
   const skipped: SkippedPoint[] = [];
   const stopped = new Set<string>();
+  const reopen = async () => {
+    await page.close();
+    page = await open();
+  };
   let curFamily = "";
   for (const { family, n } of syntheticSweep(families)) {
     if (stopped.has(family)) continue;
@@ -918,13 +943,7 @@ async function benchSynthetic(context: BrowserContext): Promise<SyntheticRun> {
       console.log(`\n[synthetic] family "${family}"`);
     }
     process.stdout.write(`  n=${n} ... `);
-    const r = await orTimeout(
-      () => runSyntheticPoint(page, family, n),
-      async () => {
-        await page.close();
-        page = await open();
-      }
-    );
+    const r = await orTimeout(() => runSyntheticPoint(page, family, n), reopen);
     if (r === TIMED_OUT) {
       console.log("TIMEOUT (stopping family)");
       skipped.push({ family, n, reason: "timeout" });
@@ -934,6 +953,7 @@ async function benchSynthetic(context: BrowserContext): Promise<SyntheticRun> {
     if (!r) {
       console.log("ERROR (stopping family)");
       stopped.add(family);
+      await reopen(); // a render that ran out of memory takes its page down
       continue;
     }
     points.push({ family, n, ...r });
@@ -976,10 +996,10 @@ async function benchSyntheticAB(context: BrowserContext): Promise<{
   let basePage = await openBase();
   const families = (await headPage.evaluate(() =>
     (window as any).__listSyntheticFamilies__()
-  )) as { count: string[]; nest: boolean };
+  )) as SyntheticFamilies;
   const baseFamilies = (await basePage.evaluate(() =>
     (window as any).__listSyntheticFamilies__()
-  )) as { count: string[]; nest: boolean };
+  )) as Pick<SyntheticFamilies, "count" | "nest">;
   const onBase = (family: string) =>
     family === "nest" ? baseFamilies.nest : baseFamilies.count.includes(family);
 
@@ -987,6 +1007,13 @@ async function benchSyntheticAB(context: BrowserContext): Promise<{
   const base: SyntheticPoint[] = [];
   const skipped: SkippedPoint[] = [];
   const stopped = new Set<string>();
+  // Either page may be the broken one; both are cheap to replace.
+  const reopen = async () => {
+    await headPage.close();
+    await basePage.close();
+    headPage = await openHead();
+    basePage = await openBase();
+  };
   let curFamily = "";
   for (const { family, n } of syntheticSweep(families)) {
     if (stopped.has(family)) continue;
@@ -1008,13 +1035,7 @@ async function benchSyntheticAB(context: BrowserContext): Promise<{
           : runSyntheticPoint(headPage, family, n).then((m) =>
               m ? { head: m, base: null } : null
             ),
-      // Either page may be the stuck one; both are cheap to replace.
-      async () => {
-        await headPage.close();
-        await basePage.close();
-        headPage = await openHead();
-        basePage = await openBase();
-      }
+      reopen
     );
     if (r === TIMED_OUT) {
       console.log("TIMEOUT (stopping family)");
@@ -1025,6 +1046,7 @@ async function benchSyntheticAB(context: BrowserContext): Promise<{
     if (!r) {
       console.log("ERROR (stopping family)");
       stopped.add(family);
+      await reopen(); // a render that ran out of memory takes its page down
       continue;
     }
     head.push({ family, n, ...r.head });

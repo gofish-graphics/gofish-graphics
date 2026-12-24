@@ -1,4 +1,5 @@
 export * from "./schema.js";
+export * from "./paintItem.js";
 export {
   validate,
   isDisplayListDocument,
@@ -7,24 +8,8 @@ export {
 } from "./validate.js";
 export { exampleBars, examplePetal, allExamples } from "./examples.js";
 export { DISPLAY_LIST_JSON_SCHEMA } from "./jsonSchema.js";
-export { displayListToSVG } from "./render.js";
-export {
-  compositeLayers,
-  compositePlan,
-  type CompositeLayer,
-  type CompositeMask,
-  type CompositePlan,
-} from "./composite.js";
-export {
-  filterAttribute,
-  filterAttributes,
-  filterKey,
-  filterMarkup,
-} from "./filter.js";
-export { documentDefs, type DocumentDefs } from "./defs.js";
-export {
-  patternAttributes,
-  patternContent,
-  patternKey,
-  paintAttribute,
-} from "./pattern.js";
+export { displayListToSVG, paintItems, type PaintOptions } from "./render.js";
+export { documentDefs } from "./defs.js";
+export { channelAttribute, channelValue } from "./attributes.js";
+export { compositeLayers } from "./composite.js";
+export { patternKey } from "./pattern.js";

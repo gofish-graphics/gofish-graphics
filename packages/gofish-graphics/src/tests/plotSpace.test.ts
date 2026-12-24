@@ -32,6 +32,7 @@ import {
 import { runLayout } from "../ast/gofish";
 import { GoFishNode } from "../ast/_node";
 import { lowerToDisplayList } from "../ast/displayList/lower";
+import { plainItems } from "../ast/displayList/plainItems";
 import { Rect } from "../ast/shapes/rect";
 import { layer as Layer } from "../ast/graphicalOperators/layer";
 import { ref } from "../ast/shapes/ref";
@@ -93,7 +94,7 @@ const pathX = (d: string): [number, number] => {
 
 /** The axis lines and the points of a laid-out tree, in render pixels. */
 const geometry = (root: GoFishNode) => {
-  const all = items({ items: lowerToDisplayList(root) });
+  const all = items({ items: plainItems(lowerToDisplayList(root)) });
   const gray = all.filter((i) => i.kind === "rect" && i.style?.fill === "gray");
   const yLine = gray.find((r) => r.w === 1 && (r.h ?? 0) > 50)!;
   const xLine = gray.find((r) => r.h === 1 && (r.w ?? 0) > 50)!;
@@ -198,7 +199,8 @@ async function main() {
     check(
       "a label carries no space",
       labels.every(
-        (i) => kinds(labeled.children[i] as GoFishNode) === "undefined,undefined"
+        (i) =>
+          kinds(labeled.children[i] as GoFishNode) === "undefined,undefined"
       )
     );
     check(
@@ -272,9 +274,9 @@ async function main() {
       cells.every((c) => c.claimWalk?.dressing[0].size === 0),
       cells.map((c) => [...(c.claimWalk?.dressing[0] ?? [])])
     );
-    const rects = items({ items: lowerToDisplayList(data.child) }).filter(
-      (i) => i.kind === "rect" && i.style?.fill === "#eee"
-    );
+    const rects = items({
+      items: plainItems(lowerToDisplayList(data.child)),
+    }).filter((i) => i.kind === "rect" && i.style?.fill === "#eee");
     check(
       "the padded boxes sit 10 px apart",
       rects.length === 2 &&
@@ -343,9 +345,11 @@ async function main() {
       walk.parts(1)?.[1]?.kind === "continuous",
       walk.parts(1)?.map((s) => s.kind)
     );
-    check("the span-aligned shade is no dressing", walk.dressing[1].size === 0, [
-      ...walk.dressing[1],
-    ]);
+    check(
+      "the span-aligned shade is no dressing",
+      walk.dressing[1].size === 0,
+      [...walk.dressing[1]]
+    );
   }
   {
     // A value label on its bar: a chain sets it a gap of pixels past the
@@ -358,7 +362,9 @@ async function main() {
         { c: "b", v: 30 },
       ])
         .flow(spread({ by: "c", dir: "x" }))
-        .mark(rect({ h: "v" }).label("v", position ? { placement: position } : {}))
+        .mark(
+          rect({ h: "v" }).label("v", position ? { placement: position } : {})
+        )
         .resolve();
       const data = await runLayout({ w: 200, h: 100, axes: true }, node);
       const layered = labelLayer(data.child);

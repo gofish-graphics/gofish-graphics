@@ -2,9 +2,14 @@
 // @wiki Overview — /internals/layout/passes
 // </gofish-wiki>
 
-import { shapeColor, resolvePaint, type PaintValue } from "../paint";
+import {
+  shapeColor,
+  resolvePaint,
+  type PageBox,
+  type PaintValue,
+} from "../paint";
 import { path, transformPath } from "../../path";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode, outlineOverhang, type RowShape } from "../_node";
 import { GoFishAST } from "../_ast";
 import { linear } from "../coordinateTransforms/linear";
 import {
@@ -29,6 +34,14 @@ import {
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
 import { literalBoxExtents } from "../extent";
+import {
+  at,
+  inRow,
+  joinColumns,
+  orElse,
+  valuesInOrder,
+  type OverRows,
+} from "../columns";
 import {
   boxOfDims,
   insetBox,
@@ -65,7 +78,7 @@ import {
   cornerRadii,
   lowerStyle,
   pathToPixelSVG,
-  rectItemFromBox,
+  pixelBox,
   ringItem,
   roleFor,
 } from "../displayList/lowerHelpers";
@@ -76,8 +89,8 @@ const DEFAULT_RECT_SIZE = 16;
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Rect = ({
   key,
-  fill = DEFAULT_TONE.accent,
-  stroke = fill,
+  fill: fillGiven,
+  stroke: strokeGiven,
   strokeWidth = 0,
   rx: rxGiven,
   ry: ryGiven,
@@ -87,8 +100,8 @@ export const Rect = ({
   ...fancyDims
 }: {
   key?: string;
-  fill?: PaintValue;
-  stroke?: PaintValue;
+  fill?: OverRows<PaintValue | undefined>;
+  stroke?: OverRows<PaintValue | undefined>;
   strokeWidth?: number;
   rx?: number;
   ry?: number;
@@ -105,6 +118,8 @@ export const Rect = ({
    *  added to it are each 0 or more. */
   inset?: number | LengthValue;
 } & FancyDims<MaybeValue<number> | LengthValue>) => {
+  const fill = orElse(fillGiven, DEFAULT_TONE.accent);
+  const stroke = orElse(strokeGiven, fill);
   // A length for its own size (`w: percent(30)`, `w: fr(2)`) is laid out in
   // the room it is given, known only once it is in its tree (#1176 step 6).
   // `embedded` is authored by the resolveEmbedding pass (after underlying-space
@@ -158,10 +173,82 @@ export const Rect = ({
   };
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
+  const styleWith = (
+    fill: PaintValue | undefined,
+    stroke: PaintValue | undefined,
+    node: GoFishNode,
+    pageBox: () => PageBox
+  ): DisplayList.Style => {
+    const resolvedFill = resolvePaint(fill, node, pageBox);
+    return lowerStyle({
+      fill: resolvedFill,
+      stroke: resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black",
+      strokeWidth: strokeWidth ?? 0,
+      opacity,
+    });
+  };
+  /** Its box where its parent placed it, drawn in by its insets. */
+  const drawnBox = (box: Dimensions, transform: Transform | undefined) => {
+    const placed = displayDimsOf(box, transform);
+    const at: Box = {
+      min: [placed[0].min, placed[1].min],
+      max: [placed[0].max, placed[1].max],
+    };
+    const by = insets(at);
+    const { box: drawn } = insetBox(at, by);
+    return placed.map((d, axis) => {
+      if (by[axis] === 0) return d;
+      const [min, max] = [drawn.min[axis], drawn.max[axis]];
+      return { min, max, center: (min + max) / 2, size: max - min };
+    });
+  };
+  /** The rect it draws on the page, or undefined where the space bends it
+   *  into another shape. */
+  const drawnRect: RowShape["box"] = (
+    box,
+    transform,
+    space = linear(),
+    toPixel
+  ) => {
+    const [dx, dy] = drawnBox(box, transform);
+    const [xEmbedded, yEmbedded] = [box[0].embedded, box[1].embedded];
+    const rectOf = (x0: number, x1: number, y0: number, y1: number) => {
+      const { x, y, w, h } = pixelBox([x0, y0], [x1, y1], toPixel);
+      return [x, y, w, h] as const;
+    };
+    // Both dimensions aesthetic: a transformed point.
+    if (!xEmbedded && !yEmbedded) {
+      const [x, y] = space.transform([dx.center, dy.center]);
+      const [w, h] = [dx.size, dy.size];
+      return rectOf(x - w / 2, x + w / 2, y - h / 2, y + h / 2);
+    }
+    if (space.type !== "linear") return undefined;
+    // Both dimensions data: an area.
+    if (xEmbedded && yEmbedded) return rectOf(dx.min, dx.max, dy.min, dy.max);
+    // One dimension data: a line as thick as the other.
+    const [d, across] = xEmbedded ? [dx, dy] : [dy, dx];
+    const along = [d.min, d.min + (d.max - d.min)] as const;
+    const from = across.center - across.size / 2;
+    const thick = [from, from + across.size] as const;
+    return xEmbedded ? rectOf(...along, ...thick) : rectOf(...thick, ...along);
+  };
   const node: GoFishNode = new GoFishNode(
     {
       key,
       type: "rect",
+      rowShape: {
+        shape: "rect",
+        rx,
+        ry,
+        box: drawnRect,
+        style: (node, pageBox) =>
+          joinColumns(
+            (...paints: [PaintValue | undefined, PaintValue | undefined]) =>
+              styleWith(...paints, node, pageBox),
+            fill,
+            stroke
+          ),
+      },
       args: {
         key,
         fill,
@@ -174,18 +261,20 @@ export const Rect = ({
       },
       // The color it lends (a connector's), and the paints the color pass
       // binds to their scales.
-      color: shapeColor(fill, stroke),
-      paints: [fill, stroke],
+      color: (row) => shapeColor(at(fill, row), at(stroke, row)),
+      paints: valuesInOrder(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
-        _childNodes: readonly GoFishAST[]
+        _childNodes: readonly GoFishAST[],
+        _constraints,
+        row
       ) => {
         const resolveAxis = (axis: 0 | 1): UnderlyingSpace => {
           const d = dims[axis];
-          const dSize = dataSize(axis);
+          const dSize = at(dataSize(axis), row);
           // A box placed by its center is a glyph, as a text or an image is.
-          const center = centerOf(d);
+          const center = at(centerOf(d), row);
           if (center !== undefined) return glyphAxis(center, dSize);
           if (isValue(d.min) && isValue(d.max))
             return pinnedSpan(d.min, d.max, axis, "between a rect's two ends");
@@ -217,30 +306,33 @@ export const Rect = ({
       },
       // A literal pixel size is the rect's own (#493): it claims it, so
       // whatever composes it leaves it room.
-      resolveExtent: (_ce, _cs, spaces) =>
+      resolveExtent: (_ce, _cs, spaces, _children, _constraints, row) =>
         literalBoxExtents(
           spaces,
-          [node.fixedBox(0), node.fixedBox(1)],
+          [inRow(node.fixedBox(0), row), inRow(node.fixedBox(1), row)],
           aspectRatio
         ),
-      layout: (size, scales, children) => {
+      layout: (size, scales, _children, _node, _shape, row) => {
         const pos = [posFn(scales?.[0]?.map), posFn(scales?.[1]?.map)];
         // The box's pixel size on one axis.
         const sizeOn = (k: 0 | 1): number => {
-          const d = node.fixedBox(k);
-          const at = (v: MaybeValue<number> | undefined) =>
+          const d = inRow(node.fixedBox(k), row);
+          const placed = (v: MaybeValue<number> | undefined) =>
             computeAesthetic(v, pos[k], undefined)!;
           const map = scales?.[k]?.map;
           let s: number | undefined;
           if (isValue(d.min) && isValue(d.max)) {
             // Both ends are values: the box spans [min, max] in data space.
-            s = at(d.max) - at(d.min);
+            s = placed(d.max) - placed(d.min);
           } else if (isValue(d.min) && isValue(d.size)) {
             // A data start and size: map both ends, then subtract.
-            s = at(value(getValue(d.min)! + getValue(d.size)!)) - at(d.min);
-          } else if (isValue(d.size) && map) {
+            s =
+              placed(value(getValue(d.min)! + getValue(d.size)!)) -
+              placed(d.min);
+          } else if (isValue(d.size) && map && !node.isGlyph(k)) {
             // A data size with no start: measured from the baseline, data 0,
-            // through the map.
+            // through the map. A glyph's size is in another unit than the
+            // map's, so its own σ draws it, below.
             s = pxOf(map, getValue(d.size)!) - pxOf(map, 0);
           } else {
             s = computeSize(d.size, scales?.[k]?.sigma!, size[k]);
@@ -253,12 +345,12 @@ export const Rect = ({
         const [w, h] = lockAspect(
           [sizeOn(0), sizeOn(1)],
           aspectRatio,
-          [dims[0], dims[1]],
+          [own.boxIn(0, row), own.boxIn(1, row)],
           (axis) => node.measuredIn(axis)
         );
 
-        const x = positionOf(dims[0], pos[0], w / 2);
-        const y = positionOf(dims[1], pos[1], h / 2);
+        const x = positionOf(inRow(dims[0], row), pos[0], w / 2);
+        const y = positionOf(inRow(dims[1], row), pos[1], h / 2);
 
         return {
           intrinsicDims: {
@@ -288,66 +380,43 @@ export const Rect = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { toPageBox, intrinsicDims, transform, coordinateTransform, toPixel },
+        {
+          toPageBox,
+          intrinsicDims,
+          transform,
+          coordinateTransform,
+          toPixel,
+          row,
+        },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const space = coordinateTransform ?? linear();
+        const displayDims = drawnBox(intrinsicDims!, transform);
+        const drawnPageBox = toPageBox(() => [
+          [displayDims[0].min, displayDims[1].min],
+          [displayDims[0].max, displayDims[1].max],
+        ]);
+        const datum = node.rowDatum(row);
+        const style = styleWith(
+          at(fill, row),
+          at(stroke, row),
+          node,
+          drawnPageBox
+        );
+        const flat = drawnRect(
+          intrinsicDims!,
+          transform,
+          coordinateTransform,
+          toPixel
+        );
+        if (flat !== undefined) {
+          const [x, y, w, h] = flat;
+          const role = roleFor(datum);
+          return [{ kind: "rect", x, y, w, h, rx, ry, style, datum, role }];
+        }
+        const space = coordinateTransform!;
         const isXEmbedded = intrinsicDims![0].embedded;
         const isYEmbedded = intrinsicDims![1].embedded;
-        // Its box where its parent placed it, drawn in by its insets.
-        const placed = displayDimsOf(intrinsicDims, transform);
-        const box: Box = {
-          min: [placed[0].min, placed[1].min],
-          max: [placed[0].max, placed[1].max],
-        };
-        const by = insets(box);
-        const { box: drawn } = insetBox(box, by);
-        const displayDims = placed.map((d, axis) => {
-          if (by[axis] === 0) return d;
-          const [min, max] = [drawn.min[axis], drawn.max[axis]];
-          return { min, max, center: (min + max) / 2, size: max - min };
-        });
-
-        const drawnPageBox = toPageBox(() => [drawn.min, drawn.max]);
-        const resolvedFill = resolvePaint(fill, node, drawnPageBox);
-        const resolvedStroke =
-          resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
-
-        const elementStyle = lowerStyle({
-          fill: resolvedFill,
-          stroke: resolvedStroke,
-          strokeWidth: strokeWidth ?? 0,
-          opacity,
-        });
-        const rectExtra = {
-          rx,
-          ry,
-          style: elementStyle,
-          datum: node.datum,
-          role: roleFor(node.datum),
-        };
-
-        // Both dimensions aesthetic — transformed point.
-        if (!isXEmbedded && !isYEmbedded) {
-          const center: [number, number] = [
-            displayDims[0].center ?? 0,
-            displayDims[1].center ?? 0,
-          ];
-          const [tX, tY] = space.transform(center);
-          const w = displayDims[0].size ?? 0;
-          const h = displayDims[1].size ?? 0;
-          return [
-            rectItemFromBox(
-              tX - w / 2,
-              tX + w / 2,
-              tY - h / 2,
-              tY + h / 2,
-              toPixel,
-              rectExtra
-            ),
-          ];
-        }
 
         // One dimension data — line.
         if (isXEmbedded !== isYEmbedded) {
@@ -355,25 +424,7 @@ export const Rect = ({
           const thickness = displayDims[aestheticAxis].size ?? 0;
           const aestheticMid = displayDims[aestheticAxis].center ?? 0;
 
-          if (space.type === "linear") {
-            const x = isXEmbedded
-              ? (displayDims[0].min ?? 0)
-              : aestheticMid - thickness / 2;
-            const y = isXEmbedded
-              ? aestheticMid - thickness / 2
-              : (displayDims[1].min ?? 0);
-            const width = isXEmbedded
-              ? (displayDims[0].max ?? 0) - (displayDims[0].min ?? 0)
-              : thickness;
-            const height = isXEmbedded
-              ? thickness
-              : (displayDims[1].max ?? 0) - (displayDims[1].min ?? 0);
-            return [
-              rectItemFromBox(x, x + width, y, y + height, toPixel, rectExtra),
-            ];
-          }
-
-          // Nonlinear — line path along the midline.
+          // A line path along the midline.
           const linePath = path(
             [
               [
@@ -394,11 +445,11 @@ export const Rect = ({
             {
               kind: "path",
               d: pathToPixelSVG(transformed, toPixel),
-              datum: node.datum,
-              role: roleFor(node.datum),
+              datum,
+              role: roleFor(datum),
               style: lowerStyle({
                 fill: "none",
-                stroke: resolvedStroke,
+                stroke: style.stroke,
                 strokeWidth: thickness + 0.5,
                 opacity,
               }),
@@ -407,14 +458,6 @@ export const Rect = ({
         }
 
         // Both dimensions data — area.
-        if (space.type === "linear") {
-          const x = displayDims[0].min ?? 0;
-          const y = displayDims[1].min ?? 0;
-          const xMax = displayDims[0].max ?? 0;
-          const yMax = displayDims[1].max ?? 0;
-          return [rectItemFromBox(x, xMax, y, yMax, toPixel, rectExtra)];
-        }
-
         const [x0, x1] = [displayDims[0].min ?? 0, displayDims[0].max ?? 0];
         const [y0, y1] = [displayDims[1].min ?? 0, displayDims[1].max ?? 0];
         return [
@@ -427,13 +470,8 @@ export const Rect = ({
             ],
             space,
             toPixel,
-            node.datum,
-            lowerStyle({
-              fill: resolvedFill,
-              stroke: resolvedStroke,
-              strokeWidth: strokeWidth ?? 0,
-              opacity,
-            })
+            datum,
+            style
           ),
         ];
       },
@@ -469,7 +507,9 @@ export const Rect = ({
   return node;
 };
 
-const baseRect = createMark(Rect, MARK_CHANNELS.rect, "rect");
+const baseRect = createMark(Rect, MARK_CHANNELS.rect, "rect", {
+  overRows: true,
+});
 
 export const rect: typeof baseRect = ((opts: any) =>
   attachCut(baseRect(opts))) as typeof baseRect;
@@ -511,4 +551,6 @@ export const Blank = (opts: Parameters<typeof Rect>[0]): GoFishNode => {
  *  documented front for this. Its channels are the ones `blank()` takes: a
  *  data-driven `w`/`h`, and a `fill` that still seeds the unit color scale.
  *  IR type `blank`. */
-export const baseBlank = createMark(Blank, MARK_CHANNELS.blank, "blank");
+export const baseBlank = createMark(Blank, MARK_CHANNELS.blank, "blank", {
+  overRows: true,
+});

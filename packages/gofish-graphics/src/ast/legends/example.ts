@@ -27,6 +27,7 @@ import {
   isValue,
   sameValue,
 } from "../data";
+import { rowObjectsOf } from "../rowTable";
 import { rowsOfDatum } from "../tooltip/content";
 import type { Straightline } from "../choice/firstFit";
 import { holdsNode } from "../scaleScopes";
@@ -55,28 +56,28 @@ const compact = new Intl.NumberFormat("en-US", {
   maximumSignificantDigits: 3,
 });
 
-const rowsIn = (n: GoFishNode): Row[] => rowsOfDatum(n.datum) as Row[];
-
-/** The mark of the plot whose rows all hold the values of `where`. */
+/** The datum of the mark of the plot whose rows all hold the values of
+ *  `where`. A node that holds several rows is a mark for each. */
 const pickMark = (
-  marks: readonly GoFishNode[],
+  nodes: readonly GoFishNode[],
   where: Record<string, unknown>
-): GoFishNode => {
-  const mark = marks.find((n) => {
-    const rows = rowsIn(n);
-    return (
-      rows.length > 0 &&
-      Object.entries(where).every(([k, v]) =>
-        rows.every((r) => sameValue(r[k], v))
+): unknown => {
+  for (const node of nodes)
+    for (let row = 0; row < node.rowCount; row++) {
+      const datum = node.rowDatum(row);
+      const rows = rowObjectsOf(rowsOfDatum(datum) as Row[]);
+      if (
+        rows.length > 0 &&
+        Object.entries(where).every(([k, v]) =>
+          rows.every((r) => sameValue(r[k], v))
+        )
       )
-    );
-  });
-  if (mark === undefined)
-    throw new Error(
-      `[gofish] legend: { example: { where: ${JSON.stringify(where)} } }: ` +
-        `the chart draws no mark over rows that hold those values.`
-    );
-  return mark;
+        return datum;
+    }
+  throw new Error(
+    `[gofish] legend: { example: { where: ${JSON.stringify(where)} } }: ` +
+      `the chart draws no mark over rows that hold those values.`
+  );
 };
 
 /** A size a field drives in the example: the part, the axis, the column
@@ -146,8 +147,9 @@ export async function exampleNode(args: {
         "is an option of that chart, chart(data, { legend: { example } }), " +
         "and not of a render or a layer."
     );
-  const mark = pickMark(owner._drawnMarks.nodes, where);
-  const ex = await owner._drawnMarks.again(mark.datum);
+  const ex = await owner._drawnMarks.again(
+    pickMark(owner._drawnMarks.nodes, where)
+  );
   const seated = new Set<LegendSlot>();
   const columns = new Set<string>();
   const seats: { node: GoFishNode; at: SizePart }[] = [];

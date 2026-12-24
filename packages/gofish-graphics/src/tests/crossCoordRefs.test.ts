@@ -39,17 +39,17 @@ const show = (ps: Pt[]) =>
 const metrics = ["speed", "power", "range", "armor", "agility", "stealth"];
 const A = [8, 6, 9, 4, 7, 5];
 const B = [5, 9, 4, 8, 3, 7];
-const rows = metrics.map((metric, i) => ({ metric, value: A[i] }));
+const rows = metrics.map((metric, i) => ({ metric, at: i, value: A[i] }));
 const both = [
-  ...metrics.map((metric, i) => ({ series: "A", metric, value: A[i] })),
-  ...metrics.map((metric, i) => ({ series: "B", metric, value: B[i] })),
+  ...metrics.map((metric, i) => ({ series: "A", metric, at: i, value: A[i] })),
+  ...metrics.map((metric, i) => ({ series: "B", metric, at: i, value: B[i] })),
 ];
 const W = 320;
 
 /** The polar points, named `pts`. */
 const points = (data = rows) =>
   chart(data)
-    .flow(scatter({ by: "metric", x: "metric", y: "value" }))
+    .flow(scatter({ by: "metric", x: "at", y: "value" }))
     .mark(circle({ r: 4, fill: "black" }).name("pts"));
 
 /** The drawn centers of the display list's circles, in paint order. */
@@ -97,7 +97,7 @@ async function main() {
     const dl = await layer({ w: W, h: W }, [
       layer({ coord: Coord.clock() }, [
         chart(rows)
-          .flow(scatter({ by: "metric", x: "metric", y: "value" }))
+          .flow(scatter({ by: "metric", x: "at", y: "value" }))
           .mark((d: any[]) => circle({ r: 4 }).name(d[0].metric)),
       ]),
     ])
@@ -122,7 +122,7 @@ async function main() {
   // through the points.
   {
     const dl = await chart(rows, { coord: Coord.clock(), w: W, h: W })
-      .flow(scatter({ by: "metric", x: "metric", y: "value" }))
+      .flow(scatter({ by: "metric", x: "at", y: "value" }))
       .mark(circle({ r: 4 }))
       .layer(line({ stroke: "red", curve: Curve.linear() }))
       .toDisplayList();
@@ -143,10 +143,10 @@ async function main() {
     const dl = await layer({ w: W, h: W }, [
       layer({ coord: Coord.clock() }, [
         chart([
-          { k: "a", v: 10 },
-          { k: "b", v: 5 },
+          { k: "a", at: 0, v: 10 },
+          { k: "b", at: 1, v: 5 },
         ])
-          .flow(scatter({ by: "k", x: "k" }))
+          .flow(scatter({ by: "k", x: "at" }))
           .mark(rect({ w: 0, h: "v", stroke: "black" }).name("bars")),
       ]),
       chart(selectAll("bars")).mark(
@@ -188,7 +188,7 @@ async function main() {
       await layer({ w: W, h: W }, [
         layer({ coord: Coord.clock() }, [
           chart(rows.slice(0, 2))
-            .flow(scatter({ by: "metric", x: "metric", y: "value" }))
+            .flow(scatter({ by: "metric", x: "at", y: "value" }))
             .mark((d: any[]) => circle({ r: 4 }).name(d[0].metric)),
         ]),
         rect({ w: 10, h: 10, fill: "red" }).name("box"),

@@ -19,6 +19,7 @@ import { check, items, report } from "./testHelpers";
 
 const {
   chart,
+  chunk,
   Spacing,
   spread,
   stack,
@@ -392,35 +393,20 @@ async function main() {
         await dots({ xMin: lo, xMax: hi, y: "angle" })
       )
     );
-    // `x` is discrete for a non-numeric field; `xMin`/`xMax` are not.
-    check(
-      "dims {x: <non-numeric field>} ≡ x (both discrete)",
-      same(
-        await dots({ dims: { x: "name" }, y: "angle" }),
-        await dots({ x: "name", y: "angle" })
-      )
-    );
-    // A non-numeric span is not discrete either: it has no data interval, so
-    // the chart's x axis has no position scale to place it with, and both
-    // spellings throw the same error.
-    const spanErrors: string[] = [];
-    for (const [spelling, opts] of [
-      ["dims {x: {min, max}}", { dims: { x: { min: "name", max: "name" } } }],
-      ["xMin/xMax", { xMin: "name", xMax: "name" }],
-    ] as const) {
+    // No slot takes a category, as no top-level option does.
+    for (const opts of [
+      { dims: { x: "name" } },
+      { x: "name" },
+      { dims: { x: { min: "name", max: "name" } } },
+      { xMin: "name", xMax: "name" },
+    ]) {
       const err = await errorOf(() => dots({ ...opts, y: "angle" }));
-      spanErrors.push(err);
       check(
-        `${spelling} over a non-numeric field throws: its axis has no position scale`,
-        err.includes("no position scale"),
+        `scatter(${JSON.stringify(opts)}) of a category throws`,
+        err.includes('"name" holds categories'),
         err
       );
     }
-    check(
-      "dims {x: {min, max}} and xMin/xMax throw the same error",
-      spanErrors[0] === spanErrors[1],
-      JSON.stringify(spanErrors)
-    );
 
     const mixed = await errorOf(() =>
       dots({ xMin: lo, dims: { x: { max: hi } }, y: "angle" })
@@ -559,6 +545,57 @@ async function main() {
         dots.every((d) => near(d.cx, fives[0].x + 0.5)),
       JSON.stringify({ bareDots, dots, fives })
     );
+
+    // A category is no position, whatever the scatter splits by.
+    const strip = (options: object, first: any[] = []) =>
+      errorOf(() =>
+        chart([
+          { c: null, v: 1 },
+          { c: "p", v: 2 },
+          { c: "q", v: 3 },
+        ])
+          .flow(...first, scatter(options))
+          .mark(circle({ r: 3 }))
+          .toDisplayList(SIZE)
+      );
+    for (const options of [
+      { x: "c", y: "v" },
+      { x: "v", y: "c" },
+      { by: chunk(2), x: "c", y: "v" },
+      { by: "c", x: "c", y: "v" },
+      { by: "v", x: "v", y: "c" },
+      { xMin: "c", xMax: "v" },
+      { by: "c", x: field("c"), y: "v" },
+      { dims: { x: "c", y: "v" } },
+    ]) {
+      const e = await strip(options);
+      check(
+        `scatter(${JSON.stringify(options)}) throws, naming spread`,
+        e.includes('"c" holds categories (such as "p")') &&
+          e.includes('spread({ by: "c", dir: '),
+        e
+      );
+    }
+    const spreadErr = await strip({ y: "v" }, [spread({ by: "c", dir: "x" })]);
+    check("the spread draws", spreadErr === "", spreadErr);
+
+    // A number is not a category, even one with no place.
+    for (const v of [NaN, Infinity]) {
+      const e = await errorOf(() =>
+        chart([
+          { c: 1, v: 1 },
+          { c: v, v: 2 },
+        ])
+          .flow(scatter({ x: "c", y: "v" }))
+          .mark(circle({ r: 3 }))
+          .toDisplayList(SIZE)
+      );
+      check(
+        `a position of ${v} is an error, not a category`,
+        e !== "" && !e.includes("categories"),
+        e
+      );
+    }
 
     // No rows at all.
     const emptyErr = await errorOf(() =>

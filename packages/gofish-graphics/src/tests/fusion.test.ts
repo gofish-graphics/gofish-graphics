@@ -241,14 +241,14 @@ async function main() {
   // Fused path: a relational mark WITH anchor keys directly over raw row
   // data (a non-empty, non-refs scope) must still fuse and render, not throw.
   const rows = [
-    { lake: "a", count: 3 },
-    { lake: "b", count: 5 },
+    { lake: "a", at: 0, count: 3 },
+    { lake: "b", at: 1, count: 5 },
   ];
   let fusedRibbonNode: any;
   let fusedRibbonThrew: unknown;
   try {
     fusedRibbonNode = await chart(rows, { w: 200, h: 200 })
-      .flow(scatter({ by: "lake", x: "lake", y: "count" }))
+      .flow(scatter({ by: "lake", x: "at", y: "count" }))
       .mark(ribbon({ h: "count" }))
       .resolve();
   } catch (e) {

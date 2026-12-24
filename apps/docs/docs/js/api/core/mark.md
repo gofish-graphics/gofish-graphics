@@ -22,6 +22,21 @@ chart(data)
   .mark(rect({ h: "value" }));
 ```
 
+## Function as a mark
+
+A mark can be a function of the group's rows, called once per group, which
+returns a mark or a chart. The rows are read-only. To sort them, copy the list
+(`[...rows].sort(...)`), and to change a row, copy the row (`{ ...row }`):
+
+```ts
+chart(seafood)
+  .flow(spread({ by: "lake", dir: "x" }))
+  .mark((rows) => {
+    const largest = [...rows].sort((a, b) => b.count - a.count)[0];
+    return rect({ h: "count", fill: "species" })([largest]);
+  });
+```
+
 ## Nested chart as a mark
 
 A mark can be a whole nested `chart(...)` — one sub-chart drawn per group (a pie
@@ -182,8 +197,8 @@ Operators returned by `.flow(...)` factories also support `.translate()`:
 
 ```ts
 chart(data)
-  .flow(scatter({ by: "lake", x: "lake" }).translate({ y: 50 }))
-  .mark(rect({ w: 0.1, h: "count" }));
+  .flow(spread({ by: "lake", dir: "x" }).translate({ y: 50 }))
+  .mark(rect({ h: "count" }));
 ```
 
 ### `.anchors({ ... })` — named sets of anchors {#anchors}
@@ -254,6 +269,7 @@ ways:
   stacked segment with its total row count.
 - **A function accessor** receives the **whole group** (an array of rows),
   so it can compute any custom aggregate label (e.g. `(rows) => rows.length`).
+  The rows are read-only.
 
 This replaces the older pattern of manually stamping `node.datum` before
 calling `node.label(...)` on an already-resolved chart (see the "Label on

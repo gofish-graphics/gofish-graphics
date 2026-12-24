@@ -159,6 +159,17 @@ const boxOf = (c: GoFishAST): Size<Extent | undefined> => {
   return box;
 };
 
+/** The box claim of one row of a mark that holds several ({@link boxOf}): the
+ *  row's claim less the mark's outline. */
+const rowBoxOf = (c: GoFishNode, row: number): Size<Extent | undefined> => {
+  const o = c.claimedOverhang;
+  return c
+    .resolveExtent(row)
+    .map((e) => (e === undefined || o === 0 ? e : padExtent(e, -o))) as Size<
+    Extent | undefined
+  >;
+};
+
 /** `e` grown by what `to` reaches past `from` at each end. */
 const reaching = (e: Extent, from: Extent, to: Extent): Extent =>
   Extent(
@@ -569,18 +580,37 @@ const moved = (
   return m.sign === 1 ? [f(lo), f(hi), f(zero)] : [f(hi), f(lo), f(zero)];
 };
 
+/** Where the mark of row `row` of `target` has its own origin
+ *  (`GoFishNode.rowAlone`), about `target`'s data 0, when `claim` is the row's
+ *  box there. A mark that holds no rows is
+ *  placed by its data 0. */
+const rowZero = (
+  target: GoFishNode,
+  claim: Extent,
+  axis: 0 | 1,
+  row: number
+): Pwl.Value =>
+  target.held === undefined
+    ? Pwl.ZERO
+    : Pwl.addConstant(
+        Pwl.negate(claim.descent),
+        target.beforeOrigin(axis, row)
+      );
+
 /**
  * `target`'s box and data 0 up the plans of its ancestors to `n`, the
  * child of `stop` that holds it, in `n`'s frame: the box in its parent's
  * plan, moved by each ancestor's data 0 in the next one's plan (reflected
  * where y runs the other way), and read out of each ancestor into the frame
  * its parent places it by (`leaving`). Undefined where a plan does not
- * place it.
+ * place it. With `row`, it is the box of that row of `target` alone
+ * (`GoFishNode.rowCount`).
  */
 const throughPlans = (
   target: GoFishNode,
   stop: GoFishNode,
-  axis: 0 | 1
+  axis: 0 | 1,
+  row?: number
 ): { n: GoFishNode; at: [Pwl.Value, Pwl.Value, Pwl.Value] } | undefined => {
   let n = target;
   let at: [Pwl.Value, Pwl.Value, Pwl.Value] | undefined;
@@ -594,9 +624,21 @@ const throughPlans = (
     const f = plan?.forms[i];
     if (box === undefined || f === undefined) return undefined;
     const base = Pwl.add(Pwl.add(box.lo, f.box.descent), f.zero);
+    // One row of a mark that holds several reaches as far about the mark's
+    // data 0 as its own claim does.
+    const ofRow = n === target && row !== undefined;
+    const own = ofRow ? rowBoxOf(target, row)[axis] : undefined;
+    // A row with no size of its own has no claim.
+    if (ofRow && own === undefined) return undefined;
     at =
       at === undefined
-        ? [box.lo, box.hi, base]
+        ? own === undefined
+          ? [box.lo, box.hi, base]
+          : [
+              sub(base, own.descent),
+              Pwl.add(base, own.ascent),
+              Pwl.add(base, rowZero(target, own, axis, row!)),
+            ]
         : moved({ at: base, sign: flips(p, n, axis) ? -1 : 1 }, ...at);
     at = at.map(out) as [Pwl.Value, Pwl.Value, Pwl.Value];
     n = p;
@@ -614,12 +656,14 @@ const throughPlans = (
  * it at (`leaving`). On the way down, a layer with a size of its own (or
  * `frame` itself, sized) is not crossed: its σ is solved after the plan
  * that asks, as it holds `frame`. Undefined where no plan reaches: a node
- * that is not a layer, or a scope crossed where its σ is not known.
+ * that is not a layer, or a scope crossed where its σ is not known. With
+ * `row`, it is where that row of `target` lands.
  */
 export function planPlacement(
   target: GoFishNode,
   frame: GoFishNode,
-  axis: 0 | 1
+  axis: 0 | 1,
+  row?: number
 ): Placement | undefined {
   const up = new Set<GoFishNode>();
   for (let n: GoFishNode | undefined = frame; n; n = n.parent) up.add(n);
@@ -634,13 +678,13 @@ export function planPlacement(
   let hi: Pwl.Value;
   let zero: Pwl.Value;
   if (target.parent === shared) {
-    const b = boxOf(target)[axis];
+    const b = (row === undefined ? boxOf(target) : rowBoxOf(target, row))[axis];
     if (b === undefined) return undefined;
     lo = Pwl.negate(b.descent);
     hi = b.ascent;
-    zero = Pwl.ZERO;
+    zero = row === undefined ? Pwl.ZERO : rowZero(target, b, axis, row);
   } else {
-    const walked = throughPlans(target, shared, axis);
+    const walked = throughPlans(target, shared, axis, row);
     if (walked === undefined) return undefined;
     [lo, hi, zero] = walked.at;
     n = walked.n;
@@ -669,6 +713,51 @@ export function planPlacement(
   }
   [lo, hi, zero] = moved({ at: Pwl.scale(-sign, at), sign }, lo, hi, zero);
   return placementOf(lo, hi, zero);
+}
+
+/**
+ * The box of each row of `target` ({@link GoFishNode.rowCount}) about
+ * `target`'s data 0, as it reads in `frame`'s frame: what
+ * {@link planPlacement} gives it, less where the mark is. For a mark that is
+ * one row that is its own box. Undefined on an axis the mark is not placed on.
+ */
+export function rowExtents(
+  target: GoFishNode,
+  frame: GoFishNode
+): (row: number) => Size<Extent | undefined> {
+  const axes = ([0, 1] as const).map(
+    (axis) => planPlacement(target, frame, axis)?.extent
+  ) as Size<Extent | undefined>;
+  if (target.rowCount === 1) return () => axes;
+  const up = new Set<GoFishNode>();
+  for (let n: GoFishNode | undefined = frame; n; n = n.parent) up.add(n);
+  // Every row is moved with its mark, so its box about the mark's data 0 is
+  // read the other way where the mark's y is, and at the σ of the first
+  // layer above the mark that solved its own (`leaving`).
+  const reads = ([0, 1] as const).map((axis) => {
+    if (axes[axis] === undefined) return undefined;
+    const turned = flips(frame, target, axis);
+    let sigma: number | undefined;
+    for (let n = target.parent; n && !up.has(n); n = n.parent)
+      if (n.isScope(axis)) {
+        sigma = n.tryGetRenderSession()?.scopes?.fixedSolve(n, axis)
+          ?.solution.sigma;
+        break;
+      }
+    const at = (v: Pwl.Value) =>
+      sigma === undefined ? v : Pwl.constant(Pwl.at(v, sigma));
+    return ({ ascent, descent }: Extent) =>
+      turned
+        ? Extent(at(descent), at(ascent))
+        : Extent(at(ascent), at(descent));
+  });
+  return (row) => {
+    const box = rowBoxOf(target, row);
+    return ([0, 1] as const).map((axis) => {
+      const e = box[axis];
+      return e && reads[axis]?.(e);
+    }) as Size<Extent | undefined>;
+  };
 }
 
 /**

@@ -1,13 +1,25 @@
-import { GoFishRef, pathText, stepInto } from "../_ref";
+import {
+  GoFishRef,
+  markCount,
+  marksOf,
+  pathText,
+  stepInto,
+  type MarkAt,
+} from "../_ref";
 import { isToken, type Token } from "../createName";
 import { isSelectAll, type SelectAllRef } from "../nodeSelection";
-import { ref } from "../shapes/ref";
+import { columnTableOf } from "../rowTable";
 import { layerKey, type LayerContext } from "./markResult";
 import type { GoFishNode } from "../_node";
 
-/** A node, read through a ref the way a selection reads it: the ref a
- *  `selectAll` over a layer holding `node` yields for it. */
-export const selectNode = (node: GoFishNode): GoFishRef => ref({ __ref: node });
+/** A mark, read through a ref the way a selection reads it: the ref a
+ *  `selectAll` over a layer holding it yields for it. */
+export const selectMark = (mark: MarkAt): GoFishRef => new GoFishRef(mark);
+
+/** The refs a selection of `nodes` yields: one for each mark they are, so one
+ *  for each row a node holds (`GoFishNode.rowCount`). */
+export const selectMarks = (nodes: readonly GoFishNode[]): GoFishRef[] =>
+  nodes.flatMap(marksOf).map(selectMark);
 
 /** A `selectAll`'s name and its path, or a string `ref`'s name with none.
  *  `undefined` for a selection no name starts (a node's or a token's ref). */
@@ -39,11 +51,14 @@ export function selectionText(r: GoFishRef): string {
 }
 
 /** Whether chart data is a selection: a `ref`, a `selectAll`, or a list with
- *  a `selectAll` in it. */
+ *  a `selectAll` in it. A list of columns holds rows, so it is not one. */
 export const isSelection = (
   data: unknown
 ): data is GoFishRef | SelectAllRef[] =>
-  data instanceof GoFishRef || (Array.isArray(data) && data.some(isSelectAll));
+  data instanceof GoFishRef ||
+  (Array.isArray(data) &&
+    columnTableOf(data) === undefined &&
+    data.some(isSelectAll));
 
 /** The selections of such data: the one, or the list's, each a
  *  `selectAll`. */
@@ -66,11 +81,11 @@ export function selectionsOf(data: GoFishRef | SelectAllRef[]): GoFishRef[] {
  *
  * - `selectAll` over a string or a `createName` token looks up the named
  *   layer, nearest scope first (`LayerContext.lookup`), and yields a ref per
- *   matching node. A path steps into each of those nodes, and every node it
+ *   mark of each matching node ({@link selectMarks}). A path steps into each of those nodes, and every node it
  *   finds is kept (`stepInto`, which a `ref` path takes too).
  * - The singular `ref` over a string looks the layer up the same way and
  *   yields the list of the one matching ref, throwing if the layer matched
- *   zero or more than one node. Being singular is a check on how many nodes
+ *   zero or more than one mark. Being singular is a check on how many marks
  *   match, not a different data shape.
  * - Any other singular selection (a token, a path, a node) is a direct
  *   reference, resolved in the tree like every inline ref: the list of that
@@ -93,19 +108,22 @@ export function resolveRefData(
     );
   }
 
-  let nodes = layer;
+  let marks: MarkAt[] = layer.map((node) => ({ node }));
   path.forEach((seg, i) => {
     const under = pathText([name, ...path.slice(0, i)]);
-    nodes = stepInto(nodes, seg, under, "selectAll path");
+    marks = stepInto(marks, seg, under, "selectAll path");
   });
 
-  // Singular: exactly one node expected.
-  if (!isSelectAll(r) && nodes.length !== 1) {
+  // Singular: exactly one mark expected.
+  const count = markCount(marks);
+  if (!isSelectAll(r) && count !== 1) {
     throw new Error(
-      nodes.length === 0
+      count === 0
         ? `ref("${name}") matched no nodes.`
-        : `ref("${name}") matched ${nodes.length} nodes; use selectAll("${name}").`
+        : `ref("${name}") matched ${count} nodes; use selectAll("${name}").`
     );
   }
-  return nodes.map(selectNode);
+  return marks
+    .flatMap((m) => (m.row === undefined ? marksOf(m.node) : [m]))
+    .map(selectMark);
 }

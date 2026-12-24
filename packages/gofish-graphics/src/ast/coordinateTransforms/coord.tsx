@@ -22,6 +22,8 @@ import {
   type LengthValue,
 } from "../length";
 import { bakeChildren } from "./bake";
+import type { DisplayObject } from "../_displayObject";
+import { lowerEntries } from "../displayList/lowerHelpers";
 import * as IntervalLib from "../../util/interval";
 import { computeSize } from "../../util";
 import {
@@ -60,6 +62,7 @@ import type { MaybeValue } from "../data";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { readOperand } from "./operand";
 import { itemsBox } from "../displayList/reach";
+import { plainItems } from "../displayList/plainItems";
 import { planPlacement, planPlacementInChild } from "../solver/plan";
 import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
@@ -68,6 +71,7 @@ import type { CoordAxesOptions } from "../gofish";
 import type { HasUnit } from "../schema";
 import { measuredInPixels, PIXEL } from "../measure";
 import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
+import { pushAll } from "../../util/arrays";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
@@ -606,7 +610,7 @@ export const coord = createNodeOperator(
       for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
         if (!(n instanceof GoFishNode)) continue;
         largest = Math.max(largest, n.reach);
-        stack.push(...n.children);
+        pushAll(stack, n.children);
       }
       return largest;
     };
@@ -931,13 +935,13 @@ export const coord = createNodeOperator(
         resolved === undefined ||
         !isCONTINUOUS(resolved)
           ? content
-          : hullExtent(
+          : hullExtent([
               content,
               Extent(
                 Pwl.affine(resolved.dataInterval.min, 0),
                 Pwl.affine(-resolved.dataInterval.min, 0)
-              )
-            );
+              ),
+            ]);
       // The one scope fit (`ScopeRegistry.fit`): a claim with no σ in
       // it maps no data, so it is not solved and hands no σ down. The
       // claim and the budget are both in the coordinate's own unit. Where
@@ -1178,7 +1182,7 @@ export const coord = createNodeOperator(
           }),
           scopes,
         });
-      sets.push(...nestedGuides(node, frame, content));
+      pushAll(sets, nestedGuides(node, frame, content));
       if (sets.length === 0) return undefined;
       return coordGuides(sets, {
         coord: node,
@@ -1596,8 +1600,8 @@ export const coord = createNodeOperator(
     }
 
     /**
-     * The axis on which a flattened item lies wholly past the coord's frame,
-     * or undefined. A FRAMED space (one with its own window, e.g. `geo`'s
+     * The axis on which one row of a flattened item (`GoFishNode.rowCount`)
+     * lies wholly past the coord's frame, or undefined. A FRAMED space (one with its own window, e.g. `geo`'s
      * lon/lat box) draws only what falls inside the frame: an item whose
      * coordinate-space box lies wholly outside the budget is skipped, the
      * way a map frame excludes the continents it is not showing. An item
@@ -1605,13 +1609,10 @@ export const coord = createNodeOperator(
      * cut at the frame of a window the space declares
      * (`CoordinateTransform.frame`).
      */
-    function pastFrame(d: {
-      node: GoFishAST;
-      transform: { translate: (number | undefined)[] };
-    }): 0 | 1 | undefined {
+    function pastFrame(d: DisplayObject, row: number): 0 | 1 | undefined {
       const frame = frameRef.current;
       if (!frame) return undefined;
-      const dims = (d.node as GoFishNode).intrinsicDims;
+      const dims = rowBoxOf(d.node, row);
       if (!dims) return undefined;
       for (const axis of AXES) {
         const iv = dims[axis];
@@ -1636,9 +1637,11 @@ export const coord = createNodeOperator(
       const past = [0, 0];
       for (const d of bakeChildren(node)) {
         if (d.node.type === "label" || readNotDrawn(d.node)) continue;
-        const axis = pastFrame(d);
-        if (axis !== undefined && coordinates[axis].window === undefined)
-          past[axis]++;
+        for (let row = 0; row < rowsOf(d.node); row++) {
+          const axis = pastFrame(d, row);
+          if (axis !== undefined && coordinates[axis].window === undefined)
+            past[axis]++;
+        }
       }
       for (const axis of AXES)
         if (past[axis] > 0)
@@ -1662,12 +1665,12 @@ export const coord = createNodeOperator(
       for (let n = stack.pop(); n !== undefined; n = stack.pop()) {
         if (!(n instanceof GoFishNode) || readNotDrawn(n)) continue;
         if (n.type === "label") labels.push(n);
-        else stack.push(...n.children);
+        else pushAll(stack, n.children);
       }
       if (labels.length === 0) return empty();
       const session = node.getRenderSession();
       const before = session.drawn;
-      const drawnBy = new WeakMap<GoFishNode, DisplayList.DisplayItem[]>();
+      const drawnBy = new WeakMap<GoFishNode, DisplayList.PaintItem[]>();
       session.drawn = drawnBy;
       try {
         lowerInterior(node, (p) => p);
@@ -1675,7 +1678,9 @@ export const coord = createNodeOperator(
         session.drawn = before;
       }
       // Their box in pixels, y down, turned to the plane's y up.
-      return flipY(itemsBox(labels.flatMap((l) => drawnBy.get(l) ?? [])));
+      return flipY(
+        itemsBox(labels.flatMap((l) => plainItems(drawnBy.get(l) ?? [])))
+      );
     }
 
     /**
@@ -1685,7 +1690,7 @@ export const coord = createNodeOperator(
     function lowerInterior(
       node: GoFishNode,
       contentToPixel: ToPixel
-    ): DisplayList.DisplayItem[] {
+    ): DisplayList.PaintItem[] {
       const session = node.getRenderSession();
       const outer = session.toPixel;
       // The transform layout resolved: the donut-hole radial shift (so
@@ -1693,7 +1698,7 @@ export const coord = createNodeOperator(
       // budget-to-pixels map.
       const effectiveTransform = transformRef.current;
       const pixelTransform = inPixels(effectiveTransform);
-      const items: DisplayList.DisplayItem[] = [];
+      const items: DisplayList.PaintItem[] = [];
 
       // Content: warp each flattened child through the coord transform,
       // in pixels (`inPixels`), but what lies past its frame (`pastFrame`).
@@ -1703,13 +1708,10 @@ export const coord = createNodeOperator(
       // bends through the space is cut as it is drawn
       // (`adaptiveResamplePath`).
       const { facing } = pixelTransform;
-      const facesAway = (d: {
-        node: GoFishAST;
-        transform: { translate: (number | undefined)[] };
-      }): boolean => {
+      const facesAway = (d: DisplayObject, row: number): boolean => {
         if (facing === undefined || !(d.node instanceof GoFishNode))
           return false;
-        const dims = d.node.intrinsicDims;
+        const dims = rowBoxOf(d.node, row);
         if (
           dims === undefined ||
           d.node.children.length > 0 ||
@@ -1734,14 +1736,26 @@ export const coord = createNodeOperator(
       // two fall in the paint order. A label is drawn on the page against
       // its mark, not where it was laid out, so its own box says nothing of
       // whether it is drawn: it is drawn unless its mark was culled
-      // (`labelNode.tsx`).
-      const culled = new WeakSet<GoFishNode>();
+      // (`labelNode.tsx`). A mark that holds rows is culled row by row, and
+      // altogether when no row is left.
+      const culled = new Set<string>();
+      const culledRows = new Map<DisplayObject, Set<number>>();
+      const isDrawn = (d: DisplayObject, row: number): boolean =>
+        pastFrame(d, row) === undefined && !facesAway(d, row);
       const drawn = bakeChildren(node).filter((d) => {
         if (readNotDrawn(d.node)) return false;
         if (d.node.type === "label") return true;
-        if (pastFrame(d) === undefined && !facesAway(d)) return true;
-        addSubtree(d.node, culled);
-        return false;
+        const rows = new Set<number>();
+        for (let row = 0; row < rowsOf(d.node); row++)
+          if (!isDrawn(d, row)) rows.add(row);
+        if (rows.size === 0) return true;
+        if (rows.size === rowsOf(d.node)) {
+          addSubtree(d.node, culled);
+          return false;
+        }
+        for (const row of rows) culled.add((d.node as GoFishNode).rowId(row));
+        culledRows.set(d, rows);
+        return true;
       });
 
       const guides = guidesRef.current;
@@ -1750,11 +1764,16 @@ export const coord = createNodeOperator(
       session.culled = culled;
       try {
         for (const g of guides?.under ?? [])
-          items.push(...g.INTERNAL_lower(pixelTransform));
-        for (const d of drawn)
-          items.push(...d.node.INTERNAL_lower(pixelTransform, d.transform));
+          pushAll(items, g.INTERNAL_lower(pixelTransform));
+        pushAll(
+          items,
+          lowerEntries(drawn, pixelTransform, (d) => {
+            const out = culledRows.get(d);
+            return out && ((row) => !out.has(row));
+          })
+        );
         for (const g of guides?.over ?? [])
-          items.push(...g.INTERNAL_lower(pixelTransform));
+          pushAll(items, g.INTERNAL_lower(pixelTransform));
       } finally {
         session.toPixel = outer;
         session.culled = outerCulled;
@@ -1790,14 +1809,24 @@ export const coord = createNodeOperator(
     // outline around placed members does (`enclose`).
     if (operand instanceof GoFishRef)
       coordNode.placedFromRefs = (frame, axis) =>
-        operand.targetNode && planPlacement(operand.targetNode, frame, axis);
+        operand.targetNode &&
+        planPlacement(operand.targetNode, frame, axis, operand._row);
     return coordNode;
   }
 );
 
-/** Add `node` and every node under it to `set`. */
-function addSubtree(node: GoFishAST, set: WeakSet<GoFishNode>): void {
+/** How many rows a flattened item holds (`GoFishNode.rowCount`), and one
+ *  row's box in the item's frame. A ref, which draws nothing, is one row. */
+const rowsOf = (n: GoFishAST): number =>
+  n instanceof GoFishNode ? n.rowCount : 1;
+const rowBoxOf = (n: GoFishAST, row: number): GoFishNode["intrinsicDims"] =>
+  n instanceof GoFishNode
+    ? n.localRowDims(row)
+    : (n as unknown as GoFishNode).intrinsicDims;
+
+/** Add the ids of `node` and every node under it to `set`. */
+function addSubtree(node: GoFishAST, set: Set<string>): void {
   if (!(node instanceof GoFishNode)) return;
-  set.add(node);
+  set.add(node.uid);
   for (const child of node.children) addSubtree(child, set);
 }

@@ -15,6 +15,8 @@
 import type { DisplayList } from "gofish-ir";
 import type { ToPixel } from "../ast/_node";
 import type { PixelPosScales } from "../ast/gofish";
+import type { KeptFrame } from "../ast/keptFrame";
+import type { NodeMarks } from "./candidates";
 
 /**
  * One published layout frame: the lowered items and the recorded root-level
@@ -23,7 +25,7 @@ import type { PixelPosScales } from "../ast/gofish";
  * never re-derives scales.
  */
 export interface InteractionFrame {
-  items: DisplayList.DisplayItem[];
+  items: DisplayList.PaintItem[];
   /** Layout-pixel → screen-px map for this frame (the gutter offset). */
   toPixel?: ToPixel;
   /** Root position scales: data → layout pixels, per axis. */
@@ -35,12 +37,17 @@ export interface InteractionFrame {
   };
   /** Root content size in gofish space (pre-gutter). */
   size?: { width: number; height: number };
+  /** Lists the marks with a `.tooltip()` in the chart the frame draws. A
+   *  function, so that a chart no pointer is on lists none. */
+  tooltips?: () => NodeMarks[];
 }
 
 /** A resolved hit under the pointer. */
 export interface Hit {
   id: string;
-  item: DisplayList.DisplayItem;
+  /** The item, made when it is read: a mark's rows and a long line are held
+   *  as numbers (`PaintItem` in gofish-ir). */
+  readonly item: DisplayList.DisplayItem;
   datum: unknown;
 }
 
@@ -77,6 +84,16 @@ export type InteractionEventType =
  *  re-resolve + re-render" (rAF-coalesced, latest-wins). */
 export interface SpecInvalidator {
   invalidate(): void;
+}
+
+/**
+ * A part of a chart that can be done again over the chart on screen, without
+ * the rest of it: a tooltip's box. It is given to the runtime's `invalidate`
+ * when what it shows is out of date.
+ */
+export interface FramePart {
+  /** Do the part again over `frame`, what the last full render kept. */
+  redraw(frame: KeptFrame): Promise<void>;
 }
 
 /**

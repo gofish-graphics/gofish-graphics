@@ -35,6 +35,7 @@ import { tween } from "../graphicalOperators/tween";
 import { GoFishAST } from "../_ast";
 import { GoFishNode } from "../_node";
 import { projectPath, splitEntries, type TimeTier } from "../datumProjection";
+import { Split } from "../rowTable";
 import { timer, type Timer } from "../../interaction/inputs";
 import { readLive } from "../../interaction/live";
 import type { MaybeValue } from "../data";
@@ -274,6 +275,7 @@ export function sequence(opts: SequenceOptions) {
         observe([...entries.keys()]);
         return entries;
       },
+      oneByOne: true,
       // Positions nothing in x or y; its `by` is the tier a
       // `time.transition()` threads (the role `along` names for a spatial
       // connector).
@@ -555,7 +557,7 @@ const historyOperator = createOperator<any, HistoryOptions>(
     return node;
   },
   {
-    split: (_o, d) => new Map([[0, d]]),
+    split: (_o, d) => Split.of([[0, d]]),
     arrangement: { kind: "none" },
   }
 );

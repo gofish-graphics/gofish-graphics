@@ -20,15 +20,14 @@ import type { GoFishAST } from "./_ast";
  * hidden chart's axes and legend, are hidden with it. Its `scales` moves
  * with it too: the scope it starts holds its chrome, so the room it fits
  * its domain to counts its tick labels, as a facet panel's does. Used by the chart
- * chrome pass (axes, titles, legend) and the label and tooltip pass.
+ * chrome pass (axes, titles, legend) and the label pass.
  *
  * With `carryEffect`, the node's effect (`_filter`) moves to the wrapper
  * too, so it filters what the wrapper adds: the chart chrome pass sets it,
- * since a chart's effect covers its chrome. The label and tooltip pass does
+ * since a chart's effect covers its chrome. The label pass does
  * not: a chart's labels are drawn in a tier of their own inside the chart,
  * so the effect of a mark, or of a layer inside the chart, leaves them out
- * (a layer around the whole chart still covers them), and a tooltip is an
- * overlay that is never filtered. */
+ * (a layer around the whole chart still covers them). */
 export async function wrapPreservingIdentity(
   node: GoFishNode,
   build: (node: GoFishNode) => GoFishNode | Promise<GoFishNode>,

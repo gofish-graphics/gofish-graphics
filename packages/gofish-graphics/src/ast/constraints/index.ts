@@ -40,11 +40,6 @@ import {
   isLabelPlaceConstraint,
   type LabelPlaceConstraint,
 } from "../labels/placeStep";
-import {
-  applyTooltipPlacement,
-  isTooltipPlaceConstraint,
-  type TooltipPlaceConstraint,
-} from "../tooltip/place";
 import { namesIn } from "../_ref";
 import {
   NodeOperand,
@@ -121,8 +116,7 @@ export type ConstraintSpec =
   | NestConstraint
   | GridConstraint
   | OverlapConstraint
-  | LabelPlaceConstraint
-  | TooltipPlaceConstraint;
+  | LabelPlaceConstraint;
 
 // --- Factory ---
 
@@ -328,7 +322,7 @@ function foldCoordinate(
     measure = valueUnits(coord);
   }
   if (iv !== undefined)
-    acc.domain = acc.domain ? Interval.unionAll(acc.domain, iv) : iv;
+    acc.domain = acc.domain ? Interval.union(acc.domain, iv) : iv;
   acc.measure = joinUnits(acc.measure, measure, true, {
     axis,
     where: "across position constraints",
@@ -373,9 +367,4 @@ export function applyConstraints(
   for (const constraint of constraints)
     if (isLabelPlaceConstraint(constraint))
       applyLabelPlacement(constraint, keyToPlaceable, keyOf, sizes);
-
-  // A tooltip's box reads where its mark and the chart's marks landed.
-  for (const constraint of constraints)
-    if (isTooltipPlaceConstraint(constraint))
-      applyTooltipPlacement(constraint, keyToPlaceable, keyOf);
 }

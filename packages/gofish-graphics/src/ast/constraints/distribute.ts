@@ -68,6 +68,7 @@ import type { Gap, GapOf } from "./gap";
 import { isLength } from "../length";
 import { Frontend } from "gofish-ir";
 import type { Spacing } from "../../families/spacing";
+import { maxOf, minOf } from "../../util/arrays";
 
 export interface DistributeOptions {
   dir: Axis;
@@ -657,21 +658,21 @@ export function chainFold(
   parts: Fun<Sides>[],
   baseline: StackBaseline<number>
 ): Fun<Sides> {
-  return chain(parts, baseline).reach;
+  return chain(parts, baseline).reach();
 }
 
 /** {@link chainFold}, and each part's tail measured from the stack's 0 at
- *  every u: the offset the stack moves that part by, in data units. */
+ *  every u: the offset the stack moves that part by, in data units. Each is
+ *  worked out when it is asked for, since a type reads only the first and
+ *  placement only the second. */
 function chain(
   parts: Fun<Sides>[],
   baseline: StackBaseline<number>
-): { reach: Fun<Sides>; tails: Fun<number>[] } {
+): { reach: () => Fun<Sides>; tails: () => Fun<number>[] } {
   const domain = parts
     .map((p) => p.domain)
     .reduce((a, b) => Interval.union(a, b), parts[0]?.domain ?? ALL);
   const start = constant<number>(0, domain);
-  const up: Fun<number>[] = [start];
-  const down: Fun<number>[] = [start];
   // Each part's middle and thickness, which `wiggle` reads.
   const middles: Fun<number>[] = [];
   const thicknesses: Fun<number>[] = [];
@@ -684,10 +685,10 @@ function chain(
     const descent = field(part, "descent");
     const step = subtract(ascent, descent);
     tails.push(at);
-    up.push(add(at, ascent));
-    down.push(subtract(descent, at));
-    middles.push(add(at, scale(step, 0.5)));
-    thicknesses.push(add(ascent, descent));
+    if (baseline.kind === "wiggle") {
+      middles.push(add(at, scale(step, 0.5)));
+      thicknesses.push(add(ascent, descent));
+    }
     if (baseline.kind === "at" && k === baseline.part)
       zero = add(at, pointOnPart(baseline.point, ascent, descent, step));
     at = add(at, step);
@@ -696,11 +697,17 @@ function chain(
   if (baseline.kind === "middle") zero = scale(at, 0.5);
   if (baseline.kind === "wiggle") zero = wiggleZero(middles, thicknesses);
   return {
-    reach: record({
-      ascent: subtract(upperEnvelope(up), zero),
-      descent: add(upperEnvelope(down), zero),
-    }),
-    tails: tails.map((tail) => subtract(tail, zero)),
+    reach: () => {
+      const up = parts.map((part, k) => add(tails[k], field(part, "ascent")));
+      const down = parts.map((part, k) =>
+        subtract(field(part, "descent"), tails[k])
+      );
+      return record({
+        ascent: subtract(upperEnvelope([start, ...up]), zero),
+        descent: add(upperEnvelope([start, ...down]), zero),
+      });
+    },
+    tails: () => tails.map((tail) => subtract(tail, zero)),
   };
 }
 
@@ -723,7 +730,7 @@ export function stackPlaces(
   baseline: StackBaseline<number>
 ): StackPlace[] {
   const sides = (spaces as CONTINUOUS_TYPE[]).map(tailSides);
-  const { tails } = chain(sides, baseline);
+  const tails = chain(sides, baseline).tails();
   return tails.map((offset, k) => ({
     offset,
     reach: Interval.interval(
@@ -759,7 +766,7 @@ function pointOnPart(
 
 /** One over the value of a constant total, or 0 for an empty one. */
 const reciprocalOf = (total: Fun<number>): number => {
-  const v = total.pieces![0].coeffs[0];
+  const v = total.pieces!.coeffs[0][0];
   return v === 0 ? 0 : 1 / v;
 };
 
@@ -794,7 +801,7 @@ export function wiggleZero(
   if (ends.length === 0) return antiderivative(slope, 0);
   // A box is one interval over the whole line, so the zero is drawn over
   // the parts' finite ends, where the bands are.
-  const over = { min: Math.min(...ends), max: Math.max(...ends) };
+  const over = { min: minOf(ends), max: maxOf(ends) };
   return antiderivative(restrict(slope, over), over.min);
 }
 

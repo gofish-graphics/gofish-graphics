@@ -608,7 +608,8 @@ console.log("# one call, one placement");
 console.log("# a call over marks with different defaults");
 {
   // One call labels dots (around) and the line through them (end): each
-  // kind is placed its own way, in one run.
+  // kind is placed its own way, in one run. The dots have a name, so each
+  // is a node of its own to label (`oneMark` in marks/rowMarks.ts).
   const rows = [
     { x: 1, y: 1 },
     { x: 2, y: 3 },
@@ -616,7 +617,7 @@ console.log("# a call over marks with different defaults");
   ];
   const node = (await chart(rows, { axes: false })
     .flow(scatter({ x: "x", y: "y" }))
-    .mark(circle({ r: 3 }))
+    .mark(circle({ r: 3 }).name("dots"))
     .layer(line())
     .resolve()) as GoFishNode;
   const call = {};
@@ -982,8 +983,8 @@ console.log("# the painted style is the first own item with paint");
   await toDisplayList(Layer([node]), { w: 100, h: 100 });
   ok(
     "a group before the painted rect is skipped",
-    node.paintedStyle?.fill === "#1f3a93",
-    JSON.stringify(node.paintedStyle)
+    node.paintedStyle()?.fill === "#1f3a93",
+    JSON.stringify(node.paintedStyle())
   );
 }
 

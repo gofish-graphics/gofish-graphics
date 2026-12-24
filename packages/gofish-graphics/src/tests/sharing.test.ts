@@ -243,7 +243,9 @@ async function main() {
     { a: 3, b: 5, c: "q" },
     { a: 4, b: 1, c: "r" },
   ];
-  const scatterMark = await (scatter as any)({ by: "c", x: "a", y: "b" })(
+  // A mark function gives each group a node of its own. A bare `rect` would
+  // be one node that holds the three (`oneMark` in rowMarks.ts).
+  const scatterMark = await (scatter as any)({ by: "c", x: "a", y: "b" })(() =>
     rectMark({ w: 4, h: 4 })
   );
   expect(

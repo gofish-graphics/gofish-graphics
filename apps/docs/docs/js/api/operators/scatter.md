@@ -265,31 +265,36 @@ Some cases are errors:
 .mark(rect({ h: 12 }))
 ```
 
-## Discrete scatter and translation
+## Categories
 
-When `x` or `y` is categorical, `scatter` uses discrete point placement: each
-group is placed at the center of its allotted position. Use this for cases that
-need center placement without treating child edges as a band layout.
+`scatter` places marks at numbers, with a `by` or without one. An `x`, `y` or
+span edge that holds categories is an error.
+[`spread`](/js/api/operators/spread) gives each category a place of its own:
 
-If you need a fixed offset around the arranged scatter, chain
-`.translate({ x?, y? })` on the operator instead of putting that value in
-`scatter({ x, y })`. The `x` and `y` options on `scatter` are placement
-channels; `.translate()` is an outer pixel translation that preserves the
-scatter-computed axis.
+```ts
+// Each species in its own column, with a dot per penguin
+chart(penguins)
+  .flow(
+    spread({ by: "Species", dir: "x", spacing: Spacing.pitch(80) }),
+    scatter({ y: "Body Mass (g)" })
+  )
+  .mark(circle({ r: 3 }));
+```
+
+## Translation
+
+`.translate({ x?, y? })` on an operator moves the whole arrangement by a fixed
+number of pixels. The `x` and `y` options of `scatter` are placement channels,
+so they do not do this. Any operator takes `.translate()`. Here a `spread` gives
+each lake its own angle:
 
 ```ts
 chart(seafood, { coord: Coord.clock(), axes: { theta: false } })
   .flow(
-    scatter({
-      by: "lake",
-      x: "lake",
-      w: 2 * Math.PI,
-    }).translate({ y: 50 }),
-    stack({ by: "species", dir: "y", label: false })
+    spread({ by: "lake", dir: "theta", spacing: 0.4 }).translate({ y: 50 }),
+    stack({ by: "species", dir: "r", label: false })
   )
-  .mark(rect({ w: 0.1, h: "count", fill: "species" }));
+  .mark(rect({ h: "count", fill: "species" }));
 ```
 
-In that example, `x: "lake"` chooses the discrete angular centers and
-`.translate({ y: 50 })` adds the radial offset. Writing `y: 50` inside
-`scatter(...)` would instead mean "use scatter's y-channel semantics."
+`.translate({ y: 50 })` moves the bars 50 pixels out from the center.

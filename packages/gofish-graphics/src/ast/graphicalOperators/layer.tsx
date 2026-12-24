@@ -5,6 +5,7 @@
 import {
   GoFishNode,
   placedByOwnData,
+  spaceInParent,
   type Background,
   type ChainMembers,
   type Page,
@@ -44,7 +45,8 @@ import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { coord } from "../coordinateTransforms/coord";
 import { bakeChildren } from "../coordinateTransforms/bake";
-import { placedShift } from "../displayList/lowerHelpers";
+import { plainItems } from "../displayList/plainItems";
+import { lowerEntries, placedShift } from "../displayList/lowerHelpers";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
 import {
   createNodeOperatorSequential,
@@ -405,7 +407,7 @@ export const layer = createNodeOperatorSequential(
       node.children.map((c) =>
         c instanceof GoFishRef
           ? c.targetNode !== undefined
-            ? planPlacement(c.targetNode, node, axis)
+            ? planPlacement(c.targetNode, node, axis, c._row)
             : undefined
           : outlined(c.placedFromRefs?.(node, axis), c.claimedOverhang)
       );
@@ -424,7 +426,7 @@ export const layer = createNodeOperatorSequential(
         key: c.uid,
         extent: extents[i]?.[axis],
         stackPlace: placeExtent(i, axis),
-        space: c.resolveUnderlyingSpace()[axis],
+        space: spaceInParent(c, axis),
         visualized: isVisualized(partAt(layerTypes!.parts[axis], i, axis)),
         standIn: c instanceof GoFishRef,
         fromRefs: placedFromRefs(c),
@@ -1579,7 +1581,7 @@ export const layer = createNodeOperatorSequential(
               undefined,
             ];
             const childMaps = childPosScalesFor(
-              (children[i] as GoFishNode)._underlyingSpace,
+              [spaceInParent(child, 0), spaceInParent(child, 1)],
               targetDims,
               effectivePosScales,
               seats
@@ -1718,8 +1720,6 @@ export const layer = createNodeOperatorSequential(
               (axis: 0 | 1) =>
               (key: string): number | undefined => {
                 if (key === "origin") return effectivePosScales[axis]?.originPx;
-                if (key === "size")
-                  return Number.isFinite(size[axis]) ? size[axis] : undefined;
                 const colon = key.indexOf(":");
                 const kind = key.slice(0, colon);
                 const who = key.slice(colon + 1);
@@ -1985,8 +1985,9 @@ export const layer = createNodeOperatorSequential(
 
           // Seed the subtree bake at the box's absolute translate only — scale
           // is applied by the group below, not folded into coordinates.
-          const childItems = bakeChildren(node, [wrapTx, wrapTy]).flatMap((d) =>
-            d.node.INTERNAL_lower(childCoord, d.transform)
+          const childItems = lowerEntries(
+            bakeChildren(node, [wrapTx, wrapTy]),
+            childCoord
           );
 
           if (scaleX === 1 && scaleY === 1) return childItems;
@@ -2001,7 +2002,7 @@ export const layer = createNodeOperatorSequential(
                 translate: [ox * (1 - scaleX), oy * (1 - scaleY)],
                 scale: [scaleX, scaleY],
               },
-              children: childItems,
+              children: plainItems(childItems),
             },
           ];
         },

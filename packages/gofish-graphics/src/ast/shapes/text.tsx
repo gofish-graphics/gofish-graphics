@@ -1,8 +1,17 @@
-import { colorOf, resolvePaint, type PaintValue } from "../paint";
+import { colorOf, resolvePaint, type PageBox, type PaintValue } from "../paint";
 import { posFn } from "../domain";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode, outlineOverhang, type RowsFrame } from "../_node";
 import { orientDims } from "../axisDirection";
-import { getValue, isValue, MaybeValue, type DatumValueImpl } from "../data";
+import { getValue, isValue, MaybeValue } from "../data";
+import {
+  at,
+  CodeColumn,
+  inRow,
+  joinColumns,
+  orElse,
+  valuesInOrder,
+  type OverRows,
+} from "../columns";
 import {
   displayDims,
   displayTranslate,
@@ -11,7 +20,7 @@ import {
   deferAxisDims,
   FancyDims,
   positionOf,
-  Transform,
+  type Dimensions,
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
 import { boxExtent, literalStart } from "../extent";
@@ -19,7 +28,7 @@ import { boxOfDims } from "../geometry";
 import { turnedBox, turnedCorners } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
 import type { FontSpec } from "../../families/font";
-import { rejectRemovedFontOptions, type ResolvedFont } from "../font";
+import { cssFont, rejectRemovedFontOptions, type ResolvedFont } from "../font";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import type { DisplayList } from "gofish-ir";
@@ -28,9 +37,10 @@ import {
   placedShift,
   rectItemFromBox,
   roleFor,
+  rowStyles,
 } from "../displayList/lowerHelpers";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
-type TextDimensions = {
+export type TextDimensions = {
   width: number;
   height: number;
   ascent: number;
@@ -54,19 +64,11 @@ export const estimateTextDimensions = (
   text: string,
   font: ResolvedFont
 ): TextDimensions => {
-  const {
-    size: fontSize,
-    family: fontFamily,
-    style: fontStyle,
-    weight: fontWeight,
-  } = font;
+  const fontSize = font.size;
   const ctx = getMeasureContext();
   if (ctx) {
-    // Measure using the same font-family/style/weight that the <text> element
-    // will use (CSS shorthand order: style weight size family).
-    ctx.font = `${fontStyle ? `${fontStyle} ` : ""}${
-      fontWeight !== undefined ? `${fontWeight} ` : ""
-    }${fontSize}px ${fontFamily}`;
+    // The font the <text> element will use.
+    ctx.font = cssFont(font);
     const metrics = ctx.measureText(text);
     const width = metrics.width;
     // Prefer font-level metrics for stable line height across strings.
@@ -93,54 +95,70 @@ export const estimateTextDimensions = (
   return { width, height, ascent, descent };
 };
 
-type TextLayout = {
-  font: ResolvedFont;
-  dims: TextDimensions;
-  bbox: { minX: number; minY: number; maxX: number; maxY: number };
-  anchor: { x: number; y: number };
+/** The texts of a node, one for each row it holds, with their font and their
+ *  measured size in pixels. */
+export type MeasuredTexts = {
+  readonly text: readonly string[];
+  readonly font: ResolvedFont;
+  /** Each text's width, its height (ascent - descent), and how far its line
+   *  goes above and below the baseline, up being positive. */
+  readonly w: Float64Array;
+  readonly h: Float64Array;
+  readonly ascent: Float64Array;
+  readonly descent: Float64Array;
 };
 
-const resolveTextLayout = (
-  text: string,
-  font: ResolvedFont,
-  textAnchor: "start" | "middle" | "end",
-  dominantBaseline: "auto" | "central" | "hanging" | "mathematical"
-): TextLayout => {
-  const dims = estimateTextDimensions(text ?? "", font);
-  // Pixel (y-down) box about the baseline: the glyphs rise `ascent` above it
-  // (negative y) and hang `-descent` below it.
-  const bbox = {
-    minX: 0,
-    minY: -dims.ascent,
-    maxX: dims.width,
-    maxY: -dims.descent,
-  };
+/** Which fonts the page has loaded, which a measured size depends on: `ready`
+ *  is a new promise from the start of a load, and `status` says if it ended. A
+ *  step that measures texts is given it. */
+export const loadedFonts = (): object | undefined => {
+  const fonts = typeof document === "undefined" ? undefined : document.fonts;
+  return fonts && { ready: fonts.ready, status: fonts.status };
+};
 
-  const anchorX =
-    textAnchor === "middle"
-      ? dims.width / 2
-      : textAnchor === "end"
-        ? dims.width
-        : 0;
+/** `text` measured in `font`, each distinct text once. */
+export function measureTexts(
+  text: readonly string[],
+  font: ResolvedFont
+): MeasuredTexts {
+  const n = text.length;
+  const [w, h, ascent, descent] = [0, 0, 0, 0].map(() => new Float64Array(n));
+  const measured = new Map<string, TextDimensions>();
+  text.forEach((t, row) => {
+    let dims = measured.get(t);
+    if (dims === undefined)
+      measured.set(t, (dims = estimateTextDimensions(t, font)));
+    w[row] = dims.width;
+    h[row] = dims.height;
+    ascent[row] = dims.ascent;
+    descent[row] = dims.descent;
+  });
+  return { text, font, w, h, ascent, descent };
+}
 
-  let anchorY = 0;
-  if (dominantBaseline === "central") {
-    anchorY = (bbox.minY + bbox.maxY) / 2;
-  } else if (dominantBaseline === "hanging") {
-    anchorY = bbox.minY;
-  } else if (dominantBaseline === "mathematical") {
-    anchorY = -dims.ascent * 0.5;
-  }
+/** What a text's layout keeps of its glyphs (`renderData`), which the check of
+ *  a laid-out result reads (`choice/score.ts`): their box about their anchor,
+ *  before it is turned, and the anchor in pixels below the text's origin. */
+export type GlyphLayout = { box: BoundingBox; dy: number };
 
-  return { font, dims, bbox, anchor: { x: anchorX, y: anchorY } };
+type TextAnchor = "start" | "middle" | "end";
+
+/** How much of a text's width is before its anchor. */
+export const beforeAnchor = (anchor: TextAnchor | undefined): number =>
+  anchor === "middle" ? 0.5 : anchor === "end" ? 1 : 0;
+
+/** What a text channel's value reads as. */
+const textOf = (content: unknown): string => {
+  const t = isValue(content) ? getValue(content) : content;
+  return t == null ? "" : String(t);
 };
 
 export const Text = (
   props: {
     key?: string;
-    text: MaybeValue<string | number>;
-    fill?: PaintValue;
-    stroke?: PaintValue;
+    text: OverRows<MaybeValue<string | number>>;
+    fill?: OverRows<PaintValue | undefined>;
+    stroke?: OverRows<PaintValue | undefined>;
     strokeWidth?: number;
     /** The font: a value of a unit (`TextStyle("title")`), a value read from
      *  a column, whose unit's `font` range maps it, or a literal font
@@ -162,14 +180,14 @@ export const Text = (
      *  obliquely-rotated label that should hang from its end rather than its
      *  start (see `axes/elaborate.tsx`'s hanging-point rule for rotated axis
      *  labels). */
-    textAnchor?: "start" | "middle" | "end";
+    textAnchor?: TextAnchor;
   } & FancyDims<MaybeValue<number>>
 ) => {
   rejectRemovedFontOptions(props, "text");
   const {
     key,
     text: textContent,
-    fill = DEFAULT_TONE.ink,
+    fill: fillGiven,
     stroke,
     strokeWidth = 0,
     font,
@@ -181,38 +199,85 @@ export const Text = (
   // A text is placed, never bent, so its laid-out box embeds neither axis.
   const dims = elaborateDims(fancyDims);
 
-  const dominantBaseline = "auto";
+  const fill = orElse<PaintValue>(fillGiven, DEFAULT_TONE.ink);
 
-  const finalText = (): string => {
-    const t = isValue(textContent) ? getValue(textContent) : textContent;
-    return t == null ? "" : String(t);
-  };
-  // The glyphs' box about the text's origin, in pixels, measured once (the
-  // claim walk and layout read the same box): in x about the `textAnchor`
-  // point, in y from the box's start edge. When rotated, its footprint is
-  // the rotated box.
-  let measured: { layout: TextLayout; rel: BoundingBox } | undefined;
-  const measure = () => {
+  // The text of each row, measured once (the claim walk and layout read the
+  // same boxes).
+  let measured: MeasuredTexts | undefined;
+  const texts = (): MeasuredTexts => {
     if (measured !== undefined) return measured;
-    const layout = resolveTextLayout(
-      finalText(),
-      node.font(font, DEFAULT_STYLE.body, "text: font"),
-      textAnchor,
-      dominantBaseline
-    );
-    const relRaw: BoundingBox = {
-      minX: layout.bbox.minX - layout.anchor.x,
-      maxX: layout.bbox.maxX - layout.anchor.x,
-      minY: layout.bbox.minY - layout.anchor.y,
-      maxY: layout.bbox.maxY - layout.anchor.y,
-    };
-    return (measured = {
-      layout,
-      rel: rotate ? turnedBox(relRaw, rotate) : relRaw,
-    });
+    const own = node.font(font, DEFAULT_STYLE.body, "text: font");
+    return (measured = node.rowStep(
+      "texts",
+      { own, loaded: loadedFonts() },
+      () =>
+        measureTexts(
+          Array.from({ length: node.rowCount }, (_, row) =>
+            textOf(at(textContent, row))
+          ),
+          own
+        )
+    ));
   };
+  // The box of a row's glyphs about their anchor, the point of the baseline
+  // that `textAnchor` names, in pixels (y runs down), and the box around it
+  // once it is turned.
+  const flatBox = (row: number): BoundingBox => {
+    const { w, ascent, descent } = texts();
+    const before = w[row] * beforeAnchor(textAnchor);
+    return {
+      minX: 0 - before,
+      maxX: w[row] - before,
+      minY: -ascent[row],
+      maxY: -descent[row],
+    };
+  };
+  const glyphBox = (row: number): BoundingBox =>
+    rotate ? turnedBox(flatBox(row), rotate) : flatBox(row);
+  // The glyphs' anchor in screen pixels below the text's origin: the top of
+  // the box, whose start edge the origin is on, less the glyphs' top.
+  const glyphDy = (row: number, node: GoFishNode): number => {
+    const { minY, maxY } = glyphBox(row);
+    const across = { min: 0, size: maxY - minY };
+    return orientDims([{}, across], node.yFrame.direction)[1].min! - minY;
+  };
+  // Where the glyphs' anchor is drawn, when the row's box is `box` and the text
+  // is drawn at `transform`. Inside a coordinate space a text is placed, as a
+  // rect of its size with no embedded axis is: its box's center goes through
+  // the transform, and the box moves with it, upright and unscaled
+  // (`placedShift`). A point of the space is drawn about its center, not its
+  // anchor (`GoFishNode.drawnDims`), so the anchor moves with the corner of its
+  // box. `glyphDy` is in screen pixels, so it applies after `toPixel`.
+  const anchorAt = (
+    row: number,
+    box: Dimensions,
+    { transform, space, toPixel }: Omit<RowsFrame, "rows">,
+    node: GoFishNode
+  ): [number, number] => {
+    const [x, y] = displayDims(box, transform);
+    const [shiftX, shiftY] = placedShift(space, [x.center, y.center]);
+    const [originX, originY] = displayTranslate(transform);
+    const { minX, minY } = glyphBox(row);
+    const down = glyphDy(row, node);
+    const [px, py] = toPixel([
+      originX + shiftX + box[0].min! - minX,
+      originY + shiftY + box[1].min! - (down + minY),
+    ]);
+    return [px, py + down];
+  };
+  const styleWith = (
+    fill: PaintValue | undefined,
+    stroke: PaintValue | undefined,
+    node: GoFishNode,
+    pageBox: () => PageBox
+  ): DisplayList.Style =>
+    lowerStyle({
+      fill: resolvePaint(fill, node, pageBox),
+      stroke: resolvePaint(stroke, node, pageBox),
+      strokeWidth: strokeWidth ?? 0,
+    });
 
-  const node = new GoFishNode(
+  const node: GoFishNode = new GoFishNode(
     {
       key,
       type: "text",
@@ -229,12 +294,12 @@ export const Text = (
         dims,
       },
       // The color that stands for it: its fill, the glyphs' color.
-      color: colorOf(fill),
-      paints: [fill, stroke],
+      color: (row) => colorOf(at(fill, row)),
+      paints: valuesInOrder(fill, stroke),
       strokeOverhang: outlineOverhang(stroke ?? "none", strokeWidth),
-      resolveUnderlyingSpace: () => {
-        const xPos = dims[0].center ?? dims[0].min;
-        const yPos = dims[1].center ?? dims[1].min;
+      resolveUnderlyingSpace: (_children, _nodes, _constraints, row) => {
+        const xPos = at(dims[0].center ?? dims[0].min, row);
+        const yPos = at(dims[1].center ?? dims[1].min, row);
 
         return [glyphAxis(xPos, dims[0].size), glyphAxis(yPos, dims[1].size)];
       },
@@ -242,8 +307,16 @@ export const Text = (
       // resolved, so whatever composes it leaves it room (#493). It reaches
       // from its origin (in x its anchor point, in y its box's start edge),
       // or about its box's middle when placed by its center, as in `layout`.
-      resolveExtent: (_ce, _cs, spaces) => {
-        const { minX, maxX, minY, maxY } = measure().rel;
+      // Many rows are placed by their centers, and `measuredBox` says how far
+      // each reaches.
+      measuredBox: (axis, row) => {
+        const { minX, maxX, minY, maxY } = glyphBox(row);
+        return axis === 0
+          ? { min: minX, size: maxX - minX }
+          : { min: 0, size: maxY - minY };
+      },
+      resolveExtent: (_ce, _cs, spaces, _children, _constraints, row = 0) => {
+        const { minX, maxX, minY, maxY } = glyphBox(row);
         const height = maxY - minY;
         // Where the origin sits, by the rule `layout` places it by
         // (`positionOf`): a center is the box's middle, `(min + max) / 2`
@@ -259,15 +332,12 @@ export const Text = (
           boxExtent(spaces[1], -yStart, yStart + height),
         ];
       },
-      layout: (size, scales, children, node) => {
+      layout: (_size, scales, _children, node, _shape, row) => {
         // Anchor-relative pixel bbox. When the text is rotated, its layout
         // footprint is the rotated box (e.g. rotate:-90 turns a wide label
         // into a tall strip left of the anchor — a y-title gutter), so we
-        // measure the axis-aligned extent of the rotated corners. rotate:0 is
-        // the identity here, but we skip the matrix so unrotated text is
-        // bit-for-bit unchanged.
-        const { layout, rel } = measure();
-        const { minX, maxX, minY, maxY } = rel;
+        // measure the axis-aligned extent of the rotated corners.
+        const { minX, maxX, minY, maxY } = glyphBox(row);
         // A text is a box, placed exactly like a rect of the same size: its
         // origin (local 0, the point parents seat it by and the `baseline`
         // anchor) is the box's START edge in its own axis order — the top in
@@ -285,12 +355,12 @@ export const Text = (
         // `(min + max) / 2` past it: in x half the width for the default
         // `"start"` anchor, 0 for `"middle"`; in y half the height.
         const positionX = positionOf(
-          dims[0],
+          inRow(dims[0], row),
           posFn(scales?.[0]?.map),
           (minX + maxX) / 2
         );
         const positionY = positionOf(
-          dims[1],
+          inRow(dims[1], row),
           posFn(scales?.[1]?.map),
           height / 2
         );
@@ -307,90 +377,89 @@ export const Text = (
             embedded: false,
           },
         ];
-        // The glyph anchor in screen pixels below the origin: the box's top
-        // in pixels, less the glyphs' top.
-        const glyphDy = orientDims(box, node.yFrame.direction)[1].min! - minY;
         return {
           intrinsicDims: box,
           transform: {
             translate: [positionX, positionY],
           },
-          renderData: { layout, glyphDy },
+          renderData: {
+            box: flatBox(row),
+            dy: glyphDy(row, node),
+          } satisfies GlyphLayout,
         };
       },
-      // IR lowering. The glyph anchor is the origin mapped through `toPixel`
-      // and moved `glyphDy` down the screen; the rotation is SVG's,
-      // clockwise on screen. Inside a coordinate space a text is placed,
-      // as a rect of its size with no embedded axis is: its box's center
-      // goes through the transform, and the box moves with it, upright and
-      // unscaled (`placedShift`). A point of the space is drawn about its
-      // center, not its anchor (`GoFishNode.drawnDims`), so the anchor moves
-      // with the corner of its box.
+      // The boxes are read off the measured sizes too.
+      rowGiven: texts,
+      // The rows as one item, in one font. A debug box is an item of its own.
+      lowerRows: (node, { rows, ...frame }, pageBox) => {
+        if (debugBoundingBox) return undefined;
+        const own = texts();
+        const styles = joinColumns(
+          (...paints: [PaintValue | undefined, PaintValue | undefined]) =>
+            styleWith(...paints, node, pageBox),
+          fill,
+          stroke
+        );
+        return {
+          rows,
+          given: {
+            texts: own,
+            styles: styles instanceof CodeColumn ? { ...styles } : styles,
+            textAnchor,
+            rotate,
+          },
+          draw: () => {
+            const colors = rowStyles(styles, rows);
+            if (colors === undefined) return undefined;
+            const n = rows.length;
+            const [x, y] = [new Float64Array(n), new Float64Array(n)];
+            rows.forEach((row, i) => {
+              [x[i], y[i]] = anchorAt(row, node.drawnDims(row)!, frame, node);
+            });
+            return {
+              kind: "labels",
+              x,
+              y,
+              text: rows.map((row) => own.text[row]),
+              ...(textAnchor !== "start" && { textAnchor }),
+              ...(rotate && { rotate: new Float64Array(n).fill(rotate) }),
+              font: own.font,
+              ...colors,
+            };
+          },
+        };
+      },
+      // The rotation is SVG's, clockwise on screen.
       lower: (
         {
           pageBox,
           intrinsicDims,
           transform,
-          renderData,
           coordinateTransform,
           toPixel,
+          row,
         },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const finalText = isValue(textContent)
-          ? getValue(textContent)
-          : textContent;
-        const text = finalText == null ? "" : String(finalText);
-
-        const [x, y] = displayDims(intrinsicDims, transform);
-        const [shiftX, shiftY] = placedShift(coordinateTransform, [
-          x.center,
-          y.center,
-        ]);
-        const [originX, originY] = displayTranslate(transform);
-        // `glyphDy` is in screen pixels (a text is drawn upright at its
-        // point even inside a coordinate space), so it applies after the
-        // origin maps through `toPixel`.
-        const glyphDy = (renderData as { glyphDy?: number })?.glyphDy ?? 0;
-        const { minX, minY } = measure().rel;
-        const [anchorX, anchorY] = [
-          originX + shiftX + intrinsicDims![0].min! - minX,
-          originY + shiftY + intrinsicDims![1].min! - (glyphDy + minY),
-        ];
-        const [px, originPy] = toPixel([anchorX, anchorY]);
-        const py = originPy + glyphDy;
-
-        const resolvedFill = resolvePaint(fill, node, pageBox);
-        const resolvedStroke = resolvePaint(stroke, node, pageBox);
-
+        const [px, py] = anchorAt(
+          row,
+          intrinsicDims!,
+          { transform, space: coordinateTransform, toPixel },
+          node
+        );
         const items: DisplayList.DisplayItem[] = [];
-
-        const layout =
-          (renderData as { layout?: TextLayout })?.layout ?? measure().layout;
-        const {
-          size: fontSize,
-          family: fontFamily,
-          style: fontStyle,
-          weight: fontWeight,
-        } = layout.font;
         // Debug bbox (rare): the true rotated footprint, dashed.
         if (debugBoundingBox) {
-          const relRaw = {
-            minX: layout.bbox.minX - layout.anchor.x,
-            minY: layout.bbox.minY - layout.anchor.y,
-            maxX: layout.bbox.maxX - layout.anchor.x,
-            maxY: layout.bbox.maxY - layout.anchor.y,
-          };
-          const relRot = rotate ? turnedBox(relRaw, rotate) : relRaw;
-          if (Number.isFinite(relRot.minX) && Number.isFinite(relRot.minY)) {
+          const { minX, maxX, minY, maxY } = glyphBox(row);
+          if (Number.isFinite(minX) && Number.isFinite(minY))
             items.push(
               rectItemFromBox(
-                anchorX + relRot.minX,
-                anchorX + relRot.maxX,
-                anchorY + glyphDy + relRot.minY,
-                anchorY + glyphDy + relRot.maxY,
-                toPixel,
+                px + minX,
+                px + maxX,
+                py + minY,
+                py + maxY,
+                (p) => p,
                 {
                   role: "overlay",
                   style: lowerStyle({
@@ -402,55 +471,42 @@ export const Text = (
                 }
               )
             );
-          }
         }
 
+        const { text, font } = texts();
+        const datum = node.rowDatum(row);
         const textItem: DisplayList.TextItem = {
           kind: "text",
           x: px,
           y: py,
-          text,
-          fontSize,
-          fontFamily,
-          fontStyle,
-          fontWeight,
-          textAnchor: textAnchor as DisplayList.TextItem["textAnchor"],
-          dominantBaseline:
-            dominantBaseline as DisplayList.TextItem["dominantBaseline"],
-          role: roleFor(node.datum),
-          datum: node.datum,
-          style: lowerStyle({
-            fill: resolvedFill,
-            stroke: resolvedStroke,
-            strokeWidth: strokeWidth ?? 0,
-          }),
+          text: text[row],
+          fontSize: font.size,
+          fontFamily: font.family,
+          fontStyle: font.style,
+          fontWeight: font.weight,
+          textAnchor,
+          dominantBaseline: "auto",
+          role: roleFor(datum),
+          datum,
+          style: styleWith(at(fill, row), at(stroke, row), node, pageBox),
         };
         if (rotate) textItem.rotate = rotate;
         items.push(textItem);
         return items;
       },
       // A rotated text's outline is its turned glyph box: the box about the
-      // glyph anchor, turned by `rotate` about it. The anchor sits at the
-      // local x origin, `glyphDy` pixels down from the local y origin.
-      // Unrotated, the glyph box is the box itself.
-      geometry: ({ intrinsicDims, renderData }, _children, node) => {
+      // glyph anchor, turned by `rotate` about it, where the box is the box
+      // around it. Unrotated, the glyph box is the box itself.
+      geometry: ({ intrinsicDims, row }, _children, node) => {
         const box = boxOfDims(intrinsicDims, node.type);
-        const layout = (renderData as { layout?: TextLayout })?.layout;
         // Unrotated, it is read as its box (`GoFishNode.geometry`), which
         // only bounds its glyphs, as the turned box below does.
-        if (!rotate || layout === undefined) return { box };
-        const glyphDy = (renderData as { glyphDy?: number }).glyphDy ?? 0;
-        const { bbox, anchor } = layout;
-        const corners = turnedCorners(
-          {
-            minX: bbox.minX - anchor.x,
-            maxX: bbox.maxX - anchor.x,
-            minY: bbox.minY - anchor.y,
-            maxY: bbox.maxY - anchor.y,
-          },
-          rotate,
-          [0, glyphDy]
-        );
+        if (!rotate) return { box };
+        const { minX, minY } = glyphBox(row);
+        const corners = turnedCorners(flatBox(row), rotate, [
+          intrinsicDims[0].min! - minX,
+          intrinsicDims[1].min! - minY,
+        ]);
         // Its glyphs are read as filling the turned box.
         return {
           box,
@@ -467,4 +523,6 @@ export const Text = (
   return node;
 };
 
-export const text = createMark(Text, MARK_CHANNELS.text, "text");
+export const text = createMark(Text, MARK_CHANNELS.text, "text", {
+  overRows: true,
+});

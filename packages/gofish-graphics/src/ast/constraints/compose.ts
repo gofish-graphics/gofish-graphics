@@ -361,9 +361,6 @@ export function planConstraintComposition(
 // by the keyed domain table (`keyedDomains.ts`), by the layer's placement
 // (which children its frame positions by data), and by the
 // `GOFISH_DUMP_SHARING` dump (`debug/dump.ts`).
-// A discrete position (a scatter over a category field) is not in the table:
-// `positionCoordKind` reads it as neither pixels nor a datum, so it
-// contributes nothing here.
 
 /** One layer's sharing sets, per axis. Derived, never stored on a space. */
 export type SharingPlan = {

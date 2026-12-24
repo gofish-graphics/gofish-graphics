@@ -3,36 +3,286 @@
 // </gofish-wiki>
 
 /**
- * Reference SVG backend for the display list.
+ * The SVG writer: display items as SVG markup, with no DOM and no GoFish
+ * runtime. It is the only code that decides how an item paints. A live chart
+ * inserts the markup `paintItems` returns into its `<svg>` (gofish-graphics'
+ * `paintSVG.ts`), and `displayListToSVG` wraps it as a standalone document.
  *
- * A display list is backend-agnostic: it carries resolved primitives, not
- * markup, so an SVG, Canvas, or WebGPU emitter can each consume it. This is the
- * SVG one — a pure `DisplayListDocument -> string` function with no DOM and no
- * GoFish runtime dependency, which makes it usable headlessly and a worked
- * example of how a foreign host (or a Canvas/WebGPU backend) would consume the
- * format. A Canvas backend would walk the same `items` issuing `fillRect` /
- * `arc` / `Path2D` calls instead of emitting tags.
+ * A display list carries resolved primitives, not markup, so another backend
+ * walks the same `items` issuing `fill` / `stroke` calls where this writes
+ * tags: gofish-graphics' `paintCanvas.ts` draws the large ones.
+ *
+ * What an item holds can come from a user's data or a parsed document, and
+ * the markup goes through a parser, so every value is written by `attr` or
+ * `esc` (markup.ts).
  */
 
 import type {
   CompositeItem,
   DisplayItem,
   DisplayListDocument,
-  Style,
+  GroupItem,
+  PathItem,
 } from "./schema.js";
+import {
+  polylineData,
+  rowItem,
+  type PaintItem,
+  type InstancesItem,
+  type PolylineItem,
+} from "./paintItem.js";
+import {
+  GEOMETRY_ATTRIBUTES,
+  blendStyle,
+  channelAttribute,
+  channelValue,
+  type PrimitiveKind,
+} from "./attributes.js";
 import { compositePlan } from "./composite.js";
 import { filterAttribute, filterDef } from "./filter.js";
-import {
-  paintAttribute,
-  patternAttributes,
-  patternContent,
-} from "./pattern.js";
+import { patternAttributes, patternContent } from "./pattern.js";
 import { documentDefs, type DocumentDefs } from "./defs.js";
-import { attrMarkup, esc } from "./markup.js";
+import { attr, attrMarkup, esc } from "./markup.js";
 
-/** The document being written: its defs, and the id of its next def.
- *  Passed down the writing, so nothing is kept between documents. */
-type Writer = { defs: DocumentDefs; nextId: (kind: string) => string };
+export interface PaintOptions {
+  /** A new id for a def of `kind` ("filter", "pattern" or "comp"), unique in
+   *  the page the markup goes into. */
+  nextId: (kind: string) => string;
+  /** Whether a live chart draws the markup. Each item then carries its id,
+   *  as `data-gf-id`, which a pointer is matched against, and no `<title>`:
+   *  a live chart draws its tooltips as marks, and the browser would show a
+   *  `<title>` beside them. */
+  interactive?: boolean;
+  /** A tag to write on a primitive's or a group's element, as `data-gf-slot`, or
+   *  undefined for none, so that the caller can find the element. `d` is a
+   *  path's data. A mark's rows and
+   *  its labels are asked for none. */
+  slot?: (
+    item: DisplayItem | PolylineItem,
+    d: string | undefined
+  ) => number | undefined;
+  /** Whether to leave the path data `d` out of the markup, for a caller that
+   *  sets a long one on the element itself. */
+  apart?: (d: string) => boolean;
+}
+
+/** The markup being written: its options and its defs. */
+type Writer = PaintOptions & { defs: DocumentDefs };
+
+/** `item`'s `<title>` (a mark's `.tooltip()` text), the tooltip of a static
+ *  drawing. */
+const titleOf = (item: { title?: string }, w: Writer): string =>
+  item.title !== undefined && !w.interactive
+    ? `<title>${esc(String(item.title))}</title>`
+    : "";
+
+const idOf = (item: { id?: string }, w: Writer): string =>
+  w.interactive ? attr("data-gf-id", item.id) : "";
+
+const slotOf = (
+  item: DisplayItem | PolylineItem,
+  w: Writer,
+  d?: string
+): string => attr("data-gf-slot", w.slot?.(item, d));
+
+/** `item`'s style, as the attributes its kind draws. */
+const styleOf = (
+  { kind, style }: Pick<DisplayItem, "kind" | "style">,
+  w: Writer
+): string => {
+  let attrs = "";
+  for (const key in style) {
+    const name = channelAttribute(kind, key);
+    if (name !== undefined)
+      attrs += attr(
+        name,
+        channelValue(key, style[key as keyof typeof style], w.defs.patternIds)
+      );
+  }
+  return attrs;
+};
+
+/** `item` as a `<path>` of the data `d`. */
+const pathToSVG = (
+  item: PathItem | PolylineItem,
+  d: string,
+  w: Writer
+): string => {
+  const attrs =
+    attr("d", w.apart?.(d) ? "" : d) +
+    styleOf({ kind: "path", style: item.style }, w) +
+    idOf(item, w) +
+    slotOf(item, w, d);
+  const title = titleOf(item, w);
+  return title ? `<path${attrs}>${title}</path>` : `<path${attrs}/>`;
+};
+
+/** A mark's rows or its labels, an element each. */
+const instancesToSVG = (item: InstancesItem, w: Writer): string => {
+  const inRow = { ...w, slot: undefined };
+  let out = "";
+  for (let i = 0; i < item.rows.length; i++)
+    out += primitiveToSVG(rowItem(item, i), inRow);
+  return out;
+};
+
+const primitiveToSVG = (
+  item: Extract<DisplayItem, { kind: Exclude<PrimitiveKind, "path"> }>,
+  w: Writer
+): string => {
+  const { kind } = item;
+  let attrs = "";
+  for (const [field, name] of GEOMETRY_ATTRIBUTES[kind])
+    attrs += attr(name, item[field as keyof typeof item]);
+  let text = "";
+  if (item.kind === "text") {
+    text = esc(String(item.text ?? ""));
+    attrs +=
+      attr(
+        "font-size",
+        item.fontSize === undefined ? undefined : `${item.fontSize}px`
+      ) +
+      attr("font-family", item.fontFamily) +
+      attr("font-style", item.fontStyle) +
+      attr("font-weight", item.fontWeight) +
+      attr("text-anchor", item.textAnchor) +
+      attr("dominant-baseline", item.dominantBaseline) +
+      attr(
+        "transform",
+        item.rotate === undefined
+          ? undefined
+          : `rotate(${item.rotate} ${item.x} ${item.y})`
+      );
+  } else if (item.kind === "image") {
+    attrs +=
+      attr("href", item.href) +
+      attr("preserveAspectRatio", item.preserveAspectRatio);
+  }
+  attrs += styleOf(item, w) + idOf(item, w) + slotOf(item, w);
+  const inner = titleOf(item, w) + text;
+  return inner ? `<${kind}${attrs}>${inner}</${kind}>` : `<${kind}${attrs}/>`;
+};
+
+const groupToSVG = (item: GroupItem, w: Writer): string => {
+  const { translate, scale } = item.transform;
+  const transform = [
+    translate && `translate(${translate[0]} ${translate[1]})`,
+    scale && `scale(${scale[0]} ${scale[1]})`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const attrs =
+    attr("transform", transform || undefined) +
+    attr("filter", filterAttribute(item.filter, w.defs.filterIds)) +
+    styleOf(item, w) +
+    slotOf(item, w);
+  return `<g${attrs}>${titleOf(item, w)}${itemsToSVG(item.children, w)}</g>`;
+};
+
+const itemToSVG = (item: PaintItem, w: Writer): string => {
+  switch (item.kind) {
+    case "path":
+      return pathToSVG(item, item.d, w);
+    case "polyline":
+      return pathToSVG(item, polylineData(item.points), w);
+    case "rows":
+    case "labels":
+      return instancesToSVG(item, w);
+    case "rect":
+    case "ellipse":
+    case "text":
+    case "image":
+      return primitiveToSVG(item, w);
+    case "group":
+      return groupToSVG(item, w);
+    case "composite":
+      return compositeToSVG(item, w);
+    default:
+      return "";
+  }
+};
+
+const itemsToSVG = (items: readonly PaintItem[], w: Writer): string =>
+  items.map((item) => itemToSVG(item, w)).join("");
+
+/**
+ * A region composite (#1267), drawn with plain SVG masks and
+ * `mix-blend-mode`, no `<feImage>`. `<feImage>` referencing live SVG
+ * content has three independent browser pathologies: Chrome's GPU raster
+ * path quantizes the reference at fractional page zoom and clips the
+ * right/bottom of the composited image (issue #795); WebKit aligns the
+ * referenced element's content bbox to the filter region's origin rather
+ * than the element's own origin; and WebKit can rasterize the filter before
+ * a data-URI `<image>` inside it has decoded, then never invalidate to
+ * repaint once it has.
+ *
+ * It writes out the item's `compositePlan` (composite.ts): defs, masks, and
+ * layers of `<use>`s. The composite is the hit target, so its group carries
+ * its id, as every item does: a pointer over a `<use>` targets the `<use>`,
+ * not the def it draws, so the defs are written with no ids. The items are
+ * in absolute pixels, as everywhere else: drawing an image under a
+ * fractional translate that its own fractional x cancels makes the browser
+ * resample it. A shape is referenced by each mask that reads it, so it
+ * rasterizes once per mask: the price of SVG's mask model. Its title is the
+ * group's first child, as a primitive's is its element's.
+ */
+const compositeToSVG = (item: CompositeItem, w: Writer): string => {
+  const { bbox } = item;
+  const plan = compositePlan(item, w.nextId("comp"));
+  const inDef = { ...w, interactive: false };
+  const units = `maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse"`;
+  let defs = "";
+  for (const d of plan.defs)
+    defs += `<g id="${d.id}">${itemsToSVG(d.items, inDef)}</g>`;
+  for (const m of plan.masks) {
+    const uses = m.uses
+      .map(
+        (u) => `<use href="#${u}"${m.invert ? ` filter="brightness(0)"` : ""}/>`
+      )
+      .join("");
+    const box =
+      attr("x", bbox.x) +
+      attr("y", bbox.y) +
+      attr("width", bbox.w) +
+      attr("height", bbox.h);
+    defs += m.invert
+      ? `<mask id="${m.id}" ${units}><rect${box} fill="#fff"/>${uses}</mask>`
+      : `<mask id="${m.id}" ${units} style="mask-type:alpha">${uses}</mask>`;
+  }
+  const layers = plan.layers.map((l) => {
+    let out = `<use href="#${l.use}"/>`;
+    for (const m of [...l.masks].reverse())
+      out = `<g mask="url(#${m})">${out}</g>`;
+    return l.blendMode !== undefined
+      ? `<g${attr("style", blendStyle(l.blendMode))}>${out}</g>`
+      : out;
+  });
+  return (
+    `<g style="isolation:isolate"${attr("opacity", item.style?.opacity)}${idOf(item, w)}>` +
+    `${titleOf(item, w)}<defs>${defs}</defs>${layers.join("")}</g>`
+  );
+};
+
+/** `items` as the inside of an `<svg>`: a `<filter>` for each distinct
+ *  filter and a `<pattern>` for each distinct pattern paint, each written
+ *  once in one `<defs>`, then the items. Also the defs, whose ids a paint
+ *  set later refers to (`channelAttribute`). */
+export function paintItems(
+  items: readonly PaintItem[],
+  options: PaintOptions
+): { markup: string; defs: DocumentDefs } {
+  const defs = documentDefs(items, options.nextId);
+  const w: Writer = { ...options, defs };
+  const inDef = { ...w, interactive: false };
+  let written = "";
+  for (const [id, f] of defs.filters) written += filterDef(id, f);
+  for (const [id, p] of defs.patterns)
+    written += `<pattern id="${id}"${attrMarkup(patternAttributes(p))}>${itemsToSVG(patternContent(p), inDef)}</pattern>`;
+  return {
+    markup: (written ? `<defs>${written}</defs>` : "") + itemsToSVG(items, w),
+    defs,
+  };
+}
 
 /** A short hash of `s` (32-bit FNV-1a, base 36). */
 function hash(s: string): string {
@@ -60,165 +310,11 @@ function idMinter(doc: DisplayListDocument): (kind: string) => string {
   };
 }
 
-const styleAttrs = (style: Style | undefined, w: Writer): string => {
-  if (!style) return "";
-  const parts: string[] = [];
-  if (style.fill !== undefined)
-    parts.push(`fill="${esc(paintAttribute(style.fill, w.defs.patternIds))}"`);
-  if (style.stroke !== undefined)
-    parts.push(
-      `stroke="${esc(paintAttribute(style.stroke, w.defs.patternIds))}"`
-    );
-  if (style.strokeWidth !== undefined)
-    parts.push(`stroke-width="${style.strokeWidth}"`);
-  if (style.strokeDasharray !== undefined)
-    parts.push(`stroke-dasharray="${esc(style.strokeDasharray)}"`);
-  if (style.opacity !== undefined) parts.push(`opacity="${style.opacity}"`);
-  if (style.fillOpacity !== undefined)
-    parts.push(`fill-opacity="${style.fillOpacity}"`);
-  if (style.mixBlendMode !== undefined)
-    parts.push(`style="mix-blend-mode:${esc(style.mixBlendMode)}"`);
-  if (style.paintOrder !== undefined)
-    parts.push(`paint-order="${esc(style.paintOrder)}"`);
-  if (style.strokeLinejoin !== undefined)
-    parts.push(`stroke-linejoin="${esc(style.strokeLinejoin)}"`);
-  if (style.pointerEvents !== undefined)
-    parts.push(`pointer-events="${esc(style.pointerEvents)}"`);
-  return parts.length ? " " + parts.join(" ") : "";
-};
-
-/** `item` as SVG. */
-const itemToSVG = (item: DisplayItem, w: Writer): string => {
-  const s = styleAttrs(item.style, w);
-  // An item's `title` is its first child, an SVG `<title>` (a composite's
-  // is its group's, `compositeToSVG`).
-  const title =
-    item.title !== undefined ? `<title>${esc(item.title)}</title>` : "";
-  // A primitive with no children closes itself.
-  const close = (tag: string) => (title ? `>${title}</${tag}>` : "/>");
-  switch (item.kind) {
-    case "rect": {
-      const r =
-        (item.rx !== undefined ? ` rx="${item.rx}"` : "") +
-        (item.ry !== undefined ? ` ry="${item.ry}"` : "");
-      return `<rect x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}"${r}${s}${close("rect")}`;
-    }
-    case "ellipse":
-      return `<ellipse cx="${item.cx}" cy="${item.cy}" rx="${item.rx}" ry="${item.ry}"${s}${close("ellipse")}`;
-    case "path":
-      return `<path d="${esc(item.d)}"${s}${close("path")}`;
-    case "text": {
-      const fs =
-        item.fontSize !== undefined ? ` font-size="${item.fontSize}px"` : "";
-      const ff =
-        item.fontFamily !== undefined
-          ? ` font-family="${esc(item.fontFamily)}"`
-          : "";
-      const fst =
-        item.fontStyle !== undefined
-          ? ` font-style="${esc(item.fontStyle)}"`
-          : "";
-      const fw =
-        item.fontWeight !== undefined
-          ? ` font-weight="${esc(String(item.fontWeight))}"`
-          : "";
-      const ta =
-        item.textAnchor !== undefined
-          ? ` text-anchor="${esc(item.textAnchor)}"`
-          : "";
-      const db =
-        item.dominantBaseline !== undefined
-          ? ` dominant-baseline="${esc(item.dominantBaseline)}"`
-          : "";
-      const rot =
-        item.rotate !== undefined
-          ? ` transform="rotate(${item.rotate} ${item.x} ${item.y})"`
-          : "";
-      return `<text x="${item.x}" y="${item.y}"${fs}${ff}${fst}${fw}${ta}${db}${rot}${s}>${title}${esc(item.text)}</text>`;
-    }
-    case "image": {
-      const par =
-        item.preserveAspectRatio !== undefined
-          ? ` preserveAspectRatio="${esc(item.preserveAspectRatio)}"`
-          : "";
-      return `<image x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}" href="${esc(item.href)}"${par}${s}${close("image")}`;
-    }
-    case "group": {
-      const t = item.transform;
-      const parts: string[] = [];
-      if (t.translate)
-        parts.push(`translate(${t.translate[0]} ${t.translate[1]})`);
-      if (t.scale) parts.push(`scale(${t.scale[0]} ${t.scale[1]})`);
-      const tr = parts.length ? ` transform="${parts.join(" ")}"` : "";
-      const f = filterAttribute(item.filter, w.defs.filterIds);
-      const fa = f !== undefined ? ` filter="${esc(f)}"` : "";
-      return `<g${tr}${fa}${s}>${title}${items(item.children, w)}</g>`;
-    }
-    case "composite":
-      return compositeToSVG(item, w);
-  }
-};
-
-/** `list` as SVG. */
-const items = (list: readonly DisplayItem[], w: Writer): string =>
-  list.map((item) => itemToSVG(item, w)).join("");
-
-/** Draw a composite item as SVG masks and `mix-blend-mode` (no
- *  `<feImage>`: see `paintSVG.tsx` in gofish-graphics for why, issue #795):
- *  its `compositePlan` (composite.ts), which that backend writes too. */
-const compositeToSVG = (item: CompositeItem, writer: Writer): string => {
-  const { x, y, w, h } = item.bbox;
-  const plan = compositePlan(item, writer.nextId("comp"));
-  const defs =
-    plan.defs
-      .map((d) => `<g id="${d.id}">${items(d.items, writer)}</g>`)
-      .join("") +
-    plan.masks
-      .map((m) => {
-        const uses = m.uses
-          .map(
-            (u) =>
-              `<use href="#${u}"${m.invert ? ` filter="brightness(0)"` : ""}/>`
-          )
-          .join("");
-        return m.invert
-          ? `<mask id="${m.id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">` +
-              `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/>${uses}</mask>`
-          : `<mask id="${m.id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" style="mask-type:alpha">${uses}</mask>`;
-      })
-      .join("");
-  const drawn = plan.layers.map((l) => {
-    let out = `<use href="#${l.use}"/>`;
-    for (const m of [...l.masks].reverse())
-      out = `<g mask="url(#${m})">${out}</g>`;
-    return l.blendMode !== undefined
-      ? `<g style="mix-blend-mode:${esc(l.blendMode)}">${out}</g>`
-      : out;
-  });
-  // Its title is the group's first child, as a primitive's is its element's.
-  const title =
-    item.title !== undefined ? `<title>${esc(item.title)}</title>` : "";
-  return (
-    `<g style="isolation:isolate"${item.style?.opacity !== undefined ? ` opacity="${item.style.opacity}"` : ""}>` +
-    `${title}<defs>${defs}</defs>${drawn.join("")}</g>`
-  );
-};
-
 /** Render a display list to a standalone SVG document string. */
 export function displayListToSVG(doc: DisplayListDocument): string {
   const { w, h } = doc.viewport;
-  const nextId = idMinter(doc);
-  const writer: Writer = { defs: documentDefs(doc.items, nextId), nextId };
-  const filterDefs = writer.defs.filters.map(([id, f]) => filterDef(id, f));
-  const patternDefs = writer.defs.patterns.map(
-    ([id, p]) =>
-      `<pattern id="${id}"${attrMarkup(patternAttributes(p))}>${items(
-        patternContent(p),
-        writer
-      )}</pattern>`
-  );
-  const defsInner = filterDefs.join("") + patternDefs.join("");
-  const defs = defsInner ? `<defs>${defsInner}</defs>` : "";
-  const body = defs + items(doc.items, writer);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
+  const { markup } = paintItems(doc.items, { nextId: idMinter(doc) });
+  const size =
+    attr("width", w) + attr("height", h) + attr("viewBox", `0 0 ${w} ${h}`);
+  return `<svg xmlns="http://www.w3.org/2000/svg"${size}>${markup}</svg>`;
 }

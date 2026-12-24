@@ -10,53 +10,8 @@ import { sameUnitVar, unitOf, type Quantity } from "./measure";
 export type { FieldOp } from "./fieldExpr";
 export { FieldExpr } from "./fieldExpr";
 
-/**
- * Tag a data array with `value` under the symbol `sym`: a non-enumerable own
- * property, so the tag rides the array (not each row, and not an enumerable
- * key that would leak into `{...d}` spreads). The column types and the
- * domain (schema.ts) ride a data array this way.
- */
-export const tagArray = <T>(data: T, sym: symbol, value: unknown): T => {
-  Object.defineProperty(data, sym, {
-    value,
-    enumerable: false,
-    configurable: true,
-    writable: true,
-  });
-  return data;
-};
-
 export type Value<T> = T | DatumValue | DatumValueImpl;
 export type MaybeValue<T> = T | Value<T>;
-
-/**
- * Placement-only coordinate used for categorical scatter. It is not a datum:
- * it does not contribute a data domain or pass through a scale. The placement
- * lowerer resolves it from the containing axis size as `index / count * size`.
- */
-export type DiscretePosition = {
-  type: "discrete-position";
-  index: number;
-  count: number;
-};
-
-export const discretePosition = (
-  index: number,
-  count: number
-): DiscretePosition => ({
-  type: "discrete-position",
-  index,
-  count,
-});
-
-export const isDiscretePosition = (value: unknown): value is DiscretePosition =>
-  typeof value === "object" &&
-  value !== null &&
-  (value as any).type === "discrete-position" &&
-  typeof (value as any).index === "number" &&
-  typeof (value as any).count === "number";
-
-export type PositionValue = MaybeValue<number> | DiscretePosition;
 
 /**
  * A post-scale color transform carried by a datum value, applied AFTER the
@@ -153,6 +108,19 @@ export class DatumValueImpl {
     return this._withColorOp({ op: "darken", amount });
   }
 
+  /** @internal {@link scaleValue}'s value for a data value. */
+  scaledBy(k: number): DatumValueImpl {
+    return new DatumValueImpl(
+      k * this.datum,
+      this.quantity,
+      undefined,
+      undefined,
+      this.field,
+      this.fieldType,
+      k * (this._scale ?? 1)
+    );
+  }
+
   private _withColorOp(op: ColorOp): DatumValueImpl {
     return new DatumValueImpl(
       this.datum,
@@ -189,17 +157,17 @@ export const scaleValue = (
   k: number,
   s: MaybeValue<number>
 ): MaybeValue<number> =>
-  isValue(s)
-    ? new DatumValueImpl(
-        k * getValue(s),
-        getQuantity(s),
-        undefined,
-        undefined,
-        getValueField(s),
-        getValueFieldType(s),
-        k * getValueScale(s)
-      )
-    : k * s;
+  !isValue(s)
+    ? k * s
+    : s instanceof DatumValueImpl
+      ? s.scaledBy(k)
+      : new DatumValueImpl(
+          getValue(s),
+          getQuantity(s),
+          undefined,
+          undefined,
+          getValueField(s)
+        ).scaledBy(k);
 
 /** The factor a data value was scaled by from the value a channel read
  *  ({@link scaleValue}), 1 when it was not: a circle's diameter is its

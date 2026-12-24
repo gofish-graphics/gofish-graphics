@@ -427,8 +427,6 @@ export function solvePlacementCells<T>(
   constraints: PlacementConstraint[],
   keyOf: KeyOf,
   targets: Map<string, SolvePlaceable<T>>,
-  // The layer's box on each axis, which a discrete position divides.
-  sizes: readonly [T, T],
   // The gap a chain or table lays out between its parts (`GoFishNode.gapOf`).
   gapOf: GapOf,
   // The frame each `position` maps its datums through (`ScaleOf`).
@@ -446,7 +444,6 @@ export function solvePlacementCells<T>(
     constraints,
     keyOf,
     targets,
-    sizes,
     gapOf,
     scaleOf,
     gridTracks,

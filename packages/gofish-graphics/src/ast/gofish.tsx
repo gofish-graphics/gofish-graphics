@@ -5,7 +5,14 @@
 // </gofish-wiki>
 
 import { checkScaleKeys } from "./scaleScopes";
-import { createResource, Show, Suspense, type JSX } from "solid-js";
+import {
+  createRoot,
+  getOwner,
+  runWithOwner,
+  untrack,
+  type JSX,
+  type Owner,
+} from "solid-js";
 import { type ColorConfig, type GradientScale } from "./colorSchemes";
 import { render as solidRender } from "solid-js/web";
 import {
@@ -22,9 +29,14 @@ import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
+import { plainItems } from "./displayList/plainItems";
 import { layoutPatterns } from "./patternUnits";
 import type { PaintsFound, PalettePaint, ScalePatterns } from "./paint";
-import { paintDocument } from "./displayList/paintSVG";
+import {
+  paintLayers,
+  type Painted,
+  type Renderer,
+} from "./displayList/paintLayers";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
 import { BuiltOnce, LayerContext, resolveMarkResult } from "./marks/markResult";
@@ -101,9 +113,10 @@ import {
 } from "./legends/elaborate";
 import { makeGuides } from "./legends/guides";
 import { labelLayer } from "./labels/elaborate";
-import { lowerSelectionLayers, type SelectionLayer } from "./selectionLayer";
-import { tooltipLayer } from "./tooltip/tooltip";
-import { hasTooltips } from "../interaction/tooltipFocus";
+import { lowerSelectionLayers } from "./selectionLayer";
+import { KeptFrame } from "./keptFrame";
+import { tooltipMarks } from "./tooltip/request";
+import { focusIn } from "../interaction/tooltipFocus";
 import { reportHiddenLabels } from "./labels/placeStep";
 // Fallback extent for an omitted `w`/`h` on a POSITION or data-driven SIZE
 // axis, which needs a concrete canvas to scale data into (see the per-axis
@@ -433,7 +446,7 @@ const layOutUnit = async (
   const laidOut = await layout({ axes: false, legend: false }, unit, {
     session,
   });
-  return lowerToDisplayList(laidOut.child);
+  return plainItems(lowerToDisplayList(laidOut.child));
 };
 
 export async function layout(
@@ -446,7 +459,6 @@ export async function layout(
     debug = false,
     axes,
     legend,
-    interaction,
     paints,
     hides = [],
   }: {
@@ -458,9 +470,6 @@ export async function layout(
     debug?: boolean;
     axes?: AxesOptions;
     legend?: LegendOptions;
-    /** The chart's interaction runtime: the registrar its resolve read
-     *  inputs through, so a tooltip in it has a focus. */
-    interaction?: InteractionRuntime;
     /** What the render's color pass found: its patterns are laid out here,
      *  once the gradients they may draw in are fit (`layoutPatterns`). A
      *  pattern's unit, laid out by this pipeline too, has none. */
@@ -676,24 +685,14 @@ export async function layout(
     await reresolve(child);
   }
 
-  // The modifiers lowered as layers over their selections
+  // Labels are lowered as layers over their selections
   // (src/ast/selectionLayer.ts), after chrome elaboration (a label may target
-  // a node the chrome pass just wrapped). Labels turn every `.label(...)` spec
-  // into a real `Text` node + constraints (src/ast/labels/elaborate.tsx).
-  // Tooltips draw the box of the focused mark of each `.tooltip()`, as a
-  // layer over the whole graphic (src/ast/tooltip/tooltip.ts), after the
-  // labels, so it paints over them and the chrome.
-  // A chart with no `.tooltip()` mark in its resolve has no tooltip layer.
-  const layers: SelectionLayer<any, any>[] = hasTooltips(interaction)
-    ? [labelLayer, tooltipLayer]
-    : [labelLayer];
-  for (const modifier of layers) {
-    const lowered: { node: GoFishNode; changed: boolean } =
-      await lowerSelectionLayers(child, modifier);
-    if (lowered.changed) {
-      child = lowered.node;
-      await reresolve(child);
-    }
+  // a node the chrome pass just wrapped): every `.label(...)` spec turns into a
+  // real `Text` node + constraints (src/ast/labels/elaborate.tsx).
+  const labeled = await lowerSelectionLayers(child, labelLayer);
+  if (labeled.changed) {
+    child = labeled.node;
+    await reresolve(child);
   }
   perfAdd("axes", perfNow() - __tAxes);
 
@@ -1132,14 +1131,14 @@ type Span = [number, number];
  * How far what `root` draws reaches past its box, in pixels before and after
  * it on each axis, in the canvas's pixel order. A node's box holds what it
  * draws, except a layer's ink children (`placeByClaims`), which its box
- * leaves out, and a shape's outline, drawn past its box by its
+ * leaves out, the rows that are ink in a node that holds many
+ * (`GoFishNode.inkRows`), and a shape's outline, drawn past its box by its
  * `strokeOverhang`: the drawing is the hull of the root's box, of the box of
  * every ink child below it on the axes it is ink on, and of the box of every
  * node grown by its outline. A coordinate space's interior is in its own
  * coordinates, and its box stands for it, outlines included (`coord`); a
  * node that clips its content to its box (`GoFishNode.clipsToBox`) draws
- * nothing past it, and an overlay (`GoFishNode.overlay`, a tooltip's box)
- * is drawn over the graphic, so it is left out.
+ * nothing past it.
  *
  * `outline` is the part of it the root's claim holds: the outlines of the
  * nodes that take room, ink left out.
@@ -1175,8 +1174,8 @@ function drawnOverflow(root: GoFishNode): {
       ],
       farthest,
     };
-  const box = (n: GoFishNode, axis: 0 | 1): Span | undefined => {
-    const { min, max } = n.dims[axis];
+  const box = (n: GoFishNode, axis: 0 | 1, row?: number): Span | undefined => {
+    const { min, max } = (row === undefined ? n.dims : n.rowDims(row))[axis];
     return min !== undefined &&
       max !== undefined &&
       Number.isFinite(min) &&
@@ -1193,9 +1192,10 @@ function drawnOverflow(root: GoFishNode): {
     n: GoFishNode,
     axis: 0 | 1,
     offset: number,
-    ink: boolean
+    ink: boolean,
+    row?: number
   ) => {
-    const b = box(n, axis);
+    const b = box(n, axis, row);
     if (b === undefined) return;
     const o = n.strokeOverhang;
     const [min, max] = [b[0] + offset - o, b[1] + offset + o];
@@ -1221,7 +1221,7 @@ function drawnOverflow(root: GoFishNode): {
       offset[1] + (n.projectedTranslate(1) ?? 0),
     ];
     n.children.forEach((c, i) => {
-      if (!(c instanceof GoFishNode) || c.overlay) return;
+      if (!(c instanceof GoFishNode)) return;
       const isInk = ([0, 1] as const).map(
         (axis) => inkLayer && n.claimWalk?.ink[axis].has(i) === true
       ) as [boolean, boolean];
@@ -1234,6 +1234,10 @@ function drawnOverflow(root: GoFishNode): {
           add(all, c, axis, inner[axis], false);
           if (!ink[axis]) add(held, c, axis, inner[axis], false);
         }
+        if (inkLayer && !isInk[axis])
+          c.inkRows?.[axis].forEach((row) =>
+            add(all, c, axis, inner[axis], true, row)
+          );
       }
       visit(c, inner, ink);
     });
@@ -1269,17 +1273,33 @@ export type GoFishRenderOptions = {
    *  a number whose merge is not declared (`assumed-sum`), is thrown as an
    *  error instead. Default false. */
   strict?: boolean;
+  /** What draws the marks: `"svg"` elements, or a `"canvas"`, which draws every
+   *  mark it can draw the same way as SVG. By default, a mark that draws
+   *  5,000 rows or more, such as a line through as many points, is drawn on
+   *  a canvas, and the rest as SVG. */
+  renderer?: Renderer;
   /**
    * Interaction runtime (see src/interaction/). When present, the render pass
    * publishes each lowered frame to it, emits `data-gf-id` hit-test hooks, and
-   * attaches its delegated event listeners to the produced <svg>. Absent (the
+   * hands it what it painted. Absent (the
    * static path), rendering is byte-identical to before.
    */
   interaction?: InteractionRuntime;
 };
 
-/** Extra options for the SVG-export terminals (`toSVG` / `toSVGElement` / `save`). */
-export type GoFishExportOptions = GoFishRenderOptions & {
+/** Throw for a `renderer` that is not one. */
+function checkRenderer(renderer: unknown): void {
+  if (renderer === undefined || renderer === "svg" || renderer === "canvas")
+    return;
+  throw new Error(
+    `[gofish] renderer must be "svg" or "canvas", got ${JSON.stringify(renderer)}. ` +
+      `Leave it out for GoFish to choose mark by mark.`
+  );
+}
+
+/** Extra options for the SVG-export terminals (`toSVG` / `toSVGElement` / `save`),
+ *  which take no `renderer`. */
+export type GoFishExportOptions = Omit<GoFishRenderOptions, "renderer"> & {
   /** Background fill painted behind the chart. `null`/omitted = transparent. */
   background?: string | null;
 };
@@ -1336,15 +1356,11 @@ export async function runLayout(
           line === start
             ? { node: first, options }
             : await first.rebuild!(line);
-        // The render's interaction runtime is not part of the spec: the render
-        // terminal adds it to the options after the first resolve
-        // (`renderWithInteraction`), so every straightline spec keeps it.
-        const { interaction } = options;
         const { axes } = surface.options;
         for (const a of axes instanceof FirstFit ? axes.values : [axes])
           rejectChoices(a, "the render's axes", Frontend.t.ref("AxesOptions"));
         return await layoutOnce(
-          straightline({ ...surface.options, interaction }, line),
+          straightline(surface.options, line),
           surface.node,
           line,
           ([0, 1] as const).filter((dim) =>
@@ -1414,6 +1430,7 @@ async function layoutOnce(
     tokenContext: new Map(),
     diagnostics: new Diagnostics(strict),
     straightline: line,
+    registrar: options.interaction,
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during
@@ -1458,7 +1475,6 @@ async function layoutOnce(
         debug,
         axes,
         legend,
-        interaction: options.interaction,
         paints,
         hides,
       },
@@ -1483,18 +1499,25 @@ const continuousDomain = (
   return iv ? [iv.min, iv.max] : undefined;
 };
 
-/** Build the `<svg>` JSX element from already-computed layout data. */
+/** Paint already-computed layout data, for the page: anew, or in place of what
+ *  the chart's last render `painted`. */
 function renderLayout(
   data: LayoutData,
-  defs?: JSX.Element[],
-  interaction?: InteractionRuntime
-): JSX.Element {
+  {
+    defs,
+    interaction,
+    renderer,
+  }: Pick<GoFishRenderOptions, "defs" | "interaction" | "renderer">,
+  painted?: Painted
+): Painted {
   return render(
     {
       width: data.width,
       height: data.height,
       defs,
       interaction,
+      renderer,
+      painted,
       // Root data → layout-pixel maps for the interaction layer's data↔px
       // conversions (frameConversions).
       posScales: data.posScales,
@@ -1507,13 +1530,18 @@ function renderLayout(
   );
 }
 
-/** What `gofish()` stashes on a container it rendered into: the chart's
- *  current Solid root teardown, and its interaction runtime when it has one.
+/** What `gofish()` stashes on a container it rendered into: the Solid root
+ *  what it paints lives in, and its interaction runtime when it has one.
  *  One object per CHART, not per paint: a re-render of the same chart (same
- *  runtime) swaps `disposeRoot` in place, so a {@link View} recognizes its own
+ *  runtime) paints in the same root, so a {@link View} recognizes its own
  *  chart by this object's identity across re-renders. */
 type ChartState = {
-  disposeRoot: () => void;
+  root: { owner: Owner | null; dispose: () => void };
+  /** What the container holds until the chart is first painted. */
+  waiting: HTMLElement;
+  /** Counts the chart's renders, so that only the last one asked for is
+   *  painted. */
+  renders: number;
   runtime?: InteractionRuntime;
   /** The latest layout's warnings, and every one printed so far, so a
    *  re-render prints each problem once. */
@@ -1521,6 +1549,8 @@ type ChartState = {
   warned: Set<string>;
   /** The latest layout's findings. */
   diagnostics: Diagnostic[];
+  /** The latest paint; none before the chart is laid out. */
+  painted?: Painted;
 };
 type ChartHost = HTMLElement & { __gofishState?: ChartState };
 
@@ -1565,8 +1595,19 @@ export function disposeChart(container: HTMLElement): void {
   const state = host.__gofishState;
   if (!state) return;
   host.__gofishState = undefined;
-  state.disposeRoot();
+  state.root.dispose();
+  // A `View` the caller keeps has the state.
+  state.painted = undefined;
+  container.innerHTML = "";
   state.runtime?.dispose();
+}
+
+/** The chart in `container` as one `<svg>`, also when some of its marks are on
+ *  a canvas, as it was painted; `undefined` before it is laid out. For a host
+ *  that writes the chart in the page to a file, without laying it out again.
+ *  The element can be the one in the page, so a caller does not change it. */
+export function paintedSVG(container: HTMLElement): SVGSVGElement | undefined {
+  return (container as ChartHost).__gofishState?.painted?.wholeSVG();
 }
 
 /** The {@link View} of the chart whose state is `state`. It unmounts only while
@@ -1614,6 +1655,7 @@ export function gofish(
   options: GoFishRenderOptions,
   child: GoFishChild | (() => GoFishChild)
 ): View | Promise<View> {
+  checkRenderer(options.renderer);
   // Component thunk (`() => node`): a raw shape/operator composition — no
   // `chart()` builder, no data binding — that we give the full reactive
   // treatment. A raw node is built once and can't re-evaluate its spec, so
@@ -1653,62 +1695,54 @@ export function gofish(
 
   const stateHost = container as ChartHost;
 
-  // Re-rendering into the same container must always dispose the previous Solid
-  // root, or roots and DOM accumulate. TWO cases enter here with a prior state:
+  // A chart is already here in two cases:
   //  1. A Tier-2 re-render of the SAME chart (the interaction scheduler, per
-  //     spec change) — SAME runtime. Dispose only the old Solid root and keep
-  //     the chart's state: the runtime is reused and must survive (disposing
-  //     it would clear its rerenderFn/inputs and kill interactivity after one
-  //     frame), and the chart's View must still recognize the chart as its own.
-  //  2. A DIFFERENT chart taking over this container — dispose the old chart
-  //     entirely, Solid root AND runtime, so an input it read (e.g. a timer)
-  //     stops invalidating a dead chart whose container is now someone else's.
+  //     spec change), with the SAME runtime. It keeps the chart's state: what
+  //     is painted shows the new items, and stays until they are ready.
+  //  2. A DIFFERENT chart taking over this container. The old chart is
+  //     disposed entirely, Solid root AND runtime, so an input it read (e.g. a
+  //     timer) stops invalidating a dead chart whose container is now someone
+  //     else's.
   const prev = stateHost.__gofishState;
   let state: ChartState;
-  if (prev?.runtime !== undefined && prev.runtime === options.interaction) {
-    prev.disposeRoot();
+  if (prev?.runtime !== undefined && prev.runtime === options.interaction)
     state = prev;
-  } else {
+  else {
     disposeChart(container);
     state = {
-      disposeRoot: () => {},
+      root: createRoot((dispose) => ({ owner: getOwner(), dispose })),
+      waiting: document.createElement("div"),
+      renders: 0,
       runtime: options.interaction,
       warnings: [],
       warned: new Set(),
       diagnostics: [],
     };
+    stateHost.__gofishState = state;
+    state.waiting.textContent = "Loading...";
+    container.append(state.waiting);
   }
 
-  // The runtime listens on the container, which outlives the svg each
-  // re-render replaces (`InteractionRuntime.attachHost`).
+  // The runtime listens on the container, whose content each re-render
+  // changes (`InteractionRuntime.attachHost`).
   options.interaction?.attachHost(container);
 
-  const [layoutData] = createResource(() =>
-    runLayout(options, child).then((data) => {
-      state.warnings = data.warnings;
-      state.diagnostics = data.diagnostics;
-      reportLayoutWarnings(data.warnings, state.warned);
-      return data;
-    })
-  );
-
-  const dispose = solidRender(() => {
-    // Suspense covers the async layout resource (derived data resolves in it).
-    return (
-      <Suspense fallback={<div>Loading...</div>}>
-        {(() => {
-          const data = layoutData();
-          if (!data) return null;
-          return renderLayout(data, options.defs, options.interaction);
-        })()}
-      </Suspense>
+  const drawn = async () => {
+    const render = ++state.renders;
+    const data = await runLayout(options, child).finally(() =>
+      options.interaction?.runEnded()
     );
-  }, container);
-  state.disposeRoot = () => {
-    dispose();
-    container.innerHTML = "";
+    // Another chart, or a later render of this one, has taken over.
+    if (stateHost.__gofishState !== state || render !== state.renders) return;
+    state.warnings = data.warnings;
+    state.diagnostics = data.diagnostics;
+    reportLayoutWarnings(data.warnings, state.warned);
+    runWithOwner(state.root.owner, () => {
+      state.painted = renderLayout(data, options, state.painted);
+      state.waiting.replaceWith(state.painted.root);
+    });
   };
-  stateHost.__gofishState = state;
+  void drawn();
   return viewOf(container, state);
 }
 
@@ -1775,8 +1809,11 @@ export async function gofishToSVGElement(
   const data = await runLayout(options, child);
   reportLayoutWarnings(data.warnings);
   const root = document.createElement("div");
-  // Layout is already awaited, so the SVG mounts synchronously — no Suspense.
-  const dispose = solidRender(() => renderLayout(data, options.defs), root);
+  // Layout is already awaited, so the SVG mounts synchronously.
+  const dispose = solidRender(
+    () => renderLayout(data, { defs: options.defs, renderer: "svg" }).root,
+    root
+  );
   const svg = root.querySelector("svg");
   if (!svg) {
     dispose();
@@ -1857,6 +1894,8 @@ export const render = (
     transform,
     defs,
     interaction,
+    renderer,
+    painted,
     posScales,
     domains,
   }: {
@@ -1865,44 +1904,46 @@ export const render = (
     transform?: string;
     defs?: JSX.Element[];
     interaction?: InteractionRuntime;
+    renderer?: Renderer;
+    /** What the chart's last render painted, which shows this one. */
+    painted?: Painted;
     posScales?: PixelPosScales;
     domains?: { x?: [number, number]; y?: [number, number] };
   },
   child: GoFishNode
-): JSX.Element => {
-  const interactive = interaction !== undefined;
-  const paintBaked = () => {
-    const __tLower = perfNow();
-    const items = lowerToDisplayList(child);
-    perfAdd("lower", perfNow() - __tLower);
-    perfSetCount("displayItems", items.length);
-    // Publish the frame (id-keyed hit-test map + data-space conversions) before
-    // paint so the first hit-test / dataPos reads see the current frame.
-    // Layout geometry is already placed on the canvas, so a layout point is
-    // its screen point.
-    interaction?.publishFrame({
-      items,
-      toPixel: (p) => p,
-      posScales,
-      domains,
-      size: { width, height },
+): Painted => {
+  const __tLower = perfNow();
+  const items = lowerToDisplayList(child);
+  perfAdd("lower", perfNow() - __tLower);
+  perfSetCount("displayItems", items.length);
+  // Publish the frame (id-keyed hit-test map + data-space conversions) before
+  // paint so the first hit-test / dataPos reads see the current frame.
+  // Layout geometry is already placed on the canvas, so a layout point is
+  // its screen point.
+  interaction?.publishFrame({
+    items,
+    toPixel: (p) => p,
+    posScales,
+    domains,
+    size: { width, height },
+    tooltips: () => tooltipMarks(child),
+  });
+  const __tPaint = perfNow();
+  if (painted) painted.show(items, [width, height]);
+  else
+    painted = paintLayers(items, {
+      size: [width, height],
+      interactive: interaction !== undefined,
+      renderer,
+      defs: defs && ((<defs>{defs}</defs>) as Element),
     });
-    const __tPaint = perfNow();
-    const painted = paintDocument(items, interactive);
-    perfAdd("paint", perfNow() - __tPaint);
-    return painted;
-  };
-  return (
-    <svg
-      ref={(el: SVGSVGElement) => interaction?.attachSVG(el)}
-      width={width}
-      height={height}
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <Show when={defs}>
-        <defs>{defs}</defs>
-      </Show>
-      {paintBaked()}
-    </svg>
-  );
+  perfAdd("paint", perfNow() - __tPaint);
+  if (interaction) {
+    const frame = new KeptFrame(child, items, painted, focusIn(interaction));
+    interaction.attachFrame(frame);
+    // The render may have a box open. It is laid out in promises that are
+    // already settled, so it is in the page before the browser paints.
+    void untrack(() => frame.drawTooltip());
+  }
+  return painted;
 };

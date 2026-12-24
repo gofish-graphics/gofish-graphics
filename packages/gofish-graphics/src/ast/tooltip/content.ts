@@ -13,10 +13,15 @@ import { getValue, sameValue } from "../data";
 import { GoFishNode } from "../_node";
 import { GoFishRef } from "../_ref";
 import { formatter } from "../calendar";
+import { rowObjectsOf } from "../rowTable";
 import { columnType } from "../schema";
 
 /** One row of a tooltip: the field's name and its formatted value. */
 export type TooltipRow = readonly [name: string, value: string];
+
+/** One row of a tooltip before it is formatted, with the zone its column's
+ *  times read in. */
+type TooltipValue = readonly [name: string, value: unknown, zone?: string];
 
 /** The mark a tooltip describes, as `.tooltip()` saw it: its rows and its
  *  wire (`{ type, opts }`), whose channel options name the fields it draws. */
@@ -93,7 +98,7 @@ export const rowsOfDatum = (datum: unknown): unknown[] =>
 /** The records a mark was drawn from. A mark over marks (a line through
  *  refs) reads each ref's rows. */
 const rowsOf = (rows: readonly unknown[]): Record<string, unknown>[] =>
-  rows.flatMap((r) =>
+  rowObjectsOf(rows).flatMap((r) =>
     r instanceof GoFishRef || r instanceof GoFishNode
       ? rowsOf(rowsOfDatum((r as { datum?: unknown }).datum))
       : r !== null && typeof r === "object"
@@ -184,11 +189,22 @@ const channelFields = (
  * rows, and the listed fields with more than one value on the whole mark
  * are left out (its `<title>` describes the whole line).
  */
-export function tooltipRows(
+export const tooltipRows = (
   mark: TooltipMark,
   fields?: readonly string[],
   perRow = false
-): TooltipRow[] {
+): TooltipRow[] =>
+  tooltipValues(mark, fields, perRow).map(
+    ([name, value, zone]) => [name, formatValue(value, zone)] as const
+  );
+
+/** {@link tooltipRows} before they are formatted. It throws the errors, so
+ *  it is also the check of a list of fields. */
+export function tooltipValues(
+  mark: TooltipMark,
+  fields?: readonly string[],
+  perRow = false
+): TooltipValue[] {
   const rows = rowsOf(mark.rows);
   const columns: string[] = [];
   const seen = new Set<string>();
@@ -211,9 +227,7 @@ export function tooltipRows(
   if (fields === undefined)
     return columns.flatMap((f) => {
       const v = valueOf(f);
-      return v === NONE || v === undefined
-        ? []
-        : [[f, formatValue(v, zoneOf(f))] as const];
+      return v === NONE || v === undefined ? [] : [[f, v, zoneOf(f)] as const];
     });
   return fields.flatMap((f) => {
     if (!seen.has(f))
@@ -235,7 +249,7 @@ export function tooltipRows(
               .join(", ") || "none"
           }.`
       );
-    return [[f, formatValue(v, zoneOf(f))] as const];
+    return [[f, v, zoneOf(f)] as const];
   });
 }
 

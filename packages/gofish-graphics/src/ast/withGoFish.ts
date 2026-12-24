@@ -6,6 +6,7 @@ import { applyFilter, displayFilter, type WithEffect } from "./drawEffect";
 import { Frontend } from "gofish-ir";
 import { checkLengths } from "./length";
 
+import { subset } from "./rowTable";
 import { copyColumnTypes } from "./schema";
 import type { JSX } from "solid-js";
 import { GoFishAST } from "./_ast";
@@ -23,13 +24,18 @@ import {
   resolveMarkResult,
 } from "./marks/markResult";
 import { withRegistrar } from "../interaction/resolveContext";
+import { step } from "../interaction/steps";
 import { withStraightline } from "./choice/firstFit";
 import { collectNotes, keepNotes } from "./diagnostics";
 import {
   CHANNEL_INFER,
   channelSite,
   hasNoValue,
+  inferOver,
+  needsResolving,
   resolveChannelAccessors,
+  resolveColumn,
+  type ColumnInfo,
   ChannelAnnotations,
   ChannelType,
   DeriveMarkProps,
@@ -46,7 +52,17 @@ import {
   type HiddenValue,
 } from "./marks/createOperator";
 import { isValue } from "./data";
-import { splitLiveChannels } from "../interaction/live";
+import { CodeColumn, DISAGREE, PerGroup, channelOver } from "./columns";
+import { inks } from "./geometry/outline";
+import {
+  HeldRows,
+  isNeedsNodes,
+  needsNodes,
+  withRowLeaf,
+  type RowGroups,
+  type RowLeaf,
+} from "./marks/rowMarks";
+import { liveChannelsOf, splitLiveChannels } from "../interaction/live";
 import { Mark, MarkChild } from "./types";
 import type { RelateFn } from "./constraints";
 import type { LabelAccessor, LabelOptions } from "./labels/labelPlacement";
@@ -472,15 +488,15 @@ export function createMark<
     | PromiseLike<GoFishNode[]>,
   channels: C,
   serialize?: string,
-  cfg?: { kind?: MarkKind }
+  cfg?: MarkConfig
 ): <T extends Record<string, any>>(
   opts: DeriveMarkProps<ShapeProps, C, T> & WithEffect
-) => NameableMark<T[]>;
+) => NameableMark<readonly T[]>;
 export function createMark(
   shapeFn: any,
   channels: Record<string, any> = {},
   serialize?: string,
-  cfg?: { kind?: MarkKind }
+  cfg?: MarkConfig
 ): any {
   const kind: MarkKind = cfg?.kind ?? "per-item";
   // A strategy kind used bare is read as its value from here on. A mark
@@ -491,9 +507,16 @@ export function createMark(
       channels,
       serialize,
       kind,
-      withKindValues(markOpts)
+      withKindValues(markOpts),
+      cfg?.overRows === true
     );
 }
+
+/** What a mark factory says of its shape function: its dispatch kind, and
+ *  whether it is written over rows (`overRows`): it takes a column
+ *  (`columns.ts`) for any channel, and builds the one node that holds them
+ *  (`marks/rowMarks.ts`). */
+type MarkConfig = { kind?: MarkKind; overRows?: boolean };
 
 /**
  * Close a component's built node: stamp the datum it was built from (layout
@@ -540,12 +563,20 @@ export function componentMark(inner: Mark<any>): NameableMark<any> {
   return mark as NameableMark<any>;
 }
 
+/** The kinds of channel whose data values are numbers ({@link channelOver}). */
+const NUMERIC_CHANNELS: ReadonlySet<unknown> = new Set(["size", "area", "pos"]);
+
+const channelTypeOf = (
+  spec: ChannelType | { type: ChannelType } | undefined
+): ChannelType | undefined => (typeof spec === "string" ? spec : spec?.type);
+
 function buildCreatedMark(
   shapeFn: any,
   channels: Record<string, any>,
   serialize: string | undefined,
   kind: MarkKind,
-  markOpts: Record<string, any>
+  markOpts: Record<string, any>,
+  overRows: boolean
 ): any {
   // A percent or fr length only where the mark's descriptor takes one.
   if (serialize !== undefined)
@@ -558,6 +589,75 @@ function buildCreatedMark(
   // (`drawEffect.ts`), whatever the mark draws. It is checked once, here.
   const { effect, ...channelOpts } = markOpts;
   const filter = displayFilter(effect, `${serialize ?? "mark"}({ effect })`);
+  // One option of the mark over the rows `d`: a channel inferred by its kind,
+  // any other option as it is. `noValue` says whether it is a data channel
+  // that has no value over them. `column` is what the channel's column
+  // declares, when the caller has read it off all the rows already.
+  const read = (
+    propName: string,
+    markValue: any,
+    d: unknown[],
+    column?: ColumnInfo
+  ): { value: unknown; noValue: boolean } => {
+    const channelSpec = channels[propName];
+    const channelType = channelTypeOf(channelSpec);
+    const isEntry =
+      typeof channelSpec === "object" && channelSpec?.entry === true;
+    // An already-wrapped value (`v(...)`) is the size as it is.
+    if (isEntry && channelType === "size")
+      return {
+        value: isValue(markValue)
+          ? markValue
+          : inferEntrySize(markValue, d as any[]),
+        noValue: false,
+      };
+    if (channelType === undefined) return { value: markValue, noValue: false };
+    // A function value is read only by a mark that draws along a path
+    // (the shape form of ribbon and line, which is no createMark).
+    if (groupFun(markValue, d) !== undefined)
+      throw functionInChannelError(serialize ?? "mark", propName);
+    // Each kind reads an already-wrapped value (`datum(...)`) itself
+    // (`CHANNEL_INFER`): an area roots it, the others keep it.
+    const value = CHANNEL_INFER[channelType](
+      markValue,
+      d,
+      column,
+      channelSite(serialize ?? "mark", propName, markValue)
+    );
+    return {
+      value,
+      noValue: markValue !== undefined && hasNoValue(channelType, value),
+    };
+  };
+  // {@link read} over each of `groups`, undefined for one a data channel has no
+  // value over.
+  const overGroups = (
+    propName: string,
+    markValue: any,
+    groups: RowGroups,
+    column: ColumnInfo
+  ): PerGroup => {
+    const type = channelTypeOf(channels[propName]);
+    // An option that is no channel is the same for every group.
+    if (type === undefined)
+      return new PerGroup(new Array(groups.size).fill(markValue));
+    const values = inferOver(
+      type,
+      markValue,
+      groups,
+      column,
+      channelSite(serialize ?? "mark", propName, markValue)
+    );
+    return (
+      values ??
+      new PerGroup(
+        Array.from(
+          groups.values(),
+          (group) => read(propName, markValue, group, column).value
+        )
+      )
+    );
+  };
   const baseMark: Mark<any> = async (
     d: unknown[],
     key?: string | number,
@@ -603,40 +703,9 @@ function buildCreatedMark(
         withRegistrar(_layerContext.registrar, () => {
           for (const propName of Object.keys(resolvedOpts)) {
             if (propName === "debug") continue;
-            const channelSpec = channels[propName];
-            const markValue = resolvedOpts[propName];
-
-            const channelType: ChannelType | undefined =
-              typeof channelSpec === "string" ? channelSpec : channelSpec?.type;
-            const isEntry =
-              typeof channelSpec === "object" && channelSpec?.entry === true;
-
-            if (isEntry && channelType === "size") {
-              // An already-wrapped value (`v(...)`) is the size as it is.
-              shapeProps[propName] = isValue(markValue)
-                ? markValue
-                : inferEntrySize(markValue, d);
-            } else if (channelType !== undefined) {
-              // A function value is read only by a mark that draws along a path
-              // (the shape form of ribbon and line, which is no createMark).
-              if (groupFun(markValue, d) !== undefined)
-                throw functionInChannelError(serialize ?? "mark", propName);
-              // Each kind reads an already-wrapped value (`datum(...)`) itself
-              // (`CHANNEL_INFER`): an area roots it, the others keep it.
-              shapeProps[propName] = CHANNEL_INFER[channelType](
-                markValue,
-                d,
-                undefined,
-                channelSite(serialize ?? "mark", propName, markValue)
-              );
-              if (
-                markValue !== undefined &&
-                hasNoValue(channelType, shapeProps[propName])
-              )
-                noValue = true;
-            } else {
-              shapeProps[propName] = markValue;
-            }
+            const channel = read(propName, resolvedOpts[propName], d);
+            shapeProps[propName] = channel.value;
+            noValue ||= channel.noValue;
           }
           // For expand-kind marks, hand the data array to shapeFn so it can
           // build N output nodes 1:1 with input rows. shapeFn may be async.
@@ -668,7 +737,9 @@ function buildCreatedMark(
       for (let i = 0; i < result.length; i++) {
         const node = result[i];
         node.datum =
-          i >= d.length ? datumOfInput(d) : copyColumnTypes([d[i]], d);
+          i >= d.length
+            ? datumOfInput(d)
+            : copyColumnTypes(subset(d, Uint32Array.of(i)), d);
         keepNotes(node, notes);
         if (liveChannels) node.__gfLive = liveChannels;
         applyFilter(node, filter);
@@ -686,6 +757,80 @@ function buildCreatedMark(
     if (noValue) for (const n of breadthFirst(node)) n.INTERNAL_emitNothing();
     return sealComponent(node, d);
   };
+  // The one node that holds the mark over many rows, one for each group
+  // (`RowLeaf`): every channel read over each group exactly as `baseMark`
+  // reads it over its rows, and kept as a column.
+  const nodeOverRows: RowLeaf["node"] = async (groups, data, context) => {
+    if (filter !== undefined) return needsNodes("the mark has an effect");
+    if (markOpts.debug) return needsNodes("each mark is logged");
+    const placed = ["x", "cx", "x2", "y", "cy", "y2", "dims"];
+    if (placed.some((k) => channelOpts[k] !== undefined))
+      return needsNodes("the mark has a position of its own");
+    if (liveChannelsOf(channelOpts) !== undefined)
+      return needsNodes("a channel is live");
+    if (needsResolving(channelOpts, channels))
+      return needsNodes("a channel is a pattern or a callback in Python");
+    // The columns are a step of the chart's run (`steps.ts`).
+    const rows = step(
+      context.registrar?.steps,
+      nodeOverRows,
+      "columns",
+      [groups, data],
+      () => {
+        const [columns, notes] = collectNotes(() =>
+          withRegistrar(context.registrar, () => {
+            const props: Record<string, any> = {};
+            // The rows a data channel has no value in, which draw nothing.
+            const silent = new Set<number>();
+            for (const [propName, option] of Object.entries(channelOpts)) {
+              if (propName === "debug") continue;
+              const column = resolveColumn(data, option);
+              const values = overGroups(propName, option, groups, column);
+              if (option !== undefined && !values.complete)
+                for (let row = 0; row < values.length; row++)
+                  if (!values.has(row)) silent.add(row);
+              const kind = channels[propName];
+              const over = channelOver(values, NUMERIC_CHANNELS.has(kind));
+              if (over === DISAGREE)
+                return needsNodes("the rows disagree about a channel");
+              if (over instanceof CodeColumn) {
+                // A shape has an outline and a fill, or none, for all its rows.
+                if (kind === "color" && !over.distinct.every(inks))
+                  return needsNodes("a color is none in some rows");
+                // An item of many texts has one font.
+                if (kind === "font")
+                  return needsNodes("the rows are in several fonts");
+              }
+              props[propName] = over;
+            }
+            return { props, silent: Uint32Array.from(silent) };
+          })
+        );
+        return isNeedsNodes(columns)
+          ? columns
+          : new HeldRows(
+              groups.size,
+              (row) => groups.at(row),
+              columns.props,
+              notes,
+              columns.silent
+            );
+      }
+    );
+    if (isNeedsNodes(rows)) return rows;
+    const [node, notes] = collectNotes(() =>
+      withStraightline(context.straightline, () =>
+        withRegistrar(
+          context.registrar,
+          () => shapeFn({ ...rows.columns }) as GoFishNode
+        )
+      )
+    );
+    keepNotes(node, [...rows.notes, ...notes]);
+    node.holdRows(rows);
+    rows.silent.forEach((row) => node.INTERNAL_emitNothing(row));
+    return sealComponent(node, data);
+  };
   withMarkKind(baseMark, kind);
 
   // Tag with IR-serialization metadata for the frontend-IR emitter.
@@ -693,5 +838,6 @@ function buildCreatedMark(
     withWire(baseMark, { type: serialize, opts: markOpts });
   }
 
-  return nameableMark(baseMark);
+  const mark = nameableMark(baseMark);
+  return overRows ? withRowLeaf(mark, { node: nodeOverRows }) : mark;
 }

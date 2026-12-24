@@ -57,7 +57,7 @@ const HELPERS = `
     const b = e.getBoundingClientRect();
     return { x: b.x, y: b.y, w: b.width, h: b.height };
   };
-  window.__els = (sel) => [...window.__svg().querySelectorAll(sel)];
+  window.__els = (sel) => [...document.querySelectorAll("#stories-root svg " + sel)];
   window.__texts = () => window.__els("text").map((e) => e.textContent);
   if (!window.__wheelSeen) {
     window.__wheelSeen = [];
@@ -434,6 +434,34 @@ async function run(harnessDir: string, label: string): Promise<void> {
           fills1.filter((f) => f === "#d62728").length === 1 &&
           JSON.stringify(fills2) === JSON.stringify(fills0),
         { hovered: fills1[i], after: fills2[i] }
+      );
+    }
+
+    console.log("# Interaction/Linked Histogram: hover");
+    {
+      await render(page, story("Interaction/Linked Histogram", "Default"));
+      const s = await svgBox(page);
+      await page.evaluate("window.__canvas = document.querySelector('canvas')");
+      const at = async (x: number, y: number) => {
+        await page.mouse.move(s.x + x, s.y + y, { steps: 4 });
+        await settle(page);
+        // The legend's squares are as large as they are wide.
+        const bars = (await boxesOf(page, "rect")).map((b) => b.w !== b.h);
+        const fills = (await fillsOf(page, "rect")).filter((_, i) => bars[i]);
+        return [...new Set(fills)];
+      };
+      const b = await at(292, 95);
+      const d = await at(218, 70);
+      check(
+        "linked: the histogram has the color of the group under the pointer",
+        b.length === d.length && JSON.stringify(b) !== JSON.stringify(d),
+        { b, d }
+      );
+      check(
+        "linked: the scatter's canvas stays",
+        await page.evaluate(
+          "window.__canvas !== null && window.__canvas === document.querySelector('canvas')"
+        )
       );
     }
 

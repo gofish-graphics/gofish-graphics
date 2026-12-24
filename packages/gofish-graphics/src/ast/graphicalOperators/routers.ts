@@ -18,7 +18,8 @@ import {
   type Path,
   type Point,
   type BezierCurve,
-  type Step,
+  type Points,
+  type StepTrace,
   evenStep,
   segment,
   curve,
@@ -41,9 +42,9 @@ import {
 /** Context handed to a router for one endpoint pair. */
 export type RouteContext = {
   /** The axis the line runs along: 0 = x, 1 = y. Its `dir`, or else the axis
-   *  its flow runs along, or else the one its points spread over more
-   *  ({@link widerAxis}). It is one axis for the whole line, so a bezier
-   *  leaves each point the way it arrived. */
+   *  its flow runs along, or else the one its points spread over more. It is
+   *  one axis for the whole line, so a bezier leaves each point the way it
+   *  arrived. */
   dir: 0 | 1;
   /** Active coordinate transform, for coordinate-aware routes. */
   coord?: CoordinateTransform;
@@ -94,7 +95,7 @@ export type SequenceCurve = {
    *  A step is one or more segments from the one point to the next, each
    *  with its share of the step's time (`Step`). The run's parameter is only
    *  passed when `takesKnots`. */
-  thread: (points: Point[], parameter: RunParameter) => Step[];
+  thread: (points: Points, parameter: RunParameter) => StepTrace;
   /** Whether the curve is read over the run's parameter (so `connect` works
    *  one out), or is a shape on screen that ignores it. */
   takesKnots: boolean;
@@ -104,7 +105,7 @@ export type SequenceCurve = {
 export type RunParameter = {
   /** The run's own parameter, one value per point, strictly ascending; or
    *  undefined when it has none. */
-  knots?: number[];
+  knots?: ArrayLike<number>;
   /** The coordinate (0 = x, 1 = y) that draws the parameter itself, when one
    *  does: the x of a line chart over years, when the years are the
    *  parameter. Undefined when no coordinate does. */
@@ -321,6 +322,11 @@ routes.set("orthogonal", orthogonalRouter);
 routes.set("arc", arcRouter);
 routes.set("perfectArrows", perfectArrowsRouter);
 
+/** The points of a run in a list, for a curve that works out its knots from
+ *  where they are on screen. */
+const pointsOf = (points: Points): Point[] =>
+  Array.from({ length: points.length }, (_, i) => points.at(i)!);
+
 // The data-space curves are read over the run's parameter. A smooth one
 // threads a run with none with centripetal knots. `step` holds every
 // coordinate but the one that draws the parameter, which a run with no
@@ -333,11 +339,14 @@ sequenceCurves.set("step", {
 for (const smooth of SMOOTH_CURVES) {
   sequenceCurves.set(smooth, {
     thread: (points, { knots }) =>
-      threadPath(points, knots ?? centripetalKnots(points), smooth),
+      threadPath(points, knots ?? centripetalKnots(pointsOf(points)), smooth),
     takesKnots: true,
   });
 }
 sequenceCurves.set("catmullRom", {
-  thread: (points) => catmullRomPath(points).map((seg) => evenStep([seg])),
+  thread: (points) => {
+    const drawn = catmullRomPath(pointsOf(points));
+    return (draw) => drawn.forEach((seg) => draw(evenStep([seg])));
+  },
   takesKnots: false,
 });

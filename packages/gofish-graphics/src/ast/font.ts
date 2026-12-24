@@ -27,6 +27,12 @@ export type ResolvedFont = {
 /** A font some fields of which may still be unknown. */
 export type PartialFont = Partial<ResolvedFont>;
 
+/** `font` as a CSS `font` value, which is how a canvas takes one. */
+export const cssFont = ({ size, family, weight, style }: ResolvedFont) =>
+  `${style ? `${style} ` : ""}${
+    weight !== undefined ? `${weight} ` : ""
+  }${size}px ${family}`;
+
 /** The keys of a font, in the order a message lists them. */
 const FONT_KEYS = ["size", "family", "weight", "style"] as const;
 

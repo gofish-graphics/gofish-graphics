@@ -411,7 +411,7 @@ screen (GoTree's `tree()` does this).
 layer({ w: 320, h: 320 }, [
   layer({ coord: Coord.clock() }, [
     chart(scores)
-      .flow(scatter({ by: "metric", x: "metric", y: "value" }))
+      .flow(scatter({ by: "metric", x: "angle", y: "value" }))
       .mark(circle({ r: 4 }).name("pts")),
   ]),
   chart(selectAll("pts")).mark(line({ curve: Curve.linear() })),
@@ -594,6 +594,16 @@ can reach. It is the one name the library still writes into `_name`, where
 its tag answers to the string `"__gofish_layer"` like any token's tag. The
 tier needs only the registry, so the fix is to file its marks there without
 a tree name (#905).
+
+A name means the marks the spec defines, and one node may hold many of them
+(see [One node for many
+rows](/internals/frontend/mark-factory#one-node-for-many-rows)). The registry
+then has that node alone, and a reader turns it into marks: a mark is a node
+and which of its rows (`MarkAt` in `_ref.tsx`). `selectAll` gives one ref per
+row (`selectMarks` in `resolveRefData.ts`), each standing for its row's mark by itself (`GoFishNode.rowAlone`: its datum, type, claim, and a box from the mark's own origin, as a node of its own would have),
+and a singular `ref` that meets a node with several rows is ambiguous, with the
+number of marks in the message. A mark drawn through every ref of a selection,
+such as a `line`, joins the refs to the rows of one node into one operand (`joinRows` in `connect.tsx`) and reads its rows' boxes (`GoFishRef.rowDims`), so it costs no child per row.
 
 A token is plural like a string. `resolveReferences` registers every token
 before it resolves any ref, and each node that carries a token joins its

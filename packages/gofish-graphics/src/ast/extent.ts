@@ -15,12 +15,14 @@ import * as Pwl from "./solver/pwl";
 import { interval, union, width, type Interval } from "../util/interval";
 import type { Size } from "./dims";
 import { isValue, type MaybeValue } from "./data";
+import { rangeOf, valuesOver } from "./columns";
 import {
   isCONTINUOUS,
   niceContinuous,
   axisOver,
   domainOver,
   isOneValue,
+  originIs,
   placeBaseline,
   type AxisTicks,
   type CONTINUOUS_TYPE,
@@ -63,7 +65,7 @@ export const Extent = (
 });
 
 /** The hull of claims: each side is the envelope of theirs. */
-export const hullExtent = (...extents: Extent[]): Extent =>
+export const hullExtent = (extents: readonly Extent[]): Extent =>
   Extent(
     Pwl.envelope(extents.map((e) => e.ascent)),
     Pwl.envelope(extents.map((e) => e.descent))
@@ -84,9 +86,11 @@ export const impliedExtent = (space: UnderlyingSpace): Extent | undefined => {
  * report their size), on an axis of type `space`: it reaches `lo` pixels
  * before its origin and `hi` past it, at any σ. A text, or a rect or ellipse
  * of literal size, claims this, so whatever composes it leaves it room. On
- * an undefined axis the box is all there is. On a pinned point (a glyph
- * placed at a datum) the box sits around the datum's pixel, `lo` below it
- * and `hi` above. Any other type claims what the type implies.
+ * an undefined axis the box is all there is. On a pinned axis (a glyph
+ * placed at a datum, once per row of its data) a box sits around each
+ * datum's pixel, `lo` below it and `hi` above, so the claim reaches `lo`
+ * below the least datum and `hi` above the greatest. Any other type claims
+ * what the type implies.
  */
 export const boxExtent = (
   space: UnderlyingSpace,
@@ -95,11 +99,57 @@ export const boxExtent = (
 ): Extent | undefined => {
   if (space.kind === "undefined")
     return Extent(Pwl.affine(0, hi), Pwl.affine(0, lo));
-  if (isOneValue(space) && space.origin === "pinned") {
-    const at = space.dataInterval.min;
-    return Extent(Pwl.affine(at, hi), Pwl.affine(-at, lo));
+  if (originIs(space, "pinned")) {
+    const { min, max } = space.dataInterval;
+    return Extent(Pwl.affine(max, hi), Pwl.affine(-min, lo));
   }
   return impliedExtent(space);
+};
+
+/** The greatest length among a size's values: a negative size is a box on the
+ *  other side of its origin, as long as a positive one. */
+export const greatestSize = (size: MaybeValue<number>): number => {
+  const { min, max } = rangeOf(size);
+  return Math.max(Math.abs(min), Math.abs(max));
+};
+
+/**
+ * The claim of a mark its own data sizes (`size`) and centers at a datum
+ * (`center`): half its size on each side of the datum, when one unit of the
+ * size is `unit` wide. A size that is a length of the axis is `σ` wide per
+ * unit, and a glyph's a number of pixels, as is each number of a list, which
+ * holds what the rows measure (a text's). For a mark that holds rows it is
+ * the hull of the rows' claims, the envelope of one line per row, `(at +
+ * a·size/2)·σ + b·size/2`, less the lines another row's covers at every σ
+ * (one at least as steep and as high). So lengths of the axis are the one
+ * line of the row that reaches the farthest. A row with no size is a point.
+ */
+export const centeredExtent = (
+  center: MaybeValue<number>,
+  size: MaybeValue<number> | Float64Array,
+  unit: Pwl.Affine,
+  rows: number
+): Extent => {
+  const { slope: a, intercept: b } = unit;
+  const half = valuesOver(size, rows).map((v) => Math.abs(v || 0) / 2);
+  const place = valuesOver(center, rows);
+  // The side that reaches along `sign`, from the steepest line down.
+  const side = (sign: 1 | -1): Pwl.Value => {
+    const steepness = place.map((at, row) => sign * at + a * half[row]);
+    const order = Uint32Array.from({ length: rows }, (_, row) => row).sort(
+      (r, s) => steepness[s] - steepness[r]
+    );
+    const lines: Pwl.Value[] = [];
+    let covered = -Infinity;
+    for (const row of order) {
+      const height = b * half[row];
+      if (height <= covered) continue;
+      covered = height;
+      lines.push(Pwl.affine(steepness[row], height));
+    }
+    return Pwl.envelope(lines);
+  };
+  return Extent(side(1), side(-1));
 };
 
 /** Where a box axis starts, in its parent's pixels, when its claim is

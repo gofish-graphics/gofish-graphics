@@ -18,6 +18,10 @@ import {
   lerpPoint,
   pathBounds,
   quadratic,
+  mapPathPoints,
+  pathOfTrace,
+  pathToSVGPath,
+  type PathTrace,
 } from "../path";
 import { isEmptyInfinity } from "../util/bbox";
 import { polar } from "../ast/coordinateTransforms/polar";
@@ -743,6 +747,54 @@ function testPathBounds(): boolean {
 }
 
 /**
+ * A path drawn a segment at a time gives the path data and the box of the
+ * path held as a list, and a long one is written whole.
+ */
+function testTraces(): boolean {
+  console.log("Testing path traces...");
+  let ok = true;
+  const check = (name: string, cond: boolean) => {
+    console.log(`  ${name}: ${cond ? "✓ PASSED" : "✗ FAILED"}`);
+    ok = ok && cond;
+  };
+  // A gap before the last segment, and points that are equal but not shared.
+  const list: Path = [
+    segment([0, 0], [1, 2]),
+    curve([1, 2], [2, 3], [3, 3], [4, 0.1]),
+    segment([4, 0.1], [5, 5]),
+    segment([6, 6], [7, -1]),
+  ];
+  const trace: PathTrace = (draw) => list.forEach(draw);
+  const d = "M0,0 L1,2 C2,3 3,3 4,0.1 L5,5 M6,6 L7,-1";
+  check("path data", pathToSVGPath(list) === d && pathToSVGPath(trace) === d);
+  check(
+    "path data through a map",
+    pathToSVGPath(trace, ([x, y]) => [x + 1, -y]) ===
+      pathToSVGPath(mapPathPoints(list, ([x, y]) => [x + 1, -y]))
+  );
+  check(
+    "box",
+    JSON.stringify(pathBounds(trace)) === JSON.stringify(pathBounds(list))
+  );
+  check(
+    "back to a list",
+    pathOfTrace(trace).every((seg, i) => seg === list[i])
+  );
+  check("an empty path draws nothing", pathToSVGPath(() => {}) === "");
+  const n = 5000;
+  const long = pathToSVGPath((draw) => {
+    for (let i = 0; i < n; i++) draw(segment([i, 0.5], [i + 1, 0.5]));
+  });
+  check(
+    "a long path",
+    long ===
+      "M0,0.5" + Array.from({ length: n }, (_, i) => ` L${i + 1},0.5`).join("")
+  );
+  console.log();
+  return ok;
+}
+
+/**
  * Run all tests
  */
 export function runTests() {
@@ -754,6 +806,7 @@ export function runTests() {
     testMixedPaths(),
     testEdgeCases(),
     testPathBounds(),
+    testTraces(),
     testFullRing(),
   ];
 
@@ -771,6 +824,7 @@ export function runTests() {
       "Mixed paths (lines and beziers)",
       "Edge cases",
       "pathBounds",
+      "Path traces",
       "Full ring",
     ];
     results.forEach((passed, i) => {

@@ -19,6 +19,7 @@ import {
   hexCenter,
   voronoiCells,
   type PolygonCell,
+  type PolygonCells,
 } from "../ast/polygonCells";
 import { splitEntries } from "../ast/datumProjection";
 import { applySchema } from "../ast/schema";
@@ -69,6 +70,13 @@ async function asyncErrorOf(
   }
   return undefined;
 }
+
+/** The cell of `plane` that `(x, y)` falls in, if any. */
+const cellOf = (
+  plane: PolygonCells,
+  x: number,
+  y: number
+): PolygonCell | undefined => plane.cells[plane.indexOf(x, y)];
 
 /** Whether `p` is inside the closed convex polygon `outline` (within eps). */
 function inside(
@@ -145,14 +153,14 @@ async function main() {
     check(
       "a point on an edge or a corner falls in a hexagon that holds it",
       onEdge.every((p) => {
-        const c = grid.cellOf(p[0], p[1])!;
+        const c = cellOf(grid, p[0], p[1])!;
         return c !== undefined && inside(p, c.outline, 1e-6);
       })
     );
     check(
       "a point on an edge falls in the same hexagon every time",
       onEdge.every(
-        (p) => grid.cellOf(p[0], p[1]) === grid.cellOf(p[0], p[1])
+        (p) => cellOf(grid, p[0], p[1]) === cellOf(grid, p[0], p[1])
       ) && c0 !== undefined
     );
 
@@ -163,7 +171,7 @@ async function main() {
     for (let i = 0; i < 2000; i++) {
       const x = rand2() * 10;
       const y = rand2() * 6;
-      const c = grid.cellOf(x, y);
+      const c = cellOf(grid, x, y);
       if (c === undefined || !inside([x, y], c.outline, 1e-6)) uncovered++;
     }
     const corners: [number, number][] = [
@@ -174,7 +182,7 @@ async function main() {
     ];
     check(
       "the grid covers the domain's box, corners included",
-      uncovered === 0 && corners.every(([x, y]) => grid.cellOf(x, y))
+      uncovered === 0 && corners.every(([x, y]) => cellOf(grid, x, y))
     );
     const meetsBox = (c: PolygonCell) =>
       c.box.x[0] < 10 && c.box.x[1] > 0 && c.box.y[0] < 6 && c.box.y[1] > 0;
@@ -211,7 +219,7 @@ async function main() {
         return Math.abs(w - 2 * Math.sqrt(3)) < 1e-9 && Math.abs(h - 1000) < 1e-9;
       })
     );
-    const cell = perAxis.cellOf(20, 3000)!;
+    const cell = cellOf(perAxis, 20, 3000)!;
     check(
       "a point falls in a hexagon of the per-axis grid that holds it",
       inside([20, 3000], cell.outline, 1e-6)
@@ -230,10 +238,24 @@ async function main() {
     check(
       "a domain with no area on a hexagon's edge has a cell for every point",
       [-0.4, -0.2, 0, 0.2, 0.4].every((y) => {
-        const c = thin.cellOf(edge, y);
+        const c = cellOf(thin, edge, y);
         return c !== undefined && inside([edge, y], c.outline, 1e-6);
       }),
       thin.cells.map((c) => c.id).join(" ")
+    );
+    // `thin`'s cells are added at its corners and then put in draw order.
+    check(
+      "a cell's center falls at the cell's own position",
+      [grid, thin].every((g) =>
+        g.cells.every((c, i) => {
+          const [q, r] = c.id.split(",").map(Number);
+          return g.indexOf(...(hexCenter(q, r) as [number, number])) === i;
+        })
+      )
+    );
+    check(
+      "a point outside the grid has no position",
+      grid.indexOf(100, 100) === -1
     );
     check(
       "an empty domain has no hexagons",
@@ -260,9 +282,9 @@ async function main() {
     check("one cell per seed", v.cells.length === 3);
     check(
       "a point goes to its nearest seed",
-      v.cellOf(1, 1)!.id === "0" &&
-        v.cellOf(9, 1)!.id === "1" &&
-        v.cellOf(5, 7)!.id === "2"
+      cellOf(v, 1, 1)!.id === "0" &&
+        cellOf(v, 9, 1)!.id === "1" &&
+        cellOf(v, 5, 7)!.id === "2"
     );
     const xs = v.cells.flatMap((c) => c.outline.map((p) => p[0]));
     const ys = v.cells.flatMap((c) => c.outline.map((p) => p[1]));
@@ -293,7 +315,7 @@ async function main() {
     );
     check(
       "seeds at one point share one cell, that of the first",
-      twice.cells.length === 3 && twice.cellOf(0, 0)!.id === "0"
+      twice.cells.length === 3 && cellOf(twice, 0, 0)!.id === "0"
     );
     // A cell's id is its seed's index among all the seeds, so a seed after
     // a repeated one keeps its own index.
@@ -309,9 +331,9 @@ async function main() {
     );
     check(
       "a Voronoi cell's id is its seed's index, after a repeated seed too",
-      repeatedFirst.cellOf(1, 1)!.id === "0" &&
-        repeatedFirst.cellOf(9, 1)!.id === "2" &&
-        repeatedFirst.cellOf(5, 7)!.id === "3",
+      cellOf(repeatedFirst, 1, 1)!.id === "0" &&
+        cellOf(repeatedFirst, 9, 1)!.id === "2" &&
+        cellOf(repeatedFirst, 5, 7)!.id === "3",
       repeatedFirst.cells.map((c) => c.id).join(" ")
     );
     check(

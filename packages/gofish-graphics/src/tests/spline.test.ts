@@ -38,6 +38,7 @@ import {
   type Point,
   reversePath,
   subdivideCurve1,
+  stepsOfTrace,
 } from "../path";
 import { drivingShifts } from "../data/drivingShifts";
 
@@ -77,7 +78,7 @@ function randomRun(rand: () => number, n: number) {
 /** A run threaded with the monotone cubic, which draws each step with ONE
  *  cubic, so the path is those cubics in order. */
 const monotonePath = (points: Point[], knots: number[]) =>
-  threadPath(points, knots, "monotone").map(({ segments }) => {
+  stepsOfTrace(threadPath(points, knots, "monotone")).map(({ segments }) => {
     if (segments.length !== 1) throw new Error("a monotone step is one cubic");
     return segments[0] as BezierCurve;
   });
@@ -762,7 +763,7 @@ console.log("# smooth: a path's steps are the readings over time");
     const { knots, points } = randomRun(rand, n);
     const xs = points.map((p) => p[0]);
     const ys = points.map((p) => p[1]);
-    const threaded = threadPath(points, knots, "smooth");
+    const threaded = stepsOfTrace(threadPath(points, knots, "smooth"));
     if (threaded.length !== n - 1) shapeOk = false;
     threaded.forEach(({ segments, spans }, i) => {
       // One cubic per step, taking all of its time, from its point to the
@@ -815,19 +816,19 @@ console.log("# step: step-after over the run's parameter");
   const same = (a: Point[], b: Point[]) =>
     a.length === b.length &&
     a.every((p, i) => near(p[0], b[i][0], 1e-12) && near(p[1], b[i][1], 1e-12));
-  const byYear = stepPath(
+  const byYear = stepsOfTrace(stepPath(
     rows.map((d) => [d.year, d.gas] as Point),
     0
-  );
+  ));
   ok(
     "with x drawing the parameter, the staircase d3's curveStepAfter draws",
     same(verticesOf(byYear.flatMap((s) => s.segments)), d3Line),
     JSON.stringify(verticesOf(byYear.flatMap((s) => s.segments)))
   );
-  const lower = stepPath(
+  const lower = stepsOfTrace(stepPath(
     rows.map((d) => [d.year, d.gas / 2] as Point),
     0
-  );
+  ));
   ok(
     "and a band's far edge, drawn back, is the lower edge of d3's stepped area",
     same(verticesOf(reversePath(lower.flatMap((s) => s.segments))), d3Lower)
@@ -846,7 +847,7 @@ console.log("# step: step-after over the run's parameter");
     [40, 10],
     [20, 30],
   ];
-  const diagonal = stepPath(points);
+  const diagonal = stepsOfTrace(stepPath(points));
   ok(
     "with no coordinate drawing it, each hold is a point and each riser a diagonal",
     diagonal.every(({ segments: [hold, riser] }, i) => {
@@ -859,7 +860,7 @@ console.log("# step: step-after over the run's parameter");
       );
     })
   );
-  ok("a single point threads nothing", stepPath([[1, 2]]).length === 0);
+  ok("a single point threads nothing", stepsOfTrace(stepPath([[1, 2]])).length === 0);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

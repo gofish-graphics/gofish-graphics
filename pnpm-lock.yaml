@@ -394,6 +394,9 @@ importers:
       '@types/topojson-client':
         specifier: ^3.1.5
         version: 3.1.5
+      apache-arrow:
+        specifier: ^15.0.2
+        version: 15.0.2
       fast-kde:
         specifier: ^0.2.2
         version: 0.2.2

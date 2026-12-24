@@ -22,6 +22,9 @@ covers:
   - packages/gofish-graphics/src/ast/groupCell.ts
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
+  - packages/gofish-graphics/src/ast/rowTable.ts
+  - packages/gofish-graphics/src/ast/arrayTag.ts
+  - packages/gofish-graphics/src/ast/arrow.ts
   - packages/gofish-graphics/src/ast/merge.ts
   - packages/gofish-graphics/src/ast/diagnostics.ts
   - packages/gofish-graphics/src/ast/calendar.ts
@@ -329,12 +332,26 @@ over a new parameter `u = a·t + b` (`reparameterize`), exactly when it has
 pieces: this is how a band takes its edges from data units to pixels in
 layout.
 
+An exact function's pieces are columns with one entry per piece (`Pieces`):
+where each piece starts and ends, the place its polynomial is expanded about,
+and one column per power of its coefficients. So a line through a million rows
+is a few flat arrays, and each operation is a loop over them. A function of
+intervals holds one function of numbers for each member, all over the same
+pieces (`record`). Any operation on several functions (a sum, a product, an
+envelope, a record) first puts them over common pieces (`align`). Functions
+that share their pieces' columns are over common pieces already. Every box's
+cross-section is a constant over the whole line, and those share one piece, so
+a stack of many boxes aligns nothing.
+
 The folds carry profiles pointwise. A stack's chain fold runs at every u
 (`tailSides` and `chainFold` take and return functions), and its type's
 interval is the largest reach over u, not the sum of each part's largest
 reach. An overlay (`overlay` in `alignment.ts`) takes the lower envelope of
 its parts' low edges and the upper envelope of their high edges. `anchorAt`
-shifts the profile with the interval.
+shifts the profile with the interval. Only a stack's fold reads one, so a
+band's profile, an overlay's and an `anchorAt`'s are built when they are first
+read (`withDeferredProfile`, `deferred` in `fun.ts`): a chart of lines never
+builds the envelope of its lines.
 
 **The data interval has no σ in it.** Pixel overhead (a spread's spacing, a
 nest's padding, a fixed pitch, a `transform.scale`) is never part of the data
@@ -943,10 +960,9 @@ composes its targets' spaces into the layer's claim on that axis:
 - `Constraint.position` contributes a _fragment_: the layer folds the _datum_
   coordinates into a POSITION domain on the constrained axis
   (`collectPositionDomains`), unioned with the children's spaces.
-  (Literal-pixel coordinates are not data and don't contribute; neither do
-  discrete scatter slots, which resolve directly from the already-known layer
-  size.) That domain is what the layer later turns into a data→pixel scale to
-  resolve those constraints. Only a constraint whose targets are in the
+  (Literal-pixel coordinates are not data and don't contribute.) That domain is
+  what the layer later turns into a data→pixel scale to resolve those
+  constraints. Only a constraint whose targets are in the
   layer's own set on that axis contributes (see Sharing sets below). A chrome
   ring's ticks are each a set of their own (`wrapRing`), so their datums
   place them in the ring's frame but are no part of the type the ring
@@ -1040,10 +1056,9 @@ composes its targets' spaces into the layer's claim on that axis:
   a **region** (`region: PositionRegion`, #1059), which is what `partition`
   uses. It sizes its target as an interval does, but pins only the
   target's middle at the cell's middle, so the target keeps the size its
-  layout gave it (see [Partition](#partition-each-group-in-its-cell)). A categorical
-  scatter channel such as `x: "lake"` lowers to discrete placement coordinates
-  `i / count · axisSize`; those are placement coordinates, not datum values, so
-  they become numeric placement facts without affecting the layer's data domain.
+  layout gave it (see [Partition](#partition-each-group-in-its-cell)). A
+  scatter channel that holds categories, such as `x: "lake"`, is an error:
+  `spread` places categories.
 
 - A `Constraint.position` may read its datums in **another node's frame**
   (`in: ref`, #1257): `datum(v)` is then the point `v` in the frame of the
@@ -1690,7 +1705,13 @@ the size's unit in its scale scope, not to the mark that draws it.
   (`KeyedDomains.glyphUnitKey`). No axis's σ scales it, and a coordinate
   transform does not warp it. An operator places a glyph by its pixels,
   as it places any child with a size of its own: a spread puts glyphs side
-  by side, and a group lays them over each other.
+  by side, and a group lays them over each other. A glyph that its own data
+  places (`circle({ cx, cy, r: "pop" })`) keeps the size as the type of its
+  own box, and is a point at its center to what it sits in
+  (`GoFishNode.spaceInParent`), as it is under a scatter. A length of the
+  space that its own data centers is the same: a `rect({ cx: "x", cy: "y",
+w: "x" })` is a point at its center to its parent, and claims half of its
+  width on each side of it (`GoFishNode.nestsOwnSize`).
 - A **length of the space**. Every size in a unit that is no glyph unit of
   its scope is a length along its axis. The axis's σ scales it, its claim
   is part of the axis's claim, and a coordinate transform warps it. A bar
@@ -2325,7 +2346,8 @@ local values of a unit share one domain in the scope (the key's `/local`
 suffix), so the glyphs of a scatter or the columns of a mosaic are drawn to
 one domain, each at its own range. A glyph is measured the same way,
 whatever holds it, so a glyph no datum places (a circle of a size key) is
-the top of a set of its own too. Where the scope's axis maps the same unit,
+the top of a set of its own too. So is a mark that its own data both sizes
+and centers. Where the scope's axis maps the same unit,
 the local domain also holds the axis's domain of positions (`joinLocal`), so
 a mosaic column's bars of rain are drawn over the whole rain axis, and the
 glyphs of a scatter over a rain axis share one domain that covers it. The
@@ -2734,7 +2756,7 @@ mark bound to a column the chart types read the column's quantity off its
 own data instead of falling back to the literal field name. The column types
 can't ride the rows across the Python derive-RPC bridge, so the reply's
 table reference carries the types a Python callback's `typed(...)` gave its
-rows (`values`), and the registry puts them back on the returned rows. Every leaf is an array: an operator
+rows (`values`), and the registry puts them back on the returned rows. Every leaf is a list: an operator
 with no `by` splits by row identity (`chunk(1)`), so each leaf is `[row]` and
 is tagged like any other.
 
@@ -2962,7 +2984,8 @@ a unit has one trait of its own (`CanSum`):
   whose first non-null value is a JS `Date` is a UTC time. Strings and
   numbers never are. A pandas, polars or pyarrow datetime column crosses
   from Python as an Arrow timestamp or date column, unchanged, and the
-  widget's decode (`widget-src/arrowDecode.ts`) attaches `Unit.time({ zone })`
+  decode of Arrow columns (`ast/arrow.ts`, which the widget and
+  `chart(table)` in JS share) attaches `Unit.time({ zone })`
   to the rows, as column types. A tz-aware timestamp is an instant: it decodes
   to epoch milliseconds, typed in its own zone. A naive timestamp or a date
   is a wall-clock value: it decodes to an ISO string without an offset,
@@ -3024,10 +3047,13 @@ a unit has one trait of its own (`CanSum`):
   `field`'s declared unit if it has one; its `count` is in `"count"`).
 - `HasDomain` (`{ lo, hi, sorted }`, #1059): the interval the column's values span,
   from the least to the greatest, in the data it was typed with. Nothing
-  declares it: `applySchema` computes it for every column whose
+  declares it: `applySchema` gives one to every column whose
   values are all finite numbers (missing values aside; a time's values are
   epoch milliseconds by then), after the other traits. It is what a binned
-  key's cells cover (see [Cells](#cells-a-binned-key)). `sorted()` gives
+  key's cells cover (see [Cells](#cells-a-binned-key)). It takes a read of
+  the whole column, so `applySchema` writes it as a getter
+  (`addDomains`), which computes it the first time the column's type is
+  read and keeps it: a column that nothing reads is never scanned. `sorted()` gives
   the same values in order, for the cells of `Binning.quantiles`: it reads them
   off the typed rows on its first call only and keeps them, so a column no
   quantile reads is never copied.
@@ -3057,13 +3083,15 @@ a unit has one trait of its own (`CanSum`):
   type, and a `derive` keeps it only while the column still holds
   integers.
 
-The types ride the chart's data array under the `COLUMN_TYPES` symbol.
+The types are a tag of the chart's data array, `COLUMN_TYPES`. A tag
+(`arrayTag.ts`) is kept beside the array in a `WeakMap`, so a frozen list
+can have one.
 `typed` checks each entry (`columnTypeOf`) and tags a shallow copy of the
 array with them, on top of the types the array already carries. It is
 synchronous: it converts no values, so `chart(typed(rows, ...))` stays one
 plain expression. `ChartBuilder` then copies the array and applies the types
-it carries (`applySchema`, which converts time values, computes each
-column's domain and meets units of one name), `createOperator`
+it carries (`applySchema`, which converts time values, gives each
+column its domain and meets units of one name), `createOperator`
 copies the tag onto each
 split leaf, and each data-transform operator (`mapOperator` in
 `marks/chart.ts`) types its result by its own typing rule. A `derive`
@@ -3124,17 +3152,17 @@ misspelled key throws instead of being dropped.
 the keys, which together pick out one row, and the values, which say
 something about it. A key's entry takes what a value's does (an untyped key
 is `{}`), so one grammar, `ColumnEntry`, serves both groups, and a column in
-both is an error. The key names ride the array under a second symbol,
+both is an error. The key names are a second tag of the array,
 `TABLE_KEYS`, beside `COLUMN_TYPES`, which holds the types of both groups:
 no `TABLE_KEYS` means the keys were not declared, and `[]` (`keys: {}`)
-declares that no column picks out a row. A third symbol, `TABLE_VALUES`,
+declares that no column picks out a row. A third tag, `TABLE_VALUES`,
 holds the names of the declared values: the columns `values` names, and a
 key that a later `typed`'s `keys` leaves out (its declared type stays, as in
 Python, where it moves to `values`). `typed` without `keys` keeps the
 keys the rows already declare. With one key or more, the rows must be
 unique on them. `applySchema` checks it (`checkKeysUnique`), not `typed`,
 because the check compares converted values: a key typed `Cell(c)`
-compares the cells its values fall in (`binCells(...).cellOf`), which needs
+compares the cells its values fall in (`binCells(...).indexOf`), which needs
 the values as instants and the column's domain. A repeat is the
 `keys-not-unique` error, which names up to two repeated key tuples with
 their row counts and a column whose values differ inside each repeat. Keys
@@ -3245,9 +3273,8 @@ to each split leaf and to a `filter`'s result with the other traits, the
 same record, so a split leaf holds one group's rows and its column still has
 the domain of the whole data. A chart over a selection
 (`chart(selectAll(...))`) types a list of refs, so `ChartBuilder` passes
-`applySchema` the rows the refs stand for (`rowsReached`, which carries the
-column types of the bags it reads the rows from), and the domain is over
-those. Declaring a domain is not supported yet: a `typed` record that
+`applySchema` the lists of rows the refs stand for (`listsReached`), and the
+domain is over those. Declaring a domain is not supported yet: a `typed` record that
 gives a column one (`{ HasDomain: { lo, hi } }`, which no builder writes) is
 a loud error in `columnTypeOf`.
 
@@ -3271,6 +3298,73 @@ all, which is what Vega-Lite's shared resolve computes. Units work the same
 way already (a unit is a type, and a
 mismatch is a type error). #1147 applies the same rule to categorical
 levels.
+
+### Columns behind the rows
+
+Every operator and mark is handed a list of rows, and most of them read one
+or two columns of it. `rowTable.ts` keeps a **table** beside the list, which
+holds each column that is read as one array: numbers as a `Float64Array`
+(with a mask for the missing ones, so null is never confused with NaN), text
+and booleans as a code per row and the list of distinct values. A split
+(`Split.by`) does not copy columns. A group is the numbers of its rows in
+the table, in the order of the data, and a fold over the group reads the
+column at those numbers. So each column is read off the rows once per render,
+however many groups there are. A fold is handed its group's values unread
+(`GroupValues` in `fieldExpr.ts`), so `count()`, which needs only how many
+there are, reads none.
+
+The groups of a split are one object, a `Split`, whatever the `by`: the keys,
+and the numbers of every group's rows in one array, group after group. It reads
+as a `Map` from each key to its group's list. A list is made, and given its
+column types and its cell (`tagged`), the first time it is asked for, and it is
+the same list after that. A reader of every group (`inferOver` in `channels.ts`,
+for a channel) goes over that one array instead (`rows`), so a million groups
+of one row each cost two arrays, not a million lists.
+
+Nothing about the data changes. A group is still a list of the same row
+objects, and the table rides beside it in a `WeakMap` (`viewOf`). A reader
+asks `rowTable.ts` for what it needs, and gets the same answer whether or not
+the list has a table:
+
+| Reader                         | Reads                                                 |
+| ------------------------------ | ----------------------------------------------------- |
+| `groupCodes`, `Split`          | the groups of a split (`splitEntries`)                |
+| `valuesOf`                     | a column's values over a group, for folds and domains |
+| `numbersOf`                    | a column's numbers over a group, for bins             |
+| `readerOf`                     | one value at a time, for filters, key checks          |
+| `rowObjectsOf`                 | the rows, for a function handed one row at a time     |
+| `firstOf`                      | the first row's value, for a color or a position      |
+| `namedOf`                      | one value at a time, and which rows lack the column   |
+| `distinctOf`                   | a path's values over a group (`projectBy`)            |
+| `rowIdsOf`, `joined`, `subset` | which rows two lists share, and lists made of them    |
+
+A column whose values are of several kinds, or are records, lists or refs, has
+no array: `column` answers undefined, and its readers go through the rows. So
+does a list that is not all plain records, and any path with a step in it
+(`"at.x"`).
+
+Data given as columns has no row objects. `ColumnTable` holds its columns, each
+converted when it is first read (`arrow.ts` for an Arrow table), and
+`listOfTable` makes the list over it: a `Proxy` of an array of the right
+length that makes its rows the first time an item is read. Which rows a group of such a list holds is computed the
+first time a reader asks, for all the groups of the split at once. Each row is made once, so every list that holds a row
+holds the same object. A chart with no callback never makes any. A callback
+that is handed one row at a time (a `by` function, a channel function, a
+`filter` predicate) gets it from the table (`rowObjectsOf`), and the list stays
+columns.
+
+Rows are read-only in a function of the spec, so a list and its table always
+agree. Every list GoFish makes (the copy `applySchema` takes, a group, a
+filter's result) is frozen where it is made, and so is each row `ColumnTable`
+makes, so a function that sorts its rows gets a `TypeError`. The author's own
+row objects and arrays are never frozen: only the types say that they are
+read-only (`ReadonlyRows` in `types.ts`, which `derive`, `filter` and `.mark`
+give their functions). A field written on such a row in a function is
+not seen by the reads of a column that was already read.
+
+Between two renders the author may change their data. `applySchema` makes the
+table of a list of rows, where data enters a chart or comes out of a `derive`,
+and never looks one up for the author's array, so the rows are read again.
 
 ## Field expressions: a pipeline orthogonal to channel aggregation
 
@@ -3360,7 +3454,10 @@ probes (`OWN_KEYS`) is a member method. The types mirror this: `Lift<V>` in
 Each step runs once per group. `evalGroup` keeps what a map or a fold
 computed by its op object and the rows array it ran on (`stepCache`, two
 `WeakMap`s), so the channels of one mark, the extent pass and the drawing
-pass all read the one result. A named fold goes through the cache too, so
+pass all read the one result. In a live chart the rows array can be the one
+of the run before ([What a re-run keeps](/internals/frontend/reactivity#what-a-re-run-keeps)),
+so a result holds for one run, unless it is known that the callback read no
+input. A named fold goes through the cache too, so
 there is one path. A Python map or reduce has only a batch form: before
 inference, `resolveChannelAccessors` (`channels.ts`) calls it once over
 every group the channel will read (`resolveGroupSteps`), one bridge call
@@ -3501,7 +3598,11 @@ The cells are defined over the column's **domain**, not over the rows of the
 group being split. `binCells` takes the domain the column's type carries
 (`HasDomain`, see [Column types](#column-types-typed-data)), read off
 the rows being split (`domainOf` in `datumProjection.ts`), and returns the
-cells in order and the cell each value falls in (`cellOf`). Since every
+cells in order and the position among them of the cell each value falls in
+(`indexOf`), which is the code of the value's group. For cells of the line
+(`LineCells`) it is found with a table: the domain is cut into many buckets of
+one width, and only the cells that start in the value's own bucket are
+compared with it, so uneven cells are found as fast as even ones. Since every
 split leaf has its column's type, `splitEntries` gives every group of a
 nested split the same cells in the same order, an entry per cell, empty or
 not, and a count picks its step from the whole domain (#763); no group reads

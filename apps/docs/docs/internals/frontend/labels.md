@@ -6,7 +6,6 @@ status: draft
 covers:
   - packages/gofish-graphics/src/ast/labels/elaborate.tsx
   - packages/gofish-graphics/src/ast/selectionLayer.ts
-  - packages/gofish-graphics/src/ast/tooltip/tooltip.ts
   - packages/gofish-graphics/src/ast/labels/labelPlacement.ts
   - packages/gofish-graphics/src/ast/labels/autoLabelColor.ts
   - packages/gofish-graphics/src/ast/labels/labelNode.tsx
@@ -70,7 +69,7 @@ node's chrome rings, so at layout time the rings seat their axes, titles, and
 legend past it.
 
 The pass is `.label()` lowered as a **layer over its selection**, the rewrite
-`src/ast/selectionLayer.ts` holds for every modifier that draws over the
+`src/ast/selectionLayer.ts` holds for a modifier that draws over the
 nodes it is chained on. `lowerSelectionLayers` takes a `SelectionLayer`: how
 to take the modifier's stamps off the tree (`take`), the node each stamp is
 drawn over (`target`), and the tier to draw over one chart's selection
@@ -111,7 +110,8 @@ drawn over (`target`), and the tier to draw over one chart's selection
    effect does, since the tier is inside the chart. Each home is
    wrapped once in a `Layer` holding its original
    content plus one ref + `label` pair per (target × spec), drawn by
-   `drawLabels`, and the
+   `drawLabels` (a target that holds many rows is still one target, see
+   [One label node for many rows](#one-label-node-for-many-rows)), and the
    wrapper takes the home's place in its parent. A home is wrapped after
    the homes inside it, so its chooser reads their labels, already placed,
    through refs.
@@ -142,10 +142,56 @@ grouped: wrapping a labeled mark in a one-child `layer` draws the same
 picture (asserted in `labelPlacement.test.ts`). A chart's labels paint above
 all of its marks, and every chooser label of a chart is placed in one run.
 
+## One label node for many rows
+
+A mark can be [one node that holds many
+rows](/internals/frontend/mark-factory#one-node-for-many-rows), as the dots of a
+scatter are. Its labels are held the same way: each `.label()` call on it makes
+one ref to the mark and one `label` node, and the node holds a label for every
+row that has a text. A label of an ordinary mark is a label node with one row, by
+the same code. So ten thousand labeled dots are two nodes and one constraint
+more than ten thousand dots.
+
+- **Texts.** `callTexts` reads the accessor for each row and measures each
+  distinct text once (`measureTexts` in `shapes/text.tsx`, which a `text` mark
+  calls too). A row whose accessor gives no text has no
+  label, so the node also holds which row of the mark each label is for (`rows`).
+- **Place.** The label node's local frame is its mark's. Its `layout` runs once
+  per row and puts the label's box beside the box of its row of the mark, which
+  it reads through the ref (`localRowDims`). Then one relation between the two
+  nodes' origins places every label.
+- **Claim.** The claim is the hull of the boxes of all the rows, each beside
+  what its row of the mark claims (`rowExtents` in `solver/plan.ts`). A row
+  whose size has no value claims nothing, so its label is ink
+  (`GoFishNode.inkRows`): it is drawn, but neither the claim nor the node's box
+  holds it.
+- **Drawing.** The node lowers to one `labels` item (`lowerRows` in
+  `labelNode.tsx`), which holds the start, the text, the angle and the color of
+  every label in arrays (see [Items held as
+  numbers](/internals/core/rendering#items-held-as-numbers)). From 5,000 labels
+  on, a canvas draws it. An exported SVG has a text per label, with the id of its
+  row. Labels with a background, and labels in a coordinate space, have an item
+  per label instead, because `lower` runs once per row for them. So do labels
+  that move or have a live color. When a mark has several `.label()` calls, `lowerEntries` in
+  `lowerHelpers.ts` puts the items of their nodes in the order of the mark's
+  rows: all the labels of one row, then those of the next. That is the order a
+  node per row would draw them in.
+- **Re-runs.** The texts, the boxes, and the spots the chooser gave are steps of
+  the run (see [What a re-run
+  keeps](/internals/frontend/reactivity#what-a-re-run-keeps)), so moving the
+  pointer over labeled dots does not place the labels again. The boxes are worked
+  out from the label's options as well as the boxes of the mark, so both are what
+  that step is given (`rowGiven` in `labelNode.tsx`). An accessor that reads an
+  input is called again in every run. The
+  `labels` item is a step too, so a run that moves no label draws none of them
+  again. The claim is worked out in every run.
+
 The cost is that a label is not in its mark's subtree, though it is part of
 the mark. So the pass records the link the other way, in both directions:
-`target.INTERNAL_attach(label)` pushes each label `Text` onto its target's
-`_attachments` and sets the label's `_attachedTo` to the target. A consumer
+`target.INTERNAL_attach(label, rows)` files the label node in its target's
+`_attachments` and sets the label's `_attachedTo` to the target. Both sides are
+read by row: `attachments(row)` gives the labels of one row of the target, and
+`hostOf(row)` gives the row of the target one label is for. A consumer
 that takes a mark over takes its attachments with it; today that is
 `time.transition()`, which moves a bar's label with the bar
 (`src/ast/graphicalOperators/tween.tsx`). The other direction is for paint: a
@@ -171,8 +217,8 @@ placed):
    same pin every chrome ring uses for the same reason: the label wrap is built
    with the same `wrapRing` (in `elaborationUtils.ts`).
 2. Per target × spec at a position string, the constraints
-   `buildLabelConstraints` derives from it (below), relating the spec's label
-   to a `ref(target)` stand-in.
+   `relateToMark` derives from it (below), relating the spec's label node to a
+   `ref(target)` stand-in.
 3. When any label is placed by the chooser, one `labelPlace` constraint over
    all of them, which the layer runs after its solve (see "Placement
    strategies" below).
@@ -216,7 +262,7 @@ is applied to a mark's node, after the group node is given its rows as its
 `datum`, in the same list of group calls the written form's `.name("sites")`
 is applied from (see [Operator Factory](/internals/frontend/operator-factory)). Each
 labeled node is read through the ref `selectAll` makes for it
-(`selectNode`, in `resolveRefData.ts`), so `ref.datum` is the node's rows.
+(`selectMark`, in `resolveRefData.ts`), so `ref.datum` is the node's rows.
 And the text is the accessor over those rows.
 
 Two parts are not. The label is a `label` node (`labelNode.tsx`), not a
@@ -232,15 +278,12 @@ after chrome. Until then the label tier is drawn by
 `lowerSelectionLayers`, the one lowering every modifier of this kind
 shares (#803).
 
-`.tooltip()` is its second user (`tooltipLayer` in `ast/tooltip/tooltip.ts`,
-lowered after the labels). Its stamps are the requests its marks recorded,
-and its selection is the mark the pointer focuses, so with no focus it takes
-nothing and lowers nothing. Its tier is a ref to that mark and the box beside
-it. It differs from a label in where the tier goes: a `SelectionLayer` may
-name its own `home`, and a tooltip's is the render root. Its box is ink and
-is drawn over the whole graphic, so it paints over the chrome and stays
-inside the graphic, not inside the mark's chart. A label keeps the default,
-`homeOf`, since a label takes room in its chart.
+`.tooltip()` means a layer over its selection too, the mark the pointer
+focuses, but it is not lowered here. A label takes room in its chart, so it has
+to be laid out with it. A tooltip's box takes no room and nothing reads it, so
+it is laid out alone and drawn over the chart on screen (see
+[The Mark Factory](/internals/frontend/mark-factory) and
+[Rendering](/internals/core/rendering#the-kept-frame)).
 
 ## Position vocabulary → constraints
 
@@ -251,47 +294,42 @@ splits it into `{ side: "inset" | "outset", edge: "top"|"bottom"|"left"|"right",
 align: "start"|"center"|"end" }`, defaulting side to `outset`, edge to `top`,
 align to `center`.
 
-`buildLabelConstraints` maps that parsed shape onto constraints against the
-target's `ref()`:
+`labelMoves` turns that parsed shape into **moves** (`LabelMove`). A move is a
+direction in pixels, whether the label goes past the mark's edge on that side or
+stays inside it, and a gap in pixels:
 
-- **`"center"`** is one `align({ x: "middle", y: "middle" })` — no offset, no
-  side/edge logic at all.
-- **`outset`** — the label sits just past the target's outer edge:
-  `distribute({ dir, spacing: offset })` seats it flush with the edge plus a
-  gap (ordinary edge-mode distribute, the library's default distribute
-  semantics), and a plain `align` (no gap) positions the cross axis flush with
-  the target's edge.
-- **`inset`** — the label sits just _inside_ the target's edge. Flush-inset
-  would need `spacing: 0`, but that reads as touching the edge, not sitting a
-  visible `offset` px inside it — so inset uses the **fixed-pitch distribute**
-  trick from #762 (the same mechanism the ridgeline ports and the fixed-pitch
-  `Spacing.pitch` shipped for): `distribute({ dir, spacing:
-pitch(inwardSpacing(mainAnchor, offset), { at: mainAnchor }) })` relates the
-  **same anchor** (`"start"` or `"end"`) on both the target ref and the label,
-  with a constant pitch between them, rather than the default edge-to-edge
-  gap. `inwardSpacing` just flips the pitch's sign so it always points inward:
-  a positive pitch for a `"start"` anchor (bbox min, pads right/down into the
-  shape), a negative one for `"end"` (bbox max, pads left/up). The cross axis
-  either centers (`align(..., "middle")`, when `align: "center"`) or applies
-  the same fixed-pitch trick again for a non-center inset alignment (e.g.
-  `inset-top-start` — inside the top edge, pinned to the left).
+- **`"center"`** has no moves. The label is centered on the mark's box.
+- **`outset`** is one move past the edge the string names, by `offset`. An
+  `align` of `"start"` or `"end"` adds a move on the other axis that puts the
+  label flush with that side of the box.
+- **`inset`** is one move that puts the label's far side `offset` inside the edge.
+  Its `align` adds the same kind of move on the other axis (`inset-top-start` is
+  `offset` inside the top and `offset` inside the left).
 
-`edgeAnchor`/`crossAlignAnchor` translate the position string's visual
-vocabulary (`top`/`bottom`/`left`/`right`, and `start`/`end` for the cross
-alignment) into the `AlignAnchor` values (`"start"`/`"end"`/`"middle"`) the
-constraint system actually understands, in **the wrap's own axis order** — see
-below for why that translation isn't literal on every axis.
+On an axis with no move the label is centered on the mark. `seatOn` in
+`labelNode.tsx` holds this rule for one axis: where the label's center goes, given
+the two ends of the mark's box, the label's half size and the move. It is written
+once over the arithmetic of the caller, so the claim reads it in values in σ and
+layout reads it in pixels.
+
+The label node lays its labels out about its mark's origin, so the constraints only
+have to put the two origins at the same place. `relateToMark` picks the relation on
+each axis by what the label is there:
+
+- Where a label sits at a distance from an edge of its mark, it is beside the plot,
+  so the relation is a `distribute` with `pitch(0, { at: "baseline" })`. The layer
+  reads what a distribute seats as dressing.
+- Where a label sits at the middle of its mark, or flush with its edge, it is part
+  of what the mark is part of, so the relation is an `align` on `"baseline"`.
 
 ## Axis direction and the rotation convention
 
-x always runs with the pixels, so `left`/`right` map to bbox `start`/`end`
-literally. y runs either way: the label constraints run in the wrapper's axis
-order, whose y direction (`axisDirection` of the wrapped node, see
-[Axis direction](/internals/layout/passes#axis-direction)) is `-1` for a continuous
-y, which grows upward, and `+1` for one that reads top-down. `edgeAnchor` and
-`crossAlignAnchor` take that direction, so an authored `"top"` always lands at the
-visual top, and an authored `align: "start"` on a left/right edge always means the
-visual top.
+x always runs with the pixels. y runs either way: a continuous y grows upward and
+others read top-down (see
+[Axis direction](/internals/layout/passes#axis-direction)). A move is a direction on
+the screen, so `"top"` is always the visual top and `"start"` on a left or right edge
+is always the visual top too. The label node turns a box from pixels into its own
+axis order when it lays it out.
 
 A label's `rotate` option is authored as **literal screen-clockwise degrees**
 (Vega-Lite's convention), and the label node draws it as SVG's rotation, so it
@@ -300,16 +338,17 @@ passes through unchanged.
 ## The label node
 
 The label node (`LabelText`, `labelNode.tsx`) measures its text the way `Text`
-does (`estimateTextDimensions`), and its box is the text's box rotated by its
-angle, centered on the node's local origin, so the box reads the same in either
-y direction. Unrotated, it draws exactly as a `Text` of the same font: the
+does (`estimateTextDimensions`), and a label's box is its text's box rotated by its
+angle. At a position string the box is beside the mark's box. A label the chooser
+places is laid out centered on the node's local origin, and the chooser moves it.
+Unrotated, it draws exactly as a `Text` of the same font: the
 glyphs start at the box's left edge, on the baseline `ascent` below its top.
 Rotated, the text turns about the box's center. A `Text` turns about its glyph
 anchor instead, but once either box is placed the rotated text sits in the same
 spot, because a rectangle's center is the center of its rotated bounding box.
 
 It is its own node, not a `Text`, because a label holds state a placement may
-write after layout: the angle it is drawn at and whether it is hidden. A
+write after layout, for each row: the angle its label is drawn at and whether it is hidden. A
 transition moves it rigidly, as it moves a `Text` (`RIGID_SHAPES` in
 `tween.tsx`). Every label node is filed by its node in `labelNodes`, so the
 check a `firstFit` choice runs on a laid-out result reads each label's box
@@ -320,7 +359,7 @@ does not read it. Nor does it read a label that is not painted, such as the
 label of a hidden mark.
 
 Its size is known before layout, so its claim (`resolveExtent`) is its box at
-its base angle, centered on its origin, as a `Text` claims its own box. A label
+its base angle, as a `Text` claims its own box. A label
 a position string seats beside its mark therefore takes room in the layer that
 holds it, and a chart's box holds the labels that reach past its plot. A label
 the chooser places is ink instead (`inkOn` on both axes): the claim walk runs
@@ -340,9 +379,8 @@ and a box of no size), and it takes no room in the space: its content lays
 out as it does with no labels.
 Its node is given its mark (`mark`: the box of a ref to the mark, and the
 mark's node) and the sides its position string seats it against, as moves
-(`moves`, from `labelMoves` in `elaborate.tsx`). A move is a direction of the
-space's frame, whether the label goes past the mark's outline or stays inside
-it, and a gap in pixels:
+(`moves`, the same ones as outside a space). Here a move's direction is one of the
+space's frame, and its edge is the outline the mark drew:
 
 - `"outset-top"` (and `"outset"`) is one move, out of the top edge, past the
   outline by `offset`. On a polar chart the top edge is the outer one, so
@@ -374,7 +412,7 @@ its labels, as the auto label color also relies on. A label is drawn unless
 its space culled its mark: before its content lowers, the coord records the
 marks it leaves undrawn (outside a framed window, or behind a solid that faces
 away there) in the render session's `culled` set, and a label whose mark is
-among them draws nothing. A mark that draws nothing of its own, such as a
+among them draws nothing. The set holds the ids of marks (`markIdOf`), so one row of a node can be culled alone. A mark that draws nothing of its own, such as a
 `blank()` or a hidden mark, is not culled, so its label is drawn at its
 center. The coord does not cull a label by its own laid-out box, which is not
 where it is drawn.
@@ -539,10 +577,22 @@ want. Each is then tested against the same obstacles as any label, and one
 that covers an obstacle is hidden and counted. The area the layer was given
 does not hold them: a path's end is where its label goes, often past the
 area (a line chart's end labels take the margin), and the labels join the
-layout's box. A seated label writes its
-angle to the label node and its box with `setExtent`, so a sloped label's
-box is its turned box. The render prints one `console.info` naming how many
+layout's box. The angle, the box and whether it is hidden are written into the label node, by row
+(`GoFishNode.seatRows`), so a sloped label's box is its turned box. The render prints one `console.info` naming how many
 labels each call hid (`reportHiddenLabels`, from `gofish.tsx`).
+
+The chooser runs in three steps. `readInput` reads the laid-out nodes into plain
+values: each mark's place, the outlines, and the size of each text. `choose` places the
+labels from those values alone. Then the result is written into the label nodes. A
+re-run with equal values takes the last result.
+
+Its time grows with the number of labels. Marks of one shape and size share one list
+of outlines, about their own origin (`GoFishNode.geometry(row)`), and one small grid of
+the pieces of their ink (`drawingPieces`), so a mark in the grid is that shape and a
+place (the `"drawing"` obstacle). The points a strategy reads off a shape are found
+once. In a crowded chart most candidates touch a mark, and the test stops at the first
+thing it touches. An upright label is tested by its box before its corners are needed
+(`LabelArea`).
 
 A position string never goes through the chooser, so it places exactly as
 before. With no `placement`, the default comes from the target's node
@@ -571,7 +621,7 @@ holds the target, paints before its labels, so the target has lowered by then. N
 reorders a ring's children: the content's own `.zOrder()` moves to the ring with its
 key (`wrapPreservingIdentity`), since it orders the content among its own siblings,
 and the label's nodes have no names, so no z constraint can reach them. Each lowering
-records, as `GoFishNode.paintedStyle`, the style of the node's first own item that
+records, as `GoFishNode.paintedStyle(row)`, the style of the first own item of the node, or of that row of it, that
 puts down paint (a fill or a stroke). An own item with no paint of its own, such as a
 scaled box's `group` or a compositor's `composite`, is skipped, so a label
 on a compositor gets the plain fallback below. Every `layout()` clears it, so it is

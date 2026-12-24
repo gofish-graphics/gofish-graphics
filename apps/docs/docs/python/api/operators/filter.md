@@ -39,7 +39,7 @@ as these fields:
 
 A function, such as `lambda row: row["year"] == 2020`, runs in your kernel. The
 filter is then a [`derive`](/python/api/operators/derive), so the chart calls
-back into Python every time it renders.
+back into Python every time it renders. The row it is given is read-only.
 
 Returns an `Operator` for use inside [`.flow()`](/python/api/core/flow).
 

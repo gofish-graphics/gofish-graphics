@@ -16,12 +16,12 @@
  * The runtime that hands a behavior its frames is `tooltipFocus.ts`.
  */
 import { segDist } from "../ast/geometry/plane";
+import type { Box } from "./grid";
 
 /* -------------------------------- types --------------------------------- */
 
 export type Point = { x: number; y: number };
-/** A box in the pointer's coordinates. */
-export type Box = { x0: number; y0: number; x1: number; y1: number };
+export type { Box };
 /**
  * A drawn outline: the boxes, circles, line segments and regions a mark is
  * drawn as. A part is a box, a circle (a `round` box), a segment of a
@@ -37,7 +37,7 @@ export type Outline = {
 
 /** A mark the focus can land on. */
 export type Candidate = {
-  /** Stable across re-runs (#673). */
+  /** What tells the candidate from every other one of its frame. */
   key: unknown;
   /** The mark's rows. */
   datum: unknown[];
@@ -52,15 +52,22 @@ export type Candidate = {
    *  candidate of its own, placed at its point, with its row as its datum:
    *  {@link Chain.snap} picks one. */
   points?: Candidate[];
+  /** The candidate a row point is of. */
+  of?: Candidate;
 };
 
 export type Frame = {
   /** Undefined when the pointer is off the chart. */
   pointer: Point | undefined;
-  /** In paint order: a candidate is drawn over the ones before it. */
-  candidates: Candidate[];
+  /** At least the candidates whose outline is within `reach` px of the
+   *  pointer, or all of them for `Infinity`. In paint order: a candidate is
+   *  drawn over the ones before it. A chart has as many candidates as marks,
+   *  so a behavior asks for those that can change its choice. */
+  near: (reach: number) => Candidate[];
   /** The focus the last frame chose. */
   current: Candidate | undefined;
+  /** The point of it the last frame chose, when it has points. */
+  currentPoint?: Candidate;
   /** True on the frame of a click. */
   clicked: boolean;
 };
@@ -84,8 +91,7 @@ export type Chain = FocusBehavior & {
   onClick(): Chain;
   /** Then, when the choice is drawn through rows (it has `points`), choose
    *  its point nearest the pointer, the current point with a head start of
-   *  `stickiness` px. The behavior before it chooses among marks: the
-   *  current point counts as its mark there. */
+   *  `stickiness` px. */
   snap(stickiness?: number): Chain;
 };
 
@@ -103,29 +109,31 @@ function from(run: FocusBehavior): Chain {
       // part's box), so its distance is a lower bound of the outline's: a
       // candidate whose box is past the limit is cut without walking its
       // outline.
-      const candidates = f.candidates.filter((c) => {
+      const candidates = f.near(Math.max(reach, out)).filter((c) => {
         const limit = c.key === f.current?.key ? out : reach;
         return (
           boxDistanceSq(p, c.box) <= limit * limit &&
           outlineDistance(p, c.outline) <= limit
         );
       });
-      return candidates.length === 0 ? undefined : run({ ...f, candidates });
+      return candidates.length === 0
+        ? undefined
+        : run({ ...f, near: () => candidates });
     });
-  chain.onClick = () => from((f) => (f.clicked ? run(f) : f.current));
+  chain.onClick = () =>
+    from((f) => (f.clicked ? run(f) : (f.currentPoint ?? f.current)));
   chain.snap = (stickiness = 0) =>
     from((f) => {
-      const current =
-        f.current &&
-        f.candidates.find(
-          (c) =>
-            c.key === f.current!.key ||
-            c.points?.some((p) => p.key === f.current!.key) === true
-        );
-      const choice = run({ ...f, current });
+      const choice = run(f);
       const points = choice?.points;
       if (!points || points.length === 0) return choice;
-      return closest({ stickiness })({ ...f, candidates: points }) ?? choice;
+      return (
+        closest({ stickiness })({
+          ...f,
+          near: () => points,
+          current: f.currentPoint,
+        }) ?? choice
+      );
     });
   return chain;
 }
@@ -133,8 +141,8 @@ function from(run: FocusBehavior): Chain {
 /** The mark the pointer is inside; where marks overlap, the one on top,
  *  the last in the candidates' paint order. */
 function hit(): Chain {
-  return from(({ pointer, candidates }) => {
-    return pointer && candidates.findLast((c) => inside(pointer, c.outline));
+  return from(({ pointer, near }) => {
+    return pointer && near(0).findLast((c) => inside(pointer, c.outline));
   });
 }
 
@@ -154,12 +162,13 @@ function closest({
   stickiness?: number;
   radius?: number;
 } = {}): Chain {
-  return from(({ pointer, candidates, current }) => {
+  return from(({ pointer, near, current }) => {
     if (!pointer) return undefined;
     let best: Candidate | undefined;
     let bestD = Infinity;
     let bestScore = Infinity;
-    for (const c of candidates) {
+    // A mark placed on one axis can be the nearest from any distance.
+    for (const c of near(Infinity)) {
       const d = distance(pointer, c, to);
       const score = d - (c.key === current?.key ? stickiness : 0);
       if (score < bestScore) [best, bestD, bestScore] = [c, d, score];

@@ -7,8 +7,9 @@
  * @see {@link ./registry.ts} for the factory table and the bridge contract.
  */
 
+export { BridgeRef } from "./bridgeRef";
+
 export {
-  BridgeRef,
   FACTORIES,
   OPERATOR_BUILDERS,
   CONSTRAINT_FACTORIES,
@@ -26,6 +27,10 @@ export {
   type ColumnTypes,
 } from "../ast/schema";
 
+// Arrow columns as the lists a chart reads: the Python hosts decode their
+// tables with the conversion `chart(table)` uses.
+export { listOfVector, type ArrowField, type ArrowVector } from "../ast/arrow";
+
 export {
   buildIR,
   readIR,
@@ -34,6 +39,9 @@ export {
   unwrapOpts,
   type RenderIROptions,
 } from "./fromJSON";
+
+// The chart in the page as one SVG, for a host that saves it.
+export { paintedSVG } from "../ast/gofish";
 
 export { toJSON } from "./toJSON";
 

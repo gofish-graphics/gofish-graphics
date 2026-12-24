@@ -48,6 +48,8 @@ declare global {
   interface Window {
     __listSyntheticFamilies__: () => {
       count: string[];
+      /** Per count family, the largest `n` of its normal sweep. */
+      maxN: Record<string, number>;
       nest: boolean;
     };
     __runSyntheticBench__: (
@@ -62,6 +64,9 @@ declare global {
 
 window.__listSyntheticFamilies__ = () => ({
   count: Object.keys(countFamilies),
+  maxN: Object.fromEntries(
+    Object.entries(countFamilies).map(([name, f]) => [name, f.maxN])
+  ),
   nest: true,
 });
 
@@ -73,7 +78,8 @@ window.__runSyntheticBench__ = async (
   const root = document.getElementById("bench-root")!;
   root.innerHTML = "";
 
-  const spec = family === "nest" ? nestFamily(n) : countFamilies[family]?.(n);
+  const spec =
+    family === "nest" ? nestFamily(n) : countFamilies[family]?.spec(n);
   if (!spec) throw new Error(`Unknown synthetic family: ${family}`);
 
   const renderOpts: RenderOpts = { w: opts?.w ?? 800, h: opts?.h ?? 600 };
@@ -89,6 +95,10 @@ window.__runSyntheticBench__ = async (
     await spec.render(root, renderOpts);
     await new Promise((r) => requestAnimationFrame(r));
     const wallMs = performance.now() - t0;
+    // A chart that fails while painting still resolves its render, so check
+    // that it drew, or the failure would be recorded as a timing.
+    if (!root.querySelector("svg"))
+      throw new Error(`"${family}" drew nothing at n=${n}`);
     const labels = { ...(perf.__GOFISH_PERF__?.current?.labels ?? {}) };
     return { labels, wallMs };
   };

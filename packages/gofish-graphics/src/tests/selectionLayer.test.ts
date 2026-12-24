@@ -15,7 +15,7 @@ import { GoFishRef } from "../ast/_ref";
 import { runLayout } from "../ast/gofish";
 import { homeOf, lowerSelectionLayers } from "../ast/selectionLayer";
 import { LayerContext } from "../ast/marks/markResult";
-import { resolveRefData, selectNode } from "../ast/marks/resolveRefData";
+import { resolveRefData, selectMark } from "../ast/marks/resolveRefData";
 import { chart, rect, selectAll, spread } from "../lib";
 import { check, report, textsOf } from "./testHelpers";
 
@@ -71,9 +71,9 @@ async function main() {
     const layers = new LayerContext();
     layers.register("bars", node as GoFishNode);
     const viaSelectAll = resolveRefData(selectAll("bars"), layers)[0];
-    const viaSelect = selectNode(node as GoFishNode);
+    const viaSelect = selectMark({ node: node as GoFishNode });
     check(
-      "selectNode makes the ref selectAll makes",
+      "selectMark makes the ref selectAll makes",
       viaSelect instanceof GoFishRef &&
         viaSelectAll instanceof GoFishRef &&
         nodeOf(viaSelect) === nodeOf(viaSelectAll) &&
@@ -126,7 +126,7 @@ async function main() {
     );
     check(
       "each label is attached to the mark it names",
-      labels.every((l, i) => l._attachedTo === marks[i])
+      labels.every((l, i) => l._attachedTo?.node === marks[i])
     );
   }
 
