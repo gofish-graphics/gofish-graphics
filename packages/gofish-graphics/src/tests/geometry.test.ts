@@ -3,7 +3,7 @@
  * it. Checks the `enclosingCircle` box fallback, the ellipse and polygon
  * overrides, that the default circle of a node with children agrees with the
  * circle `pack` reports for itself, and that packed children neither overlap
- * nor leave the pack's circle. Run via `tsx`.
+ * nor leave the pack's circle.
  */
 import { Rect } from "../ast/shapes/rect";
 import * as Pwl from "../ast/solver/pwl";

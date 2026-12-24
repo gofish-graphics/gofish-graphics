@@ -6,9 +6,7 @@
  * function in a `rect` channel. The type-level half (a function in a rect
  * channel is a type error) is `marks/funChannel.typetest.ts`.
  *
- * Run: `pnpm build && tsx src/tests/funChannel.test.ts` (wired as
- * `pnpm test:fun-channel`). It imports from `dist` for the same lodash-ESM
- * reason as `axisDims.test.ts`.
+ * It imports from `dist` for the same lodash-ESM reason as `axisDims.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

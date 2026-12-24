@@ -2,9 +2,7 @@
  * A `position` that reads its datums in another node's frame (`in`, #1257):
  * a tick beside a plot sits on the plot's scale, whether the plot is in the
  * tick's scope, sized on its own, or reads y the other way, and the claim
- * walk leaves it room where layout puts it. Run:
- * `tsx src/tests/positionIn.test.ts` (wired into `pnpm test` as
- * `test:position-in`).
+ * walk leaves it room where layout puts it.
  */
 // The library first, so its modules initialize in their usual order.
 import { datum, chart, scatter, circle } from "../lib";

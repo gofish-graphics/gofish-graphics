@@ -9,9 +9,8 @@
  * The unit checks read the built node's `dims` (the ellipse's box sizes before
  * layout). The rendered checks read the ellipses back from a display list.
  *
- * Run: `pnpm build && tsx src/tests/circle.test.ts` (wired as
- * `pnpm test:circle`). The rendering checks import from `dist` for the same
- * lodash-ESM reason as `axisDims.test.ts`.
+ * The rendering checks import from `dist` for the same lodash-ESM reason as
+ * `axisDims.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

@@ -9,8 +9,7 @@
  * circle's own `r` stays its radius under a polar scatter, and the errors (an
  * undeclared name, an axis anchor set twice).
  *
- * Run: `pnpm build && tsx src/tests/axisDims.test.ts` (wired as
- * `pnpm test:axis-dims`). Imports from `dist` for the same lodash-ESM reason as
+ * Imports from `dist` for the same lodash-ESM reason as
  * `displayListEmit.test.ts`.
  */
 

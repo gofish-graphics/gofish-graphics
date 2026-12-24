@@ -6,9 +6,8 @@
  * laying signed parts end to end, and the chainable ref proxy that layout
  * probes.
  *
- * Run: `pnpm build && tsx src/tests/signedExtent.test.ts` (wired as
- * `pnpm test:signed-extent`). The rendering checks import from `dist` for the
- * same lodash-ESM reason as `axisDims.test.ts`.
+ * The rendering checks import from `dist` for the same lodash-ESM reason as
+ * `axisDims.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

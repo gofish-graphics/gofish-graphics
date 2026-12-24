@@ -3,9 +3,6 @@
  * axis and unit, the union of the intervals at the top of every sharing set
  * with that unit. Built over small stand-in nodes, so each check names the
  * sharing sets it relies on.
- *
- * Run: `tsx src/tests/keyedDomains.test.ts` (wired as
- * `pnpm test:keyed-domains`).
  */
 import { KeyedDomains, type KeyedNode } from "../ast/keyedDomains";
 import type { SharingPlan } from "../ast/constraints/compose";

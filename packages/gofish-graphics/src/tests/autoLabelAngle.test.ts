@@ -3,8 +3,7 @@
  * nearest the plot
  * (`src/ast/axes/autoLabelAngle.ts`) on the render's choice engine
  * (`src/ast/choice/firstFit.ts`), with its check (`src/ast/choice/finishedCost.ts`),
- * and the option's validation. Run: `tsx src/tests/autoLabelAngle.test.ts`
- * (wired into `pnpm test` as `test:auto-label-angle`).
+ * and the option's validation.
  *
  * The contract: the category row nearest the plot is a choice among 0°, -45°,
  * -90° and hidden, in that order; every other row is upright. The render draws the

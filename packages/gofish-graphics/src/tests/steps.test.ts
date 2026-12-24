@@ -4,9 +4,6 @@
  * (`DEGREE`) goes by 1, 2, 5, 10, 15, 30, 45 and 90, and by the decimal
  * steps below 1; a geo space's graticule ticks on it, and so does a plain
  * axis over a column in a unit with steps.
- *
- * Run: `pnpm build && tsx src/tests/steps.test.ts` (wired as
- * `pnpm test:steps`).
  */
 import { ticks as d3Ticks, nice as d3Nice } from "d3-array";
 import { ticksIn, niceIn, tickLadder, ticksAtStep } from "../ast/steps";

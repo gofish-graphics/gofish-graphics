@@ -1,7 +1,6 @@
 /**
  * Unit tests for keyframe interpolation (`src/interpolate.ts`), the evaluator
- * behind `time.transition()`. Run: `tsx src/tests/interpolate.test.ts`
- * (wired into `pnpm test` as `test:interpolate`).
+ * behind `time.transition()`.
  *
  * The contract the transition depends on: knots are the DATA time values, so
  * an uneven run plays at an even speed; every keyframe is passed through

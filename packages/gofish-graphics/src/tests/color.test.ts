@@ -1,8 +1,7 @@
 /**
  * Unit tests for the spectral color mixing in `src/color.ts`: every CSS color
  * syntax culori parses (named, hex, `rgb()` with commas or spaces, `hsl()`,
- * `oklch()`) mixes the same as its hex form, and alpha survives. Run:
- * `tsx src/tests/color.test.ts` (wired into `pnpm test` as `test:color`).
+ * `oklch()`) mixes the same as its hex form, and alpha survives.
  */
 import { applyColorOps, mix, tailwindColors } from "../color";
 import { parse, toRgb } from "../colorModes";

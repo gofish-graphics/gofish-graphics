@@ -1,8 +1,7 @@
 /**
  * The claim walk and the layout agree (#493, #1032): what a node claims is
  * where the layout puts it, and a slot its fixed parts overfill is drawn as
- * the `fixed-overflow` warning says. Run: `tsx src/tests/claimLayout.test.ts`
- * (wired into `pnpm test` as `test:claim-layout`).
+ * the `fixed-overflow` warning says.
  */
 // The library first, so its modules initialize in their usual order.
 import {

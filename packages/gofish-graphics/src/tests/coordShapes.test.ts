@@ -4,9 +4,7 @@
  * outlines handed in, then whole charts drawn with them, and the IR round
  * trip.
  *
- * Run: `pnpm build && tsx src/tests/coordShapes.test.ts` (wired as
- * `pnpm test:coord-shapes`). Imports from `dist` for the same lodash-ESM
- * reason as `baseline.test.ts`.
+ * Imports from `dist` for the same lodash-ESM reason as `baseline.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

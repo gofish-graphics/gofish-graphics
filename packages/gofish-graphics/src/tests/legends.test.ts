@@ -4,8 +4,6 @@
  * made from them (its rows are inside them, so it changes no domain or
  * order), and then it is an ordinary part of the one layout, sharing the
  * pixels per unit of the scope it sits in, both ways.
- * Run: `tsx src/tests/legends.test.ts` (wired into `pnpm test` as
- * `test:legends`).
  */
 // The library first, so its modules initialize in their usual order.
 import { estimateTextDimensions } from "../ast/shapes/text";

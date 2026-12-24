@@ -4,7 +4,7 @@
  * is set up first, for the reason `interactionDomSetup.ts` gives.
  */
 import "./interactionDomSetup";
-// @ts-ignore -- dist may not exist at typecheck time; the test scripts build first.
+// @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
 
 const { timer } = GoFish as any;

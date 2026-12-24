@@ -17,9 +17,8 @@
  * is exactly the set of rendered connector paths, one per connector as long
  * as no test varies per-segment styling (none do).
  *
- * Run: `pnpm build && tsx src/tests/defaultSplit.test.ts` (wired as
- * `pnpm test:default-split`). Imports from `dist` for the same lodash-ESM
- * reason as `serialize.test.ts` / `fusion.test.ts`.
+ * Imports from `dist` for the same lodash-ESM reason as `serialize.test.ts` /
+ * `fusion.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

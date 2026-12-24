@@ -3,9 +3,6 @@
  * (`atop`, `subtract`): each later operand is laid out in the first
  * operand's box, so one that fills the room it is given covers the first
  * operand exactly, wherever the first operand sits.
- *
- * Run: `pnpm build && tsx src/tests/compositeLayout.test.ts` (wired as
- * `pnpm test:composite-layout`).
  */
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";

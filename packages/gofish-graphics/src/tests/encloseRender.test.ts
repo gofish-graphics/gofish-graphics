@@ -1,9 +1,6 @@
 /**
  * `enclose` through the built library, read off the display list: how a
  * member's geometry reaches the outline.
- *
- * Run: `pnpm build && tsx src/tests/encloseRender.test.ts` (wired as
- * `pnpm test:enclose-render`).
  */
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";

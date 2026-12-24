@@ -3,8 +3,7 @@
  * filed under the name, so `selectAll(name)` yields one ref per group whose
  * `datum` is the group's rows. The name rules are a mark name's: a singular
  * `ref(name)` that matches several groups is an error, and the name survives
- * later chained calls and a round trip through JSON. Run via `tsx`
- * (`pnpm test:operator-name`).
+ * later chained calls and a round trip through JSON.
  */
 import { GoFishRef } from "../ast/_ref";
 import { buildIR } from "../serialize/fromJSON";
