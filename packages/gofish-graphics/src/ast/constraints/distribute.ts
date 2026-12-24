@@ -658,15 +658,16 @@ export function chainFold(
   parts: Fun<Sides>[],
   baseline: StackBaseline<number>
 ): Fun<Sides> {
-  return chain(parts, baseline).reach;
+  return chain(parts, baseline).reach();
 }
 
-/** {@link chainFold}, and each part's tail measured from the stack's 0 at
- *  every u: the offset the stack moves that part by, in data units. */
+/** {@link chainFold}, worked out when it is asked for, and each part's tail
+ *  measured from the stack's 0 at every u: the offset the stack moves that
+ *  part by, in data units. */
 function chain(
   parts: Fun<Sides>[],
   baseline: StackBaseline<number>
-): { reach: Fun<Sides>; tails: Fun<number>[] } {
+): { reach: () => Fun<Sides>; tails: Fun<number>[] } {
   const domain = parts
     .map((p) => p.domain)
     .reduce((a, b) => Interval.union(a, b), parts[0]?.domain ?? ALL);
@@ -687,8 +688,10 @@ function chain(
     tails.push(at);
     up.push(add(at, ascent));
     down.push(subtract(descent, at));
-    middles.push(add(at, scale(step, 0.5)));
-    thicknesses.push(add(ascent, descent));
+    if (baseline.kind === "wiggle") {
+      middles.push(add(at, scale(step, 0.5)));
+      thicknesses.push(add(ascent, descent));
+    }
     if (baseline.kind === "at" && k === baseline.part)
       zero = add(at, pointOnPart(baseline.point, ascent, descent, step));
     at = add(at, step);
@@ -697,10 +700,11 @@ function chain(
   if (baseline.kind === "middle") zero = scale(at, 0.5);
   if (baseline.kind === "wiggle") zero = wiggleZero(middles, thicknesses);
   return {
-    reach: record({
-      ascent: subtract(upperEnvelope(up), zero),
-      descent: add(upperEnvelope(down), zero),
-    }),
+    reach: () =>
+      record({
+        ascent: subtract(upperEnvelope(up), zero),
+        descent: add(upperEnvelope(down), zero),
+      }),
     tails: tails.map((tail) => subtract(tail, zero)),
   };
 }
@@ -760,7 +764,7 @@ function pointOnPart(
 
 /** One over the value of a constant total, or 0 for an empty one. */
 const reciprocalOf = (total: Fun<number>): number => {
-  const v = total.pieces![0].coeffs[0];
+  const v = total.pieces!.coeffs[0][0];
   return v === 0 ? 0 : 1 / v;
 };
 

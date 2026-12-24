@@ -406,6 +406,13 @@ console.log("\n# what a live chart's markup holds");
     w: 1,
     h: 1,
   });
+  check(
+    "a caller can write other path data",
+    paintItems([{ kind: "path", d: "M0 0" }], {
+      nextId: (kind) => kind,
+      pathData: (item) => (item.d === "M0 0" ? "" : item.d),
+    }).markup === '<path d=""/>'
+  );
   const { markup } = paintItems(
     [
       rect("a"),

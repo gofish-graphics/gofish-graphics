@@ -88,20 +88,54 @@ export const reverseSegment = (seg: PathSegment): PathSegment =>
 export const reversePath = (path: Path): Path =>
   path.map(reverseSegment).reverse();
 
+/** A segment with every point (and control point) mapped through `f`. */
+const mapSegmentPoints = (
+  seg: PathSegment,
+  f: (p: Point) => Point
+): PathSegment =>
+  seg.type === "line"
+    ? segment(f(seg.points[0]), f(seg.points[1]))
+    : curve(f(seg.start), f(seg.control1), f(seg.control2), f(seg.end));
+
 /** A path with every point (and control point) mapped through `f`. */
 export const mapPathPoints = (path: Path, f: (p: Point) => Point): Path =>
-  path.map(
-    (seg): PathSegment =>
-      seg.type === "line"
-        ? { type: "line", points: [f(seg.points[0]), f(seg.points[1])] }
-        : {
-            type: "bezier",
-            start: f(seg.start),
-            control1: f(seg.control1),
-            control2: f(seg.control2),
-            end: f(seg.end),
-          }
-  );
+  path.map((seg) => mapSegmentPoints(seg, f));
+
+/** A path drawn one segment at a time: it hands `draw` its segments in
+ *  order. A path of a million segments is then never held as one, when its
+ *  reader takes each segment as it comes ({@link pathToSVGPath}). */
+export type PathTrace = (draw: (seg: PathSegment) => void) => void;
+
+/** The segments a trace draws, as one path; a path is itself. */
+export const pathOfTrace = (path: Path | PathTrace): Path => {
+  if (typeof path !== "function") return path;
+  const out: Path = [];
+  path((seg) => out.push(seg));
+  return out;
+};
+
+/** The steps of a threaded run, handed to `draw` one at a time, as a
+ *  {@link PathTrace} hands on segments. */
+export type StepTrace = (draw: (step: Step) => void) => void;
+
+/** The steps a trace draws, in a list. */
+export const stepsOfTrace = (trace: StepTrace): Step[] => {
+  const out: Step[] = [];
+  trace((step) => out.push(step));
+  return out;
+};
+
+/** The path a run's steps draw. */
+export const pathOfSteps =
+  (steps: StepTrace): PathTrace =>
+  (draw) =>
+    steps(({ segments }) => segments.forEach(draw));
+
+/** The points of a run: a list of them, or anything read as one. */
+export type Points = {
+  readonly length: number;
+  at(i: number): Point | undefined;
+};
 
 /** The parameters in (0, 1) where one coordinate of a cubic bezier turns
  *  around: the roots of that coordinate's derivative, a quadratic in t. */
@@ -152,14 +186,14 @@ export const cubicAt = (
  * A segment with a coordinate that is not a finite number throws: it comes
  * from a bad position upstream, and dropping it would hide that.
  */
-export const pathBounds = (path: Path): BoundingBox => {
+export const pathBounds = (path: Path | PathTrace): BoundingBox => {
   const lo: Point = [Infinity, Infinity];
   const hi: Point = [-Infinity, -Infinity];
   const add = (axis: 0 | 1, v: number) => {
     if (v < lo[axis]) lo[axis] = v;
     if (v > hi[axis]) hi[axis] = v;
   };
-  for (const seg of path) {
+  const bound = (seg: PathSegment) => {
     const points =
       seg.type === "line"
         ? seg.points
@@ -176,7 +210,7 @@ export const pathBounds = (path: Path): BoundingBox => {
         add(0, p[0]);
         add(1, p[1]);
       }
-      continue;
+      return;
     }
     const { start, control1, control2, end } = seg;
     for (const axis of [0, 1] as const) {
@@ -192,36 +226,58 @@ export const pathBounds = (path: Path): BoundingBox => {
         add(axis, cubicAt(p0, p1, p2, p3, t));
       }
     }
-  }
+  };
+  if (typeof path === "function") path(bound);
+  else path.forEach(bound);
   return { minX: lo[0], maxX: hi[0], minY: lo[1], maxY: hi[1] };
 };
 
-export const segmentToSVG = (segment: PathSegment): string => {
-  if (segment.type === "line") {
-    const [[x1, y1], [x2, y2]] = segment.points;
-    return `L${x2},${y2}`;
-  } else {
-    const { control1, control2, end } = segment;
-    return `C${control1[0]},${control1[1]} ${control2[0]},${control2[1]} ${end[0]},${end[1]}`;
-  }
-};
+/** How many parts of path data are joined at a time. The browser writes the
+ *  numbers of an array it joins about twice as fast as it adds them to a
+ *  string one by one, and a short array costs little to hold. */
+const JOINED = 4096;
 
-export const pathToSVGPath = (path: Path): string => {
+/** The path data of `path`, with every point mapped through `f`. */
+export const pathToSVGPath = (
+  path: Path | PathTrace,
+  f: (p: Point) => Point = (p) => p
+): string => {
   // An empty path draws nothing, which is empty path data (a line cut to a
   // window it does not reach is one — see `windowPath` in `timeWindow.ts`).
-  if (path.length === 0) return "";
   // A segment that does not start where the one before it ended starts a
   // new piece (a path cut at a space's horizon or frame has gaps: `cut.ts`).
-  let d = "";
-  let end: Point | undefined;
-  for (const seg of path) {
-    const start = seg.type === "line" ? seg.points[0] : seg.start;
-    if (end === undefined) d = `M${start[0]},${start[1]}`;
-    else if (!samePoint(start, end)) d += ` M${start[0]},${start[1]}`;
-    d += ` ${segmentToSVG(seg)}`;
-    end = seg.type === "line" ? seg.points[1] : seg.end;
-  }
-  return d;
+  const joined: string[] = [];
+  let parts: (string | number)[] = [];
+  let last: { drawn: Point; at: Point } | undefined;
+  const draw = (seg: PathSegment) => {
+    const line = seg.type === "line";
+    // A segment that starts at the very point the last one ended at is not
+    // a new piece, and its start need not be mapped again.
+    const drawn = line ? seg.points[0] : seg.start;
+    if (last === undefined || drawn !== last.drawn) {
+      const start = f(drawn);
+      if (last === undefined) parts.push("M", start[0], ",", start[1]);
+      else if (!samePoint(start, last.at))
+        parts.push(" M", start[0], ",", start[1]);
+    }
+    if (line) parts.push(" L");
+    else {
+      const [c1, c2] = [f(seg.control1), f(seg.control2)];
+      parts.push(" C", c1[0], ",", c1[1], " ", c2[0], ",", c2[1], " ");
+    }
+    const end = line ? seg.points[1] : seg.end;
+    const at = f(end);
+    parts.push(at[0], ",", at[1]);
+    last = { drawn: end, at };
+    if (parts.length > JOINED) {
+      joined.push(parts.join(""));
+      parts = [];
+    }
+  };
+  if (typeof path === "function") path(draw);
+  else path.forEach(draw);
+  joined.push(parts.join(""));
+  return joined.join("");
 };
 
 export const transformPath = (

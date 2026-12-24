@@ -26,8 +26,7 @@ import {
   withDeferredProfile,
 } from "../underlyingSpace";
 import {
-  add,
-  constant,
+  affine,
   field,
   lowerEnvelope,
   record,
@@ -71,7 +70,7 @@ const seatedCrossSection = (
   const cs = crossSectionOf(s);
   if (atOwnData(s, seat)) return cs;
   const by = -s.dataInterval.min;
-  return add(cs, constant({ min: by, max: by }, cs.domain));
+  return affine(cs, 1, { min: by, max: by });
 };
 
 /** The children of an overlay of `conts` whose result has origin `origin`

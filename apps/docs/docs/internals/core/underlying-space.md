@@ -331,6 +331,14 @@ over a new parameter `u = a·t + b` (`reparameterize`), exactly when it has
 pieces: this is how a band takes its edges from data units to pixels in
 layout.
 
+An exact function's pieces are columns with one entry per piece (`Pieces`):
+where each piece starts and ends, the place its polynomial is expanded about,
+and one column per power of its coefficients. So a line through a million rows
+is a few flat arrays, and each operation is a loop over them. A function of
+intervals holds one function of numbers for each member, all over the same
+pieces (`record`). Any operation on several functions (a sum, a product, an
+envelope, a record) first puts them over common pieces (`align`).
+
 The folds carry profiles pointwise. A stack's chain fold runs at every u
 (`tailSides` and `chainFold` take and return functions), and its type's
 interval is the largest reach over u, not the sum of each part's largest

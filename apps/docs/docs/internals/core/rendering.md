@@ -404,7 +404,9 @@ to SVG markup, with no DOM and no GoFish-runtime dependency. It has two callers:
 - **`paintSVG`** (`displayList/paintSVG.ts`) is the live path. The browser parses the
   markup in one go, which is about three times as fast as making an element per item
   (100,000 circles), and each live channel then gets a Solid effect of its own
-  ([below](#the-interaction-hooks-in-paint)).
+  ([below](#the-interaction-hooks-in-paint)). The data of a very long path is the
+  exception: it is set on its element after the markup is parsed, which the browser
+  does about eight times as fast (a line through a million points).
 - **`displayListToSVG`** wraps the markup in an `<svg>`, as a standalone document. It is
   usable headlessly and is the worked example of how a foreign host (or a future
   Canvas/WebGPU backend) consumes the format — a Canvas backend would walk the same
@@ -516,7 +518,7 @@ signal during resolve), three things change; when it is absent — the common ca
   `WeakMap` side table keyed by the display item (`liveSlots.ts`) at lower time —
   outside the item, so the display list stays pure serializable data. In paint,
   `paintSVG` looks each item up as it is written (the writer's `slot` option) and
-  tags the element of one that has slots, finds the tagged elements once the markup
+  tags the element of one that has slots (or a very long path), finds the tagged elements once the markup
   is parsed, takes the tags off, and _calls each thunk in a render effect of its
   own_, so Solid tracks the signal reads and patches only that attribute — no
   re-lower, no re-layout. The effect runs first before the `<svg>` is in the page. A `"text"` slot

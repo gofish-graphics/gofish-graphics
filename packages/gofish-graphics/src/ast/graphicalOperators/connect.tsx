@@ -1,11 +1,18 @@
 import {
-  Path,
+  type Path,
+  type PathTrace,
+  type Point,
+  type Points,
   type Step,
+  type StepTrace,
   evenStep,
   reversePath,
   samePoint,
   mapPathPoints,
   pathBounds,
+  pathOfSteps,
+  pathOfTrace,
+  stepsOfTrace,
   transformPath,
 } from "../../path";
 import { GoFishAST } from "../_ast";
@@ -22,7 +29,6 @@ import {
   roleFor,
 } from "../displayList/lowerHelpers";
 import { Dimensions, elaborateDirection, FancyDirection, Size } from "../dims";
-import { pairs } from "../../util";
 import {
   type BoundingBox,
   bbox,
@@ -42,11 +48,9 @@ import {
 import { createNodeOperator } from "../withGoFish";
 import {
   resolveCurve,
-  centerPoint,
   sequenceCurve,
   sequenceCurveNames,
   curveName,
-  widerAxis,
   type RunParameter,
 } from "./routers";
 import {
@@ -69,7 +73,7 @@ import {
   type Keyframe,
   type SequenceWindow,
 } from "../../timeWindow";
-import { maxOf } from "../../util/arrays";
+import { maxOf, minOf } from "../../util/arrays";
 
 // Per-axis bbox anchor. A literal number is the raw fraction in [0, 1]; the
 // keywords map to {start: 0, middle: 0.5, end: 1}, in the connector's axis
@@ -149,7 +153,7 @@ type TimeRun = {
 /** Where `values` first stops moving the way its first step goes: the index
  *  of the first value that does not go on up (or down) from the one before
  *  it, or -1 when every value does. The one check that a run moves one way. */
-function firstStepBack(values: readonly number[]): number {
+function firstStepBack(values: ArrayLike<number>): number {
   const sign = Math.sign(values[1] - values[0]);
   for (let i = 1; i < values.length; i++) {
     if (!(sign * values[i] > sign * values[i - 1])) return i;
@@ -167,18 +171,26 @@ function firstStepBack(values: readonly number[]): number {
  * are equal.
  */
 function runKnots(
-  values: readonly unknown[] | undefined
-): number[] | undefined {
+  values: ArrayLike<unknown> | undefined
+): Float64Array | undefined {
   if (values === undefined || values.length < 2) return undefined;
-  const numbers: number[] = [];
-  for (const v of values) {
+  const numbers = new Float64Array(values.length);
+  for (let i = 0; i < numbers.length; i++) {
+    const v = values[i];
     if (typeof v !== "number" || !Number.isFinite(v)) return undefined;
-    numbers.push(v);
+    numbers[i] = v;
   }
   if (firstStepBack(numbers) >= 0) return undefined;
-  const sign = Math.sign(numbers[1] - numbers[0]);
-  return numbers.map((v) => sign * v);
+  if (numbers[1] < numbers[0])
+    for (let i = 0; i < numbers.length; i++) numbers[i] = -numbers[i];
+  return numbers;
 }
+
+/** The points whose coordinates are the columns `xs` and `ys`. */
+const pointsAt = (xs: Float64Array, ys: Float64Array): Points => ({
+  length: xs.length,
+  at: (i) => [xs[i], ys[i]],
+});
 
 /** A connector's box as its intrinsic dims; an empty box (nothing to
  *  connect) is zero-sized at the origin. */
@@ -334,8 +346,6 @@ export const connect = createNodeOperator(
           // drawn in the scale of the node it is borrowed from (`lender`).
           const defaultColor = children[0]?.color ?? "black";
 
-          const paths: Path[] = [];
-
           // The points the connector goes through: one for each row its
           // operands hold (`GoFishNode.rowCount`), in order. `operandAt[i]`
           // is the operand point `i` is a row of, and `rowAt[i]` that row.
@@ -417,8 +427,9 @@ export const connect = createNodeOperator(
           // itself, or on a cyclic axis the run repeated a cycle before and
           // after, which joins the last keyframe to the first across the
           // seam. The same mark stands at each of its copies: `order[j]` is the
-          // point the path's `j`-th point is.
-          let order = operandAt.map((_, i) => i);
+          // point the path's `j`-th point is, and without an order they are
+          // the points as they come.
+          let order: readonly number[] | undefined;
           let timeKnots: number[] | undefined;
           if (threadsTime) {
             const times = keyframes!.map((k) => k.t);
@@ -443,17 +454,42 @@ export const connect = createNodeOperator(
           // Forward σ (size slope) but not the anchored map: connect places
           // endpoints by their own bboxes, not by data position. Each operand
           // is laid out once, however many points of the run it stands at.
-          const boxes = children.flatMap((child) => {
+          // The boxes are kept as columns: each point's least and greatest
+          // place and its size, on x and then on y.
+          const boxes = new Float64Array(6 * operandAt.length);
+          let filled = 0;
+          for (const child of children) {
             const placed = child.layout(size, [
               axisScale(scales?.[0]?.sigma, undefined),
               axisScale(scales?.[1]?.sigma, undefined),
             ]);
-            return Array.from({ length: placed.rowCount }, (_, row) =>
-              placed.rowDims(row)
-            );
-          });
-          const points = order.map((i) => boxes[i]);
-          const bboxPairs = pairs(points);
+            for (let row = 0; row < placed.rowCount; row++)
+              for (const { min, max, size } of placed.rowDims(row)) {
+                boxes[filled++] = min ?? NaN;
+                boxes[filled++] = max ?? NaN;
+                boxes[filled++] = size ?? NaN;
+              }
+          }
+          /** How many points the path goes through. */
+          const count = order?.length ?? operandAt.length;
+          /** The box of the path's `j`-th point. */
+          const boxAt = (j: number): Dimensions => {
+            const known = (v: number) => (Number.isNaN(v) ? undefined : v);
+            const at = 6 * (order?.[j] ?? j);
+            return [at, at + 3].map((k) => ({
+              min: known(boxes[k]),
+              max: known(boxes[k + 1]),
+              size: known(boxes[k + 2]),
+            }));
+          };
+          /** The boxes of each two neighboring points of the path. */
+          function* boxPairs(): Generator<[Dimensions, Dimensions]> {
+            for (let j = 1, b0 = count > 0 ? boxAt(0) : []; j < count; j++) {
+              const b1 = boxAt(j);
+              yield [b0, b1];
+              b0 = b1;
+            }
+          }
 
           // Whether the connected points share a homogeneous *continuous*
           // space on the connection axis, i.e. they are samples of one
@@ -520,6 +556,7 @@ export const connect = createNodeOperator(
 
           // Anchor mode: connect normalized points on each endpoint's bbox.
           if (hasAnchors) {
+            const paths: Path[] = [];
             const onlySource =
               resolvedSource !== undefined && resolvedTarget === undefined;
             const onlyTarget =
@@ -549,7 +586,7 @@ export const connect = createNodeOperator(
               clamp(pt[1], onto[1].min!, onto[1].max!),
             ];
 
-            for (const [b0, b1] of bboxPairs) {
+            for (const [b0, b1] of boxPairs()) {
               let p0: [number, number];
               let p1: [number, number];
               if (onlySource) {
@@ -573,20 +610,31 @@ export const connect = createNodeOperator(
           /** A line's path, one step from each point to the next: one
            *  segment, or for a sequence curve the segments that draw one step,
            *  with their shares of its time (`SequenceCurve.thread`). */
-          let steps: Step[] = [];
+          let steps: StepTrace | undefined;
+          /** What it draws: a line's one path, or a ribbon's bands. */
+          let paths: (Path | PathTrace)[] = [];
+
+          /** The center of every point of the path, on one axis. */
+          const centersOn = (axis: 0 | 1): Float64Array => {
+            const out = new Float64Array(count);
+            for (let j = 0; j < count; j++) {
+              const at = 6 * (order?.[j] ?? j) + 3 * axis;
+              out[j] = (boxes[at] + boxes[at + 1]) / 2;
+            }
+            return out;
+          };
+          const centers = [centersOn(0), centersOn(1)] as const;
+          const centerPoints = pointsAt(...centers);
 
           // The box starts from the endpoints (their centers in center mode,
-          // their boxes in edge mode). Each endpoint counts once: the
-          // operands the run's pairs join (a run of one point joins none),
-          // however many points each stands at.
+          // their boxes in edge mode). A run of one point joins none.
           let box = empty();
-          const ends = bboxPairs.length > 0 ? new Set(points) : [];
-          for (const b of ends) {
-            if (mode === "center") {
-              const cx = (b[0].min! + b[0].max!) / 2;
-              const cy = (b[1].min! + b[1].max!) / 2;
-              box = union(box, bbox(cx, cx, cy, cy));
-            } else {
+          if (count > 1 && mode === "center") {
+            const [xs, ys] = centers;
+            box = bbox(minOf(xs), maxOf(xs), minOf(ys), maxOf(ys));
+          } else if (count > 1) {
+            for (let j = 0; j < count; j++) {
+              const b = boxAt(j);
               box = union(
                 box,
                 bbox(b[0].min!, b[0].max!, b[1].min!, b[1].max!)
@@ -610,7 +658,7 @@ export const connect = createNodeOperator(
           };
           const sequence = sequenceCurve(resolvedCurveName);
           if (sequence !== undefined) {
-            const mains = points.map((b) => centerPoint(b)[mainAxis]);
+            const mains = centers[mainAxis];
             // A curve read over the run's parameter (a data-space curve)
             // takes the run's own parameter when it has one (#635), so the
             // curve follows the data rather than the distances between its
@@ -671,22 +719,21 @@ export const connect = createNodeOperator(
               : {};
             // A path drawn back along the run (a ribbon's far edge) is the
             // same curve threaded forward, then reversed.
-            const thread = (points: [number, number][]): Step[] =>
+            const thread = (points: Points): StepTrace =>
               sequence.thread(points, parameter);
             if (mode === "center") {
-              const centers = points.map(centerPoint);
-              const threaded = thread(centers);
-              paths.push(threaded.flatMap((step) => step.segments));
-              steps = threaded;
+              steps = thread(centerPoints);
+              paths.push(pathOfSteps(steps));
             } else {
-              const near: [number, number][] = [];
-              const far: [number, number][] = [];
-              points.forEach((b, i) => {
-                near.push(edgePoint(mains[i], b[1 - mainAxis].min!));
-                far.push(edgePoint(mains[i], b[1 - mainAxis].max!));
-              });
-              const edge = (points: [number, number][]): Path =>
-                thread(points).flatMap((step) => step.segments);
+              const near: Point[] = [];
+              const far: Point[] = [];
+              for (let j = 0; j < count; j++) {
+                const { min, max } = boxAt(j)[1 - mainAxis];
+                near.push(edgePoint(mains[j], min!));
+                far.push(edgePoint(mains[j], max!));
+              }
+              const edge = (points: Point[]): Path =>
+                pathOfTrace(pathOfSteps(thread(points)));
               paths.push([
                 ...edge(near),
                 {
@@ -708,16 +755,21 @@ export const connect = createNodeOperator(
                 ? (dir as 0 | 1)
                 : (drawnAxis ??
                   (sameUnit(node.measuredIn(0), node.measuredIn(1))
-                    ? widerAxis(points)
+                    ? box.maxX - box.minX > box.maxY - box.minY
+                      ? 0
+                      : 1
                     : 0));
-            for (const [b0, b1] of bboxPairs) {
-              paths.push(router(b0, b1, { dir: runDir, opts: routeOpts }));
-            }
-            steps = paths.map(evenStep);
+            steps = (draw) => {
+              for (const [b0, b1] of boxPairs())
+                draw(
+                  evenStep(router(b0, b1, { dir: runDir, opts: routeOpts }))
+                );
+            };
+            if (count > 1) paths.push(pathOfSteps(steps));
           } else if (dir === 0) {
             // Edge ("ribbon") mode: a filled quad between the facing edges.
             if (!edgeBezier) {
-              for (const [b0, b1] of bboxPairs) {
+              for (const [b0, b1] of boxPairs()) {
                 paths.push([
                   {
                     type: "line",
@@ -750,7 +802,7 @@ export const connect = createNodeOperator(
                 ]);
               }
             } else {
-              for (const [b0, b1] of bboxPairs) {
+              for (const [b0, b1] of boxPairs()) {
                 const midX = (b0[0].max! + b1[0].min!) / 2;
                 paths.push([
                   {
@@ -786,7 +838,7 @@ export const connect = createNodeOperator(
             }
           } else {
             if (!edgeBezier) {
-              for (const [b0, b1] of bboxPairs) {
+              for (const [b0, b1] of boxPairs()) {
                 paths.push([
                   {
                     type: "line",
@@ -819,7 +871,7 @@ export const connect = createNodeOperator(
                 ]);
               }
             } else {
-              for (const [b0, b1] of bboxPairs) {
+              for (const [b0, b1] of boxPairs()) {
                 const midY = (b0[1].max! + b1[1].min!) / 2;
                 paths.push([
                   {
@@ -867,19 +919,13 @@ export const connect = createNodeOperator(
           // real width genuinely don't share an edge and must stay separate).
           const EPS = 1e-6;
           const jointMerges = (i: number): boolean => {
-            // center mode connects exact center points — always contiguous
-            if (mode === "center") return true;
             // the joint between paths[i] and paths[i+1] is child i+1
-            const b = points[i + 1];
+            const b = boxAt(i + 1);
             return Math.abs((b[dir].max ?? 0) - (b[dir].min ?? 0)) < EPS;
           };
 
           const flushRun = (run: Path[]): Path => {
             if (run.length === 1) return run[0];
-            if (mode === "center") {
-              // Single-segment lines → one continuous polyline.
-              return run.flat();
-            }
             // Each edge-mode segment is a quad
             // [leadingEdge, endCap, trailingEdge, startCap]. Trace every leading
             // edge forward, cap the last segment, trace every trailing edge back
@@ -905,18 +951,18 @@ export const connect = createNodeOperator(
           // cubic segment, whose own parameter is then the time.
           let timeRun: TimeRun | undefined;
           if (timeKnots !== undefined) {
-            const centers = points.map(centerPoint);
+            const pieces = stepsOfTrace(steps!);
+            const isAt = (p: Point, j: number) =>
+              samePoint(p, centerPoints.at(j)!);
             const ends = (seg: Path[number]): [number, number][] =>
               seg.type === "line" ? seg.points : [seg.start, seg.end];
-            const threads = steps.every(({ segments }, i) => {
+            const threads = pieces.every(({ segments }, i) => {
               if (sequence === undefined && segments.length !== 1) {
                 return false;
               }
               const [start] = ends(segments[0]);
               const [, end] = ends(segments[segments.length - 1]);
-              return (
-                samePoint(start, centers[i]) && samePoint(end, centers[i + 1])
-              );
+              return isAt(start, i) && isAt(end, i + 1);
             });
             if (!threads) {
               // The two pairwise routes that draw one segment per step, and
@@ -939,25 +985,29 @@ export const connect = createNodeOperator(
             }
             timeRun = {
               knots: timeKnots,
-              pieces: steps,
+              pieces,
               sequence: keyframes![0].sequence,
               last: last!,
             };
           }
 
-          const mergedPaths: Path[] = [];
-          let run: Path[] = [];
-          for (let i = 0; i < paths.length; i++) {
-            run.push(paths[i]);
-            if (i === paths.length - 1 || !jointMerges(i)) {
-              mergedPaths.push(flushRun(run));
-              run = [];
-            }
-          }
-
           // The drawn path can leave the endpoints' box: an arc bulges, a
           // perfect-arrows bow curves, a smooth curve overshoots (#1166).
-          box = union(box, pathBounds(paths.flat()));
+          for (const path of paths) box = union(box, pathBounds(path));
+
+          // A line is one path already; a ribbon's bands are merged.
+          if (mode === "edge") {
+            const bands = paths as Path[];
+            paths = [];
+            let run: Path[] = [];
+            for (let i = 0; i < bands.length; i++) {
+              run.push(bands[i]);
+              if (i === bands.length - 1 || !jointMerges(i)) {
+                paths.push(flushRun(run));
+                run = [];
+              }
+            }
+          }
 
           return {
             intrinsicDims: boxDims(box),
@@ -966,7 +1016,7 @@ export const connect = createNodeOperator(
             // uses over its run, the way a transition claims its whole
             // trajectory, so the window moving changes nothing above it.
             renderData: {
-              paths: mergedPaths,
+              paths,
               defaultColor,
               timeRun,
             },
@@ -1003,15 +1053,17 @@ export const connect = createNodeOperator(
 
           /** A path's pixel-space path data. The paths were built in the
            *  connector's local frame and axis order; `local` places them. */
-          const pathData = (orderPath: Path): string => {
-            const path = mapPathPoints(orderPath, local);
-            return pathToPixelSVG(
-              coordinateTransform
-                ? transformPath(path, coordinateTransform, { resample: true })
-                : path,
-              toPixel
-            );
-          };
+          const pathData = (path: Path | PathTrace): string =>
+            coordinateTransform
+              ? pathToPixelSVG(
+                  transformPath(
+                    mapPathPoints(pathOfTrace(path), local),
+                    coordinateTransform,
+                    { resample: true }
+                  ),
+                  toPixel
+                )
+              : pathToPixelSVG(path, (p) => toPixel(local(p)));
           const toItem = (d: string): DisplayList.DisplayItem => ({
             kind: "path",
             d,
@@ -1022,7 +1074,7 @@ export const connect = createNodeOperator(
 
           const timeRun = renderData.timeRun as TimeRun | undefined;
           if (timeRun === undefined) {
-            return (renderData.paths as Path[]).map((path) =>
+            return (renderData.paths as (Path | PathTrace)[]).map((path) =>
               toItem(pathData(path))
             );
           }
@@ -1048,14 +1100,15 @@ export const connect = createNodeOperator(
           return {
             ...defaultGeometry(laidOut, layoutChildren, node),
             outline: (tolerance) =>
-              ((laidOut.renderData?.paths ?? []) as Path[]).map((path) =>
-                pathOutline(
-                  path,
-                  tolerance,
-                  node.yFrame.direction,
-                  closed,
-                  paint
-                )
+              ((laidOut.renderData?.paths ?? []) as (Path | PathTrace)[]).map(
+                (path) =>
+                  pathOutline(
+                    pathOfTrace(path),
+                    tolerance,
+                    node.yFrame.direction,
+                    closed,
+                    paint
+                  )
               ),
           };
         },

@@ -4,7 +4,7 @@
  * it cannot draw.
  * Run: `tsx src/tests/band.test.ts` (wired into `pnpm test` as `test:band`).
  */
-import { Band, bandOfRows, edgePath } from "../ast/shapes/band";
+import { Band, bandOfRows, traceEdge } from "../ast/shapes/band";
 import { setGroupCell } from "../ast/groupCell";
 import { GoFishNode } from "../ast/_node";
 import {
@@ -22,7 +22,7 @@ import {
 } from "../lib";
 import { linear, monotone } from "../families/curve";
 import { add, constant, reparameterize, scale } from "../ast/fun";
-import { pathToSVGPath } from "../path";
+import { pathOfTrace, pathToSVGPath } from "../path";
 
 let passed = 0;
 let failed = 0;
@@ -175,13 +175,13 @@ console.log("# path: exact segments");
     monotone(),
     undefined
   );
-  const path = edgePath(edges.upper, (t, v) => [t, v]);
+  const path = pathOfTrace(traceEdge(edges.upper, (t, v) => [t, v]));
   ok(
     "a cubic curve is drawn as one Bézier per piece",
     path.length === 2 && path.every((s) => s.type === "bezier"),
     JSON.stringify(path.map((s) => s.type))
   );
-  const straight = edgePath(edges.lower, (t, v) => [t, v]);
+  const straight = pathOfTrace(traceEdge(edges.lower, (t, v) => [t, v]));
   ok(
     "a straight edge is drawn as lines",
     straight.every((s) => s.type === "line")
@@ -208,7 +208,7 @@ console.log("# path: exact segments");
   const sigma = 480 / (84 * 36e5);
   const along = reparameterize(edges.upper, sigma, -sigma * start);
   const px = add(scale(along, -20), constant(122.6667, along.domain));
-  const path = edgePath(px, (u, v) => [u, v]);
+  const path = pathOfTrace(traceEdge(px, (u, v) => [u, v]));
   ok(
     "a continuous curve in large units draws no jump at its knots",
     path.length === 84 && path.every((s) => s.type === "bezier"),

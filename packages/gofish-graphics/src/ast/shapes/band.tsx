@@ -30,10 +30,12 @@ import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import {
   curve as bezierCurve,
   mapPathPoints,
-  reversePath,
+  pathOfTrace,
+  reverseSegment,
   segment,
   transformPath,
-  type Path,
+  type PathSegment,
+  type PathTrace,
   type Point,
 } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
@@ -43,20 +45,19 @@ import { pxOf, type AxisScale } from "../domain";
 import {
   breakpoints,
   constant,
+  extent,
   lowerEnvelope,
-  maximum,
-  minimum,
   record,
   reparameterize,
   restrict,
-  scale,
   add,
+  affine,
+  polyOf,
   shiftPoly,
   through,
   type Fun,
   type Interval,
   type ParameterCurve,
-  type Piece,
   upperEnvelope,
 } from "../fun";
 import {
@@ -93,6 +94,13 @@ import { DEFAULT_TONE } from "../roles";
  *  units, over one domain (the parameter's extent). */
 export type BandEdges = { lower: Fun<number>; upper: Fun<number> };
 
+/** The rows a band is drawn through and their parameter values, one for one,
+ *  in ascending order of the parameter. */
+export type BandRows = {
+  readonly rows: readonly unknown[];
+  readonly t: Float64Array;
+};
+
 export type BandProps = {
   /** The axis the parameter runs along: 0 for `x`, 1 for `y`. The values
    *  run along the other. */
@@ -110,10 +118,10 @@ export type BandProps = {
    *  (`rect.inset`). The box is the band's own (ink only). A closed band
    *  only. */
   inset?: number;
-  /** The rows the band is drawn through, each at its parameter value, in
-   *  order ({@link bandOfRows}); none when its edges are functions
+  /** The rows the band is drawn through, in order, and each one's parameter
+   *  value ({@link bandOfRows}); none when its edges are functions
    *  ({@link bandOfFunctions}). */
-  rows?: readonly { row: unknown; t: number }[];
+  rows?: BandRows;
   /** What the parameter's and the values' columns measure, read into
    *  units in the type walk. An amount's units are those of a difference of
    *  its values, as a rect's data size is (`magnitude`). */
@@ -138,23 +146,11 @@ const crossSectionOfEdges = ({ lower, upper }: BandEdges): Fun<Interval> =>
 
 /** The smallest and largest value of two edges, which are one function for a
  *  path. */
-const hullOfEdges = ({ lower, upper }: BandEdges): [number, number] =>
-  lower === upper
-    ? [minimum(upper), maximum(upper)]
-    : [
-        Math.min(minimum(lower), minimum(upper)),
-        Math.max(maximum(lower), maximum(upper)),
-      ];
-
-/** `f` with its values read through `v ↦ k·v + c`. */
-const mapValues = (f: Fun<number>, k: number, c: number): Fun<number> =>
-  c === 0 ? scale(f, k) : add(scale(f, k), constant(c, f.domain));
-
-/** A piece's polynomial over `w` in [0, 1] across the piece (`u = from +
- *  w · (to − from)`), lowest power first. */
-const overUnit = (p: Piece<number>): number[] => {
-  const h = p.to - p.from;
-  return shiftPoly(p.coeffs, p.from - p.at0).map((d, k) => d * h ** k);
+const hullOfEdges = ({ lower, upper }: BandEdges): [number, number] => {
+  const { min, max } = extent(upper);
+  if (lower === upper) return [min, max];
+  const other = extent(lower);
+  return [Math.min(other.min, min), Math.max(other.max, max)];
 };
 
 /** Whether a piece's end, read from its own polynomial, is the point the
@@ -171,56 +167,61 @@ const meets = (p: Point, q: Point): boolean => {
 };
 
 /**
- * The path an exact edge draws, through `point(u, v)`: a line for each
- * piece of degree 0 or 1, a cubic Bézier for each piece of degree 2 or 3,
- * and a straight jump where one piece ends at a different value than the
+ * The path an edge draws, through `point(u, v)`. An exact edge is a line for
+ * each piece of degree 0 or 1, a cubic Bézier for each piece of degree 2 or
+ * 3, and a straight jump where one piece ends at a different value than the
  * next starts (a step). An affine `point` keeps it exact. Pieces that meet
  * share the point they meet at, so the path is one stroke there (a path
- * whose next segment starts elsewhere has a gap: `pathToSVGPath`).
+ * whose next segment starts elsewhere has a gap: `pathToSVGPath`). An opaque
+ * edge is sampled ({@link sampledEdge}).
  */
-export function edgePath(
-  f: Fun<number>,
-  point: (u: number, v: number) => Point
-): Path {
-  if (f.pieces === undefined) return sampledEdgePath(f, point);
-  const out: Path = [];
-  let at: Point | undefined;
-  /** Where the next piece starts: the point the path is at when `p` meets
-   *  it, else `p`, reached by a jump. */
-  const jumpTo = (p: Point): Point => {
-    if (at !== undefined && meets(at, p)) return at;
-    if (at !== undefined) out.push(segment(at, p));
-    return (at = p);
-  };
-  for (const p of f.pieces) {
-    if (p.from === p.to) {
-      jumpTo(point(p.from, p.coeffs[0]));
-      continue;
+export const traceEdge =
+  (f: Fun<number>, point: (u: number, v: number) => Point): PathTrace =>
+  (draw) => {
+    if (f.pieces === undefined) return sampledEdge(f, point, draw);
+    const { from, to, at0, terms, coeffs } = f.pieces;
+    const [a0, a1, a2, a3] = coeffs;
+    let at: Point | undefined;
+    /** Where the next piece starts: the point the path is at when `p` meets
+     *  it, else `p`, reached by a jump. */
+    const jumpTo = (p: Point): Point => {
+      if (at !== undefined && meets(at, p)) return at;
+      if (at !== undefined) draw(segment(at, p));
+      return (at = p);
+    };
+    for (let i = 0; i < from.length; i++) {
+      const u0 = from[i];
+      if (u0 === to[i]) {
+        jumpTo(point(u0, a0[i]));
+        continue;
+      }
+      if (terms[i] > 4)
+        throw new Error(
+          `[gofish] band: an edge piece of degree ${terms[i] - 1} cannot be ` +
+            `drawn; pieces are at most cubic.`
+        );
+      // The piece's polynomial about its start, then over w in [0, 1] across
+      // the piece (u = u0 + w · h).
+      const h = to[i] - u0;
+      let [c0, c1, c2, c3] = [a0[i], a1?.[i] ?? 0, a2?.[i] ?? 0, a3?.[i] ?? 0];
+      if (u0 !== at0[i])
+        [c0, c1, c2, c3] = shiftPoly([c0, c1, c2, c3], u0 - at0[i]);
+      const [d0, d1, d2, d3] = [c0, c1 * h, c2 * h ** 2, c3 * h ** 3];
+      const start = jumpTo(point(u0, d0));
+      const end = point(to[i], d0 + d1 + d2 + d3);
+      if (terms[i] <= 2) draw(segment(start, end));
+      else
+        draw(
+          bezierCurve(
+            start,
+            point(u0 + h / 3, d0 + d1 / 3),
+            point(u0 + (2 * h) / 3, d0 + (2 * d1) / 3 + d2 / 3),
+            end
+          )
+        );
+      at = end;
     }
-    const d = overUnit(p);
-    if (d.length > 4)
-      throw new Error(
-        `[gofish] band: an edge piece of degree ${d.length - 1} cannot be ` +
-          `drawn; pieces are at most cubic.`
-      );
-    const [d0 = 0, d1 = 0, d2 = 0, d3 = 0] = d;
-    const h = p.to - p.from;
-    const start = jumpTo(point(p.from, d0));
-    const end = point(p.to, d0 + d1 + d2 + d3);
-    if (d.length <= 2) out.push(segment(start, end));
-    else
-      out.push(
-        bezierCurve(
-          start,
-          point(p.from + h / 3, d0 + d1 / 3),
-          point(p.from + (2 * h) / 3, d0 + (2 * d1) / 3 + d2 / 3),
-          end
-        )
-      );
-    at = end;
-  }
-  return out;
-}
+  };
 
 /** How far a drawn opaque edge may stray from the function, in pixels: half
  *  a pixel, as the resampling under a coordinate transform reads it
@@ -233,20 +234,20 @@ const EDGE_STEP = 10;
 const EDGE_DEPTH = 16;
 
 /**
- * The path an opaque edge draws, through `point(u, v)` with `u` and `v` in
+ * Draw an opaque edge through `point(u, v)` with `u` and `v` in
  * pixels: a polyline whose vertices are on the function, split until each
  * segment's midpoint is within {@link EDGE_TOLERANCE} of the function there
  * and no segment is longer than {@link EDGE_STEP} along the parameter. It
  * starts at every knot, where the function may bend sharply.
  */
-function sampledEdgePath(
+function sampledEdge(
   f: Fun<number>,
-  point: (u: number, v: number) => Point
-): Path {
+  point: (u: number, v: number) => Point,
+  draw: (seg: PathSegment) => void
+): void {
   const at = (u: number): Point => point(u, f.at(u));
   const starts = breakpoints(f);
-  if (starts.length < 2) return [];
-  const out: Path = [];
+  if (starts.length < 2) return;
   const split = (
     u0: number,
     p0: Point,
@@ -265,7 +266,7 @@ function sampledEdgePath(
     ) {
       split(u0, p0, um, pm, depth - 1);
       split(um, pm, u1, p1, depth - 1);
-    } else out.push(segment(p0, p1));
+    } else draw(segment(p0, p1));
   };
   let prev = at(starts[0]);
   for (let i = 1; i < starts.length; i++) {
@@ -273,16 +274,16 @@ function sampledEdgePath(
     split(starts[i - 1], prev, starts[i], next, EDGE_DEPTH);
     prev = next;
   }
-  return out;
 }
 
 /** What layout leaves for lowering and geometry: the edges in the node's
- *  local pixels (along the parameter from 0) and the path they draw, in the
- *  node's axis order, and the point of each row a line is drawn through. */
+ *  local pixels (along the parameter from 0), the path they draw, in the
+ *  node's axis order, and the point of each row a line is drawn through. The
+ *  path and the points are worked out from the edges when they are read. */
 type LaidOutBand = {
   edges: BandEdges;
-  path: Path;
-  points: { row: unknown; at: Point }[];
+  path: PathTrace;
+  points: () => { row: unknown; at: Point }[];
 };
 
 export const Band = ({
@@ -331,24 +332,26 @@ export const Band = ({
   };
   /** The path two edges draw: the upper edge, and for a band the lower
    *  edge back, closed across each end. */
-  const pathOf = (e: BandEdges): Path => {
-    const upper = edgePath(e.upper, point);
+  const pathOf = (e: BandEdges): PathTrace => {
+    const upper = traceEdge(e.upper, point);
     if (!closed) return upper;
-    const lower = edgePath(e.lower, point);
-    // A band of one row has no width: there is nothing to fill.
-    if (upper.length === 0 || lower.length === 0) return [];
-    const startOf = (path: Path): Point =>
-      path[0].type === "line" ? path[0].points[0] : path[0].start;
-    const endOf = (path: Path): Point => {
-      const seg = path[path.length - 1];
-      return seg.type === "line" ? seg.points[1] : seg.end;
+    return (draw) => {
+      const lower = pathOfTrace(traceEdge(e.lower, point));
+      // A band of one row has no width: there is nothing to fill.
+      if (lower.length === 0) return;
+      let start: Point | undefined;
+      let end: Point | undefined;
+      upper((seg) => {
+        start ??= startOf(seg);
+        end = endOf(seg);
+        draw(seg);
+      });
+      if (start === undefined || end === undefined) return;
+      draw(segment(end, endOf(lower[lower.length - 1])));
+      for (let i = lower.length - 1; i >= 0; i--)
+        draw(reverseSegment(lower[i]));
+      draw(segment(startOf(lower[0]), start));
     };
-    return [
-      ...upper,
-      segment(endOf(upper), endOf(lower)),
-      ...reversePath(lower),
-      segment(startOf(lower), startOf(upper)),
-    ];
   };
 
   const node: GoFishNode = new GoFishNode(
@@ -425,7 +428,7 @@ export const Band = ({
         const sheared = (f: Fun<number>): Fun<number> =>
           shear === undefined ? f : add(f, restrict(shear, f.domain));
         const local = (f: Fun<number>): Fun<number> =>
-          mapValues(
+          affine(
             reparameterize(sheared(f), along.sigma, along.originPx - start),
             k,
             c
@@ -451,15 +454,18 @@ export const Band = ({
         // pointer anywhere inside it is on it), described as a whole, so it
         // gives none.
         const { min: u0, max: u1 } = px.upper.domain;
-        const points = closed
-          ? []
-          : (rows ?? []).map(({ row, t }) => {
-              const u = Math.min(u1, Math.max(u0, pxOf(along, t) - start));
-              return { row, at: point(u, px.upper.at(u)) };
-            });
+        const drawn = closed ? undefined : rows;
+        const points = () =>
+          (drawn?.rows ?? []).map((row, i) => {
+            const u = Math.min(
+              u1,
+              Math.max(u0, pxOf(along, drawn!.t[i]) - start)
+            );
+            return { row, at: point(u, px.upper.at(u)) };
+          });
         const renderData: LaidOutBand = {
           edges: ink ?? px,
-          path: ink === undefined ? [] : pathOf(ink),
+          path: ink === undefined ? () => {} : pathOf(ink),
           points,
         };
         return {
@@ -484,19 +490,23 @@ export const Band = ({
         const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
           resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
-        const placed = mapPathPoints(path, local);
         // Under a coordinate transform the exact path is resampled through
         // it, adaptively, to half a pixel; with none it is drawn as it is.
         const warped =
           coordinateTransform && coordinateTransform.type !== "linear"
             ? coordinateTransform
             : undefined;
-        const drawn = warped
-          ? transformPath(placed, warped, { resample: true })
-          : placed;
+        const d = warped
+          ? pathToPixelSVG(
+              transformPath(mapPathPoints(pathOfTrace(path), local), warped, {
+                resample: true,
+              }),
+              toPixel
+            )
+          : pathToPixelSVG(path, (p) => toPixel(local(p)));
         const item: DisplayList.DisplayItem = {
           kind: "path",
-          d: pathToPixelSVG(drawn, toPixel),
+          d,
           datum: node.datum,
           role: roleFor(node.datum),
           style: lowerStyle({
@@ -510,10 +520,9 @@ export const Band = ({
         };
         // Each row's point, drawn as the path is: placed, through the
         // coordinate transform, to pixels.
-        if (points.length > 0)
-          setDrawnRowPoints(
-            item,
-            points.map(({ row, at }) => {
+        if (!closed && rows !== undefined)
+          setDrawnRowPoints(item, () =>
+            points().map(({ row, at }) => {
               const placedAt = local(at);
               const [x, y] = toPixel(
                 warped ? warped.transform(placedAt) : placedAt
@@ -529,12 +538,18 @@ export const Band = ({
         return {
           box,
           rowPoints: () =>
-            points.map(({ row, at }) => ({
+            points().map(({ row, at }) => ({
               row,
               at: orderToPixel([at], node.yFrame.direction)[0],
             })),
           outline: (tolerance) => [
-            pathOutline(path, tolerance, node.yFrame.direction, closed, paint),
+            pathOutline(
+              pathOfTrace(path),
+              tolerance,
+              node.yFrame.direction,
+              closed,
+              paint
+            ),
           ],
           crossSection: (on) =>
             on === across ? crossSectionOfEdges(px) : boxCrossSection(box, on),
@@ -546,6 +561,11 @@ export const Band = ({
   if (!closed && rows !== undefined) node.throughRows = true;
   return node;
 };
+
+const startOf = (seg: PathSegment): Point =>
+  seg.type === "line" ? seg.points[0] : seg.start;
+const endOf = (seg: PathSegment): Point =>
+  seg.type === "line" ? seg.points[1] : seg.end;
 
 /** Edges in local pixels drawn in by `inset`: `inset` in from each end of
  *  the parameter. The values are not drawn in: the lower edge stays on the
@@ -578,30 +598,40 @@ const edgesOf = (
  *  accessor. */
 type Channel = { name: string; accessor: unknown };
 
+/** The rows whose parameter is in `over`. */
+const rowsWithin = ({ rows, t }: BandRows, over: Interval): BandRows => {
+  let start = 0;
+  while (start < t.length && t[start] < over.min) start++;
+  let end = t.length;
+  while (end > start && t[end - 1] > over.max) end--;
+  return { rows: rows.slice(start, end), t: t.subarray(start, end) };
+};
+
 /** The map `t ↦ a·t + b` that `f` is, when it is exact and one line over its
  *  whole domain: what a position channel at the mark's parameter must be
  *  for its cross-sections to be functions of the position (the identity of
  *  `domain()` is one, with `a = 1`, `b = 0`). */
 function affineOf(f: Fun<number>): { a: number; b: number } | undefined {
   if (f.pieces === undefined) return undefined;
-  const spans = f.pieces.filter((p) => p.from !== p.to);
-  if (spans.length === 0) return undefined;
-  const lineOf = (p: Piece<number>) => {
-    const [c0, c1 = 0, ...rest] = p.coeffs;
+  const p = f.pieces;
+  const { from, to } = p;
+  const lineOf = (i: number) => {
+    const [c0, c1 = 0, ...rest] = polyOf(p, i);
     return rest.some((c) => c !== 0)
       ? undefined
-      : { a: c1, b: c0 - c1 * p.at0 };
+      : { a: c1, b: c0 - c1 * p.at0[i] };
   };
-  const line = lineOf(spans[0]);
+  const first = from.findIndex((t, i) => t !== to[i]);
+  const line = first < 0 ? undefined : lineOf(first);
   if (line === undefined) return undefined;
   const on = (t: number, v: number) =>
     Math.abs(line.a * t + line.b - v) <= 1e-12 * Math.max(1, Math.abs(v));
   // Every piece is the same line: each span's ends, and each point piece's
   // value, lie on it.
-  for (const p of f.pieces) {
-    const l = lineOf(p);
+  for (let i = 0; i < from.length; i++) {
+    const l = lineOf(i);
     if (l === undefined) return undefined;
-    if (!on(p.from, l.a * p.from + l.b) || !on(p.to, l.a * p.to + l.b))
+    if (!on(from[i], l.a * from[i] + l.b) || !on(to[i], l.a * to[i] + l.b))
       return undefined;
   }
   return line;
@@ -733,7 +763,7 @@ export function bandOfRows(
         lower: restrict(whole.edges.lower, over),
         upper: restrict(whole.edges.upper, over),
       },
-      rows: whole.rows?.filter(({ t }) => t >= over.min && t <= over.max),
+      rows: whole.rows && rowsWithin(whole.rows, over),
     };
   }
   const read = (c: Channel) => {
@@ -765,11 +795,16 @@ export function bandOfRows(
         `between to draw a curve over. Use a numeric or time column, or the ` +
         `connector form (${mark}() after a spread or scatter over the levels).`
     );
-  const points: { row: unknown; t: number; v: number }[] = [];
-  rows.forEach((row, i) => {
+  // The rows that have both values, by index, and their values as columns.
+  let kept = new Uint32Array(rows.length);
+  let ts = new Float64Array(rows.length);
+  let vs = new Float64Array(rows.length);
+  let n = 0;
+  let ascending = true;
+  for (let i = 0; i < rows.length; i++) {
     const ti = t.values[i];
     const vi = v.values[i];
-    if (isMissing(ti) || isMissing(vi)) return;
+    if (isMissing(ti) || isMissing(vi)) continue;
     if (typeof ti !== "number")
       throw new Error(
         `[gofish] ${mark}({ ${parameter.name} }): the parameter must be a ` +
@@ -783,22 +818,33 @@ export function bandOfRows(
         `[gofish] ${mark}({ ${value.name} }): the values must be numbers, ` +
           `but a row${where} has ${JSON.stringify(vi)}.`
       );
-    if (Number.isNaN(ti) || Number.isNaN(vi)) return;
-    points.push({ row, t: ti, v: vi });
-  });
-  if (points.length === 0)
+    if (Number.isNaN(ti) || Number.isNaN(vi)) continue;
+    if (n > 0 && ti < ts[n - 1]) ascending = false;
+    kept[n] = i;
+    ts[n] = ti;
+    vs[n++] = vi;
+  }
+  if (n === 0)
     throw new Error(
       `[gofish] ${mark}: no row${where} has both a ` +
         `${parameter.name} and a ${value.name}, so there is nothing to draw.`
     );
-  points.sort((a, b) => a.t - b.t);
+  [kept, ts, vs] = [kept.subarray(0, n), ts.subarray(0, n), vs.subarray(0, n)];
+  if (!ascending) {
+    const order = Uint32Array.from(ts, (_, i) => i).sort(
+      (i, j) => ts[i] - ts[j]
+    );
+    [kept, ts, vs] = [
+      order.map((i) => kept[i]),
+      Float64Array.from(order, (i) => ts[i]),
+      Float64Array.from(order, (i) => vs[i]),
+    ];
+  }
   const zone = t.column.type?.HasUnit?.zone;
-  for (let i = 1; i < points.length; i++)
-    if (points[i].t === points[i - 1].t) {
+  for (let i = 1; i < n; i++)
+    if (ts[i] === ts[i - 1]) {
       const at =
-        zone === undefined
-          ? String(points[i].t)
-          : new Date(points[i].t).toISOString();
+        zone === undefined ? String(ts[i]) : new Date(ts[i]).toISOString();
       throw new Error(
         `[gofish] ${mark}({ ${parameter.name} }): two rows${where} are at ` +
           `${parameter.name} = ${at}, and a ${mark} has one value at each ` +
@@ -807,13 +853,14 @@ export function bandOfRows(
           `first with derive.`
       );
     }
-  const curveThrough = through(
-    points.map((p) => p.t),
-    points.map((p) => p.v),
-    curve
-  );
   return {
-    ...edgesOf(curveThrough, value.kind, t.quantity, v.quantity),
-    rows: points.map(({ row, t }) => ({ row, t })),
+    ...edgesOf(through(ts, vs, curve), value.kind, t.quantity, v.quantity),
+    rows: {
+      rows:
+        ascending && n === rows.length
+          ? rows
+          : Array.from(kept, (i) => rows[i]),
+      t: ts,
+    },
   };
 }

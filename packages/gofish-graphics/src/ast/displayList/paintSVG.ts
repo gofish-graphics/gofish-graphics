@@ -19,6 +19,11 @@ import { getLiveSlots, type LiveSlots } from "../../interaction/liveSlots";
  *  chart never breaks another's defs. */
 let defIdCounter = 0;
 
+/** How long a path's data may be to be written in the markup. The browser
+ *  reads an attribute's text in markup many times slower than it takes the
+ *  same text from `setAttribute`, which only a long one gains from. */
+const LONGEST_IN_MARKUP = 1 << 16;
+
 /**
  * `items` as a new `<svg>`, not yet in the page. `interactive` is
  * `PaintOptions.interactive`. The live channels are render effects of the
@@ -28,16 +33,22 @@ export function paintSVG(
   items: readonly DisplayList.DisplayItem[],
   interactive: boolean
 ): SVGSVGElement {
-  // The items with live channels, in the order they are written. Each one's
-  // element is tagged with its index, only until it is found below.
-  const live: { kind: DisplayList.DisplayItemKind; slots: LiveSlots }[] = [];
+  // The items with live channels or with path data set apart from the
+  // markup, in the order they are written. Each one's element is tagged with
+  // its index, only until it is found below.
+  const tagged: { item: DisplayList.DisplayItem; slots?: LiveSlots }[] = [];
+  const isApart = (item: DisplayList.PathItem): boolean =>
+    item.d.length > LONGEST_IN_MARKUP;
   const { markup, defs } = DisplayList.paintItems(items, {
     nextId: (kind) => `gf-${kind}-${defIdCounter++}`,
     interactive,
     slot: (item) => {
       const slots = getLiveSlots(item);
-      return slots && live.push({ kind: item.kind, slots }) - 1;
+      const apart = item.kind === "path" && isApart(item);
+      if (slots === undefined && !apart) return undefined;
+      return tagged.push({ item, slots }) - 1;
     },
+    pathData: (item) => (isApart(item) ? "" : item.d),
   });
   // The markup is parsed with its `<svg>` around it, so that every DOM puts
   // the elements in the SVG namespace (happy-dom, which the tests use, reads
@@ -45,11 +56,12 @@ export function paintSVG(
   const holder = document.createElement("div");
   holder.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`;
   const svg = holder.firstChild as SVGSVGElement;
-  if (live.length === 0) return svg;
+  if (tagged.length === 0) return svg;
   for (const el of svg.querySelectorAll("[data-gf-slot]")) {
-    const { kind, slots } = live[Number(el.getAttribute("data-gf-slot"))];
+    const { item, slots } = tagged[Number(el.getAttribute("data-gf-slot"))];
     el.removeAttribute("data-gf-slot");
-    patchLive(el, kind, slots, defs.patternIds);
+    if (item.kind === "path" && isApart(item)) el.setAttribute("d", item.d);
+    if (slots) patchLive(el, item.kind, slots, defs.patternIds);
   }
   return svg;
 }
