@@ -11,6 +11,7 @@ import "./interactionDomSetup";
 import { createRoot, createSignal } from "solid-js";
 import type { DisplayList } from "gofish-ir";
 import { paintSVG } from "../ast/displayList/paintSVG";
+import { patchSVG } from "../ast/displayList/patchSVG";
 import { setLiveSlots } from "../interaction/liveSlots";
 
 let passed = 0;
@@ -282,6 +283,57 @@ console.log("# two charts on a page");
     ({ svg }) => svg.querySelector("pattern")!.id
   );
   check("never share a def id", ids[0] !== ids[1], ids);
+}
+
+console.log("# patchSVG: an item that stays keeps its element");
+{
+  const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map((id) => rect({ id }));
+  const { svg, patch, dispose } = createRoot((dispose) => {
+    const first = [a, b, c];
+    const svg = paintSVG(first, true);
+    return { svg, patch: patchSVG(svg, first, true), dispose };
+  });
+  const byId = () => new Map([...svg.children].map((el) => [el.getAttribute("data-gf-id"), el]));
+  const order = () => [...byId().keys()].join("");
+  const first = byId();
+  const kept = (ids: string) => [...ids].every((id) => byId().get(id) === first.get(id));
+  patch([a, b, c, d]);
+  check("one after the rest", order() === "abcd" && kept("abc"), order());
+  patch([a, b, c, e]);
+  check("in place of it", order() === "abce" && kept("abc"), order());
+  patch([a, d, c]);
+  check("in the middle", order() === "adc" && kept("ac"), order());
+  patch([d, a, e, c, b]);
+  check("on both sides of one that stays", order() === "daecb" && kept("ac"), order());
+  patch([]);
+  check("none", svg.children.length === 0, svg.outerHTML);
+
+  // One with a def and a live channel: both come and go with it.
+  const [fill, setFill] = createSignal("red");
+  let reads = 0;
+  const live = rect({
+    style: {
+      stroke: { kind: "pattern", unit: [rect()], w: 5, h: 5, origin: [0, 0] },
+    },
+  });
+  setLiveSlots(live, { fill: () => (reads++, fill()) });
+  patch([a, live, b]);
+  const el = svg.children[2];
+  setFill("green");
+  check(
+    "a live channel is live",
+    svg.children.length === 4 && el.getAttribute("fill") === "green",
+    svg.outerHTML
+  );
+  patch([a, b]);
+  const last = reads;
+  setFill("blue");
+  check("and stops with its element", svg.children.length === 2 && reads === last, [svg.outerHTML, reads, last]);
+  patch([a, live, b]);
+  const again = reads;
+  dispose();
+  setFill("red");
+  check("and with the owner", reads === again, [reads, again]);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
