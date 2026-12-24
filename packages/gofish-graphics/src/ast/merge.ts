@@ -25,7 +25,7 @@
  * plain mean.
  */
 import { Frontend } from "gofish-ir";
-import { readerOf, recordsOf } from "./rowTable";
+import { readerOf, recordsOf, rowObjectsOf } from "./rowTable";
 import type { Merge } from "../families/merge";
 import { isCycleStep } from "./cells";
 import { withKindValues } from "./strategyKind";
@@ -374,7 +374,7 @@ export function checkTableMerges(
  * names a pair of rows that disagree.
  */
 export function checkConstantMerges(
-  rows: readonly unknown[],
+  list: readonly unknown[],
   written: readonly unknown[],
   keys: readonly string[],
   types: ColumnTypes,
@@ -386,6 +386,7 @@ export function checkConstantMerges(
       if (declared(type, key).kind !== "constant") return;
       const others = keys.flatMap((_, i) => (i === j ? [] : [i]));
       const seen = new Map<string, number>();
+      const rows = rowObjectsOf(list);
       rows.forEach((r, i) => {
         if (r == null || typeof r !== "object") return;
         const row = r as Record<string, unknown>;

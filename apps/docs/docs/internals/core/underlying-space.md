@@ -3308,6 +3308,7 @@ the list has a table:
 | `valuesOf`                     | a column's values over a group, for folds and domains |
 | `numbersOf`                    | a column's numbers over a group, for bins             |
 | `readerOf`                     | one value at a time, for filters, key checks          |
+| `rowObjectsOf`                 | the rows, for a function handed one row at a time     |
 | `firstOf`                      | the first row's value, for a color or a position      |
 | `distinctOf`                   | a path's values over a group (`projectBy`)            |
 | `rowIdsOf`, `joined`, `subset` | which rows two lists share, and lists made of them    |
@@ -3323,7 +3324,11 @@ converted when it is first read (`arrow.ts` for an Arrow table), and
 length that makes its rows the first time an item is read, and is that plain
 array from then on. Which rows a group of such a list holds is computed the
 first time a reader asks, for all the groups of the split at once. Each row is made once, so every list that holds a row
-holds the same object. A chart with no callback never makes any.
+holds the same object. A chart with no callback never makes any. A callback
+that is handed one row at a time (a `by` function, a channel function, a
+`filter` predicate) gets it from the table (`rowObjectsOf`), and the list stays
+columns. Such a function must not change its row: the columns were read without
+it, so a sum after it would not see the change.
 
 A table must not outlive a change to the rows. `applySchema` makes the table of
 a list of rows, where data enters a chart or comes out of a `derive`, and never

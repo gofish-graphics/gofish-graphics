@@ -85,6 +85,7 @@ import type { BlendMode } from "../blendMode";
 import { evalFieldValues, isMissing } from "../fieldExpr";
 import { resolveColumn } from "../channels";
 import { groupFun } from "../groupExpr";
+import { rowObjectsOf } from "../rowTable";
 import { setDrawnRowPoints } from "../displayList/drawnRowPoints";
 import { cellOn } from "../groupCell";
 import { DEFAULT_TONE } from "../roles";
@@ -766,7 +767,7 @@ export function bandOfRows(
         `connector form (${mark}() after a spread or scatter over the levels).`
     );
   const points: { row: unknown; t: number; v: number }[] = [];
-  rows.forEach((row, i) => {
+  rowObjectsOf(rows).forEach((row, i) => {
     const ti = t.values[i];
     const vi = v.values[i];
     if (isMissing(ti) || isMissing(vi)) return;

@@ -1,4 +1,5 @@
 import { squareSwatch } from "./rect";
+import { rowObjectsOf } from "../rowTable";
 import { getColumnTypes, setColumnTypes } from "../schema";
 import { impliedExtents, literalBoxExtents } from "../extent";
 import {
@@ -285,7 +286,7 @@ export const polygon = (opts: PolygonMarkProps): NameableMark<any> => {
     const layerContext = markContext(given);
     const types = getColumnTypes(rows);
     const nodes = await Promise.all(
-      rows.map(async (row) => {
+      rowObjectsOf(rows).map(async (row) => {
         const ring = row?.[field];
         // Validates the ring COLUMN's value type (a field-bound `points`
         // column holds coordinate arrays), not the shape of the data.

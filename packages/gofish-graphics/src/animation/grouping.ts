@@ -19,7 +19,7 @@ import {
   type SplitKey,
 } from "../ast/datumProjection";
 import { isChunk } from "../ast/data";
-import { joined } from "../ast/rowTable";
+import { joined, rowObjectsOf } from "../ast/rowTable";
 import { copyColumnTypes } from "../ast/schema";
 
 export function groupEntries<C>(
@@ -50,7 +50,7 @@ export function groupEntries<C>(
   const rowKey = splitKeyFn(by, allRows);
   const keyOf = (rows: unknown[]): SplitKey | undefined => {
     if (typeof by !== "function") return rowKey(rows, 0);
-    const keys = new Set(rows.map((row, i) => rowKey(row, i)));
+    const keys = new Set(rowObjectsOf(rows).map((row, i) => rowKey(row, i)));
     return keys.size === 1 ? [...keys][0] : undefined;
   };
   children.forEach((child, i) => {
