@@ -141,7 +141,8 @@ export function paintLayers(
       (wantsCanvas(item, interactive, renderer)
         ? canvasDrawing(item)
         : undefined);
-    // What a blend mode mixes with is what is under it in its own `<svg>`.
+    // In Firefox, as in the SVG 2 spec, a blend mode mixes only with what is
+    // under it in its own `<svg>`. Chromium and WebKit reach the layers under.
     const mixed = next.findLastIndex(blends);
     const runs = runsOf(next, (item, i) =>
       i < mixed ? undefined : drawingOf(item)
