@@ -95,7 +95,7 @@ import { walkItems } from "../interaction/runtime";
 import { readLive, sharedDecision } from "../interaction/live";
 import type { LiveValue } from "../interaction/live";
 import type { AnimationRule } from "../animation/paint";
-import { GoFishRef, innermostSpace } from "./_ref";
+import { GoFishRef, innermostSpace, type MarkAt } from "./_ref";
 import { union, type BoundingBox } from "../util/bbox";
 import { getScopeRegistry, type GlyphRoom } from "./solver/scopes";
 import { GoFishAST } from "./_ast";
@@ -668,12 +668,13 @@ export type RenderSession = {
    *  label under a coordinate transform reads its mark's here, to place
    *  itself against what the mark drew (`labels/labelNode.tsx`). */
   drawn?: WeakMap<GoFishNode, DisplayList.DisplayItem[]>;
-  /** Set by a coordinate space while its content lowers: the nodes it
-   *  leaves undrawn, with their subtrees, because they lie past its frame
+  /** Set by a coordinate space while its content lowers: the ids of
+   *  the nodes it leaves undrawn, with their subtrees, and of the rows it
+   *  leaves out of a node that holds several (`GoFishNode.rowId`), because they lie past its frame
    *  or face away from the reader. A label placed against its mark draws
    *  nothing when its mark is among them (`labels/labelNode.tsx`); a mark
    *  that draws nothing of its own (a blank, a hidden mark) is not. */
-  culled?: WeakSet<GoFishNode>;
+  culled?: ReadonlySet<string>;
   /** The σ-scope registry: the one place σ / posScale is derived,
    *  shared by every scope root in this render. Created on first use
    *  (`getScopeRegistry`). */
@@ -1559,26 +1560,33 @@ export class GoFishNode {
    *  paints are bound in this node's scope ({@link dataPaints}), and
    *  `layoutPatterns` lays them out. */
   public patterns: readonly ResolvedPattern[];
-  /** The style of the first item this node painted itself that puts down
-   *  paint (a fill or a stroke), at rest, before any paint-time animation.
-   *  Cleared by every `layout()` and set by the node's first lowering after
-   *  it, so it is never stale; undefined while the node has painted nothing
+  /** By row, the style of the first item this node painted itself that puts
+   *  down paint (a fill or a stroke), at rest, before any paint-time
+   *  animation. Cleared by every `layout()` and set by the node's first lowering after
+   *  it, so it is never stale; undefined while the row has painted nothing
    *  (not yet lowered, silenced, or no own paint, as on a compositor). Its
    *  labels lower after it and read it (see `autoLabelColorForStyle`). */
-  public paintedStyle?: DisplayList.Style;
+  private _paintedStyles: (DisplayList.Style | undefined)[] = [];
+  public paintedStyle(row = 0): DisplayList.Style | undefined {
+    return this._paintedStyles[row];
+  }
   public _labels?: LabelSpec[];
   /** Where a `.label()` with no `placement` goes (see the constructor). */
   public labelPlacement?: LabelPlacement | "outline";
-  /** Nodes that belong to this node as a mark but live OUTSIDE its subtree:
+  /** By row, nodes that belong to this node as a mark but live OUTSIDE its subtree:
    *  today the label `Text`s the label pass seats for it in the tier above
    *  (`labels/elaborate.tsx`), which stay out of the subtree so they never
    *  inflate this node's box. Whoever takes the mark over (a
    *  `time.transition()`) takes these with it. */
-  public _attachments?: GoFishNode[];
+  private _attachments?: Map<number, GoFishNode[]>;
+  /** What is attached to row `row` of this node ({@link INTERNAL_attach}). */
+  public attachments(row = 0): readonly GoFishNode[] {
+    return this._attachments?.get(row) ?? [];
+  }
   /** The mark this node is attached to (the inverse of `_attachments`), set
    *  by {@link INTERNAL_attach}. An attached label paints under its mark's
    *  animation (see {@link INTERNAL_animate}). */
-  public _attachedTo?: GoFishNode;
+  public _attachedTo?: MarkAt;
   /** Paint-time animation, by row (see {@link INTERNAL_animate}); undefined on
    *  the static path. */
   public __gfAnimate?: (AnimationRule | undefined)[];
@@ -4575,7 +4583,7 @@ export class GoFishNode {
     this.pointSize = ink;
     if (this.rowCount > 1) this.joinRows(layRow);
     this._geometry = undefined;
-    this.paintedStyle = undefined;
+    this._paintedStyles = [];
 
     // Seed the per-axis ledger from this node's own layout: the `size` is
     // frame-invariant, and a self-placed node (`translate` defined) also records
@@ -5344,12 +5352,15 @@ export class GoFishNode {
    * Record that `node` belongs to this node as a mark though it lives outside
    * its subtree (a label the label pass seats in the tier above), in both
    * directions: `this._attachments` lists it, and `node._attachedTo` names
-   * this node. Whoever takes the mark over (a `time.transition()`) takes its
+   * this node, and which of its rows when it holds several. Whoever takes the mark over (a `time.transition()`) takes its
    * attachments with it, and an attachment paints under its mark's animation.
    */
-  public INTERNAL_attach(node: GoFishNode): void {
-    (this._attachments ??= []).push(node);
-    node._attachedTo = this;
+  public INTERNAL_attach(node: GoFishNode, row?: number): void {
+    const all = (this._attachments ??= new Map());
+    const here = all.get(row ?? 0);
+    if (here === undefined) all.set(row ?? 0, [node]);
+    else here.push(node);
+    node._attachedTo = { node: this, row };
   }
 
   /**
@@ -5528,8 +5539,6 @@ export class GoFishNode {
     const direction = this.yFrame.direction;
     const liveChannels = this.__gfLive;
     const items: DisplayList.DisplayItem[] = [];
-    // The items this node draws itself, one row after another.
-    const own: DisplayList.DisplayItem[] = [];
     // Where the items of each of `rows` start in `items`.
     const starts: number[] = [];
     for (const row of rows) {
@@ -5575,30 +5584,27 @@ export class GoFishNode {
       // INTERNAL_lower, so descendants keep their own ids; `??=` preserves
       // any id a lower body sets itself.
       const id = this.rowId(row);
-      const ownBefore = own.length;
+      const own: DisplayList.DisplayItem[] = [];
       for (const item of drawn) {
         if ((item.id ??= id) === id) own.push(item);
         items.push(item);
       }
+      // The row's painted style: the style of its first own item that puts
+      // down paint (a fill or a stroke). A boundary's items include its
+      // children's, which carry their own ids, and an own item may carry no
+      // paint of its own (a scaled box's `group`, a compositor's `composite`
+      // or `mask`), so neither stands for the node's paint. The animation and
+      // visibility rules below replace an item's style rather than mutate it,
+      // so this stays the style at rest.
+      this._paintedStyles[row] ??= own.find(
+        ({ style }) => style?.fill !== undefined || style?.stroke !== undefined
+      )?.style;
       // A hidden row is among `rows` only where a compositor reads its shape.
       if (withVisibility && this._hiddenRows?.has(row)) markShapeOnly(drawn);
       const title = this.title?.(row);
       if (title !== undefined)
-        for (const item of own.length > ownBefore
-          ? own.slice(ownBefore)
-          : drawn)
-          item.title = title;
+        for (const item of own.length > 0 ? own : drawn) item.title = title;
     }
-    // The node's painted style: the style of its first own item that puts
-    // down paint (a fill or a stroke). A boundary's items include its
-    // children's, which carry their own ids, and an own item may carry no
-    // paint of its own (a scaled box's `group`, a compositor's `composite` or
-    // `mask`), so neither stands for the node's paint. The animation and
-    // visibility rules below replace an item's style rather than mutate it,
-    // so this stays the style at rest.
-    this.paintedStyle ??= own.find(
-      ({ style }) => style?.fill !== undefined || style?.stroke !== undefined
-    )?.style;
     // A container lowers its leaves through their own `lowerWith`, so each
     // node looks up its ancestors for the flag, as for visibility.
     if (items.length > 0 && this.under("overlay")) clearPointerEvents(items);
@@ -5616,12 +5622,13 @@ export class GoFishNode {
     // Lowering is paint, not resolve: the reads below (the rule's paint, the
     // visibility) register nothing with any chart. The inputs they read were
     // registered as the chart resolved.
-    const rules = this.__gfAnimate ?? this._attachedTo?.__gfAnimate;
+    const host = this._attachedTo;
+    const rules = this.__gfAnimate ?? host?.node.__gfAnimate;
     if (rules) {
       const role = this.__gfAnimate ? "host" : "rider";
       // Each row is a mark of its own, which grows from its own baseline.
       starts.forEach((start, i) =>
-        rules[role === "host" ? rows[i] : 0]?.paint(
+        rules[role === "host" ? rows[i] : (host!.row ?? 0)]?.paint(
           items.slice(start, starts[i + 1]),
           { transform: this.rowTransform(transform, rows[i]), toPixel },
           this,
@@ -5925,8 +5932,14 @@ export class GoFishNode {
    */
   public visibility(): "shown" | "shape" | "none" {
     if (this._neverPaints) return this.underComposite() ? "shape" : "none";
-    for (const n of this.paintAncestors())
-      if (n._hidden) return this.underComposite() ? "shape" : "none";
+    for (const { node, row } of this.paintAncestors())
+      if (
+        node._hidden ||
+        (row === undefined
+          ? node._hiddenRows?.size === node.rowCount
+          : node._hiddenRows?.has(row))
+      )
+        return this.underComposite() ? "shape" : "none";
     return "shown";
   }
 
@@ -5942,10 +5955,12 @@ export class GoFishNode {
    * up to the nearest compositor, and, for each of them attached to a mark
    * (a label), that mark's own paint ancestors.
    */
-  private *paintAncestors(): Generator<GoFishNode> {
+  private *paintAncestors(row?: number): Generator<MarkAt> {
+    yield { node: this, row };
     for (let n: GoFishNode | undefined = this; n; n = n.parent) {
-      yield n;
-      if (n._attachedTo) yield* n._attachedTo.paintAncestors();
+      if (n !== this) yield { node: n };
+      const host = n._attachedTo;
+      if (host) yield* host.node.paintAncestors(host.row);
       if (n.parent && COMPOSITE_TYPES.has(n.parent.type)) return;
     }
   }

@@ -401,7 +401,6 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
 
 const onSome = (...flow: any[]) => (chart(some) as any).flow(...flow);
 const perRow: Record<string, any> = {
-  "a label": onSome(at).mark(dot.label("k")),
   "a transition": onSome(at).mark(
     dot.transition({ enter: Animation.fadeIn() })
   ),
@@ -453,13 +452,106 @@ const perRow: Record<string, any> = {
       enter: Animation.grow(),
     })
   ),
-  "a label on a layer around them": layer([
-    chart(some).flow(at).mark(dot),
-  ]).label("k"),
 };
 for (const [name, spec] of Object.entries(perRow)) {
   const got = await built(spec);
   check(`${name}: a node per row`, got.rows === 1 && got.count > 40, got);
+}
+
+/* --------------------------------- labels -------------------------------- */
+
+const labels: Record<string, (m: (mark: any) => any) => any> = {
+  "a label beside each": (m) => onSome(at).mark(m(dot.label("k"))),
+  "a label at a position": (m) =>
+    onSome(at).mark(
+      m(
+        rect({ w: "v", h: 9, fill: "k" }).label("k", {
+          placement: "center",
+        })
+      )
+    ),
+  "a label on some": (m) =>
+    onSome(at).mark(
+      m(
+        circle({ r: "v", fill: "k" }).label((r: any) =>
+          (r[0] ?? r).t % 9 === 0 ? `row ${(r[0] ?? r).t}` : undefined
+        )
+      )
+    ),
+  "two labels on each": (m) =>
+    onSome(at).mark(
+      m(
+        circle({ r: 9, fill: "k" })
+          .label("k", { placement: "center" })
+          .label("t", { placement: "outset-right" })
+      )
+    ),
+  "a label that avoids other marks": (m) =>
+    layer([
+      onSome(at).mark(m(dot.name("pts"))),
+      chart(some.slice(0, 5))
+        .flow(at)
+        .mark(m(dot.label("t", { avoiding: selectAll("pts") }))),
+    ]),
+  "a label on each hidden or ordered mark": (m) =>
+    onSome(at).mark(
+      m(
+        dot
+          .label("t", { placement: "outset-right" })
+          .hidden((r: any) => r[0].k === "a")
+          .zOrder((r: any) => r[0].v)
+      )
+    ),
+  "a label in polar": (m) =>
+    (chart(some, { coord: Coord.polar() }) as any)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }).label("t"))),
+  "a label on a map that leaves some out": (m) =>
+    (
+      chart(some, {
+        coord: Coord.geo("equalEarth", { lon: [0, 50], lat: [0, 30] }),
+      }) as any
+    )
+      .flow(at)
+      .mark(m(circle({ r: 3, fill: "k" }).label("t"))),
+  "a label on their operator": (m) =>
+    (chart(some) as any)
+      .flow((scatter({ x: "x", y: "y" }) as any).label("t"))
+      .mark(m(dot)),
+  "a label on a layer around them": (m) =>
+    (layer([onSome(at).mark(m(dot))]) as any).label("k"),
+  "labels of marks that a time.transition moves": (m) =>
+    layer([
+      onSome(group({ by: "yr" }), at).mark(
+        m(circle({ r: "v" }).name("pts").label("t"))
+      ),
+      chart(selectAll("pts"))
+        .flow(group({ by: "pair" }))
+        .mark(time.transition({ along: "yr", at: 2000.5 }) as any),
+    ] as any),
+  "labels of marks that enter one after another": (m) =>
+    layer([
+      onSome(at).mark(
+        m(circle({ r: "v" }).name("pts").label("t", { placement: "center" }))
+      ),
+      chart(selectAll("pts"))
+        .flow(
+          group({ by: "t" }).transition({ enter: time.stagger({ lag: 9 }) })
+        )
+        .mark(time.transition({ enter: Animation.grow() }) as any),
+    ] as any),
+};
+for (const [name, spec] of Object.entries(labels)) {
+  const { rows: held } = await built(spec(same));
+  check(`${name}: one node holds the marks`, held > 1, held);
+  const [a, b] = [
+    items(await spec(same).toDisplayList({ w: 300, h: 200, ...paused })),
+    items(await spec(each).toDisplayList({ w: 300, h: 200, ...paused })),
+  ];
+  check(
+    `${name}: the same picture`,
+    a.some((i) => i.kind === "text") && sameDrawing(a, b)
+  );
 }
 
 /* ---------------------------- readers of the marks ------------------------ */

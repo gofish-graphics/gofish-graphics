@@ -5,6 +5,7 @@
 import { Frontend, type DisplayList } from "gofish-ir";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
+import type { MarkAt } from "../_ref";
 import { displayTranslate } from "../dims";
 import { UNDEFINED } from "../underlyingSpace";
 import { boxExtent } from "../extent";
@@ -96,12 +97,9 @@ export type LabelNodeOptions = {
   background?: LabelBackground;
   /** The mark the label describes: its box in the label's own frame (a
    *  sibling `ref()` stand-in, or a sibling node), and the node that draws
-   *  it, whose drawing a label inside a coordinate space is placed against
+   *  it, with its row there when the node holds several, whose drawing a label inside a coordinate space is placed against
    *  ({@link placeOnPage}). */
-  mark: {
-    readonly dims: Dimensions;
-    readonly node: GoFishAST;
-  };
+  mark: { readonly dims: Dimensions } & Readonly<MarkAt<GoFishAST>>;
   /** How the label sits against its mark inside a coordinate space
    *  ({@link placeOnPage}), given only to a label drawn there. Such a label
    *  is laid out as a point, which takes no room in the space's units: what
@@ -246,7 +244,7 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         if (
           coordinateTransform !== undefined &&
           opts.at === undefined &&
-          culledMark(opts.mark.node, self.getRenderSession().culled)
+          culledMark(opts.mark, self.getRenderSession().culled)
         )
           return [];
         const [tx, ty] = displayTranslate(transform);
@@ -368,35 +366,52 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
 }
 
 /**
- * Whether the space the mark `node` is in left it undrawn: it is among the
- * nodes the space culled, or it draws only its children and the space
- * culled every one of them.
+ * Whether the space the mark is in left it undrawn: it is among the marks
+ * the space culled, or it draws only its children and the space culled
+ * every one of them.
  */
 function culledMark(
-  node: GoFishAST,
-  culled: WeakSet<GoFishNode> | undefined
+  { node, row }: MarkAt<GoFishAST>,
+  culled: ReadonlySet<string> | undefined
 ): boolean {
   if (culled === undefined || !(node instanceof GoFishNode)) return false;
   return (
-    culled.has(node) ||
+    culled.has(node.uid) ||
+    (row !== undefined && culled.has(node.rowId(row))) ||
     (node.children.length > 0 &&
-      node.children.every((child) => culledMark(child, culled)))
+      node.children.every((child) => culledMark({ node: child }, culled)))
   );
 }
 
 /**
- * What `node` drew in this render, as it lowered: its own items, or, for a
+ * What a mark drew in this render, as it lowered: its own items, or, for a
  * node that draws only its children (a group), theirs.
  */
 function drawnBy(
-  node: GoFishAST,
+  { node, row }: MarkAt<GoFishAST>,
   drawn: WeakMap<GoFishNode, DisplayList.DisplayItem[]>
 ): DisplayList.DisplayItem[] {
   if (!(node instanceof GoFishNode)) return [];
-  return (
-    drawn.get(node) ?? node.children.flatMap((child) => drawnBy(child, drawn))
-  );
+  const items = drawn.get(node);
+  if (items === undefined)
+    return node.children.flatMap((child) => drawnBy({ node: child }, drawn));
+  return row === undefined
+    ? items
+    : (itemsById(items).get(node.rowId(row)) ?? []);
 }
+
+/** The items a node drew, by the row each draws (`GoFishNode.rowId`). Kept
+ *  with the items, since each of the node's labels asks. */
+const byRow = new WeakMap<
+  DisplayList.DisplayItem[],
+  Map<string | undefined, DisplayList.DisplayItem[]>
+>();
+const itemsById = (items: DisplayList.DisplayItem[]) => {
+  let ids = byRow.get(items);
+  if (ids === undefined)
+    byRow.set(items, (ids = Map.groupBy(items, (item) => item.id)));
+  return ids;
+};
 
 /**
  * Where the label `self`, laid out with its center at `center`, lands on
@@ -425,9 +440,7 @@ function labelOnPage(
     center[0] - own[0].center! + mark.dims[0].center!,
     center[1] - own[1].center! + mark.dims[1].center!,
   ];
-  const contains = itemsContain(
-    drawnBy(mark.node, self.getRenderSession().drawn!)
-  );
+  const contains = itemsContain(drawnBy(mark, self.getRenderSession().drawn!));
   return {
     at: toPixel(
       placeOnPage(

@@ -983,8 +983,8 @@ console.log("# the painted style is the first own item with paint");
   await toDisplayList(Layer([node]), { w: 100, h: 100 });
   ok(
     "a group before the painted rect is skipped",
-    node.paintedStyle?.fill === "#1f3a93",
-    JSON.stringify(node.paintedStyle)
+    node.paintedStyle()?.fill === "#1f3a93",
+    JSON.stringify(node.paintedStyle())
   );
 }
 

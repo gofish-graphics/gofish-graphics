@@ -126,7 +126,7 @@ async function main() {
     );
     check(
       "each label is attached to the mark it names",
-      labels.every((l, i) => l._attachedTo === marks[i])
+      labels.every((l, i) => l._attachedTo?.node === marks[i])
     );
   }
 

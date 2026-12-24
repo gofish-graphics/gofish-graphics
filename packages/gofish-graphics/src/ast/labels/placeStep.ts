@@ -24,7 +24,8 @@
  * unoriented node (`rawPlaceable`), in the layer's frame.
  */
 import type { Placeable } from "../_node";
-import type { GoFishRef } from "../_ref";
+import type { GoFishAST } from "../_ast";
+import { markIdOf, targetOf } from "../constraints/relationalPaint";
 import { rawPlaceable } from "../axisDirection";
 import { type ConstraintRef, type KeyOf } from "../constraints/shared";
 import { placedOutlines as outlinesAt, type Outline } from "../geometry";
@@ -123,11 +124,10 @@ export function createLabelPlaceConstraint(
 const placedOutlines = (p: Placeable): Outline[] =>
   outlinesAt(rawPlaceable(p), LABEL_TOLERANCE);
 
-/** The node a placeable stands for: a ref's target, or the node itself. */
-const markOf = (p: Placeable): unknown => {
-  const raw = rawPlaceable(p) as unknown as GoFishRef;
-  return raw.targetNode ?? raw;
-};
+/** The mark a placeable stands for (`markIdOf`): a ref's target, or the
+ *  node itself. */
+const markOf = (p: Placeable): unknown =>
+  markIdOf(rawPlaceable(p) as unknown as GoFishAST);
 
 /** The obstacles a placed node's outlines stand for: the ink each draws,
  *  its stroke band and, when filled, its inside. `scope` limits them to one
@@ -212,7 +212,7 @@ export function applyLabelPlacement(
     if (s === undefined) {
       s = {
         outlines: placedOutlines(p),
-        type: (mark as { type?: string }).type ?? "node",
+        type: targetOf(rawPlaceable(p) as unknown as GoFishAST)?.type ?? "node",
         mark,
       };
       shapes.set(mark, s);

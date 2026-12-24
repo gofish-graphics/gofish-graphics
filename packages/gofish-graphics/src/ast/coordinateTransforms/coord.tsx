@@ -1734,16 +1734,24 @@ export const coord = createNodeOperator(
       // whether it is drawn: it is drawn unless its mark was culled
       // (`labelNode.tsx`). A mark that holds rows is culled row by row, and
       // altogether when no row is left.
-      const culled = new WeakSet<GoFishNode>();
+      const culled = new Set<string>();
+      const culledRows = new Map<DisplayObject, Set<number>>();
       const isDrawn = (d: DisplayObject, row: number): boolean =>
         pastFrame(d, row) === undefined && !facesAway(d, row);
       const drawn = bakeChildren(node).filter((d) => {
         if (readNotDrawn(d.node)) return false;
         if (d.node.type === "label") return true;
+        const rows = new Set<number>();
         for (let row = 0; row < rowsOf(d.node); row++)
-          if (isDrawn(d, row)) return true;
-        addSubtree(d.node, culled);
-        return false;
+          if (!isDrawn(d, row)) rows.add(row);
+        if (rows.size === 0) return true;
+        if (rows.size === rowsOf(d.node)) {
+          addSubtree(d.node, culled);
+          return false;
+        }
+        for (const row of rows) culled.add((d.node as GoFishNode).rowId(row));
+        culledRows.set(d, rows);
+        return true;
       });
 
       const guides = guidesRef.current;
@@ -1753,16 +1761,17 @@ export const coord = createNodeOperator(
       try {
         for (const g of guides?.under ?? [])
           pushAll(items, g.INTERNAL_lower(pixelTransform));
-        for (const d of drawn)
+        for (const d of drawn) {
+          const out = culledRows.get(d);
           pushAll(
             items,
             d.node.INTERNAL_lower(
               pixelTransform,
               d.transform,
-              // A label is drawn where its mark is, whatever its own box says.
-              d.node.type === "label" ? undefined : (row) => isDrawn(d, row)
+              out && ((row) => !out.has(row))
             )
           );
+        }
         for (const g of guides?.over ?? [])
           pushAll(items, g.INTERNAL_lower(pixelTransform));
       } finally {
@@ -1815,9 +1824,9 @@ const rowBoxOf = (n: GoFishAST, row: number): GoFishNode["intrinsicDims"] =>
     ? n.localRowDims(row)
     : (n as unknown as GoFishNode).intrinsicDims;
 
-/** Add `node` and every node under it to `set`. */
-function addSubtree(node: GoFishAST, set: WeakSet<GoFishNode>): void {
+/** Add the ids of `node` and every node under it to `set`. */
+function addSubtree(node: GoFishAST, set: Set<string>): void {
   if (!(node instanceof GoFishNode)) return;
-  set.add(node);
+  set.add(node.uid);
   for (const child of node.children) addSubtree(child, set);
 }

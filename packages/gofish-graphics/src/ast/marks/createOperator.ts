@@ -710,16 +710,25 @@ const labelOptionsIn = (
     : options;
 };
 
+const labelNode = (
+  node: GoFishNode,
+  layerContext: LayerContext,
+  _data: unknown,
+  accessor: LabelAccessor,
+  options?: LabelOptions,
+  call?: object
+): void => {
+  node.label(accessor, labelOptionsIn(options, layerContext), call);
+};
+
 /** `.label(accessor, options?)` — defers label placement on each node. One
  *  call labels every node the mark makes, as one call (`call`, made once
  *  per `.label()` by `bind`). */
 export const labelModifier = {
   name: "label",
-  oneByOne: true,
   bind: (accessor, options, call = {}) => [accessor, options, call],
-  apply: (node, layerContext, _datum, accessor, options, call) => {
-    node.label(accessor, labelOptionsIn(options, layerContext), call);
-  },
+  apply: labelNode,
+  applyRows: labelNode,
   tag: (wrapped, base, accessor, options) => {
     propagateSerialize(base, wrapped, (tag) => {
       pushLabelField(tag, labelIRField(accessor, options));

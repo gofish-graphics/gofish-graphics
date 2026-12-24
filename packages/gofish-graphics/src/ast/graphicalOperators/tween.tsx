@@ -158,18 +158,15 @@ const RIGID_SHAPES = new Set(["text", "label"]);
  * children draw nothing and are not leaves.
  */
 function markLeaves({ node, row }: MarkAt): MarkAt[] {
+  if (row === undefined && node.rowCount > 1)
+    return marksOf(node).flatMap(markLeaves);
   const kids = node.children.filter(
     (c): c is GoFishNode => c instanceof GoFishNode
   );
   const under = (nodes: readonly GoFishNode[]) =>
     nodes.flatMap((n) => markLeaves({ node: n }));
-  const own =
-    kids.length > 0
-      ? under(kids)
-      : row === undefined
-        ? marksOf(node)
-        : [{ node, row }];
-  return [...own, ...under(node._attachments ?? [])];
+  const own = kids.length > 0 ? under(kids) : [{ node, row }];
+  return [...own, ...under(node.attachments(row))];
 }
 
 /**

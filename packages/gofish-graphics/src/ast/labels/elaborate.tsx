@@ -6,7 +6,7 @@ import { autoLabelColorForStyle, type LabelBackdrop } from "./autoLabelColor";
 import { pitch } from "../../families/spacing";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
-import { GoFishRef } from "../_ref";
+import { GoFishRef, marksOf, type MarkAt } from "../_ref";
 import { LabelText, type LabelMove, type LabelNode } from "./labelNode";
 import { Constraint } from "../constraints";
 import type { AlignAnchor } from "../constraints/shared";
@@ -111,14 +111,14 @@ function insideOutline(c: [number, number], o: Outline): boolean {
  * outside the shape, is colored for the page.
  */
 const autoLabelColor =
-  (target: GoFishNode, stand: GoFishRef) =>
+  ({ node, row }: MarkAt, stand: GoFishRef) =>
   (
     label: GoFishNode,
     backdrop: LabelBackdrop,
     onPage: boolean | undefined
   ): string =>
     autoLabelColorForStyle(
-      describedNode(target).paintedStyle,
+      describedNode(node).paintedStyle(row),
       sitsInside(label, stand, onPage),
       backdrop
     );
@@ -378,7 +378,7 @@ function labelMoves(
  *  position string, a `Placement` strategy, or `"outline"`, a default the
  *  chooser reads from the target's outline (see `GoFishNode.labelPlacement`). */
 type LabelPair = {
-  target: GoFishNode;
+  target: MarkAt;
   spec: LabelSpec;
   placement: LabelPlacement | "outline";
 };
@@ -441,17 +441,18 @@ function drawLabels(
   for (const { target, spec, placement } of pairs) {
     // The target's rows, which its ref reads (`GoFishRef.datum`). The ref
     // is made only for a label that has a text.
-    const text = resolveLabelText(spec.accessor, target.datum);
+    const { node, row } = target;
+    const text = resolveLabelText(spec.accessor, node.rowDatum(row ?? 0));
     if (!text) continue; // empty/null accessor result: skip this spec
 
-    const stand = selectMark({ node: target });
+    const stand = selectMark(target);
     refs.push(stand);
 
     const label = LabelText({
       text,
       // In the data label style of the scopes of the mark it labels, the
       // label's own `font` filled in over it.
-      font: target.font(spec.font, DEFAULT_STYLE.dataLabel, ".label(): font"),
+      font: node.font(spec.font, DEFAULT_STYLE.dataLabel, ".label(): font"),
       fill: spec.color ?? autoLabelColor(target, stand),
       rotate: spec.rotate,
       halo: spec.halo,
@@ -460,7 +461,8 @@ function drawLabels(
         get dims() {
           return stand.dims;
         },
-        node: target,
+        node,
+        row,
       },
       moves:
         onPage && !isChosen(placement)
@@ -473,7 +475,7 @@ function drawLabels(
     // the target's subtree; record that, so whatever takes the mark over
     // (a `time.transition()`) takes the label with it, and the label
     // paints under its mark's build-in animation.
-    target.INTERNAL_attach(label.node);
+    node.INTERNAL_attach(label.node, row);
     if (!isChosen(placement)) {
       fixed.push({
         stand,
@@ -569,11 +571,17 @@ function holdLabels(node: GoFishNode, out: LabelPair[]): void {
     if (child instanceof GoFishNode) takeLabels(child, out);
 }
 
-/** `target`'s labels, taken off it into `out`. */
-function takeLabels(target: GoFishNode, out: LabelPair[]): void {
-  for (const spec of target._labels ?? [])
-    out.push({ target, spec, placement: placementOf(spec, target) });
-  target._labels = undefined;
+/** `node`'s labels, one of each call for each mark it holds, taken off it
+ *  into `out`. */
+function takeLabels(node: GoFishNode, out: LabelPair[]): void {
+  if (node._labels === undefined) return;
+  const calls = node._labels.map((spec) => ({
+    spec,
+    placement: placementOf(spec, node),
+  }));
+  for (const target of marksOf(node))
+    for (const call of calls) out.push({ target, ...call });
+  node._labels = undefined;
 }
 
 /**
@@ -595,6 +603,6 @@ export const labelLayer: SelectionLayer<LabelPair, LabelNode[]> = {
     takeLabels(root, pairs);
     return pairs;
   },
-  target: (pair) => pair.target,
+  target: (pair) => pair.target.node,
   draw: drawLabels,
 };
