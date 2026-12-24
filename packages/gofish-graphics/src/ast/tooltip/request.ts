@@ -12,6 +12,7 @@ import { GoFishNode } from "../_node";
 import { GoFishRef, marksOf, type MarkAt } from "../_ref";
 import { copyColumnTypes } from "../schema";
 import type { Registrar } from "../../interaction/resolveContext";
+import { step } from "../../interaction/steps";
 import { focusOf, type FocusMark } from "../../interaction/tooltipFocus";
 import {
   rowsOfDatum,
@@ -159,7 +160,14 @@ export function recordTooltip(
     return;
   }
   registrar.registerInput(focusOf(registrar));
-  const keys: string[] = [];
+  // A key takes reading the whole row, so those made last time are kept.
+  const keys = step<string[]>(
+    registrar.steps,
+    datums,
+    "keys",
+    [call, fields],
+    () => []
+  );
   requests.set(node, {
     rows: rowsAt,
     key: (row) =>

@@ -10,10 +10,10 @@
  *      what is out of date, the whole chart or parts of the frame on screen
  *      (`FramePart`), with a hidden-tab timeout fallback so headless drivers
  *      and backgrounded tabs don't freeze;
- *   2. delegated DOM event dispatch for the chart's <svg>
+ *   2. delegated DOM event dispatch for the chart's picture
  *      (pointermove/down/up/leave/wheel), routed to registered inputs. The
- *      listeners sit on the chart's container, which outlives the re-runs
- *      that replace the svg (see `attachHost`);
+ *      listeners sit on the chart's container, since a re-run replaces the
+ *      elements in the picture (see `attachHost`);
  *   3. hit-testing: `publishFrame` keeps an id → item map (for
  *      `pointer().datum()` and `drag().nodeBox`), plus the frame's data-space
  *      conversions. An element of the svg carries its item's id, and an item
@@ -38,6 +38,7 @@ import type {
   SvgPoint,
 } from "./types";
 import type { Registrar } from "./resolveContext";
+import { Steps } from "./steps";
 import { frameConversions, type FrameConversions } from "./frameScales";
 import { canvasHits, type CanvasHit } from "./canvasHits";
 import type { Painted } from "../ast/displayList/paintLayers";
@@ -131,6 +132,7 @@ export function itemBox(item: SingleItem, at: Affine): SvgBox | undefined {
 }
 
 export class InteractionRuntime implements Registrar, SpecInvalidator {
+  readonly steps = new Steps();
   private inputs: InputPrimitive[] = [];
   private registered = new Set<InputPrimitive>();
   /** item id → first lowered item with that id, rebuilt each frame. The rows
@@ -150,14 +152,11 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
   private attachedEvents?: Set<InteractionEventType>;
   /** Whether the pointer was over the svg at the last event. */
   private pointerInside = false;
-  /** Client px → svg px, read off the svg at the last event it was in the
-   *  page: its inverse screen CTM, or an offset where a headless DOM has no
-   *  CTM. */
-  private screenToSvg?: DOMMatrix | { dx: number; dy: number };
 
   /** Register an input (idempotent by identity: a re-resolve re-registers
    *  the same inputs). */
   registerInput(input: InputPrimitive): void {
+    this.steps.read();
     if (this.registered.has(input)) return;
     this.registered.add(input);
     this.inputs.push(input);
@@ -209,6 +208,7 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
    *  re-add this runtime if the input is still read outside `live()`. */
   beginResolve(): void {
     this.dropSpecEdges();
+    this.steps.begin();
   }
 
   /** Remove this runtime from every reader set of every registered input. */
@@ -287,7 +287,7 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
 
   /**
    * Called by the render pass after lowering, before paint. Rebuilds the
-   * id-keyed hit-test map (fresh uids each resolve) and the data-space
+   * id-keyed hit-test map (uids are fresh, but for kept rows) and the data-space
    * conversions, then notifies inputs.
    */
   publishFrame(frame: InteractionFrame): void {
@@ -321,9 +321,12 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
   /** What a full render painted and kept: the parts that go out of date are
    *  done again over it, and events are read against what it painted, whose
    *  elements and canvases are the hit targets and whose svg's screen
-   *  transform maps a pointer into svg px. A re-run makes a new one. */
+   *  transform maps a pointer into svg px. A re-run makes a new frame, of
+   *  the same painted chart. */
   attachFrame(frame: KeptFrame): void {
+    this.frame?.retire();
     this.frame = frame;
+    this.steps.end();
   }
 
   private get painted(): Painted | undefined {
@@ -347,8 +350,7 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
       if (drawings !== undefined) {
         let hits = this.hits.get(el);
         if (hits === undefined) {
-          const { width, height } = painted;
-          this.hits.set(el, (hits = canvasHits(drawings, width, height)));
+          this.hits.set(el, (hits = canvasHits(drawings, ...painted.size)));
         }
         const hit = pt && hits(pt.x, pt.y);
         if (hit) return idOfHit(hit);
@@ -363,18 +365,14 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
    * (host, event-set): a re-render into the same host re-attaches only if the
    * needed set grew (a new input kind registered).
    *
-   * The listeners are on the host, not the svg, because a re-run replaces the
-   * svg, and the browser tracks the pointer by element: a pointer that was
-   * over the old svg is over none of the new one's elements until it moves,
-   * so when it then leaves the chart the browser fires `pointerleave` on the
-   * host and its ancestors only. The host stays, so it hears every move and
+   * The listeners are on the host because the first render paints after
+   * they are attached and a re-run may put layers in place of the svg, or
+   * the other way round. The host stays, so it hears every move and
    * every leave. An event counts when its target is in what was painted (the
    * svg, or the layers, `paintLayers.ts`); the
    * pointer leaves the chart when a move lands in the host outside it
    * or the host's own `pointerleave` fires, and inputs that take
-   * `pointerleave` get one then. While a re-run has taken the chart out of
-   * the page, a move over the host says nothing about the chart, so it is
-   * not read.
+   * `pointerleave` get one then.
    */
   attachHost(host: HTMLElement): void {
     const needed = this.neededEvents();
@@ -417,26 +415,14 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
       // visually scaled (a CSS transform — e.g. Storybook's preview zoom — or
       // a future viewBox). Fall back to the subtraction where the CTM isn't
       // available (headless DOMs).
-      //
-      // A captured pointer is read even while a re-run has the svg out of
-      // the page. The new svg is painted where the old one was, so the last
-      // map read off a connected svg stands for it then.
-      if (svg.isConnected) {
-        const ctm = svg.getScreenCTM?.();
-        if (ctm && typeof DOMPoint !== "undefined") {
-          this.screenToSvg = ctm.inverse();
-        } else {
-          const box = svg.getBoundingClientRect();
-          this.screenToSvg = { dx: -box.left, dy: -box.top };
-        }
+      const ctm = svg.getScreenCTM?.();
+      if (ctm && typeof DOMPoint !== "undefined") {
+        const { clientX, clientY } = event;
+        const p = new DOMPoint(clientX, clientY).matrixTransform(ctm.inverse());
+        return { x: p.x, y: p.y };
       }
-      const m = this.screenToSvg;
-      if (m === undefined) return undefined;
-      if ("dx" in m) {
-        return { x: event.clientX + m.dx, y: event.clientY + m.dy };
-      }
-      const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(m);
-      return { x: p.x, y: p.y };
+      const box = svg.getBoundingClientRect();
+      return { x: event.clientX - box.left, y: event.clientY - box.top };
     };
 
     const send = (type: InteractionEventType, event: Event) => {
@@ -447,27 +433,22 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
       }
     };
 
-    // Where the pointer is, by an event's target: over the svg, off it, or
-    // unknown while a re-run has the svg out of the page. A `pointerleave`
+    // Whether the pointer is over the chart, by an event's target. A `pointerleave`
     // does not bubble, so the one the host hears is its own: the pointer
     // left the chart. A pointer the host holds captured (`capturePointer`)
     // belongs to the chart until its release, wherever it is: the browser
     // sends its events to the host itself, so their target says nothing
     // about where the pointer is.
-    const where = (type: InteractionEventType, event: Event) => {
-      if (this.isCaptured(event)) return "over";
+    const isOver = (type: InteractionEventType, event: Event): boolean => {
+      if (this.isCaptured(event)) return true;
       const target = event.target as Node | null;
-      if (type === "pointerleave" && target === host) return "off";
-      const root = this.painted?.root;
-      if (root === undefined || !root.isConnected) return "unknown";
-      return target !== null && root.contains(target) ? "over" : "off";
+      if (type === "pointerleave" && target === host) return false;
+      return this.painted?.root.contains(target) === true && target !== null;
     };
 
     const leaves = needed.has("pointerleave");
     const dispatch = (type: InteractionEventType) => (event: Event) => {
-      const at = where(type, event);
-      if (at === "unknown") return;
-      const inside = at === "over";
+      const inside = isOver(type, event);
       if (this.pointerInside && !inside && leaves) send("pointerleave", event);
       this.pointerInside = inside;
       if (inside && type !== "pointerleave" && needed.has(type))
@@ -505,8 +486,8 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
    * pressed pointer until its release (a `drag()`): the browser then sends
    * every event of that pointer to the host, off the chart included, and
    * `attachHost`'s dispatch reads them all as over the chart. The capture is
-   * on the host, not the svg, because a re-run replaces the svg, and taking a
-   * captured element out of the page ends its capture. The browser ends the
+   * on the host, since a re-run may take any element of the picture out of
+   * the page, and that ends the capture of an element. The browser ends the
    * capture at the release.
    */
   capturePointer(pointerId: number): void {
@@ -565,8 +546,10 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     this.registered.clear();
     this.itemsById.clear();
     this.conv = undefined;
+    this.frame?.retire();
     this.frame = undefined;
     this.staleParts.clear();
+    this.steps.clear();
   }
 }
 

@@ -15,7 +15,7 @@ import { GoFishNode } from "../_node";
 import { GoFishRef } from "../_ref";
 import { RelateOperand } from "../constraints/relate";
 import { isToken } from "../createName";
-import { released } from "../rowTable";
+import { ownList } from "../schema";
 import type { Mark, MarkChild } from "../types";
 import {
   scopedRegistrar,
@@ -333,7 +333,7 @@ export function libraryMark<M extends object>(mark: M): M {
  * channels a mark reads, a `derive` function), so the synchronous part of the
  * call is made in the registrar scope of the context it is made in (see
  * `resolveContext.ts`). A function the spec wrote may change its rows in
- * place before it builds a mark over them, so it gets them {@link released}.
+ * place before it builds a mark over them, so it gets a list of its own ({@link ownList}).
  */
 export function callMark(
   mark: Mark<any>,
@@ -344,7 +344,7 @@ export function callMark(
   return withStraightline(layerContext.straightline, () =>
     withRegistrar(layerContext.registrar, () =>
       mark(
-        (libraryMarks.has(mark) ? rows : released(rows)) as any,
+        (libraryMarks.has(mark) ? rows : ownList(rows)) as any,
         key,
         layerContext
       )

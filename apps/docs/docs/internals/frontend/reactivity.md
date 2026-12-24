@@ -12,6 +12,7 @@ covers:
   - packages/gofish-graphics/src/interaction/resolveContext.ts
   - packages/gofish-graphics/src/interaction/frameScales.ts
   - packages/gofish-graphics/src/interaction/runtime.ts
+  - packages/gofish-graphics/src/interaction/steps.ts
   - packages/gofish-graphics/src/interaction/canvasHits.ts
   - packages/gofish-graphics/src/interaction/renderTerminal.ts
   - packages/gofish-graphics/src/interaction/widgets.ts
@@ -49,7 +50,9 @@ An author can put a reactive read in two kinds of place:
 - **Anywhere else the spec evaluates during resolve** — a `derive()` callback, a
   layout channel like `h` or `y`, or plain data construction. This registers the
   input as a **pipeline dependency**: a change re-runs the _entire_ pipeline
-  (resolve → layout → lower → paint) through a rAF-coalesced scheduler.
+  (resolve → layout → lower → paint) through a rAF-coalesced scheduler. The
+  expensive steps of it that have nothing new to work from give the result
+  they gave last time ([What a re-run keeps](#what-a-re-run-keeps)).
 
 The split is not configured; it _falls out_ of where the read happens. That is
 deliberate — it means the same authoring surface can later grow finer-grained
@@ -281,7 +284,8 @@ layout pipeline:
    re-render thunk (`setRerender`, wired by the render terminal) rebuilds the
    whole tree — through the immutable builder for a chart, or by re-invoking the
    component thunk for a low-level `gofish(container, opts, () => node)` — and
-   renders into the _same_ container — hence the container-dispose hook below.
+   renders into the _same_ container, where the picture that is there shows
+   the new items ([Rendering](/internals/core/rendering#the-interaction-hooks-in-paint)).
    `dispose()` clears the thunk, so a run scheduled before the chart unmounted
    does nothing when it fires.
 2. **Delegated event dispatch.** `attachHost` puts one listener per event type
@@ -290,20 +294,18 @@ layout pipeline:
    `<svg>`, or the element that holds its layers) out to every
    registered input, with a hit-test resolving the display item
    (and thus datum) under the pointer. The listeners are on the container
-   because a re-run replaces the svg: a pointer over the old svg is over none
-   of the new one's elements until it moves, so a move straight off the chart
-   fires `pointerleave` on the container only. A move into the container off
+   because it is there before the chart is painted, and stays when a re-run
+   puts layers in place of the svg. A move into the container off
    the svg, or the container's own `pointerleave`, is a leave, and inputs
-   that take `pointerleave` get one. While a re-run has the svg out of the
-   page, a move over the container is not read. A `drag()` captures its
-   pointer on the container (`capturePointer`), not on the svg, since taking
-   a captured element out of the page ends its capture. The browser then
+   that take `pointerleave` get one. A `drag()` captures its
+   pointer on the container (`capturePointer`), since a re-run may take any
+   element of the picture out of the page, and that ends the capture of an
+   element. The browser then
    sends that pointer's events to the container wherever it is, so until the
-   release they all count as over the chart: the hit is the element under
-   the pointer, and the point is mapped through the last svg that was in the
-   page.
+   release they all count as over the chart, and the hit is the element under
+   the pointer.
 3. **Hit-testing + frame publication.** `publishFrame` rebuilds an id→item map
-   (uids are minted fresh each resolve) and the data↔px
+   (uids are minted fresh each resolve, but for a mark whose rows are kept) and the data↔px
    conversions, then notifies inputs. An element of the svg carries its item's id
    as `data-gf-id`. A canvas is one element, so what is drawn on it is found by
    position (`canvasHits.ts`): a grid of cells, made at the first event over the
@@ -318,12 +320,64 @@ layout pipeline:
    map, and the row's own is made from it. `drawerOf` reads the node's uid and
    the row back off an id, which is how a tooltip on a chart finds the marks inside it.
 
-There is **no** partial layout: any pipeline-dependency change re-runs
-everything. That is the point of v1 — correctness first, with the read-location
-split positioned so incremental layout can slot in later. What is kept between
-runs is the frame on screen (`KeptFrame`, see
+There is **no** partial layout: any pipeline-dependency change makes the whole
+tree anew and lays it out. Domains, colors, axes and positions are worked out
+each time, so a chart whose histogram grows moves the scatter over it. The frame on
+screen is kept between runs (`KeptFrame`, see
 [Rendering](/internals/core/rendering#the-kept-frame)), for the parts that are
-drawn over it.
+drawn over it, and so are the results of the steps below.
+
+## What a re-run keeps
+
+Most of a run takes little time. What takes long visits every row of the
+data: copying and typing the rows, splitting them, reading a mark's channels,
+working out where each row goes, and drawing it. When a chart has 100,000 dots
+and a histogram under them that reads the pointer, only the histogram's part of
+that work has something new to work from.
+
+So the expensive steps are asked for through the runtime's `Steps`
+(`steps.ts`), a memo table for the chart's last run:
+
+```ts
+steps.run(of, name, given, work);
+```
+
+`of` is what the step is a step of, an object that is the same in every run:
+an operator or a mark of the spec, or a result that was itself kept. `given` is
+everything the step reads. When the last run did this step and was given the same,
+its result is the result, the same object, and `work` is not called. The steps in
+pipeline order are the typed copy of the data, each operator's split and its
+channels, where a [mark over rows](/internals/frontend/mark-factory#one-node-for-many-rows)
+puts them, the mark's columns, their boxes, and the display item. The item is the
+last of them, so a scatter that was given what it had before is the same item in
+the display list, and `Painted.show` leaves its canvas alone. When the shared
+axis grew, the boxes step was given another map, and the dots are drawn again.
+A tooltip's keys are kept in the same way.
+
+Four rules make it safe.
+
+- **A step that read an input is done in every run.** `registerInput` counts
+  the reads, so `run` sees whether `work` made one. This is why the histogram's
+  `filter` is called again and a `derive()` that reads no input is not, as with a
+  Solid memo.
+- **An equal result is the last result.** When a step that was done again gives
+  what it gave last time, the last object is handed on, so the steps after it
+  stop there. Numbers are compared exactly. A list is equal only to itself,
+  since a list of rows has its column types beside it.
+- **Nothing kept is changed.** Rows are not changed in place, by GoFish or by
+  a spec. A function of the spec that gets a list gets one of its own, which it may
+  sort. A node is never kept, since layout writes on it.
+- **Only the last run is kept.** A result this run did not use goes at its end,
+  and all of them go at unmount. A mark that is met twice in a run has a result for
+  each time. A static render has no runtime and keeps nothing.
+
+A mark's node is new in each run, but its rows' ids are not. The rows it holds
+(`HeldRows`) take the uid of the first node that held them, and a later node with the
+same rows takes that uid, so the ids in a kept item name the node in the new tree.
+
+Two charts of one spec have a runtime each, so they share nothing. In a component
+thunk every operator and mark is made anew in each run, so no step is the same
+step as before, and all of them are done.
 
 ## Recorded scales → frame conversions
 
@@ -749,7 +803,9 @@ future incremental engine: the **read-location dependency registration** (the ke
 refines from "input → chart" to "input → σ-scope", the affine-carrier-per-axis
 scope being the natural measure/arrange invalidation unit), the
 invalidate/coalesce scheduler shell, the recorded scales, and paint-level
-reactivity (the leaf tier of any incremental engine). What gets **replaced**: the
+reactivity (the leaf tier of any incremental engine). The kept steps are the first
+part of such an engine: they stop the work per row, and the work per node is still
+done in every run. What gets **replaced**: the
 body of the re-render thunk — "rebuild everything through the builder" — which
 becomes "re-run only the dirty scopes". The registrar scope, the `inLiveEval` flag and the
 thunk-in-side-table paint path are stable regardless of which direction the

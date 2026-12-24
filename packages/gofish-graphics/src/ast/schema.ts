@@ -20,11 +20,13 @@ import {
   readAsTable,
   readerOf,
   recordsOf,
+  released,
   scanRows,
   unreadTable,
   valuesOf,
 } from "./rowTable";
 import { DatumValueImpl, tagArray } from "./data";
+import { groupCellOf, setGroupCell } from "./groupCell";
 import {
   DURATION,
   INSTANT,
@@ -1070,6 +1072,21 @@ export const copyColumnTypes = <T>(target: T, source: unknown): T => {
     : target;
 };
 
+/** `rows` for a function the spec wrote, which may sort them in place: a list
+ *  of its own over the same rows, with what `rows` carries beside them. It is
+ *  read row by row. A list of columns is, once the function has read an item. */
+export function ownList<T>(rows: T): T {
+  if (!Array.isArray(rows) || rows.length === 0) return rows;
+  const own = released(copyOf(rows));
+  const types = getColumnTypes(rows);
+  if (types !== undefined) setColumnTypes(own, types);
+  setTableKeys(own, getTableKeys(rows));
+  setTableValues(own, getTableValues(rows));
+  const cell = groupCellOf(rows);
+  if (cell !== undefined) setGroupCell(own, cell);
+  return own as T;
+}
+
 export const showLevel = (level: unknown): string =>
   typeof level === "string" ? JSON.stringify(level) : String(level);
 
@@ -1447,7 +1464,7 @@ export async function applySchema<T>(
 ): Promise<T[]> {
   const own = getColumnTypes(rows);
   // Data that is still only columns is read as columns, and any other list
-  // row by row: this is where rows someone may have changed are read anew.
+  // row by row.
   const lazy = unreadTable(rows);
   const scan = lazy === undefined ? scanRows(rows) : undefined;
   const types: ColumnTypes = {};

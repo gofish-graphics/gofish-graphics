@@ -35,21 +35,23 @@ export type Painted = {
   readonly root: SVGSVGElement | HTMLElement;
   /** The chart's `<svg>`, or its lowest layer, which is always one. */
   readonly svg: SVGSVGElement;
-  readonly width: number;
-  readonly height: number;
+  /** Its size, in pixels. */
+  readonly size: readonly [number, number];
   /** What each canvas draws. */
   readonly canvases: ReadonlyMap<Element, readonly CanvasDrawing[]>;
   /** The whole chart as it is now as one `<svg>`, for a file: `svg` when
    *  nothing is on a canvas. */
   wholeSVG: () => SVGSVGElement;
   /**
-   * Draw `next` in place of the items there are. It looks as `next` painted
+   * Draw `next` in place of the items there are, on a chart of `size` (by
+   * default, the one it has). It looks as `next` painted
    * from the start does, and what stays is not touched: a layer of the same
    * items is left alone, an `<svg>` keeps the elements of the items it still
-   * has (`patchSVG.ts`), and only a canvas with other items is drawn again. The
+   * has (`patchSVG.ts`), and only a canvas with other items, or of another
+   * size, is drawn again. The
    * same object is the same item, which is never changed once it is painted.
    */
-  show: (next: Items) => void;
+  show: (next: Items, size?: readonly [number, number]) => void;
 };
 
 /** A layer: what it draws, and its element. */
@@ -59,23 +61,21 @@ type Layer = {
   dispose: () => void;
 } & (
   | { drawings?: undefined; patch: (next: Items) => void }
-  | { drawings: readonly CanvasDrawing[] }
+  | { drawings: readonly CanvasDrawing[]; size: readonly [number, number] }
 );
 
-/** Paint `items` over a chart of `width` by `height`. A chart with nothing on
+/** Paint `items` over a chart of `size`. A chart with nothing on
  *  a canvas is one `<svg>`. `interactive` is `PaintOptions.interactive`. What
  *  the layers listen to stops with the owner this is called under. */
 export function paintLayers(
   items: Items,
   {
-    width,
-    height,
+    size: first,
     interactive,
     renderer,
     defs,
   }: {
-    width: number;
-    height: number;
+    size: readonly [number, number];
     interactive: boolean;
     renderer: Renderer | undefined;
     /** A `<defs>` of the caller's, for the lowest layer. */
@@ -84,6 +84,7 @@ export function paintLayers(
 ): Painted {
   const owner = getOwner();
   let shown: Items = [];
+  let size = first;
   let layers: Layer[] = [];
   const canvases = new Map<Element, readonly CanvasDrawing[]>();
   onCleanup(() => {
@@ -91,8 +92,8 @@ export function paintLayers(
   });
 
   const sized = (svg: SVGSVGElement): SVGSVGElement => {
-    svg.setAttribute("width", String(width));
-    svg.setAttribute("height", String(height));
+    svg.setAttribute("width", String(size[0]));
+    svg.setAttribute("height", String(size[1]));
     return svg;
   };
   const layerOf = ({ items, drawings }: Run): Layer =>
@@ -101,16 +102,18 @@ export function paintLayers(
         const { svg, patch } = patchableSVG(items, interactive);
         return { items, el: sized(svg), dispose, patch };
       }
-      const el = paintCanvas(drawings, width, height);
+      const el = paintCanvas(drawings, ...size);
       canvases.set(el, drawings);
-      return { items, el, dispose, drawings };
+      return { items, el, dispose, drawings, size };
     }, owner);
 
   // In a line of text, as an `<svg>` is.
   const stack = document.createElement("div");
-  stack.style.cssText = `display: inline-block; position: relative; width: ${width}px; height: ${height}px;`;
+  stack.style.cssText = "display: inline-block; position: relative;";
   /** Have the page hold `layers`: the one `<svg>`, or the stack of them. */
   const hold = () => {
+    stack.style.width = `${size[0]}px`;
+    stack.style.height = `${size[1]}px`;
     const [{ el: lowest }] = layers;
     if (layers.length === 1) {
       if (lowest.parentNode !== stack) return;
@@ -126,7 +129,12 @@ export function paintLayers(
     });
   };
 
-  const show = (next: Items): void => {
+  const show: Painted["show"] = (next, to = size) => {
+    if (!sameSize(to, size)) {
+      size = to;
+      for (const { drawings, el } of layers)
+        if (drawings === undefined) sized(el as SVGSVGElement);
+    }
     const drawn = new Map(
       layers.flatMap(({ drawings = [] }) => drawings.map((d) => [d.item, d]))
     );
@@ -150,7 +158,13 @@ export function paintLayers(
       return undefined;
     };
     const kept = runs.map(({ items }, i) =>
-      i === 0 ? lowest : take((l) => sameItems(l.items, items))
+      i === 0
+        ? lowest
+        : take(
+            (l) =>
+              sameItems(l.items, items) &&
+              (l.drawings === undefined || sameSize(l.size, size))
+          )
     );
     layers = runs.map((run, i) => {
       const layer =
@@ -180,8 +194,9 @@ export function paintLayers(
       return layers.length === 1 ? svg : stack;
     },
     svg,
-    width,
-    height,
+    get size() {
+      return size;
+    },
     canvases,
     wholeSVG: () =>
       layers.length === 1
@@ -200,6 +215,11 @@ export function paintLayers(
 
 const sameItems = (a: Items, b: Items): boolean =>
   a.length === b.length && a.every((item, i) => item === b[i]);
+
+const sameSize = (
+  [w, h]: readonly [number, number],
+  [w2, h2]: readonly [number, number]
+): boolean => w === w2 && h === h2;
 
 /** Items one after another that go on one layer, a canvas when they have
  *  `drawings`. */

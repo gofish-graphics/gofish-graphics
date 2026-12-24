@@ -163,7 +163,7 @@ const rect = (style: object = {}, more: object = {}): DisplayList.RectItem => ({
   constructor(readonly d: string) {}
 };
 
-const size = { width: 400, height: 200 };
+const size = { size: [400, 200] as const };
 const paint = (
   items: Item[],
   renderer?: Renderer,

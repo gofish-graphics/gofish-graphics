@@ -26,9 +26,10 @@
  *    is given it by {@link rowObjectsOf}, and the list stays columns: such a
  *    function must not change the row, since its columns are not read again.
  *
- * A table lasts one render. `applySchema` (schema.ts) makes it where data
- * enters a chart or comes out of a `derive`, so rows a caller changes between
- * renders are read again.
+ * `applySchema` (schema.ts) makes a table where data enters a chart or comes
+ * out of a `derive`. It lasts one render, or, in a live chart, as long as its
+ * re-runs have the same data (`interaction/steps.ts`): rows are not to be
+ * changed in place while a chart shows them.
  */
 import once from "lodash/once";
 
@@ -301,12 +302,11 @@ export function readAsTable<T>(rows: T[]): T[] {
   return rows;
 }
 
-/** Hand `list` to a function that may change it in place (sort it, rewrite a
- *  row): from here on it is read row by row. A list of columns is, once the
- *  function has read an item. */
-export function released<T>(list: T): T {
-  if (typeof list === "object" && list !== null && !unreadTable(list))
-    views.delete(list);
+/** `list` read row by row from here on, for a function that may change it in
+ *  place (`ownList` in schema.ts). A list of columns is, once the function
+ *  has read an item. */
+export function released<T>(list: T[]): T[] {
+  if (!unreadTable(list)) views.delete(list);
   return list;
 }
 

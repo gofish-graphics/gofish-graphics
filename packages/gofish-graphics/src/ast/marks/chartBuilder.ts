@@ -33,6 +33,7 @@ import {
   type TimeTier,
 } from "../datumProjection";
 import type { RenderPass } from "../../interaction/renderTerminal";
+import { step } from "../../interaction/steps";
 import {
   attachBuilderTerminals,
   type RenderOptions,
@@ -1292,7 +1293,13 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
           "scale exists for it to read: place it beside the chart it reads."
       );
     if (!isSelection(this.state.data))
-      return applySchema(this.state.data as any);
+      return step(
+        this.state.layerContext.registrar?.steps,
+        this.state.operators,
+        "data",
+        [this.state.data],
+        () => applySchema(this.state.data as any)
+      );
     // A list of refs stands for the rows of the marks it names: its columns'
     // domains are over those rows.
     const refs = selectionsOf(this.state.data).flatMap((selection) =>

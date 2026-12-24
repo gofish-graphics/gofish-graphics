@@ -8,7 +8,7 @@ status: speculative
 # Research: incremental layout — the design space
 
 **Question.** When a signal changes, the reactive layer
-([Reactivity](/internals/frontend/reactivity)) currently re-runs the whole
+([Reactivity](/internals/frontend/reactivity)) re-runs the whole
 pipeline — resolve → domains → layout → lower → paint — even if the change
 could only possibly move one bar. What would it take to make the work
 proportional to what actually changed, and how much of the current design is
@@ -24,6 +24,14 @@ tells you when change propagation can stop. The reactive layer's registration
 mechanism, scheduler, and paint tier all survive; only the body of the
 "re-run everything" thunk gets replaced. The one prerequisite nothing else
 can proceed without is **stable scope identity** across re-resolves.
+
+**What is built.** Option B, for the steps that visit every row
+([What a re-run keeps](/internals/frontend/reactivity#what-a-re-run-keeps)). The
+typed rows, the splits, and a many-row mark's columns, boxes and display item are
+kept when their inputs are equal, compared exactly. The key of a step is an object
+of the spec, which is the same in every run, so it did not need stable scope keys.
+Nodes, domains and layout are still made anew in each run. The rest of this note is
+about those.
 
 ## 1. What makes layout hard to incrementalize
 

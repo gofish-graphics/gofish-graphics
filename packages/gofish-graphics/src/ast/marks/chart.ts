@@ -64,7 +64,7 @@ import {
 } from "../groupExpr";
 import { linear, monotone } from "../../families/curve";
 import type { ParameterCurve } from "../fun";
-import { joined, readerOf, released, rowObjectsOf, subset } from "../rowTable";
+import { joined, readerOf, rowObjectsOf, subset } from "../rowTable";
 import type { LabelAccessor, LabelOptions } from "../labels/labelPlacement";
 import {
   resolveMarkResult,
@@ -132,6 +132,7 @@ import {
   columnType,
   copyColumnTypes,
   getColumnTypes,
+  ownList,
 } from "../schema";
 import { withWire } from "../wire";
 import { rejectChoices } from "../choice/firstFit";
@@ -148,6 +149,7 @@ import {
   resolveEach,
 } from "./markResult";
 import { withRegistrar } from "../../interaction/resolveContext";
+import { step } from "../../interaction/steps";
 import { withFlowStep } from "./compose";
 export { ChartBuilder, LayerBuilder, chart, PREVIOUS_LAYER_MARKS };
 export type { ChartOptions };
@@ -156,15 +158,13 @@ export type { ChartOptions };
 
 /**
  * The shape every data-transformation operator shares: map the incoming data
- * with `fn`, type the result with the operator's own typing rule
- * (`typeResult`, given the result and the input), hand it to the mark, and
- * carry an IR-serialization tag. `fn` receives the layer context so it can
- * resolve refs (see `resolve`).
+ * with `fn`, hand the result to the mark, and carry an IR-serialization tag.
+ * `fn` receives the layer context so it can resolve refs (see `resolve`). One
+ * that reads the rows alone is made by {@link ofRows}.
  */
 function mapOperator<T, U>(
   fn: (d: T, layerContext: LayerContext) => U | Promise<U>,
-  serialize: { type: string; opts: Record<string, unknown> },
-  typeResult: (out: U, input: T) => U | Promise<U>
+  serialize: { type: string; opts: Record<string, unknown> }
 ): Operator<T, U> {
   const op: Operator<T, U> = async (mark: Mark<U>) =>
     libraryMark(async (d: T, key?: string | number, given?: LayerContext) => {
@@ -173,16 +173,31 @@ function mapOperator<T, U>(
       const out = await withRegistrar(layerContext.registrar, () =>
         fn(d, layerContext)
       );
-      return resolveMarkResult(
-        mark,
-        layerContext,
-        await typeResult(out, d),
-        key
-      );
+      return resolveMarkResult(mark, layerContext, out, key);
     }) as Mark<T>;
   withWire(op, serialize);
   return op;
 }
+
+/**
+ * What {@link mapOperator} does with a function `fn` of the rows alone: what
+ * it gives, made into rows and typed by the operator's own rule (`typed`,
+ * given the result and the input). Both are steps of the chart's run
+ * (`steps.ts`), so `fn` is called again only over other rows, or when it read
+ * an input.
+ */
+const ofRows =
+  <T, R, U>(
+    fn: (d: T) => R | Promise<R>,
+    typed: (out: R, input: T) => U | Promise<U>
+  ) =>
+  (d: T, { registrar }: LayerContext): U | Promise<U> => {
+    const steps = registrar?.steps;
+    const type = (out: R) =>
+      step(steps, fn, "typed", [out, d], () => typed(out, d));
+    const out = step(steps, fn, "rows", [d], () => fn(d));
+    return isThenable(out) ? out.then(type) : type(out as R);
+  };
 
 /**
  * `derive`'s typing rule: its result is typed like chart data, column by
@@ -216,11 +231,10 @@ export function derive<T, U>(
   // The function body is not serializable; the frontend-IR emitter sees
   // an opaque `{ type: "derive" }`. The Python-bridge widget emits its own
   // `{ type: "derive", lambdaId }` shape.
-  // `fn` may sort or rewrite the rows in place.
+  // `fn` may sort the rows in place, so it gets a list of its own.
   return mapOperator(
-    (rows: T[]) => fn(released(rows)),
-    { type: "derive", opts: {} },
-    typeLikeChartData
+    ofRows((rows: T[]) => fn(ownList(rows)), typeLikeChartData),
+    { type: "derive", opts: {} }
   );
 }
 
@@ -246,25 +260,26 @@ export function derive<T, U>(
  */
 export function filter<T>(pred: (row: T) => boolean): Operator<T[], T[]> {
   const predicate = predicateWire(pred);
+  // The numbers of the rows it keeps. The same numbers are the same rows.
+  const kept = (d: T[]): Uint32Array => {
+    let keeps: (j: number) => boolean;
+    if (predicate === undefined) {
+      const rows = rowObjectsOf(d);
+      keeps = (j) => (pred as (...args: unknown[]) => boolean)(rows[j], j, d);
+    } else {
+      const [test, read] = [
+        predicateTest(predicate),
+        readerOf(d, predicate.field),
+      ];
+      keeps = (j) => test(read(j));
+    }
+    return Uint32Array.from(d.keys()).filter(keeps);
+  };
   return mapOperator<T[], T[]>(
-    (d) => {
-      let keeps: (j: number) => boolean;
-      if (predicate === undefined) {
-        const rows = rowObjectsOf(d);
-        keeps = (j) => (pred as (...args: unknown[]) => boolean)(rows[j], j, d);
-      } else {
-        const [test, read] = [
-          predicateTest(predicate),
-          readerOf(d, predicate.field),
-        ];
-        keeps = (j) => test(read(j));
-      }
-      return subset(d, Uint32Array.from(d.keys()).filter(keeps));
-    },
+    ofRows(kept, (at, d) => copyColumnTypes(subset(d, at), d)),
     predicate !== undefined
       ? { type: "filter", opts: { predicate } }
-      : { type: "derive", opts: {} },
-    copyColumnTypes
+      : { type: "derive", opts: {} }
   );
 }
 
@@ -356,9 +371,7 @@ export function log<T>(prefix?: string): Operator<T, T> {
       }
       return d;
     },
-    { type: "log", opts: prefix !== undefined ? { prefix } : {} },
-    // The result is the input, types and all.
-    (out) => out
+    { type: "log", opts: prefix !== undefined ? { prefix } : {} }
   );
 }
 
@@ -383,7 +396,7 @@ export function resolve(
   // What the columns are matched against, for messages.
   const fromName = selectionText(opts.from);
   return mapOperator<any[], any[]>(
-    (rows, layerContext) => {
+    async (rows, layerContext) => {
       const refs = resolveRefData(opts.from, layerContext);
       const matchField = (r: GoFishRef): string => {
         const field = opts.key ?? (r.targetNode as any)?.__splitBy;
@@ -399,7 +412,7 @@ export function resolve(
       const byKey = new Map<unknown, GoFishRef>();
       for (const r of refs) byKey.set(projectPath(r.datum, matchField(r)), r);
 
-      return rowObjectsOf(rows).map((row) => {
+      const found = rowObjectsOf(rows).map((row) => {
         const next: Record<string, any> = { ...row };
         for (const c of cols) {
           const matched = byKey.get(row[c]);
@@ -413,6 +426,7 @@ export function resolve(
         }
         return next;
       });
+      return typeLikeChartData(found, rows);
     },
     {
       type: "resolve",
@@ -421,8 +435,7 @@ export function resolve(
         from: opts.from,
         ...(opts.key !== undefined ? { key: opts.key } : {}),
       },
-    },
-    typeLikeChartData
+    }
   );
 }
 
@@ -457,7 +470,7 @@ export function join<
 ): Operator<L[], (L & R)[]> {
   const [leftKey, rightKey] = joinKeys(opts.on);
   return mapOperator<L[], (L & R)[]>(
-    (left) => {
+    ofRows((left: L[]) => {
       const rightByKey = Map.groupBy(right, (r) => r[rightKey]);
       const joined: (L & R)[] = [];
       for (const l of left) {
@@ -466,9 +479,8 @@ export function join<
         }
       }
       return joined;
-    },
-    { type: "join", opts: { on: opts.on, right } },
-    typeLikeChartData
+    }, typeLikeChartData),
+    { type: "join", opts: { on: opts.on, right } }
   );
 }
 

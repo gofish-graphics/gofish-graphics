@@ -570,8 +570,16 @@ canvas, so `render()` reserves no margins: it lowers the tree through the identi
 
 ```ts
 const items = lowerToDisplayList(child); // identity toPixel
-return paintLayers(items, { width, height, interactive, renderer, defs });
+return paintLayers(items, {
+  size: [width, height],
+  interactive,
+  renderer,
+  defs,
+});
 ```
+
+A re-run of a live chart gives the list to what is painted already:
+`painted.show(items, [width, height])`.
 
 The SVG-export terminals (`toSVG`/`toSVGElement`/`save`) run the same lower→paint
 pipeline against a throwaway container and serialize the result. A host that saves the
@@ -615,11 +623,13 @@ signal during resolve), these things change; when it is absent — the common ca
   in its axis direction), and `toPixel` to the runtime as an
   `InteractionFrame`, so hit-testing and data↔px conversions see the current
   frame. `gofish()` stashes the chart's state on the container
-  (`__gofishState`: the current Solid root's dispose and the runtime). There
+  (`__gofishState`: the Solid root it paints in, what it painted, and the runtime). There
   is one state object per chart, not per paint. A re-render of the same chart
   (the interaction scheduler re-renders into the same container on every spec
-  change, with the same runtime) disposes the previous reactive root and swaps
-  the new one into that same object. When a different chart takes the
+  change, with the same runtime) lays the chart out and has what is painted show
+  the new items, in the same root. The last picture stays on the page until then, and
+  when the run fails. Renders are counted, and only the last one asked for is
+  shown. When a different chart takes the
   container over, the old chart is torn down entirely: its root and its
   runtime, which detaches its listeners and drops it from every input it read.
 - **The kept frame.** After painting, `render()` hands the runtime a
@@ -676,12 +686,12 @@ mark is in the kept tree, and lowers the box there (`tooltipItems` in
 `ast/tooltip/tooltip.ts`). What the page then shows is the chart's items,
 the same objects, followed by the box's. The box's layout waits for the page's
 fonts, so a drawing can end after the pointer moved on. Each drawing is
-counted, and only the last one asked for is shown. A frame is gone when its Solid
-root is disposed, which a full re-render, an unmount and a takeover of the
-container all do, and a frame that is gone shows nothing.
+counted, and only the last one asked for is shown. The runtime retires a frame
+(`retire`) when a full re-render replaces it and when the chart goes, by an unmount
+or a takeover of the container. A retired frame shows nothing.
 
-`Painted.show(next)` (`displayList/paintLayers.ts`) makes the page show another list
-of items. The result looks as `next` painted from the start does. An item is never
+`Painted.show(next, size)` (`displayList/paintLayers.ts`) makes the page show another list
+of items, for a box and for a whole re-run. The result looks as `next` painted from the start does. An item is never
 changed once it is painted, so an item that is the same object as before is the same
 picture, and what holds only such items is not touched. `show` splits `next` into
 [layers](#layers-svg-and-canvas) as the first paint does, and matches them with the
@@ -691,8 +701,8 @@ layers there are:
   stack now.
 - An `<svg>` with other items keeps the elements of the items it still has
   (`displayList/patchSVG.ts`).
-- A canvas with other items is replaced by a new one, since a canvas holds pixels and
-  not items.
+- A canvas with other items, or on a chart of another size, is replaced by a new
+  one, since a canvas holds pixels and not items.
 - A layer no items are left for goes, and a chart of one layer is one `<svg>` again.
 
 So a box over a canvas gets an `<svg>` of its own, or goes on the one that is already

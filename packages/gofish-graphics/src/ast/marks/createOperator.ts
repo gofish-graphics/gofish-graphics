@@ -48,6 +48,7 @@ import {
   stashLayerName,
 } from "./markResult";
 import { withRegistrar } from "../../interaction/resolveContext";
+import { step } from "../../interaction/steps";
 import { collectNotes, keepNotes, type Diagnostic } from "../diagnostics";
 import {
   CHANNEL_INFER,
@@ -367,7 +368,10 @@ export function forwardInputsResolver<M>(
     const resolved = await Promise.all(
       inner.map((m, i) => resolvers[i]?.(own) ?? m)
     );
-    return withMarkKind(rebuild(resolved), getMarkKind(mark as Mark<any>));
+    return withMarkKind(
+      libraryMark(rebuild(resolved)),
+      getMarkKind(mark as Mark<any>)
+    );
   };
   return mark;
 }
@@ -1458,8 +1462,10 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
   entries: Map<SplitKey, Datum[]> | undefined,
   layoutOpts: Record<string, unknown> | undefined,
   layerContext: LayerContext,
-  operator = "operator"
-): Promise<[Options, Diagnostic[]]> {
+  operator = "operator",
+  /** The operator, whose steps are kept from run to run (`steps.ts`). */
+  of: object = opts
+): Promise<readonly [Options, Diagnostic[]]> {
   const pending = resolveChannelAccessors(
     opts,
     channels,
@@ -1477,16 +1483,25 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
     () => [d, ...(entries?.values() ?? [])]
   );
   const resolved = isThenable(pending) ? await pending : pending;
-  // The one call of an operator's channel functions, with the notes they
-  // find (a sum of a column whose merge is not declared).
-  const [withChannels, notes] = collectNotes(() =>
-    withRegistrar(layerContext.registrar, () =>
-      applyChannels(resolved, channels, d, entries, operator)
-    )
+  const { registrar } = layerContext;
+  return step(
+    registrar?.steps,
+    of,
+    "options",
+    [resolved, d, entries, layoutOpts],
+    () => {
+      // The one call of an operator's channel functions, with the notes they
+      // find (a sum of a column whose merge is not declared).
+      const [withChannels, notes] = collectNotes(() =>
+        withRegistrar(registrar, () =>
+          applyChannels(resolved, channels, d, entries, operator)
+        )
+      );
+      const stripped = stripFactoryKeys(withChannels);
+      // Merge the opts the split computed (e.g. colKeys, rowKeys for table).
+      return [{ ...stripped, ...layoutOpts } as Options, notes] as const;
+    }
   );
-  const stripped = stripFactoryKeys(withChannels);
-  // Merge the opts the split computed (e.g. colKeys, rowKeys for table).
-  return [{ ...stripped, ...layoutOpts } as Options, notes];
 }
 
 /** The one call of an operator's layout function, in the scope of the
@@ -1556,7 +1571,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
             layerContext,
             (mark, i) => resolveMarkResult(mark, layerContext, d, i)
           );
-          const [lowOpts, notes] = await buildLayoutOpts(
+          const [read, notes] = await buildLayoutOpts(
             cfg.channels,
             opts,
             d,
@@ -1567,7 +1582,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           );
           const node = await layOut(
             layout as any,
-            lowOpts,
+            { ...read },
             nodes as GoFishNode[],
             layerContext,
             notes
@@ -1644,13 +1659,9 @@ export function createOperator<Datum, Options extends Record<string, any>>(
               `.flow(spread({ by }), stack({ dir }))`
           );
         }
-        const splitResult = isExpand
-          ? new Map<number, Datum[]>([[0, d]])
-          : cfg.split(opts, d);
-        const entries =
-          splitResult instanceof Map ? splitResult : splitResult.entries;
-        const splitLayoutOpts =
-          splitResult instanceof Map ? undefined : splitResult.layoutOpts;
+        /** A step of the chart's run (`steps.ts`): the split of these rows,
+         *  and what is read off it. */
+        const steps = layerContext.registrar?.steps;
         // Split leaves are fresh sub-arrays (groupBy/filter/slice) that don't
         // inherit `d`'s column types (schema.ts). Re-tag each leaf so a
         // MARK channel applied per leaf (createMark → inferSize/inferPos with no
@@ -1659,14 +1670,28 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         // the literal field name, matching the operator-channel path (#534) —
         // and a nested split or a mark's color channel still sees an ordered
         // column.
-        for (const leaf of entries.values()) copyColumnTypes(leaf, d);
+        const [entries, groups, splitLayoutOpts] = step(
+          steps,
+          operator,
+          "split",
+          [d, isExpand],
+          () => {
+            const result = isExpand
+              ? new Map<number, Datum[]>([[0, d]])
+              : cfg.split(opts, d);
+            const [entries, layoutOpts] =
+              result instanceof Map
+                ? [result, undefined]
+                : [result.entries, result.layoutOpts];
+            for (const leaf of entries.values()) copyColumnTypes(leaf, d);
+            return [entries, [...entries.values()], layoutOpts] as const;
+          }
+        );
         // Resolve the mark's batch accessors (a Python `zOrder` callback)
         // over every group at once, rather than once per group. A mark with
         // none is applied as it is, with no async step.
         const resolveMark = inputsResolver(mark);
-        const leafMark = resolveMark
-          ? await resolveMark([...entries.values()])
-          : mark;
+        const leafMark = resolveMark ? await resolveMark(groups) : mark;
         // The options `layout` takes, read once, and only after the marks
         // unless the mark holds the rows itself.
         let layoutOpts: ReturnType<typeof buildLayoutOpts<Datum, Options>>;
@@ -1678,7 +1703,8 @@ export function createOperator<Datum, Options extends Record<string, any>>(
             entries,
             splitLayoutOpts,
             layerContext,
-            cfg.serialize
+            cfg.serialize,
+            operator
           ));
         const by: SplitBy | undefined = (opts as any).by;
         if (cfg.placesRows !== undefined) {
@@ -1688,10 +1714,14 @@ export function createOperator<Datum, Options extends Record<string, any>>(
               modifiedRows,
               keyedLeaf(rowLeafOf(leafMark), entries, by)
             ),
-            groups: [...entries.values()],
+            groups,
             data: d,
-            places: async () =>
-              placesRows((await readLayoutOpts())[0], entries.size),
+            places: async () => {
+              const [options] = await readLayoutOpts();
+              return step(steps, operator, "places", [options], () =>
+                placesRows(options, entries.size)
+              );
+            },
             context: layerContext,
           });
           if (!isNeedsNodes(one)) {
@@ -1770,7 +1800,8 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           }
         );
         const nodes = nodesPerLeaf.flat();
-        const [lowOpts, notes] = await readLayoutOpts();
+        const [read, notes] = await readLayoutOpts();
+        const lowOpts = { ...read };
         // Carry the grouping field (e.g. spread's `by`) into the node operator
         // so it can stamp the ORDINAL space it builds with a `measure` — the
         // discrete axis names itself off its own space, mirroring how a

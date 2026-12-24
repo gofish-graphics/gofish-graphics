@@ -14,7 +14,6 @@
  * alone, when the pointer opens or moves it and at the end of each full
  * render, which may have a box open.
  */
-import { onCleanup } from "solid-js";
 import type { DisplayList } from "gofish-ir";
 import type { TooltipFocus } from "../interaction/tooltipFocus";
 import type { GoFishNode } from "./_node";
@@ -25,18 +24,20 @@ export class KeptFrame {
   /** Counts the drawings of the box, so that only the last one asked for is
    *  shown: a drawing waits for the box's layout. */
   private drawing = 0;
-  /** The chart was unmounted, or a full render replaced this frame. */
   private gone = false;
 
   /** `painted` is `items` painted, and `focus` the chart's tooltip focus, when it
-   *  has one. The frame is gone with the owner it is made under. */
+   *  has one. */
   constructor(
     private readonly root: GoFishNode,
     private readonly items: readonly DisplayList.PaintItem[],
     readonly painted: Painted,
     private readonly focus: TooltipFocus | undefined
-  ) {
-    onCleanup(() => (this.gone = true));
+  ) {}
+
+  /** The chart was unmounted, or a full render replaced this frame. */
+  retire(): void {
+    this.gone = true;
   }
 
   /** Draw the box of the focus as it is now, in place of the one there is, or

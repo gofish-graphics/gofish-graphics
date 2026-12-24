@@ -24,6 +24,7 @@ import {
   resolveMarkResult,
 } from "./marks/markResult";
 import { withRegistrar } from "../interaction/resolveContext";
+import { step } from "../interaction/steps";
 import { withStraightline } from "./choice/firstFit";
 import { collectNotes, keepNotes } from "./diagnostics";
 import {
@@ -53,6 +54,7 @@ import { isValue } from "./data";
 import { CodeColumn, channelOver } from "./columns";
 import { inks } from "./geometry/outline";
 import {
+  HeldRows,
   isNeedsNodes,
   needsNodes,
   withRowLeaf,
@@ -733,40 +735,59 @@ function buildCreatedMark(
       return needsNodes("a channel is live");
     if (needsResolving(channelOpts, channels))
       return needsNodes("a channel is a pattern or a callback in Python");
+    // The columns are a step of the chart's run (`steps.ts`).
+    const rows = step(
+      context.registrar?.steps,
+      nodeOverRows,
+      "columns",
+      [groups, data],
+      () => {
+        const [columns, notes] = collectNotes(() =>
+          withRegistrar(context.registrar, () => {
+            const props: Record<string, any> = {};
+            for (const [propName, option] of Object.entries(channelOpts)) {
+              if (propName === "debug") continue;
+              const column = resolveColumn(data, option);
+              const values: unknown[] = new Array(groups.length);
+              for (let i = 0; i < groups.length; i++) {
+                const { value, noValue } = read(
+                  propName,
+                  option,
+                  groups[i],
+                  column
+                );
+                if (noValue)
+                  return needsNodes("a channel has no value in a row");
+                values[i] = value;
+              }
+              const kind = channels[propName];
+              const over = channelOver(values, NUMERIC_CHANNELS.has(kind));
+              if (over === undefined && values[0] !== undefined)
+                return needsNodes("the rows disagree about a channel");
+              // A shape has an outline and a fill, or none, for all its rows.
+              if (over instanceof CodeColumn && !over.distinct.every(inks))
+                return needsNodes("a color is none in some rows");
+              props[propName] = over;
+            }
+            return props;
+          })
+        );
+        return isNeedsNodes(columns)
+          ? columns
+          : new HeldRows(groups, columns, notes);
+      }
+    );
+    if (isNeedsNodes(rows)) return rows;
     const [node, notes] = collectNotes(() =>
       withStraightline(context.straightline, () =>
-        withRegistrar(context.registrar, () => {
-          const props: Record<string, any> = {};
-          for (const [propName, option] of Object.entries(channelOpts)) {
-            if (propName === "debug") continue;
-            const column = resolveColumn(data, option);
-            const values: unknown[] = new Array(groups.length);
-            for (let i = 0; i < groups.length; i++) {
-              const { value, noValue } = read(
-                propName,
-                option,
-                groups[i],
-                column
-              );
-              if (noValue) return needsNodes("a channel has no value in a row");
-              values[i] = value;
-            }
-            const kind = channels[propName];
-            const over = channelOver(values, NUMERIC_CHANNELS.has(kind));
-            if (over === undefined && values[0] !== undefined)
-              return needsNodes("the rows disagree about a channel");
-            // A shape has an outline and a fill, or none, for all its rows.
-            if (over instanceof CodeColumn && !over.distinct.every(inks))
-              return needsNodes("a color is none in some rows");
-            props[propName] = over;
-          }
-          return shapeFn(props) as GoFishNode;
-        })
+        withRegistrar(
+          context.registrar,
+          () => shapeFn({ ...rows.columns }) as GoFishNode
+        )
       )
     );
-    if (isNeedsNodes(node)) return node;
-    keepNotes(node, notes);
-    node.holdRows(groups);
+    keepNotes(node, [...rows.notes, ...notes]);
+    node.holdRows(rows);
     return sealComponent(node, data);
   };
   withMarkKind(baseMark, kind);

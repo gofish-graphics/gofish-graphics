@@ -48,6 +48,8 @@ const texts = () =>
   [...container.querySelectorAll("text")].map((t) => t.textContent);
 /** Run the chart in `el` again, whole, as a change its spec read does. */
 const rerun = (el: Element) => (el as any).__gofishState.runtime.invalidate();
+/** What the last whole run of the chart in `el` kept: another after each. */
+const frameOf = (el: Element) => (el as any).__gofishState.runtime.frame;
 const send = (type: string, x: number, y: number, pointerType = "mouse") =>
   svg().dispatchEvent(
     new (globalThis as any).PointerEvent(type, {
@@ -178,18 +180,22 @@ await settle();
 check("the box closes", boxOf() === undefined);
 check("back to the first drawing", JSON.stringify(texts()) === JSON.stringify(beforeTexts));
 
-console.log("# a re-run replaced the svg: the container hears the leave");
+console.log("# a re-run replaced the marks: the container hears the leave");
 {
-  // A full re-run paints a new svg. In a browser the pointer that was over the
-  // old one is over none of the new one's elements until it moves, so a
+  // A full re-run draws new elements. In a browser the pointer that was over an
+  // old one is over none of the new ones until it moves, so a
   // move straight off the chart fires `pointerleave` on the container (and
   // its ancestors) only, which does not bubble.
   send("pointermove", 100, 30);
   await settle();
   const first = svg();
+  const frame = frameOf(container);
   rerun(container);
   await settle();
-  check("open, in a new svg", boxOf() !== undefined && svg() !== first && !first.isConnected);
+  check(
+    "open after it, in the same svg",
+    boxOf() !== undefined && svg() === first && frameOf(container) !== frame
+  );
   container.dispatchEvent(
     new (globalThis as any).PointerEvent("pointerleave", {
       clientX: 1000,
@@ -713,7 +719,14 @@ console.log("# a .tooltip() rebuilt on every resolve keeps one focus");
   const shapes: [string, (el: HTMLElement, count: () => void) => Promise<unknown>][] = [
     [
       "a function mark",
-      (el, count) => bars(count).mark((d: any) => rect({ w: "share" }).tooltip()(d)).render(el, {}),
+      (el, count) =>
+        bars(() => {})
+          .mark((d: any) => {
+            // Called once per bar: a run is the call for the first one.
+            if (d[0].path === "VO→VO") count();
+            return rect({ w: "share" }).tooltip()(d);
+          })
+          .render(el, {}),
     ],
     [
       "a component thunk",
@@ -1418,12 +1431,12 @@ const chartElements = (el: Element) =>
       await settle(4);
       if (boxOfEl(el) === undefined) continue;
       const hovered = picture(el);
-      const before = el.querySelector("svg");
+      const before = frameOf(el);
       rerun(el);
       await settle();
       check(
         `${name}: a hover draws what a full render with its focus does`,
-        el.querySelector("svg") !== before && picture(el) === hovered,
+        frameOf(el) !== before && picture(el) === hovered,
         [hovered, picture(el)]
       );
       agree++;

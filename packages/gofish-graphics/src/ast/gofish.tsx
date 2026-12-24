@@ -5,7 +5,14 @@
 // </gofish-wiki>
 
 import { checkScaleKeys } from "./scaleScopes";
-import { createResource, Suspense, untrack, type JSX } from "solid-js";
+import {
+  createRoot,
+  getOwner,
+  runWithOwner,
+  untrack,
+  type JSX,
+  type Owner,
+} from "solid-js";
 import { type ColorConfig, type GradientScale } from "./colorSchemes";
 import { render as solidRender } from "solid-js/web";
 import {
@@ -1417,6 +1424,7 @@ async function layoutOnce(
     tokenContext: new Map(),
     diagnostics: new Diagnostics(strict),
     straightline: line,
+    steps: options.interaction?.steps,
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during
@@ -1485,14 +1493,16 @@ const continuousDomain = (
   return iv ? [iv.min, iv.max] : undefined;
 };
 
-/** Paint already-computed layout data, for the page. */
+/** Paint already-computed layout data, for the page: anew, or in place of what
+ *  the chart's last render `painted`. */
 function renderLayout(
   data: LayoutData,
   {
     defs,
     interaction,
     renderer,
-  }: Pick<GoFishRenderOptions, "defs" | "interaction" | "renderer">
+  }: Pick<GoFishRenderOptions, "defs" | "interaction" | "renderer">,
+  painted?: Painted
 ): Painted {
   return render(
     {
@@ -1501,6 +1511,7 @@ function renderLayout(
       defs,
       interaction,
       renderer,
+      painted,
       // Root data → layout-pixel maps for the interaction layer's data↔px
       // conversions (frameConversions).
       posScales: data.posScales,
@@ -1513,13 +1524,18 @@ function renderLayout(
   );
 }
 
-/** What `gofish()` stashes on a container it rendered into: the chart's
- *  current Solid root teardown, and its interaction runtime when it has one.
+/** What `gofish()` stashes on a container it rendered into: the Solid root
+ *  what it paints lives in, and its interaction runtime when it has one.
  *  One object per CHART, not per paint: a re-render of the same chart (same
- *  runtime) swaps `disposeRoot` in place, so a {@link View} recognizes its own
+ *  runtime) paints in the same root, so a {@link View} recognizes its own
  *  chart by this object's identity across re-renders. */
 type ChartState = {
-  disposeRoot: () => void;
+  root: { owner: Owner | null; dispose: () => void };
+  /** What the container holds until the chart is first painted. */
+  waiting: HTMLElement;
+  /** Counts the chart's renders, so that only the last one asked for is
+   *  painted. */
+  renders: number;
   runtime?: InteractionRuntime;
   /** The latest layout's warnings, and every one printed so far, so a
    *  re-render prints each problem once. */
@@ -1573,7 +1589,8 @@ export function disposeChart(container: HTMLElement): void {
   const state = host.__gofishState;
   if (!state) return;
   host.__gofishState = undefined;
-  state.disposeRoot();
+  state.root.dispose();
+  container.innerHTML = "";
   state.runtime?.dispose();
 }
 
@@ -1670,63 +1687,52 @@ export function gofish(
 
   const stateHost = container as ChartHost;
 
-  // Re-rendering into the same container must always dispose the previous Solid
-  // root, or roots and DOM accumulate. TWO cases enter here with a prior state:
+  // A chart is already here in two cases:
   //  1. A Tier-2 re-render of the SAME chart (the interaction scheduler, per
-  //     spec change) — SAME runtime. Dispose only the old Solid root and keep
-  //     the chart's state: the runtime is reused and must survive (disposing
-  //     it would clear its rerenderFn/inputs and kill interactivity after one
-  //     frame), and the chart's View must still recognize the chart as its own.
-  //  2. A DIFFERENT chart taking over this container — dispose the old chart
-  //     entirely, Solid root AND runtime, so an input it read (e.g. a timer)
-  //     stops invalidating a dead chart whose container is now someone else's.
+  //     spec change), with the SAME runtime. It keeps the chart's state: what
+  //     is painted shows the new items, and stays until they are ready.
+  //  2. A DIFFERENT chart taking over this container. The old chart is
+  //     disposed entirely, Solid root AND runtime, so an input it read (e.g. a
+  //     timer) stops invalidating a dead chart whose container is now someone
+  //     else's.
   const prev = stateHost.__gofishState;
   let state: ChartState;
-  if (prev?.runtime !== undefined && prev.runtime === options.interaction) {
-    prev.disposeRoot();
+  if (prev?.runtime !== undefined && prev.runtime === options.interaction)
     state = prev;
-  } else {
+  else {
     disposeChart(container);
     state = {
-      disposeRoot: () => {},
+      root: createRoot((dispose) => ({ owner: getOwner(), dispose })),
+      waiting: document.createElement("div"),
+      renders: 0,
       runtime: options.interaction,
       warnings: [],
       warned: new Set(),
       diagnostics: [],
     };
+    stateHost.__gofishState = state;
+    state.waiting.textContent = "Loading...";
+    container.append(state.waiting);
   }
 
-  // The runtime listens on the container, which outlives the svg each
-  // re-render replaces (`InteractionRuntime.attachHost`).
+  // The runtime listens on the container, whose content each re-render
+  // changes (`InteractionRuntime.attachHost`).
   options.interaction?.attachHost(container);
 
-  const [layoutData] = createResource(() =>
-    runLayout(options, child).then((data) => {
-      state.warnings = data.warnings;
-      state.diagnostics = data.diagnostics;
-      reportLayoutWarnings(data.warnings, state.warned);
-      return data;
-    })
-  );
-
-  const dispose = solidRender(() => {
-    // Suspense covers the async layout resource (derived data resolves in it).
-    return (
-      <Suspense fallback={<div>Loading...</div>}>
-        {(() => {
-          const data = layoutData();
-          if (!data) return null;
-          state.painted = renderLayout(data, options);
-          return state.painted.root;
-        })()}
-      </Suspense>
-    );
-  }, container);
-  state.disposeRoot = () => {
-    dispose();
-    container.innerHTML = "";
+  const drawn = async () => {
+    const render = ++state.renders;
+    const data = await runLayout(options, child);
+    // Another chart, or a later render of this one, has taken over.
+    if (stateHost.__gofishState !== state || render !== state.renders) return;
+    state.warnings = data.warnings;
+    state.diagnostics = data.diagnostics;
+    reportLayoutWarnings(data.warnings, state.warned);
+    runWithOwner(state.root.owner, () => {
+      state.painted = renderLayout(data, options, state.painted);
+      state.waiting.replaceWith(state.painted.root);
+    });
   };
-  stateHost.__gofishState = state;
+  void drawn();
   return viewOf(container, state);
 }
 
@@ -1879,6 +1885,7 @@ export const render = (
     defs,
     interaction,
     renderer,
+    painted,
     posScales,
     domains,
   }: {
@@ -1888,6 +1895,8 @@ export const render = (
     defs?: JSX.Element[];
     interaction?: InteractionRuntime;
     renderer?: Renderer;
+    /** What the chart's last render painted, which shows this one. */
+    painted?: Painted;
     posScales?: PixelPosScales;
     domains?: { x?: [number, number]; y?: [number, number] };
   },
@@ -1910,13 +1919,14 @@ export const render = (
     tooltips: () => tooltipMarks(child),
   });
   const __tPaint = perfNow();
-  const painted = paintLayers(items, {
-    width,
-    height,
-    interactive: interaction !== undefined,
-    renderer,
-    defs: defs && ((<defs>{defs}</defs>) as Element),
-  });
+  if (painted) painted.show(items, [width, height]);
+  else
+    painted = paintLayers(items, {
+      size: [width, height],
+      interactive: interaction !== undefined,
+      renderer,
+      defs: defs && ((<defs>{defs}</defs>) as Element),
+    });
   perfAdd("paint", perfNow() - __tPaint);
   if (interaction) {
     const frame = new KeptFrame(child, items, painted, focusIn(interaction));

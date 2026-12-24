@@ -3437,7 +3437,10 @@ probes (`OWN_KEYS`) is a member method. The types mirror this: `Lift<V>` in
 Each step runs once per group. `evalGroup` keeps what a map or a fold
 computed by its op object and the rows array it ran on (`stepCache`, two
 `WeakMap`s), so the channels of one mark, the extent pass and the drawing
-pass all read the one result. A named fold goes through the cache too, so
+pass all read the one result. In a live chart the rows array can be the one
+of the run before ([What a re-run keeps](/internals/frontend/reactivity#what-a-re-run-keeps)),
+so a result holds for one run, unless it is known that the callback read no
+input. A named fold goes through the cache too, so
 there is one path. A Python map or reduce has only a batch form: before
 inference, `resolveChannelAccessors` (`channels.ts`) calls it once over
 every group the channel will read (`resolveGroupSteps`), one bridge call

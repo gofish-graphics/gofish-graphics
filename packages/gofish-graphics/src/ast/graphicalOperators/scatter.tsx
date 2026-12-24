@@ -227,22 +227,24 @@ const placesRows = (
     return needsNodes("a position is not one value per row");
   return {
     centers: [centers[0], centers[1]],
-    arrange: async (mark, kept) => {
+    arrange: async (mark, placed) => {
       const { alignment: _alignment, ...rest } = box;
       const node = (await layer({ key, ...rest } as any, [mark])) as GoFishNode;
-      const pick = <A,>(a: A): A =>
-        Array.isArray(a) ? (kept.map((i) => a[i]) as A) : a;
+      const drawn = <A,>(a: A): A =>
+        (placed.centers[centers.indexOf(a as any)] as A) ?? a;
       // `dims` names its axes the way the enclosing coordinate space does, so
       // which center is on which axis waits for the resolveAliases pass.
       node._elaborateInAxisScope = async (_outer, inner) => {
         const placement = scatterAxes(
-          { x: pick(x), y: pick(y) },
-          dims && mapAxisDims(dims, pick, SCATTER_DIMS),
+          { x: drawn(x), y: drawn(y) },
+          dims && mapAxisDims(dims, drawn, SCATTER_DIMS),
           inner,
-          kept.length
+          placed.groups.length
         );
         placement.forEach(({ center }, axis) => {
-          mark.ownDims![axis].center = channelOver(center!, true);
+          mark.ownDims![axis].center =
+            placed.columns[placed.centers.indexOf(center as any)] ??
+            channelOver(center!, true);
         });
       };
       if (axes !== undefined) node._axisOverride = axisOverrideOf(axes);

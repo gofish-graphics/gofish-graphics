@@ -17,11 +17,13 @@ import type { DisplayList } from "gofish-ir";
 import type { GoFishNode, ToPixel } from "../_node";
 import { bake } from "../coordinateTransforms/bake";
 
+const onCanvas: ToPixel = (p) => p;
+
 /** Drive the lower emit: install `toPixel` on the render session and lower
  *  every baked draw entry at its absolute transform. */
 export const lowerToDisplayList = (
   root: GoFishNode,
-  toPixel: ToPixel = (p) => p
+  toPixel: ToPixel = onCanvas
 ): DisplayList.PaintItem[] => {
   const session = root.getRenderSession();
   session.toPixel = toPixel;

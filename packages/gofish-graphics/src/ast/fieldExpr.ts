@@ -68,6 +68,8 @@ import {
   type DistData,
 } from "./dist";
 import { cellOn } from "./groupCell";
+import { scopedRegistrar } from "../interaction/resolveContext";
+import { currentRun } from "../interaction/steps";
 import { isColumn, readerOf, rowObjectsOf, valuesOf } from "./rowTable";
 import { evalDistGroup, isDistExpr, type DistExprWire } from "./distExpr";
 
@@ -749,11 +751,13 @@ const isBatchFn = (
 
 /** What a step computed for a group, by its op and the rows it ran on: each
  *  user callback runs once per group. Named steps are kept too, so every
- *  step takes the one path. A render never reads the rows of an earlier
- *  one: a chart's data is typed as a copy where it enters (`resolveData`
- *  in chartBuilder.ts) and each split makes new groups, so rows changed in
- *  place are read again on the next render. */
-const stepCache = new WeakMap<object, WeakMap<object, { v: unknown }>>();
+ *  step takes the one path. A run of a live chart can have the rows of the
+ *  run before (`interaction/steps.ts`), so what a callback gave holds for
+ *  `run` alone, unless it is known that the callback read no input. */
+const stepCache = new WeakMap<
+  object,
+  WeakMap<object, { v: unknown; run?: number }>
+>();
 const cachedStep = (
   op: object,
   rows: object,
@@ -762,18 +766,26 @@ const cachedStep = (
 ): unknown => {
   let byRows = stepCache.get(op);
   if (byRows === undefined) stepCache.set(op, (byRows = new WeakMap()));
+  const steps = scopedRegistrar()?.steps;
   const hit = byRows.get(rows);
-  if (hit !== undefined) return hit.v;
+  if (hit !== undefined && (hit.run ?? currentRun()) === currentRun()) {
+    // The callback may have read an input, and so does who reads its value.
+    if (hit.run !== undefined) steps?.read();
+    return hit.v;
+  }
   if (isBatchFn((op as any).fn))
     throw new Error(
       `${where} is a Python callback, read on a group it was not resolved ` +
         `over. Its groups must be resolved before inference ` +
         `(resolveGroupSteps).`
     );
+  const before = steps?.reads;
   const v = compute();
-  byRows.set(rows, { v });
+  const known = steps !== undefined && steps.reads === before;
+  byRows.set(rows, known ? { v } : { v, run: currentRun() });
   return v;
 };
+/** Keep what a Python callback gave, which reads no input. */
 const storeStep = (op: object, rows: object, v: unknown): void => {
   let byRows = stepCache.get(op);
   if (byRows === undefined) stepCache.set(op, (byRows = new WeakMap()));

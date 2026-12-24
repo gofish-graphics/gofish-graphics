@@ -98,6 +98,8 @@ import {
 } from "./coordinateTransforms/bake";
 import { DisplayList, Frontend } from "gofish-ir";
 import { setLiveSlots } from "../interaction/liveSlots";
+import { step, type Steps } from "../interaction/steps";
+import type { HeldRows } from "./marks/rowMarks";
 import { readLive, sharedDecision } from "../interaction/live";
 import type { LiveValue } from "../interaction/live";
 import type { AnimationRule } from "../animation/paint";
@@ -655,6 +657,9 @@ export type RenderSession = {
    *  one its tree was built as, which a choice made during layout (a label
    *  row of `label.angle: "auto"`) is added to. */
   straightline?: Straightline;
+  /** What the steps of the chart's last run gave (`interaction/steps.ts`), in
+   *  a live chart. */
+  steps?: Steps;
   /** The axes whose category labels `label.angle: "auto"` hid in this render,
    *  and the field each labels (`axes/autoLabelAngle.ts`). */
   hiddenLabelRows?: Map<0 | 1, string | undefined>;
@@ -1351,6 +1356,11 @@ export const axisOverrideOf = (
 /** The rows of a node that holds one. */
 const ONE_ROW: readonly number[] = [0];
 
+/** The box a mark's options state, as it is now. */
+const statedDims = (node: GoFishNode) => node.ownDims?.map((d) => ({ ...d }));
+
+const noDatum = (): undefined => undefined;
+
 /** What drew an item of id `item`: the `uid` of its node, and which of the
  *  node's rows when it holds several ({@link GoFishNode.rowId}). */
 export const drawerOf = (item: string): { uid: string; row?: number } => {
@@ -1359,7 +1369,7 @@ export const drawerOf = (item: string): { uid: string; row?: number } => {
 };
 
 export class GoFishNode {
-  public readonly uid: string;
+  public uid: string;
   private static uidCounter = 0;
   public type: string;
   public args?: any;
@@ -1450,8 +1460,9 @@ export class GoFishNode {
   public rowCount = 1;
   /** The rows of it that draw nothing ({@link INTERNAL_emitNothing}). */
   private _silentRows?: Set<number>;
-  /** Each row's datum, for a node that holds several ({@link holdRows}). */
-  private _rowData?: readonly unknown[][];
+  /** What a mark that holds rows is made of, each row's datum among it
+   *  ({@link holdRows}). */
+  private _held?: HeldRows;
   /** Each row's laid-out box in this node's frame: its min and size on x,
    *  then on y. Undefined for one row, whose box is the node's. */
   private _rowBoxes?: Float64Array;
@@ -3288,14 +3299,28 @@ export class GoFishNode {
   /** The datum of one row: the mark's own, or the row's when it holds
    *  several ({@link rowCount}). It is what the row's items carry. */
   public rowDatum(row: number): any {
-    return this._rowData?.[row] ?? this.datum;
+    return this._held?.groups[row] ?? this.datum;
   }
 
-  /** Make this mark hold the rows whose datums are `rows`, one per row its
-   *  channels' columns have ({@link rowCount}). */
-  public holdRows(rows: readonly unknown[][]): void {
-    this.rowCount = rows.length;
-    this._rowData = rows;
+  /** Make this mark hold `rows`, one per row its channels' columns have
+   *  ({@link rowCount}). */
+  public holdRows(rows: HeldRows): void {
+    this.rowCount = rows.groups.length;
+    this._held = rows;
+    this.uid = rows.uid ??= this.uid;
+  }
+
+  /** A step of the chart's run over the rows this mark holds
+   *  (`interaction/steps.ts`): what `work` gives, or gave in the last run when `given` is the
+   *  same, which holds all that `work` reads besides the rows. */
+  private rowStep<T>(name: string, given: object, work: () => T): T {
+    return step(
+      this.tryGetRenderSession()?.steps,
+      this._held!,
+      name,
+      [given],
+      work
+    );
   }
 
   /** Whether it is a point of its space ({@link pointSize}). */
@@ -4643,7 +4668,7 @@ export class GoFishNode {
     // spread over it. A mark whose operator placed it by data (`holdRows`)
     // is then centered at the axis's origin in every row, where the layer
     // solve puts a node per row (`Constraint.position` at σ 0).
-    if (this._rowData !== undefined)
+    if (this._held !== undefined)
       scales = scales.map((scale) =>
         scale?.map === undefined
           ? { ...scale, map: { sigma: 0, originPx: 0 } }
@@ -4672,7 +4697,8 @@ export class GoFishNode {
     this.transform = first.transform;
     this.renderData = first.renderData;
     this.pointSize = ink;
-    if (this.rowCount > 1) this.joinRows(layRow);
+    if (this.rowCount > 1)
+      this.joinRows(layRow, { size, scales: oriented, direction, fitted });
     this._geometry = undefined;
     this._paintedStyles = [];
 
@@ -4743,13 +4769,42 @@ export class GoFishNode {
 
   /** Lay out every row this mark holds ({@link rowCount}) with `layRow`,
    *  keep each row's box in the frame the first row, laid out already, gave
-   *  the mark, and make the mark's box the hull of them. */
-  private joinRows(layRow: (row: number) => ReturnType<GoFishNode["settle"]>) {
-    const boxes = (this._rowBoxes = new Float64Array(4 * this.rowCount));
+   *  the mark, and make the mark's box the hull of them. `given` is what the
+   *  layout is given: a row's own is read off it, the columns and the box
+   *  its options state. */
+  private joinRows(
+    layRow: (row: number) => ReturnType<GoFishNode["settle"]>,
+    given: object
+  ) {
+    const { boxes, inks, pointSize, lo, hi } = this.rowStep(
+      "boxes",
+      {
+        ...given,
+        dims: statedDims(this),
+        pointSize: this.pointSize,
+        units: [this.measuredIn(0), this.measuredIn(1)],
+      },
+      () => this.rowBoxes(layRow)
+    );
+    this._rowBoxes = boxes;
+    this._rowInk = inks;
+    this.pointSize = [...pointSize];
+    for (const axis of [0, 1] as const)
+      this.intrinsicDims![axis] = {
+        ...this.intrinsicDims![axis],
+        min: lo[axis],
+        size: hi[axis] - lo[axis],
+      };
+  }
+
+  /** Each row's box and pixel size ({@link _rowBoxes}, {@link _rowInk}), the
+   *  greatest pixel size, and the hull of the boxes. */
+  private rowBoxes(layRow: (row: number) => ReturnType<GoFishNode["settle"]>) {
+    const pointSize: GoFishNode["pointSize"] = [...this.pointSize];
+    const boxes = new Float64Array(4 * this.rowCount);
     const inks = this.isPoint()
       ? new Float64Array(2 * this.rowCount)
       : undefined;
-    this._rowInk = inks;
     const origin = this.transform!.translate;
     const lo = [Infinity, Infinity];
     const hi = [-Infinity, -Infinity];
@@ -4771,17 +4826,12 @@ export class GoFishNode {
         if (inks !== undefined) {
           const px = ink[axis] ?? 0;
           inks[2 * row + axis] = px;
-          if (this.pointSize[axis] !== undefined)
-            this.pointSize[axis] = Math.max(this.pointSize[axis], px);
+          if (pointSize[axis] !== undefined)
+            pointSize[axis] = Math.max(pointSize[axis], px);
         }
       }
     }
-    for (const axis of [0, 1] as const)
-      this.intrinsicDims![axis] = {
-        ...this.intrinsicDims![axis],
-        min: lo[axis],
-        size: hi[axis] - lo[axis],
-      };
+    return { boxes, inks, pointSize, lo, hi };
   }
 
   /**
@@ -5728,8 +5778,9 @@ export class GoFishNode {
     // node looks up its ancestors for the flag, as for visibility.
     if (items.length > 0 && this.inGuide())
       for (const item of items) {
-        if (item.kind === "rows") item.datum = () => undefined;
-        else item.datum = undefined;
+        // The item of a mark that holds rows has none already.
+        if (item.kind === "rows") continue;
+        item.datum = undefined;
         item.role = roleFor(undefined);
       }
     // A node with no items has nothing to hide, so it skips the walk to the
@@ -5787,41 +5838,66 @@ export class GoFishNode {
       return undefined;
     const { shape, rx, ry, box, style } = this._rowShape;
     const styles = style(this, pageBox);
-    // A pattern may be anchored to the box of the row it fills.
-    const colors = distinctValues(styles).filter(
-      (s): s is DisplayList.RowStyle =>
-        !DisplayList.isPatternPaint(s.fill) &&
-        !DisplayList.isPatternPaint(s.stroke)
+    const inGuide = this.inGuide();
+    const { title } = this;
+    const item = this.rowStep(
+      "item",
+      {
+        rows,
+        styles:
+          styles instanceof CodeColumn ? { ...styles } : { distinct: [styles] },
+        inGuide,
+        title,
+        transform,
+        space,
+        toPixel,
+        boxes: this._rowBoxes,
+        inks: this._rowInk,
+        pointSize: this.pointSize,
+        dims: statedDims(this),
+        embedded: this.intrinsicDims!.map((d) => d.embedded),
+      },
+      (): DisplayList.RowsItem | undefined => {
+        // A pattern may be anchored to the box of the row it fills.
+        const colors = distinctValues(styles).filter(
+          (s): s is DisplayList.RowStyle =>
+            !DisplayList.isPatternPaint(s.fill) &&
+            !DisplayList.isPatternPaint(s.stroke)
+        );
+        if (colors.length < distinctValues(styles).length) return undefined;
+        const n = rows.length;
+        const [x, y, w, h] = [0, 0, 0, 0].map(() => new Float64Array(n));
+        const styleOf = new Uint32Array(n);
+        for (let i = 0; i < n; i++) {
+          const row = rows[i];
+          const drawn = box(this.drawnDims(row)!, transform, space, toPixel);
+          if (drawn === undefined) return undefined;
+          [x[i], y[i], w[i], h[i]] = drawn;
+          if (styles instanceof CodeColumn) styleOf[i] = styles.codes[row];
+        }
+        return {
+          kind: "rows",
+          shape,
+          x,
+          y,
+          w,
+          h,
+          rx,
+          ry,
+          styles: colors,
+          styleOf,
+          rows: Uint32Array.from(rows),
+          id: this.uid,
+          role: roleFor(inGuide ? undefined : this.rowDatum(rows[0])),
+          datum: inGuide ? noDatum : this._held!.datum,
+          title,
+        };
+      }
     );
-    if (colors.length < distinctValues(styles).length) return undefined;
-    const n = rows.length;
-    const [x, y, w, h] = [0, 0, 0, 0].map(() => new Float64Array(n));
-    const styleOf = new Uint32Array(n);
-    for (let i = 0; i < n; i++) {
-      const row = rows[i];
-      const drawn = box(this.drawnDims(row)!, transform, space, toPixel);
-      if (drawn === undefined) return undefined;
-      [x[i], y[i], w[i], h[i]] = drawn;
-      if (styles instanceof CodeColumn) styleOf[i] = styles.codes[row];
-      this._paintedStyles[row] ??= colors[styleOf[i]];
-    }
-    return {
-      kind: "rows",
-      shape,
-      x,
-      y,
-      w,
-      h,
-      rx,
-      ry,
-      styles: colors,
-      styleOf,
-      rows: Uint32Array.from(rows),
-      id: this.uid,
-      role: roleFor(this.rowDatum(rows[0])),
-      datum: (row) => this.rowDatum(row),
-      title: this.title,
-    };
+    item?.rows.forEach((row, i) => {
+      this._paintedStyles[row] ??= item.styles[item.styleOf[i]];
+    });
+    return item;
   }
 
   /** The id of the items that draw row `row`: the node's own, or one per row

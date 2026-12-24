@@ -426,6 +426,12 @@ The passes read the node like this:
 - A **connector** goes through one point per row of each operand, so a line
   over ten thousand rows has one operand.
 
+The rows and their columns are one object, `HeldRows` (`marks/rowMarks.ts`), which
+the node is given. In a live chart it outlives the node: a re-run that has the same
+rows and the same channels gives the new node the same object, and with it the last
+run's boxes and display item ([What a re-run
+keeps](/internals/frontend/reactivity#what-a-re-run-keeps)).
+
 `oneMark` in `marks/rowMarks.ts` decides whether the mark is one node, when
 an operator that can place rows (`OperatorConfig.placesRows`, which only
 `scatter` has) meets a mark that can hold them. Its comment lists every case
