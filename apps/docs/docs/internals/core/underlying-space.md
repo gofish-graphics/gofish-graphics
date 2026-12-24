@@ -22,6 +22,8 @@ covers:
   - packages/gofish-graphics/src/ast/groupCell.ts
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
+  - packages/gofish-graphics/src/ast/rowTable.ts
+  - packages/gofish-graphics/src/ast/arrow.ts
   - packages/gofish-graphics/src/ast/merge.ts
   - packages/gofish-graphics/src/ast/diagnostics.ts
   - packages/gofish-graphics/src/ast/calendar.ts
@@ -2737,7 +2739,7 @@ mark bound to a column the chart types read the column's quantity off its
 own data instead of falling back to the literal field name. The column types
 can't ride the rows across the Python derive-RPC bridge, so the reply's
 table reference carries the types a Python callback's `typed(...)` gave its
-rows (`values`), and the registry puts them back on the returned rows. Every leaf is an array: an operator
+rows (`values`), and the registry puts them back on the returned rows. Every leaf is a list: an operator
 with no `by` splits by row identity (`chunk(1)`), so each leaf is `[row]` and
 is tagged like any other.
 
@@ -2965,7 +2967,8 @@ a unit has one trait of its own (`CanSum`):
   whose first non-null value is a JS `Date` is a UTC time. Strings and
   numbers never are. A pandas, polars or pyarrow datetime column crosses
   from Python as an Arrow timestamp or date column, unchanged, and the
-  widget's decode (`widget-src/arrowDecode.ts`) attaches `Unit.time({ zone })`
+  decode of Arrow columns (`ast/arrow.ts`, which the widget and
+  `chart(table)` in JS share) attaches `Unit.time({ zone })`
   to the rows, as column types. A tz-aware timestamp is an instant: it decodes
   to epoch milliseconds, typed in its own zone. A naive timestamp or a date
   is a wall-clock value: it decodes to an ISO string without an offset,
@@ -3027,10 +3030,13 @@ a unit has one trait of its own (`CanSum`):
   `field`'s declared unit if it has one; its `count` is in `"count"`).
 - `HasDomain` (`{ lo, hi, sorted }`, #1059): the interval the column's values span,
   from the least to the greatest, in the data it was typed with. Nothing
-  declares it: `applySchema` computes it for every column whose
+  declares it: `applySchema` gives one to every column whose
   values are all finite numbers (missing values aside; a time's values are
   epoch milliseconds by then), after the other traits. It is what a binned
-  key's cells cover (see [Cells](#cells-a-binned-key)). `sorted()` gives
+  key's cells cover (see [Cells](#cells-a-binned-key)). It takes a read of
+  the whole column, so `applySchema` writes it as a getter
+  (`addDomains`), which computes it the first time the column's type is
+  read and keeps it: a column that nothing reads is never scanned. `sorted()` gives
   the same values in order, for the cells of `Binning.quantiles`: it reads them
   off the typed rows on its first call only and keeps them, so a column no
   quantile reads is never copied.
@@ -3065,8 +3071,8 @@ The types ride the chart's data array under the `COLUMN_TYPES` symbol.
 array with them, on top of the types the array already carries. It is
 synchronous: it converts no values, so `chart(typed(rows, ...))` stays one
 plain expression. `ChartBuilder` then copies the array and applies the types
-it carries (`applySchema`, which converts time values, computes each
-column's domain and meets units of one name), `createOperator`
+it carries (`applySchema`, which converts time values, gives each
+column its domain and meets units of one name), `createOperator`
 copies the tag onto each
 split leaf, and each data-transform operator (`mapOperator` in
 `marks/chart.ts`) types its result by its own typing rule. A `derive`
@@ -3248,9 +3254,8 @@ to each split leaf and to a `filter`'s result with the other traits, the
 same record, so a split leaf holds one group's rows and its column still has
 the domain of the whole data. A chart over a selection
 (`chart(selectAll(...))`) types a list of refs, so `ChartBuilder` passes
-`applySchema` the rows the refs stand for (`rowsReached`, which carries the
-column types of the bags it reads the rows from), and the domain is over
-those. Declaring a domain is not supported yet: a `typed` record that
+`applySchema` the lists of rows the refs stand for (`listsReached`), and the
+domain is over those. Declaring a domain is not supported yet: a `typed` record that
 gives a column one (`{ HasDomain: { lo, hi } }`, which no builder writes) is
 a loud error in `columnTypeOf`.
 
@@ -3274,6 +3279,51 @@ all, which is what Vega-Lite's shared resolve computes. Units work the same
 way already (a unit is a type, and a
 mismatch is a type error). #1147 applies the same rule to categorical
 levels.
+
+### Columns behind the rows
+
+Every operator and mark is handed a list of rows, and most of them read one
+or two columns of it. `rowTable.ts` keeps a **table** beside the list, which
+holds each column that is read as one array: numbers as a `Float64Array`
+(with a mask for the missing ones, so null is never confused with NaN), text
+and booleans as a code per row and the list of distinct values. A split
+(`partitionBy`) does not copy columns. A group is the numbers of its rows in
+the table, in the order of the data, and a fold over the group reads the
+column at those numbers. So each column is read off the rows once per render,
+however many groups there are.
+
+Nothing about the data changes. A group is still a list of the same row
+objects, and the table rides beside it in a `WeakMap` (`viewOf`). A reader
+asks `rowTable.ts` for what it needs, and gets the same answer whether or not
+the list has a table:
+
+| Reader                         | Reads                                                 |
+| ------------------------------ | ----------------------------------------------------- |
+| `groupCodes`, `partitionBy`    | the groups of a split (`splitEntries`)                |
+| `valuesOf`                     | a column's values over a group, for folds and domains |
+| `readerOf`                     | one value at a time, for bins, filters, key checks    |
+| `firstOf`                      | the first row's value, for a color or a position      |
+| `distinctOf`                   | a path's values over a group (`projectBy`)            |
+| `rowIdsOf`, `joined`, `subset` | which rows two lists share, and lists made of them    |
+
+A column whose values are of several kinds, or are records, lists or refs, has
+no array: `column` answers undefined, and its readers go through the rows. So
+does a list that is not all plain records, and any path with a step in it
+(`"at.x"`).
+
+Data given as columns has no row objects. `ColumnTable` holds its columns, each
+converted when it is first read (`arrow.ts` for an Arrow table), and
+`listOfTable` makes the list over it: a `Proxy` of an array of the right
+length that makes its rows the first time an item is read, and is that plain
+array from then on. Each row is made once, so every list that holds a row
+holds the same object. A chart with no callback never makes any.
+
+A table must not outlive a change to the rows. `applySchema` makes the table of
+a list of rows, where data enters a chart or comes out of a `derive`, and never
+looks one up for the caller's array, so rows changed between two renders are
+read again. A function that is handed a list may change it in place, so
+`derive` lets go of the list's table first (`released`), and a list whose rows
+were made for a reader has none.
 
 ## Field expressions: a pipeline orthogonal to channel aggregation
 

@@ -17,6 +17,7 @@ gf.chart(seafood, { axes: true })
 
 ```ts
 chart(data, options?)
+chart(table, options?) // an Apache Arrow table
 chart(data, firstFit([options, ...])) // a choice among options
 chart(options?) // empty scope — data inherited from context
 ```
@@ -24,13 +25,14 @@ chart(options?) // empty scope — data inherited from context
 Calling `chart()` (or `chart(options)`) with **no data** creates an _empty
 scope_ that inherits its data from the enclosing context: the incoming partition
 when used directly as a [`.mark(...)`](/js/api/core/mark), or the previous tier's
-marks inside [`.layer(...)`](/js/api/core/layer). Chart data is always an array
-or a [`selectAll`](/js/api/selection/ref) reference, so a lone options object is
-never mistaken for data.
+marks inside [`.layer(...)`](/js/api/core/layer). Chart data is always an array,
+an Arrow table or a [`selectAll`](/js/api/selection/ref) reference, so a lone
+options object is never mistaken for data.
 
 ## Parameters
 
-`data` (`T`) is the dataset to visualize. To give its columns types, pass
+`data` (`T`) is the dataset to visualize: an array of rows, or an
+[Arrow table](#arrow-tables). To give its columns types, pass
 [`typed`](/js/api/core/typed) rows: `chart(typed(rows, { values }))`.
 
 `options` holds the chart-level options, or is a
@@ -43,6 +45,39 @@ shape, [Legend](#legend) for `legend`, and [Scales](#scales) for `scales`
 :::
 
 Returns a `ChartBuilder<T>` with [`.flow()`](/js/api/core/flow), [`.mark()`](/js/api/core/mark), [`.render()`](/js/api/core/render), [`.zOrder()`](#zorder), and [`.name()`](#name) methods.
+
+## Arrow tables
+
+`data` may be an [Apache Arrow](https://arrow.apache.org/docs/js/) table, such
+as one read from a file with `tableFromIPC`. It draws the same chart as an
+array of its rows. Every operator and mark takes it as a list of rows, and a
+function is handed plain row objects.
+
+```ts
+import { tableFromIPC } from "apache-arrow";
+
+const catches = await tableFromIPC(fetch("/catches.arrow"));
+
+chart(catches)
+  .flow(spread({ by: "lake", dir: "x" }))
+  .mark(rect({ h: "count" }));
+```
+
+A row holds each Arrow value as follows. A null is `null`.
+
+| Arrow type                        | In a row                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| integer, float                    | a number, 64-bit integers included                                                             |
+| string, boolean                   | the string or boolean                                                                          |
+| dictionary                        | the value it stands for                                                                        |
+| timestamp with a time zone        | epoch milliseconds; the column is a time in that zone                                          |
+| timestamp with no time zone, date | epoch milliseconds, read in the zone the column is typed with, or in UTC; the column is a time |
+| list                              | an array                                                                                       |
+| struct                            | a plain object                                                                                 |
+
+A time column has the type [`Unit.time()`](/js/api/core/typed) declares, with
+no `typed` entry. `typed(table, { keys, values })` takes a table too, and a
+type it gives a column replaces the one read from the table.
 
 ## Axes
 

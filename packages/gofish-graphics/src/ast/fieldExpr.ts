@@ -68,6 +68,7 @@ import {
   type DistData,
 } from "./dist";
 import { cellOn } from "./groupCell";
+import { isColumn, valuesOf } from "./rowTable";
 import { evalDistGroup, isDistExpr, type DistExprWire } from "./distExpr";
 
 /** The calendar levels that are a part of nothing, so a bin of one alone
@@ -508,16 +509,19 @@ export type FieldPredicate = (row: any) => boolean;
  * predicate a chart runs and the one it serializes are the same value.
  */
 export function fieldPredicate(wire: FieldPredicateWire): FieldPredicate {
-  const [lo, hi] = wire.between;
-  const options = wire.closed !== undefined ? { closed: wire.closed } : {};
+  const test = predicateTest(wire);
   const pred = (row: unknown) =>
-    between(
-      (row as Record<string, unknown> | undefined)?.[wire.field] as number,
-      lo,
-      hi,
-      options
-    );
+    test((row as Record<string, unknown> | undefined)?.[wire.field]);
   return withWire(pred, wire);
+}
+
+/** The test a {@link FieldPredicateWire} puts to its field's value. */
+export function predicateTest({
+  between: [lo, hi],
+  closed,
+}: FieldPredicateWire): (value: unknown) => boolean {
+  const options = closed !== undefined ? { closed } : {};
+  return (v) => between(v as number, lo, hi, options);
 }
 
 /** The wire description a predicate carries, if it is a field predicate. A
@@ -589,40 +593,48 @@ export const isDomainOp = (op: FieldOp): boolean => DOMAIN_OPS.has(op.op);
  *  number, not a missing value. */
 export const isMissing = (v: unknown): v is null | undefined => v == null;
 
-/** The values of `values` that are not missing ({@link isMissing}). */
-const present = (values: readonly unknown[]): number[] =>
-  values.filter((v) => !isMissing(v)) as number[];
+/** A column's values over a group, in order (`valuesOf` in rowTable.ts). */
+export type Values = readonly unknown[] | Float64Array;
+
+/** The values of `values` that are not missing ({@link isMissing}). A typed
+ *  array holds none. */
+const present = (values: Values): readonly number[] | Float64Array =>
+  values instanceof Float64Array
+    ? values
+    : (values.filter((v) => !isMissing(v)) as number[]);
+
+const addUp = (vs: ArrayLike<number>): number => {
+  let sum = 0;
+  for (let i = 0; i < vs.length; i++) sum += vs[i];
+  return sum;
+};
 
 /** The mean of the values of `values` that are not missing, or undefined
  *  when there are none (no rows, or only missing values): a mean has no
  *  value to fall back to, so a channel read as one has no value. */
-export const meanOf = (values: readonly unknown[]): number | undefined => {
+export const meanOf = (values: Values): number | undefined => {
   const vs = present(values);
-  return vs.length === 0
-    ? undefined
-    : vs.reduce((a, b) => a + b, 0) / vs.length;
+  return vs.length === 0 ? undefined : addUp(vs) / vs.length;
 };
 
 /** The median of the values of `values` that are not missing (d3's
  *  `median`, the type-7 quantile at 0.5), or undefined when there are none,
  *  as for {@link meanOf}. */
-export const medianOf = (values: readonly unknown[]): number | undefined =>
+export const medianOf = (values: Values): number | undefined =>
   median(present(values));
 
 /** The sum of the values of `values` that are not missing. Over no rows it
  *  is 0, the sum of nothing. Over rows whose values are all missing it is
  *  undefined, as in SQL: their sum is unknown, not 0. */
-export const sumOf = (values: readonly unknown[]): number | undefined => {
+export const sumOf = (values: Values): number | undefined => {
   const vs = present(values);
-  return vs.length === 0 && values.length > 0
-    ? undefined
-    : vs.reduce((a, b) => a + b, 0);
+  return vs.length === 0 && values.length > 0 ? undefined : addUp(vs);
 };
 
 /** {@link sumOf}, checked: the sum `where` takes of values of quantity
  *  `quantity`, whose unit must add up (`checkSummable`, #1197). */
 export const sumIn = (
-  values: readonly unknown[],
+  values: Values,
   quantity: Quantity | undefined,
   where: string
 ): number | undefined => {
@@ -794,7 +806,7 @@ type MapStep = {
  *  reduce) says the quantity of each leaf. */
 type FoldStep = {
   op: FieldOp & object;
-  fn: (xs: readonly unknown[]) => unknown;
+  fn: (xs: Values) => unknown;
   /** Checks run on the values' quantity before the fold (`sum` adds), given
    *  the group's rows when the values are the column's own (no map ran). */
   check?: (
@@ -841,7 +853,7 @@ const NAMED_FOLDS = {
    *  and the column must sum along each key its rows differ in
    *  (`checkWrittenSum` in merge.ts). */
   sum: {
-    fn: (xs: readonly unknown[]) => sumOf(xs),
+    fn: (xs: Values) => sumOf(xs),
     check: (q: Quantity | undefined, rows: readonly unknown[] | undefined) => {
       if (rows !== undefined)
         checkWrittenSum(q, rows, `field(${JSON.stringify(q?.column)}).sum()`);
@@ -849,17 +861,17 @@ const NAMED_FOLDS = {
     },
   },
   /** `xs => Σ xs / n` (missing values aside). */
-  mean: { fn: (xs: readonly unknown[]) => meanOf(xs) },
+  mean: { fn: (xs: Values) => meanOf(xs) },
   /** `xs => d3.median(xs)` (missing values aside). */
-  median: { fn: (xs: readonly unknown[]) => medianOf(xs) },
+  median: { fn: (xs: Values) => medianOf(xs) },
   /** `xs => xs.length`, in the unit "count". */
   count: {
-    fn: (xs: readonly unknown[]) => xs.length,
+    fn: (xs: Values) => xs.length,
     quantity: () => COUNT_QUANTITY,
   },
   /** `xs => new Set(xs).size`, in the unit "count". */
   distinct: {
-    fn: (xs: readonly unknown[]) => new Set(xs).size,
+    fn: (xs: Values) => new Set<unknown>(xs).size,
     quantity: () => COUNT_QUANTITY,
   },
 } as const;
@@ -900,7 +912,7 @@ function stepOf(
       return {
         fold: {
           op,
-          fn: op.fn as (xs: readonly unknown[]) => unknown,
+          fn: op.fn as (xs: Values) => unknown,
           where,
           // One unit for a function's domain() keeps the column's quantity:
           // t is an amount of the column.
@@ -1017,7 +1029,7 @@ const shapeName = (v: unknown): string =>
  *  value, or one function. Each carries the quantity of its numbers when
  *  the pipeline says it (else the caller's column's). */
 export type GroupResult =
-  | { kind: "rows"; values: unknown[]; quantity?: Quantity }
+  | { kind: "rows"; values: Values; quantity?: Quantity }
   | { kind: "value"; value: unknown; quantity?: Quantity }
   | { kind: "function"; fun: Fun<number>; quantity?: Quantity };
 
@@ -1109,13 +1121,18 @@ export function liftLeaf(
   );
 }
 
-/** The value `accessor` reads off a row. */
-const keyOf = <T>(
-  accessor: string | ((r: T) => unknown) | FieldExprWire | FieldExpr
-): ((r: T) => unknown) =>
+/** The values `accessor` reads off the rows. */
+const accessorValues = <T>(
+  accessor: string | ((r: T) => unknown) | FieldExprWire | FieldExpr,
+  rows: readonly T[]
+): Values =>
   typeof accessor === "function"
-    ? accessor
-    : (r: any) => r?.[typeof accessor === "string" ? accessor : accessor.name];
+    ? rows.map((r) => accessor(r))
+    : valuesOf(rows, typeof accessor === "string" ? accessor : accessor.name);
+
+/** `values` as a list, which is what a user's callback is given. */
+const asList = (values: Values): readonly unknown[] =>
+  values instanceof Float64Array ? Array.from(values) : values;
 
 /**
  * The distribution the column `name` holds in the group `rows`, when its
@@ -1128,6 +1145,8 @@ export function heldDist(
   rows: readonly unknown[],
   name: string
 ): DistData | undefined {
+  // A column of numbers or of text holds none.
+  if (isColumn(rows, name)) return undefined;
   let held: DistData | undefined;
   for (const r of rows) {
     const v = (r as Record<string, unknown> | null)?.[name];
@@ -1242,13 +1261,14 @@ export function evalGroup<T>(
       );
   }
   const { maps, fold, members } = stepsOf(accessor, name, byName);
-  const key = keyOf(accessor);
-  let xs: unknown[] = rows.map(key);
+  let xs = accessorValues(accessor, rows);
+  // A map and a user's reduce take a list.
+  if (maps.length > 0 || fold?.lift !== undefined) xs = asList(xs);
   let quantity = column;
   for (const step of maps) {
     const base = quantity;
     xs = cachedStep(step.op, rows, `field("${name}").map(...)`, () =>
-      step.all(xs, base)
+      step.all(xs as readonly unknown[], base)
     ) as unknown[];
     quantity = step.quantity(base);
   }
@@ -1279,7 +1299,7 @@ export function evalFieldValues<T>(
   accessor: string | ((r: T) => unknown) | FieldExprWire | FieldExpr,
   rows: T[],
   column: Quantity | undefined
-): { values: unknown[]; folded: boolean; quantity?: Quantity } {
+): { values: Values; folded: boolean; quantity?: Quantity } {
   const r = evalGroup(accessor, rows, column);
   if (r.kind === "rows")
     return { values: r.values, folded: false, quantity: r.quantity };
@@ -1308,8 +1328,7 @@ export async function resolveGroupSteps(
   if (!ops.some((op) => isBatchFn((op as any).fn))) return;
   const wire = accessor as FieldExprWire;
   const { maps, fold } = stepsOf(accessor, wire.name);
-  const key = keyOf(wire);
-  let xsPer: unknown[][] = groups.map((rows) => rows.map(key));
+  let xsPer = groups.map((rows) => asList(accessorValues(wire, rows)));
   const run = async (op: FieldOp & object, local: (i: number) => unknown) => {
     const fn = (op as any).fn;
     if (!isBatchFn(fn))
@@ -1325,7 +1344,7 @@ export async function resolveGroupSteps(
     const prev = xsPer;
     xsPer = (await run(step.op, (i) =>
       step.all(prev[i], undefined)
-    )) as unknown[][];
+    )) as (readonly unknown[])[];
   }
   if (fold !== undefined) {
     const prev = xsPer;

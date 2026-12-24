@@ -132,8 +132,10 @@ Three pieces:
    bare string), then applies any pipeline ops the accessor carries — see
    [Field expressions](/internals/core/underlying-space#field-expressions-a-pipeline-orthogonal-to-channel-aggregation)
    for the domain-op (`sort`/`reverse`/`bin`) semantics. `by`-string/function
-   callers are unaffected — they carry no ops, so `splitEntries` reduces to
-   the old `Map.groupBy` behavior. A key is a `SplitKey`: a value of the
+   callers carry no ops, so `splitEntries` gives them the groups
+   `Map.groupBy` would. It finds each row's group first and makes the lists
+   second, over the data's columns where it has them (see [Columns behind the
+   rows](/internals/core/underlying-space#columns-behind-the-rows)). A key is a `SplitKey`: a value of the
    field, a `Cell` for a binned key (`field(x).bin(p)`), or a `PolygonCell`
    for a binned struct (`struct({ x, y }).bin(b)`), each of which stands for
    its id.

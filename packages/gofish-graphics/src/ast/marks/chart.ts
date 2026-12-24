@@ -17,7 +17,12 @@ import {
   type MaybeValue,
   type Value,
 } from "../data";
-import { predicateWire, sumIn, type FieldExpr } from "../fieldExpr";
+import {
+  predicateTest,
+  predicateWire,
+  sumIn,
+  type FieldExpr,
+} from "../fieldExpr";
 import { columnQuantity } from "../measure";
 import { distOf, type DistData } from "../dist";
 import { GoFishRef } from "../_ref";
@@ -59,6 +64,7 @@ import {
 } from "../groupExpr";
 import { linear, monotone } from "../../families/curve";
 import type { ParameterCurve } from "../fun";
+import { joined, readerOf, released, subset } from "../rowTable";
 import type { LabelAccessor, LabelOptions } from "../labels/labelPlacement";
 import {
   resolveMarkResult,
@@ -209,7 +215,12 @@ export function derive<T, U>(
   // The function body is not serializable; the frontend-IR emitter sees
   // an opaque `{ type: "derive" }`. The Python-bridge widget emits its own
   // `{ type: "derive", lambdaId }` shape.
-  return mapOperator(fn, { type: "derive", opts: {} }, typeLikeChartData);
+  // `fn` may sort or rewrite the rows in place.
+  return mapOperator(
+    (rows: T[]) => fn(released(rows)),
+    { type: "derive", opts: {} },
+    typeLikeChartData
+  );
 }
 
 /**
@@ -235,11 +246,23 @@ export function derive<T, U>(
 export function filter<T>(pred: (row: T) => boolean): Operator<T[], T[]> {
   const predicate = predicateWire(pred);
   return mapOperator<T[], T[]>(
-    (d) => d.filter(pred),
+    (d) => {
+      let keeps: (j: number) => boolean;
+      if (predicate === undefined)
+        keeps = (j) => (pred as (...args: unknown[]) => boolean)(d[j], j, d);
+      else {
+        const [test, read] = [
+          predicateTest(predicate),
+          readerOf(d, predicate.field),
+        ];
+        keeps = (j) => test(read(j));
+      }
+      return subset(d, Uint32Array.from(d.keys()).filter(keeps));
+    },
     predicate !== undefined
       ? { type: "filter", opts: { predicate } }
       : { type: "derive", opts: {} },
-    (out, input) => (out === input ? out : copyColumnTypes(out, input))
+    copyColumnTypes
   );
 }
 
@@ -884,7 +907,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
       if (datums.length === 0) return undefined;
       return datums.reduce<unknown[]>(
         (rows, d) => copyColumnTypes(rows, d),
-        datums.flat()
+        joined(datums)
       );
     };
     /** The opts `produce` is built from: each `live(...)` channel replaced by

@@ -19,6 +19,7 @@ import {
   type SplitKey,
 } from "../ast/datumProjection";
 import { isChunk } from "../ast/data";
+import { joined } from "../ast/rowTable";
 import { copyColumnTypes } from "../ast/schema";
 
 export function groupEntries<C>(
@@ -38,7 +39,7 @@ export function groupEntries<C>(
   // key reads its column's domain off them).
   const allRows = rows.reduce<Record<string, unknown>[]>(
     (all, r) => copyColumnTypes(all, r),
-    rows.flat() as Record<string, unknown>[]
+    joined(rows) as Record<string, unknown>[]
   );
   const groups = new Map<SplitKey, C[]>(
     [...splitEntries(by, allRows).keys()].map((k) => [k, []])

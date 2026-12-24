@@ -6,8 +6,14 @@ import { checkLengths, type LengthValue } from "../length";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { type ColorConfig } from "../colorSchemes";
 import { applySchema } from "../schema";
+import {
+  isArrowTable,
+  readArrow,
+  type ArrowRow,
+  type ArrowTable,
+} from "../arrow";
 import { withKindValues } from "../strategyKind";
-import { rowsReached } from "../datumProjection";
+import { listsReached } from "../datumProjection";
 import type {
   AxesOptions,
   AxisOptions,
@@ -1323,7 +1329,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     const refs = selectionsOf(this.state.data).flatMap((selection) =>
       resolveRefData(selection, this.state.layerContext)
     );
-    return applySchema(refs as any, undefined, rowsReached(refs));
+    return applySchema(refs as any, undefined, listsReached(refs));
   }
 
   withLayerContext(layerContext: LayerContext): ChartBuilder<TInput, TOutput> {
@@ -1364,6 +1370,10 @@ export function chart(
   data: DomainSource,
   options?: Choosable<ChartOptions>
 ): ChartBuilder<Record<string, unknown>[], Record<string, unknown>[]>;
+export function chart<Row>(
+  table: ArrowTable<Row>,
+  options?: Choosable<ChartOptions>
+): ChartBuilder<ArrowRow<Row>[], ArrowRow<Row>[]>;
 export function chart<T>(
   data: T,
   options?: Choosable<ChartOptions>
@@ -1373,7 +1383,7 @@ export function chart<T>(
   options?: Choosable<ChartOptions>
 ): ChartBuilder<any, any> {
   // Disambiguate `chart(options)` from `chart(data)`: chart data is always an
-  // array or a ref, never a bare options-shaped object, so a lone first arg
+  // array, an Arrow table or a ref, never a bare options-shaped object, so a lone first arg
   // whose keys are all ChartOptions keys is options for an empty scope. (No
   // real call passes a single plain datum object as data.)
   if (dataOrOptions instanceof FirstFit && !isChartOptions(dataOrOptions))
@@ -1381,7 +1391,9 @@ export function chart<T>(
   const emptyScope =
     arguments.length === 0 ||
     (options === undefined && isChartOptions(dataOrOptions));
-  const resolvedData = emptyScope ? PREVIOUS_LAYER_MARKS : (dataOrOptions as T);
+  const resolvedData = emptyScope
+    ? PREVIOUS_LAYER_MARKS
+    : readArrow(dataOrOptions);
   const resolvedOptions = emptyScope
     ? (dataOrOptions as Choosable<ChartOptions> | undefined)
     : options;
@@ -1460,7 +1472,8 @@ function checkedChartOptions(
 function isChartOptions(x: unknown): x is Choosable<ChartOptions> {
   if (x instanceof FirstFit) return x.values.every(isChartOptions);
   if (x === null || typeof x !== "object") return false;
-  if (Array.isArray(x) || x instanceof GoFishRef) return false;
+  if (Array.isArray(x) || x instanceof GoFishRef || isArrowTable(x))
+    return false;
   return Object.keys(x).every((k) => CHART_OPTION_KEYS.has(k));
 }
 

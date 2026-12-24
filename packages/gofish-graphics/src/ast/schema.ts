@@ -3,6 +3,7 @@
 // </gofish-wiki>
 
 import type { StackBaseline } from "./constraints/distribute";
+import { readArrow, type ArrowRow, type ArrowTable } from "./arrow";
 import type { Baseline } from "../families/baseline";
 import { CalendarPartition, loadTemporal, temporal } from "./calendar";
 import {
@@ -13,6 +14,16 @@ import {
   type BinStep,
   type Cell as LineCell,
 } from "./cells";
+import {
+  copyOf,
+  listOfTable,
+  readAsTable,
+  readerOf,
+  recordsOf,
+  scanRows,
+  unreadTable,
+  valuesOf,
+} from "./rowTable";
 import { DatumValueImpl, tagArray } from "./data";
 import {
   DURATION,
@@ -1050,7 +1061,8 @@ export const copyColumnTypes = <T>(target: T, source: unknown): T => {
   const types = getColumnTypes(source);
   if (types === undefined) return target;
   const own = getColumnTypes(target);
-  setColumnTypes(target, own === undefined ? types : { ...types, ...own });
+  if (own !== types)
+    setColumnTypes(target, own === undefined ? types : { ...types, ...own });
   if (getTableValues(target) === undefined)
     setTableValues(target, getTableValues(source));
   return getTableKeys(target) === undefined
@@ -1220,10 +1232,16 @@ function entriesOf(
  * checks that the rows are unique on the keys and that a `Merge.constant`
  * value is constant.
  */
-export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
+export function typed<Row>(
+  table: ArrowTable<Row>,
+  options?: TypedOptions
+): ArrowRow<Row>[];
+export function typed<T>(rows: readonly T[], options?: TypedOptions): T[];
+export function typed(data: unknown, options: TypedOptions = {}): unknown[] {
+  const rows = readArrow(data);
   if (!Array.isArray(rows))
     throw new Error(
-      `typed: the data must be a list of rows, got ${
+      `typed: the data must be a list of rows or an Arrow table, got ${
         rows === null ? "null" : typeof rows
       }.`
     );
@@ -1259,9 +1277,7 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
     ...Object.entries(values),
   ])
     types[column] = columnTypeOf(column, entry);
-  checkTableMerges(types, keyNames, (column) =>
-    rows.some((r) => r != null && typeof r === "object" && column in r)
-  );
+  checkTableMerges(types, keyNames, (column) => holdsColumn(rows, column));
   const isKey = new Set(keyNames);
   const valueNames = [
     ...new Set([
@@ -1271,10 +1287,15 @@ export function typed<T>(rows: readonly T[], options: TypedOptions = {}): T[] {
     ]),
   ].filter((c) => !isKey.has(c));
   return setTableValues(
-    setTableKeys(setColumnTypes([...rows], types), keyNames),
+    setTableKeys(setColumnTypes(copyOf(rows), types), keyNames),
     valueNames
   );
 }
+
+/** Whether any of `rows` has the column `column`. */
+const holdsColumn = (rows: readonly unknown[], column: string): boolean =>
+  unreadTable(rows)?.table.has(column) ??
+  rows.some((r) => r != null && typeof r === "object" && column in r);
 
 /** How a key value is compared: its type and its text, so 1 and "1" differ,
  *  and a missing value (null, undefined) is one value. */
@@ -1322,24 +1343,21 @@ function checkKeysUnique(
   keys: readonly string[],
   idOf: readonly ((v: unknown) => string)[]
 ): void {
-  const records = rows as readonly (Record<string, unknown> | null)[];
-  const isRecord = (r: unknown): r is Record<string, unknown> =>
-    r != null && typeof r === "object";
-  const missing = keys.filter(
-    (k) => records.length > 0 && !records.some((r) => isRecord(r) && k in r)
-  );
+  const missing = keys.filter((k) => rows.length > 0 && !holdsColumn(rows, k));
   if (missing.length > 0)
     throw new Error(
       `typed: keys names ${quoteList(missing)}, which ` + `no row holds.`
     );
+  const isRecord = recordsOf(rows);
+  const read = keys.map((k) => readerOf(rows, k));
   const byKey = new Map<string, number[]>();
-  records.forEach((r, i) => {
-    if (!isRecord(r)) return;
-    const id = keys.map((k, j) => idOf[j](r[k])).join("\u001f");
+  for (let i = 0; i < rows.length; i++) {
+    if (!isRecord(i)) continue;
+    const id = keys.map((_, j) => idOf[j](read[j](i))).join("\u001f");
     const at = byKey.get(id);
     if (at === undefined) byKey.set(id, [i]);
     else at.push(i);
-  });
+  }
   const repeated = [...byKey.values()].filter((at) => at.length > 1);
   if (repeated.length === 0) return;
   const show = (i: number): string => showRowKey(written[i], keys);
@@ -1351,7 +1369,8 @@ function checkKeysUnique(
       ? `; and ${repeated.length - 2} more ${repeated.length === 3 ? "key" : "keys"}`
       : "";
   // A column that tells the rows of every repeated key apart.
-  const first = records.find(isRecord) ?? {};
+  const records = rows as readonly Record<string, unknown>[];
+  const first = records.find((_, i) => isRecord(i)) ?? {};
   const apart = Object.keys(first).find(
     (c) =>
       !keys.includes(c) &&
@@ -1422,104 +1441,125 @@ function checkKeysUnique(
 export async function applySchema<T>(
   rows: T[],
   inherited?: ColumnTypes,
-  reached?: readonly unknown[]
+  reached?: readonly (readonly unknown[])[]
 ): Promise<T[]> {
   const own = getColumnTypes(rows);
-  const records = rows as unknown as (Record<string, unknown> | null)[];
+  // Data that is still only columns is read as columns, and any other list
+  // row by row: this is where rows someone may have changed are read anew.
+  const lazy = unreadTable(rows);
+  const scan = lazy === undefined ? scanRows(rows) : undefined;
   const types: ColumnTypes = {};
-  // A domain is of the rows it was computed over, never of these. A type
-  // that was only a domain is no type.
-  const withoutDomain = ({
-    HasDomain: _,
-    ...rest
-  }: ColumnType): ColumnType | undefined =>
-    Object.keys(rest).length > 0 ? rest : undefined;
-  for (const [column, inheritedType] of Object.entries(inherited ?? {})) {
-    const type = withoutDomain(inheritedType);
-    if (type === undefined) continue;
+  for (const [column, type] of Object.entries(withoutDomains(inherited))) {
     const fits = fitsType(type);
-    if (
-      records.every(
-        (r) => r == null || typeof r !== "object" || fits(r[column])
-      )
-    )
-      types[column] = type;
+    const read = readerOf(rows, column);
+    let i = 0;
+    while (i < rows.length && fits(read(i))) i++;
+    if (i === rows.length) types[column] = type;
   }
-  for (const [column, ownType] of Object.entries(own ?? {})) {
-    const type = withoutDomain(ownType);
-    if (type !== undefined) types[column] = type;
-  }
+  Object.assign(types, withoutDomains(own));
   meetChartUnits(types);
-  // Date inference, in one pass over the rows: each untyped column of the
-  // first row is resolved by its first non-null value.
-  const unresolved = new Set(
-    Object.keys(records.find((r) => r != null) ?? {}).filter(
-      (column) => types[column] === undefined
+  // Date inference: an untyped column of the first row whose first value is
+  // a `Date` is a time. A column given as an array never holds one.
+  for (const [column, v] of scan?.first ?? [])
+    if (
+      v instanceof Date &&
+      types[column] === undefined &&
+      Object.hasOwn(rows.find((r) => r != null)!, column)
     )
-  );
-  for (const r of records) {
-    if (unresolved.size === 0) break;
-    if (r == null) continue;
-    for (const column of unresolved) {
-      const v = r[column];
-      if (v == null) continue;
-      if (v instanceof Date) types[column] = Unit.time().type;
-      unresolved.delete(column);
-    }
-  }
+      types[column] = Unit.time().type;
   // The columns in a unit read on a calendar, with its zone.
   const timeColumns = Object.entries(types).flatMap(([column, t]) =>
     t.HasUnit?.zone !== undefined ? [[column, t.HasUnit.zone] as const] : []
   );
-  const isConverted = (row: T): boolean =>
-    row == null ||
-    typeof row !== "object" ||
-    timeColumns.every(([column]) =>
-      isEpochMs((row as Record<string, unknown>)[column])
-    );
-  let out: T[] = [...rows];
   if (timeColumns.length > 0) {
     await loadTemporal();
     for (const [column, zone] of timeColumns) checkZone(column, zone);
   }
-  if (!rows.every(isConverted)) {
-    // Long-format data repeats its dates, so each string is parsed once per
-    // zone (for this call only).
-    const parsed = new Map<string, unknown>();
-    const epochMs = (v: unknown, zone: string, column: string): unknown => {
-      if (typeof v !== "string") return toEpochMs(v, zone, column);
-      const key = `${zone}\n${v}`;
-      if (!parsed.has(key)) parsed.set(key, toEpochMs(v, zone, column));
-      return parsed.get(key);
-    };
-    out = rows.map((row) => {
-      if (row == null || typeof row !== "object") return row;
-      const copy = { ...(row as Record<string, unknown>) };
-      for (const [column, zone] of timeColumns) {
-        if (column in copy) {
-          copy[column] = epochMs(copy[column], zone, column);
-        }
-      }
-      return copy as T;
-    });
-  }
-  for (const [column, domain] of columnDomains(reached ?? out))
-    types[column] = { ...types[column], HasDomain: domain };
+  const out = withInstants(rows, timeColumns);
+  if (scan?.records) readAsTable(out);
+  const declared = { ...types };
+  addDomains(
+    types,
+    reached ?? [out],
+    reached?.flatMap((list) => numberColumns(list, scanRows)) ??
+      numberColumns(out, () => scan!)
+  );
   // The keys the rows declare (`typed`'s), which an operator's result does
   // not inherit: its rows are new.
   const keys = getTableKeys(rows);
   if (keys !== undefined && keys.length > 0) {
     const idOf = keys.map((k) => keyId(types, k));
     checkKeysUnique(out, rows, keys, idOf);
-    checkConstantMerges(out, rows, keys, types, idOf);
+    checkConstantMerges(out, rows, keys, declared, idOf);
   }
-  return setTableValues(
-    setTableKeys(
-      Object.keys(types).length === 0 ? out : setColumnTypes(out, types),
-      keys
-    ),
-    getTableValues(rows)
+  if (Object.keys(types).length > 0) {
+    declaredTypes.set(types, declared);
+    setColumnTypes(out, types);
+  }
+  return setTableValues(setTableKeys(out, keys), getTableValues(rows));
+}
+
+/** The types {@link applySchema} wrote without the domains it computed, by
+ *  the types with them, so reading the one does not compute the others. */
+const declaredTypes = new WeakMap<ColumnTypes, ColumnTypes>();
+
+/** `types` without their domains: a domain is of the rows it was computed
+ *  over, never of others. A type that was only a domain is no type. */
+function withoutDomains(types: ColumnTypes | undefined): ColumnTypes {
+  if (types === undefined) return {};
+  const known = declaredTypes.get(types);
+  if (known !== undefined) return known;
+  return Object.fromEntries(
+    Object.entries(types).flatMap(([column, type]) => {
+      if (type === undefined) return [];
+      const { HasDomain: _, ...rest } = type;
+      return Object.keys(rest).length > 0 ? [[column, rest]] : [];
+    })
   );
+}
+
+/** A copy of `rows` whose `timeColumns` hold epoch milliseconds. Rows that
+ *  hold them already are kept as they are. */
+function withInstants<T>(
+  rows: T[],
+  timeColumns: readonly (readonly [string, string])[]
+): T[] {
+  // Long-format data repeats its dates, so each string is parsed once per
+  // zone (for this call only).
+  const parsed = new Map<string, unknown>();
+  const epochMs = (v: unknown, zone: string, column: string): unknown => {
+    if (typeof v !== "string") return toEpochMs(v, zone, column);
+    const key = `${zone}\n${v}`;
+    if (!parsed.has(key)) parsed.set(key, toEpochMs(v, zone, column));
+    return parsed.get(key);
+  };
+  const lazy = unreadTable(rows);
+  if (lazy !== undefined)
+    return listOfTable(
+      lazy.table.mapped(
+        new Map(
+          timeColumns.map(([column, zone]) => [
+            column,
+            (v) => (isEpochMs(v) ? v : epochMs(v, zone, column)),
+          ])
+        )
+      ),
+      lazy.at
+    ) as T[];
+  const isConverted = (row: T): boolean =>
+    row == null ||
+    typeof row !== "object" ||
+    timeColumns.every(([column]) =>
+      isEpochMs((row as Record<string, unknown>)[column])
+    );
+  if (timeColumns.length === 0 || rows.every(isConverted)) return [...rows];
+  return rows.map((row) => {
+    if (row == null || typeof row !== "object") return row;
+    const copy = { ...(row as Record<string, unknown>) };
+    for (const [column, zone] of timeColumns)
+      if (column in copy) copy[column] = epochMs(copy[column], zone, column);
+    return copy as T;
+  });
 }
 
 /**
@@ -1558,55 +1598,85 @@ function meetChartUnits(types: ColumnTypes): void {
   }
 }
 
-/** The domain ({@link HasDomain}) of each column of `rows` whose values are
- *  all finite numbers, missing values aside. A column with any other value
- *  has none. It is the one pass of `applySchema` over every value: type
- *  inference reads a column's first non-null value only, and the time
- *  conversion runs only when some time value is not epoch milliseconds, so
- *  neither has a scan to fold it into (about 0.5 ms for 10,000 rows of six
- *  columns). */
-function columnDomains(rows: readonly unknown[]): Map<string, HasDomain> {
-  // A column whose values are not all finite numbers maps to null.
-  const domains = new Map<string, { lo: number; hi: number } | null>();
-  for (const row of rows) {
-    if (row == null || typeof row !== "object") continue;
-    for (const column in row) {
-      const v = (row as Record<string, unknown>)[column];
-      if (v == null) continue;
-      const d = domains.get(column);
-      if (d === null) continue;
-      if (typeof v !== "number" || !Number.isFinite(v))
-        domains.set(column, null);
-      else if (d === undefined) domains.set(column, { lo: v, hi: v });
-      else if (v < d.lo) d.lo = v;
-      else if (v > d.hi) d.hi = v;
-    }
-  }
-  return new Map(
-    [...domains].flatMap(([column, d]): [string, HasDomain][] =>
-      d === null ? [] : [[column, { ...d, sorted: sortedColumn(rows, column) }]]
-    )
+/** The columns of `list` that may hold numbers: those whose first value is
+ *  one (`scan` gives the first values). What a column given as an array holds
+ *  is seen when it is read, so every such column may. */
+const numberColumns = (
+  list: readonly unknown[],
+  scan: (list: readonly unknown[]) => ReturnType<typeof scanRows>
+): readonly string[] =>
+  unreadTable(list)?.table.names ??
+  [...scan(list).first].flatMap(([column, v]) =>
+    typeof v === "number" ? [column] : []
   );
+
+/**
+ * Give each column of `lists` (the rows a chart's data is, or stands for) its
+ * domain ({@link HasDomain}), in `types`: those it types, and `columns`. A
+ * domain takes a read of the whole
+ * column, so it is computed the first time the column's type is read, and a
+ * column no key, channel or axis reads is never read here either. A column
+ * whose values are not all finite numbers, missing ones aside, has none.
+ */
+function addDomains(
+  types: ColumnTypes,
+  lists: readonly (readonly unknown[])[],
+  columns: readonly string[]
+): void {
+  for (const column of new Set([...Object.keys(types), ...columns])) {
+    const declared = types[column];
+    const own = (value: ColumnType | undefined) => ({
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(types, column, {
+      enumerable: true,
+      configurable: true,
+      get() {
+        const domain = domainOver(lists, column);
+        const type =
+          domain === undefined ? declared : { ...declared, HasDomain: domain };
+        Object.defineProperty(types, column, own(type));
+        return type;
+      },
+      set(type: ColumnType) {
+        Object.defineProperty(types, column, own(type));
+      },
+    });
+  }
 }
 
-/** A column's values in `rows`, ascending, missing values aside. They are
- *  read off the rows on the first call and kept, so a column no quantile
- *  reads is never copied or sorted. Every value it reads is a finite number,
- *  as the column has a domain. */
-function sortedColumn(
-  rows: readonly unknown[],
+/** The domain of `column` over the rows of `lists`, if it has one. */
+function domainOver(
+  lists: readonly (readonly unknown[])[],
   column: string
-): () => readonly number[] {
-  let sorted: number[] | undefined;
-  return () => {
-    if (sorted !== undefined) return sorted;
-    sorted = [];
-    for (const row of rows) {
-      if (row == null || typeof row !== "object") continue;
-      const v = (row as Record<string, unknown>)[column];
-      if (v != null) sorted.push(v as number);
+): HasDomain | undefined {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const list of lists) {
+    const values = valuesOf(list, column);
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i];
+      if (v == null) continue;
+      if (typeof v !== "number" || !Number.isFinite(v)) return undefined;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
     }
-    return sorted.sort((a, b) => a - b);
+  }
+  if (lo > hi) return undefined;
+  let sorted: number[] | undefined;
+  return {
+    lo,
+    hi,
+    // The values are read again on the first call and kept, so a column no
+    // quantile reads is never copied or sorted.
+    sorted: () =>
+      (sorted ??= lists
+        .flatMap((list) => Array.from<unknown>(valuesOf(list, column)))
+        .filter((v): v is number => v != null)
+        .sort((a, b) => a - b)),
   };
 }
 
