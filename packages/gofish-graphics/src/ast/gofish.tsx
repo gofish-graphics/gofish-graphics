@@ -1590,6 +1590,8 @@ export function disposeChart(container: HTMLElement): void {
   if (!state) return;
   host.__gofishState = undefined;
   state.root.dispose();
+  // A `View` the caller keeps has the state.
+  state.painted = undefined;
   container.innerHTML = "";
   state.runtime?.dispose();
 }
@@ -1721,7 +1723,9 @@ export function gofish(
 
   const drawn = async () => {
     const render = ++state.renders;
-    const data = await runLayout(options, child);
+    const data = await runLayout(options, child).finally(() =>
+      options.interaction?.runEnded()
+    );
     // Another chart, or a later render of this one, has taken over.
     if (stateHost.__gofishState !== state || render !== state.renders) return;
     state.warnings = data.warnings;
@@ -1799,7 +1803,7 @@ export async function gofishToSVGElement(
   const data = await runLayout(options, child);
   reportLayoutWarnings(data.warnings);
   const root = document.createElement("div");
-  // Layout is already awaited, so the SVG mounts synchronously — no Suspense.
+  // Layout is already awaited, so the SVG mounts synchronously.
   const dispose = solidRender(
     () => renderLayout(data, { defs: options.defs, renderer: "svg" }).root,
     root

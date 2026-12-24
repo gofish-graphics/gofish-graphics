@@ -442,6 +442,29 @@ console.log("# patchableSVG: an item of the first paint takes what is its own");
     same([a, rows, plain, moves, c, b]) && count('g [fill="green"]') === 1,
     svg.outerHTML
   );
+  const labels: DisplayList.LabelsItem = {
+    kind: "labels",
+    x: Float64Array.of(1, 2),
+    y: Float64Array.of(1, 2),
+    text: ["one", "two"],
+    font: { size: 9, family: "serif" },
+    styles: [{ fill: "red" }],
+    styleOf: new Uint32Array(2),
+    rows: Uint32Array.of(0, 4),
+    id: "l",
+    datum: () => undefined,
+  };
+  patch([plain, labels, rows, c]);
+  const kept = [...svg.querySelectorAll("text")];
+  patch([rows, labels]);
+  check(
+    "a mark's labels keep their elements, and go together",
+    kept.length === 2 &&
+      svg.lastChild === kept[1] &&
+      kept[1].previousSibling === kept[0] &&
+      same([rows, labels]),
+    svg.outerHTML
+  );
   patch([plain]);
   check(
     "no defs are left",

@@ -26,7 +26,7 @@
  * marks, their labels and the chrome, and stays inside the graphic. Nothing
  * it draws is a pointer target.
  */
-import type { DisplayList } from "gofish-ir";
+import { DisplayList } from "gofish-ir";
 import type { GoFishNode, Placeable } from "../_node";
 import { lowerToDisplayList } from "../displayList/lower";
 import { plainItems } from "../displayList/plainItems";
@@ -91,7 +91,7 @@ const drawnAt = (
   node.pinAnchor("y", at[1], "min");
   const items = plainItems(lowerToDisplayList(node));
   walkItems(items, (item) => {
-    if (item.kind !== "rows")
+    if (!DisplayList.hasInstances(item))
       item.style = { ...item.style, pointerEvents: "none" };
   });
   return items;

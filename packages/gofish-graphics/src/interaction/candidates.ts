@@ -11,7 +11,7 @@
  * rows are drawn there, and those are made. A grid is of a display item, so it
  * stays as long as the item does, over the re-runs of the chart that keep it.
  */
-import type { DisplayList } from "gofish-ir";
+import { DisplayList } from "gofish-ir";
 import { GEOMETRY_CHANNELS, itemNow } from "./liveSlots";
 import { itemBox, walkItems, type Affine } from "./runtime";
 import type { Box, Candidate, Outline, Point } from "./focus";
@@ -238,7 +238,15 @@ export class Candidates {
     };
     walkItems(items, (item, at) => {
       const top = painted;
-      painted += item.kind === "rows" ? item.rows.length : 1;
+      painted += DisplayList.hasInstances(item) ? item.rows.length : 1;
+      if (item.kind === "labels") {
+        // As a text item each: no box, so no part of an outline.
+        for (let i = 0; i < item.rows.length; i++) {
+          const drawn = drawnFor(item.id, item.rows[i]);
+          if (drawn !== undefined) drawn.top = top + i;
+        }
+        return;
+      }
       if (item.kind === "rows") {
         const own = owners.get(item.id);
         if (own?.rows !== undefined) {

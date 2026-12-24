@@ -4,9 +4,9 @@
 
 /**
  * What a painter is handed. A {@link PaintItem} is a display item, or one of
- * two items that hold in typed arrays what a document writes out in full:
- * the rows of a mark ({@link RowsItem}), and the points of a straight path
- * ({@link PolylineItem}). They live in memory only. A painter reads their
+ * three items that hold in arrays what a document writes out in full: the
+ * rows of a mark ({@link RowsItem}), its labels ({@link LabelsItem}), and the
+ * points of a straight path ({@link PolylineItem}). They live in memory only. A painter reads their
  * numbers, and a document, which is JSON, holds the plain items they stand
  * for ({@link toDisplayItems}).
  *
@@ -21,36 +21,60 @@ import type {
   PathItem,
   RectItem,
   Style,
+  TextItem,
 } from "./schema.js";
 
 /**
- * The rects or the ellipses a mark draws, one per row of its data, in paint
- * order. Instance `i` is the box `x[i]`, `y[i]`, `w[i]`, `h[i]` in the style
- * `styles[styleOf[i]]`, drawn for row `rows[i]`.
+ * What a node draws for many rows of its data, one instance per row, in paint
+ * order. Instance `i` is at `x[i]`, `y[i]` in the style `styles[styleOf[i]]`,
+ * drawn for row `rows[i]`. A row that draws nothing has no instance.
  */
-export interface RowsItem {
-  kind: "rows";
-  shape: "rect" | "ellipse";
-  /** A rect's top left corner, an ellipse's center. */
+interface Instances {
   x: Float64Array;
   y: Float64Array;
-  /** A rect's width and height, an ellipse's two radii. */
-  w: Float64Array;
-  h: Float64Array;
-  /** The corner radii of every rect. */
-  rx?: number;
-  ry?: number;
   /** The distinct styles, whose paints are colors, never patterns. */
   styles: readonly RowStyle[];
   styleOf: Uint32Array;
   rows: Uint32Array;
-  /** The id of the mark. A row's own is `rowId`. */
+  /** The id of the node. A row's own is `rowId`. */
   id: string;
   role?: BaseDisplayItem["role"];
   /** The datum and the title of a row, made when something asks. */
   datum: (row: number) => Datum | undefined;
   title?: (row: number) => string | undefined;
 }
+
+/** The rects or the ellipses of a mark, each the box `x[i]`, `y[i]`, `w[i]`,
+ *  `h[i]`: a rect's top left corner and its size, or an ellipse's center and
+ *  its two radii. */
+export interface RowsItem extends Instances {
+  kind: "rows";
+  shape: "rect" | "ellipse";
+  w: Float64Array;
+  h: Float64Array;
+  /** The corner radii of every rect. */
+  rx?: number;
+  ry?: number;
+}
+
+/** The labels of a mark, in one font. Label `i` is `text[i]`, whose baseline
+ *  starts at `x[i]`, `y[i]`. */
+export interface LabelsItem extends Instances {
+  kind: "labels";
+  text: readonly string[];
+  /** Degrees each is turned by about the start of its baseline, as
+   *  `TextItem.rotate`. Omitted, none is turned. */
+  rotate?: Float64Array;
+  font: {
+    size: number;
+    family: string;
+    style?: string;
+    weight?: number | string;
+  };
+}
+
+/** An item that is many items, one per row. */
+export type InstancesItem = RowsItem | LabelsItem;
 
 /** A style whose paints are colors. */
 export type RowStyle = Style & { fill?: string; stroke?: string };
@@ -62,13 +86,19 @@ export interface PolylineItem extends BaseDisplayItem {
   points: Float64Array;
 }
 
-export type PaintItem = DisplayItem | RowsItem | PolylineItem;
+export type PaintItem = DisplayItem | InstancesItem | PolylineItem;
 
-/** The id of row `row` of the mark `id`. */
+export const hasInstances = (item: PaintItem): item is InstancesItem =>
+  item.kind === "rows" || item.kind === "labels";
+
+/** The id of row `row` of the node `id`. */
 export const rowId = (id: string, row: number): string => `${id}/${row}`;
 
 /** Instance `i` of `item` as the plain item it stands for. */
-export function rowItem(item: RowsItem, i: number): RectItem | EllipseItem {
+export function rowItem(
+  item: InstancesItem,
+  i: number
+): RectItem | EllipseItem | TextItem {
   const row = item.rows[i];
   const title = item.title?.(row);
   const rest = {
@@ -78,7 +108,26 @@ export function rowItem(item: RowsItem, i: number): RectItem | EllipseItem {
     id: rowId(item.id, row),
     ...(title !== undefined && { title }),
   };
-  const [x, y, w, h] = [item.x[i], item.y[i], item.w[i], item.h[i]];
+  const [x, y] = [item.x[i], item.y[i]];
+  if (item.kind === "labels") {
+    const { size, family, style, weight } = item.font;
+    return {
+      kind: "text",
+      x,
+      y,
+      text: item.text[i],
+      fontSize: size,
+      fontFamily: family,
+      fontStyle: style,
+      fontWeight: weight,
+      textAnchor: "start",
+      dominantBaseline: "auto",
+      // One that is not turned has no transform.
+      rotate: item.rotate?.[i] || undefined,
+      ...rest,
+    };
+  }
+  const [w, h] = [item.w[i], item.h[i]];
   return item.shape === "ellipse"
     ? { kind: "ellipse", cx: x, cy: y, rx: w, ry: h, ...rest }
     : { kind: "rect", x, y, w, h, rx: item.rx, ry: item.ry, ...rest };
@@ -113,6 +162,7 @@ export function polylinePath(item: PolylineItem): PathItem {
 export function toDisplayItems(item: PaintItem): DisplayItem[] {
   switch (item.kind) {
     case "rows":
+    case "labels":
       return Array.from(item.rows, (_, i) => rowItem(item, i));
     case "polyline":
       return [polylinePath(item)];

@@ -3,8 +3,8 @@
 // </gofish-wiki>
 
 /**
- * How an item looks on a canvas: its outlines, and the pens that fill and
- * stroke them ({@link canvasDrawing}). The canvas painter
+ * How an item looks on a canvas: its outlines or its glyphs, and the pens
+ * that fill and stroke them ({@link canvasDrawing}). The canvas painter
  * (`paintCanvas.ts`) draws from this, and the pointer is matched against it
  * (`interaction/canvasHits.ts`), so an item is hit where it is drawn.
  *
@@ -12,6 +12,7 @@
  * cannot draw the same way has no drawing here, and stays SVG.
  */
 import type { DisplayList } from "gofish-ir";
+import { cssFont, type ResolvedFont } from "../font";
 
 /** Rects or ellipses, as a mark's rows hold them. */
 type Boxes = Pick<
@@ -30,6 +31,8 @@ export type Pen = {
   inset: number;
   stroke?: string;
   strokeAlpha: number;
+  /** Whether the stroke is drawn under the fill, as a label's halo is. */
+  strokeFirst: boolean;
   width: number;
   dash: number[];
   join: CanvasLineJoin;
@@ -40,29 +43,38 @@ export type Pen = {
 /** An item with what draws it. */
 export type CanvasDrawing = { item: DisplayList.PaintItem } & (
   | { kind: "boxes"; boxes: Boxes; pens: readonly Pen[] }
+  | {
+      kind: "labels";
+      labels: DisplayList.LabelsItem;
+      /** Each label's text, as SVG shows it. */
+      texts: readonly string[];
+      pens: readonly Pen[];
+    }
   | { kind: "polyline"; points: Float64Array; pen: Pen }
   | { kind: "path"; path: Path2D; pen: Pen }
 );
 
 /**
  * `item` as a canvas draws it, or undefined when it has to be SVG: an item of
- * another kind (a text, an image, a group, a composite), one painted with a
- * pattern or a blend mode, one in a color only its element can read
- * (`currentColor`, `var(...)`), or a faded one whose fill shows through its
- * stroke.
+ * another kind (one text, an image, a group, a composite), one painted with a
+ * pattern or a blend mode, one in a color or a font only its element can read
+ * (`currentColor`, `var(...)`), or a faded one whose fill and stroke show
+ * through each other.
  */
 export function canvasDrawing(
   item: DisplayList.PaintItem
 ): CanvasDrawing | undefined {
   switch (item.kind) {
     case "rows": {
-      const pens: Pen[] = [];
-      for (const style of item.styles) {
-        const pen = penOf(style, true);
-        if (pen === undefined) return undefined;
-        pens.push(pen);
-      }
-      return { item, kind: "boxes", boxes: item, pens };
+      const pens = pensOf(item.styles, true);
+      return pens && { item, kind: "boxes", boxes: item, pens };
+    }
+    case "labels": {
+      const pens = pensOf(item.styles, false);
+      if (pens === undefined || !canRead("font", cssFont(item.font)))
+        return undefined;
+      const texts = item.text.map(collapseSpaces);
+      return { item, kind: "labels", labels: item, texts, pens };
     }
     case "rect":
     case "ellipse": {
@@ -104,6 +116,20 @@ const oneBox = (
 
 /* --------------------------------- pens ---------------------------------- */
 
+/** The pens of `styles`, or undefined when a canvas cannot draw one. */
+function pensOf(
+  styles: readonly DisplayList.Style[],
+  box: boolean
+): Pen[] | undefined {
+  const pens: Pen[] = [];
+  for (const style of styles) {
+    const pen = penOf(style, box);
+    if (pen === undefined) return undefined;
+    pens.push(pen);
+  }
+  return pens;
+}
+
 const unit = (v: number): number => Math.min(1, Math.max(0, v));
 
 /** The pen of `style` with SVG's defaults (a black fill, no stroke, a stroke
@@ -113,8 +139,10 @@ function penOf(style: DisplayList.Style = {}, box: boolean): Pen | undefined {
   const { fill = "black", stroke = "none" } = style;
   const { strokeWidth: width = 1, opacity = 1, fillOpacity = 1 } = style;
   const { strokeLinejoin: join = "miter" } = style;
-  if (style.mixBlendMode !== undefined || style.paintOrder !== undefined)
-    return undefined;
+  if (style.mixBlendMode !== undefined) return undefined;
+  const { paintOrder } = style;
+  const strokeFirst = paintOrder === "stroke";
+  if (paintOrder !== undefined && !strokeFirst) return undefined;
   if (typeof fill !== "string" || typeof stroke !== "string") return undefined;
   // An untyped caller's text is for the browser to read.
   if ([width, opacity, fillOpacity].some((v) => typeof v !== "number"))
@@ -128,7 +156,10 @@ function penOf(style: DisplayList.Style = {}, box: boolean): Pen | undefined {
   const ink = strokes ? colorOf(stroke) : "opaque";
   if (ink === undefined) return undefined;
   const covered = fills && strokes && opacity < 1;
-  if (covered && !(box && ink === "opaque" && dash.length === 0))
+  if (
+    covered &&
+    !(box && !strokeFirst && ink === "opaque" && dash.length === 0)
+  )
     return undefined;
   return {
     fill: fills ? fill : undefined,
@@ -136,6 +167,7 @@ function penOf(style: DisplayList.Style = {}, box: boolean): Pen | undefined {
     inset: covered ? width / 2 : 0,
     stroke: strokes ? stroke : undefined,
     strokeAlpha: unit(opacity),
+    strokeFirst,
     width,
     dash,
     join,
@@ -168,18 +200,29 @@ const OF_ELEMENT = /currentcolor|light-dark|var\(|env\(/i;
  *  read it. */
 function colorOf(color: string): "opaque" | "clear" | undefined {
   if (OPAQUE.test(color)) return "opaque";
+  if (OF_ELEMENT.test(color) || !canRead("fillStyle", color)) return undefined;
+  // A canvas gives the color it has back as `#rrggbb` when it is opaque.
+  return String(scratch()!.fillStyle).startsWith("#") ? "opaque" : "clear";
+}
+
+/** Two values of each property a canvas reads from text. */
+const READS = {
+  fillStyle: ["#000000", "#ffffff"],
+  font: ["1px serif", "2px serif"],
+} as const;
+
+/** Whether a canvas can read `value` as its `property`, which the scratch
+ *  context then has. A canvas keeps what it had when it cannot read a new
+ *  value. */
+function canRead(property: keyof typeof READS, value: string): boolean {
   const ctx = scratch();
-  if (ctx === undefined || OF_ELEMENT.test(color)) return undefined;
-  // A canvas keeps the color it had when it cannot read a new one, and gives
-  // the color it has back as `#rrggbb` when it is opaque.
-  const read = (was: string) => {
-    ctx.fillStyle = was;
-    ctx.fillStyle = color;
-    return ctx.fillStyle;
-  };
-  const got = read("#000000");
-  if (got !== read("#ffffff")) return undefined;
-  return got.startsWith("#") ? "opaque" : "clear";
+  if (ctx === undefined) return false;
+  const [one, two] = READS[property].map((was) => {
+    ctx[property] = was;
+    ctx[property] = value;
+    return ctx[property];
+  });
+  return one === two;
 }
 
 let scratchContext: CanvasRenderingContext2D | null | undefined;
@@ -202,6 +245,24 @@ export function takePen(ctx: CanvasRenderingContext2D, pen: Pen): void {
   ctx.miterLimit = 4;
   ctx.setLineDash(pen.dash);
 }
+
+/** Set what of a text the font of `labels` decides, as SVG draws and measures
+ *  one. */
+export function takeFont(
+  ctx: CanvasRenderingContext2D,
+  font: ResolvedFont
+): void {
+  ctx.font = cssFont(font);
+  // A canvas leaves the kerning to the browser, which leaves it out.
+  ctx.fontKerning = "normal";
+  // On a page that reads right to left too, where layout placed the start.
+  ctx.direction = "ltr";
+}
+
+/** `text` with its white space as SVG shows it: each run as one space, and none
+ *  at the ends. */
+const collapseSpaces = (text: string): string =>
+  text.replace(/[ \t\n\f\r]+/g, " ").replace(/^ | $/g, "");
 
 /* -------------------------------- outlines ------------------------------- */
 

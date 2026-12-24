@@ -5890,13 +5890,15 @@ export class GoFishNode {
       // visibility rules below replace an item's style rather than mutate it,
       // so this stays the style at rest.
       this._paintedStyles[row] ??= own
-        .map((item) => (item.kind === "rows" ? undefined : item.style))
+        .map((item) =>
+          DisplayList.hasInstances(item) ? undefined : item.style
+        )
         .find((s) => s?.fill !== undefined || s?.stroke !== undefined);
       if (hides && this.rowHidden(row)) markShapeOnly(plainItems(drawn));
       const title = this.title?.(row);
       if (title !== undefined)
         for (const item of own.length > 0 ? own : drawn)
-          if (item.kind === "rows") item.title = () => title;
+          if (DisplayList.hasInstances(item)) item.title = () => title;
           else item.title = title;
     }
     // A container lowers its leaves through their own `lowerWith`, so each
@@ -5904,7 +5906,7 @@ export class GoFishNode {
     if (items.length > 0 && this.inGuide())
       for (const item of items) {
         // The item of a mark that holds rows has none already.
-        if (item.kind === "rows") continue;
+        if (DisplayList.hasInstances(item)) continue;
         item.datum = undefined;
         item.role = roleFor(undefined);
       }

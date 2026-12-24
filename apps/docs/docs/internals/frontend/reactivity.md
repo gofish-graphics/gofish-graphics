@@ -181,7 +181,9 @@ build-in on the first render only and to stop that render's build clock (a
 declared shortcut, #914). It resolves to the chart's `View` (see
 [Rendering](/internals/core/rendering)), and a re-render that finishes resolving
 after its chart was unmounted (`runtime.isDisposed()`) returns without mounting
-anything. Every `render` terminal shares it:
+anything, and drops what it registered and kept after the unmount
+(`runtime.runEnded()`), so an input shared with another chart does not hold the rows
+of this one. Every `render` terminal shares it:
 
 - `ChartBuilder.render` and `LayerBuilder.render` — the fluent chart pipeline — and
   a mark's or combinator's `.render`. All of them get `render` from the shared
@@ -313,7 +315,9 @@ layout pipeline:
    position (`canvasHits.ts`): a grid of cells (`grid.ts`), made at the first event over the
    canvas, lists the boxes and the line segments that reach into each, and the
    topmost whose fill or stroke is under the pointer is the hit, as the browser has
-   it for the same items in SVG. A chart with [layers](/internals/core/rendering#layers-svg-and-canvas)
+   it for the same items in SVG. A label is hit anywhere in the box of its line,
+   turned with it, and not by its glyphs or its halo, as a `<text>` is.
+   A chart with [layers](/internals/core/rendering#layers-svg-and-canvas)
    is searched from the top (`elementsFromPoint`), through the blank part of an
    svg to the canvas under it. An item's id is the uid of its node, and
    the row after it for a mark that [holds

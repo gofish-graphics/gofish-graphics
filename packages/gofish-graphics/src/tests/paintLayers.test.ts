@@ -18,6 +18,8 @@ import { canvasDrawing } from "../ast/displayList/canvasInk";
 import { canvasScale } from "../ast/displayList/paintCanvas";
 import { paintLayers, type Renderer } from "../ast/displayList/paintLayers";
 import { canvasHits } from "../interaction/canvasHits";
+import { InteractionRuntime } from "../interaction/runtime";
+import type { KeptFrame } from "../ast/keptFrame";
 import { setLiveSlots } from "../interaction/liveSlots";
 import { check, report, seeded } from "./testHelpers";
 
@@ -86,6 +88,39 @@ class Context {
     };
   }
   scale() {}
+  /** Where the last `translate` and `rotate` put a text, `""` with none. */
+  turned = "";
+  save() {}
+  restore() {
+    this.turned = "";
+  }
+  translate(x: number, y: number) {
+    this.turned = `at ${x},${y} `;
+  }
+  rotate(by: number) {
+    this.turned += `by ${Math.round((by * 180) / Math.PI)} `;
+  }
+  globalAlpha = 1;
+  strokeStyle = "";
+  #font = "10px sans-serif";
+  get font() {
+    return this.#font;
+  }
+  /** As a browser does, a font it cannot read is not taken. */
+  set font(font: string) {
+    if (/^\S.*px [a-z"]/i.test(font) && !font.includes("var("))
+      this.#font = font;
+  }
+  fillText(s: string, x: number, y: number) {
+    this.calls.push(
+      `${this.turned}fill ${s} ${x},${y} ${this.fillStyle} ${this.globalAlpha}`
+    );
+  }
+  strokeText(s: string, x: number, y: number) {
+    this.calls.push(
+      `${this.turned}stroke ${s} ${x},${y} ${this.strokeStyle} ${this.lineWidth}`
+    );
+  }
   fill() {
     this.calls.push("fill");
   }
@@ -137,6 +172,34 @@ const rows = (
     ...more,
   };
 };
+/** The labels of `n` rows, in a random paint order. */
+const labels = (
+  n: number,
+  more: Partial<DisplayList.LabelsItem> = {}
+): DisplayList.LabelsItem => {
+  const each = (f: () => number) => Float64Array.from({ length: n }, f);
+  return {
+    kind: "labels",
+    x: each(() => random() * 400),
+    y: each(() => random() * 200),
+    text: Array.from({ length: n }, (_, i) => `label ${i}`),
+    font: { size: 10, family: "sans-serif" },
+    styles: [{ fill: "red" }],
+    styleOf: new Uint32Array(n),
+    rows: Uint32Array.from({ length: n }, (_, i) => 2 * (n - 1 - i)),
+    id: "labels",
+    role: "node",
+    datum: (row) => ({ row }),
+    ...more,
+  };
+};
+const halo = {
+  fill: "red",
+  stroke: "white",
+  strokeWidth: 3,
+  paintOrder: "stroke",
+  strokeLinejoin: "round",
+};
 const line = (n: number, style: object = {}): DisplayList.PolylineItem => ({
   kind: "polyline",
   points: Float64Array.from({ length: 2 * n }, () => random() * 200),
@@ -185,7 +248,7 @@ const layersOf = (...of: Parameters<typeof paint>): string => {
 /* --------------------------------- tests --------------------------------- */
 
 console.log("# by default a mark goes on a canvas from 5,000 rows on");
-for (const [name, of] of Object.entries({ rows, line, path })) {
+for (const [name, of] of Object.entries({ rows, labels, line, path })) {
   check(`4,999 of ${name}: one svg`, layersOf([of(4999)]) === "svg");
   check(`5,000 of ${name}: a canvas`, layersOf([of(5000)]) === "svg canvas");
 }
@@ -202,6 +265,15 @@ check(
 console.log("# the renderer option");
 check("svg: at any size", layersOf([rows(5000), line(5000)], "svg") === "svg");
 check("canvas: at any size", layersOf([rows(1)], "canvas") === "svg canvas");
+check(
+  "canvas: labels at any size",
+  layersOf([labels(1)], "canvas") === "svg canvas"
+);
+check("svg: labels at any size", layersOf([labels(5000)], "svg") === "svg");
+check(
+  "canvas: labels of no data stay svg",
+  layersOf([labels(1, { role: "overlay" })], "canvas") === "svg"
+);
 check(
   "canvas: a mark of one shape",
   layersOf([rect()], "canvas") === "svg canvas"
@@ -243,6 +315,33 @@ console.log("# the layers follow the paint order");
   check(
     "as one svg it is the svg renderer's",
     wholeSVG().outerHTML === paint(order, "svg").root.outerHTML
+  );
+}
+
+console.log("# what is under a blend mode is svg");
+{
+  const mixing = line(50, { mixBlendMode: "multiply" });
+  const within = (item: Item): Item => ({
+    kind: "group",
+    transform: {},
+    children: [item as DisplayList.DisplayItem],
+  });
+  check("dots under it", layersOf([rows(5000), mixing]) === "svg");
+  check("in a group too", layersOf([rows(5000), within(mixing)]) === "svg");
+  check(
+    "not the dots over it",
+    layersOf([rows(5000), mixing, rows(5000)]) === "svg canvas"
+  );
+  check(
+    "with the canvas renderer",
+    layersOf([rect(), mixing, rect()], "canvas") === "svg canvas"
+  );
+  const dots = rows(5000);
+  const p = paint([dots]);
+  p.show([dots, mixing]);
+  check(
+    "one added over a canvas",
+    p.root.localName === "svg" && p.canvases.size === 0
   );
 }
 
@@ -388,6 +487,86 @@ console.log("# show: another list of items over the painted chart");
   delete page.matchMedia;
 }
 
+console.log("# labels on a canvas");
+{
+  const drawn = (item: Item) => {
+    const { canvases } = paint([item], "canvas");
+    const [canvas] = canvases.keys();
+    const ctx = contexts.get(canvas)!;
+    return { calls: ctx.calls.join("; "), ctx };
+  };
+  const two = {
+    x: Float64Array.of(1, 5),
+    y: Float64Array.of(2, 6),
+    text: ["a", " b \n c "],
+  };
+  const plain = drawn(
+    labels(2, {
+      ...two,
+      font: { size: 9, family: '"A b", serif', style: "italic", weight: 700 },
+      styles: [{ fill: "red", fillOpacity: 0.5, opacity: 0.5 }],
+    })
+  );
+  check(
+    "each at its start, its white space as SVG shows it",
+    plain.calls === "fill a 1,2 red 0.25; fill b c 5,6 red 0.25",
+    plain.calls
+  );
+  check(
+    "in the item's font",
+    plain.ctx.font === 'italic 700 9px "A b", serif',
+    plain.ctx.font
+  );
+  const styled = drawn(
+    labels(2, {
+      ...two,
+      styles: [{ fill: "red" }, halo],
+      styleOf: Uint32Array.of(1, 0),
+      rotate: Float64Array.of(0, -90),
+    })
+  );
+  check(
+    "a halo under its text, and a text turned about its start",
+    styled.calls ===
+      "stroke a 1,2 white 3; fill a 1,2 red 1; at 5,6 by -90 fill b c 0,0 red 1",
+    styled.calls
+  );
+}
+
+console.log("# a font that loads draws the labels again");
+{
+  const heard = new Set<() => void>();
+  (document as any).fonts = {
+    addEventListener: (_: string, f: () => void) => void heard.add(f),
+    removeEventListener: (_: string, f: () => void) => void heard.delete(f),
+  };
+  const [dots, names] = [rows(5000), labels(5000)];
+  const { p, dispose } = createRoot((dispose) => ({
+    p: paintLayers([dots, text, names], {
+      ...size,
+      interactive: true,
+      renderer: undefined,
+    }),
+    dispose,
+  }));
+  const was = [...p.root.children];
+  check("only a canvas with labels listens", heard.size === 1, heard.size);
+  for (const f of [...heard]) f();
+  const now = [...p.root.children];
+  check(
+    "only that canvas is a new one",
+    now.map((l) => was.indexOf(l)).join() === "0,1,2,-1" &&
+      now[3].localName === "canvas" &&
+      p.canvases.has(now[3]) &&
+      !p.canvases.has(was[3]) &&
+      heard.size === 1,
+    [now.map((l) => was.indexOf(l)), heard.size]
+  );
+  dispose();
+  check("not once the chart is gone", heard.size === 0);
+  delete (document as any).fonts;
+}
+
 console.log("# what a canvas cannot draw the same way stays svg");
 {
   const live = rect();
@@ -397,7 +576,13 @@ console.log("# what a canvas cannot draw the same way stays svg");
     "a text": text,
     "a pattern": rect({ fill: pattern }),
     "a blend mode": rect({ mixBlendMode: "multiply" }),
-    "a paint order": rect({ paintOrder: "stroke" }),
+    "a paint order of more": rect({ paintOrder: "markers" }),
+    "a faded label with a halo": labels(2, {
+      styles: [{ ...halo, opacity: 0.5 }],
+    }),
+    "labels in a font of the page": labels(2, {
+      font: { size: 9, family: "var(--font)" },
+    }),
     "a live channel": live,
     "a group": { kind: "group", transform: {}, children: [rect()] },
     "a color of the page": rect({ fill: "currentColor" }),
@@ -509,6 +694,70 @@ console.log("# a hit is the topmost item there, as a walk over all finds it");
   }
   check("at 6,000 places", wrong === 0, wrong);
   check("which hit every item", found.size === items.length, [...found]);
+}
+
+console.log("# a pointer on labels, through the runtime");
+{
+  // 6 px a letter, 8 px over the baseline and 2 px under it: the canvas above.
+  const names = labels(4, {
+    x: Float64Array.of(50, 50, 200, 300),
+    y: Float64Array.of(50, 55, 100, 100),
+    text: ["abcde", "abc", "abcde", "abcde"],
+    rotate: Float64Array.of(0, 0, 90, 0),
+    styles: [halo, { fill: "red", pointerEvents: "none" }],
+    styleOf: Uint32Array.of(0, 0, 0, 1),
+    rows: Uint32Array.of(7, 9, 3, 5),
+  });
+  const runtime = new InteractionRuntime();
+  let hit: { id: string; item: any; datum: unknown } | undefined;
+  runtime.registerInput({
+    specReaders: [],
+    events: ["pointermove"],
+    needsFrame: true,
+    onEvent: (_type, _event, h) => void (hit = h),
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const painted = paint([names], "canvas", { interactive: true });
+  host.append(painted.root);
+  runtime.publishFrame({ items: [names] });
+  runtime.attachFrame({ painted, retire() {} } as unknown as KeptFrame);
+  runtime.attachHost(host);
+  const [, canvas] = painted.root.children;
+  (document as any).elementsFromPoint = () => [canvas];
+  const at = (clientX: number, clientY: number) => {
+    canvas.dispatchEvent(
+      new PointerEvent("pointermove", { clientX, clientY, bubbles: true })
+    );
+    return hit?.id;
+  };
+  const places: [string, number, number, number | undefined][] = [
+    ["on one", 70, 45, 7],
+    ["on the end of its line", 80, 45, 7],
+    ["past it", 80.5, 45, undefined],
+    ["a pixel before it", 49, 45, 7],
+    ["further", 48.9, 45, undefined],
+    ["on the halo only", 60, 40.5, undefined],
+    ["on two: the later", 60, 50, 9],
+    ["on one that is turned", 205, 125, 3],
+    ["where it would be if it were not", 220, 98, undefined],
+    ["on one that takes no pointer", 310, 98, undefined],
+  ];
+  for (const [name, x, y, row] of places) {
+    const want = row && `labels/${row}`;
+    check(name, at(x, y) === want, [at(x, y), want]);
+  }
+  at(205, 125);
+  check(
+    "the hit is the label's text item, with its row's datum",
+    hit?.item.kind === "text" &&
+      hit.item.text === "abcde" &&
+      hit.item.rotate === 90 &&
+      JSON.stringify(hit.datum) === '{"row":3}',
+    hit?.item
+  );
+  check("a label has no box", runtime.nodeBox("labels/3") === undefined);
+  runtime.dispose();
 }
 
 /* ----------------------------- in a live chart ---------------------------- */

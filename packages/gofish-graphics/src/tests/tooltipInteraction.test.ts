@@ -1621,4 +1621,26 @@ console.log("# what happens while a box is laid out");
   }
 }
 
+console.log("# a mark that moves on the frame after two moves of the pointer");
+{
+  const { signal, live } = GoFish as any;
+  const wide = signal(50);
+  const el = freshEl();
+  await chart([{ a: "one" }], { w: 400, h: 200, axes: false })
+    .mark(rect({ w: live(() => wide()), h: 40 }).tooltip())
+    .render(el, {});
+  await settle();
+  const y = Number(el.querySelector("rect")!.getAttribute("y")) + 20;
+  for (const x of [300, 302]) {
+    moveOver(el, x, y);
+    await settle();
+  }
+  check("off the bar: no box", boxTexts(el).length === 0, boxTexts(el));
+  wide.set(350);
+  await settle();
+  moveOver(el, 304, y);
+  await settle();
+  check("on it once it is wide: a box", boxTexts(el).includes("one"), boxTexts(el));
+}
+
 report();

@@ -6,6 +6,7 @@
  * Run: `tsx src/tests/candidates.test.ts` (wired as `pnpm test:candidates`).
  */
 import * as GoFish from "../lib";
+import { DisplayList } from "gofish-ir";
 import { GoFishNode } from "../ast/_node";
 import { runLayout } from "../ast/gofish";
 import { lowerToDisplayList } from "../ast/displayList/lower";
@@ -300,6 +301,37 @@ for (const [name, spec] of Object.entries(specs)) {
       keys.size === all.length &&
       (chosen > 0 || name === "labels"),
     [keys.size, wrong[0]]
+  );
+}
+
+console.log("# labels held as one item stand where the texts they are do");
+{
+  const { data, items, marks } = await frameOf(specs.dots());
+  const n = 2000;
+  // Under the id of the mark with the tooltip, over half of its rows.
+  const labels: DisplayList.LabelsItem = {
+    kind: "labels",
+    x: new Float64Array(n),
+    y: new Float64Array(n),
+    text: new Array(n).fill("a"),
+    font: { size: 9, family: "serif" },
+    styles: [{}],
+    styleOf: new Uint32Array(n),
+    rows: Uint32Array.from({ length: n }, (_, i) => 3 * (n - 1 - i)),
+    id: marks.nodes[0].node.uid,
+    datum: () => undefined,
+  };
+  const order = (more: DisplayList.PaintItem[]) =>
+    new Candidates([...items, ...more], marks, data)
+      .near({ x: 0, y: 0 }, Infinity)
+      .map((c) => [c.key, c.box]);
+  const [got, want] = [[labels], DisplayList.toDisplayItems(labels)].map(order);
+  check(
+    "the same candidates in the same order",
+    got.length === many.length &&
+      JSON.stringify(got) === JSON.stringify(want) &&
+      JSON.stringify(got) !== JSON.stringify(order([])),
+    [got.at(-1), want.at(-1)]
   );
 }
 

@@ -19,7 +19,7 @@ import { boxOfDims } from "../geometry";
 import { turnedBox, turnedCorners } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
 import type { FontSpec } from "../../families/font";
-import { rejectRemovedFontOptions, type ResolvedFont } from "../font";
+import { cssFont, rejectRemovedFontOptions, type ResolvedFont } from "../font";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import type { DisplayList } from "gofish-ir";
@@ -54,19 +54,11 @@ export const estimateTextDimensions = (
   text: string,
   font: ResolvedFont
 ): TextDimensions => {
-  const {
-    size: fontSize,
-    family: fontFamily,
-    style: fontStyle,
-    weight: fontWeight,
-  } = font;
+  const fontSize = font.size;
   const ctx = getMeasureContext();
   if (ctx) {
-    // Measure using the same font-family/style/weight that the <text> element
-    // will use (CSS shorthand order: style weight size family).
-    ctx.font = `${fontStyle ? `${fontStyle} ` : ""}${
-      fontWeight !== undefined ? `${fontWeight} ` : ""
-    }${fontSize}px ${fontFamily}`;
+    // The font the <text> element will use.
+    ctx.font = cssFont(font);
     const metrics = ctx.measureText(text);
     const width = metrics.width;
     // Prefer font-level metrics for stable line height across strings.

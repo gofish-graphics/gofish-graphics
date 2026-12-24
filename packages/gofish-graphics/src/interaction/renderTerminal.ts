@@ -77,7 +77,9 @@ export async function renderWithInteraction<O extends Record<string, unknown>>(
     rerender = true;
     // Reset per-resolve dependency flags before reads re-register inputs.
     runtime.beginResolve();
-    const { node, options } = await resolveForRender(pass);
+    const { node, options } = await resolveForRender(pass).finally(() =>
+      runtime.runEnded()
+    );
     // A re-render that was still resolving when its chart was unmounted must
     // not mount the chart again.
     if (runtime.isDisposed()) return undefined;

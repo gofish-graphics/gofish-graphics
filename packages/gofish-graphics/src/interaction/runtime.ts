@@ -20,10 +20,10 @@
  *      drawn on a canvas is looked up by its position (`canvasHits.ts`).
  *
  * Inputs register themselves during resolve (with the registrar in scope, see
- * resolveContext.ts). At the
- * start of each resolve the runtime drops itself from every registered input's
- * `specReaders` sets, so an input read in one resolve but not the next stops
- * invalidating this chart (a shared input keeps its edges to OTHER charts).
+ * resolveContext.ts). At the start of each resolve the runtime drops itself
+ * from every registered input's `specReaders` sets, so an input read in one
+ * resolve but not the next stops invalidating this chart (a shared input keeps
+ * its edges to OTHER charts).
  */
 import { DisplayList } from "gofish-ir";
 import type { KeptFrame } from "../ast/keptFrame";
@@ -100,7 +100,7 @@ export function walkItems(
 type Placed<I = DisplayList.PaintItem> = { item: I; at: Affine };
 
 /** An item that draws one thing. */
-type SingleItem = Exclude<DisplayList.PaintItem, DisplayList.RowsItem>;
+type SingleItem = Exclude<DisplayList.PaintItem, DisplayList.InstancesItem>;
 
 /** The item's box in svg px, for the primitives that carry one. `path` and
  *  `text` carry no box in the display list (a path is an SVG `d` string, a text
@@ -136,7 +136,8 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
   private inputs: InputPrimitive[] = [];
   private registered = new Set<InputPrimitive>();
   /** item id → first lowered item with that id, rebuilt each frame. The rows
-   *  a mark holds are one item, under the mark's own id ({@link placed}). */
+   *  or the labels a node holds are one item, under the node's own id
+   *  ({@link placed}). */
   private itemsById = new Map<string, Placed>();
   private conv?: FrameConversions;
   /** What the last full render painted and kept (`attachFrame`). */
@@ -194,7 +195,8 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     const found = this.itemsById.get(id) ?? this.itemsById.get(uid);
     if (found === undefined) return undefined;
     const { item, at } = found;
-    if (item.kind !== "rows") return item.id === id ? { item, at } : undefined;
+    if (!DisplayList.hasInstances(item))
+      return item.id === id ? { item, at } : undefined;
     const index = row === undefined ? -1 : item.rows.indexOf(row);
     return index < 0
       ? undefined
@@ -551,6 +553,13 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     this.staleParts.clear();
     this.steps.clear();
   }
+
+  /** The resolve or the layout of a run ended, or failed. When the chart went
+   *  away during it, what the run registered and kept since goes too, so an
+   *  input that outlives the chart does not hold its rows. */
+  runEnded(): void {
+    if (this.disposed) this.dispose();
+  }
 }
 
 /** The id on the element an event is about, or on the nearest around it. */
@@ -558,7 +567,9 @@ const idOf = (el: Element): string | undefined =>
   el.closest?.("[data-gf-id]")?.getAttribute("data-gf-id") || undefined;
 
 const idOfHit = ({ item, index }: CanvasHit): string | undefined =>
-  item.kind === "rows" ? DisplayList.rowId(item.id, item.rows[index]) : item.id;
+  DisplayList.hasInstances(item)
+    ? DisplayList.rowId(item.id, item.rows[index])
+    : item.id;
 
 /** The document, or the shadow root, `el` is in. */
 const treeOf = (el: Element): DocumentOrShadowRoot =>
