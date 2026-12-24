@@ -15,7 +15,6 @@ import { GoFishNode } from "../_node";
 import { GoFishRef } from "../_ref";
 import { RelateOperand } from "../constraints/relate";
 import { isToken } from "../createName";
-import { released } from "../rowTable";
 import type { Mark, MarkChild } from "../types";
 import {
   scopedRegistrar,
@@ -317,23 +316,12 @@ export const markContext = (
   layerContext: LayerContext | undefined
 ): LayerContext => layerContext ?? new LayerContext();
 
-const libraryMarks = new WeakSet<object>();
-
-/** Record that the library made `mark` (a factory's mark, or what an operator
- *  makes of one), so it is no function the spec wrote ({@link callMark}).
- *  Returns `mark`. */
-export function libraryMark<M extends object>(mark: M): M {
-  libraryMarks.add(mark);
-  return mark;
-}
-
 /**
  * Call a mark: the one place GoFish calls one, user code included (a
  * component thunk, a `createMark` body, the channel functions and `live()`
  * channels a mark reads, a `derive` function), so the synchronous part of the
  * call is made in the registrar scope of the context it is made in (see
- * `resolveContext.ts`). A function the spec wrote may change its rows in
- * place before it builds a mark over them, so it gets them {@link released}.
+ * `resolveContext.ts`).
  */
 export function callMark(
   mark: Mark<any>,
@@ -343,11 +331,7 @@ export function callMark(
 ): ReturnType<Mark<any>> {
   return withStraightline(layerContext.straightline, () =>
     withRegistrar(layerContext.registrar, () =>
-      mark(
-        (libraryMarks.has(mark) ? rows : released(rows)) as any,
-        key,
-        layerContext
-      )
+      mark(rows as any, key, layerContext)
     )
   );
 }

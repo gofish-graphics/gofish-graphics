@@ -1,6 +1,6 @@
 import { squareSwatch } from "./rect";
-import { rowObjectsOf } from "../rowTable";
-import { getColumnTypes, setColumnTypes } from "../schema";
+import { rowObjectsOf, subset } from "../rowTable";
+import { copyColumnTypes } from "../schema";
 import { impliedExtents, literalBoxExtents } from "../extent";
 import {
   callMark,
@@ -284,9 +284,8 @@ export const polygon = (opts: PolygonMarkProps): NameableMark<any> => {
     given?: LayerContext
   ) => {
     const layerContext = markContext(given);
-    const types = getColumnTypes(rows);
     const nodes = await Promise.all(
-      rowObjectsOf(rows).map(async (row) => {
+      rowObjectsOf(rows).map(async (row, i) => {
         const ring = row?.[field];
         // Validates the ring COLUMN's value type (a field-bound `points`
         // column holds coordinate arrays), not the shape of the data.
@@ -303,7 +302,7 @@ export const polygon = (opts: PolygonMarkProps): NameableMark<any> => {
         // and the `value(...)` ring passes through as the data-bound reading.
         const node = (await callMark(
           basePolygon({ ...opts, points: value(ring as Ring) } as any),
-          types ? setColumnTypes([row], types) : [row],
+          copyColumnTypes(subset(rows, Uint32Array.of(i)), rows),
           undefined,
           layerContext
         )) as GoFishNode;

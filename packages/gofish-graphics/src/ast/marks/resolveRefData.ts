@@ -8,7 +8,7 @@ import {
 } from "../_ref";
 import { isToken, type Token } from "../createName";
 import { isSelectAll, type SelectAllRef } from "../nodeSelection";
-import { unreadTable } from "../rowTable";
+import { columnTableOf } from "../rowTable";
 import { layerKey, type LayerContext } from "./markResult";
 import type { GoFishNode } from "../_node";
 
@@ -57,7 +57,7 @@ export const isSelection = (
 ): data is GoFishRef | SelectAllRef[] =>
   data instanceof GoFishRef ||
   (Array.isArray(data) &&
-    unreadTable(data) === undefined &&
+    columnTableOf(data) === undefined &&
     data.some(isSelectAll));
 
 /** The selections of such data: the one, or the list's, each a

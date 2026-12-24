@@ -24,10 +24,9 @@ import {
   partitionBy,
   readAsTable,
   readerOf,
-  released,
   rowIdsOf,
   subset,
-  unreadTable,
+  columnTableOf,
   valuesOf,
   viewOf,
 } from "../ast/rowTable";
@@ -93,6 +92,16 @@ const same = (name: string, a: unknown, b: unknown): void =>
     text(a) === text(b),
     `${text(a).slice(0, 300)}\n  vs ${text(b).slice(0, 300)}`
   );
+/** Check that `change` throws an error whose message has `message` in it. */
+function throws(name: string, change: () => unknown, message: string): void {
+  let got = "no error";
+  try {
+    change();
+  } catch (e) {
+    got = (e as Error).message;
+  }
+  check(name, got.includes(message), got);
+}
 /** JSON that tells NaN, undefined and -0 apart. */
 const text = (v: unknown): string =>
   JSON.stringify(v, (_, x) =>
@@ -313,13 +322,11 @@ async function main() {
       "lists of two tables are told apart by their rows",
       c[rows.indexOf(groups[0][3])] === d[3]
     );
-    const copy = copyOf(groups[0]);
-    copy.reverse();
-    released(copy);
-    same(
-      "a released list reads its own order",
-      valuesOf(copy, "count"),
-      copy.map((r) => r.count)
+    check(
+      "every list made here is frozen, and no row in it",
+      [...groups, copyOf(groups[0]), joined(groups), joined([rows, rows])].every(
+        (l) => Object.isFrozen(l) && !l.some((r) => Object.isFrozen(r))
+      )
     );
   }
 
@@ -532,7 +539,6 @@ async function main() {
     const nested = partitionBy(groups[1], inner.codes, inner.keys.length);
     // Reading an item of a list makes its rows: its groups keep theirs.
     const row = groups[1][0];
-    list.reverse();
     same("a group reads its own rows", groups, expected);
     same(
       "so does a group of a group whose rows were made",
@@ -580,7 +586,7 @@ async function main() {
     same("a count of no rows", read(srcField("x").count(), []), ["value", 0]);
     const unread = readArrow(arrow(rows) as any) as Row[];
     read(srcField("gap").count(), unread);
-    check("a count makes no rows", unreadTable(unread) !== undefined);
+    check("a count makes no rows", columnTableOf(unread) !== undefined);
   }
 
   console.log("Functions handed one row at a time");
@@ -609,7 +615,7 @@ async function main() {
       );
       check(
         `a key of ${what}: the lists stay columns`,
-        [list, ...split.values()].every((l) => unreadTable(l) !== undefined)
+        [list, ...split.values()].every((l) => columnTableOf(l) !== undefined)
       );
       const inner = (from: any[]) =>
         [...splitEntries("species", from).values()].map((g) =>
@@ -628,7 +634,7 @@ async function main() {
     );
     check(
       "a function channel leaves its group columns",
-      unreadTable([...split.values()][1]) !== undefined
+      columnTableOf([...split.values()][1]) !== undefined
     );
     check(
       "and in a list that is then read",
@@ -653,7 +659,7 @@ async function main() {
     same("a function that throws", failing(failed), failing(array));
     check(
       "leaves the list columns",
-      failing(array) !== "no error" && unreadTable(failed) !== undefined
+      failing(array) !== "no error" && columnTableOf(failed) !== undefined
     );
 
     // Records in a column are read without its rows, too.
@@ -667,35 +673,21 @@ async function main() {
       null,
       { p: 3 },
     ]);
-    check("leaves the list columns", unreadTable(records) !== undefined);
+    check("leaves the list columns", columnTableOf(records) !== undefined);
     same("a path into them", [...splitEntries("o.p", records).keys()], [
       1,
       undefined,
       3,
     ]);
-    check("so does a path", unreadTable(records) !== undefined);
+    check("so does a path", columnTableOf(records) !== undefined);
     const held = valuesOf(records, "o")[0];
     check("and a row holds the same one", records[0].o === held);
 
-    // A function handed one row must not change it. When one does, its rows
-    // are changed for every function after it, and the columns are not.
-    const changed = await table();
-    const [first] = splitEntries(
-      ((r: Row) => ((r.count = 7), r.lake)) as any,
-      changed
-    ).values();
-    same(
-      "a change to a row is not read off its column",
-      valuesOf(first, "count"),
-      array.filter((r) => r.lake === array[0].lake).map((r) => r.count)
+    throws(
+      "a function handed one row of a table cannot change it",
+      () => splitEntries(((r: Row) => ((r.count = 7), r.lake)) as any, failed),
+      "Cannot assign to read only property 'count'"
     );
-    check(
-      "but the next function sees it",
-      (evalGroup((r: Row) => r.count, first, undefined) as any).values.every(
-        (v: number) => v === 7
-      )
-    );
-    check("as does one handed the list", first.every((r) => r.count === 7));
   }
 
   console.log("The same picture from rows, columns and Arrow");
@@ -733,52 +725,107 @@ async function main() {
       after,
       await drawn(() => charts["stacked bars"](plain(data)))
     );
-    const inPlace = (d: any) =>
-      chart(d)
-        .flow(
-          derive((rs: Row[]) => {
-            rs.sort((a, b) => a.count - b.count);
-            rs.length = 5;
-            return rs;
-          }),
-          spread({ by: "species", dir: "x" })
-        )
-        .mark(rect({ h: "count" }));
-    const sorted = await drawn(() => inPlace(plain(rows)));
-    same(
-      "a derive may sort and cut its rows",
-      await drawn(() => inPlace(rows)),
-      sorted
-    );
-    same("of a table too", await drawn(() => inPlace(arrow(rows))), sorted);
-    check("and the caller's list is left as it was", rows.length === N);
+  }
 
-    // A function in a mark position rewrites its rows, and adds one.
-    const barsOf = (d: any, mark: any) =>
-      chart(d)
-        .flow(spread({ by: "lake", dir: "x" }))
-        .mark(mark);
-    const rewritten = rows.map((r) => ({ ...r, count: 1 + r.n }));
-    const wanted = await drawn(() =>
-      barsOf(
-        [...rewritten, ...lakes.map((lake) => ({ lake, count: 500 }))],
-        rect({ h: "count" })
-      )
+  console.log("Rows are read-only in a function of the spec");
+  {
+    const changes: [string, (rs: any[]) => unknown, string][] = [
+      ["sort", (rs) => rs.sort((a, b) => a.count - b.count), "read only"],
+      ["add to", (rs) => rs.push({ lake: "Erie" }), "not extensible"],
+      ["cut", (rs) => (rs.length = 1), "length"],
+      ["replace a row of", (rs) => (rs[0] = { ...rs[0] }), "read only"],
+    ];
+    const specs: Record<string, (d: any, fn: (rs: any[]) => any) => any> = {
+      "a derive": (d, fn) =>
+        chart(d)
+          .flow(derive((rs: any[]) => (fn(rs), rs)))
+          .mark(rect({ h: "count" })),
+      "a derive in a group": (d, fn) =>
+        chart(d)
+          .flow(
+            spread({ by: "lake", dir: "x" }),
+            derive((rs: any[]) => (fn(rs), rs))
+          )
+          .mark(rect({ h: "count" })),
+      "a mark function": (d, fn) =>
+        chart(d)
+          .flow(spread({ by: "lake", dir: "x" }))
+          .mark((rs: any[]) => (fn(rs), rect({ h: "count" })(rs))),
+      "a label function": (d, fn) =>
+        chart(d)
+          .flow(spread({ by: "lake", dir: "x" }))
+          .mark(rect({ h: "count" }).label((rs: any[]) => (fn(rs), ""))),
+    };
+    for (const [where, spec] of Object.entries(specs))
+      for (const [what, data] of [
+        ["rows", rows],
+        ["a table", arrow(rows)],
+      ] as const) {
+        for (const [how, change, message] of changes) {
+          const got = await drawn(() => spec(data, change));
+          check(
+            `${where} cannot ${how} its list (${what})`,
+            got.startsWith("error") && got.includes(message),
+            got.slice(0, 200)
+          );
+        }
+        same(
+          `${where} may change a copy (${what})`,
+          await drawn(() =>
+            spec(data, (rs) => {
+              const copy = rs.map((r) => ({ ...r, count: 0 }));
+              copy.sort((a, b) => a.n - b.n).push(copy[0]);
+            })
+          ),
+          await drawn(() => spec(data, () => {}))
+        );
+      }
+    for (const [where, spec] of Object.entries(specs)) {
+      const got = await drawn(() =>
+        spec(arrow(rows), (rs) => (rs[0].count = 7))
+      );
+      check(
+        `${where} cannot write a field of a table's row`,
+        got.includes("Cannot assign to read only property 'count'"),
+        got.slice(0, 200)
+      );
+    }
+  }
+
+  console.log("The author's own rows and arrays are not frozen");
+  {
+    const data = rows.map((r) => ({ ...r }));
+    let returned: Row[] = [];
+    let chunks: Row[][] = [];
+    let handed: Row[][] = [];
+    const picture = await drawn(() =>
+      chart(data)
+        .flow(
+          derive((rs: Row[]) => (returned = rs.map((r) => ({ ...r })))),
+          derive((rs: Row[]) => (chunks = [rs.slice(0, 5), rs.slice(5)])),
+          spread({ dir: "x" })
+        )
+        .mark((d: Row[][]) => {
+          handed.push(d[0]);
+          return rect({ w: 5, h: d[0].length });
+        })
     );
-    for (const [what, data] of [
-      ["rows", rows.map((r) => ({ ...r }))],
-      ["a table", arrow(rows)],
+    check("the chart draws", !picture.startsWith("error"), picture);
+    check(
+      "a mark function is handed the inner array itself",
+      handed.length === 2 && handed.every((c) => chunks.includes(c))
+    );
+    for (const [what, list] of [
+      ["the data", data],
+      ["an array a derive returned", returned],
+      ["an inner array a derive made", chunks[0]],
+      ["the list of them", chunks],
     ] as const)
-      same(
-        `a mark function may rewrite its rows and add to them (${what})`,
-        await drawn(() =>
-          barsOf(data, (rs: Row[]) => {
-            for (const r of rs) r.count = 1 + r.n;
-            rs.push({ lake: rs[0].lake, count: 500 } as unknown as Row);
-            return rect({ h: "count" })(rs as any);
-          })
-        ),
-        wanted
+      check(
+        `${what}: neither the array nor its items`,
+        list.length > 0 &&
+          !Object.isFrozen(list) &&
+          !list.some((r: any) => Object.isFrozen(r))
       );
   }
 
@@ -877,10 +924,10 @@ async function main() {
     const list = readArrow(t as any) as Row[];
     check(
       "the list makes no rows until one is read",
-      unreadTable(list) !== undefined && list.length === 3
+      columnTableOf(list) !== undefined && list.length === 3
     );
     const types = getColumnTypes(list);
-    check("nor for its types", unreadTable(list) !== undefined);
+    check("nor for its types", columnTableOf(list) !== undefined);
     same("its types are read off the schema", types, {
       big: { HasInteger: {} },
       small: { HasInteger: {} },
@@ -895,7 +942,7 @@ async function main() {
     );
     check(
       "typing makes no rows either",
-      viewOf(applied) !== undefined && unreadTable(list) !== undefined
+      viewOf(applied) !== undefined && columnTableOf(list) !== undefined
     );
     same(
       "a naive time is read in the zone the chart declares",
@@ -939,12 +986,18 @@ async function main() {
       ]
     );
     check(
-      "a list whose rows are made is read row by row",
-      unreadTable(list) === undefined
+      "a list keeps its table after its rows are read",
+      columnTableOf(list) !== undefined
     );
-    list[0].small = 7;
-    list.push({ small: 8 });
-    same("so a change to it is read", valuesOf(list, "small"), [7, 2, 3, 8]);
+    check(
+      "and the list and its rows are frozen",
+      Object.isFrozen(list) && list.every((r) => Object.isFrozen(r))
+    );
+    throws(
+      "so is a list of no rows",
+      () => subset(list, new Uint32Array(0)).push({}),
+      "not extensible"
+    );
 
     // Values Arrow hands back as its own objects or as `bigint`s.
     const decimal = (scale: number, ...ints: bigint[]) =>

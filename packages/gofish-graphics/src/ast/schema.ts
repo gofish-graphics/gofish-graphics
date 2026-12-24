@@ -21,10 +21,11 @@ import {
   readerOf,
   recordsOf,
   scanRows,
-  unreadTable,
+  columnTableOf,
   valuesOf,
 } from "./rowTable";
-import { DatumValueImpl, tagArray } from "./data";
+import { arrayTag } from "./arrayTag";
+import { DatumValueImpl } from "./data";
 import {
   DURATION,
   INSTANT,
@@ -1023,18 +1024,13 @@ function checkMidpointOnOrder(levels: readonly Level[], at: unknown): void {
   }
 }
 
-/**
- * Well-known symbol under which a data ARRAY carries its column types. It
- * rides the array, not each row, and is non-enumerable, so it never leaks
- * into a `{...d}` spread.
- */
-export const COLUMN_TYPES: unique symbol = Symbol.for("gofish.columnTypes");
+/** The tag a data ARRAY carries its column types under ({@link arrayTag}):
+ *  the array has them, not each row. */
+const COLUMN_TYPES = arrayTag<ColumnTypes>("gofish.columnTypes");
 
 /** The column types a data array carries, if any. */
 export const getColumnTypes = (data: unknown): ColumnTypes | undefined =>
-  data != null
-    ? ((data as any)[COLUMN_TYPES] as ColumnTypes | undefined)
-    : undefined;
+  COLUMN_TYPES.get(data as object);
 
 /** The type of `column` in `data`, if the data declares one. */
 export const columnType = (
@@ -1044,8 +1040,13 @@ export const columnType = (
   column === undefined ? undefined : getColumnTypes(data)?.[column];
 
 /** Tag a data array with column types. */
-export const setColumnTypes = <T>(data: T, types: ColumnTypes): T =>
-  tagArray(data, COLUMN_TYPES, types);
+export const setColumnTypes = <T extends object>(
+  data: T,
+  types: ColumnTypes
+): T => {
+  COLUMN_TYPES.set(data, types);
+  return data;
+};
 
 /** Copy `source`'s column types onto `target` (both arrays), for every
  *  column `target` does not type itself, and `source`'s keys
@@ -1057,7 +1058,10 @@ export const setColumnTypes = <T>(data: T, types: ColumnTypes): T =>
  *  merges (see `resolveColumn`), and a binned key its domain
  *  ({@link HasDomain}). A `derive` makes a new table, so it does not copy:
  *  its result keeps only the types that still fit (`applySchema`). */
-export const copyColumnTypes = <T>(target: T, source: unknown): T => {
+export const copyColumnTypes = <T extends object>(
+  target: T,
+  source: unknown
+): T => {
   const types = getColumnTypes(source);
   if (types === undefined) return target;
   const own = getColumnTypes(target);
@@ -1096,46 +1100,50 @@ export function strayLevelsError(column: string, strays: unknown[]): Error {
 }
 
 /**
- * Well-known symbol under which a data array carries the names of its key
- * columns (`typed`'s `keys`), the columns that together pick out one row.
+ * The tag a data array carries the names of its key
+ * columns under (`typed`'s `keys`), the columns that together pick out one row.
  * Absent, the keys are not declared; an empty list declares that no column
  * picks out a row. Every other column the array types is a value.
  */
-export const TABLE_KEYS: unique symbol = Symbol.for("gofish.tableKeys");
+const TABLE_KEYS = arrayTag<readonly string[]>("gofish.tableKeys");
 
 /** The key columns a data array declares (`typed`'s `keys`), if it
  *  declares them. */
 export const getTableKeys = (data: unknown): readonly string[] | undefined =>
-  data != null
-    ? ((data as any)[TABLE_KEYS] as readonly string[] | undefined)
-    : undefined;
+  TABLE_KEYS.get(data as object);
 
 /** Tag a data array with the names of its key columns. */
-const setTableKeys = <T>(data: T, keys: readonly string[] | undefined): T =>
-  keys === undefined ? data : tagArray(data, TABLE_KEYS, keys);
+const setTableKeys = <T extends object>(
+  data: T,
+  keys: readonly string[] | undefined
+): T => {
+  if (keys !== undefined) TABLE_KEYS.set(data, keys);
+  return data;
+};
 
 /**
- * Well-known symbol under which a data array carries the names of the
- * values `typed` declares: the columns its `values` names (`{}` included),
+ * The tag a data array carries the names of the
+ * values `typed` declares under: the columns its `values` names (`{}` included),
  * and a key that later `keys` left out, whose declared type stays. Only
  * these sum by default where a mark combines rows (`isDeclaredValue` in
  * merge.ts); a column typed any other way, by inference or a host's decode,
  * is not declared.
  */
-export const TABLE_VALUES: unique symbol = Symbol.for("gofish.tableValues");
+const TABLE_VALUES = arrayTag<readonly string[]>("gofish.tableValues");
 
 /** The names of the values a data array declares ({@link TABLE_VALUES}),
  *  if it was typed. */
 export const getTableValues = (data: unknown): readonly string[] | undefined =>
-  data != null
-    ? ((data as any)[TABLE_VALUES] as readonly string[] | undefined)
-    : undefined;
+  TABLE_VALUES.get(data as object);
 
 /** Tag a data array with the names of the values it declares. */
-const setTableValues = <T>(
+const setTableValues = <T extends object>(
   data: T,
   values: readonly string[] | undefined
-): T => (values === undefined ? data : tagArray(data, TABLE_VALUES, values));
+): T => {
+  if (values !== undefined) TABLE_VALUES.set(data, values);
+  return data;
+};
 
 /** One column type in its wire form, a record keyed by trait name whose
  *  records are plain data: a `HasCells`'s cutting is written as its wire
@@ -1294,7 +1302,7 @@ export function typed(data: unknown, options: TypedOptions = {}): unknown[] {
 
 /** Whether any of `rows` has the column `column`. */
 const holdsColumn = (rows: readonly unknown[], column: string): boolean =>
-  unreadTable(rows)?.table.has(column) ??
+  columnTableOf(rows)?.table.has(column) ??
   rows.some((r) => r != null && typeof r === "object" && column in r);
 
 /** How a key value is compared: its type and its text, so 1 and "1" differ,
@@ -1446,9 +1454,9 @@ export async function applySchema<T>(
   reached?: readonly (readonly unknown[])[]
 ): Promise<T[]> {
   const own = getColumnTypes(rows);
-  // Data that is still only columns is read as columns, and any other list
-  // row by row: this is where rows someone may have changed are read anew.
-  const lazy = unreadTable(rows);
+  // Data given as columns is read as columns, and any other list row by row:
+  // this is where rows the caller changed since the last render are read anew.
+  const lazy = columnTableOf(rows);
   const scan = lazy === undefined ? scanRows(rows) : undefined;
   const types: ColumnTypes = {};
   for (const [column, type] of Object.entries(withoutDomains(inherited))) {
@@ -1520,8 +1528,8 @@ function withoutDomains(types: ColumnTypes | undefined): ColumnTypes {
   );
 }
 
-/** A copy of `rows` whose `timeColumns` hold epoch milliseconds. Rows that
- *  hold them already are kept as they are. */
+/** A frozen copy of `rows` whose `timeColumns` hold epoch milliseconds. Rows
+ *  that hold them already are kept as they are. */
 function withInstants<T>(
   rows: T[],
   timeColumns: readonly (readonly [string, string])[]
@@ -1535,7 +1543,7 @@ function withInstants<T>(
     if (!parsed.has(key)) parsed.set(key, toEpochMs(v, zone, column));
     return parsed.get(key);
   };
-  const lazy = unreadTable(rows);
+  const lazy = columnTableOf(rows);
   if (lazy !== undefined)
     return listOfTable(
       lazy.table.mapped(
@@ -1555,14 +1563,16 @@ function withInstants<T>(
     timeColumns.every(([column]) =>
       isEpochMs((row as Record<string, unknown>)[column])
     );
-  if (timeColumns.length === 0 || rows.every(isConverted)) return [...rows];
-  return rows.map((row) => {
+  if (timeColumns.length === 0 || rows.every(isConverted))
+    return Object.freeze([...rows]) as T[];
+  const converted = rows.map((row) => {
     if (row == null || typeof row !== "object") return row;
     const copy = { ...(row as Record<string, unknown>) };
     for (const [column, zone] of timeColumns)
       if (column in copy) copy[column] = epochMs(copy[column], zone, column);
     return copy as T;
   });
+  return Object.freeze(converted) as T[];
 }
 
 /**
@@ -1608,7 +1618,7 @@ const numberColumns = (
   list: readonly unknown[],
   scan: (list: readonly unknown[]) => ReturnType<typeof scanRows>
 ): readonly string[] =>
-  unreadTable(list)?.table.names ??
+  columnTableOf(list)?.table.names ??
   [...scan(list).first].flatMap(([column, v]) =>
     typeof v === "number" ? [column] : []
   );

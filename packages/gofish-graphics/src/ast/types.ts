@@ -4,6 +4,23 @@ import { GoFishAST } from "./_ast";
 import type { LayerContext } from "./marks/markResult";
 import type { FirstFit } from "./choice/firstFit";
 
+/** A row as a spec's function is given it: read-only. `any` stays `any`. */
+export type ReadonlyRow<T> = 0 extends 1 & T ? T : Readonly<T>;
+
+/**
+ * Rows as a spec's function is given them: a read-only list of read-only
+ * rows. `any` stays `any`, as does data that is no list.
+ *
+ * A function that takes them is typed as a method, `{ f(rows): U }["f"]`:
+ * TypeScript compares a method's parameters in both directions, so a function
+ * whose parameter is written `(rows: Sale[]) =>` still fits.
+ */
+export type ReadonlyRows<T> = 0 extends 1 & T
+  ? T
+  : T extends readonly (infer Row)[]
+    ? readonly ReadonlyRow<Row>[]
+    : T;
+
 /** Optional third argument: when provided by ChartBuilder.resolve(), named marks register each produced node/datum here. */
 export type Mark<T> = (
   d: T,

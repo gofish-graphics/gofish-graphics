@@ -78,7 +78,7 @@ const measured = penguins.filter(
 /** The least-squares line of `y` on `x` through `rows`, as two rows at the
  *  least and the greatest `x`, with the same column names as the rows, so
  *  a line through them shares the scatter's axes. */
-const leastSquares = (rows: Record<string, any>[], x: string, y: string) => {
+const leastSquares = (rows: readonly Record<string, any>[], x: string, y: string) => {
   const n = rows.length;
   const mx = rows.reduce((a, r) => a + r[x], 0) / n;
   const my = rows.reduce((a, r) => a + r[y], 0) / n;

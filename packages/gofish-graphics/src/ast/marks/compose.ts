@@ -2,7 +2,6 @@ import type { Mark, Operator } from "../types";
 import {
   callMark,
   datumOfInput,
-  libraryMark,
   markContext,
   resolveMarkResult,
 } from "./markResult";
@@ -48,12 +47,12 @@ export const flowStepMarkOf = (op: unknown): Mark<any> | undefined =>
  */
 function flowStepOperator(mark: Mark<any>): Operator<any, any> {
   const op: Operator<any, any> = async (inner) =>
-    libraryMark((async (d: unknown[], key, given) => {
+    (async (d: unknown[], key, given) => {
       const layerContext = markContext(given);
       const child = await resolveMarkResult(inner, layerContext, d, key);
       child.datum ??= datumOfInput(d);
       return callMark(mark, [child], key, layerContext);
-    }) as Mark<any>);
+    }) as Mark<any>;
   Object.defineProperty(op, FLOW_STEP_MARK, { value: mark });
   return op;
 }

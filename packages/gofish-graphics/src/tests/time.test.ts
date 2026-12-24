@@ -593,20 +593,15 @@ async function main() {
         getColumnTypes(asStrings)?.t === undefined,
       JSON.stringify([asStrings[0], getColumnTypes(asStrings)])
     );
-    // A derive that changes its input's rows in place and returns them is
-    // typed like any other result.
-    const inPlace = await derived(
-      (rows) => {
-        for (const r of rows) r.at = new Date(at);
-        return rows;
-      },
-      await applySchema([{ n: 1 }])
+    // A derive may return the rows it was given, which are a frozen list.
+    const returned = await derived(
+      (rows) => rows,
+      await applySchema([{ n: 1, at: new Date(at) }])
     );
     check(
-      "a derive that mutates and returns its input is typed",
-      inPlace[0].at === at &&
-        getColumnTypes(inPlace)?.at?.HasUnit?.zone === "UTC",
-      JSON.stringify([inPlace[0], getColumnTypes(inPlace)])
+      "a derive that returns its input is typed",
+      returned[0].at === at && getColumnTypes(returned)?.at?.HasUnit?.zone === "UTC",
+      JSON.stringify([returned[0], getColumnTypes(returned)])
     );
     // filter's rows are its input's, so it carries the input's types as
     // they are, with no fit check (a derive would drop this one).
