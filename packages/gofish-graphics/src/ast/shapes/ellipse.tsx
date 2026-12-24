@@ -57,7 +57,7 @@ export const Ellipse = ({
   fill: fillGiven,
   stroke: strokeGiven,
   strokeWidth = 0,
-  opacity = 1,
+  opacity: opacityGiven,
   fillOpacity,
   aspectRatio,
   ...fancyDims
@@ -65,7 +65,7 @@ export const Ellipse = ({
   fill?: OverRows<PaintValue | undefined>;
   stroke?: OverRows<PaintValue | undefined>;
   strokeWidth?: number;
-  opacity?: OverRows<number>;
+  opacity?: OverRows<number | undefined>;
   /** Opacity of the fill alone, 0 to 1; the stroke keeps `opacity`. */
   fillOpacity?: number;
   /** w/h ratio to enforce. When both dims are data-driven, the constraining axis is used. */
@@ -73,6 +73,7 @@ export const Ellipse = ({
 } & FancyDims<MaybeValue<number> | LengthValue>) => {
   const fill = orElse(fillGiven, DEFAULT_TONE.accent);
   const stroke = orElse(strokeGiven, fill);
+  const opacity = orElse(opacityGiven, 1);
   // A length for its own size (`w: percent(30)`, `w: fr(2)`) is laid out in
   // the room it is given, known only once it is in its tree (#1176 step 6).
   // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.

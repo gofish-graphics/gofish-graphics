@@ -704,6 +704,10 @@ const missing: Record<string, (d: any[], m: (mark: any) => any) => any> = {
     chart(d)
       .flow(at)
       .mark(m(circle({ r: 3, opacity: field("o").mean() } as any))),
+  "an opacity with no value": (d, m) =>
+    chart(d.map((r) => ({ ...r, o: r.o ?? undefined })))
+      .flow(at)
+      .mark(m(circle({ r: 3, opacity: "o" }))),
   "groups of rows": (d, m) =>
     chart(d)
       .flow(scatter({ by: "pair", x: "x", y: "y" }))

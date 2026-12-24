@@ -108,6 +108,14 @@ export type MeasuredTexts = {
   readonly descent: Float64Array;
 };
 
+/** Which fonts the page has loaded, which a measured size depends on: `ready`
+ *  is a new promise from the start of a load, and `status` says if it ended. A
+ *  step that measures texts is given it. */
+export const loadedFonts = (): object | undefined => {
+  const fonts = typeof document === "undefined" ? undefined : document.fonts;
+  return fonts && { ready: fonts.ready, status: fonts.status };
+};
+
 /** `text` measured in `font`, each distinct text once. */
 export function measureTexts(
   text: readonly string[],
@@ -199,13 +207,16 @@ export const Text = (
   const texts = (): MeasuredTexts => {
     if (measured !== undefined) return measured;
     const own = node.font(font, DEFAULT_STYLE.body, "text: font");
-    return (measured = node.rowStep("texts", own, () =>
-      measureTexts(
-        Array.from({ length: node.rowCount }, (_, row) =>
-          textOf(at(textContent, row))
-        ),
-        own
-      )
+    return (measured = node.rowStep(
+      "texts",
+      { own, loaded: loadedFonts() },
+      () =>
+        measureTexts(
+          Array.from({ length: node.rowCount }, (_, row) =>
+            textOf(at(textContent, row))
+          ),
+          own
+        )
     ));
   };
   // The box of a row's glyphs about their anchor, the point of the baseline
@@ -377,8 +388,8 @@ export const Text = (
           } satisfies GlyphLayout,
         };
       },
-      // The boxes are read off the font too, which a scope can change.
-      rowGiven: () => texts().font,
+      // The boxes are read off the measured sizes too.
+      rowGiven: texts,
       // The rows as one item, in one font. A debug box is an item of its own.
       lowerRows: (node, { rows, ...frame }, pageBox) => {
         if (debugBoundingBox) return undefined;

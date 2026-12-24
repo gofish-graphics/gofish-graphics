@@ -43,6 +43,8 @@ const {
 
 /* -------------------------------- the DOM -------------------------------- */
 
+/** How wide a letter is, which a font that loads changes. */
+let letter = 6;
 /** What is drawn on each canvas, as text. */
 const drawnOn = new WeakMap<object, string[]>();
 /** The last drawing on `canvas`, which starts with its scale. */
@@ -63,7 +65,7 @@ Canvas.getContext = function (this: HTMLCanvasElement) {
         ? own[name]
         : name === "measureText"
           ? (s: string) => ({
-              width: 6 * s.length,
+              width: letter * s.length,
               fontBoundingBoxAscent: 8,
               fontBoundingBoxDescent: 2,
             })
@@ -726,6 +728,63 @@ for (const [
     view.unmount();
     el.remove();
   }
+
+/* ---------------------------- a font that loads --------------------------- */
+
+console.log("# a run after a font loaded measures the texts again");
+{
+  const words = { text: "id", textAnchor: "middle" } as const;
+  const marks: Record<string, any> = {
+    "text marks": text(words),
+    labels: circle({ r: 2 }).label("id", { placement: "outset-right" }),
+  };
+  const fonts = Object.assign(new EventTarget(), {
+    status: "loaded",
+    ready: Promise.resolve(),
+  });
+  (document as any).fonts = fonts;
+  for (const [name, mark] of Object.entries(marks)) {
+    const input = signal("a");
+    const spec = (value: () => string) =>
+      layer([
+        chart(some).flow(at()).mark(mark),
+        chart(some)
+          .flow(
+            filter((r: Row) => r.k === value()),
+            at()
+          )
+          .mark(circle({ r: 5, stroke: "k", fill: "none" })),
+      ]);
+    const drawn = async (value: () => string) => {
+      const el = freshEl();
+      const view = await spec(value).render(el, { w: 300, h: 300 });
+      await settle();
+      return { el, view };
+    };
+    const { el, view } = await drawn(input);
+    const wrong: unknown[] = [];
+    // A run while the font is on its way, and one once it is there.
+    for (const [value, status, width] of [
+      ["b", "loading", 6],
+      ["c", "loaded", 9],
+    ] as const) {
+      if (status === "loading") fonts.ready = Promise.resolve();
+      fonts.status = status;
+      letter = width;
+      input.set(value);
+      await settle(20);
+      const { el: fresh, view: once } = await drawn(signal(value));
+      if (picture(el) !== picture(fresh)) wrong.push(status);
+      once.unmount();
+      fresh.remove();
+    }
+    check(name, wrong.length === 0, wrong);
+    letter = 6;
+    view.unmount();
+    el.remove();
+  }
+  delete (document as any).fonts;
+}
 
 /* ------------------------------ what is kept ----------------------------- */
 

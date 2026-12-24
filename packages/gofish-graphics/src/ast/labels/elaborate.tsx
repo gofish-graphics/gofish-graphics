@@ -7,7 +7,7 @@ import { pitch } from "../../families/spacing";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import type { GoFishRef } from "../_ref";
-import { measureTexts, type MeasuredTexts } from "../shapes/text";
+import { loadedFonts, measureTexts, type MeasuredTexts } from "../shapes/text";
 import { LabelText, type LabelMove, type LabelNode } from "./labelNode";
 import { Constraint, type ConstraintSpec } from "../constraints";
 import type { Axis, ConstraintRef } from "../constraints/shared";
@@ -368,7 +368,13 @@ function callTexts(node: GoFishNode, spec: LabelSpec): CallTexts | undefined {
   return withRegistrar(registrar, () =>
     node.held === undefined
       ? read()
-      : step(registrar?.steps, node.held, "label", [spec.accessor, font], read)
+      : step(
+          registrar?.steps,
+          node.held,
+          "label",
+          [spec.accessor, font, loadedFonts()],
+          read
+        )
   );
 }
 

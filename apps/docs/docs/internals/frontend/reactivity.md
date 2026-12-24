@@ -368,7 +368,7 @@ the display list, and `Painted.show` leaves its canvas alone. When the shared
 axis grew, the boxes step was given another map, and the dots are drawn again.
 A tooltip's keys are kept in the same way.
 
-Four rules make it safe.
+Five rules make it safe.
 
 - **A step that read an input is done in every run.** `registerInput` counts
   the reads, so `run` sees whether `work` made one. This is why the histogram's
@@ -378,6 +378,8 @@ Four rules make it safe.
   what it gave last time, the last object is handed on, so the steps after it
   stop there. Numbers are compared exactly. A list is equal only to itself,
   since a list of rows has its column types beside it.
+- **A step that measures texts is given which fonts have loaded** (`loadedFonts` in
+  `shapes/text.tsx`), so the next run after a font loads measures them in it.
 - **Nothing kept is changed.** Rows are read-only in a spec's functions, and
   every list of rows GoFish makes is frozen. A node is never kept, since layout
   writes on it.
