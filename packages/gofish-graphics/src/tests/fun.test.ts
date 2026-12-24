@@ -371,6 +371,94 @@ console.log("# fun: multiply and antiderivative");
   );
 }
 
+console.log("# fun: pieces in columns");
+{
+  const f = F.through([0, 1, 3], [2, 6, 0], linear);
+  const p = f.pieces!;
+  ok(
+    "a function through rows is a piece per interval and one for the last row",
+    p.from.join() === "0,1,3" &&
+      p.to.join() === "1,3,3" &&
+      p.terms.join() === "2,2,1" &&
+      p.coeffs.map((c) => c.join()).join(" ") === "2,6,0 4,-3,0",
+    JSON.stringify(p)
+  );
+  const g = F.affine(f, -2, 10);
+  ok(
+    "affine reads every value as k·v + c",
+    [0, 0.5, 1, 2, 3].every((t) => g.at(t) === -2 * f.at(t) + 10) &&
+      g.pieces!.from === p.from
+  );
+  const box = F.affine(
+    F.record({ min: F.constant(0, f.domain), max: f }),
+    1,
+    { min: 1, max: 5 }
+  );
+  ok(
+    "and each member of a record by its own shift",
+    box.at(1).min === 1 && box.at(1).max === 11
+  );
+  ok(
+    "the members of a record are over the same pieces",
+    box.members!.min.pieces!.from === box.members!.max.pieces!.from
+  );
+  const o = F.affine(F.opaque((t) => t, { domain: { min: 0, max: 1 } }), 3, 1);
+  ok("an opaque function too", o.pieces === undefined && o.at(0.5) === 2.5);
+}
+{
+  // Pieces cut by a cell keep their origin, so a sum moves them to a common
+  // one.
+  const whole = F.through([0, 2, 4], [0, 4, 1], monotone);
+  const cut = F.restrict(whole, { min: 1, max: 3 });
+  const s = F.add(cut, F.through([1, 2.5, 3], [1, 0, 2], smooth));
+  const other = F.through([1, 2.5, 3], [1, 0, 2], smooth);
+  ok(
+    "a sum over cut cubics is the sum at every place",
+    [1, 1.3, 2, 2.2, 2.5, 2.9, 3].every((t) =>
+      close(s.at(t), whole.at(t) + other.at(t))
+    )
+  );
+}
+for (const curve of [linear, step, monotone, smooth]) {
+  const n = 200;
+  let seed = 11;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const values = Array.from({ length: n }, () => random() * 10 - 5);
+  const f = F.through(
+    values.map((_, i) => i + random() / 2),
+    values,
+    curve
+  );
+  const { min, max } = F.extent(f);
+  ok(
+    `${curve.kind}: the extent is the least and the greatest of dense samples`,
+    close(max, denseMax(f), 1e-4) &&
+      close(min, -denseMax(F.scale(f, -1)), 1e-4) &&
+      max >= denseMax(f) - 1e-12 &&
+      min === F.minimum(f) &&
+      max === F.maximum(f),
+    `${min} ${max}`
+  );
+}
+{
+  // Every operation is a loop over columns, so a function through many rows
+  // overflows no call.
+  const n = 300000;
+  const t = Float64Array.from({ length: n }, (_, i) => i);
+  const f = F.through(t, t.map((v) => Math.sin(v)), monotone);
+  const s = F.add(f, F.through(t, t, linear));
+  const band = F.record({
+    min: F.lowerEnvelope([f, s]),
+    max: F.upperEnvelope([f, s]),
+  });
+  ok(
+    "a function through many rows is summed, enveloped and measured",
+    s.at(1000) === Math.sin(1000) + 1000 &&
+      band.at(1000).max === s.at(1000) &&
+      F.maximum(F.field(band, "max")) > n - 3
+  );
+}
+
 /** Abramowitz and Stegun 7.1.26 is too coarse; use a series. */
 function erf(x: number): number {
   let sum = 0;

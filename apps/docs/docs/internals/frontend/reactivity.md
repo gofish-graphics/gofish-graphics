@@ -432,10 +432,11 @@ A line is one candidate for its whole path: it has no placed position, so it
 is as near as its path. A line drawn through rows also has a point per row
 (`Candidate.points`). The shape form of `line` (`Band`, `shapes/band.tsx`)
 keeps each row's parameter from `bandOfRows`, and its layout puts each row on
-its drawn edge. Its lowering records where each row is drawn, through the
-coordinate transform, on a side table keyed by the path's display item
-(`displayList/drawnRowPoints.ts`), and the focus reads it there as it reads
-the item's `d`. `.snap(stickiness)` runs the inner behavior to pick a line,
+its drawn edge. Its lowering records how to find where each row is drawn,
+through the coordinate transform, on a side table keyed by the path's display
+item (`displayList/drawnRowPoints.ts`), and the focus reads the points there as
+it reads the item's `d`. They are worked out only when the focus reads them, so
+a long line that nobody points at makes none. `.snap(stickiness)` runs the inner behavior to pick a line,
 then picks that line's nearest point, with the current point's head start.
 The focused key is the line's key and the point's key (the line's key and
 the row's index), so moving along a line re-runs the chart once per row

@@ -220,6 +220,40 @@ console.log("# the channels that are not plain attributes");
   );
 }
 
+console.log("# a long path");
+{
+  const d = "M0,0" + " L12.5,7.25".repeat(10000);
+  const long = (id: string): DisplayList.DisplayItem => ({
+    kind: "path",
+    id,
+    d,
+    style: { stroke: "red" },
+  });
+  const [opacity, setOpacity] = createSignal(0.5);
+  const live = long("b");
+  setLiveSlots(live, { opacity });
+  const { svg } = paint([
+    long("a"),
+    { kind: "group", transform: {}, children: [live] },
+    { kind: "path", id: "c", d: "M0,0 L1,1" },
+  ]);
+  const paths = [...svg.querySelectorAll("path")];
+  check(
+    "every path has its own data, whole",
+    paths.map((p) => p.getAttribute("d")).join("|") ===
+      [d, d, "M0,0 L1,1"].join("|")
+  );
+  check(
+    "in the place it is written in",
+    paths[0].attributes[0].name === "d" &&
+      !svg.outerHTML.includes("data-gf-slot"),
+    [...paths[0].attributes].map((a) => a.name)
+  );
+  check("a long live path is live", paths[1].getAttribute("opacity") === "0.5");
+  setOpacity(1);
+  check("and changes", paths[1].getAttribute("opacity") === "1");
+}
+
 console.log("# two charts on a page");
 {
   const tiled = (): DisplayList.DisplayItem =>
