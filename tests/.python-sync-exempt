@@ -66,6 +66,7 @@ packages/gofish-gotree/stories/Matrix.stories.tsx
 # re-runs) — non-pure-spec by construction. Nothing to byte-match on the Python
 # side; keep exempt.
 packages/gofish-graphics/stories/interaction/HoverHighlight.stories.tsx
+packages/gofish-graphics/stories/interaction/LinkedHistogram.stories.tsx
 packages/gofish-graphics/stories/interaction/SemanticZoomHistogram.stories.tsx
 packages/gofish-graphics/stories/interaction/DraggableThreshold.stories.tsx
 packages/gofish-graphics/stories/interaction/TimerPulse.stories.tsx
