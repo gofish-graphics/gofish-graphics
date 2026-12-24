@@ -47,6 +47,7 @@ const TOOLS: Record<Chart, string[]> = {
   density: ["gofish", "gofish-arrow", "mosaic", "vega-lite", "plot"],
   scatter: [
     "gofish",
+    "gofish-svg",
     "gofish-arrow",
     "genomespy",
     "vega-lite",
@@ -55,6 +56,7 @@ const TOOLS: Record<Chart, string[]> = {
   ],
   lines: [
     "gofish",
+    "gofish-svg",
     "gofish-scatter-line",
     "uplot",
     "vega-lite",

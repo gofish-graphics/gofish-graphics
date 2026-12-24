@@ -13,7 +13,10 @@ import {
   displayListToSVG,
   paintItems,
   exampleBars,
+  toDisplayItems,
   type DisplayItem,
+  type PaintItem,
+  type RowsItem,
   type DisplayListDocument,
 } from "../display-list/index.js";
 
@@ -417,12 +420,17 @@ console.log("\n# what a live chart's markup holds");
     w: 1,
     h: 1,
   });
+  const paths: DisplayItem[] = [
+    { kind: "path", d: "M0 0" },
+    { kind: "path", d: "M1 1" },
+  ];
   check(
-    "a caller can write other path data",
-    paintItems([{ kind: "path", d: "M0 0" }], {
+    "a caller can leave path data out, and find its element",
+    paintItems(paths, {
       nextId: (kind) => kind,
-      pathData: (item) => (item.d === "M0 0" ? "" : item.d),
-    }).markup === '<path d=""/>'
+      apart: (d) => d === "M0 0",
+      slot: (_, d) => (d === "M0 0" ? 3 : undefined),
+    }).markup === '<path d="" data-gf-slot="3"/><path d="M1 1"/>'
   );
   const { markup } = paintItems(
     [
@@ -453,6 +461,90 @@ console.log("\n# what a live chart's markup holds");
     markup
   );
   check("no id inside a def", !markup.includes('"in"'), markup);
+}
+
+console.log("\n# items that hold numbers write what the plain ones do");
+{
+  const numbers = [0.1 + 0.2, -0, 1e21, 1e-7, 12, NaN, 3.5];
+  const at = (i: number) => numbers[i % numbers.length];
+  const n = 20;
+  const each = (f: (i: number) => number) =>
+    Float64Array.from({ length: n }, (_, i) => f(i));
+  const rowsOf = (more: Partial<RowsItem>): RowsItem => ({
+    kind: "rows",
+    shape: "ellipse",
+    x: each(at),
+    y: each((i) => at(i + 1)),
+    w: each((i) => at(i + 2)),
+    h: each((i) => at(i + 3)),
+    styles: [
+      { fill: "red", opacity: 0.5 },
+      { fill: 'a"<', stroke: "blue", strokeWidth: 0 },
+    ],
+    styleOf: Uint32Array.from({ length: n }, (_, i) => i % 2),
+    // The paint order is not the order of the rows, and some are not drawn.
+    rows: Uint32Array.from({ length: n }, (_, i) => 3 * (n - i)),
+    id: "node-1",
+    datum: (row) => ({ row }),
+    ...more,
+  });
+  const markup = (items: PaintItem[], interactive: boolean) =>
+    paintItems(items, { nextId: (kind) => kind, interactive }).markup;
+  for (const [name, item] of Object.entries({
+    ellipses: rowsOf({}),
+    "ellipses with titles": rowsOf({
+      title: (row) => (row % 2 ? `<${row}>` : undefined),
+    }),
+    rects: rowsOf({ shape: "rect", rx: 0, ry: 2, role: "overlay" }),
+  })) {
+    const plain: DisplayItem[] = Array.from(item.rows, (row, i) => {
+      const rest = {
+        style: item.styles[i % 2],
+        id: `node-1/${row}`,
+        title: item.title?.(row),
+      };
+      const [x, y, w, h] = [at(i), at(i + 1), at(i + 2), at(i + 3)];
+      return item.shape === "ellipse"
+        ? { kind: "ellipse", cx: x, cy: y, rx: w, ry: h, ...rest }
+        : { kind: "rect", x, y, w, h, rx: 0, ry: 2, ...rest };
+    });
+    for (const interactive of [false, true])
+      check(
+        `${name}${interactive ? ", live" : ""}`,
+        markup([item], interactive) === markup(plain, interactive)
+      );
+    const made = toDisplayItems(item);
+    check(
+      `${name}: the plain items have the rows' data`,
+      made.length === n &&
+        made.every(
+          (it, i) =>
+            it.role === item.role &&
+            JSON.stringify(it.datum) === JSON.stringify({ row: item.rows[i] })
+        )
+    );
+  }
+
+  const xy = Array.from({ length: 10_001 }, (_, i) => [at(i), at(i + 2) + i]);
+  const line: PaintItem = {
+    kind: "polyline",
+    points: Float64Array.from(xy.flat()),
+    style: { fill: "none", stroke: "red" },
+    id: "line",
+  };
+  const d = xy.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ");
+  const path: DisplayItem = {
+    kind: "path",
+    d,
+    style: { fill: "none", stroke: "red" },
+    id: "line",
+  };
+  check("a straight path", markup([line], true) === markup([path], true));
+  check(
+    "a path through no points",
+    markup([{ kind: "polyline", points: new Float64Array() }], false) ===
+      '<path d=""/>'
+  );
 }
 
 // ---------------------------------------------------------------------------

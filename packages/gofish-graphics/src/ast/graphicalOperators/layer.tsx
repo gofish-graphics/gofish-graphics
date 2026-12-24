@@ -45,6 +45,7 @@ import { axisScale, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { coord } from "../coordinateTransforms/coord";
 import { bakeChildren } from "../coordinateTransforms/bake";
+import { plainItems } from "../displayList/plainItems";
 import { placedShift } from "../displayList/lowerHelpers";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
 import {
@@ -2002,7 +2003,7 @@ export const layer = createNodeOperatorSequential(
                 translate: [ox * (1 - scaleX), oy * (1 - scaleY)],
                 scale: [scaleX, scaleY],
               },
-              children: childItems,
+              children: plainItems(childItems),
             },
           ];
         },

@@ -9,10 +9,15 @@ covers:
   - packages/gofish-graphics/src/ast/choice/firstFit.ts
   - packages/gofish-graphics/src/ast/choice/score.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
+  - packages/gofish-graphics/src/ast/displayList/plainItems.ts
+  - packages/gofish-graphics/src/ast/displayList/paintLayers.ts
   - packages/gofish-graphics/src/ast/displayList/paintSVG.ts
+  - packages/gofish-graphics/src/ast/displayList/paintCanvas.ts
+  - packages/gofish-graphics/src/ast/displayList/canvasInk.ts
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
   - packages/gofish-graphics/src/ast/displayList/lowerHelpers.ts
   - packages/gofish-ir/src/display-list/schema.ts
+  - packages/gofish-ir/src/display-list/paintItem.ts
   - packages/gofish-ir/src/display-list/render.ts
   - packages/gofish-ir/src/display-list/attributes.ts
   - packages/gofish-ir/src/display-list/composite.ts
@@ -33,14 +38,15 @@ has to become pixels. GoFish does this in **two passes**:
    representation) — geometry and resolved style, with every transform already
    folded in.
 2. **Paint** — hand the display list to a backend that turns each primitive into
-   output. Today there is one, the SVG writer in the `gofish-ir` package: it
-   turns the list into markup, which `render()` puts in the page and
-   `displayListToSVG` returns as a string.
+   output. There are two. The SVG writer in the `gofish-ir` package turns the
+   list into markup, which `render()` puts in the page and `displayListToSVG`
+   returns as a string. The canvas painter draws the marks that are too large
+   for an element per row ([below](#layers-svg-and-canvas)).
 
 There is no per-shape SVG emission anywhere in between. A shape does not know what a
 `<rect>` element looks like; it knows only how to describe _itself_ as a display-list
-item. That separation — every primitive lowers to a backend-agnostic IR, one backend
-paints — is the whole architecture of this pass.
+item. That separation — every primitive lowers to a backend-agnostic IR, and a backend
+paints it — is the whole architecture of this pass.
 
 > **History.** GoFish used to render in a single pass: each node had a `render()`
 > method that emitted SVG JSX directly (`INTERNAL_render` walked the tree, the root
@@ -161,7 +167,8 @@ via `INTERNAL_lower`, which:
 - looks up the node's `_lower` method (its per-primitive lowering — the extension
   point), and the session `toPixel`;
 - calls `_lower({ intrinsicDims, transform, renderData, coordinateTransform, toPixel },
-children, node)`, which returns that node's `DisplayItem[]` fragment;
+children, node)`, which returns that node's `PaintItem[]` fragment (see
+  [Items held as numbers](#items-held-as-numbers));
 - records that fragment on the render session (`drawn`, which the driver resets each
   lowering), so a node that lowers later can read what an earlier one drew: a label
   under a coordinate transform is placed against its mark's drawing.
@@ -397,22 +404,54 @@ A display list is **viewport-baked**: layout is size-dependent, so the list is v
 only at its `{ w, h }`. A resize requires re-running the spec and re-emitting — it is
 a per-frame artifact, not a cached document.
 
+### Items held as numbers
+
+A mark of a million rows is a million items in a document, and a line through a
+million points is one item with a very long string. A painter needs neither. So
+lowering hands painters a `PaintItem` (`paintItem.ts`), which is a `DisplayItem` or
+one of two items that keep their numbers in typed arrays:
+
+- **`rows`**: the rects or the ellipses a mark draws, one per row, in paint order.
+  It holds the four box numbers of each, the distinct styles with a code per row,
+  and the row each is drawn for. A row's id, datum and title are worked out from
+  the item and the row when something asks (`rowItem`).
+- **`polyline`**: a path that is one unbroken run of straight segments, as its
+  points. Its path data is written from them (`polylineData`).
+
+A mark that holds many rows
+([one node for many rows](/internals/frontend/mark-factory#one-node-for-many-rows))
+lowers to one `rows` item at any number of rows (`GoFishNode.lowerTogether`), when
+its shape draws a row as a plain rect or ellipse. The shape says so with a `RowShape`
+(`_node.ts`): the box it draws a row in, which its own `lower` calls too, and the
+style of each row. A row that needs an item of its own gets one, as before: a shape
+its coordinate space bends into a path, a pattern paint, a live channel, an animation.
+A line and an area lower through `pathItem` (`lowerHelpers.ts`), and `drawnPath`
+(`path.ts`) finds in one walk whether the path is a straight run.
+
+These items exist only in the list a painter is handed. A group's children, a
+composite's operands and a pattern's unit are `DisplayItem[]`, and so is a document,
+which is JSON. Whatever needs plain items there, or changes items one by one, takes
+them through `plainItems` (`displayList/plainItems.ts`), which writes out what the two
+kinds stand for. The types keep the two apart, so a reader that has not thought of the
+new kinds does not compile.
+
 ## The paint pass
 
-One function decides how an item paints: the **SVG writer**, `paintItems`
+One function decides how an item is written as SVG: the **SVG writer**, `paintItems`
 (`gofish-ir/src/display-list/render.ts`), a `switch` on `item.kind` from display items
-to SVG markup, with no DOM and no GoFish-runtime dependency. It has two callers:
+to SVG markup, with no DOM and no GoFish-runtime dependency. It writes a `rows` item one element at a time, in the
+markup its plain items would have. It has two callers:
 
 - **`paintSVG`** (`displayList/paintSVG.ts`) is the live path. The browser parses the
   markup in one go, which is about three times as fast as making an element per item
   (100,000 circles), and each live channel then gets a Solid effect of its own
   ([below](#the-interaction-hooks-in-paint)). The data of a very long path is the
-  exception: it is set on its element after the markup is parsed, which the browser
-  does about eight times as fast (a line through a million points).
+  exception: the writer's `apart` option leaves it out, and it is set on its element
+  after the markup is parsed, which the browser does about eight times as fast (a line
+  through a million points).
 - **`displayListToSVG`** wraps the markup in an `<svg>`, as a standalone document. It is
-  usable headlessly and is the worked example of how a foreign host (or a future
-  Canvas/WebGPU backend) consumes the format — a Canvas backend would walk the same
-  `items` issuing `fillRect`/`arc`/`Path2D` calls instead of writing tags.
+  usable headlessly and is the worked example of how a foreign host consumes the
+  format.
 
 A chart's text, image URLs, titles and colors can come from anyone's data, and a parser
 reads what is written, so the writer is a security boundary: every value goes through
@@ -425,6 +464,46 @@ item becomes `<rect x y width height …/>`, an `ellipse` becomes `<ellipse cx c
 and so on. `attributes.ts` is the table of which field is written as which attribute.
 The only painter-side cleverness is reconstructing the `composite`
 mask-and-blend-mode graphs and assigning their deterministic def ids.
+
+### Layers: SVG and canvas
+
+An element per row is what a browser is slowest at. So `paintLayers`
+(`displayList/paintLayers.ts`) puts an item of 5,000 rows or more, or a path through as
+many points, on a `<canvas>`, and everything else stays SVG. It walks the items in
+paint order and splits them into runs that go on a canvas and runs that are SVG. Each
+run is a layer, and the layers are stacked in one element of the chart's size, so an
+annotation after the dots is an `<svg>` over their canvas. The lowest layer is always an
+`<svg>`: it holds the user's `defs`, and its screen transform maps a pointer into the
+chart. A chart with nothing on a canvas is one `<svg>` and no more.
+
+The `renderer` option of a render overrides the choice. `"svg"` draws everything as SVG,
+and the export terminals always do. `"canvas"` draws every item that carries data and
+that a canvas can draw on one, whatever its size.
+
+**The picture is the same.** `canvasDrawing` (`displayList/canvasInk.ts`) turns an item
+into pens and outlines, and returns nothing for an item a canvas cannot draw the same
+way, which then stays SVG:
+
+- a text, an image, a group (a `scale`, an `effect`) and a composite;
+- a pattern paint, a blend mode or a `paint-order`;
+- a color that only the element can read (`currentColor`, `var(...)`), or that a canvas
+  does not read at all;
+- a faded path with a fill and a stroke, or a faded box whose stroke is see-through.
+  SVG's `opacity` fades the fill and the stroke as one picture, and a canvas has no such
+  group. For a box with an opaque stroke, the fill is drawn up to the stroke's inner
+  edge, which is the same picture.
+
+An item with a live channel also stays SVG, since its element's attributes change, and so
+does an item with a `<title>` in a chart that has no runtime. Where there is no canvas
+to draw on, as in a headless DOM, everything is SVG.
+
+**The canvas** (`displayList/paintCanvas.ts`) has as many pixels as the screen has for its
+size, up to a limit that every browser can draw. A change of the screen's resolution
+(browser zoom, another monitor) draws it again, until the chart is disposed. SVG's
+defaults hold: a black fill, a miter limit of 4.
+
+A pointer over a canvas is matched by position, from the same pens and outlines. See
+[Reactivity](/internals/frontend/reactivity).
 
 ### Pattern paints
 
@@ -484,24 +563,24 @@ the playhead (`sampleRun` in `graphicalOperators/tween.tsx`).
 The orchestrator `render()` in `gofish.tsx` is now small. `layout()` has already
 fitted the graphic, chrome included, to the render's size and placed it on the
 canvas, so `render()` reserves no margins: it lowers the tree through the identity
-`toPixel` and paints the list as an `<svg>` of the layout's size, with the user's
+`toPixel` and paints the list at the layout's size, with the user's
 `defs`, which are JSX, ahead of what it painted:
 
 ```ts
-const svg = paintSVG(lowerToDisplayList(child), interactive); // identity toPixel
-svg.setAttribute("width", …);
-svg.setAttribute("height", …);
-if (defs) svg.prepend(<defs>{defs}</defs>);
-return svg;
+const items = lowerToDisplayList(child); // identity toPixel
+return paintLayers(items, { width, height, interactive, renderer, defs });
 ```
 
 The SVG-export terminals (`toSVG`/`toSVGElement`/`save`) run the same lower→paint
-pipeline against a throwaway container and serialize the result.
+pipeline against a throwaway container and serialize the result. A host that saves the
+chart already in the page, as the notebook widget does, reads it with
+`Serialize.paintedSVG(container)`: the same items as one `<svg>`, whichever layers the
+page draws them on.
 
 The real `render()` brackets each half with the perf instrumentation
 (`src/ast/perf.ts`): it times `lowerToDisplayList(child)`
 under the `lower` label, records the emitted `items.length` as the `displayItems`
-count, then times `paintSVG(items, interactive)` under `paint`.
+count, then times `paintLayers` under `paint`.
 Like the layout-pass hooks, this is zero-cost when instrumentation is off and
 dead-code-eliminated from the published build — see
 [Measuring the passes](/internals/layout/passes#measuring-the-passes).
@@ -686,15 +765,14 @@ as Semiotic — want the IR, not markup. `toDisplayList(node, { w, h })`
 (`displayList/toDisplayList.ts`) is the terminal that stops at the display list: it
 runs the full layout + bake at the given viewport, computes the viewport and
 `toPixel` exactly as `render()` does, and returns the `DisplayListDocument` without
-painting. It is exposed on the chart builder and on any node as
+painting, its items written out plain. It is exposed on the chart builder and on any node as
 `.toDisplayList({ w, h })` — the post-layout, positioned-output analogue of
 [`toJSON`](/internals/frontend/serialization-api), which serializes the _pre-layout_
 spec. See the [export API](/js/api/core/export) for the user-facing surface.
 
 ## Where this is going
 
-Two backends (SVG live + SVG string) exist; the IR is the default and _only_ render
-path. The remaining work is additive — a Canvas backend and a WebGPU backend
-(`displayList.map(paintCanvas)`), and the Semiotic adapter that maps `DisplayItem →`
-scene-node/overlay by `role`. None of those touch the lower pass; they are new
-painters over the same list.
+Three backends (live SVG, live canvas, and an SVG string) exist; the IR is the default
+and _only_ render path. The remaining work is additive — a WebGPU backend, and the
+Semiotic adapter that maps `DisplayItem →` scene-node/overlay by `role`. None of those
+touch the lower pass; they are new painters over the same list.

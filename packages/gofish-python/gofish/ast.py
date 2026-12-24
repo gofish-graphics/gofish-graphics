@@ -955,19 +955,27 @@ class Mark(_Root):
         legend: Optional[Any] = None,
         debug: bool = False,
         strict: bool = False,
+        renderer: Optional[str] = None,
     ):
         """
         Render this Mark directly (no Chart wrapper) — mirrors the JS storybook
         pattern `spread({...}, [marks]).render(container, {w, h})`.
 
         The options are the JS ``.render(container, options)`` options
-        (``w``, ``h``, ``axes``, ``legend``, ``debug``, ``strict``); one left
-        unset (``None``) takes its default.
+        (``w``, ``h``, ``axes``, ``legend``, ``debug``, ``strict``,
+        ``renderer``); one left unset (``None``) takes its default.
 
         Returns a GoFishChartWidget; in a notebook this auto-displays.
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
+            self,
+            w=w,
+            h=h,
+            axes=axes,
+            legend=legend,
+            debug=debug,
+            strict=strict,
+            renderer=renderer,
         )
 
     def save(
@@ -1851,6 +1859,7 @@ class ChartBuilder(_Root):
         legend: Optional[Any] = None,
         debug: bool = False,
         strict: bool = False,
+        renderer: Optional[str] = None,
     ):
         """
         Render the chart as an anywidget for Jupyter notebooks.
@@ -1871,6 +1880,9 @@ class ChartBuilder(_Root):
             strict: Whether a note the checks find (``widget.diagnostics``),
                 such as a sum of a number whose merge is not declared, is
                 an error instead (the JS render option ``strict``)
+            renderer: ``"svg"`` or ``"canvas"``, what draws the marks (the
+                JS render option ``renderer``). Leave unset for GoFish to
+                choose mark by mark.
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
@@ -1887,7 +1899,14 @@ class ChartBuilder(_Root):
         if self._mark is None:
             raise ValueError("Chart must have a mark before rendering")
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
+            self,
+            w=w,
+            h=h,
+            axes=axes,
+            legend=legend,
+            debug=debug,
+            strict=strict,
+            renderer=renderer,
         )
 
     def save(
@@ -5017,6 +5036,7 @@ def _render_widget(
     legend: Optional[Any],
     debug: bool,
     strict: bool,
+    renderer: Optional[str],
 ):
     """Render ``root`` as a notebook widget: its document and the callbacks
     it names. The options are the JS ``.render(container, options)``
@@ -5033,6 +5053,7 @@ def _render_widget(
         legend=legend,
         debug=debug,
         strict=strict,
+        renderer=renderer,
     )
 
 
@@ -5077,6 +5098,7 @@ class LayerBuilder(_Root):
         legend: Optional[Any] = None,
         debug: bool = False,
         strict: bool = False,
+        renderer: Optional[str] = None,
     ):
         """
         Render the chain as an anywidget for Jupyter notebooks.
@@ -5097,12 +5119,22 @@ class LayerBuilder(_Root):
             strict: Whether a note the checks find (``widget.diagnostics``),
                 such as a sum of a number whose merge is not declared, is
                 an error instead (the JS render option ``strict``)
+            renderer: ``"svg"`` or ``"canvas"``, what draws the marks (the
+                JS render option ``renderer``). Leave unset for GoFish to
+                choose mark by mark.
 
         Returns:
             GoFishChartWidget instance that will display in Jupyter
         """
         return _render_widget(
-            self, w=w, h=h, axes=axes, legend=legend, debug=debug, strict=strict
+            self,
+            w=w,
+            h=h,
+            axes=axes,
+            legend=legend,
+            debug=debug,
+            strict=strict,
+            renderer=renderer,
         )
 
     def save(

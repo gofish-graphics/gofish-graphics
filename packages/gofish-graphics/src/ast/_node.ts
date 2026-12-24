@@ -63,7 +63,13 @@ import {
   centerOf,
   sizeForType,
 } from "./dims";
-import { at, rangeOf } from "./columns";
+import {
+  at,
+  CodeColumn,
+  distinctValues,
+  rangeOf,
+  type OverRows,
+} from "./columns";
 import {
   axesEnabled,
   gofish,
@@ -74,6 +80,7 @@ import {
 import type { GoFishExportOptions, GoFishRenderOptions } from "./gofish";
 import { toDisplayList } from "./displayList/toDisplayList";
 import { markShapeOnly } from "./displayList/shapeOnly";
+import { plainItems } from "./displayList/plainItems";
 import {
   lowerChildrenOffset,
   pixelBox,
@@ -89,7 +96,7 @@ import {
   BAKE_BOUNDARY_TYPES,
   COMPOSITE_TYPES,
 } from "./coordinateTransforms/bake";
-import { Frontend, type DisplayList } from "gofish-ir";
+import { DisplayList, Frontend } from "gofish-ir";
 import { setLiveSlots } from "../interaction/liveSlots";
 import { walkItems } from "../interaction/runtime";
 import { readLive, sharedDecision } from "../interaction/live";
@@ -668,7 +675,7 @@ export type RenderSession = {
    *  lowered so far in the walk drew, as `INTERNAL_lower` returned it. A
    *  label under a coordinate transform reads its mark's here, to place
    *  itself against what the mark drew (`labels/labelNode.tsx`). */
-  drawn?: WeakMap<GoFishNode, DisplayList.DisplayItem[]>;
+  drawn?: WeakMap<GoFishNode, DisplayList.PaintItem[]>;
   /** Set by a coordinate space while its content lowers: the ids of
    *  the nodes it leaves undrawn, with their subtrees, and of the rows it
    *  leaves out of a node that holds several (`GoFishNode.rowId`), because they lie past its frame
@@ -987,7 +994,34 @@ export type Lower = (
   },
   children: DisplayList.DisplayItem[],
   node: GoFishNode
-) => DisplayList.DisplayItem[];
+) => DisplayList.PaintItem[];
+
+/**
+ * How a shape draws a row as one plain rect or ellipse, which lets a mark
+ * that holds many rows ({@link GoFishNode.rowCount}) lower to one item
+ * (`RowsItem`). The shape's own `lower` draws a mark of one row with the same
+ * `box`.
+ */
+export type RowShape = {
+  shape: DisplayList.RowsItem["shape"];
+  /** The corner radii of every rect. */
+  rx?: number;
+  ry?: number;
+  /** The box drawn for a row whose own box is `dims`, in pixels: a rect's
+   *  corner and size, an ellipse's center and radii. Undefined where the
+   *  space bends the shape into a path. */
+  box: (
+    dims: Dimensions,
+    transform: Transform | undefined,
+    space: CoordinateTransform | undefined,
+    toPixel: ToPixel
+  ) => readonly [number, number, number, number] | undefined;
+  /** The style of each row. */
+  style: (
+    node: GoFishNode,
+    pageBox: () => PageBox
+  ) => OverRows<DisplayList.Style>;
+};
 
 /** A `chart`'s or a `layer`'s `background` as written: the paint of the
  *  page under its whole box, or a record of that paint and how many pixels
@@ -1254,10 +1288,14 @@ const collectGlyphUnits = (root: GoFishNode): Map<GoFishNode, UnitVar[]> => {
 
 /** Make every item in `items`, the items of groups and of composites'
  *  operands included, no pointer target (`GoFishNode.overlay`). */
-const clearPointerEvents = (items: DisplayList.DisplayItem[]): void =>
+const clearPointerEvents = (items: DisplayList.PaintItem[]): void => {
+  const clear = <S extends DisplayList.Style>(style?: S) =>
+    ({ ...style, pointerEvents: "none" }) as S;
   walkItems(items, (item) => {
-    item.style = { ...item.style, pointerEvents: "none" };
+    if (item.kind === "rows") item.styles = item.styles.map(clear);
+    else item.style = clear(item.style);
   });
+};
 
 /**
  * A node's size-claim hook: its per-axis {@link Extent} (undefined on an axis
@@ -1325,9 +1363,12 @@ export const axisOverrideOf = (
 /** The rows of a node that holds one. */
 const ONE_ROW: readonly number[] = [0];
 
-/** The `uid` of the node that drew an item of id `item`: a mark that holds
- *  rows writes the row after its own ({@link GoFishNode.rowId}). */
-export const nodeOfItem = (item: string): string => item.split("/", 1)[0];
+/** What drew an item of id `item`: the `uid` of its node, and which of the
+ *  node's rows when it holds several ({@link GoFishNode.rowId}). */
+export const drawerOf = (item: string): { uid: string; row?: number } => {
+  const [uid, row] = item.split("/", 2);
+  return { uid, row: row === undefined ? undefined : Number(row) };
+};
 
 export class GoFishNode {
   public readonly uid: string;
@@ -1473,6 +1514,9 @@ export class GoFishNode {
    *  {@link INTERNAL_emitNothing} silences it, so what it lends
    *  ({@link INTERNAL_lendDrawing}) is always its real drawing. */
   private readonly _ownLower?: Lower;
+  /** How it draws a row as one plain rect or ellipse, for a shape that
+   *  does ({@link RowShape}). */
+  private readonly _rowShape?: RowShape;
   /** Shape queries (see {@link GeometryFn}); absent means the default. */
   private readonly _geometryFn?: GeometryFn;
   /** Memo for {@link geometry}; cleared by every `layout()`. */
@@ -1904,6 +1948,7 @@ export class GoFishNode {
       resolveSharing,
       layout,
       lower,
+      rowShape,
       geometry,
       color,
       paints,
@@ -1920,6 +1965,8 @@ export class GoFishNode {
       resolveSharing?: ResolveSharing;
       layout: Layout;
       lower?: Lower;
+      /** See {@link RowShape}. */
+      rowShape?: RowShape;
       geometry?: GeometryFn;
       /** See {@link GoFishNode.color}: a function of the row, for a mark that
        *  can hold several. */
@@ -1951,6 +1998,7 @@ export class GoFishNode {
     this._layout = layout;
     this._lower = lower;
     this._ownLower = lower;
+    this._rowShape = rowShape;
     this._geometryFn = geometry;
     this.children = children;
     children.forEach((child) => {
@@ -5350,7 +5398,7 @@ export class GoFishNode {
    */
   public INTERNAL_lendDrawing(
     row?: number
-  ): (transform: Transform, toPixel: ToPixel) => DisplayList.DisplayItem[] {
+  ): (transform: Transform, toPixel: ToPixel) => DisplayList.PaintItem[] {
     const own = this._ownLower;
     // Lowered as `INTERNAL_lower` lowers, ids and live channels included,
     // but without the visibility rule: the node painting the copy owns when
@@ -5482,7 +5530,7 @@ export class GoFishNode {
     coordinateTransform?: CoordinateTransform,
     transformOverride?: Transform,
     isDrawn?: (row: number) => boolean
-  ): DisplayList.DisplayItem[] {
+  ): DisplayList.PaintItem[] {
     // Children are NOT pre-recursed here. A node reaching
     // INTERNAL_lower is either a leaf (no children) or a bake boundary (coord,
     // box, connect, arrow, enclose, …) that carries its own absolute transform —
@@ -5507,7 +5555,7 @@ export class GoFishNode {
     // The bake lowers the children of a node with no lowering of its own
     // directly, unless the node is filtered: then it lowers them here, where
     // it put them, to filter them as one picture.
-    let items: DisplayList.DisplayItem[];
+    let items: DisplayList.PaintItem[];
     if (this._lower)
       items = this.lowerWith(
         this._lower,
@@ -5525,8 +5573,8 @@ export class GoFishNode {
         `[gofish] node type "${this.type}" has no lower() yet — cannot ` +
           `emit the display list.`
       );
-    const drawn = this.filtered(items, pageBox);
-    if (visibility === "shape") markShapeOnly(drawn);
+    let drawn = this.filtered(items, pageBox);
+    if (visibility === "shape") markShapeOnly((drawn = plainItems(drawn)));
     session.drawn?.set(this, drawn);
     return drawn;
   }
@@ -5551,9 +5599,9 @@ export class GoFishNode {
    *  ({@link outlineReach}). Both {@link INTERNAL_lower} and a lent
    *  drawing ({@link INTERNAL_lendDrawing}) draw through it. */
   private filtered(
-    items: DisplayList.DisplayItem[],
+    items: DisplayList.PaintItem[],
     pageBox: () => PageBox
-  ): DisplayList.DisplayItem[] {
+  ): DisplayList.PaintItem[] {
     if (items.length === 0 || this._filter === undefined) return items;
     // TODO(#1437): the region is the node's layout box on the page grown by
     // its outlines and a declared slack of a few pixels (`filterOver`), so
@@ -5565,7 +5613,7 @@ export class GoFishNode {
         kind: "group",
         transform: {},
         filter: filterOver(this._filter, pageBox(), this.outlineReach()),
-        children: items,
+        children: plainItems(items),
       },
     ];
   }
@@ -5598,16 +5646,39 @@ export class GoFishNode {
     pageBox: () => PageBox,
     withVisibility: boolean,
     rows: readonly number[]
-  ): DisplayList.DisplayItem[] {
+  ): DisplayList.PaintItem[] {
+    // Paint-time animation (see `INTERNAL_animate`): this node's own rule, or
+    // the rule of the mark it is attached to. A taken-over drawing skips it:
+    // its new owner decides how it shows.
+    const host = this._attachedTo;
+    const rules = withVisibility
+      ? (this.__gfAnimate ?? host?.node.__gfAnimate)
+      : undefined;
     const [tx, ty] = displayTranslate(transform);
     const direction = this.yFrame.direction;
     const liveChannels = this.__gfLive;
-    const items: DisplayList.DisplayItem[] = [];
+    // An animation rule and a live channel are read per row, a hidden row is
+    // among `rows` only where a compositor reads its shape, and a node made
+    // to draw nothing (`INTERNAL_emitNothing`) has another lowering.
+    const together =
+      lower === this._ownLower &&
+      rules === undefined &&
+      liveChannels === undefined &&
+      !(withVisibility && rows.some((row) => this._hiddenRows?.has(row)))
+        ? this.lowerTogether(
+            transform,
+            toPixel,
+            coordinateTransform,
+            pageBox,
+            rows
+          )
+        : undefined;
+    let items: DisplayList.PaintItem[] = together ? [together] : [];
     // Where the items of each of `rows` start in `items`.
     const starts: number[] = [];
-    for (const row of rows) {
+    for (const row of together ? [] : rows) {
       starts.push(items.length);
-      const drawn = lower(
+      let drawn = lower(
         {
           intrinsicDims: this.drawnDims(row),
           transform,
@@ -5634,13 +5705,14 @@ export class GoFishNode {
       // reactively. The thunks are held OUTSIDE the display item (WeakMap) so
       // the item stays pure data for serialization / normalized-DOM captures.
       if (liveChannels) {
+        const plain = (drawn = plainItems(drawn));
         const datum = this.rowDatum(row);
         const slots: Record<string, () => unknown> = {};
         for (const channel in liveChannels) {
           const accessor = liveChannels[channel];
           slots[channel] = () => accessor(datum);
         }
-        for (const item of drawn) setLiveSlots(item, slots);
+        for (const item of plain) setLiveSlots(item, slots);
       }
       // Stamp the items with the id of the mark drawn (hit-testing hook): the
       // node's uid, or, for one of several rows, the row's (`rowId`).
@@ -5648,7 +5720,7 @@ export class GoFishNode {
       // INTERNAL_lower, so descendants keep their own ids; `??=` preserves
       // any id a lower body sets itself.
       const id = this.rowId(row);
-      const own: DisplayList.DisplayItem[] = [];
+      const own: DisplayList.PaintItem[] = [];
       for (const item of drawn) {
         if ((item.id ??= id) === id) own.push(item);
         items.push(item);
@@ -5660,40 +5732,39 @@ export class GoFishNode {
       // or `mask`), so neither stands for the node's paint. The animation and
       // visibility rules below replace an item's style rather than mutate it,
       // so this stays the style at rest.
-      this._paintedStyles[row] ??= own.find(
-        ({ style }) => style?.fill !== undefined || style?.stroke !== undefined
-      )?.style;
-      // A hidden row is among `rows` only where a compositor reads its shape.
-      if (withVisibility && this._hiddenRows?.has(row)) markShapeOnly(drawn);
+      this._paintedStyles[row] ??= own
+        .map((item) => (item.kind === "rows" ? undefined : item.style))
+        .find((s) => s?.fill !== undefined || s?.stroke !== undefined);
+      if (withVisibility && this._hiddenRows?.has(row))
+        markShapeOnly(plainItems(drawn));
       const title = this.title?.(row);
       if (title !== undefined)
-        for (const item of own.length > 0 ? own : drawn) item.title = title;
+        for (const item of own.length > 0 ? own : drawn)
+          if (item.kind === "rows") item.title = () => title;
+          else item.title = title;
     }
     // A container lowers its leaves through their own `lowerWith`, so each
     // node looks up its ancestors for the flag, as for visibility.
     if (items.length > 0 && this.under("overlay")) clearPointerEvents(items);
     if (items.length > 0 && this.under("_guide"))
       for (const item of items) {
-        item.datum = undefined;
+        if (item.kind === "rows") item.datum = () => undefined;
+        else item.datum = undefined;
         item.role = roleFor(undefined);
       }
     // A node with no items has nothing to hide, so it skips the walk to the
     // root that finding its visibility takes.
     if (!withVisibility || items.length === 0) return items;
-    // Paint-time animation (see `INTERNAL_animate`): this node's own rule, or
-    // the rule of the mark it is attached to. Like visibility, a taken-over
-    // drawing skips it: its new owner decides how it shows.
     // Lowering is paint, not resolve: the reads below (the rule's paint, the
     // visibility) register nothing with any chart. The inputs they read were
     // registered as the chart resolved.
-    const host = this._attachedTo;
-    const rules = this.__gfAnimate ?? host?.node.__gfAnimate;
     if (rules) {
+      const plain = (items = plainItems(items));
       const role = this.__gfAnimate ? "host" : "rider";
       // Each row is a mark of its own, which grows from its own baseline.
       starts.forEach((start, i) =>
         rules[role === "host" ? rows[i] : (host!.row ?? 0)]?.paint(
-          items.slice(start, starts[i + 1]),
+          plain.slice(start, starts[i + 1]),
           { transform: this.rowTransform(transform, rows[i]), toPixel },
           this,
           role
@@ -5708,7 +5779,8 @@ export class GoFishNode {
     const visible = this.effectiveVisibility();
     if (visible) {
       const showing = readLive(visible);
-      for (const item of items) {
+      const plain = (items = plainItems(items));
+      for (const item of plain) {
         const own = item.style?.opacity ?? 1;
         if (!showing) item.style = { ...item.style, opacity: 0 };
         setLiveSlots(item, { opacity: () => (visible() ? own : 0) });
@@ -5717,10 +5789,65 @@ export class GoFishNode {
     return items;
   }
 
+  /** The drawing of `rows` as one item, for a mark that holds many and draws
+   *  each as a plain rect or ellipse in a color ({@link RowShape}), or
+   *  undefined for any other mark. */
+  private lowerTogether(
+    transform: Transform | undefined,
+    toPixel: ToPixel,
+    space: CoordinateTransform | undefined,
+    pageBox: () => PageBox,
+    rows: readonly number[]
+  ): DisplayList.RowsItem | undefined {
+    if (
+      this._rowShape === undefined ||
+      this.rowCount === 1 ||
+      rows.length === 0
+    )
+      return undefined;
+    const { shape, rx, ry, box, style } = this._rowShape;
+    const styles = style(this, pageBox);
+    // A pattern may be anchored to the box of the row it fills.
+    const colors = distinctValues(styles).filter(
+      (s): s is DisplayList.RowStyle =>
+        !DisplayList.isPatternPaint(s.fill) &&
+        !DisplayList.isPatternPaint(s.stroke)
+    );
+    if (colors.length < distinctValues(styles).length) return undefined;
+    const n = rows.length;
+    const [x, y, w, h] = [0, 0, 0, 0].map(() => new Float64Array(n));
+    const styleOf = new Uint32Array(n);
+    for (let i = 0; i < n; i++) {
+      const row = rows[i];
+      const drawn = box(this.drawnDims(row)!, transform, space, toPixel);
+      if (drawn === undefined) return undefined;
+      [x[i], y[i], w[i], h[i]] = drawn;
+      if (styles instanceof CodeColumn) styleOf[i] = styles.codes[row];
+      this._paintedStyles[row] ??= colors[styleOf[i]];
+    }
+    return {
+      kind: "rows",
+      shape,
+      x,
+      y,
+      w,
+      h,
+      rx,
+      ry,
+      styles: colors,
+      styleOf,
+      rows: Uint32Array.from(rows),
+      id: this.uid,
+      role: roleFor(this.rowDatum(rows[0])),
+      datum: (row) => this.rowDatum(row),
+      title: this.title,
+    };
+  }
+
   /** The id of the items that draw row `row`: the node's own, or one per row
    *  when it holds several ({@link rowCount}). */
   public rowId(row: number): string {
-    return this.rowCount === 1 ? this.uid : `${this.uid}/${row}`;
+    return this.rowCount === 1 ? this.uid : DisplayList.rowId(this.uid, row);
   }
 
   /** Whether a layout has run over this node or a tree it sits in. A tree

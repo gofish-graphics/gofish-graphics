@@ -2,9 +2,14 @@
 // @wiki Overview — /internals/layout/passes
 // </gofish-wiki>
 
-import { shapeColor, resolvePaint, type PaintValue } from "../paint";
+import {
+  shapeColor,
+  resolvePaint,
+  type PageBox,
+  type PaintValue,
+} from "../paint";
 import { path, transformPath } from "../../path";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode, outlineOverhang, type RowShape } from "../_node";
 import { GoFishAST } from "../_ast";
 import { linear } from "../coordinateTransforms/linear";
 import {
@@ -29,7 +34,13 @@ import {
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
 import { literalBoxExtents } from "../extent";
-import { at, inRow, valuesInOrder, type OverRows } from "../columns";
+import {
+  at,
+  inRow,
+  joinColumns,
+  valuesInOrder,
+  type OverRows,
+} from "../columns";
 import {
   boxOfDims,
   insetBox,
@@ -66,7 +77,7 @@ import {
   cornerRadii,
   lowerStyle,
   pathToPixelSVG,
-  rectItemFromBox,
+  pixelBox,
   ringItem,
   roleFor,
 } from "../displayList/lowerHelpers";
@@ -159,10 +170,82 @@ export const Rect = ({
   };
   // How it paints its outline, read once.
   const paint = outlinePaint({ fill, stroke, strokeWidth });
+  const styleWith = (
+    fill: PaintValue | undefined,
+    stroke: PaintValue | undefined,
+    node: GoFishNode,
+    pageBox: () => PageBox
+  ): DisplayList.Style => {
+    const resolvedFill = resolvePaint(fill, node, pageBox);
+    return lowerStyle({
+      fill: resolvedFill,
+      stroke: resolvePaint(stroke, node, pageBox) ?? resolvedFill ?? "black",
+      strokeWidth: strokeWidth ?? 0,
+      opacity,
+    });
+  };
+  /** Its box where its parent placed it, drawn in by its insets. */
+  const drawnBox = (box: Dimensions, transform: Transform | undefined) => {
+    const placed = displayDimsOf(box, transform);
+    const at: Box = {
+      min: [placed[0].min, placed[1].min],
+      max: [placed[0].max, placed[1].max],
+    };
+    const by = insets(at);
+    const { box: drawn } = insetBox(at, by);
+    return placed.map((d, axis) => {
+      if (by[axis] === 0) return d;
+      const [min, max] = [drawn.min[axis], drawn.max[axis]];
+      return { min, max, center: (min + max) / 2, size: max - min };
+    });
+  };
+  /** The rect it draws on the page, or undefined where the space bends it
+   *  into another shape. */
+  const drawnRect: RowShape["box"] = (
+    box,
+    transform,
+    space = linear(),
+    toPixel
+  ) => {
+    const [dx, dy] = drawnBox(box, transform);
+    const [xEmbedded, yEmbedded] = [box[0].embedded, box[1].embedded];
+    const rectOf = (x0: number, x1: number, y0: number, y1: number) => {
+      const { x, y, w, h } = pixelBox([x0, y0], [x1, y1], toPixel);
+      return [x, y, w, h] as const;
+    };
+    // Both dimensions aesthetic: a transformed point.
+    if (!xEmbedded && !yEmbedded) {
+      const [x, y] = space.transform([dx.center, dy.center]);
+      const [w, h] = [dx.size, dy.size];
+      return rectOf(x - w / 2, x + w / 2, y - h / 2, y + h / 2);
+    }
+    if (space.type !== "linear") return undefined;
+    // Both dimensions data: an area.
+    if (xEmbedded && yEmbedded) return rectOf(dx.min, dx.max, dy.min, dy.max);
+    // One dimension data: a line as thick as the other.
+    const [d, across] = xEmbedded ? [dx, dy] : [dy, dx];
+    const along = [d.min, d.min + (d.max - d.min)] as const;
+    const from = across.center - across.size / 2;
+    const thick = [from, from + across.size] as const;
+    return xEmbedded ? rectOf(...along, ...thick) : rectOf(...thick, ...along);
+  };
   const node: GoFishNode = new GoFishNode(
     {
       key,
       type: "rect",
+      rowShape: {
+        shape: "rect",
+        rx,
+        ry,
+        box: drawnRect,
+        style: (node, pageBox) =>
+          joinColumns(
+            (...paints: [PaintValue | undefined, PaintValue | undefined]) =>
+              styleWith(...paints, node, pageBox),
+            fill,
+            stroke
+          ),
+      },
       args: {
         key,
         fill,
@@ -305,65 +388,32 @@ export const Rect = ({
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const space = coordinateTransform ?? linear();
+        const displayDims = drawnBox(intrinsicDims!, transform);
+        const drawnPageBox = toPageBox(() => [
+          [displayDims[0].min, displayDims[1].min],
+          [displayDims[0].max, displayDims[1].max],
+        ]);
+        const datum = node.rowDatum(row);
+        const style = styleWith(
+          at(fill, row),
+          at(stroke, row),
+          node,
+          drawnPageBox
+        );
+        const flat = drawnRect(
+          intrinsicDims!,
+          transform,
+          coordinateTransform,
+          toPixel
+        );
+        if (flat !== undefined) {
+          const [x, y, w, h] = flat;
+          const role = roleFor(datum);
+          return [{ kind: "rect", x, y, w, h, rx, ry, style, datum, role }];
+        }
+        const space = coordinateTransform!;
         const isXEmbedded = intrinsicDims![0].embedded;
         const isYEmbedded = intrinsicDims![1].embedded;
-        // Its box where its parent placed it, drawn in by its insets.
-        const placed = displayDimsOf(intrinsicDims, transform);
-        const box: Box = {
-          min: [placed[0].min, placed[1].min],
-          max: [placed[0].max, placed[1].max],
-        };
-        const by = insets(box);
-        const { box: drawn } = insetBox(box, by);
-        const displayDims = placed.map((d, axis) => {
-          if (by[axis] === 0) return d;
-          const [min, max] = [drawn.min[axis], drawn.max[axis]];
-          return { min, max, center: (min + max) / 2, size: max - min };
-        });
-
-        const drawnPageBox = toPageBox(() => [drawn.min, drawn.max]);
-        const datum = node.rowDatum(row);
-        const resolvedFill = resolvePaint(at(fill, row), node, drawnPageBox);
-        const resolvedStroke =
-          resolvePaint(at(stroke, row), node, drawnPageBox) ??
-          resolvedFill ??
-          "black";
-
-        const elementStyle = lowerStyle({
-          fill: resolvedFill,
-          stroke: resolvedStroke,
-          strokeWidth: strokeWidth ?? 0,
-          opacity,
-        });
-        const rectExtra = {
-          rx,
-          ry,
-          style: elementStyle,
-          datum,
-          role: roleFor(datum),
-        };
-
-        // Both dimensions aesthetic — transformed point.
-        if (!isXEmbedded && !isYEmbedded) {
-          const center: [number, number] = [
-            displayDims[0].center ?? 0,
-            displayDims[1].center ?? 0,
-          ];
-          const [tX, tY] = space.transform(center);
-          const w = displayDims[0].size ?? 0;
-          const h = displayDims[1].size ?? 0;
-          return [
-            rectItemFromBox(
-              tX - w / 2,
-              tX + w / 2,
-              tY - h / 2,
-              tY + h / 2,
-              toPixel,
-              rectExtra
-            ),
-          ];
-        }
 
         // One dimension data — line.
         if (isXEmbedded !== isYEmbedded) {
@@ -371,25 +421,7 @@ export const Rect = ({
           const thickness = displayDims[aestheticAxis].size ?? 0;
           const aestheticMid = displayDims[aestheticAxis].center ?? 0;
 
-          if (space.type === "linear") {
-            const x = isXEmbedded
-              ? (displayDims[0].min ?? 0)
-              : aestheticMid - thickness / 2;
-            const y = isXEmbedded
-              ? aestheticMid - thickness / 2
-              : (displayDims[1].min ?? 0);
-            const width = isXEmbedded
-              ? (displayDims[0].max ?? 0) - (displayDims[0].min ?? 0)
-              : thickness;
-            const height = isXEmbedded
-              ? thickness
-              : (displayDims[1].max ?? 0) - (displayDims[1].min ?? 0);
-            return [
-              rectItemFromBox(x, x + width, y, y + height, toPixel, rectExtra),
-            ];
-          }
-
-          // Nonlinear — line path along the midline.
+          // A line path along the midline.
           const linePath = path(
             [
               [
@@ -414,7 +446,7 @@ export const Rect = ({
               role: roleFor(datum),
               style: lowerStyle({
                 fill: "none",
-                stroke: resolvedStroke,
+                stroke: style.stroke,
                 strokeWidth: thickness + 0.5,
                 opacity,
               }),
@@ -423,14 +455,6 @@ export const Rect = ({
         }
 
         // Both dimensions data — area.
-        if (space.type === "linear") {
-          const x = displayDims[0].min ?? 0;
-          const y = displayDims[1].min ?? 0;
-          const xMax = displayDims[0].max ?? 0;
-          const yMax = displayDims[1].max ?? 0;
-          return [rectItemFromBox(x, xMax, y, yMax, toPixel, rectExtra)];
-        }
-
         const [x0, x1] = [displayDims[0].min ?? 0, displayDims[0].max ?? 0];
         const [y0, y1] = [displayDims[1].min ?? 0, displayDims[1].max ?? 0];
         return [
@@ -444,12 +468,7 @@ export const Rect = ({
             space,
             toPixel,
             datum,
-            lowerStyle({
-              fill: resolvedFill,
-              stroke: resolvedStroke,
-              strokeWidth: strokeWidth ?? 0,
-              opacity,
-            })
+            style
           ),
         ];
       },

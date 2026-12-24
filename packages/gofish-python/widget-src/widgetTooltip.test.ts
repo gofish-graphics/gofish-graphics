@@ -5,7 +5,8 @@
  * widget.esm.js`, the file a notebook loads), in a headless DOM. A pointer
  * move over a bar opens the box, and a leave closes it. Then the options
  * `.render(...)` takes in Python, which reach the widget beside the document:
- * a choice in them (`first_fit`) is read back and made.
+ * a choice in them (`first_fit`) is read back and made. Then the SVG it
+ * reports for `.save()`, which holds the marks a canvas draws.
  *
  * Run: `pnpm --filter gofish-python test:widget-tooltip` (builds the bundle
  * first; needs `uv`, as pytest does).
@@ -17,6 +18,10 @@ import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 
 declare const process: any;
+
+// The widget watches for the chart to appear, to report its SVG.
+const page = window as unknown as Record<string, any>;
+(globalThis as any).MutationObserver = page.MutationObserver.bind(page);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = resolve(here, "..");
@@ -186,6 +191,46 @@ print(json.dumps([sent(w, a) for w in (160, 800) for a in (first_fit([0, 90]), 0
   check("the two angles draw differently", narrow0 !== narrow90, drawn);
   check("narrow: the labels turn", narrow === narrow90, [narrow, narrow90]);
   check("wide: they stay upright", wide === wide0 && wide !== wide90, wide);
+}
+
+console.log("# the SVG a save writes");
+{
+  // Two views of one chart: as SVG, and with its bars on a canvas (this DOM
+  // draws none, so a stand-in takes the drawing calls).
+  const Canvas = Object.getPrototypeOf(document.createElement("canvas"));
+  const getContext = Canvas.getContext;
+  Canvas.getContext = () =>
+    new Proxy({} as Record<string | symbol, unknown>, {
+      get: (t, key) => (key in t ? t[key] : () => {}),
+      set: (t, key, value) => ((t[key] = value), true),
+    });
+  const saved: string[] = [];
+  const canvases: number[] = [];
+  for (const renderer of ["svg", "canvas"]) {
+    const all: Record<string, unknown> = {
+      ...traits,
+      svg_result: null,
+      renderer,
+      container_id: "gofish-save-test",
+    };
+    const its = {
+      ...model,
+      get: (key: string) => all[key],
+      set: (key: string, value: unknown) => void (all[key] = value),
+    };
+    const view = document.createElement("div");
+    document.body.appendChild(view);
+    widget.initialize({ model: its });
+    await widget.render({ model: its, el: view });
+    await settle(20);
+    canvases.push(view.querySelectorAll("canvas").length);
+    // Node ids count up over the page's charts.
+    const { value } = all.svg_result as { value: string };
+    saved.push(value.replace(/node-\d+/g, "node"));
+  }
+  Canvas.getContext = getContext;
+  check("the bars go on a canvas", canvases[0] === 0 && canvases[1] > 0);
+  check("both save the same SVG", saved[0] === saved[1], saved);
 }
 
 console.log(`\n${failed === 0 ? "all passed" : `${failed} failed`}`);

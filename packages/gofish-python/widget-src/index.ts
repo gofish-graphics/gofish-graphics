@@ -35,6 +35,7 @@ interface WidgetModel {
   get(key: "legend"): Serialize.RenderIROptions["legend"] | null;
   get(key: "debug"): boolean;
   get(key: "strict"): boolean;
+  get(key: "renderer"): Serialize.RenderIROptions["renderer"] | null;
   get(key: "container_id"): string;
   get(key: "call_response"): {
     request_id: string;
@@ -187,6 +188,7 @@ function renderChart(
     legend: model.get("legend") ?? undefined,
     debug,
     strict: model.get("strict"),
+    renderer: model.get("renderer") ?? undefined,
   };
   log("Rendering with options:", renderOptions);
   return Serialize.renderIR(doc, container, renderOptions, bridge);
@@ -197,40 +199,36 @@ function renderChart(
 // ---------------------------------------------------------------------------
 
 /**
- * Resolve once an `<svg>` is present in `container`. The chart mounts
+ * Resolve once the chart is painted in `container`. The chart mounts
  * asynchronously (Solid Suspense + async layout/derives swap a "Loading…"
- * fallback for the `<svg>`), so we observe the container rather than reading
- * it synchronously. Resolves `null` if none appears within `timeoutMs`.
+ * fallback for it), so we observe the container rather than reading it
+ * synchronously. Resolves `undefined` if it is not painted within
+ * `timeoutMs`.
  */
 function waitForSVG(
   container: HTMLElement,
   timeoutMs = 15_000
-): Promise<SVGSVGElement | null> {
-  const existing = container.querySelector("svg");
-  if (existing) return Promise.resolve(existing as SVGSVGElement);
+): Promise<SVGSVGElement | undefined> {
+  const existing = Serialize.paintedSVG(container);
+  if (existing) return Promise.resolve(existing);
   return new Promise((resolve) => {
-    let done = false;
-    const finish = (v: SVGSVGElement | null) => {
-      if (done) return;
-      done = true;
+    const finish = (svg: SVGSVGElement | undefined) => {
       observer.disconnect();
       clearTimeout(timer);
-      resolve(v);
+      resolve(svg);
     };
     const observer = new MutationObserver(() => {
-      const svg = container.querySelector("svg");
-      if (svg) finish(svg as SVGSVGElement);
+      const svg = Serialize.paintedSVG(container);
+      if (svg) finish(svg);
     });
     observer.observe(container, { childList: true, subtree: true });
-    const timer = setTimeout(
-      () => finish(container.querySelector("svg") as SVGSVGElement | null),
-      timeoutMs
-    );
+    const timer = setTimeout(() => finish(undefined), timeoutMs);
   });
 }
 
 /**
- * Wait for the rendered `<svg>`, serialize it, and report it to the kernel via
+ * Wait for the chart, serialize it as one SVG (the marks the page draws on a
+ * canvas too), and report it to the kernel via
  * the `svg_result` trait so Python's `.save()` / `.to_svg()` can write it.
  * Best-effort: export is optional, so failures are swallowed.
  */

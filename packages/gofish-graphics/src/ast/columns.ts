@@ -10,7 +10,7 @@
  * each of its channels is one value (the same for every row) or a column (one
  * per row). There are two kinds of column:
  *
- * - {@link NumberColumn}: data numbers of one quantity, in a `Float64Array`.
+ * - {@link DataColumn}: data numbers of one quantity, in a `Float64Array`.
  *   It is a data value as far as a type is concerned (`isValue`, its
  *   quantity, its field), whose datum is an interval ({@link rangeOf})
  *   rather than one number.
@@ -40,7 +40,7 @@ import {
 import type { Interval } from "../util/interval";
 
 /** Data numbers of one quantity, one per row. */
-export class NumberColumn extends DatumValueImpl {
+export class DataColumn extends DatumValueImpl {
   /** The least and the greatest of the values. */
   readonly range: Interval;
 
@@ -90,8 +90,8 @@ export class NumberColumn extends DatumValueImpl {
     );
   }
 
-  override scaledBy(k: number): NumberColumn {
-    return new NumberColumn(
+  override scaledBy(k: number): DataColumn {
+    return new DataColumn(
       this.values.map((v) => k * v),
       scaleValue(k, this.like)
     );
@@ -122,7 +122,7 @@ export type OverRows<T> = T | CodeColumn<T>;
  *  type and a claim are read over one row or over all of them). */
 export const at = <T>(channel: OverRows<T>, row: number | undefined): T =>
   row !== undefined &&
-  (channel instanceof CodeColumn || channel instanceof NumberColumn)
+  (channel instanceof CodeColumn || channel instanceof DataColumn)
     ? (channel.at(row) as T)
     : (channel as T);
 
@@ -142,7 +142,7 @@ export const inRow = <I extends { center?: any; size?: any }>(
 
 /** The least and the greatest number a channel has over the rows. */
 export const rangeOf = (channel: MaybeValue<number>): Interval => {
-  if (channel instanceof NumberColumn) return channel.range;
+  if (channel instanceof DataColumn) return channel.range;
   const v = getValue(channel)!;
   return { min: v, max: v };
 };
@@ -154,8 +154,50 @@ export const mapRows = <T, U>(
 ): OverRows<U> =>
   channel instanceof CodeColumn ? channel.map(f) : f(channel as T);
 
+/** `f` of the values several channels have in a row (a fill, a stroke and an
+ *  opacity, as one style), for each different set of them once. */
+export const joinColumns = <A extends readonly unknown[], U>(
+  f: (...values: A) => U,
+  ...channels: { [K in keyof A]: OverRows<A[K]> }
+): OverRows<U> => {
+  // A row's values are told by its codes, and channels that share their
+  // codes (a stroke that is the fill) by one of them.
+  const codes = [
+    ...new Set(
+      channels.flatMap((c) => (c instanceof CodeColumn ? [c.codes] : []))
+    ),
+  ];
+  const inRow = (row: number) => f(...(channels.map((c) => at(c, row)) as any));
+  if (codes.length === 0) return inRow(0);
+  let joined = codes[0];
+  // The first row of each distinct set of values.
+  let first = firstRows(joined);
+  for (const next of codes.slice(1)) {
+    const codeOf = new Map<number, number>();
+    const n = firstRows(next).length;
+    joined = joined.map((code, row) => {
+      const key = code * n + next[row];
+      let to = codeOf.get(key);
+      if (to === undefined) codeOf.set(key, (to = codeOf.size));
+      return to;
+    });
+    first = firstRows(joined);
+  }
+  return new CodeColumn(joined, first.map(inRow));
+};
+
+/** The first row that holds each code, which are given out in the order the
+ *  rows meet them. */
+const firstRows = (codes: Uint32Array): number[] => {
+  const rows: number[] = [];
+  codes.forEach((code, row) => {
+    if (code === rows.length) rows.push(row);
+  });
+  return rows;
+};
+
 /** The distinct values of a channel over the rows. */
-export const valuesOf = <T>(channel: OverRows<T>): readonly T[] =>
+export const distinctValues = <T>(channel: OverRows<T>): readonly T[] =>
   channel instanceof CodeColumn ? channel.distinct : [channel as T];
 
 /** The distinct values of several channels (a fill and a stroke), in the
@@ -192,14 +234,14 @@ const isPlain = (v: MaybeValue<unknown>): boolean =>
 
 /**
  * A channel's values, one per row, as a channel over the rows: the value
- * itself when every row has the same one, a {@link NumberColumn} for data
+ * itself when every row has the same one, a {@link DataColumn} for data
  * numbers of one quantity when `numeric`, and otherwise a
  * {@link CodeColumn}, of data values or of literal strings (the colors a
  * `literal(...)` per row gives). Undefined when the rows' values are of
  * different kinds (data and literals, two quantities, a value with a pixel
  * offset, a number that is not finite), which no one column holds.
  */
-export const columnOf = <T>(
+export const channelOver = <T>(
   values: ArrayLike<T>,
   numeric: boolean
 ): OverRows<T> | undefined => {
@@ -222,7 +264,7 @@ export const columnOf = <T>(
       if (!plain(v) || !Number.isFinite(getValue(v))) return undefined;
       numbers[i] = getValue(v);
     }
-    const column = new NumberColumn(numbers, one);
+    const column = new DataColumn(numbers, one);
     const { min, max } = column.range;
     return min === max ? first : (column as T);
   }

@@ -23,7 +23,7 @@ import {
 } from "../_node";
 import isEqual from "lodash/isEqual";
 import { getValueField, isValue } from "../data";
-import { valuesOf, type OverRows } from "../columns";
+import { distinctValues, type OverRows } from "../columns";
 import { isUnitValue } from "../schema";
 import {
   isPattern,
@@ -111,14 +111,14 @@ export function sampleOf(
     const parts = swatches.map((s) => s.style[key as keyof SwatchStyle]);
     const live = marks.some((n) => n.__gfLive?.[key] !== undefined);
     if (key !== "fill" && key !== "stroke") {
-      if (!live) style[key] = agreed(parts.flatMap((p) => valuesOf(p)));
+      if (!live) style[key] = agreed(parts.flatMap((p) => distinctValues(p)));
       continue;
     }
     const sample = (live
       ? undefined
       : agreed(
           parts.flatMap((p, i) =>
-            valuesOf(p as OverRows<PaintValue | undefined>).map((paint) =>
+            distinctValues(p as OverRows<PaintValue | undefined>).map((paint) =>
               samplePaint(marks[i], paint, unit, column)
             )
           )

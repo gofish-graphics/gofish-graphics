@@ -17,7 +17,7 @@
  * nothing in a spec says which it is. {@link oneMark} decides.
  */
 import { getQuantity, isValue, type MaybeValue } from "../data";
-import { columnOf, rangeOf } from "../columns";
+import { channelOver, rangeOf } from "../columns";
 import { joined } from "../rowTable";
 import { copyColumnTypes } from "../schema";
 import { Units, sameUnitVar, unitOf, withUnits } from "../measure";
@@ -121,7 +121,7 @@ export type RowPlaces = {
  *   leaves that mark undrawn.
  * - The rows disagree about what a channel is: data in one row and a literal
  *   in another, or literal numbers that differ, which no column holds
- *   (`columnOf`). Literal colors may differ, but not where a color is `none`
+ *   (`channelOver`). Literal colors may differ, but not where a color is `none`
  *   in only some rows: whether a shape has a fill is one answer for all.
  * - The mark's size on an axis is not its own pixels, nor a glyph's (data in
  *   another unit than the axis, `GoFishNode.isGlyph`). A size in the axis's
@@ -149,7 +149,7 @@ export async function oneMark(q: {
   );
   if (kept.length === 0) return needsNodes("there are no rows to draw");
   const centers = [x, y].map((values) =>
-    columnOf(
+    channelOver(
       kept.map((i) => values[i]!),
       true
     )

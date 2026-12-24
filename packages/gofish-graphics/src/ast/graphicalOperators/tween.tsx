@@ -62,6 +62,7 @@
  * reason — the room a mark needs is the room it uses over its whole run.
  */
 import type { DisplayList } from "gofish-ir";
+import { plainItems } from "../displayList/plainItems";
 import { GoFishAST } from "../_ast";
 import { GoFishNode, type Placeable, type ToPixel } from "../_node";
 import { GoFishRef, marksOf, type MarkAt } from "../_ref";
@@ -564,9 +565,11 @@ export const tween = createNodeOperator(
             const id = leaf.rowId(row ?? 0);
             let drawn = drawings.get(id);
             if (drawn === undefined) {
-              drawn = leaf.INTERNAL_lendDrawing(row)(
-                { translate: local(track.origins[k]) },
-                toPixel
+              drawn = plainItems(
+                leaf.INTERNAL_lendDrawing(row)(
+                  { translate: local(track.origins[k]) },
+                  toPixel
+                )
               );
               drawings.set(id, drawn);
             }

@@ -19,10 +19,10 @@ import { getLiveSlots, type LiveSlots } from "../../interaction/liveSlots";
  *  chart never breaks another's defs. */
 let defIdCounter = 0;
 
-/** How long a path's data may be to be written in the markup. The browser
+/** Whether path data is too long to be written in the markup. The browser
  *  reads an attribute's text in markup many times slower than it takes the
  *  same text from `setAttribute`, which only a long one gains from. */
-const LONGEST_IN_MARKUP = 1 << 16;
+const isLong = (d: string): boolean => d.length > 1 << 16;
 
 /**
  * `items` as a new `<svg>`, not yet in the page. `interactive` is
@@ -30,25 +30,31 @@ const LONGEST_IN_MARKUP = 1 << 16;
  * owner this is called under, so they stop when it is disposed.
  */
 export function paintSVG(
-  items: readonly DisplayList.DisplayItem[],
+  items: readonly DisplayList.PaintItem[],
   interactive: boolean
 ): SVGSVGElement {
   // The items with live channels or with path data set apart from the
   // markup, in the order they are written. Each one's element is tagged with
   // its index, only until it is found below.
-  const tagged: { item: DisplayList.DisplayItem; slots?: LiveSlots }[] = [];
-  const isApart = (item: DisplayList.PathItem): boolean =>
-    item.d.length > LONGEST_IN_MARKUP;
+  const tagged: {
+    kind: DisplayList.DisplayItemKind;
+    slots?: LiveSlots;
+    d?: string;
+  }[] = [];
   const { markup, defs } = DisplayList.paintItems(items, {
     nextId: (kind) => `gf-${kind}-${defIdCounter++}`,
     interactive,
-    slot: (item) => {
-      const slots = getLiveSlots(item);
-      const apart = item.kind === "path" && isApart(item);
-      if (slots === undefined && !apart) return undefined;
-      return tagged.push({ item, slots }) - 1;
+    slot: (item, data) => {
+      // A polyline holds no live channel (`plainItems`).
+      const { kind, slots } =
+        item.kind === "polyline"
+          ? { kind: "path" as const, slots: undefined }
+          : { kind: item.kind, slots: getLiveSlots(item) };
+      const d = data !== undefined && isLong(data) ? data : undefined;
+      if (slots === undefined && d === undefined) return undefined;
+      return tagged.push({ kind, slots, d }) - 1;
     },
-    pathData: (item) => (isApart(item) ? "" : item.d),
+    apart: isLong,
   });
   // The markup is parsed with its `<svg>` around it, so that every DOM puts
   // the elements in the SVG namespace (happy-dom, which the tests use, reads
@@ -58,10 +64,10 @@ export function paintSVG(
   const svg = holder.firstChild as SVGSVGElement;
   if (tagged.length === 0) return svg;
   for (const el of svg.querySelectorAll("[data-gf-slot]")) {
-    const { item, slots } = tagged[Number(el.getAttribute("data-gf-slot"))];
+    const { kind, slots, d } = tagged[Number(el.getAttribute("data-gf-slot"))];
     el.removeAttribute("data-gf-slot");
-    if (item.kind === "path" && isApart(item)) el.setAttribute("d", item.d);
-    if (slots) patchLive(el, item.kind, slots, defs.patternIds);
+    if (d !== undefined) el.setAttribute("d", d);
+    if (slots) patchLive(el, kind, slots, defs.patternIds);
   }
   return svg;
 }

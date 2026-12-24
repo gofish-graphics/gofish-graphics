@@ -10,6 +10,9 @@ import base64
 
 import pyarrow as pa
 import pyarrow.ipc as pa_ipc
+import pytest
+
+from traitlets import TraitError
 
 from gofish import chart, derive, layer, rect, text
 from gofish.arrow_utils import arrow_to_records, data_to_arrow_bytes
@@ -205,6 +208,20 @@ class TestRenderResultStatus:
         assert widget.done is True
         assert widget.result is False
         assert widget.error == "boom"
+
+
+class TestRenderer:
+    def test_reaches_the_widget_from_every_root(self):
+        c = chart([{"x": 1, "y": 2}]).mark(rect(h="y"))
+        for root in (c, c.layer(chart().mark(text(text="y"))), rect(w=1, h=1)):
+            assert root.render().renderer is None
+            for renderer in ("svg", "canvas"):
+                assert root.render(renderer=renderer).renderer == renderer
+
+    def test_a_bad_value_is_an_error(self):
+        c = chart([{"x": 1, "y": 2}]).mark(rect(h="y"))
+        with pytest.raises(TraitError, match="'renderer'.*'svg', 'canvas'.*'webgl'"):
+            c.render(renderer="webgl")
 
 
 class TestDiagnostics:

@@ -18,14 +18,15 @@ gofish(container, options, () => node): Promise<View>  // a component thunk reso
 
 ## Parameters
 
-| Parameter        | Type             | Description                                                                                                                                                                                      |
-| ---------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `container`      | `HTMLElement`    | The DOM element to render into                                                                                                                                                                   |
-| `options.w`      | `number?`        | Width of the whole graphic in pixels, axes, titles and legend included. Optional — see [Inferred size](#inferred-size).                                                                          |
-| `options.h`      | `number?`        | Height of the whole graphic in pixels, axes, titles and legend included. Optional — see [Inferred size](#inferred-size).                                                                         |
-| `options.axes`   | `AxesOptions`    | Auto-generate axes, labels, and legends. See [Axes](#axes) below.                                                                                                                                |
-| `options.legend` | `LegendOptions?` | Which legend entries to draw: `true`, `false`, or `{ color?, x?, y? }`. Default `true`; see [chart › Legend](/js/api/core/chart#legend). A `chart()` option of the same name wins over this one. |
-| `options.strict` | `boolean?`       | Whether a note in `view.diagnostics` is thrown as an error instead. Default `false`. See [Diagnostics](#diagnostics) below.                                                                      |
+| Parameter          | Type                | Description                                                                                                                                                                                      |
+| ------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `container`        | `HTMLElement`       | The DOM element to render into                                                                                                                                                                   |
+| `options.w`        | `number?`           | Width of the whole graphic in pixels, axes, titles and legend included. Optional — see [Inferred size](#inferred-size).                                                                          |
+| `options.h`        | `number?`           | Height of the whole graphic in pixels, axes, titles and legend included. Optional — see [Inferred size](#inferred-size).                                                                         |
+| `options.axes`     | `AxesOptions`       | Auto-generate axes, labels, and legends. See [Axes](#axes) below.                                                                                                                                |
+| `options.legend`   | `LegendOptions?`    | Which legend entries to draw: `true`, `false`, or `{ color?, x?, y? }`. Default `true`; see [chart › Legend](/js/api/core/chart#legend). A `chart()` option of the same name wins over this one. |
+| `options.strict`   | `boolean?`          | Whether a note in `view.diagnostics` is thrown as an error instead. Default `false`. See [Diagnostics](#diagnostics) below.                                                                      |
+| `options.renderer` | `"svg" \| "canvas"` | What draws the marks. Default: a mark of 5,000 rows or more, or a path through as many points, is drawn on a canvas, and everything else as SVG. See [Renderer](#renderer) below.                |
 
 ## Returns
 
@@ -106,6 +107,37 @@ histograms are sized to a fixed pixel band (`chart(data, { h: 80 })` /
 `chart(data, { w: 80 })`) and laid out alongside a center scatter; because each
 histogram absorbs its own count scale, only the scatter's data units drive the
 shared x/y axes.
+
+## Renderer
+
+By default, GoFish chooses mark by mark. A mark that draws 5,000 rows or more, such as
+the dots of a `scatter`, or a line through 5,000 points or more, is drawn on a `<canvas>`.
+Everything else is SVG. The bars of a `spread` are one mark each, so they are SVG.
+
+A chart with no canvas is one `<svg>`. Otherwise the container holds one element of the
+chart's size, with the `<svg>` and `<canvas>` layers stacked in it in paint order.
+
+```ts
+chart(rows)
+  .flow(scatter({ x: "x", y: "y" }))
+  .mark(circle({ r: 2 }))
+  .render(container, { w: 600, h: 400, renderer: "svg" });
+```
+
+| Value      | What it draws                                                                      |
+| ---------- | ---------------------------------------------------------------------------------- |
+| `"svg"`    | Everything as SVG.                                                                 |
+| `"canvas"` | Every mark on a canvas, whatever its size. Axes, titles and legends are still SVG. |
+
+Any other value is an error.
+
+A mark that a canvas cannot draw the same way is SVG with either value: a text or an
+image, a mark with a pattern paint, an `effect`, a blend mode or a `live()` channel, a
+mark inside a compositor such as `intersect`, a mark in a color like `currentColor`, and
+a line or an area with both a fill and a stroke at an `opacity` under 1.
+
+Tooltips and inputs such as `pointer()` work the same on both. CSS and DOM queries reach
+only what is SVG. [Exports](/js/api/core/export) are always SVG, and take no `renderer`.
 
 ## Layout warnings
 

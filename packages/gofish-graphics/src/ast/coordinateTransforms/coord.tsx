@@ -61,6 +61,7 @@ import type { MaybeValue } from "../data";
 import { computeTransformedBoundingBox } from "./coordUtils";
 import { readOperand } from "./operand";
 import { itemsBox } from "../displayList/reach";
+import { plainItems } from "../displayList/plainItems";
 import { planPlacement, planPlacementInChild } from "../solver/plan";
 import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
@@ -1668,7 +1669,7 @@ export const coord = createNodeOperator(
       if (labels.length === 0) return empty();
       const session = node.getRenderSession();
       const before = session.drawn;
-      const drawnBy = new WeakMap<GoFishNode, DisplayList.DisplayItem[]>();
+      const drawnBy = new WeakMap<GoFishNode, DisplayList.PaintItem[]>();
       session.drawn = drawnBy;
       try {
         lowerInterior(node, (p) => p);
@@ -1676,7 +1677,9 @@ export const coord = createNodeOperator(
         session.drawn = before;
       }
       // Their box in pixels, y down, turned to the plane's y up.
-      return flipY(itemsBox(labels.flatMap((l) => drawnBy.get(l) ?? [])));
+      return flipY(
+        itemsBox(labels.flatMap((l) => plainItems(drawnBy.get(l) ?? [])))
+      );
     }
 
     /**
@@ -1686,7 +1689,7 @@ export const coord = createNodeOperator(
     function lowerInterior(
       node: GoFishNode,
       contentToPixel: ToPixel
-    ): DisplayList.DisplayItem[] {
+    ): DisplayList.PaintItem[] {
       const session = node.getRenderSession();
       const outer = session.toPixel;
       // The transform layout resolved: the donut-hole radial shift (so
@@ -1694,7 +1697,7 @@ export const coord = createNodeOperator(
       // budget-to-pixels map.
       const effectiveTransform = transformRef.current;
       const pixelTransform = inPixels(effectiveTransform);
-      const items: DisplayList.DisplayItem[] = [];
+      const items: DisplayList.PaintItem[] = [];
 
       // Content: warp each flattened child through the coord transform,
       // in pixels (`inPixels`), but what lies past its frame (`pastFrame`).

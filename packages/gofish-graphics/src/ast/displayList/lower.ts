@@ -22,7 +22,7 @@ import { bake } from "../coordinateTransforms/bake";
 export const lowerToDisplayList = (
   root: GoFishNode,
   toPixel: ToPixel = (p) => p
-): DisplayList.DisplayItem[] => {
+): DisplayList.PaintItem[] => {
   const session = root.getRenderSession();
   session.toPixel = toPixel;
   session.drawn = new WeakMap();

@@ -9,8 +9,8 @@
  * `paintSVG.ts`), and `displayListToSVG` wraps it as a standalone document.
  *
  * A display list carries resolved primitives, not markup, so another backend
- * (Canvas, WebGPU) would walk the same `items` issuing `fillRect` / `arc` /
- * `Path2D` calls where this writes tags.
+ * walks the same `items` issuing `fill` / `stroke` calls where this writes
+ * tags: gofish-graphics' `paintCanvas.ts` draws the large ones.
  *
  * What an item holds can come from a user's data or a parsed document, and
  * the markup goes through a parser, so every value is written by `attr` or
@@ -24,6 +24,13 @@ import type {
   GroupItem,
   PathItem,
 } from "./schema.js";
+import {
+  polylineData,
+  rowItem,
+  type PaintItem,
+  type PolylineItem,
+  type RowsItem,
+} from "./paintItem.js";
 import {
   GEOMETRY_ATTRIBUTES,
   blendStyle,
@@ -47,11 +54,15 @@ export interface PaintOptions {
    *  `<title>` beside them. */
   interactive?: boolean;
   /** A tag to write on a primitive's or a group's element, as `data-gf-slot`, or
-   *  undefined for none, so that the caller can find the element. */
-  slot?: (item: DisplayItem) => number | undefined;
-  /** The path data to write for a path, `item.d` without it. A caller that
-   *  sets a long one on the element itself has none written here. */
-  pathData?: (item: PathItem) => string;
+   *  undefined for none, so that the caller can find the element. `d` is a
+   *  path's data. A mark's rows are asked for none. */
+  slot?: (
+    item: DisplayItem | PolylineItem,
+    d: string | undefined
+  ) => number | undefined;
+  /** Whether to leave the path data `d` out of the markup, for a caller that
+   *  sets a long one on the element itself. */
+  apart?: (d: string) => boolean;
 }
 
 /** The markup being written: its options and its defs. */
@@ -59,19 +70,25 @@ type Writer = PaintOptions & { defs: DocumentDefs };
 
 /** `item`'s `<title>` (a mark's `.tooltip()` text), the tooltip of a static
  *  drawing. */
-const titleOf = (item: DisplayItem, w: Writer): string =>
+const titleOf = (item: { title?: string }, w: Writer): string =>
   item.title !== undefined && !w.interactive
     ? `<title>${esc(String(item.title))}</title>`
     : "";
 
-const idOf = (item: DisplayItem, w: Writer): string =>
+const idOf = (item: { id?: string }, w: Writer): string =>
   w.interactive ? attr("data-gf-id", item.id) : "";
 
-const slotOf = (item: DisplayItem, w: Writer): string =>
-  attr("data-gf-slot", w.slot?.(item));
+const slotOf = (
+  item: DisplayItem | PolylineItem,
+  w: Writer,
+  d?: string
+): string => attr("data-gf-slot", w.slot?.(item, d));
 
 /** `item`'s style, as the attributes its kind draws. */
-const styleOf = ({ kind, style }: DisplayItem, w: Writer): string => {
+const styleOf = (
+  { kind, style }: Pick<DisplayItem, "kind" | "style">,
+  w: Writer
+): string => {
   let attrs = "";
   for (const key in style) {
     const name = channelAttribute(kind, key);
@@ -84,19 +101,38 @@ const styleOf = ({ kind, style }: DisplayItem, w: Writer): string => {
   return attrs;
 };
 
+/** `item` as a `<path>` of the data `d`. */
+const pathToSVG = (
+  item: PathItem | PolylineItem,
+  d: string,
+  w: Writer
+): string => {
+  const attrs =
+    attr("d", w.apart?.(d) ? "" : d) +
+    styleOf({ kind: "path", style: item.style }, w) +
+    idOf(item, w) +
+    slotOf(item, w, d);
+  const title = titleOf(item, w);
+  return title ? `<path${attrs}>${title}</path>` : `<path${attrs}/>`;
+};
+
+/** A mark's rows, an element each. */
+const rowsToSVG = (item: RowsItem, w: Writer): string => {
+  const inRow = { ...w, slot: undefined };
+  let out = "";
+  for (let i = 0; i < item.rows.length; i++)
+    out += primitiveToSVG(rowItem(item, i), inRow);
+  return out;
+};
+
 const primitiveToSVG = (
-  item: Extract<DisplayItem, { kind: PrimitiveKind }>,
+  item: Extract<DisplayItem, { kind: Exclude<PrimitiveKind, "path"> }>,
   w: Writer
 ): string => {
   const { kind } = item;
   let attrs = "";
   for (const [field, name] of GEOMETRY_ATTRIBUTES[kind])
-    attrs += attr(
-      name,
-      item.kind === "path" && field === "d" && w.pathData
-        ? w.pathData(item)
-        : item[field as keyof typeof item]
-    );
+    attrs += attr(name, item[field as keyof typeof item]);
   let text = "";
   if (item.kind === "text") {
     text = esc(String(item.text ?? ""));
@@ -142,11 +178,16 @@ const groupToSVG = (item: GroupItem, w: Writer): string => {
   return `<g${attrs}>${titleOf(item, w)}${itemsToSVG(item.children, w)}</g>`;
 };
 
-const itemToSVG = (item: DisplayItem, w: Writer): string => {
+const itemToSVG = (item: PaintItem, w: Writer): string => {
   switch (item.kind) {
+    case "path":
+      return pathToSVG(item, item.d, w);
+    case "polyline":
+      return pathToSVG(item, polylineData(item.points), w);
+    case "rows":
+      return rowsToSVG(item, w);
     case "rect":
     case "ellipse":
-    case "path":
     case "text":
     case "image":
       return primitiveToSVG(item, w);
@@ -159,7 +200,7 @@ const itemToSVG = (item: DisplayItem, w: Writer): string => {
   }
 };
 
-const itemsToSVG = (items: readonly DisplayItem[], w: Writer): string =>
+const itemsToSVG = (items: readonly PaintItem[], w: Writer): string =>
   items.map((item) => itemToSVG(item, w)).join("");
 
 /**
@@ -225,7 +266,7 @@ const compositeToSVG = (item: CompositeItem, w: Writer): string => {
  *  once in one `<defs>`, then the items. Also the defs, whose ids a paint
  *  set later refers to (`channelAttribute`). */
 export function paintItems(
-  items: readonly DisplayItem[],
+  items: readonly PaintItem[],
   options: PaintOptions
 ): { markup: string; defs: DocumentDefs } {
   const defs = documentDefs(items, options.nextId);
