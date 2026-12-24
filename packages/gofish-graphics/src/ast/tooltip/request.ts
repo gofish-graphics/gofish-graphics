@@ -18,6 +18,7 @@ import {
   rowTooltipRows,
   tooltipRows,
   tooltipText,
+  tooltipValues,
   type TooltipMark,
   type TooltipRow,
 } from "./content";
@@ -32,45 +33,19 @@ export type TooltipCall = {
   key?: string;
 };
 
-/** What one node's `.tooltip()` call recorded in a live chart: the rows
- *  the node was drawn from, whether it is drawn through them
- *  (`GoFishNode.throughRows`), the call's fields and wire, the rows its box
- *  shows when the call names its fields (otherwise they are made only for
- *  the focused node, {@link tooltipContent}), the node's key, and the focus
- *  of the chart that resolved it. */
+/** What one node's `.tooltip()` call recorded in a live chart, by the row
+ *  of each mark the node holds (`GoFishNode.rowCount`): the data rows the
+ *  mark was drawn from, its key, and the rows its box shows, of its focused
+ *  row `point` when it is drawn through rows (`GoFishNode.throughRows`) and
+ *  the focus is on one of them. The keys and the rows of a box are made when
+ *  they are asked for, which only a pointer or a held focus does. `focus` is
+ *  the focus of the chart that resolved the node. */
 export type TooltipRequest = {
-  rows: unknown[];
-  throughRows: boolean;
-  fields: readonly string[] | undefined;
-  wire: TooltipCall["wire"];
-  content: TooltipRow[] | undefined;
-  key: string;
+  rows(row: number): unknown[];
+  key(row: number): string;
+  content(row: number, point?: { row: unknown }): TooltipRow[];
   focus: TooltipFocus;
 };
-
-/** The rows the box of `request` shows: of its focused `row`, when its
- *  mark is drawn through rows and the focus is on one of them, else of the
- *  whole mark. The row is read as a list of one that carries the column
- *  types of the mark's rows, so a time column reads in its zone, and a
- *  listed field the row lacks is left out (`rowTooltipRows`). */
-export const tooltipContent = (
-  request: TooltipRequest,
-  point?: { row: unknown }
-): TooltipRow[] =>
-  point !== undefined
-    ? rowTooltipRows(
-        {
-          rows: copyColumnTypes([point.row], request.rows),
-          wire: request.wire,
-        },
-        request.fields
-      )
-    : (request.content ??
-      tooltipRows(
-        { rows: request.rows, wire: request.wire },
-        request.fields,
-        request.throughRows
-      ));
 
 const requests = new WeakMap<GoFishNode, TooltipRequest>();
 
@@ -135,44 +110,60 @@ function valueKey(value: unknown): string {
 }
 
 /**
- * Record a node the mark of a `.tooltip(fields)` call made from `datum`.
- * In a static drawing, the rows its box would show are its `title`. In a
+ * Record a node the mark of a `.tooltip(fields)` call made: one mark for
+ * each of `datums`. In a static drawing, the rows a mark's box would show are
+ * the `title` of its items. In a
  * live chart (`registrar`), which paints no titles, the node's request is
  * recorded for the tooltip layer, and the mark reads its chart's focus
  * there, as a spec reads an input, so a change of focus re-runs the chart.
  * A field list is checked here either way, so a field that is not there
- * fails the render, not a hover; without one the rows are made only for
- * the focused node. On a node drawn through its rows (a line), a field list
- * names the rows' fields: the box shows them for one row, and the title
- * only those with one value on the whole node, with no title when none has.
+ * fails the render, not a hover. On a node drawn through its rows (a line),
+ * a field list names the rows' fields: the box shows them for one row, and
+ * the title only those with one value on the whole node, with no title when
+ * none has.
  */
 export function recordTooltip(
   node: GoFishNode,
-  datum: unknown,
+  datums: readonly unknown[],
   fields: readonly string[] | undefined,
   call: TooltipCall,
   registrar: Registrar | undefined
 ): void {
-  const rows = rowsOfDatum(datum);
+  const { wire } = call;
+  const rowsAt = (row: number) => rowsOfDatum(datums[row]);
   const throughRows = node.throughRows === true;
+  if (fields !== undefined)
+    datums.forEach((_, row) =>
+      tooltipValues({ rows: rowsAt(row), wire }, fields, throughRows)
+    );
+  const shown = (row: number) =>
+    tooltipRows({ rows: rowsAt(row), wire }, fields, throughRows);
   if (registrar === undefined) {
-    const shown = tooltipRows({ rows, wire: call.wire }, fields, throughRows);
-    // A line whose listed fields all vary along it has nothing to say as
-    // a whole: no title.
-    if (!(throughRows && shown.length === 0)) node.title = tooltipText(shown);
+    node.title = (row) => {
+      const lines = shown(row);
+      // A line whose listed fields all vary along it has nothing to say as
+      // a whole: no title.
+      return throughRows && lines.length === 0 ? undefined : tooltipText(lines);
+    };
     return;
   }
-  const content =
-    fields && tooltipRows({ rows, wire: call.wire }, fields, throughRows);
   const focus = focusOf(registrar);
   focus.read(registrar);
+  const keys: string[] = [];
   requests.set(node, {
-    rows,
-    throughRows,
-    fields,
-    wire: call.wire,
-    content,
-    key: `${callKey(call, fields)}${rowsKey(rows)}`,
+    rows: rowsAt,
+    key: (row) =>
+      (keys[row] ??= `${callKey(call, fields)}${rowsKey(rowsAt(row))}`),
+    // The row of a point is read as a list of one that carries the column
+    // types of the mark's rows, so a time column reads in its zone, and a
+    // listed field the row lacks is left out (`rowTooltipRows`).
+    content: (row, point) =>
+      point === undefined
+        ? shown(row)
+        : rowTooltipRows(
+            { rows: copyColumnTypes([point.row], rowsAt(row)), wire },
+            fields
+          ),
     focus,
   });
 }

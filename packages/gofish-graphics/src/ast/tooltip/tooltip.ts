@@ -36,6 +36,7 @@ import { circle, enclose } from "../marks/chart";
 import { LayerContext, resolveMarkResult } from "../marks/markResult";
 import type { SelectionLayer } from "../selectionLayer";
 import { selectMark } from "../marks/resolveRefData";
+import { marksOf, type MarkAt } from "../_ref";
 import {
   rowAt,
   type FocusMark,
@@ -43,7 +44,7 @@ import {
 } from "../../interaction/tooltipFocus";
 import { createTooltipPlaceConstraint } from "./place";
 import type { TooltipRow } from "./content";
-import { takeTooltips, tooltipContent } from "./request";
+import { takeTooltips } from "./request";
 import { MARKER_RADIUS } from "./place";
 
 /** The box: a column of muted, right-aligned names beside a column of
@@ -78,10 +79,10 @@ function box(rows: readonly TooltipRow[]) {
   );
 }
 
-/** One focused mark: the node, the rows its box shows, and the focused
+/** One focused mark: the mark, the rows its box shows, and the focused
  *  row on a mark drawn through rows. */
 type TooltipEntry = {
-  node: GoFishNode;
+  mark: MarkAt;
   rows: TooltipRow[];
   point: { row: unknown; color?: string } | undefined;
 };
@@ -98,33 +99,42 @@ type TooltipEntry = {
  */
 export const tooltipLayer: SelectionLayer<TooltipEntry, null> = {
   take(root) {
-    const byFocus = new Map<TooltipFocus, FocusMark[]>();
+    const byFocus = new Map<TooltipFocus, (() => FocusMark[])[]>();
     const entries: TooltipEntry[] = [];
     // The focuses that have their entry: the first mark with the key wins.
     const found = new Set<TooltipFocus>();
     for (const { node, request } of takeTooltips(root)) {
       const focus = request.focus;
-      const marks = byFocus.get(focus) ?? [];
-      byFocus.set(focus, marks);
-      marks.push({ key: request.key, node, rows: request.rows });
-      if (request.key === focus.key && !found.has(focus)) {
-        found.add(focus);
-        // The focused row of this tree, by its place (`FocusPoint`).
-        const point = focus.point && {
-          row: rowAt(request.rows, focus.point),
-          color: focus.point.color,
-        };
-        entries.push({
-          node,
-          rows: tooltipContent(request, point),
-          point,
-        });
-      }
+      const marks = marksOf(node);
+      const uses = byFocus.get(focus) ?? [];
+      byFocus.set(focus, uses);
+      uses.push(() =>
+        marks.map((mark, i) => ({
+          ...mark,
+          key: request.key(i),
+          rows: request.rows(i),
+        }))
+      );
+      if (focus.key === undefined || found.has(focus)) continue;
+      const i = marks.findIndex((_, i) => request.key(i) === focus.key);
+      if (i < 0) continue;
+      found.add(focus);
+      // The focused row of this tree, by its place (`FocusPoint`).
+      const point = focus.point && {
+        row: rowAt(request.rows(i), focus.point),
+        color: focus.point.color,
+      };
+      entries.push({
+        mark: marks[i],
+        rows: request.content(i, point),
+        point,
+      });
     }
-    for (const [focus, marks] of byFocus) focus.use(marks);
+    for (const [focus, uses] of byFocus)
+      focus.use(() => uses.flatMap((marks) => marks()));
     return entries;
   },
-  target: (entry) => entry.node,
+  target: (entry) => entry.mark.node,
   home: (_target, root) => root,
   async draw(entries) {
     const nodes: GoFishNode[] = [];
@@ -142,8 +152,8 @@ export const tooltipLayer: SelectionLayer<TooltipEntry, null> = {
       n.overlay = true;
       return n;
     };
-    for (const { node, rows, point } of entries) {
-      const stand = selectMark({ node }) as unknown as GoFishNode;
+    for (const { mark, rows, point } of entries) {
+      const stand = selectMark(mark) as unknown as GoFishNode;
       const shown = float(
         await resolveMarkResult(box(rows) as any, new LayerContext())
       );

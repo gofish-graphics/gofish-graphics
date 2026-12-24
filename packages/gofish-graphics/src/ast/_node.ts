@@ -1751,10 +1751,11 @@ export class GoFishNode {
    *  Layout size is separate from drawn size (#493), as a CSS box's ink
    *  overflow or a Typst box's `outset` is. */
   public inkOn?: [boolean, boolean];
-  /** Text that describes this node, written as the `title` of the items it
-   *  draws itself (a mark's `.tooltip()` content), or of all its items when
-   *  it draws none itself. A static drawing shows it on hover. */
-  public title?: string;
+  /** The text that describes each row of this node, written as the `title`
+   *  of the items the row draws itself (a mark's `.tooltip()` content), or of
+   *  all its items when it draws none itself. A static drawing shows it on
+   *  hover. */
+  public title?: (row: number) => string | undefined;
   /** Set on a node drawn over the graphic, inside it (a tooltip's box and
    *  the marker on a line's point): nothing it draws is a pointer target
    *  (its items paint with `pointerEvents: "none"`), and the canvas is
@@ -5550,10 +5551,17 @@ export class GoFishNode {
       // INTERNAL_lower, so descendants keep their own ids; `??=` preserves
       // any id a lower body sets itself.
       const id = this.rowId(row);
+      const ownBefore = own.length;
       for (const item of drawn) {
         if ((item.id ??= id) === id) own.push(item);
         items.push(item);
       }
+      const title = this.title?.(row);
+      if (title !== undefined)
+        for (const item of own.length > ownBefore
+          ? own.slice(ownBefore)
+          : drawn)
+          item.title = title;
     }
     // The node's painted style: the style of its first own item that puts
     // down paint (a fill or a stroke). A boundary's items include its
@@ -5565,9 +5573,6 @@ export class GoFishNode {
     this.paintedStyle ??= own.find(
       ({ style }) => style?.fill !== undefined || style?.stroke !== undefined
     )?.style;
-    if (this.title !== undefined) {
-      for (const item of own.length > 0 ? own : items) item.title = this.title;
-    }
     // A container lowers its leaves through their own `lowerWith`, so each
     // node looks up its ancestors for the flag, as for visibility.
     if (items.length > 0 && this.under("overlay")) clearPointerEvents(items);

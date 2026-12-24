@@ -54,6 +54,7 @@ const some = rows(40);
 /** A build-in animation held part way through. */
 const paused = { playing: false, at: 250 } as any;
 const at = scatter({ x: "x", y: "y" });
+const dot = circle({ r: 2 });
 
 /** The nodes `spec` builds, and the most rows any of them holds. */
 const built = async (spec: any) => {
@@ -162,6 +163,20 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
     chart(d)
       .flow(at)
       .mark(m(circle({ r: "v", fill: "k" }).name("m"))),
+  "a tooltip": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }).tooltip())),
+  "a tooltip of two fields, on a named mark": (d, m) =>
+    chart(d)
+      .flow(spread({ by: "k", dir: "x" }), at)
+      .mark(
+        m(
+          circle({ r: 2 })
+            .tooltip(["k", "v"])
+            .name("m")
+        )
+      ),
   "a name on their operator": (d, m) =>
     chart(d)
       .flow(scatter({ x: "x", y: "y" }).name("m"))
@@ -276,15 +291,35 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
   );
 }
 
+{
+  const dots = await drawn(
+    chart(some).flow(at).mark(dot.tooltip(["t"])) as any
+  );
+  check(
+    "each row's item has a title of its own",
+    dots
+      .filter((i) => i.kind === "ellipse")
+      .every((d, i) => d.title === `t: ${some[i].t}`)
+  );
+  await throwsAsync(
+    "a tooltip's field that some row lacks fails the render",
+    /"k" is not a field of this mark's rows/,
+    () =>
+      drawn(
+        chart(some.map((r, i) => (i === 7 ? { x: r.x, y: r.y } : r)) as any)
+          .flow(at)
+          .mark(dot.tooltip(["k"])) as any
+      )
+  );
+}
+
 /* ---------------------- the cases with a node per row --------------------- */
 
-const dot = circle({ r: 2 });
 const onSome = (...flow: any[]) => (chart(some) as any).flow(...flow);
 const perRow: Record<string, any> = {
   "a label": onSome(at).mark(dot.label("k")),
   "a zOrder": onSome(at).mark(dot.zOrder(1)),
   "a hidden mark": onSome(at).mark(dot.hidden()),
-  "a tooltip": onSome(at).mark(dot.tooltip()),
   "a transition": onSome(at).mark(
     dot.transition({ enter: Animation.fadeIn() })
   ),

@@ -651,14 +651,14 @@ console.log("# positions in a coordinate space");
   const rose = await wedges(true);
   check(
     "a rose's wedges: positioned on both screen axes",
-    rose.length === 5 && rose.every((n) => positionAxes(n).join() === "true,true"),
-    [rose.length, rose.map((n) => positionAxes(n))]
+    rose.length === 5 && rose.every((n) => positionAxes({ node: n }).join() === "true,true"),
+    [rose.length, rose.map((n) => positionAxes({ node: n }))]
   );
   const bars = await wedges(false);
   check(
     "the same bars: positioned along the spread only",
-    bars.length === 5 && bars.every((n) => positionAxes(n).join() === "true,false"),
-    [bars.length, bars.map((n) => positionAxes(n))]
+    bars.length === 5 && bars.every((n) => positionAxes({ node: n }).join() === "true,false"),
+    [bars.length, bars.map((n) => positionAxes({ node: n }))]
   );
 }
 
@@ -667,7 +667,7 @@ console.log("# a disposed chart's focus lets go");
   const runtime = new InteractionRuntime();
   const focus = new TooltipFocus();
   focus.read(runtime);
-  focus.use([{ key: "k", node: { uid: "a", children: [] } as any, rows: [] }]);
+  focus.use(() => [{ key: "k", node: { uid: "a", children: [] } as any, rows: [] }]);
   focus.key = "k";
   runtime.dispose();
   check(

@@ -820,11 +820,14 @@ export const tooltipModifier = {
   apply: (node, layerContext, datum, fields, call) => {
     recordTooltip(
       describedNode(node),
-      datum,
+      [datum],
       fields,
       call!,
       layerContext?.registrar
     );
+  },
+  applyRows: (node, layerContext, groups, fields, call) => {
+    recordTooltip(node, groups, fields, call!, layerContext.registrar);
   },
   tag: (wrapped, base, fields, call) => {
     // `tag` runs when the method is called, before the mark makes a node.

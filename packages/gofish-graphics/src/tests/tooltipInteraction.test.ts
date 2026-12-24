@@ -1201,4 +1201,94 @@ console.log("# a donut: its hole is dead");
   check("14 px past: the wedge's box", (await atR(outer + 14))?.includes("p") === true);
 }
 
+console.log("# dots that one node holds: each is focused as a node of its own is");
+{
+  const { scatter, circle, Coord } = GoFish as any;
+  // The dots at t = 3 and t = 4 lie on one another.
+  const dots = Array.from({ length: 24 }, (_, i) => ({
+    t: i,
+    x: i === 4 ? 21 : (i * 7) % 40,
+    y: (i === 4 ? 9 : (i * 3) % 25) + 1,
+    v: 1 + (i % 6),
+  }));
+  const each = (mark: any) => (d: any, key: any, context: any) =>
+    mark(d, key, context);
+  const same = (mark: any) => mark;
+  /** The texts of the box and the box itself after a move to each place of a
+   *  grid, and how often the chart ran. */
+  const sweep = async (spec: (m: any) => any) => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    await spec(same).render(el, { w: 200, h: 120 });
+    await settle();
+    const seen: string[] = [];
+    for (let y = 5; y < 120; y += 23)
+      for (let x = 5; x < 200; x += 13) {
+        el.querySelector("svg")!.dispatchEvent(
+          new (globalThis as any).PointerEvent("pointermove", {
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+            pointerType: "mouse",
+          })
+        );
+        await settle();
+        const box = [...el.querySelectorAll("rect")].find(
+          (r) => r.getAttribute("stroke") === "#c9ced6"
+        );
+        seen.push(
+          [box?.getAttribute("x"), box?.getAttribute("y")].join() +
+            [...el.querySelectorAll("text")].map((t) => t.textContent).join()
+        );
+      }
+    el.remove();
+    return seen;
+  };
+  const at = scatter({ x: "x", y: "y" });
+  const specs: Record<string, (m: any) => any> = {
+    circles: (m) =>
+      chart(dots)
+        .flow(at)
+        .mark(m(circle({ r: 4 }).tooltip())),
+    "rects as tall as their data": (m) =>
+      chart(dots)
+        .flow(at)
+        .mark(m(rect({ w: 4, h: "v" }).tooltip(["t"]))),
+    "circles in polar": (m) =>
+      chart(dots, { coord: Coord.polar() })
+        .flow(at)
+        .mark(m(circle({ r: 3 }).tooltip())),
+  };
+  for (const [name, spec] of Object.entries(specs)) {
+    const one = await sweep(spec);
+    const many = await sweep(() => spec(each));
+    const boxes = new Set(one).size;
+    check(
+      `${name}: the same box at every place (${boxes})`,
+      boxes > 5 && JSON.stringify(one) === JSON.stringify(many),
+      one.flatMap((s, i) => (s === many[i] ? [] : [[i, s, many[i]]])).slice(0, 3)
+    );
+  }
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  await chart(dots)
+    .flow(at)
+    .mark(circle({ r: 4 }).tooltip(["t"]))
+    .render(el, { w: 200, h: 120, axes: false });
+  await settle();
+  const dot = el.querySelectorAll("ellipse")[3];
+  el.querySelector("svg")!.dispatchEvent(
+    new (globalThis as any).PointerEvent("pointermove", {
+      clientX: Number(dot.getAttribute("cx")),
+      clientY: Number(dot.getAttribute("cy")),
+      bubbles: true,
+      pointerType: "mouse",
+    })
+  );
+  await settle();
+  const said = [...el.querySelectorAll("text")].map((t) => t.textContent);
+  check("of two dots in one place, the one on top", said.includes("4"), said);
+  el.remove();
+}
+
 report();

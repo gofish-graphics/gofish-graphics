@@ -59,7 +59,7 @@ import {
   isUNDEFINED,
   type UnderlyingSpace,
 } from "../ast/underlyingSpace";
-import { pushAll } from "../util/arrays";
+import type { MarkAt } from "../ast/_ref";
 
 /** A mark a tooltip may describe, as one resolve made it. */
 export type FocusMark = {
@@ -67,9 +67,8 @@ export type FocusMark = {
    *  it survives a re-run, which makes every node anew (#673). Marks with
    *  one key are one candidate. */
   key: string;
-  node: GoFishNode;
   rows: unknown[];
-};
+} & MarkAt;
 
 /**
  * The focused row of a mark drawn through rows: its point's key, its place
@@ -106,18 +105,26 @@ export class TooltipFocus implements InputPrimitive {
   /** On a mark drawn through rows, the focused row (`Candidate.points`);
    *  undefined on any other mark. */
   point: FocusPoint | undefined;
-  private marks: FocusMark[] = [];
+  private marks: (() => FocusMark[])[] = [];
   /** The marks of the lowerings since the last frame. A resolve can lay
    *  its chart out more than once (a spec with `firstFit` choices, or
    *  `label.angle: "auto"`, lays out one straightline spec per run) and
    *  paint any one of the runs, not always the last, so the next
    *  frame reads them all: only the painted run's nodes have items in it
    *  (`candidatesOf`). */
-  private lowered: FocusMark[] | undefined;
+  private lowered: (() => FocusMark[])[] | undefined;
+  /** What the last frame drew. */
+  private items: DisplayList.DisplayItem[] = [];
   /** The candidates of the last frame, and, by key, each candidate and
-   *  each point of one, with the mark it belongs to. */
-  private candidates: Candidate[] = [];
-  private byKey = new Map<unknown, { choice: Candidate; mark: Candidate }>();
+   *  each point of one, with the mark it belongs to: made at the first
+   *  event on the frame ({@link choices}), so a chart no pointer is on makes
+   *  none. */
+  private made:
+    | {
+        candidates: Candidate[];
+        byKey: Map<unknown, { choice: Candidate; mark: Candidate }>;
+      }
+    | undefined;
   /** The pointer of the last event (a tap holds it, see `onEvent`). */
   private pointer: Point | undefined;
   private touch = false;
@@ -136,16 +143,32 @@ export class TooltipFocus implements InputPrimitive {
   }
 
   /** Called by each lowering of the tooltip (`tooltip.ts`) with the marks
-   *  with a tooltip in the whole render, before it draws the box. */
-  use(marks: FocusMark[]): void {
-    this.lowered ??= [];
-    pushAll(this.lowered, marks);
+   *  with a tooltip in the whole render, before it draws the box. It takes
+   *  a function that lists them, which only an event on the frame calls. */
+  use(marks: () => FocusMark[]): void {
+    (this.lowered ??= []).push(marks);
+  }
+
+  private choices(): NonNullable<TooltipFocus["made"]> {
+    if (this.made !== undefined) return this.made;
+    const candidates = candidatesOf(
+      this.items,
+      this.marks.flatMap((marks) => marks())
+    );
+    const byKey = new Map<unknown, { choice: Candidate; mark: Candidate }>();
+    for (const c of candidates) {
+      byKey.set(c.key, { choice: c, mark: c });
+      for (const p of c.points ?? []) byKey.set(p.key, { choice: p, mark: c });
+    }
+    return (this.made = { candidates, byKey });
   }
 
   /** The focused candidate: the focused point, or the focused mark. */
   private focused(): Candidate | undefined {
     const key = this.point?.key ?? this.key;
-    return key === undefined ? undefined : this.byKey.get(key)?.choice;
+    return key === undefined
+      ? undefined
+      : this.choices().byKey.get(key)?.choice;
   }
 
   onFrame(frame: InteractionFrame): void {
@@ -153,14 +176,8 @@ export class TooltipFocus implements InputPrimitive {
       this.marks = this.lowered;
       this.lowered = undefined;
     }
-    const candidates = candidatesOf(frame.items, this.marks);
-    this.candidates = candidates;
-    this.byKey = new Map();
-    for (const c of candidates) {
-      this.byKey.set(c.key, { choice: c, mark: c });
-      for (const p of c.points ?? [])
-        this.byKey.set(p.key, { choice: p, mark: c });
-    }
+    this.items = frame.items;
+    this.made = undefined;
   }
 
   /** The chart is gone: drop its marks and its candidates. */
@@ -169,8 +186,8 @@ export class TooltipFocus implements InputPrimitive {
     this.point = undefined;
     this.marks = [];
     this.lowered = undefined;
-    this.candidates = [];
-    this.byKey = new Map();
+    this.items = [];
+    this.made = undefined;
     this.pointer = undefined;
     this.readers.clear();
   }
@@ -201,13 +218,14 @@ export class TooltipFocus implements InputPrimitive {
     // geometry, as if the box were not there, so a mark or a row under the
     // open box is reachable, and the box is open exactly when the behavior
     // chooses a mark.
+    const { candidates, byKey } = this.choices();
     const choice = this.behavior({
       pointer: this.pointer,
-      candidates: this.candidates,
+      candidates,
       current: this.focused(),
       clicked: false,
     });
-    const found = choice && this.byKey.get(choice.key);
+    const found = choice && byKey.get(choice.key);
     const key = found?.mark.key as string | undefined;
     const point =
       found && found.choice !== found.mark
@@ -261,17 +279,22 @@ export function candidatesOf(
   items: DisplayList.DisplayItem[],
   marks: FocusMark[]
 ): Candidate[] {
-  // The node uids each mark drew under, itself included.
+  // The ids each mark drew under: its row's, for one of several rows of a
+  // node, else the uids of its node and the nodes in it.
   const owner = new Map<string, FocusMark>();
   for (const m of marks)
-    for (const n of breadthFirst(m.node))
-      if (!owner.has(n.uid)) owner.set(n.uid, m);
+    if (m.row !== undefined) owner.set(m.node.rowId(m.row), m);
+    else
+      for (const n of breadthFirst(m.node))
+        if (!owner.has(n.uid)) owner.set(n.uid, m);
   const parts = new Map<FocusMark, Drawn>();
   let painted = 0;
   walkItems(items, (item, at) => {
     const order = painted++;
     const m =
-      item.id !== undefined ? owner.get(nodeOfItem(item.id)) : undefined;
+      item.id !== undefined
+        ? (owner.get(item.id) ?? owner.get(nodeOfItem(item.id)))
+        : undefined;
     if (m === undefined) return;
     let drawn = parts.get(m);
     if (drawn === undefined) parts.set(m, (drawn = emptyDrawn()));
@@ -325,7 +348,7 @@ export function candidatesOf(
   return [...byKey.values()]
     .sort((a, b) => a.top - b.top)
     .map(({ marks: ms, drawnPoints, top: _top, ...c }): Candidate => {
-      const [px, py] = positionAxes(ms[0].node);
+      const [px, py] = positionAxes(ms[0]);
       return {
         ...c,
         position: {
@@ -537,7 +560,7 @@ export function pathSegments(d: string, close = false): [Point, Point][] {
 /* ------------------------------ positions -------------------------------- */
 
 /**
- * Per axis, whether the layout places `mark` at a point there, so its box
+ * Per axis, whether the layout places the mark at a point there, so its box
  * center there is its position. It does when a chain along the axis (a
  * `spread` slot, a `stack` place, `chainOn`) lays it out between it and its
  * chart, and when the mark is a point there (its own space has no data
@@ -548,18 +571,19 @@ export function pathSegments(d: string, close = false): [Point, Point][] {
  * drawn box is not its data box, so its drawn center is its position on
  * both screen axes: a wedge is as near as its center, as a dot is.
  */
-export function positionAxes(mark: GoFishNode): [boolean, boolean] {
-  if (inCoordinateSpace(mark)) return [true, true];
+export function positionAxes({ node, row }: MarkAt): [boolean, boolean] {
+  if (inCoordinateSpace(node)) return [true, true];
   return ([0, 1] as const).map((axis) => {
+    const point = isPoint(node.resolveUnderlyingSpace(row)[axis]);
     let byData = false;
-    for (let n = mark; n.parent instanceof GoFishNode && !n._chartBox; ) {
+    for (let n = node; n.parent instanceof GoFishNode && !n._chartBox; ) {
       const parent: GoFishNode = n.parent;
       if (chainOn(parent, axis) !== undefined) return true;
-      if (placedByOwnData(parent, parent.indexOfChild(n) ?? -1, axis))
-        byData = true;
+      byData ||=
+        point && placedByOwnData(parent, parent.indexOfChild(n) ?? -1, axis);
       n = parent;
     }
-    return byData && isPoint(mark.resolveUnderlyingSpace()[axis]);
+    return byData;
   }) as [boolean, boolean];
 }
 
