@@ -244,7 +244,11 @@ export const Text = (
     textAnchor?: "start" | "middle" | "end";
     /** Break the text onto more rows, between words (`choice/wrap.ts`). */
     wrap?: Wrap;
-  } & FancyDims<MaybeValue<number>>
+  } & FancyDims<MaybeValue<number>>,
+  /** Whether it is set in a box of its width ({@link textMark}). It is then as
+   *  wide as the box, with its rows at the start, the middle or the end of it,
+   *  by `textAnchor`. */
+  inBox = false
 ) => {
   rejectRemovedFontOptions(props, "text");
   const {
@@ -299,6 +303,14 @@ export const Text = (
       maxY: layout.bbox.maxY - layout.anchor.y,
     };
     return { layout, rel: rotate ? turnedBox(relRaw, rotate) : relRaw };
+  };
+
+  /** How much of a box of `room` pixels is left on each side of rows this
+   *  wide. */
+  const besideIn = (room: number, width: number) => {
+    const rest = inBox && Number.isFinite(room) ? Math.max(0, room - width) : 0;
+    const left = { start: 0, middle: rest / 2, end: rest }[textAnchor];
+    return { left, right: rest - left };
   };
 
   const node = new GoFishNode(
@@ -367,7 +379,9 @@ export const Text = (
           measured = undefined;
         }
         const { layout, rel } = measure();
-        const { minX, maxX, minY, maxY } = rel;
+        const { minY, maxY } = rel;
+        const { left, right } = besideIn(size[0], rel.maxX - rel.minX);
+        const [minX, maxX] = [rel.minX - left, rel.maxX + right];
         // A text is a box, placed exactly like a rect of the same size: its
         // origin (local 0, the point parents seat it by and the `baseline`
         // anchor) is the box's START edge in its own axis order — the top in
@@ -415,7 +429,7 @@ export const Text = (
           transform: {
             translate: [positionX, positionY],
           },
-          renderData: { layout, glyphDy },
+          renderData: { layout, glyphDy, left },
         };
       },
       // IR lowering. The glyph anchor is the origin mapped through `toPixel`
@@ -449,8 +463,9 @@ export const Text = (
         // origin maps through `toPixel`.
         const glyphDy = (renderData as { glyphDy?: number })?.glyphDy ?? 0;
         const { minX, minY } = measure().rel;
+        const left = (renderData as { left?: number })?.left ?? 0;
         const [anchorX, anchorY] = [
-          originX + shiftX + intrinsicDims![0].min! - minX,
+          originX + shiftX + intrinsicDims![0].min! + left - minX,
           originY + shiftY + intrinsicDims![1].min! - (glyphDy + minY),
         ];
         const [px, originPy] = toPixel([anchorX, anchorY]);
@@ -602,6 +617,10 @@ const BOX_OPTIONS = [
   ["y", "cy", "y2", "h"],
 ];
 
+/** The option of a box that places the point of it `textAnchor` names, which is
+ *  what the `x` of a text places. */
+const X_OF = { start: "x", middle: "cx", end: "x2" };
+
 /** The `text` mark. A text that wraps, or whose font is as large as fits, is
  *  set inside a box of its `w` and `h`, where it is given them. On an axis
  *  where the box has no size, the text places itself. */
@@ -633,8 +652,13 @@ async function textMark(
   ];
   const given = Object.entries(props);
   const isBox = ([key]: [string, unknown]) => ofBox.includes(key);
-  const node = (await layer(Object.fromEntries(given.filter(isBox)) as any, [
-    Text(Object.fromEntries(given.filter((e) => !isBox(e))) as any),
+  const { x, ...box } = Object.fromEntries(given.filter(isBox)) as any;
+  if (x !== undefined) box[X_OF[props.textAnchor ?? "start"]] = x;
+  const node = (await layer(box, [
+    Text(
+      Object.fromEntries(given.filter((e) => !isBox(e))) as any,
+      w !== undefined
+    ),
   ])) as GoFishNode;
   node.costBox = {};
   return node;

@@ -62,7 +62,8 @@ In the default theme a text with no `font` is 12 pixels, `system-ui`.
 `wrap: true` breaks the text between words where that is best, by the
 [`minimize`](/js/api/cost) around it, within its `w` or the room around it.
 `wrap: { w }` is the most pixels a row may take, and `wrap: { cols }` puts that
-many words in each row.
+many words in each row. A text with a `w` that wraps is a box that wide, and its
+rows line up on the side of it that `textAnchor` names, or in its middle.
 
 ::: gofish
 

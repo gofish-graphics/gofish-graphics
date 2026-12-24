@@ -376,6 +376,16 @@ export const layer = createNodeOperatorSequential(
     // node. A length is never data (`sizeForType`).
     const own = elaborateOwnDims<number>(options);
     const { dims, dataSize } = own;
+    // Where the layer starts on `axis`, in its parent's pixels, once its size
+    // there is known: at its `x`, or that size before its end (`x2`) or half of
+    // it before its center (`cx`), as a rect does. Undefined where its parent
+    // places it.
+    const startAt = (axis: 0 | 1, px: unknown): number | undefined => {
+      const { min, center, max } = dims[axis];
+      if (min !== undefined || typeof px !== "number") return min;
+      if (typeof center === "number") return center - px / 2;
+      return typeof max === "number" ? max - px : undefined;
+    };
 
     // SIZED NODES (#1114). A layer with a size of its own on an axis (a
     // literal `w`/`h`, or a data-valued one) is a sized node there: at layout
@@ -1108,7 +1118,7 @@ export const layer = createNodeOperatorSequential(
           // parent's origin (`translate` in `layout`), so its claim moves
           // with it.
           const at = (axis: 0 | 1, claim: Extent | undefined) => {
-            const min = dims[axis].min;
+            const min = startAt(axis, fixedPx[axis]);
             return claim === undefined || typeof min !== "number"
               ? claim
               : shiftExtent(claim, Pwl.constant(min));
@@ -1934,6 +1944,15 @@ export const layer = createNodeOperatorSequential(
             mins[axis].push(domain[0]);
             maxs[axis].push(domain[1]);
           }
+          // A share of the scope around it (`w: fr(2)`) is the room it is
+          // given, however little of it the layer's children cover.
+          const sizes = ([0, 1] as const).map(
+            (axis) =>
+              node.fixedSize(axis) ??
+              (node.shareOf(axis) !== undefined && Number.isFinite(size[axis])
+                ? size[axis]
+                : undefined)
+          );
           const hull = ([0, 1] as const).map((axis) => {
             const lo = foldFinite(mins[axis], Math.min);
             const hi = foldFinite(maxs[axis], Math.max);
@@ -1950,13 +1969,7 @@ export const layer = createNodeOperatorSequential(
             // from the screen start of what it holds (below). The size is
             // the literal one: what reaches past it (a stroke) adds around
             // it, as it does for any box.
-            // A share of the scope around it (`w: fr(2)`) is the room it is
-            // given, however little of it the layer's children cover.
-            const px =
-              node.fixedSize(axis) ??
-              (node.shareOf(axis) !== undefined && Number.isFinite(size[axis])
-                ? size[axis]
-                : undefined);
+            const px = sizes[axis];
             if (typeof px !== "number") return [lo, hi];
             const solved = scopes.fixedSolve(node, axis);
             if (solved !== undefined)
@@ -1974,8 +1987,10 @@ export const layer = createNodeOperatorSequential(
           const scaleX = options.transform?.scale?.x ?? 1;
           const scaleY = options.transform?.scale?.y ?? 1;
 
-          const translate = (axis: 0 | 1, min: number): number | undefined =>
-            dims[axis].min !== undefined ? dims[axis].min - min : undefined;
+          const translate = (axis: 0 | 1, min: number): number | undefined => {
+            const start = startAt(axis, sizes[axis]);
+            return start === undefined ? undefined : start - min;
+          };
 
           return {
             // Store only the local box `(min, size)`; the `dims` getter derives
@@ -2062,8 +2077,8 @@ export const layer = createNodeOperatorSequential(
       // Both read live: a `dims` option names its axes only once the scopes
       // around the layer are known (`deferAxisDims`), and then sets them.
       literalStart: (axis) => {
-        const min = dims[axis].min;
-        return typeof min === "number" ? min : undefined;
+        const start = startAt(axis, node.fixedSize(axis));
+        return typeof start === "number" ? start : undefined;
       },
       ownSize: (axis) => node.fixedSize(axis),
       parts: (axis) => {
