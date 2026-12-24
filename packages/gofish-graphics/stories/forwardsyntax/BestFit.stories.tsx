@@ -72,7 +72,11 @@ export const AxisLabelsMedium: StoryObj = {
         "Names under the bars that wrap onto more rows, slant or stand on end, whichever leaves the bars longest.",
     },
   },
-  render: show(axisLabels, 460, 190),
+  render: () => {
+    const container = initializeContainer();
+    axisLabels().render(container, { w: 460, h: 190 });
+    return container;
+  },
 };
 export const AxisLabelsNarrow: StoryObj = {
   render: show(axisLabels, 270, 190),
@@ -136,7 +140,11 @@ export const InsideLabelsMedium: StoryObj = {
         "Each name goes inside its bar where it fits and after the bar where it does not, on one shared scale.",
     },
   },
-  render: show(insideLabels, 260, 156),
+  render: () => {
+    const container = initializeContainer();
+    insideLabels().render(container, { w: 260, h: 156 });
+    return container;
+  },
 };
 export const InsideLabelsNarrow: StoryObj = {
   render: show(insideLabels, 150, 156),
@@ -204,7 +212,11 @@ export const WaffleAxisWide: StoryObj = {
         "Fish caught in each lake as square cells, with as many cells in a row as fit and an ordinary axis beside them.",
     },
   },
-  render: show(waffleAxisFit, 620, 260),
+  render: () => {
+    const container = initializeContainer();
+    waffleAxisFit().render(container, { w: 620, h: 260 });
+    return container;
+  },
 };
 export const WaffleAxisMedium: StoryObj = {
   render: show(waffleAxisFit, 420, 260),
@@ -251,7 +263,11 @@ export const QuantileDotsWide: StoryObj = {
         "Minutes until the bus comes, as 50 equally likely times, with the largest dots whose stacks fit.",
     },
   },
-  render: show(quantileDots, 420, 170),
+  render: () => {
+    const container = initializeContainer();
+    quantileDots().render(container, { w: 420, h: 170 });
+    return container;
+  },
 };
 export const QuantileDotsNarrow: StoryObj = {
   render: show(quantileDots, 240, 170),
@@ -325,7 +341,11 @@ export const ParagraphMedium: StoryObj = {
         "Words with a loose gap between each two, broken into rows the way TeX breaks a paragraph.",
     },
   },
-  render: show(() => paragraph(330), 330, 110),
+  render: () => {
+    const container = initializeContainer();
+    paragraph(330).render(container, { w: 330, h: 110 });
+    return container;
+  },
 };
 export const ParagraphNarrow: StoryObj = {
   render: show(() => paragraph(230), 230, 150),
