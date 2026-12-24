@@ -53,7 +53,12 @@ ${table(
   [
     "`bestFit([a, b, c], { by })`",
     "anywhere `firstFit` goes",
-    "Pick the alternative that lets the chart be largest. `by` picks once for each group.",
+    "Pick the alternative with the least cost. `by` picks once for each group.",
+  ],
+  [
+    "`bestFit(values, make)`",
+    "the same places, and `firstFit` too",
+    "Try `make` on each value, short for `bestFit(values.map(make))`. `Array.from(values, make)` in JavaScript reads the same way.",
   ],
   [
     "`wrap: true` or `{ w }`",
@@ -61,9 +66,9 @@ ${table(
     "Start a new row where that is best. `w` is the most a row may take.",
   ],
   [
-    "`clamp(3, 6, 9)` and `atLeast(6)`",
+    "`atLeast(6)`",
     "a gap: `spacing`, `Spacing.contour`",
-    "A loose gap, between two hard bounds. `slack` on `spread` says where leftover room goes.",
+    "A loose gap: 6 or more. `slack` on `spread` says where leftover room goes.",
   ],
   [
     "`cost`",
@@ -88,7 +93,10 @@ ${table(
     "less for a larger scale: longer bars, a larger `fr`, a larger cell",
   ],
   ["`Cost.rows()`", "1 for each new row"],
-  ["`Cost.badness()`", "Knuth and Plass's charge for tight and loose rows"],
+  [
+    "`Cost.badness({ ideal })`",
+    "Knuth and Plass's charge for tight and loose rows",
+  ],
   [
     "`Cost.depth()`",
     "16 for a row one level deeper, 256 for two, as in the railroad paper",
@@ -109,7 +117,7 @@ ${ul(
 )}
 <h3 id="rules">Three rules</h3>
 ${ul(
-  '**One call is one decision.** This is `firstFit`\'s rule today. A choice used for every bar picks the same alternative for every bar, as if it were around the whole chart. When a value is needed in several places, put the choice around the whole layout instead of passing it down, e.g., `bestFit([180, 110, 70].map((width) => tree(root, width)))`. `by` makes one decision for each group instead, e.g., `by: "species"`.',
+  '**One call is one decision.** This is `firstFit`\'s rule today. A choice used for every bar picks the same alternative for every bar, as if it were around the whole chart. When a value is needed in several places, put the choice around the whole layout instead of passing it down, e.g., `bestFit([180, 110, 70], (width) => tree(root, width))`. `by` makes one decision for each group instead, e.g., `by: "species"`.',
   "**A spread is always one block.** `wrap` only breaks between the children of the spread that states it. An inner spread can state its own `wrap`, and the solver picks both sets of breaks together. What follows the inner spread goes to the right of its whole block, not after its last word. For that, put the words straight into the outer row.",
   "**A cost goes at the root of a solve, on a `chart` or `layer`.** All the choices inside it are made together with that cost. Outside, only the resulting box is seen. A `chart` or `layer` that states no cost is part of the solve around it, and with no cost anywhere the whole render is one solve."
 )}
@@ -124,11 +132,8 @@ ${p("A number is an exact gap. A loose gap has its own name, so you can see it. 
 ${table(
   ["Gap", "Meaning"],
   ["`spacing: 6`", "exactly 6, as today"],
-  [
-    "`spacing: clamp(3, 6, 9)`",
-    "6, but down to 3 or up to 9 when the row needs it",
-  ],
-  ["`spacing: atLeast(6)`", "6 or more, short for `clamp(6, 6, Infinity)`"],
+  ["`spacing: atLeast(6)`", "6 or more"],
+  ["`Spacing.pitch(atLeast(40))`", "40 or more from one baseline to the next"],
   [
     "`Spacing.contour(atLeast(12))`",
     "12 or more between outlines, as in a tidy tree",
@@ -136,8 +141,8 @@ ${table(
 )}
 <section class="prose-w">
 ${p(
-  "The outer numbers are hard bounds. The middle one is the size when nothing pushes. CSS has a `clamp` with the same three numbers in the same order. How much it costs to leave the middle size is up to the cost, e.g., `Cost.badness()`.",
-  "`slack` goes on the `spread`. `Slack.start()` is the default and leaves spare room after the last item. `Slack.even()` shares it between the gaps, up to their largest size. In a tidy tree one gap can be in several constraints, and sharing evenly there needs more than this."
+  "`atLeast` is a hard bound and nothing more. The size a gap would like to be is not a bound. It is a preference, so it goes in the cost, e.g., `Cost.badness({ ideal: 6.6 })`. When a cost states an ideal, a gap gets as near to it as the row allows. Otherwise it is the least it can be. An `atMost` could come later. No example needs it.",
+  "`slack` goes on the `spread`. `Slack.start()` is the default and leaves spare room after the last item. `Slack.even()` shares it between the gaps. In a tidy tree one gap can be in several constraints, and sharing evenly there needs more than this."
 )}
 </section>
 <h2 id="examples">Examples</h2>
@@ -223,13 +228,14 @@ ${await ex(
   ).mark(rect({ h: datum(cols), aspectRatio: 1, fill: "species" }));
 
 // one choice, of the whole chart
-layer([firstFit([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(waffle))]);`,
+layer([firstFit([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1], waffle)]);`,
   `def waffle(cols):
     return chart(seafood, axes=True).flow(spread(by="lake", spacing=12, dir="x"), derive(lambda rows: [cell for d in rows for cell in repeat(d, "count")]), stack(by=chunk(cols), dir="y"), stack(dir="x")).mark(rect(h=datum(cols), aspect_ratio=1, fill="species"))
 
 # one choice, of the whole chart
-layer([first_fit([waffle(cols) for cols in range(12, 0, -1)])])`,
+layer([first_fit(range(12, 0, -1), waffle)])`,
   [
+    "`firstFit(values, make)` is new. On main it is written `firstFit(values.map(make))`.",
     "The y scale is the same for every number of columns, so the widest rows that fit have the largest cells. That is why `firstFit` is enough.",
     "Each width covers the axes and the bars. The legend is drawn outside it.",
     "The last row is drawn at full height. Lake A has 103 fish, and with 5 in a row its bar reaches 105.",
@@ -253,19 +259,21 @@ ${await ex(
     derive((rows) => rows.map((d) => ({ minutes: (Math.floor(d.minutes / width) + 0.5) * width }))),
     scatter({ by: "minutes", x: "minutes", alignment: "end" }),
     spread({ dir: "y", spacing: 0 })
-  ).mark(ellipse({ w: datum(width), aspectRatio: 1, fill: "steelblue" }));
+  ).mark(circle({ w: datum(width), fill: "steelblue" }));
 
 // 3, 2.9, ..., 0.2 minutes
 const widths = Array.from({ length: 29 }, (_, i) => (30 - i) / 10);
-layer([firstFit(widths.map(dots))]);`,
+layer([firstFit(widths, dots)]);`,
   `def dots(width):
     # each time moves to the middle of its bin
     bins = derive(lambda rows: [{"minutes": (d["minutes"] // width + 0.5) * width} for d in rows])
-    return chart(buses, axes={"x": True}).flow(bins, scatter(by="minutes", x="minutes", alignment="end"), spread(dir="y", spacing=0)).mark(ellipse(w=datum(width), aspect_ratio=1, fill="steelblue"))
+    return chart(buses, axes={"x": True}).flow(bins, scatter(by="minutes", x="minutes", alignment="end"), spread(dir="y", spacing=0)).mark(circle(w=datum(width), fill="steelblue"))
 
 # 3, 2.9, ..., 0.2 minutes
-layer([first_fit([dots((30 - i) / 10) for i in range(29)])])`,
+widths = [(30 - i) / 10 for i in range(29)]
+layer([first_fit(widths, dots)])`,
   [
+    "`firstFit(values, make)` is new here too.",
     "It is the waffle with a number axis turned on its side. There a cell is as tall as its row is worth. Here a dot is as wide as its bin.",
     "ggdist halves its way to the bin, which assumes that wider bins never make shorter stacks. That is not always so, since the edges of the bins move. Trying the widths in order does not need it.",
     "ggdist lets a bin start at a data value (Wilkinson's rule). These bins have even edges. Either rule goes in the `derive`.",
@@ -306,16 +314,16 @@ ${await ex(
   [
     "Every gap would like to be 6.6 px, can go down to 3.3, and grows as far as it has to. The cost is Knuth and Plass's, which TeX uses. It looks at the whole paragraph, so one row is not filled at the expense of the next.",
   ],
-  `layer({ w: 330, cost: [Cost.overflow(), Cost.badness()] }, [
+  `layer({ w: 330, cost: [Cost.overflow(), Cost.badness({ ideal: 6.6 })] }, [
   spread(
-    { dir: "x", spacing: clamp(3.3, 6.6, Infinity), slack: Slack.even(), wrap: true },
+    { dir: "x", spacing: atLeast(3.3), slack: Slack.even(), wrap: true },
     words.map((word) => text({ text: word }))
   ),
 ]);`,
-  `layer([spread([text(text=word) for word in words], dir="x", spacing=clamp(3.3, 6.6, inf), slack=Slack.even(), wrap=True)], w=330, cost=[Cost.overflow(), Cost.badness()])`,
+  `layer([spread([text(text=word) for word in words], dir="x", spacing=at_least(3.3), slack=Slack.even(), wrap=True)], w=330, cost=[Cost.overflow(), Cost.badness(ideal=6.6)])`,
   [
     "The last row is not stretched.",
-    "`Cost.badness()` charges for how far a gap is from the size it would like to be. A tight row is measured against the smallest gap. A loose row is measured against half the gap, as in TeX's default fonts.",
+    "`Cost.badness()` charges for how far the gaps of a row are from `ideal`. A tight row is measured against the smallest gap. A loose row is measured against half the gap, as in TeX's default fonts.",
   ]
 )}
 ${await ex(
@@ -423,7 +431,7 @@ ${await ex(
 };
 
 // one choice, of the whole tree
-bestFit([180, 110, 70].map((width) => tree(fishFamilies, width)));`,
+bestFit([180, 110, 70], (width) => tree(fishFamilies, width));`,
   `def tree(t, width):
     label = text(text=t.name, wrap={"w": width})
     if not t.children:
@@ -433,7 +441,7 @@ bestFit([180, 110, 70].map((width) => tree(fishFamilies, width)));`,
     return under(label, kids)
 
 # one choice, of the whole tree
-best_fit([tree(fish_families, width) for width in [180, 110, 70]])`,
+best_fit([180, 110, 70], lambda width: tree(fish_families, width))`,
   [
     '`Spacing.contour` and the constraints inside `under` are sketches from <a href="https://claude.ai/artifact/JDLfHPePJ1GkP6GuVjXDHg">Layouts in User Space</a>. The links are left out.',
     "This picture is not from the solver. A short script places one tree for each width by d3's rule and picks the best.",
@@ -466,7 +474,7 @@ layer({ cost: [Cost.overflow(), square] }, [
 layer([best_fit([spread([panel(lake) for lake in lakes], dir="x", spacing=24), spread([panel(lake) for lake in lakes], dir="y", spacing=24)])], cost=[Cost.overflow(), {"box": square}])`,
   [
     "GoFish drew each picture, but the choice of the column is worked out by hand. The two larger ones are shown at two thirds of their size. At 480 by 620 px a panel is 144 by 620 in the row, which costs 1.5, and 480 by 191 in the column, which costs 0.9. At 620 by 190 px the row's panels are nearly square and cost nothing.",
-    "The term charges for every box that is not the root. How a term names the boxes it means is not designed yet.",
+    "The term charges for every box inside the layer, not only the three panels. If a panel held smaller boxes, e.g., wrapped labels, it would charge for them too. A term has to be able to say which boxes it means, and that is not designed yet.",
   ]
 )}
 <section class="prose-w">

@@ -194,3 +194,23 @@ export const badness = (options) => {
   const kp = knuthPlass({ tolerance: 10000, ...options });
   return { nonneg: true, carry: kp.carry, row: (r) => kp.row(r)[2] };
 };
+// The same badness with the size a gap would like to be in the cost, not in the gap. A loose gap is then only its least size,
+// and carries `gaps: 1` and `least`. The row is overfull when its gaps at their least still do not fit
+export const badnessFrom = (ideal) => {
+  const kp = knuthPlass({ tolerance: 10000 });
+  const seen = (r) => {
+    const shrink = r.gaps * ideal - r.least;
+    return {
+      ...r,
+      end: r.end + shrink,
+      shrink,
+      stretch: r.last ? 1e15 : r.gaps * Math.round(ideal / 2),
+    };
+  };
+  return {
+    nonneg: true,
+    sums: ["gaps", "least"],
+    carry: (r) => kp.carry(seen(r)),
+    row: (r) => kp.row(seen(r))[2],
+  };
+};

@@ -40,6 +40,49 @@ for (const { name, kind, d, W } of asked) {
   console.log(ok ? "same " : "OTHER", name, `${p.ms} ms, ${q.ms} ms`);
 }
 console.log(`${asked.length - bad} of ${asked.length} the same`);
+// the paragraph with the ideal gap in the cost: the rows are the same
+{
+  const plain = (d, done = new Map()) => {
+    if (!d) return d;
+    if (!done.has(d)) {
+      const { xs, a, b, stretch, shrink } = d,
+        o = { ...d };
+      if (stretch) {
+        delete o.stretch;
+        delete o.shrink;
+        if (stretch < 1e15)
+          Object.assign(o, { w: d.w - shrink, gaps: 1, least: d.w - shrink });
+      }
+      done.set(d, o);
+      if (xs) o.xs = xs.map((x) => plain(x, done));
+      if (a) o.a = plain(a, done);
+      if (b) o.b = plain(b, done);
+    }
+    return done.get(d);
+  };
+  const rowsOf = (s) => {
+    const by = {};
+    for (const q of places(s.m)) if (q.d.s) (by[q.y] ??= []).push(q.d.s);
+    return JSON.stringify(Object.values(by));
+  };
+  let same = 0,
+    n = 0;
+  const para = asked.find((a) => a.kind === "paragraph"),
+    px = para.W / 560;
+  for (let w = 120; w <= 600; w += 5) {
+    n++;
+    const before = solve(para.d, w * px, old.knuthPlass({ tolerance: 10000 }));
+    const after = solve(
+      plain(para.d),
+      w * px,
+      inOrder([overflow(), old.badnessFrom(Math.round(6.6 * px))])
+    );
+    same += rowsOf(before) === rowsOf(after);
+  }
+  console.log(
+    `ideal gap in the cost: ${same} of ${n} widths have the same rows`
+  );
+}
 // one picture under other costs
 for (const [say, terms] of [
   ["overflow, largest, rows", [overflow(), largest(), rows()]],

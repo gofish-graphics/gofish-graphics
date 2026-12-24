@@ -699,8 +699,18 @@
                 <td><code>bestFit([a, b, c], { by })</code></td>
                 <td>anywhere <code>firstFit</code> goes</td>
                 <td>
-                  Pick the alternative that lets the chart be largest.
+                  Pick the alternative with the least cost.
                   <code>by</code> picks once for each group.
+                </td>
+              </tr>
+              <tr>
+                <td><code>bestFit(values, make)</code></td>
+                <td>the same places, and <code>firstFit</code> too</td>
+                <td>
+                  Try <code>make</code> on each value, short for
+                  <code>bestFit(values.map(make))</code>.
+                  <code>Array.from(values, make)</code> in JavaScript reads the
+                  same way.
                 </td>
               </tr>
               <tr>
@@ -715,12 +725,12 @@
                 </td>
               </tr>
               <tr>
-                <td><code>clamp(3, 6, 9)</code> and <code>atLeast(6)</code></td>
+                <td><code>atLeast(6)</code></td>
                 <td>
                   a gap: <code>spacing</code>, <code>Spacing.contour</code>
                 </td>
                 <td>
-                  A loose gap, between two hard bounds. <code>slack</code> on
+                  A loose gap: 6 or more. <code>slack</code> on
                   <code>spread</code> says where leftover room goes.
                 </td>
               </tr>
@@ -962,7 +972,7 @@
                 <td>1 for each new row</td>
               </tr>
               <tr>
-                <td><code>Cost.badness()</code></td>
+                <td><code>Cost.badness({ ideal })</code></td>
                 <td>Knuth and Plass's charge for tight and loose rows</td>
               </tr>
               <tr>
@@ -1022,8 +1032,7 @@
               is needed in several places, put the choice around the whole
               layout instead of passing it down, e.g.,
               <code
-                >bestFit([180, 110, 70].map((width) =&gt; tree(root,
-                width)))</code
+                >bestFit([180, 110, 70], (width) =&gt; tree(root, width))</code
               >. <code>by</code> makes one decision for each group instead,
               e.g., <code>by: "species"</code>.
             </li>
@@ -1082,12 +1091,12 @@
                 <td>exactly 6, as today</td>
               </tr>
               <tr>
-                <td><code>spacing: clamp(3, 6, 9)</code></td>
-                <td>6, but down to 3 or up to 9 when the row needs it</td>
+                <td><code>spacing: atLeast(6)</code></td>
+                <td>6 or more</td>
               </tr>
               <tr>
-                <td><code>spacing: atLeast(6)</code></td>
-                <td>6 or more, short for <code>clamp(6, 6, Infinity)</code></td>
+                <td><code>Spacing.pitch(atLeast(40))</code></td>
+                <td>40 or more from one baseline to the next</td>
               </tr>
               <tr>
                 <td><code>Spacing.contour(atLeast(12))</code></td>
@@ -1098,17 +1107,19 @@
         </div>
         <section class="prose-w">
           <p>
-            The outer numbers are hard bounds. The middle one is the size when
-            nothing pushes. CSS has a <code>clamp</code> with the same three
-            numbers in the same order. How much it costs to leave the middle
-            size is up to the cost, e.g., <code>Cost.badness()</code>.
+            <code>atLeast</code> is a hard bound and nothing more. The size a
+            gap would like to be is not a bound. It is a preference, so it goes
+            in the cost, e.g., <code>Cost.badness({ ideal: 6.6 })</code>. When a
+            cost states an ideal, a gap gets as near to it as the row allows.
+            Otherwise it is the least it can be. An <code>atMost</code> could
+            come later. No example needs it.
           </p>
           <p>
             <code>slack</code> goes on the <code>spread</code>.
             <code>Slack.start()</code> is the default and leaves spare room
             after the last item. <code>Slack.even()</code> shares it between the
-            gaps, up to their largest size. In a tidy tree one gap can be in
-            several constraints, and sharing evenly there needs more than this.
+            gaps. In a tidy tree one gap can be in several constraints, and
+            sharing evenly there needs more than this.
           </p>
         </section>
         <h2 id="examples">Examples</h2>
@@ -3407,15 +3418,19 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">const waffle = (cols) =&gt;</span><span class="ln">  chart(seafood, { axes: true })</span><span class="ln">    .flow(</span><span class="ln">      spread({ by: "lake", spacing: 12, dir: "x" }),</span><span class="ln">      derive((rows) =&gt; rows.flatMap((d) =&gt; repeat(d, "count"))),</span><span class="ln">      stack({ by: chunk(cols), dir: "y" }), // rows on top of each other</span><span class="ln">      stack({ dir: "x" }) // cells side by side</span><span class="ln">    )</span><span class="ln">    .mark(rect({ h: datum(cols), aspectRatio: 1, fill: "species" }));</span><span class="ln"></span><span class="ln">// one choice, of the whole chart</span><span class="ln">layer([firstFit([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(waffle))]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">const waffle = (cols) =&gt;</span><span class="ln">  chart(seafood, { axes: true })</span><span class="ln">    .flow(</span><span class="ln">      spread({ by: "lake", spacing: 12, dir: "x" }),</span><span class="ln">      derive((rows) =&gt; rows.flatMap((d) =&gt; repeat(d, "count"))),</span><span class="ln">      stack({ by: chunk(cols), dir: "y" }), // rows on top of each other</span><span class="ln">      stack({ dir: "x" }) // cells side by side</span><span class="ln">    )</span><span class="ln">    .mark(rect({ h: datum(cols), aspectRatio: 1, fill: "species" }));</span><span class="ln"></span><span class="ln">// one choice, of the whole chart</span><span class="ln">layer([firstFit([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1], waffle)]);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">def waffle(cols):</span><span class="ln">    return (</span><span class="ln">        chart(seafood, axes=True)</span><span class="ln">        .flow(</span><span class="ln">            spread(by="lake", spacing=12, dir="x"),</span><span class="ln">            derive(</span><span class="ln">                lambda rows: [</span><span class="ln">                    cell for d in rows for cell in repeat(d, "count")</span><span class="ln">                ]</span><span class="ln">            ),</span><span class="ln">            stack(by=chunk(cols), dir="y"),</span><span class="ln">            stack(dir="x"),</span><span class="ln">        )</span><span class="ln">        .mark(rect(h=datum(cols), aspect_ratio=1, fill="species"))</span><span class="ln">    )</span><span class="ln"></span><span class="ln"></span><span class="ln"># one choice, of the whole chart</span><span class="ln">layer([first_fit([waffle(cols) for cols in range(12, 0, -1)])])</span></code></pre>
+            ><code data-lang="python"><span class="ln">def waffle(cols):</span><span class="ln">    return (</span><span class="ln">        chart(seafood, axes=True)</span><span class="ln">        .flow(</span><span class="ln">            spread(by="lake", spacing=12, dir="x"),</span><span class="ln">            derive(</span><span class="ln">                lambda rows: [</span><span class="ln">                    cell for d in rows for cell in repeat(d, "count")</span><span class="ln">                ]</span><span class="ln">            ),</span><span class="ln">            stack(by=chunk(cols), dir="y"),</span><span class="ln">            stack(dir="x"),</span><span class="ln">        )</span><span class="ln">        .mark(rect(h=datum(cols), aspect_ratio=1, fill="species"))</span><span class="ln">    )</span><span class="ln"></span><span class="ln"></span><span class="ln"># one choice, of the whole chart</span><span class="ln">layer([first_fit(range(12, 0, -1), waffle)])</span></code></pre>
           </details>
           <div class="note">
             <ul>
+              <li>
+                <code>firstFit(values, make)</code> is new. On main it is
+                written <code>firstFit(values.map(make))</code>.
+              </li>
               <li>
                 The y scale is the same for every number of columns, so the
                 widest rows that fit have the largest cells. That is why
@@ -3475,15 +3490,16 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">const dots = (width) =&gt;</span><span class="ln">  chart(buses, { axes: { x: true } })</span><span class="ln">    .flow(</span><span class="ln">      // each time moves to the middle of its bin</span><span class="ln">      derive((rows) =&gt;</span><span class="ln">        rows.map((d) =&gt; ({</span><span class="ln">          minutes: (Math.floor(d.minutes / width) + 0.5) * width,</span><span class="ln">        }))</span><span class="ln">      ),</span><span class="ln">      scatter({ by: "minutes", x: "minutes", alignment: "end" }),</span><span class="ln">      spread({ dir: "y", spacing: 0 })</span><span class="ln">    )</span><span class="ln">    .mark(ellipse({ w: datum(width), aspectRatio: 1, fill: "steelblue" }));</span><span class="ln"></span><span class="ln">// 3, 2.9, ..., 0.2 minutes</span><span class="ln">const widths = Array.from({ length: 29 }, (_, i) =&gt; (30 - i) / 10);</span><span class="ln">layer([firstFit(widths.map(dots))]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">const dots = (width) =&gt;</span><span class="ln">  chart(buses, { axes: { x: true } })</span><span class="ln">    .flow(</span><span class="ln">      // each time moves to the middle of its bin</span><span class="ln">      derive((rows) =&gt;</span><span class="ln">        rows.map((d) =&gt; ({</span><span class="ln">          minutes: (Math.floor(d.minutes / width) + 0.5) * width,</span><span class="ln">        }))</span><span class="ln">      ),</span><span class="ln">      scatter({ by: "minutes", x: "minutes", alignment: "end" }),</span><span class="ln">      spread({ dir: "y", spacing: 0 })</span><span class="ln">    )</span><span class="ln">    .mark(circle({ w: datum(width), fill: "steelblue" }));</span><span class="ln"></span><span class="ln">// 3, 2.9, ..., 0.2 minutes</span><span class="ln">const widths = Array.from({ length: 29 }, (_, i) =&gt; (30 - i) / 10);</span><span class="ln">layer([firstFit(widths, dots)]);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">def dots(width):</span><span class="ln">    # each time moves to the middle of its bin</span><span class="ln">    bins = derive(</span><span class="ln">        lambda rows: [</span><span class="ln">            {"minutes": (d["minutes"] // width + 0.5) * width} for d in rows</span><span class="ln">        ]</span><span class="ln">    )</span><span class="ln">    return (</span><span class="ln">        chart(buses, axes={"x": True})</span><span class="ln">        .flow(</span><span class="ln">            bins,</span><span class="ln">            scatter(by="minutes", x="minutes", alignment="end"),</span><span class="ln">            spread(dir="y", spacing=0),</span><span class="ln">        )</span><span class="ln">        .mark(ellipse(w=datum(width), aspect_ratio=1, fill="steelblue"))</span><span class="ln">    )</span><span class="ln"></span><span class="ln"></span><span class="ln"># 3, 2.9, ..., 0.2 minutes</span><span class="ln">layer([first_fit([dots((30 - i) / 10) for i in range(29)])])</span></code></pre>
+            ><code data-lang="python"><span class="ln">def dots(width):</span><span class="ln">    # each time moves to the middle of its bin</span><span class="ln">    bins = derive(</span><span class="ln">        lambda rows: [</span><span class="ln">            {"minutes": (d["minutes"] // width + 0.5) * width} for d in rows</span><span class="ln">        ]</span><span class="ln">    )</span><span class="ln">    return (</span><span class="ln">        chart(buses, axes={"x": True})</span><span class="ln">        .flow(</span><span class="ln">            bins,</span><span class="ln">            scatter(by="minutes", x="minutes", alignment="end"),</span><span class="ln">            spread(dir="y", spacing=0),</span><span class="ln">        )</span><span class="ln">        .mark(circle(w=datum(width), fill="steelblue"))</span><span class="ln">    )</span><span class="ln"></span><span class="ln"></span><span class="ln"># 3, 2.9, ..., 0.2 minutes</span><span class="ln">widths = [(30 - i) / 10 for i in range(29)]</span><span class="ln">layer([first_fit(widths, dots)])</span></code></pre>
           </details>
           <div class="note">
             <ul>
+              <li><code>firstFit(values, make)</code> is new here too.</li>
               <li>
                 It is the waffle with a number axis turned on its side. There a
                 cell is as tall as its row is worth. Here a dot is as wide as
@@ -3901,19 +3917,19 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">layer({ w: 330, cost: [Cost.overflow(), Cost.badness()] }, [</span><span class="ln">  spread(</span><span class="ln">    {</span><span class="ln">      dir: "x",</span><span class="ln">      spacing: clamp(3.3, 6.6, Infinity),</span><span class="ln">      slack: Slack.even(),</span><span class="ln">      wrap: true,</span><span class="ln">    },</span><span class="ln">    words.map((word) =&gt; text({ text: word }))</span><span class="ln">  ),</span><span class="ln">]);</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">layer({ w: 330, cost: [Cost.overflow(), Cost.badness({ ideal: 6.6 })] }, [</span><span class="ln">  spread(</span><span class="ln">    { dir: "x", spacing: atLeast(3.3), slack: Slack.even(), wrap: true },</span><span class="ln">    words.map((word) =&gt; text({ text: word }))</span><span class="ln">  ),</span><span class="ln">]);</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        spread(</span><span class="ln">            [text(text=word) for word in words],</span><span class="ln">            dir="x",</span><span class="ln">            spacing=clamp(3.3, 6.6, inf),</span><span class="ln">            slack=Slack.even(),</span><span class="ln">            wrap=True,</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    w=330,</span><span class="ln">    cost=[Cost.overflow(), Cost.badness()],</span><span class="ln">)</span></code></pre>
+            ><code data-lang="python"><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        spread(</span><span class="ln">            [text(text=word) for word in words],</span><span class="ln">            dir="x",</span><span class="ln">            spacing=at_least(3.3),</span><span class="ln">            slack=Slack.even(),</span><span class="ln">            wrap=True,</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    w=330,</span><span class="ln">    cost=[Cost.overflow(), Cost.badness(ideal=6.6)],</span><span class="ln">)</span></code></pre>
           </details>
           <div class="note">
             <ul>
               <li>The last row is not stretched.</li>
               <li>
-                <code>Cost.badness()</code> charges for how far a gap is from
-                the size it would like to be. A tight row is measured against
+                <code>Cost.badness()</code> charges for how far the gaps of a
+                row are from <code>ideal</code>. A tight row is measured against
                 the smallest gap. A loose row is measured against half the gap,
                 as in TeX's default fonts.
               </li>
@@ -4884,12 +4900,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">const tree = (t, width) =&gt; {</span><span class="ln">  const label = text({ text: t.name, wrap: { w: width } });</span><span class="ln">  if (!t.children) return label;</span><span class="ln">  const kids = spread(</span><span class="ln">    { dir: "x", spacing: Spacing.contour(atLeast(12)), alignment: "start" },</span><span class="ln">    t.children.map((child) =&gt; tree(child, width))</span><span class="ln">  );</span><span class="ln">  // the label is over the middle of its first and last child</span><span class="ln">  return under(label, kids);</span><span class="ln">};</span><span class="ln"></span><span class="ln">// one choice, of the whole tree</span><span class="ln">bestFit([180, 110, 70].map((width) =&gt; tree(fishFamilies, width)));</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">const tree = (t, width) =&gt; {</span><span class="ln">  const label = text({ text: t.name, wrap: { w: width } });</span><span class="ln">  if (!t.children) return label;</span><span class="ln">  const kids = spread(</span><span class="ln">    { dir: "x", spacing: Spacing.contour(atLeast(12)), alignment: "start" },</span><span class="ln">    t.children.map((child) =&gt; tree(child, width))</span><span class="ln">  );</span><span class="ln">  // the label is over the middle of its first and last child</span><span class="ln">  return under(label, kids);</span><span class="ln">};</span><span class="ln"></span><span class="ln">// one choice, of the whole tree</span><span class="ln">bestFit([180, 110, 70], (width) =&gt; tree(fishFamilies, width));</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">def tree(t, width):</span><span class="ln">    label = text(text=t.name, wrap={"w": width})</span><span class="ln">    if not t.children:</span><span class="ln">        return label</span><span class="ln">    kids = spread(</span><span class="ln">        [tree(c, width) for c in t.children],</span><span class="ln">        dir="x",</span><span class="ln">        spacing=Spacing.contour(at_least(12)),</span><span class="ln">        alignment="start",</span><span class="ln">    )</span><span class="ln">    # the label is over the middle of its first and last child</span><span class="ln">    return under(label, kids)</span><span class="ln"></span><span class="ln"></span><span class="ln"># one choice, of the whole tree</span><span class="ln">best_fit([tree(fish_families, width) for width in [180, 110, 70]])</span></code></pre>
+            ><code data-lang="python"><span class="ln">def tree(t, width):</span><span class="ln">    label = text(text=t.name, wrap={"w": width})</span><span class="ln">    if not t.children:</span><span class="ln">        return label</span><span class="ln">    kids = spread(</span><span class="ln">        [tree(c, width) for c in t.children],</span><span class="ln">        dir="x",</span><span class="ln">        spacing=Spacing.contour(at_least(12)),</span><span class="ln">        alignment="start",</span><span class="ln">    )</span><span class="ln">    # the label is over the middle of its first and last child</span><span class="ln">    return under(label, kids)</span><span class="ln"></span><span class="ln"></span><span class="ln"># one choice, of the whole tree</span><span class="ln">best_fit([180, 110, 70], lambda width: tree(fish_families, width))</span></code></pre>
           </details>
           <div class="note">
             <ul>
@@ -4965,8 +4981,10 @@
                 nothing.
               </li>
               <li>
-                The term charges for every box that is not the root. How a term
-                names the boxes it means is not designed yet.
+                The term charges for every box inside the layer, not only the
+                three panels. If a panel held smaller boxes, e.g., wrapped
+                labels, it would charge for them too. A term has to be able to
+                say which boxes it means, and that is not designed yet.
               </li>
             </ul>
           </div>

@@ -95,7 +95,7 @@ The proposed default is now the largest scale first, then the fewest new rows, t
 
 Code needs no `br` from the user. A broken call is a column, with whatever follows it passed down to its last row. That gave the same text as `br` on 1794 of 1794 random calls that fit. On 206 that overflow, 106 differ; overflow is charged again for each nested box. The same shows in `wrap` against its long form (every way to break, listed): with each row in a box, 1387 of 1387 that fit agree and 0 of 113 that overflow; with rows as plain text, all 1500 agree.
 
-The syntax for a loose gap is `clamp(least, size, most)`, with `atLeast(n)` short for `clamp(n, n, Infinity)`. In the solver shrink is size - least, and stretch is half the size (TeX's proportion).
+The syntax for a loose gap is `atLeast(n)`, a bound and nothing more. The size a gap would like to be is in the cost, `Cost.badness({ ideal })`. `badnessFrom` in `costs.mjs` is that term: the solver is told only the least size of each gap. The paragraph breaks into the same rows at 97 of 97 widths from 120 to 600 px (`cost-terms.mjs`).
 
 What is best is a list of terms (`inOrder` in `costs.mjs`), with no rule outside it but the order of the alternatives on a tie. `cost-terms.mjs` draws the 22 solver pictures of the page with the lists and with the costs they replace: all 22 are the same.
 

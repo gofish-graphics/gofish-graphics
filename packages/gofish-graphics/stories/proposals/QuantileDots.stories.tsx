@@ -4,7 +4,7 @@ import {
   chart,
   datum,
   derive,
-  ellipse,
+  circle,
   firstFit,
   layer,
   scatter,
@@ -51,7 +51,7 @@ const dots = (width: number) =>
       scatter({ by: "minutes", x: "minutes", alignment: "end" }),
       spread({ dir: "y", spacing: 0 })
     )
-    .mark(ellipse({ w: datum(width), aspectRatio: 1, fill: "steelblue" }));
+    .mark(circle({ w: datum(width), fill: "steelblue" }));
 
 // 3, 2.9, ..., 0.2
 const widths = Array.from({ length: 29 }, (_, i) => (30 - i) / 10);
