@@ -487,7 +487,7 @@ export function createMark<
   cfg?: MarkConfig
 ): <T extends Record<string, any>>(
   opts: DeriveMarkProps<ShapeProps, C, T> & WithEffect
-) => NameableMark<T[]>;
+) => NameableMark<readonly T[]>;
 export function createMark(
   shapeFn: any,
   channels: Record<string, any> = {},

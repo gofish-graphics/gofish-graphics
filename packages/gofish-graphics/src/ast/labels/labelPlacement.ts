@@ -11,13 +11,14 @@ import type { FontSpec } from "../../families/font";
 import { rejectChoices } from "../choice/firstFit";
 import { rejectRemovedFontOptions } from "../font";
 import type { Nodes } from "../nodeSelection";
+import type { ReadonlyRows } from "../types";
 import type { LabelBackground, LabelHalo } from "./labelNode";
 
 export type LabelAccessor<D = any> =
   | string
   | FieldExprWire
   | FieldExpr
-  | ((d: D) => string);
+  | { f(rows: ReadonlyRows<D>): string }["f"];
 
 export interface LabelOptions {
   /** Where the label goes: a position string, one spot by the mark's box

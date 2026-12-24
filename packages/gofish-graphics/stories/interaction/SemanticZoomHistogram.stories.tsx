@@ -38,7 +38,7 @@ const MASS = "Body Mass (g)";
  *  The min/max bin domain is derived from `rows` — fine here because the rows
  *  are the constant full dataset flowing through `derive`. */
 function binRows(
-  rows: typeof penguins,
+  rows: readonly (typeof penguins)[number][],
   k: number
 ): { bin: string; count: number }[] {
   const masses = rows

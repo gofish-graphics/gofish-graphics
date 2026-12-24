@@ -47,7 +47,7 @@ import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
 import { Ellipse } from "../shapes/ellipse";
 import { mapRows } from "../columns";
 import type { XYWHDims } from "../dims";
-import { Mark, MarkChild, Operator } from "../types";
+import { Mark, MarkChild, Operator, ReadonlyRow, ReadonlyRows } from "../types";
 import {
   createMark,
   reifyChildren,
@@ -209,14 +209,17 @@ function mapOperator<T, U>(
 const typeLikeChartData = async <U>(out: U[], input: unknown): Promise<U[]> =>
   (await applySchema(out as any[], getColumnTypes(input))) as U[];
 
+/** `fn` is typed as a method: see {@link ReadonlyRows}. */
 export function derive<T, U>(
-  fn: (rows: T[]) => U[] | Promise<U[]>
+  fn: {
+    f(rows: ReadonlyRows<T[]>): readonly U[] | Promise<readonly U[]>;
+  }["f"]
 ): Operator<T[], U[]> {
   // The function body is not serializable; the frontend-IR emitter sees
   // an opaque `{ type: "derive" }`. The Python-bridge widget emits its own
   // `{ type: "derive", lambdaId }` shape.
   return mapOperator(
-    (rows: T[]) => fn(rows),
+    (rows: T[]) => fn(rows as ReadonlyRows<T[]>) as U[] | Promise<U[]>,
     { type: "derive", opts: {} },
     typeLikeChartData
   );
@@ -242,7 +245,9 @@ export function derive<T, U>(
  * hand-written predicate is a live JS callback with no JSON form, so that
  * filter carries `derive`'s opaque `{ type: "derive" }` tag.
  */
-export function filter<T>(pred: (row: T) => boolean): Operator<T[], T[]> {
+export function filter<T>(
+  pred: { f(row: ReadonlyRow<T>): boolean }["f"]
+): Operator<T[], T[]> {
   const predicate = predicateWire(pred);
   return mapOperator<T[], T[]>(
     (d) => {
@@ -278,7 +283,7 @@ export const repeat = <T, K extends keyof T>(
  *  total adds the column, so its unit must add up (`sumIn`), as for
  *  `field(...).normalize()`. */
 export const normalize = <T, K extends keyof T>(
-  data: T[],
+  data: readonly T[],
   field: K & (T[K] extends number ? K : never)
 ): T[] => {
   const column = field as string;
@@ -318,7 +323,7 @@ export type KdeOptions = {
  */
 export const kde =
   (column: string, options: KdeOptions = {}) =>
-  <T>(rows: T[]): Record<string, unknown>[] => {
+  <T>(rows: readonly T[]): Record<string, unknown>[] => {
     if (rows.length === 0) return [];
     const records = rows as unknown as (Record<string, unknown> | null)[];
     const first = records.find((r) => r != null) ?? {};
@@ -450,7 +455,7 @@ export function join<
   L extends Record<string, any>,
   R extends Record<string, any>,
 >(
-  right: R[],
+  right: readonly R[],
   opts: { on: string | Record<string, string> }
 ): Operator<L[], (L & R)[]> {
   const [leftKey, rightKey] = joinKeys(opts.on);
