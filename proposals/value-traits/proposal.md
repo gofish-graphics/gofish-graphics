@@ -1,8 +1,8 @@
-# Positions, ends and loops: the missing traits of a value
+# Points, ends and loops: the missing traits of a value
 
-**In short.** Three facts about numbers are missing: a value can be a position with no zero, a space can have ends, and its ends can be joined. I recommend writing them the way main writes order and sums: the `domain` says which values exist, and the `traits` say how they behave. That adds two traits, `Trait.position()` and `Trait.cyclic()`, and one domain, `Domain.continuous({ min, max })`.
+**In short.** Three facts about numbers are missing: a value can be a point with no zero, a space can have ends, and its ends can be joined. They are written the way main writes order and sums: the `domain` says which values exist, and the `traits` say how they behave. That adds two traits, `Trait.point()` and `Trait.cyclic()`, and one domain, `Domain.continuous({ min, max })`.
 
-This is Claude’s proposal of 2026-12-24 and it is unsigned. Nothing in it is built.
+This is Claude’s proposal of 2026-12-24. Josh chose traits over the other two approaches, and the word `point`. Section 9 lists what is still open. Nothing is built yet.
 
 ## 1. The example: one weather station
 
@@ -10,18 +10,18 @@ A small table needs every missing fact at once, so it is a good test of a spelli
 
 | Column     | Example  | Kind             | What main cannot say               |
 | ---------- | -------- | ---------------- | ---------------------------------- |
-| `temp`     | 10 °C    | position         | that 0 °C is not “none”            |
+| `temp`     | 10 °C    | point            | that 0 °C is not “none”            |
 | `wind`     | 350°     | angle            | that 0° and 360° are one direction |
 | `point`    | N, NE, E | levels in a loop | that NW is next to N               |
 | `humidity` | 0.42     | size             | that it stops at 1                 |
 | `rain`     | 12 mm    | size             | that it cannot be below 0          |
 
-Terms used below. A **position** has gaps but no zero. A **size** has a zero at its end. A **vector** has a zero inside, so it can be negative. The Hierarchy tab of the [GoFish Type System page](https://claude.ai/artifact/AofV4dWnFyeZiFunfxKjKs) shows how they fit together.
+Terms used below. A **point** has gaps but no zero. A **size** has a zero at its end. A **vector** has a zero inside, so it can be negative. The Hierarchy tab of the [GoFish Type System page](https://claude.ai/artifact/AofV4dWnFyeZiFunfxKjKs) shows how they fit together.
 
 ## 2. The recommendation
 
 ```js
-const Celsius = Unit("°C", { traits: [Trait.position()] });
+const Celsius = Unit("°C", { traits: [Trait.point()] });
 
 const Degrees = Unit("°", {
   domain: Domain.continuous({ min: 0, max: 360 }),
@@ -42,7 +42,7 @@ const Millimeters = Unit("mm", {
 ```
 
 ```python
-Celsius = Unit("°C", traits=[Trait.position()])
+Celsius = Unit("°C", traits=[Trait.point()])
 
 Degrees = Unit(
     "°",
@@ -62,7 +62,7 @@ Millimeters = Unit(
 )
 ```
 
-- **`Trait.position()`** says the values have no zero. Their gaps are in a unit of their own, `Δ°C`, which adds up. GoFish makes that unit, as Pint does. To name it yourself, write `Trait.position({ difference: CelsiusChange })`.
+- **`Trait.point()`** says the values have no zero. Their gaps are in a unit of their own, `Δ°C`, which adds up. GoFish makes that unit, as Pint does. To name it yourself, write `Trait.point({ difference: CelsiusChange })`.
 - **`Trait.cyclic()`** says the two ends of the domain are joined. It is one trait for numbers and for levels. The period is the length of the domain, so nobody writes it twice.
 - **`Domain.continuous({ min, max })`** gives the ends. Leave one out if there is no end on that side.
 
@@ -95,7 +95,7 @@ Most tables can skip this. The rows already show that profit goes below 0, and t
 
 ## 3. What each fact changes
 
-### A position has no bar from zero, and can have a bar between two positions
+### A point has no bar from zero, and can have a bar between two points
 
 **A bar from 0 °C** (would be refused). Tuesday looks twice as warm as Monday, and in °F it does not. Main draws it.
 
@@ -115,7 +115,7 @@ chart(typed(noon, { values: { celsius: Celsius } }))
 )
 ```
 
-**A bar from the low to the high** (draws). The length is a gap between two positions, in Δ°C. It draws today and would still draw.
+**A bar from the low to the high** (draws). The length is a gap between two points, in Δ°C. It draws today and would still draw.
 
 ![A bar from the low to the high](temp-ranges.png)
 
@@ -133,7 +133,7 @@ chart(typed(ranges, { values: { low: Celsius, high: Celsius } }))
 )
 ```
 
-The message would be: `rect needs a length for h, but “celsius” is a position in °C, so a bar from 0 means nothing. Draw a dot at it (y: "celsius"), or a bar between two positions (y, y2).`
+The message would be: `rect needs a length for h, but “celsius” is a point in °C, so a bar from 0 means nothing. Draw a dot at it (y: "celsius"), or a bar between two points (y, y2).`
 
 ### A loop closes, on numbers and on names
 
@@ -295,16 +295,16 @@ On an axis that has ends of its own, the column must fit. Profit on a radius is 
 
 ## 4. What others do
 
-| System                                                                                                         | What you write                                                                                                                                                    | What it teaches                                                                                 |
-| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [Pint](https://pint.readthedocs.io/en/0.17/_sources/nonmult.rst.txt)                                           | `Q_(25.4, ureg.degC) - Q_(10., ureg.degC)` gives `delta_degree_Celsius`. Adding two °C is an error.                                                               | The unit of a gap can be made for you. This is why `difference` is optional here.               |
-| [uom](https://docs.rs/crate/uom/0.38.0/source/src/si/temperature_interval.rs) (Rust)                           | two types, `ThermodynamicTemperature` and `TemperatureInterval`. The sum of the two is a temperature.                                                             | position + vector = position, as a type rule                                                    |
-| [CF conventions](https://cfconventions.org/cf-conventions/conformance.html) (climate data)                     | `units_metadata = "temperature: on_scale"` or `"temperature: difference"`                                                                                         | °C alone is ambiguous even to experts, so they state it beside the unit                         |
-| Lean’s mathlib                                                                                                 | `AddTorsor` for positions, and [`AddCircle p`](https://leanprover-community.github.io/mathlib_docs/topology/instances/add_circle) for a line with its ends joined | a loop is a different space, made from the line and a length                                    |
-| [ggperiodic](https://www.stats.bris.ac.uk/R/web/packages/ggperiodic/vignettes/wraping-around-ggplot2.html) (R) | `periodic(Z, x = c(0, 360))`                                                                                                                                      | the closest match: it states a loop by its two ends, on the data, and ggplot2 then wraps around |
-| [JSON Schema](https://json-schema.org/understanding-json-schema/reference/numeric)                             | `minimum` and `maximum`, each on its own                                                                                                                          | an open side is left out, not written as infinity                                               |
-| Flint                                                                                                          | flags such as `zeroBaseline: arbitrary` and `domainShape: cyclic`                                                                                                 | the same facts, but the loop has no length in it. Our own Flint notes call that its weak part.  |
-| [Vega-Lite](https://vega.github.io/vega-lite/docs/scale.html)                                                  | `scale: { zero: false }` on one channel                                                                                                                           | a workaround. It turns zero off in one chart, and says nothing about the data.                  |
+| System                                                                                                         | What you write                                                                                                                                                 | What it teaches                                                                                 |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Pint](https://pint.readthedocs.io/en/0.17/_sources/nonmult.rst.txt)                                           | `Q_(25.4, ureg.degC) - Q_(10., ureg.degC)` gives `delta_degree_Celsius`. Adding two °C is an error.                                                            | The unit of a gap can be made for you. This is why `difference` is optional here.               |
+| [uom](https://docs.rs/crate/uom/0.38.0/source/src/si/temperature_interval.rs) (Rust)                           | two types, `ThermodynamicTemperature` and `TemperatureInterval`. The sum of the two is a temperature.                                                          | point + vector = point, as a type rule                                                          |
+| [CF conventions](https://cfconventions.org/cf-conventions/conformance.html) (climate data)                     | `units_metadata = "temperature: on_scale"` or `"temperature: difference"`                                                                                      | °C alone is ambiguous even to experts, so they state it beside the unit                         |
+| Lean’s mathlib                                                                                                 | `AddTorsor` for points, and [`AddCircle p`](https://leanprover-community.github.io/mathlib_docs/topology/instances/add_circle) for a line with its ends joined | a loop is a different space, made from the line and a length                                    |
+| [ggperiodic](https://www.stats.bris.ac.uk/R/web/packages/ggperiodic/vignettes/wraping-around-ggplot2.html) (R) | `periodic(Z, x = c(0, 360))`                                                                                                                                   | the closest match: it states a loop by its two ends, on the data, and ggplot2 then wraps around |
+| [JSON Schema](https://json-schema.org/understanding-json-schema/reference/numeric)                             | `minimum` and `maximum`, each on its own                                                                                                                       | an open side is left out, not written as infinity                                               |
+| Flint                                                                                                          | flags such as `zeroBaseline: arbitrary` and `domainShape: cyclic`                                                                                              | the same facts, but the loop has no length in it. Our own Flint notes call that its weak part.  |
+| [Vega-Lite](https://vega.github.io/vega-lite/docs/scale.html)                                                  | `scale: { zero: false }` on one channel                                                                                                                        | a workaround. It turns zero off in one chart, and says nothing about the data.                  |
 
 Typed systems state the fact once, on the data. Chart libraries mostly fix the axis in each chart.
 
@@ -334,14 +334,14 @@ Unit("share", domain=Domain.continuous(min=0, max=1))
 ### C. Name the kind
 
 ```js
-Unit("°C", { kind: Kind.position() });
+Unit("°C", { kind: Kind.point() });
 Unit("°", { kind: Kind.angle({ period: 360 }) });
 Unit("share", { kind: Kind.size({ max: 1 }) });
 Unit("USD", { kind: Kind.vector() });
 ```
 
 ```python
-Unit("°C", kind=Kind.position())
+Unit("°C", kind=Kind.point())
 Unit("°", kind=Kind.angle(period=360))
 Unit("share", kind=Kind.size(max=1))
 Unit("USD", kind=Kind.vector())
@@ -352,13 +352,13 @@ Unit("USD", kind=Kind.vector())
 - A price is a size that does not add, so `Kind.size()` still needs a second fact.
 - It lists the kinds where the traits compose them. A new combination would need a new kind.
 
-|                                       | A. Domain and traits               | B. Own keys                          | C. Named kinds           |
-| ------------------------------------- | ---------------------------------- | ------------------------------------ | ------------------------ |
-| New words                             | `position`, `cyclic`, `continuous` | `difference`, `period`, `continuous` | `Kind` and six members   |
-| Fits what is merged                   | yes                                | partly                               | no, it replaces `traits` |
-| A loop of numbers and a loop of names | one trait                          | two spellings                        | two spellings            |
-| Where a longitude is cut              | the domain                         | not said                             | not said                 |
-| Revenue and profit in one unit        | yes                                | yes                                  | no                       |
+|                                       | A. Domain and traits            | B. Own keys                          | C. Named kinds           |
+| ------------------------------------- | ------------------------------- | ------------------------------------ | ------------------------ |
+| New words                             | `point`, `cyclic`, `continuous` | `difference`, `period`, `continuous` | `Kind` and six members   |
+| Fits what is merged                   | yes                             | partly                               | no, it replaces `traits` |
+| A loop of numbers and a loop of names | one trait                       | two spellings                        | two spellings            |
+| Where a longitude is cut              | the domain                      | not said                             | not said                 |
+| Revenue and profit in one unit        | yes                             | yes                                  | no                       |
 
 C would win if users find “which kind is it?” much easier to answer than “which facts hold?”. The Hierarchy picture can teach that without a new API.
 
@@ -366,13 +366,13 @@ C would win if users find “which kind is it?” much easier to answer than “
 
 My last card offered a bare `Unit("USD")` that adds by default. I no longer recommend it. Main reads a bare `Unit("°C")` as “does not add”, and stories and tests rely on that to refuse stacked temperatures. Prices and ratings also have a zero and do not add. So the zero does not settle it, and forgetting `Trait.summable()` gives an error you can read, where the other default gives a wrong chart.
 
-Two new errors follow from the hierarchy, when the unit is made: `Trait.summable()` with `Trait.position()`, and with `Trait.cyclic()`. Two dates do not add, and neither do two directions.
+Two new errors follow from the hierarchy, when the unit is made: `Trait.summable()` with `Trait.point()`, and with `Trait.cyclic()`. Two dates do not add, and neither do two directions.
 
 ## 7. How it fits the rest
 
 | Part                                    | What happens                                                                                                                                                                                                                                                                                          |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Time                                    | `Unit.time()` becomes an ordinary unit with `Trait.position({ difference: Unit.duration })`. Today that is special to the engine.                                                                                                                                                                     |
+| Time                                    | `Unit.time()` becomes an ordinary unit with `Trait.point({ difference: Unit.duration })`. Today that is special to the engine.                                                                                                                                                                        |
 | Merges                                  | a mean of a cyclic column would be the circular mean, so 350° and 10° give 0°. `Merge.max` on it is refused.                                                                                                                                                                                          |
 | Color                                   | a cyclic column asks for a palette that comes back around. That can come later.                                                                                                                                                                                                                       |
 | Diverging                               | unchanged. `Trait.diverging(0)` still says where the middle is.                                                                                                                                                                                                                                       |
@@ -381,19 +381,19 @@ Two new errors follow from the hierarchy, when the unit is made: `Trait.summable
 | Saved charts and Python                 | the new facts are plain records: `HasDifference`, `HasEnds` and `HasCycle`. A record can leave out an open end, so nothing needs infinity.                                                                                                                                                            |
 | Left for later                          | units that convert ([#1142](https://github.com/gofish-graphics/gofish-graphics/issues/1142)), columns that multiply ([#1326](https://github.com/gofish-graphics/gofish-graphics/issues/1326)) and a way to override a check ([#1326](https://github.com/gofish-graphics/gofish-graphics/issues/1326)) |
 
-One thing stays fuzzy on purpose: whether `Unit("°C")` alone should ever refuse a bar. It has a zero until someone says `Trait.position()`, so an undeclared temperature still draws.
+One thing stays fuzzy on purpose: whether `Unit("°C")` alone should ever refuse a bar. It has a zero until someone says `Trait.point()`, so an undeclared temperature still draws.
 
 ## 8. The order to build it in
 
-1. `Trait.position()` and the check on lengths ([#1051](https://github.com/gofish-graphics/gofish-graphics/issues/1051), a real zero).
+1. `Trait.point()` and the check on lengths ([#1051](https://github.com/gofish-graphics/gofish-graphics/issues/1051), a real zero).
 2. `Domain.continuous`, the check that a column fits its axis, and the axis range from two ends ([#1001](https://github.com/gofish-graphics/gofish-graphics/issues/1001)).
 3. `Trait.cyclic()` on the clock, then on a line over names ([#1052](https://github.com/gofish-graphics/gofish-graphics/issues/1052), cyclic columns).
 4. The wrap on a straight axis ([#1427](https://github.com/gofish-graphics/gofish-graphics/issues/1427)). It needs a line that can be cut, so it is its own step.
 
 The first three can be one PR.
 
-## 9. For Josh to decide
+## 9. What Josh decided, and what is open
 
-1. **Traits, own keys or named kinds?** I recommend traits (A).
-2. **Is “position” the right word?** It is yours, and it matches the Hierarchy. It is also the name of the `position` operator. `Trait.point()` is the other candidate.
-3. **Should two known ends set the axis?** I recommend yes, since levels already do. It changes a chart only once its column declares both ends.
+- **Traits**, over separate keys or named kinds (2026-12-24).
+- **`Trait.point()`**, not `Trait.position()`, because “position” suggests how something is drawn (2026-12-24).
+- **Open: should two known ends set the axis?** I recommend yes, since levels already do. It changes a chart only once its column declares both ends.

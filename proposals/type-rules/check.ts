@@ -33,7 +33,7 @@ export type Axis =
   /** One length, with no place yet. */
   | { is: "amount"; of: string; value?: Value }
   /** Places on one shared scale. */
-  | { is: "positions"; of: string; unit?: string }
+  | { is: "points"; of: string; unit?: string }
   /** One slot for each value of a key, each with an axis of its own. */
   | { is: "slots"; key: string; of: Axis };
 export type Type = { x: Axis; y: Axis };
@@ -80,8 +80,8 @@ export const show = (a: Axis): string =>
     ? "·"
     : a.is === "amount"
       ? `amount(${a.of})`
-      : a.is === "positions"
-        ? `positions(${a.of})`
+      : a.is === "points"
+        ? `points(${a.of})`
         : `slots(${a.key}) of ${show(a.of)}`;
 const core = (a: Axis): Axis => (a.is === "slots" ? core(a.of) : a);
 
@@ -163,9 +163,9 @@ export function check(spec: Spec, table: Table): Result {
             ? `. The gap between two of them is an amount, in ${size.value.gap}.`
             : ".")
       );
-    // A length from 0 is compared with other lengths. An interval is two positions.
+    // A length from 0 is compared with other lengths. An interval is two points.
     if (size && !at) lengths[d] = true;
-    if (at) return { is: "positions", of: at.of, unit: at.value?.unit }; // point + amount = point
+    if (at) return { is: "points", of: at.of, unit: at.value?.unit }; // point + amount = point
     if (size) return { is: "amount", ...size };
     return { is: "blank" };
   };
@@ -173,11 +173,11 @@ export function check(spec: Spec, table: Table): Result {
   trace.push(`${m.type}: x ${show(t.x)}, y ${show(t.y)}`);
 
   /** Several children on one shared scale: amounts get a common 0, and are read
-   *  as positions from it. If the data says the amount is the same for all of them
+   *  as points from it. If the data says the amount is the same for all of them
    *  (its merge along the key is `constant`), they still have one amount. */
   const share = (a: Axis, key?: string): Axis =>
     a.is === "amount" && a.value?.merge?.[key ?? ""] !== "constant"
-      ? { is: "positions", of: a.of, unit: a.value?.unit }
+      ? { is: "points", of: a.of, unit: a.value?.unit }
       : a;
 
   // Axis types come up, innermost operator first.
@@ -202,7 +202,7 @@ export function check(spec: Spec, table: Table): Result {
         err(
           "stack",
           `stack({ by: "${op.by}" }) adds amounts, but on ${d} each part is ` +
-            (a.is === "positions"
+            (a.is === "points"
               ? `${show(a)}: several marks on one scale, whose reach is the largest of them and not a total.`
               : a.is === "blank"
                 ? "a fixed size that stands for no data. For parts laid end to end, use spread({ spacing: 0 })."
@@ -219,7 +219,7 @@ export function check(spec: Spec, table: Table): Result {
       const position = (e: Dir): Axis => {
         const v = read(op[e]);
         if (v === undefined) return share(t[e]);
-        return { is: "positions", of: v.of, unit: v.value?.unit }; // point + amount = point
+        return { is: "points", of: v.of, unit: v.value?.unit }; // point + amount = point
       };
       t = { x: position("x"), y: position("y") };
     } else t = { x: share(t.x), y: share(t.y) };
@@ -267,7 +267,7 @@ export function check(spec: Spec, table: Table): Result {
   for (const d of ["x", "y"] as const) {
     const a = core(t[d]);
     const v =
-      a.is === "positions"
+      a.is === "points"
         ? Object.values(table.values).find(
             (w) => w.unit === a.unit && w.kind === "loop"
           )
@@ -275,7 +275,7 @@ export function check(spec: Spec, table: Table): Result {
     if (v && !coord[d].loops)
       note(
         "coord",
-        `${a.is === "positions" ? a.of : ""} comes around again, and a straight ${d} axis cuts it: its two ends are the same place.`
+        `${a.is === "points" ? a.of : ""} comes around again, and a straight ${d} axis cuts it: its two ends are the same place.`
       );
   }
   return { type: t, trace, found };

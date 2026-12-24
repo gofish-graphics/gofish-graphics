@@ -21,7 +21,7 @@ const rotate: Change = (v) => turn(v + 90);
 const kinds: Record<string, { free: Change[]; sample: number[] }> = {
   name: { free: [shuffle, uneven, shift, stretch], sample: [3, 5, 11] },
   level: { free: [uneven, shift, stretch], sample: [3, 5, 11] },
-  position: { free: [shift, stretch], sample: [-4, 5, 11] },
+  point: { free: [shift, stretch], sample: [-4, 5, 11] },
   size: { free: [stretch], sample: [3, 5, 11] },
   vector: { free: [stretch], sample: [-4, 5, 11] },
   angle: { free: [rotate], sample: [350, 10, 100] },
@@ -51,11 +51,11 @@ for (const [kind, { free, sample }] of Object.entries(kinds)) {
   console.log(`${kind.padEnd(9)}| ${answers.join(" | ")}`);
 }
 
-// A log takes sizes to positions, and factors to vectors.
+// A log takes sizes to points, and factors to vectors.
 const sizes = [10, 100, 1000];
 const logs = (k: number) => sizes.map((v) => Math.log10(v * k));
 console.log(
-  `log of a size, in cents instead of dollars: ${logs(1).map((v) => v.toFixed(2))} -> ${logs(100).map((v) => v.toFixed(2))} (a shift, so a position)`
+  `log of a size, in cents instead of dollars: ${logs(1).map((v) => v.toFixed(2))} -> ${logs(100).map((v) => v.toFixed(2))} (a shift, so a point)`
 );
 const factors = sizes.slice(1).map((v, i) => Math.log10(v / sizes[i]!));
 const factorsInCents = sizes

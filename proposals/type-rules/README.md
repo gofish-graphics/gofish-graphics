@@ -12,7 +12,7 @@ proposal itself is the Hierarchy and Rules tabs of the
   the counts say what the rules cover, not how often the errors happen.
 - `laws.ts` draws small charts and checks which claims survive a change that
   should not matter, such as °C to °F, and which laws the operators keep.
-- `hierarchy.ts` derives which questions a name, level, angle, position, size and
+- `hierarchy.ts` derives which questions a name, level, angle, point, size and
   vector can each answer, from the changes that do not matter to them.
 - `coords.ts` measures what each coordinate system does to equal lengths and
   areas.
