@@ -709,7 +709,7 @@ export async function layout(
     sides: [read[0].side, read[1].side],
     labelSettings: labelRowSettingsOf(read, contexts.session),
     labelFit: [read[0].fit, read[1].fit],
-    wrapLabel: (label, id) => {
+    wrapLabel: (label, owner, id) => {
       const line = contexts.session.straightline;
       if (line === undefined)
         throw new Error(

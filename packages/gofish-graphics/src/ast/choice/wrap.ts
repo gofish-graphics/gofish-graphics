@@ -138,14 +138,16 @@ export function rowsIn(
 }
 
 /** Put the parts of `n`, which asks to wrap, in the rows `line` gives it. `id`
- *  is the wrap's name. */
+ *  is the wrap's name. `within` is a node of the tree in the solve it is part
+ *  of: `n` itself, or what a label is made for before it is in the tree. */
 export function wrapNode(
   n: GoFishNode,
   line: Straightline,
-  id: string
+  id: string,
+  within: GoFishNode = n
 ): void | Promise<void> {
   const request = n.wrapRequest!;
-  const { rows, places } = rowsIn(line, id, request, solveOf(n));
+  const { rows, places } = rowsIn(line, id, request, solveOf(within));
   request.places = places;
   return request.lay(rows);
 }

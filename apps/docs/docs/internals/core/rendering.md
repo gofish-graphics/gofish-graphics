@@ -757,8 +757,10 @@ in rows, and each place between two parts is a decision with two alternatives, a
 gap or a new row. `applyWraps` asks for the decisions on the built tree, after
 the fonts are resolved and before layout, and the node becomes rows of the
 ordinary operators. The charts and legends the layout makes late are walked when
-they are made. A wrap inside an alternative of a choice is filed under the choice
-and the alternative, so each copy of one choice breaks its own rows.
+they are made. An axis's label wraps before it is in the tree, so it is part of the
+solve that the node with the axis is in. A wrap inside an alternative of a choice is
+filed under the choice and the alternative, so each copy of one choice breaks its own
+rows.
 
 **Type as large as fits.** A font size of `fr` is found by trying sizes, since type
 is not measured in proportion to its size: a system font sets large type tighter

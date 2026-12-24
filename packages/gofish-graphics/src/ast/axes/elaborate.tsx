@@ -1605,6 +1605,7 @@ function elaborationsFor(
         (label, i) =>
           options.wrapLabel?.(
             label,
+            node,
             `label.wrap ${axisName(dim)} ${placeInTree(node)}/${i}`
           )
       );
@@ -1708,9 +1709,10 @@ export type ChromeOptions = {
   /** How each axis label row is drawn. */
   labelSettings?: LabelRowSettings;
   /** Per dim, how the labels of the category row nearest the plot keep apart,
-   *  and how a label's `wrap` is settled: `id` names it. */
+   *  and how a label's `wrap` is settled: `owner` is the node whose axis it
+   *  labels, and `id` names it. */
   labelFit?: readonly [LabelFit | undefined, LabelFit | undefined];
-  wrapLabel?: (label: GoFishNode, id: string) => void;
+  wrapLabel?: (label: GoFishNode, owner: GoFishNode, id: string) => void;
   /** Per-dim per-level options, by depth, nearest the plot first: `levels`,
    *  `label.angle`, `label.align` and `divider` (see `AxisOptions.levels`);
    *  undefined = every level as inferred. */
