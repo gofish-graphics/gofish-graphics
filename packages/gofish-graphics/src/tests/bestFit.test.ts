@@ -8,11 +8,13 @@
  */
 import {
   atLeast,
+  Baseline,
   bestFit,
   chart,
   datum,
   Cost,
   derive,
+  domain,
   firstFit,
   fr,
   layer,
@@ -184,8 +186,42 @@ console.log("\n# one call is one decision");
   );
 }
 
+{
+  // Rows with no value for the key are a group of their own.
+  const some = [
+    { species: "a", lake: "A", count: 40 },
+    { species: "b", lake: null, count: 80 },
+  ];
+  const drawn = await draw(
+    bars(bestFit(["inset-left", "outset-right"], { by: "lake" }), some),
+    100,
+    60
+  );
+  check("by: a row with no value there", inBars(drawn) === "in in", drawn);
+}
+
 console.log("\n# the same in a mark position");
 {
+  // A choice for the whole chart is one decision, and each of its texts still
+  // breaks where that is best for it.
+  const names = ["Bluegill x y", "Yellow perch x y"].map((s) => ({ s }));
+  const drawn = await draw(
+    chart(names, { axes: false })
+      .flow(spread({ by: "s", dir: "y" }))
+      .mark(
+        bestFit([
+          text({ text: "s", wrap: { w: 90 } } as any),
+          rect({ w: 300, h: 9 }),
+        ])
+      ),
+    200,
+    200
+  );
+  check(
+    "each text of it breaks by itself",
+    said(drawn).join("|") === "Bluegill x y|Yellow perch|x y",
+    said(drawn)
+  );
   // A wide bar for the tall fish does not fit beside the others.
   const drawnAs = async (mark: any) =>
     rects(
@@ -321,6 +357,17 @@ console.log("\n# the solver costs what laying out every spec costs");
       w: 60 + upTo(300),
       h: 130,
     }),
+    "column labels, each with its own choice": () => ({
+      spec: chart(data(5), { axes: false })
+        .flow(spread({ by: "species", dir: "x", spacing: 6 }))
+        .mark(
+          rect({ h: "count" }).label("count", {
+            placement: () => bestFit(["inset-top", "outset-top-center"]),
+          } as any)
+        ),
+      w: 200,
+      h: 30 + upTo(150),
+    }),
     "labels on an x axis": () => ({
       spec: chart(data(4), {
         axes: { y: false, x: { label: { wrap: true, spacing: upTo(12) } } },
@@ -420,8 +467,52 @@ console.log("\n# how many layouts the solver needs");
   );
 }
 
+{
+  // Seven parts have 64 ways to break, which are all laid out where there is
+  // no description. With more, the best of what was laid out is drawn.
+  const pitched = (n: number) =>
+    layer({ w: 60 }, [
+      spread(
+        {
+          dir: "x",
+          spacing: Spacing.pitch(30, { at: "baseline" }),
+          wrap: true,
+        },
+        Array.from({ length: n }, () => rect({ w: 50, h: 5 }))
+      ),
+    ]);
+  for (const n of [7, 9]) {
+    const { value, warned } = await quietly(() => draw(pitched(n)));
+    check(
+      `${n} parts that are not described: none is past its room`,
+      rects(value).every((r) => r.x === 0) &&
+        warned.some((m) => m.includes("64")) === n > 7,
+      warned
+    );
+  }
+}
+
 console.log("\n# cost");
 {
+  // Which options are taken is part of the solve, so it has the default cost
+  // where they state none.
+  const either = await draw(
+    chart(
+      fish.slice(0, 2),
+      firstFit([
+        { axes: false, w: 300, cost: [Cost.overflow()] },
+        { axes: false, w: 120 },
+      ])
+    )
+      .flow(spread({ by: "species", dir: "y" }))
+      .mark(bestFit([rect({ w: 200, h: 10 }), rect({ w: 100, h: 10 })])),
+    150
+  );
+  check(
+    "options with a cost in one alternative only",
+    rects(either).every((r) => r.w === 100),
+    either
+  );
   const wide = () => rect({ w: 80, h: 10, fill: "red" });
   const tall = () => rect({ w: 20, h: 60, fill: "blue" });
   const pick = async (options: any) =>
@@ -545,6 +636,76 @@ console.log("\n# wrap");
     ).length > 1
   );
   check(
+    "each size stays with its child when reversed",
+    rects(
+      await draw(
+        wrapped(
+          { wrap: { cols: 3 }, reverse: true, size: [10, 20, 30] },
+          [1, 2, 3]
+        )
+      )
+    )
+      .map((r) => `${r.w}@${Math.round(r.x!)}`)
+      .join() === "3@0,2@35,1@60"
+  );
+  {
+    const beside = [text({ text: "", wrap: true } as any), "one two three"].map(
+      (t) => (typeof t === "string" ? text({ text: t, wrap: true } as any) : t)
+    );
+    check(
+      "an empty text is one empty row",
+      said(await draw(spread({ dir: "y" }, beside), 40)).length === 4
+    );
+  }
+  {
+    // On an axis where its box has no size, a text places itself.
+    const at = async (wrap: boolean) =>
+      texts(
+        await draw(
+          layer([
+            rect({ x: 0, y: 0, w: 300, h: 100 }),
+            text({ text: "Fish", x: 10, cy: 50, w: 60, wrap } as any),
+          ])
+        )
+      )
+        .map((t) => `${t.x},${t.y}`)
+        .join();
+    check(
+      "a text of one row is where it is without wrap",
+      (await at(true)) === (await at(false)),
+      [await at(true), await at(false)]
+    );
+  }
+  {
+    const rows = [1, 2, 3, 4].map((n) => ({ s: `s${n}`, n }));
+    const inside = await draw(
+      layer([
+        chart(rows, { axes: false, legend: false })
+          .flow(spread({ by: "s", dir: "x" }))
+          .mark(rect({ h: "n", fill: "s" })),
+        chart(domain("s"), { axes: false })
+          .flow(spread({ by: "s", dir: "x", spacing: 1, wrap: { cols: 2 } }))
+          .mark(rect({ w: 9, h: 9 })),
+      ]),
+      200,
+      100
+    );
+    const cells = rects(inside).filter((r) => r.w === 9);
+    check(
+      "a chart over a domain wraps",
+      new Set(cells.map((r) => r.y)).size === 2 && cells.length === 4,
+      cells
+    );
+  }
+  check(
+    "a baseline is of one row",
+    (
+      await errorOf(() =>
+        draw(wrapped({ wrap: true, baseline: Baseline.at(1, "start") }))
+      )
+    ).includes("one row")
+  );
+  check(
     "stack does not wrap",
     (
       await errorOf(() =>
@@ -614,6 +775,33 @@ console.log("\n# loose gaps and slack");
       slack: Slack.even(),
     })
   );
+  const down = async (slack: Slack.Slack) =>
+    rects(await draw(three({ dir: "y", w: undefined, h: 100, slack })))
+      .map((r) => Math.round(r.y!))
+      .join();
+  check(
+    "along y as well",
+    (await down(Slack.center())) === "29,45,61" &&
+      (await down(Slack.end())) === "58,74,90",
+    [await down(Slack.center()), await down(Slack.end())]
+  );
+  {
+    // The second child's start is where the other row starts.
+    const { value } = await quietly(() =>
+      draw(
+        spread({ dir: "y", spacing: 5, alignment: "baseline" }, [
+          rect({ w: 5, h: 5 }),
+          three({ slack: Slack.end(), baseline: Baseline.at(1, "start") }),
+        ])
+      )
+    );
+    const [mark, , second] = rects(value).map((r) => r.x);
+    check(
+      "a baseline is of the row, not of the blanks",
+      mark === second,
+      value
+    );
+  }
   const justified = await draw(
     spread(
       { dir: "x", spacing: atLeast(4), slack: Slack.even(), wrap: true },
@@ -651,6 +839,14 @@ console.log("\n# a text of fr(1)");
   check("and as its height allows", low.fontSize <= 30 && low.fontSize > 20);
   const [half] = await at({ w: 100, h: 200, font: { size: fr(0.5) } });
   check("fr(k) is k of it", near(half.fontSize, one.fontSize / 2));
+  const down = await draw(
+    spread({ dir: "y" }, [type({ w: 100 }), rect({ w: 5, h: 5 })])
+  );
+  check(
+    "a room that is not given is no limit",
+    near(texts(down)[0].fontSize, one.fontSize),
+    down
+  );
   check(
     "it needs a box",
     (await errorOf(() => at({}))).includes("needs a w or an h")
