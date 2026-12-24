@@ -176,9 +176,26 @@ export type LabelNode = {
   /** Half the width and height of a label's box (text and chrome) turned
    *  by `angle` degrees: the box a placement seats. */
   halfSize(angle: number, row?: number): HalfSize;
+  /** Pixels the chrome adds on each side of the text, per axis. */
+  pad: readonly [number, number];
   /** Whether it is placed only when it is lowered ({@link LabeledMark}). */
   onPage: boolean;
 };
+
+/** Half the width and height of the box of a label `w` by `h`, `pad` wider on
+ *  each side, turned by `angle` degrees. */
+export function labelHalfSize(
+  w: number,
+  h: number,
+  pad: readonly [number, number],
+  angle: number
+): HalfSize {
+  const hx = w / 2 + pad[0];
+  const hy = h / 2 + pad[1];
+  if (!angle) return { hx, hy };
+  const b = turnedBox({ minX: -hx, maxX: hx, minY: -hy, maxY: hy }, angle);
+  return { hx: b.maxX, hy: b.maxY };
+}
 
 /** Every label node by its node, so a check of the laid-out result can read
  *  each label's box (`choice/score.ts`). */
@@ -234,17 +251,15 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         ? [opts.background.padding, opts.background.padding]
         : (opts.background.padding ?? BACKGROUND.padding);
   // Pixels the chrome adds on each side of the text, per axis.
-  const pad = [Math.max(haloPad, bgPad[0]), Math.max(haloPad, bgPad[1])];
+  const pad: [number, number] = [
+    Math.max(haloPad, bgPad[0]),
+    Math.max(haloPad, bgPad[1]),
+  ];
   const baseAngle = opts.rotate ?? 0;
   const angle = new Float64Array(rows);
   const hidden = new Uint8Array(rows);
-  const halfSize = (angle: number, row = 0): HalfSize => {
-    const hx = texts.w[row] / 2 + pad[0];
-    const hy = texts.h[row] / 2 + pad[1];
-    if (!angle) return { hx, hy };
-    const b = turnedBox({ minX: -hx, maxX: hx, minY: -hy, maxY: hy }, angle);
-    return { hx: b.maxX, hy: b.maxY };
-  };
+  const halfSize = (angle: number, row = 0): HalfSize =>
+    labelHalfSize(texts.w[row], texts.h[row], pad, angle);
   const onPage = mark?.onPage === true;
   // The half box the layout sees: the label's own, or, for a label drawn on
   // the page inside a coordinate space, a point.
@@ -521,7 +536,15 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
       inside: mark.moves.every((move) => !move.outside),
     };
   };
-  const label: LabelNode = { node, texts, angle, hidden, halfSize, onPage };
+  const label: LabelNode = {
+    node,
+    texts,
+    angle,
+    hidden,
+    halfSize,
+    pad,
+    onPage,
+  };
   labelNodes.set(node, label);
   return label;
 }

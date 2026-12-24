@@ -23,7 +23,7 @@
  * Everything is read and written in pixels, through each placeable's
  * unoriented node (`rawPlaceable`), in the layer's frame.
  */
-import type { Placeable } from "../_node";
+import type { GoFishNode, Placeable } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { markIdOf, targetOf } from "../constraints/relationalPaint";
 import { rawPlaceable } from "../axisDirection";
@@ -67,7 +67,9 @@ import {
   type Candidate,
   type TargetShape,
 } from "./strategies";
-import type { LabelNode } from "./labelNode";
+import { labelHalfSize, type LabelNode } from "./labelNode";
+import { step } from "../../interaction/steps";
+import type { BoundingBox } from "../../util/bbox";
 
 /** How far sampled outlines may stray from the shapes they stand for, in
  *  placement and in the inside test of the auto color. */
@@ -154,157 +156,369 @@ const placedOutlines = (p: Placeable): Outline[] =>
 const markOf = (p: Placeable): unknown =>
   markIdOf(rawPlaceable(p) as unknown as GoFishAST);
 
-/** The hidden labels of one render, per call, for the one note a render
- *  prints (`reportHiddenLabels`). */
+/** The labels of a render the chooser placed and hid, per call, for the one
+ *  note it prints (`reportHiddenLabels`). */
 export type HiddenLabels = Map<string, HiddenCount>;
 type HiddenCount = { hidden: number; total: number };
 
+/**
+ * Place the labels of one layer. What the chooser reads is taken from the
+ * laid-out nodes as plain values first ({@link ChooserInput}), and what it
+ * gives ({@link Chosen}) is written into the label nodes after. So in a re-run
+ * whose marks and texts are the same it is a step of the last run
+ * (`interaction/steps.ts`), and nothing is placed again.
+ */
 export function applyLabelPlacement(
   constraint: LabelPlaceConstraint,
   targets: Map<string, Placeable>,
   keyOf: KeyOf,
   sizes: [number, number]
 ): void {
-  if (constraint.items.length === 0) return;
-  // The area the layer was given: a label the chooser places stays inside
-  // it, off the axes and titles around it. In axis order it is
-  // `[0, size]` on each axis, so in pixels its y runs up from 0 when the
-  // layer's y grows upward.
-  const [w, h] = sizes;
+  const { items, seated, direction } = constraint;
+  if (items.length === 0) return;
+  const session = items[0].node.node.getRenderSession();
+  const input = readInput(
+    items,
+    seated,
+    (ref) => {
+      const p = targets.get(keyOf(ref));
+      if (p === undefined)
+        throw new Error(`[gofish] .label(): "${ref.name}" was not laid out`);
+      return p;
+    },
+    direction,
+    sizes
+  );
+  const { held } = items[0].node.node;
+  const { labels, counts } =
+    held === undefined
+      ? choose(input)
+      : step(session.steps, held, "place", [givenBy(input)], () =>
+          choose(input)
+        );
+  items.forEach(({ node }, i) => {
+    node.angle.set(labels[i].angle);
+    node.hidden.set(labels[i].hidden);
+    node.node.seatRows(labels[i].boxes);
+  });
+  const all: HiddenLabels = (session.hiddenLabels ??= new Map());
+  for (const [call, { hidden, total }] of counts) {
+    const entry = all.get(call) ?? { hidden: 0, total: 0 };
+    entry.hidden += hidden;
+    entry.total += total;
+    all.set(call, entry);
+  }
+}
+
+/** The labels of one call on one mark node, as the chooser reads them. */
+type LabelsInput = Pick<
+  LabelPlaceItem,
+  "rows" | "placement" | "offset" | "call"
+> & {
+  /** Which mark node they are on, and which call they come from. */
+  mark: number;
+  group: number;
+  /** The size of each one's text, the pixels its chrome adds, and the angle it
+   *  has when nothing turns it. */
+  w: Float64Array;
+  h: Float64Array;
+  pad: readonly [number, number];
+  angle: number;
+};
+
+/** All the chooser reads, in pixels, in the layer's frame. */
+type ChooserInput = {
+  /** The area the layer was given: a label the chooser places stays inside it,
+   *  off the axes and titles around it. */
+  frame: BoundingBox | undefined;
+  labels: LabelsInput[];
+  /** The outlines of the marks, each about its own origin, those of one shape
+   *  once. */
+  shapes: Outline[][];
+  /** By mark node: the type its errors name, the number of its first row among
+   *  all the marks (a mark is told by its number), and for each row its shape
+   *  (-1 for one with no label) and where its origin is. */
+  marks: {
+    type: string;
+    first: number;
+    shape: Int32Array;
+    at: Float64Array;
+  }[];
+  /** What a call keeps off: outlines, and the number of the mark they are of
+   *  when it is a labeled one. */
+  avoided: { group: number; mark: number | undefined; outlines: Outline[] }[];
+  /** The boxes of the labels placed before, as x and y ranges. */
+  seated: Float64Array;
+};
+
+/** What the chooser gives: for the labels of each {@link LabelsInput}, the
+ *  angle of each, whether it is hidden, and its box (`GoFishNode.seatRows`),
+ *  and the counts of {@link HiddenLabels}. */
+type Chosen = {
+  labels: { angle: Float64Array; hidden: Uint8Array; boxes: Float64Array }[];
+  counts: HiddenLabels;
+};
+
+function readInput(
+  items: LabelPlaceItem[],
+  seated: SeatedLabel[],
+  get: (ref: ConstraintRef) => Placeable,
+  direction: 1 | -1,
+  [w, h]: [number, number]
+): ChooserInput {
+  // In axis order the area is `[0, size]` on each axis, so in pixels its y
+  // runs up from 0 when the layer's y grows upward.
   const frame =
     Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
       ? {
-          x0: 0,
-          x1: w,
-          y0: constraint.direction === 1 ? 0 : -h,
-          y1: constraint.direction === 1 ? h : 0,
+          minX: 0,
+          maxX: w,
+          minY: direction === 1 ? 0 : -h,
+          maxY: direction === 1 ? h : 0,
         }
       : undefined;
-  const inFrame = ({ box }: LabelArea) =>
-    frame === undefined ||
-    (box.minX >= frame.x0 - 0.5 &&
-      box.maxX <= frame.x1 + 0.5 &&
-      box.minY >= frame.y0 - 0.5 &&
-      box.maxY <= frame.y1 + 0.5);
-  const session = constraint.items[0].node.node.getRenderSession();
-  const hiddenLabels: HiddenLabels = (session.hiddenLabels ??= new Map());
-  const get = (ref: ConstraintRef): Placeable => {
-    const p = targets.get(keyOf(ref));
-    if (p === undefined)
-      throw new Error(`[gofish] .label(): "${ref.name}" was not laid out`);
-    return p;
-  };
 
   // Each labeled mark, read once, however many labels (each call with its own
   // ref) it has.
-  const byNode = Map.groupBy(
-    constraint.items.map((item) => {
-      const ref = rawPlaceable(get(item.target)) as unknown as GoFishRef;
-      return { item, ref, node: targetOf(ref)! };
-    }),
-    ({ node }) => node
-  );
+  const shapes = new Map<Outline[], number>();
+  const marks: ChooserInput["marks"] = [];
+  const markOfNode = new Map<GoFishNode, number>();
+  let count = 0;
+  const groups = new Map<unknown, number>();
+  const groupOf = (group: unknown) =>
+    groups.get(group) ?? (groups.set(group, groups.size), groups.size - 1);
+  const labels = items.map((item): LabelsInput => {
+    const ref = rawPlaceable(get(item.target)) as unknown as GoFishRef;
+    const node = targetOf(ref)!;
+    const known = markOfNode.get(node);
+    const index = known ?? marks.length;
+    if (known === undefined) {
+      const n = node.rowCount;
+      markOfNode.set(node, index);
+      marks.push({
+        type: node.type,
+        first: count,
+        shape: new Int32Array(n).fill(-1),
+        at: new Float64Array(2 * n),
+      });
+      count += n;
+    }
+    const mark = marks[index];
+    const { texts, pad, angle } = item.node;
+    const markAt = rowPlaceables(ref);
+    for (let k = 0; k < texts.text.length; k++) {
+      const row = item.rows?.[k] ?? 0;
+      if (mark.shape[row] >= 0) continue;
+      const { local, at } = PlacedOutlines.of(markAt(row));
+      let shape = shapes.get(local);
+      if (shape === undefined) shapes.set(local, (shape = shapes.size));
+      mark.shape[row] = shape;
+      mark.at.set(at, 2 * row);
+    }
+    return {
+      mark: index,
+      rows: item.rows,
+      group: groupOf(item.group),
+      placement: item.placement,
+      offset: item.offset,
+      call: item.call,
+      w: texts.w,
+      h: texts.h,
+      pad,
+      angle: angle[0],
+    };
+  });
 
-  let tallest = 4;
-  for (const { node } of constraint.items)
-    tallest = maxOf([tallest, ...node.texts.h]);
+  // Each call's avoided nodes, each once per call.
+  const avoided: ChooserInput["avoided"] = [];
+  const seen = new Map<number, Set<unknown>>();
+  const numbers = new Map<unknown, number>();
+  if (items.some(({ avoiding }) => avoiding.length > 0))
+    for (const [node, index] of markOfNode)
+      for (let row = 0; row < node.rowCount; row++)
+        numbers.set(node.rowId(row), marks[index].first + row);
+  for (const item of items) {
+    const group = groupOf(item.group);
+    const own = seen.get(group) ?? new Set();
+    seen.set(group, own);
+    for (const ref of item.avoiding) {
+      const p = get(ref);
+      const id = markOf(p);
+      if (own.has(id)) continue;
+      own.add(id);
+      avoided.push({
+        group,
+        mark: numbers.get(id),
+        outlines: placedOutlines(p),
+      });
+    }
+  }
+
+  // The labels placed before this step; a hidden one takes no room.
+  const boxes: number[] = [];
+  for (const { ref, label } of seated) {
+    const p = rawPlaceable(get(ref));
+    for (let row = 0; row < label.texts.text.length; row++) {
+      if (label.hidden[row]) continue;
+      for (const { min, max } of p.rowDims(row))
+        boxes.push(min ?? NaN, max ?? NaN);
+    }
+  }
+  return {
+    frame,
+    labels,
+    shapes: [...shapes.keys()],
+    marks,
+    avoided,
+    seated: Float64Array.from(boxes),
+  };
+}
+
+/** `input` as a step of a run is given it: a record that is the same as
+ *  another when they hold the same. Its outlines are in one list, each with its
+ *  points in one array, since a run reads records to a depth. */
+const givenBy = ({ shapes, avoided, ...rest }: ChooserInput) => {
+  const lists = [...shapes, ...avoided.map(({ outlines }) => outlines)];
+  return {
+    ...rest,
+    outlines: lists.flat().map(({ points, ...outline }) => ({
+      ...outline,
+      points: Float64Array.from(points.flat()),
+    })),
+    lengths: lists.map(({ length }) => length),
+    avoided: avoided.map(({ group, mark }) => [group, mark]),
+  };
+};
+
+/** Place the labels of `input`. */
+function choose(input: ChooserInput): Chosen {
+  const { frame, shapes } = input;
+  const inFrame = ({ box }: LabelArea) =>
+    frame === undefined ||
+    (box.minX >= frame.minX - 0.5 &&
+      box.maxX <= frame.maxX + 0.5 &&
+      box.minY >= frame.minY - 0.5 &&
+      box.maxY <= frame.maxY + 0.5);
+
+  const tallest = input.labels.reduce((t, { h }) => maxOf([t, ...h]), 4);
   const cell = Math.max(16, 4 * tallest);
   const grid = new ObstacleGrid(cell);
   // What marks of one shape draw, once.
-  const pieces = new Map<readonly Outline[], ObstacleGrid>();
-  const piecesOf = (outlines: readonly Outline[]): ObstacleGrid => {
+  const pieces = new Map<Outline[], ObstacleGrid>();
+  const piecesOf = (outlines: Outline[]): ObstacleGrid => {
     let own = pieces.get(outlines);
     if (own === undefined)
       pieces.set(outlines, (own = drawingPieces(outlines, cell)));
     return own;
   };
 
-  // Where each label goes, for each label node (`GoFishNode.seatRows`).
-  const seats = new Map(
-    constraint.items.map(({ node }) => [
-      node,
-      new Float64Array(4 * node.texts.text.length),
-    ])
-  );
+  const chosen = input.labels.map(({ w, angle }) => ({
+    angle: new Float64Array(w.length).fill(angle),
+    hidden: new Uint8Array(w.length),
+    boxes: new Float64Array(4 * w.length),
+  }));
+  const counts: HiddenLabels = new Map();
+  // The counts of the labels of a call at a strategy. Labels come in runs of
+  // the same two, so the last one is at hand.
+  let counted: { call: string; kind: string; entry: HiddenCount } | undefined;
+  const countOf = (call: string, placement: Placement): HiddenCount => {
+    const { kind } = placement;
+    if (counted?.call !== call || counted.kind !== kind) {
+      const key = `${call} with ${placeName(placement)}`;
+      const entry = counts.get(key) ?? { hidden: 0, total: 0 };
+      counts.set(key, entry);
+      counted = { call, kind, entry };
+    }
+    return counted.entry;
+  };
+  /** Half the box of a label turned by `angle`. */
+  const halfOf = ({ item, row }: Row, angle: number): HalfSize => {
+    const { w, h, pad } = input.labels[item];
+    return labelHalfSize(w[row], h[row], pad, angle);
+  };
+  /** Seat a label at `spot`: its angle, and its box (`size`, its own turned
+   *  box when not given), centered there. */
+  function seat(label: Row, spot: Spot, size = halfOf(label, spot.angle)) {
+    const { angle, boxes } = chosen[label.item];
+    angle[label.row] = spot.angle;
+    const at = 4 * label.row;
+    boxes[at] = spot.cx - size.hx;
+    boxes[at + 1] = 2 * size.hx;
+    boxes[at + 2] = spot.cy - size.hy;
+    boxes[at + 3] = 2 * size.hy;
+  }
+  /** Hide a label: it draws nothing, and its box is an empty one at its
+   *  mark's center, so it takes no room. */
+  function hide(label: Row, shape: PlacedOutlines) {
+    const { angle, hidden } = chosen[label.item];
+    const [cx, cy] = shape.center();
+    seat(label, { cx, cy, angle: angle[label.row] }, { hx: 0, hy: 0 });
+    hidden[label.row] = 1;
+  }
 
   // The calls, in the order their first label appears; each call's labels
   // in data order, each with its strategy and its offset resolved. A label
   // read from its mark's outline when the mark draws none (an inset that
   // empties a thin cell) has nothing to describe: it is hidden, and is no
-  // label the note counts.
-  const calls = new Map<unknown, Label[]>();
-  for (const [mark, items] of byNode) {
-    const shapes: PlacedShape[] = [];
-    const resolved = items.map(({ item, ref }) => {
+  // label the note counts. The labeled marks are obstacles, each once.
+  const calls = new Map<number, Label[]>();
+  const byMark = Map.groupBy(
+    input.labels.keys(),
+    (item) => input.labels[item].mark
+  );
+  for (const [markNode, items] of byMark) {
+    const { type, first, shape: shapeAt, at: origins } = input.marks[markNode];
+    const placed: PlacedShape[] = [];
+    const resolved = items.map((item) => {
+      const { rows, w, placement: given, offset } = input.labels[item];
       const labels: Label[] = [];
-      const markAt = rowPlaceables(ref);
-      for (let row = 0; row < item.node.texts.text.length; row++) {
-        const markRow = item.rows?.[row] ?? 0;
-        let shape = shapes[markRow];
+      for (let row = 0; row < w.length; row++) {
+        const markRow = rows?.[row] ?? 0;
+        let shape = placed[markRow];
         if (shape === undefined) {
-          const owner = mark.rowId(markRow);
-          shape = new PlacedShape(markAt(markRow), mark.type, owner);
-          shapes[markRow] = shape;
-          const { local, at } = shape;
+          const local = shapes[shapeAt[markRow]];
+          const at: Pt = [origins[2 * markRow], origins[2 * markRow + 1]];
+          const owner = first + markRow;
+          placed[markRow] = shape = new PlacedShape(local, at, type, owner);
           grid.add({ kind: "drawing", pieces: piecesOf(local), at, owner });
         }
         const placement =
-          item.placement === "outline"
-            ? placeByOutline(shape.local)
-            : item.placement;
-        if (placement === undefined) {
-          hide(item, row, shape);
-          continue;
-        }
-        const offset = placeOffset(placement, item.offset);
-        labels.push({ item, row, shape, placement, offset });
+          given === "outline" ? placeByOutline(shape.local) : given;
+        if (placement === undefined) hide({ item, row }, shape);
+        else
+          labels.push({
+            item,
+            row,
+            shape,
+            placement,
+            offset: placeOffset(placement, offset),
+          });
       }
       return labels;
     });
     // On one mark, the call of its first row's first label is first.
-    const first = ([{ item, row }]: Label[]) => item.rows?.[row] ?? 0;
     for (const labels of resolved
       .filter((labels) => labels.length > 0)
-      .sort((a, b) => first(a) - first(b))) {
-      const { group } = labels[0].item;
+      .sort((a, b) => a[0].shape.mark - b[0].shape.mark)) {
+      const { group } = input.labels[labels[0].item];
       const list = calls.get(group);
       if (list) pushAll(list, labels);
       else calls.set(group, labels);
     }
   }
-  // Each call's avoided nodes, for that call only, each once per call.
-  const avoided = new Map<unknown, Set<unknown>>();
-  for (const item of constraint.items) {
-    const seen = avoided.get(item.group) ?? new Set<unknown>();
-    avoided.set(item.group, seen);
-    for (const ref of item.avoiding) {
-      const p = get(ref);
-      const mark = markOf(p);
-      if (seen.has(mark)) continue;
-      seen.add(mark);
-      grid.add({
-        kind: "drawing",
-        pieces: drawingPieces(placedOutlines(p), cell),
-        at: [0, 0],
-        owner: mark,
-        scope: item.group,
-      });
-    }
-  }
-  // The labels placed before this step; a hidden one takes no room.
-  for (const { ref, label } of constraint.seated) {
-    const p = rawPlaceable(get(ref));
-    for (let row = 0; row < label.texts.text.length; row++) {
-      if (label.hidden[row]) continue;
-      const d = p.rowDims(row);
-      const box = {
-        minX: d[0].min ?? NaN,
-        maxX: d[0].max ?? NaN,
-        minY: d[1].min ?? NaN,
-        maxY: d[1].max ?? NaN,
-      };
-      grid.add({ kind: "box", poly: turnedCorners(box, 0), owner: ref });
-    }
+  // Each call's avoided nodes, for that call only.
+  for (const { group, mark, outlines } of input.avoided)
+    grid.add({
+      kind: "drawing",
+      pieces: drawingPieces(outlines, cell),
+      at: [0, 0],
+      owner: mark,
+      scope: group,
+    });
+  for (let i = 0; i < input.seated.length; i += 4) {
+    const [minX, maxX, minY, maxY] = input.seated.subarray(i, i + 4);
+    const poly = turnedCorners({ minX, maxX, minY, maxY }, 0);
+    grid.add({ kind: "box", poly, owner: undefined });
   }
 
   /** Whether a label of `group` on `shape` is clear at `c`: its box covers
@@ -315,7 +529,7 @@ export function applyLabelPlacement(
     c: Spot & { onOutline: boolean },
     size: HalfSize,
     shape: PlacedShape,
-    group: unknown
+    group: number
   ): boolean => {
     const area = LabelArea.at(c, size, CLEARANCE);
     const keep = (o: Obstacle) =>
@@ -329,58 +543,20 @@ export function applyLabelPlacement(
       )
     );
   };
-  // The render's counts of the labels of a call at a strategy. Labels come in
-  // runs of the same two, so the last one is at hand.
-  let counted: { call: string; kind: string; entry: HiddenCount } | undefined;
-  const countOf = (call: string, placement: Placement): HiddenCount => {
-    const { kind } = placement;
-    if (counted?.call !== call || counted.kind !== kind) {
-      const key = `${call} with ${placeName(placement)}`;
-      const entry = hiddenLabels.get(key) ?? { hidden: 0, total: 0 };
-      hiddenLabels.set(key, entry);
-      counted = { call, kind, entry };
-    }
-    return counted.entry;
-  };
   /** Seat a label at the spot it took and file its box (`size` at the
    *  spot), or hide it when it took none, counting it for the render's
    *  note. */
   const settle = (label: Label, spot: Spot | undefined, size: HalfSize) => {
-    const { item, row, shape, placement } = label;
-    const entry = countOf(item.call, placement);
+    const entry = countOf(input.labels[label.item].call, label.placement);
     entry.total++;
     if (spot === undefined) {
       entry.hidden++;
-      hide(item, row, shape);
+      hide(label, label.shape);
       return;
     }
-    seat(item, row, spot);
-    grid.add({ kind: "box", poly: corners(spot, size), owner: item.label });
+    seat(label, spot);
+    grid.add({ kind: "box", poly: corners(spot, size), owner: undefined });
   };
-  /** Seat a label at `spot`: its angle, and its box (`size`, its own turned
-   *  box when not given), centered there. */
-  function seat(
-    { node }: LabelPlaceItem,
-    row: number,
-    spot: Spot,
-    size?: HalfSize
-  ) {
-    const { hx, hy } = size ?? node.halfSize(spot.angle, row);
-    node.angle[row] = spot.angle;
-    const boxes = seats.get(node)!;
-    boxes[4 * row] = spot.cx - hx;
-    boxes[4 * row + 1] = 2 * hx;
-    boxes[4 * row + 2] = spot.cy - hy;
-    boxes[4 * row + 3] = 2 * hy;
-  }
-  /** Hide a label: it draws nothing, and its box is an empty one at its
-   *  mark's center, so it takes no room. */
-  function hide(item: LabelPlaceItem, row: number, shape: PlacedShape) {
-    const { angle, hidden } = item.node;
-    const [cx, cy] = shape.center();
-    seat(item, row, { cx, cy, angle: angle[row] }, { hx: 0, hy: 0 });
-    hidden[row] = 1;
-  }
 
   for (const [group, labels] of calls) {
     // `start` and `end` labels: each at its path's end, slid apart from
@@ -389,9 +565,13 @@ export function applyLabelPlacement(
     // them off each other. The frame does not hold them: a path's end is
     // where its label goes, often past the area (a line chart's end labels
     // take the margin), and the labels join the layout's box.
+    const sized = (label: Label) => {
+      const { angle } = input.labels[label.item];
+      return { label, angle, size: halfOf(label, angle) };
+    };
     for (const which of ["start", "end"] as const) {
       const ends = labels.filter((l) => l.placement.kind === which);
-      const spots = endSpots(ends, which).map((e) => ({
+      const spots = endSpots(ends.map(sized), which).map((e) => ({
         ...e,
         ok: clear(
           { ...e.spot, onOutline: false },
@@ -405,27 +585,26 @@ export function applyLabelPlacement(
     }
     // The rest take their first free candidate in the frame, in data order.
     for (const label of labels) {
-      const { item, row, shape, placement, offset } = label;
+      const { shape, placement, offset } = label;
       if (placement.kind === "start" || placement.kind === "end") continue;
-      const angle = item.node.angle[row];
-      const size = item.node.halfSize(angle, row);
-      let chosen: Candidate | undefined;
+      const { angle, size } = sized(label);
+      let spot: Candidate | undefined;
       for (const c of candidatesFor(placement, offset, shape, size, angle))
         if (inFrame(LabelArea.at(c, size)) && clear(c, size, shape, group)) {
-          chosen = c;
+          spot = c;
           break;
         }
-      settle(label, chosen, size);
+      settle(label, spot, size);
     }
   }
-  for (const [{ node }, boxes] of seats) node.seatRows(boxes);
+  return { labels: chosen, counts };
 }
 
-/** One label to place: a row of a label node, with its strategy and its offset
- *  resolved. */
-type Label = {
-  item: LabelPlaceItem;
-  row: number;
+/** A label: which of the {@link LabelsInput} it is in, and its row there. */
+type Row = { item: number; row: number };
+
+/** One label to place, with its strategy and its offset resolved. */
+type Label = Row & {
   /** The mark it labels. */
   shape: PlacedShape;
   placement: Placement;
@@ -436,16 +615,18 @@ type Label = {
  *  one shape share (`GoFishNode.geometry`), and where that origin is in the
  *  layer's frame. */
 export class PlacedOutlines {
-  readonly local: Outline[];
-  readonly at: Pt;
   private placed?: Outline[];
-  constructor(p: { geometry(): Geometry; dims: Dimensions }) {
+  constructor(
+    readonly local: Outline[],
+    readonly at: Pt
+  ) {}
+
+  static of(p: { geometry(): Geometry; dims: Dimensions }): PlacedOutlines {
     const g = p.geometry();
-    this.local = g.outline(LABEL_TOLERANCE);
-    this.at = [
+    return new PlacedOutlines(g.outline(LABEL_TOLERANCE), [
       (p.dims[0].min ?? 0) - g.box.min[0],
       (p.dims[1].min ?? 0) - g.box.min[1],
-    ];
+    ]);
   }
 
   /** Its outlines in the layer's frame. */
@@ -475,12 +656,13 @@ export class PlacedOutlines {
 /** A labeled mark, placed. */
 class PlacedShape extends PlacedOutlines implements TargetShape {
   constructor(
-    p: { geometry(): Geometry; dims: Dimensions },
+    local: Outline[],
+    at: Pt,
     readonly type: string,
-    /** What tells the mark from every other (`GoFishNode.rowId`). */
-    readonly mark: string
+    /** Its number among the marks ({@link ChooserInput}). */
+    readonly mark: number
   ) {
-    super(p);
+    super(local, at);
   }
 }
 
@@ -546,16 +728,14 @@ function* candidatesFor(
  * their ends want). In input order, with each label's box size.
  */
 function endSpots(
-  labels: Label[],
+  labels: { label: Label; angle: number; size: HalfSize }[],
   which: "start" | "end"
 ): { label: Label; spot: Spot; size: HalfSize }[] {
-  const wanted = labels.map((label) => {
-    const { node } = label.item;
-    const angle = node.angle[label.row];
-    const size = node.halfSize(angle, label.row);
-    const spot = endSpot(label.shape, size, angle, which, label.offset);
-    return { label, size, spot };
-  });
+  const wanted = labels.map(({ label, angle, size }) => ({
+    label,
+    size,
+    spot: endSpot(label.shape, size, angle, which, label.offset),
+  }));
   // Runs of boxes that overlap in x, chained: sorted by left edge, a box
   // joins the run while it starts before the run's right edge.
   const left = (k: number) => wanted[k].spot.cx - wanted[k].size.hx;

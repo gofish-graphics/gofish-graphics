@@ -83,7 +83,7 @@ function sitsInside(
   markRow: number,
   onPage: boolean | undefined
 ): boolean {
-  const mark = new PlacedOutlines(rowPlaceables(target)(markRow));
+  const mark = PlacedOutlines.of(rowPlaceables(target)(markRow));
   // A mark with no filled region (a line) has no inside.
   if (!mark.local.some(filledRegion)) return false;
   if (onPage !== undefined) return onPage;
