@@ -132,7 +132,11 @@ chart(rows)
 
 Any other value is an error.
 
-A mark that a canvas cannot draw the same way is SVG with either value: a `text` or an
+The texts of a `text` mark are drawn on a canvas as labels are, when the mark draws many
+rows, as in a `scatter`. With either value, a text in a `spread`, a single text, and the
+texts of a mark whose `font` comes from the data are SVG.
+
+A mark that a canvas cannot draw the same way is SVG with either value: an
 `image`, a mark with a pattern paint, an `effect`, a blend mode or a `live()` channel, a
 mark inside a compositor such as `intersect`, a mark in a color like `currentColor`, and
 a line or an area with both a fill and a stroke at an `opacity` under 1. Every mark
@@ -143,8 +147,8 @@ A label is drawn on a canvas when its mark draws many rows, as the dots of a
 `spread`, a label with a `background`, a label in a coordinate space, and the labels
 of a mark with several `.label()` calls are SVG.
 
-Labels on a canvas cannot be selected or copied, and the browser's page search does not
-find them. Use `renderer: "svg"` where that matters.
+Text on a canvas cannot be selected or copied, and the browser's page search does not
+find it. Use `renderer: "svg"` where that matters.
 
 Tooltips and inputs such as `pointer()` work the same on both. CSS and DOM queries reach
 only what is SVG. [Exports](/js/api/core/export) are always SVG, and take no `renderer`.

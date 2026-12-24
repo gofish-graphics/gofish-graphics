@@ -30,11 +30,12 @@ const LIB = `${ROOT}/packages/gofish-graphics/src/lib.ts`;
 const LABELS = `${ROOT}/tests/scripts/labels-page.ts`;
 const only = process.argv[2];
 
+const BROWSER = process.env.HARNESS_BROWSER ?? "chromium";
+
 /** How many places may differ: none in Chromium. Firefox and WebKit round the
  *  pointer or a shape's edge to a fraction of a pixel, so a place on an edge
  *  can fall on either side of it. */
-const EDGES =
-  (process.env.HARNESS_BROWSER ?? "chromium") === "chromium" ? 0 : 20;
+const EDGES = BROWSER === "chromium" ? 0 : 20;
 
 const failures: string[] = [];
 const check = (label: string, ok: boolean, detail?: unknown) => {
@@ -46,8 +47,55 @@ const check = (label: string, ok: boolean, detail?: unknown) => {
 };
 
 /** The same for labels: Chromium rounds the pointer and the box of a text to a
- *  64th of a pixel. */
-const LABEL_EDGES = 20;
+ *  64th of a pixel, and there every place is on one of 700 labels or beside it.
+ *  Where the edges of a label can be a little off (`APART`), a place where
+ *  several labels end shows nothing, so there are few labels. */
+const [HIT_LABELS, LABEL_EDGES] = BROWSER === "chromium" ? [700, 20] : [60, 5];
+
+/** What of a kind of labels a browser may do otherwise than Chromium. */
+type Apart = {
+  /** How far the edges of a text's box may be from Chromium's, across and down,
+   *  in pixels. */
+  reach: [number, number];
+  /** The most of the picture that may differ, as a share. */
+  picture: number;
+};
+
+/**
+ * No canvas lookup can match an SVG text in every browser, because the browsers
+ * do not agree where one is hit. As measured on single texts:
+ *
+ * - Chromium: where the pixel right of and under the pointer meets the box of
+ *   the text, as wide as its advance. The lookup does the same.
+ * - Firefox: where the pixel around the pointer does, so the box begins and ends
+ *   half a pixel later. Its box holds the ink of a slanted font too (for the bold
+ *   italic below, 7.5 pixels past the end), and up to half of a halo's width.
+ * - WebKit: where the pointer, rounded down to a pixel, is in the box, or else
+ *   that pixel meets it and no text under it is there. Off one pixel per pixel
+ *   its box is up to half a pixel lower or shorter too.
+ *
+ * A canvas in Firefox strokes a text a little otherwise than its SVG does: an
+ * edge is up to 0.4 pixels off. A fill is equal to the pixel. So pictures of
+ * many strokes over each other differ more there.
+ */
+const SAME: Apart = { reach: [0, 0], picture: 0.002 };
+const APART: Record<string, Record<string, Apart>> = {
+  firefox: {
+    labels: { ...SAME, reach: [0.5, 0.5] },
+    "labels with halos": { reach: [1.5, 1.5], picture: 0.02 },
+    "turned labels": { reach: [1.5, 1.5], picture: 0.02 },
+    "labels in other fonts and colors": { reach: [7.5, 0.5], picture: 0.1 },
+  },
+  webkit: Object.fromEntries(
+    [
+      "labels",
+      "labels with halos",
+      "turned labels",
+      "labels in other fonts and colors",
+    ].map((kind) => [kind, { ...SAME, reach: [1.5, 1.5] }])
+  ),
+};
+const apartOf = (kind: string): Apart => APART[BROWSER]?.[kind] ?? SAME;
 
 /** Each chart, as the code that makes it from the library `L`, rows `some` (n
  *  of them, in a random but fixed order) and the pointer `p`. */
@@ -226,37 +274,57 @@ await withHarness(HARNESS_DIR, PORT, async (open) => {
       })()`);
       return (await layers(page)) as string;
     };
+    /** The label under each of 8000 places. A pointer in Firefox and in WebKit
+     *  is at whole pixels. */
     const probe = () =>
       page.evaluate(`(() => {
         const box = document.querySelector("#stories-root svg").getBoundingClientRect();
         let s = 11;
         const next = () => (s = (s * 16807) % 2147483647) / 2147483647;
-        return Array.from({ length: 8000 }, () => window.__shown.under(
-          box.left + next() * box.width, box.top + next() * box.height));
+        window.__places = Array.from({ length: 8000 }, () => [
+          box.left + next() * box.width, box.top + next() * box.height]
+          .map((v) => ${BROWSER === "chromium" ? "v" : "Math.floor(v)"}));
+        return window.__places.map(([x, y]) => window.__shown.under(x, y));
       })()`) as Promise<number[]>;
+    /** Those of `wanted` the canvas shown does not have at their place, nor
+     *  within `reach` of it, each with what is there. */
+    const missed = (wanted: number[], [across, down]: Apart["reach"]) =>
+      page.evaluate(`(() => {
+        const { under } = window.__shown;
+        const steps = (most) => Array.from({ length: 4 * most + 1 }, (_, i) => i / 2 - most);
+        return ${JSON.stringify(wanted)}.flatMap((w, i) => {
+          const [x, y] = window.__places[i];
+          const got = under(x, y);
+          return got === w || steps(${down}).some((dy) =>
+            steps(${across}).some((dx) => under(x + dx, y + dy) === w))
+            ? [] : [[w, got]];
+        });
+      })()`) as Promise<number[][]>;
     for (const [name, options] of Object.entries(LABEL_KINDS)) {
       if (only !== undefined && name !== only) continue;
       console.log(`# ${name}, ${ratio} pixels per pixel`);
       const file = `${name.replaceAll(" ", "-")}-${ratio}`;
+      const { reach, picture: share } = apartOf(name);
       check("svg: one svg", (await show(700, options, "svg")) === "svg");
       const a = await picture(page, `${file}-svg.png`);
+      if (HIT_LABELS !== 700) await show(HIT_LABELS, options, "svg");
       const wanted = await probe();
       check(
         "canvas: a canvas",
         (await show(700, options, "canvas")) === "svg canvas"
       );
       const b = await picture(page, `${file}-canvas.png`);
+      if (HIT_LABELS !== 700) await show(HIT_LABELS, options, "canvas");
       const got = await probe();
-      const wrong = wanted.flatMap((w, i) =>
-        w === got[i] ? [] : [[w, got[i]]]
-      );
+      const wrong = await missed(wanted, reach);
+      const exact = wanted.filter((w, i) => w !== got[i]).length;
       const hit = wanted.filter((w) => w !== -1).length;
       check(
-        `the same label at 8000 places, ${hit} on one (${wrong.length} differ)`,
+        `the same label at 8000 places, ${hit} on one of ${HIT_LABELS} (${exact} differ, ${wrong.length} by more than ${reach.join(" by ")} pixels)`,
         wrong.length <= LABEL_EDGES && hit > 0,
         wrong.slice(0, 10)
       );
-      samePicture(a, b, file, 0.002);
+      samePicture(a, b, file, share);
     }
     if (only === undefined && ratio === 1) {
       console.log("# labels by default");
@@ -284,13 +352,15 @@ await withHarness(HARNESS_DIR, PORT, async (open) => {
       const after = await probe();
       await show(700, late, "svg");
       const wanted = await picture(page, "late-font-svg.png");
+      samePicture(wanted, loaded, "late-font", 0.002);
+      // A canvas drawn with the font there, which the kinds above check.
+      await show(700, late, "canvas");
       const under = await probe();
       const apart = (rows: number[]) =>
         rows.filter((r, i) => r !== under[i]).length;
-      samePicture(wanted, loaded, "late-font", 0.002);
       check(
         `a pointer finds them in it (${apart(before)} places differ before, ${apart(after)} after)`,
-        apart(after) <= LABEL_EDGES && apart(before) > 100
+        apart(after) === 0 && apart(before) > 100
       );
     }
   }

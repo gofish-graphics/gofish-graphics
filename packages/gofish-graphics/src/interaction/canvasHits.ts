@@ -191,7 +191,10 @@ function partsOf(
  * high as the font, turned with it. A halo adds nothing. Chromium takes the
  * pointer as a square pixel whose top left corner is the point, turned with the
  * text too, and the pointer is on the text when that pixel meets the box. So a
- * text is hit from up to a pixel before it or above it.
+ * text is hit from up to a pixel before it or above it. Other browsers take the
+ * pointer and the box a little otherwise, so there the edges of a text on a
+ * canvas can be a pixel or two off its SVG's (`canvas-live.ts` in `tests/` holds
+ * how far).
  */
 function labelParts(
   { item, labels, texts, pens }: Extract<CanvasDrawing, { kind: "labels" }>,

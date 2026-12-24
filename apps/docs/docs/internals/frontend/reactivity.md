@@ -318,7 +318,12 @@ layout pipeline:
    canvas, lists the boxes and the line segments that reach into each, and the
    topmost whose fill or stroke is under the pointer is the hit, as the browser has
    it for the same items in SVG. A label is hit anywhere in the box of its line,
-   turned with it, and not by its glyphs or its halo, as a `<text>` is.
+   turned with it, and not by its glyphs or its halo, as a `<text>` is in Chromium.
+   Browsers do not agree on the edges of that box. Firefox centers the pixel of the
+   pointer on it, and counts a halo and the ink of a slanted font. WebKit rounds the
+   pointer down to a whole pixel. So in those two the edges of a label on a canvas are
+   up to 1.5 pixels from its SVG's. In Firefox they are further off under a wide halo, and
+   past the end of a slanted font (7.5 pixels for a bold italic serif at 14.5 pixels).
    A chart with [layers](/internals/core/rendering#layers-svg-and-canvas)
    is searched from the top (`elementsFromPoint`), through the blank part of an
    svg to the canvas under it. An item's id is the uid of its node, and
