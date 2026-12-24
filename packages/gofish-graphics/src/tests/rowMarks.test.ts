@@ -21,6 +21,7 @@ import {
   intersect,
   layer,
   line,
+  literal,
   live,
   Overlap,
   partition,
@@ -222,6 +223,31 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
         .flow(at)
         .mark(m(circle({ r: 9 }).hidden((r: any) => r[0].k === "b"))),
     ] as any),
+  "colors a function gives as literals": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(
+        m(
+          circle({
+            r: 4,
+            strokeWidth: 2,
+            fill: (r: any) => literal(r.k === "a" ? "red" : "blue"),
+            stroke: (r: any) => literal(r.v > 5 ? "black" : "gray"),
+          } as any)
+        )
+      ),
+  "a color and an opacity a function reads": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(
+        m(
+          circle({
+            r: 4,
+            fill: (r: any) => r.k + "!",
+            opacity: (r: any) => r.v / 20 + 0.2,
+          } as any)
+        )
+      ),
   "a name on their operator": (d, m) =>
     chart(d)
       .flow(scatter({ x: "x", y: "y" }).name("m"))
@@ -394,7 +420,15 @@ const perRow: Record<string, any> = {
   )
     .flow(at)
     .mark(circle({ r: "v" })),
-  "literals that differ": onSome(at).mark(circle({ r: (d: any) => d.x / 20 })),
+  "a size from a function, which is a length of the axis": onSome(at).mark(
+    circle({ r: (d: any) => d.x / 20 })
+  ),
+  "a color that is none in some rows": onSome(at).mark(
+    circle({ r: 2, fill: (d: any) => literal(d.t < 3 ? "none" : "red") } as any)
+  ),
+  "colors that are data in some rows": onSome(at).mark(
+    circle({ r: 2, fill: (d: any) => (d.t < 3 ? literal("red") : d.k) } as any)
+  ),
   "a size in the axis's unit": onSome(at).mark(rect({ w: "x", h: 2 })),
   "no size": onSome(at).mark(rect({ w: 2 })),
   "a time.sequence in the flow": onSome(

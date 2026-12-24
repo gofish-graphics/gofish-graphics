@@ -49,7 +49,8 @@ import {
   type HiddenValue,
 } from "./marks/createOperator";
 import { isValue } from "./data";
-import { columnOf } from "./columns";
+import { CodeColumn, columnOf } from "./columns";
+import { inks } from "./geometry/outline";
 import {
   isNeedsNodes,
   needsNodes,
@@ -752,6 +753,9 @@ function buildCreatedMark(
             const over = columnOf(values, NUMERIC_CHANNELS.has(kind));
             if (over === undefined && values[0] !== undefined)
               return needsNodes("the rows disagree about a channel");
+            // A shape has an outline and a fill, or none, for all its rows.
+            if (over instanceof CodeColumn && !over.distinct.every(inks))
+              return needsNodes("a color is none in some rows");
             props[propName] = over;
           }
           return shapeFn(props) as GoFishNode;

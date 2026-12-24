@@ -194,20 +194,22 @@ const isPlain = (v: MaybeValue<unknown>): boolean =>
  * A channel's values, one per row, as a channel over the rows: the value
  * itself when every row has the same one, a {@link NumberColumn} for data
  * numbers of one quantity when `numeric`, and otherwise a
- * {@link CodeColumn}. Undefined when the rows' values are of different kinds
- * (data and literals, two quantities, a value with a pixel offset, a number
- * that is not finite), which no one column holds.
+ * {@link CodeColumn}, of data values or of literal strings (the colors a
+ * `literal(...)` per row gives). Undefined when the rows' values are of
+ * different kinds (data and literals, two quantities, a value with a pixel
+ * offset, a number that is not finite), which no one column holds.
  */
 export const columnOf = <T>(
   values: ArrayLike<T>,
   numeric: boolean
 ): OverRows<T> | undefined => {
   const first = values[0];
-  const data = isValue(first as MaybeValue<unknown>);
-  if (!data) {
-    for (let i = 1; i < values.length; i++)
-      if (!Object.is(values[i], first)) return undefined;
-    return first;
+  if (!isValue(first as MaybeValue<unknown>)) {
+    let same = true;
+    for (let i = 1; same && i < values.length; i++)
+      same = Object.is(values[i], first);
+    if (same) return first;
+    return numeric ? undefined : codesOf(values, (v) => typeof v === "string");
   }
   const one = first as MaybeValue<any>;
   if (!isPlain(one)) return undefined;
@@ -224,13 +226,21 @@ export const columnOf = <T>(
     const { min, max } = column.range;
     return min === max ? first : (column as T);
   }
+  return codesOf(values, (v) => plain(v as MaybeValue<any>));
+};
+
+/** `values`, one per row, as a column of codes, or undefined when `holds`
+ *  says that the column cannot hold one of them. */
+const codesOf = <T>(
+  values: ArrayLike<T>,
+  holds: (value: T) => boolean
+): OverRows<T> | undefined => {
   const codes = new Uint32Array(values.length);
   const distinct: T[] = [];
   const codeOf = new Map<unknown, number>();
   for (let i = 0; i < values.length; i++) {
-    const v = values[i] as MaybeValue<any>;
-    if (!plain(v)) return undefined;
-    const key = getValue(v);
+    if (!holds(values[i])) return undefined;
+    const key = getValue(values[i] as MaybeValue<any>);
     let code = codeOf.get(key);
     if (code === undefined) {
       codeOf.set(key, (code = distinct.length));
@@ -238,5 +248,5 @@ export const columnOf = <T>(
     }
     codes[i] = code;
   }
-  return distinct.length === 1 ? first : new CodeColumn(codes, distinct);
+  return distinct.length === 1 ? distinct[0] : new CodeColumn(codes, distinct);
 };
