@@ -940,10 +940,12 @@ function keepCell<T>(
   const wholeOf = once(() => {
     const wholes = [...splitEntries(byOpt, c.whole as any[]).values()];
     const ids = rowIdsOf([...groups, ...wholes]);
+    const sought = new Set<unknown>(groups.map((_, i) => ids[i][0]));
     const partOf = new Map<unknown, readonly unknown[]>();
     wholes.forEach((whole, i) => {
       const rows = ids[groups.length + i];
-      for (let j = 0; j < rows.length; j++) partOf.set(rows[j], whole);
+      for (let j = 0; j < rows.length && sought.size > 0; j++)
+        if (sought.delete(rows[j])) partOf.set(rows[j], whole);
     });
     return new Map(groups.map((g, i) => [g, partOf.get(ids[i][0]) ?? g]));
   });
