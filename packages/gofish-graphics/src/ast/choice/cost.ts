@@ -1,0 +1,245 @@
+/**
+ * What is best (`bestFit`, `wrap`): a cost is a list of terms, compared in
+ * order, so a later term only breaks the ties of the ones before it. After the
+ * last term, the earlier alternative wins.
+ *
+ * A term charges for a row when it ends, and for a box when it is done. The
+ * same terms are read by the solver (`solver.ts`), which may give a term
+ * lengths with a scale in them, and by the finished layout
+ * (`finishedCost.ts`), which gives it numbers.
+ */
+import { lenAt, isNumber, max, minus, times, type Len } from "./line";
+
+/** A row that has ended: a row of a wrapped spread or text, or a child of a
+ *  spread along y. */
+export type CostRow = {
+  /** Where it ends, from the left edge of the box it is in. */
+  end: number;
+  /** The width of that box. Infinity where nothing gives it one. */
+  room: number;
+  /** How many of its gaps are loose (`atLeast(n)`), and their least sizes
+   *  added up. */
+  gaps: number;
+  least: number;
+  /** How many blocks it is inside. */
+  depth: number;
+  /** Whether it is the last row of its block. */
+  last: boolean;
+  /** What `carry` said about the row before it, in the same block. */
+  prev: unknown;
+};
+
+/** A box that is done: the whole layout, a chart or a layer, or anything that
+ *  finds a scale of its own. */
+export type CostBox = {
+  /** How large what is in it is. */
+  width: number;
+  height: number;
+  /** The width and the height it was given, if any. */
+  room: number | undefined;
+  tall: number | undefined;
+  /** The scale it found: pixels for one unit of its data, or for `fr(1)`. */
+  scale: number | undefined;
+  /** Whether it is the root of the solve. */
+  root: boolean;
+  /** Pixels its labels cover each other by, which only a finished layout
+   *  knows. */
+  overlap: number;
+};
+
+/** What a term may read of a row or a box. */
+export type CostField = keyof CostRow | keyof CostBox;
+
+/**
+ * One term of a cost. `row` and `box` say what it charges. The rest are
+ * promises that make the search faster. A term that makes none is exact all
+ * the same.
+ */
+export type CostTerm = {
+  row?: (row: CostRow) => number;
+  box?: (box: CostBox) => number;
+  /** What the next row of the block reads as `prev`: a number or a string. */
+  carry?: (row: CostRow) => number | string;
+  /** A longer row, and a larger box, never cost less. */
+  monotone?: boolean;
+  /** It never charges less than 0. */
+  nonneg?: boolean;
+  /** The only fields its functions read. */
+  reads?: readonly CostField[];
+};
+
+/** A cost: terms, the first compared first. */
+export type Cost = readonly CostTerm[];
+
+/** A cost worked out: a number for each term, then how many alternatives past
+ *  the first were taken. */
+export type Charge = readonly number[];
+
+/** Negative when `a` costs less than `b`. Differences of rounding are none. */
+export function compareCharges(a: Charge, b: Charge): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const [p, q] = [a[i] ?? 0, b[i] ?? 0];
+    if (Math.abs(p - q) > 1e-6 * (1 + Math.min(Math.abs(p), Math.abs(q))))
+      return p - q;
+  }
+  return 0;
+}
+
+// The built-in terms take lengths with a scale in them, so their arithmetic is
+// the solver's. A term's fields are typed as numbers, which is what one
+// written outside is given or is refused.
+const len = (f: number | undefined) => f as unknown as Len;
+const charge = (f: Len) => f as number;
+const past = (f: number, room: number): Len => {
+  if (room === Infinity) return 0;
+  const over = minus(len(f), len(room));
+  // Rounding is not an overflow.
+  return isNumber(over) && over < 1e-6 ? 0 : max(0, over);
+};
+
+/** How far the layout runs past its room: each row past the width it is given,
+ *  each box past its height, and how much its labels cover each other. */
+export const overflow = (): CostTerm => ({
+  monotone: true,
+  nonneg: true,
+  reads: ["end", "room", "tall", "overlap"],
+  row: ({ end, room }) => charge(past(end, room)),
+  box: ({ height, tall, overlap }) =>
+    tall === undefined
+      ? overlap
+      : overlap === 0
+        ? charge(past(height, tall))
+        : charge(past(height, tall)) + overlap,
+});
+
+/** Less for a larger scale: longer bars, a larger `fr`, larger cells. */
+export const largest = (): CostTerm => ({
+  monotone: true,
+  reads: ["scale"],
+  box: ({ scale }) => (scale === undefined ? 0 : charge(times(-1, len(scale)))),
+});
+
+/** 1 for each new row. */
+export const rows = (): CostTerm => ({
+  monotone: true,
+  nonneg: true,
+  reads: ["last"],
+  row: ({ last }) => (last ? 0 : 1),
+});
+
+/** 16 for a row one block deep, 256 for one two deep, and so on, so a layout
+ *  breaks near the outside first. */
+export const depth = (): CostTerm => ({
+  monotone: true,
+  nonneg: true,
+  reads: ["depth"],
+  row: ({ depth }) => 16 ** depth,
+});
+
+/** The height of the layout. */
+export const height = (): CostTerm => ({
+  monotone: true,
+  nonneg: true,
+  reads: ["root", "height"],
+  box: ({ root, height }) => (root ? height : 0),
+});
+
+/** Knuth and Plass's badness of a row whose gaps can stretch by `can` and have
+ *  to stretch by `by`, with the arithmetic of TeX. */
+const texBadness = (by: number, can: number): number => {
+  if (by === 0) return 0;
+  if (can <= 0) return 10000;
+  // `by` and `can` are whole scaled points, so the divisions are TeX's.
+  const r =
+    by <= 7230584
+      ? Math.floor((by * 297) / can)
+      : can >= 1663497
+        ? Math.floor(by / Math.floor(can / 297))
+        : by;
+  return r > 1290 ? 10000 : Math.floor((r ** 3 + 131072) / 262144);
+};
+
+/** TeX's scaled points in a pixel. Badness is a ratio, so any unit would do;
+ *  this one makes the rounding TeX's. */
+const SP = 65536;
+
+/** What TeX charges to start a row, and for two rows in a row whose gaps
+ *  differ by more than one step from tight to very loose. */
+const LINE_PENALTY = 10;
+const ADJACENT_DEMERITS = 10000;
+
+/**
+ * Knuth and Plass's charge for tight and loose rows, which TeX sets its
+ * paragraphs by. It charges for how far the loose gaps of a row are from
+ * `ideal`. A tight row is measured against how far its gaps can shrink, down to
+ * their least, and a loose one against half of `ideal`. The last row is free
+ * to be short.
+ */
+export const badness = ({ ideal }: { ideal: number }): CostTerm => {
+  if (!(Number.isFinite(ideal) && ideal > 0))
+    throw new Error(
+      `Cost.badness({ ideal }): ideal must be a finite number above 0, got ${ideal}.`
+    );
+  const look = (r: CostRow) => {
+    const shrink = Math.round((r.gaps * ideal - r.least) * SP);
+    const gap = Math.round((r.room - r.end) * SP) - shrink;
+    const b =
+      gap < 0
+        ? texBadness(Math.min(-gap, shrink), shrink)
+        : r.last
+          ? 0
+          : texBadness(gap, r.gaps * Math.round((ideal / 2) * SP));
+    // TeX's four fits: tight, decent, loose, very loose.
+    return { b, fit: b <= 12 ? 1 : gap < 0 ? 0 : b > 99 ? 3 : 2 };
+  };
+  return {
+    nonneg: true,
+    reads: ["end", "room", "gaps", "least", "last", "prev"],
+    carry: (r) => look(r).fit,
+    row: (r) => {
+      const { b, fit } = look(r);
+      const before = (r.prev as number | undefined) ?? 1;
+      return (
+        (LINE_PENALTY + b >= 10000 ? 1e8 : (LINE_PENALTY + b) ** 2) +
+        (Math.abs(fit - before) > 1 ? ADJACENT_DEMERITS : 0)
+      );
+    },
+  };
+};
+
+/** The cost of a solve that states none. */
+export const defaultCost = (): Cost => [overflow(), largest(), rows()];
+
+/** Check a `cost` option: a list of terms, each a plain object with a `row` or
+ *  a `box` function. */
+export function checkCost(cost: unknown, what: string): Cost | undefined {
+  if (cost === undefined) return undefined;
+  const isTerm = (t: unknown): t is CostTerm => {
+    if (typeof t !== "object" || t === null) return false;
+    const { row, box } = t as CostTerm;
+    return (
+      (row !== undefined || box !== undefined) &&
+      [row, box].every((f) => f === undefined || typeof f === "function")
+    );
+  };
+  if (!Array.isArray(cost) || cost.length === 0 || !cost.every(isTerm))
+    throw new Error(
+      `${what}: cost is a list of terms, e.g. [Cost.overflow(), Cost.rows()]. ` +
+        `A term is a Cost, or an object with a row or a box function.`
+    );
+  if (cost.filter((t: CostTerm) => t.carry !== undefined).length > 1)
+    throw new Error(`${what}: only one term of a cost can have a carry.`);
+  return cost as Cost;
+}
+
+/** A charge that may have a scale in it, checked: a term that did arithmetic
+ *  on such a length got no number. */
+export class NoNumber extends Error {}
+export const checkedCharge = (f: Len): Len => {
+  const bad = isNumber(f) ? Number.isNaN(f) : Number.isNaN(lenAt(f, 1));
+  if (bad || (!isNumber(f) && typeof f !== "object") || f === undefined)
+    throw new NoNumber(
+      "a term of the cost cannot take a length with a scale in it"
+    );
+  return f;
+};
