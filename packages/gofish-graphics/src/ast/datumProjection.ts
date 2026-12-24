@@ -354,7 +354,8 @@ export function splitKeyFn(
  * `by`s but the path tier's, outermost first) gave the ref's mark. A ref's
  * key under a tier is the key that tier's split gave the group the ref's
  * mark is in: the `key` of the mark's ancestor that the split made, which
- * `createOperator` stamps with the split's `by` (`GoFishNode.keyBy`). So it
+ * `createOperator` stamps with the split's `by` (`GoFishNode.keyBy`), or the
+ * key of the ref's row where one node holds the groups (`rowKeys`). So it
  * is the split's own key in every form: a field's value, a key function's, a
  * `chunk(n)`'s position within its parent group, or a binned key's cell over
  * the split's domain. Nothing is recomputed from the mark's rows, which do
@@ -366,7 +367,10 @@ export function splitByTiers(
 ): Map<string, GoFishRef[]> {
   const keyUnder = (r: GoFishRef, by: SplitBy): string | undefined => {
     for (let n = r.targetNode; n !== undefined; n = n.parent)
-      if (n.keyBy === by) return n.key;
+      if (n.keyBy === by)
+        return n === r.targetNode && r._row !== undefined
+          ? n.rowKeys![r._row]
+          : n.key;
     return undefined;
   };
   // Unit-separator join: a bare `join("")` would collide composite keys like

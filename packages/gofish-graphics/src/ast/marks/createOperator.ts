@@ -79,7 +79,7 @@ import {
 } from "./rowMarks";
 import { KeyCell } from "../cells";
 import { fieldNameOf, isChunk } from "../data";
-import { splitByOf, type SplitKey } from "../datumProjection";
+import { splitByOf, type SplitBy, type SplitKey } from "../datumProjection";
 import type { MaybeValue, Value } from "../data";
 import {
   hasWindowMaps,
@@ -284,6 +284,36 @@ function modifiedRows(
     applyRows(node, context, groups, ...args)
   );
 }
+
+/** The key of a group as a node has it: a cell's id, or the key itself. */
+const idOfKey = (key: unknown): string | number =>
+  key instanceof KeyCell ? key.id : (key as string | number);
+
+/** Record on a node a split by `by` made what it was split by, and the
+ *  field that names, so a later `resolve(..., { from })` can match against it
+ *  without the user restating the key. The innermost grouping wins; a
+ *  function `by` has no field name to record, so resolve errors there unless
+ *  given an explicit `key`. */
+function splitBy(node: GoFishNode, by: SplitBy | undefined): void {
+  node.keyBy = by;
+  (node as { __splitBy?: string }).__splitBy ??= fieldNameOf(by);
+}
+
+/** `leaf` with each row keyed as the node of its group is: by the key that
+ *  the split by `by` gave the group in `entries`. */
+const keyedLeaf = (
+  leaf: RowLeaf | undefined,
+  entries: ReadonlyMap<unknown, unknown[]>,
+  by: SplitBy | undefined
+): RowLeaf | undefined => {
+  if (leaf === undefined || by === undefined) return leaf;
+  return modifiedLeaf(leaf, (node, _context, groups) => {
+    const keys = new Map<unknown, string>();
+    for (const [key, group] of entries) keys.set(group, String(idOfKey(key)));
+    node.rowKeys = groups.map((group) => keys.get(group)!);
+    splitBy(node, by);
+  });
+};
 
 /** A paint-order hint: a constant, or a callback resolved per-instance against
  *  the datum the mark is bound to. */
@@ -1070,14 +1100,10 @@ export type OperatorConfig<Datum, Options> = {
   /**
    * How this operator places the marks of its split when data alone places
    * them, so one mark can hold all the rows (`marks/rowMarks.ts`), given its
-   * options as written and as `layout` takes them. An operator that declares
+   * options as `layout` takes them. An operator that declares
    * nothing always gets a node per entry.
    */
-  placesRows?: (
-    opts: Options,
-    layoutOpts: Options,
-    count: number
-  ) => RowPlaces | NeedsNodes;
+  placesRows?: (layoutOpts: Options, count: number) => RowPlaces | NeedsNodes;
 };
 
 /** Stamp a combinator-form mark with its IR-serialization tag. `__combinator`
@@ -1642,14 +1668,18 @@ export function createOperator<Datum, Options extends Record<string, any>>(
             layerContext,
             cfg.serialize
           ));
+        const by: SplitBy | undefined = (opts as any).by;
         if (cfg.placesRows !== undefined) {
           const placesRows = cfg.placesRows;
           const one = await oneMark({
-            leaf: groupModifiers.reduce(modifiedRows, rowLeafOf(leafMark)),
+            leaf: groupModifiers.reduce(
+              modifiedRows,
+              keyedLeaf(rowLeafOf(leafMark), entries, by)
+            ),
             groups: [...entries.values()],
             data: d,
             places: async () =>
-              placesRows(opts, (await readLayoutOpts())[0], entries.size),
+              placesRows((await readLayoutOpts())[0], entries.size),
             context: layerContext,
           });
           if (!isNeedsNodes(one)) {
@@ -1675,8 +1705,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
             // itself for the ordinal space it folds into
             // (`ORDINAL_TYPE.cells`).
             const cell = i instanceof KeyCell ? i : undefined;
-            const currentKey: string | number =
-              cell?.id ?? (i as string | number);
+            const currentKey = idOfKey(i);
             const leafNodes = await applyMark(
               leafMark,
               leaf,
@@ -1689,25 +1718,12 @@ export function createOperator<Datum, Options extends Record<string, any>>(
             // folded from it is `anonymous` (renders no axis or labels). A
             // field `by` or a key function yields data-value keys (semantic):
             // a function's keys label their axis, which has no title.
-            const synthetic = isChunk(splitByOf((opts as any).by));
+            const synthetic = isChunk(splitByOf(by));
             for (const node of leafNodes) {
               node.setKey(keyStr);
               node._syntheticKey = synthetic;
               node.keyCell = cell;
-              node.keyBy = (opts as any).by;
-            }
-            // Record the (string) field this operator grouped by, so a later
-            // `resolve(..., { from })` can match against it without the user
-            // restating the key. The innermost grouping wins (`??=`); a function
-            // `by` has no field name to record, so resolve errors there unless
-            // given an explicit `key`.
-            const byField = fieldNameOf((opts as any).by);
-            if (byField !== undefined) {
-              for (const node of leafNodes) {
-                if ((node as any).__splitBy === undefined) {
-                  (node as any).__splitBy = byField;
-                }
-              }
+              splitBy(node, by);
             }
             // The modifiers chained on this operator (`groupModifiers`, one
             // entry per call): stamp every node this leaf produced with the

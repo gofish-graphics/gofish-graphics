@@ -1349,6 +1349,9 @@ export class GoFishNode {
    *  `createOperator`; a fused relational mark's default split reads it, to
    *  key a mark by the groups it is in (`computeDefaultBy`). */
   public keyBy?: SplitBy;
+  /** The key of each row's group, on a node that holds several
+   *  ({@link rowCount}) whose split has a `by` ({@link keyBy}). */
+  public rowKeys?: readonly string[];
   public _name?: string | Token;
   public _isScope: boolean = false;
   /**

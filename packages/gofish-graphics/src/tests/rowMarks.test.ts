@@ -248,6 +248,19 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
           } as any)
         )
       ),
+  "a scatter by a field": (d, m) =>
+    chart(d)
+      .flow(scatter({ by: "t", x: "x", y: "y" }))
+      .mark(m(circle({ r: "v", fill: "k" }))),
+  "a scatter of groups of rows, with their tooltips": (d, m) =>
+    chart(d)
+      .flow(scatter({ by: "pair", x: "x", y: "y" }))
+      .mark(m(circle({ r: "v", fill: "k" }).tooltip())),
+  "lines through the groups of a scatter": (d, m) =>
+    chart(d)
+      .flow(group({ by: "k" }), scatter({ by: "t", x: "t", y: "y" }))
+      .mark(m(circle({ r: 2, fill: "k" })))
+      .layer(line({ stroke: "k" })),
   "a name on their operator": (d, m) =>
     chart(d)
       .flow(scatter({ x: "x", y: "y" }).name("m"))
@@ -401,9 +414,6 @@ const perRow: Record<string, any> = {
       enter: time.stagger({ lag: 10 }),
     })
   ).mark(dot),
-  "a scatter by a field": onSome(scatter({ by: "t", x: "x", y: "y" })).mark(
-    dot
-  ),
   "overlap: separate": onSome(
     scatter({ x: "x", y: "y", overlap: Overlap.separate() })
   ).mark(dot),
@@ -539,6 +549,26 @@ const readers: Record<string, (m: (mark: any) => any) => any> = {
         .flow(resolve(["a", "b"], { from: selectAll("pts"), key: "t" }))
         .mark(line({ from: "a", to: "b" })),
     ]),
+  "edges between marks found by what their scatter groups by": (m) =>
+    layer([
+      chart(some)
+        .flow(scatter({ by: "t", x: "x", y: "y" }))
+        .mark(m(dot.name("pts"))),
+      chart([
+        { a: 1, b: 2 },
+        { a: 7, b: 3 },
+      ])
+        .flow(resolve(["a", "b"], { from: selectAll("pts") }))
+        .mark(line({ from: "a", to: "b" })),
+    ]),
+  "a line for each group a scatter made": (m) =>
+    chart(some)
+      .flow(
+        scatter({ by: "k", x: "x", y: "y" }),
+        scatter({ by: "yr", x: "x", y: "y" })
+      )
+      .mark(m(dot))
+      .layer(line({ along: "k" })),
   "a chart over them": (m) =>
     chart(some)
       .flow(at)

@@ -202,13 +202,11 @@ function placedChildren(
  * scatter's layer places nothing.
  */
 const placesRows = (
-  { by }: ScatterOptions,
-  layoutOptions: ScatterOptions,
+  options: ScatterOptions,
   count: number
 ): RowPlaces | NeedsNodes => {
   const { key, x, y, xMin, xMax, yMin, yMax, dims, overlap, axes, ...box } =
-    layoutOptions as ScatterProps;
-  if (by !== undefined) return needsNodes("the scatter groups its rows");
+    options as ScatterProps;
   if (overlap !== undefined)
     return needsNodes("the scatter moves its marks apart");
   if ([xMin, xMax, yMin, yMax].some((ends) => ends !== undefined))
