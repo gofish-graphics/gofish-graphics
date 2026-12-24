@@ -690,7 +690,7 @@ check(
 );
 
 check(
-  "JSON Schema ChartIR.options is the generated ChartOptions $def or a firstFit choice of them",
+  "JSON Schema ChartIR.options is the generated ChartOptions $def or a choice of them",
   (FRONTEND_IR_JSON_SCHEMA as any).$defs.ChartIR.properties.options.anyOf[0]
     .$ref === "#/$defs/ChartOptions" &&
     JSON.stringify(
@@ -707,6 +707,7 @@ check(
         "legend",
         "padding",
         "background",
+        "cost",
         "scales",
         "effect",
       ])

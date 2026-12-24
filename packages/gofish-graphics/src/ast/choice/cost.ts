@@ -8,6 +8,8 @@
  * lengths with a scale in them, and by the finished layout
  * (`finishedCost.ts`), which gives it numbers.
  */
+import type { Frontend } from "gofish-ir";
+import { withKindValues } from "../strategyKind";
 import { lenAt, isNumber, max, minus, times, type Len } from "./line";
 
 /** A row that has ended: a row of a wrapped spread or text, or a child of a
@@ -56,6 +58,10 @@ export type CostField = keyof CostRow | keyof CostBox;
  * the same.
  */
 export type CostTerm = {
+  /** Of a term of the `Cost` family: which one, with its param. They are its
+   *  wire form (gofish-ir's `STRATEGIES`). */
+  kind?: Frontend.CostIR["kind"];
+  ideal?: number;
   row?: (row: CostRow) => number;
   box?: (box: CostBox) => number;
   /** What the next row of the block reads as `prev`: a number or a string. */
@@ -100,6 +106,7 @@ const past = (f: number, room: number): Len => {
 /** How far the layout runs past its room: each row past the width it is given,
  *  each box past its height, and how much its labels cover each other. */
 export const overflow = (): CostTerm => ({
+  kind: "overflow",
   monotone: true,
   nonneg: true,
   reads: ["end", "room", "tall", "overlap"],
@@ -114,6 +121,7 @@ export const overflow = (): CostTerm => ({
 
 /** Less for a larger scale: longer bars, a larger `fr`, larger cells. */
 export const largest = (): CostTerm => ({
+  kind: "largest",
   monotone: true,
   reads: ["scale"],
   box: ({ scale }) => (scale === undefined ? 0 : charge(times(-1, len(scale)))),
@@ -121,6 +129,7 @@ export const largest = (): CostTerm => ({
 
 /** 1 for each new row. */
 export const rows = (): CostTerm => ({
+  kind: "rows",
   monotone: true,
   nonneg: true,
   reads: ["last"],
@@ -130,6 +139,7 @@ export const rows = (): CostTerm => ({
 /** 16 for a row one block deep, 256 for one two deep, and so on, so a layout
  *  breaks near the outside first. */
 export const depth = (): CostTerm => ({
+  kind: "depth",
   monotone: true,
   nonneg: true,
   reads: ["depth"],
@@ -138,6 +148,7 @@ export const depth = (): CostTerm => ({
 
 /** The height of the layout. */
 export const height = (): CostTerm => ({
+  kind: "height",
   monotone: true,
   nonneg: true,
   reads: ["root", "height"],
@@ -193,6 +204,8 @@ export const badness = ({ ideal }: { ideal: number }): CostTerm => {
     return { b, fit: b <= 12 ? 1 : gap < 0 ? 0 : b > 99 ? 3 : 2 };
   };
   return {
+    kind: "badness",
+    ideal,
     nonneg: true,
     reads: ["end", "room", "gaps", "least", "last", "prev"],
     carry: (r) => look(r).fit,
@@ -214,6 +227,7 @@ export const defaultCost = (): Cost => [overflow(), largest(), rows()];
  *  a `box` function. */
 export function checkCost(cost: unknown, what: string): Cost | undefined {
   if (cost === undefined) return undefined;
+  cost = withKindValues(cost);
   const isTerm = (t: unknown): t is CostTerm => {
     if (typeof t !== "object" || t === null) return false;
     const { row, box } = t as CostTerm;
