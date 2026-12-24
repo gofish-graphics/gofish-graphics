@@ -175,6 +175,11 @@ children, node)`, which returns that node's `PaintItem[]` fragment (see
   lowering), so a node that lowers later can read what an earlier one drew: a label
   under a coordinate transform is placed against its mark's drawing.
 
+The entries of a bake are lowered by `lowerEntries` (`lowerHelpers.ts`), at the root and
+in a boundary alike. It keeps their order, with one rule for the nodes attached to one
+mark that holds many rows, which are the nodes of its `.label()` calls: their items are
+drawn row by row of the mark, as they would be with a node per row.
+
 `.label(...)` contributes nothing special here. It used to lower a raw `TextItem`
 alongside the labeled mark's own fragment (`lowerLabelItems`); a label is now
 **elaborated** into a real `Text` node + constraints before layout even runs

@@ -83,7 +83,9 @@ scaling keeps the breakpoints of its inputs. A negative scale is exact: `−max(
 
 `envelope` of lines is one **monotone hull**: sorted by slope, each line enters and
 leaves the upper envelope once, so one pass over a stack keeps exactly the lines that
-bound it. Lines that only win at σ < 0 are dropped. Envelopes of piecewise values take
+bound it. Before the sort, the line that is highest at 0 and the steepest line leave out
+every line that is under one of them at 0 and rises no faster. Lines that only win at
+σ < 0 are dropped. Envelopes of piecewise values take
 one hull per stretch between their breakpoints. `envelope` keeps zero lines and lines
 of negative slope, which the lower reach of a union needs. `max` drops zero claims
 first. `ZERO` is the shared claim `0σ + 0`, the default descent of an extent that sits

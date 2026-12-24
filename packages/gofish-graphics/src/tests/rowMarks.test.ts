@@ -25,6 +25,7 @@ import {
   live,
   Overlap,
   partition,
+  Placement,
   rect,
   ref,
   resolve,
@@ -520,6 +521,61 @@ const labels: Record<string, (m: (mark: any) => any) => any> = {
         .flow(at)
         .mark(m(dot.label("t", { avoiding: selectAll("pts") }))),
     ]),
+  "three overlapping labels on each, two by the chooser": (m) =>
+    onSome(at).mark(
+      m(
+        circle({ r: 4, fill: "k" })
+          .label("k", { placement: "center", halo: { color: "white" } })
+          .label("t", { background: { fill: "yellow" } })
+          .label("v", { placement: Placement.around({ side: "inset" }) })
+      )
+    ),
+  ...Object.fromEntries(
+    [
+      "outset",
+      "outset-top-start",
+      "outset-top-end",
+      "outset-bottom",
+      "outset-left-start",
+      "outset-left-end",
+      "outset-right-end",
+      "inset-top",
+      "inset-top-start",
+      "inset-bottom-end",
+      "inset-left",
+      "inset-right-end",
+    ].map((placement) => [
+      `a label at ${placement}`,
+      (m: (mark: any) => any) =>
+        onSome(at).mark(
+          m(
+            rect({ w: "v", h: "v", fill: "k" }).label("t", {
+              placement: placement as any,
+              rotate: 30,
+              offset: 4,
+            })
+          )
+        ),
+    ])
+  ),
+  "a label along each": (m) =>
+    onSome(at).mark(
+      m(
+        circle({ r: 12, fill: "k" }).label("k", {
+          placement: Placement.along({ orient: "sloped", side: "outset" }),
+        })
+      )
+    ),
+  "labels in cells": (m) =>
+    onSome(spread({ by: "k", dir: "x", spacing: 20 }), at).mark(
+      m(circle({ r: "v", fill: "k" }).label("t").label("k"))
+    ),
+  "labels at a position in cells, with sizes to find": (m) =>
+    (chart(some) as any)
+      .flow(spread({ by: "k", dir: "x", spacing: 20 }), at)
+      .mark(
+        m(rect({ w: "v", h: "v" }).label("t", { placement: "outset-right" }))
+      ),
   "a label on each hidden or ordered mark": (m) =>
     onSome(at).mark(
       m(
@@ -578,6 +634,48 @@ for (const [name, spec] of Object.entries(labels)) {
   check(
     `${name}: the same picture`,
     a.some((i) => i.kind === "text") && sameDrawing(a, b)
+  );
+}
+
+// The labels of a call are one node, which holds a label for each row that has
+// a text, whatever places them.
+for (const placement of [undefined, "center", "outset-top"] as const) {
+  const spec = (d: any[], texts: (r: any) => string | undefined) =>
+    chart(d)
+      .flow(at)
+      .mark(dot.label((r: any) => texts(r[0] ?? r), { placement }));
+  const laidOut = async (d: any[], texts: (r: any) => string | undefined) => {
+    const root = (await spec(d, texts).resolve()) as GoFishNode;
+    await root.toDisplayList({ w: 300, h: 200 });
+    const nodes = [...breadthFirst(root)] as GoFishNode[];
+    return {
+      count: nodes.length,
+      rows: nodes.filter((n) => n.type === "label").map((n) => n.rowCount),
+    };
+  };
+  const name = placement ?? "around";
+  const all = await laidOut(some, (r) => r.k);
+  check(
+    `${name}: one label node holds every label`,
+    JSON.stringify(all.rows) === JSON.stringify([some.length]),
+    all.rows
+  );
+  const few = await laidOut(some, (r) => (r.t % 9 === 0 ? r.k : undefined));
+  check(
+    `${name}: a row with no text has no label`,
+    few.rows.length === 1 &&
+      few.rows[0] === some.filter((r: any) => r.t % 9 === 0).length,
+    few.rows
+  );
+  const none = await laidOut(some, () => undefined);
+  check(`${name}: no text, no label node`, none.rows.length === 0, none.rows);
+  const first = some.slice(0, 1);
+  const one = await laidOut(first, (r) => r.k);
+  const bare = await laidOut(first, () => undefined);
+  check(
+    `${name}: labels add as many nodes to one mark as to many`,
+    one.count - bare.count === all.count - none.count,
+    [one, bare, all, none]
   );
 }
 
