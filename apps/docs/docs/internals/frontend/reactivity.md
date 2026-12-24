@@ -354,7 +354,8 @@ everything the step reads. When the last run did this step and was given the sam
 its result is the result, the same object, and `work` is not called. The steps in
 pipeline order are the typed copy of the data, each operator's split and its
 channels, where a [mark over rows](/internals/frontend/mark-factory#one-node-for-many-rows)
-puts them, the mark's columns, their boxes, and the display item. The item is the
+puts them, the mark's columns, their boxes, the texts of its labels and the spots the
+label chooser gave them, and the display item. The item is the
 last of them, so a scatter that was given what it had before is the same item in
 the display list, and `Painted.show` leaves its canvas alone. When the shared
 axis grew, the boxes step was given another map, and the dots are drawn again.

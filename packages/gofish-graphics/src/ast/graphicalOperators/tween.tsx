@@ -167,7 +167,7 @@ function markLeaves({ node, row }: MarkAt): MarkAt[] {
   const under = (nodes: readonly GoFishNode[]) =>
     nodes.flatMap((n) => markLeaves({ node: n }));
   const own = kids.length > 0 ? under(kids) : [{ node, row }];
-  return [...own, ...under(node.attachments(row))];
+  return [...own, ...node.attachments(row).flatMap(markLeaves)];
 }
 
 /**

@@ -378,6 +378,7 @@ export const elaborateOwnDims = <T>(
   dataSize: (axis: 0 | 1) => T | undefined;
   bind: (node: {
     ownDims?: OwnDims<unknown>;
+    dataSize: (axis: 0 | 1) => unknown;
     aspectLock?: AspectLock;
     _elaborateInAxisScope?: AxisScopeHook;
   }) => void;
@@ -395,18 +396,23 @@ export const elaborateOwnDims = <T>(
             isValue(given((1 - axis) as 0 | 1) as MaybeValue<unknown>),
         }
       : undefined;
+  // The last size the lock derived, since scaling a column reads every row.
+  let derived: { from: unknown; size: T } | undefined;
+  const dataSize = (axis: 0 | 1): T | undefined => {
+    if (!lock?.derived(axis)) return given(axis);
+    const from = given((1 - axis) as 0 | 1);
+    if (derived === undefined || derived.from !== from) {
+      const k = axis === 0 ? aspectRatio! : 1 / aspectRatio!;
+      derived = { from, size: scaleValue(k, from as MaybeValue<number>) as T };
+    }
+    return derived.size;
+  };
   return {
     dims,
-    dataSize: (axis) => {
-      if (!lock?.derived(axis)) return given(axis);
-      const k = axis === 0 ? aspectRatio! : 1 / aspectRatio!;
-      return scaleValue(
-        k,
-        given((1 - axis) as 0 | 1) as MaybeValue<number>
-      ) as T;
-    },
+    dataSize,
     bind: (node) => {
       node.ownDims = dims as OwnDims<unknown>;
+      node.dataSize = dataSize;
       node.aspectLock = lock;
       node._elaborateInAxisScope = deferAxisDims(fancy, dims);
     },

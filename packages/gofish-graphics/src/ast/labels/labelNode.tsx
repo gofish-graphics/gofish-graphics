@@ -4,13 +4,20 @@
 
 import { plainItems } from "../displayList/plainItems";
 import { Frontend, type DisplayList } from "gofish-ir";
-import { GoFishNode } from "../_node";
+import { GoFishNode, type LowerRows } from "../_node";
 import type { GoFishAST } from "../_ast";
-import type { MarkAt } from "../_ref";
-import { displayTranslate } from "../dims";
+import type { GoFishRef, MarkAt } from "../_ref";
+import {
+  displayTranslate,
+  type Dimensions,
+  type Size,
+  type Transform,
+} from "../dims";
 import { UNDEFINED } from "../underlyingSpace";
-import { boxExtent } from "../extent";
-import type { Dimensions } from "../dims";
+import { boxExtent, Extent } from "../extent";
+import { rowExtents } from "../solver/plan";
+import { numbers, values, type Arith } from "../solver/arith";
+import * as Pwl from "../solver/pwl";
 import { itemsContain } from "../displayList/reach";
 import type { CoordinateTransform } from "../coordinateTransforms/coord";
 import {
@@ -18,7 +25,7 @@ import {
   pageDirection,
   roleFor,
 } from "../displayList/lowerHelpers";
-import { estimateTextDimensions } from "../shapes/text";
+import { estimateTextDimensions, type TextDimensions } from "../shapes/text";
 import {
   ringPathData,
   turnPoint,
@@ -65,30 +72,20 @@ const BACKGROUND = {
   padding: chromeDefault<[number, number]>("background", "padding"),
 };
 
-/**
- * What a placement step may change on a label after layout: the angle the
- * text is drawn at (a sloped label takes its path's), and whether it is
- * hidden (no free spot). Reset by every layout.
- */
-export type LabelState = {
-  angle: number;
-  hidden: boolean;
-};
-
 export type LabelNodeOptions = {
-  text: string;
-  /** The font, resolved in the scopes of the mark it labels. */
-  font: ResolvedFont;
-  /** The text color, or a function that picks it when the label is lowered
-   *  (the auto color reads where the label landed), given the paint the
-   *  label draws behind its own glyphs, and, for a label placed on the page
-   *  inside a coordinate space ({@link placeOnPage}), whether it landed
-   *  inside its mark's drawing. */
+  /** The text of each label, one for each row the node holds
+   *  (`GoFishNode.rowCount`), measured in its font ({@link labelTexts}). */
+  texts: LabelTexts;
+  /** The text color, or a function that picks it when a label is lowered
+   *  (the auto color reads where the label landed), given the label's row,
+   *  the paint the label draws behind its own glyphs, and, for a label
+   *  placed on the page inside a coordinate space ({@link placeOnPage}),
+   *  whether it landed inside its mark's drawing. */
   fill:
     | string
     | DatumValueImpl
     | ((
-        node: GoFishNode,
+        row: number,
         backdrop: LabelBackdrop,
         inside: boolean | undefined
       ) => string);
@@ -96,19 +93,8 @@ export type LabelNodeOptions = {
   rotate?: number;
   halo?: LabelHalo;
   background?: LabelBackground;
-  /** The mark the label describes: its box in the label's own frame (a
-   *  sibling `ref()` stand-in, or a sibling node), and the node that draws
-   *  it, with its row there when the node holds several, whose drawing a label inside a coordinate space is placed against
-   *  ({@link placeOnPage}). */
-  mark: { readonly dims: Dimensions } & Readonly<MarkAt<GoFishAST>>;
-  /** How the label sits against its mark inside a coordinate space
-   *  ({@link placeOnPage}), given only to a label drawn there. Such a label
-   *  is laid out as a point, which takes no room in the space's units: what
-   *  it takes on the page is measured where it is drawn (`placedLabelsBox`
-   *  in `coord.tsx`). Undefined for a label the layout places, outside a
-   *  coordinate space, and for one the chooser places, which is never inside
-   *  one (`placementOf` in `elaborate.tsx`). */
-  moves?: readonly LabelMove[];
+  /** The mark the labels describe. */
+  mark?: LabeledMark;
   /** Where the label's center lands on the page `space` maps into, given
    *  its half box, for a label that is not placed against its mark: an axis
    *  title, which sits past the tick labels of its axis
@@ -116,54 +102,141 @@ export type LabelNodeOptions = {
   at?: (space: CoordinateTransform, half: HalfSize) => [number, number];
 };
 
+/** The mark a label node describes, a node that holds one row or several,
+ *  and where its labels go. */
+export type LabeledMark = {
+  /** The `ref()` stand-in for the mark, a sibling of the label node, which
+   *  has the mark's own origin. */
+  readonly ref: GoFishRef;
+  /** The row of the mark each label is for, when the mark holds several. */
+  readonly rows?: Uint32Array;
+  /** The sides of the mark a label at a position string sits against.
+   *  Undefined for labels the chooser places after the solve. */
+  readonly moves?: readonly LabelMove[];
+  /** Whether the labels are drawn inside a coordinate space, where they are
+   *  placed on the page against what their mark drew ({@link placeOnPage}).
+   *  The layout sees such a label as a point at its mark's center, which
+   *  takes no room in the space's units: what it takes on the page is
+   *  measured where it is drawn (`placedLabelsBox` in `coord.tsx`). */
+  readonly onPage: boolean;
+};
+
 /**
- * One step of a label away from its mark inside a coordinate space: along a
- * direction of the space, past the outline the mark drew or inside it.
+ * One step of a label away from the center of its mark, along an axis: past
+ * the mark's edge or inside it. Outside a coordinate space the edge is that
+ * of the mark's box, and on an axis with no move the label is centered on the
+ * box ({@link seatOn}). Inside one it is the outline the mark drew
+ * ({@link placeOnPage}).
  */
 export type LabelMove = {
-  /** A direction in the frame the label is laid out in (the space's). */
+  /** A direction in pixels (y runs down) of the frame the label is laid out
+   *  in, along one axis. */
   readonly dir: readonly [number, number];
-  /** Whether the label goes past the mark's outline or stays inside it. */
+  /** Whether the label goes past the mark's edge or stays inside it. */
   readonly outside: boolean;
-  /** Pixels. Past the outline, the gap between it and the label's near
+  /** Pixels. Past the edge, the gap between it and the label's near
    *  side; inside, how far in from it the label's far side sits. */
   readonly gap: number;
 };
 
-/** The label's measured text, and the room its chrome takes, in pixels. */
-export type LabelMetrics = {
-  /** Text width and height (ascent + descent). */
-  w: number;
-  h: number;
-  ascent: number;
-  /** Pixels the chrome adds on each side of the text, per axis. */
-  pad: [number, number];
+/** The texts of a label node, one for each row, with their font and their
+ *  measured size in pixels. */
+export type LabelTexts = {
+  readonly text: readonly string[];
+  readonly font: ResolvedFont;
+  /** Each text's width, its height (ascent + descent), and its ascent. */
+  readonly w: Float64Array;
+  readonly h: Float64Array;
+  readonly ascent: Float64Array;
 };
 
-/** A label node and the state a placement writes. */
+/** `text` measured in `font`, each distinct text once. */
+export function labelTexts(
+  text: readonly string[],
+  font: ResolvedFont
+): LabelTexts {
+  const n = text.length;
+  const [w, h, ascent] = [0, 0, 0].map(() => new Float64Array(n));
+  const measured = new Map<string, TextDimensions>();
+  text.forEach((t, row) => {
+    let dims = measured.get(t);
+    if (dims === undefined)
+      measured.set(t, (dims = estimateTextDimensions(t, font)));
+    w[row] = dims.width;
+    h[row] = dims.height;
+    ascent[row] = dims.ascent;
+  });
+  return { text, font, w, h, ascent };
+}
+
+/** A label node, which holds a label for each of its rows, and what a
+ *  placement step may change on each after layout. Every layout resets it. */
 export type LabelNode = {
   node: GoFishNode;
-  state: LabelState;
-  metrics: LabelMetrics;
-  /** Half the width and height of the label's box (text and chrome) turned
+  texts: LabelTexts;
+  /** The angle each label is drawn at (a sloped label takes its path's). */
+  angle: Float64Array;
+  /** Whether each label is hidden (no free spot): 1 when it is. */
+  hidden: Uint8Array;
+  /** Half the width and height of a label's box (text and chrome) turned
    *  by `angle` degrees: the box a placement seats. */
-  halfSize(angle: number): HalfSize;
+  halfSize(angle: number, row?: number): HalfSize;
+  /** Pixels the chrome adds on each side of the text, per axis. */
+  pad: readonly [number, number];
+  /** Whether it is placed only when it is lowered ({@link LabeledMark}). */
+  onPage: boolean;
 };
+
+/** Half the width and height of the box of a label `w` by `h`, `pad` wider on
+ *  each side, turned by `angle` degrees. */
+export function labelHalfSize(
+  w: number,
+  h: number,
+  pad: readonly [number, number],
+  angle: number
+): HalfSize {
+  const hx = w / 2 + pad[0];
+  const hy = h / 2 + pad[1];
+  if (!angle) return { hx, hy };
+  const b = turnedBox({ minX: -hx, maxX: hx, minY: -hy, maxY: hy }, angle);
+  return { hx: b.maxX, hy: b.maxY };
+}
 
 /** Every label node by its node, so a check of the laid-out result can read
  *  each label's box (`choice/score.ts`). */
-export const labelNodes = new WeakMap<
-  GoFishNode,
-  LabelNode & { onPage: boolean }
->();
+export const labelNodes = new WeakMap<GoFishNode, LabelNode>();
 
 /**
- * A label: text with optional chrome (a halo, a background box), drawn as
- * one mark, the node `.label()` elaborates into. Its box is the text's box
- * plus the chrome, rotated by its angle and centered on the node's local
- * origin, so it reads the same in either y direction. A placement step may
- * turn it to another angle after layout (`setExtent` then resizes its box)
- * or hide it.
+ * Where a position string seats a label on one axis: its center, when its
+ * mark's box runs from `lo` to `hi` and half the label is `half`. With no
+ * `move` it is centered on the mark. Written once over an `Arith`: the claim
+ * walk reads it in values in σ, and layout in pixels.
+ */
+function seatOn<T>(
+  T: Arith<T>,
+  lo: T,
+  hi: T,
+  half: number,
+  move: { sign: number; outside: boolean; gap: number } | undefined
+): T {
+  if (move === undefined) return T.scale(0.5, T.add(lo, hi));
+  const { sign, outside, gap } = move;
+  const past = T.constant(sign * (outside ? 1 : -1) * (gap + half));
+  return T.add(sign > 0 ? hi : lo, past);
+}
+
+/**
+ * Labels: text with optional chrome (a halo, a background box), the node
+ * `.label()` elaborates into. It holds one label for each row of the mark it
+ * describes that has a text (`GoFishNode.rowCount`), as the mark's node holds
+ * the rows. A label's box is its text's box plus the chrome, rotated by its
+ * angle. A placement step may turn it to another angle after layout, move
+ * its box (`GoFishNode.seatRows`) or hide it.
+ *
+ * A label at a position string is laid out beside its mark: the node's local
+ * frame is its mark's, so relating the two origins places every label. Any
+ * other label is laid out centered on the node's origin, for whatever places
+ * it to move.
  *
  * Unrotated and with no chrome, it draws exactly as a `Text` of the same
  * font does: the glyphs start at the box's left edge, on the baseline
@@ -172,8 +245,9 @@ export const labelNodes = new WeakMap<
  * about its anchor sits too, once its box is placed.
  */
 export function LabelText(opts: LabelNodeOptions): LabelNode {
-  const { text, font } = opts;
-  const dims = estimateTextDimensions(text, font);
+  const { texts, mark } = opts;
+  const { font } = texts;
+  const rows = texts.text.length;
   const haloPad = opts.halo ? (opts.halo.width ?? HALO.width) / 2 : 0;
   const bgPad: [number, number] =
     opts.background === undefined
@@ -181,61 +255,228 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
       : typeof opts.background.padding === "number"
         ? [opts.background.padding, opts.background.padding]
         : (opts.background.padding ?? BACKGROUND.padding);
-  const metrics: LabelMetrics = {
-    w: dims.width,
-    h: dims.height,
-    ascent: dims.ascent,
-    pad: [Math.max(haloPad, bgPad[0]), Math.max(haloPad, bgPad[1])],
-  };
+  // Pixels the chrome adds on each side of the text, per axis.
+  const pad: [number, number] = [
+    Math.max(haloPad, bgPad[0]),
+    Math.max(haloPad, bgPad[1]),
+  ];
   const baseAngle = opts.rotate ?? 0;
-  const state: LabelState = { angle: baseAngle, hidden: false };
-  const halfSize = (angle: number): HalfSize => {
-    const hx = metrics.w / 2 + metrics.pad[0];
-    const hy = metrics.h / 2 + metrics.pad[1];
-    const b = turnedBox({ minX: -hx, maxX: hx, minY: -hy, maxY: hy }, angle);
-    return { hx: b.maxX, hy: b.maxY };
-  };
+  const angle = new Float64Array(rows);
+  const hidden = new Uint8Array(rows);
+  const halfSize = (angle: number, row = 0): HalfSize =>
+    labelHalfSize(texts.w[row], texts.h[row], pad, angle);
+  const onPage = mark?.onPage === true;
   // The half box the layout sees: the label's own, or, for a label drawn on
-  // the page inside a coordinate space (`moves`), a point.
-  const laidOutHalf = (): HalfSize =>
-    opts.moves === undefined ? halfSize(baseAngle) : { hx: 0, hy: 0 };
+  // the page inside a coordinate space, a point.
+  const laidOutHalf = (row: number): [number, number] => {
+    if (onPage) return [0, 0];
+    const { hx, hy } = halfSize(baseAngle, row);
+    return [hx, hy];
+  };
+  // How a label is seated against its mark's box on an axis (`seatOn`). One
+  // drawn on the page is a point at its mark's center.
+  const moveOn = (axis: 0 | 1) => {
+    const move = onPage
+      ? undefined
+      : mark?.moves?.find(({ dir }) => dir[axis] !== 0);
+    return move && { ...move, sign: Math.sign(move.dir[axis]) };
+  };
+  const moves = [moveOn(0), moveOn(1)] as const;
+  const markRow = (row: number) => mark?.rows?.[row] ?? 0;
+
+  // The claim of the labels a position string seats: on each axis, the hull
+  // of their boxes, each beside its mark's own claim. Undefined on an axis
+  // where the claim walk does not know where the mark lands: the labels are
+  // ink there.
+  const seatedClaim = (): Size<Extent | undefined> => {
+    const target = mark?.ref.targetNode;
+    if (mark?.moves === undefined || target === undefined)
+      return [undefined, undefined];
+    const layer = node.parent!;
+    const extents = rowExtents(target, layer);
+    const directionOf = (n: GoFishNode, axis: number) =>
+      axis === 0 ? 1 : n.yFrame.direction;
+    const inLayer = [directionOf(layer, 0), directionOf(layer, 1)];
+    const reach = [0, 1].map(() => ({
+      before: [] as Pwl.Value[],
+      after: [] as Pwl.Value[],
+    }));
+    for (let row = 0; row < rows; row++) {
+      const halves = laidOutHalf(row);
+      extents(markRow(row)).forEach((e, axis) => {
+        if (e === undefined) return;
+        const [lo, hi] =
+          inLayer[axis] === 1
+            ? [Pwl.negate(e.descent), e.ascent]
+            : [Pwl.negate(e.ascent), e.descent];
+        const half = halves[axis];
+        const center = seatOn(values, lo, hi, half, moves[axis]);
+        reach[axis].before.push(Pwl.addConstant(Pwl.negate(center), half));
+        reach[axis].after.push(Pwl.addConstant(center, half));
+      });
+    }
+    return reach.map(({ before, after }, axis) => {
+      if (before.length === 0) return undefined;
+      const [start, end] = [Pwl.envelope(before), Pwl.envelope(after)];
+      return directionOf(node, axis) === 1
+        ? Extent(end, start)
+        : Extent(start, end);
+    }) as Size<Extent | undefined>;
+  };
+
+  /** What a label draws behind its own glyphs. */
+  const backdrop: LabelBackdrop = {
+    background:
+      opts.background === undefined
+        ? undefined
+        : (opts.background.fill ?? BACKGROUND.fill),
+    halo: opts.halo === undefined ? undefined : (opts.halo.color ?? HALO.color),
+  };
+  /** The middle of a label's box where its node is drawn at `transform`. */
+  const middleOf = (
+    [x, y]: Dimensions,
+    transform: Transform | undefined
+  ): [number, number] => {
+    const [tx, ty] = displayTranslate(transform);
+    return [tx + x.min! + x.size! / 2, ty + y.min! + y.size! / 2];
+  };
+  /** Where the glyphs of label `row` start on the baseline, when the middle of
+   *  its box is at `middle` and it is turned by `deg` degrees. */
+  const glyphsAt = (row: number, deg: number, middle: [number, number]) =>
+    turnPoint(
+      [-texts.w[row] / 2, -texts.h[row] / 2 + texts.ascent[row]],
+      deg,
+      middle
+    );
+  const fillOf = (
+    self: GoFishNode,
+    row: number,
+    inside: boolean | undefined
+  ): string | undefined =>
+    typeof opts.fill === "string"
+      ? opts.fill
+      : typeof opts.fill === "function"
+        ? opts.fill(row, backdrop, inside)
+        : self.roleColor(opts.fill);
+  const glyphStyle = (fill: string | undefined) => {
+    const style = lowerStyle({
+      fill,
+      stroke: backdrop.halo,
+      strokeWidth:
+        opts.halo === undefined ? 0 : (opts.halo.width ?? HALO.width),
+    });
+    if (opts.halo !== undefined) {
+      style.paintOrder = "stroke";
+      style.strokeLinejoin = "round";
+    }
+    return style;
+  };
+
+  // The labels as one item: a text each, in one font. A background is an item
+  // of its own under its text, and a label in a coordinate space is placed
+  // against what its mark drew there.
+  const lowerRows: LowerRows = (self, { rows, transform, space, toPixel }) => {
+    if (opts.background !== undefined || space !== undefined || onPage)
+      return undefined;
+    const drawn = rows.filter((row) => !hidden[row]);
+    if (drawn.length === 0) return undefined;
+    // Each color once, and which one each label has.
+    const codes = new Map<string | undefined, number>();
+    const styleOf = Uint32Array.from(drawn, (row) => {
+      const fill = fillOf(self, row, undefined);
+      const code = codes.get(fill) ?? codes.size;
+      if (code === codes.size) codes.set(fill, code);
+      return code;
+    });
+    const rotate = Float64Array.from(drawn, (row) => angle[row]);
+    const styles = [...codes.keys()].map(glyphStyle) as DisplayList.RowStyle[];
+    return {
+      rows: drawn,
+      given: { texts, styleOf, rotate, styles },
+      draw: () => {
+        const n = drawn.length;
+        const [x, y] = [new Float64Array(n), new Float64Array(n)];
+        drawn.forEach((row, i) => {
+          const middle = middleOf(self.drawnDims(row)!, transform);
+          [x[i], y[i]] = glyphsAt(row, rotate[i], toPixel(middle));
+        });
+        return {
+          kind: "labels",
+          x,
+          y,
+          text: drawn.map((row) => texts.text[row]),
+          ...(rotate.some((deg) => deg !== 0) && { rotate }),
+          font,
+          styles,
+          styleOf,
+        };
+      },
+    };
+  };
 
   const node: GoFishNode = new GoFishNode(
     {
       type: "label",
       color: typeof opts.fill === "string" ? opts.fill : undefined,
+      // A label on the page is a point of the space, with no pixels there.
+      drawnThrough: onPage,
       resolveUnderlyingSpace: () => [UNDEFINED, UNDEFINED],
-      // A label has a size of its own, known before layout: its box at its
-      // base angle, centered on its origin, as `layout` lays it out. So a
-      // label a position string seats beside its mark takes room, as a
-      // `Text` does (#493). Drawn on the page inside a coordinate space, it
-      // is a point (`moves`).
+      // A label has a size of its own, known before layout, where `layout`
+      // lays it out. So a label a position string seats beside its mark
+      // takes room, as a `Text` does (#493).
       resolveExtent: (_ce, _cs, spaces) => {
-        const { hx, hy } = laidOutHalf();
-        return [boxExtent(spaces[0], hx, hx), boxExtent(spaces[1], hy, hy)];
+        const half = [0, 0];
+        for (let row = 0; row < rows; row++) {
+          const own = laidOutHalf(row);
+          half[0] = Math.max(half[0], own[0]);
+          half[1] = Math.max(half[1], own[1]);
+        }
+        return seatedClaim().map(
+          (claim, axis) =>
+            claim ?? boxExtent(spaces[axis], half[axis], half[axis])
+        ) as Size<Extent | undefined>;
       },
+      rowGiven: () => mark?.moves && mark.ref.rowsRead(),
       // A label is placed, never bent: its box embeds neither axis.
-      layout: () => {
-        state.angle = baseAngle;
-        state.hidden = false;
-        const { hx, hy } = laidOutHalf();
+      layout: (_size, _scales, _children, self, _shape, row) => {
+        if (row === 0) {
+          angle.fill(baseAngle);
+          hidden.fill(0);
+        }
+        const half = laidOutHalf(row);
+        const box = mark?.moves && mark.ref.localRowDims(markRow(row));
+        const startOn = (axis: 0 | 1): number => {
+          if (box === undefined) return -half[axis];
+          const { min, size } = box[axis];
+          const center = seatOn(
+            numbers,
+            min!,
+            min! + size!,
+            half[axis],
+            moves[axis]
+          );
+          return axis === 0 || self.yFrame.direction === 1
+            ? center - half[axis]
+            : -(center + half[axis]);
+        };
         return {
           intrinsicDims: [
-            { min: -hx, size: 2 * hx, embedded: false },
-            { min: -hy, size: 2 * hy, embedded: false },
+            { min: startOn(0), size: 2 * half[0], embedded: false },
+            { min: startOn(1), size: 2 * half[1], embedded: false },
           ],
           transform: { translate: [undefined, undefined] },
         };
       },
+      lowerRows,
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel },
+        { intrinsicDims, transform, coordinateTransform, toPixel, row },
         _children,
         self
       ) => {
-        if (state.hidden) return [];
-        if (coordinateTransform === undefined && opts.moves !== undefined)
+        if (hidden[row]) return [];
+        if (coordinateTransform === undefined && onPage)
           throw new Error(
-            "[gofish] a label given moves on the page was drawn outside a " +
+            "[gofish] a label placed on the page was drawn outside a " +
               "coordinate space"
           );
         // A label placed against its mark's drawing is drawn unless its
@@ -245,19 +486,14 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
         if (
           coordinateTransform !== undefined &&
           opts.at === undefined &&
-          culledMark(opts.mark, self.getRenderSession().culled)
+          culledMark(markAt(row), self.getRenderSession().culled)
         )
           return [];
-        const [tx, ty] = displayTranslate(transform);
-        const x = intrinsicDims![0];
-        const y = intrinsicDims![1];
-        const center: [number, number] = [
-          tx + x.min! + x.size! / 2,
-          ty + y.min! + y.size! / 2,
-        ];
+        const center = middleOf(intrinsicDims!, transform);
         // The box's center, in pixels, and, placed against its mark's
         // drawing, whether it landed inside it.
-        const half = halfSize(state.angle);
+        const deg = angle[row];
+        const half = halfSize(deg, row);
         const {
           at: [cx, cy],
           inside,
@@ -269,27 +505,9 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
                   at: toPixel(opts.at(coordinateTransform, half)),
                   inside: undefined,
                 }
-              : labelOnPage(
-                  opts,
-                  coordinateTransform,
-                  center,
-                  self,
-                  half,
-                  toPixel
-                );
-        const deg = state.angle;
-        const { w, h, ascent, pad } = metrics;
+              : labelOnPage(row, coordinateTransform, center, half, toPixel);
+        const [w, h] = [texts.w[row], texts.h[row]];
         const items: DisplayList.DisplayItem[] = [];
-        const backdrop: LabelBackdrop = {
-          background:
-            opts.background === undefined
-              ? undefined
-              : (opts.background.fill ?? BACKGROUND.fill),
-          halo:
-            opts.halo === undefined
-              ? undefined
-              : (opts.halo.color ?? HALO.color),
-        };
         if (backdrop.background !== undefined) {
           const fill = backdrop.background;
           const bw = w / 2 + pad[0];
@@ -321,48 +539,76 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
               style,
             });
         }
-        // The glyph anchor: the start of the baseline.
-        const [gx, gy] = turnPoint([-w / 2, -h / 2 + ascent], deg, [cx, cy]);
-        const fill =
-          typeof opts.fill === "string"
-            ? opts.fill
-            : typeof opts.fill === "function"
-              ? opts.fill(self, backdrop, inside)
-              : self.roleColor(opts.fill);
-        const style = lowerStyle({
-          fill,
-          stroke: backdrop.halo,
-          strokeWidth:
-            opts.halo === undefined ? 0 : (opts.halo.width ?? HALO.width),
-        });
-        if (opts.halo !== undefined) {
-          style.paintOrder = "stroke";
-          style.strokeLinejoin = "round";
-        }
+        const [gx, gy] = glyphsAt(row, deg, [cx, cy]);
         const item: DisplayList.TextItem = {
           kind: "text",
           x: gx,
           y: gy,
-          text,
+          text: texts.text[row],
           fontSize: font.size,
           fontFamily: font.family,
           fontStyle: font.style,
           fontWeight: font.weight,
           textAnchor: "start",
           dominantBaseline: "auto",
-          role: roleFor(self.datum),
+          ...(deg !== 0 && { rotate: deg }),
+          style: glyphStyle(fillOf(self, row, inside)),
           datum: self.datum,
-          style,
+          role: roleFor(self.datum),
         };
-        if (deg) item.rotate = deg;
         items.push(item);
         return items;
       },
     },
     []
   );
-  const label = { node, state, metrics, halfSize };
-  labelNodes.set(node, { ...label, onPage: opts.moves !== undefined });
+  /** The mark label `row` is for. */
+  const markAt = (row: number): MarkAt<GoFishAST> => ({
+    node: mark!.ref.targetNode!,
+    row: mark!.rows?.[row],
+  });
+  /**
+   * Where label `row`, laid out as a point at its mark's center `m`, lands
+   * on the page inside the space `space`: against what its mark drew
+   * ({@link placeOnPage}), and whether it landed inside that drawing: it did
+   * when none of its moves takes it past the mark's outline. The mark has
+   * lowered by then: the label layer is a ring whose content, which holds the
+   * mark, lowers before its labels.
+   */
+  const labelOnPage = (
+    row: number,
+    space: CoordinateTransform,
+    m: [number, number],
+    half: HalfSize,
+    toPixel: (p: [number, number]) => [number, number]
+  ): { at: [number, number]; inside: boolean } => {
+    if (!onPage || mark.moves === undefined)
+      throw new Error(
+        "[gofish] a label inside a coordinate space was given no moves"
+      );
+    const [x, y] = mark.ref.localRowDims(markRow(row))!;
+    const contains = itemsContain(
+      drawnBy(markAt(row), node.getRenderSession().drawn!)
+    );
+    return {
+      at: toPixel(
+        placeOnPage(space, m, [x.size!, y.size!], mark.moves, half, (p) =>
+          contains(toPixel(p))
+        )
+      ),
+      inside: mark.moves.every((move) => !move.outside),
+    };
+  };
+  const label: LabelNode = {
+    node,
+    texts,
+    angle,
+    hidden,
+    halfSize,
+    pad,
+    onPage,
+  };
+  labelNodes.set(node, label);
   return label;
 }
 
@@ -413,49 +659,6 @@ const itemsById = (items: DisplayList.PaintItem[]) => {
     byRow.set(items, (ids = Map.groupBy(plainItems(items), (item) => item.id)));
   return ids;
 };
-
-/**
- * Where the label `self`, laid out with its center at `center`, lands on
- * the page inside the space `space`: against what its mark drew
- * ({@link placeOnPage}), and whether it landed inside that drawing: it did
- * when none of its moves takes it past the mark's outline. The mark has
- * lowered by then: the label layer is a ring whose content, which holds the
- * mark, lowers before its labels.
- */
-function labelOnPage(
-  { mark, moves }: LabelNodeOptions,
-  space: CoordinateTransform,
-  center: [number, number],
-  self: GoFishNode,
-  half: HalfSize,
-  toPixel: (p: [number, number]) => [number, number]
-): { at: [number, number]; inside: boolean } {
-  if (moves === undefined)
-    throw new Error(
-      "[gofish] a label inside a coordinate space was given no moves"
-    );
-  // The mark's center, in the frame `center` is in: the label's laid-out
-  // box and the mark's are in one frame, so their difference carries over.
-  const own = self.dims;
-  const m: [number, number] = [
-    center[0] - own[0].center! + mark.dims[0].center!,
-    center[1] - own[1].center! + mark.dims[1].center!,
-  ];
-  const contains = itemsContain(drawnBy(mark, self.getRenderSession().drawn!));
-  return {
-    at: toPixel(
-      placeOnPage(
-        space,
-        m,
-        [mark.dims[0].size!, mark.dims[1].size!],
-        moves,
-        half,
-        (p) => contains(toPixel(p))
-      )
-    ),
-    inside: moves.every((move) => !move.outside),
-  };
-}
 
 /**
  * Where a label's center lands on the page a coordinate space maps into,

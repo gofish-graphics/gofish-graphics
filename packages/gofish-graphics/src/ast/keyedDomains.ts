@@ -73,10 +73,10 @@ export type KeyedNode = ScopeSpaced & {
    *  value of its unit. */
   ownDims?: readonly ({ size?: unknown } | undefined)[];
   sharing(): SharingPlan;
-  /** Whether its own size on an axis is a glyph size (#972,
-   *  `GoFishNode.isGlyph`): drawn by its unit's scale, from an origin of its
-   *  own. */
-  isGlyph?(axis: 0 | 1): boolean;
+  /** Whether its own size on an axis is measured from an origin of its own
+   *  (`GoFishNode.nestsOwnSize`): a glyph's (#972), or a size its own data
+   *  centers at a datum. */
+  nestsOwnSize?(axis: 0 | 1): boolean;
 };
 
 const isKeyedNode = (n: unknown): n is KeyedNode =>
@@ -544,9 +544,11 @@ export class KeyedDomains {
       // own. Any other child is in its parent's set, and takes its seats.
       // A glyph (#972) is the top of a set of its own on an axis where it is
       // one: its size is drawn by its unit's scale, from its own origin, as
-      // a child placed at a datum is, whatever holds it.
+      // a child placed at a datum is, whatever holds it. So is a mark its
+      // own data centers at a datum, which places itself as a parent would.
       const role = (axis: 0 | 1) =>
-        child.isGlyph?.(axis) === true && childRole(plan, i, axis) === "shared"
+        child.nestsOwnSize?.(axis) === true &&
+        childRole(plan, i, axis) === "shared"
           ? "nested"
           : childRole(plan, i, axis);
       if (role(0) === "shared" && role(1) === "shared")

@@ -25,6 +25,7 @@ import {
   live,
   Overlap,
   partition,
+  Placement,
   rect,
   ref,
   resolve,
@@ -259,6 +260,59 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
       .flow(group({ by: "k" }), scatter({ by: "t", x: "t", y: "y" }))
       .mark(m(circle({ r: 2, fill: "k" })))
       .layer(line({ stroke: "k" })),
+  "a radius in the unit of an axis": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "x", fill: "k" }))),
+  "a radius a function computes from the data of an axis": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: (r: any) => 1 + r.x / 20 }))),
+  "a radius in the unit of both axes": (d, m) =>
+    chart(d)
+      .flow(scatter({ x: "x", y: "x" }))
+      .mark(m(circle({ r: "x" }))),
+  "a width that is a length of its axis": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: "x", h: 3, stroke: "black", strokeWidth: 2 }))),
+  "a width and a height that are lengths of their axes": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: "x", h: "y" }))),
+  "a length in a ratio with the other axis": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(
+        m(ellipse({ w: (r: any) => r.x / 10, aspectRatio: 2 } as any))
+      ),
+  "lengths, some of them 0": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: (r: any) => (r.k === "a" ? 0 : r.x / 9), h: 3 }))),
+  "lengths of the space in polar": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(
+        m(rect({ w: (r: any) => r.x / 50, h: (r: any) => r.y / 9, fill: "k" }))
+      ),
+  "a length in polar beside pixels": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(ellipse({ w: (r: any) => r.x / 50, h: 3, fill: "k" }))),
+  "pixels made lengths of the space": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(rect({ w: 0.1, h: 5, emX: true, emY: true } as any))),
+  "lengths in a spread, with a tooltip": (d, m) =>
+    chart(d)
+      .flow(spread({ by: "k", dir: "x" }), at)
+      .mark(m(rect({ w: "x", h: 3, fill: "k" }).tooltip())),
+  "lengths under a line": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: "x", h: 3 })))
+      .layer(line()),
   "a name on their operator": (d, m) =>
     chart(d)
       .flow(scatter({ x: "x", y: "y" }).name("m"))
@@ -299,6 +353,27 @@ for (const [name, options, before] of [
         sameDrawing(await draw(mark), await draw((mark as any).name("m")))
       );
     }
+
+{
+  // A line through one point draws nothing, and has no part in where the
+  // rest is drawn.
+  const one = chart(some.slice(0, 1)).flow(scatter({ x: "t", y: "y" }));
+  const inside = async (spec: any) => {
+    const { items: all, viewport } = await spec.toDisplayList({
+      w: 300,
+      h: 200,
+      axes: true,
+    });
+    return (all as Item[])
+      .filter((i) => i.kind === "rect")
+      .every((i) => i.x >= 0 && i.y + i.h <= viewport.h);
+  };
+  for (const mark of [line(), ribbon({ h: 4 } as any)])
+    check(
+      "the axes of a line through one point are on the page",
+      await inside(one.mark(mark as any))
+    );
+}
 
 /* ------------------------ the nodes, and the items ----------------------- */
 
@@ -343,6 +418,19 @@ for (const [name, spec] of Object.entries(specs)) {
     .mark(circle({ r: "v" }));
   check(
     "circle({ cx, cy, r }) draws what circle({ r }) in a scatter does",
+    sameDrawing(await drawn(placed), await drawn(scattered))
+  );
+}
+{
+  // Also when its size is a length of the axis.
+  const placed = chart(some)
+    .flow(group({ by: "t" }))
+    .mark(rect({ cx: "x", cy: "y", w: "x", h: 3 }));
+  const scattered = chart(some)
+    .flow(at)
+    .mark(rect({ w: "x", h: 3 }));
+  check(
+    "rect({ cx, cy, w }) draws what rect({ w }) in a scatter does",
     sameDrawing(await drawn(placed), await drawn(scattered))
   );
 }
@@ -456,8 +544,8 @@ const perRow: Record<string, any> = {
   )
     .flow(at)
     .mark(circle({ r: "v" })),
-  "a size from a function, which is a length of the axis": onSome(at).mark(
-    circle({ r: (d: any) => d.x / 20 })
+  "a size less than 0": onSome(at).mark(
+    rect({ w: (d: any) => d.x - 50, h: 2 })
   ),
   "a color that is none in some rows": onSome(at).mark(
     circle({ r: 2, fill: (d: any) => literal(d.t < 3 ? "none" : "red") } as any)
@@ -465,7 +553,6 @@ const perRow: Record<string, any> = {
   "colors that are data in some rows": onSome(at).mark(
     circle({ r: 2, fill: (d: any) => (d.t < 3 ? literal("red") : d.k) } as any)
   ),
-  "a size in the axis's unit": onSome(at).mark(rect({ w: "x", h: 2 })),
   "no size": onSome(at).mark(rect({ w: 2 })),
   "a time.sequence in the flow": onSome(
     time.sequence({ by: "yr", duration: 100 }),
@@ -497,6 +584,14 @@ const labels: Record<string, (m: (mark: any) => any) => any> = {
         })
       )
     ),
+  "a label at the end of each length": (m) =>
+    onSome(at).mark(
+      m(
+        rect({ w: "x", h: 9, fill: "k" }).label("k", {
+          placement: "outset-right",
+        })
+      )
+    ),
   "a label on some": (m) =>
     onSome(at).mark(
       m(
@@ -520,6 +615,61 @@ const labels: Record<string, (m: (mark: any) => any) => any> = {
         .flow(at)
         .mark(m(dot.label("t", { avoiding: selectAll("pts") }))),
     ]),
+  "three overlapping labels on each, two by the chooser": (m) =>
+    onSome(at).mark(
+      m(
+        circle({ r: 4, fill: "k" })
+          .label("k", { placement: "center", halo: { color: "white" } })
+          .label("t", { background: { fill: "yellow" } })
+          .label("v", { placement: Placement.around({ side: "inset" }) })
+      )
+    ),
+  ...Object.fromEntries(
+    [
+      "outset",
+      "outset-top-start",
+      "outset-top-end",
+      "outset-bottom",
+      "outset-left-start",
+      "outset-left-end",
+      "outset-right-end",
+      "inset-top",
+      "inset-top-start",
+      "inset-bottom-end",
+      "inset-left",
+      "inset-right-end",
+    ].map((placement) => [
+      `a label at ${placement}`,
+      (m: (mark: any) => any) =>
+        onSome(at).mark(
+          m(
+            rect({ w: "v", h: "v", fill: "k" }).label("t", {
+              placement: placement as any,
+              rotate: 30,
+              offset: 4,
+            })
+          )
+        ),
+    ])
+  ),
+  "a label along each": (m) =>
+    onSome(at).mark(
+      m(
+        circle({ r: 12, fill: "k" }).label("k", {
+          placement: Placement.along({ orient: "sloped", side: "outset" }),
+        })
+      )
+    ),
+  "labels in cells": (m) =>
+    onSome(spread({ by: "k", dir: "x", spacing: 20 }), at).mark(
+      m(circle({ r: "v", fill: "k" }).label("t").label("k"))
+    ),
+  "labels at a position in cells, with sizes to find": (m) =>
+    (chart(some) as any)
+      .flow(spread({ by: "k", dir: "x", spacing: 20 }), at)
+      .mark(
+        m(rect({ w: "v", h: "v" }).label("t", { placement: "outset-right" }))
+      ),
   "a label on each hidden or ordered mark": (m) =>
     onSome(at).mark(
       m(
@@ -578,6 +728,48 @@ for (const [name, spec] of Object.entries(labels)) {
   check(
     `${name}: the same picture`,
     a.some((i) => i.kind === "text") && sameDrawing(a, b)
+  );
+}
+
+// The labels of a call are one node, which holds a label for each row that has
+// a text, whatever places them.
+for (const placement of [undefined, "center", "outset-top"] as const) {
+  const spec = (d: any[], texts: (r: any) => string | undefined) =>
+    chart(d)
+      .flow(at)
+      .mark(dot.label((r: any) => texts(r[0] ?? r), { placement }));
+  const laidOut = async (d: any[], texts: (r: any) => string | undefined) => {
+    const root = (await spec(d, texts).resolve()) as GoFishNode;
+    await root.toDisplayList({ w: 300, h: 200 });
+    const nodes = [...breadthFirst(root)] as GoFishNode[];
+    return {
+      count: nodes.length,
+      rows: nodes.filter((n) => n.type === "label").map((n) => n.rowCount),
+    };
+  };
+  const name = placement ?? "around";
+  const all = await laidOut(some, (r) => r.k);
+  check(
+    `${name}: one label node holds every label`,
+    JSON.stringify(all.rows) === JSON.stringify([some.length]),
+    all.rows
+  );
+  const few = await laidOut(some, (r) => (r.t % 9 === 0 ? r.k : undefined));
+  check(
+    `${name}: a row with no text has no label`,
+    few.rows.length === 1 &&
+      few.rows[0] === some.filter((r: any) => r.t % 9 === 0).length,
+    few.rows
+  );
+  const none = await laidOut(some, () => undefined);
+  check(`${name}: no text, no label node`, none.rows.length === 0, none.rows);
+  const first = some.slice(0, 1);
+  const one = await laidOut(first, (r) => r.k);
+  const bare = await laidOut(first, () => undefined);
+  check(
+    `${name}: labels add as many nodes to one mark as to many`,
+    one.count - bare.count === all.count - none.count,
+    [one, bare, all, none]
   );
 }
 

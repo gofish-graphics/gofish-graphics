@@ -23,6 +23,7 @@ import {
 } from "../length";
 import { bakeChildren } from "./bake";
 import type { DisplayObject } from "../_displayObject";
+import { lowerEntries } from "../displayList/lowerHelpers";
 import * as IntervalLib from "../../util/interval";
 import { computeSize } from "../../util";
 import {
@@ -1764,17 +1765,13 @@ export const coord = createNodeOperator(
       try {
         for (const g of guides?.under ?? [])
           pushAll(items, g.INTERNAL_lower(pixelTransform));
-        for (const d of drawn) {
-          const out = culledRows.get(d);
-          pushAll(
-            items,
-            d.node.INTERNAL_lower(
-              pixelTransform,
-              d.transform,
-              out && ((row) => !out.has(row))
-            )
-          );
-        }
+        pushAll(
+          items,
+          lowerEntries(drawn, pixelTransform, (d) => {
+            const out = culledRows.get(d);
+            return out && ((row) => !out.has(row));
+          })
+        );
         for (const g of guides?.over ?? [])
           pushAll(items, g.INTERNAL_lower(pixelTransform));
       } finally {

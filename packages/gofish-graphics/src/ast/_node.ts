@@ -13,6 +13,7 @@ import type { TickRow } from "./axes/thinTicks";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LateBuild } from "./legends/domainSource";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
+import { bisectLeft } from "d3-array";
 import { LayerContext } from "./marks/markResult";
 import {
   colorNames,
@@ -176,6 +177,7 @@ import {
   impliedExtent,
   impliedExtents,
   centeredExtent,
+  greatestSize,
   Extent,
   padExtent,
   scalesWithSigma,
@@ -1027,6 +1029,36 @@ export type RowShape = {
   ) => OverRows<DisplayList.Style>;
 };
 
+/** Where the rows of a node are drawn, as `lower` is told it for one row, and
+ *  the rows to draw, in paint order. */
+export type RowsFrame = {
+  rows: readonly number[];
+  transform: Transform | undefined;
+  space: CoordinateTransform | undefined;
+  toPixel: ToPixel;
+};
+
+/** An item that draws many rows, without what every one has of its node. */
+type InstancesDrawn<T> = T extends DisplayList.InstancesItem
+  ? Omit<T, "rows" | "id" | "role" | "datum" | "title">
+  : never;
+
+/** The rows of a node as one item: which it draws, what the drawing reads
+ *  besides the frame and the rows' boxes (`interaction/steps.ts`), and the
+ *  drawing, undefined when some row needs an item of its own. */
+export type RowsTogether = {
+  rows: readonly number[];
+  given: object;
+  draw: () => InstancesDrawn<DisplayList.InstancesItem> | undefined;
+};
+
+/** How a node draws the rows it holds as one item, undefined where each needs
+ *  its own. Its `lower` draws a row by itself the same way. */
+export type LowerRows = (
+  node: GoFishNode,
+  frame: RowsFrame
+) => RowsTogether | undefined;
+
 /** A `chart`'s or a `layer`'s `background` as written: the paint of the
  *  page under its whole box, or a record of that paint and how many pixels
  *  past the box the page reaches on each side (`padding`, default 0). */
@@ -1463,9 +1495,12 @@ export class GoFishNode {
   /** What a mark that holds rows is made of, each row's datum among it
    *  ({@link holdRows}). */
   private _held?: HeldRows;
+  public get held(): HeldRows | undefined {
+    return this._held;
+  }
   /** Each row's laid-out box in this node's frame: its min and size on x,
    *  then on y. Undefined for one row, whose box is the node's. */
-  private _rowBoxes?: Float64Array;
+  public _rowBoxes?: Float64Array;
   /** Each row's pixel size on x and y where it is a point of its space
    *  ({@link pointSize}). Undefined where no row is, and for one row. */
   private _rowInk?: Float64Array;
@@ -1516,10 +1551,14 @@ export class GoFishNode {
   /** How it draws a row as one plain rect or ellipse, for a shape that
    *  does ({@link RowShape}). */
   private readonly _rowShape?: RowShape;
+  /** How it draws its rows together, for a node that is no {@link RowShape}. */
+  private readonly _lowerRows?: LowerRows;
   /** Shape queries (see {@link GeometryFn}); absent means the default. */
   private readonly _geometryFn?: GeometryFn;
   /** Memo for {@link geometry}; cleared by every `layout()`. */
   private _geometry?: Geometry;
+  /** The shapes of its rows, by size ({@link geometry}). */
+  private _rowGeometries = new Map<string, Geometry>();
   private _children!: readonly GoFishAST[];
   private _constraints: readonly ConstraintSpec[] = [];
   /** Bumped whenever {@link children} or {@link constraints} is replaced:
@@ -1617,20 +1656,39 @@ export class GoFishNode {
   public _labels?: LabelSpec[];
   /** Where a `.label()` with no `placement` goes (see the constructor). */
   public labelPlacement?: LabelPlacement | "outline";
-  /** By row, nodes that belong to this node as a mark but live OUTSIDE its
-   *  subtree: today the label `Text`s the label pass seats for it in the tier
-   *  above (`labels/elaborate.tsx`), which stay out of the subtree so they
-   *  never inflate this node's box. Whoever takes the mark over (a
+  /** Nodes that belong to this node as a mark but live OUTSIDE its subtree:
+   *  today the labels the label pass seats for it in the tier above
+   *  (`labels/elaborate.tsx`), which stay out of the subtree so they never
+   *  inflate this node's box. Whoever takes the mark over (a
    *  `time.transition()`) takes these with it. */
-  private _attachments?: Map<number, GoFishNode[]>;
+  private _attachments?: GoFishNode[];
   /** What is attached to row `row` of this node ({@link INTERNAL_attach}). */
-  public attachments(row = 0): readonly GoFishNode[] {
-    return this._attachments?.get(row) ?? [];
+  public attachments(row = 0): readonly MarkAt[] {
+    return (this._attachments ?? []).flatMap((node) => {
+      const { rows } = node._attachedTo!;
+      if (rows === undefined) return [{ node }];
+      const at = bisectLeft(rows, row);
+      if (rows[at] !== row) return [];
+      return [node.rowCount === 1 ? { node } : { node, row: at }];
+    });
   }
   /** The mark this node is attached to (the inverse of `_attachments`), set
    *  by {@link INTERNAL_attach}. An attached label paints under its mark's
-   *  animation (see {@link INTERNAL_animate}). */
-  public _attachedTo?: MarkAt;
+   *  animation (see {@link INTERNAL_animate}). `rows` is, for each row of
+   *  this node, the row of the mark it belongs to, when the mark holds
+   *  several. */
+  private _attachedTo?: { node: GoFishNode; rows?: Uint32Array };
+  /** The mark row `row` of this node is attached to, or, with no `row`, the
+   *  mark the whole node is. */
+  public hostOf(row?: number): MarkAt | undefined {
+    const host = this._attachedTo;
+    if (host === undefined) return undefined;
+    const own = row ?? (this.rowCount === 1 ? 0 : undefined);
+    return {
+      node: host.node,
+      row: own === undefined ? undefined : host.rows?.[own],
+    };
+  }
   /** Paint-time animation, by row (see {@link INTERNAL_animate}); undefined on
    *  the static path. */
   public __gfAnimate?: (AnimationRule | undefined)[];
@@ -1829,6 +1887,10 @@ export class GoFishNode {
    *  whose own `w`/`h` may be a length (#1176 step 6): the same intervals
    *  the construct reads. Its length is read here ({@link lengthOn}). */
   public ownDims?: OwnDims<unknown>;
+  /** The size its own options give it on an axis as its type reads it, or
+   *  the one its aspect lock takes from the other axis (`elaborateOwnDims`):
+   *  data where a data value sizes it. */
+  public dataSize: (axis: 0 | 1) => unknown = () => undefined;
   /** Its aspect lock, when it has one (`elaborateOwnDims`, #1087). */
   public aspectLock?: AspectLock;
   /** Per axis, whether its own layout places it there, from the refs it
@@ -1931,6 +1993,7 @@ export class GoFishNode {
    * the mark where it is drawn. Callable once the node is laid out.
    */
   public drawInterior?: (p: [number, number]) => [number, number];
+  private readonly _rowGiven?: () => unknown;
   constructor(
     {
       key,
@@ -1942,6 +2005,7 @@ export class GoFishNode {
       layout,
       lower,
       rowShape,
+      lowerRows,
       geometry,
       color,
       paints,
@@ -1949,6 +2013,7 @@ export class GoFishNode {
       labelPlacement,
       shearAxis,
       drawnThrough,
+      rowGiven,
     }: {
       key?: string;
       type: string;
@@ -1960,6 +2025,8 @@ export class GoFishNode {
       lower?: Lower;
       /** See {@link RowShape}. */
       rowShape?: RowShape;
+      /** See {@link LowerRows}. */
+      lowerRows?: LowerRows;
       geometry?: GeometryFn;
       /** See {@link GoFishNode.color}: a function of the row, for a mark that
        *  can hold several. */
@@ -1980,6 +2047,10 @@ export class GoFishNode {
       shearAxis?: 0 | 1;
       /** See {@link GoFishNode.drawnThrough}. */
       drawnThrough?: boolean;
+      /** What the layout of its rows reads besides the rows and what every
+       *  layout is given ({@link GoFishNode.rowCount}): a label's reads the
+       *  boxes of its mark. */
+      rowGiven?: () => unknown;
     },
     children: GoFishAST[]
   ) {
@@ -1992,6 +2063,7 @@ export class GoFishNode {
     this._lower = lower;
     this._ownLower = lower;
     this._rowShape = rowShape;
+    this._lowerRows = lowerRows;
     this._geometryFn = geometry;
     this.children = children;
     children.forEach((child) => {
@@ -2011,6 +2083,7 @@ export class GoFishNode {
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
     this.drawnThrough = drawnThrough ?? false;
+    this._rowGiven = rowGiven;
   }
 
   /** This node's sharing plan: its rule ({@link ResolveSharing}) applied to
@@ -2575,16 +2648,17 @@ export class GoFishNode {
     }
     this._beingTyped = true;
     try {
-      // A child's glyph size (#972, `isGlyph`) is drawn by its unit's scale
-      // in its scope, not by this node's σ, so it is no part of this node's
-      // type: here the glyph is what a box of pixels is, a point where its
-      // own data places it and UNDEFINED elsewhere (`spaceInParent`), and
-      // its size's unit never joins the unit of an axis it sits on, here or
-      // above.
+      // A child's size measured from an origin of its own (`nestsOwnSize`) is
+      // no part of this node's type: a glyph's (#972), which its unit's scale
+      // draws in its scope, not this node's σ, and one its own data centers
+      // at a datum. Here the child is what a box of pixels is, a point where
+      // its own data places it and UNDEFINED elsewhere (`spaceInParent`), and
+      // a glyph size's unit never joins the unit of an axis it sits on, here
+      // or above.
       const childSpaces = this.children.map((child) => {
         const spaces = child.resolveUnderlyingSpace();
         if (!(child instanceof GoFishNode)) return spaces;
-        return child.isGlyph(0) || child.isGlyph(1)
+        return ([0, 1] as const).some((dim) => child.nestsOwnSize(dim))
           ? ([
               child.spaceInParent(0),
               child.spaceInParent(1),
@@ -2692,6 +2766,17 @@ export class GoFishNode {
     return this.sizeKind(dim) === "glyph";
   }
 
+  /** Whether this node's own data size on `dim` is measured from an origin of
+   *  its own, not in its parent's frame: a glyph's ({@link isGlyph}), and any
+   *  size its own data centers at a datum, which reaches as far on each side
+   *  of the datum. */
+  public nestsOwnSize(dim: 0 | 1): boolean {
+    return (
+      this.isGlyph(dim) ||
+      (this.ownCenter(dim) !== undefined && isValue(this.dataSize(dim)))
+    );
+  }
+
   /** The datum this node's own data centers it at on `dim` (`cx: "x"`), a
    *  column of them when it holds rows and no `row` is given, or undefined. */
   private ownCenter(dim: 0 | 1, row?: number): MaybeValue<number> | undefined {
@@ -2701,14 +2786,15 @@ export class GoFishNode {
   }
 
   /** The type this node brings its parent on `dim`. It is its own type,
-   *  except for a glyph ({@link isGlyph}), whose own type is its size, which
-   *  its unit's scale draws and the parent never sees: a glyph is a point
-   *  where its own data centers it, and nothing where none does. A size at a
+   *  except where its size is measured from an origin of its own ({@link
+   *  nestsOwnSize}): then its own type is its size, which the parent never
+   *  sees, and to the parent it is a point where its own data centers it,
+   *  and nothing where none does. A size at a
    *  datum is nested there whichever of the two states the datum, the mark
    *  (`circle({ cx, cy, r })`) or the parent that places it (a scatter). */
   public spaceInParent(dim: 0 | 1): UnderlyingSpace {
     const own = this.resolveUnderlyingSpace()[dim];
-    if (!this.isGlyph(dim)) return own;
+    if (!this.nestsOwnSize(dim)) return own;
     const center = this.ownCenter(dim);
     return center === undefined ? UNDEFINED : pointAt(center);
   }
@@ -2747,9 +2833,7 @@ export class GoFishNode {
    *  given on the other axis. Undefined where its size there is no data
    *  value in a unit (a literal, a length, none). */
   private ownSizeUnit(axis: 0 | 1): UnitVar | undefined {
-    const size = this.aspectLock?.derived(axis)
-      ? sizeForType(this.ownDims?.[1 - axis]?.size)
-      : sizeForType(this.ownDims?.[axis]?.size);
+    const size = this.dataSize(axis);
     if (!isValue(size)) return undefined;
     const q = getQuantity(size);
     return q === undefined ? undefined : unitOf(q);
@@ -2958,30 +3042,32 @@ export class GoFishNode {
   }
 
   /** `claim` with its glyph and follows axes in pixels (#972): a glyph at a
-   *  point claims its size at its points' bound, around the datum its own
-   *  data centers it at when it has one ({@link centeredExtent}), and a
-   *  glyph in a cell or a following size claims nothing. See
+   *  point claims its size at its points' bound, and a glyph in a cell or a
+   *  following size claims nothing. A data size its own data centers at a
+   *  datum claims half of itself on each side of the datum, whatever draws it
+   *  ({@link centeredExtent}). See
    *  [glyph sizes](/internals/core/underlying-space#glyph-sizes-and-lengths-of-the-space). */
   private glyphClaim(
     claim: Size<Extent | undefined>,
     row?: number
   ): Size<Extent | undefined> {
-    const kinds = [this.sizeKind(0), this.sizeKind(1)] as const;
-    if (kinds[0] === "length" && kinds[1] === "length") return claim;
     return ([0, 1] as const).map((dim) => {
       const e = claim[dim];
-      if (e === undefined || kinds[dim] === "length") return e;
-      if (kinds[dim] === "follows") return Extent(Pwl.ZERO);
-      if (this.glyphRoom(dim).kind === "cell") return Extent(Pwl.ZERO);
-      const sigma = this.glyphSigma(dim);
+      if (e === undefined) return e;
       const center = this.ownCenter(dim, row);
-      if (center !== undefined)
+      const size = at(this.dataSize(dim) as MaybeValue<number>, row);
+      if (center !== undefined && isValue(size))
         return centeredExtent(
           center,
-          at(this.ownDims![dim].size as MaybeValue<number>, row),
-          Pwl.at(e.width, sigma),
-          this.rowCount
+          size,
+          this.unitWidth(dim),
+          row === undefined ? this.rowCount : 1
         );
+      const kind = this.sizeKind(dim);
+      if (kind === "length") return e;
+      if (kind === "follows") return Extent(Pwl.ZERO);
+      if (this.glyphRoom(dim).kind === "cell") return Extent(Pwl.ZERO);
+      const sigma = this.glyphSigma(dim);
       return Extent(
         Pwl.constant(Pwl.at(e.ascent, sigma)),
         Pwl.constant(Pwl.at(e.descent, sigma))
@@ -2989,16 +3075,27 @@ export class GoFishNode {
     }) as Size<Extent | undefined>;
   }
 
+  /** How wide one unit of this node's own data size on `dim` claims to be
+   *  ({@link SizeKind}): σ for a length, its unit's own scale for a glyph,
+   *  and nothing for a size that follows the other axis's. */
+  private unitWidth(dim: 0 | 1): Pwl.Affine {
+    const kind = this.sizeKind(dim);
+    return Pwl.affine(
+      kind === "length" ? 1 : 0,
+      kind === "glyph" ? this.glyphSigma(dim) : 0
+    );
+  }
+
   /** How wide the widest of this mark's rows claims to be on `dim`, about
-   *  its own place, given the mark's own claim (`own`) and that claim with
-   *  its glyph sizes in pixels (`claim`, {@link glyphClaim}). For a mark
-   *  its data centers, the claim also spans the datums it is centered at,
-   *  which is no row's size. */
-  private rowWidth(dim: 0 | 1, own: Extent, claim: Extent): Pwl.Value {
+   *  its own place, given the mark's claim (`claim`, {@link glyphClaim}).
+   *  For a mark its data centers, the claim also spans the datums it is
+   *  centered at, which is no row's size. */
+  private rowWidth(dim: 0 | 1, claim: Extent): Pwl.Value {
     const center = this.ownCenter(dim);
     if (center === undefined) return claim.width;
-    if (this.sizeKind(dim) === "glyph")
-      return Pwl.constant(Pwl.at(own.width, this.glyphSigma(dim)));
+    const size = this.dataSize(dim) as MaybeValue<number>;
+    if (isValue(size))
+      return Pwl.scale(greatestSize(size), this.unitWidth(dim));
     const { min, max } = rangeOf(center);
     return Pwl.add(claim.width, Pwl.affine(min - max, 0));
   }
@@ -3305,7 +3402,7 @@ export class GoFishNode {
   /** Make this mark hold `rows`, one per row its channels' columns have
    *  ({@link rowCount}). */
   public holdRows(rows: HeldRows): void {
-    this.rowCount = rows.groups.size;
+    this.rowCount = rows.count;
     this._held = rows;
     this.uid = rows.uid ??= this.uid;
   }
@@ -3434,8 +3531,11 @@ export class GoFishNode {
     const node = this;
     return {
       get type(): Size<UnderlyingSpace> {
-        return node.ownDims!.map(({ size }) =>
-          glyphAxis(undefined, at(sizeForType(size), row) as MaybeValue<number>)
+        return ([0, 1] as const).map((axis) =>
+          glyphAxis(
+            undefined,
+            at(node.dataSize(axis), row) as MaybeValue<number>
+          )
         ) as Size<UnderlyingSpace>;
       },
       get claim(): Size<Extent | undefined> {
@@ -3474,7 +3574,7 @@ export class GoFishNode {
         claim === undefined
       )
         return undefined;
-      const width = this.rowWidth(dim, own[dim]!, claim);
+      const width = this.rowWidth(dim, claim);
       return Pwl.isConstant(width) ? Pwl.at(width, 0) : undefined;
     }) as [number | undefined, number | undefined];
     this.pointSize = this.pointSizes(pixels);
@@ -4700,6 +4800,7 @@ export class GoFishNode {
     if (this.rowCount > 1)
       this.joinRows(layRow, { size, scales: oriented, direction, fitted });
     this._geometry = undefined;
+    this._rowGeometries.clear();
     this._paintedStyles = [];
 
     // Seed the per-axis ledger from this node's own layout: the `size` is
@@ -4783,6 +4884,7 @@ export class GoFishNode {
         dims: statedDims(this),
         pointSize: this.pointSize,
         units: [this.measuredIn(0), this.measuredIn(1)],
+        read: this._rowGiven?.(),
       },
       () => this.rowBoxes(layRow)
     );
@@ -4812,13 +4914,16 @@ export class GoFishNode {
       const { dims, transform, ink } = layRow(row);
       for (const axis of [0, 1] as const) {
         const { min, size } = dims[axis];
-        const at = transform.translate[axis];
-        if (at === undefined || min === undefined || size === undefined)
+        const [at, from] = [transform.translate[axis], origin[axis]];
+        // A node something else places (a label) has no origin yet, which
+        // its rows then share.
+        const shift = at === from ? 0 : at! - from!;
+        if (Number.isNaN(shift) || min === undefined || size === undefined)
           throw new Error(
             `[gofish] ${this.type}: a mark that holds rows places each by ` +
               `its own data, but row ${row} has no place on axis ${axis}.`
           );
-        const start = min + (at - origin[axis]!);
+        const start = min + shift;
         boxes[4 * row + 2 * axis] = start;
         boxes[4 * row + 2 * axis + 1] = size;
         lo[axis] = Math.min(lo[axis], start);
@@ -4835,6 +4940,31 @@ export class GoFishNode {
   }
 
   /**
+   * Put each row this node holds in a box of its parent's frame, in pixels:
+   * its min and size on x, then on y, a row after a row. A step that places a node
+   * after the solve writes its place so (the label chooser).
+   */
+  public seatRows(boxes: Float64Array): void {
+    this._rowBoxes = this.rowCount > 1 ? boxes : undefined;
+    this._geometry = undefined;
+    for (const axis of [0, 1] as const) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = 2 * axis; i < boxes.length; i += 4) {
+        lo = Math.min(lo, boxes[i]);
+        hi = Math.max(hi, boxes[i] + boxes[i + 1]);
+      }
+      const size = this.rowCount > 1 ? hi - lo : boxes[2 * axis + 1];
+      this.intrinsicDims![axis] = {
+        ...this.intrinsicDims![axis],
+        min: lo,
+        size,
+      };
+      this._pinAnchor(axis, "baseline", 0);
+    }
+  }
+
+  /**
    * This node's shape in its LOCAL layout frame (see {@link GeometryFn}),
    * computed on first call after layout and memoized until the next layout.
    * Geometry exists only after layout; a sizing-time form is #967. With a
@@ -4846,8 +4976,18 @@ export class GoFishNode {
       throw new Error(
         `[gofish] geometry() called on ${this.type} before it was laid out`
       );
-    if (row !== undefined && this.rowCount > 1)
-      return this.shapeIn(this.rowAlone(row).box!);
+    if (row !== undefined && this.rowCount > 1) {
+      // About its own origin, a row's shape is told by its size.
+      const boxes = this._rowBoxes!;
+      const size = `${boxes[4 * row + 1]},${boxes[4 * row + 3]}`;
+      let shape = this._rowGeometries.get(size);
+      if (shape === undefined)
+        this._rowGeometries.set(
+          size,
+          (shape = this.shapeIn(this.rowAlone(row).box!))
+        );
+      return shape;
+    }
     return (this._geometry ??= this.geometryOf((row) =>
       this.localRowDims(row)
     ));
@@ -5377,16 +5517,32 @@ export class GoFishNode {
    *  leaving some out ({@link INTERNAL_lower}). */
   private paintedRows(isDrawn?: (row: number) => boolean): readonly number[] {
     const silent = this._silentRows;
-    const hidden = this.underComposite() ? undefined : this._hiddenRows;
+    const hides = this.hidesRows() && !this.underComposite();
     const all = this.rowsInOrder();
-    return silent === undefined && hidden === undefined && isDrawn === undefined
+    return silent === undefined && !hides && isDrawn === undefined
       ? all
       : all.filter(
           (row) =>
             silent?.has(row) !== true &&
-            hidden?.has(row) !== true &&
+            !(hides && this.rowHidden(row)) &&
             isDrawn?.(row) !== false
         );
+  }
+
+  /** Whether `.hidden()` hides row `row` of this node, itself or by the row
+   *  of the mark it is attached to. */
+  private rowHidden(row: number): boolean {
+    if (this._hiddenRows?.has(row)) return true;
+    const host = this.hostOf(row);
+    return host?.row !== undefined && host.node.rowHidden(host.row);
+  }
+
+  /** Whether some rows may be hidden ({@link rowHidden}). */
+  private hidesRows(): boolean {
+    return (
+      this._hiddenRows !== undefined ||
+      this._attachedTo?.node.hidesRows() === true
+    );
   }
 
   /** The rows of this node in paint order: by the z-order of each
@@ -5434,8 +5590,16 @@ export class GoFishNode {
     // Lowered as `INTERNAL_lower` lowers, ids and live channels included,
     // but without the visibility rule: the node painting the copy owns when
     // it shows.
-    return (transform, toPixel) => {
+    return (at, toPixel) => {
       if (!own) return [];
+      // One row is placed by its own origin, which is `rowOrigin` in the
+      // node's frame, where the row draws.
+      let transform = at;
+      if (row !== undefined && this.rowCount > 1) {
+        const [x, y] = displayTranslate(at);
+        const origin = this.rowOrigin(row);
+        transform = { translate: [x - origin[0], y - origin[1]] };
+      }
       const pageBox = this.pageBox(transform, toPixel, undefined);
       return this.filtered(
         this.lowerWith(
@@ -5496,14 +5660,12 @@ export class GoFishNode {
    * directions: `this._attachments` lists it, and `node._attachedTo` names
    * this node, and which of its rows when it holds several. Whoever takes the
    * mark over (a `time.transition()`) takes its attachments with it, and an
-   * attachment paints under its mark's animation.
+   * attachment paints under its mark's animation. `rows` is, for each row of
+   * `node`, the row of this node it belongs to.
    */
-  public INTERNAL_attach(node: GoFishNode, row?: number): void {
-    const all = (this._attachments ??= new Map());
-    const here = all.get(row ?? 0);
-    if (here === undefined) all.set(row ?? 0, [node]);
-    else here.push(node);
-    node._attachedTo = { node: this, row };
+  public INTERNAL_attach(node: GoFishNode, rows?: Uint32Array): void {
+    (this._attachments ??= []).push(node);
+    node._attachedTo = { node: this, rows };
   }
 
   /**
@@ -5681,13 +5843,13 @@ export class GoFishNode {
     // Paint-time animation (see `INTERNAL_animate`): this node's own rule, or
     // the rule of the mark it is attached to. A taken-over drawing skips it:
     // its new owner decides how it shows.
-    const host = this._attachedTo;
     const rules = withVisibility
-      ? (this.__gfAnimate ?? host?.node.__gfAnimate)
+      ? (this.__gfAnimate ?? this._attachedTo?.node.__gfAnimate)
       : undefined;
     const [tx, ty] = displayTranslate(transform);
     const direction = this.yFrame.direction;
     const liveChannels = this.__gfLive;
+    const hides = withVisibility && this.hidesRows();
     // An animation rule and a live channel are read per row, a hidden row is
     // among `rows` only where a compositor reads its shape, and a node made
     // to draw nothing (`INTERNAL_emitNothing`) has another lowering.
@@ -5695,13 +5857,10 @@ export class GoFishNode {
       lower === this._ownLower &&
       rules === undefined &&
       liveChannels === undefined &&
-      !(withVisibility && rows.some((row) => this._hiddenRows?.has(row)))
+      !(hides && rows.some((row) => this.rowHidden(row)))
         ? this.lowerTogether(
-            transform,
-            toPixel,
-            coordinateTransform,
-            pageBox,
-            rows
+            { rows, transform, space: coordinateTransform, toPixel },
+            pageBox
           )
         : undefined;
     let items: DisplayList.PaintItem[] = together ? [together] : [];
@@ -5768,8 +5927,7 @@ export class GoFishNode {
           DisplayList.hasInstances(item) ? undefined : item.style
         )
         .find((s) => s?.fill !== undefined || s?.stroke !== undefined);
-      if (withVisibility && this._hiddenRows?.has(row))
-        markShapeOnly(plainItems(drawn));
+      if (hides && this.rowHidden(row)) markShapeOnly(plainItems(drawn));
       const title = this.title?.(row);
       if (title !== undefined)
         for (const item of own.length > 0 ? own : drawn)
@@ -5796,7 +5954,9 @@ export class GoFishNode {
       const role = this.__gfAnimate ? "host" : "rider";
       // Each row is a mark of its own, which grows from its own baseline.
       starts.forEach((start, i) =>
-        rules[role === "host" ? rows[i] : (host!.row ?? 0)]?.paint(
+        rules[
+          role === "host" ? rows[i] : (this.hostOf(rows[i])!.row ?? 0)
+        ]?.paint(
           plain.slice(start, starts[i + 1]),
           { transform: this.rowTransform(transform, rows[i]), toPixel },
           this,
@@ -5822,44 +5982,63 @@ export class GoFishNode {
     return items;
   }
 
-  /** The drawing of `rows` as one item, for a mark that holds many and draws
-   *  each as a plain rect or ellipse in a color ({@link RowShape}), or
-   *  undefined for any other mark. */
+  /** The drawing of the rows of `frame` as one item, for a node that holds many
+   *  and draws each as a plain rect or ellipse in a color ({@link RowShape}) or
+   *  as a text ({@link LowerRows}), or undefined for any other. */
   private lowerTogether(
-    transform: Transform | undefined,
-    toPixel: ToPixel,
-    space: CoordinateTransform | undefined,
-    pageBox: () => PageBox,
-    rows: readonly number[]
-  ): DisplayList.RowsItem | undefined {
-    if (
-      this._rowShape === undefined ||
-      this.rowCount === 1 ||
-      rows.length === 0
-    )
-      return undefined;
-    const { shape, rx, ry, box, style } = this._rowShape;
-    const styles = style(this, pageBox);
+    frame: RowsFrame,
+    pageBox: () => PageBox
+  ): DisplayList.InstancesItem | undefined {
+    if (this.rowCount === 1 || frame.rows.length === 0) return undefined;
+    const together =
+      this._rowShape === undefined
+        ? this._lowerRows?.(this, frame)
+        : this.boxesTogether(this._rowShape, frame, pageBox);
+    if (together === undefined) return undefined;
     const inGuide = this.inGuide();
     const { title } = this;
+    const { rows, given, draw } = together;
     const item = this.rowStep(
       "item",
-      {
-        rows,
+      { ...given, ...frame, rows, inGuide, title, boxes: this._rowBoxes },
+      (): DisplayList.InstancesItem | undefined => {
+        const drawn = draw();
+        return (
+          drawn && {
+            ...drawn,
+            rows: Uint32Array.from(rows),
+            id: this.uid,
+            role: roleFor(inGuide ? undefined : this.rowDatum(rows[0])),
+            datum: inGuide ? noDatum : this._held!.datum,
+            title,
+          }
+        );
+      }
+    );
+    item?.rows.forEach((row, i) => {
+      this._paintedStyles[row] ??= item.styles[item.styleOf[i]];
+    });
+    return item;
+  }
+
+  /** The rows of a shape that draws each as a rect or an ellipse. */
+  private boxesTogether(
+    { shape, rx, ry, box, style }: RowShape,
+    { rows, transform, space, toPixel }: RowsFrame,
+    pageBox: () => PageBox
+  ): RowsTogether {
+    const styles = style(this, pageBox);
+    return {
+      rows,
+      given: {
         styles:
           styles instanceof CodeColumn ? { ...styles } : { distinct: [styles] },
-        inGuide,
-        title,
-        transform,
-        space,
-        toPixel,
-        boxes: this._rowBoxes,
         inks: this._rowInk,
         pointSize: this.pointSize,
         dims: statedDims(this),
         embedded: this.intrinsicDims!.map((d) => d.embedded),
       },
-      (): DisplayList.RowsItem | undefined => {
+      draw: () => {
         // A pattern may be anchored to the box of the row it fills.
         const colors = distinctValues(styles).filter(
           (s): s is DisplayList.RowStyle =>
@@ -5888,18 +6067,9 @@ export class GoFishNode {
           ry,
           styles: colors,
           styleOf,
-          rows: Uint32Array.from(rows),
-          id: this.uid,
-          role: roleFor(inGuide ? undefined : this.rowDatum(rows[0])),
-          datum: inGuide ? noDatum : this._held!.datum,
-          title,
         };
-      }
-    );
-    item?.rows.forEach((row, i) => {
-      this._paintedStyles[row] ??= item.styles[item.styleOf[i]];
-    });
-    return item;
+      },
+    };
   }
 
   /** The id of the items that draw row `row`: the node's own, or one per row
@@ -6177,16 +6347,17 @@ export class GoFishNode {
    * attached to (a label's). Never painting is the node's own: a blank's
    * label shows unless the blank is `.hidden()`. A hidden flag at or above
    * the compositor is the compositor's own to answer for: the compositor
-   * draws nothing, or is itself a shape.
+   * draws nothing, or is itself a shape. With a `row`, it is how that row
+   * draws ({@link rowCount}).
    */
-  public visibility(): "shown" | "shape" | "none" {
+  public visibility(row?: number): "shown" | "shape" | "none" {
     if (this._neverPaints) return this.underComposite() ? "shape" : "none";
-    for (const { node, row } of this.paintAncestors())
+    for (const at of this.paintAncestors(row))
       if (
-        node._hidden ||
-        (row === undefined
-          ? node._hiddenRows?.size === node.rowCount
-          : node._hiddenRows?.has(row))
+        at.node._hidden ||
+        (at.row === undefined
+          ? at.node._hiddenRows?.size === at.node.rowCount
+          : at.node._hiddenRows?.has(at.row))
       )
         return this.underComposite() ? "shape" : "none";
     return "shown";
@@ -6208,7 +6379,7 @@ export class GoFishNode {
     yield { node: this, row };
     for (let n: GoFishNode | undefined = this; n; n = n.parent) {
       if (n !== this) yield { node: n };
-      const host = n._attachedTo;
+      const host = n.hostOf(n === this ? row : undefined);
       if (host) yield* host.node.paintAncestors(host.row);
       if (n.parent && COMPOSITE_TYPES.has(n.parent.type)) return;
     }

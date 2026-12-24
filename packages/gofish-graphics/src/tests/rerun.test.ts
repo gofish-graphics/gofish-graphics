@@ -131,7 +131,7 @@ const datums = (el: Element): string => {
   );
   for (const drawings of painted.canvases.values())
     for (const { item } of drawings)
-      if (item.kind === "rows")
+      if (item.kind === "rows" || item.kind === "labels")
         for (let i = 0; i < item.rows.length; i += 97)
           ids.push(`${item.id}/${item.rows[i]}`);
       else ids.push(item.id);
@@ -422,6 +422,51 @@ const specs: Record<string, Spec> = {
           )
           .mark(line()),
       ]),
+    values: groups,
+  },
+  "labels of many rows, by the chooser and beside their marks": {
+    spec: (input) =>
+      layer([
+        chart(many)
+          .flow(at())
+          .mark(
+            circle({ r: 2, fill: "k" })
+              .label("id")
+              .label("k", { placement: "outset-right" })
+          ),
+        chart(some)
+          .flow(
+            filter((r: Row) => r.k === input()),
+            at()
+          )
+          .mark(circle({ r: 5, stroke: "k", fill: "none" })),
+      ]),
+    values: groups,
+  },
+  "labels drawn on a canvas": {
+    spec: (input) =>
+      layer([
+        chart(many)
+          .flow(at())
+          .mark(circle({ r: 2, fill: "k" }).label("id")),
+        chart(some)
+          .flow(
+            filter((r: Row) => r.k === input()),
+            at()
+          )
+          .mark(circle({ r: 5, stroke: "k", fill: "none" })),
+      ]),
+    values: groups,
+  },
+  "labels whose marks and texts read the input": {
+    spec: (input) =>
+      chart(many.slice(0, 400))
+        .flow(at())
+        .mark(
+          circle({ r: (r: Row) => (r.k === input() ? 6 : 2), fill: "k" }).label(
+            (d: Row[]) => (d[0].k === input() ? `row ${d[0].id}` : undefined)
+          )
+        ),
     values: groups,
   },
   "one mark and one list twice": {

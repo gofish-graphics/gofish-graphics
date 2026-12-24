@@ -801,7 +801,7 @@ function buildCreatedMark(
         );
         return isNeedsNodes(columns)
           ? columns
-          : new HeldRows(groups, columns, notes);
+          : new HeldRows(groups.size, (row) => groups.at(row), columns, notes);
       }
     );
     if (isNeedsNodes(rows)) return rows;

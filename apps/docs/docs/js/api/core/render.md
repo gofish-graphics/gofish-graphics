@@ -125,10 +125,10 @@ chart(rows)
   .render(container, { w: 600, h: 400, renderer: "svg" });
 ```
 
-| Value      | What it draws                                                                                         |
-| ---------- | ----------------------------------------------------------------------------------------------------- |
-| `"svg"`    | Everything as SVG.                                                                                    |
-| `"canvas"` | Every mark and its labels on a canvas, whatever their number. Axes, titles and legends are still SVG. |
+| Value      | What it draws                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `"svg"`    | Everything as SVG.                                                                                                             |
+| `"canvas"` | Every mark and its labels on a canvas, whatever their number, where one can draw them. Axes, titles and legends are still SVG. |
 
 Any other value is an error.
 
@@ -137,6 +137,11 @@ A mark that a canvas cannot draw the same way is SVG with either value: a `text`
 mark inside a compositor such as `intersect`, a mark in a color like `currentColor`, and
 a line or an area with both a fill and a stroke at an `opacity` under 1. Every mark
 painted under one with a blend mode is SVG too.
+
+A label is drawn on a canvas when its mark draws many rows, as the dots of a
+`scatter` are, and has one `.label()`. With either value, a label of a bar in a
+`spread`, a label with a `background`, a label in a coordinate space, and the labels
+of a mark with several `.label()` calls are SVG.
 
 Labels on a canvas cannot be selected or copied, and the browser's page search does not
 find them. Use `renderer: "svg"` where that matters.

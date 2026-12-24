@@ -16,6 +16,7 @@
 import type { DisplayList } from "gofish-ir";
 import type { GoFishNode, ToPixel } from "../_node";
 import { bake } from "../coordinateTransforms/bake";
+import { lowerEntries } from "./lowerHelpers";
 
 const onCanvas: ToPixel = (p) => p;
 
@@ -31,7 +32,5 @@ export const lowerToDisplayList = (
   // The chrome, labels and guides added after the color pass are bound to
   // their scopes' paints first.
   root.bindLatePaints();
-  return bake(root).flatMap((d) =>
-    d.node.INTERNAL_lower(undefined, d.transform)
-  );
+  return lowerEntries(bake(root), undefined);
 };

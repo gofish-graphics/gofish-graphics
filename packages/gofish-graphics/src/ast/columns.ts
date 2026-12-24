@@ -148,6 +148,15 @@ export const rangeOf = (channel: MaybeValue<number>): Interval => {
   return { min: v, max: v };
 };
 
+/** The number a channel has in each of `rows` rows. */
+export const valuesOver = (
+  channel: MaybeValue<number>,
+  rows: number
+): Float64Array =>
+  channel instanceof DataColumn
+    ? channel.values
+    : new Float64Array(rows).fill(getValue(channel)!);
+
 /** `f` of a channel's value in every row. */
 export const mapRows = <T, U>(
   channel: OverRows<T>,

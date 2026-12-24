@@ -30,7 +30,7 @@ import {
   roleFor,
 } from "../displayList/lowerHelpers";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
-type TextDimensions = {
+export type TextDimensions = {
   width: number;
   height: number;
   ascent: number;

@@ -74,28 +74,27 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
   };
   const visit = (n: GoFishNode) => {
     const label = labelNodes.get(n);
-    if ((label !== undefined || n.axisLabel) && n.visibility() !== "shown") {
-      // Not painted (it, its mark or an ancestor is hidden): not read.
-    } else if (label !== undefined) {
-      if (!label.state.hidden && !label.onPage && n.transform !== undefined) {
-        const { hx, hy } = label.halfSize(0);
+    if (label !== undefined) {
+      // A label that is not painted (it, its mark or an ancestor is hidden)
+      // is not read.
+      const read = !label.onPage && n.transform !== undefined;
+      for (let row = 0; read && row < n.rowCount; row++) {
+        if (label.hidden[row] || n.visibility(row) !== "shown") continue;
+        const { hx, hy } = label.halfSize(0, row);
         // The box's center is its extent's middle, as the label node lowers
-        // it: a placement that turns the label resizes its extent about the
-        // laid-out `min` (`setExtent`), so the center is not the origin.
-        // Its translate is the one it is lowered at: a node is lowered at
+        // it. Its translate is the one it is lowered at: a node is lowered at
         // `_displayTransform`, which is `projectedTranslate` on each axis.
         // An ancestor that shifts its children only when lowered (`offset`)
         // is not seen here (#1491).
-        const [x, y] = n.intrinsicDims ?? [];
+        const [x, y] = n.localRowDims(row)!;
         push({
-          pivot: inRootFrame(n, [
-            x ? x.min! + x.size! / 2 : 0,
-            y ? y.min! + y.size! / 2 : 0,
-          ]),
-          rotate: label.state.angle,
+          pivot: inRootFrame(n, [x.min! + x.size! / 2, y.min! + y.size! / 2]),
+          rotate: label.angle[row],
           rel: { minX: -hx, maxX: hx, minY: -hy, maxY: hy },
         });
       }
+    } else if (n.axisLabel && n.visibility() !== "shown") {
+      // Not painted: not read.
     } else if (n.axisLabel) {
       const layout = n.renderData?.layout as
         | { bbox: BoundingBox; anchor: { x: number; y: number } }
