@@ -3,8 +3,6 @@
  * value. A bare amount is `Spacing.box(amount)`, a gap between facing edges;
  * `Spacing.pitch(distance, { at })` is a fixed distance between the same point
  * on each child.
- *
- *   pnpm test:spacing
  */
 import {
   chart,

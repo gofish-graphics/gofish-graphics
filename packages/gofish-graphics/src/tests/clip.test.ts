@@ -2,8 +2,6 @@
  * Polygon clipping (`geometry/clip.ts`) and the painted `intersect` it backs:
  * the exact path, the mask fill, and the loud error for a stroke with no
  * exact outline.
- *
- * Run: `pnpm build && tsx src/tests/clip.test.ts` (wired as `pnpm test:clip`).
  */
 import {
   clipToConvex,

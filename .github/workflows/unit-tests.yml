@@ -68,7 +68,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Builds gofish-ir's dist + emits the JSON Schema artifact.
-      # gofish-graphics' test:serialize script also builds gofish-graphics
+      # gofish-graphics' test script also builds gofish-graphics
       # so its dist/index.js is importable (lodash's CJS named exports
       # don't survive Node ESM resolution without bundling).
       - name: Build gofish-ir
@@ -77,7 +77,7 @@ jobs:
       - name: gofish-ir tests
         run: pnpm --filter gofish-ir test
 
-      - name: gofish-graphics tests (path + font + bbox + solver + serialize)
+      - name: gofish-graphics tests
         run: pnpm --filter gofish-graphics test
 
       # Reads gofish-graphics' dist, which the step above built.

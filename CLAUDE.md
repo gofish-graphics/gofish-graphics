@@ -165,7 +165,7 @@ Key coordinate systems available, all in the `Coord` family (`Coord.polar()`):
   Exits non-zero when anything moved; report at `tests/tmp/capture-diff/report.html`. To hover or
   animate a moved story on both sides, serve the report with `pnpm capture-diff:serve` and press
   its Run live button; the CI review site has the same as its Live view (`tests/README.md`).
-- **Testing**: `src/tests/` holds visual chart examples and the `*.test.ts` unit tests (`pnpm --filter gofish-graphics test`; slow, because many of its tests rebuild the library first)
+- **Testing**: `src/tests/` holds visual chart examples and the `*.test.ts` unit tests. `pnpm test` builds the library once and runs every one of them; a new `*.test.ts` file needs no registration. Name files to run only those, relative to `packages/gofish-graphics/`: `pnpm test src/tests/time.test.ts`, or a quoted glob, `pnpm test "src/tests/coord*"`. `pnpm test:only` takes the same arguments and skips the build, for tests that import from source or when `dist/` is current
 - **Key Dependencies**:
   - SolidJS for reactive rendering and JSX
   - D3-array for domain calculations and scales

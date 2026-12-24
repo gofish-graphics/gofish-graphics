@@ -5,9 +5,7 @@
  * proposal's inventory, budget and jobs tables, the fold (`combine`), and
  * the merges riding the table reference in both directions.
  *
- * Run: `pnpm build && tsx src/tests/merge.test.ts` (wired as
- * `pnpm test:merge`). The round trip imports from `dist`, as the other
- * rendering tests do.
+ * The round trip imports from `dist`, as the other rendering tests do.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

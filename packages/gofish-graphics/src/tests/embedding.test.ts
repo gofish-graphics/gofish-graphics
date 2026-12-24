@@ -11,9 +11,9 @@
  *   point at the mapped center.
  *
  * The discriminator depends on #534 (the size now carries the source measure).
- * Run via `tsx`. Builds real nodes via the factories and runs the same passes
- * `gofish()` runs (resolveAliases → resolveUnderlyingSpace → resolveEmbedding),
- * then reads `args.dims[dir].embedded` — the value render consumes.
+ * Builds real nodes via the factories and runs the same passes `gofish()` runs
+ * (resolveAliases → resolveUnderlyingSpace → resolveEmbedding), then reads
+ * `args.dims[dir].embedded` — the value render consumes.
  */
 import { coord } from "../ast/coordinateTransforms/coord";
 import { polar } from "../ast/coordinateTransforms/polar";

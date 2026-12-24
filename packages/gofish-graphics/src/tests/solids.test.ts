@@ -6,9 +6,6 @@
  * points land, which way they face, and the outline against the silhouette.
  * Then what a chart draws on the far side, the error for `facing` without
  * `outline`, and that a projection by name crosses the wire.
- *
- * Run: `pnpm build && tsx src/tests/solids.test.ts` (wired as
- * `pnpm test:solids`).
  */
 import { Frontend } from "gofish-ir";
 import {

@@ -4,18 +4,16 @@
  * Builds charts via the fluent chart API, calls .toJSON(), and validates the
  * resulting documents against the canonical schema in gofish-ir.
  *
- * Runnable as a script via tsx. No test framework — plain assertions + a
- * pass/fail counter so it can run alongside the existing test:path /
- * test:font scripts.
+ * No test framework — plain assertions + a pass/fail counter.
  */
 
 import { Frontend } from "gofish-ir";
 import { resolveLabelText } from "../ast/labels/labelPlacement";
 // Import from the built dist rather than source: lodash's named exports
 // don't survive Node ESM resolution without bundling, but the Vite-built
-// dist has them inlined. Run `pnpm build` first.
-// @ts-ignore -- dist may not exist at typecheck time, but the test runner
-//  runs build first via the test:serialize script.
+// dist has them inlined.
+// @ts-ignore -- dist may not exist at typecheck time, but `pnpm test`
+//  runs the build first.
 import * as GoFish from "../../dist/index.js";
 
 /** A display list's top-level items as JSON, for comparing two renders.

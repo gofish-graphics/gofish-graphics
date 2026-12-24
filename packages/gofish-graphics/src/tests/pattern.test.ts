@@ -3,9 +3,6 @@
  * `stroke` stays that mark, and its style carries a display-list
  * `PatternPaint` the way it carries a color. The unit is an ordinary node,
  * laid out once; its ink plus its spacing is one tile.
- *
- * Run: `pnpm build && tsx src/tests/pattern.test.ts` (wired as
- * `pnpm test:pattern`).
  */
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";

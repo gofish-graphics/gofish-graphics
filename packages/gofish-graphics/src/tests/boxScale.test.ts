@@ -4,8 +4,6 @@
  * it holds in that same unit is drawn at that scale too, so 200 Mb of
  * content fills a 200 Mb box. Content in another unit is fitted to the box,
  * as a mosaic's is. Small flat figures rendered to a display list.
- *
- * Run: `tsx src/tests/boxScale.test.ts` (wired as `pnpm test:box-scale`).
  */
 import {
   chart,

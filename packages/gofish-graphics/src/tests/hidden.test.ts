@@ -2,8 +2,6 @@
  * `.hidden()` (#1267): a hidden mark is laid out, feeds its scales and
  * refs, and paints nothing; an ancestor's hidden wins over a descendant's
  * `.hidden(false)`; and the flag crosses the wire.
- *
- * Run: `pnpm build && tsx src/tests/hidden.test.ts` (wired as `pnpm test:hidden`).
  */
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";

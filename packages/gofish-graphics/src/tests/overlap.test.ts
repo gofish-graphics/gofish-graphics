@@ -6,9 +6,8 @@
  * ellipses back from its display list, and check the two errors (no free
  * axis; a non-linear space).
  *
- * Run: `pnpm build && tsx src/tests/overlap.test.ts` (wired as
- * `pnpm test:overlap`). The rendering checks import from `dist` for the same
- * lodash-ESM reason as `axisDims.test.ts`.
+ * The rendering checks import from `dist` for the same lodash-ESM reason as
+ * `axisDims.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
