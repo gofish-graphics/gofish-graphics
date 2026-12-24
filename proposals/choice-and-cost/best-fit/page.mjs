@@ -31,13 +31,13 @@ const ul = (...s) => `<ul>${s.map((x) => `<li>${c(x)}</li>`).join("")}</ul>`;
 const table = (head, ...rows) =>
   `<div class="tw"><table><thead><tr>${head.map((h) => `<th>${c(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((d) => `<td>${c(d)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 const ex = async (id, title, fig, before, code, python, after) =>
-  `<article class="ex" id="bf-${id}"><header><h3>${title}</h3></header><div class="caption">${p(...before)}</div><div class="plate bf">${figures[fig].map((f) => svg(f, title)).join("")}</div>${await js(code)}${py(python)}${after.length ? `<div class="note">${ul(...after)}</div>` : ""}</article>`;
+  `<article class="ex" id="bf-${id}"><header><h3>${title}</h3></header><div class="caption">${p(...before)}</div><div class="plate bf">${typeof fig === "string" ? figures[fig].map((f) => svg(f, title)).join("") : fig.map(([label, src, w]) => `<figure class="bf-p"><figcaption>${label}</figcaption><img src="${src}" width="${w}" alt="${title}, ${label}"></figure>`).join("")}</div>${await js(code)}${py(python)}${after.length ? `<div class="note">${ul(...after)}</div>` : ""}</article>`;
 
 const syntax = `
 <section class="prose-w">
 <h2>The syntax</h2>
 ${p(
-  "`bestFit` takes a list of alternatives and picks the best one for the space there is. A row can also wrap, which is a choice between a gap and a new row at every place. Both are proposals, and none of this is built in GoFish. The pictures are drawn by a prototype of the layout solver, in plain JavaScript."
+  "`bestFit` takes a list of alternatives and picks the best one for the space there is. A row can also wrap, which is a choice between a gap and a new row at every place. Both are proposals, and none of this is built in GoFish. The pictures are drawn by a prototype of the layout solver, in plain JavaScript, unless an example says otherwise."
 )}
 </section>
 <div class="syntax">${await js(`label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }]);
@@ -87,7 +87,7 @@ ${p(
 )}
 <h3 id="rules">Three rules</h3>
 ${ul(
-  '**One call is one decision.** This is `firstFit`\'s rule today. A choice used for every bar picks the same alternative for every bar, and one passed to every label of a tree picks one width for the tree. `by` makes one decision for each group instead, e.g., `by: "species"`.',
+  '**One call is one decision.** This is `firstFit`\'s rule today. A choice used for every bar picks the same alternative for every bar, as if it were around the whole chart. When a value is needed in several places, put the choice around the whole layout instead of passing it down, e.g., `bestFit([180, 110, 70].map((width) => tree(root, width)))`. `by` makes one decision for each group instead, e.g., `by: "species"`.',
   "**A spread is always one block.** `wrap` only breaks between the children of the spread that states it. An inner spread can state its own `wrap`, and the solver picks both sets of breaks together. What follows the inner spread goes to the right of its whole block, not after its last word. For that, put the words straight into the outer row.",
   "**A cost goes at the root of a solve, on a `chart` or `layer`.** All the choices inside it are made together with that cost. Outside, only the resulting box is seen. A `chart` or `layer` that states no cost is part of the solve around it, and with no cost anywhere the whole render is one solve."
 )}
@@ -178,10 +178,45 @@ ${await ex(
   ]
 )}
 ${await ex(
+  "waffle-axis",
+  "A waffle with a number axis",
+  [
+    ["620 px, 7 in a row", "img/waffle-axis-620.svg", 690],
+    ["420 px, 5 in a row", "img/waffle-axis-420.svg", 490],
+    ["340 px, 4 in a row", "img/waffle-axis-340.svg", 410],
+  ],
+  [
+    "This one is drawn by GoFish on main, with `firstFit`. Here the y axis comes first and the cells follow from it, as in Observable Plot. When a row holds 5 cells, each cell is 5 counts tall, so a row is one piece of a stacked bar and the axis is the usual one.",
+  ],
+  `const waffle = (cols) =>
+  chart(seafood, { axes: true }).flow(
+    spread({ by: "lake", spacing: 12, dir: "x" }),
+    derive((rows) => rows.flatMap((d) => repeat(d, "count"))),
+    stack({ by: chunk(cols), dir: "y" }), // rows on top of each other
+    stack({ dir: "x" }) // cells side by side
+  ).mark(rect({ h: datum(cols), aspectRatio: 1, fill: "species" }));
+
+// one choice, of the whole chart
+layer([firstFit([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(waffle))]);`,
+  `def waffle(cols):
+    return chart(seafood, axes=True).flow(spread(by="lake", spacing=12, dir="x"), derive(lambda rows: [cell for d in rows for cell in repeat(d, "count")]), stack(by=chunk(cols), dir="y"), stack(dir="x")).mark(rect(h=datum(cols), aspect_ratio=1, fill="species"))
+
+# one choice, of the whole chart
+layer([first_fit([waffle(cols) for cols in range(12, 0, -1)])])`,
+  [
+    "The y scale is the same for every number of columns, so the widest rows that fit have the largest cells. That is why `firstFit` is enough.",
+    "Each width covers the axes and the bars. The legend is drawn outside it.",
+    "The last row is drawn at full height. Lake A has 103 fish, and with 5 in a row its bar reaches 105.",
+    "The white lines between the cells and the options that hide the inner axes are left out of the code.",
+  ]
+)}
+${await ex(
   "type",
   "The largest type that fits",
   "type",
-  ["The same as the waffle, with words in place of cells."],
+  [
+    "The same as the waffle with the largest cells, with words in place of cells.",
+  ],
   `text({ text: "Fish caught in six lakes", w: 330, h: 110, font: { size: fr(1) }, wrap: true });`,
   `text(text="Fish caught in six lakes", w=330, h=110, font={"size": fr(1)}, wrap=True)`,
   []
@@ -316,27 +351,29 @@ ${await ex(
   [
     "The whole tree is laid out once for each width, and the best one is kept. Nothing in the tree has a scale, so the widest labels that fit win. They have the fewest rows. The labels match each other because there is one decision.",
   ],
-  `const width = bestFit([180, 110, 70]);
-
-const tree = (t) => {
+  `const tree = (t, width) => {
   const label = text({ text: t.name, wrap: { w: width } });
   if (!t.children) return label;
   const kids = spread(
     { dir: "x", spacing: Spacing.contour(12), alignment: "start" },
-    t.children.map(tree)
+    t.children.map((child) => tree(child, width))
   );
   // the label is over the middle of its first and last child
   return under(label, kids);
-};`,
-  `width = best_fit([180, 110, 70])
+};
 
-def tree(t):
+// one choice, of the whole tree
+bestFit([180, 110, 70].map((width) => tree(fishFamilies, width)));`,
+  `def tree(t, width):
     label = text(text=t.name, wrap={"w": width})
     if not t.children:
         return label
-    kids = spread([tree(c) for c in t.children], dir="x", spacing=Spacing.contour(12), alignment="start")
+    kids = spread([tree(c, width) for c in t.children], dir="x", spacing=Spacing.contour(12), alignment="start")
     # the label is over the middle of its first and last child
-    return under(label, kids)`,
+    return under(label, kids)
+
+# one choice, of the whole tree
+best_fit([tree(fish_families, width) for width in [180, 110, 70]])`,
   [
     '`Spacing.contour` and the constraints inside `under` are sketches from <a href="https://claude.ai/artifact/JDLfHPePJ1GkP6GuVjXDHg">Layouts in User Space</a>. The links are left out.',
     "This picture is not from the solver. A short script places one tree for each width by d3's rule and picks the best.",

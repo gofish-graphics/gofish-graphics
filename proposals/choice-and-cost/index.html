@@ -673,7 +673,8 @@
             one for the space there is. A row can also wrap, which is a choice
             between a gap and a new row at every place. Both are proposals, and
             none of this is built in GoFish. The pictures are drawn by a
-            prototype of the layout solver, in plain JavaScript.
+            prototype of the layout solver, in plain JavaScript, unless an
+            example says otherwise.
           </p>
         </section>
         <div class="syntax">
@@ -775,9 +776,14 @@
             <li>
               <b>One call is one decision.</b> This is <code>firstFit</code>'s
               rule today. A choice used for every bar picks the same alternative
-              for every bar, and one passed to every label of a tree picks one
-              width for the tree. <code>by</code> makes one decision for each
-              group instead, e.g., <code>by: "species"</code>.
+              for every bar, as if it were around the whole chart. When a value
+              is needed in several places, put the choice around the whole
+              layout instead of passing it down, e.g.,
+              <code
+                >bestFit([180, 110, 70].map((width) =&gt; tree(root,
+                width)))</code
+              >. <code>by</code> makes one decision for each group instead,
+              e.g., <code>by: "species"</code>.
             </li>
             <li>
               <b>A spread is always one block.</b> <code>wrap</code> only breaks
@@ -3118,10 +3124,81 @@
             </ul>
           </div>
         </article>
+        <article class="ex" id="bf-waffle-axis">
+          <header><h3>A waffle with a number axis</h3></header>
+          <div class="caption">
+            <p>
+              This one is drawn by GoFish on main, with <code>firstFit</code>.
+              Here the y axis comes first and the cells follow from it, as in
+              Observable Plot. When a row holds 5 cells, each cell is 5 counts
+              tall, so a row is one piece of a stacked bar and the axis is the
+              usual one.
+            </p>
+          </div>
+          <div class="plate bf">
+            <figure class="bf-p">
+              <figcaption>620 px, 7 in a row</figcaption>
+              <img
+                src="img/waffle-axis-620.svg"
+                width="690"
+                alt="A waffle with a number axis, 620 px, 7 in a row"
+              />
+            </figure>
+            <figure class="bf-p">
+              <figcaption>420 px, 5 in a row</figcaption>
+              <img
+                src="img/waffle-axis-420.svg"
+                width="490"
+                alt="A waffle with a number axis, 420 px, 5 in a row"
+              />
+            </figure>
+            <figure class="bf-p">
+              <figcaption>340 px, 4 in a row</figcaption>
+              <img
+                src="img/waffle-axis-340.svg"
+                width="410"
+                alt="A waffle with a number axis, 340 px, 4 in a row"
+              />
+            </figure>
+          </div>
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">const waffle = (cols) =&gt;</span><span class="ln">  chart(seafood, { axes: true })</span><span class="ln">    .flow(</span><span class="ln">      spread({ by: "lake", spacing: 12, dir: "x" }),</span><span class="ln">      derive((rows) =&gt; rows.flatMap((d) =&gt; repeat(d, "count"))),</span><span class="ln">      stack({ by: chunk(cols), dir: "y" }), // rows on top of each other</span><span class="ln">      stack({ dir: "x" }) // cells side by side</span><span class="ln">    )</span><span class="ln">    .mark(rect({ h: datum(cols), aspectRatio: 1, fill: "species" }));</span><span class="ln"></span><span class="ln">// one choice, of the whole chart</span><span class="ln">layer([firstFit([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(waffle))]);</span></code></pre>
+          <details class="py">
+            <summary>Python</summary>
+            <pre
+              class="code"
+            ><code data-lang="python"><span class="ln">def waffle(cols):</span><span class="ln">    return (</span><span class="ln">        chart(seafood, axes=True)</span><span class="ln">        .flow(</span><span class="ln">            spread(by="lake", spacing=12, dir="x"),</span><span class="ln">            derive(</span><span class="ln">                lambda rows: [</span><span class="ln">                    cell for d in rows for cell in repeat(d, "count")</span><span class="ln">                ]</span><span class="ln">            ),</span><span class="ln">            stack(by=chunk(cols), dir="y"),</span><span class="ln">            stack(dir="x"),</span><span class="ln">        )</span><span class="ln">        .mark(rect(h=datum(cols), aspect_ratio=1, fill="species"))</span><span class="ln">    )</span><span class="ln"></span><span class="ln"></span><span class="ln"># one choice, of the whole chart</span><span class="ln">layer([first_fit([waffle(cols) for cols in range(12, 0, -1)])])</span></code></pre>
+          </details>
+          <div class="note">
+            <ul>
+              <li>
+                The y scale is the same for every number of columns, so the
+                widest rows that fit have the largest cells. That is why
+                <code>firstFit</code> is enough.
+              </li>
+              <li>
+                Each width covers the axes and the bars. The legend is drawn
+                outside it.
+              </li>
+              <li>
+                The last row is drawn at full height. Lake A has 103 fish, and
+                with 5 in a row its bar reaches 105.
+              </li>
+              <li>
+                The white lines between the cells and the options that hide the
+                inner axes are left out of the code.
+              </li>
+            </ul>
+          </div>
+        </article>
         <article class="ex" id="bf-type">
           <header><h3>The largest type that fits</h3></header>
           <div class="caption">
-            <p>The same as the waffle, with words in place of cells.</p>
+            <p>
+              The same as the waffle with the largest cells, with words in place
+              of cells.
+            </p>
           </div>
           <div class="plate bf">
             <figure class="bf-p">
@@ -4500,12 +4577,12 @@
           </div>
           <pre
             class="code"
-          ><code data-lang="javascript"><span class="ln">const width = bestFit([180, 110, 70]);</span><span class="ln"></span><span class="ln">const tree = (t) =&gt; {</span><span class="ln">  const label = text({ text: t.name, wrap: { w: width } });</span><span class="ln">  if (!t.children) return label;</span><span class="ln">  const kids = spread(</span><span class="ln">    { dir: "x", spacing: Spacing.contour(12), alignment: "start" },</span><span class="ln">    t.children.map(tree)</span><span class="ln">  );</span><span class="ln">  // the label is over the middle of its first and last child</span><span class="ln">  return under(label, kids);</span><span class="ln">};</span></code></pre>
+          ><code data-lang="javascript"><span class="ln">const tree = (t, width) =&gt; {</span><span class="ln">  const label = text({ text: t.name, wrap: { w: width } });</span><span class="ln">  if (!t.children) return label;</span><span class="ln">  const kids = spread(</span><span class="ln">    { dir: "x", spacing: Spacing.contour(12), alignment: "start" },</span><span class="ln">    t.children.map((child) =&gt; tree(child, width))</span><span class="ln">  );</span><span class="ln">  // the label is over the middle of its first and last child</span><span class="ln">  return under(label, kids);</span><span class="ln">};</span><span class="ln"></span><span class="ln">// one choice, of the whole tree</span><span class="ln">bestFit([180, 110, 70].map((width) =&gt; tree(fishFamilies, width)));</span></code></pre>
           <details class="py">
             <summary>Python</summary>
             <pre
               class="code"
-            ><code data-lang="python"><span class="ln">width = best_fit([180, 110, 70])</span><span class="ln"></span><span class="ln"></span><span class="ln">def tree(t):</span><span class="ln">    label = text(text=t.name, wrap={"w": width})</span><span class="ln">    if not t.children:</span><span class="ln">        return label</span><span class="ln">    kids = spread(</span><span class="ln">        [tree(c) for c in t.children],</span><span class="ln">        dir="x",</span><span class="ln">        spacing=Spacing.contour(12),</span><span class="ln">        alignment="start",</span><span class="ln">    )</span><span class="ln">    # the label is over the middle of its first and last child</span><span class="ln">    return under(label, kids)</span></code></pre>
+            ><code data-lang="python"><span class="ln">def tree(t, width):</span><span class="ln">    label = text(text=t.name, wrap={"w": width})</span><span class="ln">    if not t.children:</span><span class="ln">        return label</span><span class="ln">    kids = spread(</span><span class="ln">        [tree(c, width) for c in t.children],</span><span class="ln">        dir="x",</span><span class="ln">        spacing=Spacing.contour(12),</span><span class="ln">        alignment="start",</span><span class="ln">    )</span><span class="ln">    # the label is over the middle of its first and last child</span><span class="ln">    return under(label, kids)</span><span class="ln"></span><span class="ln"></span><span class="ln"># one choice, of the whole tree</span><span class="ln">best_fit([tree(fish_families, width) for width in [180, 110, 70]])</span></code></pre>
           </details>
           <div class="note">
             <ul>
