@@ -295,8 +295,13 @@ const labels = async (spec: any, w: number, h: number) =>
     thin.length === 6 && thin.every((t) => near(Math.abs(t.rotate ?? 0), 45)),
     thin
   );
-  const cost = [Cost.overflow(), Cost.overlap(), Cost.rows(), Cost.largest()];
-  const rowsFirst = await labels(under({ cost }), 460, 190);
+  const minimize = [
+    Cost.overflow(),
+    Cost.overlap(),
+    Cost.rows(),
+    Cost.shrink(),
+  ];
+  const rowsFirst = await labels(under({ minimize }), 460, 190);
   check(
     "460 with rows first: slanted",
     rowsFirst.length === 6 && rowsFirst.every((t) => t.rotate)
@@ -372,10 +377,10 @@ console.log("\n# past the room, or over each other");
       { dir: "x", spacing: 16 },
       Array.from({ length: 6 }, (_, i) => panel(i, options))
     );
-  const picked = async (cost?: Cost.Cost) => {
+  const picked = async (minimize?: Cost.Cost) => {
     const { value } = await quietly(() =>
       draw(
-        layer({ cost } as any, [
+        layer({ minimize } as any, [
           bestFit([panels({ w: 260, axes: true }), panels({ axes: true })]),
         ]),
         600,
@@ -410,7 +415,7 @@ console.log("\n# the solver costs what laying out every spec costs");
     }));
   const costs = [
     undefined,
-    [Cost.overflow(), Cost.overlap(), Cost.rows(), Cost.largest()],
+    [Cost.overflow(), Cost.overlap(), Cost.rows(), Cost.shrink()],
     [Cost.overflow(), Cost.height()],
     [Cost.overflow(), Cost.depth(), Cost.height()],
     [Cost.overflow(), Cost.badness({ ideal: 6 })],
@@ -497,15 +502,17 @@ console.log("\n# the solver costs what laying out every spec costs");
       } as any),
     }),
     "words in rows": () => ({
-      spec: layer({ w: 60 + upTo(160), cost: some(costs) } as any, [
+      spec: layer({ w: 60 + upTo(160), minimize: some(costs) } as any, [
         wordsOf(6, some([{}, { slack: Slack.even(), spacing: atLeast(3) }])),
       ]),
     }),
     "rows in rows": () => ({
-      spec: layer({ w: 60 + upTo(160), cost: some(costs) } as any, [nested()]),
+      spec: layer({ w: 60 + upTo(160), minimize: some(costs) } as any, [
+        nested(),
+      ]),
     }),
     "blocks under each other": () => ({
-      spec: layer({ w: 40 + upTo(160), cost: some(costs) } as any, [
+      spec: layer({ w: 40 + upTo(160), minimize: some(costs) } as any, [
         stacked(3),
       ]),
     }),
@@ -593,7 +600,7 @@ console.log("\n# cost");
     chart(
       fish.slice(0, 2),
       firstFit([
-        { axes: false, w: 300, cost: [Cost.overflow()] },
+        { axes: false, w: 300, minimize: [Cost.overflow()] },
         { axes: false, w: 120 },
       ])
     )
@@ -613,21 +620,21 @@ console.log("\n# cost");
       .style.fill;
   check("the default takes the earlier on a tie", (await pick({})) === "red");
   const narrow = { box: ({ root, width }: any) => (root ? width : 0) };
-  check("a term of one's own", (await pick({ cost: [narrow] })) === "blue");
+  check("a term of one's own", (await pick({ minimize: [narrow] })) === "blue");
   check(
     "a later term only breaks ties",
-    (await pick({ cost: [Cost.height(), narrow] })) === "red"
+    (await pick({ minimize: [Cost.height(), narrow] })) === "red"
   );
   check(
     "a kind without its call",
-    (await pick({ cost: [Cost.height] })) === "red"
+    (await pick({ minimize: [Cost.height] })) === "red"
   );
   // The inner layer's cost takes the wide one, the outer's the tall one.
   const nested = await draw(
-    layer({ cost: [narrow] } as any, [
+    layer({ minimize: [narrow] } as any, [
       spread({ dir: "x", spacing: 4 }, [
         bestFit([wide(), tall()]),
-        layer({ cost: [Cost.height()] }, [bestFit([tall(), wide()])]),
+        layer({ minimize: [Cost.height()] }, [bestFit([tall(), wide()])]),
       ]),
     ])
   );
@@ -640,11 +647,13 @@ console.log("\n# cost");
   );
   check(
     "a cost that is not a list",
-    (await errorOf(() => pick({ cost: Cost.rows() }))).includes("list of terms")
+    (await errorOf(() => pick({ minimize: Cost.rows() }))).includes(
+      "list of terms"
+    )
   );
   check(
     "a term with nothing in it",
-    (await errorOf(() => pick({ cost: [{}] }))).includes("list of terms")
+    (await errorOf(() => pick({ minimize: [{}] }))).includes("list of terms")
   );
 }
 
@@ -950,7 +959,7 @@ console.log("\n# the wire");
 {
   const specs: Record<string, any> = {
     "a chart": chart(fish, {
-      cost: [Cost.overflow, Cost.badness({ ideal: 5 }), Cost.rows()],
+      minimize: [Cost.overflow, Cost.badness({ ideal: 5 }), Cost.rows()],
       axes: {
         x: { label: bestFit([{ wrap: true, spacing: 4 }, { angle: -45 }]) },
       },
@@ -969,7 +978,7 @@ console.log("\n# the wire");
           placement: bestFit(["inset-top", "outset-top"], { by: "species" }),
         } as any)
       ),
-    "a layer of texts": layer({ w: 90, cost: [Cost.height()] }, [
+    "a layer of texts": layer({ w: 90, minimize: [Cost.height()] }, [
       text({ text: "one two three", w: fr(1), wrap: { w: 40 } } as any),
       text({ text: "four", h: 30, font: { size: fr(1) } } as any),
     ]),
@@ -990,7 +999,7 @@ console.log("\n# the wire");
     const [a, b] = value;
     check(`${name}: the same drawing`, JSON.stringify(a) === JSON.stringify(b));
   }
-  const own = layer({ cost: [{ row: () => 1 }] } as any, [
+  const own = layer({ minimize: [{ row: () => 1 }] } as any, [
     rect({ w: 1, h: 1 }),
   ]);
   check(

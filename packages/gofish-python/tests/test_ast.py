@@ -2094,9 +2094,9 @@ def test_choice_of_a_list_and_a_function():
         ),
         (lambda: at_least(-1), "0 or more"),
         (lambda: at_least(1) + 2, "takes no offset"),
-        (lambda: chart([], cost=[{"row": lambda r: 1}]), "JS only"),
-        (lambda: layer([rect()], cost=[{"box": lambda b: 1}]), "JS only"),
-        (lambda: chart([], cost=Cost.rows()), "list of terms"),
+        (lambda: chart([], minimize=[{"row": lambda r: 1}]), "JS only"),
+        (lambda: layer([rect()], minimize=[{"box": lambda b: 1}]), "JS only"),
+        (lambda: chart([], minimize=Cost.rows()), "list of terms"),
     ],
 )
 def test_choice_errors(build, match):
@@ -2108,7 +2108,7 @@ def test_cost_wrap_and_slack_on_the_wire():
     root = (
         chart(
             [],
-            cost=[Cost.overflow, Cost.badness(ideal=6.6)],
+            minimize=[Cost.overflow, Cost.badness(ideal=6.6)],
             axes={"y": {"label": {"wrap": {"cols": 1}, "spacing": at_least(10)}}},
         )
         .flow(
@@ -2124,7 +2124,7 @@ def test_cost_wrap_and_slack_on_the_wire():
         .to_ir()["root"]
     )
     assert root["options"] == {
-        "cost": [{"kind": "overflow"}, {"kind": "badness", "ideal": 6.6}],
+        "minimize": [{"kind": "overflow"}, {"kind": "badness", "ideal": 6.6}],
         "axes": {
             "y": {
                 "label": {

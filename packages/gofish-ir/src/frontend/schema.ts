@@ -763,12 +763,12 @@ export type SlackIR =
   | { kind: "end" }
   | { kind: "even" };
 
-/** One term of a chart's or a layer's `cost`, made by a call in the `Cost`
+/** One term of a chart's or a layer's `minimize`, made by a call in the `Cost`
  *  family (`Cost.rows()`). */
 export type CostIR =
   | { kind: "overflow" }
   | { kind: "overlap" }
-  | { kind: "largest" }
+  | { kind: "shrink" }
   | { kind: "rows" }
   | { kind: "badness"; ideal: number }
   | { kind: "depth" }

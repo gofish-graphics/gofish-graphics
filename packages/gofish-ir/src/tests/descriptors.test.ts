@@ -398,7 +398,7 @@ const SCHEMA_STRATEGY_KEYS: Record<
   Cost: {
     overflow: {},
     overlap: {},
-    largest: {},
+    shrink: {},
     rows: {},
     badness: { ideal: true },
     depth: {},
@@ -530,6 +530,9 @@ const ROLE_NAMED_SLOTS: Readonly<Record<string, string>> = {
   "combinator-mark layer.background": "Pattern",
   // The paint of a page given as a record ({ fill, padding }).
   "OPTION_TYPES.Background.fill": "Pattern",
+  // What to make small, a list of costs, the first compared first.
+  "OPTION_TYPES.ChartOptions.minimize": "Cost",
+  "combinator-mark layer.minimize": "Cost",
 };
 const roleNamedSlotsSeen = new Set<string>();
 

@@ -148,9 +148,10 @@ export const overlap = (): CostTerm => ({
   box: ({ overlap }) => overlap,
 });
 
-/** Less for a larger scale: longer bars, a larger `fr`, larger cells. */
-export const largest = (): CostTerm => ({
-  kind: "largest",
+/** How much the layout had to shrink: less for a larger scale, i.e., longer
+ *  bars, a larger `fr`, larger cells. */
+export const shrink = (): CostTerm => ({
+  kind: "shrink",
   monotone: true,
   reads: ["scale"],
   box: ({ scale }) => (scale === undefined ? 0 : charge(times(-1, len(scale)))),
@@ -253,13 +254,13 @@ export const badness = ({ ideal }: { ideal: number }): CostTerm => {
 export const FITS: Cost = [overflow(), overlap()];
 
 /** The cost of a solve that states none. */
-export const defaultCost = (): Cost => [...FITS, largest(), rows()];
+export const defaultCost = (): Cost => [...FITS, shrink(), rows()];
 
 /** The terms of the `Cost` family, by kind. */
 const TERMS: Record<
   Frontend.CostIR["kind"],
   (params: { ideal: number }) => CostTerm
-> = { overflow, overlap, largest, rows, badness, depth, height };
+> = { overflow, overlap, shrink, rows, badness, depth, height };
 
 /** A cost as it is on the wire: a term of the `Cost` family is its own wire
  *  form, and one with functions has none. */
@@ -273,10 +274,10 @@ export const costToIR = (cost: readonly object[]): Frontend.CostIR[] =>
     return term as Frontend.CostIR;
   });
 
-/** Check a `cost` option: a list of terms, each a plain object with a `row` or
+/** Check a `minimize` option: a list of terms, each a plain object with a `row` or
  *  a `box` function, or one of the `Cost` family, which gets the functions of
  *  its kind. */
-export function checkCost(cost: unknown, what: string): Cost | undefined {
+export function checkMinimize(cost: unknown, what: string): Cost | undefined {
   if (cost === undefined) return undefined;
   cost = withKindValues(cost);
   if (Array.isArray(cost))
@@ -297,11 +298,11 @@ export function checkCost(cost: unknown, what: string): Cost | undefined {
   };
   if (!Array.isArray(cost) || cost.length === 0 || !cost.every(isTerm))
     throw new Error(
-      `${what}: cost is a list of terms, e.g. [Cost.overflow(), Cost.rows()]. ` +
+      `${what}: minimize is a list of terms, e.g. [Cost.overflow(), Cost.rows()]. ` +
         `A term is a Cost, or an object with a row or a box function.`
     );
   if (cost.filter((t: CostTerm) => t.carry !== undefined).length > 1)
-    throw new Error(`${what}: only one term of a cost can have a carry.`);
+    throw new Error(`${what}: only one term of minimize can have a carry.`);
   return cost as Cost;
 }
 

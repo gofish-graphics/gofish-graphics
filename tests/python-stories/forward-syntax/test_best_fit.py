@@ -70,7 +70,7 @@ def story_axis_labels_narrow():
 
 
 def story_axis_labels_fewest_rows():
-    cost = [Cost.overflow(), Cost.rows(), Cost.largest()]
+    minimize = [Cost.overflow(), Cost.overlap(), Cost.rows(), Cost.shrink()]
     return (_axis_labels(cost=cost), {"w": 460, "h": 190})
 
 
@@ -321,7 +321,7 @@ def _paragraph(w):
             )
         ],
         w=w,
-        cost=[Cost.overflow(), Cost.badness(ideal=6.6)],
+        minimize=[Cost.overflow(), Cost.badness(ideal=6.6)],
     )
 
 

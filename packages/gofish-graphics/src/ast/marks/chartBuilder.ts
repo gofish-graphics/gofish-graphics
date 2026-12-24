@@ -60,7 +60,7 @@ import {
   type Choosable,
   type Straightline,
 } from "../choice/firstFit";
-import { checkCost } from "../choice/cost";
+import { checkMinimize } from "../choice/cost";
 import type { Cost } from "../../families/cost";
 import { createName } from "../createName";
 import { DomainSource, lateNode, scaleAt } from "../legends/domainSource";
@@ -147,8 +147,8 @@ export type ChartOptions = {
    *  settled together by it, and what is outside the chart sees only the box
    *  that results. A chart that states none is part of the solve around it, and
    *  the whole render is one with `[Cost.overflow(), Cost.overlap(),
-   *  Cost.largest(), Cost.rows()]`. */
-  cost?: Cost;
+   *  Cost.shrink(), Cost.rows()]`. */
+  minimize?: Cost;
   /** A filter over the whole figure, its axes, titles and legend included
    *  (`drawEffect.ts`): an `Effect` strategy or a list of them. It moves
    *  onto the chart's outermost chrome ring. */
@@ -1112,9 +1112,9 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     return this.inItsSolve(this.state.layerContext, () => this.resolveHere());
   }
 
-  /** Run `build`, which builds this chart's node. A chart that states a cost
+  /** Run `build`, which builds this chart's node. A chart that states what to `minimize`
    *  is the root of its own solve, so the decisions met in it are settled by
-   *  that cost. */
+   *  it. */
   inItsSolve(
     { straightline: line }: LayerContext,
     build: () => Promise<GoFishNode>
@@ -1124,13 +1124,13 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       : build();
   }
 
-  /** Whether the options state a cost, or one of a choice among them does. The
+  /** Whether the options state what to `minimize`, or one of a choice among them does. The
    *  choice is itself part of the solve, so it cannot say whether there is one. */
   private statesCost(): boolean {
     return someAlternative(
       this.state.options,
-      ["cost"],
-      (cost) => cost !== undefined
+      ["minimize"],
+      (terms) => terms !== undefined
     );
   }
 
@@ -1442,7 +1442,7 @@ const CHART_OPTION_KEYS = new Set([
   "background",
   "scales",
   "effect",
-  "cost",
+  "minimize",
 ]);
 
 /** A chart's options as the builder keeps them: a strategy kind used bare
@@ -1465,7 +1465,7 @@ function checkedChartOptions(
   if (opts?.scales != null) {
     checkScales(opts.scales, "chart", "chart({ scales })");
   }
-  checkCost(opts?.cost, "chart({ cost })");
+  checkMinimize(opts?.minimize, "chart");
   return opts;
 }
 
@@ -1504,7 +1504,7 @@ async function frameChart(
   const content = await Layer({}, children);
   content._chartContent = true;
   // The chart's effect is its own, checked and named as the chart's.
-  const { effect, cost, ...layerOptions } = options;
+  const { effect, minimize, ...layerOptions } = options;
   const node = applyFilter(
     await Layer(layerOptions, [content]),
     displayFilter(effect, "chart({ effect })")
@@ -1520,7 +1520,7 @@ async function frameChart(
     options as Record<string, unknown>
   );
   node._chartBox = true;
-  node.costBox = { solve, cost: checkCost(cost, "chart({ cost })") };
+  node.costBox = { solve, minimize: checkMinimize(minimize, "chart") };
   node._chartAxes = options.axes ?? true;
   node._chartLegend = options.legend;
   if (options.coord === undefined) keyGuidesInScope(node, options);

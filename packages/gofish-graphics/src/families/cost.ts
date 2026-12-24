@@ -1,7 +1,7 @@
 /**
- * The `Cost` family: the terms of a `cost`, which says what is best for the
- * `bestFit` choices and the wraps in a chart or a layer. A cost is a list of
- * terms, compared in order.
+ * The `Cost` family: the terms of a `minimize` list, which says what is best for the
+ * `bestFit` choices and the wraps in a chart or a layer. The
+ * terms are compared in order.
  *
  * `lib.ts` binds this module as `Cost` (`Cost.rows()`), and
  * `gofish-graphics/cost` exports the same module. A term is a plain object,
@@ -38,10 +38,11 @@ export const overlap = bareKind(
   (): FamilyTerm => ({ kind: "overlap" })
 );
 
-/** Less for a larger scale: longer bars, a larger `fr`, a larger cell. */
-export const largest = bareKind(
-  "Cost.largest",
-  (): FamilyTerm => ({ kind: "largest" })
+/** How much the layout had to shrink: less for a larger scale, i.e., longer
+ *  bars, a larger `fr`, a larger cell. */
+export const shrink = bareKind(
+  "Cost.shrink",
+  (): FamilyTerm => ({ kind: "shrink" })
 );
 
 /** 1 for each new row. */

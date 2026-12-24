@@ -140,7 +140,7 @@ function wireFields(
       (hasNoWireForm(value) && !Frontend.carriesNodes(accepted[key].type))
     )
       continue;
-    if (key === "cost") {
+    if (key === "minimize") {
       if (value !== undefined) out[key] = costToIR(value);
       continue;
     }

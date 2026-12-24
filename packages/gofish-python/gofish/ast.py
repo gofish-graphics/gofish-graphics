@@ -393,21 +393,21 @@ def _no_choice(where: str) -> TypeError:
     )
 
 
-def _check_cost(cost: Any, where: str) -> None:
-    """Raise when ``cost`` is not a list of terms made by the ``Cost`` family. A
+def _check_minimize(terms: Any, where: str) -> None:
+    """Raise when ``minimize`` is not a list of terms made by the ``Cost`` family. A
     term is asked while the layout is searched, which cannot wait for Python,
     so a term with a function of its own is JS only."""
-    if cost is None:
+    if terms is None:
         return
-    if isinstance(cost, dict) or not isinstance(cost, (list, tuple)):
+    if isinstance(terms, dict) or not isinstance(terms, (list, tuple)):
         raise TypeError(
-            f"{where}: cost must be a list of terms, as in "
-            f"[Cost.overflow(), Cost.rows()], got {cost!r}"
+            f"{where}: minimize must be a list of terms, as in "
+            f"[Cost.overflow(), Cost.rows()], got {terms!r}"
         )
-    for term in cost:
+    for term in terms:
         if isinstance(term, dict) and ("row" in term or "box" in term):
             raise TypeError(
-                f"{where}: a cost term with a row or a box function is JS only: "
+                f"{where}: a term of minimize with a row or a box function is JS only: "
                 f"the search for the best layout cannot call Python. Use the "
                 f"terms of the Cost family."
             )
@@ -2043,7 +2043,7 @@ def layer(
     Mirrors the JS ``layer([...])`` combinator, which is likewise universal
     over charts and marks.
     """
-    _check_cost(options.get("cost"), "layer")
+    _check_minimize(options.get("minimize"), "layer")
     return RelatableMark(
         "layer", _children=list(children), **_layer_opts(**options)
     )
@@ -4779,7 +4779,7 @@ def best_fit(
     by: Optional[Union[str, "FieldAccessor"]] = None,
 ) -> Choice:
     """A choice among alternatives that are all compared: the render draws the
-    one whose layout costs the least, by the ``cost`` of the chart or layer
+    one whose layout costs the least, by the ``minimize`` of the chart or layer
     around it, and the earlier one on a tie. It goes where ``first_fit`` goes.
 
         chart(fish, axes={"x": {"label": best_fit([{"wrap": True}, {"angle": -45}])}})
@@ -4865,7 +4865,7 @@ def _chart_options(options: Union[Dict[str, Any], Choice]) -> Dict[str, Any]:
     choice of them."""
     if isinstance(options, Choice):
         return options.to_wire(_chart_options)
-    _check_cost(options.get("cost"), "chart")
+    _check_minimize(options.get("minimize"), "chart")
     opts = _chart_opts(**options)
     _scan_options("chart", opts, choices=True)
     return opts

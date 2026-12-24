@@ -1479,7 +1479,7 @@ for the API.
               "required": ["cols"]
             }
           ],
-          "description": "Start a new row between the children where that is best, by the cost of the chart or layer around it. `{ w }` also limits how wide a row may be, and `{ cols }` puts that many in each row instead."
+          "description": "Start a new row between the children where that is best, by the `minimize` of the chart or layer around it. `{ w }` also limits how wide a row may be, and `{ cols }` puts that many in each row instead."
         },
         "alignment": {
           "type": "string",
@@ -3338,7 +3338,7 @@ for the API.
               "required": ["cols"]
             }
           ],
-          "description": "Start a new row between the words where that is best, by the cost of the chart or layer around it. `{ w }` also limits how wide a row may be, and `{ cols }` puts that many in each row instead."
+          "description": "Start a new row between the words where that is best, by the `minimize` of the chart or layer around it. `{ w }` also limits how wide a row may be, and `{ cols }` puts that many in each row instead."
         },
         "text": {
           "$ref": "#/$defs/ChannelValue",
@@ -4715,7 +4715,7 @@ for the API.
               "required": ["cols"]
             }
           ],
-          "description": "Break the category labels nearest the plot onto more rows, between words, where that is best by the cost of the chart around them. A label on the x axis stays within its category's band, and one on the y axis takes no more rows than its band holds. `{ w }` also limits how wide a label may be, and `{ cols }` puts that many words in each row instead."
+          "description": "Break the category labels nearest the plot onto more rows, between words, where that is best by the `minimize` of the chart around them. A label takes no more room along the axis than its band has, so it stays `spacing` from its neighbors. One with a long word takes more where its neighbors can spare it. `{ w }` also limits how wide a label may be, and `{ cols }` puts that many words in each row instead."
         },
         "spacing": {
           "anyOf": [
@@ -5288,13 +5288,13 @@ for the API.
           "$ref": "#/$defs/Background",
           "description": "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through."
         },
-        "cost": {
+        "minimize": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/Cost"
           },
           "minItems": 1,
-          "description": "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.largest(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function."
+          "description": "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function."
         },
         "scales": {
           "$ref": "#/$defs/Scales",
@@ -6808,7 +6808,7 @@ for the API.
           "type": "object",
           "properties": {
             "kind": {
-              "const": "largest"
+              "const": "shrink"
             }
           },
           "required": ["kind"]
@@ -6855,7 +6855,7 @@ for the API.
           "required": ["kind"]
         }
       ],
-      "description": "One term of a `cost`: what a `bestFit` or a `wrap` in a chart or a layer is charged for. A cost is a list of terms, compared in order."
+      "description": "One term of `minimize`: what a `bestFit` or a `wrap` in a chart or a layer is charged for. The terms are compared in order."
     },
     "Spacing": {
       "anyOf": [

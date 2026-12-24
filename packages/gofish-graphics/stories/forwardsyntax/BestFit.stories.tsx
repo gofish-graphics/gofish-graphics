@@ -24,7 +24,7 @@ import {
 } from "../../src/lib";
 
 // `bestFit([a, b, c])` is a choice whose alternatives are compared by the
-// `cost` of the chart around it, and `wrap` is a `bestFit` over every way to
+// `minimize` of the chart around it, and `wrap` is a `bestFit` over every way to
 // break a row. Each group of stories renders one spec at a few sizes, so the
 // switch shows.
 const meta: Meta = { title: "Forward Syntax/Best Fit" };
@@ -50,9 +50,9 @@ const fish = [
 // Wide, every name is on one row. Narrower, the names wrap. Narrower still,
 // they slant.
 
-const axisLabels = (cost?: Cost.Cost) =>
+const axisLabels = (minimize?: Cost.Cost) =>
   chart(fish, {
-    cost,
+    minimize,
     axes: {
       x: { label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }]) },
     },
@@ -86,7 +86,7 @@ export const AxisLabelsNarrow: StoryObj = {
 // slant where they would wrap.
 export const AxisLabelsFewestRows: StoryObj = {
   render: show(
-    () => axisLabels([Cost.overflow(), Cost.rows(), Cost.largest()]),
+    () => axisLabels([Cost.overflow(), Cost.rows(), Cost.shrink()]),
     460,
     190
   ),
@@ -322,7 +322,7 @@ const words = (
   "of its axis."
 ).split(" ");
 const paragraph = (w: number) =>
-  layer({ w, cost: [Cost.overflow(), Cost.badness({ ideal: 6.6 })] }, [
+  layer({ w, minimize: [Cost.overflow(), Cost.badness({ ideal: 6.6 })] }, [
     spread(
       { dir: "x", spacing: atLeast(3.3), slack: Slack.even(), wrap: true },
       words.map((word) => text({ text: word }))
@@ -418,7 +418,7 @@ const panel = (lake: string) =>
     .mark(rect({ h: "count", fill: "steelblue" }));
 const lakes = ["Lake A", "Lake B", "Lake C"];
 const panels = () =>
-  layer({ cost: [Cost.overflow(), square] }, [
+  layer({ minimize: [Cost.overflow(), square] }, [
     bestFit([
       spread({ dir: "x", spacing: 24 }, lakes.map(panel)),
       spread({ dir: "y", spacing: 24 }, lakes.map(panel)),

@@ -319,9 +319,9 @@ const lengthSize = (doc: string): FieldSpec => ({
 const PERCENT_FR =
   " Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.";
 
-const COST_FIELD: FieldSpec = {
+const MINIMIZE_FIELD: FieldSpec = {
   type: t.array(t.ref("Cost"), { minItems: 1 }),
-  doc: "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.largest(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.",
+  doc: "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.",
 };
 
 /** The `wrap` of a spread or a text. */
@@ -343,7 +343,7 @@ const wrapField = (parts: string): FieldSpec => ({
       },
     })
   ),
-  doc: `Start a new row between the ${parts} where that is best, by the cost of the chart or layer around it. \`{ w }\` also limits how wide a row may be, and \`{ cols }\` puts that many in each row instead.`,
+  doc: `Start a new row between the ${parts} where that is best, by the \`minimize\` of the chart or layer around it. \`{ w }\` also limits how wide a row may be, and \`{ cols }\` puts that many in each row instead.`,
 });
 
 /** Declare a shared field group (included by reference from multiple
@@ -577,7 +577,7 @@ const axisLabelOptions: FieldSpec = {
   type: t.object({
     wrap: {
       ...wrapField("words"),
-      doc: "Break the category labels nearest the plot onto more rows, between words, where that is best by the cost of the chart around them. A label on the x axis stays within its category's band, and one on the y axis takes no more rows than its band holds. `{ w }` also limits how wide a label may be, and `{ cols }` puts that many words in each row instead.",
+      doc: "Break the category labels nearest the plot onto more rows, between words, where that is best by the `minimize` of the chart around them. A label takes no more room along the axis than its band has, so it stays `spacing` from its neighbors. One with a long word takes more where its neighbors can spare it. `{ w }` also limits how wide a label may be, and `{ cols }` puts that many words in each row instead.",
     },
     spacing: {
       type: t.union(t.num({ min: 0, finite: true }), t.ref("Length")),
@@ -1501,7 +1501,7 @@ export const STRATEGIES = {
     },
   },
   Cost: {
-    doc: "One term of a `cost`: what a `bestFit` or a `wrap` in a chart or a layer is charged for. A cost is a list of terms, compared in order.",
+    doc: "One term of `minimize`: what a `bestFit` or a `wrap` in a chart or a layer is charged for. The terms are compared in order.",
     kinds: {
       overflow: {
         doc: "How far the layout runs past its room, in pixels: each row past the width it is given, and each box past its height.",
@@ -1511,8 +1511,8 @@ export const STRATEGIES = {
         doc: "The area the labels cover each other by, in square pixels, each with the least spacing it asks for.",
         params: {},
       },
-      largest: {
-        doc: "Less for a larger scale: longer bars, a larger `fr`, a larger cell.",
+      shrink: {
+        doc: "How much the layout had to shrink: less for a larger scale, i.e., longer bars, a larger `fr`, a larger cell.",
         params: {},
       },
       rows: { doc: "1 for each new row.", params: {} },
@@ -1802,7 +1802,7 @@ export const CHART_OPTIONS: FieldGroup = group({
     type: t.ref("Background"),
     doc: "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through.",
   },
-  cost: COST_FIELD,
+  minimize: MINIMIZE_FIELD,
   scales: {
     type: t.ref("Scales"),
     default: "shared",
@@ -3217,7 +3217,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
       ...overlayAlignmentField,
-      cost: COST_FIELD,
+      minimize: MINIMIZE_FIELD,
       w: lengthSize(
         "Width of the layer's box: pixels, or a field name sizing it from data, as on spread." +
           PERCENT_FR

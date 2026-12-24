@@ -284,7 +284,7 @@ export function scaleOf(root: GoFishNode, n: GoFishNode): number | undefined {
 
 /** The cost of the solve named `solve`, whose root is `top`. */
 export const costOf = (top: GoFishNode, solve: string): Cost =>
-  (solve === WHOLE ? undefined : top.dressedBox().costBox?.cost) ??
+  (solve === WHOLE ? undefined : top.dressedBox().costBox?.minimize) ??
   defaultCost();
 
 /** The row a whole solve is. */

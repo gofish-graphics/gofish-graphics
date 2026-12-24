@@ -73,7 +73,7 @@ function choiceOf<T>(
   if (extra !== undefined)
     throw new Error(
       `[gofish] ${kind}: "${extra}" is not an option of it. It takes by.` +
-        (extra === "cost" ? " A cost goes on the chart or the layer." : "")
+        (extra === "minimize" ? " It goes on the chart or the layer." : "")
     );
   return new Choice<T>(
     kind,
@@ -110,7 +110,7 @@ export function firstFit(
 
 /**
  * `bestFit([a, b, c])`: the alternative whose layout costs the least, by the
- * `cost` of the chart or layer around it, and the earlier one on a tie. It goes
+ * `minimize` of the chart or layer around it, and the earlier one on a tie. It goes
  * where `firstFit` goes, and takes the same arguments.
  */
 export function bestFit<T>(

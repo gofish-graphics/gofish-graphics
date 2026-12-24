@@ -707,7 +707,7 @@ check(
         "legend",
         "padding",
         "background",
-        "cost",
+        "minimize",
         "scales",
         "effect",
       ])

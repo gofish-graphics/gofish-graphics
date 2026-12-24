@@ -128,7 +128,7 @@ import {
 } from "../schema";
 import { withWire } from "../wire";
 import { rejectChoices } from "../choice/firstFit";
-import { checkCost } from "../choice/cost";
+import { checkMinimize } from "../choice/cost";
 import { withKindValues } from "../strategyKind";
 import { Position } from "../graphicalOperators/position";
 import { Offset } from "../graphicalOperators/offset";
@@ -1689,21 +1689,21 @@ export function layer<T>(
   marksOrOpts: MarkChild[] | Record<string, any>,
   maybeMarks?: MarkChild[]
 ): RelatableMark<T> {
-  const { cost: stated, ...opts }: Record<string, any> = Array.isArray(
+  const { minimize: stated, ...opts }: Record<string, any> = Array.isArray(
     marksOrOpts
   )
     ? {}
     : withKindValues(marksOrOpts);
-  const cost = checkCost(stated, "layer({ cost })");
+  const minimize = checkMinimize(stated, "layer");
   const marks = (Array.isArray(marksOrOpts) ? marksOrOpts : maybeMarks) ?? [];
-  // A layer that states a cost is the root of its own solve, so the decisions
-  // met in it are settled by that cost.
+  // A layer that states what to `minimize` is the root of its own solve, so the decisions
+  // met in it are settled by it.
   const withChildren =
     (children: readonly MarkChild[]): Mark<T> =>
     (d, key, given) => {
       const context = markContext(given);
       const line = context.straightline;
-      return cost !== undefined && line !== undefined
+      return minimize !== undefined && line !== undefined
         ? line.solving(() =>
             laidOver(children, d, key, context, line.solvingFor)
           )
@@ -1750,7 +1750,7 @@ export function layer<T>(
     node.datum = datumOfInput(d as unknown[]);
     // Its `.relate()` clauses are resolved in the same context.
     node._names = sharedContext;
-    node.costBox = { solve, cost };
+    node.costBox = { solve, minimize };
     return node;
   };
   // Each child is applied to the layer's own input.
@@ -1760,7 +1760,7 @@ export function layer<T>(
   return tagCombinator(
     makeRelatableMark(base),
     "layer",
-    { ...opts, cost: withKindValues(stated) },
+    { ...opts, minimize: withKindValues(stated) },
     marks
   );
 }

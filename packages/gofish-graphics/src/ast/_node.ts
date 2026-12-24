@@ -1765,8 +1765,8 @@ export class GoFishNode {
   public textScale?: number;
   /** Set on the box of a chart or a layer: a box a cost charges for
    *  (`choice/cost.ts`). `solve` names the solve it is the root of, if it is
-   *  the root of one (`Straightline.solving`), and `cost` is that solve's. */
-  public costBox?: { solve?: string; cost?: Cost };
+   *  the root of one (`Straightline.solving`), and `minimize` is what is best in it. */
+  public costBox?: { solve?: string; minimize?: Cost };
   /** Set on a ROOT node by the surface that built it (a chart builder, a
    *  mark, or a component thunk): the straightline spec it was built as
    *  (`choice/firstFit.ts`), and how to build the chart again, fresh and
