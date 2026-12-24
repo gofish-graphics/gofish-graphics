@@ -672,7 +672,7 @@ ${p(
 <ol>
 <li>${c("**A cost counts everything drawn in its box, also what an inner choice settled.** The inner `minimize` still decides the inner choice. It no longer hides the result.")}</li>
 <li>${c("**`Cost.shrink()` compares sizes by ratio, not by pixels.** Type 10% larger and charts 10% larger count the same. Today it adds up pixels, so a chart 100 px wide outweighs a title set in 30 px type.")}</li>
-<li>${c("**An `fr` that only divides up what is left is not a size.** In a column, `h: fr(1)` takes the leftover height, and that says nothing about how large the content is. Type counts, data counts, and `fr` counts where it sets the size of the parts of a wrap.")}</li>
+<li>${c("**A scale counts once, and not for a box that only holds something with a scale of its own.** The title sits in a box whose height is what the subtitle leaves. How tall that box is says nothing about how large the title is, so only the type counts. The rule is the same for `fr` and for data.")}</li>
 </ol>
 ${p("The poster then needs no cost of its own, and the default one works:")}
 </section>
@@ -710,6 +710,58 @@ ${table(
   ]
 )}
 <section class="prose-w">
+<h3 id="inner-fr">Is an <code>fr</code> still data?</h3>
+${p("Mostly. An `fr(2)` and a data value of 2 both claim two units of an unknown scale, and one equation solves for it. Three things differ. I drew each pair of specs on the PR's code, in 300 by 200.")}
+</section>
+${table(
+  ["Spec", "`fr`", "Data", "Why"],
+  [
+    "three `rect({ w: 1, h: 1 })` in a row",
+    "100 by 200",
+    "100 by 200",
+    "the same",
+  ],
+  [
+    "three `rect({ w: 1, aspectRatio: 1 })` in a row",
+    "100 by 100",
+    "100 by 100",
+    "the same",
+  ],
+  [
+    "rows of 3 and 2, in a column",
+    "the 2 fill the row",
+    "all 5 are as wide",
+    "scope: each row divides its own room, and data is compared across rows",
+  ],
+  [
+    "heights 1 and 2, side by side",
+    "both fill the height",
+    "one is half the other",
+    "scope, as above",
+  ],
+  [
+    "three `rect({ w: 1, h: 1 })` with `wrap`",
+    "100 by 100",
+    "100 by 200",
+    "**new in the PR**: a wrap makes `fr` by `fr` square",
+  ],
+  [
+    "twelve 40 px bars of height 1 with `wrap`",
+    "2 rows, 100 tall",
+    "12 rows, 17 tall",
+    "**new in the PR**: the solver only reads parts sized with `fr`",
+  ]
+)}
+<section class="prose-w">
+${p("The two scope rows were like this before the PR. The last two I would remove. `aspectRatio` already says that x and y are one length, for both `fr` and data, so a square cell can say so itself, and `wrap` needs no rule of its own:")}
+</section>
+<div class="syntax">${await js(`// today, square only because of wrap
+rect({ w: fr(1), h: fr(1) });
+
+// proposed, square anywhere, and the same with data
+rect({ w: fr(1), aspectRatio: 1 });`)}</div>
+<section class="prose-w">
+${p("That takes two changes. `layer` needs `aspectRatio`, which only `rect` and `ellipse` have. And the solver has to read any part sized by the scale: today twelve such squares stay in one row at 25 px, with `fr` or data, where four in a row would make them 67 px.")}
 <h3 id="inner-law">What it means for <code>minimize</code></h3>
 ${p(
   "An inner `minimize` would then only say what is best inside. Stating the same cost inside as outside should change nothing when the inner room is fixed, because a sum is least when each part of it is. So you would add an inner `minimize` only to want something different there.",

@@ -1,5 +1,5 @@
 diff --git a/packages/gofish-graphics/src/ast/choice/cost.ts b/packages/gofish-graphics/src/ast/choice/cost.ts
-index ebcdbbfb0..2378c26ad 100644
+index ebcdbbfb0..2210c33cf 100644
 --- a/packages/gofish-graphics/src/ast/choice/cost.ts
 +++ b/packages/gofish-graphics/src/ast/choice/cost.ts
 @@ -154,7 +154,7 @@ export const shrink = (): CostTerm => ({
@@ -11,8 +11,14 @@ index ebcdbbfb0..2378c26ad 100644
  });
  
  /** 1 for each new row. */
+@@ -321,3 +321,5 @@ export const checkedCharge = (f: Len): Len => {
+     );
+   return f;
+ };
++
++(globalThis as any).__prop = true;
 diff --git a/packages/gofish-graphics/src/ast/choice/finishedCost.ts b/packages/gofish-graphics/src/ast/choice/finishedCost.ts
-index b100f9be6..baab8bbf0 100644
+index b100f9be6..974d44315 100644
 --- a/packages/gofish-graphics/src/ast/choice/finishedCost.ts
 +++ b/packages/gofish-graphics/src/ast/choice/finishedCost.ts
 @@ -151,14 +151,14 @@ function chargesOf(
@@ -43,20 +49,27 @@ index b100f9be6..baab8bbf0 100644
    return bothScales(x?.sigma, y?.sigma);
  }
  
-@@ -415,3 +417,16 @@ const drawnPast = (
+@@ -415,3 +417,23 @@ const drawnPast = (
  ): number =>
    chosenPastMarks(root) +
    (top === root ? Math.max(0, overflowOf(warnings) - said) : 0);
 +
 +const isFree = (root: GoFishNode, box: GoFishNode, axis: 0 | 1): boolean => {
-+  if (box.tiesShares()) return false;
-+  const wrapped = new Set<unknown>(
-+    (root.tryGetRenderSession()?.wraps ?? []).flatMap(({ wrapRequest }) =>
-+      "nodes" in wrapRequest!.blocks ? wrapRequest!.blocks.nodes : []
-+    )
++  if (box.tiedUnit(axis) !== undefined) return false;
++  const session = root.tryGetRenderSession();
++  const under = (c: GoFishNode) => [...breadthFirst(c)];
++  const sized = under(box).filter(
++    (c) =>
++      c !== box &&
++      (c.shareWeight(axis) !== undefined ||
++        (typeof c.fixedSize(axis) === "object" && c.fixedSize(axis) !== null)) &&
++      (c.parent as any)?.scopeOf?.(axis) === box
 +  );
-+  return [...breadthFirst(box)].some(
-+      (c) => c !== box && c.shareWeight(axis) !== undefined && !wrapped.has(c) &&
-+        (c.parent as any)?.scopeOf(axis) === box
++  const finds = (c: GoFishNode) =>
++    under(c).some(
++      (d) =>
++        d.textScale !== undefined ||
++        ([0, 1] as const).some((a) => session?.scopes?.solveOf(d, a) !== undefined)
 +    );
++  return sized.length > 0 && sized.every(finds);
 +};

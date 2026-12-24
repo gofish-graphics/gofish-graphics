@@ -5431,13 +5431,13 @@
             </li>
             <li>
               <b
-                >An <code>fr</code> that only divides up what is left is not a
-                size.</b
+                >A scale counts once, and not for a box that only holds
+                something with a scale of its own.</b
               >
-              In a column, <code>h: fr(1)</code> takes the leftover height, and
-              that says nothing about how large the content is. Type counts,
-              data counts, and <code>fr</code> counts where it sets the size of
-              the parts of a wrap.
+              The title sits in a box whose height is what the subtitle leaves.
+              How tall that box is says nothing about how large the title is, so
+              only the type counts. The rule is the same for <code>fr</code> and
+              for data.
             </li>
           </ol>
           <p>
@@ -5582,6 +5582,99 @@
           </table>
         </div>
         <section class="prose-w">
+          <h3 id="inner-fr">Is an <code>fr</code> still data?</h3>
+          <p>
+            Mostly. An <code>fr(2)</code> and a data value of 2 both claim two
+            units of an unknown scale, and one equation solves for it. Three
+            things differ. I drew each pair of specs on the PR's code, in 300 by
+            200.
+          </p>
+        </section>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>Spec</th>
+                <th><code>fr</code></th>
+                <th>Data</th>
+                <th>Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>three <code>rect({ w: 1, h: 1 })</code> in a row</td>
+                <td>100 by 200</td>
+                <td>100 by 200</td>
+                <td>the same</td>
+              </tr>
+              <tr>
+                <td>
+                  three <code>rect({ w: 1, aspectRatio: 1 })</code> in a row
+                </td>
+                <td>100 by 100</td>
+                <td>100 by 100</td>
+                <td>the same</td>
+              </tr>
+              <tr>
+                <td>rows of 3 and 2, in a column</td>
+                <td>the 2 fill the row</td>
+                <td>all 5 are as wide</td>
+                <td>
+                  scope: each row divides its own room, and data is compared
+                  across rows
+                </td>
+              </tr>
+              <tr>
+                <td>heights 1 and 2, side by side</td>
+                <td>both fill the height</td>
+                <td>one is half the other</td>
+                <td>scope, as above</td>
+              </tr>
+              <tr>
+                <td>
+                  three <code>rect({ w: 1, h: 1 })</code> with <code>wrap</code>
+                </td>
+                <td>100 by 100</td>
+                <td>100 by 200</td>
+                <td>
+                  <b>new in the PR</b>: a wrap makes <code>fr</code> by
+                  <code>fr</code> square
+                </td>
+              </tr>
+              <tr>
+                <td>twelve 40 px bars of height 1 with <code>wrap</code></td>
+                <td>2 rows, 100 tall</td>
+                <td>12 rows, 17 tall</td>
+                <td>
+                  <b>new in the PR</b>: the solver only reads parts sized with
+                  <code>fr</code>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <section class="prose-w">
+          <p>
+            The two scope rows were like this before the PR. The last two I
+            would remove. <code>aspectRatio</code> already says that x and y are
+            one length, for both <code>fr</code> and data, so a square cell can
+            say so itself, and <code>wrap</code> needs no rule of its own:
+          </p>
+        </section>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">// today, square only because of wrap</span><span class="ln">rect({ w: fr(1), h: fr(1) });</span><span class="ln"></span><span class="ln">// proposed, square anywhere, and the same with data</span><span class="ln">rect({ w: fr(1), aspectRatio: 1 });</span></code></pre>
+        </div>
+        <section class="prose-w">
+          <p>
+            That takes two changes. <code>layer</code> needs
+            <code>aspectRatio</code>, which only <code>rect</code> and
+            <code>ellipse</code> have. And the solver has to read any part sized
+            by the scale: today twelve such squares stay in one row at 25 px,
+            with <code>fr</code> or data, where four in a row would make them 67
+            px.
+          </p>
           <h3 id="inner-law">What it means for <code>minimize</code></h3>
           <p>
             An inner <code>minimize</code> would then only say what is best
