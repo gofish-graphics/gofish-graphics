@@ -117,13 +117,11 @@ export type Seat = { px: number; anchor: "baseline" | "min" };
  *  box (`placeRoot` in gofish.tsx). So a sized node starts at its start edge
  *  on every axis.
  *
- *  TODO(#1051): data 0 is the additive identity of the measure's algebraic
- *  structure (an ordered additive group's 0). Sums are checked now: a unit
- *  without `CanSum` (dates, temperatures) cannot be summed or stacked
- *  (#1197, `checkSummable` in measure.ts). What is left is the zero itself
- *  (`HasZero`): every measure is still seated as if it had one, so a bar of
- *  a single date or temperature (`.mean()`, which sums nothing) still hangs
- *  from 0 instead of being rejected. */
+ *  Data 0 is the additive identity of the measure's algebraic structure (an
+ *  ordered additive group's 0), so an amount seated here is in a unit that
+ *  has one: a unit whose values are points (dates, a °C with
+ *  `Trait.point()`) is refused where a size channel reads it (#1051,
+ *  `checkHasZero` in measure.ts). */
 export const seatInScope = (
   scope: ScopeSolution | undefined,
   child: UnderlyingSpace | undefined

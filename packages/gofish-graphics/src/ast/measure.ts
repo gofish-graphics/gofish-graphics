@@ -46,6 +46,11 @@ import { Diagnostics } from "./diagnostics";
  * typed (`applySchema` in schema.ts), and across the whole figure, in the
  * type walk's {@link Units}. Every place that sums values checks the unit
  * of the values it sums ({@link checkSummable}).
+ *
+ * A unit whose differences are in a unit of their own (`HasUnit.difference`:
+ * a temperature's, a time's) has values that are points, with no zero
+ * (`Trait.point()`). A size is drawn from 0, so every size channel checks
+ * that the values it reads have one ({@link checkHasZero}).
  */
 
 /** What one channel's values are amounts of, as its column says (pure data,
@@ -333,8 +338,8 @@ export function checkSummable(q: Quantity | undefined, where: string): void {
   if (difference?.traits?.CanSum !== undefined)
     throw new Error(
       `${where} sums ${what}, in the unit "${unit}", which cannot be ` +
-        `summed: two amounts in it do not add up, but their difference, in ` +
-        `"${difference.unit}", does. Subtract a reference first, e.g. ` +
+        `summed: its values are points, and two points do not add up, but ` +
+        `their differences, in "${difference.unit}", do. Subtract a reference first, e.g. ` +
         `derive a column ${q.column ?? "value"} - start, or give the mark ` +
         `two positions (x: "start", x2: "end").`
     );
@@ -348,11 +353,35 @@ export function checkSummable(q: Quantity | undefined, where: string): void {
   );
 }
 
+/**
+ * Check that `where`, a size channel, may draw values of quantity `q` from
+ * 0. A unit that names a `difference` unit has values that are points
+ * (`Trait.point()`, an instant), with no zero, so a size read from one means
+ * nothing, whether the channel read one row, a mean of rows, or a value
+ * written by hand. Else the loud error names the column and the unit. A unit
+ * known by its name alone passes, as for a sum ({@link addsUp}).
+ */
+export function checkHasZero(q: Quantity | undefined, where: string): void {
+  if (q?.unit?.difference === undefined) return;
+  throw new Error(
+    `${where} draws a size from 0, but it reads ${whoOf(q)}, in the unit ` +
+      `"${q.unit.unit}", whose values are points with no zero of their own, ` +
+      `so the size means nothing. Place a mark at the value ` +
+      `(y: ${q.column === undefined ? "..." : `"${q.column}"`}), draw a bar between two points ` +
+      `(y: "low", y2: "high"), or subtract a reference first.`
+  );
+}
+
+/** What a unit's definition says about its values, as occurrences of the
+ *  unit meet on it: its traits (undefined when they are unknown, a unit's
+ *  name alone), and the unit of its differences, when its values are
+ *  points. */
+type Definition = Pick<HasUnit, "traits" | "difference">;
+
 /** One occurrence of a unit's definition, as {@link meetUnitTraits} reads
- *  it: the unit's traits there (undefined when they are unknown, a unit's
- *  name alone) and the values it is the unit of, which a message names
- *  ({@link whoOf}) only when it throws. */
-export type UnitOccurrence = { traits?: UnitTraits; who: Quantity };
+ *  it: what it says there, and the values it is the unit of, which a message
+ *  names ({@link whoOf}) only when it throws. */
+export type UnitOccurrence = Definition & { who: Quantity };
 
 /** Who the values of quantity `q` are, for a message: its column, or, for
  *  values read from none (a count, a share), its name. */
@@ -363,17 +392,41 @@ export const whoOf = (q: Quantity): string =>
       ? `the values of "${q.name}"`
       : `the values in "${q.unit?.unit}"`;
 
-/** How a definition of unit `name` with `traits` is written. */
-const definitionOf = (name: string, traits: UnitTraits): string =>
-  traits.CanSum !== undefined
-    ? `Unit(${JSON.stringify(name)}, { traits: [Trait.summable()] })`
-    : `Unit(${JSON.stringify(name)})`;
+/** The unit of the differences of the points of unit `name`, when its
+ *  definition names none (`Trait.point()`): "Δ°C" for "°C". Differences add
+ *  up. */
+export const defaultDifference = (name: string): HasUnit => ({
+  unit: `Δ${name}`,
+  symbol: `Δ${name}`,
+  traits: { CanSum: {} },
+});
 
-/** Whether two known sets of traits are the same. */
-const sameTraits = (a: UnitTraits, b: UnitTraits): boolean => {
-  const ka = Object.keys(a).sort();
-  const kb = Object.keys(b).sort();
-  return ka.length === kb.length && ka.every((k, i) => k === kb[i]);
+/** How the definition `d` of unit `name` is written. */
+const definitionOf = (name: string, d: Definition): string => {
+  const traits: string[] = [];
+  if (d.traits?.CanSum !== undefined) traits.push("Trait.summable()");
+  if (d.difference !== undefined)
+    traits.push(
+      d.difference.unit === defaultDifference(name).unit
+        ? "Trait.point()"
+        : `Trait.point({ difference: ` +
+            `${definitionOf(d.difference.unit, d.difference)} })`
+    );
+  return traits.length === 0
+    ? `Unit(${JSON.stringify(name)})`
+    : `Unit(${JSON.stringify(name)}, { traits: [${traits.join(", ")}] })`;
+};
+
+/** Whether two known definitions of one unit are the same: the same traits,
+ *  and both amounts or both points whose differences are in one unit. */
+const sameDefinition = (a: Definition, b: Definition): boolean => {
+  const ka = Object.keys(a.traits!).sort();
+  const kb = Object.keys(b.traits!).sort();
+  return (
+    ka.length === kb.length &&
+    ka.every((k, i) => k === kb[i]) &&
+    a.difference?.unit === b.difference?.unit
+  );
 };
 
 /**
@@ -381,7 +434,8 @@ const sameTraits = (a: UnitTraits, b: UnitTraits): boolean => {
  * name, so they are one unit, and its traits are what either knows.
  * Unknown traits (a unit's name alone) and known ones are the known ones;
  * two known definitions that disagree are a loud error naming both, since
- * one unit cannot both add up and not. It runs wherever occurrences meet:
+ * one unit cannot both add up and not, or be both points and amounts. Its
+ * `difference` is part of the definition, and meets with it. It runs wherever occurrences meet:
  * among one chart's columns (`applySchema` in schema.ts) and across the
  * figure ({@link Units}).
  */
@@ -392,15 +446,17 @@ export function meetUnitTraits(
 ): UnitOccurrence {
   if (b.traits === undefined) return a;
   if (a.traits === undefined) return b;
-  if (sameTraits(a.traits, b.traits)) return a;
-  const [yes, no] = a.traits.CanSum !== undefined ? [a, b] : [b, a];
+  if (sameDefinition(a, b)) return a;
+  // The definition that says more is the one the message shows as the fix.
+  const says = (d: Definition) =>
+    d.traits?.CanSum !== undefined || d.difference !== undefined;
+  const [yes, no] = says(a) ? [a, b] : [b, a];
   throw new Error(
     `${capitalize(whoOf(yes.who))} and ${whoOf(no.who)} are both in the unit ` +
       `${JSON.stringify(name)}, but they define it differently: ` +
-      `${definitionOf(name, yes.traits!)} and ` +
-      `${definitionOf(name, no.traits!)}. A unit either adds up or does ` +
-      `not: define it once and use it for both, e.g. const ` +
-      `${identifierFor(name)} = ${definitionOf(name, yes.traits!)}.`
+      `${definitionOf(name, yes)} and ${definitionOf(name, no)}. A unit has ` +
+      `one definition: write it once and use it for both, e.g. const ` +
+      `${identifierFor(name)} = ${definitionOf(name, yes)}.`
   );
 }
 
@@ -637,16 +693,17 @@ export class Units {
       (unit.traits === undefined || unit.traits === known.traits)
     )
       return;
-    const { traits } = meetInto(this.definitions, name, {
+    const met = meetInto(this.definitions, name, {
       traits: unit.traits,
+      difference: unit.difference,
       who: q,
     });
-    if (traits === undefined) return;
+    if (met.traits === undefined) return;
     const waiting = this.waiting.get(name);
     if (waiting === undefined) return;
     this.waiting.delete(name);
-    if (traits.CanSum !== undefined) return;
-    for (const s of waiting) checkSummable(withTraits(s.q, traits), s.where);
+    if (met.traits.CanSum !== undefined) return;
+    for (const s of waiting) checkSummable(withDefinition(s.q, met), s.where);
   }
 
   /** Check that `where` may sum values of quantity `q`
@@ -657,10 +714,10 @@ export class Units {
     if (q.unit === undefined) return;
     this.meet(q);
     const name = q.unit.unit;
-    const { traits } = this.definitions.get(name)!;
-    if (traits !== undefined) {
-      if (traits.CanSum === undefined)
-        checkSummable(withTraits(q, traits), where);
+    const met = this.definitions.get(name)!;
+    if (met.traits !== undefined) {
+      if (met.traits.CanSum === undefined)
+        checkSummable(withDefinition(q, met), where);
       return;
     }
     const waiting = this.waiting.get(name);
@@ -687,10 +744,10 @@ export class Units {
   }
 }
 
-/** `q` with its unit's traits set to `traits`. */
-const withTraits = (q: Quantity, traits: UnitTraits): Quantity => ({
+/** `q` with its unit defined as `d` says. */
+const withDefinition = (q: Quantity, d: Definition): Quantity => ({
   ...q,
-  unit: { ...q.unit!, traits },
+  unit: { ...q.unit!, traits: d.traits, difference: d.difference },
 });
 
 /** The unit of quantity `q`: its declared unit, a fresh concrete term that

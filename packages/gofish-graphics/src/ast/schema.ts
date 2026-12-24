@@ -15,6 +15,7 @@ import {
 } from "./cells";
 import { DatumValueImpl, tagArray } from "./data";
 import {
+  defaultDifference,
   DURATION,
   INSTANT,
   meetInto,
@@ -184,12 +185,15 @@ export type HasInteger = Record<string, never>;
  *    different zones are both in the instant, and one axis over both is an
  *    error, since an axis reads one calendar (`unify` in measure.ts, where
  *    the two meet).
- *  - `difference`: the unit of a difference of two amounts in this one, when
- *    it is not this unit itself. A difference of two instants is a duration
- *    (`Unit.duration`), which adds up although instants do not. Absent, a
- *    difference is in the same unit: two amounts in USD differ by USD
- *    (`differenceUnits` in underlyingSpace.ts). Only the engine's own units
- *    set it today.
+ *  - `difference`: the unit of a difference of two values in this one, when
+ *    it is not this unit itself: the unit's values are points
+ *    (`Trait.point()`), with no zero of their own. A difference of two
+ *    instants is a duration (`Unit.duration`), and one of two temperatures
+ *    is in "Δ°C", which add up although the points do not. Absent, the unit
+ *    has a real zero, and a difference is in the same unit: two amounts in
+ *    USD differ by USD (`differenceUnits` in underlyingSpace.ts). So whether
+ *    a unit has a zero is this key alone, and a size channel, which draws
+ *    from 0, refuses a unit that has it (`checkHasZero` in measure.ts).
  *  - `steps`: the round steps an amount in the unit takes, ascending, which
  *    an axis in the unit ticks and nices to (`ticksIn` and `niceIn` in
  *    steps.ts): a degree goes by 1, 2, 5, 10, 15, 30, 45 and 90. Absent,
@@ -349,8 +353,9 @@ const fitsType =
 export type ColumnTypes = Record<string, ColumnType>;
 
 /** The traits of a unit, what its amounts can do, keyed by trait name: a
- *  {@link Unit} definition's, which every column in the unit shares. A later
- *  trait of units (`HasZero`, ...) is one more optional key. */
+ *  {@link Unit} definition's, which every column in the unit shares. Whether
+ *  the unit has a zero is not here: it has one when it names no
+ *  `difference` ({@link HasUnit}). */
 export type UnitTraits = { CanSum?: CanSum };
 
 /** A trait that a unit's levels are ordered, first to last
@@ -372,15 +377,25 @@ export type DivergingTrait = {
  *  {@link CanSum}. */
 export type SummableTrait = { readonly kind: "summable" };
 
+/** A trait that a unit's values are points, with no zero of their own
+ *  (`Trait.point()`): the unit names the unit of their differences
+ *  (`HasUnit.difference`). `difference` is that unit; without it the unit is
+ *  made, "Δ" and the unit's name, and adds up. */
+export type PointTrait = {
+  readonly kind: "point";
+  readonly difference?: Unit;
+};
+
 /** A trait of a unit's values, one entry of a unit definition's
  *  `traits` (the `Trait` family, `families/trait.ts`). */
-export type Trait = OrderedTrait | DivergingTrait | SummableTrait;
+export type Trait = OrderedTrait | DivergingTrait | SummableTrait | PointTrait;
 
 /** The kinds of {@link Trait}. */
 const TRAIT_KINDS: readonly Trait["kind"][] = [
   "ordered",
   "diverging",
   "summable",
+  "point",
 ];
 
 /** A finite domain of levels, in the order to lay them out in
@@ -403,7 +418,8 @@ export type UnitOptions = {
    *  unit's values are amounts (numbers). */
   domain?: Domain;
   /** The traits of the unit's values: `Trait.ordered()`,
-   *  `Trait.diverging(midpoint?)`, `Trait.summable()`. */
+   *  `Trait.diverging(midpoint?)`, `Trait.summable()`,
+   *  `Trait.point({ difference? })`. */
   traits?: readonly Trait[];
 };
 
@@ -589,18 +605,20 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
     throw new Error(`${who}: traits must be a list of Trait values.`);
   const kinds = new Set<Trait["kind"]>();
   let midpoint: number | undefined;
+  let pointDifference: Unit | undefined;
   for (const trait of traits) {
     const kind = (trait as { kind?: unknown } | null)?.kind;
     if (!TRAIT_KINDS.includes(kind as Trait["kind"]))
       throw new Error(
         `${who} has the trait ${JSON.stringify(trait) ?? String(trait)}. A ` +
-          `unit's traits are Trait.ordered(), Trait.diverging() and ` +
-          `Trait.summable().`
+          `unit's traits are Trait.ordered(), Trait.diverging(), ` +
+          `Trait.summable() and Trait.point().`
       );
     if (kinds.has(kind as Trait["kind"]))
       throw new Error(`${who} lists Trait.${String(kind)}() twice.`);
     kinds.add(kind as Trait["kind"]);
     if (kind === "diverging") midpoint = (trait as DivergingTrait).midpoint;
+    if (kind === "point") pointDifference = (trait as PointTrait).difference;
   }
   // A unit of numbers that diverge from a value needs neither a name nor
   // levels: the midpoint is what it says.
@@ -635,6 +653,8 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
         `to their unit, which is known by its name: ` +
         `Unit("USD", { traits: [Trait.summable()] }).`
     );
+  if (kinds.has("point"))
+    checkPoint(who, name, domain, kinds.has("summable"), pointDifference);
   const type: UnitType = {
     ...(name !== undefined
       ? {
@@ -642,6 +662,12 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
             unit: name,
             symbol: name,
             traits: kinds.has("summable") ? { CanSum: {} } : {},
+            ...(kinds.has("point")
+              ? {
+                  difference:
+                    pointDifference?.type.HasUnit ?? defaultDifference(name),
+                }
+              : {}),
           },
         }
       : {}),
@@ -658,6 +684,47 @@ function unitTypeOf(name: string | undefined, options: UnitOptions): UnitType {
   }
   checkLevelsFit(who, type);
   return type;
+}
+
+/** The rules on a unit with `Trait.point()`: it has a name, its values are
+ *  numbers, they do not add up, and the unit of their differences, when it
+ *  is given, is one whose amounts do. Python's `Unit` raises the same
+ *  messages, with code spelled in Python. */
+function checkPoint(
+  who: string,
+  name: string | undefined,
+  domain: Domain | undefined,
+  summable: boolean,
+  difference: unknown
+): void {
+  if (name === undefined)
+    throw new Error(
+      `Unit: Trait.point() needs a name. The unit of the differences of its ` +
+        `points is named after it: Unit("°C", { traits: [Trait.point()] }).`
+    );
+  if (domain !== undefined)
+    throw new Error(
+      `${who}: Trait.point() is for a unit of numbers, but its domain is a ` +
+        `list of levels, and two levels have no difference.`
+    );
+  if (summable)
+    throw new Error(
+      `${who} has both Trait.point() and Trait.summable(). Two points do ` +
+        `not add up (two dates, two temperatures); only their differences ` +
+        `do. Keep Trait.summable() for amounts, which have a real zero.`
+    );
+  if (
+    difference !== undefined &&
+    !(
+      difference instanceof UnitDefinition &&
+      difference.type.HasUnit?.traits?.CanSum !== undefined
+    )
+  )
+    throw new Error(
+      `${who}: Trait.point()'s difference must be a Unit whose amounts add ` +
+        `up, since the differences of points do: ` +
+        `Unit("Δ${name}", { traits: [Trait.summable()] }).`
+    );
 }
 
 /** The unit of instants read on the calendar of `zone`, an IANA time zone
@@ -1546,15 +1613,23 @@ function meetChartUnits(types: ColumnTypes): void {
     if (unit === undefined) continue;
     meetInto(known, unit.unit, {
       traits: unit.traits,
+      difference: unit.difference,
       who: { name: column, column },
     });
   }
   for (const [column, t] of Object.entries(types)) {
     const unit = t.HasUnit;
     if (unit === undefined || unit.traits !== undefined) continue;
-    const traits = known.get(unit.unit)!.traits;
+    const { traits, difference } = known.get(unit.unit)!;
     if (traits !== undefined)
-      types[column] = { ...t, HasUnit: { ...unit, traits } };
+      types[column] = {
+        ...t,
+        HasUnit: {
+          ...unit,
+          traits,
+          ...(difference !== undefined ? { difference } : {}),
+        },
+      };
   }
 }
 

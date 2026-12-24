@@ -25,6 +25,7 @@ import type { GoFishAST } from "../_ast";
 import type { Token } from "../createName";
 import {
   CHANNEL_INFER,
+  channelSite,
   colorValue,
   resolveChannelAccessors,
   type ChannelType,
@@ -1719,7 +1720,17 @@ export function layer<T>(
         Object.fromEntries(
           Object.entries(accessors).map(([k, v]) => {
             const kind = LAYER_CHANNELS[k];
-            return [k, kind === undefined ? v : CHANNEL_INFER[kind](v, rows)];
+            return [
+              k,
+              kind === undefined
+                ? v
+                : CHANNEL_INFER[kind](
+                    v,
+                    rows,
+                    undefined,
+                    channelSite("layer", k, v)
+                  ),
+            ];
           })
         )
       );

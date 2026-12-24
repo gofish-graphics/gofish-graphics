@@ -202,28 +202,19 @@ export const isCONTINUOUS = (
   space: UnderlyingSpace
 ): space is CONTINUOUS_TYPE => space.kind === "continuous";
 
-/** A span measured in the difference unit of values in `units`
- *  ({@link differenceUnits}), on no calendar: a size is never an instant (a
- *  span of time is a duration, and `.count()` over a time column is a
- *  count). Only a position read from a time column reads on one. */
-const spanSpace = (
-  dataInterval: Interval,
-  origin: "free" | "none",
-  units: UnitRecord | undefined
-): CONTINUOUS_TYPE =>
-  CONTINUOUS(dataInterval, origin, units && differenceUnits(units));
-
 /** The space of amounts measured from a baseline, over `dataInterval` about
  *  it, for values in `units`: a bar's length, or an area's values from its
  *  baseline. Free by default (its parent places the baseline); `"none"` when
  *  the mark's position is an aesthetic, so it has only a width. Amounts are
- *  lengths, so the space has {@link CONTINUOUS_TYPE.hasVector}. The one
- *  constructor of such a space ({@link magnitude} is a datum size's). */
+ *  lengths, so the space has {@link CONTINUOUS_TYPE.hasVector}. Their unit
+ *  has a zero, on no calendar: a size is never an instant, a temperature or
+ *  any other point, which the size channels refuse (`checkHasZero` in
+ *  measure.ts). The one constructor of such a space ({@link magnitude} is a datum size's). */
 export const amounts = (
   dataInterval: Interval,
   units: UnitRecord | undefined,
   origin: "free" | "none" = "free"
-): CONTINUOUS_TYPE => withVector(spanSpace(dataInterval, origin, units));
+): CONTINUOUS_TYPE => withVector(CONTINUOUS(dataInterval, origin, units));
 
 /** The space of a datum magnitude `size`: `[0, v]` in the datum's units, as
  *  {@link amounts}. */
@@ -673,7 +664,7 @@ export const glyphAxis = (
 ): UnderlyingSpace => {
   if (!isValue(size)) return isValue(pos) ? pointAt(pos) : UNDEFINED;
   if (isValue(pos))
-    return spanSpace(interval(0, getValue(size)!), "none", valueUnits(size));
+    return CONTINUOUS(interval(0, getValue(size)!), "none", valueUnits(size));
   return magnitude(size, isAesthetic(pos) ? "none" : "free");
 };
 

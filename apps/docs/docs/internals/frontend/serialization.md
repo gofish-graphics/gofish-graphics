@@ -255,7 +255,8 @@ array, so the same rows typed twice are two tables; Python's
 `_Payload.table` keys a typed table on its rows, so they are one.
 A unit's traits ride in its `HasUnit`: `Unit("USD", { traits: [Trait.summable()] })` is
 `{ "HasUnit": { "unit": "USD", "symbol": "USD", "traits": { "CanSum": {} } } }`,
-`Unit("°C")` has `"traits": {}`, and the name `"km²"` alone has no
+`Unit("°C")` has `"traits": {}`, a unit with `Trait.point()` also has its
+`difference`, a `HasUnit` of its own (the unit `"Δ°C"`), and the name `"km²"` alone has no
 `traits`, since what it can do is unknown. A unit's `domain` and `traits` do
 not reach the wire as such, only the traits they expand into: the Likert
 unit `Unit({ domain: Domain.discrete(LEVELS), traits: [Trait.diverging()] })`

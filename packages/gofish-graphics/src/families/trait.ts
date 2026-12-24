@@ -11,8 +11,8 @@
  * `gofish-graphics/trait` exports the same module. Unlike the strategy
  * families, a unit takes a set of traits, not one choice from them, and a
  * `Trait` value never reaches the wire: `Unit` turns each into the trait it
- * declares (`HasOrder`, `HasMidpoint`, `CanSum`; `unitTypeOf` in
- * `ast/schema.ts`), and that trait is what the wire carries. So the traits
+ * declares (`HasOrder`, `HasMidpoint`, `CanSum`, a unit's `difference`;
+ * `unitTypeOf` in `ast/schema.ts`), and that trait is what the wire carries. So the traits
  * are not in gofish-ir's `STRATEGIES` table.
  *
  * A trait may imply another, as a Swift protocol or a Lean class implies
@@ -27,11 +27,16 @@
  *    numbers it is a value, `diverging(0)`, and a gradient puts its middle
  *    stop there.
  *  - `summable()`: the unit's amounts add up (`CanSum`). It needs a name.
+ *  - `point({ difference? })`: the unit's values are points with no real
+ *    zero (`HasUnit.difference`). It needs a name, and excludes
+ *    `summable()`, since two points do not add up.
  */
 import type {
   DivergingTrait,
   OrderedTrait,
+  PointTrait,
   SummableTrait,
+  Unit,
 } from "../ast/schema";
 
 export type { Trait } from "../ast/schema";
@@ -66,3 +71,17 @@ export const diverging = (midpoint?: number): DivergingTrait =>
  *  (temperatures, prices, rates) are in a unit without it. */
 export const summable = (): SummableTrait =>
   Object.freeze({ kind: "summable" });
+
+/** The unit's values are points, with no zero of their own: 0 °C is a place
+ *  on the scale, not no temperature, and 20 °C is not twice 10 °C. A size
+ *  channel (`h`, `w`, `r`, ...) draws from 0, so it refuses a column in the
+ *  unit; a position, or a mark between two points, takes one. The
+ *  differences of points are amounts, in a unit of their own: "Δ°C", which
+ *  adds up, for `Unit("°C", { traits: [Trait.point()] })`, or `difference`,
+ *  a `Unit` whose amounts add up. */
+export const point = ({ difference }: { difference?: Unit } = {}): PointTrait =>
+  Object.freeze(
+    difference === undefined
+      ? { kind: "point" as const }
+      : { kind: "point" as const, difference }
+  );

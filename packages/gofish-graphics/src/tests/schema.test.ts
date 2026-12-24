@@ -633,6 +633,35 @@ async function main() {
         Object.isFrozen(Stars.type) &&
         Object.isFrozen(Stars.type.HasLevels!.levels)
     );
+    check(
+      "Trait.point() makes the unit of the differences, which adds up",
+      JSON.stringify(Unit("°C", { traits: [Trait.point()] }).type) ===
+        JSON.stringify({
+          HasUnit: {
+            unit: "°C",
+            symbol: "°C",
+            traits: {},
+            difference: {
+              unit: "Δ°C",
+              symbol: "Δ°C",
+              traits: { CanSum: {} },
+            },
+          },
+        })
+    );
+    const Kelvin = Unit("K", { traits: [Trait.summable()] });
+    check(
+      "Trait.point({ difference }) uses the Unit it is given",
+      JSON.stringify(
+        Unit("°C", { traits: [Trait.point({ difference: Kelvin })] }).type
+          .HasUnit!.difference
+      ) === JSON.stringify(Kelvin.type.HasUnit)
+    );
+    check(
+      "points may diverge from a value",
+      Unit("°C", { traits: [Trait.point(), Trait.diverging(20)] }).type
+        .HasMidpoint?.at === 20
+    );
     // The same literals as `test_unit_definition_errors` in
     // gofish-python/tests/test_ast.py.
     const errors: [string, () => unknown, string][] = [
@@ -719,7 +748,43 @@ async function main() {
         "a trait that is not one",
         () => Unit("USD", { traits: ["summable"] } as any),
         `Unit("USD") has the trait "summable". A unit's traits are ` +
-          `Trait.ordered(), Trait.diverging() and Trait.summable().`,
+          `Trait.ordered(), Trait.diverging(), Trait.summable() and ` +
+          `Trait.point().`,
+      ],
+      [
+        "points without a name",
+        () => Unit({ traits: [Trait.point(), Trait.diverging(0)] }),
+        `Unit: Trait.point() needs a name. The unit of the differences of ` +
+          `its points is named after it: ` +
+          `Unit("°C", { traits: [Trait.point()] }).`,
+      ],
+      [
+        "points that add up",
+        () => Unit("°C", { traits: [Trait.point(), Trait.summable()] }),
+        `Unit("°C") has both Trait.point() and Trait.summable(). Two points ` +
+          `do not add up (two dates, two temperatures); only their ` +
+          `differences do. Keep Trait.summable() for amounts, which have a ` +
+          `real zero.`,
+      ],
+      [
+        "points among levels",
+        () =>
+          Unit("grade", {
+            domain: Domain.discrete([1, 2]),
+            traits: [Trait.point()],
+          }),
+        `Unit("grade"): Trait.point() is for a unit of numbers, but its ` +
+          `domain is a list of levels, and two levels have no difference.`,
+      ],
+      [
+        "a difference that does not add up",
+        () =>
+          Unit("°C", {
+            traits: [Trait.point({ difference: Unit("K") })],
+          }),
+        `Unit("°C"): Trait.point()'s difference must be a Unit whose ` +
+          `amounts add up, since the differences of points do: ` +
+          `Unit("Δ°C", { traits: [Trait.summable()] }).`,
       ],
       [
         "an unknown option",
@@ -1188,6 +1253,7 @@ async function main() {
             revenue: USD,
             area: "km²",
             temp: { unit: Celsius },
+            noon: Unit("°C at noon", { traits: [Trait.point()] }),
             region: Unit({
               domain: Domain.discrete(["n", "s"]),
               traits: [Trait.diverging()],

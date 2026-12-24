@@ -2513,13 +2513,12 @@ concrete units on one axis are a type error. The concrete units are:
   which an axis in it ticks and nices to (see
   [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)). No column
   declares it yet;
-- `"duration"` (`Unit.duration`), for a difference of two instants, such
-  as a size read from a time column. A unit names its own difference unit
-  (`HasUnit.difference`): the instant names the duration, and
-  `differenceUnits`, which `magnitude` applies, reads that property and
-  drops the zone. A unit that names none is its own difference, so USD − USD
-  is USD and °C − °C is °C. Only the engine's units name one today; it is
-  the mechanism a °C unit with a Δ°C difference will use (#1142);
+- `"duration"` (`Unit.duration`), for a difference of two instants. A unit
+  names its own difference unit (`HasUnit.difference`): the instant names
+  the duration, a °C with `Trait.point()` names Δ°C, and `differenceUnits`
+  reads that property and drops the zone. A unit that names none is its own
+  difference, so USD − USD is USD (see
+  [Which units have a zero](#which-units-have-a-zero));
 - `"<base> share by <by>"`, for `.normalize()` (`shareQuantity`), so a share
   axis never silently unions with its base's own axis.
 
@@ -2540,7 +2539,8 @@ column: `Unit(name, { traits: [Trait.summable()] })` defines it, and it rides on
 name, so every occurrence of one name is one unit, and where two
 occurrences meet their traits meet by one rule, `meetUnitTraits`
 (`measure.ts`): unknown traits and known ones are the known ones, and two
-known definitions that disagree throw an error naming both columns. They
+known definitions that disagree throw an error naming both columns. A unit's
+`difference` is part of its definition and meets the same way. They
 meet in two places. When a chart types its data, its columns of one
 unit name meet (`meetChartUnits`, `schema.ts`), so a column declared
 `"USD"` beside `Unit("USD", { traits: [Trait.summable()] })` adds up. In the type walk, every
@@ -2577,8 +2577,7 @@ duration, which adds up). That message reads the unit's `difference`, not
 a calendar. An unknown unit passes, as everywhere in gradual typing. The check
 reads the column's type, not the rows, so a group of one row is checked
 like any other: whether a chart type-checks never depends on how many rows
-a group holds. A bar of one date or one temperature is the missing zero
-(`HasZero`, #1051), not this check.
+a group holds.
 
 One gap remains. A sum taken while a chart is built (a size channel,
 `.sum()`, a `tile`, a cut, `.normalize()`) runs before the type walk, so
@@ -2588,11 +2587,31 @@ stack's sum, which the walk takes, sees the whole figure. Closing it needs
 the charts to be built inside the figure's walk scope (TODO in
 `meetChartUnits`).
 
-A size is never read on a calendar: `magnitude` takes its value's
-`differenceUnits`, so a size read from a time column (`h:
-field("day").mean()`) is a duration, not a bar on a time axis from 1970,
-and its `summands` become durations, which add up. A sum of a
-time column as a size still throws first, at the sum.
+#### Which units have a zero
+
+A unit whose values are points has no zero (#1051): 0 °C is a place on the
+scale, not no temperature. `Trait.point()` declares it, by filling in
+`HasUnit.difference`, as `INSTANT` does. A unit has a zero exactly when it
+names no `difference`, so no `HasZero` is written anywhere for a unit.
+
+A size is drawn from 0, so `checkHasZero` (`measure.ts`) refuses a quantity
+whose unit names a `difference`. It has no case for time: a mean of times as
+a bar's height is refused as a mean temperature is. `inferNumeric`
+(`channels.ts`) runs it for every size and area channel, on the quantity of
+what the channel draws, so a mean is refused and a count passes. That is the
+one place where every size of a mark, an operator, a layer and a `dims` bag
+is read, and where the mark, the channel and the column are still known for
+the message. The type walk is too late: a size beside a data position
+(`x: "low", w: "celsius"`) makes no magnitude there. The check runs before
+the channel's sum, whose own error would only say that points do not add up.
+Two readers of sizes do not go through `inferNumeric` and call the same
+check: sizes that come one per row or as a list (`inferEntrySize`,
+`givenSizes`), and the amounts of a `ribbon` (`edgesOf` in `band.tsx`). So a
+magnitude's unit always has a zero, and `magnitude` takes it as it is.
+
+A position, or a mark between two positions, takes points. A name alone says
+nothing about the zero, so it passes, and as with sums the check reads the
+unit as its chart knows it.
 
 A quantity whose unit is declared is that unit, a concrete term, and nothing
 more: two charts that each declare their own `"value"` column, one in USD and
@@ -2850,13 +2869,14 @@ traits are read when the `Unit` is made (`unitTypeOf`) and never reach the
 wire, which carries only the traits they expand into
 (`UnitDefinition.type`, a `UnitType`):
 
-| Definition                   | Traits                                          |
-| ---------------------------- | ----------------------------------------------- |
-| a name `u`                   | `HasUnit { unit: u, symbol: u, traits }`        |
-| `Domain.discrete(levels)`    | `HasLevels { levels }`                          |
-| `Trait.ordered()`            | `HasOrder {}`                                   |
-| `Trait.diverging(midpoint?)` | `HasMidpoint { at }`, over levels `HasOrder {}` |
-| `Trait.summable()`           | `CanSum` in `HasUnit.traits`                    |
+| Definition                     | Traits                                          |
+| ------------------------------ | ----------------------------------------------- |
+| a name `u`                     | `HasUnit { unit: u, symbol: u, traits }`        |
+| `Domain.discrete(levels)`      | `HasLevels { levels }`                          |
+| `Trait.ordered()`              | `HasOrder {}`                                   |
+| `Trait.diverging(midpoint?)`   | `HasMidpoint { at }`, over levels `HasOrder {}` |
+| `Trait.summable()`             | `CanSum` in `HasUnit.traits`                    |
+| `Trait.point({ difference? })` | `HasUnit.difference`                            |
 
 Over levels, `Trait.diverging` implies `Trait.ordered`, as a Swift
 protocol or a Lean class implies its parents: a midpoint is a point along
@@ -2878,7 +2898,10 @@ gives the wire form `{ kind: "extent", rounded: true }`; the key is not
 `Trait.ordered` needs a domain of levels (an order over the reals waits
 for `Domain.continuous`, so no domain is "not supported yet"), and
 `Trait.diverging` needs a domain or a midpoint; `Trait.summable` needs a name, since adding up is a trait
-of a unit and a unit is known by its name. A unit with no name writes no
+of a unit and a unit is known by its name; `Trait.point` needs a name too,
+which the unit of its differences is made from (`defaultDifference`), and is
+an error over levels or beside `Trait.summable` (`checkPoint`). A `difference`
+given to it must add up. A unit with no name writes no
 `HasUnit`, so its columns are typed one by one, as before the unit existed.
 Two units of one name with different domains are not compared yet. A named
 unit of levels (`Unit("tone", { domain: Domain.discrete([...]) })`) has
@@ -3005,7 +3028,8 @@ a unit has one trait of its own (`CanSum`):
   #1197): the values
   are amounts in the declared unit `unit`. A column's entry declares it with
   a `Unit(u)` definition, which writes the unit's `traits` (`{ CanSum: {} }`
-  with `Trait.summable()`, else `{}`), or with the name `u` alone, which writes
+  with `Trait.summable()`, else `{}`) and, with `Trait.point()`, its
+  `difference`, or with the name `u` alone, which writes
   no `traits`: what the unit can do is unknown. Either writes the symbol
   `u`. The engine's units are definitions too, with no symbol:
   `Unit.time({ zone })` (the instant, with its `zone` and its `difference`,

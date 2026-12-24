@@ -615,7 +615,11 @@ function buildCreatedMark(
               // An already-wrapped value (`v(...)`) is the size as it is.
               shapeProps[propName] = isValue(markValue)
                 ? markValue
-                : inferEntrySize(markValue, d);
+                : inferEntrySize(
+                    markValue,
+                    d,
+                    channelSite(serialize ?? "mark", propName, markValue)
+                  );
             } else if (channelType !== undefined) {
               // A function value is read only by a mark that draws along a path
               // (the shape form of ribbon and line, which is no createMark).

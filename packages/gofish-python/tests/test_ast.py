@@ -1365,7 +1365,34 @@ class TestSchema:
             (
                 lambda: Unit("USD", traits=["summable"]),  # type: ignore[list-item]
                 'Unit("USD") has the trait \'summable\'. A unit\'s traits are '
-                "Trait.ordered(), Trait.diverging() and Trait.summable().",
+                "Trait.ordered(), Trait.diverging(), Trait.summable() and "
+                "Trait.point().",
+            ),
+            (
+                lambda: Unit(traits=[Trait.point(), Trait.diverging(0)]),
+                "Unit: Trait.point() needs a name. The unit of the differences "
+                "of its points is named after it: "
+                'Unit("°C", traits=[Trait.point()]).',
+            ),
+            (
+                lambda: Unit("°C", traits=[Trait.point(), Trait.summable()]),
+                'Unit("°C") has both Trait.point() and Trait.summable(). Two '
+                "points do not add up (two dates, two temperatures); only their "
+                "differences do. Keep Trait.summable() for amounts, which have a "
+                "real zero.",
+            ),
+            (
+                lambda: Unit(
+                    "grade", domain=Domain.discrete([1, 2]), traits=[Trait.point()]
+                ),
+                'Unit("grade"): Trait.point() is for a unit of numbers, but its '
+                "domain is a list of levels, and two levels have no difference.",
+            ),
+            (
+                lambda: Unit("°C", traits=[Trait.point(difference=Unit("K"))]),
+                'Unit("°C"): Trait.point()\'s difference must be a Unit whose '
+                "amounts add up, since the differences of points do: "
+                'Unit("Δ°C", traits=[Trait.summable()]).',
             ),
             (
                 lambda: Domain.discrete(["a", "b", "a"]),
@@ -1392,6 +1419,26 @@ class TestSchema:
         with pytest.raises((TypeError, ValueError)) as error:
             make()
         assert str(error.value) == message
+
+    def test_a_unit_of_points_names_the_unit_of_its_differences(self):
+        celsius = Unit("°C", traits=[Trait.point()])
+        assert celsius.type["HasUnit"]["difference"] == {
+            "unit": "Δ°C",
+            "symbol": "Δ°C",
+            "traits": {"CanSum": {}},
+        }
+        assert repr(celsius) == "Unit('°C', traits=[Trait.point()])"
+        assert celsius != Unit("°C")
+        kelvin = Unit("K", traits=[Trait.summable()])
+        named = Unit("°C", traits=[Trait.point(difference=kelvin)])
+        assert named.type["HasUnit"]["difference"] == kelvin.type["HasUnit"]
+        assert repr(named) == (
+            "Unit('°C', traits=[Trait.point("
+            "difference=Unit('K', traits=[Trait.summable()]))])"
+        )
+        # Points may diverge from a value.
+        about = Unit("°C", traits=[Trait.point(), Trait.diverging(20)])
+        assert about.type["HasMidpoint"] == {"at": 20}
 
     def test_typed_entries_write_the_wire_form(self):
         usd = Unit("USD", traits=[Trait.summable()])
@@ -1432,6 +1479,7 @@ class TestSchema:
                         "revenue": USD,
                         "area": "km²",
                         "temp": {"unit": Celsius},
+                        "noon": Unit("°C at noon", traits=[Trait.point()]),
                         "region": Unit(
                             domain=Domain.discrete(["n", "s"]),
                             traits=[Trait.diverging()],

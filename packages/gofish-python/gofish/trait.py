@@ -6,7 +6,7 @@ The package binds this module as ``Trait``, so ``Trait.summable()`` and
 ``from gofish.trait import summable`` reach the same function. A unit takes a
 set of traits, not one choice from them, and a ``Trait`` value never reaches
 the wire: ``Unit`` turns each into the trait it declares (``HasOrder``,
-``HasMidpoint``, ``CanSum``). Mirrors JS ``gofish-graphics/trait``.
+``HasMidpoint``, ``CanSum``, a unit's ``difference``). Mirrors JS ``gofish-graphics/trait``.
 
 A trait may imply another, as a Swift protocol or a Lean class implies its
 parents: over levels, ``Trait.diverging()`` implies ``Trait.ordered()``,
@@ -20,11 +20,17 @@ since a midpoint is a point along an order. Listing both is allowed.
   numbers it is a value, ``diverging(0)``, and a gradient puts its middle
   stop there.
 - ``summable()``: the unit's amounts add up (``CanSum``). It needs a name.
+- ``point(difference=None)``: the unit's values are points with no real zero
+  (``HasUnit.difference``). It needs a name, and excludes ``summable()``,
+  since two points do not add up.
 """
 
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
-__all__ = ["ordered", "diverging", "summable"]
+if TYPE_CHECKING:
+    from .ast import Unit
+
+__all__ = ["ordered", "diverging", "summable", "point"]
 
 
 def ordered() -> Dict[str, Any]:
@@ -58,3 +64,16 @@ def summable() -> Dict[str, Any]:
     ``size`` and ``.sum()`` may sum a column in the unit. Amounts that do not
     add up (temperatures, prices, rates) are in a unit without it."""
     return {"kind": "summable"}
+
+
+def point(*, difference: "Optional[Unit]" = None) -> Dict[str, Any]:
+    """The unit's values are points, with no zero of their own: 0 °C is a
+    place on the scale, not no temperature, and 20 °C is not twice 10 °C. A
+    size channel (``h``, ``w``, ``r``, ...) draws from 0, so it refuses a
+    column in the unit; a position, or a mark between two points, takes one.
+    The differences of points are amounts, in a unit of their own: "Δ°C",
+    which adds up, for ``Unit("°C", traits=[Trait.point()])``, or
+    ``difference``, a ``Unit`` whose amounts add up."""
+    if difference is None:
+        return {"kind": "point"}
+    return {"kind": "point", "difference": difference}

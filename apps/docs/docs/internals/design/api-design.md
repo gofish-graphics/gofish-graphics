@@ -137,7 +137,8 @@ not.
 everything else about them. The `domain` says only which values exist:
 `Domain.discrete(levels)` lists them. The `traits` say everything else, as a
 list: an order (`Trait.ordered()`), a midpoint the values diverge from
-(`Trait.diverging(midpoint?)`), summing (`Trait.summable()`). So levels in
+(`Trait.diverging(midpoint?)`), summing (`Trait.summable()`), having no real
+zero (`Trait.point()`). So levels in
 order (ordinal) are `Domain.discrete(levels)` with `Trait.ordered()`, and
 without it they are nominal. The word follows Rust, where a type declares
 the traits it implements. A trait may imply another, as a Swift protocol or
@@ -147,7 +148,10 @@ written alone. Listing both means the same unit. A trait may need a domain (an o
 listed levels, so `Trait.ordered` needs `Domain.discrete`) or a name
 (`Trait.summable` belongs to a unit, and a unit is known by its name); a
 definition that breaks that is an error when it is made, not when it is
-drawn. `Domain` and `Trait` are families, but never
+drawn. `Trait.point()` excludes `Trait.summable()`, since two points (two
+dates, two temperatures) do not add up. It fills in one key, the unit of the
+points' differences, and a unit has a zero exactly when it lacks that key,
+so nothing else records the zero. `Domain` and `Trait` are families, but never
 reach the wire: the wire carries the traits they expand into. Named types such as `Price` or `Revenue` are sugar over the
 traits, like chart templates over operators, so design the traits
 first.

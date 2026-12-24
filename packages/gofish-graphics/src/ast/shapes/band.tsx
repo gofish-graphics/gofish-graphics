@@ -73,7 +73,7 @@ import {
   withProfile,
   type UnderlyingSpace,
 } from "../underlyingSpace";
-import type { Quantity } from "../measure";
+import { checkHasZero, type Quantity } from "../measure";
 import { interval, toJSON as showDomain } from "../../util/interval";
 import type { DisplayList } from "gofish-ir";
 import {
@@ -83,7 +83,7 @@ import {
 } from "../displayList/lowerHelpers";
 import type { BlendMode } from "../blendMode";
 import { evalFieldValues, isMissing } from "../fieldExpr";
-import { resolveColumn } from "../channels";
+import { channelSite, resolveColumn } from "../channels";
 import { groupFun } from "../groupExpr";
 import { setDrawnRowPoints } from "../displayList/drawnRowPoints";
 import { cellOn } from "../groupCell";
@@ -550,21 +550,28 @@ function insetEdges(px: BandEdges, inset: number): BandEdges | undefined {
   return { lower: restrict(px.lower, over), upper: restrict(px.upper, over) };
 }
 
-/** The edges of the curve `f` of values of `kind`: a position's are `f`
- *  twice, an amount's are 0 and `f`. */
+/** The edges of the curve `f` that `mark`'s channel `value` holds: a
+ *  position's are `f` twice, an amount's are 0 and `f`. An amount is drawn
+ *  from 0, so its unit must have one ({@link checkHasZero}), as a size
+ *  channel's must. */
 const edgesOf = (
   f: Fun<number>,
-  kind: "amount" | "position",
+  mark: string,
+  value: Channel & { kind: "amount" | "position" },
   parameterQuantity: Quantity | undefined,
   valueQuantity: Quantity | undefined
-): Pick<BandProps, "edges" | "parameterQuantity" | "valueQuantity"> => ({
-  edges:
-    kind === "position"
-      ? { lower: f, upper: f }
-      : { lower: constant(0, f.domain), upper: f },
-  parameterQuantity,
-  valueQuantity,
-});
+): Pick<BandProps, "edges" | "parameterQuantity" | "valueQuantity"> => {
+  if (value.kind === "amount")
+    checkHasZero(valueQuantity, channelSite(mark, value.name, value.accessor));
+  return {
+    edges:
+      value.kind === "position"
+        ? { lower: f, upper: f }
+        : { lower: constant(0, f.domain), upper: f },
+    parameterQuantity,
+    valueQuantity,
+  };
+};
 
 /** One position channel of the shape form: the option's name and its
  *  accessor. */
@@ -668,7 +675,7 @@ export function bandOfFunctions(
     line.a === 1 && line.b === 0
       ? v.fun
       : reparameterize(v.fun, line.a, line.b);
-  return edgesOf(along, value.kind, t.quantity, v.quantity);
+  return edgesOf(along, mark, value, t.quantity, v.quantity);
 }
 
 /**
@@ -681,7 +688,7 @@ export function bandOfFunctions(
  * - Two rows of one group at the same parameter value are an error.
  * - `value` is an amount from a baseline (`"amount"`, a band's `h`) or a
  *   position (`"position"`, a line's `y`): an amount's edges are 0 and the
- *   curve, in the difference unit of its column, as a rect's size is; a
+ *   curve, in the unit of its column, as a rect's size is; a
  *   position's are the curve twice, in its column's unit.
  * - In a cell of the parameter's column (a partition by
  *   `field(x).bin(p)`, groupCell.ts), it is the band through the whole
@@ -805,7 +812,7 @@ export function bandOfRows(
     curve
   );
   return {
-    ...edgesOf(curveThrough, value.kind, t.quantity, v.quantity),
+    ...edgesOf(curveThrough, mark, value, t.quantity, v.quantity),
     rows: points.map(({ row, t }) => ({ row, t })),
   };
 }

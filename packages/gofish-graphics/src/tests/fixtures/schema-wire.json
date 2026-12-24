@@ -12,6 +12,18 @@
   "temp": {
     "HasUnit": { "unit": "°C", "symbol": "°C", "traits": {} }
   },
+  "noon": {
+    "HasUnit": {
+      "unit": "°C at noon",
+      "symbol": "°C at noon",
+      "traits": {},
+      "difference": {
+        "unit": "Δ°C at noon",
+        "symbol": "Δ°C at noon",
+        "traits": { "CanSum": {} }
+      }
+    }
+  },
   "region": {
     "HasLevels": { "levels": ["n", "s"] },
     "HasOrder": {},

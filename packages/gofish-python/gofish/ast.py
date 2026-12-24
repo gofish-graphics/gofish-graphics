@@ -2798,7 +2798,7 @@ def _check_midpoint_on_order(levels: List[Any], at: Any) -> None:
         )
 
 
-_TRAIT_KINDS = ("ordered", "diverging", "summable")
+_TRAIT_KINDS = ("ordered", "diverging", "summable", "point")
 
 
 def _check_midpoint_value(at: Any) -> None:
@@ -2812,6 +2812,44 @@ def _check_midpoint_value(at: Any) -> None:
         raise ValueError(
             "diverging: midpoint must be a finite number, the value the "
             "unit's numbers diverge from."
+        )
+
+
+def _default_difference(name: str) -> Dict[str, Any]:
+    """The unit of the differences of the points of unit ``name``, when its
+    definition names none: JS ``defaultDifference`` in measure.ts."""
+    return {"unit": f"Δ{name}", "symbol": f"Δ{name}", "traits": {"CanSum": {}}}
+
+
+def _check_point(
+    who: str, name: Optional[str], domain: Any, summable: bool, difference: Any
+) -> None:
+    """The rules on a unit with ``Trait.point()``: JS ``checkPoint`` in
+    schema.ts, with the same messages, code spelled in Python."""
+    if name is None:
+        raise TypeError(
+            "Unit: Trait.point() needs a name. The unit of the differences of "
+            'its points is named after it: Unit("°C", traits=[Trait.point()]).'
+        )
+    if domain is not None:
+        raise TypeError(
+            f"{who}: Trait.point() is for a unit of numbers, but its domain is "
+            "a list of levels, and two levels have no difference."
+        )
+    if summable:
+        raise TypeError(
+            f"{who} has both Trait.point() and Trait.summable(). Two points do "
+            "not add up (two dates, two temperatures); only their differences "
+            "do. Keep Trait.summable() for amounts, which have a real zero."
+        )
+    if difference is not None and not (
+        isinstance(difference, Unit)
+        and "CanSum" in (difference._type.get("HasUnit", {}).get("traits") or {})
+    ):
+        raise TypeError(
+            f"{who}: Trait.point()'s difference must be a Unit whose amounts "
+            "add up, since the differences of points do: "
+            f'Unit("Δ{name}", traits=[Trait.summable()]).'
         )
 
 
@@ -2841,18 +2879,22 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
         raise TypeError(f"{who}: traits must be a list of Trait values.")
     kinds: List[str] = []
     midpoint = None
+    difference = None
     for trait in traits:
         kind = trait.get("kind") if isinstance(trait, dict) else None
         if kind not in _TRAIT_KINDS:
             raise TypeError(
                 f"{who} has the trait {trait!r}. A unit's traits are "
-                "Trait.ordered(), Trait.diverging() and Trait.summable()."
+                "Trait.ordered(), Trait.diverging(), Trait.summable() and "
+                "Trait.point()."
             )
         if kind in kinds:
             raise TypeError(f"{who} lists Trait.{kind}() twice.")
         kinds.append(kind)
         if kind == "diverging":
             midpoint = trait.get("midpoint")
+        if kind == "point":
+            difference = trait.get("difference")
     # A unit of numbers that diverge from a value needs neither a name nor
     # levels: the midpoint is what it says.
     if name is None and domain is None and "diverging" not in kinds:
@@ -2886,6 +2928,8 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
             "belongs to their unit, which is known by its name: "
             'Unit("USD", traits=[Trait.summable()]).'
         )
+    if "point" in kinds:
+        _check_point(who, name, domain, "summable" in kinds, difference)
     type_: Dict[str, Any] = {}
     if name is not None:
         type_["HasUnit"] = {
@@ -2893,6 +2937,12 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
             "symbol": name,
             "traits": {"CanSum": {}} if "summable" in kinds else {},
         }
+        if "point" in kinds:
+            type_["HasUnit"]["difference"] = (
+                _default_difference(name)
+                if difference is None
+                else difference.type["HasUnit"]
+            )
     if domain is not None:
         type_["HasLevels"] = {"levels": list(domain["levels"])}
     if ordered:
@@ -3049,6 +3099,11 @@ class Unit:
             traits.append("Trait.ordered()")
         if unit is not None and "CanSum" in (unit.get("traits") or {}):
             traits.append("Trait.summable()")
+        difference = None if unit is None else unit.get("difference")
+        if difference is not None:
+            made = difference == _default_difference(unit["unit"])
+            of = "" if made else f"difference={Unit._of({'HasUnit': difference})!r}"
+            traits.append(f"Trait.point({of})")
         if traits:
             args.append(f"traits=[{', '.join(traits)}]")
         return f"Unit({', '.join(args)})"
