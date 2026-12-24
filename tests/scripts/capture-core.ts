@@ -65,9 +65,12 @@
 
 import {
   chromium,
+  firefox,
+  webkit,
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
+  type BrowserType,
   type Page,
 } from "playwright";
 import { execSync, spawn, type ChildProcess } from "child_process";
@@ -257,6 +260,15 @@ export type OpenRunnerPage = (
   contextOptions?: BrowserContextOptions
 ) => Promise<RunnerPage>;
 
+/** The browser the harness runs in: Chromium, or the one `HARNESS_BROWSER`
+ *  names (`firefox`, `webkit`), which has to be installed first. */
+function harnessBrowser(): BrowserType {
+  const name = process.env.HARNESS_BROWSER ?? "chromium";
+  const type = { chromium, firefox, webkit }[name];
+  if (type === undefined) throw new Error(`HARNESS_BROWSER: no "${name}"`);
+  return type;
+}
+
 /**
  * A running harness: a Vite server rooted at `harnessDir` plus one Chromium,
  * and a way to open a fresh runner page in its own context. Torn down when
@@ -278,7 +290,7 @@ export async function withHarness<T>(
   let browser: Browser | undefined;
   try {
     await waitForVite(port);
-    browser = await chromium.launch({ headless: true });
+    browser = await harnessBrowser().launch({ headless: true });
     const b = browser;
     return await fn(
       (log, contextOptions) =>

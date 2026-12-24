@@ -1,5 +1,5 @@
 /**
- * Check canvas marks against SVG ones in Chromium. Each chart below is drawn
+ * Check canvas marks against SVG ones. Each chart below is drawn
  * twice, with `renderer: "svg"` and with `"canvas"`, and then:
  *
  * - a pointer at some thousands of places finds the same datum in both, which
@@ -10,7 +10,8 @@
  * drawn again when the screen's resolution changes, and that an unmounted
  * chart stops listening for that. Pictures go to tests/tmp/canvas-live/.
  *
- * Usage: `pnpm --filter @gofish/tests canvas-live [name]`.
+ * Usage: `pnpm --filter @gofish/tests canvas-live [name]`, in another browser
+ * with `HARNESS_BROWSER=firefox` or `webkit`.
  */
 import { mkdirSync, realpathSync, writeFileSync } from "fs";
 import { join, resolve } from "path";
@@ -23,6 +24,12 @@ const PORT = Number(process.env.CANVAS_LIVE_PORT) || 3007;
 const OUT = join(import.meta.dirname, "../tmp/canvas-live");
 const LIB = `/@fs${realpathSync(resolve(HARNESS_DIR, "../.."))}/packages/gofish-graphics/src/lib.ts`;
 const only = process.argv[2];
+
+/** How many places may differ: none in Chromium. Firefox and WebKit round the
+ *  pointer or a shape's edge to a fraction of a pixel, so a place on an edge
+ *  can fall on either side of it. */
+const EDGES =
+  (process.env.HARNESS_BROWSER ?? "chromium") === "chromium" ? 0 : 20;
 
 const failures: string[] = [];
 const check = (label: string, ok: boolean, detail?: unknown) => {
@@ -148,7 +155,7 @@ await withHarness(HARNESS_DIR, PORT, async (open) => {
     const hit = wanted.filter((w) => w !== -1).length;
     check(
       `the same datum at 4000 places, ${hit} on a mark (${wrong.length} differ)`,
-      wrong.length === 0 && hit > 0,
+      wrong.length <= EDGES && hit > 0,
       wrong.slice(0, 10)
     );
     const same = a.width === b.width && a.height === b.height;
