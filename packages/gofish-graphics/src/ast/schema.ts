@@ -1454,8 +1454,7 @@ export async function applySchema<T>(
   reached?: readonly (readonly unknown[])[]
 ): Promise<T[]> {
   const own = getColumnTypes(rows);
-  // Data given as columns is read as columns, and any other list row by row:
-  // this is where rows the caller changed since the last render are read anew.
+  // Data given as columns is read as columns, and any other list row by row.
   const lazy = columnTableOf(rows);
   const scan = lazy === undefined ? scanRows(rows) : undefined;
   const types: ColumnTypes = {};
