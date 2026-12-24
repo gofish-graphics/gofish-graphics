@@ -134,7 +134,8 @@ Any other value is an error.
 A mark that a canvas cannot draw the same way is SVG with either value: a text or an
 image, a mark with a pattern paint, an `effect`, a blend mode or a `live()` channel, a
 mark inside a compositor such as `intersect`, a mark in a color like `currentColor`, and
-a line or an area with both a fill and a stroke at an `opacity` under 1.
+a line or an area with both a fill and a stroke at an `opacity` under 1. Every mark
+painted under one with a blend mode is SVG too.
 
 Tooltips and inputs such as `pointer()` work the same on both. CSS and DOM queries reach
 only what is SVG. [Exports](/js/api/core/export) are always SVG, and take no `renderer`.

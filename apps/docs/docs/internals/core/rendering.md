@@ -497,6 +497,9 @@ way, which then stays SVG:
   group. For a box with an opaque stroke, the fill is drawn up to the stroke's inner
   edge, which is the same picture.
 
+What is under an item with a blend mode stays SVG too. The browser mixes the item with
+what is under it in its own `<svg>`, and the `<svg>` over a canvas is a layer of its own.
+
 An item with a live channel also stays SVG, since its element's attributes change, and so
 does an item with a `<title>` in a chart that has no runtime. Where there is no canvas
 to draw on, as in a headless DOM, everything is SVG.

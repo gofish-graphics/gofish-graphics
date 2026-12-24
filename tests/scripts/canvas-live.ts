@@ -55,6 +55,11 @@ const CHARTS: Record<string, string> = {
   "curved lines": `L.chart(some(90).sort((a, b) => a.t - b.t)).flow(L.group({ by: "k" })).mark(L.line({ x: "t", y: "v", stroke: "k", strokeWidth: 6, curve: L.Curve.monotone() }))`,
   area: `L.chart(some(200).sort((a, b) => a.t - b.t)).mark(L.ribbon({ x: "t", h: "v", fill: "teal", stroke: "navy", strokeWidth: 3 }))`,
   "polar dots": `L.chart(some(1000), { coord: L.Coord.polar(), w: 280, h: 280 }).flow(at).mark(L.circle({ r: 4, fill: "k" }))`,
+  "a blended area over dots": `L.layer([
+    L.chart(some(1000)).flow(at).mark(L.circle({ r: 5, fill: "k" })),
+    L.chart(some(20).sort((a, b) => a.t - b.t)).mark(L.ribbon({ x: "t", h: "v", fill: "gold", blendMode: "multiply" })),
+    L.chart(some(100)).flow(at).mark(L.rect({ w: 12, h: 12, fill: "teal" })),
+  ])`,
   "text over dots": `L.layer([
     L.chart(some(1000)).flow(at).mark(L.circle({ r: 5, fill: "k" })),
     L.chart([{ t: 50, v: 50, name: "over the dots" }]).flow(at).mark(L.text({ text: "name", font: { size: 40 }, fill: "black" })),

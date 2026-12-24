@@ -246,6 +246,33 @@ console.log("# the layers follow the paint order");
   );
 }
 
+console.log("# what is under a blend mode is svg");
+{
+  const mixing = line(50, { mixBlendMode: "multiply" });
+  const within = (item: Item): Item => ({
+    kind: "group",
+    transform: {},
+    children: [item as DisplayList.DisplayItem],
+  });
+  check("dots under it", layersOf([rows(5000), mixing]) === "svg");
+  check("in a group too", layersOf([rows(5000), within(mixing)]) === "svg");
+  check(
+    "not the dots over it",
+    layersOf([rows(5000), mixing, rows(5000)]) === "svg canvas"
+  );
+  check(
+    "with the canvas renderer",
+    layersOf([rect(), mixing, rect()], "canvas") === "svg canvas"
+  );
+  const dots = rows(5000);
+  const p = paint([dots]);
+  p.show([dots, mixing]);
+  check(
+    "one added over a canvas",
+    p.root.localName === "svg" && p.canvases.size === 0
+  );
+}
+
 console.log("# show: another list of items over the painted chart");
 {
   const seen = (p: ReturnType<typeof paint>) =>

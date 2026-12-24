@@ -43,11 +43,10 @@ export type Painted = {
   wholeSVG: () => SVGSVGElement;
   /**
    * Draw `next` in place of the items there are, on a chart of `size` (by
-   * default, the one it has). It looks as `next` painted
-   * from the start does, and what stays is not touched: a layer of the same
-   * items is left alone, an `<svg>` keeps the elements of the items it still
-   * has (`patchSVG.ts`), and only a canvas with other items, or of another
-   * size, is drawn again. The
+   * default, the one it has). It looks as `next` painted from the start does,
+   * and what stays is not touched: a layer of the same items is left alone, an
+   * `<svg>` keeps the elements of the items it still has (`patchSVG.ts`), and
+   * only a canvas with other items, or of another size, is drawn again. The
    * same object is the same item, which is never changed once it is painted.
    */
   show: (next: Items, size?: readonly [number, number]) => void;
@@ -142,7 +141,11 @@ export function paintLayers(
       (wantsCanvas(item, interactive, renderer)
         ? canvasDrawing(item)
         : undefined);
-    const runs = runsOf(next, drawingOf);
+    // What a blend mode mixes with is what is under it in its own `<svg>`.
+    const mixed = next.findLastIndex(blends);
+    const runs = runsOf(next, (item, i) =>
+      i < mixed ? undefined : drawingOf(item)
+    );
     // The lowest layer stays the lowest. Any other run keeps the layer that
     // draws just its items, and an SVG run without one takes over an `<svg>`
     // no run keeps.
@@ -227,11 +230,14 @@ type Run = { items: DisplayList.PaintItem[]; drawings?: CanvasDrawing[] };
 /** `items` as runs, SVG and canvas in turn, the first SVG. */
 function runsOf(
   items: Items,
-  drawingOf: (item: DisplayList.PaintItem) => CanvasDrawing | undefined
+  drawingOf: (
+    item: DisplayList.PaintItem,
+    i: number
+  ) => CanvasDrawing | undefined
 ): Run[] {
   const runs: Run[] = [{ items: [] }];
-  for (const item of items) {
-    const drawing = drawingOf(item);
+  for (const [i, item] of items.entries()) {
+    const drawing = drawingOf(item, i);
     let last = runs[runs.length - 1];
     if ((last.drawings === undefined) !== (drawing === undefined))
       runs.push((last = { items: [], ...(drawing && { drawings: [] }) }));
@@ -239,6 +245,14 @@ function runsOf(
     if (drawing) last.drawings!.push(drawing);
   }
   return runs;
+}
+
+/** Whether `item`, or one in it, has a blend mode, which mixes its colors with
+ *  what is painted under it. A composite is a picture of its own. */
+function blends(item: DisplayList.PaintItem): boolean {
+  if (item.kind === "group") return item.children.some(blends);
+  const styles = item.kind === "rows" ? item.styles : [item.style];
+  return styles.some((style) => style?.mixBlendMode !== undefined);
 }
 
 /** Whether `item` goes on a canvas when one can draw it. An item with a live
