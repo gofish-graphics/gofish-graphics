@@ -325,6 +325,33 @@ for (const [name, spec] of Object.entries(specs))
     check(`${name}: ${n} rows draw the same items`, sameDrawing(a, b));
   }
 
+// A mark beside each row's, aligned with it: at an edge, or on its baseline.
+const beside: Record<string, any> = {
+  rects: rect({ w: "v", h: 9 }),
+};
+for (const [name, mark] of Object.entries(beside))
+  for (const alignment of ["start", "end", "baseline"] as const)
+    for (const dir of ["x", "y"] as const)
+      for (const n of [1, 2, 40]) {
+        const spec = (m: (mark: any) => any) =>
+          layer([
+            chart(some.slice(0, n))
+              .flow(at)
+              .mark(m(mark.name("m"))),
+            chart(selectAll("m"))
+              .flow(group({ by: "t" }))
+              .mark((([q]: any[]) =>
+                spread({ dir, alignment, spacing: 3 }, [
+                  q,
+                  rect({ w: 40, h: 4 }),
+                ])) as any),
+          ]);
+        check(
+          `${n} ${name}, one beside each on ${dir}, by its ${alignment}`,
+          sameDrawing(await drawn(spec(same)), await drawn(spec(each)))
+        );
+      }
+
 // An axis nothing gives a length to: a spread or a table of scatters, and a
 // coordinate space, drawn with no size of their own.
 for (const [name, options, before] of [

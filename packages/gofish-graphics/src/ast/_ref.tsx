@@ -62,9 +62,10 @@ export const markCount = (marks: readonly MarkAt<GoFishAST>[]): number =>
     0
   );
 
-/** The marks `node` is, one for each row it holds. */
+/** The marks `node` is, one for each row it holds. A node that holds one row is
+ *  read as that row too: it has the row's place in it, as any number has. */
 export const marksOf = (node: GoFishNode): MarkAt[] =>
-  node.rowCount === 1
+  node.held === undefined
     ? [{ node }]
     : Array.from({ length: node.rowCount }, (_, row) => ({ node, row }));
 
