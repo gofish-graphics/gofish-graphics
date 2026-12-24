@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12"
 # dependencies = [
 #   "fastplotlib==0.7.0",
 #   "rendercanvas==3.1.2",
