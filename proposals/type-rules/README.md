@@ -23,4 +23,6 @@ Run any of them from `packages/gofish-graphics`:
 npx tsx ../../proposals/type-rules/laws.ts
 ```
 
-The pictures are the stories under "Proposals/Type Rules".
+The rules that are now in the library are drawn by the stories
+`Forward Syntax/Bar/Bar Needs Zero`, `Forward Syntax/Bar/Declared Ends` and
+`Forward Syntax/Cyclic`.
