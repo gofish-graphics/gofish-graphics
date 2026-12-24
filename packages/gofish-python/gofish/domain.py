@@ -7,10 +7,13 @@ order, a midpoint, a sum) is a trait, listed in the unit's ``traits``.
 The package binds this module as ``Domain``, so ``Domain.discrete(levels)``
 and ``from gofish.domain import discrete`` reach the same function. A domain
 never reaches the wire as itself: ``Unit`` turns it into the trait it
-declares, ``HasLevels``. Mirrors JS ``gofish-graphics/domain``.
+declares, ``HasLevels`` or ``HasEnds``. Mirrors JS ``gofish-graphics/domain``.
 
 - ``discrete(levels)``: a finite set of levels. The levels are unordered
   (nominal) unless the unit lists ``Trait.ordered()``.
+- ``continuous(min=None, max=None)``: the numbers between two ends. A value
+  outside them is an error, and with both ends an axis over the unit runs from
+  one to the other. A column's record takes one too, beside its ``unit``.
 
 A chart's ``scales`` entry states a field's domain in the chart
 (``scales={"v": {"domain": Domain.extent()}}``), and that crosses the wire
@@ -19,14 +22,15 @@ as it is, a plain ``{"kind": "extent", "rounded"?}`` dict:
 - ``extent()``: the values the field's marks occupy under the chart that
   states it, on every channel. ``.nice()`` on it rounds them outward.
 
-A domain that is an interval of numbers (``Domain.continuous``) comes later;
-a ``scales`` entry states one as a pair, ``"domain": [0, 100]``.
+A ``scales`` entry states an interval as a pair, ``"domain": [0, 100]``: where
+a chart draws the unit from and to, which is not a claim about its values.
 """
 
 import json
-from typing import Any, Dict, List, Sequence
+import math
+from typing import Any, Dict, List, Optional, Sequence, Union
 
-__all__ = ["discrete", "extent"]
+__all__ = ["continuous", "discrete", "extent"]
 
 
 class Extent(dict):
@@ -76,3 +80,40 @@ def discrete(levels: Sequence[Any]) -> Dict[str, Any]:
             )
         seen.append(level)
     return {"kind": "discrete", "levels": list(levels)}
+
+
+def continuous(
+    *,
+    min: Optional[Union[int, float]] = None,
+    max: Optional[Union[int, float]] = None,
+) -> Dict[str, Any]:
+    """The numbers from ``min`` to ``max``, both included: the ends of the
+    space the unit's values live in. Leave an end out when there is none on
+    that side: a length has a ``min`` of 0 and no ``max``. The ends are finite
+    numbers, and ``min`` is below ``max``. JS ``Domain.continuous`` raises the
+    same messages, with code spelled in Python."""
+    if min is None and max is None:
+        raise TypeError(
+            "Domain.continuous: give at least one end, e.g. "
+            "Domain.continuous(min=0). A unit of numbers with no ends needs no "
+            "domain."
+        )
+    ends = {
+        name: end for name, end in (("min", min), ("max", max)) if end is not None
+    }
+    for name, end in ends.items():
+        if (
+            isinstance(end, bool)
+            or not isinstance(end, (int, float))
+            or not math.isfinite(end)
+        ):
+            raise ValueError(
+                f"Domain.continuous: {name} must be a finite number, got "
+                f"{end!r}. Leave it out when there is no end on that side."
+            )
+    if min is not None and max is not None and not min < max:
+        raise ValueError(
+            f"Domain.continuous: min must be below max, got min {min!r} and "
+            f"max {max!r}."
+        )
+    return {"kind": "continuous", **ends}

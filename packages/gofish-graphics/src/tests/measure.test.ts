@@ -1152,7 +1152,9 @@ console.log("# measure: Trait.point");
     "an area": () => bars(circle({ area: "celsius" })),
     "a layer's size": () => bars(layer({ h: "celsius" }, [rect({})])),
     "a ribbon's amounts": () =>
-      chart(data).mark(ribbon({ x: "low", h: "celsius" })).toDisplayList(SIZE),
+      chart(data)
+        .mark(ribbon({ x: "low", h: "celsius" }))
+        .toDisplayList(SIZE),
     "a stack's amounts": () =>
       chart(data)
         .flow(stack({ by: "day", dir: "y" }))
@@ -1202,7 +1204,9 @@ console.log("# measure: Trait.point");
   const drawn: Record<string, () => unknown> = {
     "a mark at a point": () => bars(circle({ cy: "celsius", r: 4 })),
     "a line through points": () =>
-      chart(data).mark(line({ x: "low", y: "celsius" })).toDisplayList(SIZE),
+      chart(data)
+        .mark(line({ x: "low", y: "celsius" }))
+        .toDisplayList(SIZE),
     "a bar between two points": () => bars(rect({ y: "low", y2: "high" })),
     "a count of points": () => bars(rect({ h: field("celsius").count() })),
     "a mean in a Unit without Trait.point()": () =>
@@ -1382,7 +1386,7 @@ console.log("# measure: CanSum");
     "a column record with an unknown key throws, naming it",
     unknownKey !== undefined &&
       /column "usd" has the unknown key "entity"/.test(unknownKey) &&
-      /takes name, unit, merge and per/.test(unknownKey),
+      /takes name, unit, domain, merge and per/.test(unknownKey),
     unknownKey
   );
 
@@ -1523,11 +1527,7 @@ console.log("# measure: CanSum");
       .mark(rect({}))
       .toDisplayList(SIZE)
   );
-  ok(
-    "a tile of mean °C throws",
-    tree !== undefined && /tile/.test(tree),
-    tree
-  );
+  ok("a tile of mean °C throws", tree !== undefined && /tile/.test(tree), tree);
 
   // The `normalize(rows, field)` data helper adds the column, so it checks
   // it as `field(...).normalize()` does.

@@ -24,8 +24,8 @@
  *  - `diverging(midpoint?)`: the values diverge from a midpoint
  *    (`HasMidpoint`). Over levels it is in edge coordinates over them,
  *    `n / 2` for `n` levels by default, and it implies `ordered()`. Over
- *    numbers it is a value, `diverging(0)`, and a gradient puts its middle
- *    stop there.
+ *    numbers it is a value between their ends, `diverging(0)`, and a
+ *    gradient puts its middle stop there.
  *  - `summable()`: the unit's amounts add up (`CanSum`). It needs a name.
  *  - `point({ difference? })`: the unit's values are points with no real
  *    zero (`HasUnit.difference`). It needs a name, and excludes
@@ -54,10 +54,11 @@ export const ordered = (): OrderedTrait => Object.freeze({ kind: "ordered" });
  *  middle of the middle level when `n` is odd, the boundary between the
  *  two middle levels when it is even. A stack over a column in the unit
  *  puts its 0 there, and it implies `Trait.ordered()`. Over numbers (a unit
- *  with no domain), `midpoint` is the value they diverge from, and is
- *  required: `Unit({ traits: [Trait.diverging(0)] })`. A gradient over a
- *  column in the unit puts its middle stop there, with the same change of
- *  color per unit of data on both sides. */
+ *  with no domain, or with `Domain.continuous({ min, max })`), `midpoint` is
+ *  the value they diverge from, between the ends, and is required:
+ *  `Unit({ traits: [Trait.diverging(0)] })`. A gradient over a column in the
+ *  unit puts its middle stop there, with the same change of color per unit of
+ *  data on both sides. */
 export const diverging = (midpoint?: number): DivergingTrait =>
   Object.freeze(
     midpoint === undefined

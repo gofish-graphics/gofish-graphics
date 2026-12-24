@@ -125,6 +125,7 @@ import {
   isUnitValue,
   orderByLevels,
   type ColumnType,
+  type HasEnds,
   type HasLevels,
   type HasUnit,
   type Level,
@@ -143,6 +144,7 @@ import {
 } from "./font";
 import {
   hasOrigin,
+  hullEnds,
   CONTINUOUS,
   isCONTINUOUS,
   isORDINAL,
@@ -391,13 +393,16 @@ const colorKey = (value: unknown): string => {
  *  value's column declares (`HasLevels`), `undefined` for a column with
  *  none, and the value each value's column of numbers diverges from
  *  (`HasMidpoint` on a unit with no levels, `Trait.diverging(midpoint)`),
- *  `undefined` for a column with none. */
+ *  `undefined` for a column with none, and the ends of those columns'
+ *  numbers (`HasEnds`), their hull (`hullEnds`), undefined before the first
+ *  value. */
 type ColorValues = {
   values: unknown[];
   seen: Set<unknown>;
   fields: Set<string>;
   orders: Set<HasLevels | undefined>;
   midpoints: Set<number | undefined>;
+  ends?: HasEnds;
 };
 
 const emptyColorValues = (): ColorValues => ({
@@ -407,6 +412,9 @@ const emptyColorValues = (): ColorValues => ({
   orders: new Set(),
   midpoints: new Set(),
 });
+
+/** The ends of a column that declares none. */
+const NO_ENDS: HasEnds = {};
 
 /** Whether a `scales` option states a range: an entry's or a kind key's
  *  `color`, or an entry's `font`. */
@@ -1954,6 +1962,10 @@ export class GoFishNode {
         domain.midpoints.add(
           type?.HasLevels === undefined ? type?.HasMidpoint?.at : undefined
         );
+        const ends = type?.HasEnds ?? NO_ENDS;
+        if (domain.ends !== ends)
+          domain.ends =
+            domain.ends === undefined ? ends : hullEnds(domain.ends, ends);
       }
       for (const child of n.children)
         if (child instanceof GoFishNode) visit(child);
@@ -2350,7 +2362,9 @@ export class GoFishNode {
    * and the keyed domains of its unit in the scope that owns it
    * (`KeyedDomains.unitDomain`). A bar occupies 0 to its value, so a field
    * drawn as bars and filled by itself has a gradient from 0, while a field
-   * drawn only as a fill keeps its own smallest to largest value. A domain
+   * drawn only as a fill keeps its own smallest to largest value. A field
+   * whose every column here declares both ends (`Domain.continuous({ min, max
+   * })`) has a gradient over all of them (`domainRule`). A domain
    * the scope states replaces that (`scales: { v: { domain: [0, 100] } }`),
    * and `Domain.extent().nice()` rounds it outward. Every gradient drawn
    * over one domain spans the same interval. Over a field of numbers that
@@ -2367,7 +2381,7 @@ export class GoFishNode {
           (u) => u.colorConfig?._tag === "gradient"
         );
         if (gradients.length === 0) continue;
-        const rule = domainRule(statedDomain(scales, d.names));
+        const rule = domainRule(statedDomain(scales, d.names), d.ends);
         let domain: [number, number];
         if (rule.values !== undefined) domain = [...rule.values];
         else {
@@ -2376,6 +2390,7 @@ export class GoFishNode {
           );
           const occupied = keyed.unitDomain(scope, d.names);
           if (occupied !== undefined) numbers.push(occupied.min, occupied.max);
+          if (rule.ends !== undefined) numbers.push(...rule.ends);
           domain = [Math.min(...numbers), Math.max(...numbers)];
           if (rule.nice === true)
             domain = d3Nice(domain[0], domain[1], DEFAULT_AXIS_TICKS.count) as [

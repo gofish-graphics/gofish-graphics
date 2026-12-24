@@ -17,8 +17,8 @@ since a midpoint is a point along an order. Listing both is allowed.
 - ``diverging(midpoint=None)``: the values diverge from a midpoint
   (``HasMidpoint``). Over levels it is in edge coordinates over them,
   ``n / 2`` for ``n`` levels by default, and it implies ``ordered()``. Over
-  numbers it is a value, ``diverging(0)``, and a gradient puts its middle
-  stop there.
+  numbers it is a value between their ends, ``diverging(0)``, and a gradient
+  puts its middle stop there.
 - ``summable()``: the unit's amounts add up (``CanSum``). It needs a name.
 - ``point(difference=None)``: the unit's values are points with no real zero
   (``HasUnit.difference``). It needs a name, and excludes ``summable()``,
@@ -49,10 +49,11 @@ def diverging(midpoint: Optional[float] = None) -> Dict[str, Any]:
     ``n / 2``, is the middle of the middle level when ``n`` is odd, the
     boundary between the two middle levels when it is even. A stack over a
     column in the unit puts its 0 there, and it implies ``Trait.ordered()``.
-    Over numbers (a unit with no domain), ``midpoint`` is the value they
-    diverge from, and is required: ``Unit(traits=[Trait.diverging(0)])``. A
-    gradient over a column in the unit puts its middle stop there, with the
-    same change of color per unit of data on both sides."""
+    Over numbers (a unit with no domain, or with ``Domain.continuous(min=...,
+    max=...)``), ``midpoint`` is the value they diverge from, between the ends,
+    and is required: ``Unit(traits=[Trait.diverging(0)])``. A gradient over a
+    column in the unit puts its middle stop there, with the same change of
+    color per unit of data on both sides."""
     if midpoint is None:
         return {"kind": "diverging"}
     return {"kind": "diverging", "midpoint": midpoint}

@@ -51,6 +51,7 @@ import { ROLE_UNIT_NAMES } from "./roles";
 import type { Size } from "./dims";
 import type { Font as FontRange } from "../families/font";
 import type { LegendSlot } from "./legends/guides";
+import type { HasEnds } from "./schema";
 import type {
   Color as ColorRange,
   GradientScale,
@@ -63,9 +64,11 @@ export type ScaleSharing = "shared" | "independent";
 
 /** What a `scales` entry's `domain` states. The chart owns the unit's
  *  domain, and the domain is
- *  - `"independent"`: what the unit's marks under the chart occupy, rounded
- *    as the default is (a position outward to the ticks of an axis drawn
- *    over it, a color not at all);
+ *  - `"independent"`: made as the default is, over the unit's marks under
+ *    the chart: the interval between the two ends its columns declare
+ *    (`Domain.continuous({ min, max })`), or else what the marks occupy,
+ *    rounded (a position outward to the ticks of an axis drawn over it, a
+ *    color not at all);
  *  - a pair of numbers: exactly that interval, on every channel;
  *  - `Domain.extent()`: what the unit's marks under the chart occupy, not
  *    rounded; `Domain.extent().nice()` rounds it outward. */
@@ -280,18 +283,36 @@ const checkDomain = (domain: unknown, at: string): void => {
 /** A domain statement read ({@link DomainStatement}): the interval it
  *  states, if any, and whether the domain is rounded outward. `"default"`
  *  rounds a position to the ticks of an axis drawn over it, and a color
- *  not at all. */
+ *  not at all. `ends` are the two ends the unit's columns declare, which the
+ *  domain runs between where no statement says how it is made. */
 export type DomainRule = {
   values?: readonly [number, number];
+  ends?: readonly [number, number];
   nice: "default" | boolean;
 };
 
-/** Read a domain statement, or the default where none is made. */
+/**
+ * Read a domain statement, or the default where none says how the domain is
+ * made (`"independent"` says only whose it is). The default is what the
+ * unit's marks occupy, rounded. When the values drawn all have two ends
+ * (`ends`, `Domain.continuous({ min, max })` on their unit or column), it is
+ * the interval between them, and is not rounded. A chart's own statement
+ * replaces it: it says where to draw from and to, and the ends say which
+ * values there are.
+ *
+ * What a mark draws past the ends (a bar's 0 when `min` is above it, the last
+ * cell of a bin that straddles `max`) joins the domain, as the values a mark
+ * occupies always do, so nothing is drawn past an axis that no chart asked
+ * to cut.
+ */
 export const domainRule = (
-  statement: DomainStatement | undefined
+  statement: DomainStatement | undefined,
+  ends: HasEnds = {}
 ): DomainRule => {
   if (statement === undefined || statement === "independent")
-    return { nice: "default" };
+    return ends.min !== undefined && ends.max !== undefined
+      ? { ends: [ends.min, ends.max], nice: false }
+      : { nice: "default" };
   if (Array.isArray(statement))
     return { values: statement as readonly [number, number], nice: false };
   return { nice: (statement as ExtentDomain).rounded === true };

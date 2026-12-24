@@ -6,6 +6,7 @@ group: Layout
 status: draft
 covers:
   - packages/gofish-graphics/src/ast/coordinateTransforms/coord.tsx
+  - packages/gofish-graphics/src/ast/coordinateTransforms/axisEnds.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/bake.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/coordinateMap.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/operand.ts
@@ -300,12 +301,12 @@ The fit departs from the root only where the coordinate space's domain has
 structure that layout must keep. The transform declares it per coordinate,
 as the `traits` of each entry of its `coordinates`, a record keyed by trait name in the style of a column type
 (`ColumnType` in `schema.ts`, whose `HasZero` and `HasCycle` these anticipate;
-whether columns get them too is #1195). Each trait is an independent fact, and
-`fitAxis` reads nothing else. An axis with no traits (both axes of `linear`,
+whether columns get them too is #1195, and `HasEnds` is a column trait
+already). Each trait is an independent fact, and `fitAxis` reads nothing else. An axis with no traits (both axes of `linear`,
 `wavy` and a fitted `geo`) may shift and scale, so it fits as the root does: the
 claim's low edge sits at the box's low edge (`originPx = claim.descent(σ)`), and
 a pixel offset inside it is taken up. `polarPreset` declares θ
-`{ HasCycle: { period: 2π } }` and r `{ HasZero: {} }`. It also declares that
+`{ HasCycle: { period: 2π } }` and r `{ HasZero: {}, HasEnds: { min: 0 } }`. It also declares that
 the transform belongs to the polar family, `polar: true`, which petals and the
 arc sampling of a warped box (`coordUtils.ts`) read; the fit does not.
 
@@ -334,6 +335,22 @@ root all the way around. That line is inside the region, so it is no part of the
 outline (`closedByCycle` in `lowerHelpers.ts`), and the mark is drawn as the ring at
 each end of the other coordinate. A ring that the space maps to one place (a
 disc's inner one, at the pole) is a point and is left out.
+
+**`HasEnds`: which values the axis can hold.** The fit does not read this one. It
+is the record a column of numbers declares its ends in, and it says that nothing
+on the axis is past them: polar's radius ends at the center, and a ternary
+space's shares at 0. The coord checks it when it reads its content's type
+(`checkLengths` in `axisEnds.ts`). A size is drawn from 0, and 0 of the data is 0
+of the axis, so a mark whose size reads a negative value is an error on a radius.
+Drawn, it would reach past the center and out the other side. Only what is measured from 0 is checked. A
+position is not, since the fit places the range it is in on the axis, and
+neither is a glyph, or a mark in a slot of its own. Only the marks are judged,
+not what holds them: a stream centered on its middle reaches below its 0 with no
+part below 0, and it is legal. A ternary point is written in shares, which the map
+divides by their sum, so its shares are checked where the point is written
+(`pointOnAxes` in `dims.ts`). Geo's latitude ends at ±90 as well, but its
+projections handle a point past it in their own ways, so it declares no ends yet. An angle turns both
+ways and has none.
 
 **`HasZero`: literal offsets are distances from 0.** On an axis whose 0 is a
 fixed point (the polar center), the content's data starts at 0, whatever

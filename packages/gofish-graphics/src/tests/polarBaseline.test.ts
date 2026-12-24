@@ -457,6 +457,95 @@ async function main() {
         (await drawn(pies(GoFish.percent(0)), size)).d
     );
   }
+  console.log("\n# the radius ends at the center (HasEnds)");
+  {
+    const size = { w: 300, h: 300 };
+    const shops = [
+      { shop: "A", usd: 20, low: 5 },
+      { shop: "B", usd: -10, low: -12 },
+      { shop: "C", usd: 15, low: 4 },
+    ];
+    const up = shops.map((d) => ({ ...d, usd: Math.abs(d.usd) }));
+    const errorOf = async (chart: any) => {
+      try {
+        await chart.toDisplayList(size);
+        return undefined;
+      } catch (e) {
+        return (e as Error).message;
+      }
+    };
+    const wedges = (rows: any, mark: any, options: any = {}) =>
+      chart(rows, { coord: Coord.clock(), axes: false, ...options })
+        .flow(GoFish.spread({ by: "shop", dir: "x", spacing: 0 }))
+        .mark(mark);
+    const message =
+      `The column "usd" has the value -10 on the r axis of a clock space, ` +
+      `which is outside the ends of the axis: its values are at least 0. ` +
+      `A size is drawn from 0, and the axis has nothing past its ends: ` +
+      `place a mark at the value instead of sizing it, or draw the chart on ` +
+      `a straight axis.`;
+    const refused: Record<string, any> = {
+      "a negative size": wedges(shops, rect({ h: "usd" })),
+      "with axes": wedges(shops, rect({ h: "usd" }), { axes: true }),
+      "around a hole": wedges(shops, rect({ h: "usd" }), {
+        coord: Coord.clock({ innerRadius: 40 }),
+      }),
+      "with a domain that holds it": wedges(shops, rect({ h: "usd" }), {
+        scales: { usd: { domain: [-20, 20] } },
+      }),
+      "in a layer": wedges(shops, GoFish.layer({}, [rect({ h: "usd" })])),
+      "past the center in a stack": chart(
+        [
+          { shop: "A", usd: 5 },
+          { shop: "B", usd: -10 },
+        ],
+        { coord: Coord.clock(), axes: false }
+      )
+        .flow(stack({ by: "shop", dir: "r" }))
+        .mark(rect({ h: "usd" })),
+    };
+    for (const [name, c] of Object.entries(refused)) {
+      const e = await errorOf(c);
+      check(`${name} on a radius throws`, e === message, e);
+    }
+    const drawn: Record<string, any> = {
+      "a size from 0 up": wedges(up, rect({ h: "usd" })),
+      "a negative position": wedges(shops, rect({ cy: "usd", h: 4 })),
+      "a bar between two negative positions": wedges(
+        shops,
+        rect({ y: "low", y2: "usd" })
+      ),
+      // It reaches below the 0 of the stack, but no part of it is below 0.
+      "a stack centered on its middle": chart(up, {
+        coord: Coord.clock(),
+        axes: false,
+      })
+        .flow(
+          GoFish.spread({
+            by: "low",
+            dir: "x",
+            spacing: 0,
+            alignment: "middle",
+          }),
+          stack({ by: "shop", dir: "y" })
+        )
+        .mark(rect({ h: "usd" })),
+      "a negative size on a straight axis": wedges(shops, rect({ h: "usd" }), {
+        coord: undefined,
+      }),
+      // The angle turns either way from its 0, so it has no end.
+      "a negative size on the angle": chart(shops, {
+        coord: Coord.clock(),
+        axes: false,
+      })
+        .flow(GoFish.spread({ by: "shop", dir: "r" }))
+        .mark(rect({ w: "usd" })),
+    };
+    for (const [name, c] of Object.entries(drawn)) {
+      const e = await errorOf(c);
+      check(`${name} draws`, e === undefined, e);
+    }
+  }
   report();
 }
 

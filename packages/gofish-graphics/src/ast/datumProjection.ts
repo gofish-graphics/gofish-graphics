@@ -35,6 +35,7 @@ import { getFieldOps, binStepsOf, heldDist, type FieldOp } from "./fieldExpr";
 import { chainCells, Cell, CycleCell, KeyCell, type Cells } from "./cells";
 import {
   columnType,
+  readColumnType,
   copyColumnTypes,
   getColumnTypes,
   orderByLevels,
@@ -745,7 +746,7 @@ export function splitEntries<T extends Record<string, any>>(
   // levels are ordered (HasOrder). The ops below reorder from there.
   const binned = binKey(by, d);
   const column = fieldNameOf(by);
-  const type = columnType(d, column);
+  const type = readColumnType(d, column);
   const ordered = binned !== undefined || type?.HasOrder !== undefined;
   let entries: Map<SplitKey, T[]>;
   if (binned !== undefined) {

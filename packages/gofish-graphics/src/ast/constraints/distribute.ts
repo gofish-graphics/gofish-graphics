@@ -25,6 +25,7 @@ import {
   UNDEFINED,
   UnderlyingSpace,
   joinAllUnits,
+  sumUnits,
   isCONTINUOUS,
   mirrored,
   allHaveVector,
@@ -482,7 +483,7 @@ export function distributeSpaceFold(
   // so its parts do not share the axis (#1114: `planSharing`) and unify
   // nothing. An ordinal target's measure is its grouping field, which names
   // a category axis but is no unit.
-  const childMeasure = joinAllUnits(
+  const joined = joinAllUnits(
     targetSpaces.map((s) => (isCONTINUOUS(s) ? s.measure : undefined)),
     opts.glue === true,
     {
@@ -492,6 +493,8 @@ export function distributeSpaceFold(
         : "where marks are laid side by side",
     }
   );
+
+  const childMeasure = opts.glue ? sumUnits(joined, n) : joined;
 
   // Explicit size on the stack axis dominates the children-derived claim.
   if (opts.size !== undefined && isValue(opts.size)) {

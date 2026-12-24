@@ -65,7 +65,8 @@ import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
 import { empty, flipY, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
-import type { HasUnit } from "../schema";
+import type { HasEnds, HasUnit } from "../schema";
+import { checkLengths } from "./axisEnds";
 import { measuredInPixels, PIXEL } from "../measure";
 import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
 
@@ -73,11 +74,12 @@ import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
  * The traits one axis of a coordinate space's domain has: a record keyed by
  * trait name, in the style of a column type (`ColumnType` in schema.ts, whose
  * `HasZero` and `HasCycle` these anticipate; whether columns get them too is
- * #1195). Each trait is a fact that says what the coord's fit (`fitAxis`)
- * must preserve on that axis, and each is optional and independent of the
- * others. An axis with none of them (identity, wavy and geo axes) may shift
- * and scale: its content fits the budget as at the root, so its claim, pixel
- * offsets included, starts at the start of the budget.
+ * #1195). `HasZero` and `HasCycle` say what the coord's fit (`fitAxis`)
+ * must preserve on that axis, and `HasEnds` which values it can hold. Each is
+ * optional and independent of the others. An axis with none of them
+ * (identity, wavy and geo axes) may shift and scale: its content fits the
+ * budget as at the root, so its claim, pixel offsets included, starts at the
+ * start of the budget.
  */
 export type AxisTraits = {
   /**
@@ -95,6 +97,14 @@ export type AxisTraits = {
    * centered stack centers on the baseline angle.
    */
   HasCycle?: { period: number };
+  /**
+   * The axis has ends, declared as a column's are (`HasEnds` in schema.ts),
+   * from coordinate 0. A length drawn from 0 and a share of a whole must lie
+   * within them (`axisEnds.ts`), or it is an error. The content is scaled to
+   * the axis, so the end that data values can be held to is 0: polar's
+   * radius and a ternary space's shares are never below it.
+   */
+  HasEnds?: HasEnds;
 };
 
 /**
@@ -262,7 +272,7 @@ export type Coordinate = {
    * What the coord's fit must preserve on this coordinate ({@link
    * AxisTraits}), the one thing that decides how the coord fits its content
    * to it. Absent: none. The polar family declares θ
-   * `{ HasCycle: { period: 2π } }` and r `{ HasZero: {} }`.
+   * `{ HasCycle: { period: 2π } }` and r `{ HasZero: {}, HasEnds: { min: 0 } }`.
    */
   traits?: AxisTraits;
   /**
@@ -488,6 +498,8 @@ export const coord = createNodeOperator(
           : {
               names: guideNames,
               map,
+              ends: coordinates.map((c) => c.traits?.HasEnds),
+              space: coordTransform.type,
               wrote: (k, v) => written[k].push(v),
             },
       type: coordTransform.type,
@@ -633,7 +645,7 @@ export const coord = createNodeOperator(
         key,
         resolveUnderlyingSpace: (
           childSpaces: Size<UnderlyingSpace>[],
-          _childNodes: readonly GoFishAST[]
+          childNodes: readonly GoFishAST[]
         ) => {
           const children = ofContent(childSpaces);
           // A space may DECLARE its own data window per axis (geo's lon/lat
@@ -659,6 +671,18 @@ export const coord = createNodeOperator(
           // its axes and their titles, drawn here, in `lower`, and reports
           // nothing upward: to its parent it is a pixel box.
           spaceRef.current = [axisSpace(0), axisSpace(1)];
+          // The lengths the content draws from an axis's 0 lie within the
+          // axis's ends.
+          for (const axis of AXES) {
+            const { name, traits } = coordinates[axis];
+            if (traits?.HasEnds !== undefined)
+              for (const c of ofContent(childNodes))
+                checkLengths(c, axis, {
+                  ends: traits.HasEnds,
+                  name,
+                  space: coordTransform.type,
+                });
+          }
           return [UNDEFINED, UNDEFINED];
         },
         // To its parent a coord is a pixel box. With a size of its own, in

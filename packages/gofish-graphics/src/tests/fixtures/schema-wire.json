@@ -24,6 +24,14 @@
       }
     }
   },
+  "humidity": {
+    "HasUnit": { "unit": "share", "symbol": "share", "traits": {} },
+    "HasEnds": { "min": 0, "max": 1 }
+  },
+  "sales": {
+    "HasUnit": { "unit": "USD", "symbol": "USD", "traits": { "CanSum": {} } },
+    "HasEnds": { "min": 0 }
+  },
   "region": {
     "HasLevels": { "levels": ["n", "s"] },
     "HasOrder": {},

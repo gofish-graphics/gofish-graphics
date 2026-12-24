@@ -31,7 +31,7 @@
 // import THIS module's class at runtime without a cycle.
 import type { MaybeValue } from "./data";
 import { median } from "d3-array";
-import { checkSummable, type Quantity } from "./measure";
+import { checkSummable, sumQuantity, type Quantity } from "./measure";
 import { checkWrittenSum } from "./merge";
 import { withWire, wireOf } from "./wire";
 import {
@@ -593,6 +593,10 @@ export const isMissing = (v: unknown): v is null | undefined => v == null;
 const present = (values: readonly unknown[]): number[] =>
   values.filter((v) => !isMissing(v)) as number[];
 
+/** How many of `values` are not missing: how many a sum of them adds. */
+export const countPresent = (values: readonly unknown[]): number =>
+  present(values).length;
+
 /** The mean of the values of `values` that are not missing, or undefined
  *  when there are none (no rows, or only missing values): a mean has no
  *  value to fall back to, so a channel read as one has no value. */
@@ -801,9 +805,12 @@ type FoldStep = {
     quantity: Quantity | undefined,
     rows: readonly unknown[] | undefined
   ) => void;
-  /** A named fold's quantity, given the values' quantity; undefined keeps
-   *  the column's (the caller's). */
-  quantity?: (base: Quantity | undefined) => Quantity | undefined;
+  /** A named fold's quantity, given the values' quantity and the values;
+   *  undefined keeps the column's (the caller's). */
+  quantity?: (
+    base: Quantity | undefined,
+    xs: readonly unknown[]
+  ) => Quantity | undefined;
   /** A fold whose result is lifted by its shape ({@link liftLeaf}), read
    *  through members: the quantity of the leaf at `path`, given the
    *  values' quantity. */
@@ -847,6 +854,8 @@ const NAMED_FOLDS = {
         checkWrittenSum(q, rows, `field(${JSON.stringify(q?.column)}).sum()`);
       checkSummable(q, "field(...).sum()");
     },
+    quantity: (q: Quantity | undefined, xs: readonly unknown[]) =>
+      q && sumQuantity(q, countPresent(xs)),
   },
   /** `xs => Σ xs / n` (missing values aside). */
   mean: { fn: (xs: readonly unknown[]) => meanOf(xs) },
@@ -1261,7 +1270,8 @@ export function evalGroup<T>(
     fold.fn(values)
   );
   if (fold.lift === undefined) {
-    const q = fold.quantity?.(quantity) ?? (mapped ? quantity : undefined);
+    const q =
+      fold.quantity?.(quantity, values) ?? (mapped ? quantity : undefined);
     return { kind: "value", value: result, ...(q ? { quantity: q } : {}) };
   }
   return liftLeaf(result, members, fold.where!, fold.lift(quantity));

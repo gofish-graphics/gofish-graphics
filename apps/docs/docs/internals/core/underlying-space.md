@@ -2384,7 +2384,9 @@ space root's `scales`). A stated pair replaces the collected interval, and
 longer than the domain is drawn past the axis end, and σ fits the whole claim
 into the room. A pair is never niced, nor is `Domain.extent()`;
 `Domain.extent().nice()` is niced even with no axis (to 10 ticks), and the
-default (`"independent"`, or no statement) is niced on demand as above. The
+default (`"independent"`, or no statement) is niced on demand as above,
+unless the unit's columns declare both ends, whose domain is not niced
+([the ends of a quantity](#the-ends-of-a-quantity)). The
 same keyed domains give a gradient its domain (`KeyedDomains.unitDomain`, see
 [Color Scales](/internals/layout/color-scales#one-domain-per-field)).
 
@@ -2612,6 +2614,43 @@ magnitude's unit always has a zero, and `magnitude` takes it as it is.
 A position, or a mark between two positions, takes points. A name alone says
 nothing about the zero, so it passes, and as with sums the check reads the
 unit as its chart knows it.
+
+#### The ends of a quantity
+
+A column's numbers may have ends, `Domain.continuous({ min, max })` (#1001),
+and its quantity carries them (`Quantity.ends`). They are a fact about single
+values, not about the unit's amounts, so they sit beside the unit and take no
+part in whether two units meet. What an operation does to them follows from
+that:
+
+- a mean, a median, a smallest or a largest value is between the ends, so it
+  keeps them;
+- a sum of two values or more is a total, which the ends say nothing about:
+  three shares of 0.4 are 1.2. `sumQuantity` drops them, on both sides, for a
+  channel's sum, `.sum()`, a merge that sums, and a stack (`sumUnits`, in
+  `distributeSpaceFold`). A sum of one value is that value and keeps them. The
+  zero end of a total often still holds, but nothing would read it, since one
+  end moves no axis, and a stack of amounts is measured from 0 already;
+- a difference drops them (`differenceQuantity`), since the difference of two
+  shares runs from −1 to 1;
+- a square root, an area channel's length, has their square roots.
+
+A space over the values reads the ends off its summands (`spaceEnds`): the
+hull, where a summand with no end on a side leaves the side open
+(`hullEnds`). The axis then holds every value of both columns. The ends of one
+column alone would cut the other column's marks off.
+
+The ends are the default of the domain a chart's `scales` states, and not a
+second path. `domainRule` (`scaleScopes.ts`) takes a statement and the ends of
+the values, and returns the ends where no statement says how the domain is
+made. `KeyedDomains.applyStatements` and `fitColorDomains` both read it, so an
+axis, a size and a gradient over a column agree. The domain is the union of
+the ends and what the marks occupy, so a bar from 0 whose column starts at 6
+is not cut off. It is not rounded.
+
+An axis of a coordinate space declares its ends in the same record
+([coord flattening](/internals/layout/coord-flattening)), and `checkLengths`
+(`axisEnds.ts`) checks the lengths drawn on it.
 
 A quantity whose unit is declared is that unit, a concrete term, and nothing
 more: two charts that each declare their own `"value"` column, one in USD and
@@ -2873,6 +2912,7 @@ wire, which carries only the traits they expand into
 | ------------------------------ | ----------------------------------------------- |
 | a name `u`                     | `HasUnit { unit: u, symbol: u, traits }`        |
 | `Domain.discrete(levels)`      | `HasLevels { levels }`                          |
+| `Domain.continuous(ends)`      | `HasEnds { min?, max? }`                        |
 | `Trait.ordered()`              | `HasOrder {}`                                   |
 | `Trait.diverging(midpoint?)`   | `HasMidpoint { at }`, over levels `HasOrder {}` |
 | `Trait.summable()`             | `CanSum` in `HasUnit.traits`                    |
@@ -2881,22 +2921,21 @@ wire, which carries only the traits they expand into
 Over levels, `Trait.diverging` implies `Trait.ordered`, as a Swift
 protocol or a Lean class implies its parents: a midpoint is a point along
 an order, so it writes `HasOrder` too, and listing both is the same unit.
-Over numbers (no domain), which are already ordered, the midpoint is a
-value, which `Trait.diverging(0)` must give (#1324 step 2d).
+Over numbers, which are already ordered, the midpoint is a value between
+their ends, which `Trait.diverging(0)` must give (#1324 step 2d).
 
 `unitTypeOf` checks the definition: a unit needs a name or a domain,
 unless it diverges from a value (`Unit({ traits: [Trait.diverging(0)] })`,
 a type of numbers with neither); a
-domain is a `Domain` value (a bare list, an interval or any kind but
-`discrete` is an error: an interval domain, `Domain.continuous`, is a
-follow-up); a domain lists at least one level and no level twice
-(`Domain.discrete`, which `unitTypeOf` calls again on a domain written as a
-record); `Domain.extent()` is a `scales` entry's domain, not a unit's, so
+domain is a `Domain` value, `discrete` or `continuous` (`domainType`; a bare
+list or a bare pair is an error); a list has at least one level and no level
+twice, and an interval has at least one end, finite, with `min` below `max`
+(`Domain.discrete` and `Domain.continuous`, which `domainType` calls again on
+a domain written as a record); `Domain.extent()` is a `scales` entry's domain, not a unit's, so
 it is an error here too (it is a frozen `{ kind: "extent" }` whose `.nice()`
 gives the wire form `{ kind: "extent", rounded: true }`; the key is not
 `nice`, since the method has that name); a trait appears once;
-`Trait.ordered` needs a domain of levels (an order over the reals waits
-for `Domain.continuous`, so no domain is "not supported yet"), and
+`Trait.ordered` needs a domain of levels (numbers are already ordered), and
 `Trait.diverging` needs a domain or a midpoint; `Trait.summable` needs a name, since adding up is a trait
 of a unit and a unit is known by its name; `Trait.point` needs a name too,
 which the unit of its differences is made from (`defaultDifference`), and is
@@ -2923,7 +2962,7 @@ to the domain instead of the value (see
 [Color scales](/internals/layout/color-scales#values-of-a-unit-written-by-hand)).
 
 A column type is a record keyed by trait name (`ColumnType`), and the engine
-reads only the traits, never the definition. Eight column traits exist, and
+reads only the traits, never the definition. Nine column traits exist, and
 a unit has one trait of its own (`CanSum`):
 
 - `HasLevels` (`{ levels }`, from a domain): the values are the levels of a
@@ -2936,6 +2975,15 @@ a unit has one trait of its own (`CanSum`):
   are used (`orderByLevels`, at a split or a color scale), not when the
   chart types its data, so a `filter` in the flow can drop the stray rows
   first.
+- `HasEnds` (`{ min?, max? }`, from a domain): the values are numbers between
+  two ends, or past one. It may be the unit's, or the column's own, from its
+  record's `domain`, and then both hold (`meetEnds`). A value outside the ends
+  is a loud error naming the column, the value and the ends (`checkInEnds`).
+  It is raised where a stray level's is, where a channel or a split reads the
+  column (`readColumnType`), so a `filter` in the flow can drop the row
+  first. The interval the values span (`HasDomain`) settles it with no scan
+  when it is within the ends. `HasEnds` is declared and `HasDomain` computed:
+  one says which values there can be, the other which there are.
 - `HasOrder` (`{}`, from `Trait.ordered`, or implied by `Trait.diverging`):
   the levels are ordered. It is a
   marker over `HasLevels`, which `columnTypeOf` requires. A split over the
@@ -2946,7 +2994,7 @@ a unit has one trait of its own (`CanSum`):
   diverge from a midpoint. Over numbers (no `HasLevels`), `at` is a value:
   a gradient over the column puts its middle stop there (`fitColorDomains`,
   see [Color scales](/internals/layout/color-scales)), `checkMidpointValue`
-  requires a finite number, and nothing else reads it yet (`stackBaseline`
+  requires a finite number within the column's ends, and nothing else reads it yet (`stackBaseline`
   and the spread's `hasMidpoint` read it only over levels). Over levels the
   order has a midpoint, the
   point `{ at }` along it in edge coordinates. Level `i` spans `[i, i + 1]`,

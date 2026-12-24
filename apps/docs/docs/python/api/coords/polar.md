@@ -93,6 +93,11 @@ percent is of the whole sweep. Gaps that need more than the sweep give a
 warning. On a full turn, a gap, or a pitch that is a share, is also kept between
 the last mark and the first.
 
+The radius ends at the center, so it holds nothing below 0. A negative value
+that a mark's radial size reads (`h="profit"`) is an error that names the
+column and the value. A position is fitted to the radius, so it may be
+negative, and so may an angular size, since an angle turns both ways.
+
 A mark that covers a full turn is a ring or a disc, and its stroke has no line
 where the turn starts and ends.
 

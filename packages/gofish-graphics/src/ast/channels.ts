@@ -27,10 +27,12 @@ import {
   checkSummable,
   columnQuantity,
   sqrtQuantity,
+  sumQuantity,
   type Quantity,
 } from "./measure";
 import { Frontend } from "gofish-ir";
 import {
+  countPresent,
   evalFieldValues,
   getFieldOps,
   holdsBatchStep,
@@ -41,7 +43,7 @@ import {
   type FieldExpr,
 } from "./fieldExpr";
 import type { ValueExpr } from "./groupExpr";
-import { columnType, type ColumnType } from "./schema";
+import { readColumnType, type ColumnType } from "./schema";
 import {
   assumedSum,
   combineRows,
@@ -227,11 +229,13 @@ export const columnValue = (
 /** The {@link ColumnInfo} of `accessor`'s column, read off `data`: the array
  *  carrying the column types (the operator's whole input, which retains them
  *  across `derive`). An accessor that names no column (a function, a
- *  literal, a value) has neither. */
+ *  literal, a value) has neither. A value outside the ends the column
+ *  declares is an error here (`readColumnType` in schema.ts), so every size,
+ *  area and position channel checks the column it reads. */
 export const resolveColumn = (data: unknown, accessor: unknown): ColumnInfo => {
   const field = fieldNameOf(accessor);
   if (field === undefined) return {};
-  const type = columnType(data, field);
+  const type = readColumnType(data, field);
   return { quantity: columnQuantity(field, type, tableOfData(data)), type };
 };
 
@@ -376,7 +380,14 @@ const inferNumeric =
       );
       if (drawn !== undefined)
         return typeof drawn.value === "number"
-          ? columnValue(drawn.value, column, bare)
+          ? columnValue(
+              drawn.value,
+              {
+                quantity: sumQuantity(quantity!, drawn.summed),
+                type: column.type,
+              },
+              bare
+            )
           : undefined;
     }
     // The pipeline maps the rows to values, and an aggregate op (`.mean()`,
@@ -416,9 +427,18 @@ const inferNumeric =
       ? (values[0] as number | undefined)
       : agg.fold(values, quantity);
     if (result === undefined) return undefined;
+    // A sum the channel takes of several rows is a total, which has none of
+    // the column's ends.
+    const drawn = pipelineQuantity ?? quantity;
     return columnValue(
       result,
-      { quantity: pipelineQuantity ?? quantity, type: column.type },
+      {
+        quantity:
+          drawn !== undefined && !folded && agg.sums
+            ? sumQuantity(drawn, countPresent(values))
+            : drawn,
+        type: column.type,
+      },
       fieldNameOf(accessor)
     );
   };
@@ -602,7 +622,7 @@ export const colorValue = (
         undefined,
         undefined,
         field,
-        columnType(data, field)
+        readColumnType(data, field)
       );
 
 /**

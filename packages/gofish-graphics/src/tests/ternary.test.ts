@@ -364,11 +364,39 @@ async function nestedInLayer() {
   );
 }
 
+/** A share is never below 0, the end each of the three axes declares. */
+async function ends() {
+  const draw = (rows: any[]) =>
+    chart(rows, { coord: Coord.ternary(), w: 200, h: 200 })
+      .flow(scatter({ dims: { a: "a", b: "b", c: "c" } }))
+      .mark(circle({ r: 3 }))
+      .toDisplayList({ w: 200, h: 200 })
+      .then(
+        () => undefined,
+        (e: Error) => e.message
+      );
+  const e = await draw([
+    { a: 1, b: 1, c: 1 },
+    { a: 3, b: -1, c: 2 },
+  ]);
+  check(
+    "a negative share throws, naming its column, value and axis",
+    e ===
+      `The column "b" has the value -1 on the b axis of a ternary space, ` +
+        `which is outside the ends of the axis: its values are at least 0. ` +
+        `The coordinates of a point there are parts of one whole.`,
+    e
+  );
+  const zero = await draw([{ a: 0, b: 1, c: 2 }]);
+  check("a share of 0 draws", zero === undefined, zero);
+}
+
 async function main() {
   console.log("\n# Coord.ternary()");
   map();
   await nestedInLayer();
   await normalization();
+  await ends();
   await guides();
   await polygonShares();
   await roundTrip();

@@ -2,7 +2,7 @@
 
 **In short.** Three facts about numbers are missing: a value can be a point with no zero, a space can have ends, and its ends can be joined. They are written the way main writes order and sums: the `domain` says which values exist, and the `traits` say how they behave. That adds two traits, `Trait.point()` and `Trait.cyclic()`, and one domain, `Domain.continuous({ min, max })`.
 
-This is Claude’s proposal of 2026-12-24. Josh chose traits over the other two approaches, and the word `point`. Section 9 lists what is still open. Nothing is built yet.
+This is Claude’s proposal of 2026-12-24. Josh chose traits over the other two approaches, and the word `point`. Section 9 lists what is still open. `Trait.point()` and `Domain.continuous` are built, and `Trait.cyclic()` is not yet.
 
 ## 1. The example: one weather station
 

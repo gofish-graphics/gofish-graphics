@@ -176,6 +176,10 @@ packages/gofish-graphics/stories/forwardsyntax/Bar/StackNeedsCanSum.stories.tsx:
 # the chart, as CelsiusRefused does. LowToHigh is ported.
 packages/gofish-graphics/stories/forwardsyntax/Bar/BarNeedsZero.stories.tsx::BarFromZeroRefused
 
+# Declared Ends: ProfitOnRadiusRefused shows the error GoFish throws in place
+# of the chart, as CelsiusRefused does. Humidity and HumidityToData are ported.
+packages/gofish-graphics/stories/forwardsyntax/Bar/DeclaredEnds.stories.tsx::ProfitOnRadiusRefused
+
 # Merges: the two refused stories show the error GoFish throws in place of
 # the chart, as CelsiusRefused does, so there is no chart to byte-match. The
 # other Merges stories are ported.

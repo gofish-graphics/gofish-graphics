@@ -2,7 +2,13 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
-import type { ColumnType, ColumnTypes, HasUnit, UnitTraits } from "./schema";
+import type {
+  ColumnType,
+  ColumnTypes,
+  HasEnds,
+  HasUnit,
+  UnitTraits,
+} from "./schema";
 import { Diagnostics } from "./diagnostics";
 
 /**
@@ -51,6 +57,13 @@ import { Diagnostics } from "./diagnostics";
  * a temperature's, a time's) has values that are points, with no zero
  * (`Trait.point()`). A size is drawn from 0, so every size channel checks
  * that the values it reads have one ({@link checkHasZero}).
+ *
+ * A quantity also carries the ends its values live between, when its column
+ * declares them (`Domain.continuous`, {@link Quantity.ends}). They are facts
+ * about single values. A mean of the values is between them too, but a sum of
+ * several is a total, a quantity with no ends ({@link sumQuantity}), and so is
+ * a difference. A space over the values reads them off its quantities
+ * (`spaceEnds` in underlyingSpace.ts).
  */
 
 /** What one channel's values are amounts of, as its column says (pure data,
@@ -65,6 +78,9 @@ export type Quantity = {
   /** The declared unit, if any, with its traits when they are known.
    *  Absent: unknown, the variable `name`. */
   unit?: HasUnit;
+  /** The ends every value lies between, as its column declares them
+   *  (`HasEnds`). Absent: the values have none, or none that are known. */
+  ends?: HasEnds;
   /** The column the values were read from, when they were read from one (a
    *  count or a share was not): what `typed` declares a unit for. */
   column?: string;
@@ -251,11 +267,30 @@ export const columnQuantity = (
       name: type?.HasQuantity?.name ?? column,
       column,
       ...(type?.HasUnit !== undefined ? { unit: type.HasUnit } : {}),
+      ...(type?.HasEnds !== undefined ? { ends: type.HasEnds } : {}),
       ...(table !== undefined ? { table } : {}),
     };
     byColumn.set(column, q);
   }
   return q;
+};
+
+/** The totals made by {@link sumQuantity}: one object per quantity, as
+ *  {@link columnQuantity} makes one per column. */
+const totals = new WeakMap<Quantity, Quantity>();
+
+/** The quantity of a sum of `count` values of quantity `q`. The ends of `q`
+ *  are of single values: three shares of 0.4 add to 1.2, though no share is
+ *  above 1. So a sum of two values or more is `q` with no ends, and a sum of
+ *  one is that value. */
+export const sumQuantity = (q: Quantity, count: number): Quantity => {
+  if (q.ends === undefined || count < 2) return q;
+  let total = totals.get(q);
+  if (total === undefined) {
+    const { ends: _, ...rest } = q;
+    totals.set(q, (total = rest));
+  }
+  return total;
 };
 
 /** The square roots made by {@link sqrtQuantity}: one object per quantity,
@@ -265,6 +300,13 @@ const sqrtQuantities = new WeakMap<Quantity, Quantity>();
 /** The traits of every root unit (`√unit`, {@link sqrtQuantity}): none. One
  *  object, so the occurrences of one root unit meet as the same traits. */
 const ROOT_TRAITS: UnitTraits = Object.freeze({});
+
+/** The ends of the square roots of values with ends `ends`. An area is never
+ *  negative, so a `min` below 0 is no end of its root but 0. */
+const rootEnds = ({ min, max }: HasEnds): HasEnds => ({
+  ...(min !== undefined ? { min: Math.sqrt(Math.max(0, min)) } : {}),
+  ...(max !== undefined ? { max: Math.sqrt(Math.max(0, max)) } : {}),
+});
 
 /** The quantity of the square root of an amount of `q` (#972), the unit
  *  `√q` an area channel's length is in (`CHANNEL_INFER.area`). It keeps
@@ -277,6 +319,7 @@ export const sqrtQuantity = (q: Quantity): Quantity => {
     root = {
       ...(q.name !== undefined ? { name: `√${q.name}` } : {}),
       rootOf: q,
+      ...(q.ends !== undefined ? { ends: rootEnds(q.ends) } : {}),
       ...(q.unit !== undefined
         ? {
             unit: {

@@ -837,7 +837,8 @@ function keyOrder(
  *
  *  - none (one row, or rows that agree on every key): undefined, and the
  *    channel folds the rows as it always has. Otherwise `{ value }`, the
- *    value undefined when the merge has none (no entries but missing);
+ *    value undefined when the merge has none (no entries but missing), and
+ *    how many entries a sum added in it (`summed`, 1 when no merge sums);
  *  - one key: the column's Merge along it ({@link combine});
  *  - two or more: only when along each of them the column sums, or is a
  *    `per` ratio that combines by the mean weighted by its bottom. Those
@@ -856,7 +857,7 @@ export function combineRows(
   site: string,
   q?: Quantity,
   where = site
-): { value: unknown } | undefined {
+): { value: unknown; summed: number } | undefined {
   const along = differingKeys(rows, table);
   if (along.length === 0) return undefined;
   const merges = along.map((k) => resolve(table.types, column, k));
@@ -896,6 +897,7 @@ export function combineRows(
     const row = r as Record<string, unknown>;
     return [{ row, v: row[column], w: weight && row[weight] }];
   });
+  const present = cells.filter((c) => c.v != null).length;
   along.forEach((key, i) => {
     const rest = along.slice(i + 1);
     const restIds = rest.map((k) => keyId(table.types, k));
@@ -922,5 +924,8 @@ export function combineRows(
       };
     });
   });
-  return { value: cells[0]?.v };
+  return {
+    value: cells[0]?.v,
+    summed: merges.some((m) => m.kind === "sum") ? present : 1,
+  };
 }

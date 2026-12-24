@@ -1318,8 +1318,45 @@ class TestSchema:
                 lambda: Unit("pts", traits=[Trait.ordered()]),
                 'Unit("pts"): Trait.ordered() needs a domain of levels to order: '
                 'Unit("pts", domain=Domain.discrete(levels), traits=[Trait.ordered()]). '
-                "A unit's amounts are numbers, which are already ordered; an order "
-                "over them comes with Domain.continuous, which is not supported yet.",
+                "A unit of numbers is already ordered, so it takes no "
+                "Trait.ordered().",
+            ),
+            (
+                lambda: Unit(
+                    domain=Domain.continuous(min=0, max=1), traits=[Trait.ordered()]
+                ),
+                "Unit: Trait.ordered() needs a domain of levels to order: "
+                "Unit(domain=Domain.discrete(levels), traits=[Trait.ordered()]). "
+                "A unit of numbers is already ordered, so it takes no "
+                "Trait.ordered().",
+            ),
+            (
+                lambda: Domain.continuous(),
+                "Domain.continuous: give at least one end, e.g. "
+                "Domain.continuous(min=0). A unit of numbers with no ends needs "
+                "no domain.",
+            ),
+            (
+                lambda: Domain.continuous(min=1, max=0),
+                "Domain.continuous: min must be below max, got min 1 and max 0.",
+            ),
+            (
+                lambda: Domain.continuous(min=0, max=float("inf")),
+                "Domain.continuous: max must be a finite number, got inf. Leave "
+                "it out when there is no end on that side.",
+            ),
+            (
+                lambda: Unit(
+                    "share",
+                    domain=Domain.continuous(min=0, max=1),
+                    traits=[Trait.diverging(2)],
+                ),
+                "diverging: midpoint 2 is outside the domain it diverges in, whose "
+                "numbers are from 0 to 1.",
+            ),
+            (
+                lambda: Unit("m", domain=Domain.continuous(min=0))(-1),
+                'Unit("m")(-1): the unit\'s values are at least 0.',
             ),
             (
                 lambda: Unit(
@@ -1330,9 +1367,9 @@ class TestSchema:
             ),
             (
                 lambda: Unit(domain={"kind": "ordered", "levels": ["a", "b"]}),
-                "Unit: domain must be a Domain: Domain.discrete(levels), got "
-                "{'kind': 'ordered', 'levels': ['a', 'b']}. A domain that is an "
-                "interval is not supported yet.",
+                "Unit: domain must be a Domain: Domain.discrete(levels) or "
+                "Domain.continuous(min=..., max=...), got "
+                "{'kind': 'ordered', 'levels': ['a', 'b']}.",
             ),
             (
                 lambda: Unit(domain=Domain.discrete([1, 2]), traits=[Trait.summable()]),
@@ -1353,14 +1390,13 @@ class TestSchema:
             ),
             (
                 lambda: Unit("pp", domain=[1, 2]),  # type: ignore[arg-type]
-                'Unit("pp"): domain must be a Domain: Domain.discrete(levels), '
-                "got [1, 2]. A domain that is an interval is not supported yet.",
+                'Unit("pp"): domain must be a Domain: Domain.discrete(levels) or '
+                "Domain.continuous(min=..., max=...), got [1, 2].",
             ),
             (
                 lambda: Unit("pp", domain={"lo": 0, "hi": 1}),
-                'Unit("pp"): domain must be a Domain: Domain.discrete(levels), '
-                "got {'lo': 0, 'hi': 1}. A domain that is an interval is not "
-                "supported yet.",
+                'Unit("pp"): domain must be a Domain: Domain.discrete(levels) or '
+                "Domain.continuous(min=..., max=...), got {'lo': 0, 'hi': 1}.",
             ),
             (
                 lambda: Unit("USD", traits=["summable"]),  # type: ignore[list-item]
@@ -1440,6 +1476,59 @@ class TestSchema:
         about = Unit("°C", traits=[Trait.point(), Trait.diverging(20)])
         assert about.type["HasMidpoint"] == {"at": 20}
 
+    def test_a_continuous_domain_is_its_ends(self):
+        longitude = Unit(
+            "longitude",
+            domain=Domain.continuous(min=-180, max=180),
+            traits=[Trait.point(), Trait.diverging(0)],
+        )
+        assert longitude.type["HasEnds"] == {"min": -180, "max": 180}
+        assert longitude.type["HasMidpoint"] == {"at": 0}
+        assert "HasOrder" not in longitude.type
+        assert repr(longitude) == (
+            "Unit('longitude', domain=Domain.continuous(min=-180, max=180), "
+            "traits=[Trait.diverging(0), Trait.point()])"
+        )
+        # An end left out is not written.
+        assert Unit(domain=Domain.continuous(min=0)).type == {"HasEnds": {"min": 0}}
+        assert longitude(0)["value"] == 0
+
+    def test_a_column_has_ends_of_its_own(self):
+        share = Unit("share", domain=Domain.continuous(min=0, max=1))
+        ends = lambda entry: typed([], values={"v": entry}).values["v"]["HasEnds"]
+        # Its unit's ends and its own both hold.
+        assert ends(
+            {"unit": share, "domain": Domain.continuous(min=-1, max=0.5)}
+        ) == {"min": 0, "max": 0.5}
+        assert ends({"domain": Domain.continuous(min=0)}) == {"min": 0}
+        assert ends({"unit": share}) == {"min": 0, "max": 1}
+        for entry, message in [
+            (
+                {"unit": share, "domain": Domain.continuous(min=2)},
+                'typed: column "v" has a domain of numbers at least 2, but its '
+                "unit's numbers are from 0 to 1, so no two values are in both.",
+            ),
+            (
+                {"domain": Domain.discrete([1, 2])},
+                'typed: column "v" has a domain of levels. Levels are its '
+                'unit\'s: {"unit": Unit(domain=Domain.discrete(levels))}. A '
+                "column's own domain is the ends of its numbers, "
+                "Domain.continuous(min=..., max=...).",
+            ),
+            (
+                {
+                    "unit": Unit(domain=Domain.discrete([1, 2])),
+                    "domain": Domain.continuous(min=0),
+                },
+                'typed: column "v" has both levels and ends. Its values are a '
+                "list of levels, Domain.discrete(levels), or numbers between two "
+                "ends, Domain.continuous(min=..., max=...).",
+            ),
+        ]:
+            with pytest.raises((TypeError, ValueError)) as error:
+                typed([], values={"v": entry})
+            assert str(error.value) == message
+
     def test_typed_entries_write_the_wire_form(self):
         usd = Unit("USD", traits=[Trait.summable()])
         values_of = lambda **values: ir(chart(typed([], values=values)).mark(rect()))[
@@ -1480,6 +1569,13 @@ class TestSchema:
                         "area": "km²",
                         "temp": {"unit": Celsius},
                         "noon": Unit("°C at noon", traits=[Trait.point()]),
+                        "humidity": Unit(
+                            "share", domain=Domain.continuous(min=0, max=1)
+                        ),
+                        "sales": {
+                            "unit": USD,
+                            "domain": Domain.continuous(min=0),
+                        },
                         "region": Unit(
                             domain=Domain.discrete(["n", "s"]),
                             traits=[Trait.diverging()],
@@ -1503,7 +1599,7 @@ class TestSchema:
             chart(typed([], values={"pay": {"name": "Pay", "entity": "grade"}}))
         assert str(error.value) == (
             'typed: column "pay" has the unknown key "entity". A column '
-            'record takes name, unit, merge and per: {"name": "Pay", "unit": Unit("USD")}.'
+            'record takes name, unit, domain, merge and per: {"name": "Pay", "unit": Unit("USD")}.'
         )
         with pytest.raises(TypeError, match=r"which is neither a Unit nor"):
             chart(typed([], values={"pay": {"unit": 3}}))
@@ -1765,7 +1861,7 @@ class TestMerge:
             typed([], values={"a": {"merge": "sum"}})
         with pytest.raises(TypeError, match="per names the value column"):
             typed([], values={"a": {"per": 3}})
-        with pytest.raises(TypeError, match="takes name, unit, merge and per"):
+        with pytest.raises(TypeError, match="takes name, unit, domain, merge and per"):
             typed([], values={"a": {"along": {}}})
 
 

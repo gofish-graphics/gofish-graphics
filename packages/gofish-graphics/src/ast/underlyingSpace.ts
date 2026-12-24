@@ -21,6 +21,7 @@ import {
   MeasureClash,
   resolveUnit,
   rootUnit,
+  sumQuantity,
   unify,
   unionInOrder,
   unitKey,
@@ -32,6 +33,7 @@ import {
 } from "./measure";
 
 export { MeasureClash, type MeasureSite } from "./measure";
+import type { HasEnds } from "./schema";
 import { niceIn } from "./steps";
 import { add, constant, isConstant, type Fun } from "./fun";
 import { Cell, CycleCell, type AxisCell, type KeyCell } from "./cells";
@@ -243,17 +245,30 @@ export const differenceUnits = (r: UnitRecord): UnitRecord => {
   };
 };
 
+/** The units of a sum of `count` values in units `r`, a stack of parts: the
+ *  same units, and with none of the parts' ends when it adds several
+ *  ({@link sumQuantity}). */
+export const sumUnits = (
+  r: UnitRecord | undefined,
+  count: number
+): UnitRecord | undefined =>
+  r?.summands === undefined
+    ? r
+    : { ...r, summands: r.summands.map((q) => sumQuantity(q, count)) };
+
 /** The differences {@link differenceQuantity} has made, one per quantity. */
 const differenceQuantities = new WeakMap<Quantity, Quantity>();
 
 /** `q` as a difference of two of its values: in its unit's difference unit,
- *  when the unit names one ({@link differenceUnits}). One object per `q`, so
+ *  when the unit names one ({@link differenceUnits}). The ends of `q` are not
+ *  the difference's. One object per `q`, so
  *  the summands of many marks hold it once ({@link joinUnits}). */
 const differenceQuantity = (q: Quantity): Quantity => {
   if (q.unit?.difference === undefined) return q;
   let d = differenceQuantities.get(q);
   if (d === undefined) {
-    d = { ...q, unit: q.unit.difference };
+    const { ends: _, ...rest } = q;
+    d = { ...rest, unit: q.unit.difference };
     differenceQuantities.set(q, d);
   }
   return d;
@@ -703,7 +718,8 @@ export const isPositioningSpace = (space: UnderlyingSpace): boolean =>
  *  - `summands`: the quantities of the values, which a fold that adds the
  *    space sums (`Units.sum` in measure.ts checks their unit, and
  *    `checkDivides` in merge.ts their merge), so a stack checks the
- *    columns it adds, not every column its unit has met (#1197).
+ *    columns it adds, not every column its unit has met (#1197). They also
+ *    say what ends the values have ({@link spaceEnds}).
  */
 export type UnitRecord = {
   unit?: UnitVar;
@@ -814,6 +830,27 @@ export const spaceUnit = (
   if (r === undefined) return undefined;
   const { unit, summands: _, ...rest } = r;
   return unit === undefined ? rest : { ...rest, unit: resolveUnit(unit) };
+};
+
+/** The hull of two columns' ends: on each side the end farther out, and open
+ *  where either is. */
+export const hullEnds = (a: HasEnds, b: HasEnds): HasEnds => ({
+  ...(a.min !== undefined && b.min !== undefined
+    ? { min: Math.min(a.min, b.min) }
+    : {}),
+  ...(a.max !== undefined && b.max !== undefined
+    ? { max: Math.max(a.max, b.max) }
+    : {}),
+});
+
+/** The ends of the values along a space, the {@link hullEnds} of its
+ *  quantities' (`Quantity.ends`). A quantity that declares none is open on
+ *  both sides, so it opens the space's. */
+export const spaceEnds = (space: UnderlyingSpace): HasEnds => {
+  const quantities = isCONTINUOUS(space) ? space.measure?.summands : undefined;
+  return quantities === undefined || quantities.length === 0
+    ? {}
+    : quantities.map((q) => q.ends ?? {}).reduce(hullEnds);
 };
 
 /** The key of a space's unit ({@link spaceUnit}, `unitKey`): equal for two

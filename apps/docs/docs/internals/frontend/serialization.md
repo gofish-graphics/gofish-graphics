@@ -261,7 +261,8 @@ A unit's traits ride in its `HasUnit`: `Unit("USD", { traits: [Trait.summable()]
 not reach the wire as such, only the traits they expand into: the Likert
 unit `Unit({ domain: Domain.discrete(LEVELS), traits: [Trait.diverging()] })`
 is `{ "HasLevels": { "levels": [...] }, "HasOrder": {}, "HasMidpoint":
-{ "at": 2.5 } }`, with no `HasUnit`, since it has no name. (A `derive` once also carried a
+{ "at": 2.5 } }`, with no `HasUnit`, since it has no name, and
+`Domain.continuous({ min: 0 })` is `"HasEnds": { "min": 0 }`. (A `derive` once also carried a
 measure `provenance` map for the rows of the `bin()` data helper; both are
 gone, #1058.) A binned key, `field("date").bin(Calendar.month)`, is an op in
 the field expression's `ops`: `{ "op": "bin", "partition": { "kind": "month",

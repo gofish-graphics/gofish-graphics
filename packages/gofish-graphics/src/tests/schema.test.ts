@@ -130,33 +130,27 @@ async function main() {
       JSON.stringify({ kind: "at", part, point: fraction });
     check(
       "odd: the middle of the middle level",
-      origin(LEVELS5, LEVELS5) ===
-        is(2, 0.5)
+      origin(LEVELS5, LEVELS5) === is(2, 0.5)
     );
     check(
       "even: the boundary between the two middle levels",
-      origin(LEVELS4, LEVELS4) ===
-        is(2, 0)
+      origin(LEVELS4, LEVELS4) === is(2, 0)
     );
     check(
       "a missing first level does not move the center",
-      origin(LEVELS5, ["D", "N", "A", "SA"]) ===
-        is(1, 0.5)
+      origin(LEVELS5, ["D", "N", "A", "SA"]) === is(1, 0.5)
     );
     check(
       "a missing middle level leaves the center on its boundary",
-      origin(LEVELS5, ["SD", "D", "A", "SA"]) ===
-        is(2, 0)
+      origin(LEVELS5, ["SD", "D", "A", "SA"]) === is(2, 0)
     );
     check(
       "parts all before the center: the last part's head",
-      origin(LEVELS5, ["SD", "D"]) ===
-        is(1, 1)
+      origin(LEVELS5, ["SD", "D"]) === is(1, 1)
     );
     check(
       "a reversed stack keeps the center on the same level",
-      origin(LEVELS4, LEVELS4, true) ===
-        is(1, 0)
+      origin(LEVELS4, LEVELS4, true) === is(1, 0)
     );
     check(
       "midpoint 2 of 5: the boundary after the second level",
@@ -280,12 +274,9 @@ async function main() {
     );
     check(
       "a negative part is no error without HasMidpoint",
-      fold([10, -5, 20], at(1, 0.5), false).mirrored ===
-        undefined
+      fold([10, -5, 20], at(1, 0.5), false).mirrored === undefined
     );
-    const signed = await errorOf(() =>
-      fold([10, -5, 20], at(1, 0.5))
-    );
+    const signed = await errorOf(() => fold([10, -5, 20], at(1, 0.5)));
     check(
       "a negative part in a centered stack is an error naming HasMidpoint",
       signed !== undefined &&
@@ -407,7 +398,8 @@ async function main() {
   console.log("\n# a column's domain is computed, never declared");
   {
     // The wire form of a column type is a record, so nothing but this check
-    // stops one from carrying a domain: declaring one is not supported yet.
+    // stops one from carrying the interval its values span. What a column
+    // declares is the ends of its domain, HasEnds.
     const declared = await errorOf(() =>
       applySchema(
         srcTyped([{ v: 1 }, { v: 2 }], {
@@ -420,7 +412,7 @@ async function main() {
     check(
       "a typed record with HasDomain is a loud error",
       declared?.includes('typed: column "v" declares HasDomain') === true &&
-        declared.includes("not supported yet"),
+        declared.includes("Domain.continuous({ min, max })"),
       declared
     );
   }
@@ -463,8 +455,10 @@ async function main() {
         }).type
       ) ===
         JSON.stringify(
-          Unit({ domain: Domain.discrete(LEVELS5), traits: [Trait.diverging()] })
-            .type
+          Unit({
+            domain: Domain.discrete(LEVELS5),
+            traits: [Trait.diverging()],
+          }).type
         )
     );
     check(
@@ -472,8 +466,7 @@ async function main() {
       JSON.stringify(
         Unit({ domain: Domain.discrete(["a", "b"]), traits: [Trait.ordered()] })
           .type
-      ) ===
-        JSON.stringify({ HasLevels: { levels: ["a", "b"] }, HasOrder: {} })
+      ) === JSON.stringify({ HasLevels: { levels: ["a", "b"] }, HasOrder: {} })
     );
     // The same literals as `TestSchema` in gofish-python/tests/test_ast.py:
     // the two languages raise the same messages, word for word.
@@ -491,7 +484,10 @@ async function main() {
     }
     for (const [at, expected] of offMessages) {
       const eager = await errorOf(() =>
-        Unit({ domain: Domain.discrete(LEVELS5), traits: [Trait.diverging(at)] })
+        Unit({
+          domain: Domain.discrete(LEVELS5),
+          traits: [Trait.diverging(at)],
+        })
       );
       check(
         `Trait.diverging(${String(at)}) throws at once`,
@@ -595,7 +591,10 @@ async function main() {
 
   console.log("\n# a unit's domain and traits");
   {
-    const Stars = SrcUnit("stars", { domain: Domain.discrete([1, 2, 3, 4, 5]), traits: [Trait.ordered()] });
+    const Stars = SrcUnit("stars", {
+      domain: Domain.discrete([1, 2, 3, 4, 5]),
+      traits: [Trait.ordered()],
+    });
     check(
       "a named unit with a domain is a unit with levels",
       JSON.stringify(Stars.type) ===
@@ -649,6 +648,20 @@ async function main() {
           },
         })
     );
+    check(
+      "an interval is HasEnds, beside the unit's other traits",
+      JSON.stringify(
+        Unit("longitude", {
+          domain: Domain.continuous({ min: -180, max: 180 }),
+          traits: [Trait.point(), Trait.diverging(0)],
+        }).type
+      ).endsWith('"HasEnds":{"min":-180,"max":180},"HasMidpoint":{"at":0}}')
+    );
+    check(
+      "an end left out is not written",
+      JSON.stringify(Unit({ domain: Domain.continuous({ min: 0 }) }).type) ===
+        '{"HasEnds":{"min":0}}'
+    );
     const Kelvin = Unit("K", { traits: [Trait.summable()] });
     check(
       "Trait.point({ difference }) uses the Unit it is given",
@@ -689,8 +702,64 @@ async function main() {
         () => Unit("pts", { traits: [Trait.ordered()] }),
         `Unit("pts"): Trait.ordered() needs a domain of levels to order: ` +
           `Unit("pts", { domain: Domain.discrete(levels), traits: [Trait.ordered()] }). ` +
-          `A unit's amounts are numbers, which are already ordered; an order ` +
-          `over them comes with Domain.continuous, which is not supported yet.`,
+          `A unit of numbers is already ordered, so it takes no ` +
+          `Trait.ordered().`,
+      ],
+      [
+        "an order on an interval",
+        () =>
+          Unit({
+            domain: Domain.continuous({ min: 0, max: 1 }),
+            traits: [Trait.ordered()],
+          }),
+        `Unit: Trait.ordered() needs a domain of levels to order: ` +
+          `Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }). ` +
+          `A unit of numbers is already ordered, so it takes no ` +
+          `Trait.ordered().`,
+      ],
+      [
+        "an interval with no ends",
+        () => Domain.continuous({}),
+        `Domain.continuous: give at least one end, e.g. ` +
+          `Domain.continuous({ min: 0 }). A unit of numbers with no ends ` +
+          `needs no domain.`,
+      ],
+      [
+        "an interval with its ends the wrong way round",
+        () => Domain.continuous({ min: 1, max: 0 }),
+        `Domain.continuous: min must be below max, got min 1 and max 0.`,
+      ],
+      [
+        "an interval with equal ends",
+        () => Domain.continuous({ min: 1, max: 1 }),
+        `Domain.continuous: min must be below max, got min 1 and max 1.`,
+      ],
+      [
+        "an end that is not finite",
+        () => Domain.continuous({ min: 0, max: Infinity }),
+        `Domain.continuous: max must be a finite number, got Infinity. ` +
+          `Leave it out when there is no end on that side.`,
+      ],
+      [
+        "an interval written as a pair",
+        () => Domain.continuous([0, 1] as any),
+        `Domain.continuous: takes { min, max }, e.g. ` +
+          `Domain.continuous({ min: 0, max: 1 }), got [0,1].`,
+      ],
+      [
+        "a midpoint outside the ends",
+        () =>
+          Unit("share", {
+            domain: Domain.continuous({ min: 0, max: 1 }),
+            traits: [Trait.diverging(2)],
+          }),
+        `diverging: midpoint 2 is outside the domain it diverges in, whose ` +
+          `numbers are from 0 to 1.`,
+      ],
+      [
+        "a value of a unit outside its ends",
+        () => Unit("m", { domain: Domain.continuous({ min: 0 }) })(-1),
+        `Unit("m")(-1): the unit's values are at least 0.`,
       ],
       [
         "Trait.ordered() listed twice",
@@ -703,11 +772,10 @@ async function main() {
       ],
       [
         "a domain record of the removed kind ordered",
-        () =>
-          Unit({ domain: { kind: "ordered", levels: ["a", "b"] } } as any),
-        `Unit: domain must be a Domain: Domain.discrete(levels), got ` +
-          `{"kind":"ordered","levels":["a","b"]}. A domain that is an ` +
-          `interval is not supported yet.`,
+        () => Unit({ domain: { kind: "ordered", levels: ["a", "b"] } } as any),
+        `Unit: domain must be a Domain: Domain.discrete(levels) or ` +
+          `Domain.continuous({ min, max }), got ` +
+          `{"kind":"ordered","levels":["a","b"]}.`,
       ],
       [
         "a summable unit without a name",
@@ -734,15 +802,14 @@ async function main() {
       [
         "a bare list as a domain",
         () => Unit("pp", { domain: [1, 2] } as any),
-        `Unit("pp"): domain must be a Domain: Domain.discrete(levels), got ` +
-          `[1,2]. A domain that is an interval is not supported yet.`,
+        `Unit("pp"): domain must be a Domain: Domain.discrete(levels) or ` +
+          `Domain.continuous({ min, max }), got [1,2].`,
       ],
       [
-        "an interval domain",
+        "an interval written as a bare record",
         () => Unit("pp", { domain: { lo: 0, hi: 1 } } as any),
-        `Unit("pp"): domain must be a Domain: Domain.discrete(levels), got ` +
-          `{"lo":0,"hi":1}. A domain that is an interval is not supported ` +
-          `yet.`,
+        `Unit("pp"): domain must be a Domain: Domain.discrete(levels) or ` +
+          `Domain.continuous({ min, max }), got {"lo":0,"hi":1}.`,
       ],
       [
         "a trait that is not one",
@@ -1007,7 +1074,13 @@ async function main() {
             }),
           },
         }),
-        { scales: { discrete: { color: Color.palette(["red", "green", "blue", "cyan", "magenta"]) } } }
+        {
+          scales: {
+            discrete: {
+              color: Color.palette(["red", "green", "blue", "cyan", "magenta"]),
+            },
+          },
+        }
       )
         .flow(spread({ by: "q", dir: "x" }))
         .mark(rect({ h: "n", fill: "r" }))
@@ -1036,7 +1109,11 @@ async function main() {
       });
     const dl = await chart(
       typed(rows, { values: { g1: grade(), g2: grade() } }),
-      { scales: { discrete: { color: Color.palette(["red", "green", "blue"]) } } }
+      {
+        scales: {
+          discrete: { color: Color.palette(["red", "green", "blue"]) },
+        },
+      }
     )
       .flow(scatter({ x: "a", y: "b" }))
       .mark(layer([circle({ r: 3, fill: "g1" }), circle({ r: 2, fill: "g2" })]))
@@ -1068,7 +1145,11 @@ async function main() {
             }),
           },
         }),
-        { scales: { discrete: { color: Color.palette(["red", "green", "blue"]) } } }
+        {
+          scales: {
+            discrete: { color: Color.palette(["red", "green", "blue"]) },
+          },
+        }
       )
         .flow(scatter({ ...(by === undefined ? {} : { by }), x: "a", y: "b" }))
         .mark(circle({ r: 3, fill: "grade" }))
@@ -1095,7 +1176,10 @@ async function main() {
       k: i % 2 ? "x" : "y",
     }));
     const grid = (by: unknown) =>
-      chart(units, { scales: { discrete: { color: Color.palette(["red", "blue"]) } }, axes: false })
+      chart(units, {
+        scales: { discrete: { color: Color.palette(["red", "blue"]) } },
+        axes: false,
+      })
         .flow(
           spread({ by, dir: "y", spacing: 1 }),
           spread({ dir: "x", spacing: 1 })
@@ -1211,7 +1295,9 @@ async function main() {
   {
     const rows = [{ a: 1, b: "x" }];
     const once = srcTyped(rows, { values: { a: "USD" } });
-    const twice = srcTyped(once, { values: { b: SrcUnit({ domain: Domain.discrete(["x"]) }) } });
+    const twice = srcTyped(once, {
+      values: { b: SrcUnit({ domain: Domain.discrete(["x"]) }) },
+    });
     check(
       "the caller's array is left untyped, and the rows are shared",
       getColumnTypes(rows) === undefined && once !== rows && once[0] === rows[0]
@@ -1228,7 +1314,9 @@ async function main() {
       keys?.includes('typed has the unknown option "schema"') === true,
       keys
     );
-    const bad = await errorOf(() => srcTyped(rows, { values: { a: 3 as any } }));
+    const bad = await errorOf(() =>
+      srcTyped(rows, { values: { a: 3 as any } })
+    );
     check(
       "an entry is checked where it is written",
       bad?.includes('typed: column "a" has the entry 3') === true,
@@ -1243,7 +1331,8 @@ async function main() {
     const USD = Unit("USD", { traits: [Trait.summable()] });
     const Celsius = Unit("°C");
     const Stars = Unit("stars", {
-      domain: Domain.discrete([1, 2, 3, 4, 5]), traits: [Trait.ordered()],
+      domain: Domain.discrete([1, 2, 3, 4, 5]),
+      traits: [Trait.ordered()],
     });
     const doc = await Serialize.toJSON(
       chart(
@@ -1254,6 +1343,10 @@ async function main() {
             area: "km²",
             temp: { unit: Celsius },
             noon: Unit("°C at noon", { traits: [Trait.point()] }),
+            humidity: Unit("share", {
+              domain: Domain.continuous({ min: 0, max: 1 }),
+            }),
+            sales: { unit: USD, domain: Domain.continuous({ min: 0 }) },
             region: Unit({
               domain: Domain.discrete(["n", "s"]),
               traits: [Trait.diverging()],
@@ -1298,6 +1391,61 @@ async function main() {
     );
   }
 
+  console.log("\n# a column's own domain");
+  {
+    const Share = SrcUnit("share", {
+      domain: Domain.continuous({ min: 0, max: 1 }),
+    });
+    const ends = (entry: any) => columnTypeOf("v", entry).HasEnds;
+    check(
+      "a column's ends and its unit's both hold",
+      JSON.stringify(
+        ends({ unit: Share, domain: Domain.continuous({ min: -1, max: 0.5 }) })
+      ) === '{"min":0,"max":0.5}'
+    );
+    check(
+      "a column may have ends and no unit",
+      JSON.stringify(ends({ domain: Domain.continuous({ min: 0 }) })) ===
+        '{"min":0}'
+    );
+    const bad: [string, any, string][] = [
+      [
+        "ends the unit has none of",
+        { unit: Share, domain: Domain.continuous({ min: 2 }) },
+        `typed: column "v" has a domain of numbers at least 2, but its ` +
+          `unit's numbers are from 0 to 1, so no two values are in both.`,
+      ],
+      [
+        "levels as a column's own domain",
+        { domain: Domain.discrete([1, 2]) },
+        `typed: column "v" has a domain of levels. Levels are its unit's: ` +
+          `{ unit: Unit({ domain: Domain.discrete(levels) }) }. A column's ` +
+          `own domain is the ends of its numbers, ` +
+          `Domain.continuous({ min, max }).`,
+      ],
+      [
+        "ends on a column of levels",
+        {
+          unit: SrcUnit({ domain: Domain.discrete([1, 2]) }),
+          domain: Domain.continuous({ min: 0 }),
+        },
+        `typed: column "v" has both levels and ends. Its values are a list ` +
+          `of levels, Domain.discrete(levels), or numbers between two ends, ` +
+          `Domain.continuous({ min, max }).`,
+      ],
+      [
+        "a wire end that is no number",
+        { HasEnds: { min: "0" } },
+        `Domain.continuous: min must be a finite number, got 0. Leave it ` +
+          `out when there is no end on that side.`,
+      ],
+    ];
+    for (const [name, entry, message] of bad) {
+      const got = await errorOf(() => columnTypeOf("v", entry));
+      check(`${name} throws`, got === message, got);
+    }
+  }
+
   console.log("\n# a wire HasUnit has only its own keys");
   {
     const bad = {
@@ -1306,9 +1454,7 @@ async function main() {
       "an unknown unit trait": { unit: "USD", traits: { CanMultiply: {} } },
     };
     for (const [name, HasUnit] of Object.entries(bad)) {
-      const got = await errorOf(() =>
-        columnTypeOf("usd", { HasUnit } as any)
-      );
+      const got = await errorOf(() => columnTypeOf("usd", { HasUnit } as any));
       check(
         `${name} throws`,
         got?.includes("HasUnit") === true &&

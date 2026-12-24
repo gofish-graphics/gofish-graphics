@@ -1,10 +1,10 @@
 /**
  * The examples of the type rules proposal (`proposals/type-rules`): each is an
- * ordinary spec, drawn as main draws it, so a wrong picture here is what a user
- * gets today.
+ * ordinary spec, drawn as GoFish draws it today, so a wrong picture here is what
+ * a user gets.
  */
 import type { Meta, StoryObj } from "@storybook/html";
-import { initializeContainer } from "../helper";
+import { initializeContainer, renderRefused } from "../helper";
 import {
   chart,
   circle,
@@ -47,6 +47,13 @@ const draw = (c: any): HTMLElement => {
   return container;
 };
 const story = (make: () => any): StoryObj => ({ render: () => draw(make()) });
+const refused = (make: () => any): StoryObj => ({
+  render: () => {
+    const container = initializeContainer();
+    renderRefused(container, make(), 460);
+    return container;
+  },
+});
 const size = { w: 240, h: 200 };
 const drinks = {
   scales: {
@@ -211,7 +218,8 @@ export const ProfitOnStraight = story(() =>
     .flow(spread({ by: "shop", dir: "x" }))
     .mark(rect({ h: "usd", fill: "shop" }))
 );
-export const ProfitOnRadius = story(() =>
+// Refused, so the story shows the message.
+export const ProfitOnRadius = refused(() =>
   chart(profit, { w: 220, h: 220, coord: Coord.clock(), axes: false })
     .flow(spread({ by: "shop", dir: "x", spacing: 0 }))
     .mark(rect({ h: "usd", fill: "shop" }))

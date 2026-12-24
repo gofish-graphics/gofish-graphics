@@ -135,7 +135,10 @@ not.
 **A unit is a domain plus traits.** A unit definition,
 `Unit(name?, { domain?, traits? })`, keeps which values exist apart from
 everything else about them. The `domain` says only which values exist:
-`Domain.discrete(levels)` lists them. The `traits` say everything else, as a
+`Domain.discrete(levels)` lists them, and `Domain.continuous({ min, max })`
+gives the ends of the numbers, either of which may be left out. Ends can also
+belong to one column of a unit (revenue stops at 0 and profit does not, both
+in USD), so a column's record takes a `domain` too. The `traits` say everything else, as a
 list: an order (`Trait.ordered()`), a midpoint the values diverge from
 (`Trait.diverging(midpoint?)`), summing (`Trait.summable()`), having no real
 zero (`Trait.point()`). So levels in
@@ -151,7 +154,11 @@ definition that breaks that is an error when it is made, not when it is
 drawn. `Trait.point()` excludes `Trait.summable()`, since two points (two
 dates, two temperatures) do not add up. It fills in one key, the unit of the
 points' differences, and a unit has a zero exactly when it lacks that key,
-so nothing else records the zero. `Domain` and `Trait` are families, but never
+so nothing else records the zero. The ends of a domain are the default of
+the domain a chart's `scales` states, so a fact about the data sets the axis
+and a chart can still choose another one. An axis of a coordinate space
+declares its own ends in the same record (`HasEnds`), and a size must fit both.
+`Domain` and `Trait` are families, but never
 reach the wire: the wire carries the traits they expand into. Named types such as `Price` or `Revenue` are sugar over the
 traits, like chart templates over operators, so design the traits
 first.

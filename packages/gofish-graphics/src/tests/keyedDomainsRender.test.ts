@@ -20,8 +20,15 @@ import {
   spread,
   selectAll,
   stack,
+  circle,
+  Color,
   Coord,
+  derive,
+  Domain,
+  field,
+  filter,
   rect as rectMark,
+  tile,
   Unit,
   Trait,
   typed,
@@ -534,6 +541,261 @@ async function main() {
     check(
       "the plot box is the chart's 160 px",
       axis !== undefined && near(axis.px(0) - axis.px(1), 160)
+    );
+  }
+
+  console.log("# the ends a unit declares are its default domain");
+  {
+    // Every chart here is a 160 px tall plot box, so the pixels between two
+    // values of its y axis say which domain it runs over.
+    const Share = Unit("share", {
+      domain: Domain.continuous({ min: 0, max: 1 }),
+      traits: [Trait.summable()],
+    });
+    const FromZero = Unit("share", {
+      domain: Domain.continuous({ min: 0 }),
+      traits: [Trait.summable()],
+    });
+    const rows = [
+      { city: "A", part: "x", v: 0.3, u: 0.2 },
+      { city: "B", part: "x", v: 0.5, u: 0.4 },
+    ];
+    const size = { w: 240, h: 160 };
+    const canvas = { w: 400, h: 400 };
+    const bars = (unit: unknown, options: object = {}, data: any = rows) =>
+      chart(typed(data, { values: { v: unit as any } }), {
+        ...size,
+        ...options,
+      })
+        .flow(spread({ by: "city", dir: "x" }))
+        .mark(rectMark({ h: "v", fill: "green" }))
+        .toDisplayList(canvas);
+    const dots = (unit: unknown, options: object = {}) =>
+      chart(typed(rows, { values: { v: unit as any } }), {
+        ...size,
+        ...options,
+      })
+        .flow(spread({ by: "city", dir: "x" }))
+        .mark(circle({ cy: "v", r: 2 }))
+        .toDisplayList(canvas);
+    /** The pixels a unit of data takes on the y axis. */
+    const perUnit = (dl: any) => {
+      const axis = yAxisOf(dl);
+      return axis && axis.px(0) - axis.px(1);
+    };
+    const runs = async (name: string, dl: any, span: number) => {
+      const got = perUnit(await dl);
+      check(name, near(got, 160 / span), got);
+    };
+
+    await runs("bars run from 0 to 1", bars(Share), 1);
+    await runs("positions run from 0 to 1", dots(Share), 1);
+    await runs(
+      "scales: { share: { domain: [0, 0.8] } } replaces the ends",
+      bars(Share, { scales: { share: { domain: [0, 0.8] } } }),
+      0.8
+    );
+    await runs(
+      "and so does Domain.extent()",
+      bars(Share, { scales: { share: { domain: Domain.extent() } } }),
+      0.5
+    );
+    await runs(
+      'domain: "independent" says whose the domain is, so the ends stay',
+      bars(Share, { scales: { share: { domain: "independent" } } }),
+      1
+    );
+    check(
+      "one end alone moves no axis",
+      near(perUnit(await bars(FromZero)), 160 / 0.5) &&
+        near(perUnit(await dots(FromZero)), perUnit(await dots(Unit("share")))!)
+    );
+    // A bar is drawn from 0, below these ends, so the axis holds both.
+    await runs(
+      "a bar from 0 joins ends that begin above it",
+      bars(
+        Unit("pH", {
+          domain: Domain.continuous({ min: 0.2, max: 1 }),
+          traits: [Trait.summable()],
+        })
+      ),
+      1
+    );
+
+    // Two columns in one unit, on one axis.
+    const two = (v: unknown, u: unknown) =>
+      chart(typed(rows, { values: { v: v as any, u: u as any } }), size)
+        .flow(spread({ by: "city", dir: "x" }))
+        .mark(
+          spread({ dir: "x" }, [
+            rectMark({ h: "v", fill: "green" }),
+            rectMark({ h: "u", fill: "blue" }),
+          ])
+        )
+        .toDisplayList(canvas);
+    const Plain = Unit("pp", { traits: [Trait.summable()] });
+    const ends = (max: number) => ({
+      unit: Plain,
+      domain: Domain.continuous({ min: 0, max }),
+    });
+    await runs(
+      "two columns' ends join: the axis holds both",
+      two(ends(0.8), ends(2)),
+      2
+    );
+    await runs(
+      "a column with no ends beside one leaves the axis open",
+      two(ends(2), Plain),
+      0.5
+    );
+    await runs(
+      "a column's own ends hold inside its unit's",
+      two(
+        { unit: Share, domain: Domain.continuous({ max: 0.8 }) },
+        { unit: Share, domain: Domain.continuous({ max: 0.6 }) }
+      ),
+      0.8
+    );
+
+    // A total is not a value of the column.
+    const parts = ["x", "y", "z"].flatMap((part) =>
+      ["A", "B"].map((city) => ({ city, part, v: 1 }))
+    );
+    const stacked = (data: any) =>
+      chart(typed(data, { values: { v: Share } }), size)
+        .flow(spread({ by: "city", dir: "x" }), stack({ by: "part", dir: "y" }))
+        .mark(rectMark({ h: "v", fill: "green" }))
+        .toDisplayList(canvas);
+    await runs("a stack of three shares may pass 1", stacked(parts), 3);
+    await runs(
+      "and one of two shares does not run to 1",
+      stacked(
+        parts.filter((d) => d.part !== "z").map((d) => ({ ...d, v: 0.25 }))
+      ),
+      0.5
+    );
+    await runs(
+      "a stack of one share is that share",
+      stacked(parts.filter((d) => d.part === "x")),
+      1
+    );
+    await runs(
+      "a size channel's sum of three shares may pass 1",
+      bars(Share, {}, parts),
+      3
+    );
+    const ofField = (h: unknown) =>
+      chart(typed(parts, { values: { v: Share } }), size)
+        .flow(spread({ by: "city", dir: "x" }))
+        .mark(rectMark({ h: h as any, fill: "green" }))
+        .toDisplayList(canvas);
+    await runs("so may .sum()", ofField(field("v").sum()), 3);
+    await runs("a mean of shares is a share", ofField(field("v").mean()), 1);
+
+    // A gradient has the same domain, not rounded.
+    const fills = async (unit: unknown, scales: object = {}) =>
+      JSON.stringify(
+        items(
+          await chart(typed(rows, { values: { v: unit as any } }), {
+            ...size,
+            axes: false,
+            scales: {
+              continuous: { color: Color.gradient(["white", "black"]) },
+              ...scales,
+            },
+          } as any)
+            .flow(spread({ by: "city", dir: "x" }))
+            .mark(rectMark({ w: 20, h: 20, fill: "v" }))
+            .toDisplayList(canvas)
+        )
+          .filter((i) => i.kind === "rect" && i.w === 20 && i.h === 20)
+          .map((i) => (i as any).style?.fill)
+      );
+    check(
+      "a gradient runs from end to end",
+      (await fills(Share)) ===
+        (await fills(Plain, { pp: { domain: [0, 1] } })) &&
+        (await fills(Share)) !== (await fills(Plain))
+    );
+    check(
+      "and a chart's domain replaces its ends",
+      (await fills(Share, { share: { domain: [0.3, 0.5] } })) ===
+        (await fills(Plain))
+    );
+
+    // A value outside the ends.
+    const wrong = [...rows, { city: "C", part: "x", v: 1.5, u: 0.1 }];
+    const errorOf = async (f: () => unknown) => {
+      try {
+        await f();
+        return undefined;
+      } catch (e) {
+        return (e as Error).message;
+      }
+    };
+    const inShares = typed(wrong, { values: { v: Share } });
+    const readers: Record<string, () => unknown> = {
+      "a size": () => bars(Share, {}, wrong),
+      "a position": () =>
+        chart(inShares, size)
+          .flow(scatter({ by: "city", x: "u", y: "v" }))
+          .mark(circle({ r: 2 }))
+          .toDisplayList(canvas),
+      "a color": () =>
+        chart(inShares, size)
+          .flow(spread({ by: "city", dir: "x" }))
+          .mark(rectMark({ h: 9, fill: "v" }))
+          .toDisplayList(canvas),
+      "a split": () =>
+        chart(inShares, size)
+          .flow(spread({ by: "v", dir: "x" }))
+          .mark(rectMark({ h: 9 }))
+          .toDisplayList(canvas),
+      "a tile's size": () =>
+        chart(inShares, size)
+          .flow(tile({ by: "city", size: "v" }))
+          .mark(rectMark({}))
+          .toDisplayList(canvas),
+    };
+    for (const [name, draw] of Object.entries(readers)) {
+      const e = await errorOf(draw);
+      check(
+        `${name} refuses a value outside the ends`,
+        e?.startsWith(
+          `typed: column "v" has a value outside its ends: 1.5. HasEnds ` +
+            `(declared with Domain.continuous({ min: 0, max: 1 })) says ` +
+            `every value of the column is from 0 to 1, so fix the value or `
+        ) === true,
+        e
+      );
+    }
+    const dropped = await errorOf(() =>
+      chart(inShares, size)
+        .flow(
+          filter((d: any) => d.v <= 1),
+          spread({ by: "city", dir: "x" })
+        )
+        .mark(rectMark({ h: "v" }))
+        .toDisplayList(canvas)
+    );
+    check(
+      "a filter in the flow may drop it first",
+      dropped === undefined,
+      dropped
+    );
+    const derived = await errorOf(() =>
+      chart(typed(rows, { values: { v: Share } }), size)
+        .flow(
+          derive((d: any[]) => d.map((r) => ({ ...r, v: r.v * 100 }))),
+          spread({ by: "city", dir: "x" })
+        )
+        .mark(rectMark({ h: "v" }))
+        .toDisplayList(canvas)
+    );
+    check(
+      "a derive that makes percents of the shares is named",
+      derived?.includes("type the derive's result") === true,
+      derived
     );
   }
 
