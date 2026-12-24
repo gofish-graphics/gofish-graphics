@@ -353,6 +353,27 @@ for (const [name, options, before] of [
       );
     }
 
+{
+  // A line through one point draws nothing, and has no part in where the
+  // rest is drawn.
+  const one = chart(some.slice(0, 1)).flow(scatter({ x: "t", y: "y" }));
+  const inside = async (spec: any) => {
+    const { items: all, viewport } = await spec.toDisplayList({
+      w: 300,
+      h: 200,
+      axes: true,
+    });
+    return (all as Item[])
+      .filter((i) => i.kind === "rect")
+      .every((i) => i.x >= 0 && i.y + i.h <= viewport.h);
+  };
+  for (const mark of [line(), ribbon({ h: 4 } as any)])
+    check(
+      "the axes of a line through one point are on the page",
+      await inside(one.mark(mark as any))
+    );
+}
+
 /* ------------------------ the nodes, and the items ----------------------- */
 
 for (const [name, spec] of Object.entries(specs)) {

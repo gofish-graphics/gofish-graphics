@@ -633,12 +633,13 @@ export const connect = createNodeOperator(
           const centerPoints = pointsAt(...centers);
 
           // The box starts from the endpoints (their centers in center mode,
-          // their boxes in edge mode). A run of one point joins none.
+          // their boxes in edge mode). A run of one point draws nothing, and
+          // its box is where the point is.
           let box = empty();
-          if (count > 1 && mode === "center") {
+          if (count > 0 && mode === "center") {
             const [xs, ys] = centers;
             box = bbox(minOf(xs), maxOf(xs), minOf(ys), maxOf(ys));
-          } else if (count > 1) {
+          } else {
             for (let j = 0; j < count; j++) {
               const b = boxAt(j);
               box = union(
