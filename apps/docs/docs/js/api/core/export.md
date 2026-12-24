@@ -3,7 +3,7 @@
 Get a chart's SVG out as a value instead of mounting it into the page.
 `toSVG()` is the primitive; `save()` is the convenience that infers the format
 from the file extension. These are siblings of [`render`](/js/api/core/render) —
-same options, plus `background` — and chain off any chart, mark, layer, or
+same options but `renderer`, plus `background` — and chain off any chart, mark, layer, or
 combinator (e.g. `layer([chartA, chartB])`, `spread({ dir: "x" }, [...])`).
 
 ```ts
