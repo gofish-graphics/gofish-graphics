@@ -184,7 +184,7 @@ for the API.
               "type": "object",
               "properties": {
                 "type": {
-                  "const": "firstFit"
+                  "enum": ["firstFit", "bestFit"]
                 },
                 "alternatives": {
                   "type": "array",
@@ -192,7 +192,18 @@ for the API.
                     "$ref": "#/$defs/ChartOptions"
                   },
                   "minItems": 1,
-                  "description": "The alternatives, in the order they are tried."
+                  "description": "The alternatives, in order of preference."
+                },
+                "by": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/FieldAccessor"
+                    }
+                  ],
+                  "description": "Make one decision for each group of rows with the same value of this field."
                 }
               },
               "required": ["type", "alternatives"]
@@ -550,12 +561,12 @@ for the API.
         }
       ]
     },
-    "FirstFitMarkIR": {
-      "description": "A firstFit choice among marks: the alternatives, in the order they are tried. The render draws the first straightline spec whose layout fits its size with no two labels overlapping.",
+    "ChoiceMarkIR": {
+      "description": "A choice among marks: the alternatives, in order of preference. A firstFit draws the first whose layout fits its size with no two labels overlapping, and a bestFit the one that costs the least.",
       "type": "object",
       "properties": {
         "type": {
-          "const": "firstFit"
+          "enum": ["firstFit", "bestFit"]
         },
         "alternatives": {
           "type": "array",
@@ -563,7 +574,18 @@ for the API.
             "$ref": "#/$defs/MarkIR"
           },
           "minItems": 1,
-          "description": "The alternatives, in the order they are tried."
+          "description": "The alternatives, in order of preference."
+        },
+        "by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FieldAccessor"
+            }
+          ],
+          "description": "Make one decision for each group of rows with the same value of this field."
         }
       },
       "required": ["type", "alternatives"],
@@ -572,7 +594,7 @@ for the API.
     "MarkIR": {
       "oneOf": [
         {
-          "$ref": "#/$defs/FirstFitMarkIR"
+          "$ref": "#/$defs/ChoiceMarkIR"
         },
         {
           "$ref": "#/$defs/LeafMarkIR"
@@ -848,13 +870,52 @@ for the API.
               "placement": {
                 "anyOf": [
                   {
-                    "type": "string"
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "$ref": "#/$defs/Placement"
+                      }
+                    ]
                   },
                   {
-                    "$ref": "#/$defs/Placement"
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "enum": ["firstFit", "bestFit"]
+                      },
+                      "alternatives": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/$defs/Placement"
+                            }
+                          ]
+                        },
+                        "minItems": 1,
+                        "description": "The alternatives, in order of preference."
+                      },
+                      "by": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "$ref": "#/$defs/FieldAccessor"
+                          }
+                        ],
+                        "description": "Make one decision for each group of rows with the same value of this field."
+                      }
+                    },
+                    "required": ["type", "alternatives"]
                   }
                 ],
-                "description": "Where the label goes: a position string, one spot by the mark's box (\"center\", \"outset\", \"outset-top\", \"inset-bottom-start\", ...), or a Placement strategy, which reads the mark's outline and tries spots in order (Placement.around(), Placement.along({at}), Placement.start(), Placement.end(), Placement.interior()). The labels of one .label() call that a Placement strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Placement.around() for a dot, Placement.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Placement.end() for an open path, Placement.interior() for a filled region and Placement.around() for one with no fill; and \"outset\" for anything else. In a polar or other curved coordinate space a Placement strategy is an error, and the default is \"outset\"."
+                "description": "Where the label goes: a position string, one spot by the mark's box (\"center\", \"outset\", \"outset-top\", \"inset-bottom-start\", ...), or a Placement strategy, which reads the mark's outline and tries spots in order (Placement.around(), Placement.along({at}), Placement.start(), Placement.end(), Placement.interior()). The labels of one .label() call that a Placement strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Placement.around() for a dot, Placement.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Placement.end() for an open path, Placement.interior() for a filled region and Placement.around() for one with no fill; and \"outset\" for anything else. In a polar or other curved coordinate space a Placement strategy is an error, and the default is \"outset\". A firstFit or bestFit value is one choice for all the labels of the call, or one for each group with `by`."
               },
               "avoiding": {
                 "$ref": "#/$defs/NodeSelectionIR",
@@ -1382,8 +1443,43 @@ for the API.
               "$ref": "#/$defs/Spacing"
             }
           ],
-          "description": "How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, or `fr(k)`, k shares of its scope, so the gaps are flexible.",
+          "description": "How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, `fr(k)`, k shares of its scope, so the gaps are flexible, or `atLeast(n)`, a loose gap of n pixels or more.",
           "default": 8
+        },
+        "slack": {
+          "$ref": "#/$defs/Slack",
+          "description": "Where the room a row does not need goes, made by a call in the Slack family: Slack.start() leaves it after the last child, Slack.center() puts half on each side, Slack.end() puts it before the first child, and Slack.even() shares it among the loose gaps.",
+          "default": "start"
+        },
+        "wrap": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "object",
+              "properties": {
+                "w": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "The most a row may take, in pixels."
+                }
+              },
+              "required": ["w"]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "cols": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How many go in each row but the last."
+                }
+              },
+              "required": ["cols"]
+            }
+          ],
+          "description": "Start a new row between the children where that is best, by the cost of the chart or layer around it. `{ w }` also limits how wide a row may be, and `{ cols }` puts that many in each row instead."
         },
         "alignment": {
           "type": "string",
@@ -3147,8 +3243,15 @@ for the API.
           "description": "Right edge position."
         },
         "w": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Width."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Length"
+            }
+          ],
+          "description": "Width. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
         },
         "emX": {
           "type": "boolean",
@@ -3167,8 +3270,15 @@ for the API.
           "description": "Other y edge position."
         },
         "h": {
-          "$ref": "#/$defs/ChannelValue",
-          "description": "Height."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChannelValue"
+            },
+            {
+              "$ref": "#/$defs/Length"
+            }
+          ],
+          "description": "Height. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides."
         },
         "emY": {
           "type": "boolean",
@@ -3199,6 +3309,36 @@ for the API.
         "key": {
           "type": "string",
           "description": "Internal per-node key override."
+        },
+        "wrap": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "object",
+              "properties": {
+                "w": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "The most a row may take, in pixels."
+                }
+              },
+              "required": ["w"]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "cols": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How many go in each row but the last."
+                }
+              },
+              "required": ["cols"]
+            }
+          ],
+          "description": "Start a new row between the words where that is best, by the cost of the chart or layer around it. `{ w }` also limits how wide a row may be, and `{ cols }` puts that many in each row instead."
         },
         "text": {
           "$ref": "#/$defs/ChannelValue",
@@ -4484,7 +4624,7 @@ for the API.
                   "type": "object",
                   "properties": {
                     "type": {
-                      "const": "firstFit"
+                      "enum": ["firstFit", "bestFit"]
                     },
                     "alternatives": {
                       "type": "array",
@@ -4492,13 +4632,24 @@ for the API.
                         "$ref": "#/$defs/AxisLabelOptions"
                       },
                       "minItems": 1,
-                      "description": "The alternatives, in the order they are tried."
+                      "description": "The alternatives, in order of preference."
+                    },
+                    "by": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/FieldAccessor"
+                        }
+                      ],
+                      "description": "Make one decision for each group of rows with the same value of this field."
                     }
                   },
                   "required": ["type", "alternatives"]
                 }
               ],
-              "description": "How the axis's labels are drawn: their angle and their alignment, per level, or whether they are hidden. A firstFit value is a choice among such options."
+              "description": "How the axis's labels are drawn: their angle and their alignment, per level, or whether they are hidden. A firstFit or bestFit value is a choice among such options."
             },
             "levels": {
               "type": "array",
@@ -4536,6 +4687,48 @@ for the API.
     "AxisLabelOptions": {
       "type": "object",
       "properties": {
+        "wrap": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "object",
+              "properties": {
+                "w": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "The most a row may take, in pixels."
+                }
+              },
+              "required": ["w"]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "cols": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How many go in each row but the last."
+                }
+              },
+              "required": ["cols"]
+            }
+          ],
+          "description": "Break the category labels nearest the plot onto more rows, between words, where that is best by the cost of the chart around them. A label on the x axis stays within its category's band, and one on the y axis takes no more rows than its band holds. `{ w }` also limits how wide a label may be, and `{ cols }` puts that many words in each row instead."
+        },
+        "spacing": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/$defs/Length"
+            }
+          ],
+          "description": "The least distance between two category labels next to each other, in pixels or as `atLeast(n)`, which wraps and choices keep. Omitted, three quarters of the size of their type for labels that wrap, and 2 px for others."
+        },
         "angle": {
           "anyOf": [
             {
@@ -4554,7 +4747,7 @@ for the API.
               "type": "object",
               "properties": {
                 "type": {
-                  "const": "firstFit"
+                  "enum": ["firstFit", "bestFit"]
                 },
                 "alternatives": {
                   "type": "array",
@@ -4572,13 +4765,24 @@ for the API.
                     ]
                   },
                   "minItems": 1,
-                  "description": "The alternatives, in the order they are tried."
+                  "description": "The alternatives, in order of preference."
+                },
+                "by": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/FieldAccessor"
+                    }
+                  ],
+                  "description": "Make one decision for each group of rows with the same value of this field."
                 }
               },
               "required": ["type", "alternatives"]
             }
           ],
-          "description": "Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite's labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; \"auto\" makes the category level nearest the plot a choice of 0, -45 or -90 degrees (reading up, ending at the tick) or hidden, so its labels do not collide, and leaves every other level upright (a number axis draws fewer ticks instead); a firstFit value is a choice among angles."
+          "description": "Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite's labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; \"auto\" makes the category level nearest the plot a choice of 0, -45 or -90 degrees (reading up, ending at the tick) or hidden, so its labels do not collide, and leaves every other level upright (a number axis draws fewer ticks instead); a firstFit or bestFit value is a choice among angles."
         },
         "hidden": {
           "type": "boolean",
@@ -4606,7 +4810,7 @@ for the API.
           "description": "Where each level's labels sit along the axis: \"center\" centers a label under what it names, \"start\" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis's outer level over ordered groups (cells of time, numeric bins, or a column typed as ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain \"start\" skips a continuous axis's levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level's inferred alignment, and \"start\" at a continuous level's depth, or an entry past the last level, is an error."
         }
       },
-      "description": "How one axis's labels are drawn: their angle and their alignment, each per level by the same depths as `levels`."
+      "description": "How one axis's labels are drawn: their angle and their alignment, each per level by the same depths as `levels`, and whether they wrap."
     },
     "CoordAxesOptions": {
       "anyOf": [
@@ -4820,6 +5024,11 @@ for the API.
           "minimum": 0,
           "description": "Shares of the room the nearest scope divides."
         },
+        "least": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Of a gap: the least it may be, in pixels."
+        },
         "em": {
           "type": "number",
           "exclusiveMinimum": 0,
@@ -4827,7 +5036,7 @@ for the API.
         }
       },
       "required": ["type"],
-      "description": "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope."
+      "description": "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope. As a gap, `atLeast(n)` builds a loose one."
     },
     "FontSpec": {
       "type": "object",
@@ -4842,7 +5051,7 @@ for the API.
               "$ref": "#/$defs/Length"
             }
           ],
-          "description": "The size in pixels, or em(k) in a Font.styles table: k times the table's base size."
+          "description": "The size in pixels, or em(k) in a Font.styles table: k times the table's base size. On a `text` with a `w` or an `h`, fr(k): the largest at which the text fits in them."
         },
         "family": {
           "type": "string",
@@ -5078,6 +5287,14 @@ for the API.
         "background": {
           "$ref": "#/$defs/Background",
           "description": "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through."
+        },
+        "cost": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Cost"
+          },
+          "minItems": 1,
+          "description": "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.largest(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function."
         },
         "scales": {
           "$ref": "#/$defs/Scales",
@@ -6525,6 +6742,111 @@ for the API.
         }
       ],
       "description": "The fonts a unit's values are drawn in: the value of a `scales` entry's `font`. `styles` is a table of named fonts for a unit of levels (TextStyle's caption, label, dataLabel, body, subtitle, title); `modular` is a rule for a numeric or ordered field of unknown depth."
+    },
+    "Slack": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "start"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "center"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "end"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "even"
+            }
+          },
+          "required": ["kind"]
+        }
+      ],
+      "description": "Where the room a row does not need goes: the value of `spread`'s `slack` option."
+    },
+    "Cost": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "overflow"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "largest"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "rows"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "badness"
+            },
+            "ideal": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The size a loose gap would like to be, in pixels."
+            }
+          },
+          "required": ["kind", "ideal"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "depth"
+            }
+          },
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "height"
+            }
+          },
+          "required": ["kind"]
+        }
+      ],
+      "description": "One term of a `cost`: what a `bestFit` or a `wrap` in a chart or a layer is charged for. A cost is a list of terms, compared in order."
     },
     "Spacing": {
       "anyOf": [

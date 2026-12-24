@@ -331,12 +331,14 @@ const wrapField = (parts: string): FieldSpec => ({
     t.object({
       w: {
         type: t.num({ exclusiveMin: 0, finite: true }),
+        required: true,
         doc: "The most a row may take, in pixels.",
       },
     }),
     t.object({
       cols: {
         type: t.num({ min: 1, integer: true }),
+        required: true,
         doc: "How many go in each row but the last.",
       },
     })
@@ -579,7 +581,7 @@ const axisLabelOptions: FieldSpec = {
     },
     spacing: {
       type: t.union(t.num({ min: 0, finite: true }), t.ref("Length")),
-      doc: "The least distance between two category labels next to each other, in pixels or as `atLeast(n)`, for labels that wrap. Omitted, three quarters of the size of their type.",
+      doc: "The least distance between two category labels next to each other, in pixels or as `atLeast(n)`, which wraps and choices keep. Omitted, three quarters of the size of their type for labels that wrap, and 2 px for others.",
     },
     angle: {
       type: t.union(

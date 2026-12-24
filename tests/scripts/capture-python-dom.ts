@@ -326,6 +326,16 @@ async function captureStory(
     );
   }
 
+  // The render promise can resolve before the first paint: a spec with choices
+  // is built once for each it tries, each with its own calls to Python.
+  await page.waitForFunction(
+    () =>
+      window.__GOFISH_RENDER_ERROR__ !== null ||
+      document.getElementById("gofish-harness-root")?.textContent !==
+        "Loading...",
+    { timeout: 40_000 }
+  );
+
   // Check for errors
   const error = await page.evaluate(() => window.__GOFISH_RENDER_ERROR__);
   if (error) throw new Error(`Render error: ${error}`);
