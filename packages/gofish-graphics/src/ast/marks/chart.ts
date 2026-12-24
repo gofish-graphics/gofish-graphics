@@ -128,6 +128,7 @@ import {
 } from "../schema";
 import { withWire } from "../wire";
 import { rejectChoices } from "../choice/firstFit";
+import { checkCost } from "../choice/cost";
 import { withKindValues } from "../strategyKind";
 import { Position } from "../graphicalOperators/position";
 import { Offset } from "../graphicalOperators/offset";
@@ -1688,52 +1689,78 @@ export function layer<T>(
   marksOrOpts: MarkChild[] | Record<string, any>,
   maybeMarks?: MarkChild[]
 ): RelatableMark<T> {
-  const opts = Array.isArray(marksOrOpts) ? {} : withKindValues(marksOrOpts);
+  const { cost: stated, ...opts }: Record<string, any> = Array.isArray(
+    marksOrOpts
+  )
+    ? {}
+    : withKindValues(marksOrOpts);
+  const cost = checkCost(stated, "layer({ cost })");
   const marks = (Array.isArray(marksOrOpts) ? marksOrOpts : maybeMarks) ?? [];
+  // A layer that states a cost is the root of its own solve, so the decisions
+  // met in it are settled by that cost.
   const withChildren =
     (children: readonly MarkChild[]): Mark<T> =>
-    async (d, key, _layerContext) => {
-      // A layer establishes its OWN name scope: `.name(...)` registrations of
-      // its children go into a registry nested in the enclosing one
-      // (`LayerContext.child`). A `ref(name)`/`selectAll(name)` reads the
-      // nearest scope that has the name (`LayerContext.lookup`), so a layer
-      // repeated per `spread` cell finds its own cell's `bars`, while a
-      // `selectAll("bars")` outside the spread gathers every cell's. Resolve
-      // sequentially so a child referencing a name sees earlier siblings'
-      // registrations.
-      const sharedContext = markContext(_layerContext).child();
-      const resolved: GoFishNode[] = [];
-      for (const m of children) {
-        // Each child is a mark position over this layer's rows: an empty-scope
-        // `chart()` child (or a chain whose first tier is one) binds them
-        // (issue #243, #1181), as in every combinator and `.mark(...)`.
-        resolved.push(await resolveMarkResult(m, sharedContext, d, key));
-      }
-      // Its box is read off its rows, as a mark's channels are
-      // (`MARK_CHANNELS.layer`, from its descriptor): `w: "length"` is the
-      // sum of the rows' lengths, a data-valued size, as on `spread`.
-      const rows = d as unknown as unknown[];
-      const pending = resolveChannelAccessors(opts, LAYER_CHANNELS, () => rows);
-      const accessors = isThenable(pending) ? await pending : pending;
-      const box = withRegistrar(sharedContext.registrar, () =>
-        Object.fromEntries(
-          Object.entries(accessors).map(([k, v]) => {
-            const kind = LAYER_CHANNELS[k];
-            return [k, kind === undefined ? v : CHANNEL_INFER[kind](v, rows)];
-          })
-        )
-      );
-      const node = await Layer(box, resolved);
-      node.datum = datumOfInput(d as unknown[]);
-      // Its `.relate()` clauses are resolved in the same context.
-      node._names = sharedContext;
-      return node;
+    (d, key, given) => {
+      const context = markContext(given);
+      const line = context.straightline;
+      const build = () => laidOver(children, d, key, context);
+      return cost !== undefined && line !== undefined
+        ? line.solving(build)
+        : build();
     };
+  const laidOver = async (
+    children: readonly MarkChild[],
+    d: T,
+    key: string | number | undefined,
+    given: LayerContext
+  ): Promise<GoFishNode> => {
+    // A layer establishes its OWN name scope: `.name(...)` registrations of
+    // its children go into a registry nested in the enclosing one
+    // (`LayerContext.child`). A `ref(name)`/`selectAll(name)` reads the
+    // nearest scope that has the name (`LayerContext.lookup`), so a layer
+    // repeated per `spread` cell finds its own cell's `bars`, while a
+    // `selectAll("bars")` outside the spread gathers every cell's. Resolve
+    // sequentially so a child referencing a name sees earlier siblings'
+    // registrations.
+    const sharedContext = given.child();
+    const resolved: GoFishNode[] = [];
+    for (const m of children) {
+      // Each child is a mark position over this layer's rows: an empty-scope
+      // `chart()` child (or a chain whose first tier is one) binds them
+      // (issue #243, #1181), as in every combinator and `.mark(...)`.
+      resolved.push(await resolveMarkResult(m, sharedContext, d, key));
+    }
+    // Its box is read off its rows, as a mark's channels are
+    // (`MARK_CHANNELS.layer`, from its descriptor): `w: "length"` is the
+    // sum of the rows' lengths, a data-valued size, as on `spread`.
+    const rows = d as unknown as unknown[];
+    const pending = resolveChannelAccessors(opts, LAYER_CHANNELS, () => rows);
+    const accessors = isThenable(pending) ? await pending : pending;
+    const box = withRegistrar(sharedContext.registrar, () =>
+      Object.fromEntries(
+        Object.entries(accessors).map(([k, v]) => {
+          const kind = LAYER_CHANNELS[k];
+          return [k, kind === undefined ? v : CHANNEL_INFER[kind](v, rows)];
+        })
+      )
+    );
+    const node = await Layer(box, resolved);
+    node.datum = datumOfInput(d as unknown[]);
+    // Its `.relate()` clauses are resolved in the same context.
+    node._names = sharedContext;
+    node.costBox = { cost, solve: given.straightline?.solvingFor };
+    return node;
+  };
   // Each child is applied to the layer's own input.
   const base = forwardInputsResolver(withChildren(marks), marks, (children) =>
     withChildren(children as MarkChild[])
   );
-  return tagCombinator(makeRelatableMark(base), "layer", opts, marks);
+  return tagCombinator(
+    makeRelatableMark(base),
+    "layer",
+    { ...opts, cost: stated },
+    marks
+  );
 }
 
 /** The mark-combinator form of a compositing operator (porterDuff.tsx):

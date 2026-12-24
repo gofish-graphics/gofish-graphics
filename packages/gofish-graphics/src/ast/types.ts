@@ -2,7 +2,7 @@ import { ChartBuilder } from "../lib";
 import type { LayerBuilder } from "./marks/chartBuilder";
 import { GoFishAST } from "./_ast";
 import type { LayerContext } from "./marks/markResult";
-import type { FirstFit } from "./choice/firstFit";
+import type { Choice } from "./choice/firstFit";
 
 /** Optional third argument: when provided by ChartBuilder.resolve(), named marks register each produced node/datum here. */
 export type Mark<T> = (
@@ -28,6 +28,6 @@ export type MarkChild =
   | PromiseLike<GoFishAST>
   | LayerBuilder
   // A choice among marks: the alternative the straightline spec gives it.
-  | FirstFit<MarkChild>;
+  | Choice<MarkChild>;
 
 export type Operator<T, U> = (_: Mark<U>) => Promise<Mark<T>>;

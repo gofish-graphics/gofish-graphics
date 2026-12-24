@@ -22,10 +22,11 @@ import {
   type Registrar,
 } from "../../interaction/resolveContext";
 import {
-  FirstFit,
+  Choice,
+  chosen,
   scopedStraightline,
-  straightline,
   withStraightline,
+  type ChosenFor,
   type Straightline,
 } from "../choice/firstFit";
 
@@ -333,7 +334,10 @@ export async function resolveMarkResult(
   raw: MarkChild,
   layerContext: LayerContext,
   rows: unknown = NO_ROWS,
-  key?: string | number
+  key?: string | number,
+  /** For a choice here: the rows its `by` reads, and whether a mark function
+   *  returned it, so that each call is a decision (`Straightline.take`). */
+  chosenFor: ChosenFor = {}
 ): Promise<GoFishNode> {
   // Mark functions are typed as sync-returning, but async marks are a
   // valid pattern (e.g. the Python wrapper's mark-as-function bridges via
@@ -344,19 +348,26 @@ export async function resolveMarkResult(
   }
   // A choice in a mark position is the alternative this build's straightline
   // spec gives it, which resolves as any mark position does.
-  if (raw instanceof FirstFit) {
+  if (raw instanceof Choice) {
+    const { kind } = raw;
     if (raw.values.some((a) => (a as any)?.__kind === "expand"))
       throw new Error(
-        "[gofish] firstFit: a cut(...) mark draws several nodes, so it cannot " +
+        `[gofish] ${kind}: a cut(...) mark draws several nodes, so it cannot ` +
           "be an alternative. Put it in a combinator, or choose between whole " +
-          "charts: firstFit([chart(...), chart(...)])."
+          `charts: ${kind}([chart(...), chart(...)]).`
       );
-    return resolveMarkResult(
-      straightline<MarkChild>(raw, layerContext.straightline),
-      layerContext,
-      rows,
-      key
+    const { value, decision, line } = chosen<MarkChild>(
+      raw,
+      layerContext.straightline,
+      { rows: chosenFor.rows ?? rows, perCall: chosenFor.perCall }
     );
+    const node = await line.inside(decision, () =>
+      resolveMarkResult(value, layerContext, rows, key, {
+        rows: chosenFor.rows ?? rows,
+      })
+    );
+    (node.chosenBy ??= []).unshift(decision);
+    return node;
   }
   // A `.relate()` operand in term position (a child of a drawing clause) is
   // a string ref to the node it names, resolved from the layer that bound it.
@@ -374,7 +385,10 @@ export async function resolveMarkResult(
       // need to register into the layer context still see it when invoked
       // here.
       callMark(raw as Mark<any>, rows, key, layerContext),
-      layerContext
+      layerContext,
+      NO_ROWS,
+      undefined,
+      { rows, perCall: true }
     );
   // A ref in a spec is a value. A tree laid out before may be the one that is
   // drawn, so a later build places a copy and leaves that tree its own.

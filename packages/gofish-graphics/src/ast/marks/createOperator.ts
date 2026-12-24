@@ -77,7 +77,12 @@ import {
   applyWindowMaps,
   FieldExpr,
 } from "../fieldExpr";
-import type { LabelAccessor, LabelOptions } from "../labels/labelPlacement";
+import type {
+  LabelAccessor,
+  LabelOptions,
+  NodeLabelOptions,
+} from "../labels/labelPlacement";
+import { valueForRows } from "../choice/firstFit";
 import type { NameableMark } from "../withGoFish";
 import {
   positionNode,
@@ -599,20 +604,31 @@ function pushLabelField(
 }
 
 /**
- * A `.label()` call's options as its nodes take them: a `selectAll(name)` in
+ * A `.label()` call's options as a node takes them: a `selectAll(name)` in
  * `avoiding` resolved to that layer's nodes, here, where the chart's named
- * layers are known.
+ * layers are known, and the `placement` of this node, for its rows.
  */
 const labelOptionsIn = (
   options: LabelOptions | undefined,
-  layerContext: LayerContext | undefined
-): LabelOptions | undefined => {
-  const avoiding = options?.avoiding;
-  return avoiding instanceof GoFishRef &&
-    avoiding.multiplicity === "all" &&
-    layerContext !== undefined
-    ? { ...options, avoiding: resolveRefData(avoiding, layerContext) }
-    : options;
+  layerContext: LayerContext | undefined,
+  rows: unknown
+): NodeLabelOptions | undefined => {
+  if (options === undefined) return undefined;
+  const { avoiding, placement, ...rest } = options;
+  const at = withRegistrar(layerContext?.registrar, () =>
+    valueForRows(placement, rows, layerContext?.straightline)
+  );
+  return {
+    ...rest,
+    placement: at.value,
+    chosenBy: at.decisions,
+    avoiding:
+      avoiding instanceof GoFishRef &&
+      avoiding.multiplicity === "all" &&
+      layerContext !== undefined
+        ? resolveRefData(avoiding, layerContext)
+        : avoiding,
+  };
 };
 
 /** `.label(accessor, options?)` — defers label placement on each node. One
@@ -621,8 +637,8 @@ const labelOptionsIn = (
 export const labelModifier = {
   name: "label",
   bind: (accessor, options, call = {}) => [accessor, options, call],
-  apply: (node, layerContext, _datum, accessor, options, call) => {
-    node.label(accessor, labelOptionsIn(options, layerContext), call);
+  apply: (node, layerContext, datum, accessor, options, call) => {
+    node.label(accessor, labelOptionsIn(options, layerContext, datum), call);
   },
   tag: (wrapped, base, accessor, options) => {
     propagateSerialize(base, wrapped, (tag) => {

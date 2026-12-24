@@ -67,15 +67,16 @@ import {
 } from "./axes/elaborate";
 import { autoRowSetting, warnUnlabeledRows } from "./axes/autoLabelAngle";
 import {
-  FirstFit,
-  firstPassing,
+  Choice,
   rejectChoices,
+  search,
   someAlternative,
   straightline,
   Straightline,
   type Choosable,
 } from "./choice/firstFit";
 import { layoutPasses, scoreLayout } from "./choice/score";
+import { bothScales, finishedCharge } from "./choice/finishedCost";
 import { thinTicks } from "./axes/thinTicks";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
 import {
@@ -297,7 +298,7 @@ export type AxisLabelOptions = {
    *  the next. A time axis does not rotate its labels yet, so a plain
    *  number skips its rows, and a nonzero entry at one of their depths is
    *  an error. */
-  angle?: number | number[] | "auto" | FirstFit<number | number[]>;
+  angle?: number | number[] | "auto" | Choice<number | number[]>;
   /** Hide the axis's labels: every level's are not drawn and take no
    *  space, as a `false` entry of `levels` hides one level's. A category
    *  axis's labels can be hidden; a continuous axis's cannot, since nothing
@@ -891,6 +892,10 @@ export async function layout(
       };
       rootClaims[axis] = equalized[axis].claim;
     }
+  contexts.session.rootScale = bothScales(
+    rootSizes[0].scope?.sigma,
+    rootSizes[1].scope?.sigma
+  );
   // The size handed to `root.layout`: a claim that maps a domain
   // (`mapsDomain`) is data to scale into the root's size. Any other axis is
   // laid out *unsized*: a box of literal size keeps its pixels, marks keep
@@ -1321,7 +1326,7 @@ export async function runLayout(
   const first = await child;
   // The first straightline spec is the tree the render was handed.
   const start = first.straightline ?? new Straightline();
-  const result = await firstPassing(
+  const result = await search(
     start,
     async (line) => {
       if (line !== start && !first.rebuild)
@@ -1341,7 +1346,7 @@ export async function runLayout(
         // (`renderWithInteraction`), so every straightline spec keeps it.
         const { interaction } = options;
         const { axes } = surface.options;
-        for (const a of axes instanceof FirstFit ? axes.values : [axes])
+        for (const a of axes instanceof Choice ? axes.values : [axes])
           rejectChoices(a, "the render's axes", Frontend.t.ref("AxesOptions"));
         return await layoutOnce(
           straightline({ ...surface.options, interaction }, line),
@@ -1365,8 +1370,11 @@ export async function runLayout(
         );
       }
     },
-    scoreLayout,
-    layoutPasses
+    {
+      score: scoreLayout,
+      passes: layoutPasses,
+      charge: finishedCharge,
+    }
   );
   warnUnlabeledRows(
     result.child.tryGetRenderSession()?.hiddenLabelRows ?? new Map(),

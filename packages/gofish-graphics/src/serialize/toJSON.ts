@@ -20,7 +20,7 @@
  */
 
 import { DomainSource } from "../ast/legends/domainSource";
-import { FirstFit } from "../ast/choice/firstFit";
+import { Choice } from "../ast/choice/firstFit";
 import { Frontend } from "gofish-ir";
 import type { Mark, Operator } from "./registry";
 import {
@@ -160,7 +160,7 @@ function wireFields(
  *  places reads back as two choices. */
 function choicesToIR(value: unknown): unknown {
   return Frontend.walk(value, (v) =>
-    v instanceof FirstFit
+    v instanceof Choice
       ? { type: "firstFit", alternatives: v.alternatives.map(choicesToIR) }
       : undefined
   );
@@ -442,7 +442,7 @@ async function chartBuilderToChartIR(
     }
   }
   if (
-    options instanceof FirstFit ||
+    options instanceof Choice ||
     (options && Object.keys(options).length > 0)
   ) {
     // A chart's options cross the wire as any construct's do, by their
@@ -452,7 +452,7 @@ async function chartBuilderToChartIR(
     const wire = (o: AnyObject) =>
       wireFields(Frontend.CHART_OPTIONS, o ?? {}, held);
     ir.options =
-      options instanceof FirstFit
+      options instanceof Choice
         ? { type: "firstFit", alternatives: options.alternatives.map(wire) }
         : wire(options);
     await fillHeldMarks(held);
@@ -562,9 +562,9 @@ async function markToIR(
       : chartBuilderToChartIR(mark as ChartBuilder<any>, tables);
   }
   // A choice among marks crosses as its alternatives (`Frontend.FirstFitIR`).
-  if ((mark as unknown) instanceof FirstFit) {
+  if ((mark as unknown) instanceof Choice) {
     const alternatives: Frontend.MarkIR[] = [];
-    for (const alt of (mark as unknown as FirstFit<Mark<any>>).alternatives)
+    for (const alt of (mark as unknown as Choice<Mark<any>>).alternatives)
       alternatives.push(await markToIR(alt, tables));
     return { type: "firstFit", alternatives };
   }

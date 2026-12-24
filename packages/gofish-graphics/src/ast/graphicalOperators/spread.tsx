@@ -214,6 +214,12 @@ export const Spread = createNodeOperator(
           refs
         ),
       ]);
+      // On the page a spread reads in rows, which a cost charges for.
+      if (!glue && outer.warpedBy === undefined)
+        node.arrangement = {
+          ...node.arrangement,
+          dir: stackDir === 0 ? "row" : "column",
+        };
       // Tag with stack direction so coord can map axis overrides to polar dims.
       node.axisDir = stackDir;
     };

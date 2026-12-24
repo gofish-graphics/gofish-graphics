@@ -473,6 +473,15 @@ function drawLabels(
     // (a `time.transition()`) takes the label with it, and the label
     // paints under its mark's build-in animation.
     target.INTERNAL_attach(label.node);
+    if (spec.chosenBy?.length)
+      (target.getRenderSession().chosenLabels ??= []).push({
+        label: label.node,
+        stand,
+        target,
+        placement,
+        offset: spec.offset ?? DEFAULT_OFFSET,
+        chosenBy: spec.chosenBy,
+      });
     if (!isChosen(placement)) {
       fixed.push({
         stand,

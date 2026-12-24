@@ -8,7 +8,9 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
-import type { Straightline } from "./choice/firstFit";
+import type { Cost } from "./choice/cost";
+import type { Arrangement, ChosenLabel } from "./choice/finishedCost";
+import type { Decision, Straightline } from "./choice/firstFit";
 import type { TickRow } from "./axes/thinTicks";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LateBuild } from "./legends/domainSource";
@@ -228,6 +230,7 @@ import {
   checkLabelOptions,
   type LabelAccessor,
   type LabelOptions,
+  type NodeLabelOptions,
   type LabelPlacement,
   type LabelSpec,
 } from "./labels/labelPlacement";
@@ -650,6 +653,11 @@ export type RenderSession = {
   /** The ticks of each numeric axis elaborated in this render, thinned once
    *  the layout has placed them (`axes/thinTicks.ts`). */
   tickRows?: TickRow[];
+  /** The scale the render root laid its content out at, on x and y as one
+   *  number (`bothScales`), which a cost reads. */
+  rootScale?: number;
+  /** The labels whose placement a choice decided (`choice/finishedCost.ts`). */
+  chosenLabels?: ChosenLabel[];
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -1736,6 +1744,18 @@ export class GoFishNode {
    *  does where it has a size of its own; a coordinate space does on both
    *  axes, as its room is its own coordinates. */
   public ownsScopeOn?: (axis: 0 | 1) => boolean;
+  /** The decisions whose alternatives this node is, the outermost first: a
+   *  choice in a mark position resolved to it (`resolveMarkResult`). */
+  public chosenBy?: Decision[];
+  /** Set on a spread and on a wrapped text: how it reads in rows, which a cost
+   *  charges for (`choice/finishedCost.ts`). */
+  public arrangement?: Arrangement;
+  /** Set on a text whose size is `fr`: the size it found, once measured. */
+  public textScale?: number;
+  /** Set on the box of a chart or a layer: a box a cost charges for
+   *  (`choice/cost.ts`). `cost` is the one it states, if any, which makes it
+   *  the root of the solve named `solve` (`Straightline.solving`). */
+  public costBox?: { cost?: Cost; solve?: string };
   /** Set on a ROOT node by the surface that built it (a chart builder, a
    *  mark, or a component thunk): the straightline spec it was built as
    *  (`choice/firstFit.ts`), and how to build the chart again, fresh and
@@ -5347,10 +5367,10 @@ export class GoFishNode {
    */
   public label(
     accessor: LabelAccessor,
-    options?: LabelOptions,
+    options?: NodeLabelOptions,
     call: object = {}
   ): this {
-    checkLabelOptions(options);
+    checkLabelOptions(options as LabelOptions | undefined);
     (this._labels ??= []).push({
       accessor,
       ...withKindValues(options),

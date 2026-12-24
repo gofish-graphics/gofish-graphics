@@ -3,29 +3,41 @@
 // </gofish-wiki>
 
 /**
- * `firstFit([a, b, c])`: a choice among values, drawn by the first
- * straightline spec that fits.
+ * Choices in a spec: `firstFit([a, b, c])`, the first alternative that fits,
+ * and `bestFit([a, b, c])`, the one whose layout costs the least (`cost.ts`).
  *
  * A spec with choices in it stands for a list of straightline specs: the
- * specs with each choice replaced by one of its alternatives. One `firstFit`
- * value is one choice wherever it appears, so a choice used as the mark of
- * a chart draws the same alternative for every item. The list is in order:
- * the first alternative of every choice first, and the choice met later
+ * specs with each choice replaced by one of its alternatives. The list is in
+ * order: the first alternative of every choice first, and the choice met later
  * gives way first, so `[a, b]` and then `[x, y]` are tried as ax, ay, bx,
- * by. The render lays the straightline specs out in that order and draws
- * the first whose laid-out result passes the check (see `choice/score.ts`),
- * or, when none passes, the one with the least score, the earlier on a tie.
+ * by.
  *
  * A {@link Straightline} is one entry of that list: which alternative each
- * choice takes. A build reads a choice through the straightline it is
+ * decision takes. A build reads a choice through the straightline it is
  * built under, where the choice enters the spec (`straightline()`), so the
  * tree a build makes is the tree of a straightline spec. The straightline
- * also records the choices in the order the build meets them, which is the
+ * also records the decisions in the order the build meets them, which is the
  * order the list is in: a choice inside an alternative is met only in the
  * straightline specs that draw that alternative.
+ *
+ * One call of `firstFit` or `bestFit` is one decision. A choice written into
+ * the spec is called once, so a choice used as the mark of a chart draws the
+ * same alternative for every item. `{ by }` makes one decision per group, and a
+ * choice a function of the row returns is one decision per mark the function
+ * is called for. A decision is known across builds by its place among the
+ * decisions met in the same alternative ({@link Straightline.pick}).
+ *
+ * `search` settles the decisions: a `firstFit` takes the first alternative
+ * whose laid-out result passes the check (`choice/score.ts`), or the least
+ * bad, and a `bestFit` the least cost.
  */
 
 import { Frontend } from "gofish-ir";
+import { compareCharges, type Charge } from "./cost";
+import { projectByValues, type SplitBy } from "../datumProjection";
+import { Choice, type ChoiceKind, type Choosable } from "./choice";
+
+export * from "./choice";
 
 /** A lexicographic score: compare the first entry, then the second, and so
  *  on. Lower is better. */
@@ -41,65 +53,49 @@ export function compareScores(a: Score, b: Score): number {
   return 0;
 }
 
-/** A choice among `alternatives`, in order of preference. */
-export class FirstFit<T> {
-  constructor(readonly alternatives: readonly T[]) {
-    if (alternatives.length === 0)
-      throw new Error("[gofish] firstFit: give it at least one alternative.");
-  }
+/** How a decision is settled: as its choice is, or `"auto"`, a `firstFit` the
+ *  render makes for itself (`label.angle: "auto"`). */
+export type DecisionKind = ChoiceKind | "auto";
 
-  /** The same choice with `f` applied to each alternative: a check or a
-   *  normalization a factory runs on the value it is given. A choice among
-   *  the alternatives is mapped too. */
-  map<U>(f: (alternative: T) => U): FirstFit<U> {
-    const mapped = new FirstFit(
-      this.alternatives.map((a) =>
-        a instanceof FirstFit ? (a.map(f) as unknown as U) : f(a)
-      )
-    );
-    mapped.key = this.key;
-    return mapped;
-  }
+/** One decision a straightline spec met: which alternative it takes, of how
+ *  many. */
+export type Decision = {
+  readonly id: string;
+  readonly kind: DecisionKind;
+  readonly count: number;
+  readonly taken: number;
+  /** The solve it is part of ({@link Straightline.solving}). */
+  readonly solve: string;
+  /** Whether it is one place of a wrap (`wrap.ts`), whose alternatives are not
+   *  preferred in order. */
+  readonly wrap: boolean;
+};
 
-  /** The values it can come to: its alternatives, and those of a choice
-   *  among them. */
-  get values(): T[] {
-    return this.alternatives.flatMap((a) =>
-      a instanceof FirstFit ? (a.values as T[]) : [a]
-    );
-  }
-
-  /** What makes two choices one: a choice and its `map`s are one choice. */
-  key: object = this;
-}
+/** The solve of a whole render. */
+export const WHOLE = "";
 
 /**
- * `firstFit([a, b, c])`: the first of the alternatives, in order, whose
- * straightline spec fits. A value: it goes where the alternatives would go
- * (a chart's options, a mark, a combinator's child, an axis's `label` or
- * `label.angle`).
- */
-export function firstFit<T>(alternatives: readonly T[]): FirstFit<T> {
-  return new FirstFit(alternatives);
-}
-
-/** A value, or a choice among such values. */
-export type Choosable<T> = T | FirstFit<T>;
-
-/**
- * Which alternative each choice takes in one straightline spec. `prefix`
- * gives the alternatives of the first choices met; every choice past it
- * takes its first alternative.
+ * Which alternative each decision takes in one straightline spec. A decision
+ * `answers` does not name takes its first alternative.
  */
 export class Straightline {
-  /** How many alternatives each choice met has, in the order met. */
-  private readonly counts: number[] = [];
-  /** Which alternative each choice met takes. */
-  private readonly picks: number[] = [];
-  private readonly positions = new Map<unknown, number>();
+  private readonly answers: ReadonlyMap<string, number>;
+  private readonly met = new Map<string, Decision>();
+  /** The decisions of a choice met already, by its key and its group. */
+  private readonly ids = new Map<unknown, Map<unknown, string>>();
+  /** Where the build is: inside which alternatives, and in which solve. */
+  private path = "";
+  private solve = WHOLE;
+  /** How many decisions each alternative has met, by its path. */
+  private readonly counts = new Map<string, number>();
+  /** How deep each solve is in others. */
+  private readonly solves = new Map<string, number>([[WHOLE, 0]]);
+  /** The first build met its choices as its async parts finished, and more
+   *  than one of them, so which is which is not known. */
+  private unordered = 0;
 
   constructor(
-    private readonly prefix: readonly number[] = [],
+    answers: Iterable<readonly [string, number]> = [],
     authored = false,
     /** Whether the spec was built before, as another straightline or as this
      *  one. The first build reads the parts of a spec at the same time. A later
@@ -107,85 +103,251 @@ export class Straightline {
      *  laid out before (`resolveMarkResult`). */
     readonly again = false
   ) {
+    this.answers = new Map(answers);
     this.authored = authored;
   }
 
-  /** The alternative the choice `key` takes. A key is met once per
-   *  straightline: meeting it again gives the same alternative. */
-  pick<T>(key: unknown, alternatives: readonly T[]): T {
-    let i = this.positions.get(key);
-    if (i === undefined) {
-      i = this.counts.length;
-      this.positions.set(key, i);
-      this.counts.push(alternatives.length);
-      this.picks.push(Math.min(this.prefix[i] ?? 0, alternatives.length - 1));
-    }
-    return alternatives[this.picks[i]];
+  /**
+   * The alternative the choice `key` takes. A key is met once per
+   * straightline, or once per `group` of it: meeting it again gives the same
+   * alternative.
+   *
+   * A decision is known across straightline specs by an id. A string key is
+   * its own. Any other key is a value the next build may make afresh, so the
+   * id is its place: how many were met before it in the same alternative of
+   * the same choice. A build in the written order meets them the same way
+   * each time, whatever the decisions outside the alternative take.
+   */
+  pick<T>(
+    key: unknown,
+    alternatives: readonly T[],
+    {
+      kind = "auto",
+      group,
+      wrap = false,
+    }: { kind?: DecisionKind; group?: unknown; wrap?: boolean } = {}
+  ): T {
+    return alternatives[
+      this.decide(key, alternatives.length, kind, group, wrap).taken
+    ];
   }
 
-  /** Whether one of the choices is a `firstFit` in the spec, rather than one
-   *  the render makes for itself (`label.angle: "auto"`). A `Straightline`
-   *  made by `next()` keeps its predecessor's answer. */
+  private decide(
+    key: unknown,
+    count: number,
+    kind: DecisionKind,
+    group: unknown,
+    wrap: boolean
+  ): Decision {
+    let groups = this.ids.get(key);
+    if (groups === undefined) this.ids.set(key, (groups = new Map()));
+    let id = groups.get(group);
+    if (id === undefined) {
+      if (typeof key === "string") id = key;
+      else {
+        const n = this.counts.get(this.path) ?? 0;
+        this.counts.set(this.path, n + 1);
+        id = `${this.path}#${n}`;
+        this.unordered++;
+      }
+      groups.set(group, id);
+    }
+    let decision = this.met.get(id);
+    if (decision === undefined) {
+      decision = {
+        id,
+        kind,
+        count,
+        taken: Math.min(this.answers.get(id) ?? 0, count - 1),
+        solve: this.solve,
+        wrap,
+      };
+      this.met.set(id, decision);
+      if (kind !== "auto") this.authored = true;
+    }
+    return decision;
+  }
+
+  /** The alternative `choice` takes for `group`, and the decision that says
+   *  so. `perCall`: a function of the row returned it, so this call is a
+   *  decision of its own, though the function may return one choice twice. */
+  take<T>(
+    choice: Choice<T>,
+    group?: unknown,
+    perCall = false
+  ): { value: T; decision: Decision } {
+    const decision = this.decide(
+      perCall ? {} : choice.key,
+      choice.alternatives.length,
+      choice.kind,
+      group,
+      false
+    );
+    return { value: choice.alternatives[decision.taken], decision };
+  }
+
+  /** Run `build`, which builds the alternative `decision` takes: the
+   *  decisions met in it are known by their place in it. */
+  inside<R>(decision: Decision, build: () => R): R {
+    return this.during({ path: `${decision.id}:${decision.taken}/` }, build);
+  }
+
+  /** Run `build`, which builds a chart or a layer that states its own cost:
+   *  the decisions met in it are settled by that cost. */
+  solving<R>(build: () => R): R {
+    const n = this.solves.size;
+    const solve = `$${n}`;
+    this.solves.set(solve, this.solves.get(this.solve)! + 1);
+    return this.during({ solve }, build);
+  }
+
+  /** The solve the build is in. */
+  get solvingFor(): string {
+    return this.solve;
+  }
+
+  private during<R>(at: { path?: string; solve?: string }, build: () => R): R {
+    const { path, solve } = this;
+    this.path = at.path ?? path;
+    this.solve = at.solve ?? solve;
+    const back = () => {
+      this.path = path;
+      this.solve = solve;
+    };
+    let result: R;
+    try {
+      result = build();
+    } catch (e) {
+      back();
+      throw e;
+    }
+    if (result instanceof Promise) return result.finally(back) as unknown as R;
+    back();
+    return result;
+  }
+
+  /** Whether one of the choices is written in the spec, rather than one the
+   *  render makes for itself (`label.angle: "auto"`). A `Straightline` made
+   *  from another keeps its answer. */
   authored: boolean;
 
   /** Whether the build met any choice. */
   get hasChoices(): boolean {
-    return this.counts.length > 0;
+    return this.met.size > 0;
   }
 
-  /** The straightline after this one in the list: the last choice met that
-   *  has an alternative left takes it, and every choice after it starts
-   *  over. `undefined` after the last.
-   *
-   *  The first build of a spec meets its choices in the order its async parts
-   *  finish, so when it met more than one, the straightline after it is itself,
-   *  built again in the written order. */
-  next(): Straightline | undefined {
-    if (!this.again && this.authored && this.counts.length > 1)
-      return new Straightline(this.picks, true, true);
-    for (let i = this.counts.length - 1; i >= 0; i--)
-      if (this.picks[i] + 1 < this.counts[i])
-        return new Straightline(
-          [...this.picks.slice(0, i), this.picks[i] + 1],
-          this.authored,
-          true
-        );
+  /** The decisions met, the ones of an outer solve before those of the solves
+   *  in it, and each in the order they were met. */
+  get decisions(): readonly Decision[] {
+    const depth = (d: Decision) => this.solves.get(d.solve) ?? 0;
+    return [...this.met.values()].sort((a, b) => depth(a) - depth(b));
+  }
+
+  /** Whether which decision is which is not known, since the first build of a
+   *  spec meets its choices in the order its async parts finish. */
+  get outOfOrder(): boolean {
+    return !this.again && (this.unordered > 1 || this.solves.size > 2);
+  }
+
+  /** This straightline, built again in the written order. */
+  inOrder(): Straightline {
+    return new Straightline([], this.authored, true);
+  }
+
+  /** The straightline that takes `answers`, and the first alternative of every
+   *  other decision. */
+  with(answers: Iterable<readonly [string, number]>): Straightline {
+    return new Straightline(answers, this.authored, true);
+  }
+
+  /** The straightline after this one in the list: the last of `decisions`
+   *  that has an alternative left takes it, and every one after it starts
+   *  over. `undefined` after the last. */
+  next(decisions = this.decisions): Straightline | undefined {
+    if (this.outOfOrder) return this.inOrder();
+    for (let i = decisions.length - 1; i >= 0; i--)
+      if (decisions[i].taken + 1 < decisions[i].count)
+        return this.with(advanced(decisions, i));
     return undefined;
   }
 
   /** The alternatives taken, in the order the choices were met. */
   get taken(): readonly number[] {
-    return this.picks;
+    return this.decisions.map((d) => d.taken);
   }
+}
+
+/** The answers up to decision `i`, which takes its next alternative. */
+const advanced = (
+  decisions: readonly Decision[],
+  i: number
+): [string, number][] => [
+  ...decisions.slice(0, i).map((d): [string, number] => [d.id, d.taken]),
+  [decisions[i].id, decisions[i].taken + 1],
+];
+
+/** What a choice is resolved for: the rows of its mark, which `by` reads its
+ *  group from, and whether a function of the row returned it. */
+export type ChosenFor = { rows?: unknown; perCall?: boolean };
+
+/** The group `by` puts the rows of a mark in. */
+function groupOf(by: SplitBy, rows: unknown, kind: ChoiceKind): unknown {
+  const values = projectByValues(rows, by);
+  if (values.length !== 1)
+    throw new Error(
+      `[gofish] ${kind}: by makes one decision per group of rows, and ` +
+        (values.length === 0
+          ? "there are no rows here to read it from. It goes on a choice of " +
+            "a mark, or of a label's placement."
+          : `a mark here has rows of ${values.length} groups.`)
+    );
+  const [value] = values;
+  // A cell of a binned key stands for its id.
+  return typeof value === "object" && value !== null ? String(value) : value;
+}
+
+/** The alternative of `choice` in `line`, with the decision that takes it.
+ *  Without a straightline (a node built outside a render), a choice is an
+ *  error. */
+export function chosen<T>(
+  choice: Choice<T>,
+  line: Straightline | undefined,
+  { rows, perCall = false }: ChosenFor = {}
+): { value: T; decision: Decision; line: Straightline } {
+  const { kind, by } = choice;
+  if (line === undefined)
+    throw new Error(
+      `[gofish] ${kind}: met outside a render. A ${kind} is resolved ` +
+        "when its chart is rendered: render it with chart(...).render(...), " +
+        "a mark's .render(...), or a component thunk passed to gofish()."
+    );
+  const group = by === undefined ? undefined : groupOf(by, rows, kind);
+  return { ...line.take(choice, group, perCall), line };
 }
 
 /**
  * `value` with every choice in it replaced by the alternative `line` gives
  * it: a choice, or a choice inside a plain object or an array, at any depth
  * (an alternative can hold choices of its own). What has no choice in it is
- * returned as is. Without a straightline (a node built outside a render), a
- * choice is an error.
+ * returned as is.
  */
 export function straightline<T>(
   value: Choosable<T>,
-  line: Straightline | undefined
+  line: Straightline | undefined,
+  at: ChosenFor = {}
 ): T {
   // Not `Frontend.walk`: its swap reads `undefined` as "no swap", and an
   // alternative may be `undefined`.
-  if (value instanceof FirstFit) {
-    if (line === undefined)
-      throw new Error(
-        "[gofish] firstFit: met outside a render. A firstFit is resolved " +
-          "when its chart is rendered: render it with chart(...).render(...), " +
-          "a mark's .render(...), or a component thunk passed to gofish()."
-      );
-    line.authored = true;
-    return straightline(line.pick(value.key, value.alternatives), line) as T;
+  if (value instanceof Choice) {
+    const c = chosen(value, line, at);
+    return c.line.inside(c.decision, () =>
+      straightline(c.value as Choosable<T>, line, { rows: at.rows })
+    );
   }
   if (Array.isArray(value)) {
     let out: unknown[] | undefined;
     value.forEach((v, i) => {
-      const s = straightline(v, line);
+      const s = straightline(v, line, at);
       if (s !== v) (out ??= value.slice())[i] = s;
     });
     return (out ?? value) as T;
@@ -193,7 +355,7 @@ export function straightline<T>(
   if (Frontend.isPlainObject(value)) {
     let out: Record<string, unknown> | undefined;
     for (const [k, v] of Object.entries(value)) {
-      const s = straightline(v, line);
+      const s = straightline(v, line, at);
       if (s !== v) (out ??= { ...value })[k] = s;
     }
     return (out ?? value) as T;
@@ -201,78 +363,33 @@ export function straightline<T>(
   return value as T;
 }
 
-/** Whether some way to take the choices in `value` gives a value at `path`
- *  that passes `test`. */
-export function someAlternative(
-  value: unknown,
-  path: readonly string[],
-  test: (v: unknown) => boolean
-): boolean {
-  if (value instanceof FirstFit)
-    return value.values.some((a) => someAlternative(a, path, test));
-  if (path.length === 0) return test(value);
-  return (
-    Frontend.isPlainObject(value) &&
-    someAlternative(value[path[0]], path.slice(1), test)
+/** The value of an option of one mark, which may be a choice, a function of
+ *  the mark's rows, or either inside the other: its value for `rows` in `line`,
+ *  with the decisions that chose it, the outermost first. */
+export function valueForRows<T>(
+  value: ByRows<T>,
+  rows: unknown,
+  line: Straightline | undefined,
+  perCall = false
+): { value: T; decisions: Decision[] } {
+  if (typeof value === "function")
+    return valueForRows(
+      (value as (rows: any) => ByRows<T>)(rows),
+      rows,
+      line,
+      true
+    );
+  if (!(value instanceof Choice)) return { value: value as T, decisions: [] };
+  const c = chosen(value as Choice<ByRows<T>>, line, { rows, perCall });
+  const inner = c.line.inside(c.decision, () =>
+    valueForRows(c.value, rows, line)
   );
+  return { ...inner, decisions: [c.decision, ...inner.decisions] };
 }
 
-/** Throw when a choice sits in `value`, the options of `what`, where their
- *  declared `type` does not take one (`t.choosable` in gofish-ir's descriptor
- *  table, the one list of the options that do; none by default): untyped code
- *  would have it ignored, or read as something else. */
-export function rejectChoices(
-  value: unknown,
-  what: string,
-  type?: Frontend.FieldType,
-  path: readonly string[] = [],
-  seen: Set<unknown> = new Set()
-): void {
-  if (typeof value !== "object" || value === null) return;
-  if (!(value instanceof FirstFit)) {
-    // The author's data in an option (`join`'s rows) may refer to itself.
-    if (seen.has(value)) return;
-    seen.add(value);
-  }
-  const branches = branchesOf(type);
-  if (value instanceof FirstFit) {
-    if (!branches.some(Frontend.isChoiceBranch)) {
-      const where =
-        path.length === 0 ? what : `the option "${path.join(".")}" of ${what}`;
-      throw new Error(
-        `[gofish] firstFit: ${where} does not take a choice. A firstFit goes ` +
-          `in a chart's options, a mark position, or an axis's label or ` +
-          `label.angle. Choose between whole marks instead: ` +
-          `firstFit([rect(...), rect(...)]).`
-      );
-    }
-    for (const v of value.values) rejectChoices(v, what, type, path, seen);
-  } else if (Array.isArray(value)) {
-    for (const v of value) rejectChoices(v, what, undefined, path, seen);
-  } else if (Frontend.isPlainObject(value)) {
-    for (const [k, v] of Object.entries(value)) {
-      const field = branches.flatMap((b) =>
-        b.kind === "record"
-          ? [b.valueType]
-          : b.kind === "object" && Object.hasOwn(b.fields, k)
-            ? [b.fields[k].type]
-            : []
-      )[0];
-      rejectChoices(v, what, field, [...path, k], seen);
-    }
-  }
-}
-
-/** The types a value of `type` may have: a union's options, and what a named
- *  option type stands for. */
-function branchesOf(
-  type: Frontend.FieldType | undefined
-): Frontend.FieldType[] {
-  if (type?.kind === "union") return type.options.flatMap(branchesOf);
-  if (type?.kind === "ref" && Object.hasOwn(Frontend.OPTION_TYPES, type.name))
-    return branchesOf(Frontend.OPTION_TYPES[type.name].type);
-  return type === undefined ? [] : [type];
-}
+/** A value, a choice among them, or a function of a mark's rows that gives
+ *  either. */
+export type ByRows<T> = T | Choice<ByRows<T>> | ((rows: any) => ByRows<T>);
 
 /** The straightline spec of the synchronous mark call in progress, if any. */
 let scoped: Straightline | undefined;
@@ -299,41 +416,150 @@ export const scopedStraightline = (): Straightline | undefined => scoped;
  *  so a spec draws the same on every machine. */
 export const MAX_TRIES = 64;
 
+/** How {@link search} reads a laid-out result. */
+export type Reading<R> = {
+  /** The score `firstFit` reads: lower is better. */
+  score: (result: R, line: Straightline) => Score;
+  /** Whether a score is a fit. */
+  passes: (score: Score) => boolean;
+  /** What a result costs in the solve named `solve`, which `bestFit` reads. */
+  charge?: (result: R, line: Straightline, solve: string) => Charge;
+  /**
+   * Settle some of the decisions of `line`, laid out as `result`, at once,
+   * given the others (`solved.ts`). `run` lays out more straightline specs, which
+   * count as tries. Gives the straightline it settled on, laid out, with the ids
+   * of the decisions it settled, or undefined when they are to be listed.
+   */
+  settle?: (
+    laid: Laid<R>,
+    run: (line: Straightline) => Promise<R | undefined>
+  ) => Promise<{ laid: Laid<R>; settled: ReadonlySet<string> } | undefined>;
+};
+
+/** A straightline spec, laid out. */
+export type Laid<R> = { result: R; line: Straightline };
+
 /**
- * Lay out the straightline specs of a spec in order, from `start`, and take
- * the first that passes: `run` builds and lays out one straightline spec,
- * `score` scores its result, and `passes` is the check. When none passes, the
- * result with the least score, the earlier on a tie. `run` gives `undefined`
- * when it cannot lay out another, and the best so far is taken. A spec with no
- * choice is laid out once and not scored. At most {@link MAX_TRIES} are laid
- * out.
+ * Settle the decisions of a spec: `run` builds and lays out one straightline
+ * spec, from `start`, and the best is returned. The straightline specs are laid
+ * out in order, and each decision keeps the best of its alternatives, given the
+ * decisions before it. A `firstFit` stops at the first that passes, and
+ * otherwise takes the least score, the earlier on a tie. A `bestFit` takes the
+ * least cost, the earlier on a tie. So a list of only `firstFit`s stops at the
+ * first straightline spec that passes.
+ *
+ * `run` gives `undefined` when it cannot lay out another, and the best so far
+ * is taken. A spec with no choice is laid out once and not scored. At most
+ * {@link MAX_TRIES} are laid out.
  */
-export async function firstPassing<R>(
+export async function search<R>(
+  start: Straightline,
+  run: (line: Straightline) => Promise<R | undefined>,
+  { score, passes, charge, settle }: Reading<R>
+): Promise<R> {
+  let tries = 0;
+  const lay = async (line: Straightline): Promise<Laid<R> | undefined> => {
+    if (tries >= MAX_TRIES) return undefined;
+    tries++;
+    const result = await run(line);
+    return result === undefined ? undefined : { result, line };
+  };
+  const first = (await lay(start))!;
+  if (!start.hasChoices) return first.result;
+
+  const fits = ({ result, line }: Laid<R>) => passes(score(result, line));
+  /** Whether `a` is better than `b`, for a decision that chooses between them,
+   *  `b` first. */
+  const better = (a: Laid<R>, b: Laid<R>, d: Decision): boolean =>
+    d.kind === "bestFit"
+      ? charge !== undefined &&
+        compareCharges(
+          charge(a.result, a.line, d.solve),
+          charge(b.result, b.line, d.solve)
+        ) < 0
+      : compareScores(score(a.result, a.line), score(b.result, b.line)) < 0;
+
+  let laid: Laid<R> | undefined = first;
+  if (start.outOfOrder) {
+    // Every firstFit takes its first alternative here, whichever it is.
+    if (start.decisions.every((d) => d.kind !== "bestFit") && fits(first))
+      return first.result;
+    laid = await lay(start.inOrder());
+    if (laid === undefined) return first.result;
+  }
+
+  /** The best so far among the alternatives of the decision `i`, given the
+   *  ones before it. */
+  let best: (Laid<R> | undefined)[] = [];
+  let kept = laid;
+  for (;;) {
+    const solved = await settle?.(
+      laid,
+      async (line) => (await lay(line))?.result
+    );
+    const settled = solved?.settled;
+    let candidate: Laid<R> = solved?.laid ?? laid;
+    const decisions = candidate.line.decisions.filter(
+      (d) => !settled?.has(d.id)
+    );
+    let next: Straightline | undefined;
+    for (let i = decisions.length - 1; i >= 0; i--) {
+      const d = decisions[i];
+      const sofar = best[i];
+      if (sofar !== undefined && !better(candidate, sofar, d))
+        candidate = sofar;
+      best = best.slice(0, i);
+      if (d.kind !== "bestFit" && fits(candidate)) continue;
+      if (d.taken + 1 < d.count) {
+        best[i] = candidate;
+        next = candidate.line.with(advanced(decisions, i));
+        break;
+      }
+    }
+    kept = candidate;
+    if (next === undefined) return kept.result;
+    const more = await lay(next);
+    if (more === undefined) {
+      if (tries >= MAX_TRIES) warnTooMany(decisions);
+      return bestOf(best, kept, better, decisions);
+    }
+    laid = more;
+  }
+}
+
+function warnTooMany(decisions: readonly Decision[]): void {
+  const best = decisions.some((d) => d.kind === "bestFit");
+  console.warn(
+    `[gofish:layout] ${best ? "bestFit" : "firstFit"}: ` +
+      (best
+        ? `only the first ${MAX_TRIES} straightline specs are compared`
+        : `none of the first ${MAX_TRIES} straightline specs fits, and the ` +
+          `rest are not tried`) +
+      `; the best of them is drawn. A choice written once and used for every ` +
+      `item is one choice, not one per item.`
+  );
+}
+
+/** The best of what the decisions kept so far, from the innermost out. */
+function bestOf<R>(
+  best: readonly (Laid<R> | undefined)[],
+  last: Laid<R>,
+  better: (a: Laid<R>, b: Laid<R>, d: Decision) => boolean,
+  decisions: readonly Decision[]
+): R {
+  let kept = last;
+  for (let i = best.length - 1; i >= 0; i--) {
+    const b = best[i];
+    if (b !== undefined && b !== kept && !better(kept, b, decisions[i]))
+      kept = b;
+  }
+  return kept.result;
+}
+
+/** {@link search} for a spec whose choices are all `firstFit`s. */
+export const firstPassing = <R>(
   start: Straightline,
   run: (line: Straightline) => Promise<R | undefined>,
   score: (result: R, line: Straightline) => Score,
   passes: (score: Score) => boolean
-): Promise<R> {
-  let line: Straightline | undefined = start;
-  let best: { result: R; score: Score } | undefined;
-  for (let tries = 1; line !== undefined; tries++) {
-    const result = await run(line);
-    if (result === undefined) break;
-    if (!line.hasChoices) return result;
-    const s = score(result, line);
-    if (passes(s)) return result;
-    if (best === undefined || compareScores(s, best.score) < 0)
-      best = { result, score: s };
-    line = line.next();
-    if (tries === MAX_TRIES && line !== undefined) {
-      console.warn(
-        `[gofish:layout] firstFit: none of the first ${MAX_TRIES} straightline ` +
-          `specs fits, and the rest are not tried; the best of them is drawn. ` +
-          `A choice written once and used for every item is one choice, not ` +
-          `one per item.`
-      );
-      break;
-    }
-  }
-  return best!.result;
-}
+): Promise<R> => search(start, run, { score, passes });

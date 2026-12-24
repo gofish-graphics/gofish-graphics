@@ -7,8 +7,8 @@
  * earlier on a tie.
  */
 import {
+  Choice,
   compareScores,
-  FirstFit,
   firstPassing,
   MAX_TRIES,
   Straightline,
@@ -149,7 +149,7 @@ async function main() {
       "an empty list throws",
       (await thrown(() => firstFit([])))?.includes("firstFit") === true
     );
-    check("firstFit returns a choice value", firstFit([1]) instanceof FirstFit);
+    check("firstFit returns a choice value", firstFit([1]) instanceof Choice);
   }
 
   console.log("\n# the engine");
@@ -530,15 +530,15 @@ async function main() {
     }
   }
   {
-    const placement = firstFit(["outset-top", "inset-top"]) as any;
+    const offset = firstFit([2, 4]) as any;
     const bar = rect({ h: "n" });
     const errs = await Promise.all([
       thrown(() => bar.label("n", firstFit([{ placement: "center" }]) as any)),
-      thrown(() => bar.label("n", { placement })),
-      thrown(() => spread({ by: "k", dir: "x" }).label("k", { placement })),
+      thrown(() => bar.label("n", { offset })),
+      thrown(() => spread({ by: "k", dir: "x" }).label("k", { offset })),
     ]);
     check(
-      "a firstFit in .label() options is an error at the call",
+      "a firstFit in .label() options but the placement is an error at the call",
       errs.every((e) => e?.includes("the options of .label()")),
       errs
     );

@@ -20,6 +20,7 @@ import { labelNodes } from "../labels/labelNode";
 import { turnPoint, turnedBox } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
 import type { Score, Straightline } from "./firstFit";
+import { chosenPastMarks } from "./finishedCost";
 
 /** Clearance (px) two labels need to count as not overlapping. */
 const LABEL_GAP = 2;
@@ -39,7 +40,10 @@ export type LabelBox = {
 };
 
 /** Where `n`'s local origin is in the root's frame, plus `local`. */
-function inRootFrame(n: GoFishNode, local: [number, number]): [number, number] {
+export function inRootFrame(
+  n: GoFishNode,
+  local: [number, number]
+): [number, number] {
   const p: [number, number] = [local[0], local[1]];
   for (const dir of [0, 1] as const) {
     let a: GoFishNode | undefined = n;
@@ -214,7 +218,11 @@ export function scoreLayout(
   line: Straightline
 ): Score {
   const [area, pairs] = scoreLabels(collectLabelBoxes(data.child));
-  return [line.authored ? overflowOf(data.warnings) : 0, area, pairs];
+  return [
+    line.authored ? overflowOf(data.warnings) + chosenPastMarks(data.child) : 0,
+    area,
+    pairs,
+  ];
 }
 
 /** The check: nothing past the size, and no two labels overlapping. */

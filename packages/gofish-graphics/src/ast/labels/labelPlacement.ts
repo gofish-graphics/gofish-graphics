@@ -7,7 +7,7 @@ import { resolveColumn } from "../channels";
 import type { DatumValueImpl } from "../data";
 import type { Placement } from "../../families/placement";
 import type { FontSpec } from "../../families/font";
-import { rejectChoices } from "../choice/firstFit";
+import { rejectChoices, type ByRows, type Decision } from "../choice/firstFit";
 import { rejectRemovedFontOptions } from "../font";
 import type { Nodes } from "../nodeSelection";
 import type { LabelBackground, LabelHalo } from "./labelNode";
@@ -27,8 +27,11 @@ export interface LabelOptions {
    *  an arrow; for a line, a band or a polygon, by the outline it draws,
    *  `Placement.end()` for an open path, `Placement.interior()` for a filled region
    *  and `Placement.around()` for one with no fill; and `"outset"` for anything
-   *  else. */
-  placement?: LabelPlacement;
+   *  else. A choice among them (`bestFit([...])`) is made once for all the
+   *  labels, or once for each group with `{ by }`. A function of the mark's rows
+   *  gives each mark its own, and a choice it returns is made for that mark
+   *  alone. */
+  placement?: ByRows<LabelPlacement>;
   /** Nodes a `Placement` label keeps off, beside the labeled marks and the
    *  other labels: a list of nodes or refs, or one `selectAll(name)`. */
   avoiding?: Nodes;
@@ -49,15 +52,24 @@ export interface LabelOptions {
  *  untyped code. */
 export function checkLabelOptions(options: LabelOptions | undefined): void {
   rejectRemovedFontOptions(options as Record<string, unknown>, ".label()");
-  rejectChoices(options, "the options of .label()");
+  const { placement: _placement, ...rest } = options ?? {};
+  rejectChoices(rest, "the options of .label()");
 }
 
-export interface LabelSpec<D = any> extends LabelOptions {
+export interface LabelSpec<D = any> extends Omit<LabelOptions, "placement"> {
+  /** The placement for this mark, its choices taken. */
+  placement?: LabelPlacement;
+  /** The decisions that chose the placement, the outermost first. */
+  chosenBy?: readonly Decision[];
   accessor: LabelAccessor<D>;
   /** Which `.label()` call the spec comes from: the labels of one call are
    *  placed together (see `GoFishNode.label`). */
   group: unknown;
 }
+
+/** The options of a `.label()` call for one node: its placement for the
+ *  node's rows. */
+export type NodeLabelOptions = Omit<LabelSpec, "accessor" | "group">;
 
 /** Is this accessor a field-expression (either the `FieldExpr` class or its
  *  deserialized `FieldExprWire` wire form)? Mirrors the duck-typed check in
