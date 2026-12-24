@@ -748,7 +748,8 @@ are compared in order, so they are settled one at a time instead:
   height is charged for. A layout that reaches the limit is then charged the limit too
   much, and a lower one more than that. So if the best of these reaches the limit, it
   is the best. What is left is a height that some layout fits in and the best one does
-  not. Only there are layouts kept apart by how high they are.
+  not. Only there are layouts kept apart by how high they are. One that is
+  already past the limit by itself is dropped when some layout is not.
 
 **Wraps.** A wrap (`choice/wrap.ts`) has no layout of its own. A spread, a text
 or an axis's labels with a `wrap` says how many parts it has and how to put them

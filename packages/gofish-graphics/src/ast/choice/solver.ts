@@ -774,7 +774,8 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
     const charged = m.cost[0] ?? 0;
     if (isNumber(charged) && isNumber(m.end) && isNumber(m.least)) {
       // No scale is in it, so it is all within the budget or none of it is.
-      const least = plus(charged, m.ended ? 0 : openRowCosts(m, room));
+      const open = m.ended ? 0 : openRowCosts(m, room);
+      const least = plus(plus(charged, open), pastHeight(m));
       if (isNumber(least)) {
         if (least <= budget) out.push(m);
         else refused = Math.min(refused, least);
@@ -804,6 +805,14 @@ function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
     if (kept.length === 1 && kept[0][0] === m.lo && kept[0][1] === m.hi)
       out.push(m);
     else for (const [lo, hi] of kept) out.push({ ...m, lo, hi });
+  };
+  /** What the first term will charge for how high `m` is by itself, where that
+   *  is known in pixels. */
+  const pastHeight = (m: Layout): number => {
+    if (tall === undefined || !knows.pastFirst) return 0;
+    const { up, down } = sizeOf(m, 0);
+    const height = plus(up, down);
+    return isNumber(height) ? Math.max(0, height - tall) : 0;
   };
   /** The least the first term will charge for the row `m` leaves open. */
   const openRowCosts = (m: Layout, room: Len): Len =>

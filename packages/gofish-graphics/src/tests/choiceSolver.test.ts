@@ -496,6 +496,25 @@ console.log("\n# the work grows with the parts, and not faster");
       `${doublings}, frontiers ${runs.map((r) => r.frontier)}`
     );
   }
+  // A height that some rows fit in and the best do not keeps layouts apart by
+  // how high they are, up to that height and no further.
+  const short = {
+    row: ({ end }: { end: number }) => end ** 2,
+    reads: ["end"] as const,
+    monotone: true,
+    nonneg: true,
+  };
+  const between = [50, 100, 200].map((n) =>
+    solve(paragraph(n), {
+      room: 330,
+      tall: 15 * 12,
+      minimize: [Cost.overflow(), short],
+    })
+  );
+  check(
+    `in a height that decides: ${between.map((r) => r.frontier).join(", ")} layouts kept`,
+    between.every((r) => r.frontier <= 40)
+  );
 }
 
 console.log("\n# ties, and what a term may not do");
