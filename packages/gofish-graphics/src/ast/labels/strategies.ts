@@ -22,7 +22,7 @@ import { pointInRing, signedArea2 } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
 import {
   ObstacleGrid,
-  corners,
+  LabelArea,
   outlineObstacles,
   pathLength,
   pointAt,
@@ -258,14 +258,16 @@ function runMiddle(run: Pt[]): Pt {
  * inside) the outline's extreme point that way. The label's box touches the
  * point moved `offset` along the direction, from the side the direction
  * points to: its lower-left corner for top-right, its bottom edge's middle
- * for top.
+ * for top. `t` is read in a frame of its own that sits at the last argument in
+ * the layer's, so marks of one shape share what is read of it.
  */
 export function* aroundCandidates(
   t: TargetShape,
   size: HalfSize,
   angle: number,
   opts: AroundPlacement,
-  offset: number
+  offset: number,
+  [x, y]: Pt = [0, 0]
 ): Generator<Candidate> {
   if (t.outlines.length === 0)
     throw STRATEGY_ERROR("Placement.around", "an outline", t);
@@ -280,8 +282,8 @@ export function* aroundCandidates(
     for (const side of sides) {
       const k = side === "inset" ? -1 : 1;
       yield {
-        cx: p[0] + k * (d[0] * offset + Math.sign(c[0]) * size.hx),
-        cy: p[1] + k * (d[1] * offset + Math.sign(c[1]) * size.hy),
+        cx: p[0] + k * (d[0] * offset + Math.sign(c[0]) * size.hx) + x,
+        cy: p[1] + k * (d[1] * offset + Math.sign(c[1]) * size.hy) + y,
         angle,
         onOutline: false,
       };
@@ -467,8 +469,8 @@ function levelAt(
   const limit = offset + reach + 3 * size.hy;
   for (let d = offset + reach; d <= limit; d += 1) {
     const spot = { cx: p[0] + n[0] * d, cy: p[1] + n[1] * d, angle };
-    const poly = corners(spot, size, Math.max(0, offset - 1));
-    if (!own.hits(poly, () => true)) return { ...spot, onOutline: false };
+    if (!own.hits(LabelArea.at(spot, size, Math.max(0, offset - 1))))
+      return { ...spot, onOutline: false };
   }
   return null;
 }

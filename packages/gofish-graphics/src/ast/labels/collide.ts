@@ -135,6 +135,59 @@ export const corners = (spot: Spot, size: HalfSize, pad = 0): Pt[] =>
     [spot.cx, spot.cy]
   );
 
+/**
+ * The area a label takes at a spot: its box, grown by `pad` on every side. An
+ * upright one is told apart from a turned one, whose corners are needed to
+ * test it: most spots a chooser tries are upright, and most are rejected by a
+ * box alone.
+ */
+export class LabelArea {
+  private constructor(
+    /** The box around it, which is the area itself when it is upright. */
+    readonly box: BoundingBox,
+    readonly upright: boolean,
+    private ring: Pt[] | undefined
+  ) {}
+
+  static at(spot: Spot, size: HalfSize, pad = 0): LabelArea {
+    if (spot.angle) return LabelArea.of(corners(spot, size, pad));
+    const [hx, hy] = [size.hx + pad, size.hy + pad];
+    const box = {
+      minX: spot.cx - hx,
+      maxX: spot.cx + hx,
+      minY: spot.cy - hy,
+      maxY: spot.cy + hy,
+    };
+    return new LabelArea(box, true, undefined);
+  }
+
+  /** The area inside a convex polygon. */
+  static of(poly: Pt[]): LabelArea {
+    return new LabelArea(ringExtent(poly), false, poly);
+  }
+
+  /** Its corners. */
+  get poly(): Pt[] {
+    const { minX, maxX, minY, maxY } = this.box;
+    return (this.ring ??= [
+      [minX, minY],
+      [maxX, minY],
+      [maxX, maxY],
+      [minX, maxY],
+    ]);
+  }
+
+  /** The area as it reads in the frame that sits at `at`. */
+  movedBack([x, y]: Pt): LabelArea {
+    const { minX, maxX, minY, maxY } = this.box;
+    return new LabelArea(
+      { minX: minX - x, maxX: maxX - x, minY: minY - y, maxY: maxY - y },
+      this.upright,
+      this.upright ? undefined : this.poly.map(([px, py]) => [px - x, py - y])
+    );
+  }
+}
+
 /** Whether the normal of an edge of `poly` (a segment is a two-point polygon)
  *  separates the convex polygons `a` and `b`, which may touch at it. */
 function separates(poly: Pt[], a: Pt[], b: Pt[]): boolean {
@@ -230,13 +283,9 @@ export function covers(poly: Pt[], o: Obstacle): boolean {
     case "area":
       return poly.some((p) => pointInRing(p, o.ring));
     case "drawing":
-      return o.pieces.hits(movedBack(poly, o.at));
+      return o.pieces.hits(LabelArea.of(poly).movedBack(o.at));
   }
 }
-
-/** `poly` as it reads in the frame that sits at `at`. */
-export const movedBack = (poly: Pt[], [x, y]: Pt): Pt[] =>
-  poly.map((p) => [p[0] - x, p[1] - y]);
 
 /**
  * The obstacles an outline's ink stands for: its pieces
@@ -301,14 +350,6 @@ const movedBox = (b: BoundingBox, [x, y]: Pt): BoundingBox => ({
 /** A grid cell's key: its column and row, packed into one number (rows
  *  within ±2^19 of the origin, far beyond any drawing). */
 const cellKey = (i: number, j: number) => i * 1048576 + j;
-
-/** Whether `poly` is an upright rectangle: it is its box. */
-const isUpright = (poly: Pt[]): boolean =>
-  poly.length === 4 &&
-  poly.every((p, i) => {
-    const q = poly[(i + 1) % 4];
-    return p[0] === q[0] || p[1] === q[1];
-  });
 
 /** Whether two boxes share some area, or a line with one of them. */
 const crosses = (a: BoundingBox, b: BoundingBox): boolean =>
@@ -381,10 +422,9 @@ export class ObstacleGrid {
       }
   }
 
-  /** Whether `poly` covers any obstacle `keep` accepts. */
-  hits(poly: Pt[], keep: (o: Obstacle) => boolean = () => true): boolean {
-    const box = ringExtent(poly);
-    const upright = isUpright(poly);
+  /** Whether `area` covers any obstacle `keep` accepts. */
+  hits(area: LabelArea, keep: (o: Obstacle) => boolean = () => true): boolean {
+    const { box, upright } = area;
     const stamp = ++this.stamp;
     const [i0, j0, i1, j1] = this.range(box);
     for (let i = i0; i <= i1; i++)
@@ -396,12 +436,14 @@ export class ObstacleGrid {
           this.seen[id] = stamp;
           const { o, box: ob, ink } = this.items[id];
           if (!overlaps(box, ob) || !keep(o)) continue;
-          if (ink === undefined) {
-            if (covers(poly, o)) return true;
+          if (o.kind === "drawing") {
+            if (o.pieces.hits(area.movedBack(o.at))) return true;
+          } else if (ink === undefined) {
+            if (covers(area.poly, o)) return true;
           } else if (
             upright
-              ? crosses(box, ob) && !separates(ink, poly, ink)
-              : convexOverlap(poly, ink)
+              ? crosses(box, ob) && !separates(ink, area.poly, ink)
+              : convexOverlap(area.poly, ink)
           )
             return true;
         }

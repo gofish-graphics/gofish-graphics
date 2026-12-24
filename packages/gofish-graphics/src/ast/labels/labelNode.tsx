@@ -7,7 +7,7 @@ import { Frontend, type DisplayList } from "gofish-ir";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import type { GoFishRef, MarkAt } from "../_ref";
-import { displayTranslate } from "../dims";
+import { displayTranslate, type Size } from "../dims";
 import { UNDEFINED } from "../underlyingSpace";
 import { boxExtent, Extent } from "../extent";
 import { rowExtents } from "../solver/plan";
@@ -264,32 +264,44 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
   const moves = [moveOn(0), moveOn(1)] as const;
   const markRow = (row: number) => mark?.rows?.[row] ?? 0;
 
-  // The claim of the labels a position string seats: the hull of their
-  // boxes, each beside its mark's own claim. Undefined where the claim walk
-  // does not know where the mark lands: the labels are ink there.
-  const seatedClaim = (axis: 0 | 1): Extent | undefined => {
+  // The claim of the labels a position string seats: on each axis, the hull
+  // of their boxes, each beside its mark's own claim. Undefined on an axis
+  // where the claim walk does not know where the mark lands: the labels are
+  // ink there.
+  const seatedClaim = (): Size<Extent | undefined> => {
     const target = mark?.ref.targetNode;
-    if (mark?.moves === undefined || target === undefined) return undefined;
+    if (mark?.moves === undefined || target === undefined)
+      return [undefined, undefined];
     const layer = node.parent!;
-    const extentOf = rowExtents(target, layer, axis);
-    if (extentOf === undefined) return undefined;
-    const directionOf = (n: GoFishNode) =>
+    const extents = rowExtents(target, layer);
+    const directionOf = (n: GoFishNode, axis: number) =>
       axis === 0 ? 1 : n.yFrame.direction;
-    const boxOf = ({ ascent, descent }: Extent) =>
-      directionOf(layer) === 1
-        ? ([Pwl.negate(descent), ascent] as const)
-        : ([Pwl.negate(ascent), descent] as const);
-    const before: Pwl.Value[] = [];
-    const after: Pwl.Value[] = [];
+    const inLayer = [directionOf(layer, 0), directionOf(layer, 1)];
+    const reach = [0, 1].map(() => ({
+      before: [] as Pwl.Value[],
+      after: [] as Pwl.Value[],
+    }));
     for (let row = 0; row < rows; row++) {
-      const [lo, hi] = boxOf(extentOf(markRow(row)));
-      const half = laidOutHalf(row)[axis];
-      const center = seatOn(values, lo, hi, half, moves[axis]);
-      before.push(Pwl.addConstant(Pwl.negate(center), half));
-      after.push(Pwl.addConstant(center, half));
+      const halves = laidOutHalf(row);
+      extents(markRow(row)).forEach((e, axis) => {
+        if (e === undefined) return;
+        const [lo, hi] =
+          inLayer[axis] === 1
+            ? [Pwl.negate(e.descent), e.ascent]
+            : [Pwl.negate(e.ascent), e.descent];
+        const half = halves[axis];
+        const center = seatOn(values, lo, hi, half, moves[axis]);
+        reach[axis].before.push(Pwl.addConstant(Pwl.negate(center), half));
+        reach[axis].after.push(Pwl.addConstant(center, half));
+      });
     }
-    const [start, end] = [Pwl.envelope(before), Pwl.envelope(after)];
-    return directionOf(node) === 1 ? Extent(end, start) : Extent(start, end);
+    return reach.map(({ before, after }, axis) => {
+      if (before.length === 0) return undefined;
+      const [start, end] = [Pwl.envelope(before), Pwl.envelope(after)];
+      return directionOf(node, axis) === 1
+        ? Extent(end, start)
+        : Extent(start, end);
+    }) as Size<Extent | undefined>;
   };
 
   const node: GoFishNode = new GoFishNode(
@@ -309,10 +321,10 @@ export function LabelText(opts: LabelNodeOptions): LabelNode {
           half[0] = Math.max(half[0], own[0]);
           half[1] = Math.max(half[1], own[1]);
         }
-        return [
-          seatedClaim(0) ?? boxExtent(spaces[0], half[0], half[0]),
-          seatedClaim(1) ?? boxExtent(spaces[1], half[1], half[1]),
-        ];
+        return seatedClaim().map(
+          (claim, axis) =>
+            claim ?? boxExtent(spaces[axis], half[axis], half[axis])
+        ) as Size<Extent | undefined>;
       },
       rowGiven: () => mark?.moves && mark.ref.rowsRead(),
       // A label is placed, never bent: its box embeds neither axis.

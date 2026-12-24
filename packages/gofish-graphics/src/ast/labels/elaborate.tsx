@@ -18,12 +18,12 @@ import { Constraint, type ConstraintSpec } from "../constraints";
 import type { Axis, ConstraintRef } from "../constraints/shared";
 import { HeldRows } from "../marks/rowMarks";
 import { step } from "../../interaction/steps";
-import { placedOutlines, type Outline } from "../geometry";
+import type { Outline } from "../geometry";
 import { pointInRing } from "../geometry/plane";
 import {
   createLabelPlaceConstraint,
-  LABEL_TOLERANCE,
-  rowPlaceable,
+  PlacedOutlines,
+  rowPlaceables,
   type LabelPlaceItem,
 } from "./placeStep";
 import { avoidedRefs } from "../nodeRefs";
@@ -31,7 +31,7 @@ import type { Placement } from "../../families/placement";
 import { DEFAULT_STYLE } from "../roles";
 import type { DrawnTier, SelectionLayer } from "../selectionLayer";
 import { selectMark } from "../marks/resolveRefData";
-import { Frontend } from "gofish-ir";
+import { Frontend, type DisplayList } from "gofish-ir";
 import { inCoordinateSpace, wrapperDirection } from "../axisDirection";
 import {
   type LabelPlacement,
@@ -83,17 +83,15 @@ function sitsInside(
   markRow: number,
   onPage: boolean | undefined
 ): boolean {
-  const mark = rowPlaceable(target, markRow);
+  const mark = new PlacedOutlines(rowPlaceables(target)(markRow));
   // A mark with no filled region (a line) has no inside.
-  if (!mark.geometry().outline(LABEL_TOLERANCE).some(filledRegion))
-    return false;
+  if (!mark.local.some(filledRegion)) return false;
   if (onPage !== undefined) return onPage;
   const d = label.rowDims(row);
   if (d[0].center === undefined || d[1].center === undefined) return false;
   const c: [number, number] = [d[0].center, d[1].center];
-  return placedOutlines(mark, LABEL_TOLERANCE).some(
-    (o) => filledRegion(o) && insideOutline(c, o)
-  );
+  if (mark.farFrom(c)) return false;
+  return mark.outlines.some((o) => filledRegion(o) && insideOutline(c, o));
 }
 
 const filledRegion = (o: Outline) => o.closed && o.filled;
@@ -117,19 +115,34 @@ function insideOutline(c: [number, number], o: Outline): boolean {
  * position, so a `"center"` label on a C-shaped polygon, whose box center is
  * outside the shape, is colored for the page.
  */
-const autoLabelColor =
-  (mark: GoFishNode, stand: GoFishRef, rows?: Uint32Array) =>
-  (
+function autoLabelColor(
+  mark: GoFishNode,
+  stand: GoFishRef,
+  rows?: Uint32Array
+) {
+  // Marks of one color share their painted style, so each is read once. The
+  // labels of one call draw the same paint behind their glyphs.
+  const picked = [false, true].map(
+    () => new Map<DisplayList.Style | undefined, string>()
+  );
+  return (
     label: GoFishNode,
     row: number,
     backdrop: LabelBackdrop,
     onPage: boolean | undefined
-  ): string =>
-    autoLabelColorForStyle(
-      describedNode(mark).paintedStyle(rows?.[row]),
-      sitsInside(label, row, stand, rows?.[row] ?? 0, onPage),
-      backdrop
-    );
+  ): string => {
+    const style = describedNode(mark).paintedStyle(rows?.[row]);
+    const inside = sitsInside(label, row, stand, rows?.[row] ?? 0, onPage);
+    const colors = picked[inside ? 1 : 0];
+    let color = colors.get(style);
+    if (color === undefined)
+      colors.set(
+        style,
+        (color = autoLabelColorForStyle(style, inside, backdrop))
+      );
+    return color;
+  };
+}
 
 /** Is this placement a `Placement` strategy (not a position string)? */
 const isPlacement = (p: unknown): p is Placement =>

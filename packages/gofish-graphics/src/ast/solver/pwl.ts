@@ -302,7 +302,28 @@ export function compose(f: Value, g: Value): Value {
  *  slope order each line enters and leaves the envelope once, so one pass
  *  over a stack keeps the lines that bound it (a monotone hull). */
 function hull(lines: readonly Segment[], lo: number, hi: number): Segment[] {
-  const sorted = [...lines].sort(
+  // A line below another at 0 that rises no faster is never above it. The
+  // highest at 0 and the steepest leave most lines out before the sort.
+  let [highest, steepest] = [lines[0], lines[0]];
+  for (const line of lines) {
+    const [slope, height] = [line.slope, line.intercept];
+    if (
+      height > highest.intercept ||
+      (height === highest.intercept && slope > highest.slope)
+    )
+      highest = line;
+    if (
+      slope > steepest.slope ||
+      (slope === steepest.slope && height > steepest.intercept)
+    )
+      steepest = line;
+  }
+  const under = (line: Segment, top: Segment) =>
+    line !== top && line.slope <= top.slope && line.intercept <= top.intercept;
+  const kept = lines.filter(
+    (line) => !under(line, highest) && !under(line, steepest)
+  );
+  const sorted = kept.sort(
     (a, b) => a.slope - b.slope || b.intercept - a.intercept
   );
   const stack: { line: Segment; start: number }[] = [];

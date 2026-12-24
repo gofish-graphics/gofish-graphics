@@ -4910,11 +4910,14 @@ export class GoFishNode {
       );
     if (row !== undefined && this.rowCount > 1) {
       // About its own origin, a row's shape is told by its size.
-      const box = this.rowAlone(row).box!;
-      const size = `${box[0].size},${box[1].size}`;
+      const boxes = this._rowBoxes!;
+      const size = `${boxes[4 * row + 1]},${boxes[4 * row + 3]}`;
       let shape = this._rowGeometries.get(size);
       if (shape === undefined)
-        this._rowGeometries.set(size, (shape = this.shapeIn(box)));
+        this._rowGeometries.set(
+          size,
+          (shape = this.shapeIn(this.rowAlone(row).box!))
+        );
       return shape;
     }
     return (this._geometry ??= this.geometryOf((row) =>
