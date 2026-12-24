@@ -1075,10 +1075,8 @@ export const layer = createNodeOperatorSequential(
             );
           }
           if (fixedPx[0] !== undefined && fixedPx[1] !== undefined)
-            scopes.equalizeFixed(
-              node,
-              node.key ?? node.type,
-              (axis) => keyed?.tiedUnitOf(node, axis) ?? node.tiedShares()
+            scopes.equalizeFixed(node, node.key ?? node.type, (axis) =>
+              node.tiedUnit(axis)
             );
           // Where the scope seats its content (`seatInScope`, as `layout`
           // does): how far past the node's origin its content's data 0 is.
@@ -1245,7 +1243,7 @@ export const layer = createNodeOperatorSequential(
             node,
             [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
             [ranged[0]?.origin, ranged[1]?.origin],
-            (axis) => keyed?.tiedUnitOf(node, axis) ?? node.tiedShares(),
+            (axis) => node.tiedUnit(axis),
             keyed &&
               ((axis, space) =>
                 keyed.statedSigma(node, axis, space, viaSet(axis)))
@@ -1447,9 +1445,9 @@ export const layer = createNodeOperatorSequential(
               : room(given - 2 * outline);
           };
           // The room to give child `i` for its box to be `box` long, where a
-          // nest, a cell or a span states the box: its claim reaches past its box by the
-          // outlines drawn in it, at any depth, and it takes them off the
-          // room it is given.
+          // nest, a cell or a span states the box: its claim reaches past its
+          // box by the outlines drawn in it, at any depth, and it takes them
+          // off the room it is given.
           const roomForBox = (i: number, axis: 0 | 1, box: number) => {
             const f = node._claimMemo.plans[axis]?.forms[i];
             if (f === undefined) return boxRoom(i, axis, box);

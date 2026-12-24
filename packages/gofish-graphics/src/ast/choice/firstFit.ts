@@ -33,26 +33,12 @@
  */
 
 import { Frontend } from "gofish-ir";
-import { compareCharges, type Charge } from "./cost";
-import { projectByValues, type SplitBy } from "../datumProjection";
+import { compareCharges, compareScores, type Charge, type Score } from "./cost";
+import { projectByValues, rowsReached, type SplitBy } from "../datumProjection";
 import { kindValue } from "../strategyKind";
 import { Choice, type ChoiceKind, type Choosable } from "./choice";
 
 export * from "./choice";
-
-/** A lexicographic score: compare the first entry, then the second, and so
- *  on. Lower is better. */
-export type Score = readonly number[];
-
-/** Negative when `a` is better than `b`, positive when worse, 0 when equal. */
-export function compareScores(a: Score, b: Score): number {
-  const n = Math.max(a.length, b.length);
-  for (let i = 0; i < n; i++) {
-    const d = (a[i] ?? 0) - (b[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
-}
 
 /** How a decision is settled: as its choice is, or `"auto"`, a `firstFit` the
  *  render makes for itself (`label.angle: "auto"`). */
@@ -80,7 +66,7 @@ export const WHOLE = "";
  * `answers` does not name takes its first alternative.
  */
 export class Straightline {
-  private readonly answers: ReadonlyMap<string, number>;
+  readonly answers: ReadonlyMap<string, number>;
   private readonly met = new Map<string, Decision>();
   /** The decisions of a choice met already, by its key and its group. */
   private readonly ids = new Map<unknown, Map<unknown, string>>();
@@ -256,7 +242,7 @@ export class Straightline {
 
   /** This straightline, built again in the written order. */
   inOrder(): Straightline {
-    return new Straightline([], this.authored, true);
+    return this.with([]);
   }
 
   /** The straightline that takes `answers`, and the first alternative of every
@@ -275,11 +261,6 @@ export class Straightline {
         return this.with(advanced(decisions, i));
     return undefined;
   }
-
-  /** The alternatives taken, in the order the choices were met. */
-  get taken(): readonly number[] {
-    return this.decisions.map((d) => d.taken);
-  }
 }
 
 /** The answers up to decision `i`, which takes its next alternative. */
@@ -287,7 +268,7 @@ const advanced = (
   decisions: readonly Decision[],
   i: number
 ): [string, number][] => [
-  ...decisions.slice(0, i).map((d): [string, number] => [d.id, d.taken]),
+  ...takenBy(decisions.slice(0, i)),
   [decisions[i].id, decisions[i].taken + 1],
 ];
 
@@ -295,10 +276,11 @@ const advanced = (
  *  group from, and whether a function of the row returned it. */
 export type ChosenFor = { rows?: unknown; perCall?: boolean };
 
-/** The group `by` puts the rows of a mark in. */
+/** The group `by` puts the rows of a mark in. Rows with no value for it are a
+ *  group of their own, as in a split. */
 function groupOf(by: SplitBy, rows: unknown, kind: ChoiceKind): unknown {
   const values = projectByValues(rows, by);
-  if (values.length !== 1)
+  if (values.length > 1 || rowsReached(rows).length === 0)
     throw new Error(
       `[gofish] ${kind}: by makes one decision per group of rows, and ` +
         (values.length === 0
@@ -433,18 +415,21 @@ export type Reading<R> = {
   charge?: (result: R, line: Straightline, solve: string) => Charge;
   /**
    * Settle some of the decisions of `line`, laid out as `result`, at once,
-   * given the others (`solved.ts`). `run` lays out more straightline specs, which
-   * count as tries. Gives the straightline it settled on, laid out, with the ids
+   * given the others (`settle.ts`). `lay` lays out more straightline specs,
+   * which count as tries. Gives the straightline it settled on, laid out, with the ids
    * of the decisions it settled, or undefined when they are to be listed.
    */
   settle?: (
     laid: Laid<R>,
-    run: (line: Straightline) => Promise<R | undefined>
-  ) => Promise<{ laid: Laid<R>; settled: ReadonlySet<string> } | undefined>;
+    lay: (line: Straightline) => Promise<Laid<R> | undefined>
+  ) => Promise<Settled<R> | undefined>;
 };
 
 /** A straightline spec, laid out. */
 export type Laid<R> = { result: R; line: Straightline };
+
+/** A straightline spec, laid out, and the decisions that are settled in it. */
+export type Settled<R> = { laid: Laid<R>; settled: ReadonlySet<string> };
 
 /**
  * Settle the decisions of a spec: `run` builds and lays out one straightline
@@ -457,7 +442,7 @@ export type Laid<R> = { result: R; line: Straightline };
  *
  * `run` gives `undefined` when it cannot lay out another, and the best so far
  * is taken. A spec with no choice is laid out once and not scored. At most
- * {@link MAX_TRIES} are laid out.
+ * {@link MAX_TRIES} are laid out, none of them twice.
  */
 export async function search<R>(
   start: Straightline,
@@ -465,26 +450,55 @@ export async function search<R>(
   { score, passes, charge, settle }: Reading<R>
 ): Promise<R> {
   let tries = 0;
+  /** The layouts, by the alternatives past the first they take. */
+  const known = new Map<string, Laid<R>>();
+  const nameOf = (answers: Iterable<readonly [string, number]>): string =>
+    [...answers]
+      .filter(([, taken]) => taken > 0)
+      .map(([id, taken]) => `${id}=${taken}`)
+      .sort()
+      .join();
   const lay = async (line: Straightline): Promise<Laid<R> | undefined> => {
+    const before = line.again ? known.get(nameOf(line.answers)) : undefined;
+    if (before !== undefined) return before;
     if (tries >= MAX_TRIES) return undefined;
     tries++;
     const result = await run(line);
-    return result === undefined ? undefined : { result, line };
+    if (result === undefined) return undefined;
+    const laid = { result, line };
+    if (!line.outOfOrder) known.set(nameOf(takenBy(line.decisions)), laid);
+    return laid;
   };
   const first = (await lay(start))!;
   if (!start.hasChoices) return first.result;
 
-  const fits = ({ result, line }: Laid<R>) => passes(score(result, line));
+  // A layout is read once, however often it is compared.
+  const scores = new Map<Laid<R>, Score>();
+  const scoreOf = (laid: Laid<R>): Score => {
+    let s = scores.get(laid);
+    if (s === undefined) scores.set(laid, (s = score(laid.result, laid.line)));
+    return s;
+  };
+  const charges = new Map<string, Map<Laid<R>, Charge>>();
+  const chargeOf = (laid: Laid<R>, solve: string): Charge => {
+    let of = charges.get(solve);
+    if (of === undefined) charges.set(solve, (of = new Map()));
+    let c = of.get(laid);
+    if (c === undefined)
+      of.set(laid, (c = charge?.(laid.result, laid.line, solve) ?? []));
+    return c;
+  };
+  const fits = (laid: Laid<R>) => passes(scoreOf(laid));
   /** Whether `a` is better than `b`, for a decision that chooses between them,
    *  `b` first. */
-  const better = (a: Laid<R>, b: Laid<R>, d: Decision): boolean =>
-    d.kind === "bestFit"
-      ? charge !== undefined &&
-        compareCharges(
-          charge(a.result, a.line, d.solve),
-          charge(b.result, b.line, d.solve)
-        ) < 0
-      : compareScores(score(a.result, a.line), score(b.result, b.line)) < 0;
+  const better = (
+    a: Laid<R>,
+    b: Laid<R>,
+    { kind, solve }: Decision
+  ): boolean =>
+    kind === "bestFit"
+      ? compareCharges(chargeOf(a, solve), chargeOf(b, solve)) < 0
+      : compareScores(scoreOf(a), scoreOf(b)) < 0;
 
   let laid: Laid<R> | undefined = first;
   if (start.outOfOrder) {
@@ -498,16 +512,11 @@ export async function search<R>(
   /** The best so far among the alternatives of the decision `i`, given the
    *  ones before it. */
   let best: (Laid<R> | undefined)[] = [];
-  let kept = laid;
   for (;;) {
-    const solved = await settle?.(
-      laid,
-      async (line) => (await lay(line))?.result
-    );
-    const settled = solved?.settled;
+    const solved = await settle?.(laid, lay);
     let candidate: Laid<R> = solved?.laid ?? laid;
     const decisions = candidate.line.decisions.filter(
-      (d) => !settled?.has(d.id)
+      (d) => !solved?.settled.has(d.id)
     );
     let next: Straightline | undefined;
     for (let i = decisions.length - 1; i >= 0; i--) {
@@ -523,16 +532,26 @@ export async function search<R>(
         break;
       }
     }
-    kept = candidate;
-    if (next === undefined) return kept.result;
-    const more = await lay(next);
-    if (more === undefined) {
-      if (tries >= MAX_TRIES) warnTooMany(decisions);
-      return bestOf(best, kept, better, decisions);
+    if (next === undefined) return candidate.result;
+    laid = await lay(next);
+    if (laid !== undefined) continue;
+    if (tries >= MAX_TRIES) warnTooMany(decisions);
+    // The best of all that were laid out, by the first decision two of them
+    // take differently.
+    for (const other of known.values()) {
+      const taken = new Map(takenBy(other.line.decisions));
+      const d = candidate.line.decisions.find(
+        ({ id, taken: t }) => (taken.get(id) ?? t) !== t
+      );
+      if (d !== undefined && better(other, candidate, d)) candidate = other;
     }
-    laid = more;
+    return candidate.result;
   }
 }
+
+/** The alternative each of `decisions` takes, by its id. */
+export const takenBy = (decisions: readonly Decision[]): [string, number][] =>
+  decisions.map((d) => [d.id, d.taken]);
 
 export function warnTooMany(decisions: readonly Decision[]): void {
   const best = decisions.some((d) => d.kind === "bestFit");
@@ -546,27 +565,3 @@ export function warnTooMany(decisions: readonly Decision[]): void {
       `item is one choice, not one per item.`
   );
 }
-
-/** The best of what the decisions kept so far, from the innermost out. */
-function bestOf<R>(
-  best: readonly (Laid<R> | undefined)[],
-  last: Laid<R>,
-  better: (a: Laid<R>, b: Laid<R>, d: Decision) => boolean,
-  decisions: readonly Decision[]
-): R {
-  let kept = last;
-  for (let i = best.length - 1; i >= 0; i--) {
-    const b = best[i];
-    if (b !== undefined && b !== kept && !better(kept, b, decisions[i]))
-      kept = b;
-  }
-  return kept.result;
-}
-
-/** {@link search} for a spec whose choices are all `firstFit`s. */
-export const firstPassing = <R>(
-  start: Straightline,
-  run: (line: Straightline) => Promise<R | undefined>,
-  score: (result: R, line: Straightline) => Score,
-  passes: (score: Score) => boolean
-): Promise<R> => search(start, run, { score, passes });

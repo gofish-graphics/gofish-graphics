@@ -8,13 +8,13 @@
  */
 import {
   Choice,
-  compareScores,
-  firstPassing,
   MAX_TRIES,
   Straightline,
   straightline,
-  type Score,
+  search,
+  takenBy,
 } from "../ast/choice/firstFit";
+import { compareScores, type Score } from "../ast/choice/cost";
 import { scoreLabels, type LabelBox } from "../ast/choice/score";
 import {
   chart,
@@ -161,11 +161,10 @@ async function main() {
     ) => {
       const c = firstFit(alternatives);
       let tries = 0;
-      const result = await firstPassing(
+      const result = await search(
         new Straightline(),
         async (l) => (tries++, straightline<number>(c, l)),
-        (r) => [r],
-        passes
+        { score: (r) => [r], passes }
       );
       return { result, tries };
     };
@@ -176,16 +175,19 @@ async function main() {
       passing
     );
     const taken: string[] = [];
+    const takenOf = (l: Straightline) =>
+      takenBy(l.decisions)
+        .map(([, i]) => i)
+        .join();
     const c = firstFit([3, 1, 2, 1]);
-    const none = await firstPassing(
+    const none = await search(
       new Straightline(),
       async (l) => {
         const v = straightline<number>(c, l);
-        taken.push(l.taken.join());
-        return { v, at: l.taken.join() };
+        taken.push(takenOf(l));
+        return { v, at: takenOf(l) };
       },
-      (r) => [r.v],
-      () => false
+      { score: (r) => [r.v], passes: () => false }
     );
     check(
       "none passes: the least score, the earlier on a tie",
@@ -193,13 +195,15 @@ async function main() {
       none
     );
     let plain = 0;
-    const only = await firstPassing(
+    const only = await search(
       new Straightline(),
       async () => (plain++, "only"),
-      () => {
-        throw new Error("scored");
-      },
-      () => false
+      {
+        score: () => {
+          throw new Error("scored");
+        },
+        passes: () => false,
+      }
     );
     check(
       "a spec with no choice is laid out once and not scored",
@@ -220,14 +224,13 @@ async function main() {
     const warn = console.warn;
     console.warn = (m: string) => warned.push(m);
     let runs = 0;
-    const result = await firstPassing(
+    const result = await search(
       new Straightline(),
       async (l) => {
         cs.forEach((c) => straightline(c, l));
         return ++runs;
       },
-      (r) => [Math.abs(r - 10) + 1],
-      (s) => s[0] === 0
+      { score: (r) => [Math.abs(r - 10) + 1], passes: (s) => s[0] === 0 }
     ).finally(() => (console.warn = warn));
     check(
       "past the limit it stops, warns, and draws the best so far",

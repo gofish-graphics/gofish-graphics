@@ -6,7 +6,7 @@
  * The choice solver: which alternative each choice of a layout takes, and how
  * large its scales are, so the layout costs the least (`cost.ts`). It only
  * picks. The spec with those picks is then laid out as any other
- * (`search.ts`).
+ * (`firstFit.ts`).
  *
  * A layout is described with parts that read like text ({@link Part}): each
  * part goes at the end of the row the last one left open.
@@ -29,7 +29,12 @@
  * range of scales, and the choices and the scale are found together.
  */
 import type { Charge, Cost, CostBox, CostRow, CostTerm } from "./cost";
-import { checkedCharge, compareCharges } from "./cost";
+import {
+  CannotSettle,
+  checkedCharge,
+  compareCharges,
+  compareScores,
+} from "./cost";
 import {
   EPS,
   inside,
@@ -156,37 +161,48 @@ export const wrapped = (
     )
   );
 
-/** `p` with only the alternatives `taken` takes. A decision it does not name
- *  keeps all of its own. */
-export function taking(p: Part, taken: ReadonlyMap<string, number>): Part {
+/** `p` with the parts `change` gives another for changed, at any depth. A part
+ *  used in two places stays one. */
+function rewrite(
+  p: Part,
+  change: (q: Part, visit: (q: Part) => Part) => Part | undefined
+): Part {
   const made = new Map<Part, Part>();
   const visit = (q: Part): Part => {
     let to = made.get(q);
-    if (to === undefined) made.set(q, (to = make(q)));
+    if (to === undefined) made.set(q, (to = change(q, visit) ?? through(q)));
     return to;
   };
-  const make = (q: Part): Part => {
+  const through = (q: Part): Part => {
     switch (q.t) {
       case "choose":
-        return choose(
-          q.parts.filter((x) => picksIt(x.t === "beside" ? x.a : x)).map(visit)
-        );
+        return choose(q.parts.map(visit));
       case "beside":
         return beside(visit(q.a), visit(q.b));
       case "edge":
         return edge(visit(q.a));
-      case "box": {
-        const { t: _t, id: _id, a, ...more } = q;
-        return box(visit(a), more);
-      }
+      case "box":
+        return part({ ...q, a: visit(q.a) });
       default:
         return q;
     }
   };
+  return visit(p);
+}
+
+/** `p` with only the alternatives `taken` takes. A decision it does not name
+ *  keeps all of its own. */
+export function taking(p: Part, taken: ReadonlyMap<string, number>): Part {
   const picksIt = (q: Part): boolean =>
     (q.t !== "leaf" && q.t !== "br") ||
     (q.picks ?? []).every(([d, i]) => (taken.get(d) ?? i) === i);
-  return visit(p);
+  return rewrite(p, (q, visit) =>
+    q.t === "choose"
+      ? choose(
+          q.parts.filter((x) => picksIt(x.t === "beside" ? x.a : x)).map(visit)
+        )
+      : undefined
+  );
 }
 
 /** A left edge with its room and depth: what a part's layouts depend on
@@ -215,7 +231,7 @@ type Start = {
 };
 
 /** How a layout was made, to read its picks from. */
-type Trace = Part | readonly [Trace, Trace] | Trace[] | undefined;
+type Trace = Part | readonly [Trace, Trace];
 
 /**
  * One layout of a part. Its rows are kept as few numbers: `first` and `last`
@@ -242,6 +258,8 @@ type Layout = {
   between: Len;
   cost: readonly Len[];
   trace: Trace;
+  /** What it is compared by, once it was. */
+  sizes?: readonly Len[];
 };
 type Unranged = Omit<Layout, "lo" | "hi">;
 
@@ -256,14 +274,6 @@ const addCosts = (p: readonly Len[], q: readonly Len[]): readonly Len[] => {
   );
 };
 
-const compareNumbers = (p: readonly number[], q: readonly number[]): number => {
-  for (let i = 0; i < Math.max(p.length, q.length); i++) {
-    const d = (p[i] ?? 0) - (q[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
-};
-
 /** Text is as deep as it is long. Past this many parts the search stops, and
  *  works out what it needs next on a fresh stack. */
 const DEEPEST = 400;
@@ -274,8 +284,10 @@ class TooDeep {
   ) {}
 }
 
-/** The solver gives up on a layout this large. */
-export class GaveUp extends Error {}
+/** The most starts {@link solve} works out before it gives up. It bounds the
+ *  work, counted and not timed, so a spec is laid out the same on every
+ *  machine. */
+const MAX_STEPS = 200_000;
 
 /** What {@link solve} found: the alternative of each decision that was met,
  *  the cost, and how many starts it worked out. */
@@ -321,9 +333,6 @@ function readCost(cost: Cost) {
  * scale. Exact: it is the least over every way to take the choices. On a tie,
  * the one that takes fewer alternatives past the first, and then the one whose
  * first rows are the fullest.
- *
- * `maxSteps` bounds the work, counted and not timed, so a spec is laid out the
- * same on every machine.
  */
 export function solve(root: Part, given: Given): Solved {
   if (!given.fit) return solveOnce(root, given);
@@ -342,42 +351,20 @@ export function solve(root: Part, given: Given): Solved {
 /** `p` with its lengths in pixels, at a scale of `s`. A box that finds a scale
  *  has its own. */
 function atScale(p: Part, s: number): Part {
-  const made = new Map<Part, Part>();
   const read = (f: Len | undefined) =>
     f === undefined ? undefined : lenAt(f, s);
-  const visit = (q: Part): Part => {
-    let to = made.get(q);
-    if (to === undefined) made.set(q, (to = make(q)));
-    return to;
-  };
-  const make = (q: Part): Part => {
-    switch (q.t) {
-      case "leaf":
-        return part({
-          ...q,
-          w: read(q.w)!,
-          h: read(q.h)!,
-          above: read(q.above),
-        });
-      case "br":
-        return q;
-      case "beside":
-        return beside(visit(q.a), visit(q.b));
-      case "choose":
-        return choose(q.parts.map(visit));
-      case "edge":
-        return edge(visit(q.a));
-      case "box": {
-        const { t: _t, id: _id, a, ...more } = q;
-        return box(q.fit ? a : visit(a), {
-          ...more,
-          w: read(q.w),
-          h: read(q.h),
-        });
-      }
-    }
-  };
-  return visit(p);
+  return rewrite(p, (q, visit) =>
+    q.t === "leaf"
+      ? part({ ...q, w: read(q.w)!, h: read(q.h)!, above: read(q.above) })
+      : q.t === "box"
+        ? part({
+            ...q,
+            a: q.fit ? q.a : visit(q.a),
+            w: read(q.w),
+            h: read(q.h),
+          })
+        : undefined
+  );
 }
 
 /** What a layout is given, and what is best. */
@@ -388,7 +375,6 @@ type Given = {
   cost: Cost;
   /** How deep the root is. */
   depth?: number;
-  maxSteps?: number;
   /** Whether it is the whole layout. */
   root?: boolean;
 };
@@ -397,15 +383,7 @@ type Given = {
  *  tie. */
 function solveOnce(
   root: Part,
-  {
-    room,
-    tall,
-    fit = false,
-    cost,
-    depth = 1,
-    maxSteps = 200_000,
-    root: whole = true,
-  }: Given,
+  { room, tall, fit = false, cost, depth = 1, root: whole = true }: Given,
   full = true
 ): Solved {
   const knows = readCost(cost);
@@ -435,11 +413,14 @@ function solveOnce(
   const high = knows.height || boxesHaveHeights;
   const wide = knows.width || boxesHaveWidths;
   /** What must be no larger for one layout to beat another. */
-  const sizesOf = (m: Layout): Len[] => [
-    ...(wide && (monotone || !knows.width) ? [m.right] : []),
-    ...(high ? [m.first[0], m.first[1], m.between, m.last[0], m.last[1]] : []),
-    ...(monotone ? [m.end] : []),
-  ];
+  const sizesOf = (m: Layout): readonly Len[] =>
+    (m.sizes ??= [
+      ...(wide && (monotone || !knows.width) ? [m.right] : []),
+      ...(high
+        ? [m.first[0], m.first[1], m.between, m.last[0], m.last[1]]
+        : []),
+      ...(monotone ? [m.end] : []),
+    ]);
   /** What must be equal. */
   const equalsOf = (m: Layout): Len[] => [
     ...(monotone ? [] : [m.end]),
@@ -456,6 +437,8 @@ function solveOnce(
   /** The least first charge the budget turned away. */
   let refused = Infinity;
   let places = new Map<string, Place>();
+  /** What the boxes that have a size and find their own scale came to. */
+  const solved = new Map<string, Solved>();
   let depthNow = 0;
   let steps = 0;
 
@@ -604,7 +587,7 @@ function solveOnce(
         })
         .sort(
           (a, b) =>
-            compareNumbers(a.cost, b.cost) || compareNumbers(a.sizes, b.sizes)
+            compareScores(a.cost, b.cost) || compareScores(a.sizes, b.sizes)
         );
       let best: Layout[] = [];
       for (const { m } of inOrder) {
@@ -709,7 +692,8 @@ function solveOnce(
     for (const q of known)
       if (q.prev === r.prev && q.gaps === r.gaps && same(q.least, r.least))
         return q.found;
-    if (++steps > maxSteps) throw new GaveUp("too many layouts to compare");
+    if (++steps > MAX_STEPS)
+      throw new CannotSettle("too many layouts to compare");
     if (depthNow === DEEPEST) throw new TooDeep(p, r);
     depthNow++;
     const found = prune(madeOf(p, r), r.room);
@@ -756,74 +740,68 @@ function solveOnce(
     const { w, h } = p;
     if (p.fit && w !== undefined && h !== undefined) {
       if (!isNumber(w) || !isNumber(h))
-        throw new GaveUp("a scale inside a box whose size depends on a scale");
+        throw new CannotSettle(
+          "a scale inside a box whose size depends on a scale"
+        );
       // Nothing around it sees more of it than its cost, so it is a solve like
       // the whole.
-      const found = solve(p.a, {
-        room: Math.min(w, p.room ?? Infinity),
-        tall: h,
-        fit: true,
-        cost,
-        depth: r.at.depth + 1,
-        maxSteps,
-        root: false,
-      });
-      steps += found.steps;
+      const { depth } = r.at;
+      const key = `${p.id},${depth}`;
+      let found = solved.get(key);
+      if (found === undefined) {
+        found = solve(p.a, {
+          room: Math.min(w, p.room ?? Infinity),
+          tall: h,
+          fit: true,
+          cost,
+          depth: depth + 1,
+          root: false,
+        });
+        solved.set(key, found);
+        steps += found.steps;
+      }
+      const { picks, cost: charged } = found;
       const half = h / 2;
-      const taken = leaf(w, h, { picks: [...found.picks] });
+      const taken = leaf(w, h, { picks: [...picks] });
       return onRange(0, Infinity, () =>
-        thing(r, w, half, half, found.cost, taken)
+        thing(r, w, half, half, charged, taken)
       );
     }
-    const own = p.fit === true || p.w !== undefined;
+    const fromZero =
+      p.fit === true || p.w !== undefined || p.room !== undefined;
     const most = p.room ?? Infinity;
     const given = p.w ?? (p.fit ? minus(r.room, r.end) : r.room);
     if (p.fit && !isNumber(given))
-      throw new GaveUp("a scale inside a box whose size depends on a scale");
-    const start =
-      own || p.room !== undefined
-        ? startOf(
-            0,
-            isNumber(given) ? Math.min(given, most) : given,
-            r.at.depth + 1
-          )
-        : startOf(r.end, r.room, r.at.depth + 1);
-    const fromZero = own || p.room !== undefined;
+      throw new CannotSettle(
+        "a scale inside a box whose size depends on a scale"
+      );
+    const start = fromZero
+      ? startOf(
+          0,
+          isNumber(given) ? Math.min(given, most) : given,
+          r.at.depth + 1
+        )
+      : startOf(r.end, r.room, r.at.depth + 1);
     const insides = layoutsOf(p.a, start, true).flatMap((m) =>
       onRange(m.lo, m.hi, () => sizeOf(m, fromZero ? 0 : r.end))
     );
     const out: Layout[] = [];
     for (const q of insides) {
       const done = (): Unranged => {
-        let { up, down, width } = q;
-        let cost = q.cost;
-        let scale: Len | undefined;
-        if (p.fit) {
-          scale = largestIn(q, given, p.h);
-          up = readAt(up, scale);
-          down = readAt(down, scale);
-          width = readAt(width, scale);
-          cost = cost.map((f) => settled(readAt(f, scale!)));
-        }
-        const height = plus(up, down);
-        const sized = p.h !== undefined;
-        if (p.counted || p.fit || sized)
-          cost = addCosts(
-            cost,
-            chargeBox({
-              width,
-              height,
-              room: p.w ?? p.room,
-              tall: p.h,
-              scale,
-              root: false,
-            })
-          );
-        const half = sized
-          ? times(0.5, p.h!)
-          : p.centered
-            ? times(0.5, height)
-            : undefined;
+        const { up, down, width, cost } = finished(q, {
+          fit: p.fit,
+          most: given,
+          room: p.w ?? p.room,
+          tall: p.h,
+          counted: p.counted || p.fit || p.h !== undefined,
+          root: false,
+        });
+        const half =
+          p.h !== undefined
+            ? times(0.5, p.h)
+            : p.centered
+              ? times(0.5, plus(up, down))
+              : undefined;
         return thing(
           r,
           p.w ?? width,
@@ -853,6 +831,39 @@ function solveOnce(
     return s === Infinity ? q.lo : max(q.lo, s);
   };
 
+  /** What is in a box, once the box is done: at the scale it finds, if it
+   *  finds one, with what it is charged for. */
+  const finished = (
+    q: Inside & { lo: number; hi: number },
+    b: {
+      fit?: boolean;
+      /** The width what is in it may take, which finds the scale. */
+      most: Len;
+      room?: Len;
+      tall?: Len;
+      counted?: boolean;
+      root: boolean;
+    }
+  ) => {
+    const scale = b.fit ? largestIn(q, b.most, b.tall) : undefined;
+    const read = (f: Len) => (scale === undefined ? f : readAt(f, scale));
+    const [up, down, width] = [read(q.up), read(q.down), read(q.width)];
+    let cost: readonly Len[] = q.cost.map((f) => settled(read(f)));
+    if (b.counted)
+      cost = addCosts(
+        cost,
+        chargeBox({
+          width,
+          height: plus(up, down),
+          room: b.room,
+          tall: b.tall,
+          scale,
+          root: b.root,
+        })
+      );
+    return { scale, up, down, width, cost };
+  };
+
   /** Every layout of `p` from `r` on. The last thing in its box ends its row
    *  too, and where it leaves off is then forgotten. */
   const madeOf = (p: Part, r: Start): Layout[] => {
@@ -867,6 +878,7 @@ function solveOnce(
         least: 0,
         prev: undefined,
         ended: true,
+        sizes: undefined,
         cost: addCosts(
           m.cost,
           chargeRow(
@@ -958,24 +970,16 @@ function solveOnce(
     let best: { cost: number[]; m: Layout; scale?: number } | undefined;
     for (const m of layoutsOf(root, start, true)) {
       for (const q of onRange(m.lo, m.hi, () => sizeOf(m, 0)))
-        for (const f of onRange(q.lo, q.hi, () => {
-          const scale = fit ? largestIn(q, room, tall) : undefined;
-          const read = (l: Len) => (scale === undefined ? l : readAt(l, scale));
-          return {
-            scale,
-            cost: addCosts(
-              q.cost.map((c) => settled(read(c))),
-              chargeBox({
-                width: read(q.width),
-                height: read(plus(q.up, q.down)),
-                room,
-                tall,
-                scale,
-                root: whole,
-              })
-            ),
-          };
-        })) {
+        for (const f of onRange(q.lo, q.hi, () =>
+          finished(q, {
+            fit,
+            most: room,
+            room,
+            tall,
+            counted: true,
+            root: whole,
+          })
+        )) {
           const total = f.cost.map((c) => lenAt(c, f.lo));
           if ((total[0] ?? 0) > budget + 1e-9) {
             refused = Math.min(refused, total[0]);
@@ -993,7 +997,7 @@ function solveOnce(
       budget = Math.max(2 * refused, 4 * budget);
       continue;
     }
-    if (best === undefined) throw new GaveUp("no layout");
+    if (best === undefined) throw new CannotSettle("no layout");
     return {
       picks: picksOf(best.m.trace),
       cost: Array.from(
@@ -1015,9 +1019,9 @@ const settled = (f: Len): Len => (isNumber(f) && Math.abs(f) < 1e-7 ? 0 : f);
 function picksOf(trace: Trace): Map<string, number> {
   const picks = new Map<string, number>();
   const todo: Trace[] = [trace];
-  for (let t = todo.pop(); todo.length > 0 || t !== undefined; t = todo.pop()) {
-    if (t === undefined) continue;
-    if (Array.isArray(t)) todo.push(...(t as Trace[]));
+  while (todo.length > 0) {
+    const t = todo.pop()!;
+    if (Array.isArray(t)) todo.push(...(t as readonly [Trace, Trace]));
     else
       for (const [decision, alternative] of (
         t as Extract<Part, { t: "leaf" | "br" }>

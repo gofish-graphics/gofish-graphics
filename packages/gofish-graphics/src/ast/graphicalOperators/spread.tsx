@@ -2,9 +2,9 @@ import { axisOverrideOf, GoFishNode } from "../_node";
 import {
   checkLengths,
   fr,
-  frWeight,
+  frAtLeast,
   leastOf,
-  LengthValue,
+  type LengthValue,
   percent,
 } from "../length";
 import { checkWrap, wrapWidth, type Wrap } from "../choice/wrap";
@@ -50,6 +50,7 @@ type RowOptions = {
   spacing?: Gap | Spacing;
   alignment?: Alignment;
   axisMeasures?: Record<string, string | undefined>;
+  hasOrder?: boolean;
 };
 
 /** The gaps of a spacing (`Arrangement.gap`), where they are pixels. A pitch
@@ -74,24 +75,18 @@ function sharingSlack(
   const strategy = spacingOf(spacing);
   const n = leastOf(spacingAmount(strategy));
   if (n === undefined) return spacing;
-  const flexible = new LengthValue(undefined, undefined, 1, undefined, n);
+  const flexible = frAtLeast(1, n);
   return strategy.kind === "box"
     ? { ...strategy, gap: flexible }
     : { ...strategy, distance: flexible };
 }
 
-/** `row` with the room it does not need on both sides of it, or before it. */
-const slackAround = async (
-  slack: "center" | "end",
-  row: GoFishNode
-): Promise<GoFishNode[]> => {
-  row.arrangement = { dir: "row", ofWrap: true };
-  const blank = async () =>
-    (await layer({ w: fr(1) } as any, [])) as GoFishNode;
-  return slack === "end"
-    ? [await blank(), row]
-    : [await blank(), row, await blank()];
-};
+/** A blank this long along `dir`. */
+const blank = async (dir: AxisName, size: LengthValue): Promise<GoFishNode> =>
+  (await layer(
+    (dir === "x" ? { w: size } : { h: size }) as any,
+    []
+  )) as GoFishNode;
 
 /** The weight of a row whose parts are all `fr` weights and whose gaps are in
  *  pixels, with one of those gaps. */
@@ -101,17 +96,14 @@ function weightOf(
 ): { shares: number; gap: number } | undefined {
   let shares = 0;
   for (const part of parts) {
-    const w = part instanceof GoFishNode ? part.lengthOn(0) : undefined;
-    const k = w === undefined ? undefined : frWeight(w);
+    const k = part instanceof GoFishNode ? part.shareWeight(0) : undefined;
     if (k === undefined) return undefined;
     shares += k;
   }
-  const strategy = spacingOf(spacing ?? 8);
-  const amount = spacingAmount(strategy);
-  const gap = typeof amount === "number" ? amount : leastOf(amount);
-  return strategy.kind !== "box" || gap === undefined
+  const gap = pixelGap(spacing);
+  return gap === undefined || gap.at !== undefined
     ? undefined
-    : { shares, gap };
+    : { shares, gap: gap.size };
 }
 
 /** The rows of a wrap over `parts`, each with a blank after its parts where
@@ -137,8 +129,7 @@ async function evenShares(
       const rest = most.shares - shares;
       if (rest <= 0) return [...row];
       const gaps = Math.max(0, most.parts - row.length - 1) * gap;
-      const w = new LengthValue(undefined, undefined, rest, undefined, gaps);
-      return [...row, (await layer({ w } as any, [])) as GoFishNode];
+      return [...row, await blank("x", frAtLeast(rest, gaps))];
     })
   );
 }
@@ -159,7 +150,7 @@ async function rowOf(
     } as any,
     [...parts]
   )) as GoFishNode;
-  row.arrangement = { dir: "row", ofWrap: true };
+  row.arrangement = { dir: "row", inner: true };
   return row;
 }
 
@@ -273,9 +264,13 @@ export const Spread = createNodeOperator(
         `spread: wrap starts a new row, so it goes with dir: "x", not ` +
           `${JSON.stringify(dirName)}.`
       );
-    if (reverse && wrap !== undefined) {
-      childList = [...childList].reverse();
-      reverse = false;
+    if (wrap !== undefined && baseline !== undefined) {
+      if (!hasMidpoint)
+        throw new Error(
+          "spread: a baseline is a point on one row, so it does not go with " +
+            "wrap."
+        );
+      baseline = undefined;
     }
 
     if (size !== undefined) {
@@ -309,16 +304,43 @@ export const Spread = createNodeOperator(
       );
     }
 
-    // `Slack.center()` and `Slack.end()` are flexible blanks around the row.
+    if (reverse && wrap !== undefined) {
+      childList = [...childList].reverse();
+      reverse = false;
+    }
+    const inRow: RowOptions = {
+      dir,
+      spacing,
+      alignment,
+      axisMeasures,
+      hasOrder,
+    };
+
+    // `Slack.center()` and `Slack.end()` are flexible blanks around the row,
+    // whose baseline is then the baseline of the whole.
     let content: GoFishNode | undefined;
     if (wrap === undefined && (slack === "center" || slack === "end")) {
+      // A blank is built before the names of the coordinate space are known.
+      if (dirName !== "x" && dirName !== "y")
+        throw new Error(
+          `spread: Slack.${slack}() takes dir: "x" or "y", the first or the ` +
+            `second axis of any space, not ${JSON.stringify(dirName)}.`
+        );
       content = (await Spread(
-        { dir, spacing, alignment, reverse, axisMeasures },
+        { ...inRow, reverse, baseline, hasMidpoint },
         childList
       )) as GoFishNode;
-      childList = await slackAround(slack, content);
+      content.arrangement = { dir: "row", inner: true };
+      const before = await blank(dirName, fr(1));
+      childList =
+        slack === "end"
+          ? [before, content]
+          : [before, content, await blank(dirName, fr(1))];
+      if (baseline !== undefined)
+        baseline = { kind: "at", part: 1, point: "baseline" };
+      // The blanks and the row are in the order they are laid out.
+      reverse = false;
     }
-    const inRow: RowOptions = { dir, spacing, alignment, axisMeasures };
     /** How its children are laid out: in a row of its own, or, once it is
      *  wrapped, as the rows, one under the other. */
     let along: AxisName = dirName;

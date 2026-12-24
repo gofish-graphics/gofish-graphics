@@ -1119,12 +1119,19 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
     { straightline: line }: LayerContext,
     build: () => Promise<GoFishNode>
   ): Promise<GoFishNode> {
-    const states = someAlternative(
+    return this.statesCost() && line !== undefined
+      ? line.solving(build)
+      : build();
+  }
+
+  /** Whether the options state a cost, or one of a choice among them does. The
+   *  choice is itself part of the solve, so it cannot say whether there is one. */
+  private statesCost(): boolean {
+    return someAlternative(
       this.state.options,
       ["cost"],
       (cost) => cost !== undefined
     );
-    return states && line !== undefined ? line.solving(build) : build();
   }
 
   private async resolveHere(): Promise<GoFishNode> {
@@ -1248,7 +1255,9 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       await frameChart(
         this.options() ?? {},
         nodes,
-        this.state.layerContext.straightline?.solvingFor
+        this.statesCost()
+          ? this.state.layerContext.straightline?.solvingFor
+          : undefined
       )
     );
     if (this.hangsExample()) {
@@ -1489,6 +1498,7 @@ function isChartOptions(x: unknown): x is Choosable<ChartOptions> {
 async function frameChart(
   options: ChartOptions,
   children: GoFishNode[],
+  /** The solve it is the root of, if it is the root of one. */
   solve?: string
 ): Promise<GoFishNode> {
   const content = await Layer({}, children);
@@ -1510,7 +1520,7 @@ async function frameChart(
     options as Record<string, unknown>
   );
   node._chartBox = true;
-  node.costBox = { cost: checkCost(cost, "chart({ cost })"), solve };
+  node.costBox = { solve, cost: checkCost(cost, "chart({ cost })") };
   node._chartAxes = options.axes ?? true;
   node._chartLegend = options.legend;
   if (options.coord === undefined) keyGuidesInScope(node, options);

@@ -22,38 +22,43 @@
  * solver said ({@link agrees}). Where it does not, or where a part cannot be
  * described, the straightline specs are laid out one by one (`search`).
  */
-import { GoFishNode } from "../_node";
+import { breadthFirst, GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
-import { frWeight, leastOf } from "../length";
+import { labelAlong } from "../labels/labelPlacement";
+import { leastOf } from "../length";
 import { largestSize } from "../shapes/text";
 import * as Pwl from "../solver/pwl";
-import { compareCharges, NoNumber, type Charge, type Cost } from "./cost";
+import { roomOfLabel, type ChosenLabel } from "./chosenLabel";
+import { CannotSettle, compareCharges, type Charge, type Cost } from "./cost";
 import {
   bothScales,
   costOf,
   finishedCharge,
   fitsOf,
   givenTo,
-  insetAxis,
-  scaleOf,
+  isCharged,
+  isSolve,
+  labelBoxOf,
+  roomOfWrap,
   sizeOf,
   solveRoot,
-  type ChosenLabel,
   type Finished,
 } from "./finishedCost";
 import {
   MAX_TRIES,
+  takenBy,
   warnTooMany,
   type Decision,
   type Laid,
-  type Straightline,
+  type Reading,
+  type Settled,
 } from "./firstFit";
 import { line, plus, type Len } from "./line";
+import { rowsOf } from "./wrap";
 import {
   alternatives,
   box,
   column,
-  GaveUp,
   leaf,
   row,
   solve,
@@ -68,31 +73,25 @@ const SHORT = 3;
 /** How many layouts are built to see each alternative once, at most. */
 const MOST_BUILDS = 12;
 
-/** Something in the layout has no description. */
-class CannotDescribe extends Error {}
 const cannot = (why: string): never => {
-  throw new CannotDescribe(why);
+  throw new CannotSettle(why);
 };
 
 type LaidOut = Laid<Finished>;
-type Run<R> = (line: Straightline) => Promise<R | undefined>;
-type Settled<R> = { laid: Laid<R>; settled: ReadonlySet<string> };
-type Settle<R> = (
-  laid: Laid<R>,
-  run: Run<R>
-) => Promise<Settled<R> | undefined>;
+type Settle<R> = NonNullable<Reading<R>["settle"]>;
+type Lay<R> = Parameters<Settle<R>>[1];
 
 /** Settles what the solver can of the decisions of a layout
  *  (`Reading.settle`), for one render. */
 export function settling<R extends Finished>(): Settle<R> {
   /** The solves that were not settled, with what the other decisions took. */
   const listed = new Set<string>();
-  return (laid, run) => settle(laid, run, listed);
+  return (laid, lay) => settle(laid, lay, listed);
 }
 
 async function settle<R extends Finished>(
   laid: Laid<R>,
-  run: Run<R>,
+  lay: Lay<R>,
   listed: Set<string>
 ): Promise<Settled<R> | undefined> {
   // An outer solve sees what an inner one settled on, so the inner is first.
@@ -100,7 +99,7 @@ async function settle<R extends Finished>(
   const settled = new Set<string>();
   let at = laid;
   for (const name of [...solves].reverse()) {
-    const found = await settleOne(at, name, run, listed);
+    const found = await settleOne(at, name, lay, listed);
     if (found === undefined) continue;
     at = found.laid;
     for (const id of found.settled) settled.add(id);
@@ -111,16 +110,19 @@ async function settle<R extends Finished>(
 async function settleOne<R extends Finished>(
   laid: Laid<R>,
   name: string,
-  run: Run<R>,
+  lay: Lay<R>,
   listed: Set<string>
 ): Promise<Settled<R> | undefined> {
-  const mine = (at: LaidOut): Decision[] => {
-    const seen = decisionsIn(at.result.child);
-    return at.line.decisions.filter(
-      (d) =>
-        d.solve === name && d.kind === "bestFit" && (d.wrap || seen.has(d.id))
+  /** The decisions of the solve this settles, in one layout: those of a wrap,
+   *  and those the tree says it was chosen by. */
+  const mine = once((at: LaidOut): Decision[] => {
+    const ours = at.line.decisions.filter(
+      (d) => d.solve === name && d.kind === "bestFit"
     );
-  };
+    if (ours.every((d) => d.wrap !== undefined)) return ours;
+    const seen = decisionsIn(at.result.child);
+    return ours.filter((d) => d.wrap !== undefined || seen.has(d.id));
+  });
   const count = mine(laid).reduce((n, d) => n * d.count, 1);
   if (count <= SHORT) return undefined;
   const ids = new Set(mine(laid).map((d) => d.id));
@@ -129,7 +131,7 @@ async function settleOne<R extends Finished>(
   if (listed.has(key)) return undefined;
   listed.add(key);
 
-  const builds = await coverAll(laid, mine, run);
+  const builds = await coverAll(laid, mine, lay);
   if (builds === undefined) return undefined;
   const roots = builds.map((b) => solveRoot(b.result.child, name));
   if (roots.some((r) => r === undefined)) return undefined;
@@ -141,18 +143,16 @@ async function settleOne<R extends Finished>(
     described = describe(builds, roots as GoFishNode[], cost);
     picks = solve(described.part, { ...described.given, cost }).picks;
   } catch (e) {
-    if (e instanceof CannotDescribe || e instanceof GaveUp) return undefined;
-    // A term of the user's own does not take a length with a scale in it.
-    if (e instanceof NoNumber) return undefined;
+    if (e instanceof CannotSettle) return undefined;
     throw e;
   }
 
   const settled = new Set(builds.flatMap((b) => mine(b).map((d) => d.id)));
   const best =
     builds.find((b) => mine(b).every((d) => picks.get(d.id) === d.taken)) ??
-    (await layOut(laid, picks, run));
+    (await layOut(laid, picks, lay));
   if (best === undefined) return undefined;
-  const charge = (b: LaidOut) => finishedCharge(b.result, b.line, name);
+  const charge = once((b: LaidOut) => finishedCharge(b.result, b.line, name));
   const describedAs = (taken: ReadonlyMap<string, number>) =>
     described.ofType
       ? describe(builds, roots as GoFishNode[], cost, taken)
@@ -173,11 +173,8 @@ async function settleOne<R extends Finished>(
  *  labels' placements. */
 function decisionsIn(root: GoFishNode): Set<string> {
   const ids = new Set<string>();
-  const visit = (n: GoFishNode) => {
+  for (const n of breadthFirst(root))
     for (const d of n.chosenBy ?? []) ids.add(d.id);
-    for (const c of n.children) if (c instanceof GoFishNode) visit(c);
-  };
-  visit(root);
   for (const l of root.tryGetRenderSession()?.chosenLabels ?? [])
     for (const d of l.chosenBy) ids.add(d.id);
   return ids;
@@ -187,14 +184,10 @@ function decisionsIn(root: GoFishNode): Set<string> {
 async function layOut<R>(
   laid: Laid<R>,
   picks: ReadonlyMap<string, number>,
-  run: Run<R>
+  lay: Lay<R>
 ): Promise<Laid<R> | undefined> {
-  const line = laid.line.with([
-    ...laid.line.decisions.map((d): [string, number] => [d.id, d.taken]),
-    ...picks,
-  ]);
-  const result = await run(line);
-  return result && { result, line };
+  const line = laid.line.with([...takenBy(laid.line.decisions), ...picks]);
+  return lay(line);
 }
 
 /** Layouts that between them take each alternative of each decision `mine`
@@ -202,7 +195,7 @@ async function layOut<R>(
 async function coverAll<R extends Finished>(
   laid: Laid<R>,
   mine: (at: Laid<R>) => Decision[],
-  run: Run<R>
+  lay: Lay<R>
 ): Promise<Laid<R>[] | undefined> {
   const builds = [laid];
   const known = new Map<string, Decision>();
@@ -216,13 +209,17 @@ async function coverAll<R extends Finished>(
   };
   meet(laid);
   /** Whether alternative `i` of `d` is not built yet, or something in it. */
-  const wants = (d: Decision, i: number): boolean =>
-    !seen.has(of(d.id, i)) ||
-    [...known.values()].some(
+  const wants = (d: Decision, i: number): boolean => {
+    if (!seen.has(of(d.id, i))) return true;
+    // Nothing is decided inside a gap or a new row.
+    if (d.wrap !== undefined) return false;
+    const inside = `${of(d.id, i)}/`;
+    return [...known.values()].some(
       (e) =>
-        e.id.startsWith(`${of(d.id, i)}/`) &&
+        e.id.startsWith(inside) &&
         Array.from({ length: e.count }).some((_, j) => wants(e, j))
     );
+  };
   for (;;) {
     const next = new Map<string, number>();
     let more = false;
@@ -235,7 +232,7 @@ async function coverAll<R extends Finished>(
     }
     if (!more) return builds;
     if (builds.length === MOST_BUILDS) return undefined;
-    const built = await layOut(laid, next, run);
+    const built = await layOut(laid, next, lay);
     if (built === undefined) return undefined;
     const before = seen.size;
     builds.push(built);
@@ -283,7 +280,7 @@ function agrees(
   charge: (b: LaidOut) => Charge
 ): boolean {
   const off = (b: LaidOut) => {
-    const taken = new Map(b.line.decisions.map((d) => [d.id, d.taken]));
+    const taken = new Map(takenBy(b.line.decisions));
     const { part, given } = describedAs(taken);
     const said = solve(taking(part, taken), { ...given, cost }).cost;
     const is = charge(b);
@@ -325,15 +322,12 @@ function describeFlow(
   const built = new Map<string, GoFishNode>();
   for (const r of roots) {
     const here = new Map<string, GoFishNode>();
-    const visit = (n: GoFishNode) => {
+    for (const n of breadthFirst(r))
       for (const d of n.chosenBy ?? []) {
         const key = `${d.id}:${d.taken}`;
         if (here.has(key)) cannot("a choice drawn in several places");
         here.set(key, n);
       }
-      for (const c of n.children) if (c instanceof GoFishNode) visit(c);
-    };
-    visit(r);
     for (const [key, n] of here) if (!built.has(key)) built.set(key, n);
   }
 
@@ -348,14 +342,14 @@ function describeFlow(
     if (below) decided.add(n);
     return (
       below ||
-      (n.arrangement?.places ?? []).length > 0 ||
+      (n.wrapRequest?.places ?? []).length > 0 ||
       (n.chosenBy ?? []).some((d) => d.kind === "bestFit")
     );
   };
   roots.forEach(decides);
 
   const describeOne = (n: GoFishAST, depth = 0): Part => {
-    if (!(n instanceof GoFishNode)) return leaf(sizeOf(n, 0), sizeOf(n, 1));
+    if (!(n instanceof GoFishNode)) return asItIs(n);
     const d = n.chosenBy?.[depth];
     if (d === undefined) return describeNode(n);
     if (d.kind !== "bestFit") return describeOne(n, depth + 1);
@@ -373,9 +367,10 @@ function describeFlow(
   const describeBlock = (n: GoFishAST): Part => {
     if (!(n instanceof GoFishNode)) return describeOne(n);
     const [w, h] = ([0, 1] as const).map((axis) => {
-      const length = n.lengthOn(axis);
-      const k = length === undefined ? undefined : frWeight(length);
-      return k === undefined ? undefined : line(k, leastOf(length) ?? 0);
+      const k = n.shareWeight(axis);
+      return k === undefined
+        ? undefined
+        : line(k, leastOf(n.lengthOn(axis)) ?? 0);
     });
     if (w === undefined && h === undefined) return describeOne(n);
     if (decided.has(n)) cannot("a choice in a part of fr");
@@ -386,10 +381,9 @@ function describeFlow(
   const describeNode = (n: GoFishNode): Part => {
     if (n.dressedBox() !== n) {
       if (decided.has(n)) cannot("a choice inside a chart");
-      return leaf(sizeOf(n, 0), sizeOf(n, 1));
+      return asItIs(n);
     }
-    if (n !== top && n.costBox?.cost !== undefined)
-      return box(leaf(sizeOf(n, 0), sizeOf(n, 1)), { counted: true });
+    if (n !== top && isSolve(n)) return box(asItIs(n), { counted: true });
     const { wrapRequest: request, arrangement } = n;
     if (request !== undefined) return inRows(n, blocksOf(n));
     if (arrangement !== undefined) {
@@ -400,7 +394,7 @@ function describeFlow(
       if (between === undefined || between.at !== undefined)
         return decided.has(n) || !across
           ? cannot("a gap that is not between facing edges")
-          : leaf(sizeOf(n, 0), sizeOf(n, 1));
+          : asItIs(n);
       return box(
         across
           ? spaced(parts, { w: between.size, loose: between.loose })
@@ -425,11 +419,10 @@ function describeFlow(
       if (o === 0) return sized(inner, { ...sizes, centered: true, fit });
       // The outlines at its edges take room, as at the root's.
       const { w, h, counted } = sizes;
-      const less = (px?: number) => (px === undefined ? undefined : px - o);
       return box(
         sized(inner, {
-          w: less(w),
-          h: less(h),
+          w: less(w, o),
+          h: less(h, o),
           counted,
           centered: true,
           fit,
@@ -438,7 +431,7 @@ function describeFlow(
       );
     }
     if (decided.has(n)) cannot("a choice in a layer of several");
-    return leaf(sizeOf(n, 0), sizeOf(n, 1));
+    return asItIs(n);
   };
 
   /** The sizes a box in the layout is given, if the cost sees it. The root's
@@ -446,7 +439,7 @@ function describeFlow(
   const sizesOf = (n: GoFishNode) => {
     if (n === top || n === content) return undefined;
     const [w, h] = [givenTo(root, n, 0), givenTo(root, n, 1)];
-    const counted = n.costBox !== undefined || scaleOf(root, n) !== undefined;
+    const counted = isCharged(root, n);
     return w === undefined && h === undefined && !counted
       ? undefined
       : { w, h, counted };
@@ -470,10 +463,9 @@ function describeFlow(
       // measured at the largest size any rows of them fit at.
       ofType = true;
       const outline = 2 * n.outlineReach();
-      const [room, tall] = ([0, 1] as const).map((axis) => {
-        const size = givenTo(root, n.parent as GoFishNode, axis);
-        return size === undefined ? undefined : size - outline;
-      });
+      const [room, tall] = ([0, 1] as const).map((axis) =>
+        less(givenTo(root, n.parent as GoFishNode, axis), outline)
+      );
       const found = largestSize(
         (at) =>
           solve(taking(inRows(n, wordsAt(at, at)), taken), {
@@ -496,17 +488,8 @@ function describeFlow(
   };
   /** The parts of a wrap in any rows, or in rows of so many. */
   const inRows = (n: GoFishNode, { parts, gap }: Blocks): Part => {
-    const { room, places = [] } = n.arrangement!;
-    if (places.length > 0)
-      return box(
-        wrapped(parts, () => gap, places),
-        { room, centered: true }
-      );
-    const { cols } = n.wrapRequest!.wrap as { cols: number };
-    const rows: Part[] = [];
-    for (let i = 0; i < parts.length; i += cols)
-      rows.push(spaced(parts.slice(i, i + cols), gap));
-    return box(column(rows), { room, centered: true });
+    const room = finite(roomOfWrap(n));
+    return box(rowsOfWrap(n, parts, gap), { room, centered: true });
   };
 
   const part = content === top ? describeOne(top) : describeNode(content);
@@ -518,10 +501,9 @@ function describeFlow(
   );
   // The outlines at its edges are drawn past the boxes, and take room.
   const outlines = 2 * content.outlineReach();
-  const [w, h] = ([0, 1] as const).map((axis) => {
-    const size = givenTo(root, top, axis);
-    return size === undefined ? undefined : size - around[axis] - outlines;
-  });
+  const [w, h] = ([0, 1] as const).map((axis) =>
+    less(givenTo(root, top, axis), around[axis] + outlines)
+  );
   const given = { room: w ?? Infinity, tall: h, fit: scaled };
   // The root is a box itself. One more around the same thing would only have
   // the solver keep layouts for how wide they are.
@@ -533,12 +515,48 @@ function describeFlow(
     : { part, given: { ...given, depth: 0 }, ofType };
 }
 
+/** A part that is as large as it was laid out. */
+const asItIs = (n: GoFishAST): Part => leaf(sizeOf(n, 0), sizeOf(n, 1));
+
+/** A size in a box, less what is taken from it. */
+const less = (size: number | undefined, taken: number): number | undefined =>
+  size === undefined ? undefined : size - taken;
+
+/** A limit, or none for one that is not finite. */
+const finite = (px: number): number | undefined =>
+  Number.isFinite(px) ? px : undefined;
+
+/** `f`, worked out once for each layout. */
+function once<T>(f: (at: LaidOut) => T): (at: LaidOut) => T {
+  const known = new Map<LaidOut, T>();
+  return (at) => {
+    if (!known.has(at)) known.set(at, f(at));
+    return known.get(at)!;
+  };
+}
+
 /** Parts in a row, `gap` between each two. */
 const spaced = (
   parts: readonly Part[],
   { w, ...more }: { w: Len; loose?: boolean }
 ): Part =>
   row(parts.flatMap((p, i) => (i === 0 ? [p] : [leaf(w, 0, more), p])));
+
+/** The parts of the wrap `n` in rows: any, or of so many parts each. */
+const rowsOfWrap = (
+  n: GoFishNode,
+  parts: readonly Part[],
+  gap: Blocks["gap"]
+): Part => {
+  const { wrap, places = [] } = n.wrapRequest!;
+  return wrap !== true && "cols" in wrap
+    ? column(
+        rowsOf(parts.length, wrap.cols).map(([start, end]) =>
+          spaced(parts.slice(start, end), gap)
+        )
+      )
+    : wrapped(parts, () => gap, places);
+};
 
 /** Parts under each other, `gap` between each two. */
 const under = (parts: readonly Part[], gap: number): Part =>
@@ -563,15 +581,10 @@ type Blocks = { parts: Part[]; gap: { w: Len; loose?: boolean } };
 // ---- a chart
 
 /** The labels of the axes in a tree that wrap. */
-function axisLabelsIn(root: GoFishNode): GoFishNode[] {
-  const out: GoFishNode[] = [];
-  const visit = (n: GoFishNode) => {
-    if (n.axisLabel !== undefined && n.wrapRequest !== undefined) out.push(n);
-    for (const c of n.children) if (c instanceof GoFishNode) visit(c);
-  };
-  visit(root);
-  return out;
-}
+const axisLabelsIn = (root: GoFishNode): GoFishNode[] =>
+  [...breadthFirst(root)].filter(
+    (n) => n.axisLabel !== undefined && n.wrapRequest !== undefined
+  );
 
 /** What a chart's cost can be about for its description to hold: how long its
  *  bars are, and how many rows its labels take. */
@@ -594,7 +607,7 @@ function describeChart(
   // The axis whose scale the choices take room from.
   const axes = new Set<0 | 1 | undefined>([
     ...labels[0].map((l) => (1 - l.axisLabel!.dim) as 0 | 1),
-    ...chosen.flat().map((l) => alongOf(l)),
+    ...chosen.flat().map((l) => labelAlong(l.placement)?.axis),
   ]);
   const [axis] = axes;
   if (axes.size !== 1 || axis === undefined)
@@ -650,23 +663,17 @@ function describeChart(
   if (pieces.some((p, i) => i > 0 && p.slope < pieces[i - 1].slope))
     return cannot("a claim that bends down");
 
-  const along = (length: Len): Part =>
-    axis === 0 ? leaf(length) : leaf(0, length);
-  /** Parts the longest of which says how long they are together. */
-  const longest = (parts: Part[]): Part =>
-    axis === 0 ? box(column(parts), { centered: true }) : row(parts);
-  /** Parts that add up. */
-  const total = (parts: Part[]): Part =>
-    axis === 0 ? row(parts) : column(parts);
-
   const parts = [
-    longest(pieces.map((p) => along(lineOf({ kind: "affine", ...p }, by)))),
+    sideBySide(
+      pieces.map((p) => long(lineOf({ kind: "affine", ...p }, by), axis)),
+      axis
+    ),
   ];
   if (labels[0].length > 0)
-    parts.push(longest(labels[widest].map((l) => describeLabel(l))));
+    parts.push(sideBySide(labels[widest].map(describeLabel), axis));
   if (bars !== undefined) parts.push(describeBars(bars, axis, by));
   return {
-    part: total(parts),
+    part: axis === 0 ? row(parts) : column(parts),
     given: {
       room: axis === 0 ? size : Infinity,
       tall: axis === 1 ? size : undefined,
@@ -676,38 +683,26 @@ function describeChart(
   };
 }
 
+/** A thing this long on `axis`. */
+const long = (length: Len, axis: 0 | 1): Part =>
+  axis === 0 ? leaf(length) : leaf(0, length);
+
+/** Things side by side across `axis`: the longest says how long they are. */
+const sideBySide = (parts: Part[], axis: 0 | 1): Part =>
+  axis === 0 ? box(column(parts), { centered: true }) : row(parts);
+
 /** A label of an axis, in its room along the axis. */
 function describeLabel(label: GoFishNode): Part {
   const { blocks } = label.wrapRequest!;
   if (!("words" in blocks)) return cannot("a label that is not a text");
   const { widths, space, line: height } = blocks.words();
-  const { room = Infinity, labelRoom, places = [] } = label.arrangement!;
-  const mine = labelRoom!();
-  const onX = label.axisLabel!.dim === 0;
+  const { room, tall } = labelBoxOf(label);
   const words = widths.map((w) => leaf(w, height));
-  const inside =
-    places.length > 0 || words.length < 2
-      ? wrapped(words, () => ({ w: space }), places)
-      : cannot("words in rows of so many");
-  const wide = onX ? Math.min(room, mine) : room;
-  return box(inside, {
-    room: Number.isFinite(wide) ? wide : undefined,
-    h: onX || !Number.isFinite(mine) ? undefined : mine,
+  return box(rowsOfWrap(label, words, { w: space }), {
+    room: finite(room),
+    h: finite(tall),
     centered: true,
   });
-}
-
-/** The axis a label beside or in its mark is along. */
-function alongOf({ placement }: ChosenLabel): 0 | 1 | undefined {
-  if (typeof placement !== "string") return undefined;
-  const inset = insetAxis(placement);
-  if (inset !== undefined) return inset;
-  const side = /^outset-(left|right|top|bottom)$/.exec(placement)?.[1];
-  return side === undefined
-    ? undefined
-    : side === "left" || side === "right"
-      ? 0
-      : 1;
 }
 
 /** A mark whose label's placement is chosen. */
@@ -737,8 +732,8 @@ function barsOf(
       const claim = l.target.resolveExtent()[axis]?.width;
       if (more.length > 0 || claim === undefined || !Pwl.isAffine(claim))
         return cannot("a mark that is not as long as its value");
-      const inset = insetAxis(l.placement) !== undefined;
-      const needs = sizeOf(l.label, axis) + (inset ? 2 : 1) * l.offset;
+      const { inset } = labelAlong(l.placement)!;
+      const needs = roomOfLabel(l, { axis, inset });
       const b = (bars[k] ??= {
         decision: d.id,
         bar: claim,
@@ -755,11 +750,8 @@ function barsOf(
 
 /** The bars side by side. The ones that share a decision change together. */
 function describeBars(bars: readonly Bar[], axis: 0 | 1, by: number): Part {
-  const together = (parts: Part[]): Part =>
-    axis === 0 ? column(parts) : row(parts);
-  const groups = new Map<string, Bar[]>();
-  for (const b of bars)
-    groups.set(b.decision, [...(groups.get(b.decision) ?? []), b]);
+  const together = axis === 0 ? column : row;
+  const groups = Map.groupBy(bars, (b) => b.decision);
   const described = [...groups].map(([decision, group]) => {
     const count = 1 + Math.max(...group.flatMap((b) => [...b.taken.keys()]));
     return alternatives(
@@ -769,20 +761,14 @@ function describeBars(bars: readonly Bar[], axis: 0 | 1, by: number): Part {
           const t = b.taken.get(i);
           if (t === undefined) return [];
           const length = lineOf(b.bar, by);
-          if (!t.inset) {
-            const end = plus(length, t.needs);
-            return [axis === 0 ? leaf(end) : leaf(0, end)];
-          }
+          if (!t.inset) return [long(plus(length, t.needs), axis)];
           // A label past its mark is past its room.
-          return [
-            axis === 0
-              ? box(leaf(t.needs), { w: length })
-              : box(leaf(0, t.needs), { h: length }),
-          ];
+          const room = axis === 0 ? { w: length } : { h: length };
+          return [box(long(t.needs, axis), room)];
         });
         return parts.length < group.length ? undefined : together(parts);
       })
     );
   });
-  return box(together(described), { centered: true });
+  return sideBySide(described, axis);
 }

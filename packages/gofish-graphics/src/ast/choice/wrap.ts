@@ -15,7 +15,7 @@
  */
 import type { Frontend } from "gofish-ir";
 import type { GoFishAST } from "../_ast";
-import { GoFishNode } from "../_node";
+import { GoFishNode, type RenderSession } from "../_node";
 import type { Arrangement } from "./finishedCost";
 import { WHOLE, type Straightline } from "./firstFit";
 
@@ -33,7 +33,7 @@ export type WrapRequest = {
   /** What the parts are, for the solver (`settle.ts`): the children of a
    *  spread with the gap between two of them, or the words of a text, whose
    *  sizes are read once the text has its font: at its own size, or at
-   *  another. */
+   *  another; and the rows it is in. */
   blocks:
     | { nodes: readonly GoFishAST[]; gap: Arrangement["gap"] }
     | {
@@ -42,9 +42,13 @@ export type WrapRequest = {
           space: number;
           line: number;
         };
+        lines: () => readonly string[];
       };
   /** Put the parts in these rows. */
   lay: (rows: readonly RowSpan[]) => void | Promise<void>;
+  /** Once its rows are decided: the names of its decisions, one for each place
+   *  it can break at. */
+  places?: readonly string[];
 };
 
 /** Check a `wrap` option of `what`. `false` and `undefined` are none. */
@@ -73,26 +77,28 @@ export function checkWrap(wrap: unknown, what: string): Wrap | undefined {
 export const wrapWidth = (wrap: Wrap): number | undefined =>
   wrap !== true && "w" in wrap ? wrap.w : undefined;
 
-/** The names of the decisions of a wrap over `parts` parts, one for each
- *  place between two. `id` is the wrap's own name. */
-export const placesOf = (id: string, parts: number): string[] =>
-  Array.from({ length: Math.max(0, parts - 1) }, (_, i) => `${id}|${i}`);
+/** The rows of `parts` parts, `cols` in each. */
+export const rowsOf = (parts: number, cols: number): RowSpan[] =>
+  Array.from({ length: Math.ceil(parts / cols) }, (_, i) => [
+    i * cols,
+    Math.min(parts, (i + 1) * cols),
+  ]);
 
 /** The rows of a wrap over `parts` parts in `line`, with the names of its
- *  decisions. `solve` is the solve it is part of. */
+ *  decisions, one for each place between two parts. `id` is the wrap's own
+ *  name, and `solve` the solve it is part of. */
 export function rowsIn(
   line: Straightline,
   id: string,
   { parts, wrap }: Pick<WrapRequest, "parts" | "wrap">,
   solve: string
 ): { rows: RowSpan[]; places: string[] } {
-  if (wrap !== true && "cols" in wrap) {
-    const rows: RowSpan[] = [];
-    for (let i = 0; i < parts; i += wrap.cols)
-      rows.push([i, Math.min(parts, i + wrap.cols)]);
-    return { rows, places: [] };
-  }
-  const places = placesOf(id, parts);
+  if (wrap !== true && "cols" in wrap)
+    return { rows: rowsOf(parts, wrap.cols), places: [] };
+  const places = Array.from(
+    { length: Math.max(0, parts - 1) },
+    (_, i) => `${id}|${i}`
+  );
   const breaks = line.inSolve(solve, () =>
     places.flatMap((place, i) =>
       line.pick(place, [false, true], { kind: "bestFit", wrap: parts - i - 1 })
@@ -108,53 +114,57 @@ export function rowsIn(
 }
 
 /** Put the parts of `n`, which asks to wrap, in the rows `line` gives it. `id`
- *  is the wrap's name, and `solve` the solve it is part of. */
+ *  is the wrap's name. */
 export function wrapNode(
   n: GoFishNode,
   line: Straightline,
-  id: string,
-  solve: string
+  id: string
 ): void | Promise<void> {
   const request = n.wrapRequest!;
-  const { rows, places } = rowsIn(line, id, request, solve);
-  n.arrangement = {
-    dir: "column",
-    ...n.arrangement,
-    places,
-    room: wrapWidth(request.wrap),
-  };
+  const { rows, places } = rowsIn(line, id, request, solveOf(n));
+  request.places = places;
   return request.lay(rows);
 }
 
 /** The solve a node is in, once the tree is built. */
-export function solveOf(n: GoFishNode): string {
+function solveOf(n: GoFishNode): string {
   for (let a: GoFishNode | undefined = n; a !== undefined; a = a.parent)
     if (a.costBox?.solve !== undefined) return a.costBox.solve;
   return WHOLE;
 }
 
 /**
- * Put every wrap of a built tree in the rows `line` gives it. A wrap is known
- * across builds by where it is in the tree, from the nearest node a choice
- * resolved to down (`GoFishNode.chosenBy`), so it keeps its name whatever the
- * choices outside that alternative take.
+ * Put every wrap of the built tree under `root` in the rows the render's
+ * straightline gives it. A wrap is known across builds by where it
+ * is in the tree, from `place` down, and by the choices that resolved to a node
+ * around it (`GoFishNode.chosenBy`): a wrap in one alternative is no wrap of
+ * another, and one drawn for many items is a wrap of each.
  */
 export async function applyWraps(
   root: GoFishNode,
-  line: Straightline
+  session: RenderSession,
+  place = ""
 ): Promise<void> {
-  const visit = async (
-    n: GoFishNode,
-    path: string,
-    solve: string
-  ): Promise<void> => {
+  const line = session.straightline!;
+  const found: { n: GoFishNode; id: string }[] = [];
+  const visit = (n: GoFishNode, path: string): void => {
     const by = n.chosenBy?.[n.chosenBy.length - 1];
-    if (by !== undefined) path = `${by.id}:${by.taken}/`;
-    if (n.costBox?.solve !== undefined) solve = n.costBox.solve;
+    // The name of what is in an alternative starts with it
+    // (`Straightline.inside`).
+    if (by !== undefined) path = `${by.id}:${by.taken}/${path}`;
     // Its parts first: a wrap puts them in rows, which moves them in the tree.
-    for (const [i, c] of n.children.entries())
-      if (c instanceof GoFishNode) await visit(c, `${path}${i}.`, solve);
-    if (n.wrapRequest !== undefined) await wrapNode(n, line, path, solve);
+    n.children.forEach((c, i) => {
+      if (c instanceof GoFishNode) visit(c, `${path}${i}.`);
+    });
+    if (n.wrapRequest !== undefined) found.push({ n, id: path });
   };
-  await visit(root, "", WHOLE);
+  visit(root, place);
+  for (const { n, id } of found) await wrapNode(n, line, id);
+  if (found.length > 0) (session.wraps ??= []).push(...found.map(({ n }) => n));
 }
+
+/** Which child each node from the root down to `n` is. */
+export const placeInTree = (n: GoFishNode): string =>
+  n.parent === undefined
+    ? ""
+    : `${placeInTree(n.parent)}.${n.parent.indexOfChild(n) ?? 0}`;

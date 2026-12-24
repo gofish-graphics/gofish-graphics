@@ -26,7 +26,7 @@ import {
 import * as Serialize from "../serialize";
 import { inferColor } from "../ast/channels";
 import { datum } from "../ast/data";
-import { firstPassing, Straightline } from "../ast/choice/firstFit";
+import { search, Straightline } from "../ast/choice/firstFit";
 import {
   collectLabelBoxes,
   layoutPasses,
@@ -87,7 +87,7 @@ const pickRows = async (
     c === "hidden"
       ? []
       : row(depth === 0 ? 6 : 2, spec[0], spec[1], -(c ?? 0), depth * 200);
-  const result = await firstPassing(
+  const result = await search(
     new Straightline(),
     async (line) => {
       const session = { straightline: line } as RenderSession;
@@ -107,8 +107,7 @@ const pickRows = async (
         boxes: [...draw(a, inner, 0), ...draw(b, outer, 1)],
       };
     },
-    (r) => scoreLabels(r.boxes),
-    (s) => s[1] === 0
+    { score: (r) => scoreLabels(r.boxes), passes: (s) => s[1] === 0 }
   );
   return result.picks;
 };

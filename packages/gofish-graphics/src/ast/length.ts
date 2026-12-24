@@ -111,6 +111,10 @@ export const atLeast = (n: number): LengthValue => {
   return new LengthValue(undefined, undefined, undefined, undefined, n);
 };
 
+/** `n` pixels and `k` shares of what is left (`Slack.even()`). */
+export const frAtLeast = (k: number, n: number): LengthValue =>
+  new LengthValue(undefined, undefined, k, undefined, n);
+
 /** The least size of the length `v` when it is a loose gap. */
 export const leastOf = (v: unknown): number | undefined =>
   isLength(v) ? (v as LengthFields).least : undefined;

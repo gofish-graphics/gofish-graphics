@@ -167,6 +167,23 @@ interface ParsedPosition {
   align: LabelAlignment;
 }
 
+/** The axis an edge of a box is an end of. */
+export const edgeAxis = (edge: LabelEdge): 0 | 1 =>
+  edge === "left" || edge === "right" ? 0 : 1;
+
+/** The axis a label beside its mark or in it takes room along, and whether it
+ *  is in it. A placement found by a search, or at an outline, has none. */
+export function labelAlong(
+  placement: LabelPlacement | "outline"
+): { axis: 0 | 1; inset: boolean } | undefined {
+  if (typeof placement !== "string" || placement === "outline")
+    return undefined;
+  const { side, edge } = parseLabelPosition(placement);
+  const inset = side === "inset";
+  // The center has no edge. A bare "outset" is at the top.
+  return { inset, axis: edge !== null ? edgeAxis(edge) : inset ? 0 : 1 };
+}
+
 /** Parse a position string into its three dimensions. */
 export function parseLabelPosition(position: LabelPosition): ParsedPosition {
   if (position === "center")

@@ -33,6 +33,7 @@ import {
   type LabelPlacement,
   type LabelPosition,
   type LabelSpec,
+  edgeAxis,
   parseLabelPosition,
   resolveLabelText,
 } from "./labelPlacement";
@@ -247,7 +248,7 @@ function crossAlignAnchor(
   yDirection: AxisDirection
 ): AlignAnchor {
   if (align === "center") return "middle";
-  const yCross = edge === "left" || edge === "right";
+  const yCross = edgeAxis(edge) === 0;
   return orientSide(align, yCross ? yDirection : 1);
 }
 
@@ -279,7 +280,7 @@ function buildLabelConstraints(
   const { side, edge: rawEdge, align } = parseLabelPosition(positionStr);
   const edge = rawEdge ?? "top";
   const offset = offsetOpt ?? DEFAULT_OFFSET;
-  const dir: "x" | "y" = edge === "left" || edge === "right" ? "x" : "y";
+  const dir: "x" | "y" = edgeAxis(edge) === 0 ? "x" : "y";
   const crossDim: "x" | "y" = dir === "x" ? "y" : "x";
   const mainAnchor = edgeAnchor(edge, yDirection);
   const cs: any[] = [];
@@ -351,7 +352,7 @@ function labelMoves(
   const { side, edge: rawEdge, align } = parseLabelPosition(positionStr);
   const edge = rawEdge ?? "top";
   const offset = offsetOpt ?? DEFAULT_OFFSET;
-  const main = edge === "left" || edge === "right" ? 0 : 1;
+  const main = edgeAxis(edge);
   // A side in the constraints' axis order, as a direction of the frame.
   const toward = (axis: number, anchor: AlignAnchor): [number, number] => {
     const s = anchor === "end" ? 1 : -1;

@@ -1703,16 +1703,18 @@ export function layer<T>(
     (d, key, given) => {
       const context = markContext(given);
       const line = context.straightline;
-      const build = () => laidOver(children, d, key, context);
       return cost !== undefined && line !== undefined
-        ? line.solving(build)
-        : build();
+        ? line.solving(() =>
+            laidOver(children, d, key, context, line.solvingFor)
+          )
+        : laidOver(children, d, key, context);
     };
   const laidOver = async (
     children: readonly MarkChild[],
     d: T,
     key: string | number | undefined,
-    given: LayerContext
+    given: LayerContext,
+    solve?: string
   ): Promise<GoFishNode> => {
     // A layer establishes its OWN name scope: `.name(...)` registrations of
     // its children go into a registry nested in the enclosing one
@@ -1748,7 +1750,7 @@ export function layer<T>(
     node.datum = datumOfInput(d as unknown[]);
     // Its `.relate()` clauses are resolved in the same context.
     node._names = sharedContext;
-    node.costBox = { cost, solve: given.straightline?.solvingFor };
+    node.costBox = { solve, cost };
     return node;
   };
   // Each child is applied to the layer's own input.

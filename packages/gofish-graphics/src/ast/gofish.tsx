@@ -79,13 +79,7 @@ import {
 import { layoutPasses, scoreLayout } from "./choice/score";
 import { settling } from "./choice/settle";
 import { finishedCharge } from "./choice/finishedCost";
-import {
-  applyWraps,
-  checkWrap,
-  solveOf,
-  wrapNode,
-  type Wrap,
-} from "./choice/wrap";
+import { applyWraps, checkWrap, wrapNode, type Wrap } from "./choice/wrap";
 import { thinTicks } from "./axes/thinTicks";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
 import {
@@ -712,14 +706,14 @@ export async function layout(
     sides: [read[0].side, read[1].side],
     labelSettings: labelRowSettingsOf(read, contexts.session),
     labelFit: [read[0].fit, read[1].fit],
-    wrapLabel: (label, id, around) => {
+    wrapLabel: (label, id) => {
       const line = contexts.session.straightline;
       if (line === undefined)
         throw new Error(
           "label.wrap is settled by the render: lay the chart out with " +
             "runLayout(), gofish(), or a chart builder's .render(...)."
         );
-      void wrapNode(label, line, id, solveOf(around));
+      void wrapNode(label, line, id);
     },
     perLevel,
   });
@@ -936,8 +930,7 @@ export async function layout(
         ? undefined
         : {
             space: rootSpaces[axis],
-            tiedUnit: () =>
-              keyedDomains.tiedUnitOf(root, axis) ?? root.tiedShares(),
+            tiedUnit: () => root.tiedUnit(axis),
             claim,
             box: given[axis] ?? rootSizes[axis].px,
             sigma: scope.sigma,
@@ -969,10 +962,10 @@ export async function layout(
     given[0] ?? rootSizes[0].px,
     given[1] ?? rootSizes[1].px,
   ] as const;
-  // Where an `fr` is one length on both axes (`tiedShares`), what is laid out
+  // Where an `fr` is one length on both axes (`tiesShares`), what is laid out
   // by its room gets the room that length leaves it.
   const room =
-    equalized !== undefined && root.tiedShares() !== undefined
+    equalized !== undefined && root.tiesShares()
       ? ([rootSizes[0].px, rootSizes[1].px] as const)
       : given;
   const layoutW =
@@ -1524,7 +1517,7 @@ async function layoutOnce(
     // this same pipeline (`layout`, which runs no color pass of its own)
     // once the gradients are fit, and lowered into one tile (`ast/paint.ts`).
     const root = await child;
-    await applyWraps(root, line);
+    await applyWraps(root, session);
     root.setRenderSession(session);
     const paints = root.resolveColorScale();
 

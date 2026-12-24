@@ -70,8 +70,8 @@ import {
 } from "../calendar";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import type { ResolvedFont } from "../font";
-import type { Wrap } from "../choice/wrap";
-import { inRootFrame } from "../choice/score";
+import { placeInTree, type Wrap } from "../choice/wrap";
+import { edgeInRoot } from "../_ref";
 
 /**
  * Axis elaboration: turn an inferred axis into ordinary GoFish shapes +
@@ -223,18 +223,6 @@ function labelPlacement(
     anchor: orientSide(nearIsLower ? "end" : "start", direction),
   };
 }
-
-/** Which child each node from the root down to `n` is. */
-const placeInTree = (n: GoFishNode): string =>
-  n.parent === undefined
-    ? ""
-    : `${placeInTree(n.parent)}.${n.parent.indexOfChild(n) ?? 0}`;
-
-/** Where an edge of a laid-out node is on an axis, in the root's frame. */
-const edgeOf = (n: GoFishNode, dim: 0 | 1, edge: 0 | 1): number => {
-  const at = n.parent === undefined ? 0 : inRootFrame(n.parent, [0, 0])[dim];
-  return at + ((edge === 0 ? n.dims[dim].min : n.dims[dim].max) ?? 0);
-};
 
 const cross = (dim: 0 | 1): 0 | 1 => (1 - dim) as 0 | 1;
 const crossName = (dim: 0 | 1) => axisName(cross(dim));
@@ -930,7 +918,7 @@ function elaborateOrdinalAxis(
                 : "start"),
         wrap: fit?.wrap,
       });
-      label.axisLabel = { dim, kind: "ordinal", ...fit };
+      label.axisLabel = { dim, kind: "ordinal", spacing: fit?.spacing };
       if (label.wrapRequest !== undefined) wrapLabel(label, r);
       return label;
     });
@@ -941,8 +929,11 @@ function elaborateOrdinalAxis(
   // content it sits.
   const boxes = levels.map((level, k) =>
     runs[k].map(([i], r) => {
+      const blocks = labels[k][r]?.wrapRequest?.blocks;
       const { width, height } = estimateLines(
-        labels[k][r]?.textRows?.() ?? [level.groups[i].label],
+        blocks !== undefined && "lines" in blocks
+          ? blocks.lines()
+          : [level.groups[i].label],
         labelFont
       );
       return turnedBox(
@@ -1109,21 +1100,19 @@ function elaborateOrdinalAxis(
     const middle = (r: number) => {
       const [a, b] = runs[k][r];
       return (
-        (edgeOf(slots[a].node, dim, 0) + edgeOf(slots[b].node, dim, 1)) / 2
+        (edgeInRoot(slots[a].node, dim, "min") +
+          edgeInRoot(slots[b].node, dim, "max")) /
+        2
       );
     };
     labels[k].forEach((label, r) => {
       label.axisLabel!.spacing = apart;
-      label.arrangement = {
-        dir: "column",
-        ...label.arrangement,
-        labelRoom: () =>
-          Math.min(
-            ...[r - 1, r + 1]
-              .filter((other) => other in labels[k])
-              .map((other) => Math.abs(middle(other) - middle(r)))
-          ) - apart,
-      };
+      label.axisLabel!.room = () =>
+        Math.min(
+          ...[r - 1, r + 1]
+            .filter((other) => other in labels[k])
+            .map((other) => Math.abs(middle(other) - middle(r)))
+        ) - apart;
     });
   });
 
@@ -1605,8 +1594,7 @@ function elaborationsFor(
         (label, i) =>
           options.wrapLabel?.(
             label,
-            `label.wrap ${axisName(dim)} ${placeInTree(node)}/${i}`,
-            node
+            `label.wrap ${axisName(dim)} ${placeInTree(node)}/${i}`
           )
       );
       refBased.push(axis.elaboration);
@@ -1709,10 +1697,9 @@ export type ChromeOptions = {
   /** How each axis label row is drawn. */
   labelSettings?: LabelRowSettings;
   /** Per dim, how the labels of the category row nearest the plot keep apart,
-   *  and how a label's `wrap` is settled: `id` names it, and `around` is the
-   *  node its axis is of. */
+   *  and how a label's `wrap` is settled: `id` names it. */
   labelFit?: readonly [LabelFit | undefined, LabelFit | undefined];
-  wrapLabel?: (label: GoFishNode, id: string, around: GoFishNode) => void;
+  wrapLabel?: (label: GoFishNode, id: string) => void;
   /** Per-dim per-level options, by depth, nearest the plot first: `levels`,
    *  `label.angle`, `label.align` and `divider` (see `AxisOptions.levels`);
    *  undefined = every level as inferred. */

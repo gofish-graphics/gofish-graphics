@@ -10,7 +10,8 @@
 // RenderSession from here.
 import type { Cost } from "./choice/cost";
 import type { WrapRequest } from "./choice/wrap";
-import type { Arrangement, ChosenLabel, Fit } from "./choice/finishedCost";
+import type { ChosenLabel } from "./choice/chosenLabel";
+import type { Arrangement, Fit } from "./choice/finishedCost";
 import type { Decision, Straightline } from "./choice/firstFit";
 import type { TickRow } from "./axes/thinTicks";
 import type { ScopeRegistry } from "./solver/scopes";
@@ -190,7 +191,7 @@ import type { AxisMap, AxisScale } from "./domain";
 import { envFlag } from "../util";
 import type { AxesOptions, AxisOptions, LegendOptions } from "./gofish";
 import type { GridOptions } from "./axes/coordGuides";
-import type { LabelFit, LabelRow } from "./axes/elaborate";
+import type { LabelRow } from "./axes/elaborate";
 import type { Ring } from "./geometry/ring";
 import type { ChromeRing } from "./elaborationUtils";
 import type { TokenContext } from "./tokenContext";
@@ -657,7 +658,9 @@ export type RenderSession = {
   /** What the render root's content claims on x and y, and the scale it was
    *  laid out at, which a cost reads (`choice/finishedCost.ts`). */
   rootFit?: readonly [Fit | undefined, Fit | undefined];
-  /** The labels whose placement a choice decided (`choice/finishedCost.ts`). */
+  /** The nodes whose parts wrap, once in rows (`choice/wrap.ts`). */
+  wraps?: GoFishNode[];
+  /** The labels whose placement a choice decided (`choice/chosenLabel.ts`). */
   chosenLabels?: ChosenLabel[];
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
@@ -1660,7 +1663,12 @@ export class GoFishNode {
    *  axis it belongs to (`dim`), and whether it labels categories or
    *  continuous ticks (`kind`).
    *  The check of a laid-out result reads them (`choice/score.ts`). */
-  public axisLabel?: Pick<LabelRow, "dim" | "kind"> & LabelFit;
+  public axisLabel?: Pick<LabelRow, "dim" | "kind"> & {
+    /** The least distance from the next label of its axis. */
+    spacing?: number;
+    /** Of one that wraps: the room it has along its axis, once laid out. */
+    room?: () => number;
+  };
   /** Per axis, whether this node reads its place there from refs (an
    *  ordinal axis's label span, which lies along the slots it spans): where
    *  it lands only layout knows, so it is ink there. It draws its box, but
@@ -1748,19 +1756,17 @@ export class GoFishNode {
   /** The decisions whose alternatives this node is, the outermost first: a
    *  choice in a mark position resolved to it (`resolveMarkResult`). */
   public chosenBy?: Decision[];
-  /** Of a text: what it draws, a string for each row. */
-  public textRows?: () => readonly string[];
   /** Set on a node whose parts wrap (`choice/wrap.ts`). */
   public wrapRequest?: WrapRequest;
-  /** Set on a spread and on a wrapped text: how it reads in rows, which a cost
-   *  charges for (`choice/finishedCost.ts`). */
+  /** Set on a spread: how it reads in rows, which a cost charges for
+   *  (`choice/finishedCost.ts`). */
   public arrangement?: Arrangement;
   /** Set on a text whose size is `fr`: the size it found, once measured. */
   public textScale?: number;
   /** Set on the box of a chart or a layer: a box a cost charges for
-   *  (`choice/cost.ts`). `cost` is the one it states, if any, which makes it
-   *  the root of the solve named `solve` (`Straightline.solving`). */
-  public costBox?: { cost?: Cost; solve?: string };
+   *  (`choice/cost.ts`). `solve` names the solve it is the root of, if it is
+   *  the root of one (`Straightline.solving`), and `cost` is that solve's. */
+  public costBox?: { solve?: string; cost?: Cost };
   /** Set on a ROOT node by the surface that built it (a chart builder, a
    *  mark, or a component thunk): the straightline spec it was built as
    *  (`choice/firstFit.ts`), and how to build the chart again, fresh and
@@ -3347,30 +3353,34 @@ export class GoFishNode {
   }
 
   /**
-   * The unit both axes of this scope are in, when its `fr` is one length: a
-   * wrapped spread in it has parts of `fr` by `fr`, whose rows and columns are
-   * the same cells, so a cell keeps its shape however the rows break
-   * (`choice/wrap.ts`). Elsewhere each axis has an `fr` of its own.
+   * Whether an `fr` of this scope is one length on both axes: a wrapped spread
+   * in it has parts of `fr` by `fr`, whose rows and columns are the same cells,
+   * so a cell keeps its shape however the rows break (`choice/wrap.ts`).
+   * Elsewhere each axis has an `fr` of its own.
    */
-  public tiedShares(): "fr" | undefined {
+  public tiesShares(): boolean {
     const isCell = (c: GoFishAST): boolean =>
       c instanceof GoFishNode &&
-      ([0, 1] as const).every((axis) => c.shareWeight(axis) !== undefined);
-    const looks = (n: GoFishNode): boolean =>
-      (n.wrapRequest !== undefined &&
-        n.arrangement?.dir === "column" &&
-        n.children.some(
-          (row) => row instanceof GoFishNode && row.children.some(isCell)
-        )) ||
-      n.children.some(
-        (c) =>
-          c instanceof GoFishNode && !c.isScope(0) && !c.isScope(1) && looks(c)
+      ([0, 1] as const).every(
+        (axis) => c.shareWeight(axis) !== undefined && c.scopeOf(axis) === this
       );
-    return looks(this) ? "fr" : undefined;
+    return (this.tryGetRenderSession()?.wraps ?? []).some(
+      ({ wrapRequest }) =>
+        "nodes" in wrapRequest!.blocks && wrapRequest!.blocks.nodes.some(isCell)
+    );
+  }
+
+  /** The unit both axes of this scope map alone, if they do: one of its data,
+   *  or an `fr` that is one length ({@link tiesShares}). */
+  public tiedUnit(axis: 0 | 1): string | undefined {
+    return (
+      this.tryGetRenderSession()?.keyedDomains?.tiedUnitOf(this, axis) ??
+      (this.tiesShares() ? "fr" : undefined)
+    );
   }
 
   /** The weight `k` of this node's own size on `axis`, when it is `fr(k)`. */
-  private shareWeight(axis: 0 | 1): number | undefined {
+  public shareWeight(axis: 0 | 1): number | undefined {
     const len = this.lengthOn(axis);
     return len === undefined ? undefined : frWeight(len);
   }
@@ -3577,8 +3587,7 @@ export class GoFishNode {
    *  `fr(k)`, and 1 for a node with no size of its own. A ring of chrome
    *  has the weight of the box it dresses ({@link sizedOn}). */
   public flexWeight(axis: 0 | 1): number {
-    const len = this.dressedBox().lengthOn(axis);
-    return (len === undefined ? undefined : frWeight(len)) ?? 1;
+    return this.dressedBox().shareWeight(axis) ?? 1;
   }
 
   /** Its own box on `axis` ({@link ownDims}) with the size it fixes for

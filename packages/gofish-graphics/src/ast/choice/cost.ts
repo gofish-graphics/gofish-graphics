@@ -84,6 +84,19 @@ export type Cost = readonly CostTerm[];
  *  (`finishedCharge`). */
 export type Charge = readonly number[];
 
+/** A lexicographic score: compare the first entry, then the second, and so
+ *  on. Lower is better. */
+export type Score = readonly number[];
+
+/** Negative when `a` is better than `b`, positive when worse, 0 when equal. */
+export function compareScores(a: Score, b: Score): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
 /** Negative when `a` costs less than `b`. Differences of rounding are none. */
 export function compareCharges(a: Charge, b: Charge): number {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
@@ -275,13 +288,17 @@ export function checkCost(cost: unknown, what: string): Cost | undefined {
   return cost as Cost;
 }
 
+/** The solver has no answer: something in the layout has no description, there
+ *  are too many layouts to compare, or a term of the cost cannot take a length
+ *  with a scale in it. The straightline specs are then laid out one by one. */
+export class CannotSettle extends Error {}
+
 /** A charge that may have a scale in it, checked: a term that did arithmetic
  *  on such a length got no number. */
-export class NoNumber extends Error {}
 export const checkedCharge = (f: Len): Len => {
   const bad = isNumber(f) ? Number.isNaN(f) : Number.isNaN(lenAt(f, 1));
   if (bad || (!isNumber(f) && typeof f !== "object") || f === undefined)
-    throw new NoNumber(
+    throw new CannotSettle(
       "a term of the cost cannot take a length with a scale in it"
     );
   return f;
