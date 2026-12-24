@@ -237,6 +237,41 @@ layer([first_fit([waffle(cols) for cols in range(12, 0, -1)])])`,
   ]
 )}
 ${await ex(
+  "dots",
+  "A quantile dot plot",
+  [
+    ["420 by 170 px, dots 1.1 minutes wide", "img/quantile-dots-420.svg", 442],
+    ["240 by 170 px, 1.4 minutes", "img/quantile-dots-240.svg", 262],
+    ["420 by 90 px, half a minute", "img/quantile-dots-short.svg", 442],
+  ],
+  [
+    "Minutes until the bus comes, as 50 equally likely times. This one is also drawn by GoFish on main, with `firstFit`. A dot is as wide as its bin, so wider bins give larger dots and also taller stacks. The best bin is the widest whose stacks fit, which is what ggdist looks for.",
+  ],
+  `const dots = (width) =>
+  chart(buses, { axes: { x: true } }).flow(
+    // each time moves to the middle of its bin
+    derive((rows) => rows.map((d) => ({ minutes: (Math.floor(d.minutes / width) + 0.5) * width }))),
+    scatter({ by: "minutes", x: "minutes", alignment: "end" }),
+    spread({ dir: "y", spacing: 0 })
+  ).mark(ellipse({ w: datum(width), aspectRatio: 1, fill: "steelblue" }));
+
+// 3, 2.9, ..., 0.2 minutes
+const widths = Array.from({ length: 29 }, (_, i) => (30 - i) / 10);
+layer([firstFit(widths.map(dots))]);`,
+  `def dots(width):
+    # each time moves to the middle of its bin
+    bins = derive(lambda rows: [{"minutes": (d["minutes"] // width + 0.5) * width} for d in rows])
+    return chart(buses, axes={"x": True}).flow(bins, scatter(by="minutes", x="minutes", alignment="end"), spread(dir="y", spacing=0)).mark(ellipse(w=datum(width), aspect_ratio=1, fill="steelblue"))
+
+# 3, 2.9, ..., 0.2 minutes
+layer([first_fit([dots((30 - i) / 10) for i in range(29)])])`,
+  [
+    "It is the waffle with a number axis turned on its side. There a cell is as tall as its row is worth. Here a dot is as wide as its bin.",
+    "ggdist halves its way to the bin, which assumes that wider bins never make shorter stacks. That is not always so, since the edges of the bins move. Trying the widths in order does not need it.",
+    "ggdist lets a bin start at a data value (Wilkinson's rule). These bins have even edges. Either rule goes in the `derive`.",
+  ]
+)}
+${await ex(
   "type",
   "The largest type that fits",
   "type",
@@ -402,6 +437,36 @@ best_fit([tree(fish_families, width) for width in [180, 110, 70]])`,
   [
     '`Spacing.contour` and the constraints inside `under` are sketches from <a href="https://claude.ai/artifact/JDLfHPePJ1GkP6GuVjXDHg">Layouts in User Space</a>. The links are left out.',
     "This picture is not from the solver. A short script places one tree for each width by d3's rule and picks the best.",
+  ]
+)}
+${await ex(
+  "panels",
+  "Small multiples in a row or a column",
+  [
+    ["620 by 190 px, a row", "img/panels-620.svg", 642],
+    ["480 by 620 px, a column", "img/panels-480.svg", 330],
+    ["480 by 620 px, what firstFit picks", "img/panels-480-row.svg", 330],
+  ],
+  [
+    "At 480 by 620 px both a row and a column fit, so `firstFit` stays with the row, and its panels are tall and thin. The default cost would pick the row too, because its bars are longer. What matters here is the shape of a panel, so this chart brings its own term. It charges nothing for a square panel, and more the further a panel is from square.",
+  ],
+  `const square = {
+  box: ({ root, width, height }) => (root ? 0 : Math.abs(Math.log(width / height))),
+};
+
+layer({ cost: [Cost.overflow(), square] }, [
+  bestFit([
+    spread({ dir: "x", spacing: 24 }, lakes.map(panel)),
+    spread({ dir: "y", spacing: 24 }, lakes.map(panel)),
+  ]),
+]);`,
+  `def square(box):
+    return 0 if box.root else abs(math.log(box.width / box.height))
+
+layer([best_fit([spread([panel(lake) for lake in lakes], dir="x", spacing=24), spread([panel(lake) for lake in lakes], dir="y", spacing=24)])], cost=[Cost.overflow(), {"box": square}])`,
+  [
+    "GoFish drew each picture, but the choice of the column is worked out by hand. The two larger ones are shown at two thirds of their size. At 480 by 620 px a panel is 144 by 620 in the row, which costs 1.5, and 480 by 191 in the column, which costs 0.9. At 620 by 190 px the row's panels are nearly square and cost nothing.",
+    "The term charges for every box that is not the root. How a term names the boxes it means is not designed yet.",
   ]
 )}
 <section class="prose-w">

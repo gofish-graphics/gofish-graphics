@@ -3436,6 +3436,73 @@
             </ul>
           </div>
         </article>
+        <article class="ex" id="bf-dots">
+          <header><h3>A quantile dot plot</h3></header>
+          <div class="caption">
+            <p>
+              Minutes until the bus comes, as 50 equally likely times. This one
+              is also drawn by GoFish on main, with <code>firstFit</code>. A dot
+              is as wide as its bin, so wider bins give larger dots and also
+              taller stacks. The best bin is the widest whose stacks fit, which
+              is what ggdist looks for.
+            </p>
+          </div>
+          <div class="plate bf">
+            <figure class="bf-p">
+              <figcaption>420 by 170 px, dots 1.1 minutes wide</figcaption>
+              <img
+                src="img/quantile-dots-420.svg"
+                width="442"
+                alt="A quantile dot plot, 420 by 170 px, dots 1.1 minutes wide"
+              />
+            </figure>
+            <figure class="bf-p">
+              <figcaption>240 by 170 px, 1.4 minutes</figcaption>
+              <img
+                src="img/quantile-dots-240.svg"
+                width="262"
+                alt="A quantile dot plot, 240 by 170 px, 1.4 minutes"
+              />
+            </figure>
+            <figure class="bf-p">
+              <figcaption>420 by 90 px, half a minute</figcaption>
+              <img
+                src="img/quantile-dots-short.svg"
+                width="442"
+                alt="A quantile dot plot, 420 by 90 px, half a minute"
+              />
+            </figure>
+          </div>
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">const dots = (width) =&gt;</span><span class="ln">  chart(buses, { axes: { x: true } })</span><span class="ln">    .flow(</span><span class="ln">      // each time moves to the middle of its bin</span><span class="ln">      derive((rows) =&gt;</span><span class="ln">        rows.map((d) =&gt; ({</span><span class="ln">          minutes: (Math.floor(d.minutes / width) + 0.5) * width,</span><span class="ln">        }))</span><span class="ln">      ),</span><span class="ln">      scatter({ by: "minutes", x: "minutes", alignment: "end" }),</span><span class="ln">      spread({ dir: "y", spacing: 0 })</span><span class="ln">    )</span><span class="ln">    .mark(ellipse({ w: datum(width), aspectRatio: 1, fill: "steelblue" }));</span><span class="ln"></span><span class="ln">// 3, 2.9, ..., 0.2 minutes</span><span class="ln">const widths = Array.from({ length: 29 }, (_, i) =&gt; (30 - i) / 10);</span><span class="ln">layer([firstFit(widths.map(dots))]);</span></code></pre>
+          <details class="py">
+            <summary>Python</summary>
+            <pre
+              class="code"
+            ><code data-lang="python"><span class="ln">def dots(width):</span><span class="ln">    # each time moves to the middle of its bin</span><span class="ln">    bins = derive(</span><span class="ln">        lambda rows: [</span><span class="ln">            {"minutes": (d["minutes"] // width + 0.5) * width} for d in rows</span><span class="ln">        ]</span><span class="ln">    )</span><span class="ln">    return (</span><span class="ln">        chart(buses, axes={"x": True})</span><span class="ln">        .flow(</span><span class="ln">            bins,</span><span class="ln">            scatter(by="minutes", x="minutes", alignment="end"),</span><span class="ln">            spread(dir="y", spacing=0),</span><span class="ln">        )</span><span class="ln">        .mark(ellipse(w=datum(width), aspect_ratio=1, fill="steelblue"))</span><span class="ln">    )</span><span class="ln"></span><span class="ln"></span><span class="ln"># 3, 2.9, ..., 0.2 minutes</span><span class="ln">layer([first_fit([dots((30 - i) / 10) for i in range(29)])])</span></code></pre>
+          </details>
+          <div class="note">
+            <ul>
+              <li>
+                It is the waffle with a number axis turned on its side. There a
+                cell is as tall as its row is worth. Here a dot is as wide as
+                its bin.
+              </li>
+              <li>
+                ggdist halves its way to the bin, which assumes that wider bins
+                never make shorter stacks. That is not always so, since the
+                edges of the bins move. Trying the widths in order does not need
+                it.
+              </li>
+              <li>
+                ggdist lets a bin start at a data value (Wilkinson's rule).
+                These bins have even edges. Either rule goes in the
+                <code>derive</code>.
+              </li>
+            </ul>
+          </div>
+        </article>
         <article class="ex" id="bf-type">
           <header><h3>The largest type that fits</h3></header>
           <div class="caption">
@@ -4836,6 +4903,70 @@
               <li>
                 This picture is not from the solver. A short script places one
                 tree for each width by d3's rule and picks the best.
+              </li>
+            </ul>
+          </div>
+        </article>
+        <article class="ex" id="bf-panels">
+          <header><h3>Small multiples in a row or a column</h3></header>
+          <div class="caption">
+            <p>
+              At 480 by 620 px both a row and a column fit, so
+              <code>firstFit</code> stays with the row, and its panels are tall
+              and thin. The default cost would pick the row too, because its
+              bars are longer. What matters here is the shape of a panel, so
+              this chart brings its own term. It charges nothing for a square
+              panel, and more the further a panel is from square.
+            </p>
+          </div>
+          <div class="plate bf">
+            <figure class="bf-p">
+              <figcaption>620 by 190 px, a row</figcaption>
+              <img
+                src="img/panels-620.svg"
+                width="642"
+                alt="Small multiples in a row or a column, 620 by 190 px, a row"
+              />
+            </figure>
+            <figure class="bf-p">
+              <figcaption>480 by 620 px, a column</figcaption>
+              <img
+                src="img/panels-480.svg"
+                width="330"
+                alt="Small multiples in a row or a column, 480 by 620 px, a column"
+              />
+            </figure>
+            <figure class="bf-p">
+              <figcaption>480 by 620 px, what firstFit picks</figcaption>
+              <img
+                src="img/panels-480-row.svg"
+                width="330"
+                alt="Small multiples in a row or a column, 480 by 620 px, what firstFit picks"
+              />
+            </figure>
+          </div>
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">const square = {</span><span class="ln">  box: ({ root, width, height }) =&gt;</span><span class="ln">    root ? 0 : Math.abs(Math.log(width / height)),</span><span class="ln">};</span><span class="ln"></span><span class="ln">layer({ cost: [Cost.overflow(), square] }, [</span><span class="ln">  bestFit([</span><span class="ln">    spread({ dir: "x", spacing: 24 }, lakes.map(panel)),</span><span class="ln">    spread({ dir: "y", spacing: 24 }, lakes.map(panel)),</span><span class="ln">  ]),</span><span class="ln">]);</span></code></pre>
+          <details class="py">
+            <summary>Python</summary>
+            <pre
+              class="code"
+            ><code data-lang="python"><span class="ln">def square(box):</span><span class="ln">    return 0 if box.root else abs(math.log(box.width / box.height))</span><span class="ln"></span><span class="ln"></span><span class="ln">layer(</span><span class="ln">    [</span><span class="ln">        best_fit(</span><span class="ln">            [</span><span class="ln">                spread([panel(lake) for lake in lakes], dir="x", spacing=24),</span><span class="ln">                spread([panel(lake) for lake in lakes], dir="y", spacing=24),</span><span class="ln">            ]</span><span class="ln">        )</span><span class="ln">    ],</span><span class="ln">    cost=[Cost.overflow(), {"box": square}],</span><span class="ln">)</span></code></pre>
+          </details>
+          <div class="note">
+            <ul>
+              <li>
+                GoFish drew each picture, but the choice of the column is worked
+                out by hand. The two larger ones are shown at two thirds of
+                their size. At 480 by 620 px a panel is 144 by 620 in the row,
+                which costs 1.5, and 480 by 191 in the column, which costs 0.9.
+                At 620 by 190 px the row's panels are nearly square and cost
+                nothing.
+              </li>
+              <li>
+                The term charges for every box that is not the root. How a term
+                names the boxes it means is not designed yet.
               </li>
             </ul>
           </div>
