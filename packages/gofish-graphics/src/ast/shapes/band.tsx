@@ -34,7 +34,6 @@ import {
   reverseSegment,
   segment,
   transformPath,
-  type Path,
   type PathSegment,
   type PathTrace,
   type Point,
