@@ -24,6 +24,7 @@ import {
   scatter,
   selectAll,
   spread,
+  table,
   time,
 } from "../lib";
 import * as Bin from "../families/binning";
@@ -166,6 +167,33 @@ for (const [name, pair] of Object.entries(pairs))
     const [a, b] = [await drawn(one), await drawn(each)];
     check(`${name}: ${n} rows draw the same items`, sameDrawing(a, b));
   }
+
+// An axis nothing gives a length to: a spread or a table of scatters, and a
+// coordinate space, drawn with no size of their own.
+for (const [name, options, before] of [
+  ["a spread", {}, [spread({ by: "k", dir: "x" })]],
+  ["a table", {}, [table({ by: { x: "k", y: "yr" } })]],
+  ["polar", { coord: Coord.polar() }, []],
+  ["wavy", { coord: Coord.wavy() }, []],
+] as [string, any, any[]][])
+  for (const size of [{}, { w: 300 }, { h: 200 }])
+    for (const mark of [circle({ r: "v" }), rect({ w: 4, h: 3 })]) {
+      const draw = async (m: any) => {
+        const spec = chart(some, options) as any;
+        const doc = await spec
+          .flow(...before, at)
+          .mark(m)
+          .toDisplayList({ axes: false, ...size });
+        const { w, h } = doc.viewport;
+        // The viewport as one more item, so that it is compared too.
+        const page = { kind: "rect", x: 0, y: 0, w, h } as Item;
+        return [page, ...items(doc)];
+      };
+      check(
+        `${name} sized ${JSON.stringify(size)} draws the same items`,
+        sameDrawing(await draw(mark), await draw((mark as any).name("m")))
+      );
+    }
 
 /* ------------------------ the nodes, and the items ----------------------- */
 
