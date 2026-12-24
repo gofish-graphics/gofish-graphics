@@ -46,6 +46,35 @@ shape, [Legend](#legend) for `legend`, and [Scales](#scales) for `scales`
 
 Returns a `ChartBuilder<T>` with [`.flow()`](/js/api/core/flow), [`.mark()`](/js/api/core/mark), [`.render()`](/js/api/core/render), [`.zOrder()`](#zorder), and [`.name()`](#name) methods.
 
+## When the data is read again
+
+A chart that reads an [input](/js/reactivity), such as `pointer()` or a
+`signal()`, is drawn again when the input changes. The parts of the chart that
+read the input get its new value. The rest keep what they gave before: a
+`derive`, a `filter` or a channel function that reads no input is not called
+again unless the rows it is given are new. So a row added to `data` in place,
+or a plain variable changed outside the chart, does not show until `.render()`
+is called again. A value held in a [`signal()`](/js/reactivity) does.
+
+```ts
+const least = signal(20);
+
+chart(seafood)
+  .flow(
+    filter((d) => d.count > least()), // called again when `least` changes
+    derive((rows) => rows.map((r) => ({ ...r, tons: r.count / 1000 }))), // called again for the new rows
+    spread({ by: "lake", dir: "x" })
+  )
+  .mark(rect({ h: "tons" }))
+  .render(container, { w: 400, h: 250 });
+
+least.set(50); // the chart changes
+seafood.push(row); // the chart does not change
+```
+
+A chart made inside a component function, `() => chart(...)`, is made anew each
+time the function runs, so all of its functions are called again.
+
 ## Arrow tables
 
 `data` may be an [Apache Arrow](https://arrow.apache.org/docs/js/) table, such

@@ -43,6 +43,10 @@ derive((rows) => [...rows].sort((a, b) => a.count - b.count));
 derive((rows) => rows.map((r) => ({ ...r, count: r.count * 2 })));
 ```
 
+When an [input](/js/reactivity) changes, `fn` is called again if it reads one or
+if its rows are new. See
+[When the data is read again](/js/api/core/chart#when-the-data-is-read-again).
+
 `derive` takes no options:
 
 ::: gofish-ref derive

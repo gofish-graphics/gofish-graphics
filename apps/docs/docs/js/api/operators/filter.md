@@ -53,6 +53,10 @@ The result carries the input's [column types](/js/api/core/typed) over as
 they are, since its rows are the input's rows. The row a predicate is given is
 read-only.
 
+When an [input](/js/reactivity) changes, `predicate` is called again if it reads
+one or if its rows are new. See
+[When the data is read again](/js/api/core/chart#when-the-data-is-read-again).
+
 ## Examples
 
 ```ts
