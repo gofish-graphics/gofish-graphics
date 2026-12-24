@@ -313,7 +313,9 @@ layout pipeline:
    position (`canvasHits.ts`): a grid of cells (`grid.ts`), made at the first event over the
    canvas, lists the boxes and the line segments that reach into each, and the
    topmost whose fill or stroke is under the pointer is the hit, as the browser has
-   it for the same items in SVG. A chart with [layers](/internals/core/rendering#layers-svg-and-canvas)
+   it for the same items in SVG. A label is hit anywhere in the box of its line,
+   turned with it, and not by its glyphs or its halo, as a `<text>` is.
+   A chart with [layers](/internals/core/rendering#layers-svg-and-canvas)
    is searched from the top (`elementsFromPoint`), through the blank part of an
    svg to the canvas under it. An item's id is the uid of its node, and
    the row after it for a mark that [holds

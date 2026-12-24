@@ -12,19 +12,22 @@
  */
 import {
   scratch,
+  takeFont,
   takePen,
   traceBox,
   tracePolyline,
   type CanvasDrawing,
   type Pen,
 } from "../ast/displayList/canvasInk";
+import { turnPoint, turnedBox } from "../ast/geometry/plane";
 import { BoxGrid, type Box } from "./grid";
 
 /** An item under a point, and which of its rows, for one that holds them. */
 export type CanvasHit = { item: CanvasDrawing["item"]; index: number };
 
-/** A part of a drawing a cell lists: a box, a segment of a line, or a whole
- *  path. The box around it is written to `out`, and `isOn` tells exactly. */
+/** A part of a drawing a cell lists: a box, a label, a segment of a line, or a
+ *  whole path. The box around it is written to `out`, and `isOn` tells exactly
+ *  for a point in that box. */
 type Parts = {
   item: CanvasDrawing["item"];
   count: number;
@@ -133,6 +136,7 @@ function partsOf(
       },
     ];
   }
+  if (drawing.kind === "labels") return [labelParts(drawing, ctx)];
   const { pen } = drawing;
   if (!pen.target) return [];
   if (drawing.kind === "path")
@@ -178,6 +182,58 @@ function partsOf(
     });
   }
   return out;
+}
+
+/**
+ * The labels of a drawing. A browser does not read the glyphs of a text: a
+ * pointer is on it anywhere in the box of its line, as wide as the text and as
+ * high as the font, turned with it. A halo adds nothing. Chromium takes the
+ * pointer as a square pixel whose top left corner is the point, turned with the
+ * text too, and the pointer is on the text when that pixel meets the box. So a
+ * text is hit from up to a pixel before it or above it.
+ */
+function labelParts(
+  {
+    item,
+    labels: { x, y, rotate, styleOf, font },
+    texts,
+    pens,
+  }: Extract<CanvasDrawing, { kind: "labels" }>,
+  ctx: CanvasRenderingContext2D
+): Parts {
+  takeFont(ctx, font);
+  const widths = Float64Array.from(texts, (t) => ctx.measureText(t).width);
+  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } =
+    ctx.measureText("");
+  return {
+    item,
+    count: texts.length,
+    bounds: (i, out) => {
+      const { minX, maxX, minY, maxY } = turnedBox(
+        { minX: -1, maxX: widths[i], minY: -ascent - 1, maxY: descent },
+        rotate?.[i] ?? 0
+      );
+      out.x0 = x[i] + minX;
+      out.y0 = y[i] + minY;
+      out.x1 = x[i] + maxX;
+      out.y1 = y[i] + maxY;
+    },
+    isOn: (i, px, py) => {
+      const { target, fill, stroke } = pens[styleOf[i]];
+      if (!target || (fill === undefined && stroke === undefined)) return false;
+      const [along, down] = turnPoint(
+        [px - x[i], py - y[i]],
+        -(rotate?.[i] ?? 0)
+      );
+      return (
+        widths[i] > 0 &&
+        along >= -1 &&
+        along <= widths[i] &&
+        down >= -ascent - 1 &&
+        down <= descent
+      );
+    },
+  };
 }
 
 /** `path` as one part, which may reach anywhere in the chart. */

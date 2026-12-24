@@ -10,10 +10,12 @@
  */
 import { onCleanup } from "solid-js";
 import {
+  takeFont,
   takePen,
   traceBox,
   tracePolyline,
   type CanvasDrawing,
+  type Pen,
 } from "./canvasInk";
 
 /** The most pixels a canvas may have on a side and in all, so that every
@@ -85,37 +87,79 @@ function onRatioChange(f: () => void): void {
 function draw(ctx: CanvasRenderingContext2D, drawing: CanvasDrawing): void {
   if (drawing.kind === "boxes") {
     const { boxes, pens } = drawing;
-    let held: number | undefined;
-    for (let i = 0; i < boxes.styleOf.length; i++) {
-      const code = boxes.styleOf[i];
-      const pen = pens[code];
-      if (code !== held) takePen(ctx, pen);
-      held = code;
-      if (pen.fill !== undefined) {
-        traceBox(ctx, boxes, i, pen.inset);
-        ctx.globalAlpha = pen.fillAlpha;
-        ctx.fill();
-      }
-      if (pen.stroke !== undefined) {
-        traceBox(ctx, boxes, i, 0);
-        ctx.globalAlpha = pen.strokeAlpha;
-        ctx.stroke();
-      }
-    }
+    drawEach(ctx, pens, boxes.styleOf, (i, pen) =>
+      ink(ctx, pen, (part) => {
+        traceBox(ctx, boxes, i, part === "fill" ? pen.inset : 0);
+        ctx[part]();
+      })
+    );
+    return;
+  }
+  if (drawing.kind === "labels") {
+    const { labels, pens } = drawing;
+    takeFont(ctx, labels.font);
+    drawEach(ctx, pens, labels.styleOf, (i, pen) =>
+      drawLabel(ctx, drawing, i, pen)
+    );
     return;
   }
   const { pen } = drawing;
   const path = drawing.kind === "path" ? drawing.path : undefined;
   if (drawing.kind === "polyline") tracePolyline(ctx, drawing.points);
   takePen(ctx, pen);
-  if (pen.fill !== undefined) {
-    ctx.globalAlpha = pen.fillAlpha;
-    if (path) ctx.fill(path);
-    else ctx.fill();
-  }
-  if (pen.stroke !== undefined) {
-    ctx.globalAlpha = pen.strokeAlpha;
-    if (path) ctx.stroke(path);
-    else ctx.stroke();
+  ink(ctx, pen, (part) => (path ? ctx[part](path) : ctx[part]()));
+}
+
+/** Have `draw` draw each instance `i` with its pen, `pens[styleOf[i]]`. */
+function drawEach(
+  ctx: CanvasRenderingContext2D,
+  pens: readonly Pen[],
+  styleOf: Uint32Array,
+  draw: (i: number, pen: Pen) => void
+): void {
+  let held: Pen | undefined;
+  for (let i = 0; i < styleOf.length; i++) {
+    const pen = pens[styleOf[i]];
+    if (pen !== held) takePen(ctx, pen);
+    held = pen;
+    draw(i, pen);
   }
 }
+
+/** Draw label `i`, turned about the start of its baseline. */
+function drawLabel(
+  ctx: CanvasRenderingContext2D,
+  { labels, texts }: Extract<CanvasDrawing, { kind: "labels" }>,
+  i: number,
+  pen: Pen
+): void {
+  const text = texts[i];
+  const write = (x: number, y: number) =>
+    ink(ctx, pen, (part) =>
+      part === "fill" ? ctx.fillText(text, x, y) : ctx.strokeText(text, x, y)
+    );
+  const [x, y] = [labels.x[i], labels.y[i]];
+  const angle = labels.rotate?.[i];
+  if (!angle) return write(x, y);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate((angle * Math.PI) / 180);
+  write(0, 0);
+  ctx.restore();
+}
+
+/** Have `draw` draw each part `pen` paints, in its order and at its opacity. */
+function ink(
+  ctx: CanvasRenderingContext2D,
+  pen: Pen,
+  draw: (part: "fill" | "stroke") => void
+): void {
+  for (const part of pen.strokeFirst ? STROKE_FIRST : FILL_FIRST) {
+    if (pen[part] === undefined) continue;
+    ctx.globalAlpha = part === "fill" ? pen.fillAlpha : pen.strokeAlpha;
+    draw(part);
+  }
+}
+
+const FILL_FIRST = ["fill", "stroke"] as const;
+const STROKE_FIRST = ["stroke", "fill"] as const;

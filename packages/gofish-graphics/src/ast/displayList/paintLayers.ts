@@ -4,14 +4,14 @@
 
 /**
  * Paints a render's display list into the page. Most charts are one `<svg>`
- * (`paintSVG.ts`). A mark of many rows, or a line through many, is drawn on a
- * canvas (`paintCanvas.ts`), which takes the browser far less time and memory
- * than an element each. The chart is then a stack of layers: the items are
+ * (`paintSVG.ts`). A mark of many rows, its many labels, or a line through many
+ * rows is drawn on a canvas (`paintCanvas.ts`), which takes the browser far less
+ * time and memory than an element each. The chart is then a stack of layers: the items are
  * split, in paint order, into runs that go on a canvas and runs that are SVG,
  * and each run is a layer over the ones before it. A painted chart can be
  * given other items to show, which draws only what differs.
  */
-import type { DisplayList } from "gofish-ir";
+import { DisplayList } from "gofish-ir";
 import { createRoot, getOwner, onCleanup } from "solid-js";
 import { getLiveSlots } from "../../interaction/liveSlots";
 import { canvasDrawing, type CanvasDrawing } from "./canvasInk";
@@ -60,7 +60,11 @@ type Layer = {
   dispose: () => void;
 } & (
   | { drawings?: undefined; patch: (next: Items) => void }
-  | { drawings: readonly CanvasDrawing[]; size: readonly [number, number] }
+  | {
+      drawings: readonly CanvasDrawing[];
+      /** The size it is drawn at, until it is out of date. */
+      size: readonly [number, number] | undefined;
+    }
 );
 
 /** Paint `items` over a chart of `size`. A chart with nothing on
@@ -103,7 +107,15 @@ export function paintLayers(
       }
       const el = paintCanvas(drawings, ...size);
       canvases.set(el, drawings);
-      return { items, el, dispose, drawings, size };
+      const layer: Layer = { items, el, dispose, drawings, size };
+      // A font can load after a text in it is drawn. The browser draws an
+      // element again then, and a canvas has to be.
+      if (drawings.some(({ kind }) => kind === "labels"))
+        onFontsLoaded(() => {
+          layer.size = undefined;
+          show(shown);
+        });
+      return layer;
     }, owner);
 
   // In a line of text, as an `<svg>` is.
@@ -216,9 +228,17 @@ const sameItems = (a: Items, b: Items): boolean =>
   a.length === b.length && a.every((item, i) => item === b[i]);
 
 const sameSize = (
-  [w, h]: readonly [number, number],
-  [w2, h2]: readonly [number, number]
-): boolean => w === w2 && h === h2;
+  a: readonly [number, number] | undefined,
+  b: readonly [number, number]
+): boolean => a !== undefined && a[0] === b[0] && a[1] === b[1];
+
+/** Call `f` each time fonts of the page have loaded, until the owner this is
+ *  called under is disposed. */
+function onFontsLoaded(f: () => void): void {
+  const { fonts } = document;
+  fonts?.addEventListener("loadingdone", f);
+  onCleanup(() => fonts?.removeEventListener("loadingdone", f));
+}
 
 /** Items one after another that go on one layer, a canvas when they have
  *  `drawings`. */
@@ -252,18 +272,23 @@ function wantsCanvas(
   if (renderer === "svg" || (renderer !== "canvas" && !isMany(item)))
     return false;
   if (item.title !== undefined && !interactive) return false;
-  if (item.kind !== "rows" && item.kind !== "polyline" && getLiveSlots(item))
+  if (
+    !DisplayList.hasInstances(item) &&
+    item.kind !== "polyline" &&
+    getLiveSlots(item)
+  )
     return false;
   // An axis, a legend or an annotation is no mark.
   return renderer !== "canvas" || item.role !== "overlay";
 }
 
-/** Whether `item` draws many rows. A path's datum is the rows it is drawn
- *  through, but a cell of a density holds its rows and has a few corners, so
- *  a path has to have the points too. */
+/** Whether `item` draws many rows, or the labels of many. A path's datum is the
+ *  rows it is drawn through, but a cell of a density holds its rows and has a
+ *  few corners, so a path has to have the points too. */
 function isMany(item: DisplayList.PaintItem): boolean {
   switch (item.kind) {
     case "rows":
+    case "labels":
       return item.rows.length >= MANY;
     case "polyline":
       return holdsMany(item) && item.points.length / 2 >= MANY;

@@ -3,11 +3,12 @@
 // </gofish-wiki>
 
 /**
- * Lowered items as plain display items. A mark's rows and a straight path
- * lower to items that hold their numbers in typed arrays (`RowsItem`,
- * `PolylineItem`), which a painter reads as they are. Whatever reads or
- * changes items one by one takes the plain items they stand for: a document,
- * a group and a composite, an animation, a live channel.
+ * Lowered items as plain display items. A mark's rows, its labels and a
+ * straight path lower to items that hold their numbers in typed arrays
+ * (`RowsItem`, `LabelsItem`, `PolylineItem`), which a painter reads as they
+ * are. Whatever reads or changes items one by one takes the plain items they
+ * stand for: a document, a group and a composite, an animation, a live
+ * channel.
  */
 import { DisplayList } from "gofish-ir";
 import { moveDrawnRowPoints } from "./drawnRowPoints";
@@ -28,5 +29,5 @@ export function plainItems(
 
 const isTyped = (
   item: DisplayList.PaintItem
-): item is DisplayList.RowsItem | DisplayList.PolylineItem =>
-  item.kind === "rows" || item.kind === "polyline";
+): item is DisplayList.InstancesItem | DisplayList.PolylineItem =>
+  DisplayList.hasInstances(item) || item.kind === "polyline";

@@ -43,7 +43,7 @@ export type Sheet = {
 
 /** How many elements an item is. */
 export const elementsOf = (item: DisplayList.PaintItem): number =>
-  item.kind === "rows" ? item.rows.length : 1;
+  DisplayList.hasInstances(item) ? item.rows.length : 1;
 
 /** `items` as a new `<svg>`, whose live channels stop with the owner this is
  *  called under. `interactive` is `PaintOptions.interactive`. */

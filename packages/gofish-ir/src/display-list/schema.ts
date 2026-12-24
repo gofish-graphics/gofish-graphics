@@ -19,7 +19,11 @@
  * /internals/core/rendering.
  */
 
-import type { PaintItem, RowsItem } from "./paintItem.js";
+import {
+  hasInstances,
+  type InstancesItem,
+  type PaintItem,
+} from "./paintItem.js";
 
 /** Top-level wrapper for a serialized display list. */
 export interface DisplayListDocument {
@@ -274,21 +278,21 @@ export const isPatternPaint = (p: unknown): p is PatternPaint =>
   typeof p === "object" && p !== null && (p as any).kind === "pattern";
 
 /** Walk `items` in drawing order, allocating nothing per item. For each
- *  item but a mark's rows, whose paints are colors: its fill's pattern, then its stroke's, passed to `v.pattern` with
- *  a `walkUnit` that walks that pattern's unit (the visitor decides
- *  whether to); then the item itself, to `v.item`; then the items nested
+ *  item but a mark's rows or labels, whose paints are colors: its fill's
+ *  pattern, then its stroke's, passed to `v.pattern` with a `walkUnit`
+ *  that walks that pattern's unit (the visitor decides whether to); then the item itself, to `v.item`; then the items nested
  *  in it (a group's children; each composite operand's paint and shape,
  *  then the composite's fill). */
 export function walkItems(
   items: readonly PaintItem[],
   v: {
     pattern(p: PatternPaint, walkUnit: () => void): void;
-    item(item: Exclude<PaintItem, RowsItem>): void;
+    item(item: Exclude<PaintItem, InstancesItem>): void;
   }
 ): void {
   const walk = (list: readonly PaintItem[]): void => {
     for (const item of list) {
-      if (item.kind === "rows") continue;
+      if (hasInstances(item)) continue;
       const fill = item.style?.fill;
       const stroke = item.style?.stroke;
       if (isPatternPaint(fill)) v.pattern(fill, () => walk(fill.unit));

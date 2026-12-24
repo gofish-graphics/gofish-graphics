@@ -100,7 +100,7 @@ export function walkItems(
 type Placed<I = DisplayList.PaintItem> = { item: I; at: Affine };
 
 /** An item that draws one thing. */
-type SingleItem = Exclude<DisplayList.PaintItem, DisplayList.RowsItem>;
+type SingleItem = Exclude<DisplayList.PaintItem, DisplayList.InstancesItem>;
 
 /** The item's box in svg px, for the primitives that carry one. `path` and
  *  `text` carry no box in the display list (a path is an SVG `d` string, a text
@@ -136,7 +136,8 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
   private inputs: InputPrimitive[] = [];
   private registered = new Set<InputPrimitive>();
   /** item id → first lowered item with that id, rebuilt each frame. The rows
-   *  a mark holds are one item, under the mark's own id ({@link placed}). */
+   *  or the labels a node holds are one item, under the node's own id
+   *  ({@link placed}). */
   private itemsById = new Map<string, Placed>();
   private conv?: FrameConversions;
   /** What the last full render painted and kept (`attachFrame`). */
@@ -194,7 +195,8 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     const found = this.itemsById.get(id) ?? this.itemsById.get(uid);
     if (found === undefined) return undefined;
     const { item, at } = found;
-    if (item.kind !== "rows") return item.id === id ? { item, at } : undefined;
+    if (!DisplayList.hasInstances(item))
+      return item.id === id ? { item, at } : undefined;
     const index = row === undefined ? -1 : item.rows.indexOf(row);
     return index < 0
       ? undefined
@@ -558,7 +560,9 @@ const idOf = (el: Element): string | undefined =>
   el.closest?.("[data-gf-id]")?.getAttribute("data-gf-id") || undefined;
 
 const idOfHit = ({ item, index }: CanvasHit): string | undefined =>
-  item.kind === "rows" ? DisplayList.rowId(item.id, item.rows[index]) : item.id;
+  DisplayList.hasInstances(item)
+    ? DisplayList.rowId(item.id, item.rows[index])
+    : item.id;
 
 /** The document, or the shadow root, `el` is in. */
 const treeOf = (el: Element): DocumentOrShadowRoot =>
