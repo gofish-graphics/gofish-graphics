@@ -4,28 +4,41 @@
  * terms, compared in order.
  *
  * `lib.ts` binds this module as `Cost` (`Cost.rows()`), and
- * `gofish-graphics/cost` exports the same module. A term is a plain object: its
- * `row` function says what a row of the layout is charged for when it ends, and
- * its `box` function what a box is charged for when it is done, so a term
- * written outside is `{ row: ({ last }) => (last ? 0 : 1) }`. A term of this
- * family also carries its `kind` and its params, which are its wire form. They
- * are declared once, in gofish-ir's `STRATEGIES` table, and what they charge is
- * in `ast/choice/cost.ts`.
+ * `gofish-graphics/cost` exports the same module. A term is a plain object,
+ * `{ kind }` with its params, and that object is also its wire form. The kinds
+ * are declared once, in gofish-ir's `STRATEGIES` table, and what each charges is
+ * in `ast/choice/cost.ts`. A term written outside says so itself: its `row`
+ * function what a row of the layout is charged for when it ends, and its `box`
+ * function what a box is charged for when it is done, e.g.,
+ * `{ row: ({ last }) => (last ? 0 : 1) }` for {@link rows}.
  */
-import * as terms from "../ast/choice/cost";
+import type { Frontend } from "gofish-ir";
 import { bareKind } from "../ast/strategyKind";
+import type { CostTerm } from "../ast/choice/cost";
 
-export type { Cost, CostBox, CostRow, CostTerm } from "../ast/choice/cost";
+export type { CostBox, CostRow, CostTerm } from "../ast/choice/cost";
+
+/** A term of the family. */
+type FamilyTerm = Frontend.CostIR;
+
+/** What is best: terms, the first compared first. */
+export type Cost = readonly (FamilyTerm | CostTerm)[];
 
 /** How far the layout runs past its room, in pixels: each row past the width
  *  it is given, each box past its height, and labels over each other. */
-export const overflow = bareKind("Cost.overflow", terms.overflow);
+export const overflow = bareKind(
+  "Cost.overflow",
+  (): FamilyTerm => ({ kind: "overflow" })
+);
 
 /** Less for a larger scale: longer bars, a larger `fr`, a larger cell. */
-export const largest = bareKind("Cost.largest", terms.largest);
+export const largest = bareKind(
+  "Cost.largest",
+  (): FamilyTerm => ({ kind: "largest" })
+);
 
 /** 1 for each new row. */
-export const rows = bareKind("Cost.rows", terms.rows);
+export const rows = bareKind("Cost.rows", (): FamilyTerm => ({ kind: "rows" }));
 
 /**
  * Knuth and Plass's charge for tight and loose rows, which TeX sets its
@@ -35,11 +48,20 @@ export const rows = bareKind("Cost.rows", terms.rows);
  *
  * @param ideal The size a gap would like to be, in pixels.
  */
-export const badness = terms.badness;
+export const badness = ({ ideal }: { ideal: number }): FamilyTerm => ({
+  kind: "badness",
+  ideal,
+});
 
 /** 16 for a row inside one block, 256 for one inside two, and so on, so a
  *  layout breaks near the outside first. */
-export const depth = bareKind("Cost.depth", terms.depth);
+export const depth = bareKind(
+  "Cost.depth",
+  (): FamilyTerm => ({ kind: "depth" })
+);
 
 /** The height of the layout, in pixels. */
-export const height = bareKind("Cost.height", terms.height);
+export const height = bareKind(
+  "Cost.height",
+  (): FamilyTerm => ({ kind: "height" })
+);

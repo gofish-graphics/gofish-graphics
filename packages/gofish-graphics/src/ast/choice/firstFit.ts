@@ -35,6 +35,7 @@
 import { Frontend } from "gofish-ir";
 import { compareCharges, type Charge } from "./cost";
 import { projectByValues, type SplitBy } from "../datumProjection";
+import { kindValue } from "../strategyKind";
 import { Choice, type ChoiceKind, type Choosable } from "./choice";
 
 export * from "./choice";
@@ -201,6 +202,11 @@ export class Straightline {
     return this.during({ solve }, build);
   }
 
+  /** Run `build`, which decides something of the solve named `solve`. */
+  inSolve<R>(solve: string, build: () => R): R {
+    return this.during({ solve }, build);
+  }
+
   /** The solve the build is in. */
   get solvingFor(): string {
     return this.solve;
@@ -246,7 +252,7 @@ export class Straightline {
   /** Whether which decision is which is not known, since the first build of a
    *  spec meets its choices in the order its async parts finish. */
   get outOfOrder(): boolean {
-    return !this.again && (this.unordered > 1 || this.solves.size > 2);
+    return !this.again && (this.unordered > 1 || this.solves.size > 1);
   }
 
   /** This straightline, built again in the written order. */
@@ -372,6 +378,8 @@ export function valueForRows<T>(
   line: Straightline | undefined,
   perCall = false
 ): { value: T; decisions: Decision[] } {
+  // A strategy kind used bare (`Placement.end`) is no function of the rows.
+  value = kindValue(value);
   if (typeof value === "function")
     return valueForRows(
       (value as (rows: any) => ByRows<T>)(rows),
@@ -527,7 +535,7 @@ export async function search<R>(
   }
 }
 
-function warnTooMany(decisions: readonly Decision[]): void {
+export function warnTooMany(decisions: readonly Decision[]): void {
   const best = decisions.some((d) => d.kind === "bestFit");
   console.warn(
     `[gofish:layout] ${best ? "bestFit" : "firstFit"}: ` +

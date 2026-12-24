@@ -429,9 +429,7 @@ function operatorFromIR(
       >;
       operator = (operator as any).label(
         accessor,
-        Object.keys(labelOpts).length > 0
-          ? resolveHeldNodes(Frontend.LABEL_OPTIONS, labelOpts, ctx)
-          : undefined
+        labelOptions(labelOpts, ctx)
       );
     }
   }
@@ -582,6 +580,13 @@ function withMarkMeta<M>(
   return out;
 }
 
+/** The options of one `.label()` call, or undefined where it has none. A
+ *  choice among them (`placement`) is a choice again. */
+const labelOptions = (opts: Record<string, any>, ctx: IRContext) =>
+  Object.keys(opts).length === 0
+    ? undefined
+    : resolveHeldNodes(Frontend.LABEL_OPTIONS, choicesFromIR(opts), ctx);
+
 /** `mark` with a `.label(accessor, opts)` chained per entry of its IR's
  *  `label` list, in order. */
 function withLabels(
@@ -592,12 +597,7 @@ function withLabels(
   let out: any = mark;
   if (typeof out.label !== "function") return out;
   for (const { accessor, ...opts } of labels ?? [])
-    out = out.label(
-      accessor,
-      Object.keys(opts).length > 0
-        ? resolveHeldNodes(Frontend.LABEL_OPTIONS, opts, ctx)
-        : undefined
-    );
+    out = out.label(accessor, labelOptions(opts, ctx));
   return out;
 }
 

@@ -5,7 +5,7 @@
 import type { Size } from "../dims";
 import { breadthFirst, GoFishNode, type Page } from "../_node";
 import { Rect } from "../shapes/rect";
-import { Text, estimateTextDimensions } from "../shapes/text";
+import { Text, estimateLines, estimateTextDimensions } from "../shapes/text";
 import { Spread } from "../graphicalOperators/spread";
 import { ref } from "../shapes/ref";
 import { Constraint } from "../constraints";
@@ -70,6 +70,8 @@ import {
 } from "../calendar";
 import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
 import type { ResolvedFont } from "../font";
+import type { Wrap } from "../choice/wrap";
+import { inRootFrame } from "../choice/score";
 
 /**
  * Axis elaboration: turn an inferred axis into ordinary GoFish shapes +
@@ -133,6 +135,14 @@ export type LabelRow = {
  *  clockwise, `undefined` = upright), or `"hidden"`: not drawn at all and
  *  taking no space. Only an ordinal row can be hidden. */
 export type LabelRowSetting = number | "hidden" | undefined;
+
+/** How the labels of a row keep apart (`axes.x.label.wrap`, `.spacing`). */
+export type LabelFit = {
+  /** They break onto more rows, between words. */
+  wrap?: Wrap;
+  /** The least distance between two of them, in pixels. */
+  spacing?: number;
+};
 
 /** The setting of every label row. Axis elaboration asks it once per row, and
  *  gives a category row's `field` (the field it labels) and whether it is the
@@ -213,6 +223,18 @@ function labelPlacement(
     anchor: orientSide(nearIsLower ? "end" : "start", direction),
   };
 }
+
+/** Which child each node from the root down to `n` is. */
+const placeInTree = (n: GoFishNode): string =>
+  n.parent === undefined
+    ? ""
+    : `${placeInTree(n.parent)}.${n.parent.indexOfChild(n) ?? 0}`;
+
+/** Where an edge of a laid-out node is on an axis, in the root's frame. */
+const edgeOf = (n: GoFishNode, dim: 0 | 1, edge: 0 | 1): number => {
+  const at = n.parent === undefined ? 0 : inRootFrame(n.parent, [0, 0])[dim];
+  return at + ((edge === 0 ? n.dims[dim].min : n.dims[dim].max) ?? 0);
+};
 
 const cross = (dim: 0 | 1): 0 | 1 => (1 - dim) as 0 | 1;
 const crossName = (dim: 0 | 1) => axisName(cross(dim));
@@ -624,6 +646,7 @@ function elaborateTimeAxis(
  *  inferred). */
 type LevelSetting = {
   hidden: boolean;
+  fit?: LabelFit;
   rotation?: LabelRotation;
   align?: LabelAlign;
   divider?: boolean;
@@ -827,7 +850,9 @@ function elaborateOrdinalAxis(
   entries: readonly (LevelEntry | undefined)[],
   outermost: boolean,
   below: DimFold,
-  labelFont: ResolvedFont
+  labelFont: ResolvedFont,
+  pixelSide: "start" | "end",
+  wrapLabel: (label: GoFishNode, i: number) => void
 ): {
   elaboration: AxisElaboration;
   names: string[];
@@ -882,13 +907,44 @@ function elaborateOrdinalAxis(
   };
   const runs = levels.map(runsOf);
 
+  // The label of each run of the visible levels. One that wraps is broken into
+  // its rows here, since the rest of the axis is laid out around it.
+  const labels = levels.map((level, k) => {
+    const { hidden, rotation, fit } = settings[k];
+    if (hidden) return [];
+    return runs[k].map(([i], r) => {
+      const label = Text({
+        text: level.groups[i].label,
+        font: DEFAULT_STYLE.caption,
+        fill: AXIS_COLOR,
+        rotate: rotation?.rotate,
+        // The rows of a label are centered under its band, or end at the axis.
+        textAnchor:
+          rotation?.textAnchor ??
+          (fit?.wrap === undefined
+            ? undefined
+            : dim === 0
+              ? "middle"
+              : pixelSide === "start"
+                ? "end"
+                : "start"),
+        wrap: fit?.wrap,
+      });
+      label.axisLabel = { dim, kind: "ordinal", ...fit };
+      if (label.wrapRequest !== undefined) wrapLabel(label, r);
+      return label;
+    });
+  });
+
   // Each run's label box, as rotated; each row's depth across the axis (its
   // labels' height on x, its widest label on y); and how far past the
   // content it sits.
-  const font = (t: string) => estimateTextDimensions(t, labelFont);
   const boxes = levels.map((level, k) =>
-    runs[k].map(([i]) => {
-      const { width, height } = font(level.groups[i].label);
+    runs[k].map(([i], r) => {
+      const { width, height } = estimateLines(
+        labels[k][r]?.textRows?.() ?? [level.groups[i].label],
+        labelFont
+      );
       return turnedBox(
         { minX: 0, minY: 0, maxX: width, maxY: height },
         settings[k].rotation?.rotate ?? 0
@@ -1013,19 +1069,8 @@ function elaborateOrdinalAxis(
   const pairs: { label: GoFishNode; on: GoFishNode; k: number }[] = [];
   levels.forEach((level, k) => {
     if (settings[k].hidden) return;
-    const rotation = settings[k].rotation;
     runs[k].forEach(([a, b], r) => {
-      const label = Text({
-        text: level.groups[a].label,
-        font: DEFAULT_STYLE.caption,
-        fill: AXIS_COLOR,
-        rotate: rotation?.rotate,
-        textAnchor: rotation?.textAnchor,
-      });
-      label.axisLabel = {
-        dim,
-        kind: "ordinal",
-      };
+      const label = labels[k][r];
       if (aligns[k] === "start") {
         const box = runStartBox({
           dim,
@@ -1052,6 +1097,33 @@ function elaborateOrdinalAxis(
         nodes.push(label, box);
         pairs.push({ label, on: box, k });
       }
+    });
+  });
+
+  // The room of a label that wraps: what it may take along the axis and still
+  // be `spacing` from its neighbors, with each centered on what it labels.
+  levels.forEach((_, k) => {
+    const { wrap, spacing } = settings[k].fit ?? {};
+    if (settings[k].hidden || wrap === undefined) return;
+    const apart = spacing ?? 0.75 * labelFont.size;
+    const middle = (r: number) => {
+      const [a, b] = runs[k][r];
+      return (
+        (edgeOf(slots[a].node, dim, 0) + edgeOf(slots[b].node, dim, 1)) / 2
+      );
+    };
+    labels[k].forEach((label, r) => {
+      label.axisLabel!.spacing = apart;
+      label.arrangement = {
+        dir: "column",
+        ...label.arrangement,
+        labelRoom: () =>
+          Math.min(
+            ...[r - 1, r + 1]
+              .filter((other) => other in labels[k])
+              .map((other) => Math.abs(middle(other) - middle(r)))
+          ) - apart,
+      };
     });
   });
 
@@ -1507,15 +1579,14 @@ function elaborationsFor(
           align: align === true ? undefined : align,
           divider: optionAt(dim, "divider", depth),
         };
-        const setting = labelSettings(row, {
-          field: spaceTitle(s),
-          nearest: drawn && !d.labeled,
-        });
+        const nearest = drawn && !d.labeled;
+        const setting = labelSettings(row, { field: spaceTitle(s), nearest });
         d.labeled ||= drawn;
         return setting === "hidden"
           ? { hidden: true, ...explicit }
           : {
               hidden: false,
+              fit: nearest ? options.labelFit?.[dim] : undefined,
               rotation: labelRotation(row, setting),
               ...explicit,
             };
@@ -1529,7 +1600,14 @@ function elaborationsFor(
         entriesFor(dim),
         !hasOuterAxis(node, dim),
         d,
-        labelFont()
+        labelFont(),
+        pixelSide(dim),
+        (label, i) =>
+          options.wrapLabel?.(
+            label,
+            `label.wrap ${axisName(dim)} ${placeInTree(node)}/${i}`,
+            node
+          )
       );
       refBased.push(axis.elaboration);
       anchors[dim] = axis.elaboration.anchor;
@@ -1630,6 +1708,11 @@ export type ChromeOptions = {
   sides?: AxisSides;
   /** How each axis label row is drawn. */
   labelSettings?: LabelRowSettings;
+  /** Per dim, how the labels of the category row nearest the plot keep apart,
+   *  and how a label's `wrap` is settled: `id` names it, and `around` is the
+   *  node its axis is of. */
+  labelFit?: readonly [LabelFit | undefined, LabelFit | undefined];
+  wrapLabel?: (label: GoFishNode, id: string, around: GoFishNode) => void;
   /** Per-dim per-level options, by depth, nearest the plot first: `levels`,
    *  `label.angle`, `label.align` and `divider` (see `AxisOptions.levels`);
    *  undefined = every level as inferred. */

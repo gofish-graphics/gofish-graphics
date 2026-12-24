@@ -74,6 +74,9 @@ type PartOf =
       h?: Len;
       /** Whether it finds a scale of its own, the largest that fits. */
       fit?: boolean;
+      /** Whether what is beside it lines up with its middle, not with its
+       *  first row. */
+      centered?: boolean;
       /** Whether the cost sees it: a chart, a layer, or a box with a scale. */
       counted?: boolean;
     };
@@ -147,6 +150,39 @@ export const wrapped = (
       })
     )
   );
+
+/** `p` with only the alternatives `taken` takes. A decision it does not name
+ *  keeps all of its own. */
+export function taking(p: Part, taken: ReadonlyMap<string, number>): Part {
+  const made = new Map<Part, Part>();
+  const visit = (q: Part): Part => {
+    let to = made.get(q);
+    if (to === undefined) made.set(q, (to = make(q)));
+    return to;
+  };
+  const make = (q: Part): Part => {
+    switch (q.t) {
+      case "choose":
+        return choose(
+          q.parts.filter((x) => picksIt(x.t === "beside" ? x.a : x)).map(visit)
+        );
+      case "beside":
+        return beside(visit(q.a), visit(q.b));
+      case "edge":
+        return edge(visit(q.a));
+      case "box": {
+        const { t: _t, id: _id, a, ...more } = q;
+        return box(visit(a), more);
+      }
+      default:
+        return q;
+    }
+  };
+  const picksIt = (q: Part): boolean =>
+    (q.t !== "leaf" && q.t !== "br") ||
+    (q.picks ?? []).every(([d, i]) => (taken.get(d) ?? i) === i);
+  return visit(p);
+}
 
 /** A left edge with its room and depth: what a part's layouts depend on
  *  besides where in the row it starts. */
@@ -288,12 +324,15 @@ export function solve(
     tall,
     fit = false,
     cost,
+    depth = 1,
     maxSteps = 200_000,
   }: {
     room: number;
     tall?: number;
     fit?: boolean;
     cost: Cost;
+    /** How deep the root is. */
+    depth?: number;
     maxSteps?: number;
   }
 ): Solved {
@@ -685,7 +724,11 @@ export function solve(
               root: false,
             })
           );
-        const half = sized ? times(0.5, p.h!) : undefined;
+        const half = sized
+          ? times(0.5, p.h!)
+          : p.centered
+            ? times(0.5, height)
+            : undefined;
         return thing(
           r,
           p.w ?? width,
@@ -815,7 +858,7 @@ export function solve(
   for (;;) {
     places = new Map();
     refused = Infinity;
-    const start = startOf(0, room, 1);
+    const start = startOf(0, room, depth);
     workOut(root, start);
     let best: { cost: number[]; m: Layout } | undefined;
     for (const m of layoutsOf(root, start, true)) {

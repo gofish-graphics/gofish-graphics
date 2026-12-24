@@ -63,6 +63,7 @@ import {
 import {
   elaborateChrome,
   labelRowSettingsFromAngles,
+  type LabelFit,
   type LabelRowSettings,
 } from "./axes/elaborate";
 import { autoRowSetting, warnUnlabeledRows } from "./axes/autoLabelAngle";
@@ -76,7 +77,15 @@ import {
   type Choosable,
 } from "./choice/firstFit";
 import { layoutPasses, scoreLayout } from "./choice/score";
-import { bothScales, finishedCharge } from "./choice/finishedCost";
+import { settling } from "./choice/settle";
+import { finishedCharge } from "./choice/finishedCost";
+import {
+  applyWraps,
+  checkWrap,
+  solveOf,
+  wrapNode,
+  type Wrap,
+} from "./choice/wrap";
 import { thinTicks } from "./axes/thinTicks";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
 import {
@@ -110,7 +119,14 @@ import { reportHiddenLabels } from "./labels/placeStep";
 // axis, which needs a concrete canvas to scale data into (see the per-axis
 // comment in `layout()` for the full behavior, including the shrink-to-fit
 // case).
-import { DEFAULT_CANVAS_SIZE, rejectLength } from "./length";
+import {
+  DEFAULT_CANVAS_SIZE,
+  isLength,
+  leastOf,
+  type LengthValue,
+  printLength,
+  rejectLength,
+} from "./length";
 
 export type CategoricalScale = {
   color: Map<any, PalettePaint>;
@@ -272,6 +288,13 @@ export type AxisOptions =
 
 /** How one axis's labels are drawn (`axes.x.label`). */
 export type AxisLabelOptions = {
+  /** Break each label of the category row nearest the plot onto more rows,
+   *  between words, where that is best (`choice/wrap.ts`). */
+  wrap?: Wrap;
+  /** The least distance between two category labels next to each other. By
+   *  default labels that wrap are three quarters of their type's size apart,
+   *  and others 2 pixels. */
+  spacing?: number | LengthValue;
   /** Rotate tick/category labels by this many degrees, clockwise on screen
    *  — matches Vega-Lite's `labelAngle` (e.g. `45` slants a label down to
    *  the right, `90` reads top-to-bottom).
@@ -333,6 +356,8 @@ export type AxisRead = {
   angle: PerLevel<number> | "auto";
   /** `label.hidden`: the axis draws no labels. */
   hidden: boolean;
+  /** `label.wrap` and `label.spacing`. */
+  fit: LabelFit | undefined;
   /** The per-level options; a `label.angle` of `"auto"` has no entry. */
   perLevel: LevelOptions;
 };
@@ -352,7 +377,13 @@ export function readAxisOptions(
 ): [AxisRead, AxisRead] {
   const read = (o: AxisOptions | undefined, axis: "x" | "y"): AxisRead => {
     if (!o || typeof o !== "object")
-      return { side: undefined, angle: undefined, hidden: false, perLevel: {} };
+      return {
+        side: undefined,
+        angle: undefined,
+        hidden: false,
+        fit: undefined,
+        perLevel: {},
+      };
     const { levels, ...rest } = o;
     Frontend.checkOption("AxisOptions", rest, `axes.${axis}`);
     // Read from a straightline spec: a `firstFit` in the options is already
@@ -361,10 +392,28 @@ export function readAxisOptions(
       | (AxisLabelOptions & { angle?: number | number[] | "auto" })
       | undefined;
     const angle = label?.angle;
+    const wrap = checkWrap(label?.wrap, `axes.${axis}.label`);
+    if (wrap !== undefined && angle !== undefined && angle !== 0)
+      throw new Error(
+        `axes.${axis}.label: a label that wraps is upright, so wrap does not ` +
+          `go with an angle. To choose between them, give ` +
+          `label: bestFit([{ wrap: true }, { angle: -45 }]).`
+      );
+    const gap = label?.spacing;
+    const spacing = isLength(gap) ? leastOf(gap) : gap;
+    if (isLength(gap) && spacing === undefined)
+      throw new Error(
+        `axes.${axis}.label.spacing is pixels or atLeast(n), got ` +
+          `${printLength(gap)}.`
+      );
     return {
       side: o.side,
       angle,
       hidden: label?.hidden === true,
+      fit:
+        wrap === undefined && spacing === undefined
+          ? undefined
+          : { wrap, spacing },
       perLevel: {
         levels: levels && levelsFromOption(levels, axis),
         "label.angle": angle === "auto" ? undefined : angle,
@@ -662,6 +711,16 @@ export async function layout(
   const elaborated = await elaborateChrome(child, {
     sides: [read[0].side, read[1].side],
     labelSettings: labelRowSettingsOf(read, contexts.session),
+    labelFit: [read[0].fit, read[1].fit],
+    wrapLabel: (label, id, around) => {
+      const line = contexts.session.straightline;
+      if (line === undefined)
+        throw new Error(
+          "label.wrap is settled by the render: lay the chart out with " +
+            "runLayout(), gofish(), or a chart builder's .render(...)."
+        );
+      void wrapNode(label, line, id, solveOf(around));
+    },
     perLevel,
   });
   // Per-level entries that no level took are an error (see
@@ -877,7 +936,8 @@ export async function layout(
         ? undefined
         : {
             space: rootSpaces[axis],
-            tiedUnit: () => keyedDomains.tiedUnitOf(root, axis),
+            tiedUnit: () =>
+              keyedDomains.tiedUnitOf(root, axis) ?? root.tiedShares(),
             claim,
             box: given[axis] ?? rootSizes[axis].px,
             sigma: scope.sigma,
@@ -892,10 +952,11 @@ export async function layout(
       };
       rootClaims[axis] = equalized[axis].claim;
     }
-  contexts.session.rootScale = bothScales(
-    rootSizes[0].scope?.sigma,
-    rootSizes[1].scope?.sigma
-  );
+  const fitOn = (axis: 0 | 1) => {
+    const [claim, scope] = [rootClaims[axis], rootSizes[axis].scope];
+    return claim && scope && { claim, sigma: scope.sigma };
+  };
+  contexts.session.rootFit = [fitOn(0), fitOn(1)];
   // The size handed to `root.layout`: a claim that maps a domain
   // (`mapsDomain`) is data to scale into the root's size. Any other axis is
   // laid out *unsized*: a box of literal size keeps its pixels, marks keep
@@ -908,11 +969,17 @@ export async function layout(
     given[0] ?? rootSizes[0].px,
     given[1] ?? rootSizes[1].px,
   ] as const;
+  // Where an `fr` is one length on both axes (`tiedShares`), what is laid out
+  // by its room gets the room that length leaves it.
+  const room =
+    equalized !== undefined && root.tiedShares() !== undefined
+      ? ([rootSizes[0].px, rootSizes[1].px] as const)
+      : given;
   const layoutW =
-    given[0] ??
+    room[0] ??
     (mapsDomain(niceUnderlyingSpaceX, rootClaims[0]) ? canvas[0] : UNSIZED);
   const layoutH =
-    given[1] ??
+    room[1] ??
     (mapsDomain(niceUnderlyingSpaceY, rootClaims[1]) ? canvas[1] : UNSIZED);
   const rootScopes: Size<ScopeSolution | undefined> = [
     rootSizes[0].scope,
@@ -1321,7 +1388,10 @@ type LayoutData = {
  */
 export async function runLayout(
   options: GoFishRenderOptions,
-  child: GoFishNode | Promise<GoFishNode>
+  child: GoFishNode | Promise<GoFishNode>,
+  /** Whether the choice solver may settle choices. Without it every straightline
+   *  spec is laid out, which a test compares it with. */
+  { solver = true } = {}
 ): Promise<LayoutData> {
   const first = await child;
   // The first straightline spec is the tree the render was handed.
@@ -1374,6 +1444,7 @@ export async function runLayout(
       score: scoreLayout,
       passes: layoutPasses,
       charge: finishedCharge,
+      settle: solver ? settling() : undefined,
     }
   );
   warnUnlabeledRows(
@@ -1453,6 +1524,7 @@ async function layoutOnce(
     // this same pipeline (`layout`, which runs no color pass of its own)
     // once the gradients are fit, and lowered into one tile (`ast/paint.ts`).
     const root = await child;
+    await applyWraps(root, line);
     root.setRenderSession(session);
     const paints = root.resolveColorScale();
 

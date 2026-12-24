@@ -1758,7 +1758,7 @@ export function layer<T>(
   return tagCombinator(
     makeRelatableMark(base),
     "layer",
-    { ...opts, cost: stated },
+    { ...opts, cost: withKindValues(stated) },
     marks
   );
 }

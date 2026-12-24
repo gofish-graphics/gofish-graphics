@@ -58,10 +58,8 @@ export type CostField = keyof CostRow | keyof CostBox;
  * the same.
  */
 export type CostTerm = {
-  /** Of a term of the `Cost` family: which one, with its param. They are its
-   *  wire form (gofish-ir's `STRATEGIES`). */
+  /** Of a term of the `Cost` family: which one. */
   kind?: Frontend.CostIR["kind"];
-  ideal?: number;
   row?: (row: CostRow) => number;
   box?: (box: CostBox) => number;
   /** What the next row of the block reads as `prev`: a number or a string. */
@@ -205,7 +203,6 @@ export const badness = ({ ideal }: { ideal: number }): CostTerm => {
   };
   return {
     kind: "badness",
-    ideal,
     nonneg: true,
     reads: ["end", "room", "gaps", "least", "last", "prev"],
     carry: (r) => look(r).fit,
@@ -223,11 +220,38 @@ export const badness = ({ ideal }: { ideal: number }): CostTerm => {
 /** The cost of a solve that states none. */
 export const defaultCost = (): Cost => [overflow(), largest(), rows()];
 
+/** The terms of the `Cost` family, by kind. */
+const TERMS: Record<
+  Frontend.CostIR["kind"],
+  (params: { ideal: number }) => CostTerm
+> = { overflow, largest, rows, badness, depth, height };
+
+/** A cost as it is on the wire: a term of the `Cost` family is its own wire
+ *  form, and one with functions has none. */
+export const costToIR = (cost: readonly object[]): Frontend.CostIR[] =>
+  cost.map((term) => {
+    if ("row" in term || "box" in term)
+      throw new Error(
+        "toJSON: a term of a cost is an object with functions, which has no " +
+          "IR form. Only the terms of the Cost family do."
+      );
+    return term as Frontend.CostIR;
+  });
+
 /** Check a `cost` option: a list of terms, each a plain object with a `row` or
- *  a `box` function. */
+ *  a `box` function, or one of the `Cost` family, which gets the functions of
+ *  its kind. */
 export function checkCost(cost: unknown, what: string): Cost | undefined {
   if (cost === undefined) return undefined;
   cost = withKindValues(cost);
+  if (Array.isArray(cost))
+    cost = cost.map((t) =>
+      t?.row === undefined &&
+      t?.box === undefined &&
+      Object.hasOwn(TERMS, t?.kind)
+        ? TERMS[t.kind as Frontend.CostIR["kind"]](t)
+        : t
+    );
   const isTerm = (t: unknown): t is CostTerm => {
     if (typeof t !== "object" || t === null) return false;
     const { row, box } = t as CostTerm;

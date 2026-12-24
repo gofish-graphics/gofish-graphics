@@ -20,6 +20,7 @@
  */
 
 import { DomainSource } from "../ast/legends/domainSource";
+import { costToIR } from "../ast/choice/cost";
 import { Choice } from "../ast/choice/choice";
 import { FieldExpr } from "../ast/fieldExpr";
 import { Frontend } from "gofish-ir";
@@ -139,6 +140,10 @@ function wireFields(
       (hasNoWireForm(value) && !Frontend.carriesNodes(accepted[key].type))
     )
       continue;
+    if (key === "cost") {
+      if (value !== undefined) out[key] = costToIR(value);
+      continue;
+    }
     // A coord with a wire form (`Coord.along(path)`) crosses as its call:
     // its type and its options, a shape it reads as that shape's IR.
     const coord = wireOf<CoordWire>(value);

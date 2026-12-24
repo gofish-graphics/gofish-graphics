@@ -35,6 +35,10 @@
       "types": "./dist/families/coord.d.ts",
       "import": "./dist/coord.js"
     },
+    "./cost": {
+      "types": "./dist/families/cost.d.ts",
+      "import": "./dist/cost.js"
+    },
     "./curve": {
       "types": "./dist/families/curve.d.ts",
       "import": "./dist/curve.js"

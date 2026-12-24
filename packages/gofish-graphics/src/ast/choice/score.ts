@@ -37,6 +37,10 @@ export type LabelBox = {
   pivot: [number, number];
   rotate: number;
   rel: BoundingBox;
+  /** The least distance from another label, if it states one. */
+  spacing?: number;
+  /** Of an axis label that wraps: the axis it is on. */
+  wraps?: GoFishNode;
 };
 
 /** Where `n`'s local origin is in the root's frame, plus `local`. */
@@ -119,6 +123,8 @@ export function collectLabelBoxes(root: GoFishNode): LabelBox[] {
             minY: layout.bbox.minY - layout.anchor.y,
             maxY: layout.bbox.maxY - layout.anchor.y,
           },
+          spacing: n.axisLabel.spacing,
+          wraps: n.axisLabel.wrap === undefined ? undefined : n.parent,
         });
       }
     }
@@ -154,9 +160,10 @@ const boxIn = (b: LabelBox, turn: number): BoundingBox => {
 /** Whether two boxes overlap with the clearance, and the area they share. */
 function boxOverlap(
   a: BoundingBox,
-  b: BoundingBox
+  b: BoundingBox,
+  gap: number
 ): { hit: boolean; area: number } {
-  const pad = LABEL_GAP / 2;
+  const pad = gap / 2;
   const ox = overlap1(a.minX, a.maxX, b.minX, b.maxX, pad);
   const oy = overlap1(a.minY, a.maxY, b.minY, b.maxY, pad);
   if (ox <= EPS || oy <= EPS) return { hit: false, area: 0 };
@@ -172,9 +179,17 @@ function boxOverlap(
  * one angle are compared in the frame where they are upright, which is
  * exact (a slanted label's axis-aligned bounding box would report overlaps
  * between parallel slanted labels that do not touch); two at different
- * angles are compared by their bounding boxes on the screen.
+ * angles are compared by their bounding boxes on the screen. The pairs `apart`
+ * is true of are left out.
  */
-export function scoreLabels(labels: readonly LabelBox[]): [number, number] {
+export function scoreLabels(
+  labels: readonly LabelBox[],
+  apart: (a: LabelBox, b: LabelBox) => boolean = () => false
+): [number, number] {
+  /** How far apart two labels have to be. */
+  const gapOf = (a: LabelBox, b?: LabelBox) =>
+    Math.max(a.spacing ?? LABEL_GAP, b?.spacing ?? LABEL_GAP);
+  const widest = Math.max(LABEL_GAP, ...labels.map((l) => gapOf(l)));
   const screen = labels.map((b) => ({ b, box: boxIn(b, 0) }));
   // Sweep along screen x: once a box starts past the current one's widened
   // end, no later box (sorted by start) can touch it.
@@ -185,11 +200,13 @@ export function scoreLabels(labels: readonly LabelBox[]): [number, number] {
     const a = screen[i];
     for (let j = i + 1; j < screen.length; j++) {
       const b = screen[j];
-      if (b.box.minX > a.box.maxX + LABEL_GAP) break;
-      let o = boxOverlap(a.box, b.box);
+      if (b.box.minX > a.box.maxX + widest) break;
+      if (apart(a.b, b.b)) continue;
+      const gap = gapOf(a.b, b.b);
+      let o = boxOverlap(a.box, b.box, gap);
       if (!o.hit) continue;
       if (a.b.rotate === b.b.rotate) {
-        o = boxOverlap(boxIn(a.b, -a.b.rotate), boxIn(b.b, -a.b.rotate));
+        o = boxOverlap(boxIn(a.b, -a.b.rotate), boxIn(b.b, -a.b.rotate), gap);
         if (!o.hit) continue;
       }
       pairs++;

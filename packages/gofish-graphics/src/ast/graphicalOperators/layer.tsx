@@ -1078,7 +1078,7 @@ export const layer = createNodeOperatorSequential(
             scopes.equalizeFixed(
               node,
               node.key ?? node.type,
-              keyed && ((axis) => keyed.tiedUnitOf(node, axis))
+              (axis) => keyed?.tiedUnitOf(node, axis) ?? node.tiedShares()
             );
           // Where the scope seats its content (`seatInScope`, as `layout`
           // does): how far past the node's origin its content's data 0 is.
@@ -1245,7 +1245,7 @@ export const layer = createNodeOperatorSequential(
             node,
             [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
             [ranged[0]?.origin, ranged[1]?.origin],
-            keyed && ((axis) => keyed.tiedUnitOf(node, axis)),
+            (axis) => keyed?.tiedUnitOf(node, axis) ?? node.tiedShares(),
             keyed &&
               ((axis, space) =>
                 keyed.statedSigma(node, axis, space, viaSet(axis)))
@@ -1909,7 +1909,13 @@ export const layer = createNodeOperatorSequential(
             // from the screen start of what it holds (below). The size is
             // the literal one: what reaches past it (a stroke) adds around
             // it, as it does for any box.
-            const px = node.fixedSize(axis);
+            // A share of the scope around it (`w: fr(2)`) is the room it is
+            // given, however little of it the layer's children cover.
+            const px =
+              node.fixedSize(axis) ??
+              (node.shareOf(axis) !== undefined && Number.isFinite(size[axis])
+                ? size[axis]
+                : undefined);
             if (typeof px !== "number") return [lo, hi];
             const solved = scopes.fixedSolve(node, axis);
             if (solved !== undefined)

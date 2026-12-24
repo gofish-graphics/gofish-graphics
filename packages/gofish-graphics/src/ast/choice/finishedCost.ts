@@ -11,6 +11,8 @@ import {
   parseLabelPosition,
   type LabelPlacement,
 } from "../labels/labelPlacement";
+import type { Extent } from "../extent";
+import * as Pwl from "../solver/pwl";
 import type { Charge, Cost, CostBox, CostRow } from "./cost";
 import { defaultCost } from "./cost";
 import { WHOLE, type Straightline } from "./firstFit";
@@ -26,10 +28,26 @@ import {
 export type Arrangement = {
   /** A row of its children, or a column of them, each a row. */
   dir: "row" | "column";
-  /** The least size of its gaps, when they are loose (`atLeast(n)`). */
-  loose?: number;
+  /** Its gaps, where they are pixels: how large one is, or the least it may
+   *  be when it is loose (`atLeast(n)`). A gap is between facing edges, or,
+   *  for a pitch, from one point `at` on each child to the next. */
+  gap?: { size: number; loose: boolean; at?: "start" | "middle" | "end" };
+  /** Whether the scale it finds is that of the room it does not need
+   *  (`Slack.even()`), which is no scale of what is in it. */
+  springs?: boolean;
   /** Whether it is a row of a wrapped spread. */
   ofWrap?: boolean;
+  /** The spread its children are in, when there are blanks around it
+   *  (`Slack.center()`). */
+  content?: GoFishNode;
+  /** Of a wrap: the names of its decisions, one for each place it can break
+   *  at, and the most pixels its rows may take. */
+  places?: readonly string[];
+  room?: number;
+  /** Of an axis's label: the room it has along the axis. */
+  labelRoom?: () => number;
+  /** Of a wrapped text: how wide each of its rows is. */
+  widths?: () => readonly number[];
 };
 
 /** A label whose placement was chosen, with the mark it labels. */
@@ -42,6 +60,10 @@ export type ChosenLabel = {
   offset: number;
   chosenBy: readonly { id: string; taken: number }[];
 };
+
+/** What the content of a node claims on an axis, and the scale it was laid out
+ *  at. */
+export type Fit = { claim: Extent; sigma: number };
 
 /** A laid-out result, as `runLayout` has it. */
 export type Finished = {
@@ -57,30 +79,20 @@ export function finishedCharge(
   line: Straightline,
   solve: string
 ): Charge {
-  const top = solve === WHOLE ? root : solveRoot(root, solve);
+  const top = solveRoot(root, solve);
   if (top === undefined) return [];
-  const cost: Cost =
-    top.costBox?.cost && solve !== WHOLE ? top.costBox.cost : defaultCost();
+  const cost = costOf(top, solve);
   const total = cost.map(() => 0);
   const chargeRow = (row: CostRow) =>
     cost.forEach((t, i) => (total[i] += t.row?.(row) ?? 0));
   const chargeBox = (box: CostBox) =>
     cost.forEach((t, i) => (total[i] += t.box?.(box) ?? 0));
 
-  const session = root.tryGetRenderSession();
-  const canvas = session?.canvas ?? [undefined, undefined];
-  const sizeOf = (n: GoFishAST, axis: 0 | 1): number => n.dims[axis].size ?? 0;
   /** Where a node's left edge is in the frame of the whole graphic. */
   const leftOf = (n: GoFishNode): number =>
     (n.parent === undefined
       ? 0
       : inRootFrame(n.parent as GoFishNode, [0, 0])[0]) + (n.dims[0].min ?? 0);
-  /** The size a box was given on an axis, if any. */
-  const givenTo = (n: GoFishNode, axis: 0 | 1): number | undefined => {
-    if (n === root && canvas[axis] !== undefined) return canvas[axis];
-    const size = n.dressedBox().fixedSize(axis);
-    return typeof size === "number" ? size : undefined;
-  };
 
   /** The innermost box around a row that has a width. */
   type Room = { left: number; width: number };
@@ -95,20 +107,19 @@ export function finishedCharge(
     const box = n.dressedBox();
     let inner = room;
     if (box !== within) {
-      const width = givenTo(n, 0);
+      const width = givenTo(root, n, 0);
       if (width !== undefined) inner = { left: leftOf(n), width };
       const nested =
         n !== top &&
         box.costBox?.cost !== undefined &&
         box.costBox.solve !== solve;
-      const scale =
-        scaleOf(box) ?? (n === root ? session?.rootScale : undefined);
+      const scale = scaleOf(root, n);
       if (n === top || box.costBox !== undefined || scale !== undefined)
         chargeBox({
           width: sizeOf(n, 0),
           height: sizeOf(n, 1),
           room: width,
-          tall: givenTo(n, 1),
+          tall: givenTo(root, n, 1),
           scale: nested ? undefined : scale,
           root: n === top,
           overlap: n === top ? overlapIn(root, top, warnings) : 0,
@@ -117,25 +128,49 @@ export function finishedCharge(
       // Outside a solve only its box is seen.
       if (nested) return;
     }
-    if (n.arrangement?.dir === "column") {
+    const { arrangement } = n;
+    if (arrangement !== undefined && !isRowOfWrap(n)) {
+      const { room: most = Infinity, labelRoom, widths } = arrangement;
+      const start = Math.max(0, leftOf(n) - inner.left);
+      if (labelRoom !== undefined) {
+        // It is centered on what it labels, and has its own room along the
+        // axis, whatever is around it.
+        const along = labelRoom();
+        const width = Math.min(most, n.axisLabel!.dim === 0 ? along : Infinity);
+        inner = { left: leftOf(n), width };
+      } else if (inner.width - start > most)
+        inner = { left: leftOf(n), width: most };
+      const rows =
+        widths?.().map((width) => ({ width, gaps: 0, least: 0 })) ??
+        (arrangement.dir === "column" ? n.children : [n]).map((r) =>
+          sizesOfRow(r as GoFishNode)
+        );
+      const from = Math.max(0, leftOf(n) - inner.left);
       let prev: unknown;
-      n.children.forEach((child, i) => {
+      rows.forEach(({ width, gaps, least }, i) => {
         const row: CostRow = {
-          ...rowOf(child as GoFishNode, inner),
+          end: from + width,
+          room: inner.width,
+          gaps,
+          least,
           depth: depth + 1,
-          last: i === n.children.length - 1,
+          last: i === rows.length - 1,
           prev,
         };
         chargeRow(row);
         prev = carries?.(row);
       });
-    } else if (n.arrangement !== undefined && !isRowOfWrap(n))
-      chargeRow({
-        ...rowOf(n, inner),
-        depth: depth + 1,
-        last: true,
-        prev: undefined,
-      });
+      if (n.axisLabel?.dim === 1 && labelRoom !== undefined)
+        chargeBox({
+          width: sizeOf(n, 0),
+          height: sizeOf(n, 1),
+          room: undefined,
+          tall: labelRoom(),
+          scale: undefined,
+          root: false,
+          overlap: 0,
+        });
+    }
     const deeper = n.arrangement !== undefined && !isRowOfWrap(n) ? 1 : 0;
     // Of a ring of chrome, what it is around and its category labels: how many
     // ticks an axis draws is no matter of the cost.
@@ -147,22 +182,28 @@ export function finishedCharge(
         visit(c, inner, depth + deeper, box);
   };
   const carries = cost.find((t) => t.carry !== undefined)?.carry;
-  /** Where a row ends in its room, with its loose gaps at their least. */
-  const rowOf = (r: GoFishNode, room: Room) => {
-    const loose = r.arrangement?.loose;
-    const start = Math.max(0, leftOf(r) - room.left);
-    if (loose === undefined)
-      return { end: start + sizeOf(r, 0), room: room.width, gaps: 0, least: 0 };
-    const gaps = r.children.length - 1;
-    const words = r.children.reduce((sum, c) => sum + sizeOf(c, 0), 0);
-    return {
-      end: start + words + gaps * loose,
-      room: room.width,
-      gaps,
-      least: gaps * loose,
-    };
+  /** How wide a row is with its loose gaps at their least, and how many of
+   *  them it has. */
+  const sizesOfRow = (r: GoFishNode) => {
+    const at = r.arrangement?.content ?? r;
+    const width = sizeOf(at, 0);
+    const { gap } = at.arrangement ?? {};
+    const gaps = at.children.length - 1;
+    // A row of one part can be a box as wide as its room.
+    if (gaps === 0) return { width: sizeOf(at.children[0], 0), gaps, least: 0 };
+    if (!gap?.loose || gaps < 0) return { width, gaps: 0, least: 0 };
+    // How large its gaps are, all together.
+    const [first, last] = [at.children[0].dims[0], at.children[gaps].dims[0]];
+    const point = { start: "min", middle: "center", end: "max" } as const;
+    const side = gap.at && point[gap.at];
+    const taken =
+      side !== undefined
+        ? last[side]! - first[side]!
+        : width - at.children.reduce((sum, c) => sum + sizeOf(c, 0), 0);
+    const least = gaps * gap.size;
+    return { width: width - taken + least, gaps, least };
   };
-  visit(top, { left: 0, width: canvas[0] ?? Infinity }, 0, undefined);
+  visit(top, { left: 0, width: Infinity }, 0, undefined);
 
   const order = line.decisions.reduce(
     (sum, d) =>
@@ -172,19 +213,65 @@ export function finishedCharge(
     0
   );
   return [...total, order];
-
-  /** The scale a node found for its content: pixels for one unit of its data or
-   *  one `fr`. With one on each axis it is how large one unit by one unit is,
-   *  or, where the two are one scale, that scale. */
-  function scaleOf(n: GoFishNode): number | undefined {
-    if (n.textScale !== undefined) return n.textScale;
-    const scopes = session?.scopes;
-    const [x, y] = ([0, 1] as const).map(
-      (axis) => scopes?.fixedSolve(n, axis)?.solution.sigma
-    );
-    return bothScales(x, y);
-  }
 }
+
+export const sizeOf = (n: GoFishAST, axis: 0 | 1): number =>
+  n.dims[axis].size ?? 0;
+
+/** The size a box of the graphic `root` was given on an axis, if any. */
+export function givenTo(
+  root: GoFishNode,
+  n: GoFishNode,
+  axis: 0 | 1
+): number | undefined {
+  const canvas = root.tryGetRenderSession()?.canvas?.[axis];
+  if (n === root && canvas !== undefined) return canvas;
+  const box = n.dressedBox();
+  const size = box.fixedSize(axis);
+  if (typeof size === "number") return size;
+  const share = box.shareOf(axis);
+  if (share === undefined) return undefined;
+  // What it holds may run past its share, so it is read off the scale.
+  const scope = box.parent!.scopeOf(axis);
+  const fit =
+    scope.parent === undefined
+      ? fitsOf(root, root)[axis]
+      : fitsOf(root, scope)[axis];
+  return fit === undefined ? sizeOf(box, axis) : Pwl.at(share, fit.sigma);
+}
+
+/** What the content of a box claims on each axis, and the scales it was laid
+ *  out at. */
+export function fitsOf(
+  root: GoFishNode,
+  n: GoFishNode
+): readonly [Fit | undefined, Fit | undefined] {
+  const session = root.tryGetRenderSession();
+  const box = n.dressedBox();
+  const own = ([0, 1] as const).map((axis) => {
+    const solve = session?.scopes?.fixedSolve(box, axis);
+    return solve && { claim: solve.claim, sigma: solve.solution.sigma };
+  }) as [Fit | undefined, Fit | undefined];
+  return own[0] === undefined && own[1] === undefined && n === root
+    ? (session?.rootFit ?? own)
+    : own;
+}
+
+/** The scale a box found for its content: pixels for one unit of its data or
+ *  one `fr`. With one on each axis it is how large one unit by one unit is,
+ *  or, where the two are one scale, that scale. */
+export function scaleOf(root: GoFishNode, n: GoFishNode): number | undefined {
+  const box = n.dressedBox();
+  if (box.textScale !== undefined) return box.textScale;
+  if (box.arrangement?.springs) return undefined;
+  const [x, y] = fitsOf(root, n);
+  return bothScales(x?.sigma, y?.sigma);
+}
+
+/** The cost of the solve named `solve`, whose root is `top`. */
+export const costOf = (top: GoFishNode, solve: string): Cost =>
+  (solve === WHOLE ? undefined : top.dressedBox().costBox?.cost) ??
+  defaultCost();
 
 /** The row a whole solve is. */
 const onlyRow = (end: number, room: number): CostRow => ({
@@ -214,7 +301,11 @@ export const bothScales = (
 
 /** The box, its chrome included, of the chart or layer that is the root of
  *  the solve named `solve`. */
-function solveRoot(root: GoFishNode, solve: string): GoFishNode | undefined {
+export function solveRoot(
+  root: GoFishNode,
+  solve: string
+): GoFishNode | undefined {
+  if (solve === WHOLE) return root;
   const look = (n: GoFishNode): GoFishNode | undefined => {
     const { costBox } = n.dressedBox();
     if (costBox?.solve === solve && costBox.cost !== undefined) return n;
@@ -235,7 +326,11 @@ function overlapIn(
   top: GoFishNode,
   warnings: readonly LayoutWarning[]
 ): number {
-  const [area, pairs] = scoreLabels(collectLabelBoxes(top));
+  // The labels of an axis that wrap are charged for their room.
+  const [area, pairs] = scoreLabels(
+    collectLabelBoxes(top),
+    (a, b) => a.wraps !== undefined && a.wraps === b.wraps
+  );
   return (
     area +
     pairs +

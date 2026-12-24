@@ -1,0 +1,641 @@
+/**
+ * bestFit, `by`, cost, wrap and loose gaps (choice/), on whole renders.
+ *
+ * What is best is settled in two ways: the choice solver, from a description
+ * of the layout, and, where there is none, by laying out every straightline
+ * spec. The second is the meaning of a cost. So small specs are rendered both
+ * ways here, and must cost the same.
+ */
+import {
+  atLeast,
+  bestFit,
+  chart,
+  Cost,
+  derive,
+  firstFit,
+  fr,
+  layer,
+  rect,
+  Serialize,
+  Slack,
+  Spacing,
+  spread,
+  stack,
+  text,
+} from "../lib";
+import { compareCharges } from "../ast/choice/cost";
+import { finishedCharge } from "../ast/choice/finishedCost";
+import { runLayout } from "../ast/gofish";
+import { TERMINALS } from "../ast/marks/terminals";
+import { check, items, report, seeded, type Item } from "./testHelpers";
+
+const near = (a: number, b: number, by = 0.01) => Math.abs(a - b) <= by;
+
+/** What a render of `spec` costs, when the choice solver settles it or when
+ *  every straightline spec is laid out. */
+const costOf = async (spec: any, w?: number, h?: number, solver = true) => {
+  // A render is laid out by its terminal, so one that gives the cost stands in
+  // for one of them.
+  const terminal = TERMINALS.find((t) => t.name === "toDisplayList")!;
+  const { invoke } = terminal;
+  terminal.invoke = async (n, _args, options) => {
+    const result = await runLayout(options as any, n, { solver });
+    const line = result.child.tryGetRenderSession()!.straightline!;
+    return finishedCharge(result, line, "");
+  };
+  try {
+    return await spec.toDisplayList({ w, h });
+  } finally {
+    terminal.invoke = invoke;
+  }
+};
+
+/** What `spec` draws in a size. */
+const draw = async (spec: any, w?: number, h?: number): Promise<Item[]> =>
+  items(await spec.toDisplayList({ w, h }));
+const rects = (drawn: Item[]) => drawn.filter((d) => d.kind === "rect");
+const texts = (drawn: Item[]) => drawn.filter((d) => d.kind === "text");
+const said = (drawn: Item[]) => texts(drawn).map((d) => String(d.text));
+
+const errorOf = async (run: () => unknown): Promise<string> => {
+  try {
+    await run();
+    return "";
+  } catch (e) {
+    return (e as Error).message;
+  }
+};
+const quietly = async <T>(run: () => Promise<T>) => {
+  const { warn } = console;
+  const warned: string[] = [];
+  console.warn = (m: unknown) => void warned.push(String(m));
+  try {
+    return { value: await run(), warned };
+  } finally {
+    console.warn = warn;
+  }
+};
+
+const fish = [
+  { species: "Bluegill", count: 46 },
+  { species: "Largemouth bass", count: 31 },
+  { species: "Channel catfish", count: 24 },
+  { species: "Yellow perch", count: 38 },
+  { species: "Rainbow trout", count: 17 },
+  { species: "Northern pike", count: 9 },
+];
+
+const bars = (placement: unknown, data: any[] = fish, options = {}) =>
+  chart(data, { axes: false, ...options })
+    .flow(spread({ by: "species", dir: "y", spacing: 6 }))
+    .mark(rect({ w: "count" }).label("species", { placement } as any));
+
+/** Whether each bar's label is in it, from the top. */
+const inBars = (drawn: Item[]): string =>
+  texts(drawn)
+    .map((t, i) => (t.x! < rects(drawn)[i].w! ? "in" : "out"))
+    .join(" ");
+
+console.log("\n# one call is one decision");
+{
+  const both = ["inset-left", "outset-right"];
+  const one = await draw(bars(bestFit(both)), 260, 156);
+  check(
+    "bestFit in the spec: one for the chart",
+    inBars(one) === "out out out out out out",
+    inBars(one)
+  );
+  const by = await draw(bars(bestFit(both, { by: "species" })), 260, 156);
+  check(
+    "by: one for each species",
+    inBars(by) === "in in in in out out",
+    inBars(by)
+  );
+  const per = await draw(
+    bars(() => bestFit(both)),
+    260,
+    156
+  );
+  check(
+    "a function of the row: one for each bar",
+    inBars(per) === "in in in in out out",
+    inBars(per)
+  );
+  // The function may give each bar a list of its own.
+  const lists = await draw(
+    bars((d: any) =>
+      (Array.isArray(d) ? d[0] : d).species === "Bluegill"
+        ? bestFit(["outset-right"])
+        : bestFit(both)
+    ),
+    320,
+    156
+  );
+  check(
+    "each bar with its own list",
+    inBars(lists).startsWith("out in"),
+    inBars(lists)
+  );
+  // A function in an alternative: one decision, with a value for each row.
+  const inside = await draw(
+    bars(
+      bestFit([
+        () => "inset-left",
+        (d: any) =>
+          (Array.isArray(d) ? d[0] : d).count > 30
+            ? "inset-left"
+            : "outset-right",
+      ])
+    ),
+    260,
+    156
+  );
+  check(
+    "functions in the alternatives: one for the chart, with data in it",
+    inBars(inside) === "in in out in out out",
+    inBars(inside)
+  );
+  // The same key is one decision, whichever marks have it.
+  const twice = [
+    { id: "a", species: "Bluegill", count: 50 },
+    { id: "b", species: "Bluegill", count: 4 },
+    { id: "c", species: "Perch", count: 40 },
+  ];
+  const keyed = (placement: unknown) =>
+    chart(twice, { axes: false })
+      .flow(spread({ by: "id", dir: "y", spacing: 6 }))
+      .mark(rect({ w: "count" }).label("species", { placement } as any));
+  const shared = await draw(keyed(bestFit(both, { by: "species" })), 300, 90);
+  check(
+    "by: marks with one key share an answer",
+    inBars(shared) === "out out in",
+    inBars(shared)
+  );
+  const alone = await draw(
+    keyed(() => bestFit(both)),
+    300,
+    90
+  );
+  check(
+    "a function of the row: they do not",
+    inBars(alone) === "in out in",
+    inBars(alone)
+  );
+}
+
+console.log("\n# a list of values and what to make of each");
+{
+  const block = (w: number) => rect({ w, h: 10 });
+  const widthOf = async (choice: any, w: number) =>
+    rects(await draw(layer([choice]), w, 20))[0].w;
+  check(
+    "bestFit(values, make)",
+    near((await widthOf(bestFit([90, 60, 30], block), 70))!, 60)
+  );
+  check(
+    "firstFit(values, make)",
+    near((await widthOf(firstFit([90, 60, 30], block), 70))!, 60)
+  );
+}
+
+console.log("\n# axis labels that wrap, as on the page");
+const under = (options = {}) =>
+  chart(fish, {
+    axes: {
+      y: false,
+      x: { label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }]) },
+    },
+    ...options,
+  } as any)
+    .flow(spread({ by: "species", dir: "x" }))
+    .mark(rect({ h: "count" }));
+const labels = async (spec: any, w: number, h: number) =>
+  texts(await draw(spec, w, h)).filter((t) => t.text !== "species");
+{
+  const wide = await labels(under(), 690, 190);
+  check("690: one row", wide.length === 6 && !wide.some((t) => t.rotate));
+  const mid = await labels(under(), 460, 190);
+  check("460: two rows", mid.length === 11 && !mid.some((t) => t.rotate));
+  const thin = await labels(under(), 270, 190);
+  check(
+    "270: slanted",
+    thin.length === 6 && thin.every((t) => near(Math.abs(t.rotate ?? 0), 45)),
+    thin
+  );
+  const cost = [Cost.overflow(), Cost.rows(), Cost.largest()];
+  const rowsFirst = await labels(under({ cost }), 460, 190);
+  check(
+    "460 with rows first: slanted",
+    rowsFirst.length === 6 && rowsFirst.every((t) => t.rotate)
+  );
+}
+
+console.log("\n# the solver costs what laying out every spec costs");
+{
+  const random = seeded(5);
+  const upTo = (n: number) => Math.floor(random() * n);
+  const some = <T>(xs: readonly T[]): T => xs[upTo(xs.length)];
+  const word = () => "abcdefghijkl".slice(0, 1 + upTo(9));
+  const phrase = (n: number) => Array.from({ length: n }, word).join(" ");
+  const data = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      species: `${i}${phrase(1 + upTo(2))}`,
+      count: 5 + upTo(60),
+    }));
+  const costs = [
+    undefined,
+    [Cost.overflow(), Cost.rows(), Cost.largest()],
+    [Cost.overflow(), Cost.height()],
+    [Cost.overflow(), Cost.depth(), Cost.height()],
+    [Cost.overflow(), Cost.badness({ ideal: 6 })],
+    // A term with no promises.
+    [Cost.overflow(), { row: ({ end }: any) => (end - 60) ** 2 }],
+  ];
+  const wordsOf = (n: number, options: any) =>
+    spread(
+      { dir: "x", spacing: 4, wrap: true, ...options },
+      Array.from({ length: n }, () => text({ text: word() }))
+    );
+  /** A row of words, with a wrapped block of words among them. */
+  const nested = () =>
+    spread({ dir: "x", spacing: 5, wrap: true }, [
+      text({ text: word() }),
+      wordsOf(3, {}),
+      text({ text: word() }),
+      text({ text: word() }),
+    ]);
+  const stacked = (choices: number) =>
+    spread(
+      { dir: "y", spacing: 3, alignment: "start" },
+      Array.from({ length: choices }, () =>
+        bestFit([
+          text({ text: phrase(3) }),
+          spread({ dir: "y", spacing: 0, alignment: "start" }, [
+            text({ text: phrase(2) }),
+            text({ text: word() }),
+          ]),
+          text({ text: word() }),
+        ])
+      )
+    );
+  const kinds: Record<string, () => { spec: any; w?: number; h?: number }> = {
+    "bar labels, each with its own choice": () => ({
+      spec: bars(() => bestFit(["inset-left", "outset-right"]), data(5)),
+      w: 60 + upTo(300),
+      h: 130,
+    }),
+    "labels on an x axis": () => ({
+      spec: chart(data(4), {
+        axes: { y: false, x: { label: { wrap: true, spacing: upTo(12) } } },
+      } as any)
+        .flow(spread({ by: "species", dir: "x" }))
+        .mark(rect({ h: "count" }).label("count")),
+      w: 120 + upTo(260),
+      h: 120,
+    }),
+    "labels on a y axis": () => ({
+      spec: chart(data(4), {
+        axes: { x: false, y: { label: { wrap: true } } },
+      } as any)
+        .flow(spread({ by: "species", dir: "y" }))
+        .mark(rect({ w: "count" })),
+      w: 160,
+      h: 50 + upTo(120),
+    }),
+    "cells of fr": () => ({
+      spec: spread(
+        { dir: "x", spacing: some([0, 2]), wrap: true },
+        Array.from({ length: 5 + upTo(2) }, () => rect({ w: fr(1), h: fr(1) }))
+      ),
+      w: 40 + upTo(200),
+      h: 40 + upTo(200),
+    }),
+    "type as large as fits": () => ({
+      spec: text({
+        text: phrase(5),
+        w: 60 + upTo(200),
+        h: 40 + upTo(100),
+        font: { size: fr(1) },
+        wrap: true,
+      } as any),
+    }),
+    "words in rows": () => ({
+      spec: layer({ w: 60 + upTo(160), cost: some(costs) } as any, [
+        wordsOf(6, some([{}, { slack: Slack.even(), spacing: atLeast(3) }])),
+      ]),
+    }),
+    "rows in rows": () => ({
+      spec: layer({ w: 60 + upTo(160), cost: some(costs) } as any, [nested()]),
+    }),
+    "blocks under each other": () => ({
+      spec: layer({ w: 40 + upTo(160), cost: some(costs) } as any, [
+        stacked(3),
+      ]),
+    }),
+    "a row whose texts wrap": () => ({
+      spec: spread({ dir: "x", spacing: 8, w: 120 + upTo(200) }, [
+        text({ text: phrase(3), w: fr(1), wrap: true } as any),
+        text({ text: phrase(4), w: fr(2), wrap: true } as any),
+      ]),
+    }),
+  };
+  for (const [name, make] of Object.entries(kinds)) {
+    const wrong: unknown[] = [];
+    for (let i = 0; i < 12; i++) {
+      const { spec, w, h } = make();
+      const { value } = await quietly(async () => [
+        await costOf(spec, w, h),
+        await costOf(spec, w, h, false),
+      ]);
+      if (compareCharges(value[0], value[1]) !== 0)
+        wrong.push({ w, h, solved: value[0], listed: value[1] });
+    }
+    check(name, wrong.length === 0, wrong);
+  }
+}
+
+console.log("\n# how many layouts the solver needs");
+{
+  let calls = 0;
+  const many = Array.from({ length: 30 }, (_, i) => ({
+    species: `Species number ${i}`,
+    count: 3 + ((i * 37) % 50),
+  }));
+  const spec = chart(many, { axes: false })
+    .flow(
+      derive((rows: any[]) => {
+        calls++;
+        return rows;
+      }),
+      spread({ by: "species", dir: "y", spacing: 2 })
+    )
+    .mark(
+      rect({ w: "count" }).label("species", {
+        placement: () => bestFit(["inset-left", "outset-right"]),
+      } as any)
+    );
+  const { value, warned } = await quietly(() => draw(spec, 260, 600));
+  check("30 bars take at most 4 layouts", calls <= 4, calls);
+  check("and no warning", warned.length === 0, warned);
+  check(
+    "some labels in, some out",
+    inBars(value).includes("in") && inBars(value).includes("out")
+  );
+}
+
+console.log("\n# cost");
+{
+  const wide = () => rect({ w: 80, h: 10, fill: "red" });
+  const tall = () => rect({ w: 20, h: 60, fill: "blue" });
+  const pick = async (options: any) =>
+    rects(await draw(layer(options, [bestFit([wide, tall], (m) => m())])))[0]
+      .style.fill;
+  check("the default takes the earlier on a tie", (await pick({})) === "red");
+  const narrow = { box: ({ root, width }: any) => (root ? width : 0) };
+  check("a term of one's own", (await pick({ cost: [narrow] })) === "blue");
+  check(
+    "a later term only breaks ties",
+    (await pick({ cost: [Cost.height(), narrow] })) === "red"
+  );
+  check(
+    "a kind without its call",
+    (await pick({ cost: [Cost.height] })) === "red"
+  );
+  // The inner layer's cost takes the wide one, the outer's the tall one.
+  const nested = await draw(
+    layer({ cost: [narrow] } as any, [
+      spread({ dir: "x", spacing: 4 }, [
+        bestFit([wide(), tall()]),
+        layer({ cost: [Cost.height()] }, [bestFit([tall(), wide()])]),
+      ]),
+    ])
+  );
+  check(
+    "a layer that states a cost is a solve of its own",
+    rects(nested)
+      .map((r) => r.style.fill)
+      .join() === "blue,red",
+    nested
+  );
+  check(
+    "a cost that is not a list",
+    (await errorOf(() => pick({ cost: Cost.rows() }))).includes("list of terms")
+  );
+  check(
+    "a term with nothing in it",
+    (await errorOf(() => pick({ cost: [{}] }))).includes("list of terms")
+  );
+}
+
+console.log("\n# wrap");
+{
+  const block = (w: number) => rect({ w, h: 10 });
+  const placed = (drawn: Item[]) =>
+    rects(drawn)
+      .map((r) => `${Math.round(r.x!)},${Math.round(r.y!)}`)
+      .join(" ");
+  const wrapped = (options: any, ws = [30, 30, 30, 30]) =>
+    spread({ dir: "x", spacing: 5, ...options }, ws.map(block));
+  check(
+    "true: rows as wide as the render",
+    placed(await draw(wrapped({ wrap: true }), 70)) === "0,0 35,0 0,10 35,10"
+  );
+  check(
+    "{ w }: the most a row takes",
+    placed(await draw(wrapped({ wrap: { w: 70 } }))) === "0,0 35,0 0,10 35,10"
+  );
+  check(
+    "{ cols }: so many in a row",
+    placed(await draw(wrapped({ wrap: { cols: 3 } }))) === "0,0 35,0 70,0 0,10"
+  );
+  check(
+    "reverse: the last child first",
+    rects(
+      await draw(wrapped({ wrap: { cols: 2 }, reverse: true }, [10, 20, 30]))
+    )
+      .sort((a, b) => a.y! - b.y! || a.x! - b.x!)
+      .map((r) => r.w)
+      .join() === "30,20,10"
+  );
+  check(
+    "a text: words on more rows",
+    said(
+      await draw(text({ text: "one two three four", w: 60, wrap: true } as any))
+    ).length > 1
+  );
+  check(
+    "stack does not wrap",
+    (
+      await errorOf(() =>
+        draw(stack({ dir: "x", wrap: true } as any, [block(3), block(4)]))
+      )
+    ).includes("does not wrap")
+  );
+  check(
+    "a column does not wrap",
+    (
+      await errorOf(() => draw(wrapped({ dir: "y", wrap: true }, [3, 4])))
+    ).includes('dir: "x"')
+  );
+  check(
+    "a wrap that is not one",
+    (await errorOf(() => draw(wrapped({ wrap: { cols: 0 } })))).includes("cols")
+  );
+  check(
+    "a label that wraps has no angle",
+    (
+      await errorOf(() =>
+        draw(
+          chart(fish, {
+            axes: { x: { label: { wrap: true, angle: -45 } } },
+          } as any)
+            .flow(spread({ by: "species", dir: "x" }))
+            .mark(rect({ h: "count" })),
+          300,
+          200
+        )
+      )
+    ).includes("wrap")
+  );
+}
+
+console.log("\n# loose gaps and slack");
+{
+  const three = (options: any) =>
+    spread(
+      { dir: "x", spacing: atLeast(6), w: 100, ...options },
+      [10, 20, 30].map((w) => rect({ w, h: 10 }))
+    );
+  const starts = async (options: any) =>
+    rects(await draw(three(options)))
+      .map((r) => Math.round(r.x! * 10) / 10)
+      .join();
+  check("start: gaps at their least", (await starts({})) === "0,16,42");
+  check(
+    "even: they share what is left",
+    (await starts({ slack: Slack.even() })) === "0,30,70",
+    await starts({ slack: Slack.even() })
+  );
+  check(
+    "center",
+    (await starts({ slack: Slack.center() })) === "14,30,56",
+    await starts({ slack: Slack.center() })
+  );
+  check("end", (await starts({ slack: Slack.end() })) === "28,44,70");
+  check(
+    "a pitch can be loose",
+    (await starts({
+      spacing: Spacing.pitch(atLeast(25), { at: "start" }),
+      slack: Slack.even(),
+    })) === "0,35,70",
+    await starts({
+      spacing: Spacing.pitch(atLeast(25), { at: "start" }),
+      slack: Slack.even(),
+    })
+  );
+  const justified = await draw(
+    spread(
+      { dir: "x", spacing: atLeast(4), slack: Slack.even(), wrap: true },
+      [40, 40, 40, 20].map((w) => rect({ w, h: 10 }))
+    ),
+    100
+  );
+  check(
+    "even in a wrap: every row but the last is as wide as its room",
+    rects(justified)
+      .map((r) => Math.round(r.x!))
+      .join() === "0,60,0,44",
+    rects(justified)
+  );
+  check(
+    "a size is not a loose gap",
+    (await errorOf(() => draw(rect({ w: atLeast(4), h: 4 } as any)))).includes(
+      "loose gap"
+    )
+  );
+}
+
+console.log("\n# a text of fr(1)");
+{
+  const type = (options: any) =>
+    text({ text: "Fish caught", font: { size: fr(1) }, ...options } as any);
+  const at = async (options: any) => texts(await draw(type(options)));
+  const [one] = await at({ w: 100, h: 200 });
+  const [two] = await at({ w: 200, h: 200 });
+  check(
+    "is as large as its width allows",
+    near(two.fontSize, 2 * one.fontSize)
+  );
+  const [low] = await at({ w: 1000, h: 30 });
+  check("and as its height allows", low.fontSize <= 30 && low.fontSize > 20);
+  const [half] = await at({ w: 100, h: 200, font: { size: fr(0.5) } });
+  check("fr(k) is k of it", near(half.fontSize, one.fontSize / 2));
+  check(
+    "it needs a box",
+    (await errorOf(() => at({}))).includes("needs a w or an h")
+  );
+}
+
+console.log("\n# the wire");
+{
+  const specs: Record<string, any> = {
+    "a chart": chart(fish, {
+      cost: [Cost.overflow, Cost.badness({ ideal: 5 }), Cost.rows()],
+      axes: {
+        x: { label: bestFit([{ wrap: true, spacing: 4 }, { angle: -45 }]) },
+      },
+    } as any)
+      .flow(
+        spread({
+          by: "species",
+          dir: "x",
+          spacing: atLeast(4),
+          slack: Slack.even(),
+          wrap: { cols: 3 },
+        })
+      )
+      .mark(
+        rect({ w: 20, h: "count" }).label("species", {
+          placement: bestFit(["inset-top", "outset-top"], { by: "species" }),
+        } as any)
+      ),
+    "a layer of texts": layer({ w: 90, cost: [Cost.height()] }, [
+      text({ text: "one two three", w: fr(1), wrap: { w: 40 } } as any),
+      text({ text: "four", h: 30, font: { size: fr(1) } } as any),
+    ]),
+  };
+  for (const [name, spec] of Object.entries(specs)) {
+    const doc = await Serialize.toJSON(spec);
+    const back = Serialize.buildIR(JSON.parse(JSON.stringify(doc))) as any;
+    check(
+      `${name}: the same document again`,
+      JSON.stringify(await Serialize.toJSON(back)) === JSON.stringify(doc)
+    );
+    const drawn = async (s: any) =>
+      (await draw(s, 300, 200)).map(({ id: _id, ...item }) => item);
+    const { value } = await quietly(async () => [
+      await drawn(spec),
+      await drawn(back),
+    ]);
+    const [a, b] = value;
+    check(`${name}: the same drawing`, JSON.stringify(a) === JSON.stringify(b));
+  }
+  const own = layer({ cost: [{ row: () => 1 }] } as any, [
+    rect({ w: 1, h: 1 }),
+  ]);
+  check(
+    "a term of one's own has no wire form",
+    (await errorOf(() => Serialize.toJSON(own))).includes("no IR form")
+  );
+  const by = rect({ w: 1, h: 1 }).label("species", {
+    placement: bestFit(["center"], { by: (d: any) => d.species }),
+  } as any);
+  check(
+    "nor has a by that is a function",
+    (await errorOf(() => Serialize.toJSON(chart(fish).mark(by)))).includes(
+      "no IR form"
+    )
+  );
+}
+
+report();

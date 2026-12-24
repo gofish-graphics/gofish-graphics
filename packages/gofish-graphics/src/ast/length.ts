@@ -32,13 +32,16 @@ export class LengthValue {
     /** A weight: `fr` shares of the σ of the nearest scope. */
     public readonly fr?: number,
     /** A multiple of the base size of the font scale it is read in. */
-    public readonly em?: number
+    public readonly em?: number,
+    /** Of a gap: the least it may be ({@link atLeast}). With an `fr`, it
+     *  also takes that share of what is left (`Slack.even()`). */
+    public readonly least?: number
   ) {}
 
   /** This percent plus `px` pixels (CSS `calc(30% + 10px)`). An `fr`
    *  weight and an `em` size take no offset. */
   offset(px: number): LengthValue {
-    if (this.fr !== undefined || this.em !== undefined)
+    if (this.percent === undefined)
       throw new Error(
         `${printLength(this)}.offset(...): only a percent takes an offset.`
       );
@@ -50,6 +53,7 @@ export class LengthValue {
   }
 
   toJSON(): Length {
+    if (this.least !== undefined) return { type: "length", least: this.least };
     return this.em !== undefined
       ? { type: "length", em: this.em }
       : this.fr !== undefined
@@ -69,6 +73,7 @@ type LengthFields = {
   px?: number;
   fr?: number;
   em?: number;
+  least?: number;
 };
 
 /** `n` percent of the room the length is laid out in. */
@@ -95,6 +100,21 @@ export const em = (k: number): LengthValue => {
   return new LengthValue(undefined, undefined, undefined, k);
 };
 
+/** A loose gap: `n` pixels or more (`spacing: atLeast(6)`). It is `n` pixels
+ *  unless the spread shares its leftover room among its gaps
+ *  (`slack: Slack.even()`). It is read only as the amount of a spacing. */
+export const atLeast = (n: number): LengthValue => {
+  if (!(Number.isFinite(n) && n >= 0))
+    throw new Error(
+      `atLeast(n): n must be a finite number of pixels, 0 or more, got ${n}.`
+    );
+  return new LengthValue(undefined, undefined, undefined, undefined, n);
+};
+
+/** The least size of the length `v` when it is a loose gap. */
+export const leastOf = (v: unknown): number | undefined =>
+  isLength(v) ? (v as LengthFields).least : undefined;
+
 /** The multiple `k` of the length `v` when it is `em(k)`. */
 export const emSize = (v: Length | LengthValue): number | undefined =>
   (v as LengthFields).em;
@@ -117,7 +137,8 @@ export const isFr = (v: Length | LengthValue): boolean =>
 /** `v` as it is written: `percent(30)`, `percent(30).offset(10)`,
  *  `fr(2)`. */
 export const printLength = (v: Length | LengthValue): string => {
-  const { percent: p, px, fr: k, em: e } = v as LengthFields;
+  const { percent: p, px, fr: k, em: e, least } = v as LengthFields;
+  if (least !== undefined) return `atLeast(${least})`;
   if (e !== undefined) return `em(${e})`;
   if (k !== undefined) return `fr(${k})`;
   return px === undefined || px === 0
@@ -128,8 +149,8 @@ export const printLength = (v: Length | LengthValue): string => {
 /**
  * The length `v` laid out in `room` (a value in σ: a constant at a scope
  * whose room is known, `kσ` in a band), and the σ of its scope for `fr`:
- * `ρ·room + px` for a percent, `kσ` for an `fr` weight. A number is its
- * pixels.
+ * `ρ·room + px` for a percent, `kσ` for an `fr` weight, and `n` pixels for
+ * `atLeast(n)`. A number is its pixels.
  */
 export const lengthIn = (
   v: number | Length | LengthValue,
@@ -137,8 +158,9 @@ export const lengthIn = (
 ): Pwl.Value => {
   if (typeof v === "number") return Pwl.constant(v);
   rejectEm("this length", v);
-  const { percent: p, px, fr: k } = v as LengthFields;
-  if (k !== undefined) return Pwl.affine(k, 0);
+  const { percent: p, px, fr: k, least = 0 } = v as LengthFields;
+  if (k !== undefined) return Pwl.affine(k, least);
+  if (p === undefined) return Pwl.constant(least);
   return Pwl.addConstant(Pwl.scale((p ?? 0) / 100, room()), px ?? 0);
 };
 
@@ -186,6 +208,11 @@ export function checkLengths(
     const len = heldLength(v);
     if (len === undefined) continue;
     rejectEm(`${what}'s ${key}`, len);
+    if (key !== "spacing" && leastOf(len) !== undefined)
+      throw new Error(
+        `${what}'s ${key} is ${printLength(len)}, which is a loose gap: it ` +
+          `goes in a spacing. Here, give pixels, percent(n) or fr(k).`
+      );
     if (!Object.hasOwn(fields, key) || !takesLength(fields[key].type))
       rejectLength(`${what}'s ${key}`, len);
   }

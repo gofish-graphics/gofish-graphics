@@ -60,7 +60,8 @@ import {
   type Choosable,
   type Straightline,
 } from "../choice/firstFit";
-import { checkCost, type Cost } from "../choice/cost";
+import { checkCost } from "../choice/cost";
+import type { Cost } from "../../families/cost";
 import { createName } from "../createName";
 import { DomainSource, lateNode, scaleAt } from "../legends/domainSource";
 
@@ -1451,11 +1452,11 @@ function checkedChartOptions(
         "and { scales: { continuous: { color: Color.gradient(...) } } } for " +
         "every column of that kind of values."
     );
-  checkCost(opts?.cost, "chart({ cost })");
   // A null or undefined `scales` is no option.
   if (opts?.scales != null) {
     checkScales(opts.scales, "chart", "chart({ scales })");
   }
+  checkCost(opts?.cost, "chart({ cost })");
   return opts;
 }
 
@@ -1509,7 +1510,7 @@ async function frameChart(
     options as Record<string, unknown>
   );
   node._chartBox = true;
-  node.costBox = { cost, solve };
+  node.costBox = { cost: checkCost(cost, "chart({ cost })"), solve };
   node._chartAxes = options.axes ?? true;
   node._chartLegend = options.legend;
   if (options.coord === undefined) keyGuidesInScope(node, options);
