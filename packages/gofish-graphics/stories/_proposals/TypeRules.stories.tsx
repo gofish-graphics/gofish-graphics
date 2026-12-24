@@ -1,0 +1,196 @@
+/**
+ * The examples of the type rules proposal (`proposals/type-rules`): each is an
+ * ordinary spec, drawn as main draws it, so a wrong picture here is what a user
+ * gets today.
+ */
+import type { Meta, StoryObj } from "@storybook/html";
+import { initializeContainer } from "../helper";
+import {
+  chart,
+  circle,
+  Color,
+  Coord,
+  line,
+  rect,
+  scatter,
+  selectAll,
+  spread,
+  stack,
+} from "../../src/lib";
+
+const meta: Meta = { title: "Proposals/Type Rules" };
+export default meta;
+
+// Cups sold at a café, by day and drink, and each day's noon temperature.
+const cafe = [
+  { day: "Mon", drink: "tea", cups: 10 },
+  { day: "Mon", drink: "coffee", cups: 20 },
+  { day: "Tue", drink: "tea", cups: 30 },
+  { day: "Tue", drink: "coffee", cups: 5 },
+  { day: "Wed", drink: "tea", cups: 9 },
+  { day: "Wed", drink: "coffee", cups: 15 },
+];
+const noon = [
+  { day: "Mon", i: 0, celsius: 10, fahrenheit: 50 },
+  { day: "Tue", i: 1, celsius: 20, fahrenheit: 68 },
+  { day: "Wed", i: 2, celsius: 15, fahrenheit: 59 },
+];
+
+const draw = (c: any): HTMLElement => {
+  const container = initializeContainer();
+  c.render(container);
+  return container;
+};
+const story = (make: () => any): StoryObj => ({ render: () => draw(make()) });
+const size = { w: 240, h: 200 };
+const drinks = {
+  scales: {
+    discrete: { color: Color.palette({ tea: "#7aa874", coffee: "#8a5a3b" }) },
+  },
+} as any;
+
+export const SpreadOfStacks = story(() =>
+  chart(cafe, { ...size, ...drinks })
+    .flow(spread({ by: "drink", dir: "x" }), stack({ by: "day", dir: "y" }))
+    .mark(rect({ h: "cups", fill: "drink", stroke: "white", strokeWidth: 2 }))
+);
+export const StackOfSpreads = story(() =>
+  chart(cafe, { ...size, ...drinks })
+    .flow(stack({ by: "day", dir: "y" }), spread({ by: "drink", dir: "x" }))
+    .mark(rect({ h: "cups", fill: "drink", stroke: "white", strokeWidth: 2 }))
+);
+export const StackOfStacks = story(() =>
+  chart(cafe, { ...size, ...drinks })
+    .flow(stack({ by: "day", dir: "y" }), stack({ by: "drink", dir: "y" }))
+    .mark(
+      rect({ w: 60, h: "cups", fill: "drink", stroke: "white", strokeWidth: 2 })
+    )
+);
+export const BarsCelsius = story(() =>
+  chart(noon, size)
+    .flow(spread({ by: "day", dir: "x" }))
+    .mark(rect({ h: "celsius", fill: "#c8553d" }))
+);
+export const BarsFahrenheit = story(() =>
+  chart(noon, size)
+    .flow(spread({ by: "day", dir: "x" }))
+    .mark(rect({ h: "fahrenheit", fill: "#c8553d" }))
+);
+export const DotsCelsius = story(() =>
+  chart(noon, size)
+    .flow(scatter({ by: "day", x: "i", y: "celsius" }))
+    .mark(circle({ r: 6, fill: "#c8553d" }))
+);
+export const DotsFahrenheit = story(() =>
+  chart(noon, size)
+    .flow(scatter({ by: "day", x: "i", y: "fahrenheit" }))
+    .mark(circle({ r: 6, fill: "#c8553d" }))
+);
+
+const line3 = (order: string[]) => () => {
+  const rows = order.map((drink) => ({
+    drink,
+    cups: { tea: 49, coffee: 40, juice: 12 }[drink],
+  }));
+  return chart(rows, size)
+    .flow(spread({ by: "drink", dir: "x", spacing: 60 }))
+    .mark(circle({ r: 5, cy: "cups", fill: "#3d5a80" } as any).name("dots"))
+    .layer(
+      chart(selectAll("dots")).mark(line({ stroke: "#3d5a80", strokeWidth: 2 }))
+    );
+};
+export const LineOverNames = story(line3(["tea", "coffee", "juice"]));
+export const LineOverNamesReordered = story(line3(["coffee", "juice", "tea"]));
+
+// Two readings 20 degrees apart, either side of north, and one from the east.
+const wind = [
+  { hour: "6:00", degrees: 350 },
+  { hour: "9:00", degrees: 10 },
+  { hour: "12:00", degrees: 100 },
+].map((d) => ({ ...d, angle: (d.degrees * Math.PI) / 180, one: 1 }));
+export const WindOnClock = story(() =>
+  chart(wind, { w: 220, h: 220, coord: Coord.clock() })
+    .flow(scatter({ by: "hour", x: "angle", y: "one" }))
+    .mark(circle({ r: 7, fill: "hour", opacity: 0.6 } as any))
+);
+
+// What it should draw, reached by adding two unseen readings at 0 and at a full
+// turn, so that the data's range is the period.
+const ends = [0, 2 * Math.PI].map((angle, i) => ({
+  hour: `end ${i}`,
+  angle,
+  one: 1,
+}));
+export const WindOnClockWithPeriod = story(() =>
+  chart([...wind, ...ends], {
+    w: 220,
+    h: 220,
+    coord: Coord.clock(),
+    legend: false,
+  })
+    .flow(scatter({ by: "hour", x: "angle", y: "one" }))
+    .mark(
+      circle({ r: 7, fill: "hour", opacity: 0.6 } as any).hidden((d: any) =>
+        String(d.hour ?? d[0]?.hour).startsWith("end")
+      )
+    )
+);
+
+const equal = ["inner", "middle", "outer"].map((ring) => ({ ring, cups: 20 }));
+export const EqualBarsOnRings = story(() =>
+  chart(equal, {
+    w: 240,
+    h: 240,
+    coord: Coord.clock({ centralAngle: (3 * Math.PI) / 2, innerRadius: 24 }),
+    axes: false,
+  })
+    .flow(spread({ by: "ring", dir: "y", spacing: 6 }))
+    .mark(rect({ w: "cups", fill: "ring" }))
+);
+
+// Three shops' sales as logs, counted in dollars and then in cents.
+const sales = [
+  { shop: "A", usd: 10 },
+  { shop: "B", usd: 100 },
+  { shop: "C", usd: 1000 },
+].map((d) => ({
+  ...d,
+  log_usd: Math.log10(d.usd),
+  log_cents: Math.log10(d.usd * 100),
+}));
+const logBars = (h: string) => () =>
+  chart(sales, size)
+    .flow(spread({ by: "shop", dir: "x" }))
+    .mark(rect({ h, fill: "#6b7fa8" }));
+export const LogBarsDollars = story(logBars("log_usd"));
+export const LogBarsCents = story(logBars("log_cents"));
+
+// Money in and out of an account over two weeks.
+const account = [
+  { week: "1", move: "in", usd: 30 },
+  { week: "1", move: "out", usd: -25 },
+  { week: "2", move: "in", usd: 10 },
+];
+export const SignedStackOfStacks = story(() =>
+  chart(account, size)
+    .flow(stack({ by: "week", dir: "y" }), stack({ by: "move", dir: "y" }))
+    .mark(rect({ w: 60, h: "usd", fill: "week", stroke: "white" }))
+);
+
+const totals = cafe.map((d) => ({
+  ...d,
+  day_cups: cafe.filter((e) => e.day === d.day).reduce((n, e) => n + e.cups, 0),
+}));
+export const Mosaic = story(() =>
+  chart(totals, { ...size, ...drinks })
+    .flow(stack({ by: "day", dir: "x" }), stack({ by: "drink", dir: "y" }))
+    .mark(
+      rect({
+        w: "day_cups",
+        h: "cups",
+        fill: "drink",
+        stroke: "white",
+        strokeWidth: 2,
+      })
+    )
+);
