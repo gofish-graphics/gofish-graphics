@@ -813,6 +813,36 @@ async function main() {
     list.push({ small: 8 });
     same("so a change to it is read", valuesOf(list, "small"), [7, 2, 3, 8]);
 
+    // Values Arrow hands back as its own objects or as `bigint`s.
+    const decimal = (scale: number, ...ints: bigint[]) =>
+      Arrow.makeVector({
+        type: new Arrow.Decimal(scale, 20, 128),
+        length: ints.length,
+        nullCount: 0,
+        data: Uint32Array.from(
+          ints.flatMap((v) =>
+            [0n, 32n, 64n, 96n].map((s) => Number((v >> s) & 0xffffffffn))
+          )
+        ),
+      } as any);
+    const counted = new Arrow.Table({
+      price: decimal(2, 1050n, -2005n, 123456789012345678n) as any,
+      at: Arrow.vectorFromArray([1n, 2n, 3n], new Arrow.TimeMicrosecond()),
+      took: Arrow.vectorFromArray(
+        [40n, null, 60n],
+        new Arrow.DurationMillisecond()
+      ),
+    });
+    same(
+      "decimals, times of day and durations are numbers",
+      [...(readArrow(counted as any) as Row[])],
+      [
+        { price: 10.5, at: 1, took: 40 },
+        { price: -20.05, at: 2, took: null },
+        { price: 1234567890123456.78, at: 3, took: 60 },
+      ]
+    );
+
     // Text of several runs, with values of one hash ("Aa" and "BB").
     const words = ["Aa", "BB", null, "", "é", "Aa", "BB", "e", null, "é"];
     for (const type of [new Arrow.Utf8(), new Arrow.LargeUtf8()]) {

@@ -68,6 +68,8 @@ A row holds each Arrow value as follows. A null is `null`.
 | Arrow type                        | In a row                                                                                       |
 | --------------------------------- | ---------------------------------------------------------------------------------------------- |
 | integer, float                    | a number, 64-bit integers included                                                             |
+| decimal                           | a number                                                                                       |
+| time of day, duration             | a number, in the column's own unit                                                             |
 | string, boolean                   | the string or boolean                                                                          |
 | dictionary                        | the value it stands for                                                                        |
 | timestamp with a time zone        | epoch milliseconds; the column is a time in that zone                                          |
