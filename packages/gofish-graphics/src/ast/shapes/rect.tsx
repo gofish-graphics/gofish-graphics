@@ -24,7 +24,6 @@ import {
   Size,
   Transform,
   centerOf,
-  lockAspect,
   positionOf,
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
@@ -242,12 +241,7 @@ export const Rect = ({
           // undefined.
           return s === undefined || !Number.isFinite(s) ? DEFAULT_RECT_SIZE : s;
         };
-        const [w, h] = lockAspect(
-          [sizeOn(0), sizeOn(1)],
-          aspectRatio,
-          [dims[0], dims[1]],
-          (axis) => node.measuredIn(axis)
-        );
+        const [w, h] = node.heldSize([sizeOn(0), sizeOn(1)]);
 
         const x = positionOf(dims[0], pos[0], w / 2);
         const y = positionOf(dims[1], pos[1], h / 2);

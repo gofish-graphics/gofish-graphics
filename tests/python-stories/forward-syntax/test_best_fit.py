@@ -176,7 +176,7 @@ def _waffle():
     return (
         chart(WAFFLE_FISH, legend=False)
         .flow(derive(_cells), spread(dir="x", spacing=0, wrap=True))
-        .mark(rect(w=fr(1), h=fr(1), fill="species", stroke="white", stroke_width=1))
+        .mark(rect(w=fr(1), aspect_ratio=1, fill="species", stroke="white", stroke_width=1))
     )
 
 

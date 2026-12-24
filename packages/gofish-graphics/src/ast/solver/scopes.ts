@@ -251,9 +251,14 @@ export function sharesDeclaredMeasure(
   );
 }
 
-/** Whether two axes map one tied unit alone (#1087,
+/** Whether two axes are in one measure, so one σ sizes both: they carry one
+ *  declared unit, or map one tied unit alone (#1087,
  *  `EqualMeasureAxis.tiedUnit`). */
-const inOneTiedUnit = (x: EqualMeasureAxis, y: EqualMeasureAxis): boolean => {
+export const inOneMeasure = (
+  x: Pick<EqualMeasureAxis, "space" | "tiedUnit">,
+  y: Pick<EqualMeasureAxis, "space" | "tiedUnit">
+): boolean => {
+  if (sharesDeclaredMeasure(x.space, y.space)) return true;
   const unit = x.tiedUnit?.();
   return unit !== undefined && unit === y.tiedUnit?.();
 };
@@ -752,11 +757,7 @@ export class ScopeRegistry {
     axes: [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
   ): [EqualizedAxis, EqualizedAxis] | undefined {
     const [ax, ay] = axes;
-    if (
-      ax === undefined ||
-      ay === undefined ||
-      !(sharesDeclaredMeasure(ax.space, ay.space) || inOneTiedUnit(ax, ay))
-    )
+    if (ax === undefined || ay === undefined || !inOneMeasure(ax, ay))
       return undefined;
     // Only an axis with a data width binds: a one-value axis (`isOneValue`)
     // has no width for σ to scale, so any σ fits it.

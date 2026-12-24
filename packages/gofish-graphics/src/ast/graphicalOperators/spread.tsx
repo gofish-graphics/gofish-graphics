@@ -81,10 +81,10 @@ function sharingSlack(
     : { ...strategy, distance: flexible };
 }
 
-/** A blank this long along `dir`. */
+/** A blank this long along `dir`, and nothing across it. */
 const blank = async (dir: AxisName, size: LengthValue): Promise<GoFishNode> =>
   (await layer(
-    (dir === "x" ? { w: size } : { h: size }) as any,
+    (dir === "x" ? { w: size, h: 0 } : { w: 0, h: size }) as any,
     []
   )) as GoFishNode;
 

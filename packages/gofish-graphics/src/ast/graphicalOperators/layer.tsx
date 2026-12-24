@@ -284,6 +284,9 @@ export type LayerOptions = {
   background?: Background;
   transform?: { scale?: { x?: number; y?: number } };
   box?: boolean;
+  /** Its width over its height. A size given on one axis then gives the other
+   *  ({@link AspectLock}), so an `fr` or a data size is one length on both. */
+  aspectRatio?: number;
   /** Aligns the children on `x`, `y` or both, as the anchor each axis
    *  names. Shorthand for `.relate((all) => [Constraint.align(alignment,
    *  all)])` over the children: it is installed as that relate, so a later
@@ -387,7 +390,7 @@ export const layer = createNodeOperatorSequential(
     // pixels then, and none where it is a share of its scope, which sizes
     // it (`fixedSize`): it is then a scope for its content, but not a sized
     // node. A length is never data (`sizeForType`).
-    const own = elaborateOwnDims<number>(options);
+    const own = elaborateOwnDims<number>(options, options.aspectRatio);
     const { dims, dataSize } = own;
     // Where the layer's own position puts it on `axis`.
     const place = (axis: 0 | 1) => placeOf(dims[axis]);
@@ -742,7 +745,7 @@ export const layer = createNodeOperatorSequential(
               // content in that size. A leaf's pixel size is in its type.
               const child = childNodes[i];
               if (!(child instanceof GoFishNode)) return false;
-              const size = child.ownDims?.[axis]?.size;
+              const size = child.ownSizeOn(axis);
               return (
                 child.children.length > 0 &&
                 size !== undefined &&
@@ -1247,6 +1250,8 @@ export const layer = createNodeOperatorSequential(
                   : undefined) ??
                   computeSize(fixed, inheritedScaleFactors[axis]!, size[axis]));
           }) as Size;
+          // The boxes of sizes in pixels are solved, and hold their ratio.
+          if (typeof node.fixedSize(0) !== "number") size = node.heldSize(size);
 
           // The scales this layer hands its children (`solveLayerScales`): on
           // an axis where it is a sized node (a size of its own, or a slot it
@@ -1559,13 +1564,10 @@ export const layer = createNodeOperatorSequential(
               return claim === undefined ? 0 : Pwl.at(claim.width, sigma);
             };
             const whole = contentExtents[axis];
-            // An `fr` that is one length on both axes takes none of the slack.
-            const slack = node.scopeOf(axis).tiesShares()
-              ? 0
-              : room(
-                  size[axis] -
-                    (whole === undefined ? 0 : Pwl.at(whole.width, sigma))
-                );
+            const slack = room(
+              size[axis] -
+                (whole === undefined ? 0 : Pwl.at(whole.width, sigma))
+            );
             const rooms = new Map<number, number>();
             for (const flex of chains) {
               const total = flex.reduce((s, m) => s + m.weight, 0);

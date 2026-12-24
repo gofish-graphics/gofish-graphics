@@ -2669,7 +2669,7 @@ for the API.
         },
         "aspectRatio": {
           "$ref": "#/$defs/Number",
-          "description": "w/h ratio to enforce; the constraining axis wins when both are data-driven."
+          "description": "Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them."
         },
         "inset": {
           "anyOf": [
@@ -3021,7 +3021,7 @@ for the API.
         },
         "aspectRatio": {
           "$ref": "#/$defs/Number",
-          "description": "w/h ratio to enforce. When both dims are data-driven, the constraining axis is used."
+          "description": "Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them."
         },
         "debug": {
           "type": "boolean"

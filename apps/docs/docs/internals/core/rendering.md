@@ -721,9 +721,10 @@ decision is.
 
 A term is charged for a box with its scale (`ScopeRegistry.solveOf`) and its room. The
 own size of a chart is its plot's, so its axes are added to both sides of the
-comparison, and the size of the render already has them in it (`plotGivenTo`). What is
-in a part of `fr` of a wrap grows with a scale that is charged for already, so no scale
-in it is one more.
+comparison, and the size of the render already has them in it (`plotGivenTo`). A part of
+a wrap whose claim has a slope (`claimInScale`) grows with a scale that is charged for
+already, so no scale in it is one more. What sizes the part, an `fr` or data, is not
+asked.
 
 **Settling many choices together.** Trying every straightline spec doubles the
 work with each place a row can break. So `settle` (`choice/settle.ts`) goes
@@ -731,15 +732,19 @@ first. It lays the spec out a few times, until each alternative of each decision
 was built once, a wrap once with every gap and once with every new row. From
 those trees it describes every layout the choices can give, as parts in rows
 (`Part`, `choice/solver.ts`), with sizes that are lines in the scale
-(`choice/line.ts`). `solve` keeps, for each part, only the layouts no other
+(`choice/line.ts`). The line of a part of a wrap is its claim (`resolveExtent`), so
+`fr(2)` and `datum(2)` are described alike. The solver has one scale. A part that
+grows on both axes is described where the two are one scale (`inOneMeasure`), as an
+`aspectRatio` makes them. `solve` keeps, for each part, only the layouts no other
 beats, and finds the picks and the scale together. The solver only picks. The
 picked spec is then built and laid out like any other, so nothing the solver
 says is ever drawn.
 
 The pick is taken when its finished layout costs what the solver said. When it
-does not, or when a part has no description (a coordinate transform, a chart in
-a flow, an unsized chart, wrapped labels on both axes), the straightline specs
-are laid out one by one, as above, with the same cost and the limit of the solve.
+does not, or when a part has no description, the straightline specs are laid out one
+by one, as above, with the same cost and the limit of the solve. Parts with none are a
+coordinate transform, a chart in a flow, an unsized chart that is no part of a wrap,
+labels wrapped on both axes, and a part of a wrap with a scale of its own on each axis.
 The layouts a description is made from are tries of the solve too, two or three for
 one with a wrap. The solver does not know where labels cover each other. A pick whose
 labels do is wrong if every label has the room it needs. If one does not, no other

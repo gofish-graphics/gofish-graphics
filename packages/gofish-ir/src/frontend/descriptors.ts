@@ -319,6 +319,12 @@ const lengthSize = (doc: string): FieldSpec => ({
 const PERCENT_FR =
   " Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.";
 
+/** The aspect ratio of a box whose `w` and `h` take lengths. */
+const ASPECT_RATIO_FIELD: FieldSpec = {
+  type: t.number,
+  doc: "Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.",
+};
+
 const MINIMIZE_FIELD: FieldSpec = {
   type: t.array(t.ref("Cost"), { minItems: 1 }),
   doc: "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside sees only the box that results. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.",
@@ -2767,10 +2773,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         type: t.number,
         doc: "Corner radius, y. Default: `rx`, or 0 when neither is given.",
       },
-      aspectRatio: {
-        type: t.number,
-        doc: "w/h ratio to enforce; the constraining axis wins when both are data-driven.",
-      },
+      aspectRatio: ASPECT_RATIO_FIELD,
       inset: {
         type: t.union(t.number, t.ref("Length")),
         default: 0,
@@ -2841,10 +2844,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         type: t.number,
         doc: "Opacity of the fill alone, 0 to 1. The stroke keeps `opacity`.",
       },
-      aspectRatio: {
-        type: t.number,
-        doc: "w/h ratio to enforce. When both dims are data-driven, the constraining axis is used.",
-      },
+      aspectRatio: ASPECT_RATIO_FIELD,
       debug: {
         type: t.boolean,
         doc: "Dev-only flag: logs this mark's key and datum to the console as it is built. It changes nothing about what is drawn.",
@@ -3226,6 +3226,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         "Height of the layer's box: pixels, or a field name sizing it from data, as on spread." +
           PERCENT_FR
       ),
+      aspectRatio: ASPECT_RATIO_FIELD,
       // A real `layer` option, not a chart-only one: `layer({ coord }, children)`
       // makes the layer the `coord` transform's box (layer.tsx's
       // `options.coord !== undefined` branch), and the deserializer resolves a

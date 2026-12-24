@@ -88,12 +88,13 @@ each row instead. The rows are under each other with no gap.
         derive(lambda rows: [u for d in rows for u in repeat(d, "count")]),
         spread(dir="x", spacing=0, wrap=True),
     )
-    .mark(rect(w=fr(1), h=fr(1), fill="species", stroke="white", stroke_width=1))
+    .mark(rect(w=fr(1), aspect_ratio=1, fill="species", stroke="white", stroke_width=1))
     .render(w=400, h=160)
 )
 ```
 
-In a row that wraps, an `fr` is the same length on both axes. An inner spread is
+A child with an `aspect_ratio` and one size, in `fr` or from data, keeps its shape,
+and all of them are as large as fits. An inner spread is
 one block of the outer one, and it may have a `wrap` of its own. `stack` does
 not wrap, and a spread along y does not either. A spread
 that wraps takes no `baseline`, which is a point on one row.

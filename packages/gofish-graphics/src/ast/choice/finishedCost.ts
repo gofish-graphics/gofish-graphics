@@ -12,6 +12,7 @@
 import { breadthFirst, GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { edgeInRoot } from "../_ref";
+import * as Pwl from "../solver/pwl";
 import type { LayoutWarning } from "../layoutWarnings";
 import { chosenPastMarks } from "./chosenLabel";
 import type { Extent } from "../extent";
@@ -118,8 +119,8 @@ function chargesOf(
   /** The innermost box around a row that has a width. */
   type Room = { left: number; width: number };
   /** Charge for what is in `n`, a part of the box `within`. `scaled` is whether
-   *  it is in a part of `fr` of a wrap, which grows with a scale that is charged
-   *  for already, so no scale in it is one more. */
+   *  it is in a part of a wrap that grows with a scale, which is charged for
+   *  already, so no scale in it is one more. */
   const visit = (
     n: GoFishNode,
     room: Room,
@@ -205,10 +206,10 @@ function chargesOf(
         c instanceof GoFishNode &&
         (n._chromeRing !== true || i === 0 || c.axisLabel !== undefined)
       )
-        visit(c, inner, depth + deeper, box, scaled || partOfFr(c));
+        visit(c, inner, depth + deeper, box, scaled || grows(c));
   };
-  const frParts = partsOfFr(root);
-  const partOfFr = (n: GoFishNode) => frParts.has(n.dressedBox());
+  const growing = growingParts(root);
+  const grows = (n: GoFishNode) => growing.has(n.dressedBox());
   const carries = cost.find((t) => t.carry !== undefined)?.carry;
   /** How wide a row is with its loose gaps at their least, and how many of
    *  them it has. */
@@ -249,17 +250,25 @@ function chargesOf(
   return total;
 }
 
-/** Whether a part of a wrap is as large as the scale around it says. */
-const isOfFr = (n: GoFishNode): boolean =>
-  n.shareWeight(0) !== undefined || n.shareWeight(1) !== undefined;
+/** What a node claims on an axis, where that grows with the scale of the box
+ *  around it, whatever sizes it: data, an `fr`, or its room. */
+export const claimInScale = (
+  n: GoFishNode,
+  axis: 0 | 1
+): Pwl.Value | undefined => {
+  const claim = n.resolveExtent()[axis]?.width;
+  return claim === undefined || Pwl.isConstant(claim) ? undefined : claim;
+};
 
-/** The parts of the wraps of a graphic that are of `fr`. */
-const partsOfFr = (root: GoFishNode): Set<GoFishAST> =>
+/** The parts of the wraps of a graphic that grow with the scale around them. */
+const growingParts = (root: GoFishNode): Set<GoFishAST> =>
   new Set(
     (root.tryGetRenderSession()?.wraps ?? []).flatMap(({ wrapRequest }) =>
       "nodes" in wrapRequest!.blocks
         ? wrapRequest!.blocks.nodes.filter(
-            (n) => n instanceof GoFishNode && isOfFr(n)
+            (n) =>
+              n instanceof GoFishNode &&
+              ([0, 1] as const).some((axis) => claimInScale(n, axis))
           )
         : []
     )

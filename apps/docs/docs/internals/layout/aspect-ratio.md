@@ -15,8 +15,8 @@ interacts with data-driven sizing during the layout pass.
 Two distinct mechanisms sit nearby and must not be confused — only the first is
 "aspect ratio":
 
-- **Mark-level aspect ratio** (`rect`/`ellipse` `aspectRatio: number`, a `w/h`
-  ratio): locks one mark's _box_ shape, transferring the size-request slope
+- **Mark-level aspect ratio** (`aspectRatio: number` on `rect`, `ellipse`
+  and `layer`, a `w/h` ratio): locks one mark's _box_ shape, transferring the size-request slope
   across axes at space-resolution time. Per-mark, the planned subject below. (A
   graphic-box aspect ratio — fixing the rendered frame's w:h — is the natural
   future home for the same `aspectRatio` name; tracked separately.)
@@ -36,7 +36,7 @@ Two distinct mechanisms sit nearby and must not be confused — only the first i
 
 ## Planned contents
 
-- The `aspectRatio` property on `rect` and `ellipse`.
+- The `aspectRatio` property on `rect`, `ellipse` and `layer`.
 - How layout enforces `w = h * aspectRatio` while still respecting data encodings.
 - Where chart templates set `aspectRatio` (e.g. circular charts).
 - Failure modes and edge cases when a ratio conflicts with a size domain.

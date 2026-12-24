@@ -1683,12 +1683,14 @@ drawn in the child are added to it first (`roomForBox`). An `fr` still fills wha
 room it is given: a group longer than its shares come to divides its length among them,
 and on the edge of a mark `fr(1)` is the whole edge, whatever scale is handed down.
 
-Each axis of a scope has a σ of its own. The exception is a scope with a wrapped
-spread of cells sized `fr` by `fr`: there an `fr` is one length on both axes
-(`GoFishNode.tiesShares`), so a cell keeps its shape however the rows break. A cell
-is a rect or a box with things in it, and the scope is the one the cell's share is of.
-An `fr` in such a scope takes no part of the room a row leaves over (`chainRoomsOn`),
-since a longer one would no longer be the same length on y.
+An `fr` and a data size claim the same thing, `kσ` of a scope. They may differ only in
+what their scope is: a row divides its own room among its `fr` parts, and a data size
+is in the scale of the whole graphic. Each axis of a scope has a σ of its own. An aspect lock
+makes the two one, for an `fr` as for data (see
+[Glyph sizes and lengths of the space](#glyph-sizes-and-lengths-of-the-space)). An `fr`
+that is locked is `kσ` on both axes, whatever room is left (`GoFishNode.isRigidShare`):
+it is not stretched along its row or across it, since a longer one would no longer be
+the same length on the other axis.
 
 ### Glyph sizes and lengths of the space
 
@@ -1785,7 +1787,9 @@ the bars of a bar chart are. A histogram bar's height should warp too: in
 polar it becomes a ring segment's depth.
 
 A box declares its aspect lock once (`AspectLock`, from
-`elaborateOwnDims`, shared by rect and ellipse). A size the lock derives is
+`elaborateOwnDims`, shared by rect, ellipse, layer and coord). A box given a size on one
+axis has a size on the other, that size times the ratio, in pixels, in data or in `fr` as
+the given one is (`followedSize`, read by `GoFishNode.ownSizeOn`). A size the lock derives is
 not given on its axis, so it adds no glyph unit: it follows the size it is
 derived from, and its data size is that size times the ratio, in that
 size's unit. `circle({ h: "value" })` placed at a year on x only is given
@@ -2139,6 +2143,9 @@ the top (y) and the right (x) sit beside the scatter's beak lengths, so the
 two count scales stay apart. An aspect-locked mark whose size is data,
 such as a circle, ties its unit (#1087): it draws one value as a length on
 both axes, so its unit is one length on x and y even when it is unknown.
+Sizes with no unit, an `fr` or a bare number (`datum(2)`), are all in the scope's own
+scale, so a lock on one of them ties that scale, unless the scope maps a unit too
+(`GoFishNode.tiedUnit`).
 The type walk records the tie on the unit's class in the union-find
 (`tieUnit`), so it holds for every occurrence the walk unifies with it. So
 a row of `circle({ h: "value" })` in a spread fits both axes at

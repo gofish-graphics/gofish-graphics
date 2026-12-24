@@ -2036,7 +2036,7 @@ def layer(
         ]).relate(lambda a, b: [Constraint.align([a, b], x="end")])
 
     The options are the JS ``layer(options, children)`` options (box dims,
-    ``alignment``, ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
+    ``aspect_ratio``, ``alignment``, ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
     arguments: ``layer([chart1, chart2], coord=Coord.clock())``. Render
     options such as ``legend`` go to ``.render(...)``, as in JS.
 

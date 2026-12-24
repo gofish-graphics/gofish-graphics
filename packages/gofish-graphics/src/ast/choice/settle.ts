@@ -25,9 +25,10 @@
 import { breadthFirst, GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { labelAlong } from "../labels/labelPlacement";
-import { leastOf } from "../length";
+import { DEFAULT_CANVAS_SIZE } from "../length";
 import { largestSize } from "../shapes/text";
 import * as Pwl from "../solver/pwl";
+import { inOneMeasure } from "../solver/scopes";
 import { chosenLabelsIn, roomOfLabel, type ChosenLabel } from "./chosenLabel";
 import {
   CannotSettle,
@@ -38,6 +39,7 @@ import {
 } from "./cost";
 import {
   bothScales,
+  claimInScale,
   costOf,
   finishedCharge,
   fitsOf,
@@ -333,7 +335,7 @@ const lineOf = (v: Pwl.Affine, unit: number): Len =>
 // ---- a flow
 
 /** The choices of a layout whose parts keep their sizes: rows of words, blocks
- *  in columns, texts in boxes, and cells of `fr` by `fr`. */
+ *  in columns, texts in boxes, and cells that grow with the scale. */
 function describeFlow(
   builds: readonly LaidOut[],
   roots: readonly GoFishNode[],
@@ -389,18 +391,21 @@ function describeFlow(
     );
   };
 
-  /** A part of a spread that wraps. One of `fr` is in the scale of the box
-   *  around it. */
+  /** A part of a spread that wraps. Where its claim grows, it is in the scale
+   *  of the box around it. */
   const describeBlock = (n: GoFishAST): Part => {
     if (!(n instanceof GoFishNode)) return describeOne(n);
     const [w, h] = ([0, 1] as const).map((axis) => {
-      const k = n.shareWeight(axis);
-      return k === undefined
-        ? undefined
-        : line(k, leastOf(n.lengthOn(axis)) ?? 0);
+      const claim = claimInScale(n, axis);
+      if (claim === undefined) return undefined;
+      return Pwl.isAffine(claim)
+        ? lineOf(claim, 1)
+        : cannot("a claim that is not a line in the scale");
     });
     if (w === undefined && h === undefined) return describeOne(n);
-    if (decided.has(n)) cannot("a choice in a part of fr");
+    if (decided.has(n)) cannot("a choice in a part that grows");
+    if (w !== undefined && h !== undefined && !inOneScale(n))
+      cannot("a scale on each axis");
     scaled = true;
     return leaf(w ?? sizeOf(n, 0), h ?? sizeOf(n, 1));
   };
@@ -533,7 +538,12 @@ function describeFlow(
     );
     return less(sizes.length > 0 ? Math.max(...sizes) : undefined, outlines);
   });
-  const given = { room: w ?? Infinity, tall: h, fit: scaled, from };
+  // A scale on an axis the render gives no size is found in the default canvas.
+  const fits = scaled ? fitsOf(root, top) : [];
+  const [room = Infinity, tall] = [w, h].map(
+    (size, axis) => size ?? (fits[axis] && DEFAULT_CANVAS_SIZE - outlines)
+  );
+  const given = { room, tall, fit: scaled, from };
   // The root is a box itself. One more around the same thing would only have
   // the solver keep layouts for how wide they are.
   return part.t === "box" &&
@@ -543,6 +553,17 @@ function describeFlow(
     ? { part: part.a, given: { ...given, depth: 1 }, ofType }
     : { part, given: { ...given, depth: 0 }, ofType };
 }
+
+/** Whether what the part `n` claims on both axes is in one scale. */
+const inOneScale = (n: GoFishNode): boolean => {
+  const [x, y] = ([0, 1] as const).map((axis) => n.parent!.scopeOf(axis));
+  if (x !== y) return false;
+  const [onX, onY] = ([0, 1] as const).map((axis) => ({
+    space: x.scopeSpace(axis),
+    tiedUnit: () => x.tiedUnit(axis),
+  }));
+  return inOneMeasure(onX, onY);
+};
 
 /** A part that is as large as it was laid out. */
 const asItIs = (n: GoFishAST): Part => leaf(sizeOf(n, 0), sizeOf(n, 1));
