@@ -11,7 +11,7 @@ import "./interactionDomSetup";
 import { createRoot, createSignal } from "solid-js";
 import type { DisplayList } from "gofish-ir";
 import { paintSVG } from "../ast/displayList/paintSVG";
-import { patchSVG } from "../ast/displayList/patchSVG";
+import { patchableSVG } from "../ast/displayList/patchSVG";
 import { setLiveSlots } from "../interaction/liveSlots";
 
 let passed = 0;
@@ -285,18 +285,19 @@ console.log("# two charts on a page");
   check("never share a def id", ids[0] !== ids[1], ids);
 }
 
-console.log("# patchSVG: an item that stays keeps its element");
+console.log("# patchableSVG: an item that stays keeps its element");
 {
   const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map((id) => rect({ id }));
-  const { svg, patch, dispose } = createRoot((dispose) => {
-    const first = [a, b, c];
-    const svg = paintSVG(first, true);
-    return { svg, patch: patchSVG(svg, first, true), dispose };
-  });
-  const byId = () => new Map([...svg.children].map((el) => [el.getAttribute("data-gf-id"), el]));
+  const { svg, patch, dispose } = createRoot((dispose) => ({
+    ...patchableSVG([a, b, c], true),
+    dispose,
+  }));
+  const byId = () =>
+    new Map([...svg.children].map((el) => [el.getAttribute("data-gf-id"), el]));
   const order = () => [...byId().keys()].join("");
   const first = byId();
-  const kept = (ids: string) => [...ids].every((id) => byId().get(id) === first.get(id));
+  const kept = (ids: string) =>
+    [...ids].every((id) => byId().get(id) === first.get(id));
   patch([a, b, c, d]);
   check("one after the rest", order() === "abcd" && kept("abc"), order());
   patch([a, b, c, e]);
@@ -304,7 +305,11 @@ console.log("# patchSVG: an item that stays keeps its element");
   patch([a, d, c]);
   check("in the middle", order() === "adc" && kept("ac"), order());
   patch([d, a, e, c, b]);
-  check("on both sides of one that stays", order() === "daecb" && kept("ac"), order());
+  check(
+    "on both sides of one that stays",
+    order() === "daecb" && kept("ac"),
+    order()
+  );
   patch([]);
   check("none", svg.children.length === 0, svg.outerHTML);
 
@@ -328,12 +333,121 @@ console.log("# patchSVG: an item that stays keeps its element");
   patch([a, b]);
   const last = reads;
   setFill("blue");
-  check("and stops with its element", svg.children.length === 2 && reads === last, [svg.outerHTML, reads, last]);
+  check(
+    "and stops with its element",
+    svg.children.length === 2 && reads === last,
+    [svg.outerHTML, reads, last]
+  );
   patch([a, live, b]);
   const again = reads;
   dispose();
   setFill("red");
   check("and with the owner", reads === again, [reads, again]);
+}
+
+console.log("# patchableSVG: an item of the first paint takes what is its own");
+{
+  const pattern = (w: number) =>
+    ({ kind: "pattern", unit: [rect()], w, h: 5, origin: [0, 0] }) as const;
+  const group = (std: number): DisplayList.DisplayItem => ({
+    kind: "group",
+    transform: {},
+    filter: {
+      primitives: [{ tag: "feGaussianBlur", attrs: { stdDeviation: std } }],
+      region: { x: 0, y: 0, w: 9, h: 9 },
+    },
+    children: [moving],
+  });
+  const [fill, setFill] = createSignal("red");
+  let reads = 0;
+  const moving = rect();
+  setLiveSlots(moving, { fill: () => (reads++, fill()) });
+  const [a, b, c] = [
+    rect({ id: "a", style: { fill: pattern(5) } }),
+    rect({ id: "b", style: { fill: pattern(5) } }),
+    rect({ id: "c", style: { fill: pattern(7) } }),
+  ];
+  const rows: DisplayList.RowsItem = {
+    kind: "rows",
+    shape: "ellipse",
+    x: Float64Array.of(1, 2, 3),
+    y: Float64Array.of(1, 2, 3),
+    w: Float64Array.of(1, 1, 1),
+    h: Float64Array.of(1, 1, 1),
+    styles: [{ fill: "red" }],
+    styleOf: new Uint32Array(3),
+    rows: Uint32Array.of(0, 1, 2),
+    id: "r",
+    datum: () => undefined,
+  };
+  const moves = group(2);
+  const plain = rect({ id: "d" });
+  const { svg, patch } = createRoot(() =>
+    patchableSVG([a, moves, rows, b, c], true)
+  );
+  const count = (s: string) => svg.querySelectorAll(s).length;
+  /** Whether the svg is what `items` painted from the start are, but for its
+   *  def ids and which `<defs>` each def is in. */
+  const same = (items: DisplayList.PaintItem[]) => {
+    const inOrder = (el: SVGSVGElement) => {
+      const ids = new Map<string, string>();
+      for (const d of el.querySelectorAll("filter, pattern"))
+        ids.set(d.id, d.outerHTML.replace(d.id, ""));
+      return [...el.children]
+        .filter((e) => e.localName !== "defs")
+        .map((e) =>
+          e.outerHTML.replace(/gf-[a-z]+-\d+/g, (id) => ids.get(id) ?? "none")
+        )
+        .join("");
+    };
+    const whole = createRoot(() => paintSVG(items, true));
+    const defsOf = (el: SVGSVGElement) =>
+      el.querySelectorAll("filter, pattern").length;
+    return inOrder(svg) === inOrder(whole) && defsOf(svg) === defsOf(whole);
+  };
+  check(
+    "a def per pattern and filter",
+    count("pattern") === 2 && count("filter") === 1
+  );
+  const last = svg.lastChild;
+  patch([a, plain, rows, b, c]);
+  const was = reads;
+  setFill("blue");
+  check(
+    "a group in the middle: its filter and the live channel in it",
+    count("filter") === 0 && reads === was && same([a, plain, rows, b, c]),
+    svg.outerHTML
+  );
+  check("the rest is not painted again", svg.lastChild === last);
+  patch([plain, rows, b, c]);
+  check(
+    "not a pattern another item is drawn in",
+    count("pattern") === 2 && same([plain, rows, b, c])
+  );
+  patch([plain, rows, c]);
+  check(
+    "a pattern no other is",
+    count("pattern") === 1 && same([plain, rows, c]),
+    svg.outerHTML
+  );
+  patch([plain, c]);
+  check(
+    "a mark's rows go together",
+    count("ellipse") === 0 && same([plain, c])
+  );
+  patch([a, rows, plain, moves, c, b]);
+  setFill("green");
+  check(
+    "they come back",
+    same([a, rows, plain, moves, c, b]) && count('g [fill="green"]') === 1,
+    svg.outerHTML
+  );
+  patch([plain]);
+  check(
+    "no defs are left",
+    count("defs") === 0 && same([plain]),
+    svg.outerHTML
+  );
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

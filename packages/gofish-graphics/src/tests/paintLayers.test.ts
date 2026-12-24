@@ -47,7 +47,9 @@ const inBox = (path: Path, x: number, y: number, grow = 0): boolean => {
   if (!("box" in path)) return false;
   const [cx, cy, rx, ry] = path.box;
   const [u, v] = [(x - cx) / (rx + grow), (y - cy) / (ry + grow)];
-  return path.round ? Math.hypot(u, v) <= 1 : Math.max(Math.abs(u), Math.abs(v)) <= 1;
+  return path.round
+    ? Math.hypot(u, v) <= 1
+    : Math.max(Math.abs(u), Math.abs(v)) <= 1;
 };
 
 class Context {
@@ -77,7 +79,11 @@ class Context {
   }
   setLineDash() {}
   measureText(s: string) {
-    return { width: 6 * s.length, fontBoundingBoxAscent: 8, fontBoundingBoxDescent: 2 };
+    return {
+      width: 6 * s.length,
+      fontBoundingBoxAscent: 8,
+      fontBoundingBoxDescent: 2,
+    };
   }
   scale() {}
   fill() {
@@ -185,7 +191,10 @@ for (const [name, of] of Object.entries({ rows, line, path })) {
 console.log("# the renderer option");
 check("svg: at any size", layersOf([rows(5000), line(5000)], "svg") === "svg");
 check("canvas: at any size", layersOf([rows(1)], "canvas") === "svg canvas");
-check("canvas: a mark of one shape", layersOf([rect()], "canvas") === "svg canvas");
+check(
+  "canvas: a mark of one shape",
+  layersOf([rect()], "canvas") === "svg canvas"
+);
 check(
   "canvas: an axis stays svg",
   layersOf([rect({}, { role: "overlay" })], "canvas") === "svg"
@@ -226,6 +235,148 @@ console.log("# the layers follow the paint order");
   );
 }
 
+console.log("# show: another list of items over the painted chart");
+{
+  const seen = (p: ReturnType<typeof paint>) =>
+    // A canvas as the numbers of what it draws: this DOM draws none.
+    (p.root.localName === "svg" ? [p.root] : [...p.root.children]).map((el) =>
+      el.localName === "canvas"
+        ? p.canvases.get(el)!.map((d) => ids.get(d.item))
+        : el.outerHTML
+    );
+  const ids = new Map<Item, number>();
+  const box = () => rect({ pointerEvents: "none" });
+  const [axis, dots, more, title, wave] = [
+    rect(),
+    rows(5000),
+    rows(5000),
+    text,
+    line(5000),
+  ];
+  [axis, dots, more, title, wave].forEach((item, i) => ids.set(item, i));
+  const drawnOn = (el: Element) => contexts.get(el)!.calls.length;
+  /** Paint `from`, show `to`, and compare with `to` painted from the start.
+   *  Gives the layers before and after. */
+  const step = (name: string, from: Item[], to: Item[]) => {
+    const p = paint(from);
+    // In a page, where the root has a parent.
+    const page = document.createElement("div");
+    page.append(p.root);
+    const list = () =>
+      p.root.localName === "svg" ? [p.root] : [...p.root.children];
+    const was = list();
+    const calls = new Map(
+      was.filter((l) => l.localName === "canvas").map((l) => [l, drawnOn(l)])
+    );
+    p.show(to);
+    const scratch = paint(to);
+    check(
+      `${name}: as painted from the start`,
+      JSON.stringify(seen(p)) === JSON.stringify(seen(scratch)) &&
+        page.children.length === 1 &&
+        page.firstChild === p.root &&
+        p.root.getAttribute("style") === scratch.root.getAttribute("style") &&
+        p.wholeSVG().outerHTML === scratch.wholeSVG().outerHTML,
+      [seen(p).map((s) => String(s).slice(0, 200)), page.children.length]
+    );
+    const now = list();
+    check(
+      `${name}: a canvas that stays is not drawn again`,
+      now.every((l) => !calls.has(l) || calls.get(l) === drawnOn(l))
+    );
+    check(
+      `${name}: every canvas on the page can be hit, and no other`,
+      [...p.canvases.keys()].every((c) => now.includes(c as never)) &&
+        p.canvases.size === now.filter((l) => l.localName === "canvas").length
+    );
+    return { p, was, now };
+  };
+  /** Which layers are the ones there were, as their places then. */
+  const kept = ({ was, now }: ReturnType<typeof step>) =>
+    now.map((l) => was.indexOf(l)).join();
+
+  const over = step("a box over a canvas", [axis, dots], [axis, dots, box()]);
+  check(
+    "it is on a new svg, and the rest stays",
+    kept(over) === "0,1,-1",
+    kept(over)
+  );
+  const element = over.now[2].firstChild;
+  over.p.show([axis, dots, box()]);
+  check(
+    "a box in its place takes its svg",
+    over.p.root.children[2] === over.now[2] &&
+      over.now[2].firstChild !== element
+  );
+  over.p.show([axis, dots]);
+  check("and its layer goes with it", over.p.root.children.length === 2);
+
+  const on = step(
+    "a box over an svg",
+    [axis, dots, title],
+    [axis, dots, title, box()]
+  );
+  check("it is on that svg", kept(on) === "0,1,2", kept(on));
+  const one = step(
+    "a box on a chart that is one svg",
+    [axis, title],
+    [axis, title, box()]
+  );
+  check("it stays one", kept(one) === "0", kept(one));
+
+  const all = [axis, dots, title, wave, axis2()];
+  function axis2() {
+    return rect({}, { x: 70 });
+  }
+  const mid = rect({}, { x: 90 });
+  check(
+    "an item between two canvases is replaced: only its svg changes",
+    kept(step("middle", all, [axis, dots, mid, wave, all[4]])) === "0,1,2,3,4"
+  );
+  const other = step("a canvas's item", all, [axis, more, title, wave, all[4]]);
+  check("only that canvas is drawn", kept(other) === "0,-1,2,3,4", kept(other));
+  const gone = step("a canvas goes", all, [axis, title, wave, all[4]]);
+  check("the layers past it stay", kept(gone) === "0,3,4", kept(gone));
+  const come = step("a canvas comes, under all", all, [more, ...all]);
+  check(
+    "the ones there were stay",
+    /1,(2|-1),3,4$/.test(kept(come)),
+    kept(come)
+  );
+  step("a one-svg chart gets a canvas", [axis, title], [axis, dots, title]);
+  step("and loses it", [axis, dots, title], [axis, title]);
+  step("nothing", all, []);
+  step("from nothing", [], all);
+  step("two on one canvas", [axis, dots, wave], [axis, wave, dots, title]);
+
+  // What a layer listens to stops when it goes.
+  const heard = new Set<() => void>();
+  const page = globalThis as any;
+  page.matchMedia = () => ({
+    addEventListener: (_: string, f: () => void) => void heard.add(f),
+    removeEventListener: (_: string, f: () => void) => void heard.delete(f),
+  });
+  const { p, dispose } = createRoot((dispose) => ({
+    p: paintLayers([axis, dots, title, wave], {
+      ...size,
+      interactive: true,
+      renderer: undefined,
+    }),
+    dispose,
+  }));
+  const before = heard.size;
+  p.show([axis, wave]);
+  check(
+    "a canvas that goes stops listening",
+    before === 2 && heard.size === 1,
+    [before, heard.size]
+  );
+  p.show([axis, dots]);
+  dispose();
+  check("the chart's end stops them all", heard.size === 0, heard.size);
+  delete page.matchMedia;
+}
+
 console.log("# what a canvas cannot draw the same way stays svg");
 {
   const live = rect();
@@ -251,7 +402,11 @@ console.log("# what a canvas cannot draw the same way stays svg");
     }),
   };
   for (const [name, item] of Object.entries(stay))
-    check(name, layersOf([item], "canvas") === "svg", layersOf([item], "canvas"));
+    check(
+      name,
+      layersOf([item], "canvas") === "svg",
+      layersOf([item], "canvas")
+    );
   check(
     "a live chart has no <title>, so that mark is drawn",
     layersOf([rect({}, { title: "a" })], "canvas", { interactive: true }) ===
@@ -282,7 +437,11 @@ console.log("# a hit is the topmost item there, as a walk over all finds it");
     line(12, { stroke: "green" }),
     rows(60, { styles, styleOf: styleOf(60) }),
   ];
-  const at = canvasHits(items.map((i) => canvasDrawing(i)!), 400, 200);
+  const at = canvasHits(
+    items.map((i) => canvasDrawing(i)!),
+    400,
+    200
+  );
   /** Whether a point is on box `[x, y, w, h]` (as its item holds it). */
   const onBox = (
     shape: "rect" | "ellipse",
@@ -343,8 +502,15 @@ console.log("# a hit is the topmost item there, as a walk over all finds it");
 
 /* ----------------------------- in a live chart ---------------------------- */
 
-const { chart, scatter, circle, layer, text: label, pointer, rect: bar } =
-  GoFish as any;
+const {
+  chart,
+  scatter,
+  circle,
+  layer,
+  text: label,
+  pointer,
+  rect: bar,
+} = GoFish as any;
 const data = (n: number) => {
   const next = seeded(5);
   return Array.from({ length: n }, (_, i) => ({ i, x: next(), y: next() }));
@@ -389,7 +555,10 @@ check(
 }
 {
   const ids = (s: string) => s.replace(/gf-[a-z]+-\d+/g, "id");
-  const spec = layer([dots(5000), chart([{ a: 1 }]).mark(label({ text: "a" }))]);
+  const spec = layer([
+    dots(5000),
+    chart([{ a: 1 }]).mark(label({ text: "a" })),
+  ]);
   const svg = ids(await spec.toSVG({ w: 400, h: 200 }));
   check("an export is svg", svg.split("<ellipse").length === 5001, svg.length);
 }
@@ -401,7 +570,13 @@ console.log("# a pointer over a chart of layers");
   const spec = layer([
     // A chart that reads an input is live.
     chart([{ a: 1 }]).mark(
-      bar({ x: 0, y: 0, w: 1, h: 1, fill: (GoFish as any).live(() => (p.pos(), "red")) })
+      bar({
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        fill: (GoFish as any).live(() => (p.pos(), "red")),
+      })
     ),
     dots(5000),
     chart([{ i: "text", x: 0.5, y: 0.5 }])
@@ -437,7 +612,11 @@ console.log("# a pointer over a chart of layers");
     );
     if (String(under()) !== topmost(x, y)) wrong++;
   }
-  check("a dot under the blank of an svg", places.length === 5000 && wrong === 0, wrong);
+  check(
+    "a dot under the blank of an svg",
+    places.length === 5000 && wrong === 0,
+    wrong
+  );
   const drawnText = [...stack[2].querySelectorAll("text")].find(
     (t) => t.textContent === "text"
   )!;
@@ -468,7 +647,10 @@ console.log("# the screen's resolution");
   const { container, view } = await mount(dots(5000));
   const canvas = container.querySelector("canvas")!;
   const drawn = () => contexts.get(canvas)!.calls.length;
-  check("the canvas is the chart's size", canvas.width === 400 && drawn() === 5000);
+  check(
+    "the canvas is the chart's size",
+    canvas.width === 400 && drawn() === 5000
+  );
   zoom(2);
   check("a change draws it again", canvas.width === 800 && drawn() === 10_000);
   zoom(1.5);

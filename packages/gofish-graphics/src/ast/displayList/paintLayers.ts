@@ -16,7 +16,7 @@ import { createRoot, getOwner, onCleanup } from "solid-js";
 import { getLiveSlots } from "../../interaction/liveSlots";
 import { canvasDrawing, type CanvasDrawing } from "./canvasInk";
 import { paintCanvas } from "./paintCanvas";
-import { patchSVG } from "./patchSVG";
+import { patchableSVG } from "./patchSVG";
 import { paintSVG } from "./paintSVG";
 
 /** What draws the marks. By default, GoFish decides mark by mark. */
@@ -46,7 +46,7 @@ export type Painted = {
    * Draw `next` in place of the items there are. It looks as `next` painted
    * from the start does, and what stays is not touched: a layer of the same
    * items is left alone, an `<svg>` keeps the elements of the items it still
-   * has (`patchSVG`), and only a canvas with other items is drawn again. The
+   * has (`patchSVG.ts`), and only a canvas with other items is drawn again. The
    * same object is the same item, which is never changed once it is painted.
    */
   show: (next: Items) => void;
@@ -90,8 +90,7 @@ export function paintLayers(
     for (const { dispose } of layers) dispose();
   });
 
-  const svgOf = (drawn: Items) => {
-    const svg = paintSVG(drawn, interactive);
+  const sized = (svg: SVGSVGElement): SVGSVGElement => {
     svg.setAttribute("width", String(width));
     svg.setAttribute("height", String(height));
     return svg;
@@ -99,8 +98,8 @@ export function paintLayers(
   const layerOf = ({ items, drawings }: Run): Layer =>
     createRoot((dispose): Layer => {
       if (drawings === undefined) {
-        const el = svgOf(items);
-        return { items, el, dispose, patch: patchSVG(el, items, interactive) };
+        const { svg, patch } = patchableSVG(items, interactive);
+        return { items, el: sized(svg), dispose, patch };
       }
       const el = paintCanvas(drawings, width, height);
       canvases.set(el, drawings);
@@ -189,7 +188,8 @@ export function paintLayers(
         ? svg
         : // A copy, so what follows the inputs in it stops here.
           createRoot((dispose) => {
-            const whole = svgOf(shown).cloneNode(true) as SVGSVGElement;
+            const live = sized(paintSVG(shown, interactive));
+            const whole = live.cloneNode(true) as SVGSVGElement;
             dispose();
             if (defs) whole.prepend(defs.cloneNode(true));
             return whole;

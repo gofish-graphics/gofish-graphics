@@ -9,7 +9,7 @@
  * date. How an item paints is decided by the writer alone.
  */
 
-import { createRenderEffect } from "solid-js";
+import { createRenderEffect, createRoot, getOwner, onCleanup } from "solid-js";
 import { DisplayList } from "gofish-ir";
 import { getLiveSlots, type LiveSlots } from "../../interaction/liveSlots";
 
@@ -24,15 +24,41 @@ let defIdCounter = 0;
  *  same text from `setAttribute`, which only a long one gains from. */
 const isLong = (d: string): boolean => d.length > 1 << 16;
 
-/**
- * `items` as a new `<svg>`, not yet in the page. `interactive` is
- * `PaintOptions.interactive`. The live channels are render effects of the
- * owner this is called under, so they stop when it is disposed.
- */
-export function paintSVG(
+type Items = readonly DisplayList.PaintItem[];
+
+/** Items painted together, as the inside of an `<svg>` of their own. The
+ *  elements can move to another `<svg>`. */
+export type Sheet = {
+  /** The `<svg>`, not yet in the page: a `<defs>` if the items need one, then
+   *  the elements of each item in turn ({@link elementsOf}). */
+  svg: SVGSVGElement;
+  /** Take out `elements`, with their live channels. */
+  remove: (elements: readonly ChildNode[]) => void;
+  /** Take out the defs that `left`, the items of the sheet still there, do
+   *  not need. */
+  dropDefs: (left: () => Items) => void;
+  /** Stop every live channel. */
+  dispose: () => void;
+};
+
+/** How many elements an item is. */
+export const elementsOf = (item: DisplayList.PaintItem): number =>
+  item.kind === "rows" ? item.rows.length : 1;
+
+/** `items` as a new `<svg>`, whose live channels stop with the owner this is
+ *  called under. `interactive` is `PaintOptions.interactive`. */
+export function paintSVG(items: Items, interactive: boolean): SVGSVGElement {
+  const { svg, dispose } = paintSheet(items, interactive);
+  onCleanup(dispose);
+  return svg;
+}
+
+/** `items` painted together. Each element with live channels has a root of
+ *  its own for them, so that they can stop when it goes. */
+export function paintSheet(
   items: readonly DisplayList.PaintItem[],
   interactive: boolean
-): SVGSVGElement {
+): Sheet {
   // The items with live channels or with path data set apart from the
   // markup, in the order they are written. Each one's element is tagged with
   // its index, only until it is found below.
@@ -62,14 +88,57 @@ export function paintSVG(
   const holder = document.createElement("div");
   holder.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`;
   const svg = holder.firstChild as SVGSVGElement;
-  if (tagged.length === 0) return svg;
-  for (const el of svg.querySelectorAll("[data-gf-slot]")) {
-    const { kind, slots, d } = tagged[Number(el.getAttribute("data-gf-slot"))];
-    el.removeAttribute("data-gf-slot");
-    if (d !== undefined) el.setAttribute("d", d);
-    if (slots) patchLive(el, kind, slots, defs.patternIds);
-  }
-  return svg;
+  /** What stops the live channels of each element that has some. */
+  const live = new Map<Element, () => void>();
+  const owner = getOwner();
+  if (tagged.length > 0)
+    for (const el of svg.querySelectorAll("[data-gf-slot]")) {
+      const { kind, slots, d } =
+        tagged[Number(el.getAttribute("data-gf-slot"))];
+      el.removeAttribute("data-gf-slot");
+      if (d !== undefined) el.setAttribute("d", d);
+      if (slots)
+        createRoot((dispose) => {
+          live.set(el, dispose);
+          patchLive(el, kind, slots, defs.patternIds);
+        }, owner);
+    }
+  const defsElement =
+    defs.filters.length + defs.patterns.length > 0
+      ? (svg.firstChild as Element)
+      : undefined;
+  const stop = (el: Element) => {
+    live.get(el)?.();
+    live.delete(el);
+  };
+  const remove = (elements: readonly ChildNode[]) => {
+    for (const el of elements as readonly Element[]) {
+      el.remove();
+      if (live.size === 0) continue;
+      stop(el);
+      el.querySelectorAll("*").forEach(stop);
+    }
+  };
+  return {
+    svg,
+    remove,
+    dropDefs(left) {
+      if (defsElement === undefined) return;
+      const needed = DisplayList.documentDefs(left(), () => "");
+      const used = (was: Map<string, string>, now: Map<string, string>) =>
+        [...was].flatMap(([key, id]) => (now.has(key) ? [id] : []));
+      const ids = new Set([
+        ...used(defs.filterIds, needed.filterIds),
+        ...used(defs.patternIds, needed.patternIds),
+      ]);
+      remove([...defsElement.children].filter(({ id }) => !ids.has(id)));
+      if (defsElement.children.length === 0) defsElement.remove();
+    },
+    dispose() {
+      for (const stopOne of live.values()) stopOne();
+      live.clear();
+    },
+  };
 }
 
 /**

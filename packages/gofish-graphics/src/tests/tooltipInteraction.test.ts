@@ -433,7 +433,24 @@ console.log("# a line drawn through rows: the box describes its nearest row");
     [["year", "value"], ["year", "value", "2020", "1.5"]],
     [["series", "value"], ["series", "value", "Cost", "1.5"]],
   ] as const) {
-    console.log(`# a line's row: the field list ${JSON.stringify(fields)}`);
+    console.log("# a mark with no field to show has no box");
+{
+  const { ribbon } = GoFish as any;
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  await chart([{ v: 1 }, { v: 2 }, { v: 3 }])
+    .mark(ribbon({ x: "v", h: "v" }).tooltip())
+    .render(el, { w: 300, h: 100 });
+  await settle();
+  const before = el.querySelector("svg")!.outerHTML;
+  el.querySelector("svg")!.dispatchEvent(
+    new PointerEvent("pointermove", { clientX: 150, clientY: 80, bubbles: true })
+  );
+  await settle();
+  check("over a ribbon whose rows agree on no field", el.querySelector("svg")!.outerHTML === before);
+}
+
+console.log(`# a line's row: the field list ${JSON.stringify(fields)}`);
     const el2 = document.createElement("div");
     document.body.appendChild(el2);
     await lineChart([...fields]).render(el2, {});

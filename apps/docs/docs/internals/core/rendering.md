@@ -661,7 +661,7 @@ signal during resolve), these things change; when it is absent — the common ca
 ### The kept frame
 
 A live chart keeps what its last full render made for as long as that is on
-screen: the laid-out tree, its display items and the painted `<svg>`
+screen: the laid-out tree, its display items and what they were painted as
 (`KeptFrame`, `ast/keptFrame.ts`). A part of the chart can then be done again
 without the rest, and the runtime's scheduler asks for it
 (`FramePart.redraw(frame)`, see [Reactivity](/internals/frontend/reactivity)).
@@ -673,25 +673,44 @@ drawn. The scheduler calls it when the focus changes, and `render()` calls it at
 of each full render, which may have a box open. It makes the box, runs it
 through the same pipeline as any chart (`runLayout`), reads where the described
 mark is in the kept tree, and lowers the box there (`tooltipItems` in
-`ast/tooltip/tooltip.ts`). What the `<svg>` then shows is the chart's items,
+`ast/tooltip/tooltip.ts`). What the page then shows is the chart's items,
 the same objects, followed by the box's. The box's layout waits for the page's
 fonts, so a drawing can end after the pointer moved on. Each drawing is
 counted, and only the last one asked for is shown. A frame is gone when its Solid
 root is disposed, which a full re-render, an unmount and a takeover of the
 container all do, and a frame that is gone shows nothing.
 
-`patchSVG` (`displayList/patchSVG.ts`) makes the `<svg>` show the new list. An
-item is never changed once it is painted, so an item that is the same object as
-before keeps its element, with its live channels running. It skips what the two
-lists share at both ends, and finds the elements of the rest from the last one
-back, so a change at the end of the list costs one comparison per item and no walk of
-the DOM. Each new item is painted by `paintSVG` on its own, under a Solid root of
-its own, so its defs and its live channels go when it does. The defs and the live
-channels of an item of the first paint stay until the whole frame goes. No
-chart item is replaced today.
+`Painted.show(next)` (`displayList/paintLayers.ts`) makes the page show another list
+of items. The result looks as `next` painted from the start does. An item is never
+changed once it is painted, so an item that is the same object as before is the same
+picture, and what holds only such items is not touched. `show` splits `next` into
+[layers](#layers-svg-and-canvas) as the first paint does, and matches them with the
+layers there are:
+
+- A layer whose items are all the same objects is left alone, wherever it is in the
+  stack now.
+- An `<svg>` with other items keeps the elements of the items it still has
+  (`displayList/patchSVG.ts`).
+- A canvas with other items is replaced by a new one, since a canvas holds pixels and
+  not items.
+- A layer no items are left for goes, and a chart of one layer is one `<svg>` again.
+
+So a box over a canvas gets an `<svg>` of its own, or goes on the one that is already
+on top, and no canvas is drawn again.
+
+Within an `<svg>`, the patch skips what the two lists share at both ends, and finds
+the elements of the rest from the last one back, so a change at the end of the list
+costs one comparison per item and no walk of the DOM. The new items of a patch are
+painted together by `paintSheet` (`displayList/paintSVG.ts`), as the first ones were.
+A sheet knows what belongs to its items: an item that goes takes its elements and
+its live channels with it, and a filter or a pattern goes when no item of the sheet is
+left that needs it.
+
+A saved chart holds what the page shows, an open box included (`wholeSVG`).
 
 The cost of a hover on a large chart is then the browser's: an `<svg>` is
-repainted as a whole when one element in it changes.
+repainted as a whole when one element in it changes. A chart whose marks are on a
+canvas has little in its top `<svg>`, so there the hover costs the box.
 
 The mechanism is: `data-gf-id` is the hit-test hook; the side table + JSX
 attribute calls are the paint reactivity; the runtime carries neither — it owns

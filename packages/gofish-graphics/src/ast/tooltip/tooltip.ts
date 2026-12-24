@@ -101,7 +101,8 @@ const drawnAt = (
  * What the tooltip of `focused` draws over the chart laid out as `root`, in
  * the canvas's pixels: the marker on the focused row of a line, then the box,
  * beside the mark (`seatBeside`) and inside the root's box. Nothing with no
- * focus. The mark is read through a ref that is in no tree, whose box is
+ * focus, and nothing for a mark with no field to show (a histogram's bar,
+ * whose rows agree on none). The mark is read through a ref that is in no tree, whose box is
  * where the chart draws the mark (`GoFishRef.lca`), so the chart's tree is
  * read and not changed.
  */
@@ -112,7 +113,9 @@ export async function tooltipItems(
   if (focused === undefined) return [];
   const { mark, point } = focused;
   const row = point && { row: rowAt(mark.rows, point) };
-  const shown = await layOutAlone(box(tooltipContent(mark, row)));
+  const content = tooltipContent(mark, row);
+  if (content.length === 0) return [];
+  const shown = await layOutAlone(box(content));
   const target = selectMark(mark);
   target.layout([NaN, NaN]);
   const seat = seatBeside(
