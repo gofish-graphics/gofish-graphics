@@ -51,7 +51,8 @@ Returns a `ChartBuilder<T>` with [`.flow()`](/js/api/core/flow), [`.mark()`](/js
 `data` may be an [Apache Arrow](https://arrow.apache.org/docs/js/) table, such
 as one read from a file with `tableFromIPC`. It draws the same chart as an
 array of its rows. Every operator and mark takes it as a list of rows, and a
-function is handed plain row objects.
+function is handed plain row objects. They are read-only, as all rows a
+function is handed are: to change one, copy it (`{ ...row }`).
 
 ```ts
 import { tableFromIPC } from "apache-arrow";

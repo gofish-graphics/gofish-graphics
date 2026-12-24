@@ -1675,7 +1675,8 @@ class ChartBuilder(_Root):
                 binds the rows of the partition it sits in, wherever it sits.
                 A callable `(data) -> mark | chart` receives the per-group
                 data slice and returns what to draw for it, calling back into
-                Python.
+                Python. The rows are read-only: copy the list to sort it and
+                a row to change it.
 
         Returns:
             New ChartBuilder with mark set
@@ -2233,7 +2234,10 @@ def derive(fn: Callable) -> DeriveOperator:
 
     Args:
         fn: Function that takes the list of rows and returns the new list of
-            rows (a list of dicts, ``None``, or a dataframe). It returns a
+            rows (a list of dicts, ``None``, or a dataframe). The rows it
+            takes are read-only: copy the list to sort it
+            (``sorted(rows, key=...)``) and a row to change it
+            (``{**row, "x": 1}``). It returns a
             list even for one row: ``lambda d: [d[0]]``, not ``d[0]``. A
             result column keeps the type it had in the input while its
             values still fit it, a datetime column is a time, and any other
@@ -4019,7 +4023,8 @@ def filter(
     ``field("day").between(100, 120, closed="right")``, goes on the wire as
     ``{type: "filter", predicate}``. A plain Python function of one row is a
     callback, so that filter is a :func:`derive` and runs in Python, like
-    JS's ``filter`` over a hand-written predicate.
+    JS's ``filter`` over a hand-written predicate. The row it is given is
+    read-only.
 
     Returns:
         Operator object for use inside ``.flow()``.
