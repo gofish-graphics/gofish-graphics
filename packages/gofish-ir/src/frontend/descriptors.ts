@@ -2927,6 +2927,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: "xMidYMid meet",
         doc: "Raw SVG preserveAspectRatio value.",
       },
+      aspectRatio: ASPECT_RATIO_FIELD,
       debug: {
         type: t.boolean,
         doc: "Dev-only flag: logs this mark's key and datum to the console as it is built. It changes nothing about what is drawn.",

@@ -1787,7 +1787,7 @@ the bars of a bar chart are. A histogram bar's height should warp too: in
 polar it becomes a ring segment's depth.
 
 A box declares its aspect lock once (`AspectLock`, from
-`elaborateOwnDims`, shared by rect, ellipse, layer and coord). A box given a size on one
+`elaborateOwnDims`, shared by rect, ellipse, image, layer and coord). A box given a size on one
 axis has a size on the other, that size times the ratio, in pixels, in data or in `fr` as
 the given one is (`followedSize`, read by `GoFishNode.ownSizeOn`). A size the lock derives is
 not given on its axis, so it adds no glyph unit: it follows the size it is

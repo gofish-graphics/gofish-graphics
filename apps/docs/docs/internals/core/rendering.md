@@ -734,8 +734,9 @@ those trees it describes every layout the choices can give, as parts in rows
 (`Part`, `choice/solver.ts`), with sizes that are lines in the scale
 (`choice/line.ts`). The line of a part of a wrap is its claim (`resolveExtent`), so
 `fr(2)` and `datum(2)` are described alike. The solver has one scale. A part that
-grows on both axes is described where the two are one scale (`inOneMeasure`), as an
-`aspectRatio` makes them. `solve` keeps, for each part, only the layouts no other
+grows on both axes is described so where the two are one scale (`inOneMeasure`), as an
+`aspectRatio` makes them. Any other such part is described at the size it was laid out
+at. `solve` keeps, for each part, only the layouts no other
 beats, and finds the picks and the scale together. The solver only picks. The
 picked spec is then built and laid out like any other, so nothing the solver
 says is ever drawn.
@@ -743,8 +744,7 @@ says is ever drawn.
 The pick is taken when its finished layout costs what the solver said. When it
 does not, or when a part has no description, the straightline specs are laid out one
 by one, as above, with the same cost and the limit of the solve. Parts with none are a
-coordinate transform, a chart in a flow, an unsized chart that is no part of a wrap,
-labels wrapped on both axes, and a part of a wrap with a scale of its own on each axis.
+coordinate transform, a chart in a flow, and labels wrapped on both axes.
 The layouts a description is made from are tries of the solve too, two or three for
 one with a wrap. The solver does not know where labels cover each other. A pick whose
 labels do is wrong if every label has the room it needs. If one does not, no other

@@ -36,6 +36,9 @@ dimensions when not given:
 - **`w` and `h`** — the image is drawn at exactly that size.
 - **`w` only** (or **`h` only**) — the missing dimension is derived from the
   image's intrinsic aspect ratio, so the image scales proportionally.
+- **`aspect_ratio`** — takes the place of the intrinsic aspect ratio. In a
+  [row that wraps](/python/api/operators/spread#wrap), the breaks are chosen by it, since
+  the intrinsic one is not known there.
 - **neither** — the image renders at its intrinsic pixel dimensions. GoFish
   reads these by probing the loaded image (or parsing an SVG `data:` URI).
 

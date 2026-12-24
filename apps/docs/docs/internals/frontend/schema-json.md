@@ -3550,6 +3550,10 @@ for the API.
           "description": "Raw SVG preserveAspectRatio value.",
           "default": "xMidYMid meet"
         },
+        "aspectRatio": {
+          "$ref": "#/$defs/Number",
+          "description": "Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them."
+        },
         "debug": {
           "type": "boolean"
         },

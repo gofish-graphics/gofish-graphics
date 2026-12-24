@@ -438,7 +438,7 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
             _kw[_k] = _v
     return Mark("text", **_kw)
 
-def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, href: str, opacity: Optional[float] = None, preserve_aspect_ratio: Optional[str] = None) -> Mark:
+def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, href: str, opacity: Optional[float] = None, preserve_aspect_ratio: Optional[str] = None, aspect_ratio: Optional[float] = None) -> Mark:
     """An embedded raster/SVG image. Box geometry via the shared dims channels.
 
     Args:
@@ -459,6 +459,7 @@ def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         href: Image URL or data URI.
         opacity: Opacity, 0 to 1.
         preserve_aspect_ratio: Raw SVG preserveAspectRatio value. Default "xMidYMid meet".
+        aspect_ratio: Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.
     """
     _kw: Dict[str, Any] = {}
     for _k, _v in [
@@ -479,6 +480,7 @@ def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         ("href", href),
         ("opacity", opacity),
         ("preserveAspectRatio", preserve_aspect_ratio),
+        ("aspectRatio", aspect_ratio),
     ]:
         if _v is not None:
             _kw[_k] = _v

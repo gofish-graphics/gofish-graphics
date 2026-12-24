@@ -19,6 +19,7 @@ import {
   ellipse,
   firstFit,
   fr,
+  image,
   layer,
   line,
   percent,
@@ -973,11 +974,11 @@ console.log("\n# an fr and a data size lay out alike");
    *  of a room it does not fill. */
   const boxesOf = (drawn: Item[]) => {
     const all = drawn
-      .filter((d) => d.kind === "rect" || d.kind === "ellipse")
+      .filter((d) => ["rect", "ellipse", "image"].includes(d.kind))
       .map((d: any) =>
-        d.kind === "rect"
-          ? { x: d.x, y: d.y, w: d.w, h: d.h }
-          : { x: d.cx - d.rx, y: d.cy - d.ry, w: 2 * d.rx, h: 2 * d.ry }
+        d.kind === "ellipse"
+          ? { x: d.cx - d.rx, y: d.cy - d.ry, w: 2 * d.rx, h: 2 * d.ry }
+          : { x: d.x, y: d.y, w: d.w, h: d.h }
       );
     const [left, top] = (["x", "y"] as const).map((k) =>
       Math.min(...all.map((b) => b[k]))
@@ -1004,6 +1005,9 @@ console.log("\n# an fr and a data size lay out alike");
       layer({ w: u(1), aspectRatio: 1 }, [rect({})]),
     ]);
   const mixed = (i: number) => 1 + (i % 3);
+  const href =
+    "data:image/svg+xml," +
+    encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
   const same: Record<string, [(u: Size) => any, string]> = {
     "a square": [(u) => square(u), "200x200, 1"],
     "a row": [(u) => spreadOf(parts(3, () => square(u))), "100x100, 3"],
@@ -1066,6 +1070,22 @@ console.log("\n# an fr and a data size lay out alike");
           true
         ),
       "67x67, 4,4,4",
+    ],
+    "a wrap of images": [
+      (u) =>
+        spreadOf(
+          parts(12, () => image({ href, w: u(1), aspectRatio: 2 })),
+          true
+        ),
+      "100x50, 3,3,3,3",
+    ],
+    "a length on each axis, not a square": [
+      (u) =>
+        spreadOf(
+          parts(6, () => rect({ w: u(1), h: u(1) })),
+          true
+        ),
+      "50x200, 6",
     ],
     "a wrap in columns": [
       (u) =>

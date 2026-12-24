@@ -403,9 +403,11 @@ function describeFlow(
         : cannot("a claim that is not a line in the scale");
     });
     if (w === undefined && h === undefined) return describeOne(n);
-    if (decided.has(n)) cannot("a choice in a part that grows");
+    // The solver has one scale. A part with one on each axis is as it was laid
+    // out, which the finished cost checks.
     if (w !== undefined && h !== undefined && !inOneScale(n))
-      cannot("a scale on each axis");
+      return describeOne(n);
+    if (decided.has(n)) cannot("a choice in a part that grows");
     scaled = true;
     return leaf(w ?? sizeOf(n, 0), h ?? sizeOf(n, 1));
   };
