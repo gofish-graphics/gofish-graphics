@@ -60,7 +60,7 @@ import {
   selectGridConstraint,
   solveLayerScales,
 } from "../ast/constraints/proposalPlan";
-import { discretePosition, value } from "../ast/data";
+import { value } from "../ast/data";
 import { declared } from "./testHelpers";
 import { pxOf, type AxisMap } from "../ast/domain";
 import {
@@ -91,7 +91,6 @@ type Geometry = Record<string, { min?: number; center?: number; max?: number }>;
 function solveAndSeat(
   constraints: PlacementConstraint[],
   targets: Map<string, Placeable>,
-  sizes: [number, number],
   posScales?: readonly [unknown, unknown],
   gridTracks?: [TrackLayout, TrackLayout],
   dataPositioned?: [Set<string>, Set<string>]
@@ -100,7 +99,6 @@ function solveAndSeat(
     numbers,
     constraints,
     targets,
-    sizes,
     pixelGaps,
     posScales && ((_, axis) => posScales[axis] as AxisMap | undefined),
     gridTracks,
@@ -203,7 +201,7 @@ function solve(
 ): Geometry {
   const targets = new Map(names.map((name) => [name, create(name)] as const));
   setup?.(targets);
-  solveAndSeat(constraints, targets, [300, 200]);
+  solveAndSeat(constraints, targets);
   return Object.fromEntries(
     [...targets].map(([name, target]) => {
       const { min, center, max } = target.dims[0];
@@ -517,7 +515,7 @@ console.log("# constraint confluence: nest and grid placement");
     const targets = new Map(
       ["A", "B"].map((name) => [name, makePlaceable()] as const)
     );
-    solveAndSeat(order, targets, [300, 200], undefined, tracks);
+    solveAndSeat(order, targets, undefined, tracks);
     return Object.fromEntries(
       [...targets].map(([name, target]) => {
         const { min, center, max } = target.dims[0];
@@ -576,7 +574,7 @@ console.log("# constraint confluence: grid content-sized tracks (Stage 6e)");
     ]);
   {
     const t = contentTargets();
-    solveAndSeat([grid], t, [300, 200], undefined, tracks);
+    solveAndSeat([grid], t, undefined, tracks);
     ok(
       "content-sized grid centers each cell in its own track",
       t.get("A")!.dims[0].center === 20 && t.get("B")!.dims[0].center === 100
@@ -593,7 +591,7 @@ console.log("# constraint confluence: grid content-sized tracks (Stage 6e)");
   const withAlign = (order: Constraint[]) => {
     const t = contentTargets();
     t.set("C", makePlaceable(10, 10));
-    solveAndSeat(order, t, [300, 200], undefined, tracks);
+    solveAndSeat(order, t, undefined, tracks);
     return {
       A: t.get("A")!.dims[0].center,
       C: t.get("C")!.dims[0].center,
@@ -611,7 +609,7 @@ console.log("# constraint confluence: grid content-sized tracks (Stage 6e)");
   const pinB = position("B", 250);
   const withPin = (order: Constraint[]) => {
     const t = contentTargets();
-    solveAndSeat(order, t, [300, 200], undefined, tracks);
+    solveAndSeat(order, t, undefined, tracks);
     return { A: t.get("A")!.dims[0].center, B: t.get("B")!.dims[0].center };
   };
   const pf = withPin([grid, pinB]);
@@ -1034,15 +1032,6 @@ console.log("# constraint confluence: raw placement coordinates");
         originPx: 0,
       }) === 53
   );
-  ok(
-    "discrete placement coordinate resolves from containing axis size",
-    compilePlacementCoordinate(
-      numbers,
-      discretePosition(2, 6),
-      undefined,
-      300
-    ) === 100
-  );
 }
 
 console.log("# constraint confluence: reduced placement fact datatype");
@@ -1079,7 +1068,6 @@ console.log("# constraint confluence: placement constraint lowering");
     numbers,
     [position("A", 20)],
     targets("A"),
-    [300, 200],
     pixelGaps
   );
   const positionFact = loweredPosition.anchorProgram.axes[0][0];
@@ -1092,36 +1080,10 @@ console.log("# constraint confluence: placement constraint lowering");
       positionFact.value === 20
   );
 
-  const loweredDiscretePosition = lowerPlacementConstraints(
-    numbers,
-    [
-      {
-        type: "position",
-        x: discretePosition(2, 6),
-        anchor: "middle",
-        override: true,
-        children: [A],
-      },
-    ],
-    targets("A"),
-    [300, 200],
-    pixelGaps
-  );
-  const discretePositionFact = loweredDiscretePosition.anchorProgram.axes[0][0];
-  ok(
-    "discrete position lowers to a numeric anchor pin fact",
-    discretePositionFact?.type === "anchor-pin" &&
-      discretePositionFact.owner === "position[0]" &&
-      discretePositionFact.node === "A" &&
-      discretePositionFact.anchor === "middle" &&
-      discretePositionFact.value === 100
-  );
-
   const loweredAlign = lowerPlacementConstraints(
     numbers,
     [{ type: "align", x: "middle", children: [A, B] }],
     targets("A", "B"),
-    [300, 200],
     pixelGaps
   );
   ok(
@@ -1144,7 +1106,6 @@ console.log("# constraint confluence: placement constraint lowering");
     numbers,
     [distribute(["A", "B", "C"])],
     targets("A", "B", "C"),
-    [300, 200],
     pixelGaps
   );
   ok(
@@ -1170,7 +1131,6 @@ console.log("# constraint confluence: placement constraint lowering");
     numbers,
     [{ type: "nest", x: 5, children: [A, B] }],
     targets("A", "B"),
-    [300, 200],
     pixelGaps
   );
   ok(
@@ -1191,7 +1151,6 @@ console.log("# constraint confluence: placement constraint lowering");
     numbers,
     [span("C", 10, 30)],
     targets("C"),
-    [300, 200],
     pixelGaps
   );
   const spanFacts = loweredSpan.anchorProgram.axes[0];
@@ -1230,7 +1189,6 @@ console.log("# constraint confluence: placement constraint lowering");
     numbers,
     [mixed],
     targets("C"),
-    [300, 200],
     pixelGaps
   );
   ok(
@@ -1569,7 +1527,7 @@ console.log("# constraint confluence: span size-setting");
       ["A", makePlaceable()],
       ["B", makePlaceable()],
     ]);
-    solveAndSeat(constraints, targets, [300, 200]);
+    solveAndSeat(constraints, targets);
     return Object.fromEntries(
       [...targets].map(([name, target]) => {
         const { min, center, max } = target.dims[0];
@@ -1672,7 +1630,6 @@ console.log("# constraint confluence: self-placement and override");
   solveAndSeat(
     [{ type: "align", x: "baseline", children: [A, B] }],
     targets,
-    [300, 200],
     [(value) => value * 10 - 200, undefined],
     undefined,
     [new Set(["A"]), new Set()]
@@ -1691,7 +1648,6 @@ console.log("# constraint confluence: self-placement and override");
   solveAndSeat(
     [{ type: "align", x: "baseline", children: [A, B] }],
     sourceTargets,
-    [300, 200],
     [(value) => value * 10 - 200, undefined]
   );
   ok(
@@ -1720,7 +1676,6 @@ console.log("# constraint confluence: self-placement and override");
   sameSolve(
     [baselineAlign, pinAStart],
     sameSolveTargets,
-    [300, 200],
     [(value) => value * 10 - 200, undefined]
   );
   ok(
@@ -1758,8 +1713,7 @@ console.log("# constraint confluence: contradictions are diagnosed");
     try {
       solveAndSeat(
         constraints,
-        new Map<string, Placeable>([["A", makePlaceable()]]),
-        [300, 200]
+        new Map<string, Placeable>([["A", makePlaceable()]])
       );
       return false;
     } catch (error) {
@@ -1780,8 +1734,7 @@ console.log("# constraint confluence: contradictions are diagnosed");
     try {
       solveAndSeat(
         constraints,
-        new Map<string, Placeable>([["A", makePlaceable()]]),
-        [300, 200]
+        new Map<string, Placeable>([["A", makePlaceable()]])
       );
       return false;
     } catch (error) {

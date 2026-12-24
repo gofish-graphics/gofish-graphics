@@ -28,16 +28,16 @@ export default meta;
 
 type Args = { w: number; h: number };
 
-// A small node-link diagram. Nodes are scattered on a (grp, id) grid and
-// named "nodes"; a second layer drives off the `edges` table, `resolve`s each
-// edge's `source`/`target` ids into the drawn node refs, and `line({from,to})`
-// draws one segment per edge. Demonstrates `.layer(override)` + `resolve`.
+// A small node-link diagram. Nodes are scattered at their numeric `grp`
+// and `row`, and named "nodes"; a second layer drives off the `edges` table,
+// `resolve`s each edge's `source`/`target` ids into the drawn node refs, and
+// `line({from,to})` draws one segment per edge. Demonstrates `.layer(override)` + `resolve`.
 const nodes = [
-  { id: "a", grp: 0 },
-  { id: "b", grp: 1 },
-  { id: "c", grp: 1 },
-  { id: "d", grp: 2 },
-  { id: "e", grp: 2 },
+  { id: "a", grp: 0, row: 0 },
+  { id: "b", grp: 1, row: 1 },
+  { id: "c", grp: 1, row: 2 },
+  { id: "d", grp: 2, row: 3 },
+  { id: "e", grp: 2, row: 4 },
 ];
 
 const edges = [
@@ -54,7 +54,7 @@ export const Basic: StoryObj<Args> = {
     const container = initializeContainer();
 
     chart(nodes, { axes: false, w: args.w, h: args.h })
-      .flow(scatter({ by: "id", x: "grp", y: "id" }))
+      .flow(scatter({ by: "id", x: "grp", y: "row" }))
       .mark(circle({ r: 14, fill: "#4e79a7" }).name("nodes"))
       .layer(
         chart(edges)

@@ -21,10 +21,10 @@ composing function-mark (labels).
 
 ```js
 const nodes = [
-  { id: "a", grp: 0 },
-  { id: "b", grp: 1 },
-  { id: "c", grp: 1 },
-  { id: "d", grp: 2 },
+  { id: "a", grp: 0, row: 0 },
+  { id: "b", grp: 1, row: 1 },
+  { id: "c", grp: 1, row: 2 },
+  { id: "d", grp: 2, row: 3 },
 ];
 const edges = [
   { source: "a", target: "b" },
@@ -34,7 +34,7 @@ const edges = [
 ];
 
 gf.chart(nodes)
-  .flow(gf.scatter({ by: "id", x: "grp", y: "id" }))
+  .flow(gf.scatter({ by: "id", x: "grp", y: "row" }))
   .mark(gf.circle({ r: 14, fill: "#4e79a7" }).name("nodes"))
   .layer(
     gf

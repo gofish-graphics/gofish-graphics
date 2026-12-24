@@ -3,11 +3,11 @@
 from gofish import chart, circle, line, resolve, scatter, select_all
 
 NODES = [
-    {"id": "a", "grp": 0},
-    {"id": "b", "grp": 1},
-    {"id": "c", "grp": 1},
-    {"id": "d", "grp": 2},
-    {"id": "e", "grp": 2},
+    {"id": "a", "grp": 0, "row": 0},
+    {"id": "b", "grp": 1, "row": 1},
+    {"id": "c", "grp": 1, "row": 2},
+    {"id": "d", "grp": 2, "row": 3},
+    {"id": "e", "grp": 2, "row": 4},
 ]
 
 EDGES = [
@@ -22,7 +22,7 @@ EDGES = [
 def story_basic():
     return (
         chart(NODES, axes=False, w=400, h=400)
-        .flow(scatter(by="id", x="grp", y="id"))
+        .flow(scatter(by="id", x="grp", y="row"))
         .mark(circle(r=14, fill="#4e79a7").name("nodes"))
         .layer(
             chart(EDGES)

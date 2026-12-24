@@ -2,13 +2,7 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
-import {
-  getValue,
-  isDiscretePosition,
-  isValue,
-  type MaybeValue,
-  type PositionValue,
-} from "../data";
+import { getValue, isValue, type MaybeValue } from "../data";
 import * as Interval from "../../util/interval";
 import type { Cell, RegionCell } from "../cells";
 import type { PlacementFactEmitter } from "./placementFacts";
@@ -25,15 +19,15 @@ import type { GoFishNode } from "../_node";
  *  (min) edge at `[0]` and its `end` (max) edge at `[1]`, letting the two edges
  *  DETERMINE the size (#39/#546). Both edges lower to ordinary strong anchor
  *  pins, so the rank-2 cell closure resolves the size (`max − min`). Endpoints
- *  are pixel literals or datums (`value(n)`), never discrete positions. */
+ *  are pixel literals or datums (`value(n)`). */
 export type PositionInterval = [MaybeValue<number>, MaybeValue<number>];
 
 /** A point or interval position coordinate: what pins a target. */
-export type PositionCoordinate = PositionValue | PositionInterval;
+export type PositionCoordinate = MaybeValue<number> | PositionInterval;
 
 /** Distinguish a position coordinate's interval form (a two-element array) from
- *  its point form. Point coordinates (`number` / `Value` / `DiscretePosition`)
- *  are never arrays, so this test is exact. */
+ *  its point form. Point coordinates (`number` / `Value`) are never
+ *  arrays, so this test is exact. */
 export const isPositionInterval = (
   coord: PositionCoordinate | undefined
 ): coord is PositionInterval => Array.isArray(coord);
@@ -43,10 +37,10 @@ export const isPositionInterval = (
  *  numbers), which places the target elsewhere, so it is detached there; or
  *  by a datum (a datum point, or an interval with a datum endpoint), which
  *  keeps it in its layer's set, nested at the datum. Undefined for no
- *  coordinate, and for a discrete position, which takes no part. Read by the
- *  sharing plan (`planSharing`) and by the `position` operator. */
+ *  coordinate. Read by the sharing plan (`planSharing`) and by the
+ *  `position` operator. */
 export const positionCoordKind = (
-  coord: PositionValue | PositionInterval | undefined
+  coord: PositionCoordinate | undefined
 ): "pixel" | "datum" | undefined => {
   if (isPositionInterval(coord))
     return coord.some((e) => isValue(e)) ? "datum" : "pixel";
@@ -175,7 +169,7 @@ export const axisCoordinates = (
  *     through the layer's position scale; OR
  *   - an **interval** `[min, max]`: two edges that pin the target and DETERMINE
  *     its size (the size-setting range form; each endpoint is a pixel literal
- *     or a datum, never a discrete position).
+ *     or a datum).
  * A `region` ({@link PositionRegion}) instead gives the target a cell, which
  * the layer lays it out in and centers it in.
  * The layer derives its POSITION domain from the datum coordinates of its
@@ -230,17 +224,6 @@ export interface PositionConstraint {
   children: ConstraintRef[];
 }
 
-const validateInterval = (axis: Axis, interval: PositionInterval): void => {
-  for (const endpoint of interval) {
-    if (isDiscretePosition(endpoint)) {
-      throw new Error(
-        `Constraint.position: interval \`${axis}\` endpoints must be pixel ` +
-          `literals or datums, not discrete positions`
-      );
-    }
-  }
-};
-
 export const createPositionConstraint = (
   { x, y, region, anchor, override, in: frame }: PositionOptions,
   children: ConstraintRef[]
@@ -253,7 +236,6 @@ export const createPositionConstraint = (
   }
   (["x", "y"] as const).forEach((axis, i) => {
     const coord = axis === "x" ? x : y;
-    if (isPositionInterval(coord)) validateInterval(axis, coord);
     if (coord !== undefined && region?.spans[i] !== undefined)
       throw new Error(
         `Constraint.position: \`${axis}\` and a \`region\` that spans ` +
@@ -315,7 +297,10 @@ export function lowerPositionPlacement<T>(
     keyOf: KeyOf;
     isInitiallyPlaced: (axis: Axis, key: string) => boolean;
     isDataPositioned: (axis: 0 | 1, key: string) => boolean;
-    resolveCoordinate: (axis: Axis, coordinate: PositionValue) => T | undefined;
+    resolveCoordinate: (
+      axis: Axis,
+      coordinate: MaybeValue<number>
+    ) => T | undefined;
   }
 ): void {
   // The operands this solve places, by key, read once.

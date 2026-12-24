@@ -749,15 +749,11 @@ export function placeByClaims(
     const unit = tape.input(`in1:${f.key}`, f.unit ?? Pwl.ZERO);
     return { sigma: unit, originPx: T.add(o, zero) };
   };
-  // The layer's box on the axis, which layout lays it out in: a discrete
-  // position divides it.
-  const box = tape.input("size", Pwl.ZERO);
   const solvedAxis = solvePlacementCells(
     T,
     onAxis as PlacementConstraint[],
     keyOf,
     targets,
-    axis === 0 ? [box, T.zero] : [T.zero, box],
     gapOf,
     scaleOf,
     axis === 0 ? [tracks, undefined] : [undefined, tracks],

@@ -87,11 +87,10 @@ folds them with `meanBy` (`channels.ts:280` and `channels.ts:283`). This is the 
 thing GoFish has to a trait today. A size channel assumes its values add, and a
 position channel assumes its values average. Both assume the values are numbers.
 
-**How GoFish decides what a column is.** No column has a declared type. When a channel
-may be discrete, `isNonNumericEntryField` reads the rows and calls a column categorical if
-any value does not parse as a finite number
-(`packages/gofish-graphics/src/ast/marks/createOperator.ts:818`). Every other column is a
-number.
+**How GoFish decides what a column is.** No column has a declared type. For a scatter
+position, `checkNoCategory` reads the rows and calls a column categorical if any value is
+not a number (`packages/gofish-graphics/src/ast/marks/createOperator.ts`), which is an
+error. Every other column is a number.
 
 **Underlying space.** Each node computes an underlying space per axis. Its kind is
 `continuous`, `ordinal` or `undefined`

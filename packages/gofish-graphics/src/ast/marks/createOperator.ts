@@ -50,6 +50,7 @@ import { withRegistrar } from "../../interaction/resolveContext";
 import { step } from "../../interaction/steps";
 import { collectNotes, keepNotes, type Diagnostic } from "../diagnostics";
 import {
+  bareColumn,
   CHANNEL_INFER,
   inferOver,
   channelSite,
@@ -67,7 +68,6 @@ import type {
   ChannelSpec as MarkChannelSpec,
   ChannelType as MarkChannelType,
 } from "../channels";
-import { discretePosition } from "../data";
 import { readerOf, rowObjectsOf, Split } from "../rowTable";
 import { PerGroup, withLists } from "../columns";
 import { copyColumnTypes } from "../schema";
@@ -1269,36 +1269,29 @@ function translateOperator<T, U>(
 const isCategory = (value: unknown): boolean =>
   value != null && typeof value !== "number" && !Number.isFinite(Number(value));
 
-function isNonNumericEntryField(
-  accessor: unknown,
-  data: Record<string, unknown>[]
-): accessor is string {
-  if (typeof accessor !== "string") return false;
-  const read = readerOf(data, accessor);
-  for (let j = 0; j < data.length; j++) {
-    if (isCategory(read(j))) return true;
-  }
-  return false;
-}
-
-/** The error for a row placed at a category (`scatter({ x: "species" })` with
- *  no `by`), at the call `site`. */
-function categoryPositionError(
+/** Check that a scatter's position `channel` reads no category: a row has a
+ *  place only at a number. A category (`scatter({ x: "species" })`) is an
+ *  error at the call `site`. A column read through steps or a function is
+ *  not checked here, since they may make a number of it. */
+function checkNoCategory(
   site: string,
   channel: string,
-  field: string,
+  accessor: unknown,
   data: Record<string, unknown>[]
-): Error {
+): void {
+  const field = bareColumn(accessor);
+  if (field === undefined) return;
   const read = readerOf(data, field);
-  let row = 0;
-  while (!isCategory(read(row))) row++;
-  const dir = channel === "x" || channel === "y" ? `"${channel}"` : "...";
-  return new Error(
-    `[gofish] ${site}: "${field}" holds categories (such as ` +
-      `${JSON.stringify(read(row))}), but a scatter places marks at numbers. ` +
-      `Place the categories with a spread before the scatter: ` +
-      `spread({ by: "${field}", dir: ${dir}, spacing: Spacing.pitch(80) }).`
-  );
+  for (let row = 0; row < data.length; row++) {
+    if (!isCategory(read(row))) continue;
+    const dir = /^[xy]/.test(channel) ? `"${channel[0]}"` : "...";
+    throw new Error(
+      `[gofish] ${site}: "${field}" holds categories (such as ` +
+        `${JSON.stringify(read(row))}), but a scatter places marks at numbers. ` +
+        `Place the categories with a spread before the scatter: ` +
+        `spread({ by: "${field}", dir: ${dir}, spacing: Spacing.pitch(80) }).`
+    );
+  }
 }
 
 /**
@@ -1335,7 +1328,6 @@ function applyChannels<Options extends Record<string, any>>(
       return applyChannel(
         type,
         flags?.entry === true,
-        flags?.discrete === true,
         val,
         d,
         entries,
@@ -1402,7 +1394,6 @@ function counterpartSpec(
 function applyChannel(
   type: Exclude<ChannelType, "dims">,
   perEntry: boolean,
-  discrete: boolean,
   val: any,
   wholeData: any[],
   entries: SplitGroups<any> | undefined,
@@ -1433,15 +1424,8 @@ function applyChannel(
           CHANNEL_INFER[type](accessor, items, column, site)
         )
       );
-    if (type === "pos" && discrete && isNonNumericEntryField(val, wholeData)) {
-      // Entries split by row position are no categories, so a category gives
-      // a row no place.
-      if (isChunk(splitByOf(opts.by)))
-        throw categoryPositionError(site, channel, val, wholeData);
-      return [...entries.keys()].map((_, i) =>
-        discretePosition(i, entries.size)
-      );
-    }
+    // Only a scatter has a position per entry.
+    if (type === "pos") checkNoCategory(site, channel, val, wholeData);
     // Window maps (`field(...).normalize()`, or any map with no fold after
     // it, on an operator's entry-flagged size channel): this is expression
     // evaluation, not channel logic, so the WINDOW is all this factory

@@ -1720,8 +1720,6 @@ export const layer = createNodeOperatorSequential(
               (axis: 0 | 1) =>
               (key: string): number | undefined => {
                 if (key === "origin") return effectivePosScales[axis]?.originPx;
-                if (key === "size")
-                  return Number.isFinite(size[axis]) ? size[axis] : undefined;
                 const colon = key.indexOf(":");
                 const kind = key.slice(0, colon);
                 const who = key.slice(colon + 1);

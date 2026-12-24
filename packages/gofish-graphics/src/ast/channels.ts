@@ -103,7 +103,7 @@ export type ChannelType =
  */
 export type ChannelSpec<C extends ChannelType = ChannelType> =
   | C
-  | { type: C; entry?: boolean; discrete?: boolean }
+  | { type: C; entry?: boolean }
   | ("dims" extends C ? DimsChannelSpec : never);
 
 /**
@@ -271,7 +271,7 @@ export const channelSite = (
 /** The column a channel names bare: a column name, or `field(name)` with no
  *  steps. Only such a channel draws the column's merges, since a step
  *  changes the values the merges are of. */
-const bareColumn = (accessor: unknown): string | undefined =>
+export const bareColumn = (accessor: unknown): string | undefined =>
   typeof accessor === "string"
     ? accessor
     : isField(accessor) && getFieldOps(accessor).length === 0

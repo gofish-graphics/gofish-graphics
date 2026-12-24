@@ -156,12 +156,8 @@ export class PlacedRows {
  *   (`places`, from the operator): it moves marks apart (`overlap`) or
  *   aligns them on an axis with no field, which reads each mark's box; it
  *   stretches them across a span; or it writes a point in three coordinates.
- * - A position is not a finite number of one quantity: a literal pixel; a
- *   value moved by pixels; or a category, which is no datum of an axis today.
- *   The operator divides its own box by the number of rows and puts row `i`
- *   at `i` of the parts (`DiscretePosition`), whatever its category is, and
- *   draws no axis. TODO: columns can hold a category once an axis can place
- *   one, which is a design question and changes the picture.
+ * - A position is not a finite number of one quantity: a literal pixel, or
+ *   a value moved by pixels.
  * - A channel of the mark needs its row's own node (the mark's own answer,
  *   `RowLeaf.node`): an `effect`, a `live()` value, a callback in
  *   Python, a pattern, or a position of its own. A row that some channel has

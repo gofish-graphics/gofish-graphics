@@ -66,9 +66,9 @@ The combinator form, a mark, also gets `.anchors({ ... })` from
 `attachModifiers`, as every mark does (see the mark factory essay).
 It wraps the operator's produced node instead of merging `x`/`y` into the
 operator's own options. That distinction matters for operators like `scatter`:
-`scatter({ by: "lake", x: "lake" }).translate({ y: 50 })` keeps `x: "lake"` as
-scatter's discrete placement encoding, while `y: 50` belongs to the outer
-translation wrapper.
+`scatter({ by: "lake", x: "depth" }).translate({ y: 50 })` keeps `x: "depth"` as
+scatter's placement channel, while `y: 50` belongs to the outer translation
+wrapper.
 
 The operator (traversal) form also gets `.label(accessor, options?)` — see
 section 7 below. Unlike `.translate`, it's operator-form-only: the combinator
@@ -259,20 +259,18 @@ channels: {
 }
 ```
 
-| spec                                           | what it does                                                                         |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `"size"` / `"pos"` / `"color"`                 | aggregate over all of `d`, produce one value (single number/string)                  |
-| `{ type: "size", entry: true }`                | run once per split entry, collect into array (one value per child)                   |
-| `{ type: "pos", entry: true, discrete: true }` | for nonnumeric categorical fields, emit evenly spaced discrete placement coordinates |
-| user passed an array                           | already final form — pass through unchanged                                          |
+| spec                            | what it does                                                          |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `"size"` / `"pos"` / `"color"`  | aggregate over all of `d`, produce one value (single number/string)   |
+| `{ type: "size", entry: true }` | run once per split entry, collect into array (one value per child)    |
+| `{ type: "pos", entry: true }`  | the same for a position, and an error when the field holds categories |
+| user passed an array            | already final form — pass through unchanged                           |
 
 `scatter` uses `entry: true` for `x`/`y`/`xMin`/`xMax`/`yMin`/`yMax` so a
 field name like `x: "miles"` becomes a per-group mean position
-(`src/ast/graphicalOperators/scatter.tsx:336`). Its point channels also set
-`discrete: true`, so a grouped nonnumeric field such as `x: "lake"` becomes a
-slot coordinate instead of an invalid numeric mean. Without a `by`, the entries
-are rows and not categories, so a nonnumeric field is an error that points to
-`spread`.
+(`src/ast/graphicalOperators/scatter.tsx:336`). A scatter places marks at
+numbers, so a field that holds categories, such as `x: "lake"`, is an error that
+names `spread` (`checkNoCategory`), with a `by` or without one.
 
 A `{ type: "dims", form }` channel is an axis-name-keyed bag
 (`scatter({ dims: { theta: "bearing", r: "distance" } })`). `form` is the
@@ -280,8 +278,7 @@ same `AxisDimsForm` the operator later merges the bag with, and its
 `topLevel` table names the top-level option each anchor stands for. For each
 slot, `applyChannels` looks up that option's own channel spec and applies it,
 so a slot infers exactly as its counterpart: scatter's bare value and
-`center` as `x` (per entry, discrete for a nonnumeric field), its `min` as
-`xMin` (per entry, never discrete). A counterpart with no channel leaves the
+`center` as `x`, its `min` as `xMin`. A counterpart with no channel leaves the
 slot as given (`tile`'s `min` stands for its unannotated `x`), and the
 counterparts on the two axes must share one spec.
 

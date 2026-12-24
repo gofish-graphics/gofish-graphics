@@ -960,10 +960,9 @@ composes its targets' spaces into the layer's claim on that axis:
 - `Constraint.position` contributes a _fragment_: the layer folds the _datum_
   coordinates into a POSITION domain on the constrained axis
   (`collectPositionDomains`), unioned with the children's spaces.
-  (Literal-pixel coordinates are not data and don't contribute; neither do
-  discrete scatter slots, which resolve directly from the already-known layer
-  size.) That domain is what the layer later turns into a data→pixel scale to
-  resolve those constraints. Only a constraint whose targets are in the
+  (Literal-pixel coordinates are not data and don't contribute.) That domain is
+  what the layer later turns into a data→pixel scale to resolve those
+  constraints. Only a constraint whose targets are in the
   layer's own set on that axis contributes (see Sharing sets below). A chrome
   ring's ticks are each a set of their own (`wrapRing`), so their datums
   place them in the ring's frame but are no part of the type the ring
@@ -1057,10 +1056,9 @@ composes its targets' spaces into the layer's claim on that axis:
   a **region** (`region: PositionRegion`, #1059), which is what `partition`
   uses. It sizes its target as an interval does, but pins only the
   target's middle at the cell's middle, so the target keeps the size its
-  layout gave it (see [Partition](#partition-each-group-in-its-cell)). A categorical
-  scatter channel such as `x: "lake"` lowers to discrete placement coordinates
-  `i / count · axisSize`; those are placement coordinates, not datum values, so
-  they become numeric placement facts without affecting the layer's data domain.
+  layout gave it (see [Partition](#partition-each-group-in-its-cell)). A
+  scatter channel that holds categories, such as `x: "lake"`, is an error:
+  `spread` places categories.
 
 - A `Constraint.position` may read its datums in **another node's frame**
   (`in: ref`, #1257): `datum(v)` is then the point `v` in the frame of the

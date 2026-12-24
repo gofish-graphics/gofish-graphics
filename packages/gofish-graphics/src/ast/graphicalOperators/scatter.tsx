@@ -1,6 +1,6 @@
 import { axisOverrideOf, GoFishNode } from "../_node";
 import type { AxisOptions } from "../gofish";
-import { MaybeValue, type PositionValue } from "../data";
+import type { MaybeValue } from "../data";
 import {
   FancyDims,
   type Direction,
@@ -34,15 +34,15 @@ const unwrapLodashArray = function <T>(value: T[] | Collection<T>): T[] {
 
 export type ScatterProps = {
   key?: string;
-  x?: PositionValue[];
-  y?: PositionValue[];
+  x?: MaybeValue<number>[];
+  y?: MaybeValue<number>[];
   /** Range form: position each child so it spans [xMin[i], xMax[i]] in data space. */
   xMin?: MaybeValue<number>[];
   xMax?: MaybeValue<number>[];
   yMin?: MaybeValue<number>[];
   yMax?: MaybeValue<number>[];
   /** Per-child placement by axis name; see {@link ScatterOptions}. */
-  dims?: AxisDims<PositionValue[]>;
+  dims?: AxisDims<MaybeValue<number>[]>;
   alignment?: Alignment;
   /** How children on a free axis keep clear of each other; see
    *  {@link ScatterOptions.overlap}. */
@@ -78,7 +78,7 @@ const SCATTER_DIMS: AxisDimsForm = {
  */
 function scatterAxes(
   xy: Pick<ScatterProps, "x" | "y" | "xMin" | "xMax" | "yMin" | "yMax">,
-  dims: AxisDims<PositionValue[]> | undefined,
+  dims: AxisDims<MaybeValue<number>[]> | undefined,
   scope: AxisScope,
   count: number
 ): AxisPlacement[] {
@@ -167,11 +167,11 @@ function assertLinearSpace(scope: AxisScope): void {
 function placedChildren(
   children: GoFishAST[],
   xy: Pick<ScatterProps, "x" | "y" | "xMin" | "xMax" | "yMin" | "yMax">,
-  dims: AxisDims<PositionValue[]> | undefined
+  dims: AxisDims<MaybeValue<number>[]> | undefined
 ): {
   children: GoFishAST[];
   xy: Pick<ScatterProps, "x" | "y" | "xMin" | "xMax" | "yMin" | "yMax">;
-  dims: AxisDims<PositionValue[]> | undefined;
+  dims: AxisDims<MaybeValue<number>[]> | undefined;
 } {
   const count = children.length;
   const perChild = (a: unknown): a is unknown[] =>
@@ -310,8 +310,8 @@ const Scatter = createNodeOperator(
       const cs: ConstraintSpec[] = [];
       childList.forEach((_, i) => {
         const pos: {
-          x?: PositionValue;
-          y?: PositionValue;
+          x?: MaybeValue<number>;
+          y?: MaybeValue<number>;
           override: boolean;
         } = { override: true };
         const span: {
@@ -374,9 +374,9 @@ const Scatter = createNodeOperator(
  */
 export type ScatterOptions = {
   by?: SplitBy;
-  x?: string | number | PositionValue[];
-  y?: string | number | PositionValue[];
-  dims?: AxisDims<string | number | PositionValue[]>;
+  x?: string | number | MaybeValue<number>[];
+  y?: string | number | MaybeValue<number>[];
+  dims?: AxisDims<string | number | MaybeValue<number>[]>;
   xMin?: string | MaybeValue<number>[];
   xMax?: string | MaybeValue<number>[];
   yMin?: string | MaybeValue<number>[];
@@ -403,8 +403,8 @@ export type ScatterOptions = {
 export const scatter = createOperator<any, ScatterOptions>(Scatter as any, {
   split: ({ by }, d) => splitEntries(by, d),
   channels: {
-    x: { type: "pos", entry: true, discrete: true },
-    y: { type: "pos", entry: true, discrete: true },
+    x: { type: "pos", entry: true },
+    y: { type: "pos", entry: true },
     xMin: { type: "pos", entry: true },
     xMax: { type: "pos", entry: true },
     yMin: { type: "pos", entry: true },

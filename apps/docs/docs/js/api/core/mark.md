@@ -197,8 +197,8 @@ Operators returned by `.flow(...)` factories also support `.translate()`:
 
 ```ts
 chart(data)
-  .flow(scatter({ by: "lake", x: "lake" }).translate({ y: 50 }))
-  .mark(rect({ w: 0.1, h: "count" }));
+  .flow(spread({ by: "lake", dir: "x" }).translate({ y: 50 }))
+  .mark(rect({ h: "count" }));
 ```
 
 ### `.anchors({ ... })` — named sets of anchors {#anchors}

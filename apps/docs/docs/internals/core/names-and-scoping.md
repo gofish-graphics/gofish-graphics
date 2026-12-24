@@ -411,7 +411,7 @@ screen (GoTree's `tree()` does this).
 layer({ w: 320, h: 320 }, [
   layer({ coord: Coord.clock() }, [
     chart(scores)
-      .flow(scatter({ by: "metric", x: "metric", y: "value" }))
+      .flow(scatter({ by: "metric", x: "angle", y: "value" }))
       .mark(circle({ r: 4 }).name("pts")),
   ]),
   chart(selectAll("pts")).mark(line({ curve: Curve.linear() })),

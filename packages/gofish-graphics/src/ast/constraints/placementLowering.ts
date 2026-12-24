@@ -2,13 +2,7 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
-import {
-  getValue,
-  getValueOffset,
-  isDiscretePosition,
-  isValue,
-  type PositionValue,
-} from "../data";
+import { getValue, getValueOffset, isValue, type MaybeValue } from "../data";
 import { unplaceableValue } from "../../util";
 import type { AlignConstraint } from "./align";
 import { lowerAlignPlacement } from "./align";
@@ -68,14 +62,9 @@ const POSITION_AXES = ["x", "y"] as const;
 
 export function compilePlacementCoordinate<T>(
   A: Arith<T>,
-  coordinate: PositionValue,
-  scale: AxisMap<T> | undefined,
-  axisSize?: T
+  coordinate: MaybeValue<number>,
+  scale: AxisMap<T> | undefined
 ): PlacementCoordinate<T> {
-  if (isDiscretePosition(coordinate)) {
-    if (axisSize === undefined || coordinate.count <= 0) return undefined;
-    return A.scale(coordinate.index / coordinate.count, axisSize);
-  }
   if (!isValue(coordinate)) return A.constant(coordinate);
   // On an axis with no scale the datum is not solved there.
   if (scale === undefined) return undefined;
@@ -97,7 +86,6 @@ class PlacementOwnershipPlan<T> {
   private readonly initiallyPlaced = new Set<string>();
   private readonly positionPinned = new Set<string>();
   private readonly dataPositionedSet: [Set<string>, Set<string>];
-  private readonly sizes: readonly [T, T];
 
   constructor(
     private readonly A: Arith<T>,
@@ -105,10 +93,8 @@ class PlacementOwnershipPlan<T> {
     constraints: PlacementConstraint[],
     private readonly keyOf: KeyOf,
     scaleOf: ScaleOf<T>,
-    sizes: readonly [T, T],
     dataPositioned?: [Set<string>, Set<string>]
   ) {
-    this.sizes = sizes;
     this.dataPositionedSet = dataPositioned ?? [new Set(), new Set()];
     for (const [key, target] of targets) {
       for (const axis of AXIS_INDICES) {
@@ -189,8 +175,7 @@ class PlacementOwnershipPlan<T> {
         const value = compilePlacementCoordinate(
           this.A,
           coordinate,
-          scale(idx),
-          this.sizes[idx]
+          scale(idx)
         );
         if (value === undefined) continue;
       }
@@ -204,7 +189,6 @@ export function lowerPlacementConstraints<T>(
   constraints: PlacementConstraint[],
   keyOf: KeyOf,
   targets: Map<string, SolvePlaceable<T>>,
-  sizes: readonly [T, T],
   // The gap a chain or table lays out between its parts (`GoFishNode.gapOf`).
   gapOf: GapOf,
   scaleOf: ScaleOf<T> = () => undefined,
@@ -233,20 +217,14 @@ export function lowerPlacementConstraints<T>(
     constraints,
     keyOf,
     scaleOf,
-    sizes,
     dataPositioned
   );
 
   const lowerer = new PlacementProgramLowerer(targets);
   const resolveIn =
-    (c: PositionConstraint) => (axis: Axis, coordinate: PositionValue) => {
+    (c: PositionConstraint) => (axis: Axis, coordinate: MaybeValue<number>) => {
       const idx = axisIndex(axis);
-      return compilePlacementCoordinate(
-        A,
-        coordinate,
-        scaleOf(c, idx),
-        sizes[idx]
-      );
+      return compilePlacementCoordinate(A, coordinate, scaleOf(c, idx));
     };
   const isInitiallyPlaced = ownership.isInitiallyPlaced.bind(ownership);
   const isPinned = ownership.isPinned.bind(ownership);
