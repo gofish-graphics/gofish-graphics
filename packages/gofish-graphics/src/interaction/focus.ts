@@ -37,7 +37,9 @@ export type Outline = {
 
 /** A mark the focus can land on. */
 export type Candidate = {
-  /** Stable across re-runs (#673). */
+  /** What tells the candidate from every other one of its frame. A mark's
+   *  is stable across re-runs too (#673); a row point's ({@link points}) is
+   *  not. */
   key: unknown;
   /** The mark's rows. */
   datum: unknown[];

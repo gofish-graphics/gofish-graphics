@@ -71,14 +71,14 @@ export type FocusMark = {
 } & MarkAt;
 
 /**
- * The focused row of a mark drawn through rows: its point's key, its place
- * among the mark's rows, and the color of the line that drew it. The place,
+ * The focused row of a mark drawn through rows: its place among the mark's
+ * rows, and the color of the line that drew it. The place,
  * not the row: the focus is chosen on one resolve's nodes and read on the
  * next one's, whose rows are new objects when the flow makes them anew (a
  * `derive` that copies its rows, any Python `derive`), so the row is found
  * by its place in the new mark's rows (`rowAt`).
  */
-export type FocusPoint = { key: unknown; index: number; color?: string };
+export type FocusPoint = { index: number; color?: string };
 
 /** The row of `rows` at a focused point's place. Marks with one key are
  *  one candidate, whose rows are theirs one after another (equal rows, as
@@ -165,10 +165,12 @@ export class TooltipFocus implements InputPrimitive {
 
   /** The focused candidate: the focused point, or the focused mark. */
   private focused(): Candidate | undefined {
-    const key = this.point?.key ?? this.key;
-    return key === undefined
-      ? undefined
-      : this.choices().byKey.get(key)?.choice;
+    if (this.key === undefined) return undefined;
+    const mark = this.choices().byKey.get(this.key)?.mark;
+    const point = this.point;
+    return point === undefined
+      ? mark
+      : mark?.points?.find((p: PointCandidate) => p.index === point.index);
   }
 
   onFrame(frame: InteractionFrame): void {
@@ -230,12 +232,11 @@ export class TooltipFocus implements InputPrimitive {
     const point =
       found && found.choice !== found.mark
         ? {
-            key: found.choice.key,
             index: (found.choice as PointCandidate).index!,
             color: (found.choice as PointCandidate).color,
           }
         : undefined;
-    if (key === this.key && point?.key === this.point?.key) return;
+    if (key === this.key && point?.index === this.point?.index) return;
     this.key = key;
     this.point = point;
     for (const r of this.readers) r.invalidate();
@@ -347,7 +348,7 @@ export function candidatesOf(
   // after another is drawn over it where they overlap (`Focus.hit`).
   return [...byKey.values()]
     .sort((a, b) => a.top - b.top)
-    .map(({ marks: ms, drawnPoints, top: _top, ...c }): Candidate => {
+    .map(({ marks: ms, drawnPoints, top: _top, ...c }, i): Candidate => {
       const [px, py] = positionAxes(ms[0]);
       return {
         ...c,
@@ -356,7 +357,7 @@ export function candidatesOf(
           y: py ? (c.box.y0 + c.box.y1) / 2 : undefined,
         },
         ...(drawnPoints.length > 0 && {
-          points: pointsOf(c.key, c.datum, drawnPoints),
+          points: pointsOf(i, c.datum, drawnPoints),
         }),
       };
     });
@@ -370,12 +371,16 @@ type DrawnPoint = DrawnRowPoint & { color: string | undefined };
  *  color its line is drawn in. */
 type PointCandidate = Candidate & { index?: number; color?: string };
 
-/** A mark's drawn row points as candidates. A point's key is its row's
- *  place among the mark's rows, after the mark's key: the mark's key comes
- *  from its rows (`rowsKey`), so the place is stable across re-runs too. A point
- *  whose row is not among the mark's rows is left out. */
+/** The drawn row points of the frame's candidate `mark` as candidates. A
+ *  point's key is its row's place among the mark's rows, after the mark's
+ *  place among the candidates, so it tells the points of one frame apart. It
+ *  leaves out the mark's own key, which holds all of the mark's rows, so
+ *  that a key per point takes time in the points alone. The focus keeps the
+ *  mark's key and the row's place ({@link FocusPoint}), which are stable
+ *  across re-runs. A point whose row is not among the mark's rows is left
+ *  out. */
 function pointsOf(
-  key: unknown,
+  mark: number,
   rows: readonly unknown[],
   drawn: DrawnPoint[]
 ): PointCandidate[] {
@@ -386,7 +391,7 @@ function pointsOf(
     if (i === undefined) continue;
     const box = { x0: x, y0: y, x1: x, y1: y };
     out.push({
-      key: `${String(key)}#${i}`,
+      key: `${mark}#${i}`,
       datum: [row],
       box,
       position: { x, y },
