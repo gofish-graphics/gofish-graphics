@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
 /**
  * What is best (`bestFit`, `wrap`): a cost is a list of terms, compared in
  * order, so a later term only breaks the ties of the ones before it. After the
@@ -76,8 +80,8 @@ export type CostTerm = {
 /** A cost: terms, the first compared first. */
 export type Cost = readonly CostTerm[];
 
-/** A cost worked out: a number for each term, then how many alternatives past
- *  the first were taken. */
+/** A cost worked out: a number for each term, then the two that break a tie
+ *  (`finishedCharge`). */
 export type Charge = readonly number[];
 
 /** Negative when `a` costs less than `b`. Differences of rounding are none. */

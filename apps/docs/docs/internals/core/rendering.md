@@ -6,8 +6,15 @@ group: Rendering
 status: stable
 covers:
   - packages/gofish-graphics/src/ast/gofish.tsx
+  - packages/gofish-graphics/src/ast/choice/choice.ts
+  - packages/gofish-graphics/src/ast/choice/cost.ts
+  - packages/gofish-graphics/src/ast/choice/finishedCost.ts
   - packages/gofish-graphics/src/ast/choice/firstFit.ts
+  - packages/gofish-graphics/src/ast/choice/line.ts
   - packages/gofish-graphics/src/ast/choice/score.ts
+  - packages/gofish-graphics/src/ast/choice/settle.ts
+  - packages/gofish-graphics/src/ast/choice/solver.ts
+  - packages/gofish-graphics/src/ast/choice/wrap.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
   - packages/gofish-graphics/src/ast/displayList/paintSVG.tsx
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
@@ -573,15 +580,24 @@ scheduling, event dispatch, and hit-testing only.
 
 Every render path reaches layout through `runLayout`, and a spec without
 choices is laid out once (`layoutOnce`). A choice is a `firstFit([a, b, c])`
-value (`choice/firstFit.ts`), or the category row nearest the plot on an axis
+value or a `bestFit([a, b, c])` value (`choice/choice.ts`), a place between two parts of a
+`wrap`, or the category row nearest the plot on an axis
 whose `label.angle` is `"auto"`. A spec with choices stands for the ordered
 list of straightline specs, the specs with each choice replaced by one of its
 alternatives. One
-`firstFit` value is one choice wherever it appears, and with several choices
+value is one choice wherever it appears, and with several choices
 the one written later gives way first: `[a, b]` then `[x, y]` is tried as ax,
 ay, bx, by.
 
-**The engine.** `firstPassing(start, run, score, passes)` runs one straightline
+**Decisions.** Each call to `firstFit` or `bestFit` is one decision, and the
+`Straightline` files it under a key (`Straightline.take`). The key of a value in
+the spec is the value; `by` adds the group of the mark's rows; and a choice that
+a function of the rows returned has a new key for each call. The solver knows a
+decision across builds by an id made of its place: how many decisions were met
+before it in the same alternative of the same choice. So a decision keeps its
+identity when a rebuild calls the function again and gets a new value.
+
+**The engine.** `search(start, run, reading)` runs one straightline
 spec at a time, from the one the tree in hand was built as, as a `Straightline`: the alternatives taken by the choices met so
 far, in the order they were met. A build or a layout meets a choice and asks
 the `Straightline` for its alternative (`pick`), the first one unless the
@@ -664,6 +680,44 @@ out, and `thinTicks` (`axes/thinTicks.ts`), run right after the layout, stops
 all but one step's from painting. So a chart with no choice is built and laid
 out once, and the check reads only the ticks that paint. See
 [Tick steps](/internals/frontend/axes#tick-steps).
+
+**The cost of a `bestFit`.** A `firstFit` stops at the first alternative that
+passes the check. A `bestFit` compares them all, by a cost: a list of terms, each
+a charge for the rows and the boxes of a layout (`choice/cost.ts`). The meaning
+of a cost is the one read off a finished layout (`finishedCharge`,
+`choice/finishedCost.ts`). Two charges are compared term by term. After the
+terms come two numbers that break a tie: how many alternatives past the first
+were taken, and, for wraps, how many parts are left after each break, so the
+first rows are the full ones. A chart or a layer that states a `cost` is the root
+of a solve (`Straightline.solving`): its decisions are settled by its own terms,
+and the solve around it sees its box.
+
+**Settling many choices together.** Trying every straightline spec doubles the
+work with each place a row can break. So `settle` (`choice/settle.ts`) goes
+first. It lays the spec out a few times, until each alternative of each decision
+was built once, a wrap once with every gap and once with every new row. From
+those trees it describes every layout the choices can give, as parts in rows
+(`Part`, `choice/solver.ts`), with sizes that are lines in the scale
+(`choice/line.ts`). `solve` keeps, for each part, only the layouts no other
+beats, and finds the picks and the scale together. The solver only picks. The
+picked spec is then built and laid out like any other, so nothing the solver
+says is ever drawn.
+
+The pick is taken when its finished layout costs what the solver said. When it
+does not, or when a part has no description (a coordinate transform, a chart in
+a flow, an unsized chart, wrapped labels on both axes), the straightline specs
+are laid out one by one, as above, with the same cost and the same limit of
+`MAX_TRIES`. When nothing fits its room, the two may count the overflow
+differently, and the better of the finished layouts is drawn. A term made of
+functions the solver cannot read, e.g., one that reads a field the description
+does not have, is settled the same way.
+
+**Wraps.** A wrap (`choice/wrap.ts`) has no layout of its own. A spread, a text
+or an axis's labels with a `wrap` says how many parts it has and how to put them
+in rows, and each place between two parts is a decision with two alternatives, a
+gap or a new row. `applyWraps` asks for the decisions on the built tree, after
+the fonts are resolved and before layout, and the node becomes rows of the
+ordinary operators.
 
 After the choice, `warnUnlabeledRows` warns about the hidden category rows of
 the chosen layout (see

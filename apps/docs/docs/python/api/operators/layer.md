@@ -38,6 +38,10 @@ sibling relational mark like [`line`](/python/api/marks/line) / `ref`.
 ::: gofish-ref layer
 :::
 
+A layer with a `cost` settles the [`best_fit`](/python/api/operators/best-fit)
+choices and the wraps inside it by that cost, on their own. See
+[`Cost`](/python/api/cost).
+
 ## Alignment
 
 `alignment` aligns the children on `x`, `y` or both, one anchor per axis. It is

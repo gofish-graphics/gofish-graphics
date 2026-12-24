@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
 /**
  * Wrapping (`wrap: true` on a spread, a text or an axis's labels): the parts of
  * a row go on as many rows as is best. Each place between two parts is one

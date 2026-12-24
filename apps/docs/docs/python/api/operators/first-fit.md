@@ -29,8 +29,12 @@ axes is drawn.
 ## Signature
 
 ```python
-first_fit([alternative, ...]) -> FirstFit
+first_fit([alternative, ...], *, by=None) -> Choice
+first_fit(values, make, *, by=None) -> Choice
 ```
+
+`first_fit(values, make)` is `first_fit([make(v) for v in values])`. `by` names
+a field: marks with the same value of it share a decision.
 
 `first_fit` returns a value. It goes where one of its alternatives would go:
 
@@ -40,6 +44,7 @@ first_fit([alternative, ...]) -> FirstFit
 | A mark position                  | `.mark(first_fit([rect(h="n").label("caption"), rect(h="n")]))`      |
 | `axes[<axis>]["label"]`          | `axes={"x": {"label": first_fit([{"angle": 0}, {"hidden": True}])}}` |
 | `axes[<axis>]["label"]["angle"]` | `axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}}`           |
+| A label's `placement`            | `.label("name", placement=first_fit(["center", "outset-top"]))`      |
 
 A chart's options are passed as the second argument, a `first_fit` of dicts
 of `chart` keywords, in place of keyword options. A mark position is a
@@ -76,6 +81,11 @@ choice written later gives way first: for `first_fit([a, b])` followed by
 `b y`. A chart's options are written before its flow and its mark. A choice
 inside an alternative of another is tried only with that alternative.
 
+Each call to `first_fit` is one decision. With `by`, there is one for each value
+of the field, and a mark function that returns a `first_fit` makes one for each
+mark. [`best_fit`](/python/api/operators/best-fit#one-decision-per-call) shows
+the forms side by side.
+
 When no straightline spec passes, the one that draws the fewest pixels past
 its size is drawn; among those, the one with the least label overlap; and
 among those, the earlier.
@@ -94,3 +104,8 @@ among those, the earlier.
   degrees and hidden. With no `first_fit` in the spec, only label overlap is
   checked, since a turned label cannot mend a graphic that draws past its
   size (see [chart](/python/api/core/chart#axes)).
+
+## See also
+
+- [`best_fit`](/python/api/operators/best-fit), which compares all the
+  alternatives by a cost

@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
 /**
  * The choice solver: which alternative each choice of a layout takes, and how
  * large its scales are, so the layout costs the least (`cost.ts`). It only

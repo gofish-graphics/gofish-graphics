@@ -1,8 +1,8 @@
 ---
-title: percent / fr / em
+title: percent / fr / em / at_least
 ---
 
-# percent / fr / em
+# percent / fr / em / at_least
 
 A length is a size or a gap. It is a number of pixels, a `percent(n)` of the
 room it is laid out in, or an `fr(k)` weight that takes k shares of the room
@@ -32,6 +32,7 @@ from gofish import chart, field, fr, rect, ribbon, spread, stack
 percent(n) -> LengthValue
 fr(k) -> LengthValue
 em(k) -> LengthValue
+at_least(n) -> LengthValue
 
 percent(n) + px -> LengthValue
 percent(n) - px -> LengthValue
@@ -136,6 +137,20 @@ goes. An `em` takes no offset.
 
 ```python
 Font.styles({"base": {"size": 12}, "title": {"size": em(1.5), "weight": 600}})
+```
+
+## at_least {#at-least}
+
+`at_least(n)` is a loose gap: `n` pixels, or more where the spread has room to
+share out. It is the amount in any [`spacing`](/python/api/spacing), and
+`spacing=at_least(6)` is `Spacing.box(at_least(6))`. The room goes to the loose
+gaps with [`slack=Slack.even()`](/python/api/slack), and the gaps are at their
+least otherwise. The `"spacing"` of an axis's `"label"` takes one too. A loose
+gap is not a size, so `w=at_least(6)` is an error, and it takes no offset.
+
+```python
+spread(words, dir="x", spacing=at_least(3.3), slack=Slack.even(), wrap=True)
+spread(nodes, dir="x", spacing=Spacing.pitch(at_least(40)))
 ```
 
 ## Limits

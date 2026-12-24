@@ -1,8 +1,8 @@
 ---
-title: percent / fr / em
+title: percent / fr / em / atLeast
 ---
 
-# percent / fr / em
+# percent / fr / em / atLeast
 
 A length is a size or a gap. It is a number of pixels, a `percent(n)` of the
 room it is laid out in, or an `fr(k)` weight that takes k shares of the room
@@ -29,6 +29,7 @@ gf.chart(seafood, { w: 560, h: 240 })
 percent(n: number): LengthValue;
 fr(k: number): LengthValue;
 em(k: number): LengthValue;
+atLeast(n: number): LengthValue;
 
 percent(n).offset(px: number): LengthValue;
 ```
@@ -38,7 +39,7 @@ adds pixels to a percent, like CSS `calc(30% + 10px)`. An `fr` takes no
 offset.
 
 ```ts
-import { percent, fr, em } from "gofish-graphics";
+import { percent, fr, em, atLeast } from "gofish-graphics";
 ```
 
 ## Where a length goes
@@ -153,6 +154,23 @@ goes. An `em` takes no offset.
 
 ```ts
 Font.styles({ base: { size: 12 }, title: { size: em(1.5), weight: 600 } });
+```
+
+## atLeast {#at-least}
+
+`atLeast(n)` is a loose gap: `n` pixels, or more where the spread has room to
+share out. It is the amount in any [`spacing`](/js/api/spacing), and
+`spacing: atLeast(6)` is `Spacing.box(atLeast(6))`. The room goes to the loose
+gaps with [`slack: Slack.even()`](/js/api/slack), and the gaps are at their least
+otherwise. The `spacing` of an axis's `label` takes one too. A loose gap is not a
+size, so `w: atLeast(6)` is an error, and it takes no offset.
+
+```ts
+spread(
+  { dir: "x", spacing: atLeast(3.3), slack: Slack.even(), wrap: true },
+  words
+);
+spread({ dir: "x", spacing: Spacing.pitch(atLeast(40)) }, nodes);
 ```
 
 ## Limits

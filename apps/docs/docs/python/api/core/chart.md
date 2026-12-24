@@ -90,7 +90,7 @@ chart(data, axes={"x": {"divider": [False, True]}})      # dividers at the secon
 
 Keys inside the per-axis dict are snake_case, like every keyword argument:
 `"title"`, `"side"`, `"label"`, `"levels"`, and `"divider"`, and inside `"label"`, `"angle"`,
-`"hidden"` and `"align"`. Any other key raises a `TypeError` that lists
+`"hidden"`, `"align"`, `"wrap"` and `"spacing"`. Any other key raises a `TypeError` that lists
 the keys the dict takes.
 
 `"label"` sets how the axis's labels are drawn. Its `"angle"` rotates the tick
@@ -104,7 +104,13 @@ at a positive angle starts there. A number axis never turns its
 labels: `"auto"` there is upright. Instead, a number axis draws the densest 1-2-5 step of
 ticks whose labels do not overlap. `"hidden": True` hides every level's
 labels. `"label"`, and `"angle"`, may be a
-[`first_fit`](/python/api/operators/first-fit) choice.
+[`first_fit`](/python/api/operators/first-fit) or a
+[`best_fit`](/python/api/operators/best-fit) choice. `"wrap"` (`True`,
+`{"w": ...}` or `{"cols": ...}`) breaks the category labels nearest the plot onto
+more rows, between words, where that is best by the [`cost`](/python/api/cost) of
+the chart around them: a label on x stays within its band, and one on y takes no
+more rows than its band holds. `"spacing"` is the least distance between two
+labels, by default three quarters of the type size for labels that wrap.
 
 `"levels"` sets the axis's levels, its bands of labels, by depth, nearest
 the plot first. Every axis on the dimension has levels, counted from the

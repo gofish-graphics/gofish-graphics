@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
 /**
  * What a finished layout costs (`cost.ts`): the terms of a solve charge for the
  * rows and boxes read off the laid-out tree, in pixels. It is the meaning of a

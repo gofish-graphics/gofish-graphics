@@ -30,8 +30,12 @@ axes is drawn.
 ## Signature
 
 ```ts
-firstFit([alternative, ...]);
+firstFit([alternative, ...], { by? });
+firstFit(values, (value, i) => alternative, { by? });
 ```
+
+`firstFit(values, make)` is `firstFit(values.map(make))`. `by` names a field:
+marks with the same value of it share a decision.
 
 `firstFit` returns a value. It goes where one of its alternatives would go:
 
@@ -41,6 +45,7 @@ firstFit([alternative, ...]);
 | A mark position           | `.mark(firstFit([rect({ h: "n" }).label("caption"), rect({ h: "n" })]))` |
 | `axes.<axis>.label`       | `{ axes: { x: { label: firstFit([{ angle: 0 }, { hidden: true }]) } } }` |
 | `axes.<axis>.label.angle` | `{ axes: { x: { label: { angle: firstFit([0, 45, 90]) } } } }`           |
+| A label's `placement`     | `.label("name", { placement: firstFit(["center", "outset-top"]) })`      |
 
 A mark position is a chart's `.mark(...)`, a child of a combinator such as
 [`layer`](/js/api/operators/layer), or a tier of `.layer(...)`. A list with no
@@ -76,6 +81,12 @@ choice written later gives way first: for `firstFit([a, b])` followed by
 `firstFit` value is one choice wherever it appears. A choice inside an
 alternative of another is tried only with that alternative.
 
+Each call to `firstFit` is one decision. With `by`, there is one for each value
+of the field, and a function of a mark's rows that returns a `firstFit`, such as
+`placement: (d) => firstFit([...])`, makes one for each mark it is called for.
+[`bestFit`](/js/api/operators/best-fit#one-decision-per-call) shows the forms
+side by side.
+
 When no straightline spec passes, the one that draws the fewest pixels past
 its size is drawn; among those, the one with the least label overlap; and
 among those, the earlier.
@@ -97,5 +108,10 @@ among those, the earlier.
   checked, since a turned label cannot mend a graphic that draws past its
   size (see [chart](/js/api/core/chart#axes)).
 - **Serialization.** A `firstFit` crosses to the IR as
-  `{ type: "firstFit", alternatives }`. The IR form has no identity, so one `firstFit` value used
+  `{ type: "firstFit", alternatives, by? }`. The IR form has no identity, so one `firstFit` value used
   in two places reads back as two choices ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).
+
+## See also
+
+- [`bestFit`](/js/api/operators/best-fit), which compares all the alternatives
+  by a cost

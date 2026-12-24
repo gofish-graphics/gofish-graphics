@@ -30,6 +30,9 @@ layer(options?, [child1, child2, ...])
 ::: gofish-ref layer
 :::
 
+A layer with a `cost` settles the [`bestFit`](/js/api/operators/best-fit) choices
+and the wraps inside it by that cost, on their own. See [`Cost`](/js/api/cost).
+
 ## Alignment
 
 `alignment` aligns the children on `x`, `y` or both, one anchor per axis. It is

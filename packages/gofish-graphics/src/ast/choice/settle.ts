@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
 /**
  * Settle `bestFit` choices and wraps with the choice solver (`solver.ts`),
  * instead of laying out every straightline spec.

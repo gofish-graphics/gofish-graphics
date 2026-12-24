@@ -1664,6 +1664,22 @@ have a minimum size, such as a spread operator where even if the shapes
 have 0 size, the spacing between the shapes yields some minimum overall
 size).
 
+### Loose gaps and shares with an outline
+
+A gap of `atLeast(n)` claims `n` pixels, as a fixed gap does. With
+`slack: Slack.even()` it claims `kσ + n`, so the σ of the spread is the room each
+gap gets past its least. `Slack.start()`, `center()` and `end()` are blanks of
+`fr` around the children, so they need no rule of their own.
+
+The outlines at the ends of a row take room, so σ is solved for what is left. A
+box sized with `fr` is laid out at its own share (`GoFishNode.shareOf`) and not at
+the slot around it, which has the outline in it. So boxes with a stroke fill their
+room and draw nothing past it.
+
+Each axis of a scope has a σ of its own. The exception is a scope with a wrapped
+spread of cells sized `fr` by `fr`: there an `fr` is one length on both axes
+(`GoFishNode.tiedShares`), so a cell keeps its shape however the rows break.
+
 ### Glyph sizes and lengths of the space
 
 A data size is one of two things, by one rule (#972). The rule belongs to

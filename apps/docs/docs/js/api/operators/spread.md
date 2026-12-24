@@ -21,7 +21,7 @@ gf.chart(seafood, { axes: true })
 
 ```ts
 // Operator form (inside .flow):
-spread({ by?, dir, spacing?, alignment?, glue?, baseline?, ... })
+spread({ by?, dir, spacing?, alignment?, glue?, baseline?, wrap?, slack?, ... })
 
 // Combinator form (apply n marks to one datum):
 spread({ dir, ... }, [m1, m2, ...])
@@ -69,6 +69,47 @@ one quarter of its sector. A partial arc or a spread inside a sector has
 gaps only between neighbors. A `Spacing.pitch` that is a share, such as
 `Spacing.pitch(fr(1))`, also counts the last group to the first. A fixed one sets
 the distance between anchors, and the rest of the turn is left after the last.
+
+## Rows with `wrap` {#wrap}
+
+`wrap: true` lets a spread along x start a new row between any two of its
+children. Where it does is a [`bestFit`](/js/api/operators/best-fit) over every
+way to break the row, settled by the [`cost`](/js/api/cost) around it: by
+default the largest scale, and then the fewest rows. `wrap: { w }` also limits
+how wide a row may be, and `wrap: { cols }` puts that many children in each row
+instead. The rows are under each other with no gap.
+
+::: gofish
+
+```js
+gf.chart([
+  { species: "Bluegill", count: 31 },
+  { species: "Largemouth bass", count: 24 },
+  { species: "Channel catfish", count: 18 },
+])
+  .flow(
+    gf.derive((rows) => rows.flatMap((d) => gf.repeat(d, "count"))),
+    gf.spread({ dir: "x", spacing: 0, wrap: true })
+  )
+  .mark(
+    gf.rect({
+      w: gf.fr(1),
+      h: gf.fr(1),
+      fill: "species",
+      stroke: "white",
+      strokeWidth: 1,
+    })
+  )
+  .render(root, { w: 400, h: 160 });
+```
+
+:::
+
+In a row that wraps, an `fr` is the same length on both axes. An inner spread is
+one block of the outer one, and it may have a `wrap` of its own. `stack` does
+not wrap, and a spread along y does not either.
+
+[`slack`](/js/api/slack) says where the room a row does not need goes.
 
 ## Path-aware `by` {#path-aware-by}
 

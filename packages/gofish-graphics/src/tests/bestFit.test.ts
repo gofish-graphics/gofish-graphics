@@ -10,6 +10,7 @@ import {
   atLeast,
   bestFit,
   chart,
+  datum,
   Cost,
   derive,
   firstFit,
@@ -180,6 +181,42 @@ console.log("\n# one call is one decision");
     "a function of the row: they do not",
     inBars(alone) === "in out in",
     inBars(alone)
+  );
+}
+
+console.log("\n# the same in a mark position");
+{
+  // A wide bar for the tall fish does not fit beside the others.
+  const drawnAs = async (mark: any) =>
+    rects(
+      await draw(
+        chart(fish.slice(0, 3), { axes: false })
+          .flow(spread({ by: "species", dir: "x", spacing: 0 }))
+          .mark(mark),
+        100,
+        60
+      )
+    )
+      .map((r) => r.style.fill)
+      .join();
+  const bar = (w: number, fill: string, d?: any) =>
+    rect({ w, h: d ? datum(d[0].count) : "count", fill });
+  check(
+    "one for the chart",
+    (await drawnAs(bestFit([bar(40, "red"), bar(20, "blue")]))) ===
+      "blue,blue,blue"
+  );
+  check(
+    "by: one for each species",
+    (await drawnAs(
+      bestFit([bar(40, "red"), bar(20, "blue")], { by: "species" })
+    )) === "red,red,blue"
+  );
+  check(
+    "a function of the rows: one for each bar",
+    (await drawnAs((d: any) =>
+      bestFit([bar(40, "red", d), bar(20, "blue", d)])
+    )) === "red,red,blue"
   );
 }
 

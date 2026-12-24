@@ -20,7 +20,7 @@ chart([{"label": "GoFish"}]).mark(
 ```python
 text(*, text=None, fill=None, stroke=None, stroke_width=None, effect=None,
      font=None,
-     debug_bounding_box=None, rotate=None, text_anchor=None,
+     debug_bounding_box=None, rotate=None, text_anchor=None, wrap=None,
      x=None, cx=None, x2=None, w=None, em_x=None,
      y=None, cy=None, y2=None, h=None, em_y=None,
      dims=None, key=None) -> Mark
@@ -49,6 +49,24 @@ the anchor.
 
 `rotate` turns the glyphs about the point on their baseline at `text_anchor`; the
 box is then the rotated glyphs' footprint.
+
+## Wrapping
+
+`wrap=True` breaks the text between words where that is best, by the
+[`cost`](/python/api/cost) around it, within its `w` or the room around it.
+`wrap={"w": ...}` is the most pixels a row may take, and `wrap={"cols": ...}` puts
+that many words in each row. A line break in the text starts a new row as well.
+A font of `size` `fr(1)` is the largest type that fits the text's `w` and `h`.
+
+```python
+text(
+    text="Fish caught in six lakes",
+    w=330,
+    h=110,
+    font={"size": fr(1)},
+    wrap=True,
+).render(w=330, h=110)
+```
 
 ## Encoding
 

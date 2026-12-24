@@ -1,3 +1,7 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
 /**
  * Lengths in the choice solver (`solver.ts`): a number of pixels, or a line
  * in the scale of the box the length is in, `k · scale + b`. A bar of 46 fish
