@@ -13,6 +13,7 @@ import { getValue, sameValue } from "../data";
 import { GoFishNode } from "../_node";
 import { GoFishRef } from "../_ref";
 import { formatter } from "../calendar";
+import { rowObjectsOf } from "../rowTable";
 import { columnType } from "../schema";
 
 /** One row of a tooltip: the field's name and its formatted value. */
@@ -97,7 +98,7 @@ export const rowsOfDatum = (datum: unknown): unknown[] =>
 /** The records a mark was drawn from. A mark over marks (a line through
  *  refs) reads each ref's rows. */
 const rowsOf = (rows: readonly unknown[]): Record<string, unknown>[] =>
-  rows.flatMap((r) =>
+  rowObjectsOf(rows).flatMap((r) =>
     r instanceof GoFishRef || r instanceof GoFishNode
       ? rowsOf(rowsOfDatum((r as { datum?: unknown }).datum))
       : r !== null && typeof r === "object"

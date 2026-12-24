@@ -86,6 +86,7 @@ import type { BlendMode } from "../blendMode";
 import { evalFieldValues, isMissing } from "../fieldExpr";
 import { resolveColumn } from "../channels";
 import { groupFun } from "../groupExpr";
+import { rowObjectsOf } from "../rowTable";
 import { setDrawnRowPoints } from "../displayList/drawnRowPoints";
 import { cellOn } from "../groupCell";
 import { DEFAULT_TONE } from "../roles";
@@ -853,13 +854,14 @@ export function bandOfRows(
           `first with derive.`
       );
     }
+  const objects = rowObjectsOf(rows);
   return {
     ...edgesOf(through(ts, vs, curve), value.kind, t.quantity, v.quantity),
     rows: {
       rows:
         ascending && n === rows.length
-          ? rows
-          : Array.from(kept, (i) => rows[i]),
+          ? objects
+          : Array.from(kept, (i) => objects[i]),
       t: ts,
     },
   };

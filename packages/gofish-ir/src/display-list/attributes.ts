@@ -66,14 +66,18 @@ export const blendStyle = (mode: unknown): string | undefined =>
 
 /** The attribute the field `channel` of a `kind` item (a geometry field, or
  *  a style key) is written as, or undefined when `kind` draws no such
- *  field. */
+ *  field: a group has a style and no geometry, and a composite writes its
+ *  own (`compositeToSVG` in render.ts). */
 export const channelAttribute = (
   kind: DisplayItem["kind"],
   channel: string
 ): string | undefined =>
-  kind === "group" || kind === "composite"
+  kind === "composite"
     ? undefined
-    : (GEOMETRY_ATTRIBUTES[kind].get(channel) ?? STYLE_ATTRIBUTES.get(channel));
+    : ((kind === "group"
+        ? undefined
+        : GEOMETRY_ATTRIBUTES[kind].get(channel)) ??
+      STYLE_ATTRIBUTES.get(channel));
 
 /** The value of `channel`'s attribute when the field holds `value`; undefined
  *  or null for an attribute that is not there. `patternIds` holds the def

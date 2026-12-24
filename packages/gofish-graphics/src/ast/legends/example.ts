@@ -27,6 +27,7 @@ import {
   isValue,
   sameValue,
 } from "../data";
+import { rowObjectsOf } from "../rowTable";
 import { rowsOfDatum } from "../tooltip/content";
 import type { Straightline } from "../choice/firstFit";
 import { holdsNode } from "../scaleScopes";
@@ -64,7 +65,7 @@ const pickMark = (
   for (const node of nodes)
     for (let row = 0; row < node.rowCount; row++) {
       const datum = node.rowDatum(row);
-      const rows = rowsOfDatum(datum) as Row[];
+      const rows = rowObjectsOf(rowsOfDatum(datum) as Row[]);
       if (
         rows.length > 0 &&
         Object.entries(where).every(([k, v]) =>

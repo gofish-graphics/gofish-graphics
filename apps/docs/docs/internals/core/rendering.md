@@ -267,7 +267,9 @@ flat-absolute fold cannot express on its own:
 
 - **`group`** — an affine transform group, for the rare `box`/`frame` `scale` a flat
   list can't fold away, and the group a node with an `effect` option draws its whole
-  drawing in (`drawEffect.ts`). Its `filter` is an SVG filter,
+  drawing in (`drawEffect.ts`). A group writes its `style` as a primitive does
+  (`styleOf` in `render.ts`), and a live channel in it is repainted as a
+  primitive's is. Its `filter` is an SVG filter,
   `{ region, primitives }`: a chain of filter primitives (`feGaussianBlur`,
   `feTurbulence`, ...) as `{ tag, attrs, children }`, and the region they run over,
   in page pixels. Every `Effect` member lowers to one: a list of effects is one

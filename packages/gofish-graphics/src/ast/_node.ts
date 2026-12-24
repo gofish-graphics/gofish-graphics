@@ -4610,6 +4610,16 @@ export class GoFishNode {
           : scales[dim]
       ) as Size<AxisScale | undefined>;
     }
+    // Nothing gives an axis with no map a length, so its values are not
+    // spread over it. A mark whose operator placed it by data (`holdRows`)
+    // is then centered at the axis's origin in every row, where the layer
+    // solve puts a node per row (`Constraint.position` at σ 0).
+    if (this._rowData !== undefined)
+      scales = scales.map((scale) =>
+        scale?.map === undefined
+          ? { ...scale, map: { sigma: 0, originPx: 0 } }
+          : scale
+      ) as Size<AxisScale | undefined>;
     const direction = this.yFrame.direction;
     const parentDirection = yDirection(this.parent);
     this._spans.plot.fill(undefined);

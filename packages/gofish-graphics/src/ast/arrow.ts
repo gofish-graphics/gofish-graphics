@@ -30,7 +30,8 @@
  *  - a timestamp is epoch milliseconds, a number (a naive timestamp counts
  *    its wall clock as UTC), and a date the epoch milliseconds of its UTC
  *    midnight;
- *  - a 64-bit integer (a `bigint`) becomes a JS number;
+ *  - a 64-bit integer (a `bigint`) becomes a JS number, and so do a decimal
+ *    and a time of day or a duration, which counts its own unit;
  *  - a value of the extension type `gofish.ref` (a field whose metadata
  *    names it) becomes a {@link BridgeRef}, the ref a callback's reply hands
  *    back by its index in the call's refs.
@@ -59,11 +60,14 @@ const Type = {
   Int: 2,
   Float: 3,
   Utf8: 5,
+  Decimal: 7,
   Date: 8,
+  Time: 9,
   Timestamp: 10,
   List: 12,
   Struct: 13,
   FixedSizeList: 16,
+  Duration: 18,
   LargeUtf8: 20,
   Dictionary: -1,
 } as const;
@@ -102,11 +106,12 @@ export interface ArrowTable<Row = any> {
   get(index: number): Row | null;
 }
 
-/** An Arrow value as a chart's row holds it: a 64-bit integer and a date are
- *  numbers, a list is an array, and a struct a plain record. */
+/** An Arrow value as a chart's row holds it: a 64-bit integer, a decimal
+ *  (Arrow's `Uint32Array`) and a date are numbers, a list is an array, and a
+ *  struct a plain record. */
 type ArrowValue<V> = 0 extends 1 & V
   ? any
-  : V extends bigint | Date
+  : V extends bigint | Date | Uint32Array
     ? number
     : V extends { toArray(): unknown; get(index: number): infer Item }
       ? ArrowValue<NonNullable<Item>>[]
@@ -355,6 +360,11 @@ function fromArrow(f: ArrowField): Convert | undefined {
       return (v: Date | number) => +v;
     case Type.Int:
       return type.bitWidth === 64 ? Number : undefined;
+    case Type.Time:
+    case Type.Duration:
+      return Number;
+    case Type.Decimal:
+      return (v: Uint32Array) => decimalOf(v, type.scale);
     case Type.List:
     case Type.FixedSizeList: {
       const item = type.children[0] as ArrowField;
@@ -374,6 +384,16 @@ function fromArrow(f: ArrowField): Convert | undefined {
     default:
       return undefined;
   }
+}
+
+/** An Arrow decimal as a number: `words` is an integer in two's complement,
+ *  its lowest 32 bits first, which counts units of `10 ** -scale`. */
+function decimalOf(words: Uint32Array, scale: number): number {
+  let bits = 0n;
+  for (let i = words.length - 1; i >= 0; i--)
+    bits = (bits << 32n) | BigInt(words[i]);
+  // Read from its digits, so it is the number a literal of them is.
+  return Number(`${BigInt.asIntN(32 * words.length, bits)}e${-scale}`);
 }
 
 /** `rows`, with the column types of their `fields`: each timestamp or date

@@ -38,6 +38,7 @@ import { GoFishNode } from "../_node";
 import { Mark, MarkChild, Operator } from "../types";
 import {
   callMark,
+  libraryMark,
   datumOfInput,
   layerKey,
   LayerContext,
@@ -66,6 +67,7 @@ import type {
   ChannelType as MarkChannelType,
 } from "../channels";
 import { discretePosition } from "../data";
+import { readerOf, rowObjectsOf } from "../rowTable";
 import { copyColumnTypes } from "../schema";
 import {
   isNeedsNodes,
@@ -518,6 +520,7 @@ export function attachModifiers<T>(
   base: Mark<T>,
   configs: ModifierConfig[]
 ): Mark<T> {
+  libraryMark(base);
   const redecorate = (m: Mark<any>) => attachModifiers(m, configs);
   for (const cfg of configs) {
     Object.defineProperty(base, cfg.name, {
@@ -1261,12 +1264,12 @@ function isNonNumericEntryField(
   data: Record<string, unknown>[]
 ): accessor is string {
   if (typeof accessor !== "string") return false;
-  return data.some((row) => {
-    const value = row?.[accessor];
-    return (
-      value !== undefined && value !== null && !Number.isFinite(Number(value))
-    );
-  });
+  const read = readerOf(data, accessor);
+  for (let j = 0; j < data.length; j++) {
+    const value = read(j);
+    if (value != null && !Number.isFinite(Number(value))) return true;
+  }
+  return false;
 }
 
 /**
@@ -1461,9 +1464,9 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
     opts,
     channels,
     () => {
-      const rows = new Set<unknown>(d);
+      const rows = new Set<unknown>(rowObjectsOf(d));
       for (const items of entries?.values() ?? []) {
-        for (const row of items) rows.add(row);
+        for (const row of rowObjectsOf(items)) rows.add(row);
       }
       // The input's rows, with its column types (a Python accessor's call
       // sends them, typed, across the bridge).
@@ -1608,7 +1611,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
     // like `groupModifiers`, and recorded on the node `layout` builds.
     let transitionState: OperatorTransition | undefined;
     const operator: Operator<Datum[], Datum[]> = async (mark) => {
-      return (async (
+      const arranged: Mark<Datum[]> = async (
         d: Datum[],
         key?: string | number,
         given?: LayerContext
@@ -1793,7 +1796,8 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           recordOperatorTransition(built, transitionState);
         }
         return built;
-      }) as Mark<Datum[]>;
+      };
+      return libraryMark(arranged);
     };
     // Tag the operator with its declared spatial classification, so the
     // relational-mark travel-axis rule reads a declaration rather than

@@ -147,8 +147,7 @@ console.log("# the channels that are not plain attributes");
   const empty = text({ text: "", title: "tip" });
   setLiveSlots(titled, { text: words });
   setLiveSlots(empty, { text: words });
-  // A live channel its kind does not draw: an `rx` on text, a paint on a
-  // group.
+  // A live channel its kind does not draw: an `rx` on text.
   let read = 0;
   setLiveSlots(titled, { rx: () => read++ });
   const pattern: DisplayList.PatternPaint = {
@@ -252,6 +251,23 @@ console.log("# a long path");
   check("a long live path is live", paths[1].getAttribute("opacity") === "0.5");
   setOpacity(1);
   check("and changes", paths[1].getAttribute("opacity") === "1");
+}
+
+console.log("# a group's style");
+{
+  const [opacity, setOpacity] = createSignal(0);
+  const group: DisplayList.DisplayItem = {
+    kind: "group",
+    transform: {},
+    style: { opacity: 0 },
+    children: [rect()],
+  };
+  setLiveSlots(group, { opacity });
+  const { svg } = paint([group]);
+  const g = svg.querySelector("g")!;
+  check("is written", g.getAttribute("opacity") === "0", svg.outerHTML);
+  setOpacity(1);
+  check("and is live", g.getAttribute("opacity") === "1", svg.outerHTML);
 }
 
 console.log("# two charts on a page");

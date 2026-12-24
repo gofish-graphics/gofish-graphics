@@ -62,6 +62,7 @@ const {
   rect,
   circle,
   ribbon,
+  line,
   region,
   field,
   struct,
@@ -226,6 +227,23 @@ const charts: Record<string, (d: any) => any> = {
           (rs: Row[]) => `${rs.length}`
         )
       ),
+  "a filter by a row and its place": (d) =>
+    chart(d)
+      .flow(
+        filter(((r: Row, i: number, all: Row[]) =>
+          i % 3 > 0 && all.length === N && r.y > 20) as any),
+        spread({ by: (r: Row) => r.lake, dir: "x" }),
+        stack({ by: (r: Row) => r.species, dir: "y" })
+      )
+      .mark(rect({ h: "count", fill: (r: Row) => r.species })),
+  "a line through the rows": (d) =>
+    chart(d)
+      .flow(group({ by: (r: Row) => r.lake }))
+      .mark(line({ x: "x", y: "y", stroke: "lake" })),
+  "a function per bar": (d) =>
+    chart(d)
+      .flow(spread({ by: "lake", dir: "x", size: (r: Row) => r.n }))
+      .mark(rect({ h: (r: Row) => r.gap ?? 0 })),
   "a table of cells": (d) =>
     chart(d)
       .flow(table({ by: { x: "lake", y: (r: Row) => r.species } }))
@@ -440,7 +458,10 @@ async function main() {
         groups(splitEntries(by, typedAs(g, list)))
       );
     for (const [what, by] of keys) {
-      const [expected, inner] = [split(by, lists[0][1]), nested(by, lists[0][1])];
+      const [expected, inner] = [
+        split(by, lists[0][1]),
+        nested(by, lists[0][1]),
+      ];
       check(
         `${what}: rows land in more than one cell`,
         expected.filter(([, ids]) => ids.length > 0).length > 1
@@ -562,6 +583,121 @@ async function main() {
     check("a count makes no rows", unreadTable(unread) !== undefined);
   }
 
+  console.log("Functions handed one row at a time");
+  {
+    const data = rows.map((r, i) => ({ ...r, id: i }));
+    const table = () =>
+      applySchema(readArrow(arrow(data) as any) as Row[]) as Promise<any[]>;
+    const array = await applySchema(data);
+    const groups = (split: Map<unknown, any[]>) =>
+      [...split].map(([k, g]) => [k, g.map((r) => r.id)]);
+    const keys: [string, (r: any, i: number) => any][] = [
+      ["text", (r) => r.lake],
+      ["a missing value", (r) => r.note],
+      ["a number", (r) => Math.floor(r.gap)],
+      ["undefined", (r) => (r.n === 2 ? undefined : r.nowhere ?? r.n)],
+      ["the row's place", (r, i) => `${i % 3} ${r.id}`.slice(0, 3)],
+      ["what is in the row", (r) => `${"gap" in r} ${Object.keys(r)}`],
+    ];
+    for (const [what, by] of keys) {
+      const list = await table();
+      const split = splitEntries(by as any, list);
+      same(
+        `a key of ${what}: the groups of an array`,
+        groups(new Map([...split].map(([k, g]) => [k, copyOf(g)]))),
+        groups(splitEntries(by as any, array))
+      );
+      check(
+        `a key of ${what}: the lists stay columns`,
+        [list, ...split.values()].every((l) => unreadTable(l) !== undefined)
+      );
+      const inner = (from: any[]) =>
+        [...splitEntries("species", from).values()].map((g) =>
+          groups(splitEntries(by as any, g))
+        );
+      same(`a key of ${what}, in a group`, inner(await table()), inner(array));
+    }
+    const list = await table();
+    const seen: Row[] = [];
+    const split = splitEntries((r: Row) => (seen.push(r), r.lake), list);
+    const again: Row[] = [];
+    evalGroup((r: Row) => again.push(r), [...split.values()][1], undefined);
+    check(
+      "a row is one object for every function",
+      again.length > 1 && again.every((r) => seen[r.id] === r)
+    );
+    check(
+      "a function channel leaves its group columns",
+      unreadTable([...split.values()][1]) !== undefined
+    );
+    check(
+      "and in a list that is then read",
+      [...split.values()][0].every((r) => seen[r.id] === r) &&
+        list.every((r, i) => seen[i] === r)
+    );
+    check(
+      "a row is a plain object with its columns in order",
+      seen.every((r) => Object.getPrototypeOf(r) === Object.prototype) &&
+        JSON.stringify(seen[7]) === JSON.stringify({ ...array[7] })
+    );
+
+    const failing = (d: any[]) => {
+      try {
+        splitEntries(((r: Row) => r.note.length) as any, d);
+        return "no error";
+      } catch (e) {
+        return (e as Error).message;
+      }
+    };
+    const failed = await table();
+    same("a function that throws", failing(failed), failing(array));
+    check(
+      "leaves the list columns",
+      failing(array) !== "no error" && unreadTable(failed) !== undefined
+    );
+
+    // Records in a column are read without its rows, too.
+    const nested = Arrow.vectorFromArray(
+      [{ p: 1 }, null, { p: 3 }],
+      new Arrow.Struct([new Arrow.Field("p", new Arrow.Float64())])
+    );
+    const records = readArrow(new Arrow.Table({ o: nested }) as any) as Row[];
+    same("a column of records", valuesOf(records, "o"), [
+      { p: 1 },
+      null,
+      { p: 3 },
+    ]);
+    check("leaves the list columns", unreadTable(records) !== undefined);
+    same("a path into them", [...splitEntries("o.p", records).keys()], [
+      1,
+      undefined,
+      3,
+    ]);
+    check("so does a path", unreadTable(records) !== undefined);
+    const held = valuesOf(records, "o")[0];
+    check("and a row holds the same one", records[0].o === held);
+
+    // A function handed one row must not change it. When one does, its rows
+    // are changed for every function after it, and the columns are not.
+    const changed = await table();
+    const [first] = splitEntries(
+      ((r: Row) => ((r.count = 7), r.lake)) as any,
+      changed
+    ).values();
+    same(
+      "a change to a row is not read off its column",
+      valuesOf(first, "count"),
+      array.filter((r) => r.lake === array[0].lake).map((r) => r.count)
+    );
+    check(
+      "but the next function sees it",
+      (evalGroup((r: Row) => r.count, first, undefined) as any).values.every(
+        (v: number) => v === 7
+      )
+    );
+    check("as does one handed the list", first.every((r) => r.count === 7));
+  }
+
   console.log("The same picture from rows, columns and Arrow");
   for (const [name, build] of Object.entries(charts)) {
     const expected = await drawn(() => build(plain(rows)));
@@ -616,6 +752,34 @@ async function main() {
     );
     same("of a table too", await drawn(() => inPlace(arrow(rows))), sorted);
     check("and the caller's list is left as it was", rows.length === N);
+
+    // A function in a mark position rewrites its rows, and adds one.
+    const barsOf = (d: any, mark: any) =>
+      chart(d)
+        .flow(spread({ by: "lake", dir: "x" }))
+        .mark(mark);
+    const rewritten = rows.map((r) => ({ ...r, count: 1 + r.n }));
+    const wanted = await drawn(() =>
+      barsOf(
+        [...rewritten, ...lakes.map((lake) => ({ lake, count: 500 }))],
+        rect({ h: "count" })
+      )
+    );
+    for (const [what, data] of [
+      ["rows", rows.map((r) => ({ ...r }))],
+      ["a table", arrow(rows)],
+    ] as const)
+      same(
+        `a mark function may rewrite its rows and add to them (${what})`,
+        await drawn(() =>
+          barsOf(data, (rs: Row[]) => {
+            for (const r of rs) r.count = 1 + r.n;
+            rs.push({ lake: rs[0].lake, count: 500 } as unknown as Row);
+            return rect({ h: "count" })(rs as any);
+          })
+        ),
+        wanted
+      );
   }
 
   console.log("The rows a callback is handed");
@@ -782,6 +946,36 @@ async function main() {
     list.push({ small: 8 });
     same("so a change to it is read", valuesOf(list, "small"), [7, 2, 3, 8]);
 
+    // Values Arrow hands back as its own objects or as `bigint`s.
+    const decimal = (scale: number, ...ints: bigint[]) =>
+      Arrow.makeVector({
+        type: new Arrow.Decimal(scale, 20, 128),
+        length: ints.length,
+        nullCount: 0,
+        data: Uint32Array.from(
+          ints.flatMap((v) =>
+            [0n, 32n, 64n, 96n].map((s) => Number((v >> s) & 0xffffffffn))
+          )
+        ),
+      } as any);
+    const counted = new Arrow.Table({
+      price: decimal(2, 1050n, -2005n, 123456789012345678n) as any,
+      at: Arrow.vectorFromArray([1n, 2n, 3n], new Arrow.TimeMicrosecond()),
+      took: Arrow.vectorFromArray(
+        [40n, null, 60n],
+        new Arrow.DurationMillisecond()
+      ),
+    });
+    same(
+      "decimals, times of day and durations are numbers",
+      [...(readArrow(counted as any) as Row[])],
+      [
+        { price: 10.5, at: 1, took: 40 },
+        { price: -20.05, at: 2, took: null },
+        { price: 1234567890123456.78, at: 3, took: 60 },
+      ]
+    );
+
     // Text of several runs, with values of one hash ("Aa" and "BB").
     const words = ["Aa", "BB", null, "", "é", "Aa", "BB", "e", null, "é"];
     for (const type of [new Arrow.Utf8(), new Arrow.LargeUtf8()]) {
@@ -925,7 +1119,11 @@ async function main() {
       );
       const oneByOne = readAsTable(expected.map((v) => ({ w: v })));
       same(`a dictionary, ${name}: values`, valuesOf(list, "w"), expected);
-      same(`a dictionary, ${name}: column`, column, viewOf(oneByOne)!.table.column("w"));
+      same(
+        `a dictionary, ${name}: column`,
+        column,
+        viewOf(oneByOne)!.table.column("w")
+      );
       same(`a dictionary, ${name}: groups`, keyed(list), keyed(oneByOne));
     };
     for (const [name, [type, index, runs, inKeys]] of Object.entries(
@@ -945,9 +1143,7 @@ async function main() {
         w: coded(utf8, new Arrow.Int64(), several) as any,
       }) as any
     ) as Row[];
-    same("a dictionary, 64-bit indices", valuesOf(wide, "w"), [
-      ...whole,
-    ]);
+    same("a dictionary, 64-bit indices", valuesOf(wide, "w"), [...whole]);
 
     const sales = arrow(rows, { n: new Arrow.Int32() });
     const byMonth = arrow(

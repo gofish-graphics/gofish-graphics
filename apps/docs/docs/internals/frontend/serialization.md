@@ -1465,8 +1465,9 @@ rows_b64)`, which decodes the ref sentinels in the rows, calls the
   reply carries as it does a JS function's, so a derive's result and an
   accessor's result hold epoch milliseconds. A derive's lambda always gets a
   list: data flows as a list, and a split with no `by` hands on `[row]`. A
-  list becomes a plain array, a struct a plain object, a 64-bit integer a JS
-  number, and a null stays `null`. No `typed` entry names a value inside a list or a
+  list becomes a plain array, a struct a plain object, a 64-bit integer or a
+  decimal a JS number, a time of day or a duration a number in the column's
+  own unit, and a null stays `null`. No `typed` entry names a value inside a list or a
   struct, so a time there decodes to epoch milliseconds (a naive timestamp
   or a date read in UTC, as a chart with no zone reads it), and a list of
   structs, a list of rows, carries its own column types (`Unit.time({ zone })`
