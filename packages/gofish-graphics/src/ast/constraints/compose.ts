@@ -378,6 +378,10 @@ export type SharingPlan = {
    *  with content a σ-scope of its own (`GoFishNode.isScope`). None when
    *  absent. */
   rooms?: [Set<number>, Set<number>];
+  /** Per axis: the parts of a stack (a glued `distribute`) along the axis,
+   *  which the stack's chain places end to end, but for a part a datum
+   *  `position` places there. None when absent. */
+  stacked?: [Set<number>, Set<number>];
   /** Per axis: children a datum `position` places, each with the datum, a
    *  datum interval's first. None when absent. */
   datumPlaced?: [Map<number, unknown>, Map<number, unknown>];
@@ -431,6 +435,7 @@ export const childRole = (
  *  The layer's own union leaves those out, since their own extent is nested
  *  at the datum. */
 export type LayerSharingPlan = SharingPlan & {
+  stacked: [Set<number>, Set<number>];
   datumPlaced: [Map<number, unknown>, Map<number, unknown>];
   cells: [Map<number, number>, Map<number, number>];
   reads: [Map<string, ReadAs>, Map<string, ReadAs>];
@@ -465,6 +470,7 @@ export function planSharing(
   };
   const nested: [Set<number>, Set<number>] = [new Set(), new Set()];
   const rooms: [Set<number>, Set<number>] = [new Set(), new Set()];
+  const stacked: [Set<number>, Set<number>] = [new Set(), new Set()];
   const detached: [Set<number>, Set<number>] = [new Set(), new Set()];
   const joins: [number[][], number[][]] = [[], []];
   const detach = (axis: 0 | 1, idx: number[]) =>
@@ -548,8 +554,10 @@ export function planSharing(
             ? anchorReads(c.spacing.at ?? "baseline")
             : "edges";
         c.children.forEach((r) => read(axis, r, as));
-        if (c.glue) joins[axis].push(idx);
-        else {
+        if (c.glue) {
+          joins[axis].push(idx);
+          idx.forEach((i) => stacked[axis].add(i));
+        } else {
           detach(axis, idx);
           nest(axis, idx);
         }
@@ -618,7 +626,11 @@ export function planSharing(
       return s;
     });
   }
-  return { sets, nested, rooms, datumPlaced, cells, reads };
+  // A datum `position` on the stack's axis places its child at its datum,
+  // as it did before the stack laid its parts: the chain does not move it.
+  for (const axis of [0, 1] as const)
+    for (const i of datumPlaced[axis].keys()) stacked[axis].delete(i);
+  return { sets, nested, rooms, stacked, datumPlaced, cells, reads };
 }
 
 const foldOptions = (s: Seg) => ({
