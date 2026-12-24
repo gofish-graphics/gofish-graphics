@@ -336,9 +336,10 @@ The folds carry profiles pointwise. A stack's chain fold runs at every u
 interval is the largest reach over u, not the sum of each part's largest
 reach. An overlay (`overlay` in `alignment.ts`) takes the lower envelope of
 its parts' low edges and the upper envelope of their high edges. `anchorAt`
-shifts the profile with the interval. Only a stack's fold reads one, so a band's profile, an overlay's and an `anchorAt`'s are
-built when they are first read (`withDeferredProfile`, `deferred` in
-`fun.ts`): a chart of lines never builds the envelope of its lines.
+shifts the profile with the interval. Only a stack's fold reads one, so a
+band's profile, an overlay's and an `anchorAt`'s are built when they are first
+read (`withDeferredProfile`, `deferred` in `fun.ts`): a chart of lines never
+builds the envelope of its lines.
 
 **The data interval has no σ in it.** Pixel overhead (a spread's spacing, a
 nest's padding, a fixed pitch, a `transform.scale`) is never part of the data
