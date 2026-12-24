@@ -43,6 +43,7 @@ import {
   type PathSegment,
   type Point,
   type Step,
+  stepsOfTrace,
 } from "../path";
 
 let passed = 0;
@@ -246,7 +247,7 @@ console.log("# the cut: a step drawn with several cubics");
     const [d, e] = subdivideCurve1(rest2, 0.5);
     return [a, b, d, e];
   };
-  const steps = threadPath(run, years, "smooth").map(({ segments }) =>
+  const steps = stepsOfTrace(threadPath(run, years, "smooth")).map(({ segments }) =>
     evenStep(quarters(segments[0] as BezierCurve))
   );
   const xs = run.map((p) => p[0]);
@@ -293,7 +294,7 @@ console.log("# the cut: a step curve's hold and riser");
     [10, 5],
     [30, 2],
   ];
-  const steps = stepPath(run, 0);
+  const steps = stepsOfTrace(stepPath(run, 0));
   const tipAt = (T: number): Point => {
     const cut = windowPath(steps, years, windowAt(T, Infinity));
     return endOf(cut[cut.length - 1]);
@@ -326,7 +327,7 @@ console.log("# the cut: a step curve's hold and riser");
   );
   // With nothing drawing the years, a hold is a point: the tip sits on the
   // earlier point for the whole step, then jumps.
-  const diagonal = stepPath(run);
+  const diagonal = stepsOfTrace(stepPath(run));
   const cut = (T: number) => windowPath(diagonal, years, windowAt(T, Infinity));
   ok(
     "a diagonal step holds its tip on the point, then jumps at the knot",

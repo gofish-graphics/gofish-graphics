@@ -4,7 +4,7 @@
  * it cannot draw.
  * Run: `tsx src/tests/band.test.ts` (wired into `pnpm test` as `test:band`).
  */
-import { Band, bandOfRows, pathOfTrace, traceEdge } from "../ast/shapes/band";
+import { Band, bandOfRows, traceEdge } from "../ast/shapes/band";
 import { setGroupCell } from "../ast/groupCell";
 import { GoFishNode } from "../ast/_node";
 import {
@@ -22,7 +22,7 @@ import {
 } from "../lib";
 import { linear, monotone } from "../families/curve";
 import { add, constant, reparameterize, scale } from "../ast/fun";
-import { pathToSVGPath } from "../path";
+import { pathOfTrace, pathToSVGPath } from "../path";
 
 let passed = 0;
 let failed = 0;

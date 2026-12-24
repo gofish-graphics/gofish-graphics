@@ -106,6 +106,37 @@ export const mapPathPoints = (path: Path, f: (p: Point) => Point): Path =>
  *  reader takes each segment as it comes ({@link pathToSVGPath}). */
 export type PathTrace = (draw: (seg: PathSegment) => void) => void;
 
+/** The segments a trace draws, as one path; a path is itself. */
+export const pathOfTrace = (path: Path | PathTrace): Path => {
+  if (typeof path !== "function") return path;
+  const out: Path = [];
+  path((seg) => out.push(seg));
+  return out;
+};
+
+/** The steps of a threaded run, handed to `draw` one at a time, as a
+ *  {@link PathTrace} hands on segments. */
+export type StepTrace = (draw: (step: Step) => void) => void;
+
+/** The steps a trace draws, in a list. */
+export const stepsOfTrace = (trace: StepTrace): Step[] => {
+  const out: Step[] = [];
+  trace((step) => out.push(step));
+  return out;
+};
+
+/** The path a run's steps draw. */
+export const pathOfSteps =
+  (steps: StepTrace): PathTrace =>
+  (draw) =>
+    steps(({ segments }) => segments.forEach(draw));
+
+/** The points of a run: a list of them, or anything read as one. */
+export type Points = {
+  readonly length: number;
+  at(i: number): Point | undefined;
+};
+
 /** The parameters in (0, 1) where one coordinate of a cubic bezier turns
  *  around: the roots of that coordinate's derivative, a quadratic in t. */
 const cubicTurns = (p0: number, p1: number, p2: number, p3: number) => {
@@ -155,14 +186,14 @@ export const cubicAt = (
  * A segment with a coordinate that is not a finite number throws: it comes
  * from a bad position upstream, and dropping it would hide that.
  */
-export const pathBounds = (path: Path): BoundingBox => {
+export const pathBounds = (path: Path | PathTrace): BoundingBox => {
   const lo: Point = [Infinity, Infinity];
   const hi: Point = [-Infinity, -Infinity];
   const add = (axis: 0 | 1, v: number) => {
     if (v < lo[axis]) lo[axis] = v;
     if (v > hi[axis]) hi[axis] = v;
   };
-  for (const seg of path) {
+  const bound = (seg: PathSegment) => {
     const points =
       seg.type === "line"
         ? seg.points
@@ -179,7 +210,7 @@ export const pathBounds = (path: Path): BoundingBox => {
         add(0, p[0]);
         add(1, p[1]);
       }
-      continue;
+      return;
     }
     const { start, control1, control2, end } = seg;
     for (const axis of [0, 1] as const) {
@@ -195,7 +226,9 @@ export const pathBounds = (path: Path): BoundingBox => {
         add(axis, cubicAt(p0, p1, p2, p3, t));
       }
     }
-  }
+  };
+  if (typeof path === "function") path(bound);
+  else path.forEach(bound);
   return { minX: lo[0], maxX: hi[0], minY: lo[1], maxY: hi[1] };
 };
 

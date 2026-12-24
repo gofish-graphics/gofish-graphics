@@ -45,7 +45,8 @@
 import {
   type BezierCurve,
   type Point,
-  type Step,
+  type Points,
+  type StepTrace,
   curve,
   evenStep,
   samePoint,
@@ -222,11 +223,14 @@ export function channelSpline(
   values: ArrayLike<number>
 ): ChannelSpline {
   const slopes = curve === "monotone" ? monotoneSlopes : smoothSlopes;
-  const cubics = hermiteCubics(knots, values, slopes(knots, values));
+  const channel = { knots, values, slopes: slopes(knots, values) };
   return {
-    at: (i, u) => cubicAt(cubics, i, u),
-    jet: (i, u) => cubicJet(knots, cubics, i, u),
-    bezier: (i) => cubics.slice(4 * i, 4 * i + 4),
+    at: (i, u) => {
+      const [b0, b1, b2, b3] = hermiteCubic(channel, i);
+      return bernstein(b0, b1, b2, b3, u);
+    },
+    jet: (i, u) => cubicJet(channel, i, u),
+    bezier: (i) => hermiteCubic(channel, i),
   };
 }
 
@@ -254,29 +258,30 @@ function catmullRomSlopes(knots: number[], values: number[]): number[] {
   });
 }
 
+/** One channel of a run: its value and its velocity at every knot. */
+type HermiteChannel = {
+  knots: ArrayLike<number>;
+  values: ArrayLike<number>;
+  slopes: ArrayLike<number>;
+};
+
 /**
- * Every segment of one channel in Bézier form, flattened: segment `i` is
- * `[v_i, c₁, c₂, v_{i+1}]` at offset `4i`. The control values sit a third of
- * the interval along each end's slope, `c₁ = v_i + h_i m_i / 3` and
- * `c₂ = v_{i+1} − h_i m_{i+1} / 3`, which is what makes `u` linear in the
- * knot parameter.
+ * Segment `i` of one channel in Bézier form, `[v_i, c₁, c₂, v_{i+1}]`. The
+ * control values sit a third of the interval along each end's slope,
+ * `c₁ = v_i + h_i m_i / 3` and `c₂ = v_{i+1} − h_i m_{i+1} / 3`, which is
+ * what makes `u` linear in the knot parameter.
  */
-function hermiteCubics(
-  knots: ArrayLike<number>,
-  values: ArrayLike<number>,
-  slopes: number[]
-): number[] {
-  const cubics: number[] = [];
-  for (let i = 0; i + 1 < knots.length; i++) {
-    const h = knots[i + 1] - knots[i];
-    cubics.push(
-      values[i],
-      values[i] + (h / 3) * slopes[i],
-      values[i + 1] - (h / 3) * slopes[i + 1],
-      values[i + 1]
-    );
-  }
-  return cubics;
+function hermiteCubic(
+  { knots, values, slopes }: HermiteChannel,
+  i: number
+): [number, number, number, number] {
+  const third = (knots[i + 1] - knots[i]) / 3;
+  return [
+    values[i],
+    values[i] + third * slopes[i],
+    values[i + 1] - third * slopes[i + 1],
+    values[i + 1],
+  ];
 }
 
 /** Thread a run of points with one cubic per knot interval, with the
@@ -289,21 +294,15 @@ function hermitePath(
 ): BezierCurve[] {
   const channel = (c: 0 | 1) => {
     const values = points.map((p) => p[c]);
-    return hermiteCubics(knots, values, slopes(knots, values));
+    return { knots, values, slopes: slopes(knots, values) };
   };
   const xs = channel(0);
   const ys = channel(1);
   const out: BezierCurve[] = [];
   for (let i = 0; i + 1 < points.length; i++) {
-    const k = 4 * i;
-    out.push(
-      curve(
-        points[i],
-        [xs[k + 1], ys[k + 1]],
-        [xs[k + 2], ys[k + 2]],
-        points[i + 1]
-      )
-    );
+    const [, x1, x2] = hermiteCubic(xs, i);
+    const [, y1, y2] = hermiteCubic(ys, i);
+    out.push(curve(points[i], [x1, y1], [x2, y2], points[i + 1]));
   }
   return out;
 }
@@ -322,30 +321,18 @@ function bernstein(
   );
 }
 
-/** Segment `i` of flattened cubics (`hermiteCubics`), at local parameter
- *  `u`. */
-function cubicAt(cubics: number[], i: number, u: number): number {
-  const k = 4 * i;
-  return bernstein(cubics[k], cubics[k + 1], cubics[k + 2], cubics[k + 3], u);
-}
-
-/** One channel at local parameter `u` of segment `i` of flattened cubics
- *  (`hermiteCubics`), with its first and second derivatives with respect to
- *  the knot parameter. The velocity is continuous across a knot, but the
- *  acceleration jumps there, so the derivatives belong to one segment. They
- *  divide by its length, `knots[i + 1] − knots[i]`. */
+/** One channel at local parameter `u` of segment `i`, with its first and
+ *  second derivatives with respect to the knot parameter. The velocity is
+ *  continuous across a knot, but the acceleration jumps there, so the
+ *  derivatives belong to one segment. They divide by its length,
+ *  `knots[i + 1] − knots[i]`. */
 function cubicJet(
-  knots: ArrayLike<number>,
-  cubics: number[],
+  channel: HermiteChannel,
   i: number,
   u: number
 ): [value: number, velocity: number, acceleration: number] {
-  const k = 4 * i;
-  const b0 = cubics[k];
-  const b1 = cubics[k + 1];
-  const b2 = cubics[k + 2];
-  const b3 = cubics[k + 3];
-  const h = knots[i + 1] - knots[i];
+  const [b0, b1, b2, b3] = hermiteCubic(channel, i);
+  const h = channel.knots[i + 1] - channel.knots[i];
   const v = 1 - u;
   return [
     bernstein(b0, b1, b2, b3, u),
@@ -369,42 +356,50 @@ function cubicJet(
  *  way), and centripetal knots repeat where two points are the same up to
  *  rounding (`samePoint`). */
 export function threadPath(
-  points: Point[],
-  knots: number[],
+  points: Points,
+  knots: ArrayLike<number>,
   smooth: SmoothCurve
-): Step[] {
+): StepTrace {
+  const n = points.length;
   // The distinct points, and for each input point the distinct one it is.
-  const kept: number[] = [];
-  const keptAt: number[] = [];
-  points.forEach((_, i) => {
-    const last = kept[kept.length - 1];
-    const repeats = last !== undefined && knots[i] === knots[last];
-    if (!repeats) kept.push(i);
-    keptAt.push(kept.length - 1);
-  });
+  const kept = new Uint32Array(n);
+  const keptAt = new Uint32Array(n);
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    if (count === 0 || knots[i] !== knots[kept[count - 1]]) kept[count++] = i;
+    keptAt[i] = count - 1;
+  }
+  const column = (value: (i: number) => number): Float64Array => {
+    const out = new Float64Array(count);
+    for (let j = 0; j < count; j++) out[j] = value(kept[j]);
+    return out;
+  };
+  const distinct = column((i) => knots[i]);
   const channel = (c: 0 | 1) =>
     channelSpline(
       smooth,
-      kept.map((i) => knots[i]),
-      kept.map((i) => points[i][c])
+      distinct,
+      column((i) => points.at(i)![c])
     );
   const xs = channel(0);
   const ys = channel(1);
-  const steps: Step[] = [];
-  for (let i = 0; i + 1 < points.length; i++) {
-    const start = points[i];
-    const end = points[i + 1];
-    if (keptAt[i + 1] === keptAt[i]) {
-      steps.push(evenStep([curve(start, start, end, end)]));
-      continue;
+  return (draw) => {
+    if (n === 0) return;
+    let start = points.at(0)!;
+    for (let i = 0; i + 1 < n; i++) {
+      const end = points.at(i + 1)!;
+      if (keptAt[i + 1] === keptAt[i]) {
+        draw(evenStep([curve(start, start, end, end)]));
+      } else {
+        const [, x1, x2] = xs.bezier(keptAt[i]);
+        const [, y1, y2] = ys.bezier(keptAt[i]);
+        // The step's ends are the input points themselves, which a repeat
+        // can differ from by rounding.
+        draw(evenStep([curve(start, [x1, y1], [x2, y2], end)]));
+      }
+      start = end;
     }
-    const bx = xs.bezier(keptAt[i]);
-    const by = ys.bezier(keptAt[i]);
-    // The step's ends are the input points themselves, which a repeat can
-    // differ from by rounding.
-    steps.push(evenStep([curve(start, [bx[1], by[1]], [bx[2], by[2]], end)]));
-  }
-  return steps;
+  };
 }
 
 /**
@@ -431,20 +426,22 @@ export function threadPath(
  * d3's `curveStep` family, which always draws horizontal-then-vertical steps
  * on screen, whatever the axes mean.
  */
-export function stepPath(points: Point[], parameterAxis?: 0 | 1): Step[] {
-  const steps: Step[] = [];
-  for (let i = 0; i + 1 < points.length; i++) {
-    const start = points[i];
-    const end = points[i + 1];
-    const held: Point = [start[0], start[1]];
-    if (parameterAxis !== undefined) held[parameterAxis] = end[parameterAxis];
-    steps.push({
-      segments: [segment(start, held), segment(held, end)],
-      spans: [1, 0],
-    });
-  }
-  return steps;
-}
+export const stepPath =
+  (points: Points, parameterAxis?: 0 | 1): StepTrace =>
+  (draw) => {
+    if (points.length === 0) return;
+    let start = points.at(0)!;
+    for (let i = 0; i + 1 < points.length; i++) {
+      const end = points.at(i + 1)!;
+      const held: Point = [start[0], start[1]];
+      if (parameterAxis !== undefined) held[parameterAxis] = end[parameterAxis];
+      draw({
+        segments: [segment(start, held), segment(held, end)],
+        spans: [1, 0],
+      });
+      start = end;
+    }
+  };
 
 /** Thread a run of points on screen with a centripetal Catmull-Rom. */
 export function catmullRomPath(points: Point[]): BezierCurve[] {

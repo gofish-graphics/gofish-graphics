@@ -30,6 +30,7 @@ import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import {
   curve as bezierCurve,
   mapPathPoints,
+  pathOfTrace,
   reverseSegment,
   segment,
   transformPath,
@@ -222,13 +223,6 @@ export const traceEdge =
       at = end;
     }
   };
-
-/** The segments a trace draws, as one path. */
-export const pathOfTrace = (trace: PathTrace): Path => {
-  const out: Path = [];
-  trace((seg) => out.push(seg));
-  return out;
-};
 
 /** How far a drawn opaque edge may stray from the function, in pixels: half
  *  a pixel, as the resampling under a coordinate transform reads it

@@ -1322,7 +1322,7 @@ const lineConnector = createRelationalMark<LineOptions>(
       Connect(
         {
           // Omitted, a route between points runs along the axis they spread
-          // over more (`widerAxis`, routers.ts).
+          // over more (connect.tsx).
           direction: o.dir,
           mode: "center",
           fill: o.fill,
