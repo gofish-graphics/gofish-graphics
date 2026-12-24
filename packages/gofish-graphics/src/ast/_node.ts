@@ -162,6 +162,7 @@ import {
   type AxisTicks,
   type CONTINUOUS_TYPE,
   unitKeyOf,
+  glyphAxis,
 } from "./underlyingSpace";
 import {
   impliedExtent,
@@ -2559,8 +2560,13 @@ export class GoFishNode {
           )
         );
         // An aspect lock draws one value of its data size's unit as a
-        // length on both axes, so it ties the unit (#1087).
-        if (this.aspectLock !== undefined)
+        // length on both axes, so it ties the unit (#1087). A size in pixels
+        // is no value: a lock on it says nothing about the unit of a datum
+        // the mark is centered at.
+        if (
+          this.aspectLock !== undefined &&
+          this.ownDims?.some(({ size }) => isValue(size))
+        )
           for (const space of this._underlyingSpace)
             if (isCONTINUOUS(space) && space.measure?.unit !== undefined)
               tieUnit(space.measure.unit);
@@ -3181,6 +3187,23 @@ export class GoFishNode {
     }));
   }
 
+  /** Where the mark of row `row` has its own origin in this node's local
+   *  frame ({@link rowAlone}): at the start of its box, which is its bottom
+   *  where y runs up. */
+  public rowOrigin(row: number): Size {
+    const [x, y] = this.localRowDims(row)!;
+    return [x.min!, y.min! + (this.yFrame.direction === -1 ? y.size! : 0)];
+  }
+
+  /** `dims` of row `row`, read from the row's own origin. */
+  private fromRowOrigin(row: number, dims: Dimensions): Dimensions {
+    const origin = this.rowOrigin(row);
+    return ([0, 1] as const).map((axis) => ({
+      ...dims[axis],
+      min: dims[axis].min! - origin[axis],
+    })) as Dimensions;
+  }
+
   /** The box one row draws, or, with no `row`, the box that holds what
    *  every row draws: the laid-out box, widened on each axis it is a point
    *  on ({@link pointSize}) to its pixel size about the point. */
@@ -3221,17 +3244,15 @@ export class GoFishNode {
   }
 
   /** Where one row starts when this node is drawn at `transform`: there, or,
-   *  when it holds several rows ({@link rowCount}), at the start of the row's
-   *  own box, which is its bottom where y runs up. */
+   *  when it holds several rows ({@link rowCount}), at the row's own origin. */
   private rowTransform(
     transform: Transform | undefined,
     row: number
   ): Transform | undefined {
     if (this.rowCount === 1) return transform;
     const [x, y] = displayTranslate(transform);
-    const [bx, by] = this.localRowDims(row)!;
-    const bottom = this.yFrame.direction === -1 ? by.size! : 0;
-    return { translate: [x + bx.min!, y + by.min! + bottom] };
+    const origin = this.rowOrigin(row);
+    return { translate: [x + origin[0], y + origin[1]] };
   }
 
   /** The datum of one row: the mark's own, or the row's when it holds
@@ -3343,6 +3364,37 @@ export class GoFishNode {
     return o === 0
       ? claim
       : (claim.map((e) => e && padExtent(e, o)) as Size<Extent | undefined>);
+  }
+
+  /**
+   * The mark of row `row` by itself: the type, the claim and, once it is laid
+   * out, the local box that a node of its own would have, which an operator
+   * places by a constraint. Here the operator gives the node that holds every
+   * row their centers instead (`marks/rowMarks.ts`), so its own type, claim
+   * and boxes have the place of each row in them. A ref to the row stands for
+   * the mark, so it reads these, and its place as any ref reads its target's
+   * (`planPlacement`, {@link rowOrigin}).
+   */
+  public rowAlone(row: number) {
+    const node = this;
+    return {
+      get type(): Size<UnderlyingSpace> {
+        return node.ownDims!.map(({ size }) =>
+          glyphAxis(undefined, at(sizeForType(size), row) as MaybeValue<number>)
+        ) as Size<UnderlyingSpace>;
+      },
+      get claim(): Size<Extent | undefined> {
+        return node
+          .resolveExtent(row)
+          .map((e) => e && Extent(e.width, Pwl.ZERO)) as Size<
+          Extent | undefined
+        >;
+      },
+      get box(): Dimensions | undefined {
+        const box = node.localRowDims(row);
+        return box && node.fromRowOrigin(row, box);
+      },
+    };
   }
 
   /** One run of {@link resolveExtent}. */
@@ -4697,7 +4749,8 @@ export class GoFishNode {
    * This node's shape in its LOCAL layout frame (see {@link GeometryFn}),
    * computed on first call after layout and memoized until the next layout.
    * Geometry exists only after layout; a sizing-time form is #967. With a
-   * `row`, it is that row's shape alone ({@link rowCount}).
+   * `row`, it is the shape of that row's mark, in its own local frame
+   * ({@link rowAlone}).
    */
   public geometry(row?: number): Geometry {
     if (!this.intrinsicDims)
@@ -4705,7 +4758,7 @@ export class GoFishNode {
         `[gofish] geometry() called on ${this.type} before it was laid out`
       );
     if (row !== undefined && this.rowCount > 1)
-      return this.shapeIn(this.localRowDims(row)!);
+      return this.shapeIn(this.rowAlone(row).box!);
     return (this._geometry ??= this.geometryOf((row) =>
       this.localRowDims(row)
     ));
@@ -4716,7 +4769,7 @@ export class GoFishNode {
    *  {@link geometry}, where a point of the space has no width. */
   public drawnGeometry(row?: number): Geometry {
     if (row !== undefined && this.rowCount > 1)
-      return this.shapeIn(this.drawnDims(row)!);
+      return this.shapeIn(this.fromRowOrigin(row, this.drawnDims(row)!));
     return this.isPoint()
       ? this.geometryOf((row) => this.drawnDims(row))
       : this.geometry();

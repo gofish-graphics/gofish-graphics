@@ -130,10 +130,14 @@ export class GoFishRef {
   private translateOn(dir: Direction): number | undefined {
     if (this.lca === undefined || !this.selectedNode) return undefined;
     // Across a coordinate space the ref's local box is in the space's own
-    // frame (`intrinsicDims`), so the walk starts at the space.
+    // frame (`intrinsicDims`), so the walk starts at the space. Else it
+    // starts at the target, or at the row of it the ref stands for.
     return (
       this.pinned[dir] ??
-      translateUpTo(this.across ?? this.selectedNode, this.lca, dir) -
+      translateUpTo(this.across ?? this.selectedNode, this.lca, dir) +
+        (this.across === undefined && this._row !== undefined
+          ? this.selectedNode.rowOrigin(this._row)[dir]
+          : 0) -
         translateUpTo(this.parent, this.lca, dir)
     );
   }
@@ -155,7 +159,7 @@ export class GoFishRef {
       return drawnBox(this.selectedNode, this.across, this._row);
     return this._row === undefined
       ? this.targetDims
-      : this.selectedNode.localRowDims(this._row);
+      : this.selectedNode.rowAlone(this._row).box;
   }
 
   public readonly selection?: string | Token | (Token | string | number)[];
@@ -453,12 +457,10 @@ export class GoFishRef {
    *  the space reports to its parent: none, as a pixel box. */
   public resolveUnderlyingSpace(): Size<UnderlyingSpace> {
     if (this.crossing() !== undefined) return [UNDEFINED, UNDEFINED];
-    return (
-      this.selectedNode?.resolveUnderlyingSpace(this._row) ?? [
-        ORDINAL([]),
-        ORDINAL([]),
-      ]
-    );
+    if (this.selectedNode === undefined) return [ORDINAL([]), ORDINAL([])];
+    return this._row === undefined
+      ? this.selectedNode.resolveUnderlyingSpace()
+      : this.selectedNode.rowAlone(this._row).type;
   }
 
   /** A ref claims what its target claims. An unresolved ref is ordinal on
@@ -466,9 +468,10 @@ export class GoFishRef {
    *  space, as the space claims nothing of its interior's data. */
   public resolveExtent(): Size<Extent | undefined> {
     if (this.crossing() !== undefined) return [undefined, undefined];
-    return (
-      this.selectedNode?.resolveExtent(this._row) ?? [undefined, undefined]
-    );
+    if (this.selectedNode === undefined) return [undefined, undefined];
+    return this._row === undefined
+      ? this.selectedNode.resolveExtent()
+      : this.selectedNode.rowAlone(this._row).claim;
   }
 
   public layout(_size: Size, _scales?: Size<AxisScale | undefined>): Placeable {
@@ -504,7 +507,6 @@ export class GoFishRef {
 
   /** One row's box where the ref reads its target, as {@link dims} is the
    *  box of all it stands for. */
-
   public rowDims(row: number): Dimensions {
     if (this.rowCount === 1) return this.dims;
     return combineDims(

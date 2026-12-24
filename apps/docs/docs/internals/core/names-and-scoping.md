@@ -600,7 +600,7 @@ A name means the marks the spec defines, and one node may hold many of them
 rows](/internals/frontend/mark-factory#one-node-for-many-rows)). The registry
 then has that node alone, and a reader turns it into marks: a mark is a node
 and which of its rows (`MarkAt` in `_ref.tsx`). `selectAll` gives one ref per
-row (`selectMarks` in `resolveRefData.ts`), each with its row's datum and box,
+row (`selectMarks` in `resolveRefData.ts`), each standing for its row's mark by itself (`GoFishNode.rowAlone`: its datum, type, claim, and a box from the mark's own origin, as a node of its own would have),
 and a singular `ref` that meets a node with several rows is ambiguous, with the
 number of marks in the message. A mark drawn through every ref of a selection,
 such as a `line`, joins the refs to the rows of one node into one operand (`joinRows` in `connect.tsx`) and reads its rows' boxes (`GoFishRef.rowDims`), so it costs no child per row.

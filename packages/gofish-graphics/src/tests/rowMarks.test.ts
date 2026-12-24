@@ -175,13 +175,7 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
   "a tooltip of two fields, on a named mark": (d, m) =>
     chart(d)
       .flow(spread({ by: "k", dir: "x" }), at)
-      .mark(
-        m(
-          circle({ r: 2 })
-            .tooltip(["k", "v"])
-            .name("m")
-        )
-      ),
+      .mark(m(circle({ r: 2 }).tooltip(["k", "v"]).name("m"))),
   "a zOrder": (d, m) =>
     chart(d)
       .flow(at)
@@ -201,9 +195,7 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
   "marks hidden by their datum": (d, m) =>
     chart(d)
       .flow(at)
-      .mark(
-        m(circle({ r: "v", fill: "k" }).hidden((r: any) => r[0].x > 50))
-      ),
+      .mark(m(circle({ r: "v", fill: "k" }).hidden((r: any) => r[0].x > 50))),
   "hidden, ordered and named, under a line": (d, m) =>
     chart(d)
       .flow(scatter({ x: "t", y: "y" }))
@@ -223,6 +215,11 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
         .flow(at)
         .mark(m(circle({ r: 9 }).hidden((r: any) => r[0].k === "b"))),
     ] as any),
+  // The two axes share a unit, but a size in pixels ties no scale of it.
+  "one field on both axes": (d, m) =>
+    chart(d)
+      .flow(scatter({ x: "x", y: "x" }))
+      .mark(m(circle({ r: 4 }))),
   "colors a function gives as literals": (d, m) =>
     chart(d)
       .flow(at)
@@ -377,7 +374,9 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
 
 {
   const dots = await drawn(
-    chart(some).flow(at).mark(dot.tooltip(["t"])) as any
+    chart(some)
+      .flow(at)
+      .mark(dot.tooltip(["t"])) as any
   );
   check(
     "each row's item has a title of its own",
@@ -556,6 +555,26 @@ for (const [name, spec] of Object.entries(labels)) {
 
 /* ---------------------------- readers of the marks ------------------------ */
 
+/** A small mark in a spread with each mark of a scatter, through its ref. */
+const besideEach = (
+  m: (mark: any) => any,
+  dir: "x" | "y",
+  alignment: "start" | "middle" | "end" | "baseline",
+  mark: any = rect({ w: 6, h: 9 })
+) =>
+  layer([
+    chart(some)
+      .flow(at)
+      .mark(m(mark.name("pts"))),
+    chart(selectAll("pts"))
+      .flow(group({ by: "t" }))
+      .mark((([r]: any[]) =>
+        spread({ dir, alignment, spacing: 3 }, [
+          r,
+          rect({ w: 2, h: 3 }),
+        ])) as any),
+  ]);
+
 /** Specs that read marks by name or by the tier before, whose first tier's
  *  mark goes through `m`. */
 const readers: Record<string, (m: (mark: any) => any) => any> = {
@@ -661,6 +680,41 @@ const readers: Record<string, (m: (mark: any) => any) => any> = {
       )
       .mark(m(dot))
       .layer(line({ along: "k" })),
+  // A row's mark read alone: in the frame of its own box, as a node of its own
+  // would be, for each way a relation reads it.
+  ...Object.fromEntries(
+    (["start", "middle", "end", "baseline"] as const).flatMap((alignment) =>
+      (["x", "y"] as const).map((dir) => [
+        `a mark beside each of them, along ${dir}, aligned at its ${alignment}`,
+        (m: any) => besideEach(m, dir, alignment),
+      ])
+    )
+  ),
+  "a mark beside each of them, for a size in data": (m) =>
+    besideEach(m, "x", "start", rect({ w: "v", h: 5 })),
+  "an arrow between two of them": (m) =>
+    layer([
+      chart(some)
+        .flow(at)
+        .mark(m(circle({ r: 5 }).name("pts"))),
+      chart([{ a: 1, b: 2 }])
+        .flow(resolve(["a", "b"], { from: selectAll("pts"), key: "t" }))
+        .mark((([r]: any[]) => arrow({}, [r.a, r.b])) as any),
+    ]),
+  "a mark in the middle of each of them, in polar": (m) =>
+    layer([
+      chart(some, { coord: Coord.polar() })
+        .flow(at)
+        .mark(m(rect({ w: 6, h: 9 }).name("pts"))),
+      chart(selectAll("pts"))
+        .flow(group({ by: "t" }))
+        .mark((([r]: any[]) =>
+          layer([r.name("r"), rect({ w: 2, h: 3 }).name("c")]).relate(
+            ({ r, c }: any) => [
+              Constraint.align({ x: "middle", y: "start" }, [r, c]),
+            ]
+          )) as any),
+    ]),
   "a chart over them": (m) =>
     chart(some)
       .flow(at)
