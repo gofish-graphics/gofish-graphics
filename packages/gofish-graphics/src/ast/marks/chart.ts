@@ -64,7 +64,7 @@ import {
 } from "../groupExpr";
 import { linear, monotone } from "../../families/curve";
 import type { ParameterCurve } from "../fun";
-import { joined, readerOf, released, rowObjectsOf, subset } from "../rowTable";
+import { joined, readerOf, rowObjectsOf, subset } from "../rowTable";
 import type { LabelAccessor, LabelOptions } from "../labels/labelPlacement";
 import {
   resolveMarkResult,
@@ -143,7 +143,6 @@ import { Arrow, type ArrowOpts } from "../graphicalOperators/arrow";
 import {
   LayerContext,
   datumOfInput,
-  libraryMark,
   markContext,
   resolveEach,
 } from "./markResult";
@@ -167,7 +166,7 @@ function mapOperator<T, U>(
   typeResult: (out: U, input: T) => U | Promise<U>
 ): Operator<T, U> {
   const op: Operator<T, U> = async (mark: Mark<U>) =>
-    libraryMark(async (d: T, key?: string | number, given?: LayerContext) => {
+    (async (d: T, key?: string | number, given?: LayerContext) => {
       const layerContext = markContext(given);
       // The one call of a `derive` function or a `filter` predicate.
       const out = await withRegistrar(layerContext.registrar, () =>
@@ -216,9 +215,8 @@ export function derive<T, U>(
   // The function body is not serializable; the frontend-IR emitter sees
   // an opaque `{ type: "derive" }`. The Python-bridge widget emits its own
   // `{ type: "derive", lambdaId }` shape.
-  // `fn` may sort or rewrite the rows in place.
   return mapOperator(
-    (rows: T[]) => fn(released(rows)),
+    (rows: T[]) => fn(rows),
     { type: "derive", opts: {} },
     typeLikeChartData
   );
@@ -236,7 +234,7 @@ export function derive<T, U>(
  *
  * Typing: `filter` returns a subset of its input's row objects, so its
  * result carries the input's column types as they are, with no check of the
- * values. A predicate that changes the rows it tests is not supported.
+ * values.
  *
  * Serialization: a field predicate carries its own description, so the
  * operator goes on the wire as `{ type: "filter", predicate: { field,

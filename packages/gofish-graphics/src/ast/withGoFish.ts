@@ -6,7 +6,7 @@ import { applyFilter, displayFilter, type WithEffect } from "./drawEffect";
 import { Frontend } from "gofish-ir";
 import { checkLengths } from "./length";
 
-import { rowObjectsOf } from "./rowTable";
+import { subset } from "./rowTable";
 import { copyColumnTypes } from "./schema";
 import type { JSX } from "solid-js";
 import { GoFishAST } from "./_ast";
@@ -698,11 +698,12 @@ function buildCreatedMark(
       // `[row]` tagged with the column types like any split leaf. A slice
       // past the last row (a `size` array longer than the data) has no row of
       // its own and keeps the whole group.
-      const rows = rowObjectsOf(d);
       for (let i = 0; i < result.length; i++) {
         const node = result[i];
         node.datum =
-          i >= d.length ? datumOfInput(d) : copyColumnTypes([rows[i]], d);
+          i >= d.length
+            ? datumOfInput(d)
+            : copyColumnTypes(subset(d, Uint32Array.of(i)), d);
         keepNotes(node, notes);
         if (liveChannels) node.__gfLive = liveChannels;
         applyFilter(node, filter);

@@ -4,7 +4,7 @@
 
 import { evalFieldValues, FieldExpr, FieldExprWire } from "../fieldExpr";
 import { resolveColumn } from "../channels";
-import { released, valuesOf } from "../rowTable";
+import { valuesOf } from "../rowTable";
 import type { DatumValueImpl } from "../data";
 import type { Placement } from "../../families/placement";
 import type { FontSpec } from "../../families/font";
@@ -91,9 +91,7 @@ export function resolveLabelText(
   accessor: LabelAccessor,
   rows: any[] | undefined
 ): string {
-  // The function may change the rows in place.
-  if (typeof accessor === "function")
-    return String(accessor(released(rows)) ?? "");
+  if (typeof accessor === "function") return String(accessor(rows) ?? "");
   if (rows == null || rows.length === 0) return "";
 
   const isExpr = isFieldExprAccessor(accessor);

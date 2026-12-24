@@ -38,7 +38,6 @@ import { GoFishNode } from "../_node";
 import { Mark, MarkChild, Operator } from "../types";
 import {
   callMark,
-  libraryMark,
   datumOfInput,
   layerKey,
   LayerContext,
@@ -520,7 +519,6 @@ export function attachModifiers<T>(
   base: Mark<T>,
   configs: ModifierConfig[]
 ): Mark<T> {
-  libraryMark(base);
   const redecorate = (m: Mark<any>) => attachModifiers(m, configs);
   for (const cfg of configs) {
     Object.defineProperty(base, cfg.name, {
@@ -1797,7 +1795,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         }
         return built;
       };
-      return libraryMark(arranged);
+      return arranged;
     };
     // Tag the operator with its declared spatial classification, so the
     // relational-mark travel-axis rule reads a declaration rather than

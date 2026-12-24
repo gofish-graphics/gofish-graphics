@@ -18,6 +18,7 @@
  */
 import { getQuantity, isValue, type MaybeValue } from "../data";
 import { columnOf, rangeOf } from "../columns";
+import { joined } from "../rowTable";
 import { copyColumnTypes } from "../schema";
 import { Units, sameUnitVar, unitOf, withUnits } from "../measure";
 import type { GoFishNode } from "../_node";
@@ -160,10 +161,7 @@ export async function oneMark(q: {
     all ? q.groups : kept.map((i) => q.groups[i]),
     all
       ? q.data
-      : copyColumnTypes(
-          kept.flatMap((i) => q.groups[i]),
-          q.data
-        ),
+      : copyColumnTypes(joined(kept.map((i) => q.groups[i])), q.data),
     q.context
   );
   if (isNeedsNodes(node)) return node;

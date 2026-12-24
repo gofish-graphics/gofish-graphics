@@ -7,8 +7,8 @@
  * line, `field(x).bin(p)`, or a distribution binned into cells, `d.bin(p)`
  * or `field(x).bin(p)` on a column that holds one, gives each cell's
  * group the interval of the cell on the key's variable and the rows of the
- * group it was split from. It rides the group's rows ARRAY, as its column
- * types do (`COLUMN_TYPES`, schema.ts), so whatever reads a group reads the
+ * group it was split from. It is a tag of the group's rows ARRAY, as its column
+ * types are (`COLUMN_TYPES`, schema.ts), so whatever reads a group reads the
  * cell it is.
  *
  * A distribution of the cell's variable reads it: in a cell, the
@@ -21,7 +21,7 @@
  * over the variable (`bandOfRows`, shapes/band.tsx). A distribution of
  * another variable is read whole.
  */
-import { tagArray } from "./data";
+import { arrayTag } from "./arrayTag";
 import type { Interval } from "./fun";
 
 /** The variable a cell is an interval of: a column, by name, or a
@@ -40,17 +40,17 @@ export type GroupCell = {
   whole: readonly unknown[];
 };
 
-const GROUP_CELL: unique symbol = Symbol.for("gofish.groupCell");
+const GROUP_CELL = arrayTag<GroupCell>("gofish.groupCell");
 
 /** Tag `rows`, a cell's group, with its cell. */
-export const setGroupCell = <T>(rows: T, cell: GroupCell): T =>
-  tagArray(rows, GROUP_CELL, cell);
+export const setGroupCell = <T extends object>(rows: T, cell: GroupCell): T => {
+  GROUP_CELL.set(rows, cell);
+  return rows;
+};
 
 /** The cell `rows` is a group of, if any. */
 export const groupCellOf = (rows: unknown): GroupCell | undefined =>
-  rows != null
-    ? ((rows as any)[GROUP_CELL] as GroupCell | undefined)
-    : undefined;
+  GROUP_CELL.get(rows as object);
 
 /** The cell `rows` is a group of when the cell is an interval of
  *  `variable`. */
