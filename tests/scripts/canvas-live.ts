@@ -6,6 +6,9 @@
  *   for the SVG is what the browser says is under it;
  * - the two pictures are the same up to antialiasing.
  *
+ * The same is checked of a mark's labels as one item, at several resolutions
+ * of the screen, and that a font that loads late is drawn.
+ *
  * It also checks which marks go on a canvas by default, that a canvas is
  * drawn again when the screen's resolution changes, and that an unmounted
  * chart stops listening for that. Pictures go to tests/tmp/canvas-live/.
@@ -22,7 +25,9 @@ import { HARNESS_DIR, withHarness } from "./capture-core.js";
 
 const PORT = Number(process.env.CANVAS_LIVE_PORT) || 3007;
 const OUT = join(import.meta.dirname, "../tmp/canvas-live");
-const LIB = `/@fs${realpathSync(resolve(HARNESS_DIR, "../.."))}/packages/gofish-graphics/src/lib.ts`;
+const ROOT = `/@fs${realpathSync(resolve(HARNESS_DIR, "../.."))}`;
+const LIB = `${ROOT}/packages/gofish-graphics/src/lib.ts`;
+const LABELS = `${ROOT}/tests/scripts/labels-page.ts`;
 const only = process.argv[2];
 
 /** How many places may differ: none in Chromium. Firefox and WebKit round the
@@ -39,6 +44,10 @@ const check = (label: string, ok: boolean, detail?: unknown) => {
     if (detail !== undefined) console.log("       ", JSON.stringify(detail));
   }
 };
+
+/** The same for labels: Chromium rounds the pointer and the box of a text to a
+ *  64th of a pixel. */
+const LABEL_EDGES = 20;
 
 /** Each chart, as the code that makes it from the library `L`, rows `some` (n
  *  of them, in a random but fixed order) and the pointer `p`. */
@@ -60,6 +69,22 @@ const CHARTS: Record<string, string> = {
     L.chart([{ t: 50, v: 50, name: "over the dots" }]).flow(at).mark(L.text({ text: "name", font: { size: 40 }, fill: "black" })),
     L.chart(some(100)).flow(at).mark(L.rect({ w: 12, h: 12, fill: "gold" })),
   ])`,
+};
+
+/** Kinds of labels, as the options of `labels` (labels-page.ts). */
+const LABEL_KINDS: Record<string, object> = {
+  labels: {},
+  "labels with halos": { halos: true },
+  "turned labels": { turned: true, halos: true },
+  "labels in other fonts and colors": {
+    font: { size: 14.5, family: "serif", style: "italic", weight: 700 },
+    styles: [
+      { fill: "teal", fillOpacity: 0.5 },
+      { fill: "none", stroke: "navy" },
+      { fill: "gray", pointerEvents: "none" },
+      { fill: "rgb(200, 90, 0)", opacity: 0.4 },
+    ],
+  },
 };
 
 /** What the charts are written with. It runs in the page, so it is a string:
@@ -132,6 +157,23 @@ const picture = async (page: Page, path: string): Promise<PNG> => {
   return PNG.sync.read(png);
 };
 
+/** Check that two pictures are the same but for antialiasing, up to a share
+ *  `most` of their pixels. */
+const samePicture = (a: PNG, b: PNG, file: string, most: number): void => {
+  const same = a.width === b.width && a.height === b.height;
+  check("the same size", same, [a.width, a.height, b.width, b.height]);
+  if (!same) return;
+  const diff = new PNG({ width: a.width, height: a.height });
+  const differ = pixelmatch(a.data, b.data, diff.data, a.width, a.height, {
+    threshold: 0.1,
+  });
+  writeFileSync(join(OUT, `${file}-diff.png`), PNG.sync.write(diff));
+  check(
+    `the same picture (${differ} of ${a.width * a.height} pixels differ)`,
+    differ < most * a.width * a.height
+  );
+};
+
 mkdirSync(OUT, { recursive: true });
 await withHarness(HARNESS_DIR, PORT, async (open) => {
   const { page } = await open(({ text }) => console.log(text), {
@@ -158,18 +200,94 @@ await withHarness(HARNESS_DIR, PORT, async (open) => {
       wrong.length <= EDGES && hit > 0,
       wrong.slice(0, 10)
     );
-    const same = a.width === b.width && a.height === b.height;
-    check("the same size", same, [a.width, a.height, b.width, b.height]);
-    if (!same) continue;
-    const diff = new PNG({ width: a.width, height: a.height });
-    const differ = pixelmatch(a.data, b.data, diff.data, a.width, a.height, {
-      threshold: 0.1,
+    samePicture(a, b, file, 0.002);
+  }
+
+  for (const ratio of [1, 1.5, 2]) {
+    const { page } = await open(({ text }) => console.log(text), {
+      deviceScaleFactor: ratio,
     });
-    writeFileSync(join(OUT, `${file}-diff.png`), PNG.sync.write(diff));
-    check(
-      `the same picture (${differ} of ${a.width * a.height} pixels differ)`,
-      differ < 0.002 * a.width * a.height
+    await page.evaluate(
+      `import(${JSON.stringify(LABELS)}).then((m) => void (window.__labels = m))`
     );
+    /** Paint `n` labels, and give the layers there are. */
+    const show = async (n: number, options: object, renderer?: string) => {
+      await page.evaluate(`(() => {
+        const { labels, mount } = window.__labels;
+        window.__shown?.dispose();
+        const size = [500, 300];
+        window.__shown = mount(document.querySelector("#stories-root"),
+          [labels(${n}, size, ${JSON.stringify(options)})], size, ${JSON.stringify(renderer)});
+      })()`);
+      return (await layers(page)) as string;
+    };
+    const probe = () =>
+      page.evaluate(`(() => {
+        const box = document.querySelector("#stories-root svg").getBoundingClientRect();
+        let s = 11;
+        const next = () => (s = (s * 16807) % 2147483647) / 2147483647;
+        return Array.from({ length: 8000 }, () => window.__shown.under(
+          box.left + next() * box.width, box.top + next() * box.height));
+      })()`) as Promise<number[]>;
+    for (const [name, options] of Object.entries(LABEL_KINDS)) {
+      if (only !== undefined && name !== only) continue;
+      console.log(`# ${name}, ${ratio} pixels per pixel`);
+      const file = `${name.replaceAll(" ", "-")}-${ratio}`;
+      check("svg: one svg", (await show(700, options, "svg")) === "svg");
+      const a = await picture(page, `${file}-svg.png`);
+      const wanted = await probe();
+      check(
+        "canvas: a canvas",
+        (await show(700, options, "canvas")) === "svg canvas"
+      );
+      const b = await picture(page, `${file}-canvas.png`);
+      const got = await probe();
+      const wrong = wanted.flatMap((w, i) =>
+        w === got[i] ? [] : [[w, got[i]]]
+      );
+      const hit = wanted.filter((w) => w !== -1).length;
+      check(
+        `the same label at 8000 places, ${hit} on one (${wrong.length} differ)`,
+        wrong.length <= LABEL_EDGES && hit > 0,
+        wrong.slice(0, 10)
+      );
+      samePicture(a, b, file, 0.002);
+    }
+    if (only === undefined && ratio === 1) {
+      console.log("# labels by default");
+      check("4999: svg", (await show(4999, {})) === "svg");
+      check("5000: canvas", (await show(5000, {})) === "svg canvas");
+      check('5000, "svg"', (await show(5000, {}, "svg")) === "svg");
+
+      console.log("# labels in a font that loads after they are drawn");
+      const url = `${ROOT}/packages/gofish-graphics/src/assets/AndaleMono.ttf`;
+      let load = () => {};
+      const asked = new Promise<void>((r) => (load = r));
+      await page.route("**/*.ttf", async (route) => {
+        await asked;
+        await route.continue();
+      });
+      await page.addStyleTag({
+        content: `@font-face { font-family: Late; src: url("${url}") }`,
+      });
+      const late = { font: { size: 14, family: "Late, serif" } };
+      await show(700, late, "canvas");
+      const before = await probe();
+      load();
+      await page.waitForFunction(`document.fonts.status === "loaded"`);
+      const loaded = await picture(page, "late-font-canvas.png");
+      const after = await probe();
+      await show(700, late, "svg");
+      const wanted = await picture(page, "late-font-svg.png");
+      const under = await probe();
+      const apart = (rows: number[]) =>
+        rows.filter((r, i) => r !== under[i]).length;
+      samePicture(wanted, loaded, "late-font", 0.002);
+      check(
+        `a pointer finds them in it (${apart(before)} places differ before, ${apart(after)} after)`,
+        apart(after) <= LABEL_EDGES && apart(before) > 100
+      );
+    }
   }
   if (only !== undefined) return;
 
