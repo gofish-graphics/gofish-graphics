@@ -25,6 +25,7 @@
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { frWeight, leastOf } from "../length";
+import { largestSize } from "../shapes/text";
 import * as Pwl from "../solver/pwl";
 import { compareCharges, NoNumber, type Charge, type Cost } from "./cost";
 import {
@@ -152,7 +153,11 @@ async function settleOne<R extends Finished>(
     (await layOut(laid, picks, run));
   if (best === undefined) return undefined;
   const charge = (b: LaidOut) => finishedCharge(b.result, b.line, name);
-  if (agrees(best, builds, described, cost, charge))
+  const describedAs = (taken: ReadonlyMap<string, number>) =>
+    described.ofType
+      ? describe(builds, roots as GoFishNode[], cost, taken)
+      : described;
+  if (agrees(best, builds, describedAs, cost, charge))
     return { laid: best, settled };
   if (count <= MAX_TRIES) return undefined;
   // Too many to list, so the best of what is laid out is kept.
@@ -243,12 +248,16 @@ async function coverAll<R extends Finished>(
 type Described = {
   part: Part;
   given: { room: number; tall?: number; fit: boolean; depth: number };
+  /** Whether it has type as large as fits, whose measurements are those of
+   *  its best rows, or of the rows `taken`. */
+  ofType?: boolean;
 };
 
 function describe(
   builds: readonly LaidOut[],
   roots: readonly GoFishNode[],
-  cost: Cost
+  cost: Cost,
+  taken: ReadonlyMap<string, number> = new Map()
 ): Described {
   const labels = roots.map((r) => axisLabelsIn(r));
   const chosen = builds.map(
@@ -256,7 +265,7 @@ function describe(
   );
   return labels[0].length > 0 || chosen[0].length > 0
     ? describeChart(builds, roots, labels, chosen, cost)
-    : describeFlow(builds, roots);
+    : describeFlow(builds, roots, cost, taken);
 }
 
 /**
@@ -269,12 +278,13 @@ function describe(
 function agrees(
   best: LaidOut,
   builds: readonly LaidOut[],
-  { part, given }: Described,
+  describedAs: (taken: ReadonlyMap<string, number>) => Described,
   cost: Cost,
   charge: (b: LaidOut) => Charge
 ): boolean {
   const off = (b: LaidOut) => {
     const taken = new Map(b.line.decisions.map((d) => [d.id, d.taken]));
+    const { part, given } = describedAs(taken);
     const said = solve(taking(part, taken), { ...given, cost }).cost;
     const is = charge(b);
     return is.map((c, i) => ({ is: c, by: c - (said[i] ?? 0) }));
@@ -303,7 +313,9 @@ const lineOf = (v: Pwl.Affine, unit: number): Len =>
  *  in columns, texts in boxes, and cells of `fr` by `fr`. */
 function describeFlow(
   builds: readonly LaidOut[],
-  roots: readonly GoFishNode[]
+  roots: readonly GoFishNode[],
+  cost: Cost,
+  taken: ReadonlyMap<string, number>
 ): Described {
   const root = builds[0].result.child;
   const top = roots[0];
@@ -327,6 +339,7 @@ function describeFlow(
 
   /** Whether a part has a size in the scale of the box being described. */
   let scaled = false;
+  let ofType = false;
   /** Whether something inside a node is chosen. */
   const decided = new Set<GoFishAST>();
   const decides = (n: GoFishAST): boolean => {
@@ -378,16 +391,7 @@ function describeFlow(
     if (n !== top && n.costBox?.cost !== undefined)
       return box(leaf(sizeOf(n, 0), sizeOf(n, 1)), { counted: true });
     const { wrapRequest: request, arrangement } = n;
-    if (request !== undefined) {
-      const { room, places = [] } = arrangement!;
-      const { parts, gap } = blocksOf(n);
-      return box(
-        places.length > 0
-          ? wrapped(parts, () => gap, places)
-          : column(rowsOf(n).map((r) => spaced(r, gap))),
-        { room, centered: true }
-      );
-    }
+    if (request !== undefined) return inRows(n, blocksOf(n));
     if (arrangement !== undefined) {
       const inner = arrangement.content;
       const across = arrangement.dir === "row";
@@ -449,16 +453,38 @@ function describeFlow(
   };
 
   /** The parts of a wrap, and the gap between two of them. */
-  const blocksOf = (n: GoFishNode) => {
+  const blocksOf = (n: GoFishNode): Blocks => {
     const { blocks } = n.wrapRequest!;
     if ("words" in blocks) {
-      const { widths, space, line: height, size: at } = blocks.words();
-      const size = (px: number): Len =>
-        n.textScale === undefined ? px : line(px / at, 0);
-      return {
-        parts: widths.map((w) => leaf(size(w), size(height))),
-        gap: { w: size(space) },
+      const wordsAt = (at?: number, per?: number) => {
+        const { widths, space, line: height } = blocks.words(at);
+        const size = (px: number): Len =>
+          per === undefined ? px : line(px / per, 0);
+        return {
+          parts: widths.map((w) => leaf(size(w), size(height))),
+          gap: { w: size(space) },
+        };
       };
+      if (n.textScale === undefined) return wordsAt();
+      // Type is not measured in proportion to its size, so its words are
+      // measured at the largest size any rows of them fit at.
+      ofType = true;
+      const outline = 2 * n.outlineReach();
+      const [room, tall] = ([0, 1] as const).map((axis) => {
+        const size = givenTo(root, n.parent as GoFishNode, axis);
+        return size === undefined ? undefined : size - outline;
+      });
+      const found = largestSize(
+        (at) =>
+          solve(taking(inRows(n, wordsAt(at, at)), taken), {
+            room: room ?? Infinity,
+            tall,
+            fit: true,
+            cost,
+          }).scale! / at
+      );
+      // What is left there does not let it grow, so it is not room.
+      return wordsAt(found.size, found.size / found.growth);
     }
     const { nodes, gap } = blocks;
     if (gap === undefined || gap.at !== undefined)
@@ -468,14 +494,19 @@ function describeFlow(
       gap: { w: gap.size, loose: gap.loose },
     };
   };
-  /** The parts in each row of a wrap in rows of so many. */
-  const rowsOf = (n: GoFishNode): Part[][] => {
-    const { parts } = blocksOf(n);
+  /** The parts of a wrap in any rows, or in rows of so many. */
+  const inRows = (n: GoFishNode, { parts, gap }: Blocks): Part => {
+    const { room, places = [] } = n.arrangement!;
+    if (places.length > 0)
+      return box(
+        wrapped(parts, () => gap, places),
+        { room, centered: true }
+      );
     const { cols } = n.wrapRequest!.wrap as { cols: number };
-    const rows: Part[][] = [];
+    const rows: Part[] = [];
     for (let i = 0; i < parts.length; i += cols)
-      rows.push(parts.slice(i, i + cols));
-    return rows;
+      rows.push(spaced(parts.slice(i, i + cols), gap));
+    return box(column(rows), { room, centered: true });
   };
 
   const part = content === top ? describeOne(top) : describeNode(content);
@@ -498,8 +529,8 @@ function describeFlow(
     part.w === undefined &&
     part.h === undefined &&
     part.room === undefined
-    ? { part: part.a, given: { ...given, depth: 1 } }
-    : { part, given: { ...given, depth: 0 } };
+    ? { part: part.a, given: { ...given, depth: 1 }, ofType }
+    : { part, given: { ...given, depth: 0 }, ofType };
 }
 
 /** Parts in a row, `gap` between each two. */
@@ -526,6 +557,8 @@ const sized = (
   return box(a, { ...own, ...sizes });
 };
 type BoxPart = Extract<Part, { t: "box" }>;
+/** The parts of a wrap, and the gap between two of them. */
+type Blocks = { parts: Part[]; gap: { w: Len; loose?: boolean } };
 
 // ---- a chart
 

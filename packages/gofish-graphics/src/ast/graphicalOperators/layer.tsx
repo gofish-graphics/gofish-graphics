@@ -1431,11 +1431,24 @@ export const layer = createNodeOperatorSequential(
             !dressingChildren[axis].has(i) &&
             !inkChildren[axis].has(i) &&
             !(ring && i > 0);
+          // A child that fills its room fills it with its box, so the room
+          // is less the outline it draws past the box, where its claim
+          // counted that outline (`GoFishNode.claimedOverhang`). A child
+          // with no claim there, such as a rect over the whole canvas, keeps
+          // its box in the room and its outline centered on the edge.
+          const boxRoom = (i: number, axis: 0 | 1, given: number) => {
+            const c = node.children[i];
+            const outline = c instanceof GoFishNode ? c.claimedOverhang : 0;
+            return outline === 0 ||
+              (c as GoFishNode).resolveExtent()[axis] === undefined
+              ? given
+              : room(given - 2 * outline);
+          };
           // The room this layer proposes child `i` on `axis`: what the
           // dressing leaves (`plotRooms`) for a part of its plot, and its
           // whole room for anything else.
           const roomOf = (i: number, axis: 0 | 1) =>
-            inPlot(i, axis) ? plotRooms[axis] : size[axis];
+            boxRoom(i, axis, inPlot(i, axis) ? plotRooms[axis] : size[axis]);
 
           // The room of each member of a chain along `axis` that has no size
           // of its own (#1257): its need (its claim at the σ this layer hands
@@ -1506,7 +1519,11 @@ export const layer = createNodeOperatorSequential(
                 if (!rooms.has(child))
                   rooms.set(
                     child,
-                    need(child) + (total > 0 ? (slack * weight) / total : 0)
+                    boxRoom(
+                      child,
+                      axis,
+                      need(child) + (total > 0 ? (slack * weight) / total : 0)
+                    )
                   );
             }
             const plot = node._claimMemo.plans[axis]?.plotWhole ?? whole;
@@ -1516,12 +1533,16 @@ export const layer = createNodeOperatorSequential(
             for (const i of overlaid)
               rooms.set(
                 i,
-                room(
-                  plotRooms[axis] +
-                    descentOf(
-                      (node.children[i] as GoFishNode).resolveExtent()[axis]
-                    ) -
-                    plotDescent
+                boxRoom(
+                  i,
+                  axis,
+                  room(
+                    plotRooms[axis] +
+                      descentOf(
+                        (node.children[i] as GoFishNode).resolveExtent()[axis]
+                      ) -
+                      plotDescent
+                  )
                 )
               );
             return rooms;

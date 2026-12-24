@@ -6,7 +6,10 @@
  */
 // The library first, so its modules initialize in their usual order.
 import {
+  attach,
   chart,
+  Constraint,
+  datum,
   spread,
   stack,
   rect,
@@ -673,6 +676,70 @@ async function main() {
       "three boxes of 30 px fill 93 px with a 3 px outline",
       rectsOf(dl).every((r: any) => close(r.w, 30)) && warned.length === 0,
       warned
+    );
+  }
+
+  // What a box fills is its room less its outline, along a row and across it,
+  // whether its size is `fr` or left out.
+  for (const [name, sizes] of [
+    ["fr", { w: fr(1), h: fr(1) }],
+    ["no size", {}],
+  ] as const) {
+    const warned: string[] = [];
+    const box = () => rect({ ...sizes, stroke: "white", strokeWidth: 3 });
+    const rows = [1, 2].map(() =>
+      spread({ dir: "x", spacing: 0 }, [box(), box()])
+    );
+    const dl = await collect(warned, () =>
+      spread({ dir: "y", spacing: 0 }, rows).toDisplayList({ w: 103, h: 63 })
+    );
+    check(
+      `rows of outlined boxes with ${name} fill the canvas`,
+      rectsOf(dl).every((r: any) => close(r.w, 50) && close(r.h, 30)) &&
+        warned.length === 0,
+      { warned, rects: rectsOf(dl) }
+    );
+  }
+
+  console.log("\n# a share fills the room it is given");
+  {
+    // The edge of a mark is a room of its own, though the scale handed to it
+    // is that of the data (the ends of a sankey's ribbons).
+    const dl = await spread({ dir: "x", spacing: 0, alignment: "start" }, [
+      attach({ at: "x-start" }, [
+        rect({ w: 20, h: datum(30) }),
+        rect({ w: 5, h: fr(1) }),
+      ]),
+      rect({ w: 20, h: datum(60) }),
+    ]).toDisplayList({ w: 100, h: 120 });
+    check(
+      "a share of a mark's edge is the whole edge",
+      close(rectsOf(dl).find((r: any) => close(r.w, 5)).h, 60),
+      rectsOf(dl)
+    );
+  }
+  {
+    // One group is as long as the 40 px beside it, which is more than its two
+    // shares come to. They divide it (the leaves of an oak tree).
+    const share = (w: number) => rect({ w, h: fr(1) });
+    const dl = await spread({ dir: "y", spacing: 0 }, [
+      layer([
+        rect({ w: 1, h: 40 }).name("long"),
+        spread({ dir: "y", spacing: 0 }, [share(5), share(5)]).name("group"),
+      ]).relate(({ long, group }: any) => [
+        Constraint.align({ y: "middle" }, [long, group]),
+      ]),
+      ...Array.from({ length: 10 }, () => share(7)),
+    ]).toDisplayList({ w: 50, h: 100 });
+    const heights = (w: number) =>
+      rectsOf(dl)
+        .filter((r: any) => close(r.w, w))
+        .map((r: any) => r.h);
+    check(
+      "shares divide a group longer than they need",
+      heights(5).every((h: number) => close(h, 20)) &&
+        heights(7).every((h: number) => close(h, 6)),
+      [heights(5), heights(7)]
     );
   }
 

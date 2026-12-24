@@ -719,6 +719,16 @@ gap or a new row. `applyWraps` asks for the decisions on the built tree, after
 the fonts are resolved and before layout, and the node becomes rows of the
 ordinary operators.
 
+**Type as large as fits.** A font size of `fr` is found by trying sizes, since type
+is not measured in proportion to its size: a system font sets large type tighter
+than small, and a font's height is a whole number of pixels. `largestSize`
+(`shapes/text.tsx`) measures at most 20 sizes and gives the largest that fits, to
+within a thousandth. The layout asks it about the rows it draws, and the solver about
+the best rows at each size, so both read the same measurements. The size at which the
+best rows can grow no more is the largest over every way to break, as long as text gets
+wider with its size. The other layouts a pick is compared with are each described at the
+size of their own rows.
+
 After the choice, `warnUnlabeledRows` warns about the hidden category rows of
 the chosen layout (see
 [Axes](/internals/frontend/axes#automatic-label-angle-label-angle-auto)).

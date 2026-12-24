@@ -117,6 +117,63 @@ export const estimateLines = (
   };
 };
 
+/** The most sizes {@link largestSize} tries. */
+const MOST_SIZES = 20;
+
+/**
+ * The largest size at which a text fits, to within a thousandth, and never one
+ * at which it does not. `growth(size)` is how many times larger it could be if
+ * its measurements grew with its size, so it fits where that is 1 or more.
+ *
+ * They do not quite grow like that: a system font sets large type tighter than
+ * small, and a font's height is a whole number of pixels. So the size `growth`
+ * points at is measured in turn, between the largest known to fit and the
+ * smallest known not to. A size that fills its room may still be able to grow,
+ * up to the next whole pixel, so the search ends only at a size that does not
+ * fit.
+ *
+ * The `growth` given back is what is left at the size found, above 1 where a
+ * step in the measurements stops it.
+ */
+export function largestSize(growth: (size: number) => number): {
+  size: number;
+  growth: number;
+} {
+  let fits = { size: 0, growth: 1 };
+  let over = Infinity;
+  let size = 16;
+  /** How much larger to try where `growth` points no further. */
+  let step = 0.001;
+  for (let i = 0; i < MOST_SIZES; i++) {
+    const left = growth(size);
+    if (left === 0 || left === Infinity) return { size: left, growth: 1 };
+    // Rounding is not an overflow.
+    if (left >= 1 - 1e-9) fits = { size, growth: left };
+    else over = size;
+    if (over <= 1.0011 * fits.size) break;
+    const next = size * left;
+    if (over === Infinity) {
+      size = Math.max(next, size * (1 + step));
+      if (size > next) step *= 8;
+    } else if (i < 5 && next > 1.001 * fits.size && next < over) size = next;
+    // Halving always gets there.
+    else size = (fits.size + over) / 2;
+  }
+  return fits;
+}
+
+/** How many times larger a thing of `needs` could be in `room`. */
+const growthIn = (
+  room: readonly (number | undefined)[],
+  needs: readonly number[]
+): number =>
+  Math.min(
+    ...needs.map((need, i) => {
+      const most = room[i] ?? Infinity;
+      return most === Infinity ? Infinity : most / need;
+    })
+  );
+
 type TextLayout = {
   font: ResolvedFont;
   dims: ReturnType<typeof estimateLines>;
@@ -219,40 +276,36 @@ export const Text = (
   // claim walk and layout read the same box): in x about the `textAnchor`
   // point, in y from the box's start edge. When rotated, its footprint is
   // the rotated box.
-  let measured: { layout: TextLayout; rel: BoundingBox } | undefined;
+  type Measured = { layout: TextLayout; rel: BoundingBox };
+  let measured: Measured | undefined;
   /** What it draws, a string for each row: one, unless it wraps. */
   let lines: readonly string[] = [finalText()];
   // A size of `fr(k)` is the largest at which the text fits its box, k times
-  // it for a k that is not 1. It is measured at one pixel, and is known once
-  // the text is given its box.
+  // it for a k that is not 1. It is known once the text is given its box.
   const share = fontShare(font);
-  const measure = () => {
-    if (measured !== undefined) return measured;
-    const layout = resolveTextLayout(
-      lines,
+  const fontAt = (size: number): ResolvedFont => ({
+    ...node.font(
+      withoutSize(font as FontSpec),
+      DEFAULT_STYLE.body,
+      "text: font"
+    ),
+    size,
+  });
+  const measure = (): Measured =>
+    (measured ??= measureIn(
       share === undefined
         ? node.font(font, DEFAULT_STYLE.body, "text: font")
-        : {
-            ...node.font(
-              withoutSize(font as FontSpec),
-              DEFAULT_STYLE.body,
-              "text: font"
-            ),
-            size: node.textScale === undefined ? 1 : share * node.textScale,
-          },
-      textAnchor,
-      dominantBaseline
-    );
+        : fontAt(share * node.textScale!)
+    ));
+  const measureIn = (font: ResolvedFont): Measured => {
+    const layout = resolveTextLayout(lines, font, textAnchor, dominantBaseline);
     const relRaw: BoundingBox = {
       minX: layout.bbox.minX - layout.anchor.x,
       maxX: layout.bbox.maxX - layout.anchor.x,
       minY: layout.bbox.minY - layout.anchor.y,
       maxY: layout.bbox.maxY - layout.anchor.y,
     };
-    return (measured = {
-      layout,
-      rel: rotate ? turnedBox(relRaw, rotate) : relRaw,
-    });
+    return { layout, rel: rotate ? turnedBox(relRaw, rotate) : relRaw };
   };
 
   const node = new GoFishNode(
@@ -312,17 +365,10 @@ export const Text = (
         // the identity here, but we skip the matrix so unrotated text is
         // bit-for-bit unchanged.
         if (share !== undefined) {
-          node.textScale = undefined;
-          measured = undefined;
-          const { rel } = measure();
-          node.textScale = Math.min(
-            ...[
-              [size[0], rel.maxX - rel.minX],
-              [size[1], rel.maxY - rel.minY],
-            ].map(([room, needs]) =>
-              Number.isFinite(room) ? room / needs : Infinity
-            )
-          );
+          node.textScale = largestSize((at) => {
+            const { rel } = measureIn(fontAt(at));
+            return growthIn(size, [rel.maxX - rel.minX, rel.maxY - rel.minY]);
+          }).size;
           measured = undefined;
         }
         const { layout, rel } = measure();
@@ -529,11 +575,12 @@ export const Text = (
       parts: words.length,
       wrap,
       blocks: {
-        words: () => {
-          const { font } = measure().layout;
+        words: (size) => {
+          const font =
+            size === undefined ? measure().layout.font : fontAt(size);
           const { widths, line } = estimateLines(words, font);
           const space = estimateLines([" "], font).width;
-          return { widths, line, space, size: font.size };
+          return { widths, line, space };
         },
       },
       lay: (rows) => {

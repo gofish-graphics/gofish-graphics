@@ -1671,10 +1671,14 @@ A gap of `atLeast(n)` claims `n` pixels, as a fixed gap does. With
 gap gets past its least. `Slack.start()`, `center()` and `end()` are blanks of
 `fr` around the children, so they need no rule of their own.
 
-The outlines at the ends of a row take room, so σ is solved for what is left. A
-box sized with `fr` is laid out at its own share (`GoFishNode.shareOf`) and not at
-the slot around it, which has the outline in it. So boxes with a stroke fill their
-room and draw nothing past it.
+The outlines at the ends of a row take room, so σ is solved for what is left. The
+claim of a box counts its outline, so the room its parent proposes from that claim
+has the outline in it, and the box is given the room less its outline (`boxRoom` in
+`graphicalOperators/layer.tsx`), along a row and across it. So boxes with a stroke
+that fill their room draw nothing past it, whether they are sized with `fr` or have
+no size. An `fr` still fills whatever room it is given: a group longer than its
+shares come to divides its length among them, and on the edge of a mark `fr(1)` is
+the whole edge, whatever scale is handed down.
 
 Each axis of a scope has a σ of its own. The exception is a scope with a wrapped
 spread of cells sized `fr` by `fr`: there an `fr` is one length on both axes

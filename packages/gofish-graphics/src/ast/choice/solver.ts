@@ -283,6 +283,8 @@ export type Solved = {
   picks: Map<string, number>;
   cost: Charge;
   steps: number;
+  /** The scale, if it finds one. */
+  scale?: number;
 };
 
 const subparts = (p: Part): readonly Part[] =>
@@ -333,6 +335,7 @@ export function solve(root: Part, given: Given): Solved {
     picks: full.picks,
     cost: [...cost.slice(0, -1), full.cost[full.cost.length - 1]],
     steps: steps + full.steps,
+    scale,
   };
 }
 
@@ -404,7 +407,7 @@ function solveOnce(
     root: whole = true,
   }: Given,
   full = true
-): Solved & { scale?: number } {
+): Solved {
   const knows = readCost(cost);
   const { monotone } = knows;
 

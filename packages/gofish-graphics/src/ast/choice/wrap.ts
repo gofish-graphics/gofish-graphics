@@ -32,15 +32,15 @@ export type WrapRequest = {
   wrap: Wrap;
   /** What the parts are, for the solver (`settle.ts`): the children of a
    *  spread with the gap between two of them, or the words of a text, whose
-   *  sizes are read once the text has its font. */
+   *  sizes are read once the text has its font: at its own size, or at
+   *  another. */
   blocks:
     | { nodes: readonly GoFishAST[]; gap: Arrangement["gap"] }
     | {
-        words: () => {
+        words: (size?: number) => {
           widths: number[];
           space: number;
           line: number;
-          size: number;
         };
       };
   /** Put the parts in these rows. */
