@@ -27,6 +27,12 @@ export type Spot = { cx: number; cy: number; angle: number };
 /** Half the width and height of a label's unturned box (text and chrome). */
 export type HalfSize = { hx: number; hy: number };
 
+/** An upright box's half extent along the unit vector `u`. */
+export const halfAlong = (
+  half: HalfSize,
+  u: readonly [number, number]
+): number => Math.abs(u[0]) * half.hx + Math.abs(u[1]) * half.hy;
+
 // ── Polylines ──────────────────────────────────────────────────────────────
 
 /** A polyline with its arc lengths. A closed one repeats its first point at

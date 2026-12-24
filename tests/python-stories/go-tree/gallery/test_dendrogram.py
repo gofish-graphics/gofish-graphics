@@ -2,46 +2,10 @@
 
 from gofish import Curve, rect
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import by_depth
+from python_stories.gotree_data import FLARE_VIS
 
 
-# A multi-level tree so the bracketing reads clearly.
-def sub(p, n):
-    return [{"name": f"{p}{i}"} for i in range(n)]
-
-
-DENDRO_DATA = {
-    "name": "root",
-    "children": [
-        {
-            "name": "A",
-            "children": [
-                {"name": "A0", "children": sub("A0", 3)},
-                {"name": "A1", "children": sub("A1", 2)},
-            ],
-        },
-        {
-            "name": "B",
-            "children": [
-                {"name": "B0", "children": sub("B0", 2)},
-                {"name": "B1", "children": sub("B1", 3)},
-                {"name": "B2", "children": sub("B2", 2)},
-            ],
-        },
-        {
-            "name": "C",
-            "children": [
-                {"name": "C0", "children": sub("C0", 3)},
-                {"name": "C1", "children": sub("C1", 2)},
-            ],
-        },
-    ],
-}
-
-
-# Hidden node: a zero-area transparent rect that still gives the link
-# endpoints something to anchor to. Internal nodes are unsized on x (the nest
-# axis) so the parent box grows to span its subtree.
+# Hidden nodes: only the bracket links show.
 def node(d):
     if d["height"] == 0:
         return rect(w=1, h=1, fill="transparent", stroke_width=0)
@@ -51,23 +15,17 @@ def node(d):
 def story_dendrogram():
     return (
         tree(
-            DENDRO_DATA,
+            FLARE_VIS,
             node=node,
-            # Each link colored by its target node's depth.
-            link=lambda src, tgt: {
-                "curve": Curve.linear(),
-                "stroke": by_depth()(tgt),
-                "stroke_width": 1.5,
-            },
+            link={"curve": Curve.orthogonal(), "stroke": "#555555", "stroke_width": 3},
             parent_child=combine(
                 x={"kind": "nest", "pad": 0},
-                y={"kind": "distribute", "spacing": 154},
+                y={"kind": "distribute", "spacing": 280},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": 48},
-                # "bottom" alignment: siblings share their start edge.
-                y={"kind": "align", "alignment": "start"},
+                x={"kind": "distribute", "spacing": 20},
+                y={"kind": "align", "alignment": "end"},
             ),
         ),
-        {"w": 900, "h": 520},
+        {},
     )

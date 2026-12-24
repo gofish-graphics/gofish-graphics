@@ -21,6 +21,7 @@ from gofish import (
     line,
     position,
     pack,
+    rect,
     ref,
     scatter,
     select_all,
@@ -264,11 +265,9 @@ def _edge_name(e):
 
 def story_hyperedges():
     graph = layer([
-        position(
-            [circle(r=9, fill="white", stroke="#333", stroke_width=1.5).name(node)],
-            x=x - 9,
-            y=y - 9,
-        )
+        circle(
+            cx=x, cy=y, r=9, fill="white", stroke="#333", stroke_width=1.5
+        ).name(node)
         for node, (x, y) in NODES.items()
     ]).relate(lambda **n: [
         line([n[p], n[q]], stroke="#555", stroke_width=1.5).name(_edge_name((p, q)))
@@ -307,7 +306,7 @@ AFRICA = [
 def _fillet_panel(radius):
     return spread(
         [
-            text(text=f"Shape.fillet({{ radius: {radius} }})", font_size=12),
+            text(text=f"Shape.fillet({{ radius: {radius} }})", font={"size": 12}),
             enclose(
                 [pack([circle(r=r, fill="#f2c14e") for r in AFRICA], spacing=6)],
                 shape=Shape.fillet(radius=radius),
@@ -367,7 +366,7 @@ U = _u_points()
 def _blob_panel(title, shape, pts, key):
     return spread(
         [
-            text(text=title, font_size=12),
+            text(text=title, font={"size": 12}),
             layer([_dot(p, "#3366aa", f"{key}{i}") for i, p in enumerate(pts)]).relate(
                 lambda **names: [
                     enclose(
@@ -454,7 +453,7 @@ GROUPS = [
 def _neck_panel(neck, key):
     return spread(
         [
-            text(text=f"Shape.fillet({{ radius: 16, neck: {neck} }})", font_size=12),
+            text(text=f"Shape.fillet({{ radius: 16, neck: {neck} }})", font={"size": 12}),
             layer([
                 spread(
                     [
@@ -503,4 +502,27 @@ def story_fillet_neck_sweep():
             spacing=24,
         ),
         {},
+    )
+
+
+# ── An enclosure handed a box draws inside it ───────────────────────────────
+
+
+def story_inside_its_box():
+    return (
+        spread(
+            [
+                enclose(
+                    [rect(h=40, fill="#4c78a8")],
+                    shape=Shape.box(),
+                    padding=padding,
+                    fill="#dbe6f1",
+                    stroke="none",
+                )
+                for padding in (8, 16, 24)
+            ],
+            dir="x",
+            spacing=12,
+        ),
+        {"w": 564, "h": 120},
     )

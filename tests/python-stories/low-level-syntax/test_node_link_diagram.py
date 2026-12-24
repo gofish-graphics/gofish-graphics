@@ -38,7 +38,7 @@ def node(label: str):
                 stroke="#457b9d",
                 stroke_width=2,
             ).name("box"),
-            text(text=label, font_size=14, fill="#1d3557").name("label"),
+            text(text=label, font={"size": 14}, fill="#1d3557").name("label"),
         ],
         w=76,
         h=40,
@@ -70,11 +70,11 @@ def story_node_link():
                 ).relate(
                     lambda A, B, C, D: [
                         Constraint.distribute(
-                            [A, B, C], dir="x", spacing=60, anchor="edge"
+                            [A, B, C], dir="x", spacing=60
                         ),
                         Constraint.align([A, B, C], y="middle"),
                         Constraint.distribute(
-                            [D, B], dir="y", spacing=60, anchor="edge"
+                            [D, B], dir="y", spacing=60
                         ),
                         Constraint.align([B, D], x="middle"),
                     ]
@@ -105,9 +105,9 @@ def story_node_link():
                 .name("e3")
                 .z_order(-1),
                 # ── tier 3: edge labels ─────────────────────────────────────
-                text(text="open", font_size=11, fill="#607d8b").name("t1"),
-                text(text="run", font_size=11, fill="#607d8b").name("t2"),
-                text(text="drop", font_size=11, fill="#607d8b").name("t3"),
+                text(text="open", font={"size": 11}, fill="#607d8b").name("t1"),
+                text(text="run", font={"size": 11}, fill="#607d8b").name("t2"),
+                text(text="drop", font={"size": 11}, fill="#607d8b").name("t3"),
             ],
             x=20,
             y=20,
@@ -116,16 +116,16 @@ def story_node_link():
                 # Horizontal edges: label centered just above the edge.
                 Constraint.align([e1, t1], x="middle"),
                 Constraint.distribute(
-                    [e1, t1], dir="y", spacing=3, anchor="edge"
+                    [e1, t1], dir="y", spacing=3
                 ),
                 Constraint.align([e2, t2], x="middle"),
                 Constraint.distribute(
-                    [e2, t2], dir="y", spacing=3, anchor="edge"
+                    [e2, t2], dir="y", spacing=3
                 ),
                 # Vertical edge: label centered just to the right.
                 Constraint.align([e3, t3], y="middle"),
                 Constraint.distribute(
-                    [e3, t3], dir="x", spacing=4, anchor="edge"
+                    [e3, t3], dir="x", spacing=4
                 ),
             ]
         ),

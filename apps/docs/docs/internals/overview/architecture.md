@@ -63,7 +63,8 @@ turned into pixels in two sub-passes: **lower** — walk the baked scenegraph an
 flat [display list](/internals/core/rendering) of positioned primitives in absolute
 pixels — and **paint** — a single backend turns that IR into output (SVG today). No
 shape emits SVG itself; each owns a `lower()` that describes it as a backend-agnostic
-display-list item. The live SVG backend is reactive — it runs through **SolidJS** — so
+display-list item. A node's `effect` wraps its items in one filtered group, so it
+filters the node's drawing as one picture and never moves a box. The live SVG backend is reactive — it runs through **SolidJS** — so
 a chart can update without a full rebuild. The
 [`coord` operator](/internals/layout/coord-flattening) is the notable special case: it
 flattens its subtree into a flat, absolutely-positioned list before applying its
@@ -97,7 +98,10 @@ per-facet `species` axis — each living at its own tree node, the way faceting
 already nests. Each axis names itself off its own space's **measure** (a
 continuous axis by its quantity names, never its unit; an ordinal axis by its
 grouping field), so an axis title is derived from the data model, not a
-syntactic hint. The orchestrator
+syntactic hint. Which guide a scale gets follows from its kind: a scale with
+positions (a space with an origin) gets an axis, drawn in place, and a scale
+without them (color, or the lengths of a space with no origin) gets a legend
+entry, drawn aside. The orchestrator
 (`gofish.tsx`) makes the chrome take room: each chart claims its
 content plus its chrome, whose shapes claim their sizes, so a parent lays out the whole
 graphic and the render's `w`/`h` is the whole graphic, chrome included (#493,
@@ -112,8 +116,10 @@ The full, code-level walkthrough of all three passes is
 
 A few systems thread through every pass rather than belonging to one:
 
-- **Contexts.** [`scopeContext`, `scaleContext`, `keyContext`](/internals/core/contexts)
-  carry variable scoping, color/axis scales, and named-element tracking down the tree.
+- **Contexts.** [`scopeContext`, `keyContext`](/internals/core/contexts)
+  carry variable scoping and named-element tracking down the tree. Scales are
+  not a context: a color scale lives on the scope that owns it, and the render
+  session binds each paint to its scale ([Color scales](/internals/layout/color-scales)).
 - **Coordinate transforms.** `polar`, `clock`, `wavy`, `geo` (and the internal identity `linear`) — pluggable
   mappings from one plane to another, applied during render.
 - **Names & scoping.** Marks can be `name`d and referenced across charts via `ref(name)` (one node) or `selectAll(name)` (many);

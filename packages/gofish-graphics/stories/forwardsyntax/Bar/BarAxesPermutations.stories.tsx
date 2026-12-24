@@ -148,11 +148,11 @@ export const GroupedLabelAngleNone: StoryObj<Args> = {
   render: (args: Args) => renderGroupedBar(args, undefined),
 };
 
-// label.angle: "auto" (#486) chooses each label row (inner tier, outer tier) on
-// its own: it tries 0°, 45°, then 90° and keeps the first angle at which no two
-// labels in that row collide, counting collisions across the whole chart (a
-// year label under Austin can hit one under Boston). Each story below names
-// the angles it is expected to select for the inner and outer rows.
+// label.angle: "auto" (#486) chooses the angle of the inner row, the one nearest
+// the plot: the first of 0°, -45°, -90° and hidden at which no two labels
+// collide, across the whole chart (a year label under Austin can hit one under
+// Boston). The outer row is upright. The stories below are named for the size
+// of each angle.
 
 // Wide enough for upright years: inner 0°, outer 0°.
 export const GroupedLabelAngleAuto0: StoryObj<Args> = {
@@ -161,7 +161,7 @@ export const GroupedLabelAngleAuto0: StoryObj<Args> = {
 };
 
 // Narrower than GroupedLabelAngleAuto0, so upright years would overlap, while
-// the city names still fit: inner (year) 45°, outer (city) 0°.
+// the city names still fit: inner (year) -45°, outer (city) 0°.
 export const GroupedLabelAngleAutoInner45Outer0: StoryObj<Args> = {
   args: { w: 250, h: 210 },
   render: (args: Args) => renderGroupedBar(args, "auto"),
@@ -198,13 +198,13 @@ export const GroupedLabelAngleAutoLong0: StoryObj<Args> = {
 };
 
 // Medium: upright product names collide, slanted ones clear each other, and
-// the region names have plenty of room: inner (product) 45°, outer (region) 0°.
+// the region names have plenty of room: inner (product) -45°, outer (region) 0°.
 export const GroupedLabelAngleAutoLongInner45Outer0: StoryObj<Args> = {
   args: { w: 400, h: 210 },
   render: (args: Args) => renderGroupedProducts(args, "auto"),
 };
 
-// Narrow: only vertical product names clear each other: inner 90°, outer 0°.
+// Narrow: only vertical product names clear each other: inner -90°, outer 0°.
 export const GroupedLabelAngleAutoLongInner90Outer0: StoryObj<Args> = {
   args: { w: 220, h: 210 },
   render: (args: Args) => renderGroupedProducts(args, "auto"),

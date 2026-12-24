@@ -4,24 +4,30 @@
 // @wiki Architecture Overview — /internals/overview/architecture
 // </gofish-wiki>
 
+import { checkScaleKeys } from "./scaleScopes";
 import { createResource, Show, Suspense, type JSX } from "solid-js";
 import { type ColorConfig, type GradientScale } from "./colorSchemes";
 import { render as solidRender } from "solid-js/web";
 import {
   debugInputSceneGraph,
   debugNodeTree,
+  breadthFirst,
   debugUnderlyingSpaceTree,
   GoFishNode,
+  OUTERMOST_STATEMENTS,
   type RenderSession,
 } from "./_node";
 import type { GoFishAST } from "./_ast";
+import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
+import { layoutPatterns } from "./patternUnits";
+import type { PaintsFound, PalettePaint, ScalePatterns } from "./paint";
 import { paintDocument } from "./displayList/paintSVG";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
-import { LayerContext, resolveMarkResult } from "./marks/markResult";
+import { BuiltOnce, LayerContext, resolveMarkResult } from "./marks/markResult";
 import type { Size } from "./dims";
 import {
   continuousInterval,
@@ -36,14 +42,15 @@ import {
   warnLayout,
   type LayoutWarning,
 } from "./layoutWarnings";
+import { PIXEL } from "./measure";
 import { axisName } from "./constraints/shared";
 import * as Pwl from "./solver/pwl";
 import { room } from "../util";
 import { KeyedDomains } from "./keyedDomains";
 import {
   fromFrameStart,
-  orientScales,
   orientSide,
+  orientScales,
   yDirection,
 } from "./axisDirection";
 import {
@@ -58,8 +65,18 @@ import {
   labelRowSettingsFromAngles,
   type LabelRowSettings,
 } from "./axes/elaborate";
-import { breadthFirst } from "./elaborationUtils";
-import { layoutWithAutoLabelAngles } from "./axes/autoLabelAngle";
+import { autoRowSetting, warnUnlabeledRows } from "./axes/autoLabelAngle";
+import {
+  FirstFit,
+  firstPassing,
+  rejectChoices,
+  someAlternative,
+  straightline,
+  Straightline,
+  type Choosable,
+} from "./choice/firstFit";
+import { layoutPasses, scoreLayout } from "./choice/score";
+import { thinTicks } from "./axes/thinTicks";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
 import {
   levelOptionsError,
@@ -69,7 +86,7 @@ import {
   type LevelOptions,
   type PerLevel,
 } from "./axes/levels";
-import { Frontend } from "gofish-ir";
+import { Frontend, type DisplayList } from "gofish-ir";
 import {
   getScopeRegistry,
   seatInBand,
@@ -77,8 +94,16 @@ import {
   type EqualMeasureAxis,
   type ScopeSolution,
 } from "./solver/scopes";
-import { legendRing } from "./legends/elaborate";
-import { elaborateLabels } from "./labels/elaborate";
+import {
+  DEFAULT_BLOCK,
+  legendRing,
+  type LegendBlock,
+} from "./legends/elaborate";
+import { makeGuides } from "./legends/guides";
+import { labelLayer } from "./labels/elaborate";
+import { lowerSelectionLayers, type SelectionLayer } from "./selectionLayer";
+import { tooltipLayer } from "./tooltip/tooltip";
+import { hasTooltips } from "../interaction/tooltipFocus";
 import { reportHiddenLabels } from "./labels/placeStep";
 // Fallback extent for an omitted `w`/`h` on a POSITION or data-driven SIZE
 // axis, which needs a concrete canvas to scale data into (see the per-axis
@@ -87,7 +112,7 @@ import { reportHiddenLabels } from "./labels/placeStep";
 import { DEFAULT_CANVAS_SIZE, rejectLength } from "./length";
 
 export type CategoricalScale = {
-  color: Map<any, string>;
+  color: Map<any, PalettePaint>;
   colorConfig?: ColorConfig;
   /** The data fields the scale maps from: the `field` each mark's color value
    *  was read from, when its color channel named one (see
@@ -95,6 +120,9 @@ export type CategoricalScale = {
    *  map several fields. Empty or absent when every color came from a
    *  function accessor or a hand-made value. */
   fields?: Set<string>;
+  /** The patterns built from the palette's patterns, laid out before
+   *  anything lowers through the scale (`layoutPatterns`). */
+  patterns?: ScalePatterns;
 };
 
 export type ContinuousScale = {
@@ -115,18 +143,12 @@ export type ContinuousColorScale = {
   colorConfig: GradientScale;
   /** The data fields the scale maps from (see `CategoricalScale.fields`). */
   fields?: Set<string>;
-  /**
-   * Internal: set once the gradient domain has been resolved over the full
-   * subtree (first writer wins), so deeper nodes don't recompute a narrower one.
-   */
-  resolved?: boolean;
 };
 
 export type Scale = CategoricalScale | ContinuousScale | ContinuousColorScale;
 
-export type ScaleContext = {
-  [measure: string]: Scale;
-};
+/** A color scale, as a legend entry draws it. */
+export type ColorScale = CategoricalScale | ContinuousColorScale;
 
 export const isCategoricalScale = (
   s: Scale | undefined
@@ -143,21 +165,58 @@ export type PixelPosScales = [
 ];
 
 export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
+/** A chart's or coord layer's `axes`: per axis, keyed by its name, `x` and
+ *  `y`, or under a coord its coordinates' names (`theta`, `r`; `lon`,
+ *  `lat`), which `axes/coordGuides.tsx` reads. */
+export type CoordAxesOptions = boolean | Partial<Record<string, AxisOptions>>;
+
+/**
+ * A chart's legend block (#1322). A legend is the guide of a scale that
+ * has no place in the plot: a color scale, and a length scale (the widths
+ * of a space with no origin, a streamgraph's thickness). Scales that have
+ * positions get axes instead (`axes`). What each field's legend is, or
+ * `false` for none, is stated in its `scales` entry (`legend`); this
+ * option says where the chart's legends go.
+ *
+ * - `false` draws none, and `true` (or nothing) draws the default block.
+ * - `{ side, align, title }` places it: `side` is the side of the plot it
+ *   is seated past (`"right"` by default; a block on the top or bottom is
+ *   a row), `align` where along that side (`"start"` by default: the top
+ *   of a column, the left of a row), and `title` a line that heads it.
+ */
+export type LegendOptions = boolean | Partial<LegendBlock>;
+
+/** A chart's `legend` option, read: whether its block is drawn, and where.
+ *  Checked against the IR's declared `LegendOptions`
+ *  (`Frontend.checkOption`), as `axes` is. */
+export function readLegendOptions(
+  legend: LegendOptions | undefined
+): LegendBlock | false {
+  if (legend === false) return false;
+  if (legend === undefined || legend === true) return DEFAULT_BLOCK;
+  Frontend.checkOption("LegendOptions", legend, "legend");
+  return { ...DEFAULT_BLOCK, ...legend };
+}
 /** `side` (issue #143/#16): which frame edge the axis seats on — `"start"` (the
  *  start of the frame's axis order: the top of a y that reads top-down, the
  *  bottom of a continuous y, which grows upward) or `"end"` (the far side).
  *  Frame-relative, matching the start/end vocabulary of alignment/distribute.
  *  When OMITTED, a continuous/difference X-axis defaults to the visual BOTTOM
- *  (see `defaultAxisSide` in `axes/elaborate.tsx`); an explicit `side`
+ *  (see `defaultAxisSide` in `axisDirection.ts`); an explicit `side`
  *  overrides that with the literal frame-relative seating. */
 export type AxisOptions =
   | boolean
   | {
       title?: string | false;
+      /** Under a coord: where the axis sits along the other coordinate, an
+       *  edge of the space (`"start"`, `"end"`) or a value of the other
+       *  coordinate (`axes/coordGuides.tsx`). A Cartesian axis takes
+       *  `side`. */
+      at?: "start" | "end" | number | string;
       side?: "start" | "end";
       /** How the axis's labels are drawn: their `angle` and `align`, each
        *  per level (see `AxisLabelOptions`). */
-      label?: AxisLabelOptions;
+      label?: Choosable<AxisLabelOptions>;
       /** The levels of the axis: its bands of labels, by depth, nearest the
        *  plot first. Every axis on the dim has levels, nested ones counted
        *  from the inside out: a numeric axis has one (its ticks), a time
@@ -216,17 +275,14 @@ export type AxisLabelOptions = {
    *  — matches Vega-Lite's `labelAngle` (e.g. `45` slants a label down to
    *  the right, `90` reads top-to-bottom).
    *
-   *  **`"auto"`** picks the angle for you, separately for each label row
-   *  (each level of the axis): the first of 0°, 45°, 90° at
-   *  which no two labels in that row collide (at least 2px apart). A
-   *  category row that collides at every angle is hidden and takes no
-   *  space; a continuous tick row cannot be hidden and keeps the angle
-   *  with the least overlap. So a grouped bar chart's crowded inner row
-   *  can slant (or disappear) while its roomy outer row stays upright.
-   *  Collisions are counted across the whole chart. The chart is
-   *  laid out once per angle tried, so it must be rebuildable: a chart
-   *  builder or a component thunk, not a prebuilt node (see
-   *  axes/autoLabelAngle.ts). "auto" cannot be an entry of a per-level
+   *  **`"auto"`** picks the setting of the category level nearest the plot:
+   *  the first of 0°, -45°, -90° and hidden with which no two labels
+   *  collide (at least 2px apart). Every other
+   *  level is upright, and a number axis draws fewer ticks instead
+   *  (`axes/thinTicks.ts`). It is a choice, as a `firstFit` is, so the
+   *  chart is laid out once per setting tried and must be rebuildable: a
+   *  chart builder or a component thunk, not a prebuilt node (see
+   *  `axes/autoLabelAngle.ts`). "auto" cannot be an entry of a per-level
    *  array.
    *
    *  A plain **number** applies to every level of the axis (e.g. both
@@ -241,13 +297,18 @@ export type AxisLabelOptions = {
    *  the next. A time axis does not rotate its labels yet, so a plain
    *  number skips its rows, and a nonzero entry at one of their depths is
    *  an error. */
-  angle?: number | number[] | "auto";
+  angle?: number | number[] | "auto" | FirstFit<number | number[]>;
+  /** Hide the axis's labels: every level's are not drawn and take no
+   *  space, as a `false` entry of `levels` hides one level's. A category
+   *  axis's labels can be hidden; a continuous axis's cannot, since nothing
+   *  else carries its tick values, and hiding them is an error. */
+  hidden?: boolean;
   /** Where each level's labels sit along the axis: `"center"` centers a
    *  label under what it names, `"start"` puts it at the start of its
    *  run, just past the divider before it (the axis's first run starts
    *  at the axis start). By default an ordinal axis's outer level over
-   *  ordered groups (cells of time, numeric bins, or a column the
-   *  `schema` declares ordered) starts its runs, since each label marks
+   *  ordered groups (cells of time, numeric bins, or a column
+   *  typed as ordered) starts its runs, since each label marks
    *  where a run of ordered values begins, as a calendar's month labels
    *  do; an outer level over unordered categories centers, since its
    *  label collects the groups beneath it; and the innermost level, one
@@ -269,6 +330,8 @@ export type AxisRead = {
   side: "start" | "end" | undefined;
   /** `label.angle` as authored: a manual angle, or `"auto"`. */
   angle: PerLevel<number> | "auto";
+  /** `label.hidden`: the axis draws no labels. */
+  hidden: boolean;
   /** The per-level options; a `label.angle` of `"auto"` has no entry. */
   perLevel: LevelOptions;
 };
@@ -288,17 +351,23 @@ export function readAxisOptions(
 ): [AxisRead, AxisRead] {
   const read = (o: AxisOptions | undefined, axis: "x" | "y"): AxisRead => {
     if (!o || typeof o !== "object")
-      return { side: undefined, angle: undefined, perLevel: {} };
+      return { side: undefined, angle: undefined, hidden: false, perLevel: {} };
     const { levels, ...rest } = o;
     Frontend.checkOption("AxisOptions", rest, `axes.${axis}`);
-    const angle = o.label?.angle;
+    // Read from a straightline spec: a `firstFit` in the options is already
+    // replaced by its alternative (`runLayout`).
+    const label = o.label as
+      | (AxisLabelOptions & { angle?: number | number[] | "auto" })
+      | undefined;
+    const angle = label?.angle;
     return {
       side: o.side,
       angle,
+      hidden: label?.hidden === true,
       perLevel: {
         levels: levels && levelsFromOption(levels, axis),
         "label.angle": angle === "auto" ? undefined : angle,
-        "label.align": o.label?.align,
+        "label.align": label?.align,
         divider: o.divider,
       },
     };
@@ -308,21 +377,22 @@ export function readAxisOptions(
   return [read(undefined, "x"), read(undefined, "y")];
 }
 
-/** The label-row settings a manual `label.angle` describes. "auto" has none of
- *  its own: `runLayout` chooses them and hands them to `layout()` directly. */
-function manualLabelRowSettings(
-  read: readonly [AxisRead, AxisRead]
+/** How each label row is drawn: by the `label.angle` its axis gives, or, on
+ *  an axis whose angle is `"auto"`, by `autoRowSetting`. */
+function labelRowSettingsOf(
+  read: readonly [AxisRead, AxisRead],
+  session: RenderSession
 ): LabelRowSettings {
-  if (read[0].angle === "auto" || read[1].angle === "auto") {
-    throw new Error(
-      'label.angle: "auto" must be resolved before layout(); render through ' +
-        "gofish(), a chart builder, or runLayout()."
-    );
-  }
-  return labelRowSettingsFromAngles([
+  const manual = labelRowSettingsFromAngles([
     read[0].perLevel["label.angle"],
     read[1].perLevel["label.angle"],
   ]);
+  return (row, category) =>
+    read[row.dim].hidden
+      ? "hidden"
+      : read[row.dim].angle === "auto"
+        ? autoRowSetting(row, session, category)
+        : manual(row);
 }
 
 /**
@@ -350,6 +420,22 @@ export const axesEnabled = (
   return enabled;
 };
 
+/** `axes: false`, read ({@link axesEnabled}). */
+const NO_AXES = axesEnabled(false);
+
+/** A pattern's unit, laid out by this same pipeline in `session` (which
+ *  shares the render's paint bindings) and lowered
+ *  (`ast/patternUnits.ts`). */
+const layOutUnit = async (
+  unit: GoFishNode,
+  session: RenderSession
+): Promise<DisplayList.DisplayItem[]> => {
+  const laidOut = await layout({ axes: false, legend: false }, unit, {
+    session,
+  });
+  return lowerToDisplayList(laidOut.child);
+};
+
 export async function layout(
   {
     w,
@@ -359,8 +445,10 @@ export async function layout(
     transform,
     debug = false,
     axes,
-    legend = true,
-    labelRowSettings,
+    legend,
+    interaction,
+    paints,
+    hides = [],
   }: {
     w?: number;
     h?: number;
@@ -369,10 +457,16 @@ export async function layout(
     transform?: { x?: number; y?: number };
     debug?: boolean;
     axes?: AxesOptions;
-    legend?: boolean;
-    /** Internal: how each axis label row is drawn, as chosen by
-     *  `label.angle: "auto"` (see `runLayout`). Overrides the angles in `axes`. */
-    labelRowSettings?: LabelRowSettings;
+    legend?: LegendOptions;
+    /** The chart's interaction runtime: the registrar its resolve read
+     *  inputs through, so a tooltip in it has a focus. */
+    interaction?: InteractionRuntime;
+    /** What the render's color pass found: its patterns are laid out here,
+     *  once the gradients they may draw in are fit (`layoutPatterns`). A
+     *  pattern's unit, laid out by this pipeline too, has none. */
+    paints?: PaintsFound;
+    /** The dims whose axis labels some alternative of the spec hides. */
+    hides?: readonly (0 | 1)[];
   },
   child: GoFishNode | Promise<GoFishNode>,
   contexts: {
@@ -387,6 +481,7 @@ export async function layout(
   height: number;
   legendFields: ReadonlySet<string>;
   warnings: LayoutWarning[];
+  diagnostics: Diagnostic[];
 }> {
   child = await child;
   // The render's size is the outermost room: pixels only (a size from the
@@ -395,6 +490,11 @@ export async function layout(
   rejectLength("render's h", h);
   contexts.session.canvas = [w, h];
   child.setRenderSession(contexts.session);
+  // The notes the tree's nodes were built with join the render's list
+  // (under `strict`, the first throws).
+  const diagnostics = (contexts.session.diagnostics ??= new Diagnostics());
+  for (const n of breadthFirst(child))
+    for (const d of n.notes ?? []) diagnostics.add(d);
   // Note: callers must await `document.fonts.ready` before invoking
   // `layout()`. The public `gofish()` entry handles this; standalone
   // callers of `layout()` are responsible for the wait themselves.
@@ -404,8 +504,19 @@ export async function layout(
     debugInputSceneGraph(child);
   }
 
+  // The render root owns every scale: no chart is around it to share with,
+  // so a `scales` on it owns nothing it does not own already. Read as a
+  // scope, it would report its content upward to nothing and fit it twice,
+  // so it is taken off the root, and its keys are checked after the type
+  // walk as a nested chart's are.
+  const rootScaleOption = child._scales;
+  child._scales = undefined;
+  contexts.session.scales = rootScaleOption;
+
   const __tResolve = perfNow();
-  child.resolveColorScale();
+  // The color scales are made already: the color pass is the render's
+  // (`layoutOnce`), so a pattern's unit laid out here draws in the scales
+  // of the node it paints.
   // Resolve axis names (polar theta/r, geo lon/lat, …) BEFORE space inference
   // reads the dims: run each node's deferred axis-scope work (a mark's `dims`,
   // spread's `dir`, scatter's `dims`). Top-down + scope-bounded (see resolveAliases).
@@ -414,6 +525,7 @@ export async function layout(
   // installed included (one round of the fixed point; see `reresolve`).
   resolveReferences(child);
   child.resolveUnderlyingSpace();
+  checkScaleKeys(child, rootScaleOption, OUTERMOST_STATEMENTS);
   perfAdd("resolve", perfNow() - __tResolve);
 
   // Re-resolve after an elaboration pass rewrote `child`. The inserted nodes
@@ -421,8 +533,8 @@ export async function layout(
   // target here, or layout throws "Selected node not found"), and because
   // `resolveUnderlyingSpace` memoizes while a rewrite moves keys onto fresh
   // wrappers, every cached space is cleared and recomputed from scratch. The
-  // color scale is NOT re-resolved: it was final before chrome was elaborated
-  // (the legend shows it), and chrome adds no data colors.
+  // color scales are NOT re-resolved: they were final before any guide or
+  // chrome was made, and `bindLatePaints` draws the guides' paints with them.
   const reresolve = async (n: GoFishNode) => {
     n.setRenderSession(contexts.session);
     // The inserted chrome is built from operators (Spread) whose constraints
@@ -438,11 +550,57 @@ export async function layout(
   // chrome only reads them. Axis ownership reads which keyed domain each
   // axis is over, and the demand half (an axis drawn over a domain is what
   // nices it) is refreshed once the axes are assigned.
-  const keyedDomains = (contexts.session.keyedDomains =
-    KeyedDomains.build(child));
+  const keyedDomains = (contexts.session.keyedDomains = KeyedDomains.build(
+    child,
+    rootScaleOption
+  ));
 
   const __tAxes = perfNow();
-  // Axis ownership: which node draws each axis (`resolveAxes`). The render
+  // A gradient's domain is its field's one domain in its scope: the values
+  // it colors and what the field's marks occupy there, which the keyed
+  // domains hold, or the domain the scope states. So it is fit here, after
+  // the table, before the legend draws it. The color pass, which ran before
+  // the type walk (`layoutOnce`), gave each scale its range.
+  child.fitColorDomains(keyedDomains);
+  // Every pattern is laid out and tiled now, with its gradients fit and
+  // before the legend, which draws a palette's patterns, is elaborated.
+  if (paints !== undefined) await layoutPatterns(paints, layOutUnit);
+  // Every chart of `domain(...)` and every `legend(field)` is made now,
+  // once the scales it reads are fixed and before any chrome is
+  // elaborated (`legends/domainSource.ts`): after every pass that collects
+  // a domain, so its rows add to none.
+  const enabled = axesEnabled(axes);
+  const guides = await makeGuides({
+    root: child,
+    blockOf: (n) => readLegendOptions(n === child ? legend : n._chartLegend),
+    keyed: keyedDomains,
+    axisOn: (dim) => Boolean(enabled.get(dim)),
+    rootScales: rootScaleOption,
+  });
+  // The guides' paints are bound and their patterns laid out now, as the
+  // color pass and `layoutPatterns` did the plot's.
+  for (const made of [
+    ...(guides.filled ? [child] : []),
+    ...guides.blocks.map((b) => b.node),
+  ]) {
+    made.bindLatePaints();
+    await layoutPatterns(
+      { patterns: made.patternsUnder(), scales: [] },
+      layOutUnit
+    );
+  }
+  if (guides.filled) await reresolve(child);
+  // A block is no part of its owner's type, so the charts in it draw their
+  // own axes.
+  for (const { node } of guides.blocks) {
+    await reresolve(node);
+    node.resolveAxes(new Map(), node.axesBelow(NO_AXES));
+  }
+
+  // Axis ownership: which node draws each axis (`resolveAxes`), once the
+  // charts of `domain(...)` are made, so a guide draws its axes as any
+  // chart does. It reads the table and adds no demand to it: a guide is
+  // not in the table (`KeyedDomains.refreshDemand`). The render
   // root is the outermost chart, and the render's `axes` (the outermost
   // chart's own option, unless the render gives one) applies there; every
   // chart below it applies its own (`GoFishNode._chartAxes`). Each drawn dim
@@ -456,7 +614,8 @@ export async function layout(
     read[0].perLevel,
     read[1].perLevel,
   ];
-  child.resolveAxes(new Map(), axesEnabled(axes));
+  for (const dim of hides) child.checkHiddenLabels(dim, enabled);
+  child.resolveAxes(new Map(), enabled);
   keyedDomains.refreshDemand();
 
   // Chrome elaboration (src/ast/axes/elaborate.tsx): every node that owns
@@ -466,24 +625,33 @@ export async function layout(
   // `axes` option, wherever it sits (#1170): the render's at the root, which
   // is the outermost chart's own unless the render gives one, and each
   // chart's own below it (`GoFishNode._chartAxes`). Its options are stamped
-  // on it as its request. The root also carries the legend, because the
-  // color scale is resolved once, from the root, for the whole render. The
-  // legend is built here, from the root as it is laid out, before any
-  // chrome wraps the nodes inside it. `legend: false` drops the legend; the
-  // color scale still paints the marks.
-  const unitScale = contexts.session.scaleContext.unit;
-  const hasLegend =
-    legend !== false &&
-    ((isCategoricalScale(unitScale) && unitScale.color.size > 0) ||
-      isContinuousColorScale(unitScale));
-  child._chromeRequest = {
-    legend: hasLegend
-      ? await legendRing(
-          unitScale as CategoricalScale | ContinuousColorScale,
-          child
-        )
-      : undefined,
-  };
+  // on it as its request. Each legend block was made above
+  // (`makeGuides`): it gets its own chrome here, and is requested as a ring
+  // of its owner.
+  //
+  // Which guide a scale gets follows from its kind (`domainOver`): a scale
+  // that maps data to positions in the plot is drawn in place, as an axis
+  // (`resolveAxes` above), and a scale that maps data to anything with no
+  // place in the plot is drawn aside, as a legend entry: the color scale,
+  // and each length scale the root maps (`KeyedDomains.lengthScales`).
+  // A length entry stands in for the axis its dim would have, so it is
+  // drawn by default where the root's axes are (`enabled`, the one decision
+  // both read), and the `legend` of its field's `scales` entry turns it off;
+  // the scales still paint the marks.
+  // The entries are drawn at the root's σ, which is the plot's: the root
+  // maps a domain its sized nodes map at their σ (`rootSizes` below).
+  // TODO(#1322): a length scale that a coordinate transform maps (a polar
+  // stream) is mapped in the coord's units, so it gets no entry yet
+  // (`lengthScales`). Nor is there one entry per σ where sized panels map
+  // one domain at different σs: the root then fits its own. Each wants
+  // its entry owned by the node at the root of its scale.
+  const root0 = child;
+  for (const { owner, node, block } of guides.blocks) {
+    for (const n of breadthFirst(node))
+      if (n._chartAxes !== undefined) n._chromeRequest = { axes: n._chartAxes };
+    const dressed = (await elaborateChrome(node)).node;
+    owner._chromeRequest = { legend: legendRing(dressed, owner, block) };
+  }
   // Each node titles only the axes it draws.
   for (const n of breadthFirst(child)) {
     if (n !== child && n._chartAxes === undefined) continue;
@@ -492,7 +660,7 @@ export async function layout(
   }
   const elaborated = await elaborateChrome(child, {
     sides: [read[0].side, read[1].side],
-    labelSettings: labelRowSettings ?? manualLabelRowSettings(read),
+    labelSettings: labelRowSettingsOf(read, contexts.session),
     perLevel,
   });
   // Per-level entries that no level took are an error (see
@@ -508,14 +676,24 @@ export async function layout(
     await reresolve(child);
   }
 
-  // Label elaboration: turn every `.label(...)` spec into a real `Text` node +
-  // constraints (src/ast/labels/elaborate.tsx), the same technique the chrome
-  // pass above uses. Runs after chrome elaboration (a label may target a node
-  // the chrome pass just wrapped).
-  const labelRes = await elaborateLabels(child);
-  if (labelRes.changed) {
-    child = labelRes.node;
-    await reresolve(child);
+  // The modifiers lowered as layers over their selections
+  // (src/ast/selectionLayer.ts), after chrome elaboration (a label may target
+  // a node the chrome pass just wrapped). Labels turn every `.label(...)` spec
+  // into a real `Text` node + constraints (src/ast/labels/elaborate.tsx).
+  // Tooltips draw the box of the focused mark of each `.tooltip()`, as a
+  // layer over the whole graphic (src/ast/tooltip/tooltip.ts), after the
+  // labels, so it paints over them and the chrome.
+  // A chart with no `.tooltip()` mark in its resolve has no tooltip layer.
+  const layers: SelectionLayer<any, any>[] = hasTooltips(interaction)
+    ? [labelLayer, tooltipLayer]
+    : [labelLayer];
+  for (const modifier of layers) {
+    const lowered: { node: GoFishNode; changed: boolean } =
+      await lowerSelectionLayers(child, modifier);
+    if (lowered.changed) {
+      child = lowered.node;
+      await reresolve(child);
+    }
   }
   perfAdd("axes", perfNow() - __tAxes);
 
@@ -530,11 +708,11 @@ export async function layout(
     debugUnderlyingSpaceTree(child);
   }
 
-  // Each glyph unit's bounds on its σ (#972), from every glyph's room in the
-  // final tree, before the claim walk reads them.
+  // Each glyph unit's bounds on its σ (#972), per scale scope, from every
+  // glyph's room in the final tree, before the claim walk reads them.
   scopes.fitGlyphs(
     [...breadthFirst(child)].flatMap((n) => n.glyphRooms()),
-    (unit) => keyedDomains.unitWidth(unit)
+    (key) => keyedDomains.glyphScale(key)
   );
 
   // Author each dim's `embedded` flag (point/line/area) now that underlying
@@ -581,6 +759,8 @@ export async function layout(
   // what it wraps and of its shapes, `placeByClaims`), so a scope solved
   // against the slot leaves the chrome room.
   const rootExtent = root.resolveExtent();
+  // The claim of what the chrome wraps, the plot and its content.
+  const contentExtent = root0.resolveExtent();
   const rootScope = (axis: 0 | 1) => {
     const space = root._underlyingSpace![axis];
     return keyedDomains.scope(root, axis, space, rootExtent[axis]);
@@ -593,7 +773,8 @@ export async function layout(
   // then a sized node, #1114). On an axis with no render size the root
   // shrink-wraps its content: when the nodes with a literal size below map
   // its keyed domain, all at one σ (`ScopeRegistry.keyedSigma`), the root
-  // maps it at that σ too, so the axis it draws agrees with the marks. Only
+  // maps it at that σ too, so the axis it draws (and a length entry in its
+  // legend) agrees with the marks. Only
   // when none does (the common `chart(...).render(el, {})`), or they map it
   // at different σs (an over-constrained layout), is σ solved against the
   // default canvas. The root's size is the box the fit lays its claim out
@@ -620,13 +801,27 @@ export async function layout(
     const key = mapsDomain(space, claim)
       ? keyedDomains.axisKey(root, axis, root._underlyingSpace![axis])
       : undefined;
+    // The render's slot is room to fit the root's data into. Where the
+    // root's content holds none at its own σ (its plot has a size of its
+    // own) only its chrome may still map the domain (a length entry), and
+    // chrome follows the plot: the slot sets no σ there.
+    const fitsSlot =
+      given[axis] !== undefined &&
+      mapsDomain(root0._underlyingSpace?.[axis], contentExtent[axis]);
+    // A σ the scope states (a `scales` entry's `size`) is the σ, wherever
+    // the root is fit.
+    const stated =
+      key === undefined
+        ? undefined
+        : keyedDomains.statedSigma(root, axis, root._underlyingSpace![axis]);
     const keyed =
-      key === undefined || given[axis] !== undefined
+      key === undefined || fitsSlot || stated !== undefined
         ? undefined
         : scopes.keyedSigma(key, axis);
     const allocated = given[axis] ?? DEFAULT_CANVAS_SIZE;
-    // An unsized root whose nodes with a literal size map its keyed domain
-    // maps it at their σ. Any other root fits its claim to its slot, the
+    // A root whose nodes with a literal size map its keyed domain maps it
+    // at their σ, unless it fits its content to the render's slot. Any
+    // other root fits its claim to its slot, the
     // render's or the default canvas, by the one scope fit
     // (`ScopeRegistry.fit`). When the claim's fixed parts are larger than
     // the slot, the data fills the slot as if they took no room, and the
@@ -640,10 +835,18 @@ export async function layout(
             scope: scopes.scopeAt(meta, space, claim, keyed),
             box: Pwl.at(claim!.width, keyed),
           }
-        : scopes.fit(meta, root, space, claim, {
-            px: allocated,
-            limit: given[axis] !== undefined,
-          });
+        : scopes.fit(
+            meta,
+            root,
+            space,
+            claim,
+            {
+              px: allocated,
+              limit: given[axis] !== undefined,
+              unit: PIXEL,
+            },
+            stated
+          );
     const px = fitted?.box;
     return {
       scope: fitted?.scope,
@@ -653,6 +856,41 @@ export async function layout(
           : (given[axis] ?? DEFAULT_CANVAS_SIZE),
     };
   });
+  // Shared-measure scale equality (#582): when x and y carry the SAME unit
+  // of measure, "1 unit on x" and "1 unit on y" are the same quantity, so
+  // their data→pixel scales must be equal — a circle stays circular, a 45°
+  // line looks 45°. This is type equality, not an opt-in knob: it follows
+  // from the measures matching, the same way `circle({ r })` lowers to a
+  // `w`/`h` that share a measure and so cannot render as an ellipse. Only a
+  // DECLARED unit counts (`sharesDeclaredMeasure`). The root is equalized
+  // by the registry's one operation (`ScopeRegistry.equalizeMeasure`), as a
+  // node with a size of its own is (`equalizeFixed`): on the axis that did
+  // not bind, its box is its content's at the shared σ. Skipped when an axis
+  // has no solved scope to equate.
+  const equalized = scopes.equalizeMeasure(
+    "root",
+    ([0, 1] as const).map((axis): EqualMeasureAxis | undefined => {
+      const scope = rootSizes[axis].scope;
+      const claim = rootClaims[axis];
+      return scope === undefined || claim === undefined
+        ? undefined
+        : {
+            space: rootSpaces[axis],
+            tiedUnit: () => keyedDomains.tiedUnitOf(root, axis),
+            claim,
+            box: given[axis] ?? rootSizes[axis].px,
+            sigma: scope.sigma,
+          };
+    }) as [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
+  );
+  if (equalized !== undefined)
+    for (const axis of [0, 1] as const) {
+      rootSizes[axis] = {
+        scope: equalized[axis].solution,
+        px: equalized[axis].box,
+      };
+      rootClaims[axis] = equalized[axis].claim;
+    }
   // The size handed to `root.layout`: a claim that maps a domain
   // (`mapsDomain`) is data to scale into the root's size. Any other axis is
   // laid out *unsized*: a box of literal size keeps its pixels, marks keep
@@ -671,7 +909,7 @@ export async function layout(
   const layoutH =
     given[1] ??
     (mapsDomain(niceUnderlyingSpaceY, rootClaims[1]) ? canvas[1] : UNSIZED);
-  let rootScopes: Size<ScopeSolution | undefined> = [
+  const rootScopes: Size<ScopeSolution | undefined> = [
     rootSizes[0].scope,
     rootSizes[1].scope,
   ];
@@ -687,39 +925,6 @@ export async function layout(
   // origin and only add chrome around it.
   const rootYDirection = yDirection(root.dressedBox());
 
-  // Shared-measure scale equality (#582): when x and y carry the SAME unit
-  // of measure, "1 unit on x" and "1 unit on y" are the same quantity, so
-  // their data→pixel scales must be equal — a circle stays circular, a 45°
-  // line looks 45°. This is type equality, not an opt-in knob: it follows
-  // from the measures matching, the same way `circle({ r })` lowers to a
-  // `w`/`h` that share a measure and so cannot render as an ellipse. Only a
-  // DECLARED unit counts (`sharesDeclaredMeasure`). The root is equalized
-  // by the registry's one operation (`ScopeRegistry.equalizeMeasure`), as a
-  // chart with a size of its own is (`equalizeFixed`): its canvas stays its
-  // box, and the content sits at its top-left. Skipped when an axis has no
-  // solved scope to equate.
-  const equalized = scopes.equalizeMeasure(
-    "root",
-    ([0, 1] as const).map((axis): EqualMeasureAxis | undefined => {
-      const scope = rootScopes[axis];
-      const claim = rootClaims[axis];
-      return scope === undefined || claim === undefined
-        ? undefined
-        : {
-            space: rootSpaces[axis],
-            tiedUnit: () => keyedDomains.tiedUnitOf(root, axis),
-            claim,
-            box: canvas[axis],
-            sigma: scope.sigma,
-            direction: axis === 0 ? 1 : rootYDirection,
-          };
-    }) as [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
-  );
-  if (equalized !== undefined) {
-    rootScopes = [equalized[0].solution, equalized[1].solution];
-    rootClaims[0] = equalized[0].claim;
-    rootClaims[1] = equalized[1].claim;
-  }
   const rootScaleFactors: Size<number | undefined> = [
     rootScopes[0]?.sigma,
     rootScopes[1]?.sigma,
@@ -754,6 +959,7 @@ export async function layout(
   const __tSolve = perfNow();
   root.layout([layoutW, layoutH], orientScales(rootScales, 1, rootYDirection));
   perfAdd("solve", perfNow() - __tSolve);
+  for (const row of contexts.session.tickRows ?? []) thinTicks(row);
   // One note for the labels the label chooser hid in this layout.
   reportHiddenLabels(contexts.session.hiddenLabels);
   // Scope dump (#39 Stage 6b): every σ-scope solved during the layout pass just
@@ -911,14 +1117,12 @@ export async function layout(
     child: root,
     width: svgDim(0, w),
     height: svgDim(1, h),
-    // The fields a rendered legend shows: the color scale's fields when the
-    // legend was drawn, none when it was suppressed or had nothing to show.
-    legendFields: hasLegend
-      ? new Set(
-          (unitScale as { fields?: Set<string> } | undefined)?.fields ?? []
-        )
-      : new Set<string>(),
+    // The fields a rendered legend shows, the root's or a nested owner's:
+    // the fields of the color scales whose legends were drawn, none where
+    // a legend was suppressed or had nothing to show.
+    legendFields: guides.fields,
     warnings: contexts.session.warnings ?? [],
+    diagnostics: diagnostics.list,
   };
 }
 
@@ -934,7 +1138,8 @@ type Span = [number, number];
  * node grown by its outline. A coordinate space's interior is in its own
  * coordinates, and its box stands for it, outlines included (`coord`); a
  * node that clips its content to its box (`GoFishNode.clipsToBox`) draws
- * nothing past it.
+ * nothing past it, and an overlay (`GoFishNode.overlay`, a tooltip's box)
+ * is drawn over the graphic, so it is left out.
  *
  * `outline` is the part of it the root's claim holds: the outlines of the
  * nodes that take room, ink left out.
@@ -1016,7 +1221,7 @@ function drawnOverflow(root: GoFishNode): {
       offset[1] + (n.projectedTranslate(1) ?? 0),
     ];
     n.children.forEach((c, i) => {
-      if (!(c instanceof GoFishNode)) return;
+      if (!(c instanceof GoFishNode) || c.overlay) return;
       const isInk = ([0, 1] as const).map(
         (axis) => inkLayer && n.claimWalk?.ink[axis].has(i) === true
       ) as [boolean, boolean];
@@ -1056,10 +1261,14 @@ export type GoFishRenderOptions = {
   debug?: boolean;
   defs?: JSX.Element[];
   axes?: AxesOptions;
-  /** Whether to elaborate the color-scale legend (swatch column / colorbar).
-   *  Default true; `false` suppresses it. See `ChartOptions.legend`. */
-  legend?: boolean;
-  colorConfig?: ColorConfig;
+  /** Which legend entries to draw (color, and the length entries of
+   *  scales with no origin). Default true; `false` draws none. See
+   *  `ChartOptions.legend`. */
+  legend?: LegendOptions;
+  /** Whether a note the checks find (`View.diagnostics`), such as a sum of
+   *  a number whose merge is not declared (`assumed-sum`), is thrown as an
+   *  error instead. Default false. */
+  strict?: boolean;
   /**
    * Interaction runtime (see src/interaction/). When present, the render pass
    * publishes each lowered frame to it, emits `data-gf-id` hit-test hooks, and
@@ -1088,6 +1297,8 @@ type LayoutData = {
   legendFields: ReadonlySet<string>;
   /** What layout found and drew through anyway (`layoutWarnings.ts`). */
   warnings: LayoutWarning[];
+  /** What the checks that read the data's merges found (`diagnostics.ts`). */
+  diagnostics: Diagnostic[];
 };
 
 /**
@@ -1095,26 +1306,98 @@ type LayoutData = {
  * measured layout data. The single place the pipeline is driven — shared by
  * the live `gofish()` render path and the `gofishToSVG*` export paths.
  *
- * An axis with `label.angle: "auto"` is the one case that lays out more than
- * once: the chart is rebuilt and laid out once per candidate angle, and the
- * winning run's layout is returned as is (see axes/autoLabelAngle.ts). A chart
- * without "auto" takes the single `layoutOnce` below, unchanged.
+ * A spec with `firstFit` choices (`choice/firstFit.ts`), in it or in the
+ * render's options, or an axis whose `label.angle` is `"auto"`, stands
+ * for a list of straightline specs. They are laid out in order, each on a tree built fresh as that straightline spec
+ * (`GoFishNode.rebuild`), until one passes the check (`choice/score.ts`);
+ * when none passes, the one with the least score is drawn. A spec with no
+ * choice is laid out once, as `child`. When the spec cannot be built again, a
+ * `firstFit` is an error, and `"auto"` keeps its labels upright.
  */
 export async function runLayout(
   options: GoFishRenderOptions,
   child: GoFishNode | Promise<GoFishNode>
 ): Promise<LayoutData> {
-  const read = readAxisOptions(options.axes);
-  if (read[0].angle !== "auto" && read[1].angle !== "auto")
-    return layoutOnce(options, child);
-  return layoutWithAutoLabelAngles(options, child, read, layoutOnce);
+  const first = await child;
+  // The first straightline spec is the tree the render was handed.
+  const start = first.straightline ?? new Straightline();
+  const result = await firstPassing(
+    start,
+    async (line) => {
+      if (line !== start && !first.rebuild)
+        return cannotLayOutAgain(
+          line,
+          "it was built before the render and is not rebuildable. Render " +
+            "a chart builder or a mark (.render(...)), or pass a component " +
+            "thunk to gofish()"
+        );
+      try {
+        const surface =
+          line === start
+            ? { node: first, options }
+            : await first.rebuild!(line);
+        // The render's interaction runtime is not part of the spec: the render
+        // terminal adds it to the options after the first resolve
+        // (`renderWithInteraction`), so every straightline spec keeps it.
+        const { interaction } = options;
+        const { axes } = surface.options;
+        for (const a of axes instanceof FirstFit ? axes.values : [axes])
+          rejectChoices(a, "the render's axes", Frontend.t.ref("AxesOptions"));
+        return await layoutOnce(
+          straightline({ ...surface.options, interaction }, line),
+          surface.node,
+          line,
+          ([0, 1] as const).filter((dim) =>
+            someAlternative(
+              axes,
+              ["xy"[dim], "label", "hidden"],
+              (v) => v === true
+            )
+          )
+        );
+      } catch (e) {
+        // Met by the build, or by the layout, which builds the legends.
+        if (!(e instanceof BuiltOnce)) throw e;
+        return cannotLayOutAgain(
+          line,
+          "part of it is a node, which was built once, before the render. " +
+            "Put the chart or the mark there instead"
+        );
+      }
+    },
+    scoreLayout,
+    layoutPasses
+  );
+  warnUnlabeledRows(
+    result.child.tryGetRenderSession()?.hiddenLabelRows ?? new Map(),
+    result.legendFields
+  );
+  return result;
 }
 
-/** One pass of the pipeline over `child`, which it lays out in place. */
+/** A spec with choices needs another layout and cannot have one. A `firstFit`
+ *  the author wrote is an error. With only `label.angle: "auto"`, the layout in
+ *  hand is drawn, with its labels upright, and a warning. */
+function cannotLayOutAgain(line: Straightline, why: string): undefined {
+  if (line.authored)
+    throw new Error(
+      `[gofish] firstFit: the first straightline spec of this chart does not ` +
+        `fit, and the next cannot be laid out: ${why}.`
+    );
+  console.warn(
+    `[gofish:layout] label.angle: "auto": the labels do not fit upright, and ` +
+      `they stay upright because this chart cannot be laid out again: ${why}.`
+  );
+}
+
+/** One pass of the pipeline over `child`, which it lays out in place, as the
+ *  straightline spec `line`. Some alternative of the render's `axes` hides the
+ *  labels on each of the dims `hides`. */
 async function layoutOnce(
   options: GoFishRenderOptions,
-  child: GoFishNode | Promise<GoFishNode>,
-  labelRowSettings?: LabelRowSettings
+  child: GoFishNode,
+  line: Straightline,
+  hides: readonly (0 | 1)[]
 ): Promise<LayoutData> {
   const {
     w,
@@ -1124,26 +1407,13 @@ async function layoutOnce(
     transform,
     debug = false,
     axes,
-    legend = true,
-    colorConfig,
+    legend,
+    strict = false,
   } = options;
-  // Seed the unit color scale by config kind. A gradient is a continuous
-  // color scale (its `scaleFn`/`domain` are finalized in resolveColorScale
-  // once the data domain is known); anything else is categorical. A
-  // node-local gradient `colorConfig` (set by ChartBuilder) upgrades the
-  // categorical seed in place during resolveColorScale.
   const session: RenderSession = {
     tokenContext: new Map(),
-    scaleContext: {
-      unit:
-        colorConfig?._tag === "gradient"
-          ? {
-              scaleFn: () => "#cccccc",
-              domain: [0, 1] as [number, number],
-              colorConfig,
-            }
-          : { color: new Map(), colorConfig },
-    },
+    diagnostics: new Diagnostics(strict),
+    straightline: line,
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during
@@ -1167,7 +1437,18 @@ async function layoutOnce(
       perfAdd("fonts", perfNow() - __tFonts);
     }
 
-    return await layout(
+    // The color pass is run once per render, over the whole tree, before
+    // layout: it makes the scales of every data paint in the scope of the
+    // node that holds it, and gives each node of a pattern's unit the
+    // scopes of the node the pattern paints. Every pattern the render
+    // paints with, the tree's and its scales' palettes', is then laid out by
+    // this same pipeline (`layout`, which runs no color pass of its own)
+    // once the gradients are fit, and lowered into one tile (`ast/paint.ts`).
+    const root = await child;
+    root.setRenderSession(session);
+    const paints = root.resolveColorScale();
+
+    const laidOut = await layout(
       {
         w,
         h,
@@ -1177,14 +1458,16 @@ async function layoutOnce(
         debug,
         axes,
         legend,
-        labelRowSettings,
+        interaction: options.interaction,
+        paints,
+        hides,
       },
-      child,
+      root,
       contexts
     );
+    return laidOut;
   } finally {
     if (debug) {
-      console.log("scaleContext", session.scaleContext);
       console.log("tokenContext", session.tokenContext);
     }
   }
@@ -1236,6 +1519,8 @@ type ChartState = {
    *  re-render prints each problem once. */
   warnings: LayoutWarning[];
   warned: Set<string>;
+  /** The latest layout's findings. */
+  diagnostics: Diagnostic[];
 };
 type ChartHost = HTMLElement & { __gofishState?: ChartState };
 
@@ -1257,6 +1542,15 @@ export interface View {
    * each re-render.
    */
   readonly warnings: readonly LayoutWarning[];
+  /**
+   * What the checks that read the data's merges found in the latest layout
+   * of the chart (`diagnostics.ts`): a record per finding, with its `code`,
+   * `severity`, `site` and `message`. A note, such as a sum of a number
+   * whose merge is not declared (`assumed-sum`), is never printed; the
+   * `strict` render option throws it instead. Empty until the chart is
+   * laid out, and replaced on each re-render.
+   */
+  readonly diagnostics: readonly Diagnostic[];
   /** Tear the chart down: its DOM, its Solid root, its interaction runtime. */
   unmount(): void;
 }
@@ -1281,6 +1575,9 @@ const viewOf = (container: HTMLElement, state: ChartState): View => ({
   container,
   get warnings() {
     return state.warnings;
+  },
+  get diagnostics() {
+    return state.diagnostics;
   },
   unmount() {
     if ((container as ChartHost).__gofishState === state)
@@ -1337,13 +1634,20 @@ export function gofish(
     return renderWithInteraction(async ({ registrar }) => {
       // The thunk is resolved into a registry of its own, whose registrar is
       // the render's (see `resolveContext.ts`).
-      const build = () =>
-        resolveMarkResult(child as any, new LayerContext(undefined, registrar));
-      const node = await build();
-      // A thunk can build the chart again, which `label.angle: "auto"` needs
-      // (see `GoFishNode.rebuild`); the rebuild is for the same render.
-      node.rebuild = build;
-      return { node, options: { ...options } };
+      const build = async (line: Straightline) => {
+        const node = await resolveMarkResult(
+          child as any,
+          new LayerContext(undefined, registrar, line)
+        );
+        node.straightline = line;
+        return { node, options: { ...options } };
+      };
+      const first = await build(new Straightline());
+      // A thunk can build the chart again as another straightline spec,
+      // which a spec with `firstFit` choices needs (see `GoFishNode.rebuild`);
+      // the rebuild is for the same render.
+      first.node.rebuild = build;
+      return first;
     }, container);
   }
 
@@ -1371,12 +1675,18 @@ export function gofish(
       runtime: options.interaction,
       warnings: [],
       warned: new Set(),
+      diagnostics: [],
     };
   }
+
+  // The runtime listens on the container, which outlives the svg each
+  // re-render replaces (`InteractionRuntime.attachHost`).
+  options.interaction?.attachHost(container);
 
   const [layoutData] = createResource(() =>
     runLayout(options, child).then((data) => {
       state.warnings = data.warnings;
+      state.diagnostics = data.diagnostics;
       reportLayoutWarnings(data.warnings, state.warned);
       return data;
     })

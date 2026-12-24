@@ -87,7 +87,11 @@ for (const f of families) {
       Object.keys(ns ?? {}).length === names.length,
     `module ${names.join(", ")}; namespace ${Object.keys(ns ?? {}).join(", ")}`
   );
-  const flat = names.filter((n) => n in GoFish);
+  // By identity: a top-level export may share a member's name when it is
+  // a different thing (the data helper `repeat` and `Pattern.repeat`).
+  const flat = names.filter(
+    (n) => (GoFish as Record<string, unknown>)[n] === mod[n]
+  );
   check(
     `${capitalize(f)}'s members are not also top-level exports`,
     flat.length === 0,

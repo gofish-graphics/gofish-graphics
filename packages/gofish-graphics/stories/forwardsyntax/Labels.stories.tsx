@@ -12,6 +12,7 @@ import {
   layer,
   field,
   Color,
+  percent, Coord,
 } from "../../src/lib";
 import type { LabelPosition } from "../../src/ast/labels/labelPlacement";
 import data from "vega-datasets";
@@ -66,8 +67,8 @@ export const Center: StoryObj<Args> = {
       )
       .mark(
         rect({ h: "count", fill: "species" }).label("count", {
-          position: "center",
-          fontSize: 10,
+          placement: "center",
+          font: { size: 10 },
         })
       )
       .render(container);
@@ -85,7 +86,7 @@ export const Above: StoryObj<Args> = {
     const container = initializeContainer();
     chart(seafood, { w: args.w, h: args.h })
       .flow(spread({ by: "lake",  dir: "x" }))
-      .mark(rect({ h: "count" }).label(field("count").sum(), { position: "outset" }))
+      .mark(rect({ h: "count" }).label(field("count").sum(), { placement: "outset" }))
       .render(container);
     return container;
   },
@@ -106,8 +107,8 @@ export const Below: StoryObj<Args> = {
       )
       .mark(
         rect({ w: "count", fill: "species" }).label("count", {
-          position: "outset-bottom",
-          fontSize: 9,
+          placement: "outset-bottom",
+          font: { size: 9 },
         })
       )
       .render(container);
@@ -130,8 +131,8 @@ export const Left: StoryObj<Args> = {
       )
       .mark(
         rect({ w: "count", fill: "species" }).label("count", {
-          position: "outset-left",
-          fontSize: 9,
+          placement: "outset-left",
+          font: { size: 9 },
           offset: 13,
         })
       )
@@ -150,7 +151,7 @@ export const Right: StoryObj<Args> = {
     const container = initializeContainer();
     chart(seafood, { w: args.w, h: args.h })
       .flow(spread({ by: "lake",  dir: "y" }))
-      .mark(rect({ w: "count" }).label(field("count").sum(), { position: "outset-right", offset: 15 }))
+      .mark(rect({ w: "count" }).label(field("count").sum(), { placement: "outset-right", offset: 15 }))
       .render(container);
     return container;
   },
@@ -167,12 +168,12 @@ export const AboveStart: StoryObj<Args> = {
     chart(seafood, { w: args.w, h: args.h })
       .flow(
         spread({ by: "lake", dir: "x", spacing: 24 }),
-        stack({ by: "species",  dir: "x" })
+        spread({ by: "species",  dir: "x", spacing: 0 })
       )
       .mark(
         rect({ h: "count", fill: "species" }).label("count", {
-          position: "outset-top-start",
-          fontSize: 9,
+          placement: "outset-top-start",
+          font: { size: 9 },
         })
       )
       .render(container);
@@ -191,12 +192,12 @@ export const AboveEnd: StoryObj<Args> = {
     chart(seafood, { w: args.w, h: args.h })
       .flow(
         spread({ by: "lake", dir: "x", spacing: 24 }),
-        stack({ by: "species",  dir: "x" })
+        spread({ by: "species",  dir: "x", spacing: 0 })
       )
       .mark(
         rect({ h: "count", fill: "species" }).label("count", {
-          position: "outset-top-end",
-          fontSize: 9,
+          placement: "outset-top-end",
+          font: { size: 9 },
         })
       )
       .render(container);
@@ -234,7 +235,7 @@ const ALL_POSITIONS: LabelPosition[] = [
 /** A chart captioned above with `caption`. */
 const captioned = (caption: string, body: any) =>
   spread({ dir: "y", spacing: 16, alignment: "start" }, [
-    text({ text: caption, fontSize: 12, fontFamily: "monospace" }),
+    text({ text: caption, font: { size: 12, family: "monospace" } }),
     body,
   ]);
 
@@ -248,8 +249,8 @@ export const AllPositions: StoryObj = {
           .flow(spread({ by: "lake", dir: "x" }))
           .mark(
             rect({ h: "count" }).label(field("count").sum(), {
-              position,
-              fontSize: 9,
+              placement: position,
+              font: { size: 9 },
             })
           ),
         // 132 px above the bottom of the chart: 32 px above its 100 px plot
@@ -258,8 +259,7 @@ export const AllPositions: StoryObj = {
           x: 0,
           y: 132,
           text: position,
-          fontSize: 12,
-          fontFamily: "monospace",
+          font: { size: 12, family: "monospace" },
         }),
       ]);
     const rows = Array.from({ length: ALL_POSITIONS.length / 2 }, (_, i) =>
@@ -292,14 +292,14 @@ export const LabelOnSpread: StoryObj<Args> = {
     chart(seafood, { axes: false, w: args.w, h: args.h })
       .flow(
         spread({ by: "lake", dir: "x", spacing: 50 }).label("lake", {
-          position: "outset-top-start",
-          fontSize: 13,
+          placement: "outset-top-start",
+          font: { size: 13 },
           rotate: 60,
         })
       )
       .mark(async (d: any) => {
         return chart(d, { axes: false })
-          .flow(stack({ by: "species", dir: "x" }))
+          .flow(spread({ by: "species", dir: "x", spacing: 0 }))
           .mark(rect({ h: "count" as any, fill: "species" as any }))
           .resolve();
       })
@@ -324,8 +324,8 @@ export const LabelOnStackOperator: StoryObj<Args> = {
     chart(titanicPassengers, { axes: false, h: args.h })
       .flow(
         stack({ by: "pclass", dir: "y" }).label("pclass", {
-          position: "center",
-          fontSize: 14,
+          placement: "center",
+          font: { size: 14 },
           color: "white",
         })
       )
@@ -350,8 +350,8 @@ export const LabelOnStackAggregate: StoryObj<Args> = {
     chart(titanicPassengers, { axes: false, h: args.h })
       .flow(
         stack({ by: "pclass", dir: "y" }).label(field("survived").count(), {
-          position: "center",
-          fontSize: 14,
+          placement: "center",
+          font: { size: 14 },
           color: "white",
         })
       )
@@ -385,10 +385,10 @@ export const HeatmapWithLabels: StoryObj<Args> = {
   },
   render: (args) => {
     const container = initializeContainer();
-    chart(heatData, { color: Color.gradient(["#e0f3ff", "#08519c"]), w: args.w, h: args.h })
+    chart(heatData, { scales: { continuous: { color: Color.gradient(["#e0f3ff", "#08519c"]) } }, w: args.w, h: args.h })
       .flow(table({ by: { x: "hour", y: "day" },  spacing: 4 }))
       .mark(
-        rect({ fill: "value" }).label("value", { position: "center", fontSize: 11 })
+        rect({ fill: "value" }).label("value", { placement: "center", font: { size: 11 } })
       )
       .render(container);
     return container;
@@ -411,7 +411,7 @@ export const Rotated: StoryObj = {
             .flow(spread({ by: "lake", dir: "x" }))
             .mark(
               rect({ h: "count" }).label(field("count").sum(), {
-                position: "outset-top",
+                placement: "outset-top",
                 rotate,
               })
             )
@@ -448,7 +448,7 @@ export const NormalizedStackedBarWithLabels: StoryObj<Args> = {
     chart(
       context.loaded.population.filter((row: any) => row.year === 2000) as any[],
       {
-        color: Color.palette({ Female: "#675193", Male: "#ca8861" }),
+        scales: { discrete: { color: Color.palette({ Female: "#675193", Male: "#ca8861" }) } },
         // Keep the continuous proportion x-axis at the bottom (y-end).
         axes: { x: { side: "end", title: "proportion" }, y: true },
         w: args.w,
@@ -468,7 +468,7 @@ export const NormalizedStackedBarWithLabels: StoryObj<Args> = {
       )
       .mark(
         rect({ fill: "sex" }).label("people", {
-          position: "center",
+          placement: "center",
           color: "white",
         })
       )
@@ -494,11 +494,11 @@ export const TwoLabelsPerBar: StoryObj<Args> = {
       .mark(
         rect({ h: field("count").sum() })
           .label(field("count").sum(), {
-            position: "center",
+            placement: "center",
             color: "white",
-            fontWeight: "bold",
+            font: { weight: "bold" },
           })
-          .label("lake", { position: "outset-top", fontSize: 9 })
+          .label("lake", { placement: "outset-top", font: { size: 9 } })
       )
       .render(container);
     return container;
@@ -544,15 +544,76 @@ export const PositionShowcase: StoryObj = {
     const mark = positions.reduce(
       (m, position) =>
         m.label(position, {
-          position,
-          fontSize: 11,
-          fontFamily: "monospace",
+          placement: position,
+          font: { size: 11, family: "monospace" },
           color: position.startsWith("outset") ? "#92400e" : "#1d4ed8",
         }),
       rect({ w: 660, h: 280, fill: "#dbeafe", stroke: "#3b82f6", strokeWidth: 1.5 })
     );
     chart([SHOWCASE_LABELS], { axes: false })
       .mark(mark)
+      .render(container);
+    return container;
+  },
+};
+
+// ─── under a coordinate transform (#952) ─────────────────────────────────────
+// A label inside a coord is placed: the point of the mark it attaches to goes
+// through the transform, and the text stays upright, the gap in pixels.
+
+const wedges = [
+  { k: "a", v: 3 },
+  { k: "b", v: 5 },
+  { k: "c", v: 2 },
+  { k: "d", v: 4 },
+];
+
+export const ClockDefault: StoryObj<Args> = {
+  name: "Under a clock coord: default",
+  args: { w: 200, h: 200 },
+  render: (args) => {
+    const container = initializeContainer();
+    chart(wedges, {
+      coord: Coord.clock({ innerRadius: percent(30) }),
+      w: args.w,
+      h: args.h,
+    })
+      .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
+      .mark(rect({ h: "v", fill: "k" }).label("k"))
+      .render(container);
+    return container;
+  },
+};
+
+export const ClockOutset: StoryObj<Args> = {
+  name: "Under a clock coord: outset",
+  args: { w: 200, h: 200 },
+  render: (args) => {
+    const container = initializeContainer();
+    chart(wedges, {
+      coord: Coord.clock({ innerRadius: percent(30) }),
+      w: args.w,
+      h: args.h,
+    })
+      .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
+      .mark(rect({ h: "v", fill: "k" }).label("k", { placement: "outset" }))
+      .render(container);
+    return container;
+  },
+};
+
+export const ClockCenter: StoryObj<Args> = {
+  name: "Under a clock coord: center",
+  args: { w: 200, h: 200 },
+  render: (args) => {
+    const container = initializeContainer();
+    chart(wedges, {
+      coord: Coord.clock({ innerRadius: percent(30) }),
+      w: args.w,
+      h: args.h,
+    })
+      .flow(spread({ by: "k", dir: "x", spacing: 0.1 }))
+      .mark(rect({ h: "v", fill: "k" }).label("k", { placement: "center" }))
       .render(container);
     return container;
   },

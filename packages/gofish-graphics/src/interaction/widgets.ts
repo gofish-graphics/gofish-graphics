@@ -271,7 +271,6 @@ export function slider(opts: SliderOptions): Control {
             x: w + READOUT_GAP + slotW,
             textAnchor: "end",
             text: live(() => format(readValue())),
-            fontSize: READOUT_FONT,
             fill: "#333",
           }),
           ctx
@@ -367,10 +366,7 @@ export function button(opts: ButtonOptions): Control {
         )
       ).name("box");
       const glyph = (
-        await resolveMarkResult(
-          text({ text: label, fontSize: 12, fill: "#333" }),
-          ctx
-        )
+        await resolveMarkResult(text({ text: label, fill: "#333" }), ctx)
       ).name("label");
       const node = await (
         await Layer({}, [box, glyph])

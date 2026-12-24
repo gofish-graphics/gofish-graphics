@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { rect } from "gofish-graphics";
 import { tree, combine, alternate } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — BeamTree (alternating nested beams).
@@ -9,56 +9,58 @@ import { initializeContainer } from "../helper";
 // swapped):
 //   dsl1 HorizontalBeamTree: X include/flatten, Y include/align → spread x
 //   dsl2 VerticalBeamTree:   X include/align,   Y include/flatten → spread y
-// Both keep parent⊇subtree on BOTH axes (X.Root include + Y.Root include), so
-// every parent rectangle GROWS to enclose its subtree → nested "beams".
-// Expressed with `alternate([spreadX, spreadY])` so the subdivision axis swaps
-// at every depth: the root lays children out in a row, those children stack
-// their children in a column, and so on. Leaves carry the size (∝ value);
-// internal nodes are unsized so their boxes wrap the children plus padding.
+// Both include the subtree on both axes, but with NEGATIVE padding across the
+// beam, so a parent spans its children along its length and they overhang it
+// across it. Expressed with `alternate` on both relations, so the axis swaps
+// at every depth: the root lays its children out in a row, they stack theirs
+// in a column.
 const meta: Meta = {
   title: "GoTree / Gallery / BeamTree",
 };
 export default meta;
 
-// rectangle nodes, colored by depth (dark root → light leaves). Leaves are
-// sized by datum — width ∝ value, a fixed tall height — so the beams are
-// proportional. Internal nodes are left UNSIZED on both axes (the nest axes)
-// so each parent box grows to wrap its subtree plus padding.
-const LEAF_W = 14; // px per unit of value
-const LEAF_H = 200; // fixed beam height
-const node = (d: any) =>
-  d.height === 0
-    ? rect({
-        w: LEAF_W * (d.data.value ?? d.width ?? 1),
-        h: LEAF_H,
-        fill: byDepth()(d),
-      })
-    : rect({ fill: byDepth()(d) });
+// Every node is a beam that crosses its children. The root is a horizontal
+// beam behind the row of its children; a depth-1 node is a vertical beam
+// behind the column of its own children. A beam is sized only across its
+// length (h for the root, w for a depth-1 node) and grows along its length to
+// span its children (nest), so its children overhang it on the other axis.
+// Sizes chosen for flare-vis: 19 beams across an 800 px row.
+const node = (d: any) => {
+  const fill = byDepth(gotreeBlues)(d);
+  if (d.depth === 0) return rect({ h: 60, fill });
+  if (d.depth === 1)
+    return d.height === 0
+      ? rect({ w: 20, h: 160, fill })
+      : rect({ w: 20, fill });
+  return rect({ w: 34, h: 22, fill, stroke: "white", strokeWidth: 1.5 });
+};
 
-const G = 8; // sibling gap
-const P = 6; // nest padding (parent box wraps its subtree on both axes)
+// The root's beam spans its row (nest x) and is centered on it (align y); a
+// depth-1 beam spans its column (nest y) and is centered on it (align x).
+const parentChild = alternate([
+  combine({
+    x: { kind: "nest", pad: 16 },
+    y: { kind: "align", alignment: "middle" },
+  }),
+  combine({
+    x: { kind: "align", alignment: "middle" },
+    y: { kind: "nest", pad: 16 },
+  }),
+]);
+// Siblings alternate the spread axis by depth: a row, then a column.
+const sibling = alternate([
+  combine({
+    x: { kind: "distribute", spacing: 20 },
+    y: { kind: "align", alignment: "middle" },
+  }),
+  combine({
+    x: { kind: "align", alignment: "middle" },
+    y: { kind: "distribute", spacing: 14 },
+  }),
+]);
 
-// parent ⊇ subtree on BOTH axes at every level → nested beams.
-const parentChild = combine({
-  x: { kind: "nest", pad: P },
-  y: { kind: "nest", pad: P },
-});
-// siblings alternate the spread axis by depth: row, then column, then row…
-const spreadX = combine({
-  x: { kind: "distribute", spacing: G },
-  y: { kind: "align", alignment: "middle" },
-});
-const spreadY = combine({
-  x: { kind: "align", alignment: "middle" },
-  y: { kind: "distribute", spacing: G },
-});
-const sibling = alternate([spreadX, spreadY]);
-
-// NOTE: gotree's reference uses asymmetric per-side negative Y.Root padding to
-// make the parent band overhang its children. GoFish nest pad is symmetric, so
-// that exact overhang nuance isn't expressible here; we use a small positive
-// pad for clean nested beams instead.
-// TODO: asymmetric per-side nest padding isn't expressible via `combine`.
+// NOTE: GoTree reaches the overhang with negative Root padding in data
+// units; here a beam is simply sized only across its length.
 export const BeamTree: StoryObj = {
   tags: ["gallery"],
   parameters: {
@@ -77,7 +79,7 @@ export const BeamTree: StoryObj = {
         parentChild,
         sibling,
       },
-      sampleTree
+      flareVis
     ).render(container);
     return container;
   },

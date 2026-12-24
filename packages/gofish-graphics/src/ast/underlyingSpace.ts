@@ -32,7 +32,8 @@ import {
 } from "./measure";
 
 export { MeasureClash, type MeasureSite } from "./measure";
-import { nice as d3Nice } from "d3-array";
+import { niceIn } from "./steps";
+import { add, constant, isConstant, type Fun } from "./fun";
 import { Cell, CycleCell, type AxisCell, type KeyCell } from "./cells";
 import { niceToCells, tickPartition, type CalendarPartition } from "./calendar";
 
@@ -48,14 +49,16 @@ export type UnderlyingSpaceKind = "continuous" | "ordinal" | "undefined";
  * Where a continuous space's local origin (its data 0) sits:
  *
  *   - `"pinned"`: the local origin IS data 0, so the data interval is the
- *     absolute data domain. Renders an absolute axis. (The old POSITION.)
+ *     absolute data domain. Renders an absolute axis.
  *   - `"free"`: the extent hangs from a baseline that nothing has placed yet.
  *     The data interval is `[−descent, ascent]` about that baseline. A parent
  *     can still pin it (a baseline align, a glued stack, the `position`
- *     operator). Renders no axis. (The old SIZE.)
+ *     operator). Renders no axis.
  *   - `"none"`: there is no origin at all, only a width. The data interval is
- *     `[0, width]`, and only differences along it mean anything. Renders a
- *     delta axis. Produced by middle-align, and absorbing. (The old DIFFERENCE.)
+ *     `[0, width]`, and only differences along it mean anything. Renders no
+ *     axis: it has no positions to name. At the render root its scale gets a
+ *     length entry in the legend instead (`lengthEntry`). Produced by
+ *     middle-align, and absorbing.
  *
  * The origin state is the whole placement fact: whether an extent has
  * committed a position (`pinned`), can still be given one (`free`), or can
@@ -103,12 +106,25 @@ export type CONTINUOUS_TYPE = {
   coordinateTransform?: CoordinateTransform;
   /** True when both sides of the 0 hold nonnegative amounts measured away from
    *  it, rather than signed values (#984's "mirrored side": magnitudes with a
-   *  side). A stack centered on a `HasMidpoint` column builds it: a Likert
-   *  chart's parts left of the center are counts too. An axis over it labels
+   *  side). A stack whose parts are all nonnegative builds it, whatever its
+   *  origin (`distributeSpaceFold`): a Likert chart's parts left of the
+   *  center are counts too. An axis over it labels
    *  each tick with its distance from 0. A union keeps it only when every
    *  part has it ({@link allMirrored}).
    *  TODO(#995): layer axis merging, a coord's declared window, and anchorAt drop it. */
   mirrored?: true;
+  /** The space's `HasVector` trait: the axis holds net amounts laid end to
+   *  end (lengths), not positions. Amounts from a baseline set it ({@link
+   *  amounts}: a size channel, an area's values), a stack keeps it when every part has it (`distributeSpaceFold`), and a
+   *  union keeps it only when every part has it ({@link allHaveVector}), so
+   *  lengths and positions on one axis are positions. A position, a
+   *  length placed at a position ({@link anchorAt}), and a glyph's width
+   *  about a data position ({@link glyphAxis}) never have it; a spread
+   *  is ordinal, and each slot keeps its own space. Held as a field, as
+   *  {@link ORDINAL_TYPE.hasOrder} holds an ordinal's `HasOrder`. Read by
+   *  `Coord.along`, which measures each offset line by its own length when
+   *  `x` has it. */
+  hasVector?: true;
   /** Set when every range placed along this axis is a CELL (a `partition`'s
    *  child spans its cell, cells.ts): the cells, in order. The axis then
    *  places cells, not points: on a time axis the row of the cells'
@@ -116,6 +132,13 @@ export type CONTINUOUS_TYPE = {
    *  (axes/elaborate.tsx). A union keeps them only when every part has them
    *  ({@link mergeCells}). */
   cells?: readonly Cell[];
+  /** The interval the content covers along this axis at each position u on
+   *  the other axis (u in that axis's data units), about the same local
+   *  origin as `dataInterval`, which is its hull. Absent, the content covers
+   *  `dataInterval` at every u, as a box does. Read it with
+   *  {@link crossSectionOf}; set it with {@link withProfile}, which never
+   *  stores a constant one. */
+  profile?: Fun<Interval>;
 };
 
 export type ORDINAL_TYPE = {
@@ -144,7 +167,7 @@ export type ORDINAL_TYPE = {
    *  has them ({@link mergeAxisCells}), as a continuous axis's cells are. */
   cells?: readonly AxisCell[];
   /** True when the keys have an order: they are the levels of a column the
-   *  chart's `schema` declares ordered (`HasOrder`), or cells, which are
+   *  data's types declare ordered (`HasOrder`), or cells, which are
    *  ordered by nature (cells of the line by their starts, parts of a cycle
    *  by the cycle). An axis puts an outer level's labels over ordered keys at
    *  the start of each run, and centers them over unordered ones
@@ -179,24 +202,36 @@ export const isCONTINUOUS = (
   space: UnderlyingSpace
 ): space is CONTINUOUS_TYPE => space.kind === "continuous";
 
-/** The space of a datum magnitude `size`: `[0, v]` with the datum's units.
- *  Free by default (its parent places its baseline); `"none"` when the mark's
- *  position is an aesthetic, so the magnitude has only a width. A size is
- *  never an instant (a span of time is a duration, and `.count()` over a
- *  time column is a count): it is in the difference unit of its values'
- *  unit ({@link differenceUnits}), on no calendar. Only a position read
- *  from a time column reads on one. */
+/** A span measured in the difference unit of values in `units`
+ *  ({@link differenceUnits}), on no calendar: a size is never an instant (a
+ *  span of time is a duration, and `.count()` over a time column is a
+ *  count). Only a position read from a time column reads on one. */
+const spanSpace = (
+  dataInterval: Interval,
+  origin: "free" | "none",
+  units: UnitRecord | undefined
+): CONTINUOUS_TYPE =>
+  CONTINUOUS(dataInterval, origin, units && differenceUnits(units));
+
+/** The space of amounts measured from a baseline, over `dataInterval` about
+ *  it, for values in `units`: a bar's length, or an area's values from its
+ *  baseline. Free by default (its parent places the baseline); `"none"` when
+ *  the mark's position is an aesthetic, so it has only a width. Amounts are
+ *  lengths, so the space has {@link CONTINUOUS_TYPE.hasVector}. The one
+ *  constructor of such a space ({@link magnitude} is a datum size's). */
+export const amounts = (
+  dataInterval: Interval,
+  units: UnitRecord | undefined,
+  origin: "free" | "none" = "free"
+): CONTINUOUS_TYPE => withVector(spanSpace(dataInterval, origin, units));
+
+/** The space of a datum magnitude `size`: `[0, v]` in the datum's units, as
+ *  {@link amounts}. */
 export const magnitude = (
   size: MaybeValue<number | undefined>,
   origin: "free" | "none" = "free"
-): CONTINUOUS_TYPE => {
-  const units = valueUnits(size);
-  return CONTINUOUS(
-    interval(0, getValue(size)!),
-    origin,
-    units && differenceUnits(units)
-  );
-};
+): CONTINUOUS_TYPE =>
+  amounts(interval(0, getValue(size)!), valueUnits(size), origin);
 
 /** The units of a difference of two values in units `r`: in the unit the
  *  declared unit names as its `difference`, on no calendar. A difference of
@@ -273,16 +308,33 @@ export const isOneValue = (
 
 /** The axis a space renders over its data interval, one read of its origin
  *  state: a pinned space has data coordinates, so it renders an `"absolute"`
- *  axis; an origin-less one has only differences, so it renders a `"delta"`
- *  axis; a free magnitude, still waiting for its parent to place it, renders
- *  none (undefined), and neither does a non-continuous space. */
+ *  axis. Every other space renders none (undefined): a free magnitude is
+ *  still waiting for its parent to place it, an origin-less one has only
+ *  widths and no positions for an axis to name (its scale gets a length
+ *  entry in the legend instead), and a non-continuous space has no interval. */
 export const axisOver = (
   space: UnderlyingSpace | undefined
-): "absolute" | "delta" | undefined =>
+): "absolute" | undefined =>
+  domainOver(space) === "positions" ? "absolute" : undefined;
+
+/** The kind of scale a space is, read off its origin state, and so the
+ *  guide it gets. A pinned space is a POSITION scale, `"positions"`: its
+ *  data has places in the plot (`px(d) = σ·d + originPx`), so it is drawn
+ *  in place, as an axis ({@link axisOver}). An origin-less space is a
+ *  LENGTH scale, `"widths"`: it has a scale factor σ and no origin, so its
+ *  data has no place in the plot, only lengths, and it is drawn aside, as
+ *  an entry in the legend (`KeyedDomains.lengthScales`), as a color scale
+ *  is. Undefined for a free magnitude (until its scope places it,
+ *  {@link placeBaseline}) and a non-continuous space. The keyed domains are
+ *  keyed by the same read (`domainId` in keyedDomains.ts), and a scope
+ *  widens widths centered (`widenTo`). */
+export const domainOver = (
+  space: UnderlyingSpace | undefined
+): "positions" | "widths" | undefined =>
   originIs(space, "pinned")
-    ? "absolute"
+    ? "positions"
     : originIs(space, "none")
-      ? "delta"
+      ? "widths"
       : undefined;
 
 /** A space as its scope root places it. A scope root seats a free space's
@@ -300,20 +352,19 @@ export const placeBaseline = <T extends UnderlyingSpace | undefined>(
 export const dataWidth = (space: CONTINUOUS_TYPE): number =>
   intervalWidth(space.dataInterval);
 
-/** Where a difference axis over `content` (a space with no data 0) spans
- *  its niced width `niced` in the content's frame. That frame measures
- *  widths from the content's start, wherever its interval starts (an
- *  overlay of a free bar below 0 and an origin-less one has a negative
- *  min), and the content sits centered in the niced width, as centering
- *  makes a difference axis: `[−slack, width − slack]`. The axis is drawn
- *  there (`elaborateDifferenceAxis`) and the plot covers it
- *  (`GoFishNode.domainSpan`). */
+/** Where the widths `wide` that a scope maps over `content` (a space with
+ *  no data 0) span in the content's frame. That frame measures widths from
+ *  the content's start, wherever its interval starts (an overlay of a free
+ *  bar below 0 and an origin-less one has a negative min), and the content
+ *  sits centered in the wider width, as centering widens it (`widenTo`):
+ *  `[−slack, width − slack]`. The plot covers it (`GoFishNode.domainSpan`),
+ *  and the legend's length entry ends at its top (`lengthEntry`). */
 export const differenceSpan = (
   content: CONTINUOUS_TYPE,
-  niced: CONTINUOUS_TYPE
+  wide: CONTINUOUS_TYPE
 ): [number, number] => {
-  const slack = (dataWidth(niced) - dataWidth(content)) / 2;
-  return [-slack, dataWidth(niced) - slack];
+  const slack = (dataWidth(wide) - dataWidth(content)) / 2;
+  return [-slack, dataWidth(wide) - slack];
 };
 
 /** What an axis ticks at, which is what a scope that draws the axis nices
@@ -348,9 +399,9 @@ export const cellPartition = (
 ): CalendarPartition | undefined => space.cells?.[0]?.calendar?.partition;
 
 /** Nice the interval a space renders an axis over (issue #659): a pinned
- *  domain's `[min, max]`, or a delta axis's width from 0, rounded outward to
- *  the axis's ticks (`ticks`): d3-nice bounds for `ticks.count` on a numeric
- *  axis, or the cells of the axis's inner row on a time axis (a calendar
+ *  domain's `[min, max]`, rounded outward to
+ *  the axis's ticks (`ticks`): round bounds for `ticks.count` on a
+ *  numeric axis, on its unit's steps ({@link spaceSteps}, `niceIn`), or the cells of the axis's inner row on a time axis (a calendar
  *  space, {@link axisTickPartition}), so a scope solved with
  *  the niced space sizes content, maps positions, and (via the same interval)
  *  ticks the axis all off ONE rounded interval. The niced claim widens by the
@@ -385,22 +436,13 @@ export const niceContinuous = <T extends UnderlyingSpace | undefined>(
   // An empty interval (min > max: a column of nulls) or a non-finite one
   // (NaN) has no ends to round, over numbers or instants alike.
   if (!isFiniteInterval(iv)) return space;
-  // An absolute axis nices its domain's ends: to round numbers, or, over
-  // instants, to cell starts of its inner row. A delta axis has only a
-  // width, which it nices from 0 so its steps are even (ticks 20, 40, …, 160
-  // rather than 20, 40, …, 140, 147). The low edge of an origin-less
-  // interval means nothing, so it stays.
+  // An axis nices its domain's ends: to round numbers, or, over instants,
+  // to cell starts of its inner row. An origin-less space draws no axis, so
+  // it has no ticks to nice to and is never niced (`axisOver`).
   const [lo, hi] =
-    axis === "absolute"
-      ? spaceZone(s) !== undefined
-        ? niceToCells(
-            iv.min,
-            iv.max,
-            axisTickPartition(s, ticks),
-            spaceZone(s)!
-          )
-        : d3Nice(iv.min, iv.max, ticks.count)
-      : [iv.min, iv.min + d3Nice(0, iv.max - iv.min, ticks.count)[1]];
+    spaceZone(s) !== undefined
+      ? niceToCells(iv.min, iv.max, axisTickPartition(s, ticks), spaceZone(s)!)
+      : niceIn(iv.min, iv.max, ticks.count, spaceSteps(s));
   return {
     ...(space as CONTINUOUS_TYPE),
     dataInterval: interval(lo, hi),
@@ -419,8 +461,41 @@ export const mirrored = (
 export const allMirrored = (spaces: CONTINUOUS_TYPE[]): boolean =>
   spaces.length > 0 && spaces.every((s) => s.mirrored === true);
 
+/** Whether `space` holds lengths ({@link CONTINUOUS_TYPE.hasVector}). */
+export const hasVector = (
+  space: UnderlyingSpace | undefined
+): space is CONTINUOUS_TYPE =>
+  space !== undefined && isCONTINUOUS(space) && space.hasVector === true;
+
+/** `space` with {@link CONTINUOUS_TYPE.hasVector}, when `when` holds; else
+ *  `space`. */
+export const withVector = <T extends CONTINUOUS_TYPE>(
+  space: T,
+  when = true
+): T => (when ? { ...space, hasVector: true } : space);
+
+/** Whether a union of `spaces` keeps {@link CONTINUOUS_TYPE.hasVector}: only
+ *  when every one has it, as {@link allMirrored}. */
+export const allHaveVector = (spaces: CONTINUOUS_TYPE[]): boolean =>
+  spaces.length > 0 && spaces.every((s) => s.hasVector === true);
+
+/** A continuous space's cross-section ({@link CONTINUOUS_TYPE.profile}): its
+ *  profile, or, for a space without one, its data interval at every u over
+ *  the whole line. Every reader asks this, so nothing asks whether a space
+ *  has a profile. */
+export const crossSectionOf = (space: CONTINUOUS_TYPE): Fun<Interval> =>
+  space.profile ?? constant(space.dataInterval);
+
+/** `space` with the cross-section `profile`, which is stored only when it is
+ *  not one interval everywhere: a constant profile is what a space without
+ *  one already means. */
+export const withProfile = <T extends CONTINUOUS_TYPE>(
+  space: T,
+  profile: Fun<Interval>
+): T => (isConstant(profile) ? space : { ...space, profile });
+
 /** Pin a continuous space with its local origin at data coordinate `at`: shift
- *  its interval by `at` and pin the origin. A free `[−descent, ascent]` lands
+ *  its interval (and its profile) by `at` and pin the origin. A free `[−descent, ascent]` lands
  *  on `[at − descent, at + ascent]`; an origin-less `[0, width]` lands its low
  *  edge at `at`; a pinned space (whose origin is data 0) moves by `at`. Used by
  *  the `position` operator. `measure` defaults to the space's own. */
@@ -428,13 +503,23 @@ export const anchorAt = (
   space: CONTINUOUS_TYPE,
   at: number,
   measure?: UnitRecord
-): CONTINUOUS_TYPE =>
-  CONTINUOUS(
+): CONTINUOUS_TYPE => {
+  const pinned = CONTINUOUS(
     interval(space.dataInterval.min + at, space.dataInterval.max + at),
     "pinned",
     measure ?? space.measure,
     space.coordinateTransform
   );
+  return space.profile === undefined
+    ? pinned
+    : {
+        ...pinned,
+        profile: add(
+          space.profile,
+          constant({ min: at, max: at }, space.profile.domain)
+        ),
+      };
+};
 
 /** An ordinal space over `domain`, titled by the grouping field `title`. */
 export const ORDINAL = (
@@ -536,8 +621,8 @@ export const withCells = <T extends CONTINUOUS_TYPE>(
  *  - calendar cells share a calendar partition (`sameCells`): an axis over
  *    calendar cells labels them all by one partition's rows.
  *
- * That is what the parts agree on, not how they were binned: a `Bin.step`
- * over two domains gives cells of one partition, and a `Bin.thresholds`
+ * That is what the parts agree on, not how they were binned: a `Binning.step`
+ * over two domains gives cells of one partition, and a `Binning.thresholds`
  * fitted to two domains may not.
  */
 export const mergeCells = (
@@ -575,8 +660,11 @@ export const pointOrMagnitude = (
   isValue(pos) ? pointAt(pos) : isValue(size) ? magnitude(size) : UNDEFINED;
 
 /** One axis of a glyph placed by its center or low edge (a text, an image).
- *  A datum size beside any position is an origin-less width, and a datum size
- *  with no position is a free magnitude. A datum position alone is a pinned
+ *  A datum size with no position is a free magnitude, and beside an
+ *  aesthetic position an origin-less one. A datum size about a datum
+ *  position is an origin-less width too, but not of amounts: the glyph
+ *  spans an interval of positions, so the space has no
+ *  {@link CONTINUOUS_TYPE.hasVector}. A datum position alone is a pinned
  *  point. With neither, the glyph's intrinsic extent is resolved at layout
  *  time, so the axis is undefined. */
 export const glyphAxis = (
@@ -584,9 +672,9 @@ export const glyphAxis = (
   size: MaybeValue<number | undefined>
 ): UnderlyingSpace => {
   if (!isValue(size)) return isValue(pos) ? pointAt(pos) : UNDEFINED;
-  return isValue(pos) || isAesthetic(pos)
-    ? magnitude(size, "none")
-    : magnitude(size);
+  if (isValue(pos))
+    return spanSpace(interval(0, getValue(size)!), "none", valueUnits(size));
+  return magnitude(size, isAesthetic(pos) ? "none" : "free");
 };
 
 /** One axis of a box placed by its data at both ends (a rect with a data
@@ -621,11 +709,10 @@ export const isPositioningSpace = (space: UnderlyingSpace): boolean =>
  *    ({@link joinUnits}).
  *  - `titles`: the quantities that title the axis, in the order they met:
  *    each column's declared quantity (`HasQuantity`), else its name.
- *  - `summands`: the quantities of the values in a declared unit, which a
- *    fold that adds the space sums (`Units.sum` in measure.ts checks their
- *    unit), so a stack checks the columns it adds, not every column its
- *    unit has met (#1197). A quantity in no declared unit passes any sum,
- *    so it is not listed.
+ *  - `summands`: the quantities of the values, which a fold that adds the
+ *    space sums (`Units.sum` in measure.ts checks their unit, and
+ *    `checkDivides` in merge.ts their merge), so a stack checks the
+ *    columns it adds, not every column its unit has met (#1197).
  */
 export type UnitRecord = {
   unit?: UnitVar;
@@ -635,8 +722,7 @@ export type UnitRecord = {
 
 /** The units of values of quantity `q`: its unit (`unitOf`: its declared
  *  unit, zone and all, else the variable of its name in the type walk's
- *  union-find), its name as the title, and `q` itself as a summand when its
- *  unit is declared. */
+ *  union-find), its name as the title (none when it has no name), and `q` itself as a summand. */
 export const quantityUnits = (
   q: Quantity | undefined
 ): UnitRecord | undefined =>
@@ -644,8 +730,8 @@ export const quantityUnits = (
     ? undefined
     : {
         unit: unitOf(q),
-        titles: [q.name],
-        ...(q.unit !== undefined ? { summands: [q] } : {}),
+        titles: q.name === undefined ? [] : [q.name],
+        summands: [q],
       };
 
 /** The units of a datum value: of the quantity it was read from; undefined
@@ -752,10 +838,21 @@ export const unitKeyOf = (
  *  instants: the zone of its unit. */
 export const spaceZone = (
   space: UnderlyingSpace | undefined
-): string | undefined => {
+): string | undefined => spaceRootUnit(space)?.zone;
+
+/** The declared unit a space's class is bound to, if any: what
+ *  {@link spaceZone} and {@link spaceSteps} read. */
+const spaceRootUnit = (space: UnderlyingSpace | undefined) => {
   const unit = space && isCONTINUOUS(space) ? space.measure?.unit : undefined;
-  return unit && rootUnit(unit)?.zone;
+  return unit && rootUnit(unit);
 };
+
+/** The steps an axis over a space ticks at: those of its unit, when its
+ *  unit is declared with steps of its own (`HasUnit.steps`); undefined for
+ *  the decimal steps. */
+export const spaceSteps = (
+  space: UnderlyingSpace | undefined
+): readonly number[] | undefined => spaceRootUnit(space)?.steps;
 
 /**
  * THE title a space gives its axis, in the SI style `Quantity (unit)`: its

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { circle, Curve } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth, sampleTree } from "../data";
+import { byDepth, flareVis, gotreeBlues } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — OrthogonalTree.
@@ -11,15 +11,21 @@ import { initializeContainer } from "../helper";
 // Every relationship distributes on BOTH axes: a parent sits up-left of its
 // subtree and each sibling steps further down-right, so the whole tree cascades
 // along a diagonal — the classic orthogonal node-link "staircase" grid.
-// Links use the `orthogonal` route: right-angle elbows bending at the
-// parent↔child midpoint (GoTree's orthogonal link, `ue`).
+// Links are curveStepBefore, which turns at the parent (a spine down the left
+// side): `Curve.orthogonal({ turn: "start" })` along x.
 const meta: Meta = {
   title: "GoTree / Gallery / OrthogonalTree",
 };
 export default meta;
 
-const node = (d: any) =>
-  circle({ r: 7, fill: byDepth()(d), stroke: "#08306b", strokeWidth: 1 });
+// Sizes chosen for flare-vis: 47 steps down a 600 px diagonal.
+const node = (d: any) => circle({ r: 4, fill: byDepth(gotreeBlues)(d) });
+
+// Parents and siblings both distribute on x and on y.
+const layout = combine({
+  x: { kind: "distribute", spacing: 5 },
+  y: { kind: "distribute", spacing: 5 },
+});
 
 export const OrthogonalTree: StoryObj = {
   tags: ["gallery"],
@@ -36,25 +42,19 @@ export const OrthogonalTree: StoryObj = {
       {
         node,
         link: {
-          curve: Curve.orthogonal(),
-          stroke: "#90a4ae",
-          strokeWidth: 1.5,
+          // curveStepBefore: down the parent's x, then across to the child,
+          // so a parent's links share one vertical trunk.
+          curve: Curve.orthogonal({ turn: "start", bend: "x" }),
+          stroke: "#555555",
+          strokeWidth: 1,
         },
-        // parent up-left of its subtree: distribute x forward (parent at low x =
-        // left), distribute y reverse (parent at high y = top, GoFish is y-up).
-        parentChild: combine({
-          x: { kind: "distribute", spacing: 18 },
-          y: { kind: "distribute", spacing: 18 },
-        }),
-        // siblings step down-right: each later sibling further right (x forward)
-        // and lower (y reverse) → the diagonal cascade.
-        sibling: combine({
-          x: { kind: "distribute", spacing: 18 },
-          y: { kind: "distribute", spacing: 18 },
-        }),
+        // A parent sits up-left of its subtree, and each later sibling steps
+        // further down-right: the diagonal cascade.
+        parentChild: layout,
+        sibling: layout,
       },
-      sampleTree
-    ).render(container, { w: 640, h: 420 });
+      flareVis
+    ).render(container);
     return container;
   },
 };

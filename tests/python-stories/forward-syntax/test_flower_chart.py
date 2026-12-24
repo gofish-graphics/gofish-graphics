@@ -1,6 +1,6 @@
 """Equivalent of FlowerChart.stories.tsx — Forward Syntax/Flower Chart."""
 
-from gofish import Constraint, Coord, chart, layer, petal, rect, scatter, stack
+from gofish import Constraint, Coord, chart, field, layer, petal, rect, scatter, stack
 from python_stories.data import CATCH_LOCATIONS, COLORS, SEAFOOD
 
 # Fixed radius of every flower head, in pixels. The petals fan out to this
@@ -13,13 +13,21 @@ STEM_DATA = [{**d, "x": CATCH_LOCATIONS[d["lake"]]["x"]} for d in SEAFOOD]
 
 def story_default():
     # One flower head: a polar fan of petals, one per species, each as wide
-    # as that species' count. It has no data of its own, so as a nested mark
-    # it inherits each lake's rows.
+    # as that species' share of the lake's catch, so every flower is a full
+    # turn. It has no data of its own, so as a nested mark it inherits each
+    # lake's rows.
     flower = (
         chart(coord=Coord.polar(), axes=False)
-        .flow(stack(by="species", dir="x", h=FLOWER_RADIUS))
+        .flow(
+            stack(
+                by="species",
+                dir="x",
+                h=FLOWER_RADIUS,
+                size=field("count").normalize(),
+            )
+        )
         # TODO(#1111): lighten the petals, as the low-level version did.
-        .mark(petal(w="count", fill="species"))
+        .mark(petal(fill="species"))
     )
 
     # One plant per lake, planted at the lake's x location: a thin green stem

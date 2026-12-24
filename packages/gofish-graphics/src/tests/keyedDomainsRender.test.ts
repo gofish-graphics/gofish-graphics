@@ -10,7 +10,6 @@
 import { Rect as rect } from "../ast/shapes/rect";
 import { Text } from "../ast/shapes/text";
 import { layer } from "../ast/graphicalOperators/layer";
-import { stackX } from "../ast/graphicalOperators/stackX";
 import { spreadX } from "../ast/graphicalOperators/spreadX";
 import { Constraint } from "../ast/constraints";
 import { toDisplayList } from "../ast/displayList/toDisplayList";
@@ -25,6 +24,7 @@ import {
   rect as rectMark,
   Unit,
   Trait,
+  typed,
 } from "../lib";
 import { check, items, report, type Item } from "./testHelpers";
 
@@ -96,10 +96,10 @@ async function main() {
     ];
     const Day = Unit("day", { traits: [Trait.summable()] });
     // No axes, so the plot is the whole canvas (#1032).
-    const dl = await chart(tasks, {
-      axes: false,
-      schema: { start: Day, width: Day },
-    })
+    const dl = await chart(
+      typed(tasks, { values: { start: Day, width: Day } }),
+      { axes: false }
+    )
       .flow(scatter({ by: "id", x: "start" }))
       .mark(rectMark({ w: "width", h: 10, fill: "green" }))
       .toDisplayList({ w: 200, h: 50 });
@@ -118,10 +118,10 @@ async function main() {
   console.log("# a literal size reports a fixed pixel claim");
   {
     // A 100 px box of data beside a rect of 50 data units, in one 200 px
-    // stack: the box takes its 100 px, so σ solves 100 + 50σ = 200 and the
+    // row: the box takes its 100 px, so σ solves 100 + 50σ = 200 and the
     // rect is 100 px wide. Before, the box passed its content's σ claim up,
-    // so the stack solved (10 + 50)σ = 200 and the rect was 167 px wide.
-    const node = (stackX as any)({ spacing: 0, alignment: "start" }, [
+    // so the row solved (10 + 50)σ = 200 and the rect was 167 px wide.
+    const node = (spreadX as any)({ spacing: 0, alignment: "start" }, [
       (layer as any)({ w: 100, h: 20 }, [
         (rect as any)({ w: v(10), h: 20, fill: "red" }),
       ]),
@@ -185,7 +185,8 @@ async function main() {
     // The second tier is a chart of its own data. Every tier is the chart's
     // content, so the chart draws one y axis, over 0..1.4, and the tier
     // draws none. Before, the tier was a sibling of the content and drew a
-    // second axis over the first: 2 x 15 ticks.
+    // second axis over the first: 2 x 15 ticks. In 160 px the axis thins its
+    // ticks to steps of 0.2: 8 ticks.
     const rows = [
       { item: "p", value: 1.1 },
       { item: "q", value: 0.3 },
@@ -203,7 +204,7 @@ async function main() {
       )
       .toDisplayList({ w: 400, h: 400 });
     const axis = yAxisOf(dl);
-    check("the chart draws one y axis", axis?.ticks === 15, axis?.ticks);
+    check("the chart draws one y axis", axis?.ticks === 8, axis?.ticks);
     const tall = byFill(dl, "steelblue").sort((p, q) => p.y! - q.y!)[0];
     check(
       "the bars map with the axis",
@@ -266,7 +267,7 @@ async function main() {
       });
     const alone = await inFrame(base());
     const layered = await inFrame(
-      base().layer(chart(selectAll("wedges")).mark(rectMark({ w: 1, h: 1 })))
+      base().layer(chart(selectAll("wedges")).mark(rectMark({ w: 0, h: 0 })))
     );
     check(
       "a layered coord chart keeps its padding",

@@ -11,6 +11,7 @@
 
 import {
   COMBINATOR_MARK_TYPES,
+  DIST_FAMILIES,
   LEAF_MARK_TYPES,
   OPERATOR_TYPES,
   type ChannelValue,
@@ -33,16 +34,23 @@ import {
 import {
   decodeNonFinite,
   isNonFiniteNumberIR,
+  isPlainObject,
   isTaggedInfinity,
 } from "./nonFinite.js";
 import {
+  firstFitOf,
+  isChoiceBranch,
   AUTHORED_REFS,
-  BIN_KINDS,
+  BINNING_KINDS,
+  CONSTRAINTS,
+  DESCRIPTOR_TABLES,
+  optionsRequired,
   taggedBranches,
   LABEL_OPTIONS,
   OPTION_TYPES,
   acceptedFields,
   isFlowStepMark,
+  type ConstructDescriptor,
   MARK_BASE_FIELDS,
   t,
   type FieldGroup,
@@ -163,7 +171,7 @@ function walkChart(
   // Chart-level options (`CHART_OPTIONS`), checked like every declared
   // object: typed values, no unknown keys.
   optionalField(node, "options", path, ctx, (v, p) =>
-    walkFieldType(t.ref("ChartOptions"), v, p, ctx)
+    walkFieldType(t.choosable(t.ref("ChartOptions")), v, p, ctx)
   );
   optionalField(node, "zOrder", path, ctx, expectNumber);
   optionalField(node, "hidden", path, ctx, (v, p) =>
@@ -215,7 +223,30 @@ function walkLayerChain(
   rejectUnknown(node, ["type", "tiers", "origin", "meta"], path, ctx);
 }
 
+/** The traits of a value's column type whose shape the IR declares
+ *  ({@link TableRef}): `HasMerge`, its `merge` (one Merge for every key, or a
+ *  record of them by key name), and `HasPer`, the column its `per` names. */
+const VALUE_TRAIT_TYPES = {
+  HasMerge: t.object({
+    merge: {
+      type: t.union(t.ref("Merge"), t.record(t.ref("Merge"))),
+      required: true,
+    },
+  }),
+  HasPer: t.object({ per: { type: t.string, required: true } }),
+};
+
 function walkData(node: unknown, path: string, ctx: Context): void {
+  if (Array.isArray(node)) {
+    // A list of `selectAll(...)`s.
+    if (node.length === 0)
+      ctx.errors.push({
+        path,
+        message: "a list of selections has at least one",
+      });
+    node.forEach((item, i) => walkSelectAll(item, `${path}[${i}]`, ctx));
+    return;
+  }
   if (!isObject(node)) {
     ctx.errors.push({ path, message: "expected object" });
     return;
@@ -230,7 +261,26 @@ function walkData(node: unknown, path: string, ctx: Context): void {
             message: `names table ${JSON.stringify(v)}, which the document's tables do not hold`,
           });
       });
-      rejectUnknown(node, ["type", "id"], path, ctx);
+      for (const group of ["keys", "values"])
+        optionalField(node, group, path, ctx, (v, p) => {
+          expectObject(v, p, ctx);
+          if (isObject(v))
+            for (const [column, type] of Object.entries(v)) {
+              expectObject(type, `${p}.${column}`, ctx);
+              // A value's merges and its `per` have a shape the IR knows;
+              // the rest of a column type is the JS side's to check.
+              if (isObject(type))
+                for (const [trait, record] of Object.entries(VALUE_TRAIT_TYPES))
+                  if (type[trait] !== undefined)
+                    walkFieldType(
+                      record,
+                      type[trait],
+                      `${p}.${column}.${trait}`,
+                      ctx
+                    );
+            }
+        });
+      rejectUnknown(node, ["type", "id", "keys", "values"], path, ctx);
       return;
     case "select":
       walkSelectRef(node, path, ctx);
@@ -238,10 +288,18 @@ function walkData(node: unknown, path: string, ctx: Context): void {
     case "previous-tier":
       rejectUnknown(node, ["type"], path, ctx);
       return;
+    case "domain":
+      expectField(node, "field", path, ctx, (v, p) => expectString(v, p, ctx));
+      for (const reading of ["ticks", "sample"])
+        optionalField(node, reading, path, ctx, (v, p) =>
+          expectNumber(v, p, ctx)
+        );
+      rejectUnknown(node, ["type", "field", "ticks", "sample"], path, ctx);
+      return;
     default:
       ctx.errors.push({
         path: `${path}.type`,
-        message: `data type must be "table" | "select" | "previous-tier", got ${JSON.stringify(
+        message: `data type must be "table" | "select" | "previous-tier" | "domain", got ${JSON.stringify(
           node.type
         )}`,
       });
@@ -284,6 +342,15 @@ function walkDescriptorFields(
   }
   rejectUnknown(node, [...callerKeys, ...Object.keys(fields)], path, ctx);
 }
+
+/** The field types whose values are never objects. */
+const SCALAR_KINDS: ReadonlySet<FieldType["kind"]> = new Set([
+  "number",
+  "string",
+  "enum",
+  "boolean",
+  "literal",
+]);
 
 /** Whether `value` is of the JSON kind a field type takes (a number, a
  *  string, an object, ...), whatever its finer constraints. A channel, a
@@ -352,16 +419,14 @@ function walkFieldType(
       return;
     case "literal":
       if (value !== type.value)
-        fail(
-          `expected ${JSON.stringify(type.value)}, got ${JSON.stringify(value)}`
-        );
+        fail(`expected ${JSON.stringify(type.value)}, got ${shown(value)}`);
       return;
     case "any":
       return;
     case "enum":
       if (typeof value !== "string" || !type.values.includes(value)) {
         fail(
-          `expected one of ${type.values.map((v) => JSON.stringify(v)).join(", ")}, got ${JSON.stringify(value)}`
+          `expected one of ${type.values.map((v) => JSON.stringify(v)).join(", ")}, got ${shown(value)}`
         );
       }
       return;
@@ -372,12 +437,36 @@ function walkFieldType(
       walkRefType(type.name, value, path, ctx);
       return;
     case "union": {
+      // A `firstFit` choice (`t.choosable`) is told by its tag: a value
+      // tagged `type: "firstFit"` is checked as the choice, and any other
+      // value against the other branches.
+      const choice = type.options.find(isChoiceBranch);
+      if (choice !== undefined) {
+        if (isObject(value) && value.type === "firstFit") {
+          walkFieldType(choice, value, path, ctx);
+        } else {
+          const rest = type.options.filter((b) => !isChoiceBranch(b));
+          walkFieldType(
+            rest.length === 1 ? rest[0] : { kind: "union", options: rest },
+            value,
+            path,
+            ctx
+          );
+        }
+        return;
+      }
       // A tagged union (every branch an object whose `kind` is a literal, or
       // every branch a ref tagged by its `type`, as `field(...)` and
       // `struct(...)` are): the value's tag picks the one branch to check it
       // against, as the Python generator's `_to_wire` does, so an unknown
-      // tag and a bad param each get their own message.
-      const tagged = taggedBranches(type.options);
+      // tag and a bad param each get their own message. An object is
+      // matched against the union's branches that can hold one, so a union
+      // of a name and tagged objects (`by`) still dispatches on the tag.
+      const tagged = taggedBranches(
+        isObject(value)
+          ? type.options.filter((b) => !SCALAR_KINDS.has(b.kind))
+          : type.options
+      );
       if (tagged !== null) {
         const { key, byTag } = tagged;
         if (!isObject(value)) {
@@ -414,9 +503,7 @@ function walkFieldType(
         ctx.errors.push(...ofKind[0].errors);
         return;
       }
-      fail(
-        `value did not match any of the expected shapes: ${JSON.stringify(value)}`
-      );
+      fail(`value did not match any of the expected shapes: ${shown(value)}`);
       return;
     }
     case "array":
@@ -498,7 +585,7 @@ function walkOrThrow(
  * Check a strategy against its family in `STRATEGIES`: a known `kind`, and
  * only that kind's params, each of its declared type. Throws the first
  * problem, naming `where` the strategy was written
- * (`"treemap({ tile })"`). This is the one check a strategy gets on the JS
+ * (`"tile({ tiling })"`). This is the one check a strategy gets on the JS
  * side, wherever it came from (a family member, a hand-written object, or
  * Python IR; a kind used bare is read as its value where the option
  * entered); the validator runs the same walk over a whole document.
@@ -531,35 +618,35 @@ export function checkOption(
 }
 
 /**
- * Check the `Bin` strategy of `struct({ x, y }).bin(b)`, which takes the
- * kinds that divide a plane (`Bin.hex`, `Bin.voronoi`). A kind that cuts one
- * field's line (`Bin.step`) throws, naming `field(x).bin`; anything else is
+ * Check the `Binning` strategy of `struct({ x, y }).bin(b)`, which takes the
+ * kinds that divide a plane (`Binning.hex`, `Binning.voronoi`). A kind that cuts one
+ * field's line (`Binning.step`) throws, naming `field(x).bin`; anything else is
  * checked as {@link checkStrategy} checks it.
  */
-export function checkStructBin(v: unknown, where: string): void {
+export function checkStructBinning(v: unknown, where: string): void {
   const kind = isObject(v) ? v.kind : undefined;
-  if ((BIN_KINDS.field as readonly unknown[]).includes(kind))
+  if ((BINNING_KINDS.field as readonly unknown[]).includes(kind))
     throw new Error(
-      `[gofish] ${where}: Bin.${kind} bins one field. Bin each field with ` +
-        `field(x).bin(Bin.${kind}(...)); struct({ x, y }).bin takes ` +
-        `Bin.hex({ radius }) or Bin.voronoi({ seeds }).`
+      `[gofish] ${where}: Binning.${kind} bins one field. Bin each field with ` +
+        `field(x).bin(Binning.${kind}(...)); struct({ x, y }).bin takes ` +
+        `Binning.hex({ radius }) or Binning.voronoi({ seeds }).`
     );
-  checkStrategy("Bin", v, where);
+  checkStrategy("Binning", v, where);
 }
 
 /**
- * Check the partition of `field(x).bin(p)`: a Calendar kind or a `Bin` kind
- * that cuts one field's line (`OPTION_TYPES.Partition`). A `Bin` kind that
- * divides a plane (`Bin.hex`) throws, naming `struct({ x, y }).bin`.
+ * Check the partition of `field(x).bin(p)`: a Calendar kind or a `Binning` kind
+ * that cuts one field's line (`OPTION_TYPES.Partition`). A `Binning` kind that
+ * divides a plane (`Binning.hex`) throws, naming `struct({ x, y }).bin`.
  */
 export function checkPartition(v: unknown, where: string): void {
   const kind = isObject(v) ? v.kind : undefined;
-  if ((BIN_KINDS.struct as readonly unknown[]).includes(kind))
+  if ((BINNING_KINDS.struct as readonly unknown[]).includes(kind))
     throw new Error(
-      `[gofish] ${where}: Bin.${kind} bins two fields together into cells ` +
-        `of the plane. Bin them with struct({ x, y }).bin(Bin.${kind}(...)); ` +
-        `field(x).bin takes Bin.step(size), Bin.thresholds(countOrEdges), ` +
-        `Bin.quantiles(countOrProbabilities), ` +
+      `[gofish] ${where}: Binning.${kind} bins two fields together into cells ` +
+        `of the plane. Bin them with struct({ x, y }).bin(Binning.${kind}(...)); ` +
+        `field(x).bin takes Binning.step(size), Binning.thresholds(countOrEdges), ` +
+        `Binning.quantiles(countOrProbabilities), ` +
         `or a Calendar value.`
     );
   walkOrThrow(
@@ -567,8 +654,8 @@ export function checkPartition(v: unknown, where: string): void {
     v,
     where,
     `Make one with a Calendar value (Calendar.month, ` +
-      `Calendar.hour({ every: 6 }), ...), Bin.step(size), ` +
-      `Bin.thresholds(countOrEdges), or Bin.quantiles(countOrProbabilities).`
+      `Calendar.hour({ every: 6 }), ...), Binning.step(size), ` +
+      `Binning.thresholds(countOrEdges), or Binning.quantiles(countOrProbabilities).`
   );
 }
 
@@ -628,6 +715,18 @@ function walkRefType(
     case "NodeSelectionIR":
       walkNodeSelection(value, path, ctx);
       return;
+    case "SelectRefIR":
+      if (isObject(value) && value.type === "select")
+        walkSelectRef(value, path, ctx);
+      else
+        ctx.errors.push({
+          path,
+          message: 'expected a selection ({ type: "select", layer })',
+        });
+      return;
+    case "MarkIR":
+      walkMark(value, path, ctx);
+      return;
     case "BridgeLambdaSentinel":
       if (!isObject(value) || typeof value.__gofish_lambda !== "string") {
         ctx.errors.push({
@@ -655,6 +754,41 @@ function walkRefType(
       return;
     case "StructAccessor":
       walkStructAccessor(value, path, ctx);
+      return;
+    case "UnitValue":
+      // On the wire a unit value is tagged "unitValue"; as JS authors it
+      // (`Tone("accent")`) it is a datum value that records its unit, as
+      // a channel takes it (`walkChannelValue`).
+      if (isObject(value) && value.type === "datum" && "fieldType" in value)
+        return;
+      if (!isObject(value) || value.type !== "unitValue") {
+        ctx.errors.push({
+          path,
+          message: `expected a value of a unit (Tone("accent")), got ${JSON.stringify(value)}`,
+        });
+        return;
+      }
+      walkChannelValue(value, path, ctx);
+      return;
+    case "DistAccessor":
+      if (!isObject(value) || value.type !== "dist") {
+        ctx.errors.push({
+          path,
+          message: `expected a distribution (Dist.normal(...).bin(p)), got ${JSON.stringify(value)}`,
+        });
+        return;
+      }
+      walkDistAccessor(value, path, ctx);
+      return;
+    case "DatumValue":
+      if (!isObject(value) || value.type !== "datum") {
+        ctx.errors.push({
+          path,
+          message: `expected a datum(v) value, got ${JSON.stringify(value)}`,
+        });
+        return;
+      }
+      walkDatumValue(value, path, ctx);
       return;
     case "ChunkKey":
       if (!isObject(value) || value.type !== "chunk") {
@@ -716,14 +850,29 @@ function walkOperator(node: unknown, path: string, ctx: Context): void {
   );
 }
 
-/** `SelectRefIR`: `{ type: "select", layer, mode? }`, the nodes of a named
- *  layer, as chart data and inside an option. */
+/** `SelectRefIR`: `{ type: "select", layer, path?, mode? }`, the nodes of a
+ *  named layer, as chart data and inside an option. */
 function walkSelectRef(
   node: Record<string, unknown>,
   path: string,
   ctx: Context
 ): void {
-  expectField(node, "layer", path, ctx, expectString);
+  expectField(node, "layer", path, ctx, expectNameOrToken);
+  optionalField(node, "path", path, ctx, (v, p) => {
+    if (
+      !Array.isArray(v) ||
+      !v.every((s) => typeof s === "string" || Number.isInteger(s))
+    )
+      ctx.errors.push({
+        path: p,
+        message: "a path is a list of names and positions (whole numbers)",
+      });
+    else if (node.mode !== "all")
+      ctx.errors.push({
+        path: p,
+        message: 'only a selectAll (mode "all") has a path',
+      });
+  });
   optionalField(node, "mode", path, ctx, (v, p) => {
     if (v !== "one" && v !== "all")
       ctx.errors.push({
@@ -731,7 +880,25 @@ function walkSelectRef(
         message: `mode must be "one" | "all", got ${JSON.stringify(v)}`,
       });
   });
-  rejectUnknown(node, ["type", "layer", "mode"], path, ctx);
+  rejectUnknown(node, ["type", "layer", "path", "mode"], path, ctx);
+}
+
+/** A `SelectRefIR` of every node (`selectAll(name)`). */
+function walkSelectAll(node: unknown, path: string, ctx: Context): void {
+  if (!isObject(node) || node.type !== "select") {
+    ctx.errors.push({
+      path,
+      message:
+        'expected a selectAll selection ({ type: "select", layer, mode: "all" })',
+    });
+    return;
+  }
+  walkSelectRef(node, path, ctx);
+  if (node.mode !== "all")
+    ctx.errors.push({
+      path: `${path}.mode`,
+      message: `a selection of nodes takes every node of its layer: mode must be "all", got ${JSON.stringify(node.mode)}`,
+    });
 }
 
 /** `NodeSelectionIR`: a list of `ref` marks, or a `select` of every node of
@@ -749,12 +916,7 @@ function walkNodeSelection(value: unknown, path: string, ctx: Context): void {
     return;
   }
   if (isObject(value) && value.type === "select") {
-    walkSelectRef(value, path, ctx);
-    if (value.mode !== "all")
-      ctx.errors.push({
-        path: `${path}.mode`,
-        message: `a selection of nodes takes every node of its layer: mode must be "all", got ${JSON.stringify(value.mode)}`,
-      });
+    walkSelectAll(value, path, ctx);
     return;
   }
   ctx.errors.push({
@@ -777,6 +939,45 @@ function walkTranslate(node: unknown, path: string, ctx: Context): void {
   optionalField(node, "x", path, ctx, expectNumber);
   optionalField(node, "y", path, ctx, expectNumber);
   rejectUnknown(node, ["x", "y"], path, ctx);
+}
+
+/** A `datum(v)` value's `offset` and `colorOps`: a channel value's datum
+ *  branch, and a `t.ref("DatumValue")`. */
+function walkDatumValue(
+  obj: Record<string, unknown>,
+  path: string,
+  ctx: Context
+): void {
+  if (obj.offset !== undefined && !isIRNumber(obj.offset)) {
+    ctx.errors.push({
+      path: `${path}.offset`,
+      message: 'datum "offset" must be a number (post-scale pixel offset)',
+    });
+  }
+  if (obj.colorOps !== undefined) {
+    if (!Array.isArray(obj.colorOps)) {
+      ctx.errors.push({
+        path: `${path}.colorOps`,
+        message: 'datum "colorOps" must be an array of color transforms',
+      });
+    } else {
+      obj.colorOps.forEach((c, i) => {
+        const cop = c as Record<string, unknown>;
+        if (cop?.op !== "lighten" && cop?.op !== "darken") {
+          ctx.errors.push({
+            path: `${path}.colorOps[${i}].op`,
+            message: 'colorOp "op" must be "lighten" or "darken"',
+          });
+        }
+        if (!isIRNumber(cop?.amount)) {
+          ctx.errors.push({
+            path: `${path}.colorOps[${i}].amount`,
+            message: 'colorOp "amount" must be a number',
+          });
+        }
+      });
+    }
+  }
 }
 
 /**
@@ -813,40 +1014,28 @@ function walkChannelValue(value: unknown, path: string, ctx: Context): void {
   const obj = value as Record<string, unknown>;
   if ("__gofish_lambda" in obj) return; // Python-bridge sentinel
   if (obj.type === "datum") {
-    if (obj.offset !== undefined && !isIRNumber(obj.offset)) {
+    walkDatumValue(obj, path, ctx);
+    return;
+  }
+  if (obj.type === "unitValue") {
+    if (!isObject(obj.unit))
       ctx.errors.push({
-        path: `${path}.offset`,
-        message: 'datum "offset" must be a number (post-scale pixel offset)',
+        path: `${path}.unit`,
+        message: "a unit value's unit must be the unit's type record",
       });
-    }
-    if (obj.colorOps !== undefined) {
-      if (!Array.isArray(obj.colorOps)) {
-        ctx.errors.push({
-          path: `${path}.colorOps`,
-          message: 'datum "colorOps" must be an array of color transforms',
-        });
-      } else {
-        obj.colorOps.forEach((c, i) => {
-          const cop = c as Record<string, unknown>;
-          if (cop?.op !== "lighten" && cop?.op !== "darken") {
-            ctx.errors.push({
-              path: `${path}.colorOps[${i}].op`,
-              message: 'colorOp "op" must be "lighten" or "darken"',
-            });
-          }
-          if (!isIRNumber(cop?.amount)) {
-            ctx.errors.push({
-              path: `${path}.colorOps[${i}].amount`,
-              message: 'colorOp "amount" must be a number',
-            });
-          }
-        });
-      }
-    }
+    if (typeof obj.value !== "string" && typeof obj.value !== "number")
+      ctx.errors.push({
+        path: `${path}.value`,
+        message: "a unit value's value must be a string or a number",
+      });
     return;
   }
   if (obj.type === "field") {
     walkFieldAccessor(obj, path, ctx);
+    return;
+  }
+  if (obj.type === "dist") {
+    walkDistAccessor(obj, path, ctx);
     return;
   }
   if (obj.type === "literal") {
@@ -893,10 +1082,62 @@ function walkFieldAccessor(
 }
 
 /**
+ * A distribution (`Dist.normal({ mean, sd })`): `{ type: "dist", family,
+ * params, ops? }`, one parameter per name the family takes
+ * (`DIST_FAMILIES`), each a number, a column name or a field expression,
+ * and `ops` its members (and, as a `by` key, its `bin`).
+ */
+function walkDistAccessor(
+  obj: Record<string, unknown>,
+  path: string,
+  ctx: Context
+): void {
+  rejectUnknown(obj, ["type", "family", "params", "ops"], path, ctx);
+  const family = obj.family;
+  if (typeof family !== "string" || !Object.hasOwn(DIST_FAMILIES, family)) {
+    ctx.errors.push({
+      path: `${path}.family`,
+      message: `dist "family" must be one of ${Object.keys(DIST_FAMILIES).join(", ")}, got ${JSON.stringify(family)}`,
+    });
+    return;
+  }
+  const names = DIST_FAMILIES[family as keyof typeof DIST_FAMILIES];
+  const params = obj.params;
+  if (!isObject(params)) {
+    ctx.errors.push({
+      path: `${path}.params`,
+      message: `dist "params" must be an object of ${names.join(", ")}`,
+    });
+  } else {
+    rejectUnknown(params, [...names], `${path}.params`, ctx);
+    for (const k of names) {
+      const v = params[k];
+      const at = `${path}.params.${k}`;
+      if (v === undefined)
+        ctx.errors.push({ path: at, message: `Dist.${family} needs "${k}"` });
+      else if (isObject(v) && v.type === "field") walkFieldAccessor(v, at, ctx);
+      else if (typeof v !== "string" && !isIRNumber(v))
+        ctx.errors.push({
+          path: at,
+          message: `a dist parameter is a number, a column name or a field expression, got ${typeNameOf(v)}`,
+        });
+    }
+  }
+  if (obj.ops !== undefined) {
+    if (!Array.isArray(obj.ops))
+      ctx.errors.push({
+        path: `${path}.ops`,
+        message: 'dist "ops" must be an array when present',
+      });
+    else obj.ops.forEach((op, i) => walkFieldOp(op, `${path}.ops[${i}]`, ctx));
+  }
+}
+
+/**
  * A key built from two fields (`struct({ x, y })`), with the cells it is
  * binned into: `{ type: "struct", fields: { x, y }, ops?: [{ op: "bin",
- * partition }] }`, the partition a `Bin` kind that bins two fields
- * (`OPTION_TYPES.StructBin`).
+ * partition }] }`, the partition a `Binning` kind that bins two fields
+ * (`OPTION_TYPES.StructBinning`).
  */
 function walkStructAccessor(value: unknown, path: string, ctx: Context): void {
   const fail = (message: string, at = path) =>
@@ -936,7 +1177,7 @@ function walkStructAccessor(value: unknown, path: string, ctx: Context): void {
         }
         rejectUnknown(op, ["op", "partition"], at, ctx);
         walkFieldType(
-          OPTION_TYPES.StructBin.type,
+          OPTION_TYPES.StructBinning.type,
           op.partition,
           `${at}.partition`,
           ctx
@@ -960,7 +1201,26 @@ const FIELD_OP_NAMES = [
   "median",
   "count",
   "distinct",
+  "map",
+  "reduce",
+  "member",
 ] as const;
+
+/** The `unit` option of `map` or `reduce`: a unit's name, a unit's wire
+ *  traits (`{ HasUnit }`), or a record that mirrors the result's shape. */
+function walkUnitSpec(value: unknown, path: string, ctx: Context): void {
+  if (typeof value === "string") return;
+  if (!isObject(value)) {
+    ctx.errors.push({
+      path,
+      message: `unit must be a unit's name, a unit, or a record of units, got ${typeNameOf(value)}`,
+    });
+    return;
+  }
+  if ("HasUnit" in value) return;
+  for (const [k, v] of Object.entries(value))
+    walkUnitSpec(v, `${path}.${k}`, ctx);
+}
 
 /** One op in a `field(...)` pipeline. Rejects an unrecognized op name
  *  consistently with this validator's other enum-style checks. */
@@ -1015,13 +1275,37 @@ function walkFieldOp(value: unknown, path: string, ctx: Context): void {
       if (value.partition !== undefined)
         walkPartition(value.partition, `${path}.partition`, ctx);
       return;
+    case "map":
+    case "reduce":
+      rejectUnknown(value, ["op", "fn", "unit"], path, ctx);
+      if (!isObject(value.fn) || typeof value.fn.__gofish_lambda !== "string")
+        ctx.errors.push({
+          path: `${path}.fn`,
+          message: `${value.op} "fn" must be a Python function's bridge handle ({ __gofish_lambda })`,
+        });
+      if (value.unit !== undefined)
+        walkUnitSpec(value.unit, `${path}.unit`, ctx);
+      return;
+    case "member":
+      rejectUnknown(value, ["op", "name", "args"], path, ctx);
+      if (typeof value.name !== "string")
+        ctx.errors.push({
+          path: `${path}.name`,
+          message: `member "name" must be a string`,
+        });
+      if (value.args !== undefined && !Array.isArray(value.args))
+        ctx.errors.push({
+          path: `${path}.args`,
+          message: `member "args" must be an array when present`,
+        });
+      return;
     default:
       // reverse/dropNulls/normalize/sum/mean/median/count/distinct carry no extra fields.
       return;
   }
 }
 
-/** A `bin` op's partition: a Calendar value or a `Bin` kind that bins one
+/** A `bin` op's partition: a Calendar value or a `Binning` kind that bins one
  *  field (`OPTION_TYPES.Partition`, one tagged union), or a product of
  *  Calendar values (a list of two or more). Which levels a product may
  *  combine is the renderer's check (`checkBinStep` in gofish-graphics'
@@ -1058,6 +1342,10 @@ function walkMark(node: unknown, path: string, ctx: Context): void {
     walkRefMark(node, path, ctx);
     return;
   }
+  if (t === "firstFit") {
+    walkFieldType(FIRST_FIT_MARK, node, path, ctx);
+    return;
+  }
   if (t === "offset") {
     walkOffsetMark(node, path, ctx);
     return;
@@ -1089,6 +1377,9 @@ function walkMark(node: unknown, path: string, ctx: Context): void {
     message: `unrecognized mark type ${JSON.stringify(t)}`,
   });
 }
+
+/** A `firstFit` choice among marks. */
+const FIRST_FIT_MARK = firstFitOf(t.ref("MarkIR"));
 
 /** The `MARK_BASE_FIELDS` a mark node of each kind carries beside its own
  *  keys. `name` is not among them: a mark's name may be a hygienic-name token,
@@ -1234,22 +1525,7 @@ function walkCombinatorMark(
       message: `combinator mark type must be one of ${COMBINATOR_MARK_TYPES.join(", ")}`,
     });
   }
-  optionalField(node, "options", path, ctx, (v, p) => {
-    if (!isObject(v)) {
-      ctx.errors.push({
-        path: p,
-        message: `expected object, got ${typeNameOf(v)}`,
-      });
-      return;
-    }
-    walkDescriptorFields(
-      v,
-      p,
-      ctx,
-      acceptedFields("combinator-mark", node.type as string) ?? {},
-      []
-    );
-  });
+  walkNestedOptions("combinator-mark", node, path, ctx);
   expectField(node, "children", path, ctx, (v, p) =>
     walkArray(v, p, ctx, walkMark)
   );
@@ -1372,17 +1648,12 @@ function walkConstraint(node: unknown, path: string, ctx: Context): void {
     return;
   }
   const t = node.type;
-  if (
-    t !== "align" &&
-    t !== "distribute" &&
-    t !== "position" &&
-    t !== "nest" &&
-    t !== "zAbove" &&
-    t !== "zBelow"
-  ) {
+  if (typeof t !== "string" || !Object.hasOwn(CONSTRAINTS, t)) {
     ctx.errors.push({
       path: `${path}.type`,
-      message: `constraint type must be "align" | "distribute" | "position" | "nest" | "zAbove" | "zBelow"`,
+      message: `constraint type must be ${Object.keys(CONSTRAINTS)
+        .map((k) => JSON.stringify(k))
+        .join(" | ")}`,
     });
     return;
   }
@@ -1396,27 +1667,58 @@ function walkConstraint(node: unknown, path: string, ctx: Context): void {
       });
     }
   });
-  if (t === "nest") {
-    // nest options: per-axis padding `{ x?: number, y?: number }`, at least
-    // one axis present. (The space-fold / centering direction is resolved
-    // engine-side; the IR carries only the padding.)
-    expectField(node, "options", path, ctx, (v, p) => {
-      expectObject(v, p, ctx);
-      if (!isObject(v)) return;
-      optionalField(v, "x", p, ctx, expectNumber);
-      optionalField(v, "y", p, ctx, expectNumber);
-      if (v.x === undefined && v.y === undefined) {
-        ctx.errors.push({
-          path: p,
-          message: "nest options must specify at least one of x, y",
-        });
-      }
-      rejectUnknown(v, ["x", "y"], p, ctx);
-    });
-  } else {
-    optionalField(node, "options", path, ctx, expectObject);
-  }
+  walkNestedOptions("constraint", node, path, ctx);
   rejectUnknown(node, ["type", "refs", "options"], path, ctx);
+}
+
+/** The `options` of a construct that nests its options there (a combinator
+ *  mark, a constraint), checked against `acceptedFields(kind, type)`. They
+ *  may be left out unless a field is required (`optionsRequired`). */
+function walkNestedOptions(
+  kind: "combinator-mark" | "constraint",
+  node: Record<string, unknown>,
+  path: string,
+  ctx: Context
+): void {
+  const type = node.type as string;
+  if (node.options === undefined || node.options === null) {
+    if (optionsRequired(kind, type))
+      ctx.errors.push({
+        path: `${path}.options`,
+        message: 'required field "options" is missing',
+      });
+    return;
+  }
+  const options = node.options;
+  const p = `${path}.options`;
+  if (!isObject(options)) {
+    ctx.errors.push({
+      path: p,
+      message: `expected object, got ${typeNameOf(options)}`,
+    });
+    return;
+  }
+  walkDescriptorFields(options, p, ctx, acceptedFields(kind, type) ?? {}, []);
+  if (Object.hasOwn(DESCRIPTOR_TABLES[kind], type))
+    walkRequireOneOf(DESCRIPTOR_TABLES[kind][type], options, p, ctx);
+}
+
+/** A construct's `requireOneOf`: its options give at least one of those
+ *  fields. A null field is not given, as the field walk treats it. */
+function walkRequireOneOf(
+  d: ConstructDescriptor,
+  options: Record<string, unknown>,
+  path: string,
+  ctx: Context
+): void {
+  const oneOf = d.requireOneOf;
+  const type = d.type;
+  if (oneOf !== undefined && oneOf.every((k) => options[k] == null)) {
+    ctx.errors.push({
+      path,
+      message: `${type} options must specify at least one of ${oneOf.join(", ")}`,
+    });
+  }
 }
 
 function walkBaseFields(
@@ -1559,6 +1861,19 @@ function expectObject(value: unknown, path: string, ctx: Context): void {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `value` as an error message shows it: JSON, with an instance of a
+ *  class (an authored node or chart) shown by its class's name. Its own
+ *  `toJSON`, which may be async and reject, is never called. */
+function shown(value: unknown): string {
+  const plain = (v: unknown): unknown => {
+    if (typeof v !== "object" || v === null) return v;
+    if (Array.isArray(v)) return v.map(plain);
+    if (!isPlainObject(v)) return `<${v.constructor?.name ?? "object"}>`;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]));
+  };
+  return JSON.stringify(plain(value));
 }
 
 function typeNameOf(value: unknown): string {

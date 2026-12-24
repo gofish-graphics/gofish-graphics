@@ -10,12 +10,14 @@ import {
   allExamples,
   validate,
   checkStrategy,
-  checkStructBin,
+  checkStructBinning,
   checkPartition,
   checkOption,
   encodeIR,
   decodeNonFinite,
   FRONTEND_IR_JSON_SCHEMA,
+  COMBINATOR_MARKS,
+  acceptedFields,
   type FrontendIRDocument,
 } from "../frontend/index.js";
 import { encodeNonFinite } from "../frontend/nonFinite.js";
@@ -96,6 +98,34 @@ check(
       mark: { type: "rect" },
     },
   } as unknown as FrontendIRDocument).valid
+);
+
+check(
+  "a table reference carries the column types its rows were typed with",
+  validate({
+    irVersion: 0,
+    ir: "gofish-frontend",
+    root: {
+      type: "chart",
+      data: {
+        type: "table",
+        id: "t0",
+        values: { date: { HasUnit: { unit: "instant", zone: "UTC" } } },
+      },
+      mark: { type: "rect" },
+    },
+    tables: { t0: [] },
+  } as unknown as FrontendIRDocument).valid &&
+    !validate({
+      irVersion: 0,
+      ir: "gofish-frontend",
+      root: {
+        type: "chart",
+        data: { type: "table", id: "t0", values: { date: "USD" } },
+        mark: { type: "rect" },
+      },
+      tables: { t0: [] },
+    } as unknown as FrontendIRDocument).valid
 );
 
 check(
@@ -181,6 +211,44 @@ const doc = (root: unknown) =>
     root,
     tables: { t0: [] },
   }) as FrontendIRDocument;
+
+// A combinator's options may be left out unless it needs one of them:
+// today only `attach` does, the edge its contents go on.
+const NEEDS_OPTIONS: Record<string, string> = { attach: "at" };
+for (const type of Object.keys(COMBINATOR_MARKS)) {
+  const required = Object.entries(acceptedFields("combinator-mark", type)!)
+    .filter(([, f]) => f.required)
+    .map(([k]) => k);
+  check(
+    `a combinator ${type} requires ${NEEDS_OPTIONS[type] ?? "no option"}`,
+    required.join(", ") === (NEEDS_OPTIONS[type] ?? ""),
+    required.join(", ")
+  );
+}
+check(
+  "an attach with no `at` is rejected",
+  !validate(
+    doc({ type: "attach", __combinator: true, children: [{ type: "rect" }] })
+  ).valid
+);
+check(
+  "an attach with an `at` validates",
+  validate(
+    doc({
+      type: "attach",
+      __combinator: true,
+      options: { at: "x-end" },
+      children: [{ type: "rect" }],
+    })
+  ).valid
+);
+for (const type of ["group", "table"]) {
+  check(
+    `a combinator ${type} with no options validates (only the operator form splits by its by)`,
+    validate(doc({ type, __combinator: true, children: [{ type: "rect" }] }))
+      .valid
+  );
+}
 
 check(
   "a leaf mark, a combinator mark and a chain each accept as the root",
@@ -510,16 +578,85 @@ check(
       w: 400,
       h: 300,
       coord: { type: "polar" },
-      color: { type: "palette", values: "tableau10" },
+      scales: { species: { color: { _tag: "palette", values: "tableau10" } } },
       axes: {
         x: { title: "Year", label: { angle: 45 }, side: "end" },
         y: true,
       },
       legend: false,
       padding: 20,
-      schema: { response: { type: "ordered", levels: ["a", "b"] } },
     })
   ).valid
+);
+
+check(
+  "a scales entry's color is a Color scale: a palette of paints, or a gradient",
+  validate(
+    chartWithOptions({
+      scales: {
+        s: {
+          color: {
+            _tag: "palette",
+            values: ["red", { kind: "repeat", unit: { type: "circle", r: 2 } }],
+          },
+        },
+      },
+    })
+  ).valid &&
+    validate(
+      chartWithOptions({
+        scales: { s: { color: { _tag: "palette", values: { a: "red" } } } },
+      })
+    ).valid &&
+    validate(
+      chartWithOptions({
+        scales: { s: { color: { _tag: "gradient", stops: ["red", "blue"] } } },
+      })
+    ).valid
+);
+check(
+  "the chart color option is gone: its range is stated in scales",
+  !validate(
+    chartWithOptions({ color: { _tag: "palette", values: "tableau10" } })
+  ).valid
+);
+check(
+  "a palette with no values, or an unknown scale, is rejected",
+  !validate(chartWithOptions({ scales: { s: { color: { _tag: "palette" } } } }))
+    .valid &&
+    !validate(
+      chartWithOptions({ scales: { s: { color: { _tag: "rainbow" } } } })
+    ).valid
+);
+
+check(
+  "a scales entry takes a font range: Font.styles with em sizes, or Font.modular",
+  validate(
+    chartWithOptions({
+      scales: {
+        textStyle: {
+          font: {
+            kind: "styles",
+            styles: {
+              base: { size: 15, family: "Georgia, serif" },
+              title: { size: { type: "length", em: 1.5 }, weight: 600 },
+            },
+          },
+        },
+        depth: { font: { kind: "modular", size: 20, ratio: 0.8, min: 10 } },
+      },
+    })
+  ).valid
+);
+check(
+  "a font range of an unknown kind, or a modular with no ratio, is rejected",
+  !validate(chartWithOptions({ scales: { d: { font: { kind: "ladder" } } } }))
+    .valid &&
+    !validate(
+      chartWithOptions({
+        scales: { d: { font: { kind: "modular", size: 20 } } },
+      })
+    ).valid
 );
 
 check(
@@ -539,10 +676,23 @@ check(
 
 check("chart options must be an object", !validate(chartWithOptions(5)).valid);
 
+// `effect` takes an `Effect` strategy or a list of them; a CSS string, as
+// Python can send one, is not an effect.
 check(
-  "JSON Schema ChartIR.options refers to the generated ChartOptions $def",
-  (FRONTEND_IR_JSON_SCHEMA as any).$defs.ChartIR.properties.options.$ref ===
-    "#/$defs/ChartOptions" &&
+  "an effect is an Effect strategy or a list of them",
+  validate(chartWithOptions({ effect: { kind: "blur", radius: 2 } })).valid &&
+    validate(chart([], { type: "rect", effect: [{ kind: "grayscale" }] })).valid
+);
+check(
+  "a string effect is rejected on a chart and on a mark",
+  !validate(chartWithOptions({ effect: "blur(2px)" })).valid &&
+    !validate(chart([], { type: "rect", effect: "blur(2px)" })).valid
+);
+
+check(
+  "JSON Schema ChartIR.options is the generated ChartOptions $def or a firstFit choice of them",
+  (FRONTEND_IR_JSON_SCHEMA as any).$defs.ChartIR.properties.options.anyOf[0]
+    .$ref === "#/$defs/ChartOptions" &&
     JSON.stringify(
       Object.keys(
         (FRONTEND_IR_JSON_SCHEMA as any).$defs.ChartOptions.properties
@@ -552,11 +702,13 @@ check(
         "w",
         "h",
         "coord",
-        "color",
         "axes",
+        "grid",
         "legend",
         "padding",
-        "schema",
+        "background",
+        "scales",
+        "effect",
       ])
 );
 
@@ -580,13 +732,39 @@ check(
 );
 
 check(
-  "stack with bad anchor rejected",
-  !validate(chart([{ type: "stack", anchor: "elsewhere" }])).valid
+  "spread with a Spacing.pitch spacing accepts",
+  validate(
+    chart([
+      {
+        type: "spread",
+        dir: "y",
+        spacing: { kind: "pitch", distance: 70, at: "baseline" },
+      },
+    ])
+  ).valid
 );
 
 check(
-  "group without by is rejected",
-  !validate(chart([{ type: "group" }])).valid
+  "spread with an unknown Spacing kind rejected",
+  !validate(
+    chart([{ type: "spread", dir: "x", spacing: { kind: "contour", gap: 4 } }])
+  ).valid
+);
+
+check(
+  "group without by accepts (each row is its own group)",
+  validate(chart([{ type: "group" }])).valid
+);
+
+check(
+  "group with alignment on both axes accepts",
+  validate(chart([{ type: "group", alignment: { x: "middle", y: "start" } }]))
+    .valid
+);
+
+check(
+  "group with an unknown alignment anchor is rejected",
+  !validate(chart([{ type: "group", alignment: { x: "left" } }])).valid
 );
 
 check(
@@ -1141,20 +1319,20 @@ check(
 );
 check(
   "label: [{ accessor }] accepts (array-of-specs form)",
-  validate(chartWithLabel([{ accessor: "amount", position: "outset" }])).valid
+  validate(chartWithLabel([{ accessor: "amount", placement: "outset" }])).valid
 );
 check(
   "label: [{ accessor }, { accessor }] accepts (multiple specs)",
   validate(
     chartWithLabel([
-      { accessor: "amount", position: "outset" },
-      { accessor: "count", position: "center", fontWeight: "bold" },
+      { accessor: "amount", placement: "outset" },
+      { accessor: "count", placement: "center", font: { weight: "bold" } },
     ])
   ).valid
 );
 check(
   "label: { accessor } is rejected (bare object shorthand was dropped; must be an array)",
-  !validate(chartWithLabel({ accessor: "amount", position: "outset" })).valid
+  !validate(chartWithLabel({ accessor: "amount", placement: "outset" })).valid
 );
 check(
   "label: number is rejected (not a recognized shape)",
@@ -1321,11 +1499,11 @@ console.log("\n# Strategies");
     }
   };
   const accepts: Array<[Parameters<typeof checkStrategy>[0], unknown]> = [
-    ["Tile", { kind: "squarify" }],
-    ["Tile", { kind: "squarify", ratio: 1 }],
-    ["Tile", { kind: "squarify", ratio: undefined }],
-    ["Tile", { kind: "voronoi" }],
-    ["Tile", { kind: "voronoi", seed: 7 }],
+    ["Tiling", { kind: "squarify" }],
+    ["Tiling", { kind: "squarify", ratio: 1 }],
+    ["Tiling", { kind: "squarify", ratio: undefined }],
+    ["Tiling", { kind: "voronoi" }],
+    ["Tiling", { kind: "voronoi", seed: 7 }],
     ["Overlap", { kind: "separate", padding: 2 }],
     ["Overlap", { kind: "noise", smoothing: Infinity, randomness: "uniform" }],
     ["Overlap", { kind: "noise", smoothing: { $numberDouble: "Infinity" } }],
@@ -1333,13 +1511,23 @@ console.log("\n# Strategies");
     ["Curve", { kind: "monotone" }],
     ["Curve", { kind: "arc", direction: "down" }],
     ["Curve", { kind: "perfectArrows", bow: 0.3, padEnd: 4 }],
-    ["Bin", { kind: "step", size: 0.5 }],
-    ["Bin", { kind: "thresholds", thresholds: 20 }],
-    ["Bin", { kind: "thresholds", thresholds: [0, 5, 10] }],
-    ["Bin", { kind: "hex", radius: 1 }],
+    ["Binning", { kind: "step", size: 0.5 }],
+    ["Binning", { kind: "thresholds", thresholds: 20 }],
+    ["Binning", { kind: "thresholds", thresholds: [0, 5, 10] }],
+    ["Binning", { kind: "hex", radius: 1 }],
     ["Calendar", { kind: "month" }],
     ["Calendar", { kind: "month", every: 3 }],
     ["Calendar", { kind: "week", every: 2, start: "sunday" }],
+    ["Spacing", { kind: "box", gap: 4 }],
+    ["Spacing", { kind: "box", gap: -20 }],
+    ["Spacing", { kind: "box", gap: { type: "length", fr: 1 } }],
+    ["Spacing", { kind: "pitch", distance: 70 }],
+    ["Spacing", { kind: "pitch", distance: 70, at: "baseline" }],
+    ["Spacing", { kind: "pitch", distance: 0.42, at: "middle" }],
+    [
+      "Spacing",
+      { kind: "pitch", distance: { type: "length", percent: 10 }, at: "end" },
+    ],
   ];
   for (const [family, value] of accepts) {
     const why = thrown(family, value);
@@ -1358,12 +1546,12 @@ console.log("\n# Strategies");
         }),
         /expected object, got function/,
       ],
-      ["Tile", { kind: "strip" }, /where\.kind: unknown kind "strip"/],
-      ["Tile", "squarify", /expected object/],
-      ["Tile", { kind: "squarify", ratio: 0.5 }, /at least 1/],
-      ["Tile", { kind: "slice", ratio: 2 }, /unknown field "ratio"/],
-      ["Tile", { kind: "sliceDice" }, /unknown kind "sliceDice"/],
-      ["Tile", { kind: "voronoi", seed: NaN }, /seed/],
+      ["Tiling", { kind: "strip" }, /where\.kind: unknown kind "strip"/],
+      ["Tiling", "squarify", /expected object/],
+      ["Tiling", { kind: "squarify", ratio: 0.5 }, /at least 1/],
+      ["Tiling", { kind: "slice", ratio: 2 }, /unknown field "ratio"/],
+      ["Tiling", { kind: "sliceDice" }, /unknown kind "sliceDice"/],
+      ["Tiling", { kind: "voronoi", seed: NaN }, /seed/],
       ["Overlap", { kind: "separate", padding: -1 }, /at least 0/],
       ["Overlap", { kind: "separate", padding: Infinity }, /finite/],
       ["Overlap", { kind: "noise", randomness: "pink" }, /randomness/],
@@ -1375,12 +1563,12 @@ console.log("\n# Strategies");
       ["Curve", { type: "monotone" }, /unknown kind undefined/],
       ["Curve", { kind: "arc", direction: "left" }, /direction/],
       ["Curve", { kind: "linear", options: {} }, /unknown field "options"/],
-      ["Bin", { kind: "step", size: 0 }, /above 0/],
-      ["Bin", { kind: "step", size: Infinity }, /finite/],
-      ["Bin", { kind: "step" }, /size/],
-      ["Bin", { step: 1 }, /unknown kind undefined/],
-      ["Bin", { kind: "thresholds", thresholds: 0 }, /at least 1/],
-      ["Bin", { kind: "quantiles", quantiles: [1] }, /below 1/],
+      ["Binning", { kind: "step", size: 0 }, /above 0/],
+      ["Binning", { kind: "step", size: Infinity }, /finite/],
+      ["Binning", { kind: "step" }, /size/],
+      ["Binning", { step: 1 }, /unknown kind undefined/],
+      ["Binning", { kind: "thresholds", thresholds: 0 }, /at least 1/],
+      ["Binning", { kind: "quantiles", quantiles: [1] }, /below 1/],
       ["Calendar", { kind: "month", every: 0 }, /at least 1/],
       ["Calendar", { kind: "month", every: 1.5 }, /whole number/],
       [
@@ -1390,6 +1578,15 @@ console.log("\n# Strategies");
       ],
       ["Calendar", { kind: "weekday", every: 2 }, /unknown field "every"/],
       ["Curve", () => ({ kind: "monotone" }), /expected object, got function/],
+      ["Spacing", { kind: "contour", gap: 4 }, /unknown kind "contour"/],
+      ["Spacing", { kind: "edge", gap: 4 }, /unknown kind "edge"/],
+      ["Spacing", { kind: "box" }, /gap/],
+      ["Spacing", { kind: "pitch", at: "middle" }, /distance/],
+      ["Spacing", { kind: "pitch", distance: 4, at: "edge" }, /at/],
+      ["Spacing", { kind: "box", gap: 4, at: "middle" }, /unknown field "at"/],
+      ["Spacing", { kind: "box", gap: "4" }, /gap/],
+      ["Spacing", { kind: "box", gap: NaN }, /gap/],
+      ["Spacing", { kind: "pitch", distance: Infinity }, /distance/],
     ];
   for (const [family, value, pattern] of rejects) {
     const why = thrown(family, value);
@@ -1400,7 +1597,7 @@ console.log("\n# Strategies");
     );
   }
 
-  // A Bin kind is valid only on its key, and the error names the key that
+  // A Binning kind is valid only on its key, and the error names the key that
   // takes it.
   const errorIn = (fn: () => void): string => {
     try {
@@ -1415,26 +1612,28 @@ console.log("\n# Strategies");
     errorIn(() => checkPartition({ kind: "step", size: 1 }, "where")) === ""
   );
   check(
-    "checkStructBin accepts a struct bin",
-    errorIn(() => checkStructBin({ kind: "hex", radius: 1 }, "where")) === ""
+    "checkStructBinning accepts a struct bin",
+    errorIn(() => checkStructBinning({ kind: "hex", radius: 1 }, "where")) ===
+      ""
   );
   {
     const why = errorIn(() =>
       checkPartition({ kind: "hex", radius: 1 }, "where")
     );
     check(
-      "checkPartition rejects Bin.hex, naming struct",
-      /Bin\.hex bins two fields/.test(why) && why.includes("struct({ x, y })"),
+      "checkPartition rejects Binning.hex, naming struct",
+      /Binning\.hex bins two fields/.test(why) &&
+        why.includes("struct({ x, y })"),
       why
     );
   }
   {
     const why = errorIn(() =>
-      checkStructBin({ kind: "step", size: 1 }, "where")
+      checkStructBinning({ kind: "step", size: 1 }, "where")
     );
     check(
-      "checkStructBin rejects Bin.step, naming field",
-      /Bin\.step bins one field/.test(why) && why.includes("field(x).bin"),
+      "checkStructBinning rejects Binning.step, naming field",
+      /Binning\.step bins one field/.test(why) && why.includes("field(x).bin"),
       why
     );
   }
@@ -1460,14 +1659,14 @@ console.log("\n# Strategies");
   );
 
   // The validator walks a strategy option the same way.
-  const doc = (tile: unknown) =>
+  const doc = (tiling: unknown) =>
     ({
       irVersion: 0,
       ir: "gofish-frontend",
       root: {
         type: "chart",
         data: { type: "table", id: "t0" },
-        operators: [{ type: "treemap", tile }],
+        operators: [{ type: "tile", tiling }],
         mark: { type: "rect" },
       },
     }) as unknown as FrontendIRDocument;
@@ -1477,7 +1676,7 @@ console.log("\n# Strategies");
     !unknownKind.valid &&
       unknownKind.errors.some(
         (e) =>
-          /tile\.kind$/.test(e.path) && /unknown kind "strip"/.test(e.message)
+          /tiling\.kind$/.test(e.path) && /unknown kind "strip"/.test(e.message)
       ),
     JSON.stringify(unknownKind)
   );
@@ -1522,6 +1721,132 @@ console.log("# a .relate() operand's scope");
     !missing.valid &&
       missing.errors.filter((e) => e.path.endsWith(".scope")).length === 1,
     JSON.stringify(missing.errors)
+  );
+}
+
+console.log("# a constraint's options, as CONSTRAINTS declares them");
+{
+  const withClause = (clause: Record<string, unknown>) =>
+    ({
+      irVersion: 0,
+      ir: "gofish-frontend",
+      root: {
+        type: "layer",
+        __combinator: true,
+        children: [
+          { type: "rect", name: "a" },
+          { type: "rect", name: "b" },
+        ],
+        relate: {
+          scope: "r1",
+          clauses: [
+            {
+              ...clause,
+              refs: [
+                { type: "ref", selection: "a", scope: "r1" },
+                { type: "ref", selection: "b", scope: "r1" },
+              ],
+            },
+          ],
+        },
+      },
+    }) as unknown as FrontendIRDocument;
+  const distribute = (options: Record<string, unknown>) =>
+    validate(withClause({ type: "distribute", options }));
+  check(
+    "a distribute spacing of Spacing.pitch validates",
+    distribute({
+      dir: "y",
+      spacing: { kind: "pitch", distance: 70, at: "middle" },
+    }).valid
+  );
+  const unknownKind = distribute({
+    dir: "y",
+    spacing: { kind: "contour", gap: 4 },
+  });
+  check(
+    "a distribute spacing of an unknown Spacing kind is rejected",
+    !unknownKind.valid &&
+      unknownKind.errors.some((e) => /kind/.test(`${e.path} ${e.message}`)),
+    JSON.stringify(unknownKind.errors)
+  );
+  const unknownKey = distribute({ dir: "y", anchor: "middle" });
+  check(
+    "a distribute option the table does not declare is rejected",
+    !unknownKey.valid &&
+      unknownKey.errors.some((e) => e.path.endsWith(".options.anchor")),
+    JSON.stringify(unknownKey.errors)
+  );
+  check(
+    "a distribute without its dir is rejected",
+    !validate(withClause({ type: "distribute", options: {} })).valid
+  );
+  check(
+    "an align of a list of anchors validates",
+    validate(withClause({ type: "align", options: { x: ["middle", "start"] } }))
+      .valid
+  );
+  check(
+    "an align of an unknown anchor is rejected",
+    !validate(withClause({ type: "align", options: { x: "center" } })).valid
+  );
+  check(
+    "a nest with padding validates",
+    validate(withClause({ type: "nest", options: { x: 4 } })).valid
+  );
+  check(
+    "a nest with no padding is rejected",
+    !validate(withClause({ type: "nest", options: {} })).valid
+  );
+  for (const type of ["align", "position"]) {
+    const neither = validate(withClause({ type, options: {} }));
+    check(
+      `${type} with neither x nor y is rejected`,
+      !neither.valid &&
+        neither.errors.some((e) =>
+          e.message.includes(
+            `${type} options must specify at least one of x, y`
+          )
+        ),
+      JSON.stringify(neither.errors)
+    );
+    check(
+      `${type} with no options is rejected`,
+      !validate(withClause({ type })).valid
+    );
+    check(
+      `${type} with x: null and no y is rejected`,
+      !validate(withClause({ type, options: { x: null } })).valid
+    );
+  }
+  const datum = (v: unknown) => ({ type: "datum", datum: v });
+  check(
+    "a position at a pixel, a datum, or an interval of them validates",
+    [
+      { x: 0, y: 0, anchor: "baseline" },
+      { y: datum(50) },
+      { x: [datum(1), 40] },
+    ].every(
+      (options) => validate(withClause({ type: "position", options })).valid
+    )
+  );
+  for (const [what, x] of [
+    ["a string", "50"],
+    ["an interval of three", [0, 1, 2]],
+    ["a field", { type: "field", field: "a" }],
+  ] as const) {
+    check(
+      `a position at ${what} is rejected`,
+      !validate(withClause({ type: "position", options: { x } })).valid
+    );
+  }
+  check(
+    "a zAbove with no options validates",
+    validate(withClause({ type: "zAbove" })).valid
+  );
+  check(
+    "an unknown constraint type is rejected",
+    !validate(withClause({ type: "grid", options: {} })).valid
   );
 }
 

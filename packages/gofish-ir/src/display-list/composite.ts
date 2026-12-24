@@ -179,34 +179,3 @@ export function compositePlan(item: CompositeItem, uid: string): CompositePlan {
   def(fillId, item.fill);
   return { defs, masks: [...masks.values()], layers };
 }
-
-/** The `luminanceToAlpha` filter (`DisplayFilter`) as an SVG `<filter>` of
- *  one `feColorMatrix`: each pixel becomes black with an alpha of its
- *  luminance, computed in sRGB as a CSS mask would. A backend writes it
- *  once per render, when an item uses it ({@link usesLuminanceToAlpha}),
- *  under an id it draws from the counter its composite ids come from, so
- *  two visualizations on one page do not share it. */
-export const LUMINANCE_TO_ALPHA_FILTER = {
-  colorInterpolationFilters: "sRGB",
-  matrixType: "luminanceToAlpha",
-} as const;
-
-/** Whether any of `items`, looking inside groups and composites, is drawn
- *  under the `luminanceToAlpha` filter. */
-export function usesLuminanceToAlpha(items: readonly DisplayItem[]): boolean {
-  return items.some((item) => {
-    if (item.kind === "group")
-      return (
-        item.filter?.kind === "luminanceToAlpha" ||
-        usesLuminanceToAlpha(item.children)
-      );
-    if (item.kind === "composite")
-      return (
-        item.operands.some(
-          (o) =>
-            usesLuminanceToAlpha(o.paint) || usesLuminanceToAlpha(o.shape ?? [])
-        ) || usesLuminanceToAlpha(item.fill ?? [])
-      );
-    return false;
-  });
-}

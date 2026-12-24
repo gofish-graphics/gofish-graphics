@@ -43,9 +43,7 @@ const node = (
   children: KeyedNode[] = [],
   opts: { detached?: number[]; nested?: number[]; type?: string } = {}
 ): KeyedNode => {
-  const sets = children.map((_, i) =>
-    opts.detached?.includes(i) ? i + 1 : 0
-  );
+  const sets = children.map((_, i) => (opts.detached?.includes(i) ? i + 1 : 0));
   const plan: SharingPlan = {
     sets: [children.map(() => 0), sets],
     nested: [new Set(), new Set(opts.nested ?? [])],
@@ -125,8 +123,7 @@ withUnits(new Units(), () => {
     );
     ok(
       "without the set, values with no unit have no keyed domain",
-      table.domainOf(mini1, 1, mini1._underlyingSpace![1], false) ===
-        undefined
+      table.domainOf(mini1, 1, mini1._underlyingSpace![1], false) === undefined
     );
   }
   {
@@ -156,31 +153,66 @@ withUnits(new Units(), () => {
       table.domainOf(root, 1, root._underlyingSpace![1], true)
     );
     ok(
-      "its own interval is keyed in a frame of its own",
-      same(table.domainOf(bar, 1, bar._underlyingSpace![1], true), 0, 4)
+      "measured from its datum, it maps its unit's local domain, which holds the axis's",
+      same(table.domainOf(bar, 1, bar._underlyingSpace![1], true), 0, 20)
+    );
+  }
+  {
+    // Glyphs of counts placed at points of a timeline (another unit)
+    // share one domain of counts, the union of theirs, and start no scope.
+    const wet = node(CONTINUOUS(interval(0, 95), "free", count));
+    const dry = node(CONTINUOUS(interval(0, 7), "free", count));
+    const root = node(pinned(1900, 2000, year), [wet, dry], { nested: [0, 1] });
+    const table = KeyedDomains.build(root);
+    ok(
+      "glyphs at datums share one domain of a unit the axis does not map",
+      same(table.domainOf(dry, 1, dry._underlyingSpace![1], true), 0, 95)
+    );
+    ok(
+      "the glyphs' domain does not join the axis's",
+      same(table.domainOf(root, 1, root._underlyingSpace![1], true), 1900, 2000)
     );
   }
 
-  console.log("# keyed domains: space roots");
+  console.log("# keyed domains: coordinate transforms");
   {
-    // A coordinate transform starts a new space: the same unit inside it is
-    // another domain.
+    // A coordinate transform gives its content an origin and a range, over
+    // the domains of the scope around it: the same unit inside it is the
+    // same domain.
     const petals = node(pinned(0, 7, count));
     const flower = node(UNDEFINED, [petals], { type: "coord" });
     const stem = node(pinned(0, 50, count));
     const root = node(pinned(0, 50, count), [stem, flower]);
     const table = KeyedDomains.build(root);
     ok(
-      "a coord's children are keyed in the coord's own space",
-      same(
-        table.domainOf(petals, 1, petals._underlyingSpace![1], true),
-        0,
-        7
-      )
+      "a coord's content is drawn on its scope's domain of its unit",
+      same(table.domainOf(petals, 1, petals._underlyingSpace![1], true), 0, 50)
     );
     ok(
-      "the outer space does not see the coord's domain",
+      "the coord's content does not join the scope's domain of positions",
       same(table.domainOf(stem, 1, stem._underlyingSpace![1], true), 0, 50)
+    );
+  }
+  {
+    // Coords side by side with a unit the scope does not position share
+    // one domain of it: two pies of counts.
+    const a = node(UNDEFINED, [node(pinned(0, 20, count))], { type: "coord" });
+    const bPetals = node(pinned(0, 295, count));
+    const b = node(UNDEFINED, [bPetals], { type: "coord" });
+    const root = node(pinned(1900, 2000, year), [a, b], { detached: [0, 1] });
+    const table = KeyedDomains.build(root);
+    ok(
+      "coords share one domain of a unit",
+      same(
+        table.domainOf(
+          a.children[0] as KeyedNode,
+          1,
+          pinned(0, 20, count),
+          true
+        ),
+        0,
+        295
+      )
     );
   }
 

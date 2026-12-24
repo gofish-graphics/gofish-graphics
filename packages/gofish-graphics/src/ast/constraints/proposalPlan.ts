@@ -11,6 +11,7 @@ import { compilePlacementCoordinate } from "./placementLowering";
 import { numbers } from "../solver/arith";
 import type { UnderlyingSpace } from "../underlyingSpace";
 import { mapsDomain, type Extent } from "../extent";
+import { DEFAULT_CANVAS_SIZE } from "../length";
 import type { AxisMap } from "../domain";
 import type { GoFishNode } from "../_node";
 import {
@@ -25,6 +26,7 @@ import type { ConstraintSpec } from ".";
 import type { GridConstraint } from "./grid";
 import {
   type ConstraintPosScales,
+  type ConstraintRef,
   type KeyOf,
   type ResolvedOperands,
 } from "./shared";
@@ -106,7 +108,7 @@ export type ChildSpan = {
  * interval that pins it there, and of the cell a `region` gives it there (a
  * {@link PositionRegion}: a `partition`'s cell); and the cell's outline as
  * its shape (#1222, `geometry/ring.ts`), when the cell has one (a hexagon
- * of `Bin.hex`, a cell of `Bin.voronoi`). `posScales` are the scales the
+ * of `Binning.hex`, a cell of `Binning.voronoi`). `posScales` are the scales the
  * layer resolves its position constraints against; a datum edge with no
  * scale gives nothing.
  *
@@ -181,6 +183,38 @@ export function buildChildSpans(
     for (const ref of c.children) if (ref) entry(keyOf(ref)).shape = shape;
   }
   return byKey.size === 0 ? undefined : byKey;
+}
+
+/**
+ * The pixels each cell a layer's regions give its children spans, per axis
+ * (a `partition`'s cells), for a cell with a child that takes room there
+ * (`takesRoom`). A layer's box covers its cells whole, whatever its children
+ * draw in them, as its claim does (`placeByClaims`): a band through the rows
+ * over a cell's line ends at the last row, before the last cell does.
+ */
+export function cellSpans(
+  constraints: readonly ConstraintSpec[],
+  posScales: ConstraintPosScales,
+  takesRoom: (ref: ConstraintRef, axis: 0 | 1) => boolean
+): [[number, number][], [number, number][]] {
+  const out: [[number, number][], [number, number][]] = [[], []];
+  for (const c of constraints) {
+    if (c.type !== "position" || c.in !== undefined) continue;
+    for (const axis of [0, 1] as const) {
+      const edges = c.region?.spans[axis];
+      if (
+        (axis === 0 ? c.x : c.y) !== undefined ||
+        edges === undefined ||
+        !c.children.some((r) => r && takesRoom(r, axis))
+      )
+        continue;
+      const a = compilePlacementCoordinate(numbers, edges[0], posScales[axis]);
+      const b = compilePlacementCoordinate(numbers, edges[1], posScales[axis]);
+      if (a !== undefined && b !== undefined)
+        out[axis].push([Math.min(a, b), Math.max(a, b)]);
+    }
+  }
+  return out;
 }
 
 /** Choose the concrete size proposed to one child in a layer.
@@ -258,8 +292,13 @@ export type LayerScales = {
  *   - it has a size of its own (`ownSize`): a literal `w`/`h`, or a
  *     data-valued one, whose box its parent's σ sizes and whose content it
  *     maps into that box;
+ *   - or it owns its content's scale there (`ownsScale`, from `scales`):
+ *     its parent maps none of its values, so it maps its own domain into
+ *     its box whatever map its parent hands it. Given no room there, it
+ *     maps it into the default canvas, as the render root does with no
+ *     render size, and grows to hold its claim;
  *   - or its room is given to it from outside its content (`isScope`: a
- *     region's cell, a treemap tile, pinned data in a slot, a facet panel).
+ *     region's cell, a `tile` cell, pinned data in a slot, a facet panel).
  *     Its box is that room;
  *   - or nothing above it solved a σ to hand it (`handedSigmas` is
  *     undefined): it is the top of its space, and its box is the size it is
@@ -275,11 +314,15 @@ export type LayerScales = {
  * the domain and nices it when an axis is drawn over it
  * (`KeyedDomains.scope`), and the result is fitted once to its size through
  * the registry (`ScopeRegistry.fit`, which warns when its fixed parts need
- * more than the size). Its frame is the solved scope's. Every other axis inherits σ, and its frame follows from its type
+ * more than the size). Its frame is the solved scope's. A node that solves
+ * both axes here keeps equal measure (#582) through the registry's one
+ * operation (`ScopeRegistry.equalizeMeasure`), as the render root does.
+ * Every other axis inherits σ, and its frame follows from its type
  * ({@link frameOf}).
  */
 export function solveLayerScales(
   ownSize: Size<boolean>,
+  ownsScale: Size<boolean>,
   // The layer's content: the types its children compose to and their claim.
   // For a data-valued size this is the content inside the box, not the
   // magnitude the layer reports.
@@ -303,7 +346,22 @@ export function solveLayerScales(
   // The layer, whose slot its content is fitted to (`ScopeRegistry.fit`).
   node: GoFishNode,
   // Per axis: the scope a literal size solved in the claim walk.
-  fixed: Size<FixedSolve | undefined> = [undefined, undefined]
+  fixed: Size<FixedSolve | undefined> = [undefined, undefined],
+  // Per axis: how far the layer's origin is past the start of its box,
+  // where that is not where its scope puts its data 0: a node that takes its
+  // range from its siblings has its origin at their data 0
+  // (`GoFishNode.rangeOf`), so the frame of the scope it solves is measured
+  // from there.
+  origin: Size<number | undefined> = [undefined, undefined],
+  // Per axis: the tied unit the layer maps alone there
+  // (`KeyedDomains.tiedUnitOf`), for equal measure.
+  tiedUnit?: (axis: 0 | 1) => string | undefined,
+  // Per axis: the σ its scope's `scales` fixes for the domain its content
+  // maps (an entry's `size`, `KeyedDomains.statedSigma`), if any.
+  stated?: (
+    axis: 0 | 1,
+    space: UnderlyingSpace | undefined
+  ) => number | undefined
 ): LayerScales {
   const frames: [AxisMap | undefined, AxisMap | undefined] = [
     undefined,
@@ -315,52 +373,78 @@ export function solveLayerScales(
     undefined,
   ];
 
+  // Per axis: the scope the layer solves there, and whether it solves it
+  // here (else a literal size solved it in the claim walk).
+  const solves: [FixedSolve | undefined, FixedSolve | undefined] = [
+    undefined,
+    undefined,
+  ];
+  const solvedHere = [false, false];
   for (const axis of [0, 1] as const) {
     const content = contentSpaces?.[axis];
     const sized =
       ownSize[axis] ||
+      ownsScale[axis] ||
       (handedMaps[axis] === undefined &&
         (handedSigmas[axis] === undefined || isScope(axis)));
     const claim = contentExtents[axis];
+    // The room it maps its domain into: the size it is given, or, for a
+    // node that owns its content's scale and is given none, the default
+    // canvas, which is no limit (the render root's rule, `gofish.tsx`).
+    const given = Number.isFinite(layerSize[axis]);
+    const room = given
+      ? layerSize[axis]
+      : ownsScale[axis]
+        ? DEFAULT_CANVAS_SIZE
+        : undefined;
     // A claim that maps no domain (content that is only fixed boxes) has
     // nothing to solve: the layer inherits.
-    if (
-      sized &&
-      Number.isFinite(layerSize[axis]) &&
-      mapsDomain(content, claim)
-    ) {
-      // A literal size was solved once in the claim walk (`solveFixed`);
-      // any other sized node solves here, against the size it is given.
-      const solve = (): FixedSolve | undefined => {
-        const [space, nicedClaim] = scope(axis, content, claim);
-        const fitted = scopes.fit(
-          { kind: "sized", rootKey: node.key ?? node.type, axis },
-          node,
-          space,
-          nicedClaim,
-          { px: layerSize[axis], limit: true }
-        );
-        const solution = fitted?.scope;
-        return (
-          solution &&
-          nicedClaim && {
-            key: undefined,
-            solution,
-            claim: nicedClaim,
-            space,
-            // The size it is given, whatever its content claims (`fit`).
-            box: layerSize[axis],
-          }
-        );
+    if (!sized || room === undefined || !mapsDomain(content, claim)) continue;
+    // A literal size was solved once in the claim walk (`solveFixed`); any
+    // other sized node solves here, against the size it is given.
+    if (fixed[axis] !== undefined) {
+      solves[axis] = fixed[axis];
+      continue;
+    }
+    const [space, nicedClaim] = scope(axis, content, claim);
+    const fitted = scopes.fit(
+      { kind: "sized", rootKey: node.key ?? node.type, axis },
+      node,
+      space,
+      nicedClaim,
+      { px: room, limit: given, unit: node.measuredIn(axis) },
+      stated?.(axis, content)
+    );
+    const solution = fitted?.scope;
+    solvedHere[axis] = true;
+    solves[axis] = solution &&
+      nicedClaim && {
+        key: undefined,
+        solution,
+        claim: nicedClaim,
+        space,
+        // The size it is given, whatever its content claims (`fit`), or
+        // the box the default canvas grew to.
+        box: given ? layerSize[axis] : fitted!.box,
       };
-      const s = fixed[axis] ?? solve();
-      const solved = s?.solution;
-      if (solved !== undefined) {
-        sigmas[axis] = solved.sigma;
-        frames[axis] = scopeFrame(solved);
-        seatScopes[axis] = solved;
-        continue;
-      }
+  }
+  // Equal measure (#582): a node that solves both axes here keeps one data
+  // unit the same length on x and y where both are in one declared unit or
+  // one tied unit, as the render root and a node with a literal size on
+  // both do (`equalizeFixed`, whose solves arrive here equalized).
+  const solved =
+    solvedHere[0] && solvedHere[1]
+      ? scopes.equalizeSolves(node.key ?? node.type, solves, tiedUnit)
+      : undefined;
+  if (solved !== undefined) [solves[0], solves[1]] = solved;
+  for (const axis of [0, 1] as const) {
+    const s = solves[axis];
+    const solved = s?.solution && fromOrigin(s.solution, origin[axis] ?? 0);
+    if (solved !== undefined) {
+      sigmas[axis] = solved.sigma;
+      frames[axis] = scopeFrame(solved);
+      seatScopes[axis] = solved;
+      continue;
     }
     frames[axis] = frameOf(reported?.[axis], {
       sigma: sigmas[axis],
@@ -370,6 +454,14 @@ export function solveLayerScales(
   }
   return { frames, sigmas, scopes: seatScopes };
 }
+
+/** `scope` measured from a point `offset` px past the start of its box. */
+const fromOrigin = (scope: ScopeSolution, offset: number): ScopeSolution =>
+  offset === 0
+    ? scope
+    : scope.originPx === undefined
+      ? { ...scope, startPx: scope.startPx - offset }
+      : { ...scope, originPx: scope.originPx - offset };
 
 /** Select the layer's single grid constraint, if any.
  *

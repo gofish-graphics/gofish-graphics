@@ -19,13 +19,14 @@
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
 import { getQuantity } from "../ast/data";
-import { applyEntryNormalize } from "../ast/fieldExpr";
+import { applyWindowMaps } from "../ast/fieldExpr";
 import {
   columnType,
   columnTypeOf,
   copyColumnTypes,
   setColumnTypes,
   Unit as SrcUnit,
+  typed as srcTyped,
 } from "../ast/schema";
 import { inferSize, resolveColumn } from "../ast/channels";
 import {
@@ -68,15 +69,16 @@ const {
   partition,
   region,
   struct,
-  Bin,
+  Binning,
   Calendar,
   ribbon,
   line,
   Unit,
   Trait,
   stack,
-  treemap,
+  tile,
   normalize,
+  typed,
 } = GoFish as any;
 
 declare const process: { exit(code: number): never };
@@ -300,7 +302,7 @@ console.log("# measure: the join table, shared axis");
           {
             axis: 1,
             glue: true,
-            origin: { part: 0, fraction: 0, mirrored: false },
+            baseline: { kind: "start" },
           }
         )
       )
@@ -606,11 +608,13 @@ const renders: [string, () => any][] = [
     "gantt: Unit.time() start / end, no annotation",
     () =>
       chart(
-        [
-          { task: "a", start: "2024-01-01", end: "2024-02-01" },
-          { task: "b", start: "2024-01-15", end: "2024-03-01" },
-        ],
-        { schema: { start: Unit.time(), end: Unit.time() } }
+        typed(
+          [
+            { task: "a", start: "2024-01-01", end: "2024-02-01" },
+            { task: "b", start: "2024-01-15", end: "2024-03-01" },
+          ],
+          { values: { start: Unit.time(), end: Unit.time() } }
+        )
       )
         .flow(
           spread({ by: "task", dir: "y" }),
@@ -635,12 +639,14 @@ console.log("# measure: declared units clash");
     { genre: "b", us: 20, eu: 18 },
   ];
   const usdEur = await errorOf(() =>
-    chart(gross, {
-      schema: {
-        us: Unit("USD", { traits: [Trait.summable()] }),
-        eu: Unit("EUR", { traits: [Trait.summable()] }),
-      },
-    })
+    chart(
+      typed(gross, {
+        values: {
+          us: Unit("USD", { traits: [Trait.summable()] }),
+          eu: Unit("EUR", { traits: [Trait.summable()] }),
+        },
+      })
+    )
       .flow(spread({ by: "genre", dir: "x" }))
       .mark(layer([rect({ h: "us" }), rect({ h: "eu" })]))
       .toDisplayList(SIZE)
@@ -654,9 +660,11 @@ console.log("# measure: declared units clash");
   );
 
   const countMm = await errorOf(() =>
-    chart(penguins, {
-      schema: { flipper: Unit("mm", { traits: [Trait.summable()] }) },
-    })
+    chart(
+      typed(penguins, {
+        values: { flipper: Unit("mm", { traits: [Trait.summable()] }) },
+      })
+    )
       .flow(spread({ by: "sp", dir: "x" }))
       .mark(
         layer([rect({ h: field("flipper").count() }), rect({ h: "flipper" })])
@@ -669,10 +677,10 @@ console.log("# measure: declared units clash");
     countMm
   );
   ok(
-    "its hint declares the column, never the count, in the schema",
+    "its hint declares the column, never the count, with typed",
     countMm !== undefined &&
-      countMm.includes('schema: { "flipper": "count" }') &&
-      !countMm.includes('schema: { "count"'),
+      countMm.includes('values: { "flipper": "count" }') &&
+      !countMm.includes('values: { "count"'),
     countMm
   );
 
@@ -680,19 +688,21 @@ console.log("# measure: declared units clash");
   // the column declares a quantity of another name.
   const payEur = await errorOf(() =>
     chart(
-      [
-        { genre: "a", q1: 10, eu: 9 },
-        { genre: "b", q1: 20, eu: 18 },
-      ],
-      {
-        schema: {
-          q1: {
-            name: "Pay",
-            unit: Unit("USD", { traits: [Trait.summable()] }),
+      typed(
+        [
+          { genre: "a", q1: 10, eu: 9 },
+          { genre: "b", q1: 20, eu: 18 },
+        ],
+        {
+          values: {
+            q1: {
+              name: "Pay",
+              unit: Unit("USD", { traits: [Trait.summable()] }),
+            },
+            eu: Unit("EUR", { traits: [Trait.summable()] }),
           },
-          eu: Unit("EUR", { traits: [Trait.summable()] }),
-        },
-      }
+        }
+      )
     )
       .flow(spread({ by: "genre", dir: "x" }))
       .mark(layer([rect({ h: "q1" }), rect({ h: "eu" })]))
@@ -702,8 +712,8 @@ console.log("# measure: declared units clash");
     "a declared quantity's clash hint names its column, not its quantity",
     payEur !== undefined &&
       /"USD" \("Pay"\)/.test(payEur) &&
-      payEur.includes('schema: { "q1": "EUR" }') &&
-      !payEur.includes('schema: { "Pay"'),
+      payEur.includes('values: { "q1": "EUR" }') &&
+      !payEur.includes('values: { "Pay"'),
     payEur
   );
 
@@ -717,11 +727,12 @@ console.log("# measure: declared units clash");
     { genre: "b", value: 2 },
   ];
   const valueIn = (unit: string) =>
-    chart(values, {
-      w: 100,
-      h: 100,
-      schema: { value: Unit(unit, { traits: [Trait.summable()] }) },
-    })
+    chart(
+      typed(values, {
+        values: { value: Unit(unit, { traits: [Trait.summable()] }) },
+      }),
+      { w: 100, h: 100 }
+    )
       .flow(spread({ by: "genre", dir: "x" }))
       .mark(rect({ h: "value" }));
   const twoValues = await errorOf(() =>
@@ -738,9 +749,11 @@ console.log("# measure: declared units clash");
     { genre: "b", count: 4, v: 2 },
   ];
   const peopleCount = await errorOf(() =>
-    chart(counted, {
-      schema: { count: Unit("people", { traits: [Trait.summable()] }) },
-    })
+    chart(
+      typed(counted, {
+        values: { count: Unit("people", { traits: [Trait.summable()] }) },
+      })
+    )
       .flow(spread({ by: "genre", dir: "x" }))
       .mark(rect({ h: field("v").count(), w: field("count").sum() }))
       .toDisplayList(SIZE)
@@ -755,9 +768,9 @@ console.log("# measure: declared units clash");
   // "lo" is USD in the whole figure; on chart B's x axis it then meets a
   // count. Chart B alone renders: its "lo" is unknown there.
   const a = () =>
-    chart([{ id: "p", lo: 1, price: 5 }], {
-      schema: { price: Unit("USD") },
-    })
+    chart(
+      typed([{ id: "p", lo: 1, price: 5 }], { values: { price: Unit("USD") } })
+    )
       .flow(spread({ by: "id", dir: "x" }))
       .mark(rect({ y: "lo", y2: "price" }));
   const b = () =>
@@ -787,7 +800,7 @@ console.log("# measure: titles are Quantity (unit)");
    *  `mark`, with `schema`. */
   const bars = async (rows: any[], schema: any, mark: any, opts: any = {}) =>
     textsOf(
-      await chart(rows, { schema, axes: true, ...opts })
+      await chart(typed(rows, { values: schema }), { axes: true, ...opts })
         .flow(spread({ by: "genre", dir: "x" }))
         .mark(mark)
         .toDisplayList(SIZE)
@@ -877,8 +890,8 @@ console.log("# measure: titles are Quantity (unit)");
   // each group across its cell, and the cell's ends are amounts of x's
   // quantity, in x's unit.
   const histOf = (schema: any) =>
-    chart(penguins, { schema, axes: true })
-      .flow(partition({ by: field("flipper").bin(Bin.step(20)), dir: "x" }))
+    chart(typed(penguins, { values: schema }), { axes: true })
+      .flow(partition({ by: field("flipper").bin(Binning.step(20)), dir: "x" }))
       .mark(rect({ h: field("flipper").count() }));
   const hist = textsOf(await histOf({}).toDisplayList(SIZE));
   ok(
@@ -912,8 +925,10 @@ console.log("# measure: titles are Quantity (unit)");
   const rawOver = (x: string) =>
     histOf(mmSchema).layer(
       chart(
-        penguins.map((p) => ({ ...p, cm: p.flipper / 10 })),
-        { schema: mmSchema }
+        typed(
+          penguins.map((p) => ({ ...p, cm: p.flipper / 10 })),
+          { values: mmSchema }
+        )
       )
         .flow(scatter({ by: "id", x }))
         .mark(rect({ w: 2, h: 2 }))
@@ -946,7 +961,7 @@ console.log("# measure: titles are Quantity (unit)");
     price: Unit("USD"),
   };
   const byTime = (by: any, op: any = partition) =>
-    chart(sales, { schema: timeSchema, axes: true })
+    chart(typed(sales, { values: timeSchema }), { axes: true })
       .flow(op({ by, dir: "x" }))
       .mark(rect({ h: field("date").count() }));
   for (const [name, by] of [
@@ -963,7 +978,7 @@ console.log("# measure: titles are Quantity (unit)");
   const instantOverUsd = await errorOf(() =>
     byTime(field("date").bin([Calendar.year, Calendar.month]))
       .layer(
-        chart(sales, { schema: timeSchema })
+        chart(typed(sales, { values: timeSchema }))
           .flow(scatter({ by: "i", x: "price" }))
           .mark(rect({ w: 2, h: 2 }))
       )
@@ -991,17 +1006,19 @@ console.log("# measure: titles are Quantity (unit)");
 
   // A cell of the plane reads each axis off its own column.
   const plane = textsOf(
-    await chart(penguins, {
-      schema: {
-        flipper: { name: "Flipper Length", unit: Unit("mm") },
-        mass: { name: "Mass", unit: Unit("g") },
-      },
-      axes: true,
-    })
+    await chart(
+      typed(penguins, {
+        values: {
+          flipper: { name: "Flipper Length", unit: Unit("mm") },
+          mass: { name: "Mass", unit: Unit("g") },
+        },
+      }),
+      { axes: true }
+    )
       .flow(
         partition({
           by: struct({ x: "flipper", y: "mass" }).bin(
-            Bin.hex({ radius: { x: 10, y: 100 } })
+            Binning.hex({ radius: { x: 10, y: 100 } })
           ),
         })
       )
@@ -1035,10 +1052,10 @@ console.log("# measure: titles are Quantity (unit)");
     { genre: "a", lo: 1, q1: 3, q3: 6, hi: 9 },
     { genre: "b", lo: 2, q1: 4, q3: 7, hi: 10 },
   ];
-  const box = (schema: any) =>
+  const box = (values: any) =>
     bars(
       summary,
-      schema,
+      values,
       layer([rect({ y: "lo", y2: "hi" }), rect({ y: "q1", y2: "q3" })])
     );
   const undeclared = await box({});
@@ -1057,10 +1074,10 @@ console.log("# measure: titles are Quantity (unit)");
   // #998: a split with no `by` hands each mark `[row]`, tagged with the
   // column types like any other leaf, so the declaration reaches it.
   const noByBox = textsOf(
-    await chart(summary, {
-      schema: { lo: pay, q1: pay, q3: pay, hi: pay },
-      axes: true,
-    })
+    await chart(
+      typed(summary, { values: { lo: pay, q1: pay, q3: pay, hi: pay } }),
+      { axes: true }
+    )
       .flow(spread({ dir: "x" }))
       .mark(layer([rect({ y: "lo", y2: "hi" }), rect({ y: "q1", y2: "q3" })]))
       .toDisplayList(SIZE)
@@ -1073,11 +1090,14 @@ console.log("# measure: titles are Quantity (unit)");
 
   const times = textsOf(
     await chart(
-      [
-        { day: "2024-03-01", price: 1 },
-        { day: "2024-03-09", price: 3 },
-      ],
-      { schema: { day: Unit.time() }, axes: true }
+      typed(
+        [
+          { day: "2024-03-01", price: 1 },
+          { day: "2024-03-09", price: 3 },
+        ],
+        { values: { day: Unit.time() } }
+      ),
+      { axes: true }
     )
       .flow(scatter({ x: "day", y: "price" }))
       .mark(rect({ w: 4, h: 4 }))
@@ -1101,7 +1121,7 @@ console.log("# measure: CanSum");
     { region: "s", product: "a", usd: 3, temp: 26, day: "2024-03-04" },
   ];
   const stacked = (schema: object, mark: unknown) =>
-    chart(sales, { schema })
+    chart(typed(sales, { values: schema }))
       .flow(
         spread({ by: "region", dir: "x" }),
         stack({ by: "product", dir: "y" })
@@ -1142,7 +1162,7 @@ console.log("# measure: CanSum");
     nameOnly
   );
   const nameOnlyTitle = textsOf(
-    await chart(sales, { schema: { temp: "°C" }, axes: true })
+    await chart(typed(sales, { values: { temp: "°C" } }), { axes: true })
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: field("temp").mean() }))
       .toDisplayList(SIZE)
@@ -1155,15 +1175,17 @@ console.log("# measure: CanSum");
 
   // A column record: its name titles the axis, its unit is a Unit.
   const record = textsOf(
-    await chart(sales, {
-      schema: {
-        usd: {
-          name: "Revenue",
-          unit: Unit("USD", { traits: [Trait.summable()] }),
+    await chart(
+      typed(sales, {
+        values: {
+          usd: {
+            name: "Revenue",
+            unit: Unit("USD", { traits: [Trait.summable()] }),
+          },
         },
-      },
-      axes: true,
-    })
+      }),
+      { axes: true }
+    )
       .flow(
         spread({ by: "region", dir: "x" }),
         stack({ by: "product", dir: "y" })
@@ -1183,7 +1205,7 @@ console.log("# measure: CanSum");
     "a column record with an unknown key throws, naming it",
     unknownKey !== undefined &&
       /column "usd" has the unknown key "entity"/.test(unknownKey) &&
-      /takes name and unit/.test(unknownKey),
+      /takes name, unit, merge and per/.test(unknownKey),
     unknownKey
   );
 
@@ -1191,8 +1213,11 @@ console.log("# measure: CanSum");
   // and the name takes the definition's traits.
   const both = (schema: object, op: unknown) =>
     chart(
-      sales.map((d) => ({ ...d, cost: d.usd / 2 })),
-      { schema, axes: true }
+      typed(
+        sales.map((d) => ({ ...d, cost: d.usd / 2 })),
+        { values: schema }
+      ),
+      { axes: true }
     )
       .flow(spread({ by: "region", dir: "x" }), op)
       .mark(
@@ -1263,7 +1288,7 @@ console.log("# measure: CanSum");
   // One row per bar is still a sum: the check reads the column's type, not
   // how many rows a group holds.
   const oneRow = await errorOf(() =>
-    chart(sales.slice(0, 2), { schema: { temp: Unit("°C") } })
+    chart(typed(sales.slice(0, 2), { values: { temp: Unit("°C") } }))
       .flow(spread({ by: "product", dir: "x" }))
       .mark(rect({ h: "temp" }))
       .toDisplayList(SIZE)
@@ -1273,7 +1298,7 @@ console.log("# measure: CanSum");
   // A mean folds the rows itself, so the size channel adds nothing; but a
   // stack of means adds them, and that is checked at the stack.
   const meanBars = await errorOf(() =>
-    chart(sales, { schema: { temp: Unit("°C") } })
+    chart(typed(sales, { values: { temp: Unit("°C") } }))
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: field("temp").mean() }))
       .toDisplayList(SIZE)
@@ -1304,7 +1329,7 @@ console.log("# measure: CanSum");
   ok("an undeclared column still stacks", undeclared === undefined, undeclared);
 
   const sum = await errorOf(() =>
-    chart(sales, { schema: { temp: Unit("°C") } })
+    chart(typed(sales, { values: { temp: Unit("°C") } }))
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: field("temp").sum() }))
       .toDisplayList(SIZE)
@@ -1316,14 +1341,14 @@ console.log("# measure: CanSum");
   );
 
   const tree = await errorOf(() =>
-    chart(sales, { schema: { temp: Unit("°C") } })
-      .flow(treemap({ by: "region", size: field("temp").mean() }))
+    chart(typed(sales, { values: { temp: Unit("°C") } }))
+      .flow(tile({ by: "region", size: field("temp").mean() }))
       .mark(rect({}))
       .toDisplayList(SIZE)
   );
   ok(
-    "a treemap of mean °C throws",
-    tree !== undefined && /treemap/.test(tree),
+    "a tile of mean °C throws",
+    tree !== undefined && /tile/.test(tree),
     tree
   );
 
@@ -1332,7 +1357,7 @@ console.log("# measure: CanSum");
   const normalized = (schema: object, column: string) => {
     let seen: any[] = [];
     return errorOf(async () => {
-      await chart(sales, { schema })
+      await chart(typed(sales, { values: schema }))
         .flow(
           derive((rows: any[]) => (seen = normalize(rows, column))),
           spread({ by: "region", dir: "x" })
@@ -1363,8 +1388,10 @@ console.log("# measure: CanSum");
   // A window's shares: a NaN entry makes the total NaN, so every share is 0
   // with a warning, never a NaN share beside valid ones.
   const shares = (xs: number[]) =>
-    applyEntryNormalize(
-      xs.map((datum) => ({ type: "datum", datum }) as any)
+    applyWindowMaps(
+      xs.map((datum) => ({ type: "datum", datum }) as any),
+      [{ op: "normalize" }],
+      "v"
     ).map((v: any) => v.datum);
   const warn = console.warn;
   let warned = 0;
@@ -1385,7 +1412,7 @@ console.log("# measure: CanSum");
   // Every `.sum()` is checked, wherever it is read: a label's and a color's
   // as well as a size's.
   const labelSum = await errorOf(() =>
-    chart(sales, { schema: { temp: Unit("°C") } })
+    chart(typed(sales, { values: { temp: Unit("°C") } }))
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: "usd" }).label(field("temp").sum()))
       .toDisplayList(SIZE)
@@ -1396,7 +1423,7 @@ console.log("# measure: CanSum");
     labelSum
   );
   const colorSum = await errorOf(() =>
-    chart(sales, { schema: { temp: Unit("°C") } })
+    chart(typed(sales, { values: { temp: Unit("°C") } }))
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: "usd", fill: field("temp").sum() }))
       .toDisplayList(SIZE)
@@ -1407,7 +1434,7 @@ console.log("# measure: CanSum");
     colorSum
   );
   const labelMean = await errorOf(() =>
-    chart(sales, { schema: { temp: Unit("°C") } })
+    chart(typed(sales, { values: { temp: Unit("°C") } }))
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: "usd" }).label(field("temp").mean()))
       .toDisplayList(SIZE)
@@ -1416,7 +1443,7 @@ console.log("# measure: CanSum");
 
   // A cut's slices are parts of a whole, so its sizes must add up.
   const cutOf = (schema: object) =>
-    chart(sales, { schema })
+    chart(typed(sales, { values: schema }))
       .flow(spread({ dir: "y" }))
       .mark(rect({ w: 100, h: 80 }).cut({ dir: "x", size: "temp" }))
       .toDisplayList(SIZE);
@@ -1439,11 +1466,13 @@ console.log("# measure: CanSum");
 
   const spans = await errorOf(() =>
     chart(
-      [
-        { task: "a", start: "2024-03-01", end: "2024-03-05" },
-        { task: "b", start: "2024-03-03", end: "2024-03-09" },
-      ],
-      { schema: { start: Unit.time(), end: Unit.time() } }
+      typed(
+        [
+          { task: "a", start: "2024-03-01", end: "2024-03-05" },
+          { task: "b", start: "2024-03-03", end: "2024-03-09" },
+        ],
+        { values: { start: Unit.time(), end: Unit.time() } }
+      )
     )
       .flow(spread({ by: "task", dir: "y" }))
       .mark(rect({ x: "start", x2: "end", h: 10 }))
@@ -1494,7 +1523,7 @@ console.log("# measure: CanSum");
       ? rect({ x: "start", w: 1, h: 10 })
       : rect({ w: "width", h: 10 }))(rows);
   const dayStack = (rows: object[], width: unknown) =>
-    chart(rows, { schema: { start: "day", width } })
+    chart(typed(rows, { values: { start: "day", width } }))
       .flow(stack({ by: "id", dir: "x" }))
       .mark(dayPart)
       .toDisplayList(SIZE);
@@ -1537,8 +1566,10 @@ console.log("# measure: CanSum");
   );
   const meanBar = await errorOf(async () => {
     const dl = await chart(
-      sales.map((d) => ({ ...d, day: `${d.day}T00:00:00Z` })),
-      { schema: { day: Unit.time() } }
+      typed(
+        sales.map((d) => ({ ...d, day: `${d.day}T00:00:00Z` })),
+        { values: { day: Unit.time() } }
+      )
     )
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: field("day").mean() }))
@@ -1554,7 +1585,7 @@ console.log("# measure: CanSum");
 
   // CanSum is a trait of the unit, not of the column.
   const columnCanSum = await errorOf(() =>
-    chart(sales, { schema: { usd: { CanSum: {} } } })
+    chart(typed(sales, { values: { usd: { CanSum: {} } } }))
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: "usd" }))
       .toDisplayList(SIZE)
@@ -1565,9 +1596,11 @@ console.log("# measure: CanSum");
     columnCanSum
   );
   const wire = await errorOf(() =>
-    chart(sales, {
-      schema: { usd: { HasUnit: { unit: "USD", traits: { CanSum: {} } } } },
-    })
+    chart(
+      typed(sales, {
+        values: { usd: { HasUnit: { unit: "USD", traits: { CanSum: {} } } } },
+      })
+    )
       .flow(
         spread({ by: "region", dir: "x" }),
         stack({ by: "product", dir: "y" })
@@ -1583,11 +1616,11 @@ console.log("# measure: CanSum");
   // chart `names` names USD only, and stacks it.
   const ledger = sales.map((d) => ({ ...d, cost: d.usd / 2 }));
   const defines = (unit: unknown) =>
-    chart(ledger, { schema: { cost: unit } })
+    chart(typed(ledger, { values: { cost: unit } }))
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: field("cost").mean() }));
   const names = () =>
-    chart(ledger, { schema: { usd: "USD" } })
+    chart(typed(ledger, { values: { usd: "USD" } }))
       .flow(
         spread({ by: "region", dir: "x" }),
         stack({ by: "product", dir: "y" })
@@ -1623,7 +1656,7 @@ console.log("# measure: CanSum");
   const crossConflict = await errorOf(() =>
     layer([
       defines(Unit("USD", { traits: [Trait.summable()] })),
-      chart(ledger, { schema: { usd: Unit("USD") } })
+      chart(typed(ledger, { values: { usd: Unit("USD") } }))
         .flow(spread({ by: "region", dir: "x" }))
         .mark(rect({ h: field("usd").mean() })),
     ]).toDisplayList(SIZE)

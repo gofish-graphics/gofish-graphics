@@ -4,6 +4,10 @@
 // </gofish-wiki>
 
 import { isLength } from "./length";
+import { isFontSpec } from "./font";
+import type { FontSpec } from "../families/font";
+import { isPatternChannel, isResolvedPattern, type PaintValue } from "./paint";
+import type { Pattern } from "../families/pattern";
 import {
   MaybeValue,
   Value,
@@ -28,12 +32,23 @@ import { Frontend } from "gofish-ir";
 import {
   evalFieldValues,
   getFieldOps,
+  holdsBatchStep,
   isMissing,
   meanOf,
+  resolveGroupSteps,
   sumIn,
   type FieldExpr,
 } from "./fieldExpr";
+import type { ValueExpr } from "./groupExpr";
 import { columnType, type ColumnType } from "./schema";
+import {
+  assumedSum,
+  combineRows,
+  differingKeys,
+  isDeclaredValue,
+  tableOfData,
+} from "./merge";
+import { report } from "./diagnostics";
 import {
   isAxisInterval,
   mapAxisDims,
@@ -50,7 +65,14 @@ import type { LiveValue } from "../interaction/live";
  * structure ({@link axisSlotKind}); a {@link DimsChannelSpec} makes each slot
  * the channel of its top-level counterpart instead.
  */
-export type ChannelType = "size" | "area" | "pos" | "color" | "raw" | "dims";
+export type ChannelType =
+  | "size"
+  | "area"
+  | "pos"
+  | "color"
+  | "font"
+  | "raw"
+  | "dims";
 
 /**
  * Channel spec. The plain string form is the default (aggregate over all data
@@ -119,6 +141,7 @@ export type DeriveMarkProps<
             | ((d: T) => number)
             | Value<number>
             | FieldExpr
+            | ValueExpr
             | undefined
         : Channels[K] extends "pos" | { type: "pos" }
           ?
@@ -127,6 +150,7 @@ export type DeriveMarkProps<
               | ((d: T) => number)
               | Value<number>
               | FieldExpr
+              | ValueExpr
               | undefined
           : Channels[K] extends "color" | { type: "color" }
             ?
@@ -135,43 +159,54 @@ export type DeriveMarkProps<
                 | ((d: T) => string)
                 | Value<string>
                 | FieldExpr
+                | ValueExpr
                 // `live(...)` reactive color (paint patch; returns a literal
                 // color — see src/interaction/live.ts).
                 | LiveValue
                 | undefined
-            : Channels[K] extends "raw" | { type: "raw" }
+            : Channels[K] extends "font" | { type: "font" }
               ?
-                  | string
-                  | number
                   | (keyof T & string)
                   | ((d: T) => string | number)
-                  | Value<string | number>
+                  | Value<unknown>
+                  | FontSpec
                   | FieldExpr
-                  // `live(...)` reactive content (paint patch; the pipeline
-                  // measures the resolve-time value).
-                  | LiveValue
                   | undefined
-              : Channels[K] extends "dims" | { type: "dims" }
+              : Channels[K] extends "raw" | { type: "raw" }
                 ?
-                    | AxisDims<
-                        | number
-                        | (keyof T & string)
-                        | ((d: T) => number)
-                        | Value<number>
-                        | FieldExpr
-                      >
+                    | string
+                    | number
+                    | (keyof T & string)
+                    | ((d: T) => string | number)
+                    | Value<string | number>
+                    | FieldExpr
+                    | ValueExpr
+                    // `live(...)` reactive content (paint patch; the pipeline
+                    // measures the resolve-time value).
+                    | LiveValue
                     | undefined
-                : ShapeProps[K]
+                : Channels[K] extends "dims" | { type: "dims" }
+                  ?
+                      | AxisDims<
+                          | number
+                          | (keyof T & string)
+                          | ((d: T) => number)
+                          | Value<number>
+                          | FieldExpr
+                          | ValueExpr
+                        >
+                      | undefined
+                  : ShapeProps[K]
     : ShapeProps[K];
 } & { debug?: boolean };
 
 /** What a channel's column says about its values: its {@link Quantity}
- *  (`columnQuantity` in measure.ts) and its type in the chart's schema
- *  (schema.ts). */
+ *  (`columnQuantity` in measure.ts) and its type on the chart's data
+ *  (`typed`, schema.ts). */
 export type ColumnInfo = { quantity?: Quantity; type?: ColumnType };
 
 /** `v` as a datum read from the column `name`: it carries what the column
- *  says about its values ({@link ColumnInfo}: its quantity, and its schema
+ *  says about its values ({@link ColumnInfo}: its quantity, and its column
  *  type, such as a time column's calendar), and, when the column has a type,
  *  the column's name. */
 export const columnValue = (
@@ -196,8 +231,35 @@ export const resolveColumn = (data: unknown, accessor: unknown): ColumnInfo => {
   const field = fieldNameOf(accessor);
   if (field === undefined) return {};
   const type = columnType(data, field);
-  return { quantity: columnQuantity(field, type), type };
+  return { quantity: columnQuantity(field, type, tableOfData(data)), type };
 };
+
+/** A channel as the checks that read merges name it (`diagnostics.ts`):
+ *  `rect({ h: "stock" })`, `rect({ h: field("price") })`. */
+export const channelSite = (
+  mark: string,
+  channel: string,
+  accessor: unknown
+): string => {
+  const name = fieldNameOf(accessor);
+  const value =
+    typeof accessor === "string"
+      ? JSON.stringify(accessor)
+      : name !== undefined
+        ? `field(${JSON.stringify(name)})`
+        : "...";
+  return `${mark}({ ${channel}: ${value} })`;
+};
+
+/** The column a channel names bare: a column name, or `field(name)` with no
+ *  steps. Only such a channel draws the column's merges, since a step
+ *  changes the values the merges are of. */
+const bareColumn = (accessor: unknown): string | undefined =>
+  typeof accessor === "string"
+    ? accessor
+    : isField(accessor) && getFieldOps(accessor).length === 0
+      ? accessor.name
+      : undefined;
 
 /**
  * Entry-flagged size resolver: produces a per-row array instead of a sum.
@@ -246,7 +308,7 @@ export const inferEntrySize = <T>(
  * Field/string accessors are tagged with what their column says
  * ({@link resolveColumn}): its {@link Quantity}, so the underlying-space
  * layer can unify units and title axes, and the column's type from
- * the chart's schema, when it has one, so a position over a time column
+ * the chart's data (`typed`), when it has one, so a position over a time column
  * (in `Unit.time()`) builds a time space. A value with a column type also
  * records the field it was read from. The caller may pass the column
  * (createOperator resolves it once per channel from the array carrying the
@@ -258,7 +320,7 @@ export const inferEntrySize = <T>(
  * operation is a sum whatever the group holds.
  */
 const inferNumeric =
-  (agg: (values: any[], quantity?: Quantity) => number | undefined) =>
+  (agg: Aggregation) =>
   <T>(
     accessor:
       | string
@@ -269,7 +331,8 @@ const inferNumeric =
       | Value<number>
       | undefined,
     data: T[],
-    column: ColumnInfo = resolveColumn(data, accessor)
+    column: ColumnInfo = resolveColumn(data, accessor),
+    site: string = agg.where
   ): MaybeValue<number> | undefined => {
     if (accessor === undefined) return undefined;
     if (typeof accessor === "number") return accessor;
@@ -278,6 +341,25 @@ const inferNumeric =
     if (isLength(accessor)) return accessor as unknown as number;
     if (isLiteral(accessor)) return accessor.value as number;
     if (isValue(accessor)) return accessor as MaybeValue<number>;
+    const quantity = column.quantity;
+    // A value of a table that declares its keys, named bare, over rows that
+    // differ along a key: the rows combine by the column's merges, with no
+    // fold written (`combineRows` in merge.ts).
+    const bare = bareColumn(accessor);
+    if (bare !== undefined && isDeclaredValue(quantity?.table, bare)) {
+      const drawn = combineRows(
+        data,
+        bare,
+        quantity!.table!,
+        site,
+        quantity,
+        agg.where
+      );
+      if (drawn !== undefined)
+        return typeof drawn.value === "number"
+          ? columnValue(drawn.value, column, bare)
+          : undefined;
+    }
     // The pipeline maps the rows to values, and an aggregate op (`.mean()`,
     // `.count()`, ...) folds them to a singleton. The rows are folded once:
     // by the op when `evalFieldValues` says it `folded` them, else by the
@@ -286,32 +368,78 @@ const inferNumeric =
       values,
       folded,
       quantity: pipelineQuantity,
-    } = evalFieldValues(accessor, data, column.quantity);
+    } = evalFieldValues(accessor, data, quantity);
+    // A sum of several rows of a column whose merge is not declared is
+    // assumed, and noted. A step that computed new values (a map: the
+    // pipeline then has its own quantity) leaves an undeclared number too,
+    // whatever its column declares: its merge is not the column's.
+    const computed = !folded && pipelineQuantity !== undefined;
+    const declared =
+      quantity?.column !== undefined &&
+      isDeclaredValue(quantity.table, quantity.column);
+    if (
+      !folded &&
+      agg.sums &&
+      data.length > 1 &&
+      quantity?.column !== undefined &&
+      (!declared || computed)
+    )
+      report(
+        assumedSum(
+          quantity,
+          site,
+          quantity.table && differingKeys(data, quantity.table),
+          declared ? stepsText(quantity.column, accessor) : undefined
+        )
+      );
     const result = folded
       ? (values[0] as number | undefined)
-      : agg(values, column.quantity);
+      : agg.fold(values, quantity);
     if (result === undefined) return undefined;
     return columnValue(
       result,
-      { quantity: pipelineQuantity ?? column.quantity, type: column.type },
+      { quantity: pipelineQuantity ?? quantity, type: column.type },
       fieldNameOf(accessor)
     );
   };
 
+/** A field expression's value steps as written, for a message:
+ *  `field("stock").map(...)`. */
+const stepsText = (column: string, accessor: unknown): string =>
+  `field(${JSON.stringify(column)})` +
+  getFieldOps(accessor)
+    .map((op) => (op.op === "map" ? ".map(...)" : `.${op.op}()`))
+    .join("");
+
+/** How a numeric channel folds its rows when no fold is written: `fold`,
+ *  given the column's quantity; whether that fold `sums`; and the channel
+ *  as an error names it (`where`). */
+type Aggregation = {
+  fold: (values: any[], quantity?: Quantity) => number | undefined;
+  sums: boolean;
+  where: string;
+};
+
 /** A channel that sums the field/function across the data array, missing
- *  values aside ({@link sumIn}); `channel` names it in the message of a sum
- *  its unit refuses. */
+ *  values skipped, checking that the column's amounts add (`sumIn`). */
 const inferSum = (channel: string) =>
-  inferNumeric((values, quantity) => sumIn(values, quantity, channel));
+  inferNumeric({
+    fold: (values, quantity) => sumIn(values, quantity, channel),
+    sums: true,
+    where: channel,
+  });
 
 /** Infer a size value (sums the field/function across the data array,
- *  missing values aside; see {@link sumIn}). */
+ *  missing values skipped). */
 export const inferSize = inferSum("A size channel");
 
 /** Infer a position value (averages the field/function across the data
- *  array, missing values aside). Over no rows, or only missing values, it
- *  has no value: undefined (see {@link meanOf}). */
-export const inferPos = inferNumeric(meanOf);
+ *  array, missing values skipped). */
+export const inferPos = inferNumeric({
+  fold: meanOf,
+  sums: false,
+  where: "A position channel",
+});
 
 /** The sum an area channel encodes: a size channel's sum, since areas add
  *  up (the area of a group is the sum of its rows' areas). */
@@ -382,7 +510,9 @@ function firstRowValue<T extends Record<string, any>>(
         data,
         resolveColumn(data, accessor).quantity
       );
-      if (folded)
+      // A fold's value, or, after maps with no fold, the first row's
+      // mapped value: either is computed, so it records no field.
+      if (folded || values.length > 0)
         return isMissing(values[0])
           ? { kind: "none" }
           : { kind: "row", value: values[0] };
@@ -417,9 +547,12 @@ export const inferColor = <T extends Record<string, any>>(
     | LiteralValue
     | undefined,
   data: T[]
-): MaybeValue<string> | undefined => {
+): PaintValue | undefined => {
   if (accessor === undefined) return undefined;
   if (isValue(accessor)) return accessor as MaybeValue<string>;
+  // A pattern built over the rows (`resolveChannelAccessors`) is a paint as
+  // it is.
+  if (isResolvedPattern(accessor)) return accessor;
   const resolved = firstRowValue(accessor, data);
   if (resolved.kind === "none") return undefined;
   return resolved.kind === "literal"
@@ -430,20 +563,48 @@ export const inferColor = <T extends Record<string, any>>(
 /** A value read off a row for a color channel, with the `field` it was read
  *  from (for a field name) as its provenance and that column's schema type
  *  from `data`. Shared by {@link inferColor} and the connector paint, which
- *  reads its value through `projectBy`. */
+ *  reads its value through `projectBy`. A `literal(...)` a function returned
+ *  is the paint it holds, which no scale maps. */
 export const colorValue = (
   read: unknown,
   field?: string,
   data?: unknown
-): DatumValueImpl =>
-  new DatumValueImpl(
-    read as string,
-    undefined,
-    undefined,
-    undefined,
-    field,
-    columnType(data, field)
-  );
+): PaintValue =>
+  isLiteral(read)
+    ? (read.value as PaintValue)
+    : new DatumValueImpl(
+        read as string,
+        undefined,
+        undefined,
+        undefined,
+        field,
+        columnType(data, field)
+      );
+
+/**
+ * Infer a font from a value of a unit (`TextStyle("title")`, which passes
+ * through), a literal font (`{ size: 14 }`, which passes through), or a
+ * field name, function accessor or `field(...)`, which reads the first row
+ * into a value of its column, as a color channel does, so the field's
+ * `font` range maps it. A string that names no field is an error: a font
+ * has no literal string.
+ */
+export const inferFont = <T extends Record<string, any>>(
+  accessor: unknown,
+  data: T[]
+): unknown => {
+  if (accessor === undefined) return undefined;
+  if (isValue(accessor as any) || isFontSpec(accessor)) return accessor;
+  const resolved = firstRowValue(accessor as any, data);
+  if (resolved.kind === "none") return undefined;
+  if (resolved.kind === "literal")
+    throw new Error(
+      `font: ${JSON.stringify(accessor)} names no field of the rows. A font ` +
+        `is a text style (TextStyle("title")), a field whose values a ` +
+        `scales entry's font maps, or a literal font ({ size: 14 }).`
+    );
+  return colorValue(resolved.value, resolved.field, data);
+};
 
 /**
  * Infer a raw scalar value from a field name, function accessor, or literal.
@@ -488,6 +649,7 @@ export const isBatchAccessor = (v: unknown): v is BatchAccessor =>
  *  objects (a `dims` bag). */
 const holdsBatchAccessor = (v: unknown): boolean =>
   isBatchAccessor(v) ||
+  holdsBatchStep(v) ||
   (Frontend.isPlainObject(v) && Object.values(v).some(holdsBatchAccessor));
 
 /** A synchronous accessor that reads a resolved value back by row. */
@@ -510,18 +672,26 @@ const readByRow =
  *  to (`zOrderModifier`). */
 export async function resolveValue(
   value: unknown,
-  rows: readonly unknown[]
+  rows: readonly unknown[],
+  groups: readonly (readonly unknown[])[] = [rows]
 ): Promise<unknown> {
   if (isBatchAccessor(value)) {
     const values = await value[RESOLVE_ROWS](rows);
     return readByRow(new Map(rows.map((row, i) => [row, values[i]])));
+  }
+  // A field expression with a Python map or reduce: each callback is called
+  // once, over every group inference reads, and inference reads the
+  // results back by group (`resolveGroupSteps` in fieldExpr.ts).
+  if (holdsBatchStep(value)) {
+    await resolveGroupSteps(value, groups);
+    return value;
   }
   if (!Frontend.isPlainObject(value) || !holdsBatchAccessor(value)) {
     return value;
   }
   const entries = Object.entries(value);
   const resolved = await Promise.all(
-    entries.map(([, v]) => resolveValue(v, rows))
+    entries.map(([, v]) => resolveValue(v, rows, groups))
   );
   return Object.fromEntries(entries.map(([k], i) => [k, resolved[i]]));
 }
@@ -543,20 +713,31 @@ export async function resolveValue(
 export function resolveChannelAccessors<O extends Record<string, any>>(
   opts: O,
   channels: Record<string, unknown> | undefined,
-  rowsOf: () => readonly unknown[]
+  rowsOf: () => readonly unknown[],
+  groupsOf?: () => readonly (readonly unknown[])[]
 ): O | Promise<O> {
-  const keys = Object.keys(channels ?? {}).filter((k) =>
-    holdsBatchAccessor(opts[k])
+  const keys = Object.keys(channels ?? {}).filter(
+    (k) =>
+      holdsBatchAccessor(opts[k]) || isPatternChannel(channels![k], opts[k])
   );
   if (keys.length === 0) return opts;
   const rows = rowsOf();
-  return Promise.all(keys.map((k) => resolveValue(opts[k], rows))).then(
-    (values) => {
-      const out: Record<string, any> = { ...opts };
-      keys.forEach((k, i) => (out[k] = values[i]));
-      return out as O;
-    }
-  );
+  const groups = groupsOf?.() ?? [rows];
+  return Promise.all(
+    keys.map(async (k) => {
+      const value = await resolveValue(opts[k], rows, groups);
+      if (!isPatternChannel(channels![k], value)) return value;
+      // A pattern's unit is a mark, built over the same rows
+      // (`ast/paint.ts`). Its module builds marks, which import this one, so
+      // it is loaded here rather than at the top.
+      const { resolvePattern } = await import("./patternUnits");
+      return resolvePattern(value as Pattern, rows);
+    })
+  ).then((values) => {
+    const out: Record<string, any> = { ...opts };
+    keys.forEach((k, i) => (out[k] = values[i]));
+    return out as O;
+  });
 }
 
 /**
@@ -575,20 +756,22 @@ export function resolveChannelAccessors<O extends Record<string, any>>(
  */
 export const CHANNEL_INFER: Record<
   ChannelType,
-  (val: any, data: any[], column?: ColumnInfo) => any
+  (val: any, data: any[], column?: ColumnInfo, site?: string) => any
 > = {
-  size: (val, data, column) => inferSize(val, data, column),
+  size: (val, data, column, site) => inferSize(val, data, column, site),
   // An area (#972) sums its rows as a size does and hands the mark the
   // square root of the sum, a length linear in the σ that scales it.
-  area: (val, data, column) => sqrtArea(inferAreaSum(val, data, column)),
-  pos: (val, data, column) => inferPos(val, data, column),
+  area: (val, data, column, site) =>
+    sqrtArea(inferAreaSum(val, data, column, site)),
+  pos: (val, data, column, site) => inferPos(val, data, column, site),
   color: (val, data) => inferColor(val, data),
+  font: (val, data) => inferFont(val, data),
   raw: (val, data) => inferRaw(val, data),
   // Each slot resolves its own column from `data`: the slots are separate
   // channels that happen to share one option.
   // A wrapped value (`datum(...)`) is one value, not a bag of axis names: it
   // goes in a slot (`dims: { x: datum(5) }`).
-  dims: (val: AxisDims<any>, data) => {
+  dims: (val: AxisDims<any>, data, _column, site) => {
     if (isValue(val as any))
       throw new Error(
         "A dims option takes axis names, each with a value or an interval " +
@@ -596,7 +779,7 @@ export const CHANNEL_INFER: Record<
           "(datum(...))."
       );
     return mapAxisDims(val, (v, slot) =>
-      CHANNEL_INFER[axisSlotKind(slot)](v, data)
+      CHANNEL_INFER[axisSlotKind(slot)](v, data, undefined, site)
     );
   },
 };

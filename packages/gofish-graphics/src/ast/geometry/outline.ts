@@ -46,9 +46,11 @@ export type OutlinePart = { name: string; from: number; to: number };
  * only along its band; what is behind its inside shows through.
  *
  * An outline that only stands in for its shape says so with `bounds`: the
- * box of a node whose definition gives no outline (an image, a group), or a
- * text's glyph box. It lies around the ink without tracing it. A path boolean (`intersect` with paint)
- * reads only outlines that trace their shape.
+ * box of a node whose definition gives no outline (a group), a text's
+ * glyph box, or the box of an image whose picture's pixels cannot be read
+ * (`reason` says why). It lies around the ink without tracing it. A path
+ * boolean (`intersect` with paint) and a coordinate space built on a shape
+ * read only outlines that trace their shape.
  *
  * An outline may also give its shape exactly, beside the samples, for a
  * consumer that reads a primitive in closed form (the blob in `enclose`):
@@ -68,6 +70,9 @@ export interface Outline {
   width?: number;
   /** True when the outline only bounds the ink, not traces it. */
   bounds?: true;
+  /** On a `bounds` outline of a shape that has a traced outline but could
+   *  not give it: why, for a reader that needs the traced shape to say. */
+  reason?: string;
   parts?: OutlinePart[];
   ellipse?: { cx: number; cy: number; rx: number; ry: number };
   box?: Box;

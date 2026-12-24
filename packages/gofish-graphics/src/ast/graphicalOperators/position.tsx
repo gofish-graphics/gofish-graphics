@@ -2,7 +2,7 @@ import { createNodeOperator } from "../withGoFish";
 import { GoFishAST } from "../_ast";
 import { positionNode, type PositionNodeOptions } from "./positionNode";
 
-export const position = createNodeOperator(
+export const Position = createNodeOperator(
   (
     childrenOrOptions: PositionNodeOptions | GoFishAST[],
     maybeChildren?: GoFishAST[]

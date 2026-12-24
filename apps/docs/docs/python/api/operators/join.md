@@ -33,19 +33,22 @@ The nested glyph chart leaves off its data, so it inherits its parent partition
 (the lake's row) and joins the catch table onto it:
 
 ```python
-from gofish import chart, scatter, join, stack, rect, Coord
+from gofish import chart, scatter, join, stack, rect, field, Coord
 
 chart(catch_locations).flow(scatter(by="lake", x="x", y="y")).mark(
     chart(coord=Coord.clock())  # no data -> inherits this lake's partition
-    .flow(join(seafood, on="lake"), stack(by="species", dir="x", h=20))
-    .mark(rect(w="count", fill="species"))
+    .flow(
+        join(seafood, on="lake"),
+        stack(by="species", dir="x", h=20, size=field("count").normalize()),
+    )
+    .mark(rect(fill="species"))
 ).render(w=400, h=400)
 ```
 
 ## Signature
 
 ```python
-join(right, *, on) -> Operator
+join(right, *, on) -> Operator  # on: "field" or {"left": "right"}
 ```
 
 ## Parameters
@@ -64,6 +67,8 @@ A dataframe `right` is converted to records automatically. Returns an
   no left-outer "keep unmatched with nulls" mode).
 - **Column merge** — output rows are `{**left, **right}`; on a column-name clash
   the `right` value wins.
+- **Two field names** — `on={"name": "source"}` matches the incoming rows'
+  `name` against the `right` rows' `source`. The dict holds one pair.
 - **Copied right table** — the `right` rows are copied into the chart itself, so
   a chart using `join` needs nothing from your kernel once it is built. A
   `derive` does: its function has to run, so the chart calls back into Python

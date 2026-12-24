@@ -42,12 +42,15 @@ import {
   layerKey,
   LayerContext,
   markContext,
+  resolveEach,
   resolveMarkResult,
   stashLayerName,
 } from "./markResult";
 import { withRegistrar } from "../../interaction/resolveContext";
+import { collectNotes, keepNotes, type Diagnostic } from "../diagnostics";
 import {
   CHANNEL_INFER,
+  channelSite,
   isBatchAccessor,
   resolveChannelAccessors,
   resolveValue,
@@ -69,9 +72,9 @@ import { fieldNameOf, isChunk } from "../data";
 import { splitByOf, type SplitKey } from "../datumProjection";
 import type { MaybeValue, Value } from "../data";
 import {
-  hasNormalizeOp,
-  splitAtNormalize,
-  applyEntryNormalize,
+  hasWindowMaps,
+  splitWindowMaps,
+  applyWindowMaps,
   FieldExpr,
 } from "../fieldExpr";
 import type { LabelAccessor, LabelOptions } from "../labels/labelPlacement";
@@ -89,11 +92,22 @@ import {
   type OperatorTransition,
 } from "../../animation/transition";
 import { withWire, wireOf } from "../wire";
+import { recordTooltip, type TooltipCall } from "../tooltip/request";
+import { describedNode, describedWire } from "./describedMark";
 import { isFlowStep, withFlowStep } from "./compose";
 import { isThenable } from "../../util";
 import { withKindValues } from "../strategyKind";
 import { resolveRefData } from "./resolveRefData";
 import { GoFishRef } from "../_ref";
+import type { Token } from "../createName";
+import { checkLabelOptions } from "../labels/labelPlacement";
+import { anchorsMark } from "./attach";
+import type { AnchorSink } from "./chartBuilder";
+import {
+  functionInChannelError,
+  isFunValue,
+  type ValueExpr,
+} from "../groupExpr";
 
 export type { LayerContext } from "./markResult";
 export { resolveMarkResult } from "./markResult";
@@ -225,6 +239,14 @@ export type ModifierConfig<Args extends any[] = any[]> = {
   resolveArgs?: (
     ...args: Args
   ) => ((inputs: readonly unknown[]) => Promise<Args>) | undefined;
+};
+
+/** One modifier call chained on an operator: the mark modifier it is, and
+ *  the arguments its `bind` gave it. The operator applies it to each of its
+ *  group nodes, as the mark modifier applies to a mark's node. */
+type GroupModifierCall = {
+  modifier: Pick<ModifierConfig, "apply">;
+  args: any[];
 };
 
 /** A paint-order hint: a constant, or a callback resolved per-instance against
@@ -395,6 +417,21 @@ export function translateMark<T>(
   forwardInputsResolver(wrapped, [base], ([m]) =>
     translateMark(m as Mark<T>, opts)
   );
+  // The base mark's wire, with the translate (the IR's mark `translate`),
+  // as `translateOperator` does for an operator. Two translates add up.
+  const baseTag = wireOf(base);
+  if (baseTag) {
+    const prior = baseTag.translate;
+    withWire(wrapped, {
+      ...baseTag,
+      translate: prior
+        ? {
+            x: (prior.x ?? 0) + (opts.x ?? 0),
+            y: (prior.y ?? 0) + (opts.y ?? 0),
+          }
+        : opts,
+    });
+  }
   return nameableMark(wrapped) as Mark<T>;
 }
 
@@ -420,15 +457,21 @@ export function attachModifiers<T>(
     writable: true,
     configurable: true,
   });
+  // `.anchors({ ... })` maps the mark to a new one, as `.translate` does.
+  Object.defineProperty(base, "anchors", {
+    value: (sets: Record<string, AnchorSink>) => anchorsMark(base, sets),
+    writable: true,
+    configurable: true,
+  });
   // Export terminals (render / toSVG / toSVGElement / save / toDisplayList) come
   // from the shared registry, so adding one touches a single list. A mark
   // resolves to a node as a root (`resolveMarkResult`), and plays its own
   // `.transition({ enter })` as a chart does (`installBuildIn`, which the
   // render options `playing` / `at` can hold). See terminals.ts.
-  attachBuilderTerminals(base, async (options, pass) => {
+  attachBuilderTerminals(base, async (options, pass, line) => {
     const node = await resolveMarkResult(
       base as Mark<any>,
-      new LayerContext(undefined, pass?.registrar)
+      new LayerContext(undefined, pass?.registrar, line)
     );
     installBuildIn(node, options, pass);
     return { node, options };
@@ -440,8 +483,8 @@ export function attachModifiers<T>(
  * `.name(layerName)` — names each produced node and tags it for the chart's
  * post-resolve layer-registration walk (collectLayerRegistrations), so
  * `ref(...)`/`selectAll(...)` can find it back. Registration is deferred (a
- * `__layerRegistration` tag) rather than an inline `layerContext` push so
- * registry order follows parent-iteration order, not async-completion order.
+ * `__layerRegistration` tag) to that walk, so a later `.name` on the same mark
+ * replaces this one before the node is filed under it.
  * Tokens are hygienic handles: they are filed under their own symbol
  * (`layerKey`), so no string name reaches them.
  */
@@ -450,22 +493,46 @@ export const nameModifier = {
   apply: (node, layerContext, _datum, layerName) => {
     node.name(layerName as any);
     const key = layerKey(layerName);
-    if (layerContext && key !== undefined) {
-      (node as { __layerRegistration?: string | symbol }).__layerRegistration =
-        key;
-    }
+    // A mark has one name: a later `.name` on the same mark replaces it.
+    if (layerContext && key !== undefined)
+      (node as RegistrationTag).__layerRegistration = [key];
   },
   tag: (wrapped, base, layerName) => {
     // Propagate `__serialize` through the chain (so toJSON still emits this
-    // mark) and surface the name as the IR's canonical top-level `name` field.
-    // Tokens aren't supported by toJSON — the tag still propagates, the name
-    // is omitted. Also stash the name for `LayerBuilder`'s producer lookup.
+    // mark) and surface the name as the IR's canonical top-level `name` field:
+    // a string, or a `createName` token, which toJSON writes as a token
+    // sentinel. Also stash the name for `LayerBuilder`'s producer lookup.
     propagateSerialize(base, wrapped, (tag) => {
-      if (typeof layerName === "string") tag.name = layerName;
+      tag.name = layerName;
     });
     stashLayerName(wrapped, layerName);
   },
-} satisfies ModifierConfig<[layerName: string | symbol]>;
+} satisfies ModifierConfig<[layerName: string | Token]>;
+
+/** The names the chart's registration walk files a node under
+ *  (`registerLayerNode` in chartBuilder.ts). */
+export type RegistrationTag = { __layerRegistration?: (string | symbol)[] };
+
+/**
+ * `.name(layerName)` on an operator, applied to each of its group nodes
+ * (`groupModifiers`): the group is filed under the name for the chart's
+ * registration walk, as a named mark is, so `selectAll(layerName)` yields one
+ * ref per group, whose `datum` is the group's rows. A group node can be a
+ * mark's own node (a `spread` straight over a `rect`), so the name is added
+ * to the names the node already has, and a mark's own name stays its name
+ * in the tree (`_name`, which `ref(name)` in a layer and `.relate()` read):
+ * the operator names the node in the tree only when nothing else did.
+ */
+const groupNameModifier = {
+  apply: (node, layerContext, _datum, layerName) => {
+    if (node._name === undefined) node.name(layerName as any);
+    const key = layerKey(layerName);
+    if (layerContext && key !== undefined) {
+      const tagged = node as RegistrationTag;
+      tagged.__layerRegistration = [...(tagged.__layerRegistration ?? []), key];
+    }
+  },
+} satisfies Pick<ModifierConfig<[layerName: string | symbol]>, "apply">;
 
 /**
  * Compute the IR-serializable form of a `.label(accessor, options)` call, or
@@ -477,6 +544,7 @@ function labelIRField(
   accessor: LabelAccessor,
   options?: LabelOptions
 ): Record<string, unknown> | undefined {
+  checkLabelOptions(options);
   if (typeof accessor === "string") {
     return {
       accessor,
@@ -660,6 +728,47 @@ export const transitionModifier = {
 } satisfies ModifierConfig<[spec: MarkTransition]>;
 
 /**
+ * `.tooltip(fields?)` — a box that describes the mark under the pointer:
+ * every field with one value on the mark, or `fields`, in order. It records
+ * the request on each produced node (`recordTooltip`), or, where that node
+ * only places the mark or attaches others to it, on the mark in it
+ * (`describedNode`), as it reads that mark's wire (`describedWire`), so its
+ * place in a chain changes nothing; the render draws the
+ * box as a layer over its selection, after chrome (`tooltip/tooltip.ts`). One call
+ * covers every node the mark makes (`call`, made once per `.tooltip()` by
+ * `bind`). The IR field is `tooltip`: `true`, or the list of fields.
+ */
+export const tooltipModifier = {
+  name: "tooltip",
+  bind: (fields, call: TooltipCall = {}) => {
+    // A string reads as the list of its letters. The fields are a list, as
+    // Python's `.tooltip()` says too, so one field is a list of one.
+    if (typeof fields === "string")
+      throw new TypeError(
+        `.tooltip() takes a list of field names, not a string: ` +
+          `write .tooltip(["${fields}"]) for one field.`
+      );
+    return [fields, call];
+  },
+  apply: (node, layerContext, datum, fields, call) => {
+    recordTooltip(
+      describedNode(node),
+      datum,
+      fields,
+      call!,
+      layerContext?.registrar
+    );
+  },
+  tag: (wrapped, base, fields, call) => {
+    // `tag` runs when the method is called, before the mark makes a node.
+    call!.wire = describedWire(base);
+    propagateSerialize(base, wrapped, (tag) => {
+      tag.tooltip = fields === undefined ? true : [...fields];
+    });
+  },
+} satisfies ModifierConfig<[fields?: readonly string[], call?: TooltipCall]>;
+
+/**
  * Attach chainable .name(), .label(), .zOrder() and .hidden() to a mark, registering it
  * into the layer context when named so that ref(...)/selectAll(...) can find
  * it back.
@@ -671,6 +780,7 @@ const NAMEABLE_MODIFIERS = [
   zOrderModifier,
   hiddenModifier,
   transitionModifier,
+  tooltipModifier,
 ];
 
 /** Their method names: a wrapper around a mark forwards these. */
@@ -776,7 +886,12 @@ export type ChannelAnnotations<Options> = MarkChannelAnnotations<
  */
 type ChannelInput<Spec, Datum> = Spec extends { type: infer Type; entry: true }
   ? Type extends "size"
-    ? (keyof Datum & string) | FieldExpr | MaybeValue<number>[] | undefined
+    ?
+        | (keyof Datum & string)
+        | FieldExpr
+        | ValueExpr
+        | MaybeValue<number>[]
+        | undefined
     : Type extends "pos"
       ? (keyof Datum & string) | MaybeValue<number>[] | undefined
       : Type extends "color"
@@ -888,7 +1003,12 @@ export function tagCombinator<M extends object>(
 }
 
 export type DualModeOperator<Datum, Options> = {
-  (opts: Options): TranslatableOperator<Datum[], Datum[]>;
+  /** An operator whose options are all optional takes none (`group()`). */
+  (
+    ...opts: Partial<Options> extends Options
+      ? [opts?: Options]
+      : [opts: Options]
+  ): TranslatableOperator<Datum[], Datum[]>;
   (
     opts: Options,
     marks: MarkChild[] | Promise<MarkChild[]>
@@ -897,6 +1017,9 @@ export type DualModeOperator<Datum, Options> = {
 
 export type TranslatableOperator<T, U> = Operator<T, U> & {
   translate(opts: TranslateModifierOptions): TranslatableOperator<T, U>;
+  /** Name each group this operator makes, so `selectAll(name)` yields one
+   *  ref per group, whose `datum` is the group's rows. */
+  name(layerName: string | Token): TranslatableOperator<T, U>;
   label(
     accessor: LabelAccessor,
     options?: LabelOptions
@@ -919,40 +1042,20 @@ function attachTranslateOption<T extends object>(
 }
 
 /**
- * Attach `.label(accessor, options?)` to an operator (traversal form).
- * `setLabel` is the mutation the executing operator's closure consults —
- * see `dual`'s operator branch, where a `let labelState` (read at execution
- * time, once per `.flow()` run) is stamped onto each per-leaf node alongside
- * `node.datum ??= leaf`. Returns `target` so the call chains like `.translate`.
+ * Attach a chained method (`.name`, `.label`, `.transition`) to an operator
+ * (traversal form). `set` is the mutation the executing operator's closure
+ * consults: see `dual`'s operator branch, where `groupModifiers` and
+ * `transitionState` are read at execution time, once per `.flow()` run. The
+ * method returns `target`, so the calls chain in any order.
  */
-function attachLabelOption<T extends object>(
+function attachChainedMethod<T extends object, A extends unknown[]>(
   target: T,
-  setLabel: (accessor: LabelAccessor, options?: LabelOptions) => void
+  method: "name" | "label" | "transition",
+  set: (...args: A) => void
 ): T {
-  Object.defineProperty(target, "label", {
-    value: (accessor: LabelAccessor, options?: LabelOptions) => {
-      setLabel(accessor, options);
-      return target;
-    },
-    writable: true,
-    configurable: true,
-  });
-  return target;
-}
-
-/**
- * Attach `.transition(spec)` to an operator (traversal form). Like `.label()`,
- * the spec is closed-over state the executing operator reads (once per
- * `.flow()` run) and records on the node it builds. Returns `target` so the
- * call chains.
- */
-function attachTransitionOption<T extends object>(
-  target: T,
-  setTransition: (spec: OperatorTransition) => void
-): T {
-  Object.defineProperty(target, "transition", {
-    value: (spec: OperatorTransition) => {
-      setTransition(spec);
+  Object.defineProperty(target, method, {
+    value: (...args: A) => {
+      set(...args);
       return target;
     },
     writable: true,
@@ -988,23 +1091,37 @@ function translateOperator<T, U>(
   const withTranslate = attachTranslateOption(translated, (next) =>
     translateOperator(translated, next)
   ) as TranslatableOperator<T, U>;
-  // Delegate `.label()` to the base operator's own setter so the pending-
-  // label state (closed over inside the base operator's execution closure)
-  // stays shared no matter which chain order produced this wrapper —
+  // Delegate `.label()` to the base operator's own setter so the pending
+  // calls (closed over inside the base operator's execution closure) stay
+  // shared no matter which chain order produced this wrapper —
   // `.translate().label()` and `.label().translate()` both land here.
   if (typeof (operator as any).label === "function") {
-    attachLabelOption(withTranslate, (accessor, options) => {
-      (operator as any).label(accessor, options);
-      const tag = wireOf(translated);
-      if (tag) {
-        pushLabelField(tag, labelIRField(accessor, options));
+    attachChainedMethod(
+      withTranslate,
+      "label",
+      (accessor: LabelAccessor, options?: LabelOptions) => {
+        (operator as any).label(accessor, options);
+        const tag = wireOf(translated);
+        if (tag) {
+          pushLabelField(tag, labelIRField(accessor, options));
+        }
       }
+    );
+  }
+  // `.name()` and `.transition()` delegate the same way, so either chain
+  // order works.
+  if (typeof (operator as any).name === "function") {
+    attachChainedMethod(withTranslate, "name", (layerName: string | Token) => {
+      (operator as any).name(layerName);
+      const tag = wireOf(translated);
+      if (tag && typeof layerName === "string") tag.name = layerName;
     });
   }
-  // `.transition()` delegates the same way, so either chain order works.
   if (typeof (operator as any).transition === "function") {
-    attachTransitionOption(withTranslate, (spec) =>
-      (operator as any).transition(spec)
+    attachChainedMethod(
+      withTranslate,
+      "transition",
+      (spec: OperatorTransition) => (operator as any).transition(spec)
     );
   }
   return withTranslate;
@@ -1038,31 +1155,35 @@ function applyChannels<Options extends Record<string, any>>(
   opts: Options,
   channels: ChannelAnnotations<Options> | undefined,
   d: any,
-  entries: Map<SplitKey, any> | undefined
+  entries: Map<SplitKey, any> | undefined,
+  operator: string
 ): Options {
   if (!channels) return opts;
   const out: any = { ...opts };
-  const infer = (
-    type: Exclude<ChannelType, "dims">,
-    spec: ChannelSpec,
-    val: any
-  ) => {
-    const flags =
-      typeof spec === "object" && !isDimsFormSpec(spec) ? spec : undefined;
-    return applyChannel(
-      type,
-      flags?.entry === true,
-      flags?.discrete === true,
-      val,
-      d,
-      entries,
-      opts
-    );
-  };
   for (const key of Object.keys(channels) as Array<keyof Options>) {
     const spec = channels[key];
     const val = out[key];
     if (val === undefined || spec === undefined) continue;
+    const infer = (
+      type: Exclude<ChannelType, "dims">,
+      spec: ChannelSpec,
+      val: any
+    ) => {
+      const flags =
+        typeof spec === "object" && !isDimsFormSpec(spec) ? spec : undefined;
+      return applyChannel(
+        type,
+        flags?.entry === true,
+        flags?.discrete === true,
+        val,
+        d,
+        entries,
+        opts,
+        channelSite(operator, String(key), val)
+      );
+    };
+    // Only the shape form of ribbon and line reads a function value.
+    if (isFunValue(val)) throw functionInChannelError(operator, String(key));
     const type: ChannelType = typeof spec === "string" ? spec : spec.type;
     if (type !== "dims") {
       out[key] = infer(type, spec, val);
@@ -1123,7 +1244,8 @@ function applyChannel(
   val: any,
   wholeData: any[],
   entries: Map<SplitKey, any> | undefined,
-  opts: Record<string, any>
+  opts: Record<string, any>,
+  site: string
 ): any {
   // User already supplied the final-form array — leave it alone. This is
   // also the path for combinator-form callsites that pre-built per-child
@@ -1145,30 +1267,34 @@ function applyChannel(
         discretePosition(i, entries.size)
       );
     }
-    // Windowed normalize (`field(...).normalize()` on an operator's
-    // entry-flagged size channel): this is expression evaluation, not
-    // channel logic, so the WINDOW is all this factory supplies — run the
-    // per-entry channel with the PRE-normalize
-    // expression (an aggregate op if present, else the channel's own
-    // default sum, exactly as any size accessor would), then hand the
-    // collected per-entry values to fieldExpr.ts's applyEntryNormalize to
-    // compute shares across the window. `channels.ts` gains no ops
-    // knowledge from this.
-    if (type === "size" && hasNormalizeOp(val)) {
-      const { pre } = splitAtNormalize(val);
+    // Window maps (`field(...).normalize()`, or any map with no fold after
+    // it, on an operator's entry-flagged size channel): this is expression
+    // evaluation, not channel logic, so the WINDOW is all this factory
+    // supplies. Each entry evaluates the expression before its trailing
+    // maps (its fold if it has one, else the channel's own default sum,
+    // exactly as any size accessor would), and fieldExpr.ts's
+    // applyWindowMaps runs the maps over the entries' values (normalize's
+    // shares). `channels.ts` gains no ops knowledge from this.
+    if (type === "size" && hasWindowMaps(val)) {
+      const { pre, maps } = splitWindowMaps(val);
       const rawEntryValues = [...entries.values()].map((items) =>
-        CHANNEL_INFER[type](pre, items, column)
+        CHANNEL_INFER[type](pre, items, column, site)
       );
-      return applyEntryNormalize(rawEntryValues, fieldNameOf(opts.by));
+      return applyWindowMaps(
+        rawEntryValues,
+        maps,
+        fieldNameOf(val) ?? "value",
+        fieldNameOf(opts.by)
+      );
     }
     // Value aggregation uses each entry's items; the column comes from
     // `wholeData` (the binned array still carries the symbol — each per-entry
     // slice does not).
     return [...entries.values()].map((items) =>
-      CHANNEL_INFER[type](val, items, column)
+      CHANNEL_INFER[type](val, items, column, site)
     );
   }
-  return CHANNEL_INFER[type](val, wholeData, column);
+  return CHANNEL_INFER[type](val, wholeData, column, site);
 }
 
 /**
@@ -1199,25 +1325,55 @@ async function buildLayoutOpts<Datum, Options extends Record<string, any>>(
   d: Datum[],
   entries: Map<SplitKey, Datum[]> | undefined,
   layoutOpts: Record<string, unknown> | undefined,
-  layerContext: LayerContext
-): Promise<Options> {
-  const pending = resolveChannelAccessors(opts, channels, () => {
-    const rows = new Set<unknown>(d);
-    for (const items of entries?.values() ?? []) {
-      for (const row of items) rows.add(row);
-    }
-    // The input's rows, with its column types (a Python accessor's call
-    // sends them, typed, across the bridge).
-    return copyColumnTypes([...rows], d);
-  });
+  layerContext: LayerContext,
+  operator = "operator"
+): Promise<[Options, Diagnostic[]]> {
+  const pending = resolveChannelAccessors(
+    opts,
+    channels,
+    () => {
+      const rows = new Set<unknown>(d);
+      for (const items of entries?.values() ?? []) {
+        for (const row of items) rows.add(row);
+      }
+      // The input's rows, with its column types (a Python accessor's call
+      // sends them, typed, across the bridge).
+      return copyColumnTypes([...rows], d);
+    },
+    // The groups a Python map or reduce is read over: the whole input and
+    // each entry, the arrays `applyChannels` reads.
+    () => [d, ...(entries?.values() ?? [])]
+  );
   const resolved = isThenable(pending) ? await pending : pending;
-  // The one call of an operator's channel functions.
-  const withChannels = withRegistrar(layerContext.registrar, () =>
-    applyChannels(resolved, channels, d, entries)
+  // The one call of an operator's channel functions, with the notes they
+  // find (a sum of a column whose merge is not declared).
+  const [withChannels, notes] = collectNotes(() =>
+    withRegistrar(layerContext.registrar, () =>
+      applyChannels(resolved, channels, d, entries, operator)
+    )
   );
   const stripped = stripFactoryKeys(withChannels);
   // Merge the opts the split computed (e.g. colKeys, rowKeys for table).
-  return { ...stripped, ...layoutOpts } as Options;
+  return [{ ...stripped, ...layoutOpts } as Options, notes];
+}
+
+/** The one call of an operator's layout function, in the scope of the
+ *  context the operator is applied in (`time.sequence` reads its clock in
+ *  it). The node built keeps the notes its channels found (`notes`) and the
+ *  ones the layout function finds (a tiling's sum). */
+async function layOut<Options>(
+  layout: (opts: Options, nodes: GoFishNode[]) => unknown,
+  opts: Options,
+  nodes: GoFishNode[],
+  layerContext: LayerContext,
+  notes: readonly Diagnostic[]
+): Promise<GoFishNode> {
+  const [pending, more] = collectNotes(() =>
+    withRegistrar(layerContext.registrar, () => layout(opts, nodes))
+  );
+  const node = (await pending) as GoFishNode;
+  keepNotes(node, [...notes, ...more]);
+  return node;
 }
 
 /**
@@ -1238,11 +1394,12 @@ export function createOperator<Datum, Options extends Record<string, any>>(
     marks: MarkChild[] | Promise<MarkChild[]>
   ): NameableMark<Datum[]>;
   function dual(
-    given: Options,
+    given?: Options,
     marks?: MarkChild[] | Promise<MarkChild[]>
   ): TranslatableOperator<Datum[], Datum[]> | NameableMark<Datum[]> {
-    // A strategy kind used bare is read as its value from here on.
-    const opts = withKindValues(given);
+    // A strategy kind used bare is read as its value from here on. Options
+    // left out are none (`group()`).
+    const opts = withKindValues(given ?? ({} as Options));
     if (marks !== undefined) {
       // Combinator form: apply each mark to the same data d, then layout.
       const withChildren =
@@ -1259,24 +1416,27 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           // matches the operator form: a nested grouping's keys are scoped to
           // its own subtree, so ordinal axis labels read locally and per-layer
           // uniqueness suffices.
-          const nodes = await Promise.all(
-            resolvedMarks.map((mark, i) =>
-              resolveMarkResult(mark, layerContext, d, i)
-            )
+          const nodes = await resolveEach(
+            resolvedMarks,
+            layerContext,
+            (mark, i) => resolveMarkResult(mark, layerContext, d, i)
           );
-          const lowOpts = await buildLayoutOpts(
+          const [lowOpts, notes] = await buildLayoutOpts(
             cfg.channels,
             opts,
             d,
             undefined,
             undefined,
-            layerContext
+            layerContext,
+            cfg.serialize
           );
-          // The one call of the layout function, in the scope of the context
-          // the operator is applied in (`time.sequence` reads its clock in it).
-          const node = (await withRegistrar(layerContext.registrar, () =>
-            layout(lowOpts, nodes)
-          )) as GoFishNode;
+          const node = await layOut(
+            layout as any,
+            lowOpts,
+            nodes as GoFishNode[],
+            layerContext,
+            notes
+          );
           node.datum = datumOfInput(d);
           return node;
         };
@@ -1301,20 +1461,19 @@ export function createOperator<Datum, Options extends Record<string, any>>(
       return combinator;
     }
     // Operator (traversal) form: split d, apply mark per leaf, layout.
-    // `.label(accessor, options?)` is chained AFTER `dual(opts)` returns, so
-    // the pending state lives in this closed-over array and is read fresh
-    // each time the operator executes (once per `.flow()` run) — see the
-    // per-leaf stamp below and `attachLabelOption` at the bottom. Repeated
-    // `.label()` calls append, so every leaf's produced node(s) get one
-    // deferred label per call.
-    let labelState: Array<{
-      accessor: LabelAccessor;
-      options?: LabelOptions;
-      /** The call, one per `.label()`, shared by every node it labels. */
-      call: object;
-    }> = [];
+    // A modifier chained on the operator (`.name(layerName)`,
+    // `.label(accessor, options?)`) is applied to each GROUP node: the
+    // node(s) one leaf produced, which carry the leaf's rows as their datum.
+    // It is chained AFTER `dual(opts)` returns, so the pending calls live in
+    // this closed-over list, which holds the `.name()` and `.label()` calls,
+    // and are read fresh each time the operator executes (once per `.flow()`
+    // run) — see the per-leaf stamp below and the `attachChainedMethod`
+    // calls at the bottom. Repeated calls append, so every group gets one
+    // application per call: an operator's `.name()` adds a name on each
+    // call, while a mark's `.name()` replaces the one it has.
+    let groupModifiers: GroupModifierCall[] = [];
     // `.transition(spec)` chained after `dual(opts)`: read at execution time
-    // like `labelState`, and recorded on the node `layout` builds.
+    // like `groupModifiers`, and recorded on the node `layout` builds.
     let transitionState: OperatorTransition | undefined;
     const operator: Operator<Datum[], Datum[]> = async (mark) => {
       return (async (
@@ -1370,8 +1529,10 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         // Route each leaf through applyMark so expand-kind marks (e.g. `cut`)
         // can return arrays that we flatten across leaves. A per-item mark is
         // called once per leaf and applyMark wraps its node in a singleton.
-        const nodesPerLeaf = await Promise.all(
-          [...entries.entries()].map(async ([i, leaf]) => {
+        const nodesPerLeaf = await resolveEach(
+          [...entries.entries()],
+          layerContext,
+          async ([i, leaf]) => {
             // Local group key — NOT parent-prefixed. A nested grouping's keys
             // (e.g. species under a lake) are scoped to their own subtree, so
             // the ordinal axis labels read `Bass` not `Lake A-Bass`, and each
@@ -1417,41 +1578,47 @@ export function createOperator<Datum, Options extends Record<string, any>>(
                 }
               }
             }
-            // `.label(accessor, options)` chained on this operator (possibly
-            // more than once — each call appends to `labelState`): stamp
-            // every node this leaf produced with the leaf's own subdata (so
-            // `resolveLabelTargets`'s "a node with datum keeps its own label"
-            // gate fires — mirrors the manual LabelOnSpread workaround) and
-            // defer placement via `node.label`, once per accumulated call. A
-            // string accessor must be constant across the group's rows (true
-            // by construction for a `by`-field — `resolveLabelText` throws
-            // otherwise); a `field(...)` aggregate accessor (e.g.
-            // `field("count").sum()`) folds the group's rows to one value; a
-            // function accessor receives the whole leaf, enabling arbitrary
-            // aggregate labels (e.g. `(rows) => rows.length`).
-            if (labelState.length > 0) {
+            // The modifiers chained on this operator (`groupModifiers`, one
+            // entry per call): stamp every node this leaf produced with the
+            // leaf's own subdata, so the group node's datum is its rows (a
+            // ref to it reads them, and `resolveLabelTargets`'s "a node
+            // with datum keeps its own label" gate fires), then apply each
+            // call to it as its mark modifier applies to a mark's node. For
+            // `.label()`: a string accessor must be constant across the
+            // group's rows (true by construction for a `by`-field —
+            // `resolveLabelText` throws otherwise); a `field(...)` aggregate
+            // accessor (e.g. `field("count").sum()`) folds the group's rows
+            // to one value; a function accessor receives the whole leaf,
+            // enabling arbitrary aggregate labels (e.g. `(rows) =>
+            // rows.length`).
+            if (groupModifiers.length > 0) {
               for (const node of leafNodes) {
                 if (node.datum === undefined) node.datum = leaf;
-                for (const { accessor, options, call } of labelState) {
-                  node.label(
-                    accessor,
-                    labelOptionsIn(options, layerContext),
-                    call
+                for (const { modifier, args } of groupModifiers) {
+                  // Awaited only when it is async, so a sync modifier adds no
+                  // step between this group and the next.
+                  const applied = modifier.apply(
+                    node,
+                    layerContext,
+                    leaf,
+                    ...args
                   );
+                  if (applied) await applied;
                 }
               }
             }
             return leafNodes;
-          })
+          }
         );
         const nodes = nodesPerLeaf.flat();
-        const lowOpts = await buildLayoutOpts(
+        const [lowOpts, notes] = await buildLayoutOpts(
           cfg.channels,
           opts,
           d,
           entries,
           splitLayoutOpts,
-          layerContext
+          layerContext,
+          cfg.serialize
         );
         // Carry the grouping field (e.g. spread's `by`) into the node operator
         // so it can stamp the ORDINAL space it builds with a `measure` — the
@@ -1467,9 +1634,13 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           (lowOpts as any).axisMeasures = groupMeasures;
         }
         // The one call of the layout function, as in the combinator form.
-        const built = (await withRegistrar(layerContext.registrar, () =>
-          layout(lowOpts, nodes)
-        )) as unknown as GoFishNode;
+        const built = await layOut(
+          layout as any,
+          lowOpts,
+          nodes as GoFishNode[],
+          layerContext,
+          notes
+        );
         if (transitionState !== undefined) {
           recordOperatorTransition(built, transitionState);
         }
@@ -1501,16 +1672,38 @@ export function createOperator<Datum, Options extends Record<string, any>>(
     const withTranslate = attachTranslateOption(operator, (translateOpts) =>
       translateOperator(operator, translateOpts)
     ) as TranslatableOperator<Datum[], Datum[]>;
-    attachLabelOption(withTranslate, (accessor, options) => {
-      labelState = [...labelState, { accessor, options, call: {} }];
+    attachChainedMethod(withTranslate, "name", (layerName: string | Token) => {
+      groupModifiers = [
+        ...groupModifiers,
+        { modifier: groupNameModifier, args: [layerName] },
+      ];
       const tag = wireOf(operator);
-      if (tag) {
-        pushLabelField(tag, labelIRField(accessor, options));
+      if (tag && typeof layerName === "string") tag.name = layerName;
+    });
+    attachChainedMethod(
+      withTranslate,
+      "label",
+      (accessor: LabelAccessor, options?: LabelOptions) => {
+        groupModifiers = [
+          ...groupModifiers,
+          {
+            modifier: labelModifier,
+            args: labelModifier.bind(accessor, options),
+          },
+        ];
+        const tag = wireOf(operator);
+        if (tag) {
+          pushLabelField(tag, labelIRField(accessor, options));
+        }
       }
-    });
-    attachTransitionOption(withTranslate, (spec) => {
-      transitionState = spec;
-    });
+    );
+    attachChainedMethod(
+      withTranslate,
+      "transition",
+      (spec: OperatorTransition) => {
+        transitionState = spec;
+      }
+    );
     return withTranslate;
   }
   return dual as DualModeOperator<Datum, Options>;

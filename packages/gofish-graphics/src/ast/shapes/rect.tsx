@@ -2,7 +2,7 @@
 // @wiki Overview — /internals/layout/passes
 // </gofish-wiki>
 
-import { color6, resolveColorChannel } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { GoFishAST } from "../_ast";
@@ -24,6 +24,7 @@ import {
   Size,
   Transform,
   centerOf,
+  lockAspect,
   positionOf,
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
@@ -59,20 +60,23 @@ import {
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { attachCut } from "../graphicalOperators/cut";
 import type { DisplayList } from "gofish-ir";
+import type { DrawSwatch } from "../swatch";
 import {
   cornerRadii,
   lowerStyle,
   pathToPixelSVG,
   rectItemFromBox,
+  ringItem,
   roleFor,
 } from "../displayList/lowerHelpers";
+import { DEFAULT_TONE } from "../roles";
 
 const DEFAULT_RECT_SIZE = 16;
 
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Rect = ({
   key,
-  fill = color6[0],
+  fill = DEFAULT_TONE.accent,
   stroke = fill,
   strokeWidth = 0,
   rx: rxGiven,
@@ -83,8 +87,8 @@ export const Rect = ({
   ...fancyDims
 }: {
   key?: string;
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   rx?: number;
   ry?: number;
@@ -168,8 +172,10 @@ export const Rect = ({
         opacity,
         dims,
       },
-      // Used to seed the unit color scale. Prefer whichever channel is data-driven.
-      color: isValue(fill) ? fill : stroke,
+      // The color it lends (a connector's), and the paints the color pass
+      // binds to their scales.
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
@@ -244,26 +250,12 @@ export const Rect = ({
           // undefined.
           return s === undefined || !Number.isFinite(s) ? DEFAULT_RECT_SIZE : s;
         };
-        let w = sizeOn(0);
-        let h = sizeOn(1);
-
-        if (aspectRatio !== undefined && aspectRatio > 0) {
-          const wIsData = isValue(dims[0].size);
-          const hIsData = isValue(dims[1].size);
-
-          if (wIsData && !hIsData) {
-            // w is primary; derive h
-            h = w / aspectRatio;
-          } else if (hIsData && !wIsData) {
-            // h is primary; derive w
-            w = h * aspectRatio;
-          } else {
-            // Both data-driven or neither: contain within available space
-            const containedW = Math.min(w, h * aspectRatio);
-            w = containedW;
-            h = containedW / aspectRatio;
-          }
-        }
+        const [w, h] = lockAspect(
+          [sizeOn(0), sizeOn(1)],
+          aspectRatio,
+          [dims[0], dims[1]],
+          (axis) => node.measuredIn(axis)
+        );
 
         const x = positionOf(dims[0], pos[0], w / 2);
         const y = positionOf(dims[1], pos[1], h / 2);
@@ -296,7 +288,7 @@ export const Rect = ({
       // pushed through `toPixel`) instead of JSX. Mirror the geometry the
       // legacy render computed.
       lower: (
-        { intrinsicDims, transform, coordinateTransform, toPixel },
+        { toPageBox, intrinsicDims, transform, coordinateTransform, toPixel },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -317,10 +309,10 @@ export const Rect = ({
           return { min, max, center: (min + max) / 2, size: max - min };
         });
 
-        const unitScale = node.getRenderSession().scaleContext?.unit;
-        const resolvedFill = resolveColorChannel(fill, unitScale);
+        const drawnPageBox = toPageBox(() => [drawn.min, drawn.max]);
+        const resolvedFill = resolvePaint(fill, node, drawnPageBox);
         const resolvedStroke =
-          resolveColorChannel(stroke, unitScale) ?? resolvedFill ?? "black";
+          resolvePaint(stroke, node, drawnPageBox) ?? resolvedFill ?? "black";
 
         const elementStyle = lowerStyle({
           fill: resolvedFill,
@@ -423,29 +415,26 @@ export const Rect = ({
           return [rectItemFromBox(x, xMax, y, yMax, toPixel, rectExtra)];
         }
 
-        const corners = path(
-          [
-            [displayDims[0].min ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].min ?? 0],
-            [displayDims[0].max ?? 0, displayDims[1].max ?? 0],
-            [displayDims[0].min ?? 0, displayDims[1].max ?? 0],
-          ],
-          { closed: true }
-        );
-        const transformed = transformPath(corners, space, { resample: true });
+        const [x0, x1] = [displayDims[0].min ?? 0, displayDims[0].max ?? 0];
+        const [y0, y1] = [displayDims[1].min ?? 0, displayDims[1].max ?? 0];
         return [
-          {
-            kind: "path",
-            d: pathToPixelSVG(transformed, toPixel),
-            datum: node.datum,
-            role: roleFor(node.datum),
-            style: lowerStyle({
+          ringItem(
+            [
+              [x0, y0],
+              [x1, y0],
+              [x1, y1],
+              [x0, y1],
+            ],
+            space,
+            toPixel,
+            node.datum,
+            lowerStyle({
               fill: resolvedFill,
               stroke: resolvedStroke,
               strokeWidth: strokeWidth ?? 0,
               opacity,
-            }),
-          },
+            })
+          ),
         ];
       },
       // Its outline is what it draws: its box drawn in by its insets, with
@@ -473,6 +462,10 @@ export const Rect = ({
     []
   );
   own.bind(node);
+  node.swatch = {
+    draw: squareSwatch,
+    style: { fill, stroke, strokeWidth, opacity },
+  };
   return node;
 };
 
@@ -480,6 +473,10 @@ const baseRect = createMark(Rect, MARK_CHANNELS.rect, "rect");
 
 export const rect: typeof baseRect = ((opts: any) =>
   attachCut(baseRect(opts))) as typeof baseRect;
+
+/** The swatch of a mark that fills an area (a bar, a region, a band): a
+ *  square. */
+export const squareSwatch: DrawSwatch = (options) => rect(options as any);
 
 /**
  * `blank()`'s node: a hidden rect (`GoFishNode.isHidden`). It is a rect in

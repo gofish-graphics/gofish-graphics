@@ -21,8 +21,7 @@ export const stackSlot = createMark(
     const valueTag = createName("value");
     return spread({ dir: "x", alignment: "middle", spacing: 5 }, [
       text({
-        fontSize: 24,
-        fontFamily,
+        font: { size: 24, family: fontFamily },
         text: variable,
       }).name("variable"),
       layer([
@@ -31,11 +30,10 @@ export const stackSlot = createMark(
         rect({ h: 40, w: 2, fill: "#a6b3b6" }).name("boxBorderLeft"),
         typeof value === "string"
           ? text({
-              fontSize: 24,
-              fontFamily,
+              font: { size: 24, family: fontFamily },
               text: value,
             }).name(valueTag)
-          : text({ fontSize: 24, fontFamily, text: "" }).hidden().name(
+          : text({ font: { size: 24, family: fontFamily }, text: "" }).hidden().name(
               valueTag
             ),
       ]).relate(({ box, boxBorderBottom, boxBorderLeft, value }) => [

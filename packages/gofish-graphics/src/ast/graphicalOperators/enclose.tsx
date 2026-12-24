@@ -14,8 +14,11 @@
  *
  * It is a relational mark (`createRelationalMark`), so it has the forms
  * `line` and `ribbon` have, and one more:
- *  - combinator `enclose(opts, children)`: fresh children are laid out as
- *    `layer` lays them out, and `ref(...)` children (or `.relate()`
+ *  - combinator `enclose(opts, children)`: fresh children are laid out in
+ *    the box it is handed less `padding` on each side, with their
+ *    baselines at its origin, which it passes up unchanged (the outline
+ *    reaches one `padding` past each edge of the members' box), and
+ *    `ref(...)` children (or `.relate()`
  *    operands) are enclosed where they already are;
  *  - bag `chart(selectAll(name)).mark(enclose(opts))`: the refs are the
  *    members, one outline per group when the flow groups them;
@@ -25,7 +28,7 @@
  * The node's geometry is its outline, so a parent that reads geometry
  * (`pack`) lays out the outline, and an outer `enclose` hugs it.
  */
-import type { FilterOptions } from "../drawFilter";
+import type { WithEffect } from "../drawEffect";
 import { GoFishNode, outlineOverhang, placeUnplacedChild } from "../_node";
 
 import { Frontend, type DisplayList } from "gofish-ir";
@@ -36,9 +39,10 @@ import {
   rectItemFromBox,
 } from "../displayList/lowerHelpers";
 import type { GoFishAST } from "../_ast";
+import { measuredInPixels, unitPlural } from "../measure";
 import { GoFishRef } from "../_ref";
-import { gray, resolveColorChannel } from "../../color";
-import { isValue, type MaybeValue } from "../data";
+import { gray } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { foldFinite } from "../../util";
 import { UNDEFINED, type UnderlyingSpace } from "../underlyingSpace";
 import type { LiveValue } from "../../interaction/live";
@@ -79,7 +83,7 @@ import {
 import type { Size } from "../dims";
 import type { AxisScale } from "../domain";
 
-export type EncloseOptions = FilterOptions & {
+export type EncloseOptions = WithEffect & {
   /** Pixels between the members and the outline, or a field name or
    *  accessor read once per enclosed group (constant within it). Default 2. */
   padding?: number | string | ((d: any) => number);
@@ -92,8 +96,8 @@ export type EncloseOptions = FilterOptions & {
    *  blob's separate pieces, between a piece's outline and the other
    *  pieces' padded members and links). Default: `padding`. */
   clearance?: number;
-  fill?: MaybeValue<string> | LiveValue;
-  stroke?: MaybeValue<string> | LiveValue;
+  fill?: PaintValue | LiveValue;
+  stroke?: PaintValue | LiveValue;
   strokeWidth?: number | LiveValue;
   strokeDasharray?: string;
   opacity?: number | LiveValue;
@@ -107,8 +111,8 @@ export type Resolved = {
   shape?: Shape;
   avoiding?: Nodes;
   clearance?: number;
-  fill?: MaybeValue<string>;
-  stroke?: MaybeValue<string>;
+  fill?: PaintValue;
+  stroke?: PaintValue;
   strokeWidth?: number;
   strokeDasharray?: string;
   opacity?: number;
@@ -165,15 +169,17 @@ function Enclose(
   const node = new GoFishNode(
     {
       type: "enclose",
-      color: isValue(fill) ? fill : stroke,
+      color: shapeColor(fill, stroke),
+      paints: [fill, stroke],
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (): [UnderlyingSpace, UnderlyingSpace] => [
         UNDEFINED,
         UNDEFINED,
       ],
-      // Over fresh members, each laid at the outline's origin, the outline
-      // claims their union grown by the padding. Around refs it is placed
-      // from them (`placedFromRefs` below), and claims nothing of its own.
+      // Over fresh members, whose baselines sit at its origin, the outline
+      // claims their union grown by the padding on each side, and its
+      // baseline is theirs. Around refs it is placed from them
+      // (`placedFromRefs` below), and claims nothing of its own.
       resolveExtent: (childExtents) =>
         ([0, 1] as const).map((axis) => {
           const own = childExtents.slice(0, memberCount).map((e) => e[axis]);
@@ -185,7 +191,17 @@ function Enclose(
             return undefined;
           return padExtent(hullExtent(...(own as Extent[])), padding);
         }) as [Extent | undefined, Extent | undefined],
-      layout: (size, scales, children, _node, space) => {
+      layout: (size, scales, children, node, space) => {
+        for (const axis of [0, 1] as const) {
+          const unit = node.measuredIn(axis);
+          if (!measuredInPixels(unit))
+            throw new Error(
+              `[gofish] enclose draws on the screen, but it is inside a ` +
+                `coordinate space whose ${node.axisName(axis)} is in ` +
+                `${unitPlural(unit)}. Name the members and enclose refs to them ` +
+                `outside the space.`
+            );
+        }
         // An avoided node that is also a member is left out of the avoided
         // ones: the children after the members that are not members.
         const memberNodes = new Set(
@@ -196,20 +212,29 @@ function Enclose(
           if (children.slice(memberCount).some(avoids))
             throw new Error(
               `enclose({ avoiding }): this enclosure's member fills the space it is ` +
-                `given (such as a treemap), so it fills the outline, and an outline ` +
+                `given (such as a tile operator), so it fills the outline, and an outline ` +
                 `cut around avoided nodes cannot be filled. Give the member a size ` +
                 `of its own, or avoid nothing.`
             );
           return fillingLayout(shape, padding, size, scales, children, space);
         }
+        // Handed a box, the members are laid out in the box less the padding
+        // on each side, so the padded outline around members that fill that
+        // room is the box's size (its stroke reaches past it, as a rect's
+        // does). Where it lies is up to the parent: a spread places it by its
+        // box, a layer by its origin (#1446). An avoided node is a ref,
+        // which keeps its target's box whatever size it is handed.
+        // TODO(#1451): a length in a member (`percent(100)`) still reads the
+        // room outside the padding.
+        const inner = size.map((s) => Math.max(0, s - 2 * padding)) as Size;
         // Child placement (`placeUnplacedChild`): a FRESH child reports an
         // undefined translate until placed, so its baseline is placed at the
-        // origin. An already-placed operand
-        // (a `ref(...)`, which reconciles its own translate against its LCA
-        // in `GoFishRef.layout`) must not be re-placed: `GoFishRef.place()`
-        // has no ledger to make that a no-op.
+        // origin, and the enclosure's baseline is theirs. An already-placed
+        // operand (a `ref(...)`, which reconciles its own translate against
+        // its LCA in `GoFishRef.layout`) must not be re-placed:
+        // `GoFishRef.place()` has no ledger to make that a no-op.
         const placed = children.map((child) => {
-          const p = child.layout(size, scales);
+          const p = child.layout(inner, scales);
           placeUnplacedChild(p);
           return p;
         });
@@ -288,7 +313,7 @@ function Enclose(
       // The outline paints FIRST (under the content), then the children
       // under the node's translate on top.
       lower: (
-        { transform, coordinateTransform, renderData, toPixel, local },
+        { pageBox, transform, coordinateTransform, renderData, toPixel, local },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
@@ -300,10 +325,9 @@ function Enclose(
         // The outline is in the node's local frame and axis order (the frame
         // its children's boxes were read in); `local` places it.
         const pixel = (p: Pt) => toPixel(local(p));
-        const unit = node.getRenderSession().scaleContext?.unit;
         const style = lowerStyle({
-          fill: resolveColorChannel(fill, unit),
-          stroke: resolveColorChannel(stroke, unit),
+          fill: resolvePaint(fill, node, pageBox),
+          stroke: resolvePaint(stroke, node, pageBox),
           strokeWidth,
           strokeDasharray,
           opacity,
@@ -345,8 +369,9 @@ function Enclose(
   // Around placed members, the outline is placed from its refs, as a label
   // beside a ref is: the claim walk knows where it lands when it knows where
   // every member does (#493 placement claims). Its claim is the members'
-  // padded box. That is exact for `Shape.box()`, and a blob lies inside it;
-  // an oval may reach past it, and that reach is ink.
+  // padded box. That is exact for `Shape.box()` and `Shape.fillet()`; a
+  // blob, hull or spine reaches up to about 3.5 px past it (#1161), and an
+  // oval may reach further. That reach is ink.
   if (memberCount > 0 && members.every((m) => m instanceof GoFishRef))
     node.placedFromRefs = (frame, axis) =>
       paddedPlacement(
@@ -360,7 +385,7 @@ function Enclose(
 
 /** Whether every member fills the space it is given on both axes: it is
  *  fresh (not a `ref`), and the claim walk says it fills its room
- *  (`GoFishNode.fillsRoom`: a `treemap` or a `region` with no size of its
+ *  (`GoFishNode.fillsRoom`: a `tile` or a `region` with no size of its
  *  own does; a `pack` of sized circles does not). */
 const fillsItsSpace = (members: readonly GoFishAST[]): boolean =>
   members.length > 0 &&
@@ -373,7 +398,7 @@ const fillsItsSpace = (members: readonly GoFishAST[]): boolean =>
  * the outline is its space, and the members fill the outline, drawn in by
  * the padding, as their shape (see `Layout` in `_node.ts`). The outline is
  * the box it is laid out in for `Shape.box()`, or the shape it is handed
- * there (a treemap's cell), and the oval in that box for `Shape.oval()`,
+ * there (a `tile`'s cell), and the oval in that box for `Shape.oval()`,
  * cut to the shape it is handed. Only a convex outline can be a member's
  * shape, and `Shape.fillet()` and `Shape.blob()` hug members that have a
  * size of their own, so around members that fill their space they are an
@@ -392,7 +417,7 @@ function fillingLayout(
     throw new Error(
       `enclose({ shape }): Shape.${shape.kind} hugs members that have a ` +
         `size of their own, but this enclosure's member fills the space it ` +
-        `is given (such as a treemap), so it would fill the outline instead, ` +
+        `is given (such as a tile operator), so it would fill the outline instead, ` +
         `and only a convex outline can be filled. Use Shape.box or ` +
         `Shape.oval, or give the member a size of its own.`
     );

@@ -16,6 +16,7 @@ import {
   spread,
   text,
   Shape,
+  Spacing,
 } from "../../src/lib";
 
 // String-name resolution checks. NOT gallery-tagged: these are test-like.
@@ -64,14 +65,14 @@ export const NestedOperand: StoryObj = {
           ),
         ]
       ).name("planets"),
-      text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+      text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
     ])
       .relate(({ mercury, planets, label }) => [
         Constraint.align({ x: "middle" }, [mercury, label]),
         Constraint.distribute({ dir: "y", spacing: 20 }, [planets, label]),
         arrow({ stroke: "#E94560" }, [label, mercury]),
       ])
-      .render(container, { w: 400, h: 200 });
+      .render(container);
     return container;
   },
 };
@@ -132,7 +133,7 @@ export const NestedCallout: StoryObj = {
             fill: "#D1E4F6",
             stroke: "#467DA8",
           }).name("density"),
-          text({ x: 73, y: 205, text: "standard normal", fontSize: 12 }).name(
+          text({ x: 73, y: 205, text: "standard normal", font: { size: 12 } }).name(
             "note"
           ),
         ]).relate(({ note }) => [
@@ -220,8 +221,7 @@ export const MedianTrend: StoryObj = {
           spread({
             by: "g",
             dir: "y",
-            anchor: "baseline",
-            spacing: 30,
+            spacing: Spacing.pitch(30, { at: "baseline" }),
           })
         )
         .mark(

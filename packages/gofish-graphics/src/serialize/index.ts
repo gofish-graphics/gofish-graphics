@@ -11,13 +11,14 @@ export {
   BridgeRef,
   FACTORIES,
   OPERATOR_BUILDERS,
+  CONSTRAINT_FACTORIES,
   rebuild,
   type BridgeReply,
   type DeriveBridge,
 } from "./registry";
 
-// Column types (schema.ts) a host attaches to the rows it decodes, the way a
-// chart's `schema` attaches them: the Python hosts' Arrow decode marks a
+// Column types (schema.ts) a host attaches to the rows it decodes, the way
+// `typed` attaches them: the Python hosts' Arrow decode marks a
 // timestamp or date column as a time (`Unit.time({ zone })`) in its zone.
 export {
   getColumnTypes,

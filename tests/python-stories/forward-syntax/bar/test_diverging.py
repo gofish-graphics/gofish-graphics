@@ -1,6 +1,6 @@
 """Equivalent of Diverging.stories.tsx — Forward Syntax/Bar/Diverging."""
 
-from gofish import chart, spread, stack, rect, field, Unit, Domain, Trait, Color
+from gofish import chart, spread, stack, rect, field, Unit, Domain, Trait, Baseline, Color, typed
 
 LEVELS = [
     "Strongly disagree",
@@ -79,9 +79,15 @@ POPULATION = [
 def story_likert():
     return (
         chart(
-            SURVEY,
-            schema={"response": Unit(domain=Domain.discrete(LEVELS), traits=[Trait.diverging()])},
-            color=LIKERT_COLORS,
+            typed(
+                SURVEY,
+                values={
+                    "response": Unit(
+                        domain=Domain.discrete(LEVELS), traits=[Trait.diverging()]
+                    )
+                },
+            ),
+            scales={"discrete": {"color": LIKERT_COLORS}},
             axes={"x": {"title": "Respondents"}, "y": True},
             w=640,
             h=300,
@@ -95,12 +101,41 @@ def story_likert():
     )
 
 
+def story_likert_with_gaps():
+    return (
+        chart(
+            SURVEY,
+            scales={"discrete": {"color": LIKERT_COLORS}},
+            axes={"x": False, "y": True},
+            w=640,
+            h=300,
+        )
+        .flow(
+            spread(by="question", dir="y"),
+            spread(
+                by="response",
+                dir="x",
+                spacing=3,
+                baseline=Baseline.at("Neutral", 0.5),
+            ),
+        )
+        .mark(rect(w="count", fill="response")),
+        {},
+    )
+
+
 def story_likert_even():
     return (
         chart(
-            FORCED_CHOICE,
-            schema={"response": Unit(domain=Domain.discrete(LEVELS4), traits=[Trait.diverging()])},
-            color=LIKERT_COLORS,
+            typed(
+                FORCED_CHOICE,
+                values={
+                    "response": Unit(
+                        domain=Domain.discrete(LEVELS4), traits=[Trait.diverging()]
+                    )
+                },
+            ),
+            scales={"discrete": {"color": LIKERT_COLORS}},
             axes={"x": {"title": "Respondents"}, "y": True},
             w=640,
             h=260,
@@ -117,9 +152,16 @@ def story_likert_even():
 def story_population_pyramid():
     return (
         chart(
-            POPULATION,
-            schema={"sex": Unit(domain=Domain.discrete(["Women", "Men"]), traits=[Trait.diverging()])},
-            color=Color.palette({"Women": "#c05780", "Men": "#3b75af"}),
+            typed(
+                POPULATION,
+                values={
+                    "sex": Unit(
+                        domain=Domain.discrete(["Women", "Men"]),
+                        traits=[Trait.diverging()],
+                    )
+                },
+            ),
+            scales={"discrete": {"color": Color.palette({"Women": "#c05780", "Men": "#3b75af"})}},
             axes={"x": {"title": "People (millions)"}, "y": True},
             w=480,
             h=440,

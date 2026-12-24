@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { rect, Curve } from "gofish-graphics";
 import { tree, combine } from "../../src";
-import { byDepth } from "../data";
+import { flareVis } from "../data";
 import { initializeContainer } from "../helper";
 
 // GoTree gallery port — dendrogram.
@@ -21,49 +21,19 @@ import { initializeContainer } from "../helper";
 // the parent box grows horizontally to wrap its subtree, but keep a fixed
 // height. Leaves are fully fixed-size.
 //
-// Alignment "bottom": GoFish is y-up, so the screen bottom is LOW y → align
-// "start". Verified against ref/dendrogram.png (leaves sit on the baseline).
+// Alignment "bottom": siblings share their bottom edge ("end" on y, which
+// points down), so every leaf, a childless depth-1 node too, sits on the
+// baseline, as in ref/dendrogram.png.
 //
-// TODO: needs step/orthogonal (curveStepAfter) links implemented — using
-//       {curve:"linear"} yields straight diagonal edges instead of the
-//       reference's right-angle brackets.
+// Links: curveStepAfter turns at the parent's level; `Curve.orthogonal()`
+// turns halfway between the two levels instead, so the brackets sit lower.
+// The reference draws every link in one gray.
 // NOTE: node="hidden" → render a zero-area transparent rect so the tree still
 //       has a node to position the links against.
 const meta: Meta = {
   title: "GoTree / Gallery / dendrogram",
 };
 export default meta;
-
-// A multi-level tree so the bracketing reads clearly.
-const sub = (p: string, n: number) =>
-  Array.from({ length: n }, (_, i) => ({ name: `${p}${i}` }));
-const dendroData = {
-  name: "root",
-  children: [
-    {
-      name: "A",
-      children: [
-        { name: "A0", children: sub("A0", 3) },
-        { name: "A1", children: sub("A1", 2) },
-      ],
-    },
-    {
-      name: "B",
-      children: [
-        { name: "B0", children: sub("B0", 2) },
-        { name: "B1", children: sub("B1", 3) },
-        { name: "B2", children: sub("B2", 2) },
-      ],
-    },
-    {
-      name: "C",
-      children: [
-        { name: "C0", children: sub("C0", 3) },
-        { name: "C1", children: sub("C1", 2) },
-      ],
-    },
-  ],
-};
 
 // Hidden node: a zero-area transparent rect that still gives the link endpoints
 // something to anchor to. Internal nodes are unsized on x (the nest axis) so the
@@ -88,26 +58,20 @@ export const Dendrogram: StoryObj = {
     tree(
       {
         node,
-        // curveStepAfter unsupported → linear (straight edges). color=depth:
-        // the hidden nodes carry no visible color, so honor it on the links —
-        // each link colored by its target node's depth.
-        link: (_src: any, tgt: any) => ({
-          curve: Curve.linear(),
-          stroke: byDepth()(tgt),
-          strokeWidth: 1.5,
-        }),
+        link: { curve: Curve.orthogonal(), stroke: "#555555", strokeWidth: 3 },
         parentChild: combine({
           x: { kind: "nest", pad: 0 },
-          y: { kind: "distribute", spacing: 154 },
+          y: { kind: "distribute", spacing: 280 },
         }),
         sibling: combine({
-          x: { kind: "distribute", spacing: 48 },
-          // "bottom" alignment: y-up → screen bottom is low y → "start".
-          y: { kind: "align", alignment: "start" },
+          // Sized for flare-vis: 35 leaves across about 700 px.
+          x: { kind: "distribute", spacing: 20 },
+          // "bottom" alignment: siblings share their bottom edge.
+          y: { kind: "align", alignment: "end" },
         }),
       },
-      dendroData
-    ).render(container, { w: 900, h: 520 });
+      flareVis
+    ).render(container);
     return container;
   },
 };

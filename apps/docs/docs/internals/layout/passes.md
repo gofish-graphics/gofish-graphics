@@ -16,10 +16,12 @@ covers:
   - packages/gofish-graphics/src/ast/shapes/rect.tsx
   - packages/gofish-graphics/src/ast/perf.ts
   - packages/gofish-graphics/src/ast/geometry/index.ts
+  - packages/gofish-graphics/src/ast/geometry/crossSection.ts
+  - packages/gofish-graphics/src/ast/geometry/rowPoints.ts
   - packages/gofish-graphics/src/ast/geometry/clip.ts
   - packages/gofish-graphics/src/ast/geometry/ring.ts
   - packages/gofish-graphics/src/ast/geometry/voronoiTiling.ts
-  - packages/gofish-graphics/src/ast/graphicalOperators/treemap.tsx
+  - packages/gofish-graphics/src/ast/graphicalOperators/tile.tsx
   - packages/gofish-graphics/src/ast/graphicalOperators/pack.tsx
   - packages/gofish-graphics/src/ast/graphicalOperators/overlap.ts
   - packages/gofish-graphics/src/ast/constraints/overlap.ts
@@ -44,9 +46,7 @@ The rendering process begins with the `gofish()` function in `src/ast/gofish.tsx
 ```tsx
 const runGofish = async (): Promise<LayoutData> => {
   const session: RenderSession = {
-    scopeContext: new Map(),
-    scaleContext: { unit: { color: new Map() } },
-    keyContext: {},
+    tokenContext: new Map(),
   };
 
   try {
@@ -62,8 +62,6 @@ const runGofish = async (): Promise<LayoutData> => {
 
     return {
       ...layoutResult,
-      scaleContext: session.scaleContext,
-      keyContext: session.keyContext,
     };
   } finally {
     // session is per-run and naturally discarded here
@@ -90,13 +88,15 @@ The layout phase is handled by the `layout()` function, which performs multiple 
 
 **Location**: `src/ast/gofish.tsx:272-275`
 
-Three per-run session contexts are initialized:
+One per-run session context is initialized:
 
-- **`scopeContext`**: Manages variable scoping and data bindings (type: `Map`)
-- **`scaleContext`**: Stores computed color scales and scale mappings (type: `{ unit: { color: Map<any, string> } }`)
-- **`keyContext`**: Maps string keys to nodes for axis labeling (type: `{ [key: string]: GoFishNode }`)
+- **`tokenContext`**: Maps `createName` tokens to the nodes refs resolve against (type: `Map`)
 
-These are attached to the render session and propagated to the node tree, rather than stored as module-global mutable state. This establishes clean state for the rendering process and ensures no interference between multiple chart renders.
+A chart's color statements are not on the session: they are the `color` of
+the entries of its `scales`, which stay on its node, and the color pass reads
+them there.
+
+It is attached to the render session and propagated to the node tree, rather than stored as module-global mutable state. This establishes clean state for the rendering process and ensures no interference between multiple chart renders.
 
 Calendar math (a time axis's cells) runs synchronously during elaboration,
 on the Temporal API that `applySchema` (`schema.ts`) loads when the chart's
@@ -107,21 +107,41 @@ without one never loads the polyfill.
 
 ### Pass 2: Color Scale Resolution
 
-**Location**: `src/ast/gofish.tsx:172`
+**Location**: `layoutOnce` in `src/ast/gofish.tsx`, once per render, before `layout()`
 
 ```typescript
-child.resolveColorScale();
+const paints = root.resolveColorScale();
+// then, inside layout(), right after fitColorDomains:
+await layoutPatterns(paints, layOutUnit);
 ```
 
 **Implementation**: `src/ast/_node.ts:175-192`
 
 This pass traverses the tree and:
 
-- Identifies color encodings (e.g., `fill: "category"` in bar charts)
-- Assigns colors from the `color6` palette
-- Stores mappings in `scaleContext.unit.color`
+- Identifies color encodings (e.g., `fill: "category"` in bar charts), on every paint a node has (its fill and its stroke)
+- Makes one color scale per unit in each color scope (the render root, and a chart or layer that owns a scale with `scales`), and binds each data-valued paint, on the node that holds it, to its scale in that node's scope (`GoFishNode.colorScaleOf`)
+- Gives each scale its range: the palette or gradient of a `color` in the `scales` of a chart or layer around it (its own entry's, else the `discrete` or `continuous` kind key's). The light theme is the outermost statement and states `discrete` and `continuous`, so its palette and its gradient are the defaults. A gradient is passed over for a domain with no numbers
+- Leaves a gradient's domain for later: `layout()` fits it with `fitColorDomains`, right after the keyed domains are built, since a gradient spans the keyed domains of its unit too (see [Color Scales](/internals/layout/color-scales#one-domain-per-field))
 
 **Example**: In a bar chart with `fill: "category"`, each unique category value gets assigned a color from the palette.
+
+**Patterns.** `layout()` runs `layoutPatterns` (`src/ast/patternUnits.ts`)
+once, right after `fitColorDomains`, so a pattern drawn in a gradient has its
+domain. A pattern `fill` or `stroke` was already built over the mark's rows
+when the mark read its channels; its unit is an ordinary node among its node's
+`patterns`, and the color pass bound the unit's data paints in the scope of
+that node (`dataPaints()` in `_node.ts`). The pass returned every pattern the
+tree paints with and every scale it made (`PaintsFound`), so this step walks
+no tree. It first builds each pattern a scale's `color` map maps a value to (a
+palette of patterns), with no rows, into that scale's `patterns` map, then lays
+out the unit of each gathered pattern, the patterns a unit paints with before
+the unit. Each unit is laid out with `layout()` itself in a session of its own
+(its nodes hold their bindings from the color pass), and lowered, and the tile
+is stored on the pattern
+for the shapes' `lower` to read. `layout()` runs no color pass of its own, so
+a unit draws in the scales of the node it paints (see
+[Rendering: Pattern paints](/internals/core/rendering#pattern-paints)).
 
 ### Pass 3: Reference Resolution
 
@@ -184,7 +204,7 @@ inferSizeDomains: (shared, children) => {
 };
 ```
 
-The `computeIntrinsicSize()` function returns a `Monotonic` function that maps from data values to pixel sizes. This is used later during layout to determine how much space each element needs.
+The `computeIntrinsicSize()` function returns a size claim: a `Pwl.Value`, a piecewise linear function of the scale factor σ (`src/ast/solver/pwl.ts`), that gives the pixel size for a scale. Layout reads it later to decide how much room each element needs.
 
 ### Pass 5.5: Axis-Name Resolution
 
@@ -192,14 +212,14 @@ The `computeIntrinsicSize()` function returns a `Monotonic` function that maps f
 (`resolveAliases`)
 
 `x`/`y`/`w`/`h` mean axis 0 and axis 1 in every coordinate space. A coordinate
-transform may also declare **names** for its two axes in its `aliases` field:
-`Coord.polar()`/`Coord.clock()` declare `{ x: "theta", y: "r" }` and `Coord.geo()` declares
-`{ x: "lon", y: "lat" }`. That declaration is the only source of the names. They are
+transform may also declare its **coordinates**, each with a name, in its
+`coordinates` field, coordinate k on axis k: `Coord.polar()`/`Coord.clock()` declare
+`theta` and `r`, and `Coord.geo()` declares `lon` and `lat`. That declaration is the only source of the names. They are
 used in two places, and in both the meaning of a name depends on where the node sits,
 which a factory does not know when it runs:
 
 - a box-dims mark's `dims` option, keyed by axis name (`rect({ dims: { theta: { size:
-0.4 } } })`), and a treemap's `dims` for its own box. Channel inference has already
+0.4 } } })`), and a `tile`'s `dims` for its own box. Channel inference has already
   run on it at build time: a mark gives each slot a kind by its structure (`size` is
   a size channel; a bare value, `min`, `center`, `max` are positions), and an
   operator gives each slot the channel of its top-level counterpart. Neither depends
@@ -224,8 +244,8 @@ starting at `{ x: 0, y: 1 }`. Every `coord` replaces the scope for its subtree w
 `x`, `y`, and the names its transform declares. Most transforms (`linear`, `wavy`)
 declare none, so inside them only `x`/`y` are visible:
 a name has a meaning only inside the space that declares it, and the innermost coord
-wins. A coord declares its space on its node (`_space`: the transform's `aliases`
-and `type`). The scope also carries `warpedBy`, the type of the nearest enclosing
+wins. A coord declares its space on its node (`_space`: the names of the
+transform's coordinates, and its `type`). The scope also carries `warpedBy`, the type of the nearest enclosing
 space that is not linear, for work that is only correct in a linear one (scatter's
 `overlap`). The walk is synchronous: it queues each node's hook with its two scopes, in
 pre-order. The pass then runs the queue one hook at a time, in
@@ -261,7 +281,7 @@ const [underlyingSpaceX, underlyingSpaceY] = child.resolveUnderlyingSpace();
 
 **Implementation**: `src/ast/_node.ts:212-223`
 
-This is one of the most important passes. It determines the **underlying space** type for each dimension, which affects how scales are computed and how axes are rendered. A second walk over the same tree, `resolveExtent()`, then computes each continuous dimension's **size claim** (an `Extent`: σ-affine `ascent`, `descent`, and `width` Monotonics) from the children's claims and the already-resolved types. Types never read claims; layout reads both.
+This is one of the most important passes. It determines the **underlying space** type for each dimension, which affects how scales are computed and how axes are rendered. A second walk over the same tree, `resolveExtent()`, then computes each continuous dimension's **size claim** (an `Extent`: `ascent`, `descent`, and `width`, each a `Pwl.Value`, piecewise linear in σ) from the children's claims and the already-resolved types. Types never read claims; layout reads both.
 
 **Underlying Space Kinds** (defined in `src/ast/underlyingSpace.ts`). Since the
 #586 collapse there are only three _kinds_ — `continuous`, `ordinal`,
@@ -279,7 +299,8 @@ This is one of the most important passes. It determines the **underlying space**
     `h: "value"` with no min), `[−descent, ascent]` about its baseline; no
     position scale.
   - `origin: "none"` — **DIFFERENCE**: unanchorable, only differences are
-    meaningful (stacked/centered); delta axis over `[0, width]`.
+    meaningful (stacked/centered); a length scale, so no axis, and a length
+    entry in the legend.
 - **`ORDINAL`**: Discrete categorical scale (e.g., `spread("category")`)
 - **`UNDEFINED`**: No data-driven encoding
 
@@ -328,6 +349,11 @@ if (!isValue(dims[0].min) && !isValue(dims[0].size)) {
 
 **Location**: `src/ast/gofish.tsx` (`layout()`), `src/ast/axes/elaborate.tsx`
 
+`layout()` first makes every guide in one step (`makeGuides`, after
+`fitColorDomains` and `layoutPatterns`): the charts of `domain(...)` and the
+nodes of `legend(field)` in the tree, and each legend block. So a guide is
+made when axes are assigned, and adds to no domain (see
+[Legends](/internals/frontend/legends#late-nodes-domain-and-the-read-only-rule)).
 `resolveAxes` walks the tree top-down flagging which node _owns_ an axis on
 each dimension, and draws it where the nearest chart's `axes` option turns
 that dimension on (the render's `axes` at the root, each chart's own below
@@ -375,9 +401,11 @@ The chart's options describe the chrome of the chart root. `layout()` passes
   field). A space with no measure has no title. The title is read off the
   root's space before elaboration re-resolves it, so it names the OUTERMOST
   grouping (`lake`, not the inner `species`).
-- **The legend.** The color scale is resolved once, from the root, so the root
-  carries the legend whenever the scale has something to show and the `legend`
-  option is not `false`.
+- **The legend.** Axes are for scales that have positions; legends are for
+  scales that do not. The color scale is resolved once, from the root, and
+  each length scale the root maps (a space with no origin) is read off the
+  keyed domains (`KeyedDomains.lengthScales`), so the root carries one
+  legend with an entry for each that the `legend` option leaves on.
 
 Each title is a ring seated past the root's axes and centered on the axis line
 it describes. The legend is the ring outside that, so it is seated past the
@@ -424,13 +452,17 @@ coord boundary. Next to σ, the fit returns the box it laid the claim out in
 (`Fitted.box`): the slot, or the claim at its σ where that is longer, and a
 claim that is only pixels is its own box. Only a slot that is a limit (the
 render's size, a layer's own size) warns; the default canvas grows to hold
-the claim, and a coord's budget does not warn. The root's size is that box,
+the claim. A coord's budget is a limit on an axis that is not in pixels (a
+turn, in radians), and not on one in pixels. The root's size is that box,
 so a root whose claim overflows the render's size is its claim, seated at
 the canvas's top-left: a y-up root overflows past the bottom, not the top. A
 layer with a size of its own is that size whatever its content claims, so it
-reads its size, not the box. On an axis the render does not size, a root whose nodes with a
-literal size map its keyed domain maps it at the σ they solved
-(`ScopeRegistry.keyedSigma`). Any other unsized root is fitted to the default
+reads its size, not the box. A root whose nodes with a literal size map its
+keyed domain maps it at the σ they solved (`ScopeRegistry.keyedSigma`), on
+an axis the render does not size, and on one it does where the root's
+content claims no data of its own there (its plot has a size of its own, and
+only chrome such as a legend's length entry maps the domain): the render's
+slot sets no second σ. Any other unsized root is fitted to the default
 canvas, which is not a limit: it grows to hold what does not fit, so the fit
 does not warn there (#1179). A pinned axis hands its content the map
 `px(d) = σ·d + originPx`; a free root is placed at `originPx`. A one-value
@@ -443,7 +475,7 @@ centered.
 **Location**: `src/ast/gofish.tsx` (`child.resolveEmbedding()`), `src/ast/_node.ts`
 (`resolveEmbedding`)
 
-`resolveEmbedding` is the **sole author** of each dim's `embedded` flag — the
+`resolveEmbedding` is the **sole author** of each own dim's `embedded` flag (a shape's `args.dims`) — the
 flag the shape renders switch on for point (0 embedded axes) / line (1) / area
 (2). It runs top-down after underlying space resolves and before layout, and
 mutates the shared `args.dims` element in place (like `resolveAliases`) so the
@@ -452,8 +484,9 @@ captured render closure observes it. Explicit `emX`/`emY` (and `connect`'s
 
 A dim embeds iff its size is a data value or unsized (`baseEmbedded`, `data.ts`)
 AND, only inside a coordinate space, it is no glyph size (`GoFishNode.isGlyph`,
-#972): a size placed at a datum in another unit, by its parent's position or
-by the mark's own `min`/`center`/`max`, stays ink, a flat point at the mapped
+#972): a size in a glyph unit of its scale scope (a unit some mark there is
+given a size in where a datum in another unit places it, by its parent's
+position or by the mark's own `min`/`center`/`max`) stays ink, a flat point at the mapped
 center (a scatter bubble), not a swept wedge. Units are read through the
 render's union-find, which `resolveEmbedding` installs as the type walk does.
 Embedding and sizing ask this one question, so a glyph is never warped and a
@@ -462,6 +495,15 @@ length of the space always is (see
 The revocation is coord-scoped, so Cartesian behavior matches the former
 construction-time inference. (Route A, relational, measure-free embedding, is
 not yet implemented; tracked under #618.)
+
+A mark's laid-out box records its embedding too (`intrinsicDims[k].embedded`,
+read through `dims`, so a `ref` reads its target's). A mark states it in the box
+its layout returns: a rect, ellipse or petal copies its own flag from this pass,
+a text, image or label records `false` (they are placed, never bent), and a
+polygon, region or band records `true` (its outline is drawn through the
+space). A group's box records none. Only a rect's own lowering reads the
+record; a label under a coord is placed against what its mark drew instead
+(see [Labels](/internals/frontend/labels)).
 
 ### Pass 9: Layout Calculation
 
@@ -540,14 +582,20 @@ A `ref` stores a pixel copy of its target, so it is read through its parent's vi
 like any child. An elaboration wrapper (axes, labels, titles, a legend) builds its
 constraints before its own space is resolved, so it reads its direction off
 `wrapperDirection(node)`: the direction of a layer that reports the wrapped node's
-spaces and takes its parent. A side named on the screen (the top, the bottom) is
+spaces and takes its parent. A node that owns its content's scale on y
+(`scales`) reports nothing there, so its direction reads the type it keeps
+(`_ownScale`), and a layer that reports no y type and orders nothing along
+y reads the y type of the owners it holds (`_heldY`, set by `layer`'s type
+hook). Its `scales` moves to the outermost ring of its chrome, so
+that ring is the node that keeps the type, and the chrome inside it reports
+the same type and reads the same frame. A side named on the screen (the top, the bottom) is
 turned into the side in a frame's axis order by `orientSide("start" | "end",
 direction)`. Geometry a node keeps for its own `lower` (a connector's paths, an
 arrow, a polygon's vertices, a tween's run) is in its axis order too; `lower`
 receives one node-local map, `local` (`p ↦ translate + (x, direction·y)`), the one
 place that geometry is reflected. A node that runs a pixel-native algorithm (the
-treemap's d3 tiling, pack's `packSiblings`) places its children in its own axis
-order like any operator, with no reflection of its own. A treemap or pack with no
+`tile`'s d3 tiling, pack's `packSiblings`) places its children in its own axis
+order like any operator, with no reflection of its own. A `tile` or `pack` with no
 data-driven size has no y axis, so it takes its frame's direction: in free space
 d3's first tile lands at the top left, as in d3; in a chart whose y grows upward
 it lands at the bottom left.
@@ -566,7 +614,7 @@ upward is still seated at the seat, the band's bottom, not at the band's top. Su
 children are placed by what they hold (a value label's `spread` around a `ref` to
 its bar); seating them at the band's top lifts them off their bars.
 
-A chain of baselines (a spread with `anchor: "baseline"`) starts at its first
+A chain of baselines (a spread with `spacing: Spacing.pitch(d, { at: "baseline" })`) starts at its first
 member's origin rather than its start edge (its sequence origin in
 `solveAxisProblem`), so two such chains over the same rows solve to the same lines
 whatever their rows hold: a ridgeline's upward-growing silhouettes and its rules.
@@ -606,28 +654,32 @@ in one TIED unit: an aspect-locked mark whose size is data (`circle({ r })`,
 `circle({ h })`, an `ellipse` with `aspectRatio`) draws one value of its unit as
 a length on both axes, so it ties the unit (`tieUnit` in the type walk, #1087), and
 the axes equalize when each maps that unit and no other
-(`KeyedDomains.tiedUnitOf`). An axis that also maps another unit (a marginal
+(`KeyedDomains.tiedUnitOf`: the domains of the node's own set and the sets
+under it). An axis that also maps another unit (a marginal
 histogram's count beside the scatter's) is not one measure with the other
 axis, so a tied unit the two merely both contain does not equalize them. The
-binding axis fills, and on the other the box keeps
-its size and the content sits at its top-left, the leftover empty after it in
-screen terms (its claim takes the leftover at its far end, or at its start for a
-y that grows upward). Stage 6c makes this a named `equalizeMeasure` operation
+binding axis fills, and on the other the box is the content's size at
+the shared σ, so a stated size there is one the content fits inside (below).
+A one-value axis keeps its box, its value at the middle of it.
+A root given its size only at render (`.render(el, { w, h })`) keeps that
+size as its picture, and its content sits at the top of the canvas. Stage 6c makes this a named `equalizeMeasure` operation
 _on_ the scope registry rather than an inline rewrite, so it is the one
 post-solve σ adjustment on the registry's books and `GOFISH_DUMP_SCOPES` records
 the final σ. A chart with a size of its own on both axes makes the same
-adjustment to its own scopes through it (`equalizeFixed`). Where the leftover
-goes is provisional, to be revisited once real use suggests a preference.
+adjustment to its own scopes through it (`equalizeFixed`), and so does a
+node that solves both its axes in layout (`solveLayerScales`), such as a
+chart with `scales` and no size of its own.
 (After the scope dump, `GOFISH_DUMP_SHARING` prints each layer's sharing sets,
 see [Underlying Space](/internals/core/underlying-space). It only reads the tree.)
 It is type equality, not a knob, and a single-coordinate-space coupling
 — it does not reach sizes solved in separate nested operator scopes. A chart
 with a literal `w` and `h` (`chart(data, { w, h })`) is a sized node that solves
 its own scopes in the claim walk, so it applies the same equality there
-(`ScopeRegistry.equalizeFixed`): both axes take the smaller σ, and the chart
-still claims its size, its content at that σ at the box's top-left. (Its layout
-box is still the hull of its content, so a chart rendered alone draws only the
-content's width.)
+(`ScopeRegistry.equalizeFixed`): both axes take the smaller σ, and on the
+axis that did not bind the chart claims its content's size at that σ, beside
+its axes. Its layout box is the box it solved (`fixedSolve`), so a chart
+with circles sized by area in `chart({ w: 500, h: 200 })` is as tall as its
+tallest circle, with no empty band above it.
 After layout it
 reads the chart's _final_ extent back off the root via `child.dims[i].size`, so an
 unsized axis still yields a concrete SVG size (e.g. a no-width bar chart gets
@@ -728,6 +780,14 @@ constraint with a `region` (`PositionRegion`,
   `x2` do (`placedByOwnData`), so the align moves the text to the region
   and never the region to the text. A layer around the region is placed
   by its data the same way.
+- Either way, the child's room is its whole cell. What a child draws may
+  end before its cell does: a band through the rows over a cell of time
+  ends at the last row, a day before the last month's cell ends. The
+  claim walk takes the cell as the room of a child placed by its data
+  (`rooms` in `placeByClaims`), as it does for a child centered in it,
+  and the layer's box covers every cell its regions give (`cellSpans`),
+  so the claim and the box agree, and the canvas holds the last cell
+  whole.
 - A partition inside another partition's cell divides that cell: on each
   axis its key does not place, it gives each child the cell it is in, so
   the child is placed there as a child of the outer partition is. That cell
@@ -735,7 +795,7 @@ constraint with a `region` (`PositionRegion`,
 
 See
 [Underlying Space](/internals/core/underlying-space#partition-each-group-in-its-cell).
-A cell of a binned struct (`struct({ x, y }).bin(Bin.hex(...))`) also has
+A cell of a binned struct (`struct({ x, y }).bin(Binning.hex(...))`) also has
 an outline, the cell's polygon; every other cell is a box.
 
 #### The shape a parent gives a child
@@ -753,15 +813,15 @@ order. Three parents make one, and two nodes read it:
   to the child in that cell. The cell's span and placement
   still go through the data position above; only the outline goes through
   the shape.
-- A `treemap` hands each child its tile: a box for a rectangular tiling
-  (`boxRing`), a convex polygon for `Tile.voronoi`
+- A `tile` hands each child its cell: a box for a rectangular tiling
+  (`boxRing`), a convex polygon for `Tiling.voronoi`
   (`src/ast/geometry/voronoiTiling.ts`: a power diagram of the region,
   clipped half-plane by half-plane with `clipToHalfPlane`. Each round
   moves every site to its cell's centroid, then fits the weights with a
   damped Newton step, until each cell's area is within 2% of its share
   and the sites have settled). Every
-  `Tile` strategy is one function, a `Tiling` in `treemap.tsx`, from the
-  region and the weights to one ring per child, so the treemap has one
+  `Tiling` strategy is one function, a `CellsFn` in `tile.tsx`, from the
+  region and the weights to one ring per child, so the `tile` has one
   placement loop. The child's size is the ring's box, and the ring is
   shifted into it (`inItsBox`). On an axis where the child fills its room
   (`fillsRoom`) it is centered on that box; on an axis where it does not (a
@@ -769,9 +829,9 @@ order. Three parents make one, and two nodes read it:
   convex cell, where a polygon's box center may not be. A ring with no area
   (`hasArea`: a tile rounded to no width, a cell its `spacing` ate, or a
   Voronoi region with no area, whose cells are all empty) gets a child laid
-  out at size zero with no shape, at the cell's center. `Tile.voronoi`
+  out at size zero with no shape, at the cell's center. `Tiling.voronoi`
   checks that its region is convex whatever the padding, and does not
-  `round` its cells. The treemap's own box is always the region it was
+  `round` its cells. The `tile`'s own box is always the region it was
   given, `[0, w] × [0, h]`, so its `padding` stays inside it.
 - An `enclose` around a member with no size of its own (`fillingLayout`,
   see [Enclose](/internals/frontend/enclose)) hands down its outline.
@@ -782,7 +842,7 @@ a `layer([region, text])` in a cell still finds the cell; a cell's outline
 with the cell's span; and no shape with any other room (a grid cell, a
 share of a scope, a span with no outline, a size a `nest` derives, or what
 a ring's chrome leaves). A
-`treemap` with no size of its own reads its shape as the region it tiles
+`tile` with no size of its own reads its shape as the region it tiles
 (a rectangular tiling there is an error unless the shape is the whole
 box), and a `region` draws it. Every other node ignores it.
 
@@ -810,6 +870,18 @@ fixed-size nodes report their size).
   runs once in formulas (`Tape`), so each box's edges are piecewise-linear
   in σ, and the hull is their envelope (`buildPlan` in `solver/plan.ts`). A ring is such a layer, so its claim holds its axis, titles or
   legend around what it wraps, and so does a scatter's around its marks.
+- **A chain around a full turn reserves its closing gap.** For two or
+  more bands, `buildPlan` adds one gap to the high end of the claim
+  when the chain spans a full cycle: its layer lays its bands out in the frame
+  of a coord whose budget is one full period (`GoFishNode.unnestedScope`). Any
+  layer with a `distribute` there counts, so a `spread` and the levels of a
+  `tree()` close the turn alike. Placement
+  still links only adjacent bands. The last gap is room the layer takes, not
+  part of its box, and adds no placement constraint. A pitch that is a share of
+  the turn closes it too: `n` bands claim `n` steps of the pitch, less the
+  chain's box, or 0 where the box is longer (`closingGap`). A fixed pitch states
+  the distance, so it leaves the rest of the turn to the last band. A stack, and a
+  spread in a sector or placed at a datum, keep their ordinary claims.
 - **Frames read across layers.** A `position` with `in: ref` places a
   datum in the frame of the node `ref` names (#1257). The claim walk reads
   that frame's data 0 and one data unit up the plans from the node to the
@@ -861,13 +933,13 @@ fixed-size nodes report their size).
   whose room is fixed from outside its content. That is the render root in
   the canvas, a node with a size of its own, a coordinate space (in its
   own coordinates), a node whose room its parent
-  gives it (a region's cell or a treemap tile, `GoFishNode.givenRoom`, which
+  gives it (a region's cell or a `tile` cell, `GoFishNode.givenRoom`, which
   the plan lists in `SharingPlan.rooms`) when σ sizes its content and its
   data does not place it in its parent's frame (`placedByOwnData`: a layer of marks in a cell,
   or a partition inside another's cell, reads the parent's frame), and a
   node of pinned data in a slot (a facet panel). On an axis where nothing in
   a scope is sized or placed by data (`GoFishNode.carriesData`, which does
-  not look inside a nested scope), σ has no data unit to be the pixels of,
+  not look inside a nested scope or a glyph), σ has no data unit to be the pixels of,
   so it is the room a node with no size of its own takes
   (`GoFishNode.sharesRoom`): a node that fills (a leaf with no size of its
   own, or a node with no size of its own that is a scope or whose children
@@ -945,22 +1017,26 @@ fixed-size nodes report their size).
   `GoFishNode.widenToDomain` applies for every reader) takes the farther of
   the claim and the domain's end on each side. A tick label past the last
   tick, or a mark past its datum, takes room only where the domain does not
-  already reach past it. On a difference axis the claim is centered in the
-  niced width, by the same farther-end rule, so widening twice is widening
-  once. The plot an axis is seated beside covers its whole niced domain
-  (`_axesBeside`), a difference axis's centered width included: its plan
+  already reach past it, so widening twice is widening once. The plot an
+  axis is seated beside covers its whole niced domain (`_axesBeside`): its plan
   (`domainPlan` in `layer`) and its layout box (`GoFishNode.domainSpan`)
   both reach the domain's ends, so its axes frame the domain's corner, and
   the room handed to it counts the domain as plot, not as dressing.
 - **The layout.** A ring lays its content out in the room its chrome leaves
-  (`plotRooms` in `layer`), and seats it at its origin on both axes, as any
-  layer seats a child it pins at a literal pixel. A chart is placed whole, its chrome
+  (`plotRooms` in `layer`), and seats it at its data 0 on both axes, where
+  its frame puts a child of the content's type (`seatInScope`). That is the
+  ring's own origin, except in a ring that solves a scope of its own (one
+  that owns a scale, whose frame is measured from its parent's data 0 where
+  it takes its range from its siblings, `GoFishNode.rangeOf`). A chart is placed whole, its chrome
   with it: on an axis with no data 0 (a spread of bands) it has no baseline
   to share, so a baseline alignment seats it by its start in reading order
   (`GoFishNode.baselineIsStart`: the chart's box reports its start as its
   baseline through `localAnchor`, and the claim walk's stand-in through
   `ClaimChild.startBaseline`, #1241), and a caption above a bar chart starts where the
   chart's tick labels do. On an axis with a data 0 it keeps that baseline.
+  A node that owns its content's scale on an axis reports no type there,
+  and has a data 0 to share only where it takes its range from its
+  siblings; anywhere else its baseline is its start, chrome or none.
   Every other box keeps its own origin (a layer of literal positions, a
   rotated label's pivot). Which origin a pinned content's own constants are
   about (a noise offset, a label slot) is still open (#1239): the claim walk
@@ -975,11 +1051,32 @@ fixed-size nodes report their size).
   no domain is fitted by the same fit, which solves no scope there, and
   claims the size and the reach of what dresses it where its plot fills
   the size. Layout lays the node out at the box its claim solved
-  (`ScopeRegistry.fixedBox`), and its box covers that size from the
-  start of what it holds, as its claim does, whether or not its content
-  fills it (#1320): a
-  scatter that maps x only is still `h` tall, and its x axis sits below
-  that. A chart's chrome goes around
+  (`ScopeRegistry.fixedBox`), and its box covers that size around
+  what it holds, as its claim does, whether or not its content fills it
+  (#1320): a scatter that maps x only is still `h` tall, and its x axis
+  sits below that.
+- **Content that does not fill a box of a stated size.** The box is its
+  stated size. Content that maps data on an axis sits at the start of its
+  axis order there, and the leftover goes after it: at the left on x, at
+  the bottom on a y that points up, and at the top on a y that points
+  down. Content that maps no data on an axis solves no scope there and
+  has no axis order there, so it reads in screen order: from the left on
+  x, and from the top on y, even where the box inherits a y that points up
+  (a legend column in `layer({ h: 200 })` beside a bar chart starts at the
+  top of its box). Where the axes seat (`defaultAxisSide`) plays no part
+  in any of this. A
+  one-value domain is the exception: its value maps to the middle of the
+  box, as in d3. Equal-measured content (`equalizeMeasure`) is the other
+  exception: on the axis that did not bind, the box is the content's size
+  at the shared σ, so the stated size is one the content fits inside and
+  keeps no room it does not use (circles sized by area in
+  `chart({ w: 500, h: 200 })` make a plot as tall as the tallest circle,
+  with the x axis beneath them). Josh decided the start of the axis order
+  on 2026-12-10, as the rule with no conditionals, and revised it the same
+  day in two ways: content that maps no data reads in screen order, and
+  equal measure shrinks the box on the axis that did not bind. An
+  explicit `axes.y.side` on the render is not read by this rule
+  (#1452). A chart's chrome goes around
   the chart's frame (`frameChart`, #1257), so it is no part of those forms:
   the ticks read their datums in the frame (`position`'s `in`), and the size
   is the plot alone. What dresses the content inside the frame still is: a
@@ -1010,7 +1107,7 @@ fixed-size nodes report their size).
   rings are never plot, so a grouped bar chart's inner row of category
   labels adds around the outer chart's plot, as its own axes do. A chart's
   outer box is the exception (`_chartRing`, which chrome elaboration sets
-  on the ring it wraps a `chart()` in): the outermost ring
+  on the ring it wraps a `chart()` or a layer with `scales` in): the outermost ring
   around a `chart()` with no size of its own is its parent's plot whole,
   axes included, since a parent lays a chart out by its outer box. So a
   chart in a spread beside a caption or another chart keeps its axes
@@ -1034,7 +1131,9 @@ fixed-size nodes report their size).
   overlaps where it does not fit (#1171); a label past the first or last
   row reaches past the chain, into the chart's margin. A part that is a
   share and a scope of its own (a facet panel) has its share as its plot,
-  and its chrome adds around it (`aroundShare` in `solver/plotForms.ts`). A chain edge
+  and its chrome adds around it (`aroundShare` in `solver/plotForms.ts`). A part
+  that owns the scale of an axis its siblings share has their plot on that axis
+  as its plot, and its chrome adds around it the same way (`aroundPlot`). A chain edge
   between two parts of the plot lays them by their plots. An edge to a
   part that is no part of the plot (dressing, ink, a ring's chrome) lays
   that part by its whole box and the other end by its box without its
@@ -1046,7 +1145,23 @@ fixed-size nodes report their size).
   far as its stand-ins. A child that reads y the other
   way has its plot read reflected with its box, at the one place a
   child's claim meets its parent (`formsOf` in `solver/plan.ts`), which a
-  `nest`'s padding reads too (`plotIn`). A chart with a size of its own
+  `nest`'s padding reads too (`plotIn`). A layer child's forms are read
+  off its own plan, except where the plan is in a σ of its own: a scope
+  of its own, or a glyph, sized by its unit's glyph σ (`planOf`). Those
+  are read off their claims, which are in the parent's terms. A stack places every part by its
+  data offset from the stack's 0 (`stackPlaces`). A part whose offset is a
+  constant is placed by the solve at that offset times σ, so its claim is
+  its own claim moved there, its stroke included, and the stack adds no
+  overhang between parts or to its data extent. A band in a stacked area
+  is moved by an offset that changes along u, so the box its own claim
+  describes is not where it draws. Its parent claims it at the box it
+  draws there, the interval it covers about the stack's 0 over every u times
+  σ, all of it plot, and its outline past it (`ClaimChild.stackPlace`,
+  `placedForms`). In layout the parent hands the band its offset as the
+  `shear` of its `AxisScale`, and the band adds it to both edges; only a
+  part whose offset changes gets one. This
+  claim is exact only while the band's cross-section is all data; a pixel
+  term in it (a ribbon's `inset`) is a TODO. A chart with a size of its own
   maps the plot of its content into its size, and its labels, like its
   chrome, add around it (#1032). A node
   with a size of its own, and a chart's outer box, are a part of their
@@ -1075,11 +1190,16 @@ fixed-size nodes report their size).
   past the padded inner's plot (`applyNestExtentPlan`). Inside a coordinate
   space claims are in the space's units, so they are not widened: the space
   fits its content inside its box and widens the box it measures by the
-  largest outline inside it (`outline` in `coord.tsx`), so its box holds its
-  outlines. A space that frames its own window (geo) clips them, as it clips
-  the rest of what its window leaves out. A shape that fills the room it is
-  given has no claim to widen, and its outline is centered on the room's
-  edge.
+  largest reach inside it (`outline` in `coord.tsx`), so its box holds its
+  outlines. A mark's reach (`GoFishNode.reach`) is its stroke's overhang, plus
+  half its larger side where it is a point of the space. A space that frames its own window (geo) clips them, as it clips
+  the rest of what its window leaves out. A painted region composite
+  (`intersect` and the rest, with a stroke) strokes its own outline, so it
+  widens its claim the same way. A shape that fills a cell has no claim of
+  its own: the plan reads its claim as the cell widened by its outline
+  (`buildPlan`), so the outlines of the outer cells stay on the canvas. A
+  shape that fills the canvas has no claim to widen, and its outline is
+  centered on the canvas edge.
 
 At the root, `layout()` measures what the root draws past its box after its
 one layout (`drawnOverflow`): its ink and its outlines. A node's box holds
@@ -1088,7 +1208,9 @@ a shape's outline, drawn past its box: the drawing is the hull of the root's
 box, of every ink child's box, and of every node's box grown by its outline.
 A coordinate space's box stands for its interior, and a node that clips its
 content to its box (an `intersect`, `subtract` or `atop` composite: `GoFishNode.clipsToBox`)
-draws nothing past it. The claim walk records the layers that found ink
+draws nothing past it. An overlay (`GoFishNode.overlay`: a tooltip's box and
+the marker on a line's point) is drawn over the graphic and left out, so
+opening a tooltip never resizes the canvas. The claim walk records the layers that found ink
 children on the render session, and layout records whether a shape draws an
 outline, so a render with neither skips the walk. A literal start or
 pixel offset (`spread({ y: 50 })`, `.translate()`) moves a box, and its claim
@@ -1125,9 +1247,12 @@ those lines, so `pnpm capture-one` prints them under the story.
   size), whether or not the content solves a domain on that axis (panels
   and gaps with fixed sizes, a `percent(30)` and a `percent(70)` part with a
   12 px gap), since a length has no content minimum. The node still claims
-  its size. A coord boundary fits through it too but does not warn, since its
-  budget is in coordinate units, not pixels (an open question). The
-  warning names the
+  its size. A coord boundary fits through it too, and warns on an axis that is
+  not in pixels, with a message of its own: what the gaps need and what the
+  space has, in the axis's unit (`overBudget`). Every slot says what unit it is in
+  (`Slot.unit`, read from `GoFishNode.measuredIn`), so the room of a sized layer
+  inside a clock is checked and worded in radians too. Any other
+  slot's warning names the
   node that holds the fixed parts: down from where the check failed through
   each node whose fixed pixels are mostly one child's (rings, label
   wrappers), taking off what each adds, to the first spread, sized node or
@@ -1137,7 +1262,9 @@ those lines, so `pnpm capture-one` prints them under the story.
   they differ, `216 px + 504 px = 720 px`), and the rest of the fixed
   pixels.
   The scope then maps its data at the σ where the parts that grow with σ
-  fill the slot, as if the fixed parts took no room.
+  fill the slot, as if the fixed parts took no room. A polar space whose
+  `innerRadius` leaves no ring inside the outer radius of its plot gives this
+  warning too (`noRing`).
 - **Data-driven and flexible sizes in one chain (`mixed-sizes`).** A part
   with no size of its own beside parts sized by data has a flexible size,
   which is a data type with no name: no one scale fits it and the data. The
@@ -1161,6 +1288,14 @@ those lines, so `pnpm capture-one` prints them under the story.
   that reaches farthest. Where the root's own box reaches past the canvas,
   no ink node is to blame, and the warning says only that: layout drew the
   box larger than its claim, or away from it.
+- **Marks past a space's budget (`past-frame`).** A space that fits its
+  own window draws only what falls inside its frame. Where that frame is
+  only the budget it fits its content to (no declared window on the axis,
+  as a spiral's turns), a mark past it means the content claimed more than
+  the space holds, most often a fixed spacing read in the space's units
+  (#1176). The coord counts those marks once its content is laid out
+  (`warnPastBudget` in `coord.tsx`) and warns, so they are not dropped
+  silently.
 
 #### Shape geometry after layout
 
@@ -1168,8 +1303,19 @@ Once a node is laid out, `node.geometry()` describes its shape in the same
 local frame as `intrinsicDims`, with no translate applied (`src/ast/geometry/`).
 The result always has a `box`, which is `intrinsicDims` as a plain box. It may
 also answer optional queries, one file per query in `src/ast/geometry/`, joined
-into `Geometry` with `extends`. There are two. A consumer calls each query's
-helper, which falls back to the box when the node does not answer.
+into `Geometry` with `extends`. There are four. A consumer calls each query's
+helper, which falls back to the box when the node does not answer, except
+`rowPoints`, which has no fallback.
+
+- `crossSection` (`crossSection(g, axis)`): for each position u on the other
+  axis, the interval the shape covers along `axis` there, as a function
+  value (`Fun<Interval>`, `ast/fun.ts`). The fallback is the box: the box's
+  interval on `axis` at every u across the box (`boxCrossSection`). The shape
+  form of `ribbon` and `line` (`Band`, `src/ast/shapes/band.tsx`) answers it
+  exactly along its value axis: the interval between its two edges at each
+  point of its parameter, in pixels. Its form before layout, in data units,
+  is the space's `profile` (see
+  [Underlying Space](/internals/core/underlying-space)).
 
 - `enclosingCircle` (`enclosingCircle(g)`): a circle around the shape. The
   fallback is the circle through the box corners.
@@ -1206,6 +1352,13 @@ helper, which falls back to the box when the node does not answer.
   sits where `p.dims` puts it. Labels and `enclose` read members this way,
   and `outlineSegments` walks an outline's straight pieces for both.
 
+- `rowPoints` (`g.rowPoints?.()`, `geometry/rowPoints.ts`): for a shape drawn
+  through data rows, the point where it draws each row, in the same frame as
+  its outline. Only the shape form of `line` built from rows answers it
+  (`Band`), with each row on its drawn edge; a ribbon is a region and a line
+  drawn from a function has no rows, so neither does. A tooltip seats a
+  row's box beside its point (`tooltipPlace`). It has no fallback.
+
 - A node definition may pass a `geometry` function next to `lower`. `ellipse`
   answers with the circle of its larger radius and its sampled outline,
   which gives the ellipse exactly, and `polygon` with the smallest circle
@@ -1233,6 +1386,9 @@ helper, which falls back to the box when the node does not answer.
   `layout()`, and any later write to the local box (`place` recording a local
   `min`, `setExtent`, `setSizeOnly`), clears it. Calling `geometry()` before
   layout throws.
+- `drawnGeometry()` is the same shape in the box a node is drawn at. The two
+  differ for a point of a coordinate space, which has no width in the space
+  but is drawn at its pixel size. A `ref` from outside the space reads it.
 - A `ref` and a nested constraint operand return their target's geometry,
   because they share its local frame.
 
@@ -1307,14 +1463,14 @@ inside a non-linear coordinate space, where the layout frame is not the screen
 (#1002); the axis scope the scatter elaborates in carries the nearest
 non-linear space (`AxisScope.warpedBy`), so the scatter can tell.
 
-The third consumer is `.label()` with a `Place` strategy (see
+The third consumer is `.label()` with a `Placement` strategy (see
 [Labels](/internals/frontend/labels)). Its label layer gets a `labelPlace`
 constraint (`labels/placeStep.ts`), another step the solver never sees:
 `applyConstraints` runs it last, after `overlap`, when the labeled marks and
 the labels a position string placed are where they land. It reads each
 labeled mark's `outline` through its `ref()`, picks each label's first free
 candidate spot, and writes the label's box with `setExtent`. A node definition
-may also pass `labelPosition`, where a `.label()` with no `position` goes on
+may also pass `labelPlacement`, where a `.label()` with no `placement` goes on
 it: a strategy by convention, or `"outline"`, read from its outline when the
 label is placed. After the root's layout, `gofish.tsx` prints one note for the
 labels the step hid (`reportHiddenLabels`).
@@ -1606,7 +1762,11 @@ here too: on an axis where the rect fills the space it was given (no size or
 span of its own), the drawn box moves in by `inset` pixels at each end. Layout
 never sees it, so the rect's box, which refs and constraints read, stays the
 space it was given. Its corner radii follow SVG's rule (`cornerRadii`): one of
-`rx` and `ry` given is both, neither is 0, and an explicit 0 stays 0.
+`rx` and `ry` given is both, neither is 0, and an explicit 0 stays 0. A pattern
+anchored to the box starts at the corner of the box drawn, not the space given:
+a shape that draws inside its layout box (an inset `rect` or `region`, a ribbon
+drawn in by its `inset`) resolves its paints over the box it draws, through the
+`toPageBox` its `lower` is given.
 
 A single backend then paints each item. `paintSVG`
 (`src/ast/displayList/paintSVG.tsx`) emits SolidJS JSX for the live path; its

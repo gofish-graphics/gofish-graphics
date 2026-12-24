@@ -1,0 +1,66 @@
+{
+  "light": {
+    "discrete": {
+      "color": {
+        "_tag": "palette",
+        "values": [
+          "#4190c5",
+          "#f2cf57",
+          "#a181c8",
+          "#ff9666",
+          "#43b780",
+          "#d45e83"
+        ]
+      }
+    },
+    "continuous": {
+      "color": {
+        "_tag": "gradient",
+        "stops": "blues"
+      }
+    },
+    "tone": {
+      "color": {
+        "_tag": "palette",
+        "values": {
+          "ink": "black",
+          "muted": "gray",
+          "accent": "#4190c5",
+          "background": "white"
+        }
+      }
+    }
+  },
+  "dark": {
+    "discrete": {
+      "color": {
+        "_tag": "palette",
+        "values": [
+          "#4190c5",
+          "#f2cf57",
+          "#a181c8",
+          "#ff9666",
+          "#43b780",
+          "#d45e83"
+        ]
+      }
+    },
+    "continuous": {
+      "color": {
+        "_tag": "gradient",
+        "stops": ["#08306b", "#3182bd", "#9ecae1", "#deebf7", "#f7fbff"]
+      }
+    },
+    "tone": {
+      "color": {
+        "_tag": "palette",
+        "values": {
+          "ink": "#c9c9d3",
+          "muted": "#8a8a99",
+          "accent": "#ffac8a",
+          "background": "#16161d"
+        }
+      }
+    }
+  }
+}

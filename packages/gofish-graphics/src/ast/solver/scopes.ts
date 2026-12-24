@@ -34,7 +34,9 @@ import { Extent, mapsDomain } from "../extent";
 import type { AxisMap } from "../domain";
 import { envFlag, room } from "../../util";
 import type { GoFishNode, RenderSession } from "../_node";
-import { fixedOverflow, warnLayout } from "../layoutWarnings";
+import type { GlyphScale } from "../keyedDomains";
+import { fixedOverflow, roundingIn, warnLayout } from "../layoutWarnings";
+import type { HasUnit } from "../schema";
 import { reachPast, type PlotForms } from "./plotForms";
 import { fromFrameStart, type AxisDirection } from "../axisDirection";
 
@@ -46,9 +48,9 @@ export type ScopeKind = "root" | "sized" | "coord" | "recenter";
  *  `px(d) = sigma·d + originPx`. A scope with no data 0 (an origin-less
  *  `none` scope has only differences; an ordinal one has no data
  *  coordinates) has a slope and no `originPx`: it places its content's box
- *  instead, which starts `startPx` from the scope's start edge. That is 0
- *  where the content fills the box; equal measure can leave it short of the
- *  box ({@link ScopeRegistry.equalizeMeasure}). */
+ *  instead, which starts `startPx` from the scope's start edge, 0 but on a
+ *  one-value axis under equal measure, whose content is centered in its box
+ *  ({@link ScopeRegistry.equalizeMeasure}). */
 export type ScopeSolution =
   | { sigma: number; originPx: number }
   | { sigma: number; originPx: undefined; startPx: number };
@@ -58,10 +60,12 @@ export type ScopeSolution =
 export type Fitted = { scope: ScopeSolution | undefined; box: number };
 
 /** The slot a scope root's claim is fit to on one axis ({@link
- *  ScopeRegistry.fit}): its pixels, and whether they are a limit (a render
- *  size, a node's own size) or room that grows to hold the claim (the
- *  default canvas, a coord's budget). */
-export type Slot = { px: number; limit: boolean };
+ *  ScopeRegistry.fit}): its length, whether that is a limit (a render size,
+ *  a node's own size, a coord's budget not in pixels) or room that grows to hold the
+ *  claim (the default canvas), and the unit the slot and the claim are in:
+ *  pixels, or inside a coordinate space the unit of its axis
+ *  (`GoFishNode.measuredIn`). */
+export type Slot = { px: number; limit: boolean; unit: HasUnit };
 
 /** The frame a solved scope places its content in, `px(d) = sigma·d +
  *  originPx`, or undefined for an unsolved scope or one with no origin (only
@@ -136,6 +140,22 @@ export const seatInScope = (
   };
 };
 
+/** The pixel of data 0 for content seated in `scope` (`seatInScope`): where
+ *  it seats the content's baseline, the seat plus where the map it hands the
+ *  content puts data 0 (a pinned content shares the frame, whose data 0 is
+ *  its `originPx`; a free content's own frame has it at its baseline); where
+ *  it seats the content's box start, `descentPx` past the seat. */
+export const seatOrigin = (
+  scope: ScopeSolution | undefined,
+  child: UnderlyingSpace | undefined,
+  descentPx: number
+): number => {
+  const { seat, childMap } = seatInScope(scope, child);
+  return seat.anchor === "baseline"
+    ? seat.px + (childMap?.originPx ?? 0)
+    : seat.px + descentPx;
+};
+
 /** A seat in pixels from the start edge of the band that holds the child,
  *  for a seat read in `direction` relative to that band: `1` where the seat
  *  is in the band's own axis order, `-1` where it is in the other (a root
@@ -161,8 +181,7 @@ const originPxAt = (claim: Extent, sigma: number, offset = 0): number =>
 /** One axis of a scope root that {@link ScopeRegistry.equalizeMeasure}
  *  equalizes (#582): the scope's type and size claim, its box, the σ it
  *  solved there (the quantity the two axes must agree on when they share a
- *  measure), and the direction of its axis order (`1` when it starts at the
- *  screen's left or top, `-1` when it starts at the bottom). */
+ *  measure). */
 export type EqualMeasureAxis = {
   space: UnderlyingSpace | undefined;
   /** The tied unit the axis maps alone (`KeyedDomains.tiedUnitOf`). */
@@ -170,12 +189,15 @@ export type EqualMeasureAxis = {
   claim: Extent;
   box: number;
   sigma: number;
-  direction: 1 | -1;
 };
 
 /** An axis {@link ScopeRegistry.equalizeMeasure} equalized: its solution
- *  at the shared σ, and its claim with the box's leftover pixels in it. */
-export type EqualizedAxis = { solution: ScopeSolution; claim: Extent };
+ *  at the shared σ, its claim, and its box at that σ. */
+export type EqualizedAxis = {
+  solution: ScopeSolution;
+  claim: Extent;
+  box: number;
+};
 
 /** Identity of the scope being solved — its root node label and the axis. */
 export interface ScopeMeta {
@@ -239,13 +261,10 @@ const inOneTiedUnit = (x: EqualMeasureAxis, y: EqualMeasureAxis): boolean => {
 const DUMP_SCOPES = envFlag("GOFISH_DUMP_SCOPES");
 
 /**
- * The room a glyph placed at a point is fit to: its unit's largest glyph
- * spans this many pixels.
- *
- * PLACEHOLDER (#1324): how a chart sets the range of a non-spatial scale (a
- * size scale's largest glyph, beside its color scales) is an open API
- * proposal. Until it lands, every glyph unit takes this one internal range,
- * read only here.
+ * The room a glyph placed at a point is fit to when its scope states no
+ * `size` for its unit: its unit's largest glyph spans this many pixels.
+ * It is the fallback for a glyph with nothing to fill, which no slot
+ * sizes; a `scales` entry's `size` replaces it (#1324).
  */
 const GLYPH_ROOM_PX = 30;
 
@@ -280,16 +299,22 @@ export class ScopeRegistry {
       { box: number; solve: FixedSolve | undefined }?,
     ]
   >();
-  /** Each glyph unit's bounds (`fitGlyphs`), by the unit's key. */
+  /** Each glyph unit's bounds (`fitGlyphs`), by the unit's key in its
+   *  scale scope. */
   private glyphs?: ReadonlyMap<string, GlyphUnit>;
 
   /** Build each glyph unit's bounds (#972) from every glyph's room, by
-   *  unit key (`GoFishNode.glyphRooms`), once, before the claim walk.
-   *  `widthOf` is a unit's widest domain (`KeyedDomains.unitWidth`). See
+   *  the key of its unit in its scale scope (`GoFishNode.glyphRooms`),
+   *  once, before the claim walk. `scaleOf` is what sizes the unit in that
+   *  scope (`KeyedDomains.glyphScale`). A unit with a glyph at a point, or
+   *  whose scope states a `size`, is bounded so that a glyph of the top
+   *  of its domain is that size, else {@link GLYPH_ROOM_PX}, long. The top
+   *  is its widest glyph, or, where the scope states the domain, a glyph
+   *  of the stated top (`KeyedDomains.drawnTop`). See
    *  [glyph sizes](/internals/core/underlying-space#glyph-sizes-and-lengths-of-the-space). */
   fitGlyphs(
     rooms: Iterable<readonly [string, GlyphRoom]>,
-    widthOf: (unit: string) => number
+    scaleOf: (unit: string) => GlyphScale
   ): void {
     const atPoint = new Set<string>();
     const glyphs = new Map<string, GlyphUnit>();
@@ -313,14 +338,16 @@ export class ScopeRegistry {
           room.span / room.width
         );
     }
-    for (const unit of atPoint) {
-      const domain = widthOf(unit);
-      if (!(domain >= 0))
+    for (const [unit, g] of glyphs) {
+      const { width, statedTop, size } = scaleOf(unit);
+      if (!atPoint.has(unit) && size === undefined) continue;
+      const top = statedTop ?? width;
+      if (!(top >= 0))
         throw new Error(
-          `[gofish:layout] the glyph unit "${unit}" has a domain ${domain} ` +
+          `[gofish:layout] the glyph unit "${unit}" has a domain ${top} ` +
             `wide: it must be finite and at least 0.`
         );
-      if (domain > 0) glyphs.get(unit)!.pointSigma = GLYPH_ROOM_PX / domain;
+      if (top > 0) g.pointSigma = (size ?? GLYPH_ROOM_PX) / top;
     }
     this.glyphs = glyphs;
   }
@@ -369,7 +396,8 @@ export class ScopeRegistry {
    * claims upward, and its layout reuses the solution ({@link fixedSolve}).
    * `key` names the keyed domain the node maps (`KeyedDomains.axisKey`), so
    * a render root with no size of its own can map that domain at the same σ
-   * ({@link keyedSigma}).
+   * ({@link keyedSigma}). `stated` is a σ its scope's `scales` fixes
+   * ({@link fit}).
    */
   solveFixed(
     node: GoFishNode,
@@ -377,17 +405,21 @@ export class ScopeRegistry {
     meta: ScopeMeta,
     space: UnderlyingSpace | undefined,
     forms: PlotForms | undefined,
-    plot: number
+    plot: number,
+    stated?: number
   ): ScopeSolution | undefined {
+    const slot = { px: plot, limit: true, unit: node.measuredIn(meta.axis) };
     const fitted =
-      forms &&
-      this.fit(meta, node, space, forms.plot, { px: plot, limit: true });
+      forms && this.fit(meta, node, space, forms.plot, slot, stated);
     const scope = fitted?.scope;
     // The σ the box is read at: the scope's, else the σ at which the plot
     // fills the size (`Pwl.fill`), 0 where none does, and where a slot of
     // no finite size gives none.
     const sigma =
-      scope?.sigma ?? (forms ? room(Pwl.fill(forms.plot.width, plot) ?? 0) : 0);
+      scope?.sigma ??
+      (forms
+        ? room(Pwl.fill(forms.plot.width, plot, roundingIn(slot)) ?? 0)
+        : 0);
     const [start, end] = forms ? reachPast(forms, sigma) : [0, 0];
     // Its own size, whatever its content claims (`fit`), and what its
     // content's dressing reaches past it.
@@ -416,21 +448,40 @@ export class ScopeRegistry {
   /**
    * Shared-measure scale equality (#582) at a node with a literal size on
    * both axes, by {@link equalizeMeasure}: the two scopes it solved in the
-   * claim walk are equalized, and their claims hold the leftover pixels, so
-   * the node still claims its size. `yDirection` is the direction of its
-   * axis order on y. Call it after both axes' {@link solveFixed}; a no-op
-   * unless both are in one declared unit, or map one tied unit alone
-   * (`tiedUnit`, `KeyedDomains.tiedUnitOf`).
+   * claim walk are equalized, and on the axis that did not bind, its box is
+   * its content's at the shared σ, so its size is one it fits inside. Call
+   * it after both axes'
+   * {@link solveFixed}; a no-op unless both are in one declared unit, or map
+   * one tied unit alone (`tiedUnit`, `KeyedDomains.tiedUnitOf`).
    */
   equalizeFixed(
     node: object,
     rootKey: string,
-    yDirection: 1 | -1,
     tiedUnit?: (axis: 0 | 1) => string | undefined
   ): void {
     const solves = this.fixed.get(node);
+    const equalized = this.equalizeSolves(
+      rootKey,
+      [solves?.[0]?.solve, solves?.[1]?.solve],
+      tiedUnit
+    );
+    if (equalized === undefined) return;
+    for (const axis of [0, 1] as const)
+      solves![axis] = { box: equalized[axis].box, solve: equalized[axis] };
+  }
+
+  /**
+   * {@link equalizeMeasure} over the two scopes a node solved, one per axis:
+   * each solve with its solution, claim and box equalized, or undefined when
+   * equal measure leaves them as they are.
+   */
+  equalizeSolves(
+    rootKey: string,
+    solves: [FixedSolve | undefined, FixedSolve | undefined],
+    tiedUnit?: (axis: 0 | 1) => string | undefined
+  ): [FixedSolve, FixedSolve] | undefined {
     const axisOf = (axis: 0 | 1): EqualMeasureAxis | undefined => {
-      const s = solves?.[axis]?.solve;
+      const s = solves[axis];
       return (
         s && {
           space: s.space,
@@ -438,16 +489,16 @@ export class ScopeRegistry {
           claim: s.claim,
           box: s.box,
           sigma: s.solution.sigma,
-          direction: axis === 0 ? 1 : yDirection,
         }
       );
     };
     const equalized = this.equalizeMeasure(rootKey, [axisOf(0), axisOf(1)]);
-    if (equalized === undefined) return;
-    for (const axis of [0, 1] as const) {
-      const entry = solves![axis]!;
-      entry.solve = { ...entry.solve!, ...equalized[axis] };
-    }
+    return (
+      equalized && [
+        { ...solves[0]!, ...equalized[0] },
+        { ...solves[1]!, ...equalized[1] },
+      ]
+    );
   }
 
   /** The scope a node with a literal size solved on `axis` in the claim walk
@@ -495,36 +546,50 @@ export class ScopeRegistry {
    *
    * `node` is the node whose slot `slot` is (for a node with a size of its
    * own, `claim` is its content's). Only a slot that is a limit warns: the
-   * render's size, a node's own size. The default canvas of a render with
-   * no size on the axis grows to hold its claim (#1179), and a coord's
-   * budget does not warn. Either way the box the claim is laid out in holds
+   * render's size, a node's own size, a coord's budget in
+   * another unit. The default canvas of a render with no size on the axis
+   * grows to hold its claim (#1179). Either way the box the claim is laid out in holds
    * it: the slot, or the claim at its σ where that is longer, and a claim
    * with no scope (only pixels) is its own box. So a render root whose
    * claim overflows the render's size is its claim, which sits at the
    * canvas's top-left and draws past its far edges. A node with a size of
    * its own is that size whatever its content claims, so it reads its slot,
-   * not this box. TODO(#1176): a coord's budget is in its coordinate
-   * units (radians on a polar θ axis), so comparing its claim's fixed
-   * pixels with it warns falsely (35 lines in 26 stories). Whether a
-   * coord's budget is a limit, and in which units, is open; until then a
-   * coord does not warn, as before.
+   * not this box.
+   *
+   * A σ the scope's `scales` fixes (`stated`, an entry's `size`:
+   * `KeyedDomains.statedSigma`) is not solved: the claim's data lengths are
+   * pixels at it, so the claim is a claim of only pixels, laid out and
+   * warned about as one.
    */
   fit(
     meta: ScopeMeta,
     node: GoFishNode,
     space: UnderlyingSpace | undefined,
     claim: Extent | undefined,
-    { px, limit }: Slot
+    slot: Slot,
+    stated?: number
   ): Fitted | undefined {
     if (claim === undefined) return undefined;
+    const { px, limit } = slot;
+    const rounding = roundingIn(slot);
     const maps = mapsDomain(space, claim);
+    if (maps && stated !== undefined) {
+      const scope = this.scopeAt(meta, space, claim, stated);
+      const at = Pwl.at(claim.width, stated);
+      if (limit)
+        warnLayout(
+          node,
+          fixedOverflow(node, meta.axis, Extent(Pwl.constant(at)), slot)
+        );
+      return { scope, box: Pwl.overflows(at, px, rounding) ? at : px };
+    }
     let scope = maps ? this.solveScope(meta, space, claim, px) : undefined;
     if (scope === undefined) {
-      if (limit) warnLayout(node, fixedOverflow(node, meta.axis, claim, px));
+      if (limit) warnLayout(node, fixedOverflow(node, meta.axis, claim, slot));
       // No σ solves the claim in the slot: the rest of the one rule
       // (`Pwl.fill`, whose first step `solveScope` just took). Its solve
       // runs again only here, where it failed.
-      const sigma = maps ? Pwl.fill(claim.width, px) : undefined;
+      const sigma = maps ? Pwl.fill(claim.width, px, rounding) : undefined;
       if (sigma !== undefined) scope = this.scopeAt(meta, space, claim, sigma);
     }
     // The box holds the claim: the slot, or the claim at its σ where that
@@ -533,7 +598,7 @@ export class ScopeRegistry {
       scope === undefined ? undefined : Pwl.at(claim.width, scope.sigma);
     const box =
       grown !== undefined
-        ? Pwl.overflows(grown, px)
+        ? Pwl.overflows(grown, px, rounding)
           ? grown
           : px
         : Pwl.isConstant(claim.width)
@@ -625,27 +690,22 @@ export class ScopeRegistry {
 
   /**
    * Equal measure (#582), the one post-solve σ adjustment, for every scope
-   * root that solves both axes: the render root, and a node with a literal
-   * size on both ({@link equalizeFixed}). When x and y carry the SAME
+   * root that solves both axes: the render root, a node with a literal
+   * size on both ({@link equalizeFixed}), and a node that solves both in
+   * layout (`solveLayerScales`). When x and y carry the SAME
    * declared unit of measure, "1 unit on x" and "1 unit on y" are the same
    * quantity, so their data→pixel scales must be EQUAL — a circle stays
    * circular. Both axes take ONE shared σ, the binding (smaller) one.
    *
-   * A scope root's size is its box, and it reports that box whatever σ it
-   * maps its content at, so the other axis's content no longer fills its
-   * box. Its claim takes the leftover pixels after the content in screen
-   * terms, so the content sits at the box's top-left: on its axis order's
-   * far end when the order starts at the left or top, and at its start when
-   * a y-up order starts at the bottom. The content sits past the leftover
-   * before it by its seat (`seatInScope`): its `originPx` follows from that
-   * claim, and a scope with no data 0 starts its content's box there
-   * (`startPx`). PROVISIONAL: where the leftover goes may be revisited once real
-   * use suggests a preference.
+   * At the shared σ the content of the axis that did not bind no longer
+   * fills its box, so its box is its content's at that σ: a stated size is
+   * one the content fits inside, and keeps no room it does not use.
    *
    * Only an axis with a data width binds. A one-value axis (a one-point
    * chart, every mark at one `datum`) has no width for σ to scale: it takes
-   * the other axis's σ, so data-sized marks on it keep that scale, and its
-   * value stays at the middle of its box, as {@link solveScope} maps it.
+   * the other axis's σ, so data-sized marks on it keep that scale, and it
+   * keeps its box, its value at the middle of it, as {@link solveScope}
+   * maps it: its claim takes half the leftover pixels on each side.
    * When both axes are one value, nothing binds and neither changes.
    *
    * It lives on the registry, so every slope a render produces is
@@ -671,42 +731,38 @@ export class ScopeRegistry {
     if (binding.length === 0) return undefined;
     const shared = Math.min(...binding.map((a) => a.sigma)); // binding axis wins
     const equalize = (info: EqualMeasureAxis, axis: 0 | 1): EqualizedAxis => {
-      const { claim, box, direction, space } = info;
-      const leftover = Math.max(0, box - Pwl.at(claim.width, shared));
-      // The leftover pixels before the content along the axis order: none
-      // when the order starts at the left or top, all of them when a y-up
-      // order starts at the bottom, and half of them on a one-value axis,
-      // whose value stays at the middle of its box (`solveScope`).
-      const before = isOneValue(space)
-        ? leftover / 2
-        : direction === 1
-          ? 0
-          : leftover;
-      const filled =
-        leftover === 0
-          ? claim
-          : Extent(
-              Pwl.addConstant(claim.ascent, leftover - before),
-              Pwl.addConstant(claim.descent, before)
-            );
+      const { claim, box, space } = info;
+      const content = Pwl.at(claim.width, shared);
       if (DUMP_SCOPES)
         this.entries.push({
           kind: "recenter",
           rootKey,
           axis,
           allocated: box,
-          frame: `equal(σ=${shared}) +${leftover}px`,
+          frame: `equal(σ=${shared}) content=${content}px`,
           sigma: shared,
           hasMap: space !== undefined && hasOrigin(space),
         });
+      // A one-value axis keeps its box, its value at the middle of it, so
+      // its claim takes half the leftover on each side; any other axis's
+      // box is its content's.
+      const half = isOneValue(space) ? Math.max(0, box - content) / 2 : 0;
+      const filled =
+        half === 0
+          ? claim
+          : Extent(
+              Pwl.addConstant(claim.ascent, half),
+              Pwl.addConstant(claim.descent, half)
+            );
       return {
         claim: filled,
-        // The content sits after `before` by its seat (`seatInScope`): its
+        box: Math.min(box, content + 2 * half),
+        // The content sits after `half` by its seat (`seatInScope`): its
         // data 0 at the claim's descent where the scope has one, else its
         // box.
         solution: hasOrigin(space)
           ? { sigma: shared, originPx: originPxAt(filled, shared) }
-          : { sigma: shared, originPx: undefined, startPx: before },
+          : { sigma: shared, originPx: undefined, startPx: half },
       };
     };
     return [equalize(ax, 0), equalize(ay, 1)];

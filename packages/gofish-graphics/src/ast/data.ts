@@ -5,13 +5,7 @@
 import { Interval } from "./dims";
 import { FieldExpr, type FieldOp } from "./fieldExpr";
 import type { ColumnType } from "./schema";
-import {
-  resolveUnit,
-  sameUnitVar,
-  unitKey,
-  unitOf,
-  type Quantity,
-} from "./measure";
+import { sameUnitVar, unitOf, type Quantity } from "./measure";
 
 export type { FieldOp } from "./fieldExpr";
 export { FieldExpr } from "./fieldExpr";
@@ -89,6 +83,14 @@ type DatumValue = {
   field?: string;
 };
 
+/** The WIRE shape of a value of a unit written by hand (`Tone("muted")`):
+ *  the unit's type, as a column type's wire record writes it, and the value. */
+export type UnitValueWire = {
+  type: "unitValue";
+  unit: ColumnType;
+  value: unknown;
+};
+
 /**
  * Datum wrapper instance, as built by `datum(...)` / `value(...)` in JS. A
  * class (not a plain object) so `.offset(px)` can CHAIN while the serialized
@@ -113,10 +115,14 @@ export class DatumValueImpl {
      *  part in unit checking ({@link quantity} does). Read via
      *  {@link getValueField}. */
     public readonly field?: string,
-    /** The type the chart's `schema` declares for {@link field}, when it
-     *  declares one (schema.ts). A color scale over an ordered column lists
+    /** The type the chart's data declares for {@link field} (`typed`), when
+     *  it declares one (schema.ts). A color scale over an ordered column lists
      *  its domain in the column's order. Read via {@link getValueFieldType}. */
-    public readonly fieldType?: ColumnType
+    public readonly fieldType?: ColumnType,
+    /** @internal the factor a mark drew the value it was made from at
+     *  ({@link scaleValue}: a circle's diameter is `2r`); read via
+     *  {@link getValueScale} */
+    public readonly _scale?: number
   ) {}
 
   /** A new value at the same datum, shifted `px` pixels post-scale —
@@ -128,7 +134,8 @@ export class DatumValueImpl {
       (this._offset ?? 0) + px,
       this._colorOps,
       this.field,
-      this.fieldType
+      this.fieldType,
+      this._scale
     );
   }
 
@@ -153,11 +160,17 @@ export class DatumValueImpl {
       this._offset,
       [...(this._colorOps ?? []), op],
       this.field,
-      this.fieldType
+      this.fieldType,
+      this._scale
     );
   }
 
-  toJSON(): DatumValue {
+  toJSON(): DatumValue | UnitValueWire {
+    // A value of a unit written by hand (`Tone("muted")`, schema.ts's
+    // `unitValue`) has a unit's type and no column: the wire carries the
+    // type, since no column type declares it.
+    if (this.field === undefined && this.fieldType !== undefined)
+      return { type: "unitValue", unit: this.fieldType, value: this.datum };
     return {
       type: this.type,
       datum: this.datum,
@@ -170,7 +183,8 @@ export class DatumValueImpl {
 }
 
 /** `s` times `k`, in the same measure: a data value keeps its quantity and
- *  the field it was read from; a number is scaled as pixels. */
+ *  the field it was read from, and records the factor
+ *  ({@link getValueScale}); a number is scaled as pixels. */
 export const scaleValue = (
   k: number,
   s: MaybeValue<number>
@@ -182,19 +196,19 @@ export const scaleValue = (
         undefined,
         undefined,
         getValueField(s),
-        getValueFieldType(s)
+        getValueFieldType(s),
+        k * getValueScale(s)
       )
     : k * s;
 
-export const value = <T>(datum: T): DatumValueImpl => new DatumValueImpl(datum);
+/** The factor a data value was scaled by from the value a channel read
+ *  ({@link scaleValue}), 1 when it was not: a circle's diameter is its
+ *  `r` times 2. A domain is stated in the channel's values, and a mark of
+ *  the value at its top is drawn this many times as long. */
+export const getValueScale = <T>(value: MaybeValue<T>): number =>
+  value instanceof DatumValueImpl ? (value._scale ?? 1) : 1;
 
-/** The key of the unit a value is in (`unitKey`), read through the type
- *  walk's union-find, as {@link sameValueUnit} reads it; undefined for a
- *  value with no quantity (a literal). */
-export const valueUnitKey = <T>(v: MaybeValue<T>): string | undefined => {
-  const q = getQuantity(v);
-  return q === undefined ? undefined : unitKey(resolveUnit(unitOf(q)));
-};
+export const value = <T>(datum: T): DatumValueImpl => new DatumValueImpl(datum);
 
 /**
  * `datum(x)` is the recommended name for the data-driven value wrapper
@@ -224,7 +238,7 @@ export type FieldAccessor = {
  * recognize the tag and resolve it to a per-row value, identical to passing a
  * bare string. Use this when the field name could be confused with a literal
  * (e.g. `field("0.5")`), or to chain a pipeline (`field("v").mean()`). A
- * column's unit is declared in the chart's schema (`Unit`), not here.
+ * column's unit is declared on the data (`typed` and `Unit`), not here.
  */
 export const field = (name: string): FieldExpr<false, false> =>
   new FieldExpr<false, false>(name);
@@ -383,7 +397,7 @@ export const getValueColorOps = <T>(value: MaybeValue<T>): ColorOp[] => {
  * ({@link sameValueUnit}, read through the render's union-find). This is the coord-free half; the
  * {@link GoFishNode.resolveEmbedding} pass layers the Route-B unit gate on
  * top (a size in a unit *foreign* to the axis stays ink, not a coord extent).
- * Extracted so the pass is the sole author of `embedded` and the rule lives
+ * Extracted so the pass is the sole author of a shape's own `embedded` and the rule lives
  * in one place. See #534.
  */
 export const baseEmbedded = <T>(interval: Interval<T>): boolean =>
@@ -391,3 +405,10 @@ export const baseEmbedded = <T>(interval: Interval<T>): boolean =>
   (interval.min === undefined ||
     !isValue(interval.min) ||
     sameValueUnit(interval.min, interval.size));
+
+/** Whether two values of a column are the same value: equal, two dates at
+ *  one instant, or two NaNs. */
+export const sameValue = (a: unknown, b: unknown): boolean =>
+  a === b ||
+  (a instanceof Date && b instanceof Date && a.getTime() === b.getTime()) ||
+  (typeof a === "number" && typeof b === "number" && isNaN(a) && isNaN(b));

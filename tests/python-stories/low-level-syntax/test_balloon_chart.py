@@ -2,9 +2,9 @@
 
 A whimsical scatter where each lake is a balloon on a string, the whole scene
 warped by a `wavy` coordinate transform. Each balloon is a small `layer` of two
-ellipses + two rects (flipped via a y=−1 scale transform); a thin rect draws the
-string. Exercises `layer([...], coord=wavy())` (Tier-2 coord transform) and
-shape-level `cx`/`cy` positioning.
+ellipses + two rects, placed by its bottom center at the top of its string; a
+thin rect draws the string. Exercises `layer([...], coord=wavy())` (Tier-2
+coord transform) and shape-level `cx`/`cy` positioning.
 """
 
 from gofish import layer, ellipse, rect, Coord
@@ -18,20 +18,21 @@ _MIX_BLACK_035 = COLORS["mixBlack035"]
 _BLACK = COLORS["colorBlack"]
 
 
-def _balloon(x, y, palette):
-    """A balloon glyph at (x, y). `palette` is the per-lake color ramp indexed
-    [3..6], matching the JS array passed to the `Balloon` component."""
+def _balloon(y, palette):
+    """A balloon glyph drawn in pixels, y up, centered on x = 0, with its knot
+    at the bottom. The box is placed by its bottom (`y`) and centered where its
+    parent puts it, so its bottom center is the bottom of the knot. `palette`
+    is the per-lake color ramp indexed [3..6], matching the JS array passed to
+    the `Balloon` component."""
     return layer(
         [
-            ellipse(cx=15, cy=15, w=24, h=30, fill=palette[4]),
-            ellipse(cx=12, cy=11, w=7, h=11, fill=palette[3]),
-            rect(cx=15, cy=32, w=8, h=4, fill=palette[5], rx=3, ry=2),
-            rect(cx=15, cy=32, w=5, h=2.4, fill=palette[6], rx=2, ry=1),
+            ellipse(cx=0, cy=19, w=24, h=30, fill=palette[4]),
+            ellipse(cx=-3, cy=23, w=7, h=11, fill=palette[3]),
+            rect(cx=0, cy=2, w=8, h=4, fill=palette[5], rx=3, ry=2),
+            rect(cx=0, cy=2, w=5, h=2.4, fill=palette[6], rx=2, ry=1),
         ],
-        x=x - 15,
-        y=y + 27,
+        y=y,
         box=True,
-        transform={"scale": {"x": 1, "y": -1}},
     )
 
 
@@ -44,8 +45,8 @@ def story_default():
         scene.append(
             layer(
                 [
-                    rect(x=0, y=0, w=1, h=loc["y"], em_y=True, fill=_BLACK),
-                    _balloon(0, loc["y"], palette),
+                    rect(cx=0, y=0, w=1, h=loc["y"], em_y=True, fill=_BLACK),
+                    _balloon(loc["y"], palette),
                 ],
                 x=loc["x"],
             )

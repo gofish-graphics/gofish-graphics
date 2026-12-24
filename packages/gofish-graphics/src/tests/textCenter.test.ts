@@ -48,7 +48,7 @@ const near = (a: number[], b: number[]) =>
 console.log("# literal cx");
 for (const textAnchor of ["start", "middle", "end"] as const) {
   const dl = await layer([
-    text({ cx: 100, y: 0, text: "WWWW", fontSize: 20, textAnchor }),
+    text({ cx: 100, y: 0, text: "WWWW", font: { size: 20 }, textAnchor }),
     rect({ cx: 100, y: 30, w: WIDTH, h: 10 }),
   ]).toDisplayList({ w: 200, h: 100 });
   check(
@@ -70,7 +70,7 @@ console.log("# numeric field cx");
     .flow(group({ by: "k" }))
     .mark(
       layer([
-        text({ cx: "v", y: 0, text: "WWWW", fontSize: 20 }),
+        text({ cx: "v", y: 0, text: "WWWW", font: { size: 20 } }),
         rect({ cx: "v", y: 30, w: WIDTH, h: 10 }),
       ])
     )
@@ -97,7 +97,7 @@ console.log("# median of a time field in a partition cell");
     )
     .mark(
       layer([
-        text({ cx: field("date").median(), y: 0, text: "WWWW", fontSize: 20 }),
+        text({ cx: field("date").median(), y: 0, text: "WWWW", font: { size: 20 } }),
         rect({ cx: field("date").median(), y: 30, w: WIDTH, h: 10 }),
       ])
     )

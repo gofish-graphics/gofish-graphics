@@ -1,50 +1,31 @@
 """Equivalent of gofish-gotree/stories/gallery/TornadoTree.stories.tsx."""
 
-from gofish import Coord, rect
+from gofish import Coord, datum, rect
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import SAMPLE_TREE, by_depth
-
-TH = 0.13  # fixed angular width per node (radians, via em_x): thin slivers
-LEAF_H = 59  # leaf radial thickness (r units, via em_y)
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
-# Internal nodes leave r unsized so the r nest grows them over their subtree.
 def node(d):
     if d["height"] == 0:
-        return rect(
-            w=TH,
-            h=LEAF_H,
-            em_x=True,
-            em_y=True,
-            fill=by_depth()(d),
-            stroke="white",
-            stroke_width=1,
-        )
-    return rect(
-        w=TH,
-        em_x=True,
-        em_y=True,
-        fill=by_depth()(d),
-        stroke="white",
-        stroke_width=1,
-    )
+        return rect(w=datum(1), h=datum(1), fill=by_depth(GOTREE_BLUES)(d))
+    return rect(h=datum(1), fill=by_depth(GOTREE_BLUES)(d))
 
 
 def story_tornado_tree():
     return (
         tree(
-            SAMPLE_TREE,
+            FLARE_VIS,
             node=node,
             link="none",
             parent_child=combine(
-                x={"kind": "distribute", "spacing": 0.55, "anchor": "middle"},
-                y={"kind": "nest", "pad": 44},
+                x={"kind": "nest", "pad": 0},
+                y={"kind": "distribute", "spacing": 4, "order": "reverse"},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": 0.42, "anchor": "middle"},
-                y={"kind": "distribute", "spacing": 44, "anchor": "middle"},
+                x={"kind": "distribute", "spacing": 0},
+                y={"kind": "distribute", "spacing": 4},
             ),
             coord=Coord.clock(),
         ),
-        {"w": 480, "h": 480},
+        {"w": 540, "h": 540},
     )

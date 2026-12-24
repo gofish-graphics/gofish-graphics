@@ -23,7 +23,28 @@ import {
   type Placement,
 } from "../constraints/claimPlacement";
 import { type ConstraintSpec } from "../constraints";
-import type { ResolvedOperands } from "../constraints/shared";
+import { closesTurn, distributeOn } from "../layoutWarnings";
+import { type ResolvedOperands } from "../constraints/shared";
+
+/** The room `node` takes on `axis` past its last band, where it spaces its
+ *  children around a full turn ({@link closesTurn}), else 0: one gap, or
+ *  what is left of `n` steps of a pitch past its `box`. The placement chain
+ *  still has n - 1 gaps. */
+const closingGap = (
+  node: GoFishNode,
+  axis: 0 | 1,
+  box: Pwl.Value
+): Pwl.Value => {
+  const chain = distributeOn(node, axis);
+  if (chain === undefined || !closesTurn(node, chain, axis)) return Pwl.ZERO;
+  const gap = node.gapOf(chain, axis);
+  if (chain.spacing.kind === "box") return gap;
+  // A fixed pitch states the distance and leaves the rest of the turn to the
+  // last band. A pitch that is a share of the turn has the seam's in it.
+  if (Pwl.isConstant(gap)) return Pwl.ZERO;
+  const turn = Pwl.scale(chain.children.length, gap);
+  return Pwl.envelope([Pwl.add(turn, Pwl.negate(box)), Pwl.ZERO]);
+};
 
 /** What a child is to its parent's plan on one axis, about its data 0, in
  *  the parent's axis order. */
@@ -73,11 +94,11 @@ export type LayerPlan = {
   plotWhole: Extent | undefined;
 };
 
-/** `c`'s plan on `axis`, when it is a layer that is no scope of its own
- *  there (`GoFishNode.isScope`: its plan is in a σ of its own, and its
- *  claim is what it claims in its parent's). */
+/** `c`'s plan on `axis`, when it is a layer whose plan is in its parent's
+ *  σ there: no scope and no glyph (`GoFishNode.inOwnSigma`, #972), whose
+ *  claim is what it claims in its parent's. */
 const planOf = (c: GoFishAST, axis: 0 | 1): LayerPlan | undefined =>
-  c instanceof GoFishNode && c.claimWalk !== undefined && !c.isScope(axis)
+  c instanceof GoFishNode && c.claimWalk !== undefined && !c.inOwnSigma(axis)
     ? c.claimWalk.plan(axis)
     : undefined;
 
@@ -233,6 +254,30 @@ const formsOf = (
 };
 
 /**
+ * The forms of `c` where a stack lays it (`ClaimChild.stackPlace`): its box
+ * is the box it draws there, all of it plot, and its claim reaches past it
+ * by its outline, as a leaf's does. Read reflected where it reads y the
+ * other way, as {@link formsOf} reads it.
+ */
+const placedForms = (
+  parent: GoFishNode,
+  c: GoFishAST,
+  box: Extent,
+  axis: 0 | 1
+): ChildForms => {
+  const o = c instanceof GoFishNode ? c.claimedOverhang : 0;
+  const forms: ChildForms = {
+    whole: o === 0 ? box : padExtent(box, o),
+    box,
+    plot: box,
+    zero: Pwl.ZERO,
+  };
+  return flips(parent, c, axis)
+    ? { ...mapForms(forms, reflectedExtent), zero: Pwl.ZERO }
+    : forms;
+};
+
+/**
  * `c`'s plot claim in `parent`'s axis order, on both axes (`formsOf`): read
  * reflected where it reads y the other way. A `nest` pads it before the
  * plan is built.
@@ -275,16 +320,18 @@ export function buildPlan(
   // A child placed where its refs land is placed by what it draws: its
   // forms are where it is placed, all of them box.
   const forms = children.map((c, i): ChildForms | undefined =>
-    c.extent !== undefined
-      ? formsOf(node, node.children[i], c.extent, axis)
-      : c.fromRefs && c.placed !== undefined
-        ? {
-            whole: c.placed.extent,
-            box: c.placed.extent,
-            plot: c.placed.extent,
-            zero: Pwl.ZERO,
-          }
-        : undefined
+    c.stackPlace !== undefined
+      ? placedForms(node, node.children[i], c.stackPlace, axis)
+      : c.extent !== undefined
+        ? formsOf(node, node.children[i], c.extent, axis)
+        : c.fromRefs && c.placed !== undefined
+          ? {
+              whole: c.placed.extent,
+              box: c.placed.extent,
+              plot: c.placed.extent,
+              zero: Pwl.ZERO,
+            }
+          : undefined
   );
   // Each `in` target's frame in this layer's plan on `axis`, by its uid.
   const frames = new Map<string, InFrame | undefined>();
@@ -374,7 +421,18 @@ export function buildPlan(
             Pwl.add(b.hi, sub(to.ascent, f.box.ascent)),
             sub(sub(to.descent, f.box.descent), b.lo),
           ];
-    const [wHi, wLo] = reach(f?.whole);
+    // A child with no claim of its own fills the box the plan gives it (a
+    // cell's child fills its cell): its claim is that box, reaching past it
+    // by its outline, as a leaf's does (#1372).
+    const c = node.children[i];
+    const o =
+      !preset && f === undefined && c instanceof GoFishNode
+        ? c.claimedOverhang
+        : 0;
+    const [wHi, wLo] =
+      o === 0
+        ? reach(f?.whole)
+        : [Pwl.addConstant(b.hi, o), Pwl.addConstant(Pwl.negate(b.lo), o)];
     whole[0].push(wHi);
     whole[1].push(wLo);
     roomOn(whole);
@@ -404,10 +462,17 @@ export function buildPlan(
     plot[1].push(pLo);
     roomOn(plot);
   }
-  const env = ([up, down]: [Pwl.Value[], Pwl.Value[]]) =>
-    up.length === 0 ? undefined : Extent(Pwl.envelope(up), Pwl.envelope(down));
+  const env = (
+    [up, down]: [Pwl.Value[], Pwl.Value[]],
+    past: Pwl.Value = Pwl.ZERO
+  ) =>
+    up.length === 0
+      ? undefined
+      : Extent(Pwl.add(Pwl.envelope(up), past), Pwl.envelope(down));
+  // A closing gap is room the layer takes, not part of its box.
   const sBox = env(box);
-  const sWhole = env(whole);
+  const gap = closingGap(node, axis, sBox?.width ?? Pwl.ZERO);
+  const sWhole = env(whole, gap);
   // A `transform.scale` draws the content scaled about the layer's data 0.
   const summary =
     sBox === undefined || sWhole === undefined
@@ -430,7 +495,7 @@ export function buildPlan(
       ? summary?.whole
       : plotWhole[0].length === 0
         ? undefined
-        : scaleExtent(scale, env(plotWhole)!),
+        : scaleExtent(scale, env(plotWhole, gap)!),
   };
 }
 

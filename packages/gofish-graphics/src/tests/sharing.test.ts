@@ -6,7 +6,7 @@
  * the marginal histogram, a spread of charts and a stack.
  *
  * A real node's plan comes from its own sharing rule (`GoFishNode.sharing()`).
- * A data-valued `w`/`h` and `treemap` are node-level rules, not constraints.
+ * A data-valued `w`/`h` and `tile` are node-level rules, not constraints.
  * The `position` operator has no rule of its own, so it shares its child.
  *
  * Run: `tsx src/tests/sharing.test.ts` (wired as `pnpm test:sharing`).
@@ -19,15 +19,16 @@ import { BASE_AXIS_SCOPE } from "../ast/dims";
 import type { GoFishAST } from "../ast/_ast";
 import { Spread } from "../ast/graphicalOperators/spread";
 import { layer } from "../ast/graphicalOperators/layer";
-import { offset } from "../ast/graphicalOperators/offset";
+import { Offset } from "../ast/graphicalOperators/offset";
 import { positionNode } from "../ast/graphicalOperators/positionNode";
 import { Rect as rect } from "../ast/shapes/rect";
 import { ref } from "../ast/shapes/ref";
 import { resolveReferences } from "../ast/_ref";
 import { polar } from "../ast/coordinateTransforms/polar";
-import { scatter, group, treemap, rect as rectMark, enclose } from "../lib";
+import { scatter, group, tile, rect as rectMark, enclose } from "../lib";
 import { wrapRing } from "../ast/elaborationUtils";
 import { datum } from "../ast/data";
+import { LayerContext, resolveMarkResult } from "../ast/marks/markResult";
 import { isCONTINUOUS } from "../ast/underlyingSpace";
 
 declare const process: { exit(code: number): never };
@@ -47,7 +48,11 @@ function check(name: string, cond: boolean, detail?: string): void {
 /** Children that carry only a constraint name, as in constraintConfluence;
  *  an operand is resolved to the uid of the child it names (the name). */
 const kids = (...names: string[]) =>
-  names.map((name) => ({ _name: name, uid: name, key: name })) as unknown as GoFishAST[];
+  names.map((name) => ({
+    _name: name,
+    uid: name,
+    key: name,
+  })) as unknown as GoFishAST[];
 const r = (name: string) => ({ name });
 
 /** `planSharing` with each operand resolved to the child of its name. */
@@ -87,7 +92,7 @@ const expect = (
  *  and scatter install their constraints) and the round that resolves their
  *  operands. */
 async function planOf(node: any): Promise<SharingPlan> {
-  node = await node;
+  node = await resolveMarkResult(node, new LayerContext());
   await node._elaborateInAxisScope?.(BASE_AXIS_SCOPE, BASE_AXIS_SCOPE);
   resolveReferences(node);
   return node.sharing();
@@ -114,10 +119,7 @@ async function main() {
   // places the child elsewhere, so it detaches it and nests nothing.
   expect(
     "position, literal pixel interval: detaches the child",
-    plan(
-      [Constraint.position({ x: [0, 50] }, [r("b")])],
-      kids("a", "b")
-    ),
+    plan([Constraint.position({ x: [0, 50] }, [r("b")])], kids("a", "b")),
     { x: [0, 1], y: [0, 0] }
   );
 
@@ -128,10 +130,7 @@ async function main() {
   );
   expect(
     "position, datum interval: stays in the own set, nested",
-    plan(
-      [Constraint.position({ y: [v(0), v(10)] }, [r("a")])],
-      kids("a", "b")
-    ),
+    plan([Constraint.position({ y: [v(0), v(10)] }, [r("a")])], kids("a", "b")),
     { x: [0, 0], y: [0, 0], ny: [0] }
   );
 
@@ -344,10 +343,10 @@ async function main() {
       { x: [0], y: [0], ny: [0] },
     ],
     [
-      "treemap: nests each child on both axes",
+      "tile: nests each child on both axes",
       async () =>
         planOf(
-          (await (treemap as any)({ by: "c", w: 200, h: 100 })(rectMark({})))([
+          (await (tile as any)({ by: "c", w: 200, h: 100 })(rectMark({})))([
             { c: "p" },
             { c: "q" },
             { c: "r" },
@@ -368,7 +367,7 @@ async function main() {
     [
       "offset: nothing, its child shares",
       () =>
-        planOf((offset as any)({ x: 12 }, [(rect as any)({ w: 10, h: 10 })])),
+        planOf((Offset as any)({ x: 12 }, [(rect as any)({ w: 10, h: 10 })])),
       { x: [0], y: [0] },
     ],
     [

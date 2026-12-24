@@ -17,15 +17,27 @@ import type { GoFishAST } from "./_ast";
  * and left on the node it would instead reorder the node against the
  * chrome beside it (a label would paint under its mark, and before it). Its
  * `.hidden()` moves with it the same way, so a hidden mark's label, and a
- * hidden chart's axes and legend, are hidden with it. Shared
- * by the axis, legend and label elaboration passes. */
+ * hidden chart's axes and legend, are hidden with it. Its `scales` moves
+ * with it too: the scope it starts holds its chrome, so the room it fits
+ * its domain to counts its tick labels, as a facet panel's does. Used by the chart
+ * chrome pass (axes, titles, legend) and the label and tooltip pass.
+ *
+ * With `carryEffect`, the node's effect (`_filter`) moves to the wrapper
+ * too, so it filters what the wrapper adds: the chart chrome pass sets it,
+ * since a chart's effect covers its chrome. The label and tooltip pass does
+ * not: a chart's labels are drawn in a tier of their own inside the chart,
+ * so the effect of a mark, or of a layer inside the chart, leaves them out
+ * (a layer around the whole chart still covers them), and a tooltip is an
+ * overlay that is never filtered. */
 export async function wrapPreservingIdentity(
   node: GoFishNode,
-  build: (node: GoFishNode) => GoFishNode | Promise<GoFishNode>
+  build: (node: GoFishNode) => GoFishNode | Promise<GoFishNode>,
+  { carryEffect = false }: { carryEffect?: boolean } = {}
 ): Promise<GoFishNode> {
   const origKey = node.key;
   node.key = undefined;
-  const moved = MOVED_FIELDS.map(([field, unset]) => {
+  const fields = carryEffect ? [...MOVED_FIELDS, EFFECT] : MOVED_FIELDS;
+  const moved = fields.map(([field, unset]) => {
     const value = node[field];
     (node as any)[field] = unset;
     return [field, unset, value] as const;
@@ -43,7 +55,14 @@ const MOVED_FIELDS = [
   ["__gfVisible", undefined],
   ["_zOrder", undefined],
   ["_hidden", false],
+  ["_scales", undefined],
 ] as const satisfies readonly (readonly [keyof GoFishNode, unknown])[];
+
+/** The effect, moved too with `carryEffect`. */
+const EFFECT = ["_filter", undefined] as const satisfies readonly [
+  keyof GoFishNode,
+  unknown,
+];
 
 /** Builds a ring's constraints from handles: `at(node)` is the handle on
  *  one of the ring's shapes, and `inner` the handle on the box inside the
@@ -75,6 +94,8 @@ export async function wrapRing(
 ): Promise<GoFishNode> {
   const root = (await (layer as any)([inner, ...ring.nodes])) as GoFishNode;
   root._transparent = true;
+  // The ring's shapes are the content's chrome, drawn in its color scopes.
+  root.INTERNAL_dress(inner);
   // A ring's content is the box it dresses, seated in the ring's own frame:
   // it is the ring's own set on both axes, so the ring reports the content's
   // type (the literal pixel seat would otherwise detach it), and the keyed
@@ -121,17 +142,6 @@ export async function wrapRing(
     ...ring.constraints(at, content),
   ]);
   return root;
-}
-
-/** `root` and the nodes below it, breadth first: every node at one depth
- *  before any deeper one. */
-export function* breadthFirst(root: GoFishNode): Generator<GoFishNode> {
-  const queue: GoFishNode[] = [root];
-  for (let i = 0; i < queue.length; i++) {
-    const n = queue[i];
-    yield n;
-    for (const c of n.children) if (c instanceof GoFishNode) queue.push(c);
-  }
 }
 
 /** Stringify a tick value without floating-point noise (0.1 + 0.2 → "0.3").

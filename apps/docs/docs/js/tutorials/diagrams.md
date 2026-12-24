@@ -24,9 +24,9 @@ each example, the lines that changed since the last step are highlighted.
 ## Naming a planet
 
 Here is the diagram from the end of Basics, with one new line. To label Mercury
-we need a way to point at it, so we give each planet a name with `.name()`. We
-also leave the size out of `render()` from now on, so GoFish fits the drawing
-to whatever we add.
+we need a way to point at it, so we give each planet a name with `.name()`. As
+in Basics, we leave the size out of `render()`, so GoFish fits the drawing to
+whatever we add.
 
 ::: gofish
 
@@ -89,7 +89,7 @@ gf.layer([
 ])
   .relate(({ mercury }) => [
     gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
-      gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }),
+      gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }),
       mercury,
     ]),
   ])
@@ -137,7 +137,7 @@ gf.layer([
       { padding: 10, stroke: "#E94560", strokeWidth: 3, shape: gf.Shape.box({ rx: 12 }) },
       [
         gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
-          gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }),
+          gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }),
           mercury,
         ]),
       ]
@@ -183,7 +183,7 @@ gf.layer([
       [
         gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
           mercury,
-          gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }),
+          gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }),
         ]),
       ]
     ),
@@ -226,7 +226,7 @@ gf.layer([
   .relate(({ mercury }) => [
     gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
       mercury,
-      gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+      gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
     ]),
     gf.enclose(
       { padding: 10, stroke: "#E94560", strokeWidth: 3, shape: gf.Shape.box({ rx: 12 }) },
@@ -272,7 +272,7 @@ gf.layer([
   .relate(({ mercury }) => [
     gf.spread({ dir: "y", spacing: 20, alignment: "middle" }, [
       mercury,
-      gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+      gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
     ]),
     gf.arrow({ stroke: "#E94560" }, [gf.ref("label"), mercury]),
   ])
@@ -318,7 +318,7 @@ gf.layer([
       )
     ),
   ]),
-  gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+  gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
 ])
   .relate(({ mercury, label }) => [
     gf.Constraint.align({ x: "middle" }, [mercury, label]),
@@ -368,7 +368,7 @@ gf.layer([
       ),
     ])
     .name("planets"),
-  gf.text({ text: "Mercury", fill: "#E94560", fontSize: 14 }).name("label"),
+  gf.text({ text: "Mercury", fill: "#E94560", font: { size: 14 } }).name("label"),
 ])
   .relate(({ mercury, planets, label }) => [
     gf.Constraint.align({ x: "middle" }, [mercury, label]),

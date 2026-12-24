@@ -27,6 +27,7 @@ import {
   setColumnTypes,
   toEpochMs,
   Unit as SrcUnit,
+  typed as srcTyped,
 } from "../ast/schema";
 import { rowLabels } from "../ast/axes/timeRows";
 import { levelsFromOption } from "../ast/axes/levels";
@@ -60,6 +61,7 @@ const {
   Domain,
   Trait,
   Unit,
+  typed,
 } = GoFish as any;
 const DistCalendar = (GoFish as any).Calendar;
 
@@ -312,35 +314,40 @@ async function main() {
     );
   }
 
-  console.log("\n# applying a schema");
+  console.log("\n# typing data");
   {
     const rows = [
       { when: new Date(Date.UTC(2024, 0, 1)), n: "2024-01-01", k: 1 },
     ];
-    const typed = await applySchema(rows);
+    const typedRows = await applySchema(rows);
     check(
       "a Date column is inferred as a UTC time",
-      same(getColumnTypes(typed), {
+      same(getColumnTypes(typedRows), {
         when: {
           ...SrcUnit.time().type,
           HasDomain: { lo: Date.UTC(2024, 0, 1), hi: Date.UTC(2024, 0, 1) },
         },
         k: { HasDomain: { lo: 1, hi: 1 } },
       }),
-      JSON.stringify(getColumnTypes(typed))
+      JSON.stringify(getColumnTypes(typedRows))
     );
     check(
       "its values become epoch ms, in copied rows",
-      (typed[0] as any).when === Date.UTC(2024, 0, 1) &&
+      (typedRows[0] as any).when === Date.UTC(2024, 0, 1) &&
         rows[0].when instanceof Date
     );
     check(
       "strings and numbers are never inferred",
-      typeof (typed[0] as any).n === "string" && (typed[0] as any).k === 1
+      typeof (typedRows[0] as any).n === "string" &&
+        (typedRows[0] as any).k === 1
     );
-    const declared = await applySchema(rows, {
-      n: SrcUnit.time({ zone: "Asia/Tokyo" }),
-    });
+    const declared = await applySchema(
+      srcTyped(rows, {
+        values: {
+          n: SrcUnit.time({ zone: "Asia/Tokyo" }),
+        },
+      })
+    );
     check(
       "a declared string column parses in its zone",
       (declared[0] as any).n === Date.UTC(2023, 11, 31, 15)
@@ -378,7 +385,6 @@ async function main() {
     );
     const retyped = await applySchema(
       [{ a: 10 }, { a: 20 }],
-      {},
       getColumnTypes(ranged)
     );
     check(
@@ -387,7 +393,11 @@ async function main() {
       JSON.stringify(getColumnTypes(retyped))
     );
     const zoneErr = await errorOf(() =>
-      applySchema([{ t: 1 }], { t: SrcUnit.time({ zone: "Mars/Olympus" }) })
+      applySchema(
+        srcTyped([{ t: 1 }], {
+          values: { t: SrcUnit.time({ zone: "Mars/Olympus" }) },
+        })
+      )
     );
     check(
       "an unknown zone is a loud error",
@@ -398,21 +408,18 @@ async function main() {
 
   console.log("\n# derive results are typed like chart data");
   {
-    const input = await applySchema([{ day: "2024-01-01", n: 1 }], {
-      day: SrcUnit.time(),
-    });
+    const input = await applySchema(
+      srcTyped([{ day: "2024-01-01", n: 1 }], {
+        values: {
+          day: SrcUnit.time(),
+        },
+      })
+    );
     // Run a derive operator on `data` (default `input`) and return the rows
     // its mark gets.
-    const derived = async (
-      fn: (rows: any[]) => any[],
-      opts?: any,
-      data: any = input
-    ) => {
+    const derived = async (fn: (rows: any[]) => any[], data: any = input) => {
       let seen: any;
-      const mark = await GoFish.derive(
-        fn,
-        opts
-      )(async (d: any) => {
+      const mark = await GoFish.derive(fn)(async (d: any) => {
         seen = d;
         return undefined;
       });
@@ -453,43 +460,54 @@ async function main() {
         getColumnTypes(rewritten)?.day === undefined,
       JSON.stringify([rewritten[0], getColumnTypes(rewritten)])
     );
-    const annotated = await derived(
-      (rows) => rows.map((r) => ({ ...r, at: "2024-03-05" })),
-      { schema: { at: Unit.time({ zone: "America/New_York" }) } }
+    const annotated = await derived((rows) =>
+      typed(
+        rows.map((r) => ({ ...r, at: "2024-03-05" })),
+        { values: { at: Unit.time({ zone: "America/New_York" }) } }
+      )
     );
     check(
-      "derive(fn, { schema }) converts ISO strings to instants in its zone",
+      "a derive that returns typed rows converts ISO strings to instants in " +
+        "its zone",
       annotated[0].at === Date.UTC(2024, 2, 5, 5) &&
         getColumnTypes(annotated)?.at?.HasUnit?.zone === "America/New_York",
       JSON.stringify([annotated[0], getColumnTypes(annotated)])
     );
     const months = await applySchema(
-      [
-        { m: "Jan", n: 1 },
-        { m: "Feb", n: 2 },
-      ],
-      {
-        m: SrcUnit({ domain: Domain.discrete(["Jan", "Feb", "Mar"]), traits: [Trait.ordered()] }),
-      }
+      srcTyped(
+        [
+          { m: "Jan", n: 1 },
+          { m: "Feb", n: 2 },
+        ],
+        {
+          values: {
+            m: SrcUnit({
+              domain: Domain.discrete(["Jan", "Feb", "Mar"]),
+              traits: [Trait.ordered()],
+            }),
+          },
+        }
+      )
     );
-    const kept = await derived((rows) => rows.slice(1), undefined, months);
+    const kept = await derived((rows) => rows.slice(1), months);
     const quarters = await derived(
       (rows) => rows.map((r) => ({ ...r, m: "Q1" })),
-      undefined,
       months
     );
     const reordered = await derived(
-      (rows) => rows.map((r) => ({ ...r, m: "Q1" })),
-      {
-        schema: {
-          m: Unit({ domain: Domain.discrete(["Q1", "Q2"]), traits: [Trait.ordered()] }),
-        },
-      },
+      (rows) =>
+        typed(
+          rows.map((r) => ({ ...r, m: "Q1" })),
+          {
+            values: {
+              m: Unit({ domain: Domain.discrete(["Q1", "Q2"]), traits: [Trait.ordered()] }),
+            },
+          }
+        ),
       months
     );
     const flags = await derived(
       (rows) => rows.map((r) => ({ ...r, m: true })),
-      undefined,
       months
     );
     check(
@@ -527,13 +545,16 @@ async function main() {
 
     // A Date is an instant: a derive that turns a New York time's epoch ms
     // into Dates keeps the column's type, zone included.
-    const ny = await applySchema([{ t: "2024-03-05T09:00", n: 1 }], {
-      t: SrcUnit.time({ zone: "America/New_York" }),
-    });
+    const ny = await applySchema(
+      srcTyped([{ t: "2024-03-05T09:00", n: 1 }], {
+        values: {
+          t: SrcUnit.time({ zone: "America/New_York" }),
+        },
+      })
+    );
     const nyAt = Date.UTC(2024, 2, 5, 14);
     const asDates = await derived(
       (rows) => rows.map((r) => ({ ...r, t: new Date(r.t) })),
-      undefined,
       ny
     );
     check(
@@ -549,7 +570,6 @@ async function main() {
         ...rows.map((r) => ({ ...r, t: new Date(r.t) })),
         { t: null, n: 2 },
       ],
-      undefined,
       ny
     );
     const nullFresh = await derived((rows) => [
@@ -565,7 +585,6 @@ async function main() {
     );
     const asStrings = await derived(
       (rows) => rows.map((r) => ({ ...r, t: "2024-03-05T09:00" })),
-      undefined,
       ny
     );
     check(
@@ -581,7 +600,6 @@ async function main() {
         for (const r of rows) r.at = new Date(at);
         return rows;
       },
-      undefined,
       await applySchema([{ n: 1 }])
     );
     check(
@@ -885,7 +903,7 @@ async function main() {
     );
   }
 
-  console.log("\n# naive wall-clock values read in the schema's zone");
+  console.log("\n# naive wall-clock values read in the typed zone");
   {
     // What the widget's Arrow decode hands a chart for a naive timestamp, a
     // date, and a tz-aware timestamp (arrowDecode.ts): wall-clock strings
@@ -905,11 +923,15 @@ async function main() {
       }
     );
     const ny = SrcUnit.time({ zone: "America/New_York" });
-    const rows = await applySchema(decoded, {
-      naive: ny,
-      day: ny,
-      aware: ny,
-    });
+    const rows = await applySchema(
+      srcTyped(decoded, {
+        values: {
+          naive: ny,
+          day: ny,
+          aware: ny,
+        },
+      })
+    );
     check(
       "a naive date-time is that wall-clock time in New York",
       rows[0].naive === Date.UTC(2024, 1, 28, 18),
@@ -926,7 +948,7 @@ async function main() {
     );
     const utc = await applySchema(decoded);
     check(
-      "with no schema a wall-clock value reads in UTC",
+      "with no typed zone a wall-clock value reads in UTC",
       utc[0].naive === Date.UTC(2024, 1, 28, 13) &&
         utc[0].day === Date.UTC(2024, 1, 28)
     );
@@ -936,11 +958,14 @@ async function main() {
   {
     const empty = await errorOf(() =>
       chart(
-        [
-          { t: null, v: 1 },
-          { t: null, v: 2 },
-        ],
-        { schema: { t: Unit.time() }, axes: true }
+        typed(
+          [
+            { t: null, v: 1 },
+            { t: null, v: 2 },
+          ],
+          { values: { t: Unit.time() } }
+        ),
+        { axes: true }
       )
         .flow(scatter({ x: "t", y: "v" }))
         .mark(circle({ r: 2 }))
@@ -1053,17 +1078,18 @@ async function main() {
         .slice(0, 10),
       price: 100 + Math.sin(i / 20),
     }));
-    const dl = await chart(prices, {
-      schema: { date: Unit.time() },
+    const dl = await chart(typed(prices, { values: { date: Unit.time() } }), {
       axes: { x: { title: false }, y: false },
     })
       .flow(scatter({ by: "date", x: "date", y: "price" }))
       .mark(line())
       .toDisplayList({ w: 560, h: 200 });
-    const weekDl = await chart(prices.slice(0, 10), {
-      schema: { date: Unit.time() },
-      axes: { x: { title: false, levels: [DistCalendar.weekday] }, y: false },
-    })
+    const weekDl = await chart(
+      typed(prices.slice(0, 10), { values: { date: Unit.time() } }),
+      {
+        axes: { x: { title: false, levels: [DistCalendar.weekday] }, y: false },
+      }
+    )
       .flow(scatter({ by: "date", x: "date", y: "price" }))
       .mark(line())
       .toDisplayList({ w: 560, h: 200 });
@@ -1081,8 +1107,11 @@ async function main() {
     // `field("date").count()` bars keeps a numeric axis.
     const counts = textsOf(
       await chart(
-        prices.map((p, i) => ({ ...p, month: p.date.slice(0, 7), k: i % 2 })),
-        { schema: { date: Unit.time() }, axes: true }
+        typed(
+          prices.map((p, i) => ({ ...p, month: p.date.slice(0, 7), k: i % 2 })),
+          { values: { date: Unit.time() } }
+        ),
+        { axes: true }
       )
         .flow(spread({ by: "month", dir: "x" }), stack({ by: "k", dir: "y" }))
         .mark(rect({ h: field("date").count() }))
@@ -1123,22 +1152,24 @@ async function main() {
       !words.some((w) => /^\d{9,}$/.test(w.replace(/,/g, "")))
     );
 
-    const rowsDl = await chart(prices, {
-      schema: { date: Unit.time() },
-      axes: {
-        x: {
-          title: false,
-          levels: [
-            DistCalendar.quarter.format(
-              (c: any) =>
-                `Q${c.quarter} '${String(c.year % 100).padStart(2, "0")}`
-            ),
-            false,
-          ],
+    const rowsDl = await chart(
+      typed(prices, { values: { date: Unit.time() } }),
+      {
+        axes: {
+          x: {
+            title: false,
+            levels: [
+              DistCalendar.quarter.format(
+                (c: any) =>
+                  `Q${c.quarter} '${String(c.year % 100).padStart(2, "0")}`
+              ),
+              false,
+            ],
+          },
+          y: false,
         },
-        y: false,
-      },
-    })
+      }
+    )
       .flow(scatter({ by: "date", x: "date", y: "price" }))
       .mark(line())
       .toDisplayList({ w: 560, h: 200 });
@@ -1180,8 +1211,7 @@ async function main() {
       }))
     );
     const facetWords = textsOf(
-      await chart(cities, {
-        schema: { date: Unit.time() },
+      await chart(typed(cities, { values: { date: Unit.time() } }), {
         axes: { x: { levels: [DistCalendar.month, false, true] }, y: false },
       })
         .flow(
@@ -1201,10 +1231,12 @@ async function main() {
 
     // One date: the axis spans its day and shows the date, not seconds.
     const oneWords = textsOf(
-      await chart([{ date: "2024-02-28", v: 1 }], {
-        schema: { date: Unit.time() },
-        axes: { x: { title: false }, y: false },
-      })
+      await chart(
+        typed([{ date: "2024-02-28", v: 1 }], {
+          values: { date: Unit.time() },
+        }),
+        { axes: { x: { title: false }, y: false } }
+      )
         .flow(scatter({ by: "date", x: "date", y: "v" }))
         .mark(circle({ r: 2 }))
         .toDisplayList({ w: 300, h: 100 })

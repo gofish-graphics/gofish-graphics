@@ -15,6 +15,7 @@ import {
   isUNDEFINED,
   type UnderlyingSpace,
 } from "./underlyingSpace";
+import { scopeSpaceOf, type ScopeSpaced } from "./scaleScopes";
 
 /**
  * Axis direction: which way a node's AXIS ORDER runs on the screen.
@@ -83,9 +84,11 @@ export const CANVAS_FRAME: YFrame = DOWN;
 
 /** The spaces a node's y frame is read from (duck-typed to avoid an import
  *  cycle with `_node.ts`). */
-type SpacedNode = {
+type SpacedNode = ScopeSpaced & {
   type?: string;
-  _underlyingSpace?: Size<UnderlyingSpace>;
+  /** On a layer that reports no y type: the y type of the owners it holds
+   *  (`GoFishNode._heldY`). */
+  _heldY?: UnderlyingSpace;
   axisDir?: 0 | 1;
 };
 
@@ -99,11 +102,22 @@ export type FramedNode = { readonly yFrame: YFrame };
  *
  * The node's y space is the type it reports (`_underlyingSpace`). A literal
  * size carries no data, so a node with one reports its content's type, the
- * space it lays its children out in (#1114).
+ * space it lays its children out in (#1114). A node that owns its content's
+ * scale on y (`scales`) reports nothing there, and lays its children out in
+ * its content's type, which it keeps (`_ownScale`). Such a node is the
+ * outermost ring of a chart's chrome (`wrapPreservingIdentity` moves its
+ * `scales` there), so the chrome inside it reports the content's type and
+ * reads the same frame. A layer that holds owners and reports no y type
+ * reads its direction from their types (`_heldY`): an owner shares no
+ * domain upward, but its y still runs its way.
  */
 export const yFrameIn = (node: SpacedNode, parent: YFrame): YFrame => {
   if (parent.inCoord || node.type === "coord") return COORD;
-  const space = node._underlyingSpace?.[1];
+  const reported = scopeSpaceOf(node, 1);
+  const space =
+    reported === undefined || isUNDEFINED(reported)
+      ? (node._heldY ?? reported)
+      : reported;
   if (space !== undefined && isCONTINUOUS(space)) return UP;
   // A discrete y: an ordinal space, or a spread that orders its children
   // along y (whose space is UNDEFINED when they carry no keys).
@@ -128,12 +142,19 @@ export const inCoordinateSpace = (node: FramedNode): boolean =>
  * parent, so this is the direction of a node with those. Its constraints run
  * in this order.
  */
-export const wrapperDirection = (node: {
-  parent?: FramedNode;
-  _underlyingSpace?: Size<UnderlyingSpace>;
-}): AxisDirection =>
+export const wrapperDirection = (
+  node: {
+    parent?: FramedNode;
+    _underlyingSpace?: Size<UnderlyingSpace>;
+  } & Pick<SpacedNode, "_ownScale" | "_heldY">
+): AxisDirection =>
   yFrameIn(
-    { type: "layer", _underlyingSpace: node._underlyingSpace },
+    {
+      type: "layer",
+      _underlyingSpace: node._underlyingSpace,
+      _ownScale: node._ownScale,
+      _heldY: node._heldY,
+    },
     node.parent?.yFrame ?? CANVAS_FRAME
   ).direction;
 
@@ -380,4 +401,21 @@ function reflectedView(target: Placeable): Placeable {
       return Reflect.set(t, prop, value, t);
     },
   });
+}
+
+/**
+ * The edge an axis on `dim` seats on when its `side` is not given, in the
+ * owner's axis order (`"start"` or `"end"`). A continuous x axis sits at the
+ * bottom of the screen (`crossDirection` is its owner's y direction). Every
+ * other axis takes `"start"` in
+ * its frame: a y axis sits on the left, and a category x axis sits at the
+ * start of its y (the bottom of a bar chart, the top of a heatmap).
+ */
+export function defaultAxisSide(
+  dim: 0 | 1,
+  space: UnderlyingSpace | undefined,
+  crossDirection: AxisDirection
+): "start" | "end" {
+  if (dim === 1 || space === undefined || !isCONTINUOUS(space)) return "start";
+  return orientSide("end", crossDirection);
 }

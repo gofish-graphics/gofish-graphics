@@ -5,7 +5,6 @@ import {
   chart,
   spread,
   stack,
-  ribbon,
   rect,
   text,
   layer,
@@ -15,6 +14,8 @@ import {
   Color,
   scatter,
   circle,
+  ribbon,
+  field,
 } from "../../src/lib";
 
 // Lengths (#1176 step 6): a size or a gap given as `percent(n)` of the room
@@ -43,26 +44,27 @@ const north = sales.filter((r) => r.store === "North");
 const panel = (dims: Record<string, unknown>, fill: string, label: string) =>
   layer(dims, [
     rect({ fill, stroke: "#555", strokeWidth: 1 }),
-    text({ text: label, fontSize: 12 }),
+    text({ text: label, font: { size: 12 } }),
   ]);
 
-export const AreaFrGaps: StoryObj = {
+export const RibbonChartFrGaps: StoryObj = {
   tags: ["gallery"],
   parameters: {
     gallery: {
-      title: "Area Chart With Flexible Gaps",
+      title: "Ribbon Chart With Flexible Gaps",
       description:
-        "Fish catch by lake and species as stacked areas whose gaps between lakes share the chart's whole width.",
+        "Fish catch by lake and species as a ribbon chart whose bars keep a fixed width while the gaps between lakes share the rest of the chart's width.",
     },
   },
   render: () => {
     const container = initializeContainer();
-    chart(seafood, { w: 500, h: 200 })
+    chart(seafood, { w: 560, h: 240 })
       .flow(
         spread({ by: "lake", dir: "x", spacing: fr(1) }),
-        stack({ by: "species", dir: "y" })
+        stack({ by: field("species").sort("count"), dir: "y" })
       )
-      .mark(ribbon({ h: "count", fill: "species", opacity: 0.8 }))
+      .mark(rect({ w: 24, h: "count", fill: "species" }))
+      .layer(ribbon({ opacity: 0.8 }))
       .render(container);
     return container;
   },
@@ -181,7 +183,7 @@ export const LegendColumnPercent: StoryObj = {
           w: fr(1),
           h: 200,
           legend: false,
-          color: Color.palette(STORE_COLORS),
+          scales: { discrete: { color: Color.palette(STORE_COLORS) } },
         })
           .flow(
             spread({ by: "quarter", dir: "x", spacing: 8 }),
@@ -194,7 +196,7 @@ export const LegendColumnPercent: StoryObj = {
             Object.entries(STORE_COLORS).map(([store, fill]) =>
               spread({ dir: "x", spacing: 6, alignment: "middle" }, [
                 rect({ w: 12, h: 12, fill }),
-                text({ text: store, fontSize: 12 }),
+                text({ text: store, font: { size: 12 } }),
               ])
             )
           ),

@@ -11,9 +11,10 @@ import {
 import { GoFishAST } from "../_ast";
 import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
+import { sameUnit } from "../measure";
 import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
-import { resolveColorChannel } from "../../color";
+import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import {
   lowerStyle,
@@ -30,7 +31,7 @@ import {
   union,
 } from "../../util/bbox";
 import { linear } from "../coordinateTransforms/linear";
-import { isValue, MaybeValue } from "../data";
+import { MaybeValue } from "../data";
 import { Domain, axisScale } from "../domain";
 import {
   UNDEFINED,
@@ -45,6 +46,7 @@ import {
   sequenceCurve,
   sequenceCurveNames,
   curveName,
+  widerAxis,
   type RunParameter,
 } from "./routers";
 import {
@@ -208,7 +210,7 @@ export const connect = createNodeOperator(
     }: {
       // Optional in anchor mode (source/target), where it is ignored.
       direction?: FancyDirection;
-      fill?: MaybeValue<string>;
+      fill?: PaintValue;
       // The single screen-space path-shaping key: a call in the Curve family
       // (`Curve.linear()`, `Curve.bezier()`, `Curve.orthogonal()`,
       // `Curve.arc({ direction })`, `Curve.perfectArrows({ bow })`, …).
@@ -216,7 +218,7 @@ export const connect = createNodeOperator(
       // ("ribbon") mode only honors `linear` (linear band) vs `bezier`
       // (S-curve band). Omitted, it is chosen below.
       curve?: Curve;
-      stroke?: MaybeValue<string>;
+      stroke?: PaintValue;
       strokeWidth?: number;
       strokeDasharray?: string;
       opacity?: number;
@@ -275,19 +277,24 @@ export const connect = createNodeOperator(
       strokeWidth: strokeWidth ?? 0,
     });
 
-    const node = new GoFishNode(
+    /** The mark it borrows its color from when it sets none: its first
+     *  operand. The color is drawn in that mark's scale. */
+    const lender = (): GoFishNode | undefined => {
+      const [first] = node.children;
+      return first === undefined ? undefined : targetOf(first);
+    };
+    const node: GoFishNode = new GoFishNode(
       {
         type: "connect",
         // Labeled by its outline: a line at its end, a band inside itself.
-        labelPosition: "outline",
-        // The domain-building walk (`GoFishNode.resolveColorScale`) only
-        // reads a node's single `color` property to register a field-valued
-        // paint into the shared discrete-color scale. Prefer whichever
-        // channel is data-driven — same idiom as rect/petal's `color`. By the
-        // time Connect sees them, field-valued paints have already been
+        labelPlacement: "outline",
+        // The color it lends, and its paints, whose data values the color
+        // pass binds to their scales (`GoFishNode.resolveColorScale`). By
+        // the time Connect sees them, field-valued paints have already been
         // resolved to `Value`s by `resolveGroupFill` (chart.ts), so
         // `isValue` distinguishes data-driven from a literal color.
-        color: isValue(fill) ? fill : stroke,
+        color: shapeColor(fill, stroke),
+        paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
         // (`lower`).
         strokeOverhang: outlineOverhang(stroke ?? fill ?? "black", strokeWidth),
@@ -298,6 +305,8 @@ export const connect = createNodeOperator(
           return [UNDEFINED, UNDEFINED];
         },
         layout: (size, scales, children, node) => {
+          // The color it borrows when it sets none: its first operand's,
+          // drawn in the scale of the node it is borrowed from (`lender`).
           const defaultColor = children[0]?.color ?? "black";
 
           const paths: Path[] = [];
@@ -648,10 +657,19 @@ export const connect = createNodeOperator(
             }
           } else if (mode === "center") {
             const { router, options: routeOpts } = resolveCurve(resolvedCurve);
+            // The axis the line declares, or else the one its flow runs along
+            // (`parameterAxis`), or else the one its points spread over more.
+            // In a space whose axes are in different units the two spreads
+            // do not compare, so it is x there.
+            const runDir =
+              direction !== undefined
+                ? (dir as 0 | 1)
+                : (drawnAxis ??
+                  (sameUnit(node.measuredIn(0), node.measuredIn(1))
+                    ? widerAxis(childPlaceables.map((c) => c.dims))
+                    : 0));
             for (const [b0, b1] of bboxPairs) {
-              paths.push(
-                router(b0, b1, { dir: dir as 0 | 1, opts: routeOpts })
-              );
+              paths.push(router(b0, b1, { dir: runDir, opts: routeOpts }));
             }
             steps = paths.map(evenStep);
           } else if (dir === 0) {
@@ -918,21 +936,19 @@ export const connect = createNodeOperator(
         // (connector beneath the marks) is the connect node's zOrder(-1),
         // resolved globally by the bake — not this method's concern.
         lower: (
-          { renderData, coordinateTransform, toPixel, local },
+          { pageBox, renderData, coordinateTransform, toPixel, local },
           _children,
           node
         ): DisplayList.DisplayItem[] => {
-          const scaleContext = node.getRenderSession().scaleContext;
-          const rawFill: MaybeValue<string> | undefined =
-            fill ?? renderData.defaultColor;
-          const resolvedFill: string | undefined = resolveColorChannel(
-            rawFill as MaybeValue<string>,
-            scaleContext?.unit
-          );
-          const resolvedStroke: string | undefined = resolveColorChannel(
-            stroke,
-            scaleContext?.unit
-          );
+          const resolvedFill =
+            fill !== undefined
+              ? resolvePaint(fill, node, pageBox)
+              : resolvePaint(
+                  renderData.defaultColor as MaybeValue<string>,
+                  lender() ?? node,
+                  pageBox
+                );
+          const resolvedStroke = resolvePaint(stroke, node, pageBox);
 
           const style = lowerStyle({
             ...paintOf(resolvedFill, resolvedStroke),
@@ -1007,6 +1023,8 @@ export const connect = createNodeOperator(
     // It draws between the nodes it reads, where they landed: its layout
     // places it, on both axes.
     node.placedByLayout = [true, true];
+    if (fill === undefined && (mode !== "center" || stroke === undefined))
+      node.lender = lender;
     return node;
   }
 );

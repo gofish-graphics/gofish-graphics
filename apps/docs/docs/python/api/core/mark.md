@@ -68,8 +68,8 @@ so you don't thread the data through a callback:
 ```python
 chart(catch_locations).flow(scatter(by="lake", x="x", y="y")).mark(
     chart(coord=Coord.clock())  # no data -> inherits this lake's partition
-    .flow(stack(by="species", dir="x", h=20))
-    .mark(rect(w="count", fill="species"))
+    .flow(stack(by="species", dir="x", h=20, size=field("count").normalize()))
+    .mark(rect(fill="species"))
 )
 ```
 
@@ -87,8 +87,8 @@ marks and a chart. Here each lake draws a stem and a polar flower on top of it:
 ```python
 flower = (
     chart(coord=Coord.polar(), axes=False)  # no data -> inherits this lake's rows
-    .flow(stack(by="species", dir="x", h=40))
-    .mark(petal(w="count", fill="species"))
+    .flow(stack(by="species", dir="x", h=40, size=field("count").normalize()))
+    .mark(petal(fill="species"))
 )
 
 chart(stem_data, axes=False).flow(scatter(by="lake", x="x")).mark(
@@ -232,14 +232,14 @@ The input crosses to JS as the mark's `__datum` field (and `key` as
 
 ## Labeling a mark
 
-Call `.label(accessor, position=..., avoiding=..., halo=..., background=..., font_size=..., color=..., offset=..., rotate=..., font_family=..., font_weight=..., font_style=...)`
+Call `.label(accessor, placement=..., avoiding=..., halo=..., background=..., font=..., color=..., offset=..., rotate=...)`
 on a mark to attach a deferred text label, mirroring JS's `.label(accessor, options?)`:
 
 ```python
-rect(h="count").label("count", position="center", font_size=10)
+rect(h="count").label("count", placement="center", font={"size": 10})
 ```
 
-`position` is a position string or a value of the [`Place`](/python/api/place)
+`placement` is a position string or a value of the [`Placement`](/python/api/placement)
 family, which reads the mark's outline and keeps the labels of one call off
 the marks, off each other, and off the nodes in `avoiding`
 (`avoiding=select_all("trend")`). `halo={"color": ..., "width": ...}` draws an
@@ -256,14 +256,14 @@ adds its own label, and all of them round-trip through the IR as an array:
 
 ```python
 rect(h="count").label(
-    field("count").sum(), position="center", color="white", font_weight="bold"
-).label("lake", position="outset-top", font_size=9)
+    field("count").sum(), placement="center", color="white", font={"weight": "bold"}
+).label("lake", placement="outset-top", font={"size": 9})
 ```
 
 ### `.label()` on operators {#operator-label}
 
 Every dual-mode operator (`spread`, `stack`, `group`, `scatter`, `table`,
-`treemap`) also accepts `.label(accessor, ...)`, with the same kwargs as
+`tile`) also accepts `.label(accessor, ...)`, with the same kwargs as
 `Mark.label`. Chaining it on the operator instead of the mark labels the
 **group**, not each individual mark instance — every node a split leaf (one
 group's rows) produces gets stamped with that leaf's own subdata, and
@@ -286,13 +286,13 @@ group's rows) produces gets stamped with that leaf's own subdata, and
 
   ```python
   chart(data).flow(
-      stack(by="class", dir="y").label(field("count").sum(), position="center")
+      stack(by="class", dir="y").label(field("count").sum(), placement="center")
   ).mark(rect(h="count"))
   ```
 
 ```python
 chart(data).flow(
-    stack(by="class", dir="y").label("class", position="center")
+    stack(by="class", dir="y").label("class", placement="center")
 ).mark(rect(h="count"))
 ```
 
@@ -302,6 +302,58 @@ chart(data).flow(
 stack(by="class", dir="y").translate(y=8).label("class")
 stack(by="class", dir="y").label("class").translate(y=8)
 ```
+
+### `.name()` on operators {#operator-name}
+
+The same dual-mode operators accept `.name(name)`. Each node a split leaf
+produces is filed under the name, so
+[`select_all(name)`](/python/api/selection/ref) yields one ref per group, and a
+ref's `datum` is that group's rows:
+
+```python
+chart(seafood).flow(
+    spread(by="lake", dir="x").name("lakes")
+).mark(rect(h="count")).layer(
+    chart(select_all("lakes")).mark(...)  # one mark per lake
+)
+```
+
+The name follows a mark name's scoping rules, and a node can carry both: a
+named mark that is also a named operator's group is filed under each name.
+`.name()`, `.label()` and `.translate()` chain in any order. `derive(fn)` makes
+no groups and raises on `.name()`.
+
+## Anchors {#anchors}
+
+`.anchors(**sets)` hangs named sets of anchors, hidden marks, off a mark, for
+connectors to end on, mirroring JS's
+[`.anchors({ ... })`](/js/api/core/mark#anchors). Each keyword is a set's
+name, and its value is an
+[`anchor(at=, size=, alignment=)`](/python/api/core/flow#anchor), or a
+`flow(...).anchor(...)` over the mark's own rows for several anchors. A trailing underscore is dropped from a name, so
+`in_=` names the set `"in"`. Each set is laid out along the mark's edge `at`,
+as [`attach`](/python/api/operators/attach) does, and changes nothing about the
+mark.
+[`select_all(name).path("in")`](/python/api/selection/ref#paths) reads the set
+`in` of every mark with that name.
+
+```python
+rect(w=12, h="value").anchors(
+    in_=flow(
+        join(links, on={"name": "target"}), stack(by="id", dir="y")
+    ).anchor(at="x-start", size="value"),
+    out=flow(
+        join(links, on={"name": "source"}), stack(by="id", dir="y")
+    ).anchor(at="x-end", size="value"),
+)
+```
+
+It is short for one [`attach`](/python/api/operators/attach) per set, each
+around the one before, of the mark so far and the set's
+`flow.mark(blank(h=size).name(create_name(key)))` (`w` on a y edge), sealed as
+an `@mark` component. The seal changes no drawing. The sets' names are local to the mark, so two charts with the same
+set names do not see each other's anchors. A name set on the mark before
+`.anchors` is local too; chain `.name()` after it to name the result.
 
 ## Hidden marks {#hidden}
 
@@ -323,6 +375,17 @@ An ancestor's `.hidden()` wins over a descendant's `.hidden(False)`. A
 [region compositing](/python/api/operators/region-compositing) operator reads
 a hidden child's region and draws none of its paint. `chart(...)` and
 `layer([...])` take `.hidden()` too.
+
+## Tooltips {#tooltip}
+
+`.tooltip(fields=None)` shows a box that describes the mark under the
+pointer, mirroring JS's [`.tooltip(fields)`](/js/api/core/mark#tooltip):
+every field with one value on the mark, or `fields`, in order. See
+[tooltip](/python/api/core/tooltip).
+
+```python
+rect(w="share").tooltip(["path", "n", "share"])
+```
 
 ## Paint order {#z-order}
 

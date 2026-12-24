@@ -2,7 +2,7 @@
 
 Partitions of the time line into calendar cells: seconds, minutes, hours,
 days, days of the week, weeks, months, quarters and years, over a time column (see
-[`Unit.time`](/js/api/core/schema)). A Calendar value has two uses. It bins
+[`Unit.time`](/js/api/core/typed)). A Calendar value has two uses. It bins
 a time column's rows into cells, as the partition of
 [`field(name).bin(...)`](/js/api/operators/spread#field-expression-pipeline).
 And it names a level of an axis, an entry of the `levels` of an axis in the
@@ -218,8 +218,7 @@ holds days, `weekday`, `hour`, `minute` and `second`.
 ## Example
 
 ```ts
-chart(prices, {
-  schema: { date: Unit.time() },
+chart(typed(prices, { values: { date: Unit.time() } }), {
   axes: {
     x: {
       levels: [
@@ -234,13 +233,12 @@ chart(prices, {
     y: true,
   },
 })
-  .flow(scatter({ by: "date", x: "date", y: "price" }))
-  .mark(line())
+  .mark(line({ x: "date", y: "price" }))
   .render(container, { w: 560, h: 200 });
 ```
 
 ```ts
-chart(weather, { schema: { date: Unit.time() }, axes: true })
+chart(typed(weather, { values: { date: Unit.time() } }), { axes: true })
   .flow(spread({ by: field("date").bin(Calendar.month), dir: "x" }))
   .mark(rect({ h: field("precipitation").mean() }));
 ```

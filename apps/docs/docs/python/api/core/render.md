@@ -17,7 +17,7 @@ chart(seafood, axes=True).flow(spread(by="lake", dir="x")).mark(
 ## Signature
 
 ```python
-ChartBuilder.render(w=800, h=600, axes=None, legend=None, debug=False)
+ChartBuilder.render(w=800, h=600, axes=None, legend=None, debug=False, strict=False)
 ```
 
 `layer([...])` (a mark), `.layer(...)` chains (`LayerBuilder`) and bare marks take the
@@ -26,13 +26,14 @@ case.
 
 ## Parameters
 
-| Parameter | Type                   | Default | Description                                                                                                                                                          |
-| --------- | ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `w`       | `int`                  | `800`   | Width of the whole graphic in pixels, axes, titles and legend included                                                                                               |
-| `h`       | `int`                  | `600`   | Height of the whole graphic in pixels, axes, titles and legend included                                                                                              |
-| `axes`    | `bool \| dict \| None` | `None`  | Auto-generate axes, labels, and legends; same shape as `chart(axes=...)`. Overrides the outermost chart's `axes` only. Unset, the chart's own `axes` option decides. |
-| `legend`  | `bool \| None`         | `None`  | Whether to draw the color-scale legend. Unset, the default (`True`) applies. A `chart()` option of the same name wins over this one.                                 |
-| `debug`   | `bool`                 | `False` | Whether to enable debug rendering                                                                                                                                    |
+| Parameter | Type                   | Default | Description                                                                                                                                                                                                               |
+| --------- | ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `w`       | `int`                  | `800`   | Width of the whole graphic in pixels, axes, titles and legend included                                                                                                                                                    |
+| `h`       | `int`                  | `600`   | Height of the whole graphic in pixels, axes, titles and legend included                                                                                                                                                   |
+| `axes`    | `bool \| dict \| None` | `None`  | Auto-generate axes, labels, and legends; same shape as `chart(axes=...)`. Overrides the outermost chart's `axes` only. Unset, the chart's own `axes` option decides.                                                      |
+| `legend`  | `bool \| dict \| None` | `None`  | The legend block: `True`, `False`, or a dict such as `{"side": "top"}`; see [chart › Legend](/python/api/core/chart#legend). Unset, the default (`True`) applies. A `chart()` option of the same name wins over this one. |
+| `debug`   | `bool`                 | `False` | Whether to enable debug rendering                                                                                                                                                                                         |
+| `strict`  | `bool`                 | `False` | Whether a note in `widget.diagnostics` is raised as an error instead. See [Diagnostics](#diagnostics) below.                                                                                                              |
 
 Returns a `GoFishChartWidget`.
 
@@ -92,6 +93,25 @@ w = chart(barley).flow(
 # In a later cell, after it has rendered:
 for warning in w.warnings:
     print(warning["message"])
+```
+
+## Diagnostics
+
+The checks that read a table's merges (see [typed › What reads the
+merges](/python/api/core/typed#what-reads-the-merges)) report what they find
+as in JS (see [render › Diagnostics](/js/api/core/render#diagnostics)). An
+error stops the render. A note, `assumed-sum`, says that a number whose merge
+is not declared was summed. Once the widget has rendered,
+`widget.diagnostics` is a list with one dict per note, with the keys `code`,
+`severity`, `site` and `message`. Notes are not printed. With
+`render(strict=True)`, a note is an error instead.
+
+```python
+w = chart(rows).flow(spread(by="k", dir="x")).mark(rect(h="v")).render()
+
+# In a later cell, after it has rendered:
+for d in w.diagnostics:
+    print(d["message"])
 ```
 
 ## Notes

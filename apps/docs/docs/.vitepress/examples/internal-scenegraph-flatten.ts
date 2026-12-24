@@ -6,21 +6,21 @@ const box = (label, fill, w) =>
       gf
         .rect({ w, h: 30, fill, rx: 5, stroke: "white", strokeWidth: 1.5 })
         .name("r"),
-      gf.text({ text: label, fill: "white", fontSize: 12 }).name("t"),
+      gf.text({ text: label, fill: "white", font: { size: 12 } }).name("t"),
     ])
     .relate(({ r, t }) => [
       gf.Constraint.align({ x: "middle", y: "middle" }, [r, t]),
     ]);
 
 const lbl = (text, fill, size) =>
-  gf.text({ text, fontSize: size || 12, fill: fill || "#555" });
+  gf.text({ text, font: { size: size || 12 }, fill: fill || "#555" });
 
 const OP = "#9aa0a6";
 const LEAF = "#51931b";
 
 // One indented row of the "before" tree: a transparent spacer sets the depth.
 const treeRow = (depth, label, fill) =>
-  gf.stackX({ spacing: 0, alignment: "middle" }, [
+  gf.spreadX({ spacing: 0, alignment: "middle" }, [
     gf.rect({ w: depth * 30 + 0.01, h: 30, fill: "transparent" }),
     box(label, fill, 92),
   ]);
@@ -35,18 +35,18 @@ const treeRows = [
 ];
 
 // y axis points up — reverse each vertical stack for top-to-bottom order.
-const before = gf.stackY(
+const before = gf.spreadY(
   { spacing: 11, alignment: "start" },
   treeRows.slice().reverse()
 );
 
-const after = gf.stackX({ spacing: 14, alignment: "middle" }, [
+const after = gf.spreadX({ spacing: 14, alignment: "middle" }, [
   box("rect", LEAF, 96),
   box("rect", LEAF, 96),
   box("ellipse", LEAF, 96),
 ]);
 
-gf.stackY(
+gf.spreadY(
   { spacing: 14, alignment: "start" },
   [
     lbl("Before — nested operator tree", "#333", 13),
@@ -57,4 +57,4 @@ gf.stackY(
   ]
     .slice()
     .reverse()
-).render(root, { w: 320, h: 282 });
+).render(root);

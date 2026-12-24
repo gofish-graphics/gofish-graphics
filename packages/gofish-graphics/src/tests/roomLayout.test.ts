@@ -66,11 +66,11 @@ async function main() {
     );
   }
 
-  console.log("\n# a stack's filler takes what is left");
+  console.log("\n# a spread's filler takes what is left");
   {
     const rects = await rectsOf(
       layer({ w: 100, h: 100 }, [
-        stack({ dir: "y", spacing: 0 }, [
+        spread({ dir: "y", spacing: 0 }, [
           rect({ w: 10, h: 30 }),
           rect({ w: 10 }),
         ]),
@@ -87,7 +87,7 @@ async function main() {
   {
     const rects = await rectsOf(
       layer({ w: 100, h: 100 }, [
-        stack({ dir: "y", spacing: 0 }, [
+        spread({ dir: "y", spacing: 0 }, [
           rect({ w: 10, h: 20 }),
           rect({ w: 10 }),
           rect({ w: 10 }),
@@ -108,7 +108,7 @@ async function main() {
   {
     const rects = await rectsOf(
       layer({ w: 100, h: 100 }, [
-        stack({ dir: "y", spacing: 0 }, [
+        spread({ dir: "y", spacing: 0 }, [
           rect({ w: 10, h: percent(100) }),
           rect({ w: 10, h: 40 }),
         ]),
@@ -125,7 +125,7 @@ async function main() {
   {
     const rects = await rectsOf(
       layer({ w: 100, h: 100 }, [
-        stack({ dir: "y", spacing: 0 }, [
+        spread({ dir: "y", spacing: 0 }, [
           rect({ w: 10, h: fr(1) }),
           rect({ w: 10, h: fr(3) }),
         ]),
@@ -221,7 +221,7 @@ async function main() {
     for (const axes of [true, false]) {
       const rects = await rectsOf(
         layer({ w: 300, h: 300 }, [
-          stack({ dir: "y", spacing: 0 }, [
+          spread({ dir: "y", spacing: 0 }, [
             rect({ w: 10, h: fr(1), fill: "red" }),
             chart(data, { w: 100, h: 50, axes }).mark(
               rect({ x: "v", w: 5, h: 5 })
@@ -269,12 +269,113 @@ async function main() {
     );
   }
 
+  console.log(
+    "\n# equal measure: a sized box is its content's size on the axis that did not bind"
+  );
+  {
+    // Circles sized by area keep one data unit as long on y as on x
+    // (#1087), so x binds and on y they need only part of the 200 px. The
+    // `h` is a size they fit inside: the plot is as tall as the tallest
+    // circle, not 200 px, and the x axis sits directly beneath them.
+    const lakes = ["A", "B", "C"].map((lake, i) => ({
+      lake,
+      count: [40, 90, 60][i],
+    }));
+    const node = await chart(lakes, {
+      w: 300,
+      h: 200,
+      axes: { x: true, y: false },
+    })
+      .flow(spread({ by: "lake", dir: "x", spacing: 8 }))
+      .mark(circle({ area: "count", fill: "lake" }))
+      .resolve();
+    const data = await runLayout({ axes: true, legend: false }, node);
+    const plot = nodesOf(data.child).find((n) => n._chartBox === true)!;
+    const drawn = items({ items: lowerToDisplayList(data.child) });
+    const circles = drawn.filter((i) => i.kind === "ellipse");
+    const bottoms = circles.map((c) => c.cy + c.rx);
+    const labels = drawn.filter((i) => /^[ABC]$/.test(i.text ?? ""));
+    const bottom = Math.max(...bottoms);
+    // The plot is y's claim at x's σ: its domain, the tallest circle's
+    // diameter in √count (2·√(90/π) ≈ 10.70), niced to [0, 11].
+    const tallest = Math.max(...circles.map((c) => 2 * c.ry));
+    const plotPx = (tallest / (2 * Math.sqrt(90 / Math.PI))) * 11;
+    check(
+      "the plot is its niced y domain at x's σ, less than 200 px",
+      close(plot.dims[1].size, plotPx) && plotPx < 200,
+      { plot: plot.dims[1].size, expected: plotPx }
+    );
+    check(
+      "every circle stands on one bottom edge",
+      circles.length === 3 && bottoms.every((b) => close(b, bottom)),
+      bottoms
+    );
+    check(
+      "the x axis labels sit directly beneath the circles",
+      labels.length === 3 &&
+        labels.every((l) => l.y > bottom && l.y - bottom < 24),
+      { labels: labels.map((l) => l.y), bottom }
+    );
+  }
+  {
+    // Not equal measure: content that maps no data on y keeps its sized
+    // box, and has no axis order there, so it reads in screen order. A
+    // scatter that maps x only has its 50 px plot, and its points sit at
+    // its top edge, with the leftover between them and the x axis below.
+    const node = await chart([{ v: 1 }, { v: 5 }], { w: 100, h: 50 })
+      .flow(scatter({ x: "v" }))
+      .mark(circle({ r: 3 }))
+      .resolve();
+    const data = await runLayout({ axes: true }, node);
+    const drawn = items({ items: lowerToDisplayList(data.child) });
+    const tops = drawn
+      .filter((i) => i.kind === "ellipse")
+      .map((c) => c.cy - c.rx);
+    // The x axis line: a 1 px rule across the plot.
+    const line = drawn.find((i) => i.kind === "rect" && i.h === 1);
+    const top = Math.min(...tops);
+    check(
+      "a scatter that maps x only: its points sit at the top of its 50 px plot",
+      tops.length === 2 &&
+        line !== undefined &&
+        tops.every((t) => close(t, top)) &&
+        line.y! - top >= 50,
+      { tops, axis: line?.y }
+    );
+  }
+  {
+    // The same rule where the box inherits a y that points up: beside a bar
+    // chart in a spread along x, a 200 px box holds a 12 px swatch that maps
+    // no data. It has no axis order on y, so it reads from the top of the
+    // box, not from the bottom where the bars start.
+    const rects = await rectsOf(
+      spread({ dir: "x", spacing: 16, alignment: "end" }, [
+        chart([{ v: 3 }, { v: 7 }], { w: 100, h: 200, axes: false })
+          .flow(spread({ dir: "x", spacing: 8 }))
+          .mark(rect({ h: "v" })),
+        layer({ w: 40, h: 200 }, [rect({ w: 12, h: 12 })]),
+      ])
+    );
+    const swatch = rects.find((r) => r.w === 12 && r.h === 12);
+    const bars = rects.filter((r) => r !== swatch);
+    // Both boxes end at the same bottom edge, so the 200 px box's top is
+    // 200 px above the bars' baseline.
+    const base = Math.max(...bars.map((r) => r.y! + r.h!));
+    check(
+      "a swatch in a sized box beside bars sits at the box's top",
+      bars.length === 2 &&
+        swatch !== undefined &&
+        close(swatch.y, base - 200),
+      { swatch: swatch?.y, boxTop: base - 200 }
+    );
+  }
+
   console.log("\n# fr charts with axes split a chain's slack by their weights");
   {
     const data = [{ v: 1 }, { v: 5 }];
     const rects = await rectsOf(
       layer({ w: 600, h: 300 }, [
-        stack({ dir: "y", spacing: 0 }, [
+        spread({ dir: "y", spacing: 0 }, [
           chart(data, { w: 100, h: fr(2) }).mark(rect({ x: "v", w: 5 })),
           chart(data, { w: 100, h: fr(1) }).mark(rect({ x: "v", w: 5 })),
         ]),
@@ -491,12 +592,12 @@ async function main() {
     );
   }
 
-  console.log("\n# a plot covers a difference axis's niced width, centered");
+  console.log("\n# a centered stack's plot covers its widths, with no y axis");
   {
-    // A centered stack has a difference axis on y: its heights 20, 37 and
-    // 31 nice to a width of 40, drawn across the whole 200 px, with the
-    // content centered in it. The plot covers that width, so the x axis
-    // seats past the y line's end, as it does beside any plot.
+    // A centered stack's y has no origin: it is a length scale, so it gets
+    // a length entry in the legend and no axis. Its heights 20, 37 and 31
+    // fill the whole 200 px, and the x axis seats below the plot, as it
+    // does beside any plot.
     const node = await chart(
       [
         { k: "a", v: 3, u: 20 },
@@ -513,45 +614,19 @@ async function main() {
     const rects = items({ items: lowerToDisplayList(data.child) }).filter(
       (i) => i.kind === "rect" && i.style?.fill === "gray"
     );
-    const yLine = rects.find((r) => r.w === 1 && (r.h ?? 0) > 100)!;
-    const xLine = rects.find((r) => r.h === 1 && (r.w ?? 0) > 100)!;
+    const yLine = rects.find((r) => r.w === 1 && (r.h ?? 0) > 100);
+    const xLine = rects.find((r) => r.h === 1 && (r.w ?? 0) > 100);
+    const bars = items({ items: lowerToDisplayList(data.child) }).filter(
+      (i) => i.kind === "rect" && i.style?.fill !== "gray"
+    );
+    const bottom = Math.max(...bars.map((r) => r.y! + r.h!));
     check(
-      "the plot is the whole 200 px, and the x line sits below the y line",
+      "the plot is the whole 200 px, no y line, and the x line below the plot",
       close(plot.dims[1].size, 200) &&
-        yLine !== undefined &&
+        yLine === undefined &&
         xLine !== undefined &&
-        xLine.y! >= yLine.y! + yLine.h! - 1e-6,
-      { plot: plot.dims[1].size, yLine, xLine }
-    );
-  }
-
-  console.log(
-    "\n# a difference axis whose content starts below 0: plot and axis agree"
-  );
-  {
-    // A free bar of -20 and an origin-less bar of 7 overlay to a space
-    // with no data 0 over [-20, 7]. Its frame measures widths from the
-    // content's start, so the plot covers the niced width where the axis
-    // line is drawn (`differenceSpan`), not shifted by the interval's min.
-    const L = Layer as any;
-    const R = Rect as any;
-    const node = await L({ w: 100, h: 200 }, [
-      R({ w: 10, h: value(-20), fill: "red" }),
-      R({ x: 30, y: 5, w: 10, h: value(7), fill: "blue" }),
-    ]);
-    const data = await runLayout({ axes: true }, node);
-    const plot = nodesOf(data.child).find((n) => n._axesBeside)!;
-    const span = plot.domainSpan(1);
-    const yLine = items({ items: lowerToDisplayList(data.child) }).find(
-      (i) => i.kind === "rect" && i.style?.fill === "gray" && (i.h ?? 0) > 100
-    );
-    check(
-      "the plot is the 200 px the axis line spans",
-      span !== undefined &&
-        close(span[1] - span[0], 200, 1e-6) &&
-        close(plot.dims[1].size, 200, 1e-6) &&
-        close(yLine?.h, 200, 1e-6),
-      { span, box: plot.dims[1].size, line: yLine?.h }
+        xLine.y! >= bottom - 1e-6,
+      { plot: plot.dims[1].size, yLine, xLine, bottom }
     );
   }
 

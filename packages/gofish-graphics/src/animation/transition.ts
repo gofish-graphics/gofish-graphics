@@ -202,7 +202,7 @@ export function checkPhases(
  * sequence are not in this prototype (the build checks them, `checkPhases`).
  * The walk does not look inside a mark once it finds one.
  */
-export function chainedUpdates(nodes: GoFishNode[]): TweenEffect[] {
+export function chainedUpdates(nodes: readonly GoFishNode[]): TweenEffect[] {
   const found: TweenEffect[] = [];
   const walk = (node: GoFishNode): void => {
     const record = records.get(node);

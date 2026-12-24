@@ -56,6 +56,7 @@ type AxisPlacement = Interval<any[]>;
  *  scatter sizes nothing, so `size` is not a key. */
 const SCATTER_DIMS: AxisDimsForm = {
   where: "scatter dims",
+  perChild: true,
   bare: "center",
   topLevel: {
     center: ["x", "y"],

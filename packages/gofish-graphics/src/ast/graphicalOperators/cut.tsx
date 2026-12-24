@@ -34,9 +34,9 @@
  *    to the pure `cut`. Datum stamping for `selectAll` is handled by the mark
  *    factory's expand path (see createMark).
  *
- * Internally each slice is `intersect([regionRect.hidden(), offset(source)])`:
+ * Internally each slice is `intersect([regionRect.hidden(), Offset(source)])`:
  * the hidden region rect gives the slice its shape and no paint, so it only
- * clips, and the source is shifted (via the public `offset` operator) so the
+ * clips, and the source is shifted (via the `Offset` node operator) so the
  * requested portion lines up under the rect. The slice is laid out in the
  * overlap of the two, the rect's box.
  */
@@ -48,7 +48,7 @@ import {
 } from "../marks/createOperator";
 import { markContext, type LayerContext } from "../marks/markResult";
 import { intersect } from "./porterDuff";
-import { offset as offsetOp } from "./offset";
+import { Offset } from "./offset";
 import { Rect } from "../shapes/rect";
 import { createMark } from "../withGoFish";
 import { datum, getValue, isValue, type Value } from "../data";
@@ -115,7 +115,7 @@ async function buildSliceNode(
     await Rect({ x: 0, y: 0, w: sliceW, h: sliceH })
   ).hidden();
   const sourceNode = await resolveMarkResult(source, layerContext);
-  const translated = await offsetOp(
+  const translated = await Offset(
     dirIdx === 0 ? { x: translateOffset } : { y: translateOffset },
     [sourceNode]
   );

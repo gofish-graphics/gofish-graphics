@@ -11,6 +11,7 @@ import {
   pack,
   position,
   project,
+  rect,
   ref,
   scatter,
   selectAll,
@@ -259,7 +260,7 @@ export const ChartAccentSubSaharanAfrica: StoryObj = {
       axes: true,
       w: 520,
       h: 320,
-      color: Color.palette(REGION_COLORS),
+      scales: { discrete: { color: Color.palette(REGION_COLORS) } },
     })
       .flow(scatter({ x: "FertilityRate", y: "LifeExpectancy" }))
       .mark(circle({ r: 3.5, fill: "Region", opacity: 0.8 }).name("countries"))
@@ -392,11 +393,14 @@ export const Hyperedges: StoryObj = {
     layer([
       layer(
         Object.entries(NODES).map(([id, [x, y]]) =>
-          position({ x: x - 9, y: y - 9 }, [
-            circle({ r: 9, fill: "white", stroke: "#333", strokeWidth: 1.5 }).name(
-              id
-            ),
-          ])
+          circle({
+            cx: x,
+            cy: y,
+            r: 9,
+            fill: "white",
+            stroke: "#333",
+            strokeWidth: 1.5,
+          }).name(id)
         )
       ).relate((n: any) =>
         EDGES.map(([p, q]) =>
@@ -444,7 +448,7 @@ const africa = countryPopulations
 
 const filletPanel = (radius: number) =>
   spread({ dir: "y", spacing: 8, alignment: "middle" }, [
-    text({ text: `Shape.fillet({ radius: ${radius} })`, fontSize: 12 }),
+    text({ text: `Shape.fillet({ radius: ${radius} })`, font: { size: 12 } }),
     enclose(
       {
         shape: Shape.fillet({ radius }),
@@ -507,7 +511,7 @@ const U: Pt[] = (() => {
  *  names start with `key`, so each panel's are its own. */
 const blobPanel = (title: string, shape: Shape.Shape, pts: Pt[], key: string) =>
   spread({ dir: "y", spacing: 36, alignment: "middle" }, [
-    text({ text: title, fontSize: 12 }),
+    text({ text: title, font: { size: 12 } }),
     layer(pts.map((p, i) => dot(p, "#3366aa", `${key}${i}`))).relate(
       (names: any) => [
         enclose(
@@ -596,7 +600,7 @@ const GROUPS = [
 
 const neckPanel = (neck: number, key: string) =>
   spread({ dir: "y", spacing: 8, alignment: "middle" }, [
-    text({ text: `Shape.fillet({ radius: 16, neck: ${neck} })`, fontSize: 12 }),
+    text({ text: `Shape.fillet({ radius: 16, neck: ${neck} })`, font: { size: 12 } }),
     layer([
       spread(
         { dir: "x", spacing: 40, alignment: "middle" },
@@ -632,6 +636,31 @@ export const FilletNeckSweep: StoryObj = {
     spread({ dir: "x", spacing: 24 }, [0, 0.25, 0.5, 1].map((neck, i) => neckPanel(neck, `n${i}-`))).render(
       container
     );
+    return container;
+  },
+};
+
+// ── An enclosure handed a box draws inside it ───────────────────────────────
+
+// Three enclosures with paddings of 8, 16 and 24 px, spread across 564 px.
+// Each member, a rect with a height of its own, fills the width it is handed
+// less the padding on each side, so each padded outline is the box its
+// enclosure is handed, as a rect's would be, and the 12 px gaps stay.
+//
+// The outlines have no stroke: a stroked shape that fills its room draws
+// its stroke past the room, a rect as much as an outline (#1428).
+export const InsideItsBox: StoryObj = {
+  render: () => {
+    const container = initializeContainer();
+    spread(
+      { dir: "x", spacing: 12 },
+      [8, 16, 24].map((padding) =>
+        enclose(
+          { shape: Shape.box(), padding, fill: "#dbe6f1", stroke: "none" },
+          [rect({ h: 40, fill: "#4c78a8" })]
+        )
+      )
+    ).render(container, { w: 564, h: 120 });
     return container;
   },
 };

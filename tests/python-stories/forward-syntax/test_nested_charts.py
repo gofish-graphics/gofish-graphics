@@ -47,7 +47,7 @@ def _readings():
 
 
 # Hourly temperatures from Feb 28 00:00 to Mar 2 12:00, 2024 (UTC): a
-# datetime column is a time without a schema entry.
+# datetime column is a time without a `typed` entry.
 READINGS = _readings()
 
 
@@ -71,8 +71,7 @@ def story_daily_highs_over_readings():
     their own, so they keep their time type and share the line's time axis."""
     return (
         chart(READINGS, w=560, h=220)
-        .flow(scatter(by="time", x="time", y="temp"))
-        .mark(line(stroke="steelblue", stroke_width=2))
+        .mark(line(x="time", y="temp", stroke="steelblue", stroke_width=2))
         .layer(
             chart(DAILY_HIGHS)
             .flow(scatter(by="time", x="time", y="temp"))
@@ -96,7 +95,7 @@ def story_captioned_bars_per_group():
                     chart()
                     .flow(spread(by="quarter", dir="x", spacing=4))
                     .mark(rect(w=16, h="sales", fill="#08519c")),
-                    text(text="store", font_size=12),
+                    text(text="store", font={"size": 12}),
                 ],
                 dir="y",
                 spacing=8,

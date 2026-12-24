@@ -13,6 +13,10 @@ GENDER_PAY_GAP = load_json("gender_pay_gap")
 PAY_GRADE = load_json("pay_grade")
 CATCH_LOCATIONS = load_json("catch_locations")  # {lake: {"x", "y"}}
 
+# US unemployment by industry, monthly 2000-2010 (series, date, count in
+# thousands) — mirrors packages/gofish-graphics/src/data/unemployment.ts.
+UNEMPLOYMENT = load_json("unemployment")
+
 # Seattle daily weather 2012-2015 (date, precipitation, temp_max, temp_min,
 # wind, weather) — mirrors packages/gofish-graphics/src/data/seatle-weather.ts.
 SEATTLE_WEATHER = load_json("seatle_weather")
@@ -26,6 +30,11 @@ CATEGORY_BRANDS = load_json("category_brands")
 # uncertainty), the bubble treemap data. Mirrors
 # packages/gofish-graphics/src/data/countryPopulations.ts (dumped from it).
 COUNTRY_POPULATIONS = load_json("country_populations")
+
+# Fertility rate against life expectancy for 191 countries in one year
+# (Country, Region, FertilityRate, LifeExpectancy, Population). Mirrors
+# packages/gofish-graphics/src/data/gapminderCountries.ts (dumped from it).
+GAPMINDER_COUNTRIES = load_json("gapminder_countries")
 
 # Resolved color values (color6 palette, gray/neutral, and the spectral.js
 # mix() results the stories compute at runtime — precomputed so Python emits
@@ -308,3 +317,20 @@ HEATMAP_DATA = [
     for di, day in enumerate(_HEATMAP_DAYS)
     for hi, hour in enumerate(_HEATMAP_HOURS)
 ]
+
+# The USDA soil texture triangle (src/data/soilTexture.ts): the 12 classes as
+# rings of [clay, sand, silt] vertices with where each name sits, and 25
+# soil samples.
+SOIL_CLASSES = load_json("soil_classes")
+SOIL_SAMPLES = load_json("soil_samples")
+
+# The energy flows of d3-sankey's energy.json, laid out in columns for a sankey
+# (src/data/energySankey.ts): nodes {name, depth, value} and links {id, source,
+# target, value, sourceOrder, targetOrder}.
+ENERGY_NODES = load_json("energy_nodes")
+ENERGY_LINKS = load_json("energy_links")
+
+# Apple's fiscal 2024 income statement as a sankey's nodes and links. Mirrors
+# packages/gofish-graphics/src/data/appleIncome.ts (dumped from it).
+INCOME_NODES = load_json("income_nodes")
+INCOME_LINKS = load_json("income_links")

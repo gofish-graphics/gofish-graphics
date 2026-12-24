@@ -55,7 +55,7 @@ export const ConnectedDotsPerGroup: StoryObj<Args> = {
 };
 
 // Hourly temperatures from Feb 28 00:00 to Mar 2 12:00, 2024 (UTC), as JS
-// Dates: a Date column is a time without a schema entry.
+// Dates: a Date column is a time without a `typed` entry.
 const readings = (() => {
   const start = Date.UTC(2024, 1, 28);
   const out: { time: Date; temp: number }[] = [];
@@ -90,8 +90,7 @@ export const DailyHighsOverReadings: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
     chart(readings, { w: args.w, h: args.h })
-      .flow(scatter({ by: "time", x: "time", y: "temp" }))
-      .mark(line({ stroke: "steelblue", strokeWidth: 2 }))
+      .mark(line({ x: "time", y: "temp", stroke: "steelblue", strokeWidth: 2 }))
       .layer(
         chart(dailyHighs)
           .flow(scatter({ by: "time", x: "time", y: "temp" }))
@@ -117,7 +116,7 @@ export const CaptionedBarsPerGroup: StoryObj<Args> = {
           chart()
             .flow(spread({ by: "quarter", dir: "x", spacing: 4 }))
             .mark(rect({ w: 16, h: "sales", fill: "#08519c" })),
-          text({ text: "store", fontSize: 12 }),
+          text({ text: "store", font: { size: 12 } }),
         ])
       )
       .render(container);

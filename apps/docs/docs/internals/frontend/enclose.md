@@ -44,6 +44,11 @@ So it has their forms for free:
   `flow(group({ by }))` draws one outline per group and `fill`, `stroke` or
   `padding` may name a field that is constant within the group.
 
+In every form, `fill` and `stroke` take a pattern as a shape's paint does
+([Rendering](/internals/core/rendering)). A pattern with `anchor: "box"` starts
+at the corner of the enclose's own box on the page (`pageBox`), the box its
+outline is drawn around.
+
 It has one form of its own, the flow step: `enclose(opts)` between two
 operators in `.flow(...)`, as in
 `.flow(pack({ by: "region" }), enclose(opts), pack())`. Each group's subtree
@@ -81,26 +86,46 @@ nothing; it is a child only so that it is resolved and laid out like any ref,
 which gives its box in the enclosure's frame. Only the members count toward
 the enclosure's own box.
 
-Layout places a fresh member the way `layer` places a child
-(`placeUnplacedChild`), and leaves a ref where its target is. The box shape
-uses the union of the members' boxes grown by `padding`. An oval, a fillet
-or a blob computes its outline in the same pass, in the frame the children's boxes
-were read in, and the node's box is the outline's box. The outline is also
-the node's geometry, stroke included: an enclose over fresh children answers
-`outline` with its loops, thinned to the tolerance asked for
+The outline and its `padding` are in pixels on the screen. So inside a
+coordinate space with an axis not in pixels, `enclose` is an error in its
+layout: there, its members are laid out in the space's units, and the outline
+goes outside the space over refs, which read the members as they are drawn.
+A space in pixels (`Coord.along`, `Coord.wavy`) takes it.
+
+Layout lays the children out in the box the enclosure is handed less `padding`
+on each side (a ref keeps its target's box whatever size it is handed). So on
+an axis that a member fills, the padded box is the size it is handed. A parent
+that places children by their box, as a `spread` does along its direction,
+puts it inside the box it hands; a `layer`, and a `spread` across its
+direction with the default baseline alignment, place children by their
+origin, so there the outline starts one `padding` before the room, and a
+sibling that fills the room draws one `padding` past it (#1446). A box shape
+draws that box (its stroke reaches past it, as a rect's does), and a fillet
+stays inside it. A blob, hull or spine reaches up to about 3.5 px past it,
+since the smoothing rounds a corner by pushing the outline out (#1161), and an
+oval may reach further. Layout places each fresh member with its baseline at
+its origin, passed up (`placeUnplacedChild`; a node's baseline is its local 0,
+and parents place children baseline to baseline), and leaves a ref where its
+target is. The outline reaches one `padding` past each edge of the members'
+box: around a member that starts at 0, one `padding` below 0 and one past the
+far edge. The box shape uses the union of the members' boxes grown by `padding`. An oval, a
+fillet or a blob computes its outline in the same pass, in the frame the
+children's boxes were read in, and the node's box is the outline's box. The
+outline is also the node's geometry, stroke included: an enclose over fresh
+children answers `outline` with its loops, thinned to the tolerance asked for
 (`simplifyRing`), and `enclosingCircle` with the smallest circle around the
 loops (`ringsEnclosingCircle`, which `polygon` uses too) grown by half the
-stroke. So a `pack` that holds it packs the outline, and an
-outer `enclose` hugs it. A box shape's outline is its padded box, so its
-geometry is that box alone, and a `pack` packs the circle around the box. A
-box with nodes in `avoiding` is cut like the other shapes when a keep-out
-reaches it: its outline is the rounded box as a ring (`roundedBoxOutline`,
-its corners within 0.01 px), cut by the keep-outs, and it is drawn as that
-path. A box no keep-out reaches stays a rectangle. Both are kept in `renderData`, and
-`lower` maps them through `local` (the node's translate and y direction) and
-`toPixel`. A curved outline is one SVG `path` over all its loops. Its outer loops and
-its holes wind opposite ways, so the default nonzero fill rule leaves the
-holes open, with no change to the display list.
+stroke. So a `pack` that holds it packs the outline, and an outer `enclose`
+hugs it. A box shape's outline is its padded box, so its geometry is that box
+alone, and a `pack` packs the circle around the box. A box with nodes in
+`avoiding` is cut like the other shapes when a keep-out reaches it: its
+outline is the rounded box as a ring (`roundedBoxOutline`, its corners within
+0.01 px), cut by the keep-outs, and it is drawn as that path. A box no
+keep-out reaches stays a rectangle. Both are kept in `renderData`, and `lower`
+maps them through `local` (the node's translate and y direction) and
+`toPixel`. A curved outline is one SVG `path` over all its loops. Its outer
+loops and its holes wind opposite ways, so the default nonzero fill rule
+leaves the holes open, with no change to the display list.
 
 In the claim walk, an outline whose members are all refs is placed from
 them, as a label beside a ref is (`GoFishNode.placedFromRefs`; see
@@ -110,11 +135,10 @@ its members' boxes, each where `planPlacement` lands it there, grown by
 (`GoFishNode.strokeOverhang`). It takes that room and is dressing: it is no part of the plot, so a
 chart with a size of its own keeps its plot that size and the outline adds
 around it, and its members never move for it. The box is exact for
-`Shape.box()`, and a blob lies inside it. An oval can reach past it, and that
-reach is ink. Where the claim walk cannot place a member (it is in a
+`Shape.box()` and `Shape.fillet()`. A blob, hull or spine reaches up to
+about 3.5 px past it, and an oval can reach further. That reach is ink. Where the claim walk cannot place a member (it is in a
 coordinate space, or under a node with a size of its own), the whole outline
-is ink. An outline over fresh children, each laid at the outline's origin,
-claims their union grown by `padding`, as a part of the plot.
+is ink. An outline over fresh children claims their union grown by `padding` on each side, as a part of the plot.
 
 The outline paints under its members. Among a layer's children that is the
 default `zBelow` every relational mark gets; as a `.relate()` clause it is
@@ -124,18 +148,18 @@ the same default, installed for the clause's operands (see
 ## Around a member that fills its space
 
 A fresh member that fills the room it is given on both axes (`fillsItsSpace`,
-which reads the claim walk's `fillsRoom`: a `treemap` or a `region` with no size; not a `pack` of sized circles) has nothing to hug: laid
+which reads the claim walk's `fillsRoom`: a `tile` or a `region` with no size; not a `pack` of sized circles) has nothing to hug: laid
 out, it would be as large as whatever it is given. So `enclose` turns the
 layout around (`fillingLayout`). The outline comes first, from the space
 the enclosure is given: `Shape.box()` is that space, and `Shape.oval()` is
 the oval inscribed in its box (`ovalRing`, `geometry/ring.ts`). When the
-enclosure's parent handed it a shape, such as a Voronoi cell of a treemap,
+enclosure's parent handed it a shape, such as a Voronoi cell of a `tile`,
 the space is that shape, so `Shape.box()` is the cell and `Shape.oval()` is
 the oval cut to the cell (`intersectRings`). The outline drawn in by
 `padding` (`insetConvex`) is the shape each member is laid out in: its size
 is the shape's box and its shape the ring (see
 [The shape a parent gives a child](/internals/layout/passes#the-shape-a-parent-gives-a-child)),
-so a `treemap` tiles it and a `region` draws it. The enclosure's box is the
+so a `tile` tiles it and a `region` draws it. The enclosure's box is the
 whole space it was given, as a member's would have been.
 
 `Shape.fillet()` and `Shape.blob()` are built from the members' outlines, so

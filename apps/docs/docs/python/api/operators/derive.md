@@ -27,7 +27,6 @@ chart(data).flow(
 
 ```python
 derive(fn) -> DeriveOperator
-derive(fn, schema={...}) -> DeriveOperator
 ```
 
 ## Parameters
@@ -35,13 +34,12 @@ derive(fn, schema={...}) -> DeriveOperator
 `fn` (required, `Callable`) receives the current group's rows and returns the
 new ones: a list of dicts, `None`, or a dataframe from any backend
 [narwhals](https://narwhals-dev.github.io/narwhals/) supports. It returns a
-list even for one row (`lambda d: [d[0]]`); a bare dict is not data. The
-options:
+list even for one row (`lambda d: [d[0]]`); a bare dict is not data. To
+give the result column types, `fn` returns [`typed`](/python/api/core/typed)
+rows. `derive` takes no options:
 
 ::: gofish-ref derive
 :::
-
-`schema` takes the same column types as [`chart`'s `schema`](/python/api/core/schema).
 
 Returns a `DeriveOperator` for use inside [`.flow()`](/python/api/core/flow).
 
@@ -56,19 +54,24 @@ Each column of the returned rows is typed like chart data:
 - A datetime column is a time.
 - Any other column has no type. A `derive` that rewrites a date to `"Mar"`
   makes the column plain text.
-- A `schema` entry overrides these for its column and converts the values
-  as a chart's schema does: an ISO 8601 string in a `Unit.time()` column
-  becomes an instant.
+- When `fn` returns `typed(rows, values={...})`, an entry in `values`
+  overrides these for its column and converts the values as chart data's
+  does: an ISO 8601 string in a `Unit.time()` column becomes an instant.
 
 Fitting reads the values, not what they mean: a `derive` that turns a time
 column into plain numbers, such as years, keeps the time type, because any
 number is a valid instant
 ([#1089](https://github.com/gofish-graphics/gofish-graphics/issues/1089)).
-Give the column its type with `derive(fn, schema={...})`.
+Give the column its type with `typed`.
 
 ```python
 # Monthly highs, months in calendar order
-derive(monthly_highs, schema={"month": Unit(domain=Domain.discrete(MONTHS), traits=[Trait.ordered()])})
+derive(
+    lambda rows: typed(
+        monthly_highs(rows),
+        values={"month": Unit(domain=Domain.discrete(MONTHS), traits=[Trait.ordered()])},
+    )
+)
 ```
 
 ## How it works
@@ -94,16 +97,10 @@ GoFish ships small helpers that pair well with `derive`:
 
 - `normalize(data, field)` — scale `field` so the values sum to 1.
 - `repeat(row, field)` — repeat a row `row[field]` times.
-- `quantile_rows(rows, x=..., density=..., n=...)` — `n` rows at the
-  quantiles of a density curve, one at each probability `(i + 0.5) / n`.
-  `rows` is a grid of one curve, each row a position `x` and the `density`
-  there, in any order, with no two rows at one position (call it after the split into curves). The density is integrated by the trapezoid rule. Each
-  row made holds `x` and every column whose value is the same in all of
-  `rows` (a group's `month`). [`Bin.quantiles`](/python/api/bin#bin-quantiles)
-  and `field(x).median()` over the result read the curve instead of the
-  grid. It stands in for first-class distributions
-  ([#980](https://github.com/gofish-graphics/gofish-graphics/issues/980)),
-  which will replace it.
+- [`kde(column, bandwidth=None)`](/python/api/dist#kde) — the function
+  itself. It gives one row whose `column` holds the rows' values smoothed
+  into a kernel density, a [`Dist`](/python/api/dist), with the columns that
+  are the same in every row.
 
 ```python
 from gofish import derive, normalize
@@ -112,16 +109,18 @@ derive(lambda d: normalize(d, "count"))
 ```
 
 ```python
-from gofish import Bin, chart, circle, derive, field, partition, quantile_rows
+from gofish import Binning, chart, derive, field, kde, partition, ribbon, spread
 
-# The quantiles of a drawn density, cut into ten equal-mass cells
+# Each month's highs as a kernel density, cut at its own quintiles
+temp = field("temp_max")
 (
-    chart(grid)
+    chart(highs)
     .flow(
-        derive(lambda rows: quantile_rows(rows, x="x", density="pdf", n=1000)),
-        partition(by=field("x").bin(Bin.quantiles(10)), dir="x"),
+        spread(by="month", dir="y"),
+        derive(kde("temp_max")),
+        partition(by=temp.bin(Binning.quantiles(5)), dir="x"),
     )
-    .mark(circle(cx=field("x").median(), r=3))
+    .mark(ribbon(x=temp.domain(), h=temp.density()))
 )
 ```
 
@@ -139,20 +138,20 @@ units to decide when two axes may share a scale. A column with no declared
 unit has an unknown unit, which shares an axis with any column, so the
 columns a `derive` computes (`lo`, `hi`, a box plot's quartiles) share an
 axis with no annotation. Two different declared units on one axis are an
-error. See [`Unit`](/python/api/core/schema).
+error. See [`Unit`](/python/api/core/typed).
 
-A `derive` lambda can declare the unit of a column it makes with its
-`schema`:
+A `derive` lambda can declare the unit of a column it makes by returning
+`typed` rows:
 
 ```python
-from gofish import Unit, derive
+from gofish import Unit, derive, typed
 
-derive(quartiles, schema={"lo": Unit("USD"), "hi": Unit("USD")})
+derive(lambda rows: typed(quartiles(rows), values={"lo": Unit("USD"), "hi": Unit("USD")}))
 ```
 
 An axis is titled by the quantities of its columns (each column's name,
-unless its schema declares a quantity), then a declared unit in parentheses:
-`"Pay (USD)"`. See [`Schema`](/python/api/core/schema).
+unless its type declares a quantity), then a declared unit in parentheses:
+`"Pay (USD)"`. See [`typed`](/python/api/core/typed).
 
 If an axis combines two different units, you have two remedies:
 

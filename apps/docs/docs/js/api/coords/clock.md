@@ -25,7 +25,7 @@ gf.chart(seafood, { coord: gf.Coord.clock() })
 
 ```ts
 Coord.clock(options?: {
-  innerRadius?: number; // donut hole, fraction [0,1) of outer radius. Default 0
+  innerRadius?: number | LengthValue; // pixels or percent(n) of the outer radius. Default 0
   centralAngle?: number; // total sweep in radians. Default 2π
   baselineAngle?: number; // angle (radians) where θ's 0 sits, from 3 o'clock. Default π/2 (12 o'clock)
   direction?: 1 | -1; // +1 CCW, -1 CW. Default -1 (clockwise)
@@ -71,13 +71,13 @@ chart(data, { coord: Coord.clock() })
   .mark(rect({ w: "value", fill: "category" }));
 
 // Donut chart (hollow center via inner radius)
-chart(data, { coord: Coord.clock({ innerRadius: 0.6 }) })
+chart(data, { coord: Coord.clock({ innerRadius: percent(60) }) })
   .flow(stack({ by: "category", dir: "x" }))
   .mark(rect({ w: "value", fill: "category" }));
 
 // Rose chart (radial bar chart)
 chart(data, { coord: Coord.clock() })
-  .flow(stack({ by: "month", dir: "x" }))
+  .flow(spread({ by: "month", dir: "x", spacing: 0 }))
   .mark(rect({ w: (Math.PI * 2) / 12, emX: true, h: "value" }));
 ```
 

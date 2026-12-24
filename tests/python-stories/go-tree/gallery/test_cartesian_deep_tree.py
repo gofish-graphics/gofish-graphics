@@ -2,40 +2,39 @@
 
 from gofish import Curve, circle
 from gofish.gotree import combine, tree
-from python_stories.gotree_data import by_depth
-
-
-# A balanced binary tree, 4 levels deep.
-def make(depth, prefix):
-    if depth == 0:
-        return {"name": prefix}
-    return {
-        "name": prefix,
-        "children": [make(depth - 1, prefix + "a"), make(depth - 1, prefix + "b")],
-    }
-
-
-DEEP_TREE = make(4, "r")
+from python_stories.gotree_data import FLARE_VIS, GOTREE_BLUES, by_depth
 
 
 def node(d):
-    return circle(r=8, fill=by_depth()(d), stroke="#08306b", stroke_width=1)
+    return circle(r=5, fill=by_depth(GOTREE_BLUES)(d))
+
+
+# A link is as wide as its parent's depth reads.
+LINK_WIDTHS = [6, 3]
+
+
+def link(source, _target):
+    return {
+        "curve": Curve.bezier(),
+        "stroke": "#606060",
+        "stroke_width": LINK_WIDTHS[source["depth"]],
+    }
 
 
 def story_cartesian_deep_tree():
     return (
         tree(
-            DEEP_TREE,
+            FLARE_VIS,
             node=node,
-            link={"curve": Curve.linear(), "stroke": "#5f6b7a", "stroke_width": 1.5},
+            link=link,
             parent_child=combine(
                 x={"kind": "nest", "pad": 0},
                 y={"kind": "distribute", "spacing": 104, "order": "reverse"},
             ),
             sibling=combine(
-                x={"kind": "distribute", "spacing": 29},
-                y={"kind": "align", "alignment": "start"},
+                x={"kind": "distribute", "spacing": 8},
+                y={"kind": "align", "alignment": "end"},
             ),
         ),
-        {"w": 900, "h": 520},
+        {},
     )

@@ -1,0 +1,106 @@
+/* Page-specific rules: markdown output has no wrapper sections, so main is a simple flow. */
+main {
+  gap: 18px;
+}
+main > h2 {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+main > p,
+main > ul,
+main > ol {
+  max-width: 76ch;
+}
+.summary p {
+  max-width: 80ch;
+}
+.card,
+.approach {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.card > h3,
+.approach > h3 {
+  font: 600 19px/1.25 var(--display);
+}
+.card img,
+.approach img,
+.grid img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  display: block;
+}
+.card > p > img,
+.approach > p > img {
+  max-height: 380px;
+  width: auto;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.grid figure {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.grid figure p {
+  margin: 0;
+}
+.grid figure img {
+  max-height: 260px;
+  width: auto;
+  margin: 0 auto;
+}
+.pair > p {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 14px;
+  align-items: start;
+  max-width: none;
+}
+.pair img {
+  width: 100%;
+}
+.fork {
+  border-left: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-radius: 0 6px 6px 0;
+  padding: 10px 14px;
+}
+.fork p {
+  max-width: 80ch;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  display: grid;
+  gap: 8px;
+}
+details > summary {
+  font-size: 13px;
+}
+details > p {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+td code {
+  white-space: normal;
+}
+h1 + p {
+  color: var(--muted);
+  font-size: 13.5px;
+}

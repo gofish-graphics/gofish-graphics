@@ -2,8 +2,15 @@ import type { Meta, StoryObj } from "@storybook/html";
 import { initializeContainer } from "../helper";
 import { seafood } from "../../src/data/catch";
 import { nightingale } from "../../src/data/nightingale";
-import { chart, rect, stack, spread, derive } from "../../src/lib";
-import { clock } from "../../src/ast/coordinateTransforms/clock";
+import {
+  chart,
+  rect,
+  stack,
+  spread,
+  derive,
+  field,
+  Coord,
+} from "../../src/lib";
 
 const meta: Meta = {
   title: "Forward Syntax/Pie",
@@ -14,17 +21,14 @@ const meta: Meta = {
     h: {
       control: { type: "number", min: 100, max: 1000, step: 10 },
     },
-    padding: {
-      control: { type: "number", min: 10, max: 150, step: 5 },
-    },
   },
 };
 export default meta;
 
-type Args = { w: number; h: number; padding: number };
+type Args = { w: number; h: number };
 
 export const Basic: StoryObj<Args> = {
-  args: { w: 400, h: 400, padding: 80 },
+  args: { w: 400, h: 400 },
   tags: ["gallery"],
   parameters: {
     gallery: {
@@ -36,7 +40,7 @@ export const Basic: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(seafood, { coord: clock(), axes: true, padding: args.padding, w: args.w, h: args.h })
+    chart(seafood, { coord: Coord.clock(), axes: true, w: args.w, h: args.h })
       .flow(stack({ by: "species",  dir: "x" }))
       .mark(rect({ w: "count", fill: "species" }))
       .render(container);
@@ -46,7 +50,7 @@ export const Basic: StoryObj<Args> = {
 };
 
 export const Donut: StoryObj<Args> = {
-  args: { w: 400, h: 400, padding: 60 },
+  args: { w: 280, h: 280 },
   tags: ["gallery"],
   parameters: {
     gallery: {
@@ -58,7 +62,7 @@ export const Donut: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    chart(seafood, { coord: clock(), axes: true, padding: args.padding, w: args.w, h: args.h })
+    chart(seafood, { coord: Coord.clock(), axes: true, w: args.w, h: args.h })
       .flow(stack({ by: "species",  dir: "x", y: 50, h: 50 }))
       .mark(rect({ w: "count", fill: "species" }))
       .render(container);
@@ -81,14 +85,21 @@ export const SmallMultiples: StoryObj<Args> = {
     const container = initializeContainer();
 
     // One pie per lake: the spread lays the lakes out, and each lake is a
-    // nested chart of its own, a polar space where its species stack around
-    // a circle.
+    // nested chart, a polar space where its species stack around a circle.
+    // Each species is its share of the lake's catch, so every pie is a
+    // full circle.
     chart(seafood, { w: args.w, h: args.h })
       .flow(spread({ by: "lake", dir: "x", spacing: 20 }))
       .mark(
-        chart({ coord: clock(), w: 100, h: 100, padding: 0 })
-          .flow(stack({ by: "species", dir: "x" }))
-          .mark(rect({ w: "count", fill: "species" }))
+        chart({ coord: Coord.clock(), w: 100, h: 100 })
+          .flow(
+            stack({
+              by: "species",
+              dir: "x",
+              size: field("count").normalize(),
+            })
+          )
+          .mark(rect({ fill: "species" }))
       )
       .render(container);
 
@@ -109,17 +120,14 @@ export const Rose: StoryObj<Args> = {
   render: (args: Args) => {
     const container = initializeContainer();
 
-    // A wider polar inset, so the rotated radial title fits until the coord
-    // reserves what its axes draw (#1165).
     chart(nightingale, {
-      coord: clock(),
-      axes: true,
-      padding: 40,
+      coord: Coord.clock(),
+      axes: { theta: false },
       w: args.w,
       h: args.h,
     })
       .flow(
-        spread({ by: "Month", dir: "x", spacing: 0, axes: {x: false, y: true} }),
+        spread({ by: "Month", dir: "x", spacing: 0 }),
         stack({ by: "Type", dir: "y" }),
         /* TODO: push this into the h encoding of rect */
         derive((d) => d.map((d) => ({ ...d, Death: Math.sqrt(d.Death) })))

@@ -50,7 +50,7 @@ export type ChannelInner = "number" | "string" | "boolean" | "color";
  *  factories' channel maps are generated from it
  *  (gofish-graphics' `markChannels.generated.ts`); the wire, the validator,
  *  the JSON Schema, and Python treat every kind alike. */
-export type ChannelInfer = "size" | "area" | "pos" | "color" | "raw";
+export type ChannelInfer = "size" | "area" | "pos" | "color" | "font" | "raw";
 
 /** The value a `literal` type admits: exactly one string, number, or boolean
  *  (`false` in `title: string | false`). */
@@ -105,7 +105,7 @@ export interface FieldSpec {
   /** Wire key, when it differs from the descriptor's field name. */
   wire?: string;
   /** On a strategy family's `OPTION_TYPES` entry: the Python namespace whose
-   *  calls make a value (`Tile`, as in `Tile.squarify()`). The docs name the
+   *  calls make a value (`Tiling`, as in `Tiling.squarify()`). The docs name the
    *  option by it; a signature annotates the value's own type instead
    *  (`dict`), since a namespace is not a type ({@link pyType}). */
   pyFamily?: string;
@@ -173,6 +173,27 @@ export function pyKwarg(fieldName: string): string {
   return PY_KEYWORDS.has(snake) ? `${snake}_` : snake;
 }
 
+/** The wire form of a `firstFit` choice among values of `type`. */
+export const firstFitOf = (type: FieldType): FieldType => ({
+  kind: "object",
+  fields: {
+    type: { type: { kind: "literal", value: "firstFit" }, required: true },
+    alternatives: {
+      type: { kind: "array", items: type, minItems: 1 },
+      required: true,
+      doc: "The alternatives, in the order they are tried.",
+    },
+  },
+});
+
+/** Whether `type` is the wire form of a `firstFit` choice (`t.choosable`'s
+ *  second branch), which a value tagged `type: "firstFit"` selects. */
+export function isChoiceBranch(type: FieldType): boolean {
+  if (type.kind !== "object") return false;
+  const tag = type.fields.type?.type;
+  return tag?.kind === "literal" && tag.value === "firstFit";
+}
+
 /** The small type DSL referenced by the design doc as `t.*`. */
 export const t = {
   string: { kind: "string" } as FieldType,
@@ -227,8 +248,15 @@ export const t = {
   }),
   tuple: (...items: FieldType[]): FieldType => ({ kind: "tuple", items }),
   object: (fields: FieldGroup): FieldType => ({ kind: "object", fields }),
+  /** A value of `type`, or a `firstFit` choice among such values: on the
+   *  wire `{ type: "firstFit", alternatives: [...] }`, each alternative a
+   *  value of `type` (gofish-graphics `choice/firstFit.ts`). */
+  choosable: (type: FieldType): FieldType => ({
+    kind: "union",
+    options: [type, firstFitOf(type)],
+  }),
   /** `Record<string, valueType>` — a string-keyed bag with no fixed key set
-   *  (e.g. `derive`'s `schema`: column name → column type). */
+   *  (e.g. a Voronoi seed row: column name → value). */
   record: (valueType: FieldType = { kind: "string" }): FieldType => ({
     kind: "record",
     valueType,
@@ -254,6 +282,11 @@ export const ch = {
   }),
   raw: (inner: ChannelInner, doc?: string): FieldSpec => ({
     type: t.channel(inner, "raw"),
+    doc,
+  }),
+  /** A paint: a color channel, or a `Pattern` (`fill`, `stroke`). */
+  paint: (doc?: string): FieldSpec => ({
+    type: t.union(t.channel("color", "color"), t.ref("Pattern")),
     doc,
   }),
 };
@@ -284,7 +317,8 @@ export type ConstructKind =
   | "operator"
   | "leaf-mark"
   | "combinator-mark"
-  | "coord";
+  | "coord"
+  | "constraint";
 
 export interface ConstructDescriptor {
   /** The wire discriminator (the node's `type` tag). */
@@ -305,6 +339,12 @@ export interface ConstructDescriptor {
    *  `.flow(...)` step (`enclose`): there its IR is the mark's own, and the
    *  step applies the mark to each group's subtree. */
   flowStep?: boolean;
+  /** Fields of which a value must give at least one (`["x", "y"]` for
+   *  `Constraint.align`). Only a constraint sets it (descriptors.test
+   *  checks): the validator reads it in its walk of a nested `options`
+   *  object, and the JSON Schema and the generated Python cores read it
+   *  for constraints only. */
+  requireOneOf?: readonly string[];
 }
 
 /** Merge a descriptor's included groups and own fields into one flat map.
@@ -327,6 +367,7 @@ const operator = makeDef("operator");
 const leafMark = makeDef("leaf-mark");
 const combinatorMark = makeDef("combinator-mark");
 const coordTransform = makeDef("coord");
+const constraint = makeDef("constraint");
 
 // ---------------------------------------------------------------------------
 // Structural base fields — every node of a given family carries these.
@@ -348,6 +389,14 @@ export const MARK_BASE_FIELDS: FieldGroup = group({
   hidden: {
     type: t.union(t.boolean, t.ref("BridgeLambdaSentinel")),
     doc: "From `.hidden(value)`: the mark is laid out and feeds scales, axes, legends and refs, and paints nothing. A boolean, or a Python function (a bridge handle) the mark calls once per instance with the input it is bound to. An ancestor's `hidden` wins over a descendant's `false`.",
+  },
+  // TODO(#1395): the tooltip reference pages (docs/{js,python}/api/core/
+  // tooltip.md) hand-write their parameter table, because `gofish-ref`
+  // cannot render a base field of a mark. The right fix is a `gofish-ref`
+  // form for one base field, so the table comes from this `doc`.
+  tooltip: {
+    type: t.union(t.literal(true), t.array(t.string)),
+    doc: "From `.tooltip(fields?)`: a box that describes the mark under the pointer, beside it. `true` shows every field with one value on the mark, a size or position channel's field with the value it draws (a stacked segment's summed count), except a `line`'s or `ribbon`'s, which draw each row's value; a list shows exactly those fields, in order. On a `line` drawn through rows, the box shows the fields of the row nearest the pointer, beside its point, and a list names the rows' fields: the box shows them for that row, and the line's `<title>` only those with one value on the whole line. Numbers show digit grouping from five digits on (2018, 11,902) and at most two fraction digits, and a number below 1 shows three significant digits. A static drawing writes the same rows as the mark's SVG `<title>`.",
   },
   translate: { type: t.ref("TranslateIR") },
   debug: {
@@ -383,7 +432,7 @@ export const PY_LEAF_BASE_KWARGS: FieldGroup = group({
  *
  *  `label` is the `.label(accessor, options?)` chain (createOperator.ts's
  *  `attachLabelOption`) available on every dual-mode operator (spread/stack/
- *  group/scatter/table/treemap). `log` doesn't carry this field at all — it
+ *  group/scatter/table/tile). `log` doesn't carry this field at all — it
  *  isn't built via `createOperator` and never gets `.label()`; its own
  *  console-prefix option is the unrelated `prefix` field on `LogOperator`.
  *  The `accessor` a `LabelIR` object carries may be a bare string (must be
@@ -391,6 +440,10 @@ export const PY_LEAF_BASE_KWARGS: FieldGroup = group({
  *  or it throws) or a `field(...)` aggregate (`.sum()`/`.mean()`/etc.) folding
  *  the group's rows to one value, e.g. `.label(field("count").sum())`. */
 export const OPERATOR_BASE_FIELDS: FieldGroup = group({
+  name: {
+    type: t.string,
+    doc: 'Layer name, from `.name("...")` on the operator: each group the operator makes is filed under it, so `selectAll(name)` yields one ref per group, whose `datum` is the group\'s rows.',
+  },
   label: { type: t.ref("LabelIR") },
   translate: { type: t.ref("TranslateIR") },
   debug: {
@@ -401,7 +454,7 @@ export const OPERATOR_BASE_FIELDS: FieldGroup = group({
 
 /** The base fields the Python generator exposes as kwargs on every operator
  *  core and dual-form combinator core (the rest of OPERATOR_BASE_FIELDS ride
- *  Operator methods: `.label()`, `.translate()`). */
+ *  Operator methods: `.name()`, `.label()`, `.translate()`). */
 export const PY_OPERATOR_BASE_KWARGS: FieldGroup = group({
   debug: OPERATOR_BASE_FIELDS.debug,
 });
@@ -419,13 +472,13 @@ export const COMBINATOR_OPTIONS_BASE_FIELDS: FieldGroup = group({
  *  them; the JSON Schema's `LabelIR`, the validator, and the Python
  *  generator (`_label_opts`) all read this group. */
 export const LABEL_OPTIONS: FieldGroup = group({
-  position: {
-    type: t.union(t.string, t.ref("Place")),
-    doc: 'Where the label goes: a position string, one spot by the mark\'s box ("center", "outset", "outset-top", "inset-bottom-start", ...), or a Place strategy, which reads the mark\'s outline and tries spots in order (Place.around(), Place.along({at}), Place.start(), Place.end(), Place.interior()). The labels of one .label() call that a Place strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Place.around() for a dot, Place.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Place.end() for an open path, Place.interior() for a filled region and Place.around() for one with no fill; and "outset" for anything else. In a polar or other curved coordinate space a Place strategy is an error, and the default is "outset".',
+  placement: {
+    type: t.union(t.string, t.ref("Placement")),
+    doc: 'Where the label goes: a position string, one spot by the mark\'s box ("center", "outset", "outset-top", "inset-bottom-start", ...), or a Placement strategy, which reads the mark\'s outline and tries spots in order (Placement.around(), Placement.along({at}), Placement.start(), Placement.end(), Placement.interior()). The labels of one .label() call that a Placement strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Placement.around() for a dot, Placement.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Placement.end() for an open path, Placement.interior() for a filled region and Placement.around() for one with no fill; and "outset" for anything else. In a polar or other curved coordinate space a Placement strategy is an error, and the default is "outset".',
   },
   avoiding: {
     type: t.ref("NodeSelectionIR"),
-    doc: "Nodes a Place label keeps off, beside the labeled marks and the other labels: a list of nodes or refs, or a `selectAll(name)` selection. A position string ignores it.",
+    doc: "Nodes a Placement label keeps off, beside the labeled marks and the other labels: a list of nodes or refs, or a `selectAll(name)` selection. A position string ignores it.",
   },
   halo: {
     type: t.object({
@@ -453,27 +506,21 @@ export const LABEL_OPTIONS: FieldGroup = group({
         doc: "Pixels between the text and the box's edge: one number for both axes, or [x, y].",
       },
     }),
-    doc: "A filled box drawn behind the text. An empty object draws the default box. A Place label counts the box as part of the label when it looks for a free spot.",
+    doc: "A filled box drawn behind the text. An empty object draws the default box. A Placement label counts the box as part of the label when it looks for a free spot.",
   },
-  fontSize: { type: t.number, doc: "Font size in pixels." },
+  font: {
+    type: t.union(t.ref("UnitValue"), t.ref("FontSpec")),
+    doc: 'The label\'s font: a text style (TextStyle("title")), or a literal font ({ size: 14, weight: 600 }) filled in field by field from the label\'s own text style. Omitted, TextStyle("dataLabel").',
+  },
   color: {
-    type: t.string,
-    doc: "Label color. Omitted, it is chosen to contrast with the mark.",
+    type: t.union(t.string, t.ref("UnitValue")),
+    doc: 'Label color: a color, or a role (Tone("ink")), drawn with the color its scopes give it. Omitted, it is chosen to contrast with the mark.',
   },
   offset: {
     type: t.number,
-    doc: "Pixels between the mark and the label. At a position string it is the distance from the shape's edge, 6 when omitted. A Place strategy's own `offset` overrides it; omitted in both, a Place label is 3 pixels from the outline (4 for Place.start and Place.end).",
+    doc: "Pixels between the mark and the label. At a position string it is the distance from the shape's edge, 6 when omitted. A Placement strategy's own `offset` overrides it; omitted in both, a Placement label is 3 pixels from the outline (4 for Placement.start and Placement.end).",
   },
   rotate: { type: t.number, doc: "Rotation in degrees, clockwise on screen." },
-  fontFamily: {
-    type: t.string,
-    doc: "Font family of the label's text node. Omitted, the elaborator's own font family.",
-  },
-  fontWeight: {
-    type: t.union(t.number, t.string),
-    doc: 'Font weight, e.g. "bold" or a numeric weight.',
-  },
-  fontStyle: { type: t.string, doc: 'Font style, e.g. "italic".' },
 });
 
 // ---------------------------------------------------------------------------
@@ -485,15 +532,26 @@ const axisLabelOptions: FieldSpec = {
   doc: "How one axis's labels are drawn: their angle and their alignment, each per level by the same depths as `levels`.",
   type: t.object({
     angle: {
-      type: t.union(t.number, t.array(t.number), t.enum("auto")),
-      doc: 'Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite\'s labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; "auto" picks 0, 45, or 90 degrees per level so labels do not collide.',
+      type: t.union(
+        t.number,
+        t.array(t.number),
+        t.enum("auto"),
+        // Not `t.choosable(...)` of the whole union: "auto" is itself a
+        // choice, so it is not an alternative of a firstFit.
+        firstFitOf(t.union(t.number, t.array(t.number)))
+      ),
+      doc: 'Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite\'s labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; "auto" makes the category level nearest the plot a choice of 0, -45 or -90 degrees (reading up, ending at the tick) or hidden, so its labels do not collide, and leaves every other level upright (a number axis draws fewer ticks instead); a firstFit value is a choice among angles.',
+    },
+    hidden: {
+      type: t.boolean,
+      doc: "Hide the axis's labels: no level's labels are drawn, and they take no space. A category axis's labels can be hidden; a continuous axis's cannot (nothing else carries its tick values), and hiding them is an error.",
     },
     align: {
       type: t.union(
         t.enum("start", "center"),
         t.array(t.union(t.enum("start", "center"), t.literal(true)))
       ),
-      doc: 'Where each level\'s labels sit along the axis: "center" centers a label under what it names, "start" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis\'s outer level over ordered groups (cells of time, numeric bins, or a column the schema declares ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain "start" skips a continuous axis\'s levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level\'s inferred alignment, and "start" at a continuous level\'s depth, or an entry past the last level, is an error.',
+      doc: 'Where each level\'s labels sit along the axis: "center" centers a label under what it names, "start" puts it at the start of its run, just past the divider before it (the first run starts at the axis start). Omitted, an ordinal axis\'s outer level over ordered groups (cells of time, numeric bins, or a column typed as ordered) starts its runs, and every other level centers: an outer level over unordered categories, the innermost level (one label per slot), and a continuous axis, whose labels name points. A plain value applies to every level where it can, so a plain "start" skips a continuous axis\'s levels; an array is per level, by the same depths as `levels`, nearest the plot first, with true keeping a level\'s inferred alignment, and "start" at a continuous level\'s depth, or an entry past the last level, is an error.',
     },
   }),
 };
@@ -502,7 +560,7 @@ const axisLabelOptions: FieldSpec = {
  *  object of named options. Mirrors the JS `AxisOptions` in
  *  `gofish-graphics/src/ast/gofish.tsx`. */
 const axisOptions: FieldSpec = {
-  doc: "One axis's options: a boolean shows or hides it (title inferred); an object sets title, side, label (angle and align), its levels, and their dividers.",
+  doc: "One axis's options: a boolean shows or hides it (title inferred); an object sets title, side, label (angle and align), its levels, and their dividers, or, under a coordinate transform, title and at.",
   type: t.union(
     t.boolean,
     t.object({
@@ -510,13 +568,17 @@ const axisOptions: FieldSpec = {
         type: t.union(t.string, t.literal(false)),
         doc: "Axis title. A string sets it; false suppresses the inferred title.",
       },
+      at: {
+        type: t.union(t.enum("start", "end"), t.number, t.string),
+        doc: 'Under a coordinate transform, where the axis sits along the other coordinate: "start" or "end" for an edge of the coordinate space, or a value of the other coordinate (a number, or a category). Omitted, the axis sits at the start, or at the end where the other coordinate grows out of a fixed zero, as a radius does from the center: a polar angle axis sits on the outer ring. Under a coordinate transform the options are title and at only.',
+      },
       side: {
         type: t.enum("start", "end"),
         doc: 'Which frame edge the axis sits on: "start" is the near (origin) edge, "end" the far edge. Omitted, a continuous x-axis sits at the visual bottom.',
       },
       label: {
-        type: t.ref("AxisLabelOptions"),
-        doc: "How the axis's labels are drawn: their angle and their alignment, per level.",
+        type: t.choosable(t.ref("AxisLabelOptions")),
+        doc: "How the axis's labels are drawn: their angle and their alignment, per level, or whether they are hidden. A firstFit value is a choice among such options.",
       },
       levels: {
         type: t.array(t.union(t.boolean, t.ref("Calendar"))),
@@ -539,11 +601,12 @@ const axisOptions: FieldSpec = {
 export interface StrategyKind {
   doc: string;
   params: FieldGroup;
-  /** The param the factory takes as its argument, not in an options
-   *  object: `Bin.step(0.5)`, not `Bin.step({ size: 0.5 })`. In Python it
-   *  is a positional-only parameter. The wire form is the same either way
+  /** The params the factory takes as its arguments, in order, not in an
+   *  options object: `Binning.step(0.5)`, not `Binning.step({ size: 0.5 })`, and
+   *  `Baseline.at("Neutral", 0.5)`. In Python they are positional-only
+   *  parameters. The wire form is the same either way
    *  (`{ kind: "step", size: 0.5 }`). */
-  positional?: string;
+  positional?: readonly string[];
 }
 
 /** A factory that makes a kind with some of its params already set
@@ -558,9 +621,9 @@ export interface StrategyPreset {
 
 /** A strategy family: an option's value is one choice from its kinds, made
  *  by a member of the family's namespace. A kind with no required params is
- *  a value as it is, and calling it sets options: `Tile.squarify` is
- *  `Tile.squarify()`, and `Tile.squarify({ ratio: 1 })` sets its ratio. A
- *  kind with a required param is a call only (`Bin.step(0.5)`). */
+ *  a value as it is, and calling it sets options: `Tiling.squarify` is
+ *  `Tiling.squarify()`, and `Tiling.squarify({ ratio: 1 })` sets its ratio. A
+ *  kind with a required param is a call only (`Binning.step(0.5)`). */
 export interface StrategyFamily {
   doc: string;
   /** The kinds, by their wire `kind`. Each also has a factory of the same
@@ -597,7 +660,7 @@ const calendarKind = (doc: string): StrategyKind => ({
   params: { every: calendarEvery },
 });
 
-/** The screen directions of `Place.around`, in its default order (Imhof's
+/** The screen directions of `Placement.around`, in its default order (Imhof's
  *  order for point labels). */
 const PLACE_DIRECTIONS = [
   "top-right",
@@ -610,7 +673,7 @@ const PLACE_DIRECTIONS = [
   "bottom",
 ] as const;
 
-/** The sides of `Place.along`. */
+/** The sides of `Placement.along`. */
 const PLACE_SIDES = [
   "on",
   "above",
@@ -621,11 +684,60 @@ const PLACE_SIDES = [
   "outset",
 ] as const;
 
-/** Pixels between a mark's outline and a `Place` label beside it. */
+/** Pixels between a mark's outline and a `Placement` label beside it. */
 const placeOffset = (fallback: number): FieldSpec => ({
   type: t.num({ finite: true }),
   doc: `Pixels between the outline and the label. Default: the label's \`offset\`, or ${fallback}.`,
 });
+
+/** The points of a box an anchor names: `Spacing.pitch`'s `at`, and
+ *  `Constraint.align`'s and `Constraint.position`'s anchors. */
+const ALIGN_ANCHORS = ["start", "middle", "end", "baseline"] as const;
+
+/** The params the `Pattern` kinds share. */
+const patternGap: FieldSpec = {
+  type: t.num({ exclusiveMin: 0, finite: true }),
+  default: 6,
+  doc: "Pixels from one line or dot to the next, center to center.",
+};
+const patternWidth: FieldSpec = {
+  type: t.num({ exclusiveMin: 0, finite: true }),
+  default: 1,
+  doc: "The width of each line, in pixels.",
+};
+const patternColor: FieldSpec = {
+  type: t.channel("color", "color"),
+  default: "black",
+  doc: "The color of what the pattern draws, or a field name, read from the rows of the mark it paints and mapped through the color scale.",
+};
+const patternBackground: FieldSpec = {
+  type: t.channel("color", "color"),
+  doc: "The color under the unit, over each whole tile, or a field name. Default none: the shape shows what is under it between the copies. A label on the shape picks its color against it.",
+};
+const patternAnchor: FieldSpec = {
+  type: t.enum("page", "box"),
+  default: "page",
+  doc: '"page" starts the tiles at the page\'s origin, so the pattern runs unbroken across neighboring shapes that share it; "box" starts them at the corner of the box the shape draws (inside its `inset`); under a coordinate transform, at the corner of that box\'s bounds on the page, which for a wedge or a band bounds the whole shape.',
+};
+/** The params of `lines` and `cross`, the patterns of lines. */
+const lineParams = {
+  angle: {
+    type: t.num({ finite: true }),
+    default: 45,
+    doc: "The direction of the lines, in degrees counterclockwise from horizontal: 45 draws `/`, 0 horizontal lines, 90 vertical ones.",
+  },
+  gap: patternGap,
+  width: patternWidth,
+  color: patternColor,
+  background: patternBackground,
+  anchor: patternAnchor,
+} satisfies Record<string, FieldSpec>;
+
+/** The `title` every `Legend` member takes. */
+const legendTitle: FieldSpec = {
+  type: t.union(t.string, t.literal(false)),
+  doc: "A line of text above the legend, or false for none. Omitted, none.",
+};
 
 /**
  * The strategy families whose values cross the Python↔JS wire, by family
@@ -634,7 +746,7 @@ const placeOffset = (fallback: number): FieldSpec => ({
  * wire keys at the option it is passed to, like any nested option dict.
  *
  * Read by: the `OPTION_TYPES` entry each family derives (so a field takes a
- * strategy with `t.ref("Tile")`, and the validator, the JSON Schema and the
+ * strategy with `t.ref("Tiling")`, and the validator, the JSON Schema and the
  * Python generator all see one shape), `checkStrategy` in validate.ts (the
  * one check the JS layout runs on a strategy it is handed), and the Python
  * generator, which writes `gofish/<family>.py` from it.
@@ -645,11 +757,107 @@ const placeOffset = (fallback: number): FieldSpec => ({
  * `_tag` and takes its one argument by position.
  */
 export const STRATEGIES = {
-  Filter: {
-    doc: "How a mark's or a layer's drawing is filtered as one picture: the value of its `filter` option, beside a raw CSS filter string. `luminanceToAlpha` turns a drawing into a mask shape.",
+  Effect: {
+    doc: "How a mark's or a layer's drawing is filtered as one picture, after layout, so no box moves: the value of its `effect` option, alone or in a list applied in order. Each is drawn as an SVG `<filter>`. `luminanceToAlpha` turns a drawing into a mask shape.",
     kinds: {
+      shadow: {
+        doc: "A drop shadow that follows the drawing's shape: the drawing's coverage, blurred, moved and filled with `color`, under the drawing.",
+        params: {
+          x: {
+            type: t.num({ finite: true }),
+            default: 0,
+            doc: "How far right the shadow falls, in pixels.",
+          },
+          y: {
+            type: t.num({ finite: true }),
+            default: 2,
+            doc: "How far down the shadow falls, in pixels.",
+          },
+          blur: {
+            type: t.num({ min: 0, finite: true }),
+            default: 4,
+            doc: "How soft the shadow is: the standard deviation of its Gaussian blur, in pixels.",
+          },
+          color: {
+            type: t.string,
+            default: "rgba(0, 0, 0, 0.35)",
+            doc: "The shadow's color, any CSS color, with its opacity.",
+          },
+        },
+      },
+      blur: {
+        doc: "A Gaussian blur of the whole drawing.",
+        positional: ["radius"],
+        params: {
+          radius: {
+            type: t.num({ min: 0, finite: true }),
+            required: true,
+            doc: "The standard deviation of the blur, in pixels.",
+          },
+        },
+      },
+      roughen: {
+        doc: "Wobble the drawing's edges, as a hand or a photocopier would: each pixel moves by a smooth noise.",
+        params: {
+          amount: {
+            type: t.num({ min: 0, finite: true }),
+            default: 2,
+            doc: "How far an edge moves at most, in pixels.",
+          },
+          scale: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            default: 12,
+            doc: "How long a wobble is, in pixels. A wobble much shorter than a letter tears small text.",
+          },
+          seed: {
+            type: t.num({ finite: true }),
+            default: 1,
+            doc: "Seed of the noise, so a render is the same every time. Another seed wobbles differently.",
+          },
+        },
+      },
+      grain: {
+        doc: "Paper grain inside the drawing: dark specks of noise over its ink, none outside it.",
+        params: {
+          amount: {
+            type: t.num({ min: 0, max: 1 }),
+            default: 0.5,
+            doc: "How dark the grain is, from 0 (none) to 1.",
+          },
+          scale: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            default: 1.5,
+            doc: "How large a speck is, in pixels.",
+          },
+          seed: {
+            type: t.num({ finite: true }),
+            default: 1,
+            doc: "Seed of the noise, so a render is the same every time.",
+          },
+        },
+      },
+      threshold: {
+        doc: "Spread the ink, then cut it to ink or paper with nothing between: black where the drawing's ink coverage (how dark times how opaque) passes `level`, white elsewhere. It reads coverage, not alpha, so a white bar is paper. It throws color away, so it belongs on a whole figure. Gray is half ink, so thin gray lines and text sit near the cut, and dots or lines closer than about 5 pixels run together.",
+        params: {
+          spread: {
+            type: t.num({ min: 0, finite: true }),
+            default: 0.5,
+            doc: "How far the ink spreads before the cut: the standard deviation of a blur, in pixels.",
+          },
+          level: {
+            type: t.num({ min: 0, max: 1 }),
+            default: 0.4,
+            doc: "The coverage above which a pixel is ink, from 0 to 1. A lower level makes thicker strokes.",
+          },
+          jitter: {
+            type: t.num({ min: 0, max: 1 }),
+            default: 0.08,
+            doc: "How much the level varies over the figure by a slow noise, so some strokes come out heavier than their neighbors.",
+          },
+        },
+      },
       grayscale: {
-        doc: "Draw in grays: CSS `grayscale(amount)`.",
+        doc: "Draw in grays, as CSS `grayscale(amount)` does.",
         params: {
           amount: {
             type: t.num({ min: 0, max: 1 }),
@@ -664,8 +872,8 @@ export const STRATEGIES = {
       },
     },
   },
-  Tile: {
-    doc: "How `treemap` tiles its region: the value of its `tile` option. The rectangular kinds (squarify, slice, dice, binary) are d3-hierarchy's tiling methods and need a rectangular region; voronoi tiles any convex region.",
+  Tiling: {
+    doc: "How `tile` tiles its region: the value of its `tiling` option. The rectangular kinds (squarify, slice, dice, binary) are d3-hierarchy's tiling methods and need a rectangular region; voronoi tiles any convex region.",
     kinds: {
       squarify: {
         doc: "Squarified tiling (d3's `treemapSquarify`): make tiles as close as possible to the aspect `ratio`. The default.",
@@ -689,7 +897,7 @@ export const STRATEGIES = {
         params: {},
       },
       voronoi: {
-        doc: "Voronoi tiling: cut the region into convex cells with rounded, irregular shapes, each with an area proportional to its weight, by a weighted Voronoi diagram whose sites and weights are adjusted until the areas match (Nocaj and Brandes 2012). It tiles any convex region, such as a Voronoi cell of the treemap around it or the oval of an `enclose` around it, so its cells can hold another Voronoi level.",
+        doc: "Voronoi tiling: cut the region into convex cells with rounded, irregular shapes, each with an area proportional to its weight, by a weighted Voronoi diagram whose sites and weights are adjusted until the areas match (Nocaj and Brandes 2012). It tiles any convex region, such as a Voronoi cell of the `tile` around it or the oval of an `enclose` around it, so its cells can hold another Voronoi level.",
         params: {
           seed: {
             type: t.num({ finite: true }),
@@ -770,14 +978,24 @@ export const STRATEGIES = {
       },
       bezier: {
         doc: "Cubic bezier between each pair of points (the d3 `linkVertical`/`linkHorizontal` convention).",
-        params: {},
-      },
-      orthogonal: {
-        doc: "Right-angle elbow bending at the main-axis midpoint (GoTree orthogonal).",
         params: {
           bend: {
-            type: t.enum("auto"),
-            doc: 'Omitted, the elbow bends on the connector\'s `dir` axis; "auto" infers the bend axis from the endpoint geometry instead, for layouts with no single growth axis.',
+            type: t.enum("auto", "x", "y"),
+            doc: 'The screen axis the curve runs along at its two ends: "y" is d3\'s `linkVertical`, "x" its `linkHorizontal`. "auto" picks, for each pair, the axis that separates the two points more (y on a tie). Omitted, it is the line\'s `dir`, or else the axis the line\'s flow runs along (a line over years spread on x), or else the axis its points spread over more. A `ribbon`\'s edges run along its `dir`.',
+          },
+        },
+      },
+      orthogonal: {
+        doc: "Right-angle elbow between each pair of points (GoTree orthogonal).",
+        params: {
+          bend: {
+            type: t.enum("auto", "x", "y"),
+            doc: "The screen axis the elbow runs along at its two ends. It leaves the start along it, turns, crosses on the other axis, and turns again into the end along it. \"auto\" picks the axis that separates the two points more (y on a tie). Omitted, it is the line's `dir`, or else the axis the line's flow runs along (a line over years spread on x), or else the axis its points spread over more.",
+          },
+          turn: {
+            type: t.enum("start", "center", "end"),
+            default: "center",
+            doc: 'Where on the `bend` axis the elbow crosses: midway between the two points, or at the start\'s or the end\'s own coordinate, which leaves out the leg along `bend` at that end. "start" crosses first and then runs along to the end (d3 `curveStepBefore`), so the links out of one parent share their first leg; "end" runs along first and crosses last (d3 `curveStepAfter`).',
           },
         },
       },
@@ -838,12 +1056,12 @@ export const STRATEGIES = {
       },
     },
   },
-  Bin: {
+  Binning: {
     doc: "The cells a key is binned into. `step`, `thresholds` and `quantiles` cut the line of one field into intervals: the value of `field(x).bin(...)`. `hex` and `voronoi` divide the plane of two fields into polygons: the value of `struct({ x, y }).bin(...)`. Each kind makes cells that do not overlap, and puts each row in the cell its value falls in.",
     kinds: {
       step: {
         doc: "Cells of one width, aligned to multiples of it: a value is in the cell that starts at the largest multiple of the width at or below it. Every value has a cell, whatever the domain.",
-        positional: "size",
+        positional: ["size"],
         params: {
           size: {
             type: t.num({ exclusiveMin: 0, finite: true }),
@@ -854,7 +1072,7 @@ export const STRATEGIES = {
       },
       thresholds: {
         doc: "Cells fitted to the domain of the field in the chart's data, which they cover with both ends included: a value on the last edge falls in the last cell, as in numpy's `histogram` and d3's `bin`.",
-        positional: "thresholds",
+        positional: ["thresholds"],
         params: {
           thresholds: {
             type: t.union(
@@ -868,7 +1086,7 @@ export const STRATEGIES = {
       },
       quantiles: {
         doc: "Cells whose inner edges are quantiles of the field's values in the chart's data (type 7, the default of numpy and d3), with the domain's ends as the outer edges, as in polars' and pandas' `qcut`. Two edges at one value, as many equal values can give, are an error: ask for fewer cells.",
-        positional: "quantiles",
+        positional: ["quantiles"],
         params: {
           quantiles: {
             type: t.union(
@@ -1024,8 +1242,8 @@ export const STRATEGIES = {
       },
     },
   },
-  Place: {
-    doc: "Where a label goes on the mark it labels: the value of `.label()`'s `position` option, beside the position strings. Each kind reads one kind of geometry from the mark's outline and proposes spots in order. The labels of one `.label()` call take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden.",
+  Placement: {
+    doc: "Where a label goes on the mark it labels: the value of `.label()`'s `placement` option, beside the position strings. Each kind reads one kind of geometry from the mark's outline and proposes spots in order. The labels of one `.label()` call take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden.",
     kinds: {
       around: {
         doc: "Around a mark, by screen direction: each spot is at the point of the mark's outline farthest in one direction (on a circle, the circle itself, not its box), just outside it. The default for a dot.",
@@ -1095,22 +1313,283 @@ export const STRATEGIES = {
       },
     },
   },
+  Legend: {
+    doc: "What a field's legend is: the value of the `legend` part of the field's `scales` entry. Each member is an ordinary chart over the field's scale, made once the render has fixed the scale, so it reads the scale and adds nothing to it. Omitted, the member the field's scale draws by default: `ramp` for a gradient, `swatches` for any other color scale, and `bracket` for a length with no origin.",
+    kinds: {
+      swatches: {
+        doc: "One item per value of the field, in the order the plot lays them down the screen, else the scale's: a sample painted through the field's scale, with the value's text beside it. A chart of `domain(field)`.",
+        params: {
+          dir: {
+            type: t.enum("x", "y"),
+            doc: 'The direction the items are laid out in: "y", a column, or "x", a row. Omitted, along the legend block: a column beside the plot, a row above or below it.',
+          },
+          title: legendTitle,
+          mark: {
+            type: t.ref("MarkIR"),
+            doc: "The sample each item is drawn with: a mark over one row of `domain(field)`, which paints itself by the field. Omitted, the plot's own mark, 10 pixels tall: if every mark the field's scale paints is a circle, a circle, and if every one is a line, a short line, painted where the plot's marks are (a `fill` or a `stroke`) and in the fixed style they share (a stroke's width and dash, an opacity, a pattern). For any other mark, or marks of two kinds, a square.",
+          },
+        },
+      },
+      ramp: {
+        doc: "A strip of the field's gradient from the low end of its domain to the high end, with the scale's round ticks beside it. A chart of `domain(field).sample(40)` beside a chart of `domain(field).ticks()`.",
+        params: {
+          dir: {
+            type: t.enum("x", "y"),
+            default: "y",
+            doc: 'The direction the strip runs: "y", up the screen with its ticks on its right, or "x", along it with its ticks below.',
+          },
+          title: legendTitle,
+        },
+      },
+      bracket: {
+        doc: "One round amount of a length with no origin, such as a streamgraph's thickness, drawn as a bracket of that length through the field's scale, with the amount's text.",
+        params: {
+          title: {
+            type: t.union(t.string, t.literal(false)),
+            doc: 'A line of text above the amount, or false for the amount alone. Omitted, the measure\'s name follows the amount, as in "2000 count".',
+          },
+        },
+      },
+    },
+  },
+  Baseline: {
+    doc: "Where a stack or a spread puts its own 0, the point its parent lines up with other baselines: the value of the `baseline` option of `stack` and `spread`. On a spread the start is its first child's start, the end its last child's end, and the gaps between children are part of the way; a spread's baseline only places it. For a stack, the parts are laid end to end from the start of the stack (the first part's tail) to its end (the last part's head), and the baseline is a place on that chain. With `start`, `end` and `at`, the stack's 0 is data 0, and a position on its axis is an amount from 0. With `middle` and `wiggle` it is not: a position on the stack's axis is no amount, and its axis shows only differences. The 0 is still the stack's baseline, which its parent lines up.",
+    kinds: {
+      start: {
+        doc: "The start of the stack, where its first part's tail is. The default.",
+        params: {},
+      },
+      end: {
+        doc: "The end of the stack, where its last part's head is, so the parts lie before 0: bars that grow the other way.",
+        params: {},
+      },
+      middle: {
+        doc: "Halfway from the start of the stack to its end, so the stack is centered on its baseline (d3's `stackOffsetSilhouette`).",
+        params: {},
+      },
+      wiggle: {
+        doc: "A baseline that moves along the cross axis to keep the bands as flat as it can: at each place, the slope of the baseline cancels the average slope of the middles of the parts, weighted by their thickness (d3's `stackOffsetWiggle`, Byron and Wattenberg 2008). A streamgraph. Over parts that are boxes it is `start`. Not on `spread`.",
+        params: {},
+      },
+      at: {
+        doc: "A point on one part. A part the data lacks is placed by the order of the `by` column (its declared levels) and moves nothing: the baseline falls on the boundary where the part would be. `Trait.diverging()` on the `by` column's unit is this baseline at the midpoint of the order.",
+        positional: ["part", "point"],
+        params: {
+          part: {
+            type: t.union(t.string, t.number),
+            required: true,
+            doc: "The part: a value of the `by` column in a flow, or a child index in the combinator form.",
+          },
+          point: {
+            type: t.union(
+              t.num({ min: 0, max: 1 }),
+              t.enum("start", "middle", "end", "baseline")
+            ),
+            required: true,
+            doc: 'Where on the part: a fraction of the way from its tail to its head (0 is its tail, 1 its head), or one of its anchors, "start", "middle", "end" or "baseline" (its own 0: a bar\'s tail, or the baseline of a nested spread or stack).',
+          },
+        },
+      },
+    },
+  },
+  Font: {
+    doc: "The fonts a unit's values are drawn in: the value of a `scales` entry's `font`. `styles` is a table of named fonts for a unit of levels (TextStyle's caption, label, dataLabel, body, subtitle, title); `modular` is a rule for a numeric or ordered field of unknown depth.",
+    kinds: {
+      styles: {
+        doc: "A table of named fonts, one per value of the unit, beside `base`, the font every entry is filled in from. An entry's size may be em(k), k times the base size, so one base size rescales every style. A table that leaves out an entry, or a field of one, takes it from the Font.styles around it.",
+        positional: ["styles"],
+        params: {
+          styles: {
+            type: t.record(t.ref("FontSpec")),
+            required: true,
+            doc: "The fonts by value, and `base`.",
+          },
+        },
+      },
+      modular: {
+        doc: "A modular scale: the value 0 (or the first level) is drawn at `size` pixels, and each step after it at `ratio` times the step before, never below `min`. For a field nested to a depth not known in advance.",
+        params: {
+          size: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            required: true,
+            doc: "The size of the value 0, or of the first level, in pixels.",
+          },
+          ratio: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            required: true,
+            doc: "How much each step is times the step before: below 1 shrinks, above 1 grows.",
+          },
+          min: {
+            type: t.num({ min: 0, finite: true }),
+            doc: "The smallest size, in pixels. Omitted, no floor.",
+          },
+        },
+      },
+    },
+  },
+  Spacing: {
+    doc: "How far apart `spread` sets its neighbors along `dir`: the value of its `spacing` option, beside a bare amount, which is `Spacing.box(amount)`. Also the `spacing` of `Constraint.distribute`.",
+    kinds: {
+      box: {
+        doc: "A gap between the facing edges of each child's box: the end of one child to the start of the next. The distance between the children depends on their sizes.",
+        positional: ["gap"],
+        params: {
+          gap: {
+            type: t.union(t.num({ finite: true }), t.ref("Length")),
+            required: true,
+            doc:
+              "The gap between facing edges, in pixels. A negative gap overlaps the children." +
+              PERCENT_FR,
+          },
+        },
+      },
+      pitch: {
+        doc: "A fixed distance between the same point on each child: from that point on one child to that point on the next. The distance does not depend on the children's sizes.",
+        positional: ["distance"],
+        params: {
+          distance: {
+            type: t.union(t.num({ finite: true }), t.ref("Length")),
+            required: true,
+            doc: "The distance between the points, in pixels." + PERCENT_FR,
+          },
+          at: {
+            type: t.enum(...ALIGN_ANCHORS),
+            default: "baseline",
+            doc: 'The point on each child: the start of its box, its middle, the end of its box, or its baseline (its local 0). "middle" is center to center.',
+          },
+        },
+      },
+    },
+  },
+  Pattern: {
+    doc: "A paint that repeats a picture, the unit, across the shape it fills or strokes: the value `fill` and `stroke` take beside a color, and a value a `Color.palette` may hold. `repeat` repeats any mark but text; `lines`, `cross`, `dots` and `solid` are named cases of it. A pattern is anchored to the page by default, so it runs unbroken across neighboring shapes that share it, and it is not bent by a coordinate transform.",
+    kinds: {
+      lines: {
+        doc: "Parallel lines.",
+        params: lineParams,
+      },
+      cross: {
+        doc: "Two sets of lines at right angles.",
+        params: lineParams,
+      },
+      dots: {
+        doc: "A grid of dots.",
+        params: {
+          gap: patternGap,
+          r: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            default: 1,
+            doc: "The radius of each dot, in pixels.",
+          },
+          color: patternColor,
+          background: patternBackground,
+          anchor: patternAnchor,
+        },
+      },
+      solid: {
+        doc: "A flat fill of `color`: a plain color as a pattern, so it can sit in a palette of patterns and take its color from a field.",
+        params: {
+          color: patternColor,
+          background: patternBackground,
+          anchor: patternAnchor,
+        },
+      },
+      repeat: {
+        doc: "Any mark but text, repeated (text in a unit is an error until the display list measures text, #1437). The unit is laid out once, in pixels; its ink, strokes included, is one tile, and `spacing` pixels are kept between neighboring copies.",
+        positional: ["unit"],
+        params: {
+          unit: {
+            type: t.ref("MarkIR"),
+            required: true,
+            doc: "The mark to repeat. A field it reads is read from the rows of the mark the pattern paints.",
+          },
+          spacing: {
+            type: t.union(
+              t.num({ min: 0, finite: true }),
+              t.tuple(
+                t.num({ min: 0, finite: true }),
+                t.num({ min: 0, finite: true })
+              )
+            ),
+            default: 0,
+            doc: "Pixels between neighboring copies: one number for both axes, or `[x, y]`.",
+          },
+          angle: {
+            type: t.num({ finite: true }),
+            default: 0,
+            doc: "Degrees the whole repeat is turned, counterclockwise.",
+          },
+          background: patternBackground,
+          anchor: patternAnchor,
+        },
+      },
+    },
+  },
+  Merge: {
+    doc: "How the entries of a value column from two cells of a key combine: the value of a `typed` value's `merge` option, one Merge for every key or a record of them by key name. A key the record does not name sums.",
+    kinds: {
+      sum: {
+        doc: "The sum of the entries. The default. The column's unit must add (`Trait.summable()`, or a unit whose traits are unknown).",
+        params: {},
+      },
+      max: {
+        doc: "The largest entry. The column's values must be ordered: numbers, or ordered levels.",
+        params: {},
+      },
+      min: {
+        doc: "The smallest entry. The column's values must be ordered: numbers, or ordered levels.",
+        params: {},
+      },
+      first: {
+        doc: "The entry of the earliest cell along the key. The key must be ordered: a `Cell` of a cutting of a line, a time, numbers, or a unit with `Trait.ordered()`.",
+        params: {},
+      },
+      last: {
+        doc: "The entry of the latest cell along the key. The key must be ordered, as for `first`.",
+        params: {},
+      },
+      constant: {
+        doc: "The value every cell holds. The rows that agree on every other key must agree on the value, which is checked against the data.",
+        params: {},
+      },
+      mean: {
+        doc: "The mean of the entries. Bare, each cell counts once.",
+        params: {
+          weight: {
+            type: t.string,
+            doc: "A value column of the same table to weight each entry by.",
+          },
+        },
+      },
+      none: {
+        doc: "No combination: combining the entries is an error.",
+        positional: ["reason"],
+        params: {
+          reason: {
+            type: t.enum("overlapping", "holistic"),
+            doc: 'Why, for the error: "overlapping", the same things are in more than one cell; "holistic", the combination needs the raw rows, as a median or a count of distinct values does.',
+          },
+        },
+      },
+    },
+  },
 } satisfies Record<string, StrategyFamily>;
 
-/** The name of a strategy family: `"Tile"`, `"Overlap"`, `"Curve"`,
- *  `"Bin"`, `"Calendar"`, `"Shape"` or `"Place"`. */
+/** The name of a strategy family: `"Effect"`, `"Tiling"`, `"Overlap"`,
+ *  `"Curve"`, `"Binning"`, `"Calendar"`, `"Shape"`, `"Placement"`,
+ *  `"Baseline"`, `"Spacing"`, `"Pattern"` or `"Merge"`. */
 export type StrategyFamilyName = keyof typeof STRATEGIES;
 
-/** The `Bin` kinds by the key they bin: one field, `field(x).bin(b)`, whose
+/** The `Binning` kinds by the key they bin: one field, `field(x).bin(b)`, whose
  *  cells are intervals of a line, or two fields together,
  *  `struct({ x, y }).bin(b)`, whose cells are polygons of the plane. A kind
  *  is valid only on its key. */
-export const BIN_KINDS = {
+export const BINNING_KINDS = {
   field: ["step", "thresholds", "quantiles"],
   struct: ["hex", "voronoi"],
 } as const satisfies Record<
   "field" | "struct",
-  readonly (keyof typeof STRATEGIES.Bin.kinds)[]
+  readonly (keyof typeof STRATEGIES.Binning.kinds)[]
 >;
 
 /** One object type per kind of a strategy family (or per kind in `only`),
@@ -1135,6 +1614,42 @@ function strategyType(
   return t.union(...kindBranches(family, only));
 }
 
+/** A paint a `Color.palette` holds, and a `background`: a color, a
+ *  pattern, or a value of a unit (`Tone("accent")`), drawn with the color
+ *  its scope gives it. */
+const PALETTE_PAINT_OPTIONS = [
+  t.string,
+  t.ref("Pattern"),
+  t.ref("UnitValue"),
+] as const;
+const PALETTE_PAINT = t.union(...PALETTE_PAINT_OPTIONS);
+
+/** A chart's or a layer's `background`: a paint, or the page as a record
+ *  of its paint and its padding. One flat union, so a dict value picks its
+ *  branch among all of them. */
+const BACKGROUND = t.union(
+  ...PALETTE_PAINT_OPTIONS,
+  t.object({
+    fill: {
+      type: PALETTE_PAINT,
+      required: true,
+      doc: 'The page\'s paint: a color, a role such as Tone("background"), or a pattern.',
+    },
+    padding: {
+      type: t.num({ min: 0, finite: true }),
+      default: 0,
+      doc: "Pixels the page reaches past the box on each side. The padding is part of the box.",
+    },
+  })
+);
+
+/** What an `effect` option takes: an `Effect` strategy or a list of them
+ *  applied in order. */
+const EFFECT_TYPE = t.union(
+  t.ref("Effect"),
+  t.array(t.ref("Effect"), { minItems: 1 })
+);
+
 /** Chart-level options: `chart(data, {...})` in JS, `chart(data, **options)`
  *  in Python, `ChartIR.options` on the wire. Mirrors the JS `ChartOptions` in
  *  `gofish-graphics/src/ast/marks/chartBuilder.ts`. The Python generator
@@ -1158,28 +1673,37 @@ export const CHART_OPTIONS: FieldGroup = group({
     type: t.any,
     doc: "Coordinate transform for the whole chart, made by a call in the Coord family: Coord.polar(), Coord.clock(), Coord.wavy(), ...",
   },
-  color: {
-    type: t.any,
-    doc: "Color scale for every mark, made by a call in the Color family: Color.palette(...) or Color.gradient(...).",
-  },
   axes: {
-    type: t.ref("AxesOptions"),
+    type: t.ref("CoordAxesOptions"),
     default: true,
-    doc: "Draw this chart's axes: a boolean for both axes, or per-axis options {x?, y?}. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead.",
+    doc: "Draw this chart's axes: a boolean for both axes, or per-axis options keyed by axis name. It applies at this chart: a nested chart reads its own, and draws only the axes of the domains it owns. A chart that turns an axis off hides it; no chart inside it draws that axis instead. Under a coord, the keys are its coordinates' names (theta and r under Coord.polar() and Coord.clock(), lon and lat under Coord.geo(), a, b and c under Coord.ternary()) or x and y, and an object turns on each axis it leaves out. A coord's axes are drawn only when axes is given (#1110). A chart nested in a coord takes the same keys, the nearest enclosing coord's names or x and y, and the coord draws its axes along the chart's own box, ticked from the chart's data 0.",
+  },
+  grid: {
+    type: t.ref("GridOptions"),
+    default: false,
+    doc: "Under a coord, draw grid lines: lines of constant coordinate at the ticks of each continuous axis, drawn through the coord so they bend with it. A boolean for both coordinates, or one per coordinate keyed by its name. A chart in linear coordinates has no grid lines yet.",
   },
   legend: {
-    type: t.boolean,
-    default: true,
-    doc: "Draw the color legend. Turned off, the marks keep their colors and only the legend is dropped.",
+    type: t.ref("LegendOptions"),
+    doc: "This chart's legend block: false draws none, and { side, align, title } places it; { example } hangs its guides on one example of the chart's mark. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped.",
   },
   padding: {
     type: t.number,
-    default: 30,
-    doc: "Room in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. It has no effect on a chart in linear coordinates.",
+    default: 0,
+    doc: "A margin in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. Under a coordinate space `w` and `h` are the size of its plot, and its axes and labels take their own room around it, so the default is none. It has no effect on a chart in linear coordinates.",
   },
-  schema: {
-    type: t.record(t.any),
-    doc: 'Column types, keyed by column name: a Unit (Unit("USD", { traits: [Trait.summable()] }), Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }), Unit.time() for a time), a unit\'s name ("km²"), or a column record { name, unit }.',
+  background: {
+    type: t.ref("Background"),
+    doc: "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through.",
+  },
+  scales: {
+    type: t.ref("Scales"),
+    default: "shared",
+    doc: 'This chart\'s scales: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by the unit\'s name (a declared unit\'s name, which covers every column in it, or the name of a column in no declared unit, which is its own unit), that states the parts of the unit\'s scale it sets: { rain: { domain: "independent" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette("tableau10") } } gives the color range. { Population: { size: 60 } } draws the top of its domain 60 pixels long, in the chart that owns the domain. A part an entry leaves out is the one around it: a nested chart that states only a `color` draws its own marks in it over the domain around it, and the chart that owns the domain draws one legend entry per range its values are drawn in. A mark takes the nearest statement around it. The keys `discrete` and `continuous` give the color range of every unit that states none: `discrete` a palette for values that are not numbers, `continuous` a gradient for numbers. `discrete` never colors numbers; a column of numbers that wants a palette names itself ({ cyl: { color: Color.palette(...) } }). A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit\'s domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it.',
+  },
+  effect: {
+    type: EFFECT_TYPE,
+    doc: "A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).",
   },
 });
 
@@ -1196,6 +1720,14 @@ export const CHART_OPTIONS: FieldGroup = group({
 export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
   AxisOptions: axisOptions,
   AxisLabelOptions: axisLabelOptions,
+  CoordAxesOptions: {
+    doc: "A chart's or coord layer's axes: a boolean shows or hides every axis; an object sets each axis on its own, keyed by its name (x and y, or under a coord its coordinates' names).",
+    type: t.union(t.boolean, t.record(t.ref("AxisOptions"))),
+  },
+  GridOptions: {
+    doc: "A coord's grid lines: a boolean for every coordinate, or one per coordinate keyed by its name.",
+    type: t.union(t.boolean, t.record(t.boolean)),
+  },
   AxesOptions: {
     doc: "Per-node axis override: a boolean shows or hides both axes; an object sets each axis on its own.",
     type: t.union(
@@ -1206,6 +1738,44 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
       })
     ),
   },
+  Background: {
+    doc: "A chart's or a layer's `background`: a paint (a color, a role such as Tone(\"background\"), or a pattern), or the page as a record { fill, padding }.",
+    type: BACKGROUND,
+  },
+  LegendOptions: {
+    doc: "A chart's legend block: a boolean draws it or not; an object places it. Each field's legend in it is stated in the field's `scales` entry (`legend`).",
+    type: t.union(
+      t.boolean,
+      t.object({
+        side: {
+          type: t.enum("right", "left", "top", "bottom"),
+          doc: "The side of the chart the block is seated past. A block on the top or the bottom lays its legends and their items out in a row.",
+        },
+        align: {
+          type: t.enum("start", "center", "end"),
+          doc: "Where the block, title and example included, sits along its side: start is the top of a side column and the left of a row. Default start.",
+        },
+        title: {
+          type: t.string,
+          doc: "A line of text that heads the block, above its legends and its example.",
+        },
+        example: {
+          type: t.union(t.literal(true), t.ref("LegendExample")),
+          doc: "Hang the guides on one example of the chart's own mark instead of listing them: one of the chart's marks drawn again, at the plot's scales, with each field's guide seated on the part of the mark the field drives. A length gets a bracket along its part with the guide's title and the value read; an area gets the value read beside it and its title above the example; a paint gets its swatches or ramp. Beside the plot the example is under the listed legends. `true` draws the chart's first mark again.",
+        },
+      })
+    ),
+  },
+  LegendExample: {
+    doc: "The example a legend block hangs its guides on (`legend: { example }`): the mark it is.",
+    type: t.object({
+      where: {
+        type: t.record(t.any),
+        doc: "Values that pick the mark to draw again: the first mark whose rows all hold them. Omitted, the chart's first mark. None is an error.",
+      },
+    }),
+  },
+
   AxisInterval: {
     doc: "One axis of a `dims` option as an interval: `size` is a size channel, `min`/`center`/`max` are position channels.",
     type: t.object({
@@ -1261,7 +1831,118 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         type: t.num({ min: 0, finite: true }),
         doc: "Shares of the room the nearest scope divides.",
       },
+      em: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "A font size: this many times the base size of the Font.styles table it is written in.",
+      },
     }),
+  },
+  FontSpec: {
+    doc: "A font, field by field. A field left out is filled in from the font around it: a mark's text style, or a Font.styles table's `base`.",
+    type: t.object({
+      size: {
+        type: t.union(
+          t.num({ exclusiveMin: 0, finite: true }),
+          t.ref("Length")
+        ),
+        doc: "The size in pixels, or em(k) in a Font.styles table: k times the table's base size.",
+      },
+      family: {
+        type: t.string,
+        doc: 'A CSS font family, e.g. "Georgia, serif".',
+      },
+      weight: {
+        type: t.union(t.number, t.string),
+        doc: 'A CSS font weight, e.g. 600 or "bold".',
+      },
+      style: { type: t.string, doc: 'A CSS font style, e.g. "italic".' },
+    }),
+  },
+  Scales: {
+    doc: "A chart's or layer's scales: \"shared\" or \"independent\" for every unit, or one entry per unit, keyed by the unit's name (a declared unit's, or a plain column's), beside the kind keys `discrete` and `continuous`.",
+    type: t.union(
+      t.enum("shared", "independent"),
+      t.record(t.ref("ScaleEntry"))
+    ),
+  },
+  ScaleEntry: {
+    doc: "The parts of one unit's scale a chart states. A part left out is the one around it.",
+    type: t.object({
+      domain: {
+        type: t.union(
+          t.literal("independent"),
+          t.tuple(t.num({ finite: true }), t.num({ finite: true })),
+          t.ref("ExtentDomain")
+        ),
+        doc: "The unit's domain, which the chart then owns, on every channel that reads the unit: \"independent\", what the chart's own marks occupy, rounded as by default (a position outward to its axis's ticks, a color not at all); a pair [low, high], exactly that interval, not rounded (a value past it is drawn past the axis end, and colored as the end); or Domain.extent(), what the chart's own marks occupy, not rounded, and Domain.extent().nice(), rounded outward. Left out, the domain around it.",
+      },
+      color: {
+        type: t.ref("Color"),
+        doc: "The unit's color range, made by a call in the Color family: Color.palette(...) or Color.gradient(...). Under `discrete` a palette, under `continuous` a gradient.",
+      },
+      font: {
+        type: t.ref("Font"),
+        doc: "The unit's font range, made by a call in the Font family: Font.styles(...), a table of named fonts for a unit of levels such as TextStyle, or Font.modular(...), a ratio for a numeric or ordered field. A Font.styles that leaves out a style, or a field of one, takes it from the Font.styles around it. A kind key takes none.",
+      },
+      legend: {
+        // TODO(#1322): a node in the slot has no wire form yet: beside a
+        // Legend member, a MarkIR branch is a second node-holding branch of
+        // the same shape (descriptors.test.ts), so it is JS-only for now.
+        type: t.union(t.literal(false), t.ref("Legend")),
+        doc: "The unit's legend: false for none, or a member of the Legend family (Legend.swatches(), Legend.ramp(), Legend.bracket()). In JS, a node to draw in its place. Omitted, the member its scale's kind draws by default. The chart that owns the unit's scale draws it in its legend block.",
+      },
+      size: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How many pixels long the top of the unit's domain is drawn. It fixes the unit's pixels per unit of data in the chart that owns the unit's domain, so every mark of the unit there is drawn at that scale: a bubble whose area is the top value is that wide, and a bar of the top value is that tall. Other values keep the channel's meaning (an area stays proportional to its value). Without it, the glyphs at points are fit so the largest is 30 pixels wide, and lengths in the plot fill the room the chart is given. Only the chart that owns the domain states it, and a kind key takes none.",
+      },
+    }),
+  },
+  ExtentDomain: {
+    doc: "Domain.extent(): the values a unit's marks occupy under the chart whose `scales` entry states it, on every channel. A bar occupies 0 to its value.",
+    type: t.object({
+      kind: {
+        type: t.literal("extent"),
+        required: true,
+        doc: "The tag that marks an extent.",
+      },
+      rounded: {
+        type: t.boolean,
+        doc: "Set by `.nice()`: round the extent outward, to the ticks of an axis drawn over it, or to about 10 ticks. Omitted, not rounded.",
+      },
+    }),
+  },
+  Color: {
+    doc: "A color scale, as the Color family makes it: a palette, which gives each value a paint, or a gradient over a numeric value.",
+    type: t.union(
+      t.object({
+        _tag: {
+          type: t.literal("palette"),
+          required: true,
+          doc: "The tag that marks a palette.",
+        },
+        values: {
+          type: t.union(
+            t.string,
+            t.array(PALETTE_PAINT),
+            t.record(PALETTE_PAINT)
+          ),
+          required: true,
+          doc: 'A scheme name (`"tableau10"`), a list of paints cycled by index, or a map from each value to its paint. A paint is a color or a pattern.',
+        },
+      }),
+      t.object({
+        _tag: {
+          type: t.literal("gradient"),
+          required: true,
+          doc: "The tag that marks a gradient.",
+        },
+        stops: {
+          type: t.union(t.string, t.array(t.string)),
+          required: true,
+          doc: "A scheme name, or a list of color stops.",
+        },
+      })
+    ),
   },
   ChartOptions: {
     doc: "Chart-level options: chart(data, {...}) in JS, chart(data, **options) in Python.",
@@ -1271,19 +1952,19 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
     doc: "A `dims` entry: a bare channel value (a position) or an interval. A channel value that is an object is tagged (`field(...)`, `datum(...)`), so an untagged object is an interval.",
     type: t.union(t.channel("number", "pos"), t.ref("AxisInterval")),
   },
-  // The cells a key is binned into, by the key (BIN_KINDS). A
-  // `field(x).bin(...)` partition is a Calendar kind or a Bin kind that cuts
+  // The cells a key is binned into, by the key (BINNING_KINDS). A
+  // `field(x).bin(...)` partition is a Calendar kind or a Binning kind that cuts
   // one field's line: one tagged union of both families' kinds.
   Partition: {
-    doc: "The cells `field(x).bin(...)` cuts a field's line into: a Calendar value (Calendar.month, Calendar.hour({ every: 6 })), Bin.step(size), Bin.thresholds(countOrEdges) or Bin.quantiles(countOrProbabilities).",
+    doc: "The cells `field(x).bin(...)` cuts a field's line into: a Calendar value (Calendar.month, Calendar.hour({ every: 6 })), Binning.step(size), Binning.thresholds(countOrEdges) or Binning.quantiles(countOrProbabilities).",
     type: t.union(
       ...kindBranches(STRATEGIES.Calendar),
-      ...kindBranches(STRATEGIES.Bin, BIN_KINDS.field)
+      ...kindBranches(STRATEGIES.Binning, BINNING_KINDS.field)
     ),
   },
-  StructBin: {
-    doc: "The cells `struct({ x, y }).bin(...)` divides the plane of its two fields into: Bin.hex({ radius }) or Bin.voronoi({ seeds }).",
-    type: strategyType(STRATEGIES.Bin, BIN_KINDS.struct),
+  StructBinning: {
+    doc: "The cells `struct({ x, y }).bin(...)` divides the plane of its two fields into: Binning.hex({ radius }) or Binning.voronoi({ seeds }).",
+    type: strategyType(STRATEGIES.Binning, BINNING_KINDS.struct),
   },
   // Each strategy family (`STRATEGIES`) is one entry, under its family name.
   ...Object.fromEntries(
@@ -1298,13 +1979,21 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
  *  authored by hand in schema.ts / jsonSchema.ts and walked by their own
  *  validator walkers. `pyClass` names the Python class that builds a value;
  *  `tag` is the value's `type` field, which tells it apart from the other
- *  branches of a union (validate.ts). */
+ *  branches of a union (validate.ts); `takesList` says a value may be a
+ *  list, which tells it apart from a list branch of an untagged union
+ *  (`hasShapeOf`). */
 export const AUTHORED_REFS: Readonly<
-  Record<string, { pyClass?: string; tag?: string; holdsNodes?: true }>
+  Record<
+    string,
+    { pyClass?: string; tag?: string; holdsNodes?: true; takesList?: true }
+  >
 > = {
   FieldAccessor: { pyClass: "FieldAccessor", tag: "field" },
   StructAccessor: { pyClass: "StructAccessor", tag: "struct" },
+  DistAccessor: { pyClass: "DistAccessor", tag: "dist" },
   ChunkKey: { pyClass: "ChunkKey", tag: "chunk" },
+  DatumValue: { pyClass: "DatumValue", tag: "datum" },
+  UnitValue: { pyClass: "UnitValue", tag: "unitValue" },
   LabelIR: {},
   TranslateIR: {},
   BridgeLambdaSentinel: {},
@@ -1315,7 +2004,12 @@ export const AUTHORED_REFS: Readonly<
   // a check of an authored value (`checkStrategy`) and the Python generator
   // pass it through; the code that reads the nodes checks them, and the
   // serializers write each node as its IR (`Mark.to_dict` in Python).
-  NodeSelectionIR: { holdsNodes: true },
+  NodeSelectionIR: { holdsNodes: true, takesList: true },
+  // One `ref(name)` or `selectAll(name)` (`resolve`'s `from`).
+  SelectRefIR: { holdsNodes: true, tag: "select" },
+  // A mark held as an option's value (`Pattern.repeat`'s unit): in JS and
+  // Python a mark, and on the wire its IR, the form of any mark position.
+  MarkIR: { pyClass: "Mark", holdsNodes: true },
 };
 
 /** The Python class for a named type, if it has one. */
@@ -1329,7 +2023,7 @@ export function refPyClass(name: string): string | undefined {
  * (`"doc"`). A channel takes a literal or a field name; a named type is its
  * Python class when it has one, else the type it stands for. The one
  * difference between the two uses: a strategy family is a namespace, not a
- * type, so the docs name it (`Tile`) and an annotation spells the value it
+ * type, so the docs name it (`Tiling`) and an annotation spells the value it
  * makes (`dict`).
  */
 export function pyType(
@@ -1402,7 +2096,7 @@ const axisDims = (doc: string): FieldSpec => ({
  *  which mean axis 0/1 in every coordinate space, plus the open `dims` bag
  *  keyed by axis name. Included wholesale by marks whose factory spreads a
  *  bare `...fancyDims: FancyDims<MaybeValue<number>>` (rect, ellipse, petal,
- *  text, image, treemap, layer's `Layer(dims, children)` form), and by
+ *  text, image, tile, layer's `Layer(dims, children)` form), and by
  *  circle, which hands them to its ellipse. Marks that destructure a fixed
  *  subset (blank) declare their own fields instead of including this group. */
 export const boxDims: FieldGroup = group({
@@ -1431,22 +2125,28 @@ export const lengthBoxDims: FieldGroup = group({
   h: lengthSize("Height." + PERCENT_FR),
 });
 
+/** The docs of a mark's `fill` and `stroke`, as every mark states them. */
+const FILL_DOC =
+  "Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant.";
+const STROKE_DOC =
+  "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`.";
+
 /** `rect`'s and `region`'s paint group. ellipse/petal/circle support a
  *  different set (ellipse and circle add fillOpacity) and declare their
  *  paint fields directly rather than including this group. */
 export const paint: FieldGroup = group({
-  fill: ch.color("Fill color, or a field name for a color scale."),
-  stroke: ch.color("Stroke color. Defaults to `fill`."),
+  fill: ch.paint(FILL_DOC),
+  stroke: ch.paint(STROKE_DOC),
   strokeWidth: { type: t.number, default: 0, doc: "Stroke width in pixels." },
   opacity: { type: t.number, default: 1, doc: "Opacity, 0 to 1." },
 });
 
-/** The `filter` option every mark and `layer` take: the node's whole drawing
+/** The `effect` option every mark and `layer` take: the node's whole drawing
  *  is filtered as one picture (#1267). */
-export const filtered: FieldGroup = group({
-  filter: {
-    type: t.union(t.ref("Filter"), t.string),
-    doc: 'A filter over this whole drawing: a `Filter` strategy (`Filter.grayscale()`, `Filter.luminanceToAlpha()`) or a raw CSS filter string (`"blur(2px)"`, `"url(#shadow)"`).',
+export const withEffect: FieldGroup = group({
+  effect: {
+    type: EFFECT_TYPE,
+    doc: "A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).",
   },
 });
 
@@ -1466,9 +2166,22 @@ export const SHARED_FIELD_GROUPS: ReadonlyArray<{
   { label: "Paint", fields: paint },
 ];
 
+/** `alignment` of the operators that place neither axis (`group`,
+ *  `layer`): one anchor per axis, the values `Constraint.align` takes on
+ *  one axis. */
+const overlayAlignmentField: FieldGroup = {
+  alignment: {
+    type: t.object({
+      x: { type: t.enum(...ALIGN_ANCHORS) },
+      y: { type: t.enum(...ALIGN_ANCHORS) },
+    }),
+    doc: 'Aligns the children on both axes, one anchor per axis ("start" | "middle" | "end" | "baseline"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there.',
+  },
+};
+
 /** The box fields `spread`, `stack` (a re-tagged `spread({glue: true})`) and
  *  `group` share. `x`/`y` place the operator's box in the parent's space:
- *  `Spread` spreads its `FancyDims` into the box, like treemap's. `w`/`h` are
+ *  `Spread` spreads its `FancyDims` into the box, like `tile`'s. `w`/`h` are
  *  the data-driven operator extent (#4/#20, field/datum-driven cross-axis
  *  sizing). */
 const operatorBoxFields: FieldGroup = group({
@@ -1498,6 +2211,15 @@ const spreadSizeField: FieldGroup = group({
   ),
 });
 
+/** How far apart a chain's neighbors are: `spread`'s `spacing` and
+ *  `Constraint.distribute`'s, one type. A bare amount (pixels, or a length)
+ *  is `Spacing.box(amount)`. */
+const SPACING_TYPE: FieldType = t.union(
+  t.num({ finite: true }),
+  t.ref("Length"),
+  t.ref("Spacing")
+);
+
 /** The options of `enclose`, shared by its bag form and flow step
  *  (LEAF_MARKS.enclose) and its combinator form (COMBINATOR_MARKS.enclose). */
 const ENCLOSE_FIELDS: FieldGroup = group({
@@ -1510,7 +2232,7 @@ const ENCLOSE_FIELDS: FieldGroup = group({
   },
   shape: {
     type: t.ref("Shape"),
-    doc: "The outline, made by a call in the Shape family: Shape.box({rx, ry}) draws the padded bounding box with rounded corners (the default). Shape.oval() draws the smallest-area ellipse around the padded members, rotated to follow them. Shape.fillet({radius, neck, holes}) draws the padded members with every concave corner a circular arc of `radius`, the contour of a bubble treemap. Shape.blob({convexity, connection, neck, holes, separate}) draws a smooth region: the members split into pieces by `connection`, each joined by a spanning tree of tubes and filled up to `convexity` (0 the tree, 1 the padded hull, 2 the oval). Shape.hull() is a blob with convexity 1 and neck 1 (the padded convex hull, rounded), and Shape.spine() is a blob with convexity 0 (the spanning tree of tubes alone); any option overrides the preset. Around a fresh member with no size of its own (a treemap, a region), the outline is the space it is given: Shape.box() is that space (a treemap's Voronoi cell, when it is in one) and Shape.oval() the oval inscribed in it, and the member fills the outline; Shape.fillet() and Shape.blob() are an error there.",
+    doc: "The outline, made by a call in the Shape family: Shape.box({rx, ry}) draws the padded bounding box with rounded corners (the default). Shape.oval() draws the smallest-area ellipse around the padded members, rotated to follow them. Shape.fillet({radius, neck, holes}) draws the padded members with every concave corner a circular arc of `radius`, the contour of a bubble treemap. Shape.blob({convexity, connection, neck, holes, separate}) draws a smooth region: the members split into pieces by `connection`, each joined by a spanning tree of tubes and filled up to `convexity` (0 the tree, 1 the padded hull, 2 the oval). Shape.hull() is a blob with convexity 1 and neck 1 (the padded convex hull, rounded), and Shape.spine() is a blob with convexity 0 (the spanning tree of tubes alone); any option overrides the preset. Around a fresh member with no size of its own (a `tile`, a region), the outline is the space it is given: Shape.box() is that space (a `tile`'s Voronoi cell, when it is in one) and Shape.oval() the oval inscribed in it, and the member fills the outline; Shape.fillet() and Shape.blob() are an error there.",
   },
   avoiding: {
     type: t.ref("NodeSelectionIR"),
@@ -1520,11 +2242,11 @@ const ENCLOSE_FIELDS: FieldGroup = group({
     type: t.num({ min: 0, finite: true }),
     doc: "Pixels kept between the outline and each avoided node, and between a piece of a blob with `separate` and the other pieces' padded members and links. Default: `padding`.",
   },
-  fill: ch.color(
-    "Fill color of the outline, or a field name or accessor for a color scale (constant within the enclosed group)."
+  fill: ch.paint(
+    "Fill paint of the outline: a color, a pattern, or a field name or accessor for a color scale (constant within the enclosed group)."
   ),
-  stroke: ch.color(
-    "Stroke color of the outline, or a field name or accessor for a color scale (constant within the enclosed group). Default a light gray."
+  stroke: ch.paint(
+    "Stroke paint of the outline: a color, a pattern, or a field name or accessor for a color scale (constant within the enclosed group). Default a light gray."
   ),
   strokeWidth: {
     type: t.number,
@@ -1560,10 +2282,6 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         wireOnly: true,
         doc: "Python-bridge handle for the remote callable.",
       },
-      schema: {
-        type: t.record(t.any),
-        doc: "Column types of the result, keyed by column name, as in a chart's schema, e.g. Unit({ domain: Domain.discrete(levels), traits: [Trait.ordered()] }) or Unit.time(). They override the types the result keeps from its input or infers, and convert values (an ISO string in a time column becomes an instant).",
-      },
     },
   }),
 
@@ -1576,8 +2294,9 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         doc: "Local columns holding references to resolve in place.",
       },
       from: {
-        type: t.string,
-        doc: "The `selectAll(layerName)` of a prior layer whose nodes the columns are matched against.",
+        type: t.ref("SelectRefIR"),
+        required: true,
+        doc: "The `selectAll(name)` of a prior layer whose nodes the columns are matched against, with or without a path (`selectAll(name).out`).",
       },
       key: {
         type: t.string,
@@ -1587,12 +2306,12 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
   }),
 
   join: operator("join", {
-    doc: "One-to-many equi-join of the incoming rows against an inlined `right` table on a shared `on` key.",
+    doc: "One-to-many equi-join of the incoming rows against an inlined `right` table on an `on` key.",
     fields: {
       on: {
-        type: t.string,
+        type: t.union(t.string, t.record(t.string)),
         required: true,
-        doc: "Shared key field matched between the incoming rows and `right`.",
+        doc: "The key the rows are matched on: a field both the incoming rows and `right` have, or one `{ left: right }` pair, the incoming rows' field and the `right` table's.",
       },
       right: {
         type: t.array(t.record(t.any)),
@@ -1626,19 +2345,14 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         doc: "Axis to spread along: x, y, or an axis name the enclosing coordinate space declares (polar theta/r, geo lon/lat).",
       },
       spacing: {
-        type: t.union(t.number, t.ref("Length")),
+        type: SPACING_TYPE,
         default: 8,
-        doc: "Gap between children, px. Also `percent(n)`, n percent of the spread's room, or `fr(k)`, k shares of its scope, so the gaps are flexible.",
+        doc: "How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, or `fr(k)`, k shares of its scope, so the gaps are flexible.",
       },
       alignment: {
         type: t.string,
         default: "baseline",
         doc: 'Cross-axis alignment ("start" | "middle" | "end" | "baseline").',
-      },
-      anchor: {
-        type: t.enum("edge", "start", "middle", "end", "baseline"),
-        default: "edge",
-        doc: "Whether spacing is measured between facing edges (edge), or as a fixed pitch between the named anchor point on each child.",
       },
       reverse: {
         type: t.boolean,
@@ -1650,6 +2364,10 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         default: false,
         doc: "Stack semantics: children glued, sizes sum; spacing forced to 0.",
       },
+      baseline: {
+        type: t.ref("Baseline"),
+        doc: "Where the spread puts its own 0, the point its parent lines up, made by a call in the Baseline family: Baseline.start() (its first child's start), Baseline.end() (its last child's end), Baseline.middle() (halfway, gaps included) or Baseline.at(part, point) (a point on one child). Omitted, its 0 is its start. Baseline.wiggle() is for stack only, and an error here. It only places the spread, which draws no data axis along `dir`.",
+      },
       axes: { type: t.ref("AxesOptions") },
       ...operatorBoxFields,
       ...spreadSizeField,
@@ -1657,7 +2375,7 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
   }),
 
   stack: operator("stack", {
-    doc: "`spread({ glue: true })` under its own wire tag — children glued together (touching, no gaps).",
+    doc: "Add the children's data amounts along `dir`: each part starts where the one before it ends, in one data space. Every part needs a data size along `dir`; parts sized in pixels or by their content are laid out with `spread({ spacing: 0 })` instead.",
     fields: {
       by: splitBy(
         "Field to partition rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows. Without `by`, each row is its own group."
@@ -1666,33 +2384,20 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
         type: t.string,
         doc: "Axis to stack along: x, y, or an axis name the enclosing coordinate space declares (polar theta/r, geo lon/lat).",
       },
-      // Real producers pass spread's options through (the JS `stack` is a
-      // literal `Spread({...props, glue: true})` forward, and stories emit
-      // `stack(spacing=2)`), so the wire accepts them and the validator
-      // type-checks them when present — restoring the shared
-      // spread/stack switch-case behavior the descriptor split dropped.
-      spacing: {
-        type: t.number,
-        doc: "Forwarded to the underlying spread. Glue semantics force the effective gap to 0; accepted for spread-parity.",
-      },
-      glue: {
-        type: t.boolean,
-        doc: "Spread-parity passthrough; stack always glues regardless.",
-      },
       alignment: {
         type: t.string,
         default: "baseline",
         doc: 'Cross-axis alignment ("start" | "middle" | "end" | "baseline").',
       },
-      anchor: {
-        type: t.enum("edge", "start", "middle", "end", "baseline"),
-        default: "edge",
-        doc: "Whether spacing is measured between facing edges (edge), or as a fixed pitch between the named anchor point on each child.",
-      },
       reverse: {
         type: t.boolean,
         default: false,
         doc: "Reverse the children's order along dir.",
+      },
+      baseline: {
+        type: t.ref("Baseline"),
+        default: { kind: "start" },
+        doc: "Where the stack puts its own 0, the point its parent lines up: Baseline.start() (the first part's tail), Baseline.end() (the last part's head), Baseline.middle() (halfway between), Baseline.wiggle() (a streamgraph's baseline) or Baseline.at(part, point) (a point on one part). With Trait.diverging() on the `by` column's unit the default is that column's midpoint, and an explicit baseline is an error.",
       },
       axes: { type: t.ref("AxesOptions") },
       ...operatorBoxFields,
@@ -1701,12 +2406,12 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
   }),
 
   group: operator("group", {
-    doc: "Partition rows by `by` into one `layer` of the groups (no layout beyond grouping). Its box takes spread's `x`, `y`, `w` and `h`.",
+    doc: "Partition rows by `by` into one `layer` of the groups, overlaid, and aligned on both axes by `alignment`. Its box takes spread's `x`, `y`, `w` and `h`.",
     fields: {
       by: splitBy(
-        "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows.",
-        true
+        "Field to group rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows. Without `by`, each row is its own group."
       ),
+      ...overlayAlignmentField,
       ...operatorBoxFields,
     },
   }),
@@ -1724,7 +2429,7 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
       yMin: ch.pos("Range form: left/bottom edge, y."),
       yMax: ch.pos("Range form: right/top edge, y."),
       dims: axisDims(
-        "Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span."
+        "Placement by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). A bare value or {center} is the point, {min, max} the span. Under Coord.ternary(), a point is written in all of a, b and c, and divided by their sum."
       ),
       alignment: {
         type: t.string,
@@ -1789,16 +2494,16 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
   }),
 
   // Dual-form like spread/stack/scatter/group/table — also usable as a
-  // low-level combinator mark (see COMBINATOR_MARKS.treemap, which reuses
+  // low-level combinator mark (see COMBINATOR_MARKS.tile, which reuses
   // this field list). Confirmed as a genuine `.flow()` operator by a real
   // Python story (atom/titanic-unit-dots), which is why it's here despite
   // the design doc's audit assuming it was combinator-only — see the note
   // on `OPERATOR_TYPES` in schema.ts.
-  treemap: operator("treemap", {
+  tile: operator("tile", {
     doc: "d3-hierarchy treemap layout over the flow's rows, fare/weight-proportional.",
     fields: {
-      // Both forms take the same `TreemapProps`, which spreads `FancyDims` —
-      // `Treemap` runs the whole bag through `elaborateDims`, so the box's
+      // Both forms take the same `TileProps`, which spreads `FancyDims` —
+      // `TileNode` runs the whole bag through `elaborateDims`, so the box's
       // position (`x`/`y`) and size (`w`/`h`) are both real options. Only
       // `w`/`h` carry channel annotations (`createOperator`'s `channels`), so
       // those two resolve data-driven values; `x`/`y` pass through as literals.
@@ -1806,21 +2511,21 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
       // resolveAliases pass (`deferAxisDims`); each slot infers as its
       // top-level counterpart.
       x: ch.pos(
-        "Left edge of the box the treemap tiles into, in the parent's space (pixels). Omitted, the parent places the treemap."
+        "Left edge of the box the operator tiles into, in the parent's space (pixels). Omitted, the parent places it."
       ),
       y: ch.pos(
-        "Start edge on y (top where y reads top-down, bottom where it grows upward) of the box the treemap tiles into, in the parent's space (pixels). Omitted, the parent places the treemap."
+        "Start edge on y (top where y reads top-down, bottom where it grows upward) of the box the operator tiles into, in the parent's space (pixels). Omitted, the parent places it."
       ),
       w: lengthSize(
-        "Width of the box the treemap tiles into; a number is pixels, a data-driven value scales through the layout. Omitted, the treemap fills the slot its parent allots." +
+        "Width of the box the operator tiles into; a number is pixels, a data-driven value scales through the layout. Omitted, the operator fills the slot its parent allots." +
           PERCENT_FR
       ),
       h: lengthSize(
-        "Height of the box the treemap tiles into; a number is pixels, a data-driven value scales through the layout. Omitted, the treemap fills the slot its parent allots." +
+        "Height of the box the operator tiles into; a number is pixels, a data-driven value scales through the layout. Omitted, the operator fills the slot its parent allots." +
           PERCENT_FR
       ),
       dims: axisDims(
-        "The box the treemap tiles into, by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
+        "The box the operator tiles into, by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}."
       ),
       by: splitBy(
         "Field to partition rows by (like spread/group); also accepts a field(...) accessor carrying domain ops (sort/reverse/bin/dropNulls), or chunk(size) to group consecutive rows. Without `by`, each row is its own group."
@@ -1833,17 +2538,17 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
       padding: {
         type: t.number,
         default: 0,
-        doc: "Inset around the outer edge of the treemap, in pixels.",
+        doc: "Inset around the outer edge of the tiled box, in pixels.",
       },
       round: {
         type: t.boolean,
         default: true,
-        doc: "Round pixel positions and sizes. Applies to the rectangular tilings; Tile.voronoi cells are not rounded.",
+        doc: "Round pixel positions and sizes. Applies to the rectangular tilings; Tiling.voronoi cells are not rounded.",
       },
-      tile: {
-        type: t.ref("Tile"),
+      tiling: {
+        type: t.ref("Tiling"),
         default: { kind: "squarify" },
-        doc: "The tiling strategy, made by a call in the Tile family: Tile.squarify({ ratio? }), Tile.slice(), Tile.dice(), Tile.binary(), or Tile.voronoi({ seed? }). The first four are d3-hierarchy's tiling methods and need a rectangular region: inside a Voronoi cell or an oval they are an error. Tile.voronoi tiles any convex region, so it can sit inside a Voronoi cell.",
+        doc: "The tiling strategy, made by a call in the Tiling family: Tiling.squarify({ ratio? }), Tiling.slice(), Tiling.dice(), Tiling.binary(), or Tiling.voronoi({ seed? }). The first four are d3-hierarchy's tiling methods and need a rectangular region: inside a Voronoi cell or an oval they are an error. Tiling.voronoi tiles any convex region, so it can sit inside a Voronoi cell.",
       },
       sort: {
         type: t.enum("asc", "desc", "none"),
@@ -1874,9 +2579,14 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
     doc: "Divide the space into the cells of a binned key, and give each group its cell. Each cell sits at its true place on one continuous scale, so a cell's width follows its width in data, and an empty cell keeps its place. A mark with no size of its own fills its cell, and a mark with a size of its own is centered in it.",
     fields: {
       by: {
-        type: t.union(t.ref("FieldAccessor"), t.ref("StructAccessor")),
+        type: t.union(
+          t.string,
+          t.ref("FieldAccessor"),
+          t.ref("StructAccessor"),
+          t.ref("DistAccessor")
+        ),
         required: true,
-        doc: "A key that has a region: a binned field whose cells lie on the line, whose cells divide the axis `dir`: field(x).bin(p) with p Bin.step(size), Bin.thresholds(countOrEdges), Bin.quantiles(countOrProbabilities), or a Calendar level that is a part of nothing (Calendar.year, Calendar.week); a product that starts with one, field(x).bin([Calendar.year, Calendar.month]); or a chain that starts with one, field(x).bin(Calendar.year).bin(Calendar.month). A part of a cycle (field(x).bin(Calendar.month), the month of the year) has no one region on the time line and is an error. Or one binned field per axis, { x: field(a).bin(p), y: field(b).bin(q) }, whose cells divide both axes into rectangles; this is the partition on x, then the partition on y, and it is written as those two partitions. Or two fields binned together, struct({ x: a, y: b }).bin(Bin.hex({ radius })) or .bin(Bin.voronoi({ seeds })), whose cells are polygons over both axes. A plain field, or a struct with no bin, has no region and is an error.",
+        doc: "A key that has a region: a binned field whose cells lie on the line, whose cells divide the axis `dir`: field(x).bin(p) with p Binning.step(size), Binning.thresholds(countOrEdges), Binning.quantiles(countOrProbabilities), or a Calendar level that is a part of nothing (Calendar.year, Calendar.week); a product that starts with one, field(x).bin([Calendar.year, Calendar.month]); or a chain that starts with one, field(x).bin(Calendar.year).bin(Calendar.month); or the name of a column typed Cell(p) (typed), which is already binned by p. A part of a cycle (field(x).bin(Calendar.month), the month of the year) has no one region on the time line and is an error. Or one binned field per axis, { x: field(a).bin(p), y: field(b).bin(q) }, whose cells divide both axes into rectangles; this is the partition on x, then the partition on y, and it is written as those two partitions. Or two fields binned together, struct({ x: a, y: b }).bin(Binning.hex({ radius })) or .bin(Binning.voronoi({ seeds })), whose cells are polygons over both axes. Or a distribution binned into cells, with p Binning.step, Binning.thresholds or Binning.quantiles: d.bin(p) with d a Dist family, or field(x).bin(p) where the column holds a distribution (after derive(kde(x))). Its cells are those of p over the interval its density is drawn over, Binning.quantiles(n) at its own quantiles; each cell's group holds every row, and the distribution in it is the whole one restricted to the cell (field(x).density(), d.density()). In a cell of a field's line, a ribbon or line through the rows over the field is the whole group's restricted to the cell too, so the cells of one curve meet. A field that is neither binned nor typed Cell(p), or a struct with no bin, has no region and is an error.",
       },
       dir: {
         type: t.string,
@@ -1908,11 +2618,11 @@ const COMPOSITE_BLEND: FieldSpec = {
 /** The paint of a compositing operator's result: given a `fill` or a
  *  `stroke`, the result is one new shape in it. */
 const COMPOSITE_PAINT = {
-  fill: ch.color(
-    "Fill color of the result, or a field name or accessor for a color scale. Given, the result is one new shape in this paint, and the operands give shape only. Default none when `stroke` is given."
+  fill: ch.paint(
+    "Fill paint of the result: a color, a pattern, or a field name or accessor for a color scale. Given, the result is one new shape in this paint, and the operands give shape only. Default none when `stroke` is given."
   ),
-  stroke: ch.color(
-    "Stroke color of the result's outline, or a field name or accessor for a color scale. Default none. It needs an exact outline, which only `intersect` has: both operands must trace their shape in opaque paint (a rect, ellipse, polygon, ribbon, area or region, or a ref to one; not an image, a text or a group), and at least one of them must be convex. Otherwise it is an error."
+  stroke: ch.paint(
+    "Stroke paint of the result's outline: a color, a pattern, or a field name or accessor for a color scale. Default none. It needs an exact outline, which only `intersect` has: both operands must trace their shape in opaque paint (a rect, ellipse, polygon, ribbon, area or region, or a ref to one; not an image, a text or a group), and at least one of them must be convex. Otherwise it is an error."
   ),
   strokeWidth: {
     type: t.number,
@@ -1929,7 +2639,7 @@ const COMPOSITE_PAINT = {
 export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
   rect: leafMark("rect", {
     doc: "A rectangle. Box geometry via the shared dims channels.",
-    include: [lengthBoxDims, paint, filtered],
+    include: [lengthBoxDims, paint, withEffect],
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
       rx: {
@@ -1965,7 +2675,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
 
   circle: leafMark("circle", {
     doc: "A circle: an ellipse locked to a 1:1 aspect ratio, with the same box dimensions. Its size is set by at most one of r, area, w, or h and applies to both axes; with none, the circle fills the space it is given.",
-    include: [boxDims, filtered],
+    include: [boxDims, withEffect],
     fields: {
       r: ch.size(
         "Radius. The diameter is 2r for a number (pixels), a field name, or an accessor alike. Pass at most one of r, area, w, and h."
@@ -1973,8 +2683,8 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       area: ch.area(
         "Area. A number is square pixels. A field name or an accessor is data, summed over the mark's rows, and the circle's area is proportional to it, so its radius grows with the square root. Pass at most one of r, area, w, and h."
       ),
-      fill: ch.color("Fill color, or a field name for a color scale."),
-      stroke: ch.color("Stroke color. Defaults to `fill`."),
+      fill: ch.paint(FILL_DOC),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2000,10 +2710,10 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
 
   ellipse: leafMark("ellipse", {
     doc: "An ellipse. Box geometry via the shared dims channels; paint is `paint` plus fillOpacity.",
-    include: [lengthBoxDims, filtered],
+    include: [lengthBoxDims, withEffect],
     fields: {
-      fill: ch.color("Fill color, or a field name for a color scale."),
-      stroke: ch.color("Stroke color. Defaults to `fill`."),
+      fill: ch.paint(FILL_DOC),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2027,10 +2737,10 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
 
   petal: leafMark("petal", {
     doc: "A polar-only wedge/petal shape (Petal.tsx). Box geometry via the shared dims channels.",
-    include: [boxDims, filtered],
+    include: [boxDims, withEffect],
     fields: {
-      fill: ch.color("Fill color, or a field name for a color scale."),
-      stroke: ch.color("Stroke color. Defaults to `fill`."),
+      fill: ch.paint(FILL_DOC),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2045,7 +2755,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
 
   text: leafMark("text", {
     doc: "A text label. Box geometry via the shared dims channels positions the text anchor.",
-    include: [boxDims, filtered],
+    include: [boxDims, withEffect],
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
       text: {
@@ -2054,28 +2764,20 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Text content (raw channel — a literal, field name, or accessor).",
       },
       fill: {
-        ...ch.color("Fill color, or a field name for a color scale."),
+        ...ch.paint(FILL_DOC),
         default: "black",
       },
-      stroke: ch.color("Stroke color."),
+      stroke: ch.paint(
+        "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`."
+      ),
       strokeWidth: {
         type: t.number,
         default: 0,
         doc: "Stroke width in pixels.",
       },
-      fontSize: { type: t.number, default: 12, doc: "Font size in pixels." },
-      fontFamily: {
-        type: t.string,
-        default: "system-ui, sans-serif",
-        doc: "Font family.",
-      },
-      fontStyle: {
-        type: t.string,
-        doc: 'Raw CSS font-style (e.g. "italic").',
-      },
-      fontWeight: {
-        type: t.union(t.number, t.string),
-        doc: 'CSS font-weight (e.g. 300, 700, "bold").',
+      font: {
+        type: t.union(t.channel("string", "font"), t.ref("FontSpec")),
+        doc: 'The text\'s font: a text style (TextStyle("title")), a field name or accessor whose value the field\'s `font` range maps (a `scales` entry\'s Font.modular or Font.styles), or a literal font ({ size: 14, family: "Georgia, serif", weight: 600, style: "italic" }). A field the font leaves out is filled in from TextStyle("body"). Omitted, TextStyle("body"): 12 pixels, system-ui, in the default theme.',
       },
       debugBoundingBox: {
         type: t.boolean,
@@ -2097,7 +2799,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
 
   image: leafMark("image", {
     doc: "An embedded raster/SVG image. Box geometry via the shared dims channels.",
-    include: [lengthBoxDims, filtered],
+    include: [lengthBoxDims, withEffect],
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
       href: { type: t.string, required: true, doc: "Image URL or data URI." },
@@ -2116,7 +2818,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
 
   polygon: leafMark("polygon", {
     doc: "A closed polygon defined by local-coordinate points (in the frame the polygon sits in: top-down on a plain canvas, upward inside a continuous y), given literally or read from a field. No dims channels — the bbox is computed from `points`.",
-    include: [filtered],
+    include: [withEffect],
     fields: {
       points: {
         type: t.union(t.array(t.tuple(t.number, t.number)), t.string),
@@ -2124,10 +2826,10 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         doc: "Vertex list, at least 3 points — either a literal ring, or the name of a field holding one ring per row (which is how one mark draws a whole basemap).",
       },
       fill: {
-        ...ch.color("Fill color, or a field name for a color scale."),
+        ...ch.paint(FILL_DOC),
         default: "black",
       },
-      stroke: ch.color("Stroke color. Defaults to `fill`."),
+      stroke: ch.paint(STROKE_DOC),
       strokeWidth: {
         type: t.number,
         default: 0,
@@ -2162,9 +2864,24 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
     },
   }),
 
+  legend: leafMark("legend", {
+    doc: "`legend(field, legend?)`: the legend of a color field, as a node to place by hand: the one its `scales` entry states, else the one its scale draws. The chart's own legend block does not draw it again.",
+    fields: {
+      field: {
+        type: t.string,
+        required: true,
+        doc: "A key of `scales`: a declared unit's name, or the name of a column in no declared unit.",
+      },
+      legend: {
+        type: t.ref("Legend"),
+        doc: "A member of the `Legend` family. Omitted, the one the field's `scales` entry states, else `Legend.ramp()` for a gradient and `Legend.swatches()` for a palette.",
+      },
+    },
+  }),
+
   region: leafMark("region", {
-    doc: "Draws the cell it is in, such as a partition's cell. It has no size or position of its own: on each axis where it is in a cell, it is that cell, placed by its data through the partition's scale, and on an axis where it is in no cell, it fills the space it is given. It draws the cell's outline when the cell has one (a hexagon of Bin.hex, a cell of Bin.voronoi), and a rectangle otherwise.",
-    include: [paint, filtered],
+    doc: "Draws the cell it is in, such as a partition's cell. It has no size or position of its own: on each axis where it is in a cell, it is that cell, placed by its data through the partition's scale, and on an axis where it is in no cell, it fills the space it is given. It draws the cell's outline when the cell has one (a hexagon of Binning.hex, a cell of Binning.voronoi), and a rectangle otherwise.",
+    include: [paint, withEffect],
     fields: {
       inset: {
         type: t.number,
@@ -2179,18 +2896,18 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
   }),
 
   line: leafMark("line", {
-    doc: "Center-mode connector — the path between the centers of consecutive marks (the drop-in for the removed `connect`). Bag form over a ref array, or pairwise `{from, to}` form over rows with two ref columns.",
-    include: [filtered],
+    doc: "A path. Given `x` and `y`, the shape form: the mark owns its rows and draws one path per group through them, sorted by `x`. Without them, the connector form: the path between the centers of consecutive marks another flow placed, in bag form over a ref array, or pairwise `{from, to}` form over rows with two ref columns.",
+    include: [withEffect],
     fields: {
       // Center mode paints `fill: "none"` on the path (connect.tsx's
       // `mode === "center" ? "none" : ...`), but `fill` is still the channel the
-      // color scale reads (`color: isValue(fill) ? fill : stroke`) and the
+      // color scale reads (`paintSeed(fill, stroke)` in band.tsx) and the
       // stroke's fallback (`stroke ?? fill ?? "black"`).
-      fill: ch.color(
+      fill: ch.paint(
         "A line's path is never filled. `fill` is the channel the shared color scale reads: a field name or an accessor colors each line by group (it must be constant within the line), and it is the line color when `stroke` is omitted."
       ),
-      stroke: ch.color(
-        "Line color, or a field name or accessor for a color scale (constant within the line). Defaults to `fill`."
+      stroke: ch.paint(
+        "Line paint: a color, a pattern, or a field name or accessor for a color scale (constant within the line). Defaults to `fill`."
       ),
       strokeWidth: {
         type: t.number,
@@ -2209,9 +2926,12 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       },
       curve: {
         type: t.ref("Curve"),
-        doc: 'Screen-space path shape, made by a call in the Curve family: Curve.linear(), Curve.step(), Curve.monotone(), Curve.smooth(), Curve.catmullRom(), Curve.bezier(), Curve.orthogonal({bend}), Curve.arc({direction}) or Curve.perfectArrows({bow, ...}). Curve.step(), Curve.linear(), Curve.monotone() and Curve.smooth() are read over the parameter of the run, from the least to the most smooth. Curve.step() holds every value that depends on the ordering field until the next point, then jumps: a staircase when the ordering field is an axis (a line chart over years), and straight jumps between the points when it is not (a connected scatter plot). Curve.monotone() is piecewise monotone: between two neighboring points each coordinate only rises or only falls, so the curve never goes past either point. It does not make the whole line monotone: the line still turns where the data turns, and the turn sits exactly on the data point. For a path in x and y (a connected scatter plot) this holds for x and y separately, over the ordering field. It is the same curve as d3 curveMonotoneX and Vega-Lite interpolate "monotone". Curve.smooth() rounds a peak a little past its point, but keeps a run of equal values flat. Curve.catmullRom() is a centripetal Catmull-Rom through the points on screen. It can overshoot between points, and it is not used when reading values over time (a mark moving along the run follows a data-space curve). Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else Curve.linear().',
+        doc: 'Screen-space path shape, made by a call in the Curve family: Curve.linear(), Curve.step(), Curve.monotone(), Curve.smooth(), Curve.catmullRom(), Curve.bezier({bend}), Curve.orthogonal({bend, turn}), Curve.arc({direction}) or Curve.perfectArrows({bow, ...}). Curve.step(), Curve.linear(), Curve.monotone() and Curve.smooth() are read over the parameter of the run, from the least to the most smooth. Curve.step() holds every value that depends on the ordering field until the next point, then jumps: a staircase when the ordering field is an axis (a line chart over years), and straight jumps between the points when it is not (a connected scatter plot). Curve.monotone() is piecewise monotone: between two neighboring points each coordinate only rises or only falls, so the curve never goes past either point. It does not make the whole line monotone: the line still turns where the data turns, and the turn sits exactly on the data point. For a path in x and y (a connected scatter plot) this holds for x and y separately, over the ordering field. It is the same curve as d3 curveMonotoneX and Vega-Lite interpolate "monotone". Curve.smooth() rounds a peak a little past its point, but keeps a run of equal values flat. Curve.catmullRom() is a centripetal Catmull-Rom through the points on screen. It can overshoot between points, and it is not used when reading values over time (a mark moving along the run follows a data-space curve). Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else Curve.linear(). The shape form reads its curve over x, so it takes Curve.linear(), Curve.step(), Curve.monotone() or Curve.smooth(), and Curve.monotone() when omitted.',
       },
-      dir: { type: t.enum("x", "y"), doc: "Connection axis." },
+      dir: {
+        type: t.enum("x", "y"),
+        doc: "Connection axis. Omitted, a Curve.bezier() and a Curve.orthogonal() run along the axis the line's flow orders it on (a line over years spread on x), or else the axis its points spread over more (y on a tie), or x in a space whose axes are in different units.",
+      },
       source: {
         type: t.any,
         doc: "Anchor-mode start point: a normalized [fx, fy] on the mark's bbox, or a start/middle/end keyword.",
@@ -2245,18 +2965,24 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         ...ch.size(),
         doc: "Blank-fusion anchor key — see `emX`. Ignored by `line` itself.",
       },
+      x: ch.pos(
+        "Shape form: each row's x, a numeric or time column, a field expression, or an accessor. The path runs through the rows sorted by x, read between them as `curve` says; two rows of one group at one x are an error. Needs `y`."
+      ),
+      y: ch.pos(
+        "Shape form: each row's y, a position on the y axis. Needs `x`."
+      ),
     },
   }),
 
   ribbon: leafMark("ribbon", {
-    doc: "Edge-mode connector — a filled band between the facing edges of consecutive marks (areas, streamgraphs, sankey ribbons).",
-    include: [filtered],
+    doc: "A filled band. Given `x` (with `h`) or `y` (with `w`), the shape form: the mark owns its rows and draws one band per group, from its baseline to `h` at each row's `x` (or to `w` at each row's `y`), sorted by it. Without them, the connector form: a band between the facing edges of consecutive marks another flow placed (sankey ribbons, bands between bars).",
+    include: [withEffect],
     fields: {
-      fill: ch.color(
-        "Fill color of the band, or a field name or accessor for a color scale (constant within the band). Omitted, the band takes the color of the marks it connects."
+      fill: ch.paint(
+        "Fill paint of the band: a color, a pattern, or a field name or accessor for a color scale (constant within the band). Omitted, the band takes the color of the marks it connects."
       ),
-      stroke: ch.color(
-        "Stroke color of the band's outline, or a field name or accessor for a color scale (constant within the band)."
+      stroke: ch.paint(
+        "Stroke paint of the band's outline: a color, a pattern, or a field name or accessor for a color scale (constant within the band)."
       ),
       strokeWidth: {
         type: t.number,
@@ -2272,7 +2998,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       dir: { type: t.enum("x", "y"), doc: "Connection axis." },
       curve: {
         type: t.ref("Curve"),
-        doc: 'Screen-space band-edge shape, made by a call in the Curve family: Curve.linear(), Curve.bezier(), Curve.step(), Curve.monotone(), Curve.smooth() or Curve.catmullRom(). Curve.step() steps both edges, as a stepped area does. Curve.monotone() is piecewise monotone: between two neighboring points each edge only rises or only falls, so it never goes past either point, though the band still turns where the data turns (d3 curveMonotoneX, Vega-Lite interpolate "monotone"); Curve.smooth() is a rounder reading over the same parameter, and can go a little past a point; Curve.catmullRom() is a centripetal Catmull-Rom on screen and can overshoot. Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else a Curve.bezier() band.',
+        doc: 'Screen-space band-edge shape, made by a call in the Curve family: Curve.linear(), Curve.bezier(), Curve.step(), Curve.monotone(), Curve.smooth() or Curve.catmullRom(). Curve.step() steps both edges, as a stepped area does. Curve.monotone() is piecewise monotone: between two neighboring points each edge only rises or only falls, so it never goes past either point, though the band still turns where the data turns (d3 curveMonotoneX, Vega-Lite interpolate "monotone"); Curve.smooth() is a rounder reading over the same parameter, and can go a little past a point; Curve.catmullRom() is a centripetal Catmull-Rom on screen and can overshoot. Omitted, it is Curve.monotone() on a homogeneous continuous connection axis, else a Curve.bezier() band. The shape form reads its curve over x (or y), so it takes Curve.linear(), Curve.step(), Curve.monotone() or Curve.smooth(), and Curve.monotone() when omitted.',
       },
       from: { type: t.string },
       to: { type: t.string },
@@ -2290,18 +3016,28 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
       },
       w: {
         ...ch.size(),
-        doc: "Blank-fusion anchor key — see `emX`. Ignored by `ribbon` itself.",
+        doc: "Shape form with `y`: the band's width at each row, an amount from its baseline (negative values extend the other way). Connector form: a blank-fusion anchor key (see `emX`), ignored by `ribbon` itself.",
       },
       h: {
         ...ch.size(),
-        doc: "Blank-fusion anchor key — see `emX`. Ignored by `ribbon` itself.",
+        doc: "Shape form with `x`: the band's height at each row, an amount from its baseline (negative values extend below it), so a stack can place it. Connector form: a blank-fusion anchor key (see `emX`), ignored by `ribbon` itself.",
+      },
+      x: ch.pos(
+        "Shape form: each row's x, a numeric or time column, a field expression, or an accessor. The band runs through the rows sorted by x, read between them as `curve` says; two rows of one group at one x are an error. Needs `h`."
+      ),
+      y: ch.pos(
+        "Shape form: each row's y, for a band that runs up the y axis. Needs `w`."
+      ),
+      inset: {
+        type: t.number,
+        doc: "Shape form: pixels the band is drawn in by from each end of its parameter, so the bands in the cells of a partition are drawn apart. Its values are not drawn in: the band stays on the baseline its data gives it, as a bar's data height is never inset. It changes only what is drawn: the band's box is the same. Not allowed on the connector form.",
       },
     },
   }),
 
   enclose: leafMark("enclose", {
-    doc: "Draw an outline around a set of nodes, under them: their padded bounding box (`Shape.box()`, the default), the smallest ellipse around them (`Shape.oval()`), the padded members with arc corners (`Shape.fillet()`), or a smooth region (`Shape.blob()`, `Shape.hull()`, `Shape.spine()`), kept out of the nodes in `avoiding`. Combinator form `enclose(opts, children)`: fresh children are laid out as `layer` lays them out, and `ref(...)` children are enclosed where they already are. Bag form over a ref array (`chart(selectAll(name)).mark(enclose(opts))`), one outline per group when the flow groups the refs. Flow-step form `.flow(..., enclose(opts), ...)`: an outline around each group's subtree, laid out with it, so the operator above packs or places the outlined group and an outer `enclose` hugs this outline; in a chart's `operators`, its IR is this mark's.",
-    include: [filtered],
+    doc: "Draw an outline around a set of nodes, under them: their padded bounding box (`Shape.box()`, the default), the smallest ellipse around them (`Shape.oval()`), the padded members with arc corners (`Shape.fillet()`), or a smooth region (`Shape.blob()`, `Shape.hull()`, `Shape.spine()`), kept out of the nodes in `avoiding`. Combinator form `enclose(opts, children)`: fresh children are laid out in the box it is handed less `padding` on each side, with their baselines at its origin, which it passes up unchanged (the outline reaches one `padding` past each edge of the members' box), and `ref(...)` children are enclosed where they already are. Bag form over a ref array (`chart(selectAll(name)).mark(enclose(opts))`), one outline per group when the flow groups the refs. Flow-step form `.flow(..., enclose(opts), ...)`: an outline around each group's subtree, laid out with it, so the operator above packs or places the outlined group and an outer `enclose` hugs this outline; in a chart's `operators`, its IR is this mark's.",
+    include: [withEffect],
     fields: ENCLOSE_FIELDS,
     flowStep: true,
   }),
@@ -2319,6 +3055,9 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
 // a dedicated combinator-only construct. `options` on the wire is what these
 // field lists describe (nested, unlike operator fields which spread flat).
 // ---------------------------------------------------------------------------
+
+/** An operator's fields without its data split, for its combinator form. */
+const withoutBy = ({ by: _by, ...fields }: FieldGroup): FieldGroup => fields;
 
 export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
   spread: combinatorMark("spread", {
@@ -2345,32 +3084,65 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
   scatter: combinatorMark("scatter", {
     fields: resolveFields(OPERATORS.scatter),
   }),
-  group: combinatorMark("group", { fields: resolveFields(OPERATORS.group) }),
-  table: combinatorMark("table", { fields: resolveFields(OPERATORS.table) }),
+  // `by` splits the data in the operator form only: a combinator's children
+  // are already given, and its layout never reads `by`.
+  group: combinatorMark("group", {
+    fields: withoutBy(resolveFields(OPERATORS.group)),
+  }),
+  table: combinatorMark("table", {
+    fields: withoutBy(resolveFields(OPERATORS.table)),
+  }),
 
   layer: combinatorMark("layer", {
     doc: "Compose children on the same canvas at (0, 0) unless placed by constraints. Also accepts explicit box dims when given a self-scaling size.",
-    include: [lengthBoxDims, filtered],
+    include: [lengthBoxDims, withEffect],
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
+      ...overlayAlignmentField,
+      w: lengthSize(
+        "Width of the layer's box: pixels, or a field name sizing it from data, as on spread." +
+          PERCENT_FR
+      ),
+      h: lengthSize(
+        "Height of the layer's box: pixels, or a field name sizing it from data, as on spread." +
+          PERCENT_FR
+      ),
       // A real `layer` option, not a chart-only one: `layer({ coord }, children)`
       // makes the layer the `coord` transform's box (layer.tsx's
       // `options.coord !== undefined` branch), and the deserializer resolves a
-      // coord config out of the combinator options (`resolveOptions` in
+      // coord config out of the combinator options (`resolveCoordOption` in
       // serialize/fromJSON.ts). `axes` and `padding` go to that space, so they
       // are options of the coord-bearing form only (a plain layer ignores them).
       coord: {
         type: t.any,
         doc: "Coordinate transform (`Coord.polar()`, `Coord.clock()`, `Coord.wavy()`, ...) the children are drawn in. Given one, the layer becomes that coordinate boundary.",
       },
+      scales: {
+        type: t.ref("Scales"),
+        default: "shared",
+        doc: "This layer's scales, as a chart's `scales`: an entry's `domain` (\"independent\", a pair [low, high], or Domain.extent()) makes the layer own that unit's domain, take it over its own children only unless it states it, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range.",
+      },
       axes: {
-        type: t.ref("AxesOptions"),
-        doc: "Draw the coordinate axes of this layer's `coord`. Ignored on a layer with no `coord`.",
+        type: t.ref("CoordAxesOptions"),
+        doc: "Draw the axes of this layer's `coord`, keyed by its coordinates' names (theta and r under Coord.polar()) or x and y, or of the scales it owns (`scales`). Ignored on a layer with neither.",
+      },
+      grid: {
+        type: t.ref("GridOptions"),
+        default: false,
+        doc: "Draw grid lines of this layer's `coord`: lines of constant coordinate at each continuous axis's ticks. A boolean, or one per coordinate keyed by its name. Ignored on a layer with no `coord`.",
+      },
+      legend: {
+        type: t.ref("LegendOptions"),
+        doc: "The legend block of the color scales this layer owns (`scales`), as a chart's `legend`. Ignored on a layer that owns none.",
       },
       padding: {
         type: t.number,
-        default: 30,
-        doc: "Pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`.",
+        default: 0,
+        doc: "A margin in pixels the content of this layer's `coord` keeps from the edge of its box (a polar space's outer radius is half the shorter side less this). Ignored on a layer with no `coord`.",
+      },
+      background: {
+        type: t.ref("Background"),
+        doc: "The page under the layer's whole box, the axes and legend it draws included, as a chart's `background`: a color, a role such as Tone(\"background\"), read in the layer's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the layer's box. Omitted, the layer has no page.",
       },
       transform: {
         type: t.object({
@@ -2385,7 +3157,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
       },
       box: {
         type: t.boolean,
-        doc: 'True renders this as a coordinate-space transparent "box" boundary rather than a plain layer.',
+        doc: "True draws the children in pixels, not bent by an enclosing coordinate space. Inside one, the box is placed as a text is: the point its position names (its start on an axis where it has `x` or `y`, its center on an axis where it has neither) goes through the transform, and the box keeps its size and stays upright.",
       },
     },
   }),
@@ -2393,6 +3165,22 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
   enclose: combinatorMark("enclose", {
     doc: "Low-level combinator form of `enclose`: the outline around the given children. Same fields as the bag form (LEAF_MARKS.enclose).",
     fields: resolveFields(LEAF_MARKS.enclose),
+  }),
+
+  attach: combinatorMark("attach", {
+    doc: "Lay marks out along an edge of a mark. The first child is the mark: it is laid out alone, and makes the space. The others are laid out along its edge `at`, and change nothing about it: the result's box, space and claim are the mark's.",
+    fields: {
+      at: {
+        type: t.enum("x-start", "x-end", "y-start", "y-end"),
+        required: true,
+        doc: "The edge of the first child the others are laid out along. Start and end follow the mark's axis order: on a quantity y, which counts up, `\"y-start\"` is the bottom. Each content is given a room as long as the edge, and sits on it. A data size in a content is on the mark's scale when the mark has a data size along the edge. When neither the mark nor its siblings have one, the content shares the edge's length in proportion.",
+      },
+      alignment: {
+        type: t.enum("start", "middle", "end"),
+        default: "middle",
+        doc: "Where each content sits in the length of the edge: its start at the edge's start (the lower end of the mark's box), its middle at the edge's middle, or its end at the edge's end.",
+      },
+    },
   }),
 
   position: combinatorMark("position", {
@@ -2470,10 +3258,10 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
     fields: resolveFields(LEAF_MARKS.ribbon),
   }),
 
-  treemap: combinatorMark("treemap", {
-    doc: "Low-level combinator form of `treemap` (single level). Same fields as the operator form (OPERATORS.treemap) plus `key`.",
+  tile: combinatorMark("tile", {
+    doc: "Low-level combinator form of `tile` (single level). Same fields as the operator form (OPERATORS.tile) plus `key`.",
     fields: {
-      ...resolveFields(OPERATORS.treemap),
+      ...resolveFields(OPERATORS.tile),
       key: { type: t.string, doc: "Internal per-node key override." },
     },
   }),
@@ -2534,9 +3322,9 @@ const polarFields = (defaults: {
 }): FieldGroup =>
   group({
     innerRadius: {
-      type: t.number,
+      type: t.union(t.number, t.ref("Length")),
       default: 0,
-      doc: "Donut hole as a fraction [0,1) of the outer radius.",
+      doc: "Radius of the hole in pixels or `percent(n)` of the outer radius. A hole that leaves no room for the plot gives a layout warning.",
     },
     centralAngle: {
       type: t.number,
@@ -2580,27 +3368,179 @@ export const COORDS: Record<string, ConstructDescriptor> = {
       projection: {
         type: t.enum("equalEarth", "mercator"),
         required: true,
-        doc: 'The map projection, by name: "equalEarth" or "mercator" (latitude clamped to ±85°). In JS it may also be a function [lon, lat] => [x, y], such as a d3-geo projection, which cannot cross the wire.',
+        doc: 'The map projection, by name: "equalEarth" or "mercator" (latitude clamped to ±85°). In JS it may also be a function [lon, lat] => [x, y], such as a d3-geo projection, or an object { project, facing, outline } for a surface seen from one side; neither can cross the wire.',
       },
       lon: {
         type: t.tuple(t.number, t.number),
-        doc: "Longitude window in degrees. Omitted, the extent of the data in scope.",
+        doc: "Longitude window in degrees. Omitted, the extent of the data in scope, or, for a projection with an outline, the whole globe.",
       },
       lat: {
         type: t.tuple(t.number, t.number),
-        doc: "Latitude window in degrees. Omitted, the extent of the data in scope.",
+        doc: "Latitude window in degrees. Omitted, the extent of the data in scope, or, for a projection with an outline, the whole globe.",
       },
     },
+  }),
+  along: coordTransform("along", {
+    doc: "Coordinates along a path: x is length along it, from its start, and y the distance to its left (in a frame where y runs up), so a straight path from left to right is the plain chart and a clockwise circle is the clock. When x holds lengths (a bar's `w`, a stack of them), each line beside the path is measured by its own length instead, so a unit of x is as long at every distance from the path. The path is a shape the coord reads and never draws: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere. Its first outline is the path. The band of the path and its width is fit into the room.",
+    positional: "path",
+    fields: {
+      path: {
+        type: t.ref("MarkIR"),
+        required: true,
+        doc: "The path: a mark whose first outline is an open path (a `line`) or a closed one (a rect, an ellipse, a polygon, read from its first point), or a `ref` to one.",
+      },
+      width: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How far y reaches across the path, in pixels: the room y's data is fit to. Omitted, the pixels the content takes on y, when it has no data there; with data on y it is required.",
+      },
+    },
+  }),
+  envelope: coordTransform("envelope", {
+    doc: "Coordinates inside a closed shape: each row of the shape is the whole of x, and y runs up it by length or by the area under it. The shape is read, never drawn: a mark laid out in the coord's room, or a `ref` to one drawn elsewhere.",
+    positional: "shape",
+    fields: {
+      shape: {
+        type: t.ref("MarkIR"),
+        required: true,
+        doc: "The shape: a mark that draws a closed outline (a polygon, an ellipse, a rect), or a `ref` to one.",
+      },
+      x: {
+        type: t.enum("length", "area"),
+        default: "length",
+        doc: 'How x measures its data. "area": equal steps of x fill equal areas, and the shape is cut into columns. Not with y "area".',
+      },
+      y: {
+        type: t.enum("length", "area"),
+        default: "length",
+        doc: 'How y measures its data. "area": equal steps of y fill equal areas, as a liquid fills a glass. Not with x "area".',
+      },
+    },
+  }),
+  spiral: coordTransform("spiral", {
+    doc: "An Archimedean spiral: x runs clockwise from 12 o'clock and y out from the center, each turn farther out than the one before. The spiral is fit into the room.",
+    fields: {
+      pitch: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How far apart the turns are, in data units of y. Omitted, the whole room y's data is fit to, so a turn sits just outside the one before.",
+      },
+      period: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        doc: "How much of x one turn is, in data units. Omitted, all of x is one turn.",
+      },
+    },
+  }),
+  ternary: coordTransform("ternary", {
+    doc: "Ternary coordinates: three shares of a whole, a at the top corner, b at the bottom left and c at the bottom right. A point is written in all three (`dims` with a, b and c) and divided by its own sum, so its shares add to 100 percent. The triangle keeps its shape. No options.",
+    fields: {},
   }),
 };
 
 // ---------------------------------------------------------------------------
-// Combined lookup — operators + leaf marks + combinator marks share the same
-// wire-type namespace collision-free EXCEPT for the intentional dual-form
-// overlap (spread/stack/scatter/group/table/line/ribbon appear as both an
-// operator and a combinator mark — the `__combinator` flag disambiguates on
-// the wire, exactly as schema.ts's `CombinatorMarkIR` doc explains). Coord
-// transforms are a separate namespace (chart `options.coord`), not merged in.
+// Constraints: the clauses of a `.relate()` callback (`Constraint.align`, ...)
+// ---------------------------------------------------------------------------
+
+/** An axis of `Constraint.align`: one anchor or interval statistic for every
+ *  operand, or one anchor per operand. */
+const alignAxis = (axis: string): FieldSpec => ({
+  type: t.union(
+    t.enum(...ALIGN_ANCHORS, "span", "size"),
+    t.array(t.enum(...ALIGN_ANCHORS))
+  ),
+  doc: `How the refs line up on ${axis}: an anchor ("start", "middle", "end", "baseline") shared by every ref, "span" (the target takes the source's position and size) or "size" (its size only), or a list of anchors, one per ref. Omitted, ${axis} is left as it is.`,
+});
+
+/** A coordinate of `Constraint.position`: a pixel or a `datum(v)`. */
+const POSITION_POINT: FieldType = t.union(t.number, t.ref("DatumValue"));
+
+/** An axis of `Constraint.position`: a point, or an interval `[lo, hi]`
+ *  of two points. */
+const positionAxis = (axis: string): FieldSpec => ({
+  type: t.union(POSITION_POINT, t.tuple(POSITION_POINT, POSITION_POINT)),
+  doc: `A pixel or \`datum(v)\` coordinate on ${axis}, or an interval \`[lo, hi]\` of them. Only a datum feeds the scale the layer infers.`,
+});
+
+/** Every constraint that crosses the wire, by its `type` tag: the clauses
+ *  of a `.relate()` callback. On the wire a constraint is
+ *  `{ type, options?, refs }` (`ConstraintIR` in schema.ts), so, as a
+ *  combinator mark's, its fields sit under `options`. JS-only options that
+ *  no producer writes to the IR (distribute's `measure`, `hasOrder`,
+ *  `baseline` and `hasMidpoint`, which spread sets; position's `region`, `override` and `in`,
+ *  which partition, scatter and chrome set) are not declared, so a document
+ *  that holds one is rejected. */
+export const CONSTRAINTS: Record<string, ConstructDescriptor> = {
+  align: constraint("align", {
+    doc: "Align the refs on one or both axes.",
+    fields: { x: alignAxis("x"), y: alignAxis("y") },
+    requireOneOf: ["x", "y"],
+  }),
+  distribute: constraint("distribute", {
+    doc: "Lay the refs out one after another along `dir`.",
+    fields: {
+      dir: {
+        type: t.enum("x", "y"),
+        required: true,
+        doc: "The axis to lay the refs out along.",
+      },
+      spacing: {
+        type: SPACING_TYPE,
+        default: 8,
+        doc: "How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each ref. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)` of the layer's room, or `fr(k)` shares of its scope. With `glue`, it is 0.",
+      },
+      order: {
+        type: t.enum("forward", "reverse"),
+        default: "forward",
+        doc: "The order the refs are laid out in.",
+      },
+      glue: {
+        type: t.boolean,
+        default: false,
+        doc: "Stack semantics: the refs are data amounts, added along `dir` in one data space, each placed where the one before it ends. Every ref needs a data size along `dir`.",
+      },
+    },
+  }),
+  position: constraint("position", {
+    doc: "Place the refs at an x and/or y coordinate.",
+    fields: {
+      x: positionAxis("x"),
+      y: positionAxis("y"),
+      anchor: {
+        type: t.enum(...ALIGN_ANCHORS),
+        default: "middle",
+        doc: 'Which point of the ref lands on a point coordinate. "baseline" is the ref\'s origin, its local 0.',
+      },
+    },
+    requireOneOf: ["x", "y"],
+  }),
+  nest: constraint("nest", {
+    doc: "Nest the inner ref in the outer one (`refs: [outer, inner]`) with padding on each given axis.",
+    fields: {
+      x: {
+        type: t.number,
+        doc: "Padding on x, in pixels. Omitted, x is not constrained.",
+      },
+      y: {
+        type: t.number,
+        doc: "Padding on y, in pixels. Omitted, y is not constrained.",
+      },
+    },
+    requireOneOf: ["x", "y"],
+  }),
+  zAbove: constraint("zAbove", {
+    doc: "The first ref paints in front of the second.",
+    fields: {},
+  }),
+  zBelow: constraint("zBelow", {
+    doc: "The first ref paints behind the second.",
+    fields: {},
+  }),
+};
+
+// ---------------------------------------------------------------------------
+// Lookups are by (kind, type): a wire type names a construct only within its
+// kind. The dual-form constructs (spread/stack/scatter/group/table/line/
+// ribbon) are both an operator and a combinator mark — the `__combinator`
+// flag tells them apart on the wire, as schema.ts's `CombinatorMarkIR` doc
+// explains — and `position` is both a combinator mark and a constraint.
 // ---------------------------------------------------------------------------
 
 export const ALL_OPERATOR_DESCRIPTORS: readonly ConstructDescriptor[] =
@@ -2620,7 +3560,26 @@ export const DESCRIPTOR_TABLES: Readonly<
   "leaf-mark": LEAF_MARKS,
   "combinator-mark": COMBINATOR_MARKS,
   coord: COORDS,
+  constraint: CONSTRAINTS,
 };
+
+/** The descriptor tables whose constructs the docs name as a user calls
+ *  them, `<Namespace>.<type>` (`Constraint.align`): their types are a
+ *  namespace of their own (`position` is also a combinator mark). */
+export const DESCRIPTOR_NAMESPACES: Readonly<
+  Record<string, Record<string, ConstructDescriptor>>
+> = { Constraint: CONSTRAINTS };
+
+/** A dotted name's namespace and member (`"Constraint.align"`,
+ *  `"Shape.blob"`); undefined unless it has exactly one dot. */
+export function splitDottedName(
+  name: string
+): { namespace: string; member: string } | undefined {
+  const parts = name.split(".");
+  return parts.length === 2
+    ? { namespace: parts[0], member: parts[1] }
+    : undefined;
+}
 
 /** The kinds of construct whose options sit on a wire node of their own (a
  *  coord transform is itself an option, of a chart or a combinator, so its
@@ -2631,14 +3590,37 @@ export type NodeKind = Exclude<ConstructKind, "coord">;
  *  on the wire. An operator's and a leaf mark's options are spread onto the
  *  node itself, so every base field of its family sits beside them. A
  *  combinator mark nests its options under `options`, where only
- *  COMBINATOR_OPTIONS_BASE_FIELDS ride. */
+ *  COMBINATOR_OPTIONS_BASE_FIELDS ride. A constraint nests its options under
+ *  `options` too, and none ride with them. */
 const OPTIONS_BASE_FIELDS: Readonly<Record<NodeKind, FieldGroup>> = {
   operator: OPERATOR_BASE_FIELDS,
   "leaf-mark": MARK_BASE_FIELDS,
   "combinator-mark": COMBINATOR_OPTIONS_BASE_FIELDS,
+  constraint: {},
 };
 
 const acceptedFieldsCache = new Map<string, FieldGroup>();
+const optionsRequiredCache = new Map<string, boolean>();
+
+/** Whether the options object of a construct that nests its options under
+ *  `options` (a combinator mark, a constraint) must be on the wire: when
+ *  one of its fields is required, or at least one of some fields is
+ *  (`requireOneOf`). Computed once per (kind, type). */
+export function optionsRequired(
+  kind: "combinator-mark" | "constraint",
+  type: string
+): boolean {
+  const cacheKey = `${kind}:${type}`;
+  const cached = optionsRequiredCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const fields = acceptedFields(kind, type);
+  const required =
+    fields !== undefined &&
+    (DESCRIPTOR_TABLES[kind][type].requireOneOf !== undefined ||
+      Object.values(fields).some((f) => f.required));
+  optionsRequiredCache.set(cacheKey, required);
+  return required;
+}
 
 /** Whether `type` is a leaf mark that may stand in a chart's `operators`
  *  as a `.flow(...)` step (its descriptor's `flowStep`). */
@@ -2733,28 +3715,39 @@ export function carriesNodes(type: FieldType): boolean {
  *  `struct(...)`, AUTHORED_REFS) by its `type`. */
 export function branchTag(
   branch: FieldType
-): { key: "kind" | "type"; value: string } | null {
+): { key: TagKey; value: string } | null {
   if (branch.kind === "ref") {
     const tag = AUTHORED_REFS[branch.name]?.tag;
     return tag === undefined ? null : { key: "type", value: tag };
   }
   if (branch.kind !== "object") return null;
-  const tag = branch.fields.kind;
-  return tag !== undefined &&
-    tag.required &&
-    tag.type.kind === "literal" &&
-    typeof tag.type.value === "string"
-    ? { key: "kind", value: tag.type.value }
-    : null;
+  for (const key of OBJECT_TAG_KEYS) {
+    const tag = branch.fields[key];
+    if (
+      tag !== undefined &&
+      tag.required &&
+      tag.type.kind === "literal" &&
+      typeof tag.type.value === "string"
+    )
+      return { key, value: tag.type.value };
+  }
+  return null;
 }
+
+/** The fields an object branch of a tagged union is tagged by: `kind`, as
+ *  the strategy families are, or `_tag`, as the Color family is. */
+const OBJECT_TAG_KEYS = ["kind", "_tag"] as const;
+
+/** The field that tells a tagged union's branches apart. */
+export type TagKey = (typeof OBJECT_TAG_KEYS)[number] | "type";
 
 /** The branches of a tagged union by their tag: every branch tagged by the
  *  same field ({@link branchTag}), no two alike. Null for any other union. */
 export function taggedBranches(
   options: readonly FieldType[]
-): { key: "kind" | "type"; byTag: Map<string, FieldType> } | null {
+): { key: TagKey; byTag: Map<string, FieldType> } | null {
   const byTag = new Map<string, FieldType>();
-  let key: "kind" | "type" | undefined;
+  let key: TagKey | undefined;
   for (const branch of options) {
     const tag = branchTag(branch);
     if (tag === null || (key !== undefined && tag.key !== key)) return null;
@@ -2767,7 +3760,8 @@ export function taggedBranches(
 
 /**
  * `value`, read as a value of `type`, with each part whose type holds nodes
- * (a `holdsNodes` ref, such as `enclose`'s `avoiding`) replaced by `fn(part)`.
+ * (a `holdsNodes` ref, such as `enclose`'s `avoiding`, or `Pattern.repeat`'s
+ * unit, a `MarkIR`) replaced by `fn(part, name)`, `name` being the ref's.
  * The walk follows the declared type, not the value: object fields, array
  * and tuple items, record values, named option types, and the branch of a
  * union that the value's tag names (`taggedBranches`, the rule validation
@@ -2778,13 +3772,13 @@ export function taggedBranches(
 export function mapHeldNodes(
   type: FieldType,
   value: unknown,
-  fn: (nodes: unknown) => unknown
+  fn: (nodes: unknown, ref: string) => unknown
 ): unknown {
   if (value === undefined || value === null || !carriesNodes(type))
     return value;
   switch (type.kind) {
     case "ref":
-      if (holdsNodes(type)) return fn(value);
+      if (holdsNodes(type)) return fn(value, type.name);
       return mapHeldNodes(deref(type)!, value, fn);
     case "union": {
       const tagged = taggedBranches(type.options);
@@ -2794,8 +3788,15 @@ export function mapHeldNodes(
           (value as Record<string, unknown>)[tagged.key] as string
         );
       else {
+        // The one branch that holds nodes, or of several, the one whose
+        // shape the value has (a palette's list or map of paints). The
+        // table never declares two a shape cannot tell apart
+        // (descriptors.test.ts).
         const holding = type.options.filter(carriesNodes);
-        branch = holding.length === 1 ? holding[0] : undefined;
+        branch =
+          holding.length === 1
+            ? holding[0]
+            : holding.find((b) => hasShapeOf(b, value));
       }
       return branch === undefined ? value : mapHeldNodes(branch, value, fn);
     }
@@ -2824,6 +3825,52 @@ export function mapHeldNodes(
       return value;
   }
 }
+
+/** Whether `value` has the shape a value of `type` has: a list for a list
+ *  or tuple, a plain object for a record, a plain object holding every
+ *  field an object requires for an object (so a strategy, which requires
+ *  its `kind`, is told apart from a record of options), the shape of some
+ *  option of a union, for a hand-authored ref with a `tag` a plain object
+ *  whose `type` is that tag, and for any other hand-authored ref anything
+ *  but a list unless its entry takes one (`AUTHORED_REFS`' `takesList`: a
+ *  mark is never a list, a node selection may be). Tells apart the branches
+ *  of a union that are not tagged. */
+export function hasShapeOf(type: FieldType, value: unknown): boolean {
+  switch (type.kind) {
+    case "ref": {
+      const named = deref(type);
+      if (named !== undefined) return hasShapeOf(named, value);
+      const authored = AUTHORED_REFS[type.name];
+      if (authored?.tag !== undefined)
+        return (
+          isObjectNotList(value) &&
+          (value as { type?: unknown }).type === authored.tag
+        );
+      return !Array.isArray(value) || authored?.takesList === true;
+    }
+    case "union":
+      return type.options.some((o) => hasShapeOf(o, value));
+    case "array":
+    case "tuple":
+      return Array.isArray(value);
+    case "object":
+      return (
+        isObjectNotList(value) &&
+        Object.entries(type.fields).every(
+          ([k, f]) => f.required !== true || Object.hasOwn(value, k)
+        )
+      );
+    case "record":
+      return isObjectNotList(value);
+    default:
+      return false;
+  }
+}
+
+/** An object that is not a list, of any prototype: looser than
+ *  `isPlainObject` (`nonFinite.ts`), which takes only a plain record. */
+const isObjectNotList = (value: unknown): value is object =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Whether a value of this type may hold a channel at some depth: a channel,
  *  or a union, array, tuple, record, object or named option type containing

@@ -3,6 +3,7 @@
 // </gofish-wiki>
 
 import { GoFishNode } from "../_node";
+import type { DatumValueImpl } from "../data";
 import type { GoFishAST } from "../_ast";
 import { displayDims, type Size } from "../dims";
 import type { DisplayList } from "gofish-ir";
@@ -34,7 +35,7 @@ export function axisSpan(opts: {
   from: SpanEnd;
   to: SpanEnd;
   cross: number;
-  line?: { color: string };
+  line?: { color: DatumValueImpl };
 }): GoFishNode {
   const { dim, from, to, cross, line } = opts;
   const refs = [ref(from.node), ref(to.node)] as unknown as GoFishAST[];
@@ -85,8 +86,8 @@ export function axisSpan(opts: {
         return [
           rectItemFromBox(...box, toPixel!, {
             style: lowerStyle({
-              fill: line.color,
-              stroke: line.color,
+              fill: node.roleColor(line.color),
+              stroke: node.roleColor(line.color),
               strokeWidth: 0,
             }),
             role: "overlay",

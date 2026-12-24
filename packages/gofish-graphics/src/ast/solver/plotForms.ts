@@ -39,42 +39,38 @@ export const reachPast = (f: PlotForms, sigma: number): [number, number] => [
 ];
 
 /**
- * The claim of a node that is a σ-scope of its own and fills a share of
- * the scope around it (a facet panel, #1176 step 5), by its chrome forms
- * `f` in its own σ. Its plot is one σ of the scope around it. What its
- * chrome and dressing reach past the plot is read through the length its
- * plot has at its own σ (`Pwl.through`), so at each outer σ the node
- * claims what a node of that plot lays out at (`ScopeRegistry.fixedBox`).
- * Its plot is `share`, one σ by default, `kσ` for `fr(k)` (#1176 step 6).
+ * The claim of a node that is a σ-scope of its own and is given its plot
+ * by the scope around it, by its chrome forms `f` in its own σ: a facet
+ * panel, whose plot is one share of that scope (#1176 step 5), or a chart
+ * that owns a scale on an axis that runs across its siblings, whose plot
+ * is theirs (`GoFishNode.rangeOf`). `plot` is that plot, about the origin
+ * its parent seats the node at, in the σ of the scope around it. What its
+ * chrome and dressing reach past its plot is read through the length its
+ * plot has at its own σ (`Pwl.through`), at the length `plot` has
+ * (`Pwl.compose`), so at each outer σ the node claims what a node of that
+ * plot lays out at (`ScopeRegistry.fixedBox`).
  */
-export function aroundShare(
-  f: PlotForms,
-  share: Pwl.Affine = Pwl.SIGMA
-): PlotForms {
-  // What reaches past a plot of length `t`, read at the plot's length in
-  // the outer σ: `h(share(σ))`, `h` read through the line that takes the
-  // share's length back to σ.
-  const atShare = (h: Pwl.Value): Pwl.Value =>
-    share.slope === 1 && share.intercept === 0
-      ? h
-      : share.slope === 0
-        ? Pwl.constant(Pwl.at(h, share.intercept))
-        : Pwl.through(
-            h,
-            Pwl.affine(1 / share.slope, -share.intercept / share.slope)
-          );
-  const reach = (whole: Pwl.Value, plot: Pwl.Value) =>
-    atShare(
+export function aroundPlot(f: PlotForms, plot: Extent): PlotForms {
+  const reach = (whole: Pwl.Value, own: Pwl.Value) =>
+    Pwl.compose(
       Pwl.through(
-        Pwl.envelope([values.sub(whole, plot), Pwl.ZERO]),
+        Pwl.envelope([values.sub(whole, own), Pwl.ZERO]),
         f.plot.width
-      )
+      ),
+      plot.width
     );
   return {
     whole: Extent(
-      Pwl.add(share, reach(f.whole.ascent, f.plot.ascent)),
-      reach(f.whole.descent, f.plot.descent)
+      Pwl.add(plot.ascent, reach(f.whole.ascent, f.plot.ascent)),
+      Pwl.add(plot.descent, reach(f.whole.descent, f.plot.descent))
     ),
-    plot: Extent(share),
+    plot,
   };
 }
+
+/** {@link aroundPlot} for a plot that is one share of the scope around
+ *  it: one σ by default, `kσ` for `fr(k)` (#1176 step 6). */
+export const aroundShare = (
+  f: PlotForms,
+  share: Pwl.Affine = Pwl.SIGMA
+): PlotForms => aroundPlot(f, Extent(share));

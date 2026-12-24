@@ -114,7 +114,9 @@ a nested component (the component's own name is visible, its insides are not).
 Without an enclosing component, the whole diagram is the outermost level.
 The chart layer registry (`collectLayerRegistrations` in `chartBuilder.ts`,
 through `visibleNodes`) and the `.relate()` environment (`namesIn`) walk the
-same boundary, so
+same boundary. A named operator's groups enter both like named marks: each
+group node gets the name, and the registry files a node under every name it
+was given, a mark's and an operator's. So
 the component boundary means the same thing for `ref`, `.relate()`,
 `selectAll`, and `zAbove` / `zBelow`.
 
@@ -170,11 +172,9 @@ A chart shares the registry it is built in. A top-level render and a
 its registry and the ones nested in it, nearest depth first, then its
 parent's, one level at a time, and stops at the first level that has the
 name. Every registry at that depth contributes. A registry links only to its
-parent. When a registry first gets a name, it records the name in its own
-index and in each ancestor's: the nearest depth below that ancestor that has
-the name, and the registries at that depth, kept in scope order. Cells
-mostly register in that order, so a new one is appended; one that registers
-early is placed by binary search. So a lookup reads one index
+parent. When a mark is filed in a registry, it is also filed in the index of
+each ancestor: the nearest depth below that ancestor that has the name, and
+the marks filed under it at that depth. So a lookup reads one index
 entry per ancestor and never walks down. The tree lookup has no such index,
 because elaboration renames and wraps nodes after they are built, so it
 searches each level breadth first. A registry that is thrown away (the one
@@ -187,6 +187,25 @@ of every cell. A name a split repeats is plural: `selectAll` gathers it, and
 the singular `ref` reports how many marks it matched. Before #1236 each
 `layer` combinator's registry was flat and private, so a name declared
 inside a cell was invisible outside it.
+
+The marks of a name come in tree order: a parent before its children, and
+children in the order their parent holds them, which is the order they are
+written in (`NamedMarks` in `marks/markResult.ts`). This is the one rule, for
+marks in one chart, in charts side by side, and in the layers of different
+cells. The order they are filed in cannot be used. Charts side by side are
+built at the same time, and each files its marks when it finishes, so a chart
+that waits for a Python function files its marks last (#1524). So the order is
+read off the tree when a name is looked up: each mark's path of child slots
+from the root is compared. It is kept until another mark is filed.
+
+A name can be looked up before its marks are in one tree. A `layer([...])`
+builds its children one after another, and a later child selects from the
+earlier ones before the layer has a node of its own. Marks in parts that are
+not joined yet have no place in one tree, so the parts come in the order their
+first marks were filed. For the children of a layer and the tiers of a
+`.layer(...)` chain, that is the order they are written in, since each is
+finished before the next one starts. When two parts are joined later, the
+order is worked out again.
 
 ## Constraint operands
 
@@ -374,6 +393,62 @@ constrained child in its solve) moves the ref with it. Like a node's, its
 unconstrained child does not move it off its target; only an authoritative
 pin (`pinAnchor`) does.
 
+A nested operand's offset is a sum of translates, so a coordinate space between
+the operand and its container breaks it: a `coord` draws its interior through
+its transform, not a translate. A constraint over a mark inside a coordinate
+space the layer is not inside is an error (`nestedGap` in
+`nestedOperand.ts`), not a silent misplacement.
+
+### A ref across a coordinate space
+
+A ref reads its target across a coordinate space when a node with an
+`_space` (a `coord`) lies between the target and their common
+ancestor. A radial tree is the case: its nodes sit in a polar space, and the
+links between them are drawn in a layer outside it, as straight lines on the
+screen (GoTree's `tree()` does this).
+
+```js
+layer({ w: 320, h: 320 }, [
+  layer({ coord: Coord.clock() }, [
+    chart(scores)
+      .flow(scatter({ by: "metric", x: "metric", y: "value" }))
+      .mark(circle({ r: 4 }).name("pts")),
+  ]),
+  chart(selectAll("pts")).mark(line({ curve: Curve.linear() })),
+]);
+```
+
+The rule is that the outside reader sees the mark where it is drawn. The ref's
+local box is the target's box in the space's interior, mapped through
+`drawInterior` into the space's own frame (`drawnBox` in `_ref.tsx`), and
+its translate walk starts at the space instead of at the target. The mapped box
+follows how the space draws the mark (the `embedded` flag of its drawn box,
+`GoFishNode.drawnDims`): on an axis that is not embedded the mark is ink of
+a fixed pixel size at a mapped point, and on an axis that is, it is an
+extent that warps. A group's box is its own box mapped, and the ink of every point
+inside it, which its own box leaves out (`GoFishNode.boxDrawnBy`). So a circle in polar gives its
+mapped center with its own radius, and a bar gives the bounding box of its
+warped shape. The middle of that box is not in general the image of the bar's
+own middle. The box is read each time the ref is read, as its translate is:
+the space may lay its interior out after the ref, or again. A ref across a
+space claims no data and embeds nothing, as the space itself claims nothing
+of its interior.
+
+Two cases are errors, not answers. A reader outside two nested spaces would
+need the outer space's map of the inner space's interior, which the outer
+space does not warp when it draws it. A reader inside a space whose target is
+outside it would need the inverse of the space's transform.
+
+A space's operand, the shape it reads (`Coord.envelope(ref(glass))`), is
+its child but not in its interior: it is read in the space's own frame. So
+a ref that is the operand, or that reads a mark inside it, crosses no space,
+and neither does a constraint over such a mark (`spacesAbove` in `_ref.tsx`
+is the one walk all three ask).
+
+A reader inside the same space as its target is unchanged: no `coord` lies on
+the walk, it reads the space's own coordinates, and its path is drawn through
+the space.
+
 ## Drawing clauses and their order
 
 A clause that is not a constraint draws: an operator or mark such as `arrow`,
@@ -524,6 +599,27 @@ A token is plural like a string. `resolveReferences` registers every token
 before it resolves any ref, and each node that carries a token joins its
 list. A singular `ref(token)` that matches several nodes says how many it
 matched, and `selectAll(token)` gathers them all from the registry.
+
+A path steps by the same rule in the singular and the plural. Each step is
+`stepInto` (`_ref.tsx`): given the nodes so far, it gives what the segment
+names in each of them, a string by the names of the node's scope and a number
+by position. `ref(token).a` starts from one node and wants one back.
+`selectAll("x").a` starts from every node `x` names in the registry
+(`resolveRefData`) and keeps every match. A node without the name gives none,
+and it is an error when none of them has it. The two share the proxy that
+collects the path too (`pathRef` in `shapes/ref.tsx`), so the same property
+names are reserved. A `.translate(...)` around a component only moves it, so
+a step looks through it to the component's names.
+
+`selectAll` is resolved while the tree is built, before any round has filled
+`_scopeMap`. `scopeNames` then reads the names off the tree with
+`namesInScope`, which is also what `registerTokens` fills the map with: the
+token-named nodes under the scope root, down to any scope root inside it.
+
+A mark's anchors (#47) are such names. `.anchors({ in, out })` names each
+anchor with a token tagged by its set's name and makes the mark's node a
+scope root, so `ref(token).out` and `selectAll("nodes").out` are paths through
+the mark's scope, and no string `selectAll("out")` reaches it.
 
 ## Open questions
 

@@ -44,8 +44,6 @@ import {
   Animation,
   Curve,
 } from "../../src/lib";
-// The identity transform is internal (not a public `Coord`); see `sparkRow`.
-import { linear } from "../../src/ast/coordinateTransforms/linear";
 import { SMOOTH_CURVES, channelSpline } from "../../src/spline";
 import { pausedClock } from "./pausedClock";
 import data from "vega-datasets";
@@ -83,7 +81,7 @@ const yearReadout = (clock: any) =>
     .mark(
       text({
         text: live(() => String(Math.floor(clock()))),
-        fontSize: 48,
+        font: { size: 48 },
         fill: "#ccc",
       }).zOrder(-1)
     );
@@ -311,7 +309,7 @@ const curvesRow = <C,>(
       spreadY({ spacing: 16, alignment: "middle" }, [
         text({
           text: live(() => String(Math.floor(clock()))),
-          fontSize: 40,
+          font: { size: 40 },
           fill: "#ccc",
         }),
         spreadX({ spacing: PANEL_GAP, alignment: "end" }, [
@@ -320,7 +318,7 @@ const curvesRow = <C,>(
             : [rect({ w: leadW, h: 1 }).hidden()]),
           ...readings.map(({ caption, curve }) =>
             spreadY({ spacing: 8, alignment: "middle" }, [
-              text({ text: caption, fontSize: 12, fill: "#555" }),
+              text({ text: caption, font: { size: 12 }, fill: "#555" }),
               panel(curve, { w: panelW, h: PANEL_H }),
             ])
           ),
@@ -614,19 +612,12 @@ const sparkSamples = (samples: Sample[]) =>
  * land on the same pixels.
  */
 const sparkRow = (samples: Sample[], clock: any, w: number) =>
-  // A sparkline is a chart with no axes, and the coordinate frame is what says
-  // so here: the whole picture is rendered with `axes: true`, and the chart's
-  // own `axes: false` turns off only the axes the chart owns. The `layer`
-  // above it still claims the ordinal method axis (an ordinal axis is claimed
-  // at any node, not only at a chart, until #1115), and an `axes: false` on
-  // the operators only silences the operator that carries it. A coordinate
-  // frame owns its space, so no Cartesian axis is drawn inside one.
-  // The coord frame also makes each row its own space, so the rows keep
-  // separate y domains though they plot one `value` column (#1122).
-  // TODO(#1115, #1122): this borrows the internal identity transform, which
-  // has no public `Coord` since #1156; the frame needs no coord once an
-  // ordinal axis is claimed only at a chart and a unit can come from a key.
-  layer({ w, h: SPARK_H_PX, coord: linear(), padding: 0 }, [
+  // A sparkline has no axes: the layer owns its scales (`scales`), so it is
+  // where its axes would be drawn, and `axes: false` turns them off, the
+  // method axis below it included. Owning its scales also makes each row a
+  // scale of its own, so the rows keep separate y domains though they plot
+  // one `value` column (#1122).
+  layer({ w, h: SPARK_H_PX, scales: "independent", axes: false }, [
     layer({ w, h: SPARK_H_PX }, [
       sparkSamples(samples)
         // `curve: "linear"` is not a default worth leaning on here, it is
@@ -670,7 +661,7 @@ const kinematicsBlock = (rows: any[], clock: any) => {
           // sparklines.
           layer({ w: LEAD_W + PANEL_CHROME, h: SPARK_H_PX }, [
             rect({ w: LEAD_W + PANEL_CHROME, h: SPARK_H_PX }).hidden(),
-            text({ text: q, fontSize: 11, fill: "#888", cy: SPARK_H_PX / 2 }),
+            text({ text: q, font: { size: 11 }, fill: "#888", cy: SPARK_H_PX / 2 }),
           ]),
           // The step column is a chart of its own, with its own scale: its
           // velocity and acceleration are combs of impulse weights, which

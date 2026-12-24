@@ -2,7 +2,7 @@
 
 import math
 
-from gofish import Constraint, Coord, Curve, circle, layer, rect, text
+from gofish import Constraint, Coord, Curve, Spacing, circle, layer, rect, text
 from gofish.gotree import distribute, nest, tree
 from python_stories.gotree_data import by_depth
 
@@ -87,8 +87,7 @@ def labeled_node(d):
             ).name("box"),
             text(
                 text=d["data"]["name"],
-                font_size=12,
-                font_family="ui-monospace, SFMono-Regular, Menlo, monospace",
+                font={"size": 12, "family": "ui-monospace, SFMono-Regular, Menlo, monospace"},
                 fill="#1d3557",
             ).name("label"),
         ],
@@ -161,8 +160,7 @@ def labeled_header(d):
             ).name("box"),
             text(
                 text=d["data"]["name"],
-                font_size=11,
-                font_family="ui-monospace, SFMono-Regular, Menlo, monospace",
+                font={"size": 11, "family": "ui-monospace, SFMono-Regular, Menlo, monospace"},
                 fill="#1d3557",
             ).name("label"),
         ],
@@ -338,14 +336,16 @@ def story_radial_nodes():
                 stroke_width=1,
             ),
             link={"curve": Curve.linear(), "stroke": "#90a4ae", "stroke_width": 1.5},
-            # anchor="middle" treats the nodes as points and reads spacing in
+            # A middle pitch treats the nodes as points and reads spacing in
             # data units: radius units here.
             parent_child=distribute(
-                dir="y", spacing=70, anchor="middle", alignment="middle"
+                dir="y", spacing=Spacing.pitch(70, at="middle"), alignment="middle"
             ),
             # And radians between sibling centers.
             sibling=distribute(
-                dir="x", spacing=(2 * math.pi) / 3, anchor="middle", alignment="middle"
+                dir="x",
+                spacing=Spacing.pitch((2 * math.pi) / 3, at="middle"),
+                alignment="middle",
             ),
             coord=Coord.clock(),
         ),

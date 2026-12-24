@@ -16,7 +16,7 @@ import os
 
 from gofish import (
     Constraint,
-    Filter,
+    Effect,
     atop,
     chart,
     datum,
@@ -52,7 +52,7 @@ def story_default():
                 atop(
                     [
                         image(
-                            href=BOTTLE_PNG, h=datum(100), filter=Filter.grayscale
+                            href=BOTTLE_PNG, h=datum(100), effect=Effect.grayscale
                         ),
                         rect(h="amount", w=175, fill="#00ff00"),
                     ],
@@ -61,7 +61,7 @@ def story_default():
                 rect(h=1, fill="#666", w=175, y="amount").name("line"),
                 text(
                     text=lambda d: f"{d['amount']}%",
-                    font_size=35,
+                    font={"size": 35},
                     fill="#666",
                 ).name("label"),
             ]).relate(lambda bottle, line, label: [

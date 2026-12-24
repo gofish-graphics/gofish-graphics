@@ -2,20 +2,20 @@
 // @wiki Axes — /internals/frontend/axes
 // </gofish-wiki>
 
-import { GoFishNode } from "../_node";
+import type { Size } from "../dims";
+import { breadthFirst, GoFishNode, type Page } from "../_node";
 import { Rect } from "../shapes/rect";
 import { Text, estimateTextDimensions } from "../shapes/text";
-import { FALLBACK_FONT_FAMILY } from "../shapes/fontUtils";
 import { Spread } from "../graphicalOperators/spread";
 import { ref } from "../shapes/ref";
 import { Constraint } from "../constraints";
+import { startsScope } from "../scaleScopes";
 import {
   axisName,
   type AlignAnchor,
   type ConstraintRef,
 } from "../constraints/shared";
 import {
-  breadthFirst,
   fmtNum,
   wrapPreservingIdentity,
   type RingConstraints,
@@ -23,19 +23,18 @@ import {
   type ChromeRing,
 } from "../elaborationUtils";
 import { datum } from "../data";
-import { widenScope } from "../extent";
-import { ticks as d3Ticks, nice as d3Nice } from "d3-array";
+import { tickLadder, ticksAtStep, ticksIn } from "../steps";
+import type { TickRow } from "./thinTicks";
 import {
   isORDINAL,
   isCONTINUOUS,
-  dataWidth,
-  differenceSpan,
   type CONTINUOUS_TYPE,
   type UnderlyingSpace,
   axisOver,
   niceContinuous,
   spaceTitle,
   spaceZone,
+  spaceSteps,
   axisTickPartition,
   cellPartition,
   DEFAULT_AXIS_TICKS,
@@ -43,6 +42,7 @@ import {
 } from "../underlyingSpace";
 import type { AxesOptions, AxisOptions } from "../gofish";
 import {
+  defaultAxisSide,
   orientSide,
   wrapperDirection,
   type AxisDirection,
@@ -68,23 +68,8 @@ import {
   nominalMs,
   zoned,
 } from "../calendar";
-
-/**
- * The edge an axis on `dim` seats on when its `side` is not given, in the
- * owner's axis order (`"start"` or `"end"`). A continuous x axis sits at the
- * bottom of the screen (`crossDirection` is its owner's y direction). Every
- * other axis takes `"start"` in
- * its frame: a y axis sits on the left, and a category x axis sits at the
- * start of its y (the bottom of a bar chart, the top of a heatmap).
- */
-export function defaultAxisSide(
-  dim: 0 | 1,
-  space: UnderlyingSpace | undefined,
-  crossDirection: AxisDirection
-): "start" | "end" {
-  if (dim === 1 || space === undefined || !isCONTINUOUS(space)) return "start";
-  return orientSide("end", crossDirection);
-}
+import { DEFAULT_STYLE, DEFAULT_TONE } from "../roles";
+import type { ResolvedFont } from "../font";
 
 /**
  * Axis elaboration: turn an inferred axis into ordinary GoFish shapes +
@@ -92,8 +77,8 @@ export function defaultAxisSide(
  * are built. This replaces the bespoke axis-rendering pipeline (the former
  * shapes/axis.tsx + the budget machinery in _node.ts): an axis is no longer a
  * privileged node type, it's a `Layer` wrapping the content with tick/label
- * shapes pinned via `Constraint.position({ [axis]: datum(v) })` (continuous /
- * difference) or a direct `ref(...)` to the laid-out key (ordinal).
+ * shapes pinned via `Constraint.position({ [axis]: datum(v) })` (continuous
+ * and time) or a direct `ref(...)` to the laid-out key (ordinal).
  *
  * The pass walks the tree bottom-up; any node `resolveAxes` flagged as owning an
  * axis (`axis.x/y === true`) is wrapped. Because the axis becomes a
@@ -107,12 +92,11 @@ export function defaultAxisSide(
  */
 
 // Visual constants — chosen to match the previous bespoke axis styling.
-const TICK_LEN = 4;
-const LABEL_TICK_GAP = 3; // gap between a continuous label and its tick mark
-const ORDINAL_LABEL_GAP = 8; // gap between content edge and the ordinal label row
+export const TICK_LEN = 4;
+export const LABEL_TICK_GAP = 3; // gap between a continuous label and its tick mark
+export const ORDINAL_LABEL_GAP = 8; // gap between content edge and the ordinal label row
 const AXIS_CONTENT_GAP = 6; // gap between axis line and content
-const LABEL_FONT_SIZE = 10;
-const AXIS_COLOR = "gray";
+export const AXIS_COLOR = DEFAULT_TONE.muted;
 const TIME_OUTER_TICK_LEN = 8; // a time axis's ticks for its outer rows
 const ROW_GAP = 2; // gap between two label rows of an axis on one dim
 
@@ -128,7 +112,7 @@ export type AxisElaboration = {
    *  its datums are read in (`position`'s `in`). */
   constraints: RingConstraints;
   /** The node the axis's title centers on: the axis's own span. A
-   *  position-like axis (continuous/difference) sets its line; an ordinal
+   *  position-like axis (continuous or time) sets its line; an ordinal
    *  axis sets the span from its first slot to its last (`axisSpan`), so
    *  the title centers on the plot and not on the other axis's gutter. An
    *  ordinal axis with no slots leaves it unset, and the title centers on
@@ -150,8 +134,13 @@ export type LabelRow = {
  *  taking no space. Only an ordinal row can be hidden. */
 export type LabelRowSetting = number | "hidden" | undefined;
 
-/** The setting of every label row. Axis elaboration asks it once per row. */
-export type LabelRowSettings = (row: LabelRow) => LabelRowSetting;
+/** The setting of every label row. Axis elaboration asks it once per row, and
+ *  gives a category row's `field` (the field it labels) and whether it is the
+ *  category row `nearest` the plot on its axis. */
+export type LabelRowSettings = (
+  row: LabelRow,
+  category?: { field: string | undefined; nearest: boolean }
+) => LabelRowSetting;
 
 /** The row settings a manual `label.angle` per axis describes (see
  *  `AxisLabelOptions.angle`): a number for every level, or per level. */
@@ -161,63 +150,67 @@ export const labelRowSettingsFromAngles =
     entryAt(angles[row.dim], row.depth);
 
 /**
- * How a `label.angle`-rotated label is anchored to its tick/key — the
- * "hanging point" rule: the point of the rotated label nearest the axis line
- * is the point placed at the band/tick center, not the rotated bbox's
- * middle. `trackAlign` picks the `Constraint.align`/`Spread` anchor mode
- * along the TRACK axis (the axis's own direction — horizontal for an
- * x-axis); `textAnchor` picks which end of the (pre-rotation) label is its
- * x origin, i.e. the x that `"baseline"` alignment pins (see `_node.ts`'s
- * `_pinAnchor`: a `"baseline"` anchor places a node's local coordinate 0,
- * not a bbox edge). `Text`'s rotation is applied about a point with that
- * same x (`text.tsx`), so on an x track pinning it IS pinning the rotation
- * pivot. (A text's y origin is its box's start edge, like a rect's, so on a
- * y track the pin lands the rotated box's start edge instead.)
+ * How a turned label meets its tick (or the slot it labels): the "hanging
+ * point" rule. Text that runs along the axis or square across it (0° and
+ * 90° on either axis) is centered on its tick; square across it, its end
+ * nearest the axis is then at the tick. Text at a slant has one end nearer
+ * the axis, and that end sits at the tick:
+ * the start of a label that runs away from the axis, the end of one that
+ * runs toward it. Angles are screen-clockwise, so on a bottom x axis `45`
+ * hangs from the start and reads down, and `-45` ends at the tick and reads
+ * up; on a top x axis it is the other way round, and on a left y axis both
+ * end at the tick.
  *
- * Rule (screen-clockwise angle `a`; a bottom x-axis is the easiest intuition,
- * but the derivation only depends on the label's own local frame, not which
- * axis or side owns it):
- *  - `a` is 0/undefined: `trackAlign: "middle"` — plain bbox-middle
- *    centering, IDENTICAL to the unrotated path (no rotation is applied at
- *    all, so this case never even reaches `Text`'s `rotate`/`textAnchor`).
- *  - `|a| === 90`: also `trackAlign: "middle"` — the rotated column's bbox
- *    middle already centers it horizontally on the tick (explicit user
- *    feedback: this must not regress).
- *  - `0 < a < 90` (slants down-right): `trackAlign: "baseline"`,
- *    `textAnchor: "start"` — the pivot is the FIRST character's origin, so
- *    the label hangs from its start (Vega-Lite's 45° look).
- *  - `-90 < a < 0` (slants up-right): `trackAlign: "baseline"`,
- *    `textAnchor: "end"` — the pivot is the LAST character's origin, so the
- *    label hangs from its end (matplotlib's `ha="right"` look).
+ * `rotate` is passed to `Text`; `textAnchor` is which end of the text is
+ * its origin, the point `Text` turns it about; `anchor` is what of the label
+ * sits at the tick along the axis, as a `Constraint.align` anchor in the axis
+ * order of the node the label is seated in: its box's middle; on an x axis,
+ * its text's origin (`"baseline"` pins a text's x origin); or, on a y axis,
+ * where a text's y origin is its box's top edge, the box edge the near end is
+ * at. Across the axis a label is seated by its box's edge nearest the axis,
+ * like any label.
  *
- * Caveat, deliberately accepted: the label's pivot sits on its
- * baseline (`dominantBaseline: "auto"`), not the
- * ascender-TOP corner a literal "nearest point on the rotated bbox" geometric
- * derivation would use. The two differ by `ascent·sin(a)` — a couple of
- * pixels at these font sizes/angles — which the constraint system can't
- * express without extra bbox-edge arithmetic (`AlignAnchor` only has
- * `start`/`middle`/`end`/`baseline`, no fractional point). Using the
- * baseline pivot directly is visually indistinguishable here and needs no
- * extra machinery.
+ * Caveat, deliberately accepted: the point placed at the tick is the near
+ * end's baseline point on x, and its box's corner edge on y, not the corner
+ * of the turned glyph box a geometric "nearest point" rule would take. They
+ * differ by a couple of pixels at these font sizes, which the constraint
+ * anchors (`start`, `middle`, `end`, `baseline`) cannot express without
+ * more machinery.
  */
 type LabelRotation = {
   /** The degrees to pass to `Text`'s `rotate` (screen-clockwise). */
   rotate: number;
-  trackAlign: "middle" | "baseline";
   textAnchor: "start" | "end";
+  anchor: AlignAnchor;
 };
 
-function resolveLabelRotation(
-  a: number | undefined
+/** How a label at `angle` on an axis along `dim` is turned and placed (see
+ *  {@link LabelRotation}), with its row on the `side` of the plot on the
+ *  screen (top or left is `"start"`), seated in a node whose axis order on
+ *  `dim` runs `direction` to the pixels. Upright is `undefined`. */
+function labelPlacement(
+  dim: 0 | 1,
+  angle: number | undefined,
+  side: "start" | "end",
+  direction: AxisDirection
 ): LabelRotation | undefined {
-  if (!a) return undefined;
-  if (Math.abs(a) === 90) {
-    return { rotate: a, trackAlign: "middle", textAnchor: "start" };
-  }
+  if (!angle) return undefined;
+  const r = (angle * Math.PI) / 180;
+  const [dx, dy] = [Math.cos(r), Math.sin(r)];
+  // Text along the axis or square across it: centered on its tick.
+  if (Math.abs(dx) < 1e-9 || Math.abs(dy) < 1e-9)
+    return { rotate: angle, textAnchor: "start", anchor: "middle" };
+  // Which way the text runs away from the axis, across it: from a row at
+  // the screen end (bottom, right), the axis is at smaller coordinates.
+  const away = (dim === 0 ? dy : dx) * (side === "end" ? 1 : -1);
+  const textAnchor = away > 0 ? "start" : "end";
+  if (dim === 0) return { rotate: angle, textAnchor, anchor: "baseline" };
+  // On y, the near end is at the box's top or bottom edge.
+  const nearIsLower = textAnchor === "end" ? dy > 0 : dy < 0;
   return {
-    rotate: a,
-    trackAlign: "baseline",
-    textAnchor: a < 0 ? "end" : "start",
+    rotate: angle,
+    textAnchor,
+    anchor: orientSide(nearIsLower ? "end" : "start", direction),
   };
 }
 
@@ -259,22 +252,12 @@ const tickRect = (dim: 0 | 1, len = TICK_LEN): GoFishNode =>
  *  does. */
 function tickMark(
   dim: 0 | 1,
-  label: string,
+  text: GoFishNode,
+  tick: GoFishNode,
   side: "start" | "end",
-  crossDirection: AxisDirection,
-  labelAngle: number | undefined,
-  depth: number
+  crossDirection: AxisDirection
 ): GoFishNode {
   const atPixelStart = side === orientSide("start", crossDirection);
-  const text = Text({
-    text: label,
-    fontSize: LABEL_FONT_SIZE,
-    fill: AXIS_COLOR,
-    rotate: labelAngle,
-  });
-  // A numeric axis is one level, at `depth` among the levels of the dim.
-  text.axisLabel = { dim, kind: "continuous", depth };
-  const tick = tickRect(dim);
   return (Spread as any)(
     {
       dir: crossName(dim),
@@ -337,14 +320,14 @@ function gutterConstraints(
 type ExtraLabel = {
   value: number;
   text: string;
-  offset?: number;
+  offset: number;
 };
 
 /**
- * Shared builder for the "position-like" axes (continuous, time, difference):
+ * Shared builder for the "position-like" axes (continuous and time):
  * an axis line spanning [lineMin,lineMax] via datum endpoints, an anchor + tick
  * nodes pinned at their data values, an optional set of extra labels pinned at
- * data positions (the difference deltas), and the seated gutter. Factoring this
+ * data positions (a time axis's rows), and the seated gutter. Factoring this
  * keeps the two kinds from drifting (e.g. a fix applied to only one).
  */
 function positionAxis(opts: {
@@ -352,7 +335,7 @@ function positionAxis(opts: {
   lineMin: number;
   lineMax: number;
   tickValues: number[];
-  /** Build the node for tick i (labeled for continuous, bare for difference). */
+  /** Build the node for tick i (labeled for continuous, bare for time). */
   tickNode: (v: number, i: number) => GoFishNode;
   /**
    * Build a SEPARATE per-tick label, when the tick itself (`tickNode`) is
@@ -369,8 +352,7 @@ function positionAxis(opts: {
    *  doc comment) — only consulted when `tickLabel` is given. */
   labelRotation?: LabelRotation;
   /** Extra labels placed at a data position, with no tick of their own:
-   *  the delta labels of a difference axis, and the row labels of a time
-   *  axis. Each sits `offset` pixels past the line (default: past the ticks,
+   *  the row labels of a time axis. Each sits `offset` pixels past the line (default: past the ticks,
    *  where a continuous axis's labels sit). `label.angle` does not rotate
    *  them, so they carry no `axisLabel` tag and `label.angle: "auto"` does
    *  not score them. */
@@ -386,11 +368,11 @@ function positionAxis(opts: {
   const tickLabelNodes = opts.tickLabel
     ? tickValues.map((v, i) => opts.tickLabel!(v, i))
     : [];
-  // Extra labels are PLAIN text — no tick mark of their own, or a
-  // difference axis ends up with a second row of ticks at the midpoints.
+  // Extra labels are PLAIN text — no tick mark of their own, or a time
+  // axis ends up with a second row of ticks under its row labels.
   const extra = opts.extraLabels ?? [];
   const labelNodes = extra.map((e) =>
-    Text({ text: e.text, fontSize: LABEL_FONT_SIZE, fill: AXIS_COLOR })
+    Text({ text: e.text, font: DEFAULT_STYLE.caption, fill: AXIS_COLOR })
   );
 
   const constraints: RingConstraints = (slot, inner) => {
@@ -421,10 +403,10 @@ function positionAxis(opts: {
       // Heterogeneous per-child anchor (see `positionAxis`'s `tickLabel` doc
       // comment): the label pivots at its own origin when oblique; the tick
       // keeps "middle" either way.
-      const anchors: AlignAnchor[] =
-        opts.labelRotation?.trackAlign === "baseline"
-          ? ["baseline", "middle"]
-          : ["middle", "middle"];
+      const anchors: AlignAnchor[] = [
+        opts.labelRotation?.anchor ?? "middle",
+        "middle",
+      ];
       tickValues.forEach((_, i) => {
         const label = slot(tickLabelNodes[i]);
         const tick = ticks[i];
@@ -450,7 +432,7 @@ function positionAxis(opts: {
         Constraint.distribute(
           {
             dir: crossName(dim),
-            spacing: e.offset ?? TICK_LEN + LABEL_TICK_GAP,
+            spacing: e.offset,
           },
           // Label sits on the OUTER side of the line — past it toward the gutter,
           // which flips with `side`.
@@ -462,8 +444,8 @@ function positionAxis(opts: {
   };
 
   // `line` is the title anchor: the axis's title centers on the
-  // axis line's span (which may be narrower than the plot — a difference axis
-  // spans the data width, a facet-owned axis spans its facet).
+  // axis line's span (which may be narrower than the plot — a facet-owned
+  // axis spans its facet).
   return {
     nodes: [line, ...tickNodes, ...tickLabelNodes, ...labelNodes],
     constraints,
@@ -475,11 +457,10 @@ function positionAxis(opts: {
  *  `nice` is the d3-niced [min, max] of the domain, computed once by
  *  `elaborationsFor`.
  *
- *  `labelRotation`'s `trackAlign` picks how each tick's label is built (see
+ *  `labelRotation`'s `anchor` picks how each tick's label is built (see
  *  `tickMark`'s and `positionAxis`'s `tickLabel` doc comments for why): the
- *  "middle" case (unrotated / ±90°) nests the label inside the tick node via
- *  `tickMark`, unchanged from before the hanging-point rule; the "baseline"
- *  (oblique) case keeps the tick bare and gives `positionAxis` a separate
+ *  "middle" case (text along the axis) nests the label inside the tick node
+ *  via `tickMark`; a slanted label keeps the tick bare and gives `positionAxis` a separate
  *  `tickLabel` builder instead, so the data-position pin never targets the
  *  (asymmetric, rotated) label's own bbox.
  *
@@ -494,41 +475,48 @@ function elaborateContinuousAxis(
   crossDirection: AxisDirection,
   labelRotation: LabelRotation | undefined,
   mirrored: boolean,
-  depth: number
+  steps: readonly number[] | undefined,
+  tickRows: TickRow[]
 ): AxisElaboration {
   const [niceMin, niceMax] = nice;
-  const tickValues = d3Ticks(niceMin, niceMax, ticks.count);
-  const oblique = labelRotation?.trackAlign === "baseline";
-  const tickText = (v: number) => fmtNum(mirrored ? Math.abs(v) : v);
+  // The ticks of every step the axis may take, densest first. All are laid
+  // out; `thinTicks` paints one step's.
+  const byStep = [
+    ticksIn(niceMin, niceMax, ticks.count, steps),
+    // TODO: an axis with steps of its own (degrees) does not thin: its ladder
+    // would climb those steps.
+    ...(steps === undefined
+      ? tickLadder(niceMin, niceMax, ticks.count)
+          .slice(1)
+          .map((step) => ticksAtStep(niceMin, niceMax, step))
+      : []),
+  ];
+  const tickValues = [...new Set(byStep.flat())];
+  const nodes = new Map(tickValues.map((v): [number, GoFishNode[]] => [v, []]));
+  tickRows.push({ steps: byStep, nodes });
+  const oblique = (labelRotation?.anchor ?? "middle") !== "middle";
+  const drawnBy = (v: number, n: GoFishNode) => (nodes.get(v)!.push(n), n);
+  const tickOf = (v: number) => drawnBy(v, tickRect(dim));
+  const labelOf = (v: number) => {
+    const label = Text({
+      text: fmtNum(mirrored ? Math.abs(v) : v),
+      font: DEFAULT_STYLE.caption,
+      fill: AXIS_COLOR,
+      rotate: labelRotation?.rotate,
+      textAnchor: labelRotation?.textAnchor,
+    });
+    label.axisLabel = { dim, kind: "continuous" };
+    return drawnBy(v, label);
+  };
   return positionAxis({
     dim,
     lineMin: niceMin,
     lineMax: niceMax,
     tickValues,
     tickNode: oblique
-      ? () => tickRect(dim)
-      : (v) =>
-          tickMark(
-            dim,
-            tickText(v),
-            side,
-            crossDirection,
-            labelRotation?.rotate,
-            depth
-          ),
-    tickLabel: oblique
-      ? (v) => {
-          const label = Text({
-            text: tickText(v),
-            fontSize: LABEL_FONT_SIZE,
-            fill: AXIS_COLOR,
-            rotate: labelRotation!.rotate,
-            textAnchor: labelRotation!.textAnchor,
-          });
-          label.axisLabel = { dim, kind: "continuous", depth };
-          return label;
-        }
-      : undefined,
+      ? tickOf
+      : (v) => tickMark(dim, labelOf(v), tickOf(v), side, crossDirection),
+    tickLabel: oblique ? labelOf : undefined,
     labelRotation,
     side,
   });
@@ -566,7 +554,8 @@ function elaborateTimeAxis(
   space: CONTINUOUS_TYPE,
   nice: [number, number],
   levels: readonly { level: CalendarPartition; hidden: boolean }[],
-  side: "start" | "end"
+  side: "start" | "end",
+  labelFont: ResolvedFont
 ): AxisElaboration {
   const [lo, hi] = nice;
   const zone = spaceZone(space)!;
@@ -604,8 +593,7 @@ function elaborateTimeAxis(
   // How far each row sits past the line: the ticks and gap, then every row
   // before it. A row's depth across the axis is its labels' height (x) or
   // its widest label (y).
-  const font = (t: string) =>
-    estimateTextDimensions(t, LABEL_FONT_SIZE, FALLBACK_FONT_FAMILY);
+  const font = (t: string) => estimateTextDimensions(t, labelFont);
   const rowDepth = (k: number) =>
     dim === 0
       ? font("0").height
@@ -626,42 +614,6 @@ function elaborateTimeAxis(
     extraLabels: labels.flatMap((row, k) =>
       row.map((l) => ({ value: l.at, text: l.text, offset: rowOffset[k] }))
     ),
-    side,
-  });
-}
-
-/** One difference axis: bare tick marks at tick values, delta labels at
- *  midpoints. `space` is the content's space; the axis spans its niced width
- *  from 0, and the content sits centered in it: a delta axis comes from
- *  centering (`middle` alignment), so its slack splits evenly. Its plot has
- *  no data 0, so its frame measures from the plot's own 0 (`frameOf`), where
- *  the plot's data starts: the axis's 0 is the slack before it. */
-function elaborateDifferenceAxis(
-  dim: 0 | 1,
-  content: CONTINUOUS_TYPE,
-  ticks: AxisTicks,
-  side: "start" | "end" = "start"
-): AxisElaboration {
-  const space = niceContinuous(content, ticks);
-  // `space` is the axis's niced space (`niceContinuous`), so its width is a
-  // nice value from 0 and the ticks step evenly up to it: the scope that sizes
-  // the content solves against the same niced width (`niceScope`), so ticks
-  // line up with the marks they annotate. The axis counts [0, width], and
-  // it lies at `differenceSpan` in the content's frame, as the plot covers.
-  const width = dataWidth(space);
-  const tickValues = d3Ticks(0, width, ticks.count);
-  const [lineMin, lineMax] = differenceSpan(content, space);
-  const extraLabels = tickValues.slice(0, -1).map((v, i) => ({
-    value: (v + tickValues[i + 1]) / 2 + lineMin,
-    text: fmtNum(tickValues[i + 1] - v),
-  }));
-  return positionAxis({
-    dim,
-    lineMin,
-    lineMax,
-    tickValues: tickValues.map((v) => v + lineMin),
-    tickNode: () => tickRect(dim),
-    extraLabels,
     side,
   });
 }
@@ -871,10 +823,11 @@ function elaborateOrdinalAxis(
   space: Extract<UnderlyingSpace, { kind: "ordinal" }>,
   keyMap: Record<string, GoFishNode>,
   side: "start" | "end",
-  levelAt: (depth: number) => LevelSetting,
+  levelAt: (depth: number, drawn: boolean) => LevelSetting,
   entries: readonly (LevelEntry | undefined)[],
   outermost: boolean,
-  below: DimFold
+  below: DimFold,
+  labelFont: ResolvedFont
 ): {
   elaboration: AxisElaboration;
   names: string[];
@@ -913,7 +866,7 @@ function elaborateOrdinalAxis(
   );
   const levels = drawn.map((d) => d.level);
   const settings = drawn.map((d, k) => {
-    const s = levelAt(depth0 + k);
+    const s = levelAt(depth0 + k, !d.hidden);
     return { ...s, hidden: s.hidden || d.hidden };
   });
 
@@ -932,8 +885,7 @@ function elaborateOrdinalAxis(
   // Each run's label box, as rotated; each row's depth across the axis (its
   // labels' height on x, its widest label on y); and how far past the
   // content it sits.
-  const font = (t: string) =>
-    estimateTextDimensions(t, LABEL_FONT_SIZE, FALLBACK_FONT_FAMILY);
+  const font = (t: string) => estimateTextDimensions(t, labelFont);
   const boxes = levels.map((level, k) =>
     runs[k].map(([i]) => {
       const { width, height } = font(level.groups[i].label);
@@ -1065,7 +1017,7 @@ function elaborateOrdinalAxis(
     runs[k].forEach(([a, b], r) => {
       const label = Text({
         text: level.groups[a].label,
-        fontSize: LABEL_FONT_SIZE,
+        font: DEFAULT_STYLE.caption,
         fill: AXIS_COLOR,
         rotate: rotation?.rotate,
         textAnchor: rotation?.textAnchor,
@@ -1073,8 +1025,6 @@ function elaborateOrdinalAxis(
       label.axisLabel = {
         dim,
         kind: "ordinal",
-        depth: depth0 + k,
-        field: title,
       };
       if (aligns[k] === "start") {
         const box = runStartBox({
@@ -1142,11 +1092,12 @@ function elaborateOrdinalAxis(
     // on it is ink along the axis. Across the axis a label is seated past the
     // content, and takes room there.
     for (const { label, on, k } of pairs) {
-      const anchors: AlignAnchor[] =
-        aligns[k] === "center" &&
-        settings[k].rotation?.trackAlign === "baseline"
-          ? ["baseline", "middle"]
-          : ["middle", "middle"];
+      const anchors: AlignAnchor[] = [
+        aligns[k] === "center"
+          ? (settings[k].rotation?.anchor ?? "middle")
+          : "middle",
+        "middle",
+      ];
       cs.push(
         Constraint.align({ [trackAxis]: anchors } as any, [at(label), at(on)])
       );
@@ -1204,9 +1155,11 @@ function timeRows(
  * key→node for an ordinal axis. Walks the subtree collecting both explicit
  * `_ordinalKeyMap`s (set by operators like `table`, possibly on a descendant
  * when a wrapping layer owns the axis) and per-node `.key`s (set by faceting
- * operators). Shallower entries win on collision.
+ * operators). Shallower entries win on collision. The node's own `.key` is
+ * not collected: it names the node in its parent's axis, not a band of its
+ * own (a nested chart's key from the spread that holds it).
  */
-function collectKeyMap(node: GoFishNode): Record<string, GoFishNode> {
+export function collectKeyMap(node: GoFishNode): Record<string, GoFishNode> {
   const out: Record<string, GoFishNode> = {};
   // BREADTH-first so the SHALLOWEST node with a given key wins — the grouping
   // bands this axis labels sit at one consistent (shallow) depth, while the
@@ -1222,7 +1175,7 @@ function collectKeyMap(node: GoFishNode): Record<string, GoFishNode> {
         if (!(k in out)) out[k] = n._ordinalKeyMap[k];
       }
     }
-    if (n.key !== undefined && !(n.key in out)) out[n.key] = n;
+    if (n !== node && n.key !== undefined && !(n.key in out)) out[n.key] = n;
   }
   return out;
 }
@@ -1240,6 +1193,9 @@ function collectKeyMap(node: GoFishNode): Record<string, GoFishNode> {
 export type DimFold = {
   names: string[];
   ordinal: boolean;
+  /** Whether a drawn category row is among the levels, so one farther out is
+   *  not the nearest (`LabelRowSettings`). */
+  labeled: boolean;
   rowEnd: number;
   column: string | undefined;
 };
@@ -1251,6 +1207,7 @@ export type LevelFold = { dims: [DimFold, DimFold]; issues: LevelIssue[] };
 const emptyDimFold = (): DimFold => ({
   names: [],
   ordinal: false,
+  labeled: false,
   rowEnd: 0,
   column: undefined,
 });
@@ -1291,7 +1248,7 @@ const continuousCannot = {
 /**
  * Build the elaborations for whichever axes `node` owns; clears its flags.
  * Splits them into two tiers because they place differently:
- *  - `constrained` (continuous/difference) seat a gutter via constraints that
+ *  - `constrained` (continuous and time) seat a gutter via constraints that
  *    SHIFT the content; they must wrap the content directly.
  *  - `refBased` (ordinal) track the content via `ref(...)`, so they must be laid
  *    out AFTER the content is in its final (shifted) position — i.e. in an outer
@@ -1334,7 +1291,9 @@ function elaborationsFor(
     ],
     issues: [...below.issues],
   };
-  const space = node._underlyingSpace;
+  // The types its axes are over: on an axis whose scale it owns, its
+  // content's (`GoFishNode.scopeSpace`).
+  const space = node.scopeSpaces();
   const owns = (dim: 0 | 1) => (dim === 0 ? node.axis.x : node.axis.y) === true;
   // A node that draws no axis elaborates nothing.
   if (!space || (!owns(0) && !owns(1)))
@@ -1366,12 +1325,7 @@ function elaborationsFor(
     node.placedSpace(space[dim], dim)
   );
   const wide = ([0, 1] as const).map(
-    (dim) =>
-      widenScope(
-        placed[dim],
-        undefined,
-        keyed.domainOf(node, dim, placed[dim], true)
-      )[0]
+    (dim) => keyed.widen(node, dim, placed[dim], undefined)[0]
   );
   // Niced [min, max] per POSITION dim, computed ONCE for its axis line and
   // ticks. The plot's box covers the same niced domain
@@ -1436,22 +1390,28 @@ function elaborationsFor(
     dim === 0 ? wrapperDirection(node) : 1;
   const axisSide = (dim: 0 | 1): "start" | "end" =>
     sides[dim] ?? defaultAxisSide(dim, wide[dim], crossDirection(dim));
-  // Returns the full hanging-point descriptor (see `LabelRotation`), not
-  // just the angle — `resolveLabelRotation` also derives the track-axis
-  // alignment mode and, for an oblique angle, which end of the label anchors
-  // the rotation pivot.
-  const resolvedLabelRotation = (row: LabelRow): LabelRotation | undefined => {
-    const setting = labelSettings(row);
-    if (setting === "hidden") {
-      // Only a category row can be hidden: a legend can carry categories, but
-      // nothing else can carry a continuous axis's tick values.
-      throw new Error(
-        `axis elaboration: a ${row.kind} label row cannot be hidden`
-      );
-    }
-    return resolveLabelRotation(setting);
+  // The screen side of the plot an axis's labels are on: top or left is
+  // "start".
+  const pixelSide = (dim: 0 | 1): "start" | "end" =>
+    axisSide(dim) === orientSide("start", crossDirection(dim))
+      ? "start"
+      : "end";
+  // How a row's labels are turned and placed at their ticks (see
+  // `LabelRotation`), not just the angle.
+  const labelRotation = (
+    row: LabelRow,
+    setting: LabelRowSetting
+  ): LabelRotation | undefined => {
+    // A continuous row is never hidden (`GoFishNode.checkHiddenLabels`).
+    if (setting === "hidden") return undefined;
+    return labelPlacement(
+      row.dim,
+      setting,
+      pixelSide(row.dim),
+      row.dim === 1 ? wrapperDirection(node) : 1
+    );
   };
-  // The shared tail of the continuous axes (numeric, time, difference): one
+  // The shared tail of the continuous axes (numeric and time): one
   // gutter of constraints, a title anchor, and its levels (`names`), whose
   // per-level settings must be ones a continuous level takes. A continuous
   // axis's gutter lies past the ordinal rows inside it.
@@ -1484,6 +1444,10 @@ function elaborationsFor(
     );
     return ["the numeric ticks"];
   };
+  // The font the axis labels are measured in, to lay out their rows: the
+  // one their `Text`s are drawn in, the caption style in this node's scopes.
+  const labelFont = (): ResolvedFont =>
+    node.font(undefined, DEFAULT_STYLE.caption, "axis labels");
   for (const dim of [0, 1] as (0 | 1)[]) {
     if (!owns(dim)) continue;
     const s = wide[dim];
@@ -1504,10 +1468,19 @@ function elaborationsFor(
       );
       continuousAxis(
         dim,
-        elaborateTimeAxis(dim, s, nices[dim]!, rows, axisSide(dim)),
+        elaborateTimeAxis(
+          dim,
+          s,
+          nices[dim]!,
+          rows,
+          axisSide(dim),
+          labelFont()
+        ),
         rows.map((r) => String(r.level))
       );
     } else if (kind === "absolute" && isCONTINUOUS(s)) {
+      const steps = spaceSteps(s);
+      const row: LabelRow = { dim, kind: "continuous", depth: depth0 };
       continuousAxis(
         dim,
         elaborateContinuousAxis(
@@ -1516,34 +1489,34 @@ function elaborationsFor(
           ticks,
           axisSide(dim),
           crossDirection(dim),
-          resolvedLabelRotation({ dim, kind: "continuous", depth: depth0 }),
+          labelRotation(row, labelSettings(row)),
           s.mirrored === true,
-          depth0
+          steps,
+          (node.getRenderSession().tickRows ??= [])
         ),
-        numericNames(dim)
-      );
-    } else if (kind === "delta" && isCONTINUOUS(s)) {
-      continuousAxis(
-        dim,
-        elaborateDifferenceAxis(dim, s, ticks, axisSide(dim)),
         numericNames(dim)
       );
     } else if (isORDINAL(s)) {
       keyMap ??= collectKeyMap(node);
       // A hidden level draws nothing and takes no space, but the node still
       // claims the axis (and its depth), so no ancestor draws it instead.
-      const levelAt = (depth: number): LevelSetting => {
+      const levelAt = (depth: number, drawn: boolean): LevelSetting => {
         const row: LabelRow = { dim, kind: "ordinal", depth };
         const align = optionAt(dim, "label.align", depth);
         const explicit = {
           align: align === true ? undefined : align,
           divider: optionAt(dim, "divider", depth),
         };
-        return labelSettings(row) === "hidden"
+        const setting = labelSettings(row, {
+          field: spaceTitle(s),
+          nearest: drawn && !d.labeled,
+        });
+        d.labeled ||= drawn;
+        return setting === "hidden"
           ? { hidden: true, ...explicit }
           : {
               hidden: false,
-              rotation: resolvedLabelRotation(row),
+              rotation: labelRotation(row, setting),
               ...explicit,
             };
       };
@@ -1555,7 +1528,8 @@ function elaborationsFor(
         levelAt,
         entriesFor(dim),
         !hasOuterAxis(node, dim),
-        d
+        d,
+        labelFont()
       );
       refBased.push(axis.elaboration);
       anchors[dim] = axis.elaboration.anchor;
@@ -1594,7 +1568,7 @@ function elaborationsFor(
 // inside it:
 //
 //   content                  the node itself, without chrome
-//   ↳ axis gutters           continuous/difference axes
+//   ↳ axis gutters           continuous and time axes
 //   ↳ category label rows    ordinal axes, tracked by `ref`
 //   ↳ axis titles            centered on the axis they name
 //   ↳ legend                 beside all of the above
@@ -1622,6 +1596,32 @@ const axesRing = (elaborations: AxisElaboration[]): ChromeRing => ({
   constraints: (at, inner) =>
     elaborations.flatMap((e) => e.constraints(at, inner)),
 });
+
+/**
+ * The ring of a `background`: the one a user writes as
+ *
+ *   layer([rect({ fill }).name("page"), node.name("plot")])
+ *     .relate(({ page, plot }) => [
+ *       Constraint.nest({ x: padding, y: padding }, [page, plot]),
+ *       Constraint.zBelow(page, plot),
+ *     ])
+ *
+ * a rect with no size of its own, nested around the box inside the ring
+ * with the page's padding (default 0) on each side, so it is that box grown
+ * by the padding, and painted below it. The ring's box covers the page, so
+ * the padding is part of the node's box. It is a ring of the node's chrome,
+ * so its fill is read in the node's scales.
+ */
+const backgroundRing = ({ fill, padding }: Page): ChromeRing => {
+  const page = Rect({ fill });
+  return {
+    nodes: [page],
+    constraints: (at, inner) => [
+      Constraint.nest({ x: padding, y: padding }, [at(page), inner]),
+      Constraint.zBelow(at(page), inner),
+    ],
+  };
+};
 
 /** How the chrome a chart asks for is drawn, beyond the axes `resolveAxes`
  *  assigned and the requests stamped on nodes (`GoFishNode._chromeRequest`). */
@@ -1683,6 +1683,7 @@ export async function elaborateChrome(
         if (r.ordinal)
           b.column = !b.ordinal || b.column === r.column ? r.column : undefined;
         b.ordinal ||= r.ordinal;
+        b.labeled ||= r.labeled;
         b.rowEnd = Math.max(b.rowEnd, r.rowEnd);
       }
       below.issues.push(...res.fold.issues);
@@ -1698,74 +1699,86 @@ export async function elaborateChrome(
   node._chromeRequest = undefined;
   const titles = ([0, 1] as const).map((dim) =>
     owned[dim] && request !== undefined
-      ? chartAxisTitle(
-          request.axes,
-          dim,
-          spaceTitle(node._underlyingSpace?.[dim])
-        )
+      ? chartAxisTitle(request.axes, dim, spaceTitle(node.scopeSpace(dim)))
       : undefined
   ) as [string | undefined, string | undefined];
   const legend = request?.legend;
+  const background = node._background;
+  node._background = undefined;
 
   if (
     constrained.length === 0 &&
     refBased.length === 0 &&
     titles[0] === undefined &&
     titles[1] === undefined &&
-    legend === undefined
+    legend === undefined &&
+    background === undefined
   ) {
     return { node, changed, fold };
   }
 
-  const root = await wrapPreservingIdentity(node, async (content) => {
-    let ring: GoFishNode = content;
-    // The box its axes (continuous ones and category label rows) are
-    // seated beside is a plot: it covers the whole niced domain they draw.
-    if (constrained.length > 0 || refBased.length > 0)
-      content._axesBeside = true;
+  // An effect on the node filters its chrome with it: a chart's effect
+  // covers its axes, titles and legend.
+  const root = await wrapPreservingIdentity(
+    node,
+    async (content) => {
+      let ring: GoFishNode = content;
+      // The box its axes (continuous ones and category label rows) are
+      // seated beside is a plot: it covers the whole niced domain they draw.
+      if (constrained.length > 0 || refBased.length > 0)
+        content._axesBeside = true;
 
-    // Axis gutters: each axis line sits on a chain with the content, past
-    // its box, and grows into negative gutter space rather than shifting it.
-    // So the content is seated first, at the ring's origin by its baseline
-    // (`wrapRing`), on both axes: a chain can then only move the axis, and
-    // the ticks, which read their datums in the content's frame, find it
-    // placed. A free content (a bar chart's bars) is seated there too: its
-    // ticks read its own frame, so value 0 sits at the 0 tick wherever the
-    // ring puts it. The anchor is `baseline`, not `start`: nested content
-    // (facets carrying their own ordinal labels) has a bbox extending past
-    // its origin, and pinning bbox-min would slide the marks off the tick
-    // grid by that overhang.
-    if (constrained.length > 0)
-      // Ticks read their datums in the content's frame.
-      ring = await wrapChromeRing(ring, axesRing(constrained));
+      // Axis gutters: each axis line sits on a chain with the content, past
+      // its box, and grows into negative gutter space rather than shifting it.
+      // So the content is seated first, at the ring's origin by its baseline
+      // (`wrapRing`), on both axes: a chain can then only move the axis, and
+      // the ticks, which read their datums in the content's frame, find it
+      // placed. A free content (a bar chart's bars) is seated there too: its
+      // ticks read its own frame, so value 0 sits at the 0 tick wherever the
+      // ring puts it. The anchor is `baseline`, not `start`: nested content
+      // (facets carrying their own ordinal labels) has a bbox extending past
+      // its origin, and pinning bbox-min would slide the marks off the tick
+      // grid by that overhang.
+      if (constrained.length > 0)
+        // Ticks read their datums in the content's frame.
+        ring = await wrapChromeRing(ring, axesRing(constrained));
 
-    // Category label rows: ordinal labels track their keys via `ref(...)`, so
-    // they must be laid out AFTER the gutters have shifted the content (the
-    // ref would otherwise capture the pre-shift position) — hence a ring of
-    // their own. They `distribute` against the ring inside, whose bbox
-    // includes any nested inner-facet labels, so an outer label row stacks
-    // below the inner row.
-    if (refBased.length > 0)
-      ring = await wrapChromeRing(ring, axesRing(refBased));
+      // Category label rows: ordinal labels track their keys via `ref(...)`, so
+      // they must be laid out AFTER the gutters have shifted the content (the
+      // ref would otherwise capture the pre-shift position) — hence a ring of
+      // their own. They `distribute` against the ring inside, whose bbox
+      // includes any nested inner-facet labels, so an outer label row stacks
+      // below the inner row.
+      if (refBased.length > 0)
+        ring = await wrapChromeRing(ring, axesRing(refBased));
 
-    // Axis titles, seated past the axes so they clear the tick and label rows.
-    if (titles[0] !== undefined || titles[1] !== undefined)
-      ring = await wrapChromeRing(
-        ring,
-        axisTitles(
-          titles,
-          [anchors[0] ?? content, anchors[1] ?? content],
-          sides
-        )
-      );
+      // Axis titles, seated past the axes so they clear the tick and label rows.
+      if (titles[0] !== undefined || titles[1] !== undefined)
+        ring = await wrapChromeRing(
+          ring,
+          axisTitles(
+            titles,
+            [anchors[0] ?? content, anchors[1] ?? content],
+            sides
+          )
+        );
 
-    // The legend, beside everything inside it, titles included.
-    if (legend !== undefined) ring = await wrapChromeRing(ring, legend);
-    return ring;
-  });
+      // The legend, beside everything inside it, titles included.
+      if (legend !== undefined) ring = await wrapChromeRing(ring, legend);
+
+      // The page, under everything inside it, the legend included.
+      if (background !== undefined)
+        ring = await wrapChromeRing(ring, backgroundRing(background));
+      return ring;
+    },
+    { carryEffect: true }
+  );
   // A chart is placed whole, its chrome with it (#1241): its outermost ring
-  // is its box (`GoFishNode._chartRing`).
-  if (node._chartBox !== undefined) root._chartRing = true;
+  // is its box (`GoFishNode._chartRing`). So is a layer that owns scales,
+  // which draws its axes around itself as a chart does (its `scales` moved
+  // to that ring, `wrapPreservingIdentity`).
+  if (node._chartBox !== undefined || startsScope(root._scales))
+    root._chartRing = true;
 
   return { node: root, changed: true, fold };
 }
@@ -1774,13 +1787,12 @@ export async function elaborateChrome(
 //
 // A title names an axis its owner draws. It is placed RELATIVE TO the axis
 // shape it describes: the axis's own span. That is the axis line for a
-// continuous axis, which may span less than the whole plot (a difference
-// axis spans the data width), and the run from the first slot to the last
+// continuous axis, which may span less than the whole plot (a facet's
+// axis spans its facet), and the run from the first slot to the last
 // for a row of category labels. It falls back to the owner's content box only
 // for a category axis with no slots.
 
-export const TITLE_FONT_SIZE = 11;
-export const TITLE_COLOR = "gray";
+export const TITLE_COLOR = DEFAULT_TONE.muted;
 
 /** The title of the axis on `dim` from the chart's `axes` options: it is
  *  titled only when `axes` turns it on (`true`, or a dim's entry that is not
@@ -1810,12 +1822,12 @@ export function axisTitle(
   const title = typeof opt === "object" && opt !== null ? opt.title : undefined;
   return title === false ? undefined : (title ?? inferred);
 }
-const TITLE_CONTENT_GAP = 8; // gap between a title and the box it is seated past
+export const TITLE_CONTENT_GAP = 8; // gap between a title and the box it is seated past
 
 /** The x-axis title: horizontal text below the plot. The customization seam
- *  (like `legendColumn` / `tickMark`) — a future public API can override it. */
+ *  (like `tickMark`) — a future public API can override it. */
 export function xAxisTitle(text: string): GoFishNode {
-  return Text({ text, fontSize: TITLE_FONT_SIZE, fill: TITLE_COLOR });
+  return Text({ text, font: DEFAULT_STYLE.label, fill: TITLE_COLOR });
 }
 
 /** The y-axis title, reading bottom-to-top (facing inward) in the left gutter:
@@ -1824,7 +1836,7 @@ export function xAxisTitle(text: string): GoFishNode {
 export function yAxisTitle(text: string): GoFishNode {
   return Text({
     text,
-    fontSize: TITLE_FONT_SIZE,
+    font: DEFAULT_STYLE.label,
     fill: TITLE_COLOR,
     rotate: -90,
   });

@@ -72,6 +72,7 @@ export const MARK_CHANNELS = {
     text: "raw",
     fill: "color",
     stroke: "color",
+    font: "font",
   },
   image: {
     x: "pos",
@@ -102,12 +103,16 @@ export const MARK_CHANNELS = {
     stroke: "color",
     w: "size",
     h: "size",
+    x: "pos",
+    y: "pos",
   },
   ribbon: {
     fill: "color",
     stroke: "color",
     w: "size",
     h: "size",
+    x: "pos",
+    y: "pos",
   },
   enclose: {
     padding: "raw",

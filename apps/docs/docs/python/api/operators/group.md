@@ -5,8 +5,10 @@ order: 50
 # group
 
 Partitions the data by a field and draws the partitions in one
-[`layer`](/python/api/operators/layer), without positioning them. Pair it with
-another operator — or a nested mark — to lay the groups out.
+[`layer`](/python/api/operators/layer), overlaid. Without `by`, each row is its
+own group. `alignment` aligns the groups on both axes, as
+[`layer`'s](/python/api/operators/layer#alignment) does. Pair it with another
+operator — or a nested mark — to lay the groups out.
 
 ::: gofish example:grouped-bar-chart hidden
 :::
@@ -23,7 +25,7 @@ chart(seafood, axes=True).flow(
 ## Signature
 
 ```python
-group(*, by, **options) -> Operator
+group(*, by=None, alignment=None, **options) -> Operator
 ```
 
 ## Parameters
@@ -58,7 +60,8 @@ Returns an `Operator` for use inside [`.flow()`](/python/api/core/flow).
 ## How it works
 
 `group` only **partitions** — it draws each partition's contents in a shared
-layer but does not move the partitions apart. Use it when a later operator (or the
+layer but does not move the partitions apart, and with `alignment` it lines
+them up on an anchor. Use it when a later operator (or the
 mark itself) is responsible for layout, or when you need the grouping boundary
 for scales and color.
 
@@ -68,4 +71,6 @@ for scales and color.
   [`stack`](/python/api/operators/stack) — which partition **and** position — are
   what you want. Reach for `group` when you need the partition without the
   layout.
-- `by` is required.
+- Without `by`, each row is its own group:
+  `group(alignment={"x": "middle", "y": "start"})` overlays one mark per row,
+  sharing a center on x and a bottom on y.

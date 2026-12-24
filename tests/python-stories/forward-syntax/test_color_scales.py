@@ -19,7 +19,7 @@ from python_stories.data import SEAFOOD, SCORES_DATA
 
 def story_palette_named_scheme():
     return (
-        chart(SEAFOOD, color=Color.palette("tableau10"), w=400, h=400)
+        chart(SEAFOOD, scales={"discrete": {"color": Color.palette("tableau10")}}, w=400, h=400)
         .flow(spread(by="species", dir="x"))
         .mark(rect(h="count", fill="species")),
         {},
@@ -30,7 +30,7 @@ def story_palette_string_array():
     return (
         chart(
             SEAFOOD,
-            color=Color.palette(["#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00"]),
+            scales={"discrete": {"color": Color.palette(["#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00"])}},
             w=400,
             h=400,
         )
@@ -42,7 +42,7 @@ def story_palette_string_array():
 
 def story_gradient_named_scheme():
     return (
-        chart(SCORES_DATA, color=Color.gradient("blues"), w=400, h=400)
+        chart(SCORES_DATA, scales={"continuous": {"color": Color.gradient("blues")}}, w=400, h=400)
         .flow(spread(by="label", dir="x"))
         .mark(rect(h="value", fill="value")),
         {},
@@ -53,7 +53,7 @@ def story_gradient_string_array():
     return (
         chart(
             SCORES_DATA,
-            color=Color.gradient(["#f7fbff", "#42c663", "#6b0808"]),
+            scales={"continuous": {"color": Color.gradient(["#f7fbff", "#42c663", "#6b0808"])}},
             w=400,
             h=400,
         )
@@ -94,7 +94,7 @@ def story_paired_palettes():
         .flow(
             derive(_assign_colors),
             spread(by="pair", dir="x"),
-            stack(by="type", dir="x"),
+            spread(by="type", dir="x", spacing=0),
         )
         .mark(rect(h="value", fill="color")),
         {},
@@ -106,7 +106,7 @@ def story_nested_derive():
     return (
         chart(
             SEAFOOD,
-            color=Color.palette({"salmon-highlight": "#e15759", "first-half": "#4e79a7"}),
+            scales={"discrete": {"color": Color.palette({"salmon-highlight": "#e15759", "first-half": "#4e79a7"})}},
             w=400,
             h=400,
         )
@@ -125,7 +125,7 @@ def story_nested_derive():
                 for item in d
             ]),
             spread(by="lake", dir="x", spacing=24),
-            stack(by="species", dir="x"),
+            spread(by="species", dir="x", spacing=0),
         )
         .mark(rect(h="count", fill="highlight")),
         {},
@@ -134,14 +134,14 @@ def story_nested_derive():
 
 def story_selective_derive():
     return (
-        chart(SEAFOOD, color=Color.palette({"highlighted": "#e15759"}), w=400, h=400)
+        chart(SEAFOOD, scales={"discrete": {"color": Color.palette({"highlighted": "#e15759"})}}, w=400, h=400)
         .flow(
             derive(lambda d: [
                 {**item, "highlight": "highlighted" if item["species"] == "Salmon" else ""}
                 for item in d
             ]),
             spread(by="lake", dir="x", spacing=24),
-            stack(by="species", dir="x"),
+            spread(by="species", dir="x", spacing=0),
         )
         .mark(rect(h="count", fill="highlight")),
         {},
@@ -150,10 +150,10 @@ def story_selective_derive():
 
 def story_selective_group():
     return (
-        chart(SEAFOOD, color=Color.palette({"Salmon": "#e15759"}), w=400, h=400)
+        chart(SEAFOOD, scales={"discrete": {"color": Color.palette({"Salmon": "#e15759"})}}, w=400, h=400)
         .flow(
             spread(by="lake", dir="x", spacing=24),
-            stack(by="species", dir="x"),
+            spread(by="species", dir="x", spacing=0),
         )
         .mark(rect(h="count", fill="species")),
         {},
@@ -177,18 +177,15 @@ def story_rose_gradient():
     return (
         chart(
             _ROSE_DATA,
-            color=Color.gradient("blues"),
+            scales={"continuous": {"color": Color.gradient("blues")}},
             coord=Coord.clock(),
-            axes=True,
-            # A wider polar inset, so the rotated radial title fits until
-            # the coord reserves what its axes draw (#1165).
-            padding=40,
+            axes={"theta": False},
             w=400,
             h=400,
         )
         .flow(
             spread(by="sector", dir="x", spacing=0, axes=False),
-            stack(by="ring", dir="y", axes=True),
+            stack(by="ring", dir="y"),
         )
         .mark(rect(w=(math.pi * 2) / _NUM_SECTORS, em_x=True, h="value", fill="ring")),
         {},
@@ -199,7 +196,7 @@ def story_ribbon_highlight():
     return (
         chart(
             SEAFOOD,
-            color=Color.palette({"Salmon": "#e15759", "Trout": "#4e79a7"}),
+            scales={"discrete": {"color": Color.palette({"Salmon": "#e15759", "Trout": "#4e79a7"})}},
             h=400,
         )
         .flow(

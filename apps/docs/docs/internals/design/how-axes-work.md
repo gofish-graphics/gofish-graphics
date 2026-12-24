@@ -51,31 +51,35 @@ does not say.
 
 The cases we have met so far, from #1115:
 
-| Chart                  | What the axis has to show                                        | Status                                                                           |
-| ---------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Diverging stacked bars | A center point, with positive labels on both sides of it         | Built: a mirrored axis labels each tick by its distance from 0                   |
-| Time                   | Nested calendar units, e.g. days inside months inside years      | Built: one row of labels per calendar partition (#1066), set with `levels`       |
-| Binning                | Bin edges, not points                                            | Built: cells label between their edges (#1133)                                   |
-| Streamgraph            | A layout with no meaningful zero                                 | Built: a centered layout gets a difference axis that labels steps, not positions |
-| Grouped bars           | Nested categories, with the groups outside and the series inside | Built: nested rows of category labels, set with `levels`                         |
-| Mosaic plot            | Nested conditional shares                                        | Proposed (see [section 5](#_5-the-mosaic-plot))                                  |
+| Chart                  | What the axis has to show                                        | Status                                                                                       |
+| ---------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Diverging stacked bars | A center point, with positive labels on both sides of it         | Built: a mirrored axis labels each tick by its distance from 0                               |
+| Time                   | Nested calendar units, e.g. days inside months inside years      | Built: one row of labels per calendar partition (#1066), set with `levels`                   |
+| Binning                | Bin edges, not points                                            | Built: cells label between their edges (#1133)                                               |
+| Streamgraph            | A layout with no meaningful zero                                 | Built: no axis; a space with no origin is a length scale, so its legend shows a length entry |
+| Grouped bars           | Nested categories, with the groups outside and the series inside | Built: nested rows of category labels, set with `levels`                                     |
+| Mosaic plot            | Nested conditional shares                                        | Proposed (see [section 5](#_5-the-mosaic-plot))                                              |
 
 The built rows each read their shape off the column's type. The diverging case is a
-good example. The schema says the response column has an order with a midpoint, and
+good example. The response column's type says it has an order with a midpoint, and
 the stack puts its 0 there. Nothing on the axis is set by hand:
 
 ```ts
 // stories/forwardsyntax/Bar/Diverging.stories.tsx (Likert)
-chart(survey, {
-  schema: {
-    response: Unit({
-      domain: Domain.discrete(LEVELS),
-      traits: [Trait.diverging()],
-    }),
-  },
-  color: likertColors,
-  axes: { x: { title: "Respondents" }, y: true },
-})
+chart(
+  typed(survey, {
+    values: {
+      response: Unit({
+        domain: Domain.discrete(LEVELS),
+        traits: [Trait.diverging()],
+      }),
+    },
+  }),
+  {
+    scales: { discrete: { color: likertColors } },
+    axes: { x: { title: "Respondents" }, y: true },
+  }
+)
   .flow(
     spread({ by: "question", dir: "y" }),
     stack({ by: "response", dir: "x" })
@@ -88,7 +92,7 @@ axis draws one row per calendar level:
 
 ```ts
 // stories/forwardsyntax/Time.stories.tsx
-chart(prices, { schema: { date: Unit.time() } })
+chart(typed(prices, { values: { date: Unit.time() } }))
   .flow(scatter({ by: "date", x: "date", y: "price" }))
   .mark(line({ stroke: "steelblue", strokeWidth: 2 }));
 ```
@@ -209,7 +213,8 @@ constraints that place nodes, not cut at every `chart()` boundary (see
 [Measure-keyed domains](/internals/design/measure-keyed-domains)). The rule below is
 the first form of #1114. Rules 2 and 4 hold as built. Rules 1 and 3 do not: two
 separate charts that plot the same column share a domain wherever they sit, unless a
-`layer({ coord })` starts a new space. The note's section 10 says why.
+chart or `layer` names their unit in `scales` (until 2026-12-08 a `layer({ coord })`
+also started a new space; it no longer does). The note's section 10 says why.
 
 ### The problem
 
@@ -230,7 +235,7 @@ split a domain by accident. Three cases:
   chart(seafood)
     .flow(
       spread({ by: "lake", dir: "x" }),
-      stack({ by: "species", dir: "x", h: 150 }) // split the y domain before #1129
+      spread({ by: "species", dir: "x", spacing: 0, h: 150 }) // split the y domain before #1129
     )
     .mark(rect({ h: "count", fill: "species" }));
   ```

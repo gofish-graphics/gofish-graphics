@@ -1,5 +1,5 @@
 import { CoordinateTransform } from "./coord";
-import { BoundingBox } from "../../util/bbox";
+import { unionAll, type BoundingBox } from "../../util/bbox";
 
 export type TransformedBoundingBox = BoundingBox & {
   width: number;
@@ -87,6 +87,33 @@ function edgeBox(
 }
 
 /**
+ * The bounding box of the image of the box's boundary under `transform`: its
+ * four edges, each measured exactly ({@link edgeBox}). A box collapsed on an
+ * axis is a segment, and one collapsed on both is a point. For the affine
+ * and polar warps this is the box of the whole image unless the box holds a
+ * point where the transform folds (the polar center), which
+ * {@link computeTransformedBoundingBox} adds.
+ */
+export function boundaryImageBox(
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  transform: (p: [number, number]) => [number, number]
+): BoundingBox {
+  if (minX === maxX && minY === maxY) {
+    const [x, y] = transform([minX, minY]);
+    return { minX: x, maxX: x, minY: y, maxY: y };
+  }
+  return unionAll(
+    edgeBox(transform, [minX, minY], [maxX, minY]),
+    edgeBox(transform, [minX, maxY], [maxX, maxY]),
+    edgeBox(transform, [minX, minY], [minX, maxY]),
+    edgeBox(transform, [maxX, minY], [maxX, maxY])
+  );
+}
+
+/**
  * Computes the transformed bounding box of a given bounding box using a
  * coordinate transform: the bounding box, in screen space, of the image of
  * the box.
@@ -97,21 +124,15 @@ function edgeBox(
  * disc sampled every 7.2° misses its leftmost point by up to 0.2% of its
  * radius, which the outline drawn there then reaches past). A polar box also
  * holds the center (r = 0), where the transform folds the box: a donut's
- * hole is inside the box it draws.
- *
- * `gridSamples` switches to a full (gridSamples+1)² lattice over the box. That
- * is what a MAP PROJECTION needs: it curves in both axes at once, so an
- * extremum of the projected box can sit strictly inside the box (Equal Earth
- * is widest at the equator), which the boundary would miss. `geo`'s `fit`
- * passes it.
+ * hole is inside the box it draws. A map projection, which curves in both
+ * axes at once, measures its own window instead (`geo`'s `fit`).
  */
 export function computeTransformedBoundingBox(
   minX: number,
   maxX: number,
   minY: number,
   maxY: number,
-  coordTransform: CoordinateTransform,
-  gridSamples?: number
+  coordTransform: CoordinateTransform
 ): TransformedBoundingBox {
   const box = {
     minX: Infinity,
@@ -128,23 +149,9 @@ export function computeTransformedBoundingBox(
   const addPoint = ([x, y]: [number, number]) =>
     add({ minX: x, maxX: x, minY: y, maxY: y });
 
-  if (gridSamples !== undefined) {
-    for (let i = 0; i <= gridSamples; i++)
-      for (let j = 0; j <= gridSamples; j++)
-        addPoint(
-          coordTransform.transform([
-            minX + ((maxX - minX) * i) / gridSamples,
-            minY + ((maxY - minY) * j) / gridSamples,
-          ])
-        );
-  } else {
-    const transform = coordTransform.transform;
-    add(edgeBox(transform, [minX, minY], [maxX, minY]));
-    add(edgeBox(transform, [minX, maxY], [maxX, maxY]));
-    add(edgeBox(transform, [minX, minY], [minX, maxY]));
-    add(edgeBox(transform, [maxX, minY], [maxX, maxY]));
-    if (coordTransform.polar) addPoint(transform([(minX + maxX) / 2, 0]));
-  }
+  const transform = coordTransform.transform;
+  add(boundaryImageBox(minX, maxX, minY, maxY, transform));
+  if (coordTransform.polar) addPoint(transform([(minX + maxX) / 2, 0]));
 
   return { ...box, width: box.maxX - box.minX, height: box.maxY - box.minY };
 }

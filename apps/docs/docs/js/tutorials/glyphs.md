@@ -33,7 +33,7 @@ const marker = ({ fill }) =>
     gf.rect({ cx: 0, cy: 0, w: 8, h: 8, fill }),
   ]);
 
-marker({ fill: "#e63946" }).render(root, { w: 70, h: 70 });
+marker({ fill: "#e63946" }).render(root);
 ```
 
 :::
@@ -69,7 +69,7 @@ gf.spread({ dir: "x", spacing: 16 }, [
   marker({ fill: "#e63946" }),
   marker({ fill: "#457b9d" }),
   marker({ fill: "#2a9d8f" }),
-]).render(root, { w: 220, h: 70 });
+]).render(root);
 ```
 
 :::
@@ -133,7 +133,7 @@ const marker = (d) =>
     gf.ellipse({ cx: 0, cy: 0, w: 34, h: 34, fill: d.color }),
     gf.ellipse({ cx: 0, cy: 0, w: 18, h: 18, fill: "white" }),
     gf.rect({ cx: 0, cy: 0, w: 8, h: 8, fill: d.color }),
-    gf.text({ cx: 32, cy: 0, text: d.id, fontSize: 14, fill: "#333" }),
+    gf.text({ cx: 32, cy: 0, text: d.id, font: { size: 14 }, fill: "#333" }),
   ]);
 
 const stations = [

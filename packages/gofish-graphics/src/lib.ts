@@ -23,8 +23,9 @@ export { datum, field, literal } from "./ast/data";
 export type { FieldAccessor, LiteralValue } from "./ast/data";
 // `percent(n)` / `fr(n)` — lengths: a percent of the room a size or gap is
 // laid out in (`percent(30).offset(10)` adds pixels), or an `fr` weight, a
-// share of the nearest scope's room (#1176 step 6).
-export { percent, fr } from "./ast/length";
+// share of the nearest scope's room (#1176 step 6). `em(k)` is a font size,
+// k times the base size of the `Font.styles` table it is written in (#1324).
+export { percent, fr, em } from "./ast/length";
 export type { LengthValue, Length } from "./ast/length";
 // `chunk(size)` — a `by` key that groups consecutive rows `size` at a time
 // (a bin over row position).
@@ -42,6 +43,21 @@ export type {
   FieldPredicateWire,
 } from "./ast/fieldExpr";
 export { map } from "./ast/iterators/map";
+// `fun(at, { domain })`: a function value, the same function in every
+// group, which the shape form of ribbon and line reads at one parameter t.
+export { fun } from "./ast/groupExpr";
+export type {
+  FoldExpr,
+  FunValue,
+  FunctionExpr,
+  Lift,
+  LiftMember,
+  Units,
+  ValueExpr,
+} from "./ast/groupExpr";
+// Distributions: `Dist.normal({ mean, sd })`, read through their members
+// (`d.density()`, `d.median()`) as field expressions are.
+export * as Dist from "./families/dist";
 
 // Strategy families (#1013): an option whose value is one choice from a set
 // of named strategies gets one namespace, with a capitalized name. Each is a
@@ -54,10 +70,6 @@ export { map } from "./ast/iterators/map";
 // modules run in (lib.ts's imports reach some modules that import lib.ts
 // back, so moving them changes which class is defined first).
 export * as Coord from "./families/coord";
-
-// The low-level coordinate combinator `coord({ transform }, children)`; the
-// transforms themselves are the `Coord` family.
-export { coord } from "./ast/coordinateTransforms/coord";
 
 // Main API
 export { gofish } from "./ast/gofish";
@@ -73,10 +85,12 @@ export {
 } from "./ast/gofish";
 export type {
   GoFishRenderOptions,
+  LegendOptions,
   GoFishExportOptions,
   View,
 } from "./ast/gofish";
 export type { LayoutWarning } from "./ast/layoutWarnings";
+export type { Diagnostic, DiagnosticCode } from "./ast/diagnostics";
 
 // Display-list (render-IR) export
 export { toDisplayList } from "./ast/displayList/toDisplayList";
@@ -92,7 +106,7 @@ export { createMark } from "./ast/withGoFish";
 export { groupBy, sumBy, orderBy, meanBy };
 
 // Shapes
-export { ref } from "./ast/shapes/ref";
+export { ref, selectAll } from "./ast/shapes/ref";
 
 // The ref runtime class itself (not just the `ref(...)` factory) — needed by
 // consumers that must distinguish "a resolved node ref" from "a plain data
@@ -110,14 +124,24 @@ export { GoFishRef } from "./ast/_ref";
 // from ./ast/datumProjection directly.)
 export { pluck, projectPath as project } from "./ast/datumProjection";
 
-// Column types for `chart(data, { schema })` (#984, #1197): `Unit` is a unit
+// Column types, written on the data with `typed(rows, { keys, values })`
+// (#984, #1197), which `chart` and `derive` read off the data. `Cell(c)` is
+// the type of a column of cells of the cutting `c` (`Cell` is also the type
+// of one cell of a line, the value a label formatter receives). `Unit` is a unit
 // definition, its domain and its traits (`Unit("USD", { traits:
 // [Trait.summable()] })`), declared once and used by every column in it.
 // `Domain` is the family of what a unit's values are (one choice), and
-// `Trait` the family of their traits (a set).
-export { Unit } from "./ast/schema";
+// `Trait` the family of their traits (a set). `Merge` is the family of how a
+// value's entries from two cells of a key combine (a value's `merge`).
+export { Unit, typed, Cell } from "./ast/schema";
+// The built-in role units, whose values name a job (`Tone("muted")`), and
+// the themes, plain `scales` records that state their ranges (#1324).
+export { Tone, TextStyle } from "./ast/roles";
+export * as Theme from "./ast/theme";
+export * as Font from "./families/font";
 export * as Domain from "./families/domain";
 export * as Trait from "./families/trait";
+export * as Merge from "./families/merge";
 export type {
   ColumnRecord,
   UnitTraits,
@@ -132,7 +156,10 @@ export type {
   CanSum,
   HasQuantity,
   Level,
-  SchemaEntry,
+  ColumnEntry,
+  TypedOptions,
+  HasCells,
+  CellDefinition,
 } from "./ast/schema";
 // Calendar partitions (#1057): the cells of `field(x).bin(...)`, and the
 // cells a time axis's levels are made of
@@ -150,12 +177,11 @@ export type {
 } from "./ast/calendar";
 export type { LevelOption } from "./ast/axes/levels";
 // Cells (#1058): what `field(x).bin(partition)` maps each value to. A
-// partition is a Calendar value, `Bin.step(size)`,
-// `Bin.thresholds(countOrEdges)`, or `Bin.quantiles(countOrProbabilities)`; a list of Calendar values is a product
+// partition is a Calendar value, `Binning.step(size)`,
+// `Binning.thresholds(countOrEdges)`, or `Binning.quantiles(countOrProbabilities)`; a list of Calendar values is a product
 // (`[Calendar.year, Calendar.month]`). A level that is a part of a larger
 // one (`Calendar.month`, the month of the year) gives parts of a cycle.
 export type {
-  Cell,
   CycleCell,
   HasCycle,
   BinStep,
@@ -166,11 +192,11 @@ export type {
   PartitionJSON,
 } from "./ast/cells";
 // A key that reads two fields at once (#1059), binned into the cells of the
-// plane by a call in the Bin family: `struct({ x, y }).bin(Bin.hex({ radius }))`.
+// plane by a call in the Binning family: `struct({ x, y }).bin(Binning.hex({ radius }))`.
 export { struct, StructExpr } from "./ast/structExpr";
 export type { StructOp, StructExprWire } from "./ast/structExpr";
 export type { PolygonCell, PlaneFields } from "./ast/polygonCells";
-export * as Bin from "./families/bin";
+export * as Binning from "./families/binning";
 
 // Constraints
 export { Constraint } from "./ast/constraints";
@@ -198,13 +224,15 @@ export type {
 export { stackX } from "./ast/graphicalOperators/stackX";
 export { stackY } from "./ast/graphicalOperators/stackY";
 export { spread, stack } from "./ast/graphicalOperators/spread";
+export * as Spacing from "./families/spacing";
 export { scatter } from "./ast/graphicalOperators/scatter";
 export { spreadX } from "./ast/graphicalOperators/spreadX";
 export { spreadY } from "./ast/graphicalOperators/spreadY";
 export * as Curve from "./families/curve";
-export { treemap } from "./ast/graphicalOperators/treemap";
-export * as Tile from "./families/tile";
-export type { TreemapOptions } from "./ast/graphicalOperators/treemap";
+export * as Baseline from "./families/baseline";
+export { tile } from "./ast/graphicalOperators/tile";
+export * as Tiling from "./families/tiling";
+export type { TileOptions } from "./ast/graphicalOperators/tile";
 export { pack } from "./ast/graphicalOperators/pack";
 export type { PackOptions } from "./ast/graphicalOperators/pack";
 export { partition } from "./ast/graphicalOperators/partition";
@@ -215,18 +243,26 @@ export type {
   PartitionPlaneOptions,
 } from "./ast/graphicalOperators/partition";
 export * as Overlap from "./families/overlap";
-export * as Filter from "./families/filter";
+export * as Effect from "./families/effect";
+export * as Pattern from "./families/pattern";
 export type { BlendMode } from "./ast/blendMode";
 export type { EncloseOptions } from "./ast/graphicalOperators/enclose";
 export type { Nodes } from "./ast/nodeSelection";
 export * as Shape from "./families/shape";
-export * as Place from "./families/place";
+export * as Placement from "./families/placement";
+// Legends (#1322): `domain(name)` is a chart's data read off a scale, the
+// `Legend` family is what a field's legend is (`scales: { f: { legend } }`),
+// and `legend(field)` is that legend as a node to place by hand.
+export * as Legend from "./families/legend";
+export { domain } from "./ast/legends/domainSource";
+export { legend } from "./ast/legends/guides";
 export { group } from "./ast/graphicalOperators/group";
-export { position } from "./ast/graphicalOperators/position";
-export { arrow } from "./ast/graphicalOperators/arrow";
+export { position } from "./ast/marks/chart";
+export { arrow } from "./ast/marks/chart";
 export { table } from "./ast/graphicalOperators/table";
 export { cut, cutMark } from "./ast/graphicalOperators/cut";
-export { offset } from "./ast/graphicalOperators/offset";
+export { offset } from "./ast/marks/chart";
+export { firstFit, type FirstFit } from "./ast/choice/firstFit";
 
 // Marks (lowercase, from createMark)
 export { ellipse } from "./ast/shapes/ellipse";
@@ -245,7 +281,6 @@ export {
   join,
   rect,
   circle,
-  selectAll,
   line,
   blank,
   ribbon,
@@ -253,6 +288,7 @@ export {
   createRelationalMark,
   normalize,
   repeat,
+  kde,
   log,
   layer,
   union,
@@ -269,11 +305,17 @@ export type {
   ExcludeOptions,
   AtopOptions,
 } from "./ast/graphicalOperators/porterDuff";
-export type { RelatableMark, DeriveOptions } from "./ast/marks/chart";
-// A data helper for derive: the grid rows of a density curve to rows at its
-// quantiles. A shortcut until first-class distributions (#980).
-export { quantileRows } from "./ast/quantileRows";
-export type { QuantileRowsOptions } from "./ast/quantileRows";
+export type { RelatableMark, KdeOptions } from "./ast/marks/chart";
+// Anchors (#47): marks laid out along a mark's edge with `attach`, and
+// hidden marks hung off a mark with `.anchors({ ... })`, written as
+// `anchor({ at, size })` or `flow(...).anchor({ at, size })` and reached by name (`selectAll("x").in`).
+export { anchor, flow } from "./ast/marks/chartBuilder";
+export { attach } from "./ast/marks/attach";
+export type { AnchorSink, AnchorSinkOptions } from "./ast/marks/chartBuilder";
+export type {
+  AttachEdge,
+  AttachOptions,
+} from "./ast/graphicalOperators/attach";
 export { compose } from "./ast/marks/compose";
 // Animation (JS-only, like the rest of the reactive layer: a sequence owns a
 // clock, which is a live signal and does not cross the Python bridge).
