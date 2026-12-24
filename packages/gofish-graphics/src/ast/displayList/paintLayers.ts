@@ -272,7 +272,7 @@ function runsOf(
  *  what is painted under it. A composite is a picture of its own. */
 function blends(item: DisplayList.PaintItem): boolean {
   if (item.kind === "group") return item.children.some(blends);
-  const styles = item.kind === "rows" ? item.styles : [item.style];
+  const styles = DisplayList.hasInstances(item) ? item.styles : [item.style];
   return styles.some((style) => style?.mixBlendMode !== undefined);
 }
 
