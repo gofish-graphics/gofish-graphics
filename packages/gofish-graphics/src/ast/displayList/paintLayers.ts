@@ -237,11 +237,21 @@ const sameSize = (
 ): boolean => a !== undefined && a[0] === b[0] && a[1] === b[1];
 
 /** Call `f` each time fonts of the page have loaded, until the owner this is
- *  called under is disposed. */
+ *  called under is disposed. WebKit has no `loadingdone` event, and every
+ *  browser says that a load starts. */
 function onFontsLoaded(f: () => void): void {
   const { fonts } = document;
-  fonts?.addEventListener("loadingdone", f);
-  onCleanup(() => fonts?.removeEventListener("loadingdone", f));
+  if (fonts === undefined) return;
+  let ended = false;
+  // `ready` is a new promise from the start of a load to its end.
+  const wait = () => void fonts.ready.then(() => ended || f());
+  // Drawing a text starts the load of its font, and one may be on its way.
+  if (fonts.status === "loading") wait();
+  fonts.addEventListener("loading", wait);
+  onCleanup(() => {
+    ended = true;
+    fonts.removeEventListener("loading", wait);
+  });
 }
 
 /** Items one after another that go on one layer, a canvas when they have

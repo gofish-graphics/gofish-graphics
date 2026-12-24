@@ -565,10 +565,20 @@ const drawnAlign = (item: Item): string => {
 console.log("# a font that loads draws the labels again");
 {
   const heard = new Set<() => void>();
-  (document as any).fonts = {
+  // A font is on its way when the chart is drawn, and a second one follows.
+  let loaded = () => {};
+  const load = () => {
+    fonts.status = "loading";
+    fonts.ready = new Promise<void>((r) => (loaded = r));
+  };
+  const fonts = {
+    status: "loading",
+    ready: Promise.resolve(),
     addEventListener: (_: string, f: () => void) => void heard.add(f),
     removeEventListener: (_: string, f: () => void) => void heard.delete(f),
   };
+  load();
+  (document as any).fonts = fonts;
   const [dots, names] = [rows(5000), labels(5000)];
   const { p, dispose } = createRoot((dispose) => ({
     p: paintLayers([dots, text, names], {
@@ -578,21 +588,41 @@ console.log("# a font that loads draws the labels again");
     }),
     dispose,
   }));
-  const was = [...p.root.children];
   check("only a canvas with labels listens", heard.size === 1, heard.size);
+  const finish = async () => {
+    fonts.status = "loaded";
+    loaded();
+    await fonts.ready;
+  };
+  for (const which of ["the font on its way", "a later one"]) {
+    const was = [...p.root.children];
+    for (const f of [...heard]) f();
+    await Promise.resolve();
+    check(
+      `nothing is drawn again before ${which} is there`,
+      [...p.root.children].every((l, i) => l === was[i])
+    );
+    await finish();
+    const now = [...p.root.children];
+    check(
+      `only that canvas is a new one with ${which}`,
+      now.map((l) => was.indexOf(l)).join() === "0,1,2,-1" &&
+        now[3].localName === "canvas" &&
+        p.canvases.has(now[3]) &&
+        !p.canvases.has(was[3]) &&
+        heard.size === 1,
+      [now.map((l) => was.indexOf(l)), heard.size]
+    );
+    load();
+  }
   for (const f of [...heard]) f();
-  const now = [...p.root.children];
-  check(
-    "only that canvas is a new one",
-    now.map((l) => was.indexOf(l)).join() === "0,1,2,-1" &&
-      now[3].localName === "canvas" &&
-      p.canvases.has(now[3]) &&
-      !p.canvases.has(was[3]) &&
-      heard.size === 1,
-    [now.map((l) => was.indexOf(l)), heard.size]
-  );
+  const last = p.root.children[3];
   dispose();
-  check("not once the chart is gone", heard.size === 0);
+  await finish();
+  check(
+    "not once the chart is gone",
+    heard.size === 0 && p.root.children[3] === last
+  );
   delete (document as any).fonts;
 }
 

@@ -502,7 +502,8 @@ every `labels` item, on one when a canvas can draw it, whatever its size.
 into pens and outlines, and returns nothing for an item a canvas cannot draw the same
 way, which then stays SVG:
 
-- a text that is an item of its own, an image, a group (a `scale`, an `effect`) and a composite;
+- a text that is an item of its own (a row of a `text` mark that has a node for each
+  row, as in a `spread`), an image, a group (a `scale`, an `effect`) and a composite;
 - a pattern paint, a blend mode or a `paint-order` other than `stroke`;
 - a color or a font that only the element can read (`currentColor`, `var(...)`), or that
   a canvas does not read at all;
@@ -529,10 +530,14 @@ defaults hold: a black fill, a miter limit of 4.
 which a canvas leaves out by default, each run of white space as one space, the halo
 under the glyphs, and turned about the start of the baseline. Chromium rounds the
 place of a `<text>` down to a 64th of a pixel, so a glyph can fall a quarter of a pixel
-apart in the two pictures. Otherwise the pixels are equal.
+apart in the two pictures. Otherwise the pixels are equal. WebKit is as close. Firefox
+strokes a text a little otherwise on a canvas, so the edge of a halo is up to 0.4 pixels
+off there, and a fill is the same.
 
 The browser draws a `<text>` again when its font loads. A canvas with labels is out of
-date then, and `paintLayers` puts a new one in its place. The pointer's lookup is made
+date then, and `paintLayers` puts a new one in its place. It waits for
+`document.fonts.ready` each time a load starts, since WebKit does not send the
+`loadingdone` event. The pointer's lookup is made
 anew with it, since the texts have other widths in the new font.
 
 A canvas knows only the font of the item. A `<text>` also inherits from the CSS of the
