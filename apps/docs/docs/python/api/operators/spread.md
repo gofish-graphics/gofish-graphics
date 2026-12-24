@@ -95,7 +95,8 @@ each row instead. The rows are under each other with no gap.
 
 In a row that wraps, an `fr` is the same length on both axes. An inner spread is
 one block of the outer one, and it may have a `wrap` of its own. `stack` does
-not wrap, and a spread along y does not either.
+not wrap, and a spread along y does not either. A spread
+that wraps takes no `baseline`, which is a point on one row.
 
 [`slack`](/python/api/slack) says where the room a row does not need goes.
 

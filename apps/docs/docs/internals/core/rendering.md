@@ -7,6 +7,7 @@ status: stable
 covers:
   - packages/gofish-graphics/src/ast/gofish.tsx
   - packages/gofish-graphics/src/ast/choice/choice.ts
+  - packages/gofish-graphics/src/ast/choice/chosenLabel.ts
   - packages/gofish-graphics/src/ast/choice/cost.ts
   - packages/gofish-graphics/src/ast/choice/finishedCost.ts
   - packages/gofish-graphics/src/ast/choice/firstFit.ts
@@ -601,12 +602,12 @@ identity when a rebuild calls the function again and gets a new value.
 spec at a time, from the one the tree in hand was built as, as a `Straightline`: the alternatives taken by the choices met so
 far, in the order they were met. A build or a layout meets a choice and asks
 the `Straightline` for its alternative (`pick`), the first one unless the
-current spec names another. After a run, `next()` advances the last choice met
+current spec names another. After a run, the search advances the last choice met
 that has alternatives left and forgets every choice met after it, so a choice
 met only under one alternative of another is tried only there. A run whose
 `Straightline` met no choice is the only one, and it is not scored. At most
-`MAX_TRIES` (64) specs are laid out: past that the render warns and draws the
-best of those tried. The limit is a count and not a time, so a spec draws the
+`MAX_TRIES` (64) specs are laid out, and none of them twice: past that the render
+warns and draws the best of all that were laid out. The limit is a count and not a time, so a spec draws the
 same on every machine.
 
 Choices are met in the order they are written in: a chart builder reads its
@@ -616,7 +617,7 @@ spec, which builds children at the same time, so that a slow one (a Python
 `derive`) does not hold up the others. It takes the first alternative of every
 choice, so its result is the first spec's whatever the order. But the picks it
 records may be in another order, so when the first spec does not pass and it met
-several choices, `next()` gives the same spec again, built in the written order,
+several choices, the same spec is run again, built in the written order,
 and the search goes on from there. That is one more layout, and the same spec
 draws the same whatever finishes first.
 
@@ -717,7 +718,9 @@ or an axis's labels with a `wrap` says how many parts it has and how to put them
 in rows, and each place between two parts is a decision with two alternatives, a
 gap or a new row. `applyWraps` asks for the decisions on the built tree, after
 the fonts are resolved and before layout, and the node becomes rows of the
-ordinary operators.
+ordinary operators. The charts and legends the layout makes late are walked when
+they are made. A wrap inside an alternative of a choice is filed under the choice
+and the alternative, so each copy of one choice breaks its own rows.
 
 **Type as large as fits.** A font size of `fr` is found by trying sizes, since type
 is not measured in proportion to its size: a system font sets large type tighter

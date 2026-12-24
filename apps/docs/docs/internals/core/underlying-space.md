@@ -1683,7 +1683,7 @@ and on the edge of a mark `fr(1)` is the whole edge, whatever scale is handed do
 
 Each axis of a scope has a σ of its own. The exception is a scope with a wrapped
 spread of cells sized `fr` by `fr`: there an `fr` is one length on both axes
-(`GoFishNode.tiedShares`), so a cell keeps its shape however the rows break.
+(`GoFishNode.tiesShares`), so a cell keeps its shape however the rows break.
 
 ### Glyph sizes and lengths of the space
 
