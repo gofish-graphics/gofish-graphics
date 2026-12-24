@@ -1026,15 +1026,15 @@
           <h3 id="rules">Three rules</h3>
           <ul>
             <li>
-              <b>One call is one decision.</b> This is <code>firstFit</code>'s
-              rule today. A choice used for every bar picks the same alternative
-              for every bar, as if it were around the whole chart. When a value
-              is needed in several places, put the choice around the whole
-              layout instead of passing it down, e.g.,
+              <b>Each call is one decision.</b> Written straight into the spec,
+              <code>bestFit</code> is called once, so every bar gets the same
+              answer. <code>by</code> makes calls with the same key share an
+              answer. Inside a function of the row it is called for each bar, so
+              each bar decides for itself. When a value is needed in several
+              places, put the choice around the whole layout, e.g.,
               <code
                 >bestFit([180, 110, 70], (width) =&gt; tree(root, width))</code
-              >. <code>by</code> makes one decision for each group instead,
-              e.g., <code>by: "species"</code>.
+              >.
             </li>
             <li>
               <b>A spread is always one block.</b> <code>wrap</code> only breaks
@@ -1055,6 +1055,13 @@
               it, and with no cost anywhere the whole render is one solve.
             </li>
           </ul>
+        </section>
+        <div class="syntax">
+          <pre
+            class="code"
+          ><code data-lang="javascript"><span class="ln">// one for the chart, one per species, one per bar</span><span class="ln">bestFit(["inset-left", "outset-right"]);</span><span class="ln">bestFit(["inset-left", "outset-right"], { by: "species" });</span><span class="ln">(d) =&gt; bestFit(["inset-left", "outset-right"]);</span><span class="ln"></span><span class="ln">// all full names or all short names, then each bar picks its own</span><span class="ln">bestFit([(d) =&gt; d.name, (d) =&gt; d.short]);</span><span class="ln">(d) =&gt; bestFit([d.name, d.short]);</span></code></pre>
+        </div>
+        <section class="prose-w">
           <h3 id="wrap">Wrapping is short for a choice</h3>
           <p>
             <code>wrap: true</code> on <code>[a, b, c]</code> stands for this,

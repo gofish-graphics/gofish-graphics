@@ -117,10 +117,20 @@ ${ul(
 )}
 <h3 id="rules">Three rules</h3>
 ${ul(
-  '**One call is one decision.** This is `firstFit`\'s rule today. A choice used for every bar picks the same alternative for every bar, as if it were around the whole chart. When a value is needed in several places, put the choice around the whole layout instead of passing it down, e.g., `bestFit([180, 110, 70], (width) => tree(root, width))`. `by` makes one decision for each group instead, e.g., `by: "species"`.',
+  "**Each call is one decision.** Written straight into the spec, `bestFit` is called once, so every bar gets the same answer. `by` makes calls with the same key share an answer. Inside a function of the row it is called for each bar, so each bar decides for itself. When a value is needed in several places, put the choice around the whole layout, e.g., `bestFit([180, 110, 70], (width) => tree(root, width))`.",
   "**A spread is always one block.** `wrap` only breaks between the children of the spread that states it. An inner spread can state its own `wrap`, and the solver picks both sets of breaks together. What follows the inner spread goes to the right of its whole block, not after its last word. For that, put the words straight into the outer row.",
   "**A cost goes at the root of a solve, on a `chart` or `layer`.** All the choices inside it are made together with that cost. Outside, only the resulting box is seen. A `chart` or `layer` that states no cost is part of the solve around it, and with no cost anywhere the whole render is one solve."
 )}
+</section>
+<div class="syntax">${await js(`// one for the chart, one per species, one per bar
+bestFit(["inset-left", "outset-right"]);
+bestFit(["inset-left", "outset-right"], { by: "species" });
+(d) => bestFit(["inset-left", "outset-right"]);
+
+// all full names or all short names, then each bar picks its own
+bestFit([(d) => d.name, (d) => d.short]);
+(d) => bestFit([d.name, d.short]);`)}</div>
+<section class="prose-w">
 <h3 id="wrap">Wrapping is short for a choice</h3>
 ${p("`wrap: true` on `[a, b, c]` stands for this, with `row` and `column` short for the two directions of `spread`. The solver finds the same answer without listing every way to break.")}
 </section>
