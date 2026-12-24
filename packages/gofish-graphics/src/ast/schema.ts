@@ -1317,14 +1317,16 @@ export function keyId(types: ColumnTypes, key: string): (v: unknown) => string {
   if (t?.HasCells === undefined) return keyText;
   let id = keyIdMemo.get(t);
   if (id === undefined) {
-    const { cellOf } = binCells(
+    const binned = binCells(
       t.HasCells.bin,
       t.HasDomain,
       t.HasUnit?.zone,
       `typed: key "${key}"`
     );
     id = (v) =>
-      typeof v === "number" ? (cellOf(v)?.id ?? keyText(v)) : keyText(v);
+      typeof v === "number"
+        ? (binned.cells[binned.indexOf(v)]?.id ?? keyText(v))
+        : keyText(v);
     keyIdMemo.set(t, id);
   }
   return id;
@@ -1544,7 +1546,8 @@ function withInstants<T>(
           ])
         )
       ),
-      lazy.at
+      rows.length,
+      () => lazy.at
     ) as T[];
   const isConverted = (row: T): boolean =>
     row == null ||

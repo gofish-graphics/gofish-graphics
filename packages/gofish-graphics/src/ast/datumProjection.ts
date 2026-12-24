@@ -58,13 +58,14 @@ import {
   copyOf,
   distinctOf,
   groupCodes,
-  isColumn,
+  numbersOf,
   partitionBy,
   readerOf,
   rowIdsOf,
   subset,
   valuesOf,
   viewOf,
+  type NumberColumn,
 } from "./rowTable";
 import { groupCellOf, setGroupCell, type CellVariable } from "./groupCell";
 import type { Cycle } from "../timeWindow";
@@ -515,6 +516,43 @@ const outsideDomain = (where: string, what: string, v: string): Error =>
       `derive that makes new values makes a new domain: bin after it.`
   );
 
+/** The position in `cells` of the cell each number falls in, or -1 where it is
+ *  missing. A number in no cell is an error, which `outside` throws.
+ *  Undefined when there is no column of numbers to read. */
+function codeNumbers(
+  xs: NumberColumn | undefined,
+  cells: Cells,
+  outside: (x: number) => never
+): Int32Array | undefined {
+  if (xs === undefined) return undefined;
+  const { values, missing } = xs;
+  const codes = new Int32Array(values.length);
+  for (let j = 0; j < codes.length; j++) {
+    if (missing !== undefined && missing[j] !== 0) codes[j] = -1;
+    else if ((codes[j] = cells.indexOf(values[j])) < 0) outside(values[j]);
+  }
+  return codes;
+}
+
+/** {@link codeNumbers} for the points `(xs[j], ys[j])`: -1 where either number
+ *  is missing. */
+function codePoints(
+  xs: NumberColumn | undefined,
+  ys: NumberColumn | undefined,
+  cells: PolygonCells,
+  outside: (x: number, y: number) => never
+): Int32Array | undefined {
+  if (xs === undefined || ys === undefined) return undefined;
+  const codes = new Int32Array(xs.values.length);
+  for (let j = 0; j < codes.length; j++) {
+    const x = xs.values[j];
+    const y = ys.values[j];
+    if (xs.missing?.[j] || ys.missing?.[j]) codes[j] = -1;
+    else if ((codes[j] = cells.indexOf(x, y)) < 0) outside(x, y);
+  }
+  return codes;
+}
+
 /**
  * A binned key's cells over `data`'s domain, in order, and the key it gives
  * a row, a bag of rows, or a ref: the cell its rows fall in, collapsed over
@@ -536,21 +574,23 @@ function binKey(
   | {
       cells: readonly KeyCell[];
       key: (r: unknown) => KeyCell | undefined;
-      /** The cell of each item of a list of rows, by its place. */
-      keyAt: (rows: readonly unknown[]) => (j: number) => KeyCell | undefined;
+      /** The position in `cells` of the cell each of `rows` falls in, or -1
+       *  for a row with a missing value. */
+      codes: (rows: readonly unknown[]) => Int32Array;
     }
   | undefined {
-  // The one cell `cellsOf` gives `r`'s rows, if they agree.
+  // The position of the one cell `visit` gives `r`'s rows, or -1 when they
+  // fall in different cells or in none.
   const collapse =
-    (cellsOf: (r: unknown, add: (c: KeyCell) => void) => void) =>
-    (r: unknown): KeyCell | undefined => {
-      let first: KeyCell | undefined;
+    (visit: (r: unknown, add: (code: number) => void) => void) =>
+    (r: unknown): number => {
+      let first = -1;
       let mixed = false;
-      cellsOf(r, (c) => {
-        if (first === undefined) first = c;
-        else if (c !== first) mixed = true;
+      visit(r, (code) => {
+        if (first < 0) first = code;
+        else if (code !== first) mixed = true;
       });
-      return mixed ? undefined : first;
+      return mixed ? -1 : first;
     };
   if (isStruct(by)) {
     const { x, y } = by.fields;
@@ -565,36 +605,30 @@ function binKey(
     // A struct from the wire (Python) did not pass `.bin`'s check.
     Frontend.checkStructBinning(bin, where);
     const plane = domainPlane(by.fields, data, bin, where);
-    const cellAt = (vx: unknown, vy: unknown): KeyCell | undefined => {
-      if (vx == null || vy == null) return undefined;
-      const cell =
-        typeof vx === "number" && typeof vy === "number"
-          ? plane.cellOf(vx, vy)
-          : undefined;
-      if (cell === undefined)
-        throw outsideDomain(
-          where,
-          "point",
-          `(${JSON.stringify(vx)}, ${JSON.stringify(vy)})`
-        );
-      return cell;
+    const outside = (vx: unknown, vy: unknown): never => {
+      throw outsideDomain(
+        where,
+        "point",
+        `(${JSON.stringify(vx)}, ${JSON.stringify(vy)})`
+      );
     };
-    const key = collapse((r, add) =>
+    const codeOf = collapse((r, add) =>
       walkRows(r, [], (row) => {
         const { [x]: vx, [y]: vy } = row as Record<string, unknown>;
-        const cell = cellAt(vx, vy);
-        if (cell !== undefined) add(cell);
+        if (vx == null || vy == null) return;
+        const code =
+          typeof vx === "number" && typeof vy === "number"
+            ? plane.indexOf(vx, vy)
+            : -1;
+        add(code < 0 ? outside(vx, vy) : code);
       })
     );
     return {
       cells: plane.cells,
-      key,
-      keyAt: (rows) => {
-        if (!isColumn(rows, x) || !isColumn(rows, y))
-          return (j) => key(rows[j]);
-        const [xAt, yAt] = [readerOf(rows, x), readerOf(rows, y)];
-        return (j) => cellAt(xAt(j), yAt(j));
-      },
+      key: (r) => plane.cells[codeOf(r)],
+      codes: (rows) =>
+        codePoints(numbersOf(rows, x), numbersOf(rows, y), plane, outside) ??
+        Int32Array.from(rows, codeOf),
     };
   }
   const binOps = getFieldOps(by).filter(
@@ -608,57 +642,32 @@ function binKey(
       "field(...).bin() requires a field(name) accessor as `by`, not a function."
     );
   const name = fieldNameOf(by)!;
-  const { cells, cellOf } = domainCells(
-    name,
-    data as Record<string, any>[],
-    binOps,
-    own
-  );
-  const cellAt = (v: unknown): KeyCell => {
-    const cell = typeof v === "number" ? cellOf(v) : undefined;
-    if (cell === undefined)
-      throw outsideDomain(
-        `field("${name}").bin(...)`,
-        "value",
-        JSON.stringify(v)
-      );
-    return cell;
+  const line = domainCells(name, data as Record<string, any>[], binOps, own);
+  const outside = (v: unknown): never => {
+    throw outsideDomain(
+      `field("${name}").bin(...)`,
+      "value",
+      JSON.stringify(v)
+    );
   };
-  const key = collapse((r, add) => walkRows(r, [name], (v) => add(cellAt(v))));
+  const codeOf = collapse((r, add) =>
+    walkRows(r, [name], (v) => {
+      const code = typeof v === "number" ? line.indexOf(v) : -1;
+      add(code < 0 ? outside(v) : code);
+    })
+  );
   return {
-    cells,
-    key,
-    keyAt: (rows) => {
-      if (!isColumn(rows, name)) return (j) => key(rows[j]);
-      const read = readerOf(rows, name);
-      return (j) => {
-        const v = read(j);
-        return v == null ? undefined : cellAt(v);
-      };
-    },
+    cells: line.cells,
+    key: (r) => line.cells[codeOf(r)],
+    codes: (rows) =>
+      codeNumbers(numbersOf(rows, name), line, outside) ??
+      Int32Array.from(rows, codeOf),
   };
 }
 
 /** The groups of a split before any row is moved: the group of each row (-1
  *  for none), and each group's key. */
 type Codes = { codes: Int32Array; keys: readonly (SplitKey | undefined)[] };
-
-/** `rows` coded by a binned key ({@link binKey}) over `d`'s domain: a group
- *  per cell of the domain, in order, so a cell none of `rows` falls in is
- *  kept, with no rows. Rows with a missing value are in none. */
-function binCodes(
-  binned: NonNullable<ReturnType<typeof binKey>>,
-  rows: readonly unknown[]
-): Codes {
-  const place = new Map(binned.cells.map((c, i) => [c, i]));
-  const keyAt = binned.keyAt(rows);
-  const codes = new Int32Array(rows.length);
-  for (let j = 0; j < codes.length; j++) {
-    const cell = keyAt(j);
-    codes[j] = cell === undefined ? -1 : place.get(cell)!;
-  }
-  return { codes, keys: binned.cells };
-}
 
 /** `rows` coded by any other key: a group per key, in order of first
  *  appearance. A row with no key is in the group of undefined. */
@@ -787,7 +796,7 @@ export const splitByOf = (by: SplitBy | undefined): SplitBy => by ?? chunk(1);
  * order of first appearance. A binned key (`bin`, or a
  * binned struct) is grouped by its cells instead, over the column's domain,
  * keyed by cell, one entry per cell, in order, empty cells included (see
- * `binCodes`). Then apply any pipeline ops carried by a `field(...)`
+ * {@link binKey}). Then apply any pipeline ops carried by a `field(...)`
  * accessor (read via `getFieldOps`) IN ORDER:
  *   - `dropNulls` filters out rows whose value at `by`'s field is
  *     `null`/`undefined`, BEFORE grouping, so it is equivalent regardless of
@@ -841,8 +850,9 @@ export function splitEntries<T extends Record<string, any>>(
       Uint32Array.from(d.keys()).filter((j) => read(j) != null)
     );
   }
-  // A binned key's groups are its cells, in order, empty ones included
-  // (`binCodes`). Any other key's are its values, in order of first
+  // A binned key's groups are its cells over `d`'s domain, in order, so a
+  // cell none of `rows` falls in is kept, with no rows, and a row with a
+  // missing value is in none. Any other key's are its values, in order of first
   // appearance, or in the order of the column's levels when the data's
   // column types declare them (HasLevels). The groups have an order when the
   // levels are ordered (HasOrder). The ops below reorder from there.
@@ -851,7 +861,9 @@ export function splitEntries<T extends Record<string, any>>(
   const type = columnType(d, column);
   const ordered = binned !== undefined || type?.HasOrder !== undefined;
   const { codes, keys } =
-    binned !== undefined ? binCodes(binned, rows) : keyCodes(by, rows, d);
+    binned !== undefined
+      ? { codes: binned.codes(rows), keys: binned.cells }
+      : keyCodes(by, rows, d);
   const groups = partitionBy(rows, codes, keys.length);
   let entries = new Map(keys.map((k, i) => [k as SplitKey, groups[i]]));
   if (binned !== undefined) {

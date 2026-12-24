@@ -340,12 +340,13 @@ export class CycleCell extends KeyCell {
 /** A cell of a binned field: a cell of the line, or a part of a cycle. */
 export type AxisCell = Cell | CycleCell;
 
-/** The cells of a key over a domain, in order, and the cell each value of
- *  the domain falls in. */
+/** The cells of a key over a domain, in order, and which of them each value
+ *  of the domain falls in. */
 export type Cells = {
   readonly cells: readonly AxisCell[];
-  /** The cell `v` falls in, or undefined for a value outside the domain. */
-  cellOf(v: number): AxisCell | undefined;
+  /** The position in `cells` of the cell `v` falls in, or -1 for a value
+   *  outside the domain. */
+  indexOf(v: number): number;
 };
 
 /** Check a partition as the user (or the wire) wrote it, and return it in
@@ -811,28 +812,70 @@ function refine(
   return out;
 }
 
-/** The cell of `cells` (cells of the line, in order, end to end over the
- *  domain `[lo, hi]`) that holds `v`: the last whose start is at or below
- *  it. The domain's top value is in the last cell (see the module
- *  comment). */
-function lineCellOf(
-  cells: readonly Cell[],
-  lo: number,
-  hi: number
-): (v: number) => Cell | undefined {
-  const last = cells[cells.length - 1];
-  return (v) => {
-    if (v < lo || v > hi || last === undefined) return undefined;
-    if (v >= last.start) return last;
-    let a = 0;
-    let b = cells.length - 1;
+/** Buckets per cell in {@link LineCells}' table: enough that most values fall
+ *  in a bucket where no cell starts. */
+const BUCKETS_PER_CELL = 32;
+
+/**
+ * Cells of the line, in order, end to end over the domain `[lo, hi]`. A value
+ * falls in the last cell whose start is at or below it. The domain's top
+ * value is in the last cell (see the module comment).
+ *
+ * The domain is cut into buckets of one width, and a value's bucket never
+ * goes down as the value goes up. So a cell that starts in an earlier bucket
+ * than `v`'s starts below `v`, and one that starts in a later bucket starts
+ * above it, however uneven the cells are: only the starts in `v`'s own bucket
+ * are compared with it.
+ *
+ * A class, not a closure per key, because `indexOf` runs once per row and the
+ * engine inlines a method they all share.
+ */
+class LineCells implements Cells {
+  private readonly starts: Float64Array;
+  /** Buckets per unit of the line, and the last bucket. */
+  private readonly scale: number;
+  private readonly top: number;
+  /** The cell each bucket is entered in: the last that starts in a bucket
+   *  before it, else the first cell. */
+  private readonly entered: Int32Array;
+
+  constructor(
+    readonly cells: readonly Cell[],
+    private readonly lo: number,
+    private readonly hi: number
+  ) {
+    const n = cells.length;
+    this.starts = Float64Array.from(cells, (c) => c.start);
+    // A domain too narrow or too wide to divide is one bucket.
+    const scale = (n * BUCKETS_PER_CELL) / (hi - lo);
+    const divides = scale > 0 && scale < Infinity;
+    this.scale = divides ? scale : 0;
+    this.top = divides ? n * BUCKETS_PER_CELL - 1 : 0;
+    this.entered = new Int32Array(this.top + 2);
+    for (let b = 1, i = 0; b < this.entered.length; b++) {
+      while (i < n && this.bucketOf(this.starts[i]) < b) i++;
+      this.entered[b] = Math.max(i - 1, 0);
+    }
+  }
+
+  private bucketOf(v: number): number {
+    const b = (v - this.lo) * this.scale;
+    return b >= this.top ? this.top : b > 0 ? b | 0 : 0;
+  }
+
+  indexOf(v: number): number {
+    const { starts, entered } = this;
+    if (v < this.lo || v > this.hi || starts.length === 0) return -1;
+    const bucket = this.bucketOf(v);
+    let a = entered[bucket];
+    let b = entered[bucket + 1];
     while (a < b) {
       const m = (a + b + 1) >> 1;
-      if (cells[m].start <= v) a = m;
+      if (starts[m] <= v) a = m;
       else b = m - 1;
     }
-    return cells[a];
-  };
+    return a;
+  }
 }
 
 /**
@@ -928,21 +971,21 @@ function cycleCells(
     parents = new Map(cycle.cells.map((c) => [c.id, c]));
     cells = cycle.cells as CycleCell[];
   });
-  const leaves = new Map(cells.map((c) => [c.id, c]));
+  const place = new Map(cells.map((c, i) => [c.id, i]));
   // Reading an instant's part takes a time-zone conversion and a floor per
   // level, so each distinct value is read once: the map grows only to the
   // values the column holds.
-  const partOf = new Map<number, CycleCell | undefined>();
+  const partOf = new Map<number, number>();
   return {
     cells,
-    cellOf: (v) => {
-      if (v < lo || v > hi) return undefined;
-      if (!partOf.has(v))
-        partOf.set(
-          v,
-          leaves.get(prefixIds(levels, zoned(v, zone))[levels.length])
-        );
-      return partOf.get(v);
+    indexOf: (v) => {
+      if (v < lo || v > hi) return -1;
+      let part = partOf.get(v);
+      if (part === undefined) {
+        const id = prefixIds(levels, zoned(v, zone))[levels.length];
+        partOf.set(v, (part = place.get(id) ?? -1));
+      }
+      return part;
     },
   };
 }
@@ -984,7 +1027,7 @@ export function chainCells(
   const calendar = steps.some(
     (s) => Array.isArray(s) || s instanceof CalendarPartition
   );
-  if (domain === undefined) return { cells: [], cellOf: () => undefined };
+  if (domain === undefined) return { cells: [], indexOf: () => -1 };
   const { lo, hi } = domain;
   if (calendar && zone === undefined) {
     throw new Error(
@@ -997,7 +1040,7 @@ export function chainCells(
   let cells = lineCells(steps[0], domain, zone, where);
   for (const step of steps.slice(1))
     cells = refine(cells, step as Partition, domain, zone, where);
-  return { cells, cellOf: lineCellOf(cells, lo, hi) };
+  return new LineCells(cells, lo, hi);
 }
 
 /** The cells of one bin step over `domain` (see {@link chainCells}). */

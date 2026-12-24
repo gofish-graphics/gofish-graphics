@@ -3146,7 +3146,7 @@ Python, where it moves to `values`). `typed` without `keys` keeps the
 keys the rows already declare. With one key or more, the rows must be
 unique on them. `applySchema` checks it (`checkKeysUnique`), not `typed`,
 because the check compares converted values: a key typed `Cell(c)`
-compares the cells its values fall in (`binCells(...).cellOf`), which needs
+compares the cells its values fall in (`binCells(...).indexOf`), which needs
 the values as instants and the column's domain. A repeat is the
 `keys-not-unique` error, which names up to two repeated key tuples with
 their row counts and a column whose values differ inside each repeat. Keys
@@ -3293,7 +3293,9 @@ and booleans as a code per row and the list of distinct values. A split
 (`partitionBy`) does not copy columns. A group is the numbers of its rows in
 the table, in the order of the data, and a fold over the group reads the
 column at those numbers. So each column is read off the rows once per render,
-however many groups there are.
+however many groups there are. A fold is handed its group's values unread
+(`GroupValues` in `fieldExpr.ts`), so `count()`, which needs only how many
+there are, reads none.
 
 Nothing about the data changes. A group is still a list of the same row
 objects, and the table rides beside it in a `WeakMap` (`viewOf`). A reader
@@ -3304,7 +3306,8 @@ the list has a table:
 | ------------------------------ | ----------------------------------------------------- |
 | `groupCodes`, `partitionBy`    | the groups of a split (`splitEntries`)                |
 | `valuesOf`                     | a column's values over a group, for folds and domains |
-| `readerOf`                     | one value at a time, for bins, filters, key checks    |
+| `numbersOf`                    | a column's numbers over a group, for bins             |
+| `readerOf`                     | one value at a time, for filters, key checks          |
 | `firstOf`                      | the first row's value, for a color or a position      |
 | `distinctOf`                   | a path's values over a group (`projectBy`)            |
 | `rowIdsOf`, `joined`, `subset` | which rows two lists share, and lists made of them    |
@@ -3318,7 +3321,8 @@ Data given as columns has no row objects. `ColumnTable` holds its columns, each
 converted when it is first read (`arrow.ts` for an Arrow table), and
 `listOfTable` makes the list over it: a `Proxy` of an array of the right
 length that makes its rows the first time an item is read, and is that plain
-array from then on. Each row is made once, so every list that holds a row
+array from then on. Which rows a group of such a list holds is computed the
+first time a reader asks, for all the groups of the split at once. Each row is made once, so every list that holds a row
 holds the same object. A chart with no callback never makes any.
 
 A table must not outlive a change to the rows. `applySchema` makes the table of
@@ -3557,7 +3561,11 @@ The cells are defined over the column's **domain**, not over the rows of the
 group being split. `binCells` takes the domain the column's type carries
 (`HasDomain`, see [Column types](#column-types-typed-data)), read off
 the rows being split (`domainOf` in `datumProjection.ts`), and returns the
-cells in order and the cell each value falls in (`cellOf`). Since every
+cells in order and the position among them of the cell each value falls in
+(`indexOf`), which is the code of the value's group. For cells of the line
+(`LineCells`) it is found with a table: the domain is cut into many buckets of
+one width, and only the cells that start in the value's own bucket are
+compared with it, so uneven cells are found as fast as even ones. Since every
 split leaf has its column's type, `splitEntries` gives every group of a
 nested split the same cells in the same order, an entry per cell, empty or
 not, and a count picks its step from the whole domain (#763); no group reads

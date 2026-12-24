@@ -596,6 +596,16 @@ export const isMissing = (v: unknown): v is null | undefined => v == null;
 /** A column's values over a group, in order (`valuesOf` in rowTable.ts). */
 export type Values = readonly unknown[] | Float64Array;
 
+/** A group's values as a step is handed them: how many there are, and the
+ *  values themselves, read when the step asks for them. */
+type GroupValues = { readonly length: number; read(): Values };
+
+/** Values already read, as {@link GroupValues}. */
+const heldValues = (values: Values): GroupValues => ({
+  length: values.length,
+  read: () => values,
+});
+
 /** The values of `values` that are not missing ({@link isMissing}). A typed
  *  array holds none. */
 const present = (values: Values): readonly number[] | Float64Array =>
@@ -806,7 +816,7 @@ type MapStep = {
  *  reduce) says the quantity of each leaf. */
 type FoldStep = {
   op: FieldOp & object;
-  fn: (xs: Values) => unknown;
+  fn: (xs: GroupValues) => unknown;
   /** Checks run on the values' quantity before the fold (`sum` adds), given
    *  the group's rows when the values are the column's own (no map ran). */
   check?: (
@@ -853,7 +863,7 @@ const NAMED_FOLDS = {
    *  and the column must sum along each key its rows differ in
    *  (`checkWrittenSum` in merge.ts). */
   sum: {
-    fn: (xs: Values) => sumOf(xs),
+    fn: (xs: GroupValues) => sumOf(xs.read()),
     check: (q: Quantity | undefined, rows: readonly unknown[] | undefined) => {
       if (rows !== undefined)
         checkWrittenSum(q, rows, `field(${JSON.stringify(q?.column)}).sum()`);
@@ -861,17 +871,17 @@ const NAMED_FOLDS = {
     },
   },
   /** `xs => Σ xs / n` (missing values aside). */
-  mean: { fn: (xs: Values) => meanOf(xs) },
+  mean: { fn: (xs: GroupValues) => meanOf(xs.read()) },
   /** `xs => d3.median(xs)` (missing values aside). */
-  median: { fn: (xs: Values) => medianOf(xs) },
+  median: { fn: (xs: GroupValues) => medianOf(xs.read()) },
   /** `xs => xs.length`, in the unit "count". */
   count: {
-    fn: (xs: Values) => xs.length,
+    fn: (xs: GroupValues) => xs.length,
     quantity: () => COUNT_QUANTITY,
   },
   /** `xs => new Set(xs).size`, in the unit "count". */
   distinct: {
-    fn: (xs: Values) => new Set<unknown>(xs).size,
+    fn: (xs: GroupValues) => new Set<unknown>(xs.read()).size,
     quantity: () => COUNT_QUANTITY,
   },
 } as const;
@@ -909,10 +919,11 @@ function stepOf(
     }
     case "reduce": {
       const where = `field("${name}").reduce(...)`;
+      const fn = op.fn as (xs: Values) => unknown;
       return {
         fold: {
           op,
-          fn: op.fn as (xs: Values) => unknown,
+          fn: (xs) => fn(asList(xs.read())),
           where,
           // One unit for a function's domain() keeps the column's quantity:
           // t is an amount of the column.
@@ -1261,20 +1272,24 @@ export function evalGroup<T>(
       );
   }
   const { maps, fold, members } = stepsOf(accessor, name, byName);
-  let xs = accessorValues(accessor, rows);
-  // A map and a user's reduce take a list.
-  if (maps.length > 0 || fold?.lift !== undefined) xs = asList(xs);
+  let xs: GroupValues = {
+    length: rows.length,
+    read: () => accessorValues(accessor, rows),
+  };
   let quantity = column;
   for (const step of maps) {
     const base = quantity;
-    xs = cachedStep(step.op, rows, `field("${name}").map(...)`, () =>
-      step.all(xs as readonly unknown[], base)
-    ) as unknown[];
+    const prev = xs;
+    xs = heldValues(
+      cachedStep(step.op, rows, `field("${name}").map(...)`, () =>
+        step.all(asList(prev.read()), base)
+      ) as unknown[]
+    );
     quantity = step.quantity(base);
   }
   const mapped = maps.length > 0;
   if (fold === undefined)
-    return { kind: "rows", values: xs, ...(mapped ? { quantity } : {}) };
+    return { kind: "rows", values: xs.read(), ...(mapped ? { quantity } : {}) };
   fold.check?.(quantity, mapped ? undefined : rows);
   const values = xs;
   const result = cachedStep(fold.op, rows, `field("${name}").reduce(...)`, () =>
@@ -1348,7 +1363,7 @@ export async function resolveGroupSteps(
   }
   if (fold !== undefined) {
     const prev = xsPer;
-    await run(fold.op, (i) => fold.fn(prev[i]));
+    await run(fold.op, (i) => fold.fn(heldValues(prev[i])));
   }
 }
 

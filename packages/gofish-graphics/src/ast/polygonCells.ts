@@ -66,12 +66,13 @@ export class PolygonCell extends RegionCell {
   }
 }
 
-/** The cells of a plane over a domain, and the cell each point falls in. */
+/** The cells of a plane over a domain, and which of them each point falls
+ *  in. */
 export type PolygonCells = {
   readonly cells: readonly PolygonCell[];
-  /** The cell the point `(x, y)` falls in, or undefined for a point outside
-   *  the cells. */
-  cellOf(x: number, y: number): PolygonCell | undefined;
+  /** The position in `cells` of the cell the point `(x, y)` falls in, or -1
+   *  for a point outside the cells. */
+  indexOf(x: number, y: number): number;
 };
 
 // ---------------------------------------------------------------------------
@@ -194,17 +195,18 @@ export function hexCells(
 ): PolygonCells {
   const [rx, ry] = radii(bin.radius);
   if (x === undefined || y === undefined)
-    return { cells: [], cellOf: () => undefined };
+    return { cells: [], indexOf: () => -1 };
   const xRange = [x.lo, x.hi] as const;
   const yRange = [y.lo, y.hi] as const;
-  // The cells, by grid coordinates.
-  const byId = new Map<string, PolygonCell>();
+  // The cells, and each one's position among them by its grid coordinates.
+  const cells: PolygonCell[] = [];
+  const place = new Map<string, number>();
   const add = (q: number, r: number): boolean => {
     const id = `${q},${r}`;
-    if (byId.has(id)) return false;
+    if (place.has(id)) return false;
     const [cu, cv] = hexCenter(q, r);
-    byId.set(
-      id,
+    place.set(id, cells.length);
+    cells.push(
       new PolygonCell(
         id,
         UNIT_CORNERS.map(([u, v]) => [
@@ -249,17 +251,17 @@ export function hexCells(
       SLANTED_NORMALS.every((n) => Math.abs(du * n[0] + dv * n[1]) <= apothem)
     );
   };
-  const cellOf = (px: number, py: number): PolygonCell | undefined => {
+  const indexOf = (px: number, py: number): number => {
     const u = px / rx;
     const v = py / ry;
     const [q, r] = hexAt(u, v);
-    const own = byId.get(`${q},${r}`);
+    const own = place.get(`${q},${r}`);
     if (own !== undefined) return own;
     for (const [dq, dr] of NEIGHBORS) {
-      const n = byId.get(`${unsign(q + dq)},${unsign(r + dr)}`);
+      const n = place.get(`${unsign(q + dq)},${unsign(r + dr)}`);
       if (n !== undefined && holds(q + dq, r + dr, u, v)) return n;
     }
-    return undefined;
+    return -1;
   };
   // A box with no area (every value of a column the same) may lie on the
   // edges of hexagons none of whose insides it meets: its corners then
@@ -267,19 +269,20 @@ export function hexCells(
   let added = false;
   for (const px of xRange)
     for (const py of yRange)
-      if (cellOf(px, py) === undefined) {
+      if (indexOf(px, py) < 0) {
         const [q, r] = hexAt(px / rx, py / ry);
         if (add(q, r)) added = true;
       }
-  if (!added) return { cells: [...byId.values()], cellOf };
+  if (!added) return { cells, indexOf };
   // Back in draw order: by row, then along it.
   const coords = (c: PolygonCell) => c.id.split(",").map(Number);
-  const cells = [...byId.values()].sort((a, b) => {
+  cells.sort((a, b) => {
     const [qa, ra] = coords(a);
     const [qb, rb] = coords(b);
     return ra - rb || qa - qb;
   });
-  return { cells, cellOf };
+  cells.forEach((c, i) => place.set(c.id, i));
+  return { cells, indexOf };
 }
 
 /** The axial offsets of a hexagon's six neighbors. */
@@ -379,11 +382,11 @@ export function voronoiCells(
   let last = 0;
   return {
     cells,
-    cellOf: (x, y) => {
+    indexOf: (x, y) => {
       if (x < xRange[0] || x > xRange[1] || y < yRange[0] || y > yRange[1])
-        return undefined;
+        return -1;
       last = delaunay.find(x, y, last);
-      return cells[last];
+      return last;
     },
   };
 }

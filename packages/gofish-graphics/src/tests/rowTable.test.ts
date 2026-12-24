@@ -34,11 +34,19 @@ import {
 import { readArrow } from "../ast/arrow";
 import {
   applySchema,
+  copyColumnTypes,
   getColumnTypes,
+  setColumnTypes,
   typed as srcTyped,
   Unit as SrcUnit,
 } from "../ast/schema";
 import { splitEntries } from "../ast/datumProjection";
+import { evalGroup } from "../ast/fieldExpr";
+import {
+  Binning as SrcBinning,
+  field as srcField,
+  struct as srcStruct,
+} from "../lib";
 import type { chart as chartType } from "../ast/marks/chartBuilder";
 
 const {
@@ -379,6 +387,179 @@ async function main() {
       [null, +day]
     );
     same("and has their domain", getColumnTypes(out)!.t!.HasDomain!.lo, +day);
+  }
+
+  console.log("Splits by a binned key");
+  {
+    // `gap` has missing values, and so has `hole`, at other rows.
+    const data = rows.map((r, i) => ({
+      ...r,
+      id: i,
+      hole: i % 11 === 3 ? null : r.y,
+    }));
+    const lists: [string, any[]][] = [
+      ["plain", await applySchema(plain(data))],
+      ["rows", await applySchema(data)],
+      ["Arrow", await applySchema(readArrow(arrow(data) as any) as Row[])],
+    ];
+    const bin = (name: string, p: any) => srcField(name).bin(p);
+    const keys: [string, any][] = [
+      ["a step", bin("x", SrcBinning.step(5))],
+      ["uneven thresholds", bin("x", SrcBinning.thresholds([1, 2, 30, 90]))],
+      ["quantiles", bin("count", SrcBinning.quantiles(7))],
+      ["missing values", bin("gap", SrcBinning.thresholds(6))],
+      ["dropped missing values", bin("gap", SrcBinning.step(1)).dropNulls()],
+      [
+        "hexagons",
+        srcStruct({ x: "gap", y: "hole" }).bin(
+          SrcBinning.hex({ radius: { x: 2, y: 20 } })
+        ),
+      ],
+      [
+        "Voronoi cells",
+        srcStruct({ x: "x", y: "hole" }).bin(
+          SrcBinning.voronoi({
+            seeds: [
+              { x: 5, hole: 5 },
+              { x: 80, hole: 40 },
+              { x: 30, hole: 90 },
+            ],
+          })
+        ),
+      ],
+    ];
+    const groups = (split: Map<unknown, any[]>) =>
+      [...split].map(([k, g]) => [String(k), g.map((r) => r.id)]);
+    // A list with its column types, as an operator hands it on.
+    const typedAs = (list: any[], from: any[]) => copyColumnTypes(list, from);
+    const split = (by: any, list: any[]) =>
+      groups(splitEntries(by, typedAs(copyOf(list), list)));
+    // The groups of each group of a split.
+    const nested = (by: any, list: any[]) =>
+      [...splitEntries("lake", typedAs(copyOf(list), list)).values()].map((g) =>
+        groups(splitEntries(by, typedAs(g, list)))
+      );
+    for (const [what, by] of keys) {
+      const [expected, inner] = [split(by, lists[0][1]), nested(by, lists[0][1])];
+      check(
+        `${what}: rows land in more than one cell`,
+        expected.filter(([, ids]) => ids.length > 0).length > 1
+      );
+      for (const [from, list] of lists.slice(1)) {
+        same(`${what}: ${from}`, split(by, list), expected);
+        same(`${what}, in a group: ${from}`, nested(by, list), inner);
+      }
+    }
+
+    // Values a derive made after the columns were typed have no cell.
+    const stray = data.map((r, i) =>
+      i === 5 || i === 9 ? { ...r, x: 1000 + i, y: 2000 + i } : r
+    );
+    const errorOf = (by: any, list: any[]): string => {
+      try {
+        splitEntries(by, list);
+        return "no error";
+      } catch (e) {
+        return (e as Error).message;
+      }
+    };
+    const types = getColumnTypes(lists[1][1])!;
+    const withTypesOf = (list: any[]) => setColumnTypes(list, types);
+    for (const [what, by, value] of [
+      ["a value", bin("x", SrcBinning.step(5)), "1005"],
+      [
+        "a point",
+        srcStruct({ x: "x", y: "y" }).bin(SrcBinning.hex({ radius: 9 })),
+        "(1005, 2005)",
+      ],
+    ] as const) {
+      const expected = errorOf(by, withTypesOf(plain(stray)));
+      check(
+        `${what} outside the domain is an error that names the first one`,
+        expected.includes(`${value} is outside`),
+        expected
+      );
+      same(
+        `${what} outside the domain: rows`,
+        errorOf(by, withTypesOf(readAsTable(stray.slice()))),
+        expected
+      );
+      same(
+        `${what} outside the domain: Arrow`,
+        errorOf(by, withTypesOf(readArrow(arrow(stray) as any) as Row[])),
+        expected
+      );
+    }
+  }
+
+  console.log("Groups of columns");
+  {
+    const list = await applySchema(readArrow(arrow(rows) as any) as Row[]);
+    const { codes, keys } = groupCodes(list, "lake")!;
+    // A row in no group, as a missing key leaves it.
+    codes[0] = -1;
+    const expected = keys.map((k) =>
+      rows.filter((r, i) => i > 0 && r.lake === k)
+    );
+    const groups = partitionBy(list, codes, keys.length);
+    same(
+      "a group's length is known before its rows are",
+      groups.map((g) => g.length),
+      expected.map((g) => g.length)
+    );
+    const inner = groupCodes(groups[1], "species")!;
+    const nested = partitionBy(groups[1], inner.codes, inner.keys.length);
+    // Reading an item of a list makes its rows: its groups keep theirs.
+    const row = groups[1][0];
+    list.reverse();
+    same("a group reads its own rows", groups, expected);
+    same(
+      "so does a group of a group whose rows were made",
+      nested.map((g) => valuesOf(g, "count")),
+      inner.keys.map((k) =>
+        expected[1].filter((r) => r.species === k).map((r) => r.count)
+      )
+    );
+    check("a row is one object in both", nested.flat().includes(row));
+
+    const read = (by: any, d: any[]) => {
+      const r = evalGroup(by, d, undefined);
+      return [r.kind, (r as any).value ?? (r as any).values];
+    };
+    const plains = plain(rows);
+    let calls = 0;
+    const twice = (v: any) => (calls++, v === null ? null : v * 2);
+    const exprs: Record<string, () => any> = {
+      "a count": () => srcField("gap").count(),
+      "a count of a column no row has": () => srcField("none").count(),
+      "a count of mapped values": () => srcField("gap").map(twice).count(),
+      "a mean of mapped values": () => srcField("gap").map(twice).mean(),
+      "a distinct count": () => srcField("gap").distinct(),
+      "a count of shares": () => srcField("count").normalize().count(),
+      "a reduce": () =>
+        srcField("gap").reduce((xs: any) =>
+          Array.isArray(xs) ? xs.length : -1
+        ),
+    };
+    for (const [what, make] of Object.entries(exprs)) {
+      const wanted = read(make(), plains);
+      check(`${what} has a value`, wanted[1] !== undefined);
+      same(`${what}: rows`, read(make(), readAsTable(rows.slice())), wanted);
+      same(
+        `${what}: Arrow`,
+        read(make(), readArrow(arrow(rows) as any) as Row[]),
+        wanted
+      );
+    }
+    check(
+      "a map before a count runs once per value",
+      calls === 2 * 3 * N,
+      String(calls)
+    );
+    same("a count of no rows", read(srcField("x").count(), []), ["value", 0]);
+    const unread = readArrow(arrow(rows) as any) as Row[];
+    read(srcField("gap").count(), unread);
+    check("a count makes no rows", unreadTable(unread) !== undefined);
   }
 
   console.log("The same picture from rows, columns and Arrow");

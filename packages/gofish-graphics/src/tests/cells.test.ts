@@ -22,6 +22,7 @@ import {
   Cell,
   CycleCell,
   StepBinning,
+  type Cells,
 } from "../ast/cells";
 import * as Binning from "../families/binning";
 import { mergeCells } from "../ast/underlyingSpace";
@@ -113,10 +114,118 @@ const over = (values: readonly unknown[]) => {
         sorted: () => [...ns].sort((a, b) => a - b),
       };
 };
+/** The cell of `binned` that `v` falls in, if any. */
+const cellOf = (binned: Cells, v: number): any =>
+  binned.cells[binned.indexOf(v)];
 const edges = (cells: readonly Cell[]) => cells.map((c) => [c.start, c.end]);
 
 async function main() {
   await loadTemporal();
+
+  console.log("\n# the cell a value falls in");
+  {
+    /** The last cell whose start is at or below `v`, read one by one: the
+     *  answer {@link Cells.indexOf} must give, however it searches. */
+    const scan = (b: Cells, lo: number, hi: number, v: number): number => {
+      if (v < lo || v > hi || b.cells.length === 0) return -1;
+      let at = 0;
+      b.cells.forEach((c, i) => {
+        if ((c as Cell).start <= v) at = i;
+      });
+      return at;
+    };
+    /** The next number above `x`, or below it. */
+    const ulp = (x: number, up: boolean): number => {
+      if (x === 0) return up ? Number.MIN_VALUE : -Number.MIN_VALUE;
+      const bits = new BigInt64Array(new Float64Array([x]).buffer);
+      bits[0] += up === x > 0 ? 1n : -1n;
+      return new Float64Array(bits.buffer)[0];
+    };
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const agrees = (
+      name: string,
+      p: any,
+      values: readonly number[],
+      zone?: string
+    ): void => {
+      const { lo, hi, ...rest } = over(values)!;
+      const b = chainCells([p].flat(1), { lo, hi, ...rest }, zone, "t");
+      const probes = [lo, hi, NaN, lo - 1, hi + 1, -Infinity, Infinity, 0, -0]
+        .concat(b.cells.map((c) => (c as Cell).start))
+        .flatMap((v) =>
+          Number.isFinite(v) ? [ulp(v, false), v, ulp(v, true)] : [v]
+        )
+        .concat(Array.from({ length: 2000 }, () => lo + random() * (hi - lo)));
+      const wrong = probes.filter((v) => b.indexOf(v) !== scan(b, lo, hi, v));
+      check(
+        `${name}: agrees with a scan (${b.cells.length} cells)`,
+        wrong.length === 0,
+        wrong
+          .slice(0, 3)
+          .map((v) => `${v}: ${b.indexOf(v)} vs ${scan(b, lo, hi, v)}`)
+          .join(", ")
+      );
+    };
+    agrees("even steps", Binning.step(2.5), [0, 99.99]);
+    agrees("steps off the domain's ends", Binning.step(0.1), [-3.07, 4.21]);
+    agrees("a count", Binning.thresholds(20), [1, 1000]);
+    agrees("uneven thresholds", Binning.thresholds([2, 2.5, 7, 60]), [0, 100]);
+    const powers = Array.from({ length: 40 }, (_, i) => 2 ** (i - 20));
+    agrees("thresholds at powers of two", Binning.thresholds(powers), [0, 1e6]);
+    const crammed = Array.from({ length: 200 }, (_, i) => 5 + i * 1e-9);
+    agrees(
+      "many cells in one bucket",
+      Binning.thresholds([...crammed, 900]),
+      [0, 1000]
+    );
+    agrees(
+      "quantiles",
+      Binning.quantiles(12),
+      Array.from({ length: 500 }, () => Math.exp(8 * random()))
+    );
+    agrees("one cell", Binning.step(10), [1, 2]);
+    agrees("a domain of one value", Binning.thresholds(10), [4, 4]);
+    agrees("a domain of one value, a step", Binning.step(3), [4, 4]);
+    agrees(
+      "a domain as wide as numbers go",
+      Binning.thresholds([-1e300, 0, 1e300]),
+      [-1.7e308, 1.7e308]
+    );
+    agrees(
+      "a domain as narrow as numbers go",
+      Binning.thresholds([Number.MIN_VALUE]),
+      [0, 2 * Number.MIN_VALUE]
+    );
+    const t = (s: string) => Date.parse(`${s}T00:00:00Z`);
+    const span = [t("2019-02-11"), t("2024-07-04")];
+    agrees("years", Calendar.year, span, "UTC");
+    agrees(
+      "months of their years",
+      [[Calendar.year, Calendar.month]],
+      span,
+      "America/New_York"
+    );
+    agrees(
+      "weeks cut by the year",
+      [Calendar.year, Calendar.week],
+      span,
+      "UTC"
+    );
+    const none = chainCells([Binning.step(1)], undefined, undefined, "t");
+    check(
+      "no cells hold no value",
+      [0, 1, NaN].every((v) => none.indexOf(v) === -1)
+    );
+    const months = binCells(Calendar.month, over(span), "UTC", "t");
+    check(
+      "a part of a cycle is found by its place in it",
+      span.every((v) => {
+        const i = months.indexOf(v);
+        return i === new Date(v).getUTCMonth() && months.cells[i] !== undefined;
+      }) && months.indexOf(span[1] + 1) === -1
+    );
+  }
 
   console.log("\n# numeric partitions");
   {
@@ -143,7 +252,7 @@ async function main() {
     );
     check(
       "a value on a step's boundary is in the cell that starts there",
-      step.cellOf(3)?.start === 3 && step.cellOf(2.5)?.start === 2.5
+      cellOf(step, 3)?.start === 3 && cellOf(step, 2.5)?.start === 2.5
     );
     check(
       "a cell's id is its start, and its label its two edges",
@@ -177,7 +286,7 @@ async function main() {
     const closed = binCells(Binning.thresholds(10), over([0, 100]), undefined, "t");
     check(
       "a thresholds partition puts the domain's top value in the last cell",
-      closed.cells.length === 10 && closed.cellOf(100)?.start === 90,
+      closed.cells.length === 10 && cellOf(closed, 100)?.start === 90,
       JSON.stringify(edges(closed.cells))
     );
     const list = binCells(
@@ -192,7 +301,7 @@ async function main() {
         [1, 2],
         [2, 5],
         [5, 9],
-      ]) && list.cellOf(9)?.start === 5,
+      ]) && cellOf(list, 9)?.start === 5,
       JSON.stringify(edges(list.cells))
     );
     const formatted = binCells(
@@ -228,7 +337,7 @@ async function main() {
         [3, 5],
         [5, 7],
         [7, 9],
-      ]) && quartiles.cellOf(9)?.start === 7,
+      ]) && cellOf(quartiles, 9)?.start === 7,
       JSON.stringify(edges(quartiles.cells))
     );
     const interpolated = binCells(
@@ -363,9 +472,9 @@ async function main() {
     );
     check(
       "all Junes are one cell, and March 1 is in March",
-      months.cellOf(t("2023-06-15")) === months.cellOf(t("2023-06-30")) &&
-        months.cellOf(t("2023-06-15"))?.label === "Jun" &&
-        months.cellOf(t("2024-03-01"))?.label === "Mar"
+      cellOf(months, t("2023-06-15")) === cellOf(months, t("2023-06-30")) &&
+        cellOf(months, t("2023-06-15"))?.label === "Jun" &&
+        cellOf(months, t("2024-03-01"))?.label === "Mar"
     );
     const twoYears = binCells(
       Calendar.month,
@@ -375,7 +484,7 @@ async function main() {
     );
     check(
       "June of two years pools into one cell",
-      twoYears.cellOf(t("2022-06-10")) === twoYears.cellOf(t("2023-06-20"))
+      cellOf(twoYears, t("2022-06-10")) === cellOf(twoYears, t("2023-06-20"))
     );
     const jun = months.cells[5] as CycleCell;
     check(
@@ -484,7 +593,7 @@ async function main() {
       "a product of parts is a part too: a day of the year, February 29 kept",
       days.cells.length === 366 &&
         days.cells.some((c) => c.label === "Feb 29") &&
-        days.cellOf(t("2023-02-10"))?.label === "Feb 10",
+        cellOf(days, t("2023-02-10"))?.label === "Feb 10",
       String(days.cells.length)
     );
     const err = errorOf(() =>
@@ -522,8 +631,8 @@ async function main() {
     );
     check(
       "the Mondays of two weeks pool into one cell",
-      days.cellOf(t("2024-01-01")) === days.cellOf(t("2024-01-08")) &&
-        days.cellOf(t("2024-01-03"))?.label === "Wed"
+      cellOf(days, t("2024-01-01")) === cellOf(days, t("2024-01-08")) &&
+        cellOf(days, t("2024-01-03"))?.label === "Wed"
     );
     const sunday = binCells(
       Calendar.weekday({ start: "sunday" }),
@@ -535,7 +644,7 @@ async function main() {
       'Calendar.weekday({ start: "sunday" }) orders the days from Sunday',
       same(labels(sunday), ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) &&
         sunday.cells[0].id === "7" &&
-        sunday.cellOf(t("2024-01-01"))?.label === "Mon",
+        cellOf(sunday, t("2024-01-01"))?.label === "Mon",
       labels(sunday).join(" ")
     );
     const fields: any[] = [];
@@ -636,7 +745,7 @@ async function main() {
       "[Calendar.weekday, Calendar.hour]: the 168 hours of the week",
       weekHours.cells.length === 168 &&
         weekHours.cells[0].label === "Mon 12 AM" &&
-        weekHours.cellOf(t("2024-01-08"))?.id === "1-0",
+        cellOf(weekHours, t("2024-01-08"))?.id === "1-0",
       String(weekHours.cells.length) + " " + weekHours.cells[0]?.label
     );
     const chainHours = chainCells(
@@ -692,7 +801,7 @@ async function main() {
         feb.start === t("2024-02-01") &&
         feb.end === t("2024-03-01") &&
         feb.calendar?.partition.unit === "month" &&
-        months.cellOf(t("2024-02-29")) === feb
+        cellOf(months, t("2024-02-29")) === feb
     );
     const quarters = binCells(
       [Calendar.year, Calendar.quarter],
@@ -810,7 +919,7 @@ async function main() {
       "UTC",
       "t"
     );
-    const leaf = cyc.cellOf(t("2024-02-10")) as CycleCell;
+    const leaf = cellOf(cyc, t("2024-02-10")) as CycleCell;
     check(
       "on a cycle, a chain gives the parts of each part: the days of each " +
         "month of the year",

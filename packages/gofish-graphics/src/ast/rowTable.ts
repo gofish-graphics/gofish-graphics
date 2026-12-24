@@ -28,14 +28,15 @@
  * enters a chart or comes out of a `derive`, so rows a caller changes between
  * renders are read again.
  */
+import once from "lodash/once";
 
 /** A column of numbers. A missing value has its place marked in `missing`
  *  (1 for null, 2 for undefined, 0 for none), so it is never confused with
  *  NaN. */
-type NumberColumn = {
-  kind: "number";
-  values: Float64Array;
-  missing?: Uint8Array;
+export type NumberColumn = {
+  readonly kind: "number";
+  readonly values: Float64Array;
+  readonly missing?: Uint8Array;
 };
 
 /** A column of text or booleans: `codes[i]` is the place of row `i`'s value
@@ -204,8 +205,12 @@ export class ColumnTable implements Table {
 }
 
 /** Where a list's rows are in its table: item `j` is row `at[j]`, or row `j`
- *  when `at` is absent (the whole table). */
-type View = { table: Table; at?: Uint32Array };
+ *  when `at` is absent (the whole table). Reading `at` may compute it
+ *  ({@link partitionBy}), so a reader takes it once, before its loop. */
+type View<T extends Table = Table> = {
+  readonly table: T;
+  readonly at?: Uint32Array;
+};
 
 const views = new WeakMap<object, View>();
 
@@ -216,29 +221,33 @@ export const viewOf = (list: unknown): View | undefined =>
 /** The table of `list` when it has columns and no row objects yet. A list
  *  loses its table when its rows are made ({@link listOfTable}), so one that
  *  has it holds what its columns hold. */
-export function unreadTable(
-  list: unknown
-): { table: ColumnTable; at?: Uint32Array } | undefined {
+export function unreadTable(list: unknown): View<ColumnTable> | undefined {
   const view = viewOf(list);
   return view?.table instanceof ColumnTable
-    ? { table: view.table, at: view.at }
+    ? (view as View<ColumnTable>)
     : undefined;
 }
 
 const isIndex = (key: string | symbol): boolean =>
   typeof key === "string" && (key.charCodeAt(0) - 48) >>> 0 < 10;
 
-/** The rows `at` of `table` as a list, whose row objects are made the first
+/** `length` rows of `table` as a list: the rows `numbers` gives, or the first
+ *  ones when it is absent or gives none. The row objects are made the first
  *  time an item is read (or written). Its length and the types it carries
- *  are read without making them. After that it is the plain array it wraps,
- *  read row by row: whoever read an item may have changed it. */
-export function listOfTable(table: ColumnTable, at?: Uint32Array): unknown[] {
-  const length = at?.length ?? table.length;
+ *  are read without making them, or asking which rows they are. After that it
+ *  is the plain array it wraps, read row by row: whoever read an item may
+ *  have changed it. */
+export function listOfTable(
+  table: ColumnTable,
+  length = table.length,
+  numbers?: () => Uint32Array | undefined
+): unknown[] {
   const target: unknown[] = new Array(length);
   const make = (): void => {
     for (const trap of Object.keys(traps) as (keyof typeof traps)[])
       delete traps[trap];
     views.delete(list);
+    const at = numbers?.();
     for (let j = 0; j < length; j++)
       target[j] = table.row(at === undefined ? j : at[j]);
   };
@@ -269,7 +278,12 @@ export function listOfTable(table: ColumnTable, at?: Uint32Array): unknown[] {
     },
   };
   const list = new Proxy(target, traps);
-  views.set(list, { table, at });
+  views.set(list, {
+    table,
+    get at() {
+      return numbers?.();
+    },
+  });
   return list;
 }
 
@@ -293,10 +307,11 @@ export function released<T>(list: T): T {
 /** The items `at` of `list`, as a list. */
 export function subset<T>(list: readonly T[], at: Uint32Array): T[] {
   const view = viewOf(list);
-  const rows =
-    view?.at === undefined ? at : at.map((j) => (view.at as Uint32Array)[j]);
+  const from = view?.at;
+  const rows = from === undefined ? at : at.map((j) => from[j]);
   const lazy = unreadTable(list);
-  if (lazy !== undefined) return listOfTable(lazy.table, rows) as T[];
+  if (lazy !== undefined)
+    return listOfTable(lazy.table, rows.length, () => rows) as T[];
   const out: T[] = new Array(at.length);
   for (let j = 0; j < at.length; j++) out[j] = list[at[j]];
   if (view !== undefined) views.set(out, { table: view.table, at: rows });
@@ -306,7 +321,8 @@ export function subset<T>(list: readonly T[], at: Uint32Array): T[] {
 /** A copy of `list`, over the same rows. */
 export function copyOf<T>(list: readonly T[]): T[] {
   const lazy = unreadTable(list);
-  if (lazy !== undefined) return listOfTable(lazy.table, lazy.at) as T[];
+  if (lazy !== undefined)
+    return listOfTable(lazy.table, list.length, () => lazy.at) as T[];
   const out = [...list];
   const view = viewOf(list);
   if (view !== undefined) views.set(out, view);
@@ -325,9 +341,11 @@ export function joined(lists: readonly (readonly unknown[])[]): unknown[] {
   let next = 0;
   found.forEach((v, i) => {
     const n = lists[i].length;
-    for (let j = 0; j < n; j++) at[next++] = v!.at === undefined ? j : v!.at[j];
+    const from = v!.at;
+    for (let j = 0; j < n; j++) at[next++] = from === undefined ? j : from[j];
   });
-  if (table instanceof ColumnTable) return listOfTable(table, at);
+  if (table instanceof ColumnTable)
+    return listOfTable(table, at.length, () => at);
   const out = lists.flat();
   views.set(out, { table, at });
   return out;
@@ -347,7 +365,12 @@ export function rowIdsOf(
 }
 
 /** `list` divided by `codes`: item `j` goes to group `codes[j]` of `count`,
- *  or to none when it is -1. A group keeps the order of the list. */
+ *  or to none when it is -1. A group keeps the order of the list.
+ *
+ *  When `list` is still only columns, the numbers of the groups' rows are
+ *  computed the first time one of them is read, for all the groups at once: a
+ *  count needs only how many rows each has. `codes` is kept until then, so
+ *  the caller must not change it. */
 export function partitionBy<T>(
   list: readonly T[],
   codes: Int32Array,
@@ -357,13 +380,24 @@ export function partitionBy<T>(
   for (let j = 0; j < codes.length; j++)
     if (codes[j] >= 0) start[codes[j] + 1]++;
   for (let g = 0; g < count; g++) start[g + 1] += start[g];
-  const at = new Uint32Array(start[count]);
-  const next = start.slice();
-  for (let j = 0; j < codes.length; j++)
-    if (codes[j] >= 0) at[next[codes[j]]++] = j;
-  return Array.from({ length: count }, (_, g) =>
-    subset(list, at.subarray(start[g], start[g + 1]))
-  );
+  const lazy = unreadTable(list);
+  // Each group's items, group after group: their numbers in the table when
+  // the list is still only columns, else their places in the list.
+  const numbers = once(() => {
+    const at = new Uint32Array(start[count]);
+    const next = start.slice();
+    const from = lazy?.at;
+    for (let j = 0; j < codes.length; j++)
+      if (codes[j] >= 0)
+        at[next[codes[j]]++] = from === undefined ? j : from[j];
+    return at;
+  });
+  return Array.from({ length: count }, (_, g) => {
+    const items = () => numbers().subarray(start[g], start[g + 1]);
+    return lazy === undefined
+      ? subset(list, items())
+      : (listOfTable(lazy.table, start[g + 1] - start[g], items) as T[]);
+  });
 }
 
 /** The column `name` of `list`'s table, if it has one. */
@@ -379,7 +413,7 @@ const columnBehind = (
 /** Whether the column `name` of `list` is of one kind ({@link Column}), so it
  *  holds no record, list or ref. False when `list` has no table. */
 export const isColumn = (list: unknown, name: string): boolean =>
-  columnBehind(list, name) !== undefined;
+  viewOf(list)?.table.column(name) !== undefined;
 
 /** Item `j`'s value of the column `name`, for each `j`. */
 export function readerOf(
@@ -394,22 +428,38 @@ export function readerOf(
     : (j) => valueIn(column, at[j]);
 }
 
+/** The column `name` over the items of `list`, in order, when it is one of
+ *  numbers. Undefined when it is not, or `list` has no table. Not to be
+ *  written to: it may be the table's own. */
+export function numbersOf(
+  list: readonly unknown[],
+  name: string
+): NumberColumn | undefined {
+  const found = columnBehind(list, name);
+  if (found?.column.kind !== "number") return undefined;
+  const { column, at } = found;
+  if (at === undefined) return column;
+  const values = new Float64Array(at.length);
+  for (let j = 0; j < at.length; j++) values[j] = column.values[at[j]];
+  if (column.missing === undefined) return { kind: "number", values };
+  const missing = new Uint8Array(at.length);
+  for (let j = 0; j < at.length; j++) missing[j] = column.missing[at[j]];
+  return { kind: "number", values, missing };
+}
+
 /** The values of the column `name` over `list`, in order. Numbers with none
  *  missing come as a typed array. */
 export function valuesOf(
   list: readonly unknown[],
   name: string
 ): readonly unknown[] | Float64Array {
-  const found = columnBehind(list, name);
-  if (found?.column.kind === "number" && found.column.missing === undefined) {
-    const { values } = found.column;
-    const { at } = found;
-    if (at === undefined) return values;
-    const out = new Float64Array(at.length);
-    for (let j = 0; j < at.length; j++) out[j] = values[at[j]];
-    return out;
-  }
-  const read = readerOf(list, name);
+  const numbers = numbersOf(list, name);
+  if (numbers !== undefined && numbers.missing === undefined)
+    return numbers.values;
+  const read =
+    numbers === undefined
+      ? readerOf(list, name)
+      : (j: number) => valueIn(numbers, j);
   const out: unknown[] = new Array(list.length);
   for (let j = 0; j < out.length; j++) out[j] = read(j);
   return out;
