@@ -20,6 +20,7 @@ import { check, items, report } from "./testHelpers";
 
 const {
   chart,
+  chunk,
   Spacing,
   spread,
   stack,
@@ -560,6 +561,38 @@ async function main() {
         dots.every((d) => near(d.cx, fives[0].x + 0.5)),
       JSON.stringify({ bareDots, dots, fives })
     );
+
+    // A category with no split by it.
+    const strip = (options: object, first: any[] = []) =>
+      errorOf(() =>
+        chart([
+          { c: null, v: 1 },
+          { c: "p", v: 2 },
+          { c: "q", v: 3 },
+        ])
+          .flow(...first, scatter(options))
+          .mark(circle({ r: 3 }))
+          .toDisplayList(SIZE)
+      );
+    for (const options of [
+      { x: "c", y: "v" },
+      { x: "v", y: "c" },
+      { by: chunk(2), x: "c", y: "v" },
+      { dims: { x: "c", y: "v" } },
+    ]) {
+      const e = await strip(options);
+      check(
+        `scatter(${JSON.stringify(options)}) throws, naming spread`,
+        e.includes('"c" holds categories (such as "p")') &&
+          e.includes('spread({ by: "c", dir: '),
+        e
+      );
+    }
+    for (const [name, e] of [
+      ["scatter split by the category", await strip({ by: "c", x: "c", y: "v" })],
+      ["the spread", await strip({ y: "v" }, [spread({ by: "c", dir: "x" })])],
+    ])
+      check(`${name} draws`, e === "", e);
 
     // No rows at all.
     const emptyErr = await errorOf(() =>

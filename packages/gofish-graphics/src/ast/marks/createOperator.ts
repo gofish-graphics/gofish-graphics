@@ -1277,6 +1277,26 @@ function isNonNumericEntryField(
   return false;
 }
 
+/** The error for a row placed at a category (`scatter({ x: "species" })` with
+ *  no `by`), at the call `site`. */
+function categoryPositionError(
+  site: string,
+  channel: string,
+  field: string,
+  data: Record<string, unknown>[]
+): Error {
+  const read = readerOf(data, field);
+  let row = 0;
+  while (read(row) == null || Number.isFinite(Number(read(row)))) row++;
+  const dir = channel === "x" || channel === "y" ? `"${channel}"` : "...";
+  return new Error(
+    `[gofish] ${site}: "${field}" holds categories (such as ` +
+      `${JSON.stringify(read(row))}), but a scatter places marks at numbers. ` +
+      `Place the categories with a spread before the scatter: ` +
+      `spread({ by: "${field}", dir: ${dir}, spacing: Spacing.pitch(80) }).`
+  );
+}
+
 /**
  * Apply channel annotations: runs inferSize/inferPos/inferColor on the
  * specified opts keys, returning a new opts object.
@@ -1316,6 +1336,7 @@ function applyChannels<Options extends Record<string, any>>(
         d,
         entries,
         opts,
+        String(key),
         channelSite(operator, String(key), val)
       );
     };
@@ -1382,6 +1403,7 @@ function applyChannel(
   wholeData: any[],
   entries: SplitGroups<any> | undefined,
   opts: Record<string, any>,
+  channel: string,
   site: string
 ): any {
   // User already supplied the final-form array — leave it alone. This is
@@ -1408,6 +1430,10 @@ function applyChannel(
         )
       );
     if (type === "pos" && discrete && isNonNumericEntryField(val, wholeData)) {
+      // Entries split by row position are no categories, so a category gives
+      // a row no place.
+      if (isChunk(splitByOf(opts.by)))
+        throw categoryPositionError(site, channel, val, wholeData);
       return [...entries.keys()].map((_, i) =>
         discretePosition(i, entries.size)
       );
