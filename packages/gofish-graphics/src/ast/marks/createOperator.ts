@@ -1264,6 +1264,11 @@ function translateOperator<T, U>(
   return withTranslate;
 }
 
+/** Whether `value` is a category and not a number: "a" is one. "5", NaN and a
+ *  missing value are not. */
+const isCategory = (value: unknown): boolean =>
+  value != null && typeof value !== "number" && !Number.isFinite(Number(value));
+
 function isNonNumericEntryField(
   accessor: unknown,
   data: Record<string, unknown>[]
@@ -1271,8 +1276,7 @@ function isNonNumericEntryField(
   if (typeof accessor !== "string") return false;
   const read = readerOf(data, accessor);
   for (let j = 0; j < data.length; j++) {
-    const value = read(j);
-    if (value != null && !Number.isFinite(Number(value))) return true;
+    if (isCategory(read(j))) return true;
   }
   return false;
 }
@@ -1287,7 +1291,7 @@ function categoryPositionError(
 ): Error {
   const read = readerOf(data, field);
   let row = 0;
-  while (read(row) == null || Number.isFinite(Number(read(row)))) row++;
+  while (!isCategory(read(row))) row++;
   const dir = channel === "x" || channel === "y" ? `"${channel}"` : "...";
   return new Error(
     `[gofish] ${site}: "${field}" holds categories (such as ` +

@@ -594,6 +594,24 @@ async function main() {
     ])
       check(`${name} draws`, e === "", e);
 
+    // A number is not a category, even one with no place.
+    for (const v of [NaN, Infinity]) {
+      const e = await errorOf(() =>
+        chart([
+          { c: 1, v: 1 },
+          { c: v, v: 2 },
+        ])
+          .flow(scatter({ x: "c", y: "v" }))
+          .mark(circle({ r: 3 }))
+          .toDisplayList(SIZE)
+      );
+      check(
+        `a position of ${v} is an error, not a category`,
+        e !== "" && !e.includes("categories"),
+        e
+      );
+    }
+
     // No rows at all.
     const emptyErr = await errorOf(() =>
       chart([])

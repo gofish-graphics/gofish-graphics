@@ -268,11 +268,13 @@ Some cases are errors:
 ## Discrete scatter and translation
 
 When `x` or `y` is categorical and `scatter` has a `by`, it uses discrete point
-placement: each group is placed at the center of its allotted position. Without
-a `by`, a categorical `x` or `y` is an error, since `scatter` places each row at
-a number. [`spread`](/js/api/operators/spread) gives each category a place of
-its own. Use this for cases that
-need center placement without treating child edges as a band layout.
+placement: each group is placed at the center of its allotted position. Use this
+for cases that need center placement without treating child edges as a band
+layout.
+
+Without a `by`, a categorical `x` or `y` is an error, since `scatter` places each
+row at a number. [`spread`](/js/api/operators/spread) gives each category a place
+of its own:
 
 ```ts
 // Each species in its own column, with a dot per penguin
