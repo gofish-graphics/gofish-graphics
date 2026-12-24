@@ -1,0 +1,5 @@
+# This folder is its own workspace, so its tools stay out of the monorepo's
+# install and lockfile.
+packages: []
+allowBuilds:
+  esbuild: true
