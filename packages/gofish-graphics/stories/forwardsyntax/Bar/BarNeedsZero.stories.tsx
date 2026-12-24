@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { initializeContainer } from "../../helper";
+import { initializeContainer, renderRefused } from "../../helper";
 import { chart, spread, rect, Unit, Trait, typed } from "../../../src/lib";
 
 const meta: Meta = {
@@ -32,29 +32,18 @@ const days = [
 const Celsius = Unit("°C", { traits: [Trait.point()] });
 const values = { low: Celsius, high: Celsius };
 
-// The spec is meant to be refused: the story shows the message GoFish throws
-// (render rejects its promise) in place of the chart.
+// The story shows the message GoFish throws.
 export const BarFromZeroRefused: StoryObj<Args> = {
   args: { w: 460, h: 300 },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(typed(days, { values }), { w: args.w, h: args.h })
-      .flow(spread({ by: "day", dir: "x" }))
-      .mark(rect({ h: "high" }))
-      .render(container)
-      .then(
-        () => console.error("A bar of °C from 0 was expected to throw"),
-        (err: unknown) => {
-          const box = document.createElement("pre");
-          box.style.cssText =
-            `width: ${args.w}px; box-sizing: border-box; margin: 0; ` +
-            "padding: 12px 16px; white-space: pre-wrap; " +
-            "font: 14px/1.4 monospace; color: #8a1c1c; background: #fdecec; " +
-            "border: 1px solid #e3a0a0; border-radius: 4px;";
-          box.textContent = err instanceof Error ? err.message : String(err);
-          container.replaceChildren(box);
-        }
-      );
+    renderRefused(
+      container,
+      chart(typed(days, { values }), { w: args.w, h: args.h })
+        .flow(spread({ by: "day", dir: "x" }))
+        .mark(rect({ h: "high" })),
+      args.w
+    );
     return container;
   },
 };

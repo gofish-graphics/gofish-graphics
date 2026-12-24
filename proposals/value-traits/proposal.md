@@ -2,7 +2,7 @@
 
 **In short.** Three facts about numbers are missing: a value can be a point with no zero, a space can have ends, and its ends can be joined. They are written the way main writes order and sums: the `domain` says which values exist, and the `traits` say how they behave. That adds two traits, `Trait.point()` and `Trait.cyclic()`, and one domain, `Domain.continuous({ min, max })`.
 
-This is Claude’s proposal of 2026-12-24. Josh chose traits over the other two approaches, and the word `point`. Section 9 lists what is still open. `Trait.point()`, `Domain.continuous` and `Trait.cyclic()` are built. The wrap on a straight axis is not.
+This is Claude’s proposal of 2026-12-24. Josh chose traits over the other two approaches, and the word `point`. Section 9 lists what he decided. `Trait.point()`, `Domain.continuous` and `Trait.cyclic()` are built on a branch. The wrap on a straight axis is not. “Main” below means GoFish before that branch.
 
 ## 1. The example: one weather station
 
@@ -97,7 +97,7 @@ Most tables can skip this. The rows already show that profit goes below 0, and t
 
 ### A point has no bar from zero, and can have a bar between two points
 
-**A bar from 0 °C** (would be refused). Tuesday looks twice as warm as Monday, and in °F it does not. Main draws it.
+**A bar from 0 °C** (would be refused). Tuesday looks twice as warm as Monday, and in °F it does not. Main draws it when the column has no unit, and when the bars are means.
 
 ![A bar from 0 °C](bars-celsius.png)
 
@@ -260,32 +260,32 @@ This is the hard example for the spelling. A period of 360 alone does not say wh
 ```js
 chart(typed(days, { values: { humidity: Unit("share") } }))
   .flow(spread({ by: "day", dir: "x" }))
-  .mark(rect({ h: "humidity" }));
+  .mark(rect({ h: field("humidity").mean() }));
 ```
 
 ```python
 (
     chart(typed(days, values={"humidity": Unit("share")}))
     .flow(spread(by="day", dir="x"))
-    .mark(rect(h="humidity"))
+    .mark(rect(h=field("humidity").mean()))
 )
 ```
 
-**With both ends** (proposed). The axis runs from 0 to 1, so a bar shows how full the air is. Made with a `scales` entry.
+**With both ends** (built since). The axis runs from 0 to 1, so a bar shows how full the air is.
 
 ![With both ends](humidity-to-full.png)
 
 ```js
 chart(typed(days, { values: { humidity: Humidity } }))
   .flow(spread({ by: "day", dir: "x" }))
-  .mark(rect({ h: "humidity" }));
+  .mark(rect({ h: field("humidity").mean() }));
 ```
 
 ```python
 (
     chart(typed(days, values={"humidity": Humidity}))
     .flow(spread(by="day", dir="x"))
-    .mark(rect(h="humidity"))
+    .mark(rect(h=field("humidity").mean()))
 )
 ```
 
@@ -390,10 +390,10 @@ One thing stays fuzzy on purpose: whether `Unit("°C")` alone should ever refuse
 3. `Trait.cyclic()` on the clock, then on a line over names ([#1052](https://github.com/gofish-graphics/gofish-graphics/issues/1052), cyclic columns).
 4. The wrap on a straight axis ([#1427](https://github.com/gofish-graphics/gofish-graphics/issues/1427)). It needs a line that can be cut, so it is its own step.
 
-The first three can be one PR, and they are built. `time.sequence` had a `cyclic` option that said the same fact about its field. It is gone, and the sequence reads the trait.
+The first three are built, as one PR. `time.sequence` had a `cyclic` option that said the same fact about its field. It is gone, and the sequence reads the trait.
 
-## 9. What Josh decided, and what is open
+## 9. What Josh decided
 
 - **Traits**, over separate keys or named kinds (2026-12-24).
 - **`Trait.point()`**, not `Trait.position()`, because “position” suggests how something is drawn (2026-12-24).
-- **Open: should two known ends set the axis?** I recommend yes, since levels already do. It changes a chart only once its column declares both ends.
+- **Declared ends set the axis by default**, on a loop or not (2026-12-24). A chart replaces them with `scales: { share: { domain: Domain.extent().nice() } }`, or with a pair of its own.
