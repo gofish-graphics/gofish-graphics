@@ -316,7 +316,7 @@ function Enclose(
         { pageBox, transform, coordinateTransform, renderData, toPixel, local },
         _children,
         node
-      ): DisplayList.DisplayItem[] => {
+      ): DisplayList.PaintItem[] => {
         const childItems = lowerChildrenOffset(
           node,
           transform,

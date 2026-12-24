@@ -45,7 +45,7 @@ Loading the tool's code, making the data, and turning the data into the tool's o
 
 | Tool            | Input, ready before the time starts                               | What the time covers                                                       |
 | --------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| GoFish          | An array of row objects, or an Arrow table for `gofish-arrow`     | Building the spec, layout, and drawing the SVG                             |
+| GoFish          | An array of row objects, or an Arrow table for `gofish-arrow`     | Building the spec, layout, and drawing the SVG or the canvas               |
 | Mosaic          | A table in DuckDB-WASM                                            | The queries to the database, and drawing the SVG with Observable Plot      |
 | Vega-Lite       | An array of row objects                                           | Compiling the spec, running it on the rows, and drawing the canvas         |
 | Observable Plot | One array per column                                              | Binning, scales, and drawing the SVG                                       |
@@ -57,6 +57,7 @@ Loading the tool's code, making the data, and turning the data into the tool's o
 
 - Mosaic's data is already loaded in its database, which a user would also wait for. The load is the `mosaic` row of the second table. Starting the database is `startMs` in `results.json`. Mosaic keeps the results of its queries, so each sample starts with an empty cache.
 - `gofish` and Vega-Lite get rows. The other tools get columns, which are faster to read. `gofish-arrow` draws the same charts as `gofish` from an Apache Arrow table, except `lines`.
+- GoFish draws `scatter` on a canvas, and `lines` too from 100k rows on, where a line has 5,000 points or more. `gofish-svg` draws the same two charts as SVG (`renderer: "svg"`).
 - Vega-Lite draws on a canvas. It can also draw SVG, which is slower with many marks and is not measured.
 - GenomeSpy's method for setting columns, `setColumns`, is marked experimental.
 - GenomeSpy fades its chart in when it has loaded. The page turns that off.

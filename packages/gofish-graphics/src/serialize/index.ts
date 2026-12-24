@@ -40,6 +40,9 @@ export {
   type RenderIROptions,
 } from "./fromJSON";
 
+// The chart in the page as one SVG, for a host that saves it.
+export { paintedSVG } from "../ast/gofish";
+
 export { toJSON } from "./toJSON";
 
 export { withWire, wireOf } from "../ast/wire";

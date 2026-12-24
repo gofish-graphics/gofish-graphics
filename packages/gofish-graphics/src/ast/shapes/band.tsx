@@ -77,11 +77,7 @@ import {
 import type { Quantity } from "../measure";
 import { interval, toJSON as showDomain } from "../../util/interval";
 import type { DisplayList } from "gofish-ir";
-import {
-  lowerStyle,
-  pathToPixelSVG,
-  roleFor,
-} from "../displayList/lowerHelpers";
+import { lowerStyle, pathItem, roleFor } from "../displayList/lowerHelpers";
 import type { BlendMode } from "../blendMode";
 import { evalFieldValues, isMissing } from "../fieldExpr";
 import { resolveColumn } from "../channels";
@@ -479,7 +475,7 @@ export const Band = ({
         { toPageBox, renderData, coordinateTransform, toPixel, local },
         _children,
         node
-      ): DisplayList.DisplayItem[] => {
+      ): DisplayList.PaintItem[] => {
         const { path, points, edges } = renderData as LaidOutBand;
         // What it draws is bounded by the hull of its edges (drawn in by
         // `inset`).
@@ -497,17 +493,7 @@ export const Band = ({
           coordinateTransform && coordinateTransform.type !== "linear"
             ? coordinateTransform
             : undefined;
-        const d = warped
-          ? pathToPixelSVG(
-              transformPath(mapPathPoints(pathOfTrace(path), local), warped, {
-                resample: true,
-              }),
-              toPixel
-            )
-          : pathToPixelSVG(path, (p) => toPixel(local(p)));
-        const item: DisplayList.DisplayItem = {
-          kind: "path",
-          d,
+        const rest: DisplayList.BaseDisplayItem = {
           datum: node.datum,
           role: roleFor(node.datum),
           style: lowerStyle({
@@ -519,6 +505,15 @@ export const Band = ({
             mixBlendMode: blendMode,
           }),
         };
+        const item = warped
+          ? pathItem(
+              transformPath(mapPathPoints(pathOfTrace(path), local), warped, {
+                resample: true,
+              }),
+              toPixel,
+              rest
+            )
+          : pathItem(path, (p) => toPixel(local(p)), rest);
         // Each row's point, drawn as the path is: placed, through the
         // coordinate transform, to pixels.
         if (!closed && rows !== undefined)

@@ -2,6 +2,7 @@
 // @wiki Labels — /internals/frontend/labels
 // </gofish-wiki>
 
+import { plainItems } from "../displayList/plainItems";
 import { Frontend, type DisplayList } from "gofish-ir";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
@@ -389,27 +390,27 @@ function culledMark(
  */
 function drawnBy(
   { node, row }: MarkAt<GoFishAST>,
-  drawn: WeakMap<GoFishNode, DisplayList.DisplayItem[]>
+  drawn: WeakMap<GoFishNode, DisplayList.PaintItem[]>
 ): DisplayList.DisplayItem[] {
   if (!(node instanceof GoFishNode)) return [];
   const items = drawn.get(node);
   if (items === undefined)
     return node.children.flatMap((child) => drawnBy({ node: child }, drawn));
   return row === undefined
-    ? items
+    ? plainItems(items)
     : (itemsById(items).get(node.rowId(row)) ?? []);
 }
 
 /** The items a node drew, by the row each draws (`GoFishNode.rowId`). Kept
  *  with the items, since each of the node's labels asks. */
 const byRow = new WeakMap<
-  DisplayList.DisplayItem[],
+  DisplayList.PaintItem[],
   Map<string | undefined, DisplayList.DisplayItem[]>
 >();
-const itemsById = (items: DisplayList.DisplayItem[]) => {
+const itemsById = (items: DisplayList.PaintItem[]) => {
   let ids = byRow.get(items);
   if (ids === undefined)
-    byRow.set(items, (ids = Map.groupBy(items, (item) => item.id)));
+    byRow.set(items, (ids = Map.groupBy(plainItems(items), (item) => item.id)));
   return ids;
 };
 

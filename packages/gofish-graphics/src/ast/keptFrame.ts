@@ -4,7 +4,7 @@
 
 /**
  * What a live chart keeps of its last full render while it is on screen:
- * the laid-out tree, its display items and the painted `<svg>`. A part of the
+ * the laid-out tree, its display items and what they were painted as. A part of the
  * chart can then be done again without the rest (`FramePart` in
  * `interaction/types.ts`). None of what is kept is changed: a part reads the
  * tree, and gives another list of items to show.
@@ -18,26 +18,24 @@ import { onCleanup } from "solid-js";
 import type { DisplayList } from "gofish-ir";
 import type { TooltipFocus } from "../interaction/tooltipFocus";
 import type { GoFishNode } from "./_node";
-import { patchSVG } from "./displayList/patchSVG";
+import type { Painted } from "./displayList/paintLayers";
 import { tooltipItems } from "./tooltip/tooltip";
 
 export class KeptFrame {
-  private readonly show: (items: readonly DisplayList.DisplayItem[]) => void;
   /** Counts the drawings of the box, so that only the last one asked for is
    *  shown: a drawing waits for the box's layout. */
   private drawing = 0;
   /** The chart was unmounted, or a full render replaced this frame. */
   private gone = false;
 
-  /** `svg` is `items` painted, and `focus` the chart's tooltip focus, when it
+  /** `painted` is `items` painted, and `focus` the chart's tooltip focus, when it
    *  has one. The frame is gone with the owner it is made under. */
   constructor(
     private readonly root: GoFishNode,
-    private readonly items: readonly DisplayList.DisplayItem[],
-    readonly svg: SVGSVGElement,
+    private readonly items: readonly DisplayList.PaintItem[],
+    readonly painted: Painted,
     private readonly focus: TooltipFocus | undefined
   ) {
-    this.show = patchSVG(svg, items, true);
     onCleanup(() => (this.gone = true));
   }
 
@@ -48,6 +46,6 @@ export class KeptFrame {
     const drawing = ++this.drawing;
     const box = await tooltipItems(this.focus.focused(), this.root);
     if (this.gone || drawing !== this.drawing) return;
-    this.show([...this.items, ...box]);
+    this.painted.show([...this.items, ...box]);
   }
 }

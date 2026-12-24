@@ -35,6 +35,7 @@ class GoFishChartWidget(anywidget.AnyWidget):
     legend = traitlets.Any(None, allow_none=True).tag(sync=True)
     debug = traitlets.Bool(False).tag(sync=True)
     strict = traitlets.Bool(False).tag(sync=True)
+    renderer = traitlets.Enum(["svg", "canvas"], None, allow_none=True).tag(sync=True)
     container_id = traitlets.Unicode().tag(sync=True)
 
     # The one bridge call: JS posts a request, Python's observer answers it
@@ -74,6 +75,7 @@ class GoFishChartWidget(anywidget.AnyWidget):
         legend: Optional[Any] = None,
         debug: bool = False,
         strict: bool = False,
+        renderer: Optional[str] = None,
         **kwargs,
     ):
         container_id = f"gofish-chart-{uuid.uuid4().hex[:8]}"
@@ -98,6 +100,7 @@ class GoFishChartWidget(anywidget.AnyWidget):
             legend=_to_wire(("ref", "LegendOptions"), legend, "legend"),
             debug=debug,
             strict=strict,
+            renderer=renderer,
             container_id=container_id,
             callbacks=callbacks or {},
             **kwargs,

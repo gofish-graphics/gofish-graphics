@@ -15,7 +15,7 @@ import { createRoot, getOwner, onCleanup } from "solid-js";
 import type { DisplayList } from "gofish-ir";
 import { paintSVG } from "./paintSVG";
 
-type Items = readonly DisplayList.DisplayItem[];
+type Items = readonly DisplayList.PaintItem[];
 
 /**
  * The function that makes `svg`, which `paintSVG(shown, interactive)` made,
@@ -34,12 +34,12 @@ export function patchSVG(
 ): (next: Items) => void {
   const owner = getOwner();
   /** The items painted here, each with its elements. An item of the first
-   *  paint is one element. */
+   *  paint is one element, or one per row. */
   const added = new Map<
-    DisplayList.DisplayItem,
+    DisplayList.PaintItem,
     { nodes: ChildNode[]; dispose: () => void }
   >();
-  const paint = (item: DisplayList.DisplayItem): ChildNode[] =>
+  const paint = (item: DisplayList.PaintItem): ChildNode[] =>
     createRoot((dispose) => {
       const nodes = [...paintSVG([item], interactive).childNodes];
       added.set(item, { nodes, dispose });
@@ -60,12 +60,16 @@ export function patchSVG(
 
     // The elements of the items between, found from the last one back, so
     // that a change at the end of a long list walks only that end.
-    const between = new Map<DisplayList.DisplayItem, ChildNode[]>();
+    const between = new Map<DisplayList.PaintItem, ChildNode[]>();
     let at = svg.lastChild;
     let after: ChildNode | null = null;
     for (let i = shown.length - 1; i >= head; i--) {
       const nodes: ChildNode[] = [];
-      for (let k = added.get(shown[i])?.nodes.length ?? 1; k > 0 && at; k--) {
+      for (
+        let k = added.get(shown[i])?.nodes.length ?? elementsOf(shown[i]);
+        k > 0 && at;
+        k--
+      ) {
         nodes.unshift(at);
         at = at.previousSibling as ChildNode | null;
       }
@@ -90,3 +94,6 @@ export function patchSVG(
     shown = next;
   };
 }
+
+const elementsOf = (item: DisplayList.PaintItem): number =>
+  item.kind === "rows" ? item.rows.length : 1;

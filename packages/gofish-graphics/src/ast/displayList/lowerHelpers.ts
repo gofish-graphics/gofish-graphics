@@ -19,6 +19,7 @@ import {
   type Path,
   type PathTrace,
   type Point,
+  drawnPath,
   pathToSVGPath,
 } from "../../path";
 import { bakeChildren, bakeSubtree } from "../coordinateTransforms/bake";
@@ -46,6 +47,19 @@ export const pathToPixelSVG = (
   path: Path | PathTrace,
   toPixel: ToPixel
 ): string => pathToSVGPath(path, toPixel);
+
+/** `path` drawn through `toPixel` as an item: its points, when it is one
+ *  straight run, else its path data. `rest` is what the item holds besides. */
+export const pathItem = (
+  path: Path | PathTrace,
+  toPixel: ToPixel,
+  rest: DisplayList.BaseDisplayItem
+): DisplayList.PathItem | DisplayList.PolylineItem => {
+  const drawn = drawnPath(path, toPixel);
+  return typeof drawn === "string"
+    ? { kind: "path", d: drawn, ...rest }
+    : { kind: "polyline", points: drawn, ...rest };
+};
 
 /** How far from a whole cycle a ring's extent may be, in cycles, and still
  *  close it: a turn a layout reached by adding shares is off by rounding. */
@@ -273,7 +287,7 @@ export const lowerChildrenOffset = (
   node: GoFishNode,
   transform: Transform | undefined,
   coordinateTransform: CoordinateTransform | undefined
-): DisplayList.DisplayItem[] =>
+): DisplayList.PaintItem[] =>
   bakeChildren(node, displayTranslate(transform)).flatMap((d) =>
     d.node.INTERNAL_lower(coordinateTransform, d.transform)
   );
@@ -303,7 +317,7 @@ export const lowerSubtree = (
   child: GoFishAST,
   translate: [number, number],
   coordinateTransform: CoordinateTransform | undefined
-): DisplayList.DisplayItem[] =>
+): DisplayList.PaintItem[] =>
   bakeSubtree(child, translate).flatMap((d) =>
     d.node.INTERNAL_lower(coordinateTransform, d.transform)
   );

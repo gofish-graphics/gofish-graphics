@@ -180,7 +180,7 @@ export const Arrow = createNodeOperator(
           { transform, renderData, coordinateTransform, local },
           _children,
           node
-        ): DisplayList.DisplayItem[] => {
+        ): DisplayList.PaintItem[] => {
           const data = renderData!;
           const sw = props.strokeWidth ?? 0;
           const session = node.getRenderSession();
@@ -191,7 +191,7 @@ export const Arrow = createNodeOperator(
           const px = (x: number, y: number) => own([x, y]).join(",");
 
           const stroke = props.stroke;
-          const items: DisplayList.DisplayItem[] = [];
+          const items: DisplayList.PaintItem[] = [];
 
           const body: Path = data.body;
           if (props.start) {

@@ -27,6 +27,7 @@
  */
 import type { DisplayList } from "gofish-ir";
 import { GoFishAST } from "../_ast";
+import { plainItems } from "../displayList/plainItems";
 import { paintOf } from "../displayList/shapeOnly";
 import { GoFishNode, outlineOverhang, placeUnplacedChild } from "../_node";
 import type { Placeable, ToPixel } from "../_node";
@@ -271,7 +272,9 @@ function lowerOperands(
   assertNoPaintOrder(node);
   return withToPixel(node, toPixel, () =>
     node.children.map((child) => {
-      const shape = lowerSubtree(child, translate, coordinateTransform);
+      const shape = plainItems(
+        lowerSubtree(child, translate, coordinateTransform)
+      );
       return { shape, paint: paintOf(shape) };
     })
   );

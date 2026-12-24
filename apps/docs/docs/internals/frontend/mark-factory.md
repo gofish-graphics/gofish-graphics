@@ -393,7 +393,7 @@ the same mark by the same rules, and a spec does not say which it is.
 
 A shape that can hold rows is written once, over rows, and a mark of one row
 is the case where there is one. `createMark(Ellipse, channels, "ellipse", { overRows: true })` says that the shape is written that way. Its channels may
-then be **columns** (`columns.ts`): a `NumberColumn` is a data value of one
+then be **columns** (`columns.ts`): a `DataColumn` is a data value of one
 quantity whose numbers are a `Float64Array`, and a `CodeColumn` holds
 anything else, a color above all, as an integer code per row and the list of
 the distinct values, in the order they first appear. The shape reads a
@@ -403,7 +403,7 @@ the same in every row is not a column, and `at` gives it back as it is, so
 the body does not ask which it has. `circle`, `ellipse`, `rect` and `blank`
 hold rows.
 
-`createMark` reads each row's channels with the rules above, over the group the row's mark is drawn for (one row of the data, or several under a `scatter` with a `by`), and `columnOf` gathers a channel's values into a column. The
+`createMark` reads each row's channels with the rules above, over the group the row's mark is drawn for (one row of the data, or several under a `scatter` with a `by`), and `channelOver` gathers a channel's values into a column. The
 operator gives the node its positions as a column on each axis, the centers
 in `ownDims`. So a circle with rows under a scatter is `circle({ cx, cy, r
 })` with columns: its own data places it, and the scatter's layer has one
@@ -417,9 +417,11 @@ The passes read the node like this:
   one array. The node's box is the box around them, and `rowDims(row)` is
   one row's. On an axis with no scale every row sits at the origin, where the
   solver puts a node per row (it reads a data position at σ 0).
-- **Lowering** runs `lower` once per row. Each item carries that row's datum
-  (`rowDatum`) and an id of its own, the node's `uid` and the row
-  (`rowId`; `nodeOfItem` reads the node back off it). A coordinate space that
+- **Lowering** makes one item that holds the rows' boxes and styles as numbers
+  (see [Items held as numbers](/internals/core/rendering#items-held-as-numbers)),
+  or runs `lower` once per row where a row needs an item of its own. Either way each
+  row has its own datum (`rowDatum`) and an id, the node's `uid` and the row
+  (`rowId`; `drawerOf` reads both back off it). A coordinate space that
   leaves out what lies past its frame, or behind its surface, leaves out rows.
 - A **connector** goes through one point per row of each operand, so a line
   over ten thousand rows has one operand.

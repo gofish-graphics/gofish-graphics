@@ -1,3 +1,4 @@
+import { DisplayList } from "gofish-ir";
 import { CoordinateTransform } from "./ast/coordinateTransforms/coord";
 import { lerp } from "./util";
 import { adaptiveResamplePath } from "./adaptive-resampling";
@@ -232,22 +233,48 @@ export const pathBounds = (path: Path | PathTrace): BoundingBox => {
   return { minX: lo[0], maxX: hi[0], minY: lo[1], maxY: hi[1] };
 };
 
-/** How many parts of path data are joined at a time. The browser writes the
- *  numbers of an array it joins about twice as fast as it adds them to a
- *  string one by one, and a short array costs little to hold. */
+/** How many parts of path data are joined at a time (as `polylineData` in
+ *  gofish-ir joins them). */
 const JOINED = 4096;
 
-/** The path data of `path`, with every point mapped through `f`. */
-export const pathToSVGPath = (
+/**
+ * `path` as it is drawn, with every point mapped through `f`: its points, as
+ * x, y pairs, when it is one unbroken run of straight segments, else its path
+ * data. A chart's largest paths are lines of many points, which a painter
+ * reads as numbers.
+ *
+ * An empty path draws nothing, which is no points (a line cut to a window it
+ * does not reach is one: see `windowPath` in `timeWindow.ts`). A segment that
+ * does not start where the one before it ended starts a new piece (a path cut
+ * at a space's horizon or frame has gaps: `cut.ts`).
+ */
+export const drawnPath = (
   path: Path | PathTrace,
   f: (p: Point) => Point = (p) => p
-): string => {
-  // An empty path draws nothing, which is empty path data (a line cut to a
-  // window it does not reach is one — see `windowPath` in `timeWindow.ts`).
-  // A segment that does not start where the one before it ended starts a
-  // new piece (a path cut at a space's horizon or frame has gaps: `cut.ts`).
+): Float64Array | string => {
+  // The points so far, while the path is one straight run.
+  let run: Float64Array | undefined = new Float64Array(
+    typeof path === "function" ? 64 : 2 * path.length + 2
+  );
+  let n = 0;
+  const addPoint = (run: Float64Array, [x, y]: Point): Float64Array => {
+    let to = run;
+    if (n + 2 > run.length) {
+      to = new Float64Array(2 * run.length);
+      to.set(run);
+    }
+    to[n++] = x;
+    to[n++] = y;
+    return to;
+  };
+  // Its path data, once it is not.
   const joined: string[] = [];
   let parts: (string | number)[] = [];
+  const write = () => {
+    if (run !== undefined)
+      joined.push(DisplayList.polylineData(run.subarray(0, n)));
+    run = undefined;
+  };
   let last: { drawn: Point; at: Point } | undefined;
   const draw = (seg: PathSegment) => {
     const line = seg.type === "line";
@@ -256,18 +283,21 @@ export const pathToSVGPath = (
     const drawn = line ? seg.points[0] : seg.start;
     if (last === undefined || drawn !== last.drawn) {
       const start = f(drawn);
-      if (last === undefined) parts.push("M", start[0], ",", start[1]);
-      else if (!samePoint(start, last.at))
+      if (last === undefined) run = addPoint(run!, start);
+      else if (!samePoint(start, last.at)) {
+        write();
         parts.push(" M", start[0], ",", start[1]);
+      }
     }
-    if (line) parts.push(" L");
-    else {
+    if (!line) {
+      write();
       const [c1, c2] = [f(seg.control1), f(seg.control2)];
       parts.push(" C", c1[0], ",", c1[1], " ", c2[0], ",", c2[1], " ");
-    }
+    } else if (run === undefined) parts.push(" L");
     const end = line ? seg.points[1] : seg.end;
     const at = f(end);
-    parts.push(at[0], ",", at[1]);
+    if (run !== undefined) run = addPoint(run, at);
+    else parts.push(at[0], ",", at[1]);
     last = { drawn: end, at };
     if (parts.length > JOINED) {
       joined.push(parts.join(""));
@@ -276,8 +306,18 @@ export const pathToSVGPath = (
   };
   if (typeof path === "function") path(draw);
   else path.forEach(draw);
+  if (run !== undefined) return run.slice(0, n);
   joined.push(parts.join(""));
   return joined.join("");
+};
+
+/** The path data of `path`, with every point mapped through `f`. */
+export const pathToSVGPath = (
+  path: Path | PathTrace,
+  f?: (p: Point) => Point
+): string => {
+  const drawn = drawnPath(path, f);
+  return typeof drawn === "string" ? drawn : DisplayList.polylineData(drawn);
 };
 
 export const transformPath = (

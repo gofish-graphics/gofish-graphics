@@ -19,12 +19,18 @@ import { GoFishAST } from "../_ast";
 import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
 import { sameUnit } from "../measure";
-import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
+import {
+  GoFishNode,
+  defaultGeometry,
+  outlineOverhang,
+  type ToPixel,
+} from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import {
   lowerStyle,
+  pathItem,
   pathToPixelSVG,
   roleFor,
 } from "../displayList/lowerHelpers";
@@ -1031,7 +1037,7 @@ export const connect = createNodeOperator(
           { pageBox, renderData, coordinateTransform, toPixel, local },
           _children,
           node
-        ): DisplayList.DisplayItem[] => {
+        ): DisplayList.PaintItem[] => {
           const resolvedFill =
             fill !== undefined
               ? resolvePaint(fill, node, pageBox)
@@ -1051,31 +1057,32 @@ export const connect = createNodeOperator(
             mixBlendMode: blendMode,
           });
 
-          /** A path's pixel-space path data. The paths were built in the
-           *  connector's local frame and axis order; `local` places them. */
-          const pathData = (path: Path | PathTrace): string =>
+          const rest: DisplayList.BaseDisplayItem = {
+            role: roleFor(node.datum),
+            datum: node.datum,
+            style,
+          };
+          /** A path as the page holds it, and the map from there to pixels.
+           *  The paths were built in the connector's local frame and axis
+           *  order; `local` places them. */
+          const onPage = (
+            path: Path | PathTrace
+          ): [Path | PathTrace, ToPixel] =>
             coordinateTransform
-              ? pathToPixelSVG(
+              ? [
                   transformPath(
                     mapPathPoints(pathOfTrace(path), local),
                     coordinateTransform,
                     { resample: true }
                   ),
-                  toPixel
-                )
-              : pathToPixelSVG(path, (p) => toPixel(local(p)));
-          const toItem = (d: string): DisplayList.DisplayItem => ({
-            kind: "path",
-            d,
-            role: roleFor(node.datum),
-            datum: node.datum,
-            style,
-          });
+                  toPixel,
+                ]
+              : [path, (p) => toPixel(local(p))];
 
           const timeRun = renderData.timeRun as TimeRun | undefined;
           if (timeRun === undefined) {
             return (renderData.paths as (Path | PathTrace)[]).map((path) =>
-              toItem(pathData(path))
+              pathItem(...onPage(path), rest)
             );
           }
           // A line threading a sequence's keyframes: its steps, cut to
@@ -1085,8 +1092,16 @@ export const connect = createNodeOperator(
           // same split `tween` makes for its playhead.
           const { knots, pieces, sequence, last } = timeRun;
           const drawnOver = (): string =>
-            pathData(windowPath(pieces, knots, sequence.showing(last).window));
-          const item = toItem(readLive(drawnOver));
+            pathToPixelSVG(
+              ...onPage(
+                windowPath(pieces, knots, sequence.showing(last).window)
+              )
+            );
+          const item: DisplayList.PathItem = {
+            kind: "path",
+            d: readLive(drawnOver),
+            ...rest,
+          };
           setLiveSlots(item, { d: drawnOver });
           return [item];
         },

@@ -1,0 +1,258 @@
+// <gofish-wiki> AUTO-GENERATED — see covers: in the essay; run `pnpm --filter docs sync-backlinks`
+// @wiki Rendering — /internals/core/rendering
+// </gofish-wiki>
+
+/**
+ * Paints a render's display list into the page. Most charts are one `<svg>`
+ * (`paintSVG.ts`). A mark of many rows, or a line through many, is drawn on a
+ * canvas (`paintCanvas.ts`), which takes the browser far less time and memory
+ * than an element each. The chart is then a stack of layers: the items are
+ * split, in paint order, into runs that go on a canvas and runs that are SVG,
+ * and each run is a layer over the ones before it. A painted chart can be
+ * given other items to show, which draws only what differs.
+ */
+import type { DisplayList } from "gofish-ir";
+import { createRoot, getOwner, onCleanup } from "solid-js";
+import { getLiveSlots } from "../../interaction/liveSlots";
+import { canvasDrawing, type CanvasDrawing } from "./canvasInk";
+import { paintCanvas } from "./paintCanvas";
+import { patchSVG } from "./patchSVG";
+import { paintSVG } from "./paintSVG";
+
+/** What draws the marks. By default, GoFish decides mark by mark. */
+export type Renderer = "svg" | "canvas";
+
+/** How many rows, or points of a path, a mark draws before it goes on a
+ *  canvas by itself. */
+const MANY = 5000;
+
+type Items = readonly DisplayList.PaintItem[];
+
+/** A painted chart. */
+export type Painted = {
+  /** What goes in the page: the `<svg>`, or the element that holds the
+   *  layers. */
+  readonly root: SVGSVGElement | HTMLElement;
+  /** The chart's `<svg>`, or its lowest layer, which is always one. */
+  readonly svg: SVGSVGElement;
+  readonly width: number;
+  readonly height: number;
+  /** What each canvas draws. */
+  readonly canvases: ReadonlyMap<Element, readonly CanvasDrawing[]>;
+  /** The whole chart as it is now as one `<svg>`, for a file: `svg` when
+   *  nothing is on a canvas. */
+  wholeSVG: () => SVGSVGElement;
+  /**
+   * Draw `next` in place of the items there are. It looks as `next` painted
+   * from the start does, and what stays is not touched: a layer of the same
+   * items is left alone, an `<svg>` keeps the elements of the items it still
+   * has (`patchSVG`), and only a canvas with other items is drawn again. The
+   * same object is the same item, which is never changed once it is painted.
+   */
+  show: (next: Items) => void;
+};
+
+/** A layer: what it draws, and its element. */
+type Layer = {
+  items: Items;
+  el: SVGSVGElement | HTMLCanvasElement;
+  dispose: () => void;
+} & (
+  | { drawings?: undefined; patch: (next: Items) => void }
+  | { drawings: readonly CanvasDrawing[] }
+);
+
+/** Paint `items` over a chart of `width` by `height`. A chart with nothing on
+ *  a canvas is one `<svg>`. `interactive` is `PaintOptions.interactive`. What
+ *  the layers listen to stops with the owner this is called under. */
+export function paintLayers(
+  items: Items,
+  {
+    width,
+    height,
+    interactive,
+    renderer,
+    defs,
+  }: {
+    width: number;
+    height: number;
+    interactive: boolean;
+    renderer: Renderer | undefined;
+    /** A `<defs>` of the caller's, for the lowest layer. */
+    defs?: Element;
+  }
+): Painted {
+  const owner = getOwner();
+  let shown: Items = [];
+  let layers: Layer[] = [];
+  const canvases = new Map<Element, readonly CanvasDrawing[]>();
+  onCleanup(() => {
+    for (const { dispose } of layers) dispose();
+  });
+
+  const svgOf = (drawn: Items) => {
+    const svg = paintSVG(drawn, interactive);
+    svg.setAttribute("width", String(width));
+    svg.setAttribute("height", String(height));
+    return svg;
+  };
+  const layerOf = ({ items, drawings }: Run): Layer =>
+    createRoot((dispose): Layer => {
+      if (drawings === undefined) {
+        const el = svgOf(items);
+        return { items, el, dispose, patch: patchSVG(el, items, interactive) };
+      }
+      const el = paintCanvas(drawings, width, height);
+      canvases.set(el, drawings);
+      return { items, el, dispose, drawings };
+    }, owner);
+
+  // In a line of text, as an `<svg>` is.
+  const stack = document.createElement("div");
+  stack.style.cssText = `display: inline-block; position: relative; width: ${width}px; height: ${height}px;`;
+  /** Have the page hold `layers`: the one `<svg>`, or the stack of them. */
+  const hold = () => {
+    const [{ el: lowest }] = layers;
+    if (layers.length === 1) {
+      if (lowest.parentNode !== stack) return;
+      lowest.removeAttribute("style");
+      stack.replaceWith(lowest);
+      return;
+    }
+    if (lowest.parentNode !== stack) lowest.replaceWith(stack);
+    layers.forEach(({ el }, i) => {
+      if (stack.children[i] === el) return;
+      el.style.cssText += "position: absolute; left: 0; top: 0;";
+      stack.insertBefore(el, stack.children[i] ?? null);
+    });
+  };
+
+  const show = (next: Items): void => {
+    const drawn = new Map(
+      layers.flatMap(({ drawings = [] }) => drawings.map((d) => [d.item, d]))
+    );
+    const drawingOf = (item: DisplayList.PaintItem) =>
+      drawn.get(item) ??
+      (wantsCanvas(item, interactive, renderer)
+        ? canvasDrawing(item)
+        : undefined);
+    const runs = runsOf(next, drawingOf);
+    // The lowest layer stays the lowest. Any other run keeps the layer that
+    // draws just its items, and an SVG run without one takes over an `<svg>`
+    // no run keeps.
+    const [lowest, ...others] = layers;
+    const free = new Set(others);
+    const take = (is: (l: Layer) => boolean): Layer | undefined => {
+      for (const l of free)
+        if (is(l)) {
+          free.delete(l);
+          return l;
+        }
+      return undefined;
+    };
+    const kept = runs.map(({ items }, i) =>
+      i === 0 ? lowest : take((l) => sameItems(l.items, items))
+    );
+    layers = runs.map((run, i) => {
+      const layer =
+        kept[i] ??
+        (run.drawings ? undefined : take((l) => l.drawings === undefined)) ??
+        layerOf(run);
+      if (layer.drawings === undefined && !sameItems(layer.items, run.items)) {
+        layer.patch(run.items);
+        layer.items = run.items;
+      }
+      return layer;
+    });
+    for (const { el, dispose } of free) {
+      dispose();
+      el.remove();
+      canvases.delete(el);
+    }
+    shown = next;
+    hold();
+  };
+
+  show(items);
+  const svg = layers[0].el as SVGSVGElement;
+  if (defs) svg.prepend(defs);
+  return {
+    get root() {
+      return layers.length === 1 ? svg : stack;
+    },
+    svg,
+    width,
+    height,
+    canvases,
+    wholeSVG: () =>
+      layers.length === 1
+        ? svg
+        : // A copy, so what follows the inputs in it stops here.
+          createRoot((dispose) => {
+            const whole = svgOf(shown).cloneNode(true) as SVGSVGElement;
+            dispose();
+            if (defs) whole.prepend(defs.cloneNode(true));
+            return whole;
+          }),
+    show,
+  };
+}
+
+const sameItems = (a: Items, b: Items): boolean =>
+  a.length === b.length && a.every((item, i) => item === b[i]);
+
+/** Items one after another that go on one layer, a canvas when they have
+ *  `drawings`. */
+type Run = { items: DisplayList.PaintItem[]; drawings?: CanvasDrawing[] };
+
+/** `items` as runs, SVG and canvas in turn, the first SVG. */
+function runsOf(
+  items: Items,
+  drawingOf: (item: DisplayList.PaintItem) => CanvasDrawing | undefined
+): Run[] {
+  const runs: Run[] = [{ items: [] }];
+  for (const item of items) {
+    const drawing = drawingOf(item);
+    let last = runs[runs.length - 1];
+    if ((last.drawings === undefined) !== (drawing === undefined))
+      runs.push((last = { items: [], ...(drawing && { drawings: [] }) }));
+    last.items.push(item);
+    if (drawing) last.drawings!.push(drawing);
+  }
+  return runs;
+}
+
+/** Whether `item` goes on a canvas when one can draw it. An item with a live
+ *  channel is an element whose attributes change, and a chart that is not
+ *  `interactive` shows an item's title as its element's `<title>`. */
+function wantsCanvas(
+  item: DisplayList.PaintItem,
+  interactive: boolean,
+  renderer: Renderer | undefined
+): boolean {
+  if (renderer === "svg" || (renderer !== "canvas" && !isMany(item)))
+    return false;
+  if (item.title !== undefined && !interactive) return false;
+  if (item.kind !== "rows" && item.kind !== "polyline" && getLiveSlots(item))
+    return false;
+  // An axis, a legend or an annotation is no mark.
+  return renderer !== "canvas" || item.role !== "overlay";
+}
+
+/** Whether `item` draws many rows, or a path through many points. */
+function isMany(item: DisplayList.PaintItem): boolean {
+  switch (item.kind) {
+    case "rows":
+      return item.rows.length >= MANY;
+    case "polyline":
+      return item.points.length / 2 >= MANY;
+    case "path":
+      // A command draws to one point. The shortest takes two characters.
+      return (
+        item.d.length >= 2 * MANY &&
+        (item.d.match(/[mlhvcsqta]/gi)?.length ?? 0) >= MANY
+      );
+    default:
+      return false;
+  }
+}

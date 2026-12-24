@@ -29,6 +29,7 @@
 import type { DisplayList } from "gofish-ir";
 import type { GoFishNode, Placeable } from "../_node";
 import { lowerToDisplayList } from "../displayList/lower";
+import { plainItems } from "../displayList/plainItems";
 import { runLayout } from "../gofish";
 import { text } from "../shapes/text";
 import { spread } from "../graphicalOperators/spread";
@@ -88,9 +89,10 @@ const drawnAt = (
 ): DisplayList.DisplayItem[] => {
   node.pinAnchor("x", at[0], "min");
   node.pinAnchor("y", at[1], "min");
-  const items = lowerToDisplayList(node);
+  const items = plainItems(lowerToDisplayList(node));
   walkItems(items, (item) => {
-    item.style = { ...item.style, pointerEvents: "none" };
+    if (item.kind !== "rows")
+      item.style = { ...item.style, pointerEvents: "none" };
   });
   return items;
 };

@@ -57,7 +57,7 @@ import {
 import {
   breadthFirst,
   GoFishNode,
-  nodeOfItem,
+  drawerOf,
   placedByOwnData,
 } from "../ast/_node";
 import { chainOn } from "../ast/layoutWarnings";
@@ -300,36 +300,67 @@ export function focusOf(registrar: Registrar): TooltipFocus {
  *  placed them, in paint order (the last is on top). A mark that drew
  *  nothing with a box is no candidate. */
 export function candidatesOf(
-  items: DisplayList.DisplayItem[],
+  items: DisplayList.PaintItem[],
   marks: FocusMark[]
 ): Candidate[] {
-  // The ids each mark drew under: its row's, for one of several rows of a
-  // node, else the uids of its node and the nodes in it.
-  const owner = new Map<string, FocusMark>();
+  // Which mark each node drew for: one per row, for a node whose rows are
+  // marks of their own, else the one its node is or is in.
+  const owners = new Map<string, { whole?: FocusMark; rows?: FocusMark[] }>();
+  const ownersIn = (uid: string) => {
+    let o = owners.get(uid);
+    if (o === undefined) owners.set(uid, (o = {}));
+    return o;
+  };
   for (const m of marks)
-    if (m.row !== undefined) owner.set(m.node.rowId(m.row), m);
-    else
-      for (const n of breadthFirst(m.node))
-        if (!owner.has(n.uid)) owner.set(n.uid, m);
+    if (m.row === undefined)
+      for (const n of breadthFirst(m.node)) ownersIn(n.uid).whole ??= m;
+    else if (m.node.rowCount === 1) ownersIn(m.node.uid).whole = m;
+    else (ownersIn(m.node.uid).rows ??= [])[m.row] = m;
   const parts = new Map<FocusMark, Drawn>();
   let painted = 0;
-  walkItems(items, (item, at) => {
+  /** What the owner of the next item painted drew so far, when it has one. */
+  const drawnFor = (uid: string, row?: number): Drawn | undefined => {
     const order = painted++;
-    const m =
-      item.id !== undefined
-        ? (owner.get(item.id) ?? owner.get(nodeOfItem(item.id)))
-        : undefined;
-    if (m === undefined) return;
+    const own = owners.get(uid);
+    const m = (row === undefined ? undefined : own?.rows?.[row]) ?? own?.whole;
+    if (m === undefined) return undefined;
     let drawn = parts.get(m);
     if (drawn === undefined) parts.set(m, (drawn = emptyDrawn()));
     drawn.top = order;
-    addParts(
-      drawn,
-      outlineOf(
-        itemNow(item, item.kind === "path" ? PATH_CHANNELS : GEOMETRY_CHANNELS),
-        at
-      )
-    );
+    return drawn;
+  };
+  walkItems(items, (item, at) => {
+    if (item.kind === "rows") {
+      const { id, shape, x, y, w, h, rows } = item;
+      for (let i = 0; i < rows.length; i++) {
+        const drawn = drawnFor(id, rows[i]);
+        if (drawn === undefined) continue;
+        const part =
+          shape === "rect"
+            ? boxPart(x[i], y[i], w[i], h[i], false)
+            : boxPart(
+                x[i] - w[i],
+                y[i] - h[i],
+                2 * w[i],
+                2 * h[i],
+                isCircle(w[i], h[i])
+              );
+        addParts(drawn, [part]);
+      }
+      return;
+    }
+    const { uid, row } = drawerOf(item.id ?? "");
+    const drawn = drawnFor(uid, row);
+    if (drawn === undefined) return;
+    // A polyline holds no live channel (`plainItems`).
+    const now =
+      item.kind === "polyline"
+        ? item
+        : itemNow(
+            item,
+            item.kind === "path" ? PATH_CHANNELS : GEOMETRY_CHANNELS
+          );
+    addParts(drawn, outlineOf(now, at));
     const color = item.style?.stroke;
     for (const { row, x, y } of drawnRowPoints(item) ?? [])
       drawn.points.push({
@@ -475,11 +506,32 @@ const PATH_CHANNELS: ReadonlySet<string> = new Set([
   "fillOpacity",
   "opacity",
 ]);
+/** A box as an outline part, its corners in order, under a negative scale
+ *  too. */
+const boxPart = (
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  round: boolean
+): Outline[number] => ({
+  box: {
+    x0: Math.min(x, x + w),
+    x1: Math.max(x, x + w),
+    y0: Math.min(y, y + h),
+    y1: Math.max(y, y + h),
+  },
+  round,
+});
+
+const isCircle = (rx: number, ry: number): boolean => Math.abs(rx - ry) < 1e-9;
 
 /** The outline parts one drawn item adds, in svg px. A text item carries
- *  no box, so it adds none. A box is the item's box (`itemBox`) with its
- *  corners in order, under a negative scale too. */
-function outlineOf(item: DisplayList.DisplayItem, at: Affine): Outline {
+ *  no box, so it adds none. */
+function outlineOf(
+  item: DisplayList.DisplayItem | DisplayList.PolylineItem,
+  at: Affine
+): Outline {
   switch (item.kind) {
     case "rect":
     case "image":
@@ -487,23 +539,26 @@ function outlineOf(item: DisplayList.DisplayItem, at: Affine): Outline {
     case "composite": {
       const { x, y, w, h } = itemBox(item, at)!;
       return [
-        {
-          box: {
-            x0: Math.min(x, x + w),
-            x1: Math.max(x, x + w),
-            y0: Math.min(y, y + h),
-            y1: Math.max(y, y + h),
-          },
-          round: item.kind === "ellipse" && Math.abs(item.rx - item.ry) < 1e-9,
-        },
+        boxPart(
+          x,
+          y,
+          w,
+          h,
+          item.kind === "ellipse" && isCircle(item.rx, item.ry)
+        ),
       ];
     }
-    case "path": {
+    case "path":
+    case "polyline": {
       // SVG fills every subpath of a path with a painted fill, closed by a
       // `Z` or not (a wedge in a coordinate space ends on its start point
       // with no `Z`), so a painted fill makes a region.
       const filled = isFilled(item.style);
-      const edge = pathSegments(item.d, filled).map(([a, b]) => [
+      const segments =
+        item.kind === "path"
+          ? pathSegments(item.d, filled)
+          : polylineSegments(item.points, filled);
+      const edge = segments.map(([a, b]) => [
         { x: at.tx + at.sx * a.x, y: at.ty + at.sy * a.y },
         { x: at.tx + at.sx * b.x, y: at.ty + at.sy * b.y },
       ]) as [Point, Point][];
@@ -546,6 +601,23 @@ const isFilled = (style: DisplayList.Style | undefined): boolean =>
   style?.fill !== "transparent" &&
   style?.fillOpacity !== 0 &&
   style?.opacity !== 0;
+
+/** The segments through `points`, x, y pairs. With `close`, back to the
+ *  first point, as a fill closes a path. */
+function polylineSegments(
+  points: Float64Array,
+  close: boolean
+): [Point, Point][] {
+  const out: [Point, Point][] = [];
+  const at = (i: number) => ({ x: points[i], y: points[i + 1] });
+  const end = points.length - 2;
+  for (let i = 0; i < end; i += 2) out.push([at(i), at(i + 2)]);
+  if (close && out.length > 0) {
+    const [first, last] = [at(0), at(end)];
+    if (first.x !== last.x || first.y !== last.y) out.push([last, first]);
+  }
+  return out;
+}
 
 /**
  * The segments of a path's `d`, from point to point of each command. A

@@ -15,8 +15,9 @@
  *      listeners sit on the chart's container, which outlives the re-runs
  *      that replace the svg (see `attachHost`);
  *   3. hit-testing: `publishFrame` keeps an id → item map (for
- *      `pointer().datum()`), an id → on-screen box map (for `drag().nodeBox`),
- *      plus the frame's data-space conversions.
+ *      `pointer().datum()` and `drag().nodeBox`), plus the frame's data-space
+ *      conversions. An element of the svg carries its item's id, and an item
+ *      drawn on a canvas is looked up by its position (`canvasHits.ts`).
  *
  * Inputs register themselves during resolve (with the registrar in scope, see
  * resolveContext.ts). At the
@@ -24,7 +25,7 @@
  * `specReaders` sets, so an input read in one resolve but not the next stops
  * invalidating this chart (a shared input keeps its edges to OTHER charts).
  */
-import type { DisplayList } from "gofish-ir";
+import { DisplayList } from "gofish-ir";
 import type { KeptFrame } from "../ast/keptFrame";
 import type {
   FramePart,
@@ -38,6 +39,9 @@ import type {
 } from "./types";
 import type { Registrar } from "./resolveContext";
 import { frameConversions, type FrameConversions } from "./frameScales";
+import { canvasHits, type CanvasHit } from "./canvasHits";
+import type { Painted } from "../ast/displayList/paintLayers";
+import { drawerOf } from "../ast/_node";
 
 /** Set equality by membership (small sets of event-type strings). */
 function sameSet<T>(a: Set<T>, b: Set<T>): boolean {
@@ -63,8 +67,8 @@ const IDENTITY: Affine = { tx: 0, ty: 0, sx: 1, sy: 1 };
  *  A visitor rather than a generator: every caller wants every item, and a
  *  generator allocated a `{ item, at }` wrapper per item to say so. */
 export function walkItems(
-  items: DisplayList.DisplayItem[],
-  visit: (item: DisplayList.DisplayItem, at: Affine) => void,
+  items: DisplayList.PaintItem[],
+  visit: (item: DisplayList.PaintItem, at: Affine) => void,
   at: Affine = IDENTITY
 ): void {
   for (const item of items) {
@@ -91,14 +95,17 @@ export function walkItems(
   }
 }
 
+/** An item in the svg's px: the item, and the transform it is drawn under. */
+type Placed<I = DisplayList.PaintItem> = { item: I; at: Affine };
+
+/** An item that draws one thing. */
+type SingleItem = Exclude<DisplayList.PaintItem, DisplayList.RowsItem>;
+
 /** The item's box in svg px, for the primitives that carry one. `path` and
  *  `text` carry no box in the display list (a path is an SVG `d` string, a text
  *  item only its anchor), and a `group` has no box of its own, so those come
  *  back `undefined` rather than being guessed at. */
-export function itemBox(
-  item: DisplayList.DisplayItem,
-  at: Affine
-): SvgBox | undefined {
+export function itemBox(item: SingleItem, at: Affine): SvgBox | undefined {
   const local = (x: number, y: number, w: number, h: number): SvgBox => ({
     x: at.tx + at.sx * x,
     y: at.ty + at.sy * y,
@@ -126,15 +133,14 @@ export function itemBox(
 export class InteractionRuntime implements Registrar, SpecInvalidator {
   private inputs: InputPrimitive[] = [];
   private registered = new Set<InputPrimitive>();
-  /** node uid → first lowered item with that id, rebuilt each frame. */
-  private itemsById = new Map<string, DisplayList.DisplayItem>();
-  /** node uid → that node's box in svg px, rebuilt each frame from the same
-   *  walk. Read off the frame exactly as the frame conversions are, so an input
-   *  can map a pointer position onto a node layout placed. */
-  private boxesById = new Map<string, SvgBox>();
+  /** item id → first lowered item with that id, rebuilt each frame. The rows
+   *  a mark holds are one item, under the mark's own id ({@link placed}). */
+  private itemsById = new Map<string, Placed>();
   private conv?: FrameConversions;
   /** What the last full render painted and kept (`attachFrame`). */
   private frame?: KeptFrame;
+  /** Each canvas's lookup by position, made at the first event over it. */
+  private hits = new WeakMap<Element, ReturnType<typeof canvasHits>>();
   /** The element the listeners sit on (`attachHost`). */
   private host?: HTMLElement;
   private detach?: () => void;
@@ -178,7 +184,22 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
    *  possible without reading a screen CTM back out of the DOM. Every attached
    *  input serves it (see `FrameBoxReader` in inputs.ts) — it is not drag state. */
   nodeBox(id: string): SvgBox | undefined {
-    return this.boxesById.get(id);
+    const found = this.placed(id);
+    return found && itemBox(found.item, found.at);
+  }
+
+  /** The item of id `id` in the current frame, a mark's row as the item of its
+   *  own it stands for. */
+  private placed(id: string): Placed<SingleItem> | undefined {
+    const { uid, row } = drawerOf(id);
+    const found = this.itemsById.get(id) ?? this.itemsById.get(uid);
+    if (found === undefined) return undefined;
+    const { item, at } = found;
+    if (item.kind !== "rows") return item.id === id ? { item, at } : undefined;
+    const index = row === undefined ? -1 : item.rows.indexOf(row);
+    return index < 0
+      ? undefined
+      : { item: DisplayList.rowItem(item, index), at };
   }
 
   /** Reset THIS runtime's dependency edges. Called at the start of every
@@ -266,8 +287,8 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
 
   /**
    * Called by the render pass after lowering, before paint. Rebuilds the
-   * id-keyed hit-test map and box map (fresh uids each resolve) and the
-   * data-space conversions, then notifies inputs.
+   * id-keyed hit-test map (fresh uids each resolve) and the data-space
+   * conversions, then notifies inputs.
    */
   publishFrame(frame: InteractionFrame): void {
     // Build the id-keyed hit-test map + data-space conversions only when some
@@ -278,13 +299,9 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     if (this.inputs.some((i) => i.needsFrame)) {
       this.conv = frameConversions(frame);
       this.itemsById = new Map();
-      this.boxesById = new Map();
       walkItems(frame.items, (item, at) => {
-        if (item.id !== undefined && !this.itemsById.has(item.id)) {
-          this.itemsById.set(item.id, item);
-          const box = itemBox(item, at);
-          if (box) this.boxesById.set(item.id, box);
-        }
+        if (item.id !== undefined && !this.itemsById.has(item.id))
+          this.itemsById.set(item.id, { item, at });
       });
     }
     for (const input of this.inputs) input.onFrame?.(frame);
@@ -302,15 +319,42 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
   }
 
   /** What a full render painted and kept: the parts that go out of date are
-   *  done again over it, and events are read against its svg, whose
-   *  elements are the hit targets and whose screen transform maps a pointer
-   *  into svg px. A re-run makes a new one. */
+   *  done again over it, and events are read against what it painted, whose
+   *  elements and canvases are the hit targets and whose svg's screen
+   *  transform maps a pointer into svg px. A re-run makes a new one. */
   attachFrame(frame: KeptFrame): void {
     this.frame = frame;
   }
 
-  private get svg(): SVGSVGElement | undefined {
-    return this.frame?.svg;
+  private get painted(): Painted | undefined {
+    return this.frame?.painted;
+  }
+
+  /** The id under a pointer over the chart, `pt` in svg px: of the element
+   *  under it, or, where that is a canvas or the blank part of an svg with
+   *  layers under it, of what is drawn there on the layers below. */
+  private idUnder(event: Event, pt: SvgPoint | undefined): string | undefined {
+    const target = this.targetOf(event);
+    const painted = this.painted;
+    if (target === null || painted === undefined) return undefined;
+    if (painted.canvases.size === 0) return idOf(target);
+    const { clientX, clientY } = event as MouseEvent;
+    const layers =
+      treeOf(painted.root).elementsFromPoint?.(clientX, clientY) ?? [];
+    for (const el of layers) {
+      if (!painted.root.contains(el) || el === painted.root) return undefined;
+      const drawings = painted.canvases.get(el);
+      if (drawings !== undefined) {
+        let hits = this.hits.get(el);
+        if (hits === undefined) {
+          const { width, height } = painted;
+          this.hits.set(el, (hits = canvasHits(drawings, width, height)));
+        }
+        const hit = pt && hits(pt.x, pt.y);
+        if (hit) return idOfHit(hit);
+      } else if (el.parentNode !== painted.root) return idOf(el);
+    }
+    return undefined;
   }
 
   /**
@@ -324,10 +368,11 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
    * over the old svg is over none of the new one's elements until it moves,
    * so when it then leaves the chart the browser fires `pointerleave` on the
    * host and its ancestors only. The host stays, so it hears every move and
-   * every leave. An event counts when its target is in the current svg; the
-   * pointer leaves the chart when a move lands in the host outside the svg
+   * every leave. An event counts when its target is in what was painted (the
+   * svg, or the layers, `paintLayers.ts`); the
+   * pointer leaves the chart when a move lands in the host outside it
    * or the host's own `pointerleave` fires, and inputs that take
-   * `pointerleave` get one then. While a re-run has taken the svg out of
+   * `pointerleave` get one then. While a re-run has taken the chart out of
    * the page, a move over the host says nothing about the chart, so it is
    * not read.
    */
@@ -344,19 +389,24 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     this.host = host;
     this.attachedEvents = needed;
 
-    const hitFor = (event: Event): Hit | undefined => {
-      const target = this.targetOf(event);
-      const el = target?.closest?.("[data-gf-id]");
-      if (!el) return undefined;
-      const id = el.getAttribute("data-gf-id");
-      if (!id) return undefined;
-      const item = this.itemsById.get(id);
-      if (!item) return undefined;
-      return { id, item, datum: item.datum };
+    const hitFor = (event: Event, pt?: SvgPoint): Hit | undefined => {
+      const id = this.idUnder(event, pt);
+      const found = id === undefined ? undefined : this.placed(id);
+      if (id === undefined || found === undefined) return undefined;
+      const { item } = found;
+      return {
+        id,
+        get item() {
+          return item.kind === "polyline"
+            ? DisplayList.polylinePath(item)
+            : item;
+        },
+        datum: item.datum,
+      };
     };
 
     const localPoint = (event: Event): SvgPoint | undefined => {
-      const svg = this.svg;
+      const svg = this.painted?.svg;
       if (svg === undefined) return undefined;
       if (!(event instanceof PointerEvent) && !(event instanceof WheelEvent)) {
         return undefined;
@@ -390,8 +440,8 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     };
 
     const send = (type: InteractionEventType, event: Event) => {
-      const hit = hitFor(event);
       const pt = localPoint(event);
+      const hit = hitFor(event, pt);
       for (const input of this.inputs) {
         input.onEvent?.(type, event, hit, pt);
       }
@@ -408,9 +458,9 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
       if (this.isCaptured(event)) return "over";
       const target = event.target as Node | null;
       if (type === "pointerleave" && target === host) return "off";
-      const svg = this.svg;
-      if (svg === undefined || !svg.isConnected) return "unknown";
-      return target !== null && svg.contains(target) ? "over" : "off";
+      const root = this.painted?.root;
+      if (root === undefined || !root.isConnected) return "unknown";
+      return target !== null && root.contains(target) ? "over" : "off";
     };
 
     const leaves = needed.has("pointerleave");
@@ -482,8 +532,10 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     const target = event.target as Element | null;
     if (target !== this.host || !this.isCaptured(event)) return target;
     const { clientX, clientY } = event as PointerEvent;
-    const under = document.elementFromPoint?.(clientX, clientY) ?? null;
-    return under !== null && this.svg?.contains(under) === true ? under : null;
+    const root = this.painted?.root;
+    if (root === undefined) return null;
+    const under = treeOf(root).elementFromPoint?.(clientX, clientY) ?? null;
+    return under !== null && root.contains(under) ? under : null;
   }
 
   private disposed = false;
@@ -512,9 +564,19 @@ export class InteractionRuntime implements Registrar, SpecInvalidator {
     this.inputs = [];
     this.registered.clear();
     this.itemsById.clear();
-    this.boxesById.clear();
     this.conv = undefined;
     this.frame = undefined;
     this.staleParts.clear();
   }
 }
+
+/** The id on the element an event is about, or on the nearest around it. */
+const idOf = (el: Element): string | undefined =>
+  el.closest?.("[data-gf-id]")?.getAttribute("data-gf-id") || undefined;
+
+const idOfHit = ({ item, index }: CanvasHit): string | undefined =>
+  item.kind === "rows" ? DisplayList.rowId(item.id, item.rows[index]) : item.id;
+
+/** The document, or the shadow root, `el` is in. */
+const treeOf = (el: Element): DocumentOrShadowRoot =>
+  el.getRootNode() as Document | ShadowRoot;

@@ -25,7 +25,7 @@ import type { FocusMark } from "./tooltipFocus";
  * never re-derives scales.
  */
 export interface InteractionFrame {
-  items: DisplayList.DisplayItem[];
+  items: DisplayList.PaintItem[];
   /** Layout-pixel → screen-px map for this frame (the gutter offset). */
   toPixel?: ToPixel;
   /** Root position scales: data → layout pixels, per axis. */
@@ -45,7 +45,9 @@ export interface InteractionFrame {
 /** A resolved hit under the pointer. */
 export interface Hit {
   id: string;
-  item: DisplayList.DisplayItem;
+  /** The item, made when it is read: a mark's rows and a long line are held
+   *  as numbers (`PaintItem` in gofish-ir). */
+  readonly item: DisplayList.DisplayItem;
   datum: unknown;
 }
 

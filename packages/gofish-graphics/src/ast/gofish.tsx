@@ -22,9 +22,14 @@ import { Diagnostics, type Diagnostic } from "./diagnostics";
 import { resolveReferences } from "./_ref";
 import { axisScale, pxOf, type AxisMap, type AxisScale } from "./domain";
 import { lowerToDisplayList } from "./displayList/lower";
+import { plainItems } from "./displayList/plainItems";
 import { layoutPatterns } from "./patternUnits";
 import type { PaintsFound, PalettePaint, ScalePatterns } from "./paint";
-import { paintSVG } from "./displayList/paintSVG";
+import {
+  paintLayers,
+  type Painted,
+  type Renderer,
+} from "./displayList/paintLayers";
 import type { InteractionRuntime } from "../interaction/runtime";
 import { renderWithInteraction } from "../interaction/renderTerminal";
 import { BuiltOnce, LayerContext, resolveMarkResult } from "./marks/markResult";
@@ -434,7 +439,7 @@ const layOutUnit = async (
   const laidOut = await layout({ axes: false, legend: false }, unit, {
     session,
   });
-  return lowerToDisplayList(laidOut.child);
+  return plainItems(lowerToDisplayList(laidOut.child));
 };
 
 export async function layout(
@@ -1255,17 +1260,33 @@ export type GoFishRenderOptions = {
    *  a number whose merge is not declared (`assumed-sum`), is thrown as an
    *  error instead. Default false. */
   strict?: boolean;
+  /** What draws the marks: `"svg"` elements, or a `"canvas"`, which draws every
+   *  mark it can draw the same way as SVG. By default, a mark of 5,000 rows
+   *  or more, and a path through as many points, is drawn on a canvas, and
+   *  the rest as SVG. */
+  renderer?: Renderer;
   /**
    * Interaction runtime (see src/interaction/). When present, the render pass
    * publishes each lowered frame to it, emits `data-gf-id` hit-test hooks, and
-   * attaches its delegated event listeners to the produced <svg>. Absent (the
+   * hands it what it painted. Absent (the
    * static path), rendering is byte-identical to before.
    */
   interaction?: InteractionRuntime;
 };
 
-/** Extra options for the SVG-export terminals (`toSVG` / `toSVGElement` / `save`). */
-export type GoFishExportOptions = GoFishRenderOptions & {
+/** Throw for a `renderer` that is not one. */
+function checkRenderer(renderer: unknown): void {
+  if (renderer === undefined || renderer === "svg" || renderer === "canvas")
+    return;
+  throw new Error(
+    `[gofish] renderer must be "svg" or "canvas", got ${JSON.stringify(renderer)}. ` +
+      `Leave it out for GoFish to choose mark by mark.`
+  );
+}
+
+/** Extra options for the SVG-export terminals (`toSVG` / `toSVGElement` / `save`),
+ *  which take no `renderer`. */
+export type GoFishExportOptions = Omit<GoFishRenderOptions, "renderer"> & {
   /** Background fill painted behind the chart. `null`/omitted = transparent. */
   background?: string | null;
 };
@@ -1464,18 +1485,22 @@ const continuousDomain = (
   return iv ? [iv.min, iv.max] : undefined;
 };
 
-/** Build the `<svg>` JSX element from already-computed layout data. */
+/** Paint already-computed layout data, for the page. */
 function renderLayout(
   data: LayoutData,
-  defs?: JSX.Element[],
-  interaction?: InteractionRuntime
-): JSX.Element {
+  {
+    defs,
+    interaction,
+    renderer,
+  }: Pick<GoFishRenderOptions, "defs" | "interaction" | "renderer">
+): Painted {
   return render(
     {
       width: data.width,
       height: data.height,
       defs,
       interaction,
+      renderer,
       // Root data → layout-pixel maps for the interaction layer's data↔px
       // conversions (frameConversions).
       posScales: data.posScales,
@@ -1502,6 +1527,8 @@ type ChartState = {
   warned: Set<string>;
   /** The latest layout's findings. */
   diagnostics: Diagnostic[];
+  /** The latest paint; none before the chart is laid out. */
+  painted?: Painted;
 };
 type ChartHost = HTMLElement & { __gofishState?: ChartState };
 
@@ -1550,6 +1577,14 @@ export function disposeChart(container: HTMLElement): void {
   state.runtime?.dispose();
 }
 
+/** The chart in `container` as one `<svg>`, also when some of its marks are on
+ *  a canvas, as it was painted; `undefined` before it is laid out. For a host
+ *  that writes the chart in the page to a file, without laying it out again.
+ *  The element can be the one in the page, so a caller does not change it. */
+export function paintedSVG(container: HTMLElement): SVGSVGElement | undefined {
+  return (container as ChartHost).__gofishState?.painted?.wholeSVG();
+}
+
 /** The {@link View} of the chart whose state is `state`. It unmounts only while
  *  that chart still owns `container`: a newer chart there has its own state. */
 const viewOf = (container: HTMLElement, state: ChartState): View => ({
@@ -1595,6 +1630,7 @@ export function gofish(
   options: GoFishRenderOptions,
   child: GoFishChild | (() => GoFishChild)
 ): View | Promise<View> {
+  checkRenderer(options.renderer);
   // Component thunk (`() => node`): a raw shape/operator composition — no
   // `chart()` builder, no data binding — that we give the full reactive
   // treatment. A raw node is built once and can't re-evaluate its spec, so
@@ -1680,7 +1716,8 @@ export function gofish(
         {(() => {
           const data = layoutData();
           if (!data) return null;
-          return renderLayout(data, options.defs, options.interaction);
+          state.painted = renderLayout(data, options);
+          return state.painted.root;
         })()}
       </Suspense>
     );
@@ -1757,7 +1794,10 @@ export async function gofishToSVGElement(
   reportLayoutWarnings(data.warnings);
   const root = document.createElement("div");
   // Layout is already awaited, so the SVG mounts synchronously — no Suspense.
-  const dispose = solidRender(() => renderLayout(data, options.defs), root);
+  const dispose = solidRender(
+    () => renderLayout(data, { defs: options.defs, renderer: "svg" }).root,
+    root
+  );
   const svg = root.querySelector("svg");
   if (!svg) {
     dispose();
@@ -1838,6 +1878,7 @@ export const render = (
     transform,
     defs,
     interaction,
+    renderer,
     posScales,
     domains,
   }: {
@@ -1846,11 +1887,12 @@ export const render = (
     transform?: string;
     defs?: JSX.Element[];
     interaction?: InteractionRuntime;
+    renderer?: Renderer;
     posScales?: PixelPosScales;
     domains?: { x?: [number, number]; y?: [number, number] };
   },
   child: GoFishNode
-): JSX.Element => {
+): Painted => {
   const __tLower = perfNow();
   const items = lowerToDisplayList(child);
   perfAdd("lower", perfNow() - __tLower);
@@ -1868,17 +1910,20 @@ export const render = (
     tooltips: () => tooltipMarks(child),
   });
   const __tPaint = perfNow();
-  const svg = paintSVG(items, interaction !== undefined);
+  const painted = paintLayers(items, {
+    width,
+    height,
+    interactive: interaction !== undefined,
+    renderer,
+    defs: defs && ((<defs>{defs}</defs>) as Element),
+  });
   perfAdd("paint", perfNow() - __tPaint);
-  svg.setAttribute("width", String(width));
-  svg.setAttribute("height", String(height));
-  if (defs) svg.prepend((<defs>{defs}</defs>) as Element);
   if (interaction) {
-    const frame = new KeptFrame(child, items, svg, focusIn(interaction));
+    const frame = new KeptFrame(child, items, painted, focusIn(interaction));
     interaction.attachFrame(frame);
     // The render may have a box open. It is laid out in promises that are
     // already settled, so it is in the page before the browser paints.
     void untrack(() => frame.drawTooltip());
   }
-  return svg;
+  return painted;
 };

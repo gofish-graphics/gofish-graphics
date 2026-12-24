@@ -12,6 +12,7 @@ covers:
   - packages/gofish-graphics/src/interaction/resolveContext.ts
   - packages/gofish-graphics/src/interaction/frameScales.ts
   - packages/gofish-graphics/src/interaction/runtime.ts
+  - packages/gofish-graphics/src/interaction/canvasHits.ts
   - packages/gofish-graphics/src/interaction/renderTerminal.ts
   - packages/gofish-graphics/src/interaction/widgets.ts
   - packages/gofish-graphics/src/interaction/focus.ts
@@ -285,8 +286,9 @@ layout pipeline:
    does nothing when it fires.
 2. **Delegated event dispatch.** `attachHost` puts one listener per event type
    (`pointermove/down/up/leave`, `wheel`) on the chart's container and fans
-   each event whose target is in the current `<svg>` (`attachFrame`) out to every
-   registered input, with a `data-gf-id` hit-test resolving the display item
+   each event whose target is in what the last full render painted (`attachFrame`: the
+   `<svg>`, or the element that holds its layers) out to every
+   registered input, with a hit-test resolving the display item
    (and thus datum) under the pointer. The listeners are on the container
    because a re-run replaces the svg: a pointer over the old svg is over none
    of the new one's elements until it moves, so a move straight off the chart
@@ -301,12 +303,20 @@ layout pipeline:
    the pointer, and the point is mapped through the last svg that was in the
    page.
 3. **Hit-testing + frame publication.** `publishFrame` rebuilds an id→item map
-   and an id→box map (uids are minted fresh each resolve) and the data↔px
-   conversions, then notifies inputs. An item's id is the uid of its node, and
+   (uids are minted fresh each resolve) and the data↔px
+   conversions, then notifies inputs. An element of the svg carries its item's id
+   as `data-gf-id`. A canvas is one element, so what is drawn on it is found by
+   position (`canvasHits.ts`): a grid of cells, made at the first event over the
+   canvas, lists the boxes and the line segments that reach into each, and the
+   topmost whose fill or stroke is under the pointer is the hit, as the browser has
+   it for the same items in SVG. A chart with [layers](/internals/core/rendering#layers-svg-and-canvas)
+   is searched from the top (`elementsFromPoint`), through the blank part of an
+   svg to the canvas under it. An item's id is the uid of its node, and
    the row after it for a mark that [holds
    rows](/internals/frontend/mark-factory#one-node-for-many-rows), so a hit is
-   a row's item, with that row's datum. `nodeOfItem` gives the node's uid back,
-   which is how a tooltip on a chart finds the marks inside it.
+   a row's item, with that row's datum. The rows of a mark are one item in the
+   map, and the row's own is made from it. `drawerOf` reads the node's uid and
+   the row back off an id, which is how a tooltip on a chart finds the marks inside it.
 
 There is **no** partial layout: any pipeline-dependency change re-runs
 everything. That is the point of v1 — correctness first, with the read-location
@@ -329,9 +339,9 @@ inference. This is the recorded-scale invariant: the interaction layer only ever
 _reads off_ what layout already computed.
 
 The same principle covers geometry. `nodeBox(uid)` answers "where did
-layout put that node?" by reading the box the frame already carries for it:
-`publishFrame` records one box per node uid during the same walk that builds the
-hit-test map, folding in any enclosing `group` transform (display items are
+layout put that node?" by reading the box the frame already carries for it: the
+box of its item in the hit-test map (`itemBox`), under the transform the walk
+that builds the map records with it, which folds in any enclosing `group` transform (display items are
 absolute pixels except inside a group, whose children are in its local space).
 The walk records a region composite (#1267) itself, and goes into its
 operands' paint, which is what shows: a hidden part has none, and neither has
@@ -447,7 +457,7 @@ keeps each row's parameter from `bandOfRows`, and its layout puts each row on
 its drawn edge. Its lowering records how to find where each row is drawn,
 through the coordinate transform, on a side table keyed by the path's display
 item (`displayList/drawnRowPoints.ts`), and the focus reads the points there as
-it reads the item's `d`. They are worked out only when the focus reads them, so
+it reads the item's path. They are worked out only when the focus reads them, so
 a long line that nobody points at makes none. `.snap(stickiness)` runs the inner behavior to pick a line,
 then picks that line's nearest point, with the current point's head start.
 The focus on a line is the line's key and the row's index, so moving along a line draws the box again once per row
