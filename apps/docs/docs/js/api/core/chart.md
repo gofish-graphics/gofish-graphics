@@ -49,7 +49,7 @@ Returns a `ChartBuilder<T>` with [`.flow()`](/js/api/core/flow), [`.mark()`](/js
 ## When the data is read again
 
 A chart on the page changes when a [signal](/js/reactivity) it reads changes: a
-`signal()`, or an input such as `pointer()`, `slider()` or `timer()`, which is
+`signal()`, or an input such as `pointer()` or `timer()`, which is
 read the same way. Changing `data` in place, as `data.push(row)` does, or
 changing a plain variable does not change the chart.
 
