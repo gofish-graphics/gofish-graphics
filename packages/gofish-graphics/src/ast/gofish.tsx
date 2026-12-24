@@ -716,7 +716,7 @@ export async function layout(
           "label.wrap is settled by the render: lay the chart out with " +
             "runLayout(), gofish(), or a chart builder's .render(...)."
         );
-      void wrapNode(label, line, id);
+      void wrapNode(label, line, id, owner);
     },
     perLevel,
   });
@@ -965,17 +965,11 @@ export async function layout(
     given[0] ?? rootSizes[0].px,
     given[1] ?? rootSizes[1].px,
   ] as const;
-  // Where an `fr` is one length on both axes (`tiesShares`), what is laid out
-  // by its room gets the room that length leaves it.
-  const room =
-    equalized !== undefined && root.tiesShares()
-      ? ([rootSizes[0].px, rootSizes[1].px] as const)
-      : given;
   const layoutW =
-    room[0] ??
+    given[0] ??
     (mapsDomain(niceUnderlyingSpaceX, rootClaims[0]) ? canvas[0] : UNSIZED);
   const layoutH =
-    room[1] ??
+    given[1] ??
     (mapsDomain(niceUnderlyingSpaceY, rootClaims[1]) ? canvas[1] : UNSIZED);
   const rootScopes: Size<ScopeSolution | undefined> = [
     rootSizes[0].scope,

@@ -45,6 +45,7 @@ import {
   isCharged,
   isSolve,
   labelBoxOf,
+  plotGivenTo,
   roomOfWrap,
   sizeOf,
   solveRoot,
@@ -521,17 +522,16 @@ function describeFlow(
   };
 
   const part = content === top ? describeOne(top) : describeNode(content);
-  // What is around the content, e.g., a legend, in the layout it is least in.
-  const around = ([0, 1] as const).map((axis) =>
-    Math.min(
-      ...roots.map((r) => sizeOf(r, axis) - sizeOf(r.dressedBox(), axis))
-    )
-  );
   // The outlines at its edges are drawn past the boxes, and take room.
   const outlines = 2 * content.outlineReach();
-  const [w, h] = ([0, 1] as const).map((axis) =>
-    less(givenTo(root, top, axis), around[axis] + outlines)
-  );
+  // What is around the content, e.g., a legend, takes room too. It is read in
+  // the layout it is least in.
+  const [w, h] = ([0, 1] as const).map((axis) => {
+    const sizes = roots.flatMap(
+      (r, i) => plotGivenTo(builds[i].result.child, r, axis) ?? []
+    );
+    return less(sizes.length > 0 ? Math.max(...sizes) : undefined, outlines);
+  });
   const given = { room: w ?? Infinity, tall: h, fit: scaled, from };
   // The root is a box itself. One more around the same thing would only have
   // the solver keep layouts for how wide they are.

@@ -3362,7 +3362,8 @@ export class GoFishNode {
     const isCell = (c: GoFishAST): boolean =>
       c instanceof GoFishNode &&
       ([0, 1] as const).every(
-        (axis) => c.shareWeight(axis) !== undefined && c.scopeOf(axis) === this
+        (axis) =>
+          c.shareWeight(axis) !== undefined && c.parent?.scopeOf(axis) === this
       );
     return (this.tryGetRenderSession()?.wraps ?? []).some(
       ({ wrapRequest }) =>

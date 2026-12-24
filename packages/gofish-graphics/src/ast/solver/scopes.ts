@@ -30,6 +30,7 @@ import {
   unitKeyOf,
   type UnderlyingSpace,
 } from "../underlyingSpace";
+import type { Size } from "../dims";
 import { Extent, mapsDomain } from "../extent";
 import type { AxisMap } from "../domain";
 import { envFlag, room } from "../../util";
@@ -299,6 +300,15 @@ export class ScopeRegistry {
       { box: number; solve: FixedSolve | undefined }?,
     ]
   >();
+  /** The room each layer was laid out in, and the scopes it was laid out at
+   *  (`solveLayerScales`). */
+  private inLayout = new Map<
+    object,
+    {
+      room: Size;
+      solves: readonly [FixedSolve | undefined, FixedSolve | undefined];
+    }
+  >();
   /** Each glyph unit's bounds (`fitGlyphs`), by the unit's key in its
    *  scale scope. */
   private glyphs?: ReadonlyMap<string, GlyphUnit>;
@@ -505,6 +515,28 @@ export class ScopeRegistry {
    *  ({@link solveFixed}), or undefined when it solved none. */
   fixedSolve(node: object, axis: 0 | 1): FixedSolve | undefined {
     return this.fixed.get(node)?.[axis]?.solve;
+  }
+
+  /** Record the room `node` is laid out in and the scopes it is laid out at
+   *  (`solveLayerScales`). */
+  laidOut(
+    node: object,
+    room: Size,
+    solves: readonly [FixedSolve | undefined, FixedSolve | undefined]
+  ): void {
+    this.inLayout.set(node, { room, solves });
+  }
+
+  /** The room a layer was laid out in on `axis`. What it holds may run past
+   *  it. */
+  roomOf(node: object, axis: 0 | 1): number | undefined {
+    return this.inLayout.get(node)?.room[axis];
+  }
+
+  /** The scope a laid-out node solved for its content on `axis`, in the claim
+   *  walk or in layout, or undefined when it solved none. */
+  solveOf(node: object, axis: 0 | 1): FixedSolve | undefined {
+    return this.fixedSolve(node, axis) ?? this.inLayout.get(node)?.solves[axis];
   }
 
   /** The box a node with a literal size lays out at on `axis`: its size and

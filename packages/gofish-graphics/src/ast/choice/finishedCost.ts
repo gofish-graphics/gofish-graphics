@@ -15,7 +15,6 @@ import { edgeInRoot } from "../_ref";
 import type { LayoutWarning } from "../layoutWarnings";
 import { chosenPastMarks } from "./chosenLabel";
 import type { Extent } from "../extent";
-import * as Pwl from "../solver/pwl";
 import type { Charge, Cost, CostBox, CostRow, Score } from "./cost";
 import { defaultCost, FITS } from "./cost";
 import { WHOLE, type Straightline } from "./firstFit";
@@ -118,32 +117,41 @@ function chargesOf(
 
   /** The innermost box around a row that has a width. */
   type Room = { left: number; width: number };
-  /** Charge for what is in `n`, a part of the box `within`. */
+  /** Charge for what is in `n`, a part of the box `within`. `scaled` is whether
+   *  it is in a part of `fr` of a wrap, which grows with a scale that is charged
+   *  for already, so no scale in it is one more. */
   const visit = (
     n: GoFishNode,
     room: Room,
     depth: number,
-    within: GoFishNode | undefined
+    within: GoFishNode | undefined,
+    scaled: boolean
   ): void => {
     // A chart's box is the one its axes and its legend are around.
     const box = n.dressedBox();
     let inner = room;
     if (box !== within) {
-      const width = givenTo(root, n, 0);
-      if (width !== undefined) inner = { left: edgeInRoot(n, 0, "min"), width };
+      const plot = plotGivenTo(root, n, 0);
+      if (plot !== undefined)
+        inner = { left: edgeInRoot(box, 0, "min"), width: plot };
       const nested = n !== top && isSolve(box);
-      const tall = givenTo(root, n, 1);
+      // Its size is with its chrome, so its room is too.
+      const [width, tall] = ([0, 1] as const).map((axis) => {
+        const px = plotGivenTo(root, n, axis);
+        return px === undefined ? undefined : px + chromeOf(n, axis);
+      });
+      const scale = scaled ? undefined : scaleOf(root, n);
       // The pixels its size is past its room by.
       const said =
         Math.max(0, sizeOf(n, 0) - (width ?? Infinity)) +
         Math.max(0, sizeOf(n, 1) - (tall ?? Infinity));
-      if (n === top || isCharged(root, n))
+      if (n === top || box.costBox !== undefined || scale !== undefined)
         chargeBox({
           width: sizeOf(n, 0),
           height: sizeOf(n, 1),
           room: width,
           tall,
-          scale: nested ? undefined : scaleOf(root, n),
+          scale: nested ? undefined : scale,
           root: n === top,
           past: n === top ? drawnPast(root, top, warnings, said) : 0,
           overlap: n === top ? overlapOf(collectLabelBoxes(top)) : 0,
@@ -197,8 +205,10 @@ function chargesOf(
         c instanceof GoFishNode &&
         (n._chromeRing !== true || i === 0 || c.axisLabel !== undefined)
       )
-        visit(c, inner, depth + deeper, box);
+        visit(c, inner, depth + deeper, box, scaled || partOfFr(c));
   };
+  const frParts = partsOfFr(root);
+  const partOfFr = (n: GoFishNode) => frParts.has(n.dressedBox());
   const carries = cost.find((t) => t.carry !== undefined)?.carry;
   /** How wide a row is with its loose gaps at their least, and how many of
    *  them it has. */
@@ -235,12 +245,51 @@ function chargesOf(
         : [n];
     return rows.map((r) => sizesOfRow(r as GoFishNode));
   };
-  visit(top, { left: 0, width: Infinity }, 0, undefined);
+  visit(top, { left: 0, width: Infinity }, 0, undefined, false);
   return total;
 }
 
+/** Whether a part of a wrap is as large as the scale around it says. */
+const isOfFr = (n: GoFishNode): boolean =>
+  n.shareWeight(0) !== undefined || n.shareWeight(1) !== undefined;
+
+/** The parts of the wraps of a graphic that are of `fr`. */
+const partsOfFr = (root: GoFishNode): Set<GoFishAST> =>
+  new Set(
+    (root.tryGetRenderSession()?.wraps ?? []).flatMap(({ wrapRequest }) =>
+      "nodes" in wrapRequest!.blocks
+        ? wrapRequest!.blocks.nodes.filter(
+            (n) => n instanceof GoFishNode && isOfFr(n)
+          )
+        : []
+    )
+  );
+
 export const sizeOf = (n: GoFishAST, axis: 0 | 1): number =>
   n.dims[axis].size ?? 0;
+
+/** How far the chrome of `n` reaches past the box it is around. */
+const chromeOf = (n: GoFishNode, axis: 0 | 1): number =>
+  sizeOf(n, axis) - sizeOf(n.dressedBox(), axis);
+
+/** The size a box of the graphic `root` was given on an axis, if any, without
+ *  the chrome around it: a chart's own size is its plot's, and the render's
+ *  size is what its chrome leaves of it. */
+export function plotGivenTo(
+  root: GoFishNode,
+  n: GoFishNode,
+  axis: 0 | 1
+): number | undefined {
+  const size = givenTo(root, n, axis);
+  return size === undefined || !isWhole(root, n, axis)
+    ? size
+    : size - chromeOf(n, axis);
+}
+
+/** Whether the size `n` was given on an axis is the render's, which its chrome
+ *  is part of. */
+const isWhole = (root: GoFishNode, n: GoFishNode, axis: 0 | 1): boolean =>
+  n === root && typeof n.dressedBox().fixedSize(axis) !== "number";
 
 /** The size a box of the graphic `root` was given on an axis, if any. */
 export function givenTo(
@@ -251,13 +300,12 @@ export function givenTo(
   const box = n.dressedBox();
   const size = box.fixedSize(axis);
   if (typeof size === "number") return size;
-  const canvas = root.tryGetRenderSession()?.canvas?.[axis];
-  if (n === root && canvas !== undefined) return canvas;
-  const share = box.shareOf(axis);
-  if (share === undefined) return undefined;
-  // What it holds may run past its share, so it is read off the scale.
-  const fit = fitsOf(root, box.parent!.scopeOf(axis))[axis];
-  return fit === undefined ? sizeOf(box, axis) : Pwl.at(share, fit.sigma);
+  const session = root.tryGetRenderSession();
+  // The size of the render is the root's, and a share of it is no other size.
+  if (n === root) return session?.canvas?.[axis];
+  if (box.shareOf(axis) === undefined) return undefined;
+  const room = session?.scopes?.roomOf(box, axis);
+  return Number.isFinite(room) ? room : undefined;
 }
 
 /** What the content of a box claims on each axis, and the scales it was laid
@@ -269,7 +317,7 @@ export function fitsOf(
   const session = root.tryGetRenderSession();
   const box = n.dressedBox();
   const own = ([0, 1] as const).map((axis) => {
-    const solve = session?.scopes?.fixedSolve(box, axis);
+    const solve = session?.scopes?.solveOf(box, axis);
     return solve && { claim: solve.claim, sigma: solve.solution.sigma };
   }) as [Fit | undefined, Fit | undefined];
   return own[0] === undefined && own[1] === undefined && n === root

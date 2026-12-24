@@ -1521,10 +1521,13 @@ export const layer = createNodeOperatorSequential(
               return claim === undefined ? 0 : Pwl.at(claim.width, sigma);
             };
             const whole = contentExtents[axis];
-            const slack = room(
-              size[axis] -
-                (whole === undefined ? 0 : Pwl.at(whole.width, sigma))
-            );
+            // An `fr` that is one length on both axes takes none of the slack.
+            const slack = node.scopeOf(axis).tiesShares()
+              ? 0
+              : room(
+                  size[axis] -
+                    (whole === undefined ? 0 : Pwl.at(whole.width, sigma))
+                );
             const rooms = new Map<number, number>();
             for (const flex of chains) {
               const total = flex.reduce((s, m) => s + m.weight, 0);

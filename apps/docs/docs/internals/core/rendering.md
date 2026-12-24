@@ -697,6 +697,12 @@ first rows are the full ones. A chart or a layer that states `minimize` is the r
 of a solve (`Straightline.solving`): its decisions are settled by its own terms,
 and the solve around it sees its box.
 
+A term is charged for a box with its scale (`ScopeRegistry.solveOf`) and its room. The
+own size of a chart is its plot's, so its axes are added to both sides of the
+comparison, and the size of the render already has them in it (`plotGivenTo`). What is
+in a part of `fr` of a wrap grows with a scale that is charged for already, so no scale
+in it is one more.
+
 **Settling many choices together.** Trying every straightline spec doubles the
 work with each place a row can break. So `settle` (`choice/settle.ts`) goes
 first. It lays the spec out a few times, until each alternative of each decision
