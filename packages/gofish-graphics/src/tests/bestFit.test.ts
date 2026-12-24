@@ -18,7 +18,9 @@ import {
   firstFit,
   fr,
   layer,
+  percent,
   rect,
+  scatter,
   Serialize,
   Slack,
   Spacing,
@@ -1139,6 +1141,204 @@ console.log("\n# a text of fr(1)");
   check(
     "it needs a box",
     (await errorOf(() => at({}))).includes("needs a w or an h")
+  );
+}
+
+console.log(
+  "\n# a text in a box at a data value is where a rect of its size is"
+);
+{
+  const words = "Fish caught in six lakes";
+  const largest = { font: { size: fr(1) } };
+  // The render's axes are drawn too, so equal guides are an equal domain.
+  const guided = async (spec: any, w: number, h: number) =>
+    items(await spec.toDisplayList({ w, h, axes: true }));
+  const others = (drawn: Item[], isMark: (d: Item) => boolean) =>
+    JSON.stringify(
+      drawn
+        .filter((d) => !isMark(d))
+        .map(({ kind, text, x, y, w, h }) => [
+          kind,
+          text,
+          ...[x, y, w, h].map((n) => n && Math.round(100 * n)),
+        ])
+    );
+  const isRow = (d: Item) =>
+    d.kind === "text" && words.includes(String(d.text));
+  const isBox = (d: Item) => d.style?.fill === "red";
+  /** The rect a `box` draws and the rows of a text in it, over `behind`. */
+  const pair = async (
+    behind: any,
+    box: any,
+    type: any,
+    canvas = [300, 300]
+  ) => {
+    const [w, h] = canvas;
+    const boxed = await guided(
+      layer([behind, rect({ ...box, fill: "red" })]),
+      w,
+      h
+    );
+    const typed = await guided(
+      layer([behind, text({ ...box, ...type, text: words })]),
+      w,
+      h
+    );
+    const rows = typed.filter(isRow);
+    return {
+      box: boxed.find(isBox)!,
+      rows,
+      same: others(boxed, isBox) === others(typed, isRow),
+      whole: rows.map((d) => d.text).join(" ") === words,
+    };
+  };
+  const wide = rect({ x: datum(0), w: datum(10), y: 0, h: 20, fill: "#eee" });
+  const tall = rect({ y: datum(0), h: datum(10), x: 0, w: 20, fill: "#eee" });
+
+  // Across: at the middle and at the ends of the domain, where the box widens
+  // what the scale has to fit.
+  const sizes = { "100 px": 100, "30%": percent(30), "fr(1)": fr(1) };
+  for (const [size, w] of Object.entries(sizes))
+    for (const type of [{ wrap: true }, largest])
+      for (const at of [0, 5, 10, 12])
+        for (const by of ["x", "cx"]) {
+          const box = { [by]: datum(at), w, y: 0, h: 24 };
+          const { h: _h, ...open } = box;
+          const wraps = "wrap" in type;
+          const d = await pair(wide, box, wraps ? { ...type, h: 24 } : type);
+          check(
+            `${by}: datum(${at}), w: ${size}, ${wraps ? "wrap" : "largest"}`,
+            d.same &&
+              d.whole &&
+              d.rows.length === (wraps && size !== "fr(1)" ? 2 : 1) &&
+              d.rows.every((r) => near(r.x!, d.box.x!)),
+            [d.box, d.rows, d.same]
+          );
+          if (!wraps) continue;
+          const { rows } = await pair(wide, open, type);
+          check(
+            `${by}: datum(${at}), w: ${size}, no h`,
+            rows.length === d.rows.length &&
+              rows.every((r) => near(r.x!, d.box.x!)),
+            rows
+          );
+        }
+
+  // Down: the rows are as far into the box as in one at a pixel.
+  for (const type of [{ wrap: true }, largest]) {
+    const still = await pair(tall, { x: 0, w: 100, y: 0, h: 40 }, type);
+    const into = still.rows[0].y! - still.box.y!;
+    for (const at of [0, 5, 10])
+      for (const by of ["y", "cy"]) {
+        const box = { x: 0, w: 100, [by]: datum(at), h: 40 };
+        const d = await pair(tall, box, type);
+        check(
+          `${by}: datum(${at}), h: 40, ${"wrap" in type ? "wrap" : "largest"}`,
+          d.same && d.whole && near(d.rows[0].y! - d.box.y!, into),
+          [d.box, d.rows, into]
+        );
+      }
+  }
+
+  // The point of the box that `textAnchor` names is at the datum. A box that
+  // ends at a datum is the mirror image of one that starts there.
+  const plain = async (mark: any) => {
+    const drawn = await draw(layer([wide, mark]), 300, 100);
+    return { back: rects(drawn)[0], rest: drawn.slice(1) };
+  };
+  for (const at of [0, 5, 10]) {
+    const typed = (textAnchor: any) =>
+      plain(
+        text({
+          x: datum(at),
+          y: 0,
+          w: 100,
+          wrap: true,
+          text: words,
+          textAnchor,
+        })
+      );
+    const boxed = (box: any) => plain(rect({ y: 0, w: 100, h: 24, ...box }));
+    const [start, middle, end] = [
+      await typed("start"),
+      await typed("middle"),
+      await typed("end"),
+    ];
+    const [low, mid, high] = [
+      await boxed({ x: datum(at) }),
+      await boxed({ cx: datum(at) }),
+      await boxed({ x: datum(10 - at) }),
+    ];
+    const mirrored = 300 - high.rest[0].x!;
+    const anchored = (
+      name: string,
+      d: typeof start,
+      x: number,
+      back: { x?: number; w?: number }
+    ) =>
+      check(
+        `textAnchor ${name} at datum(${at})`,
+        d.rest.length === 2 &&
+          d.rest.every((r) => near(r.x!, x)) &&
+          near(d.back.x!, back.x!) &&
+          near(d.back.w!, back.w!),
+        [d, x, back]
+      );
+    anchored("start", start, low.rest[0].x!, low.back);
+    anchored("middle", middle, mid.rest[0].x! + 50, mid.back);
+    anchored("end", end, mirrored, {
+      x: 300 - high.back.x! - high.back.w!,
+      w: high.back.w,
+    });
+  }
+
+  // In a scatter, whose axis is over the marks' data.
+  const lakes = [
+    { depth: 1, catch: 2 },
+    { depth: 3, catch: 9 },
+  ];
+  for (const type of [{ wrap: true }, largest]) {
+    const dots = (mark: any) =>
+      guided(
+        chart(lakes)
+          .flow(scatter({ x: "depth", y: "catch" }))
+          .mark(mark),
+        300,
+        200
+      );
+    const box = { w: 100, h: 24 };
+    const boxed = await dots(rect({ ...box, fill: "red" }));
+    const typed = await dots(
+      text({ ...box, ...type, text: "Fish caught in" } as any)
+    );
+    const xs = new Set(typed.filter(isRow).map((r) => Math.round(r.x!)));
+    check(
+      `in a scatter, ${"wrap" in type ? "wrap" : "largest"}`,
+      others(boxed, isBox) === others(typed, isRow) &&
+        [...xs].join() ===
+          boxed
+            .filter(isBox)
+            .map((b) => Math.round(b.x!))
+            .join(),
+      [boxed.filter(isBox), typed.filter(isRow)]
+    );
+  }
+
+  // A layer is placed by a datum as the text's box is, whatever it holds.
+  const inner = [rect({ y: 0, h: 9, w: 50, fill: "red" })];
+  const held = await draw(
+    layer([wide, layer({ cx: datum(5) }, inner)]),
+    300,
+    100
+  );
+  check(
+    "a layer with no size is about its datum",
+    near(rects(held)[1].x!, 125)
+  );
+  const filled = layer([wide, layer({ x: datum(5) }, [rect({ y: 0, h: 9 })])]);
+  check(
+    "and one that fills its room starts at it",
+    near(rects(await draw(filled, 300, 100))[1].x!, 150)
   );
 }
 

@@ -558,6 +558,23 @@ const deriveMin = <T>(center: T, size: unknown): T | undefined =>
 export const centerOf = <T>(d: Interval<T, unknown>): T | undefined =>
   d.min === undefined ? d.center : undefined;
 
+/** Where a box says it is on an axis: the pixel or data value `at` there, and
+ *  the part of the box that is `before` it. */
+export type Place = { at: MaybeValue<number>; before: 0 | 0.5 | 1 };
+
+/** The {@link Place} of a box axis: its start (`x`), else its center (`cx`),
+ *  else its end (`x2`). Undefined where its parent places it. */
+export const placeOf = (
+  d: Interval<MaybeValue<number>, unknown>
+): Place | undefined =>
+  d.min !== undefined
+    ? { at: d.min, before: 0 }
+    : d.center !== undefined
+      ? { at: d.center, before: 0.5 }
+      : d.max !== undefined
+        ? { at: d.max, before: 1 }
+        : undefined;
+
 /** The pixel start of a box axis placed by its center: the center through
  *  the axis's scale, less `middlePx`, the box's middle measured from its
  *  origin. */

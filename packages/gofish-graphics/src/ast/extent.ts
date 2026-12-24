@@ -13,8 +13,8 @@
 
 import * as Pwl from "./solver/pwl";
 import { interval, union, width, type Interval } from "../util/interval";
-import type { Size } from "./dims";
-import { isValue, type MaybeValue } from "./data";
+import type { Place, Size } from "./dims";
+import { getValue, isValue, type MaybeValue } from "./data";
 import {
   isCONTINUOUS,
   niceContinuous,
@@ -226,6 +226,16 @@ export const shiftExtent = (extent: Extent, by: Pwl.Value): Extent =>
         Pwl.add(extent.ascent, by),
         Pwl.add(extent.descent, Pwl.negate(by))
       );
+
+/** How far a box with the claim `box` moves to be at `place` in its parent.
+ *  A claim is measured from data 0, so a data value is that many σ from it. */
+export const shiftTo = (place: Place, box: Extent): Pwl.Pwl => {
+  const { at, before } = place;
+  const point = isValue(at)
+    ? Pwl.affine(getValue(at)!, 0)
+    : Pwl.constant(at as number);
+  return Pwl.add(point, box.descent, Pwl.scale(-before, box.width));
+};
 
 /** Where the middle of a claim's box sits from its origin. */
 export const extentMiddle = (extent: Extent): Pwl.Pwl =>

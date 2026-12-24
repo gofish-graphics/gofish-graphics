@@ -62,6 +62,7 @@ import {
   type SpaceDeclaration,
   type AxisScopeHook,
   type OwnDims,
+  type Place,
   type AspectLock,
   type Interval,
   sizeForType,
@@ -809,9 +810,9 @@ export type ClaimWalk = {
    *  A node deep inside it that a ref or
    *  a label reads lands where the plans compose (`planPlacement`). */
   plan: (axis: 0 | 1) => LayerPlan | undefined;
-  /** The literal pixel its own start places it at in its parent on `axis`
-   *  (undefined for none: its parent places it). */
-  literalStart: (axis: 0 | 1) => number | undefined;
+  /** Where its own position puts it in its parent on `axis` (undefined for
+   *  none: its parent places it). */
+  place: (axis: 0 | 1) => Place | undefined;
   /** How it seats its children, read by the placement walk through it
    *  (`planPlacement`): per axis, by child index (`indexOfChild`), the
    *  constraints that act on it there, and the literal seats its
@@ -3165,7 +3166,12 @@ export class GoFishNode {
               this.widenToDomain(dim, this.scopeSpace(dim), claim)
             )
           : undefined;
-      if (scope) extent[dim] = undefined;
+      // What a datum places is a box of that datum to its parent, whose claim
+      // is that datum's, not its content's.
+      if (scope)
+        extent[dim] = this.ownDatum(dim)
+          ? impliedExtent(spaces[dim])
+          : undefined;
       // The scope the node's own claim is in: the one around it, for a
       // scope of its own.
       const sharesScope = !(scope ? this.parent! : this)
@@ -3191,8 +3197,8 @@ export class GoFishNode {
         const range =
           fills && forms !== undefined ? this.rangeOf(dim) : undefined;
         const around = range && aroundPlot(forms!, range);
-        extent[dim] = around?.whole;
-        scopePlot[dim] = around?.plot;
+        extent[dim] = around?.whole ?? extent[dim];
+        scopePlot[dim] = around?.plot ?? extent[dim];
         ranges[dim] = around?.whole;
       }
       return fills;
@@ -3582,6 +3588,14 @@ export class GoFishNode {
     if (box.children.length === 0)
       return box.resolveExtent()[axis] !== undefined && !box.isShare(axis);
     return box.claimWalk?.ownSize(axis) !== undefined || box.ownsScope(axis);
+  }
+
+  /** Whether this layer's own position on `axis` is a data value (`x:
+   *  datum(5)`). To its parent it is then a box of that datum, as a rect
+   *  there is: its type and claim are the datum's, and its content is nested
+   *  in it. */
+  public ownDatum(axis: 0 | 1): boolean {
+    return isValue(this.claimWalk?.place(axis)?.at);
   }
 
   /** The weight of this node's share of a chain's slack on `axis`: `k` for

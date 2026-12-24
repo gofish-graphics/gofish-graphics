@@ -739,7 +739,8 @@ each inherent to what the origin states are:
   - a child a literal pixel `position` places elsewhere is in none;
   - a box placed whole (a chart's box, or a node with a size of its own,
     `GoFishNode.plotIsBox`) is in none either: it solves its own σ, so to
-    the layer it is a box of pixels;
+    the layer it is a box of pixels. One its own datum places
+    (`GoFishNode.ownDatum`) is in the space of that datum, as a rect is;
   - any other child is in its own type, which a `nest` has unified with
     the inner it pads (`applyNestSpacePlan`), so the outer box of a nest
     is in the inner's space;
@@ -1132,7 +1133,8 @@ sharing rule. Like the type hook, each node type has its own rule
 (`resolveSharing`, read through `GoFishNode.sharing()`, which memoizes the plan
 and clears it with the types), and a node without one lets every child share
 (`shareAll`). Three rows of the table are node-level rules: a layer with a
-data-valued `w`/`h` nests its content on that axis, a `tile` detaches each
+data-valued `w`/`h`, or a data-valued position of its own, nests its content on
+that axis (`nests` in `layer`), a `tile` detaches each
 child and nests it in its tile on both axes (`nestEach`), and the `position`
 operator detaches its child on an axis with a pixel offset and keeps it shared
 on an axis with a datum offset.
@@ -2428,7 +2430,14 @@ box is the box it solved, from its frame's 0, whatever its marks cover, so
 a glyph whose bars fill only part of a shared domain keeps its whole size
 and stands on its own baseline. A claim that is only pixels over
 a type wider than one value maps no domain (`mapsDomain` in `extent.ts`): it
-needs no canvas at the root, and a sized node has nothing to solve from it. A **data-valued** `w`/`h` (a field name, a `field(...)`
+needs no canvas at the root, and a sized node has nothing to solve from it.
+
+A layer that a datum of its own places (`x: datum(5)`, also `cx` and `x2`) is a
+box of that datum to its parent, as a rect there is: it reports the datum's type
+(`placedAxis`), its claim is its box moved to the datum (`shiftTo`), and its
+content is nested in the box. A text that wraps in a `w` is such a layer.
+
+A **data-valued** `w`/`h` (a field name, a `field(...)`
 expression, a per-entry array) is a value in its parent's unit, so the node
 reports a free magnitude (`magnitude(size)`), a leaf in its parent's set like
 a rect with `w: "count"`, and its content is nested in the box: the content

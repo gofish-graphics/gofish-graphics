@@ -868,9 +868,10 @@ export class KeyedDomains {
   axisKey(
     node: KeyedNode,
     axis: 0 | 1,
-    space: UnderlyingSpace | undefined
+    space: UnderlyingSpace | undefined,
+    viaSet: boolean = true
   ): string | undefined {
-    const key = this.keyOf(node, axis, space, true);
+    const key = this.keyOf(node, axis, space, viaSet);
     return key === undefined ? undefined : `${key.spaceRoot.uid}/${key.key}`;
   }
 
