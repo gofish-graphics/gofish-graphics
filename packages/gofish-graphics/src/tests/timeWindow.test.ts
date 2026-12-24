@@ -2,9 +2,7 @@
  * Unit tests for when a `time.sequence`'s keyframes show
  * (`src/timeWindow.ts`): the keyframes' band rule, the window a
  * `time.history` widens it to, the lifetime of a mark made of parts, and the
- * cut of a line threaded through the keyframes. Run:
- * `tsx src/tests/timeWindow.test.ts` (wired into `pnpm test` as
- * `test:time-window`).
+ * cut of a line threaded through the keyframes.
  *
  * The contract: with lifetime 0 the band rule is exactly the step rule a
  * sequence has always played by, and a threaded line is cut by DATA time, so

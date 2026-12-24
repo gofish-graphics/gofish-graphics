@@ -5,7 +5,7 @@
  * placed in the outer cell as the outer partition's own children are; and
  * that cell is the outer partition's, so it makes no cells of the inner one.
  * A region draws its cell's outline when it has one, else its box. Partition
- * order invariance is checked in cells.test.ts. Run via `tsx`.
+ * order invariance is checked in cells.test.ts.
  */
 import "../lib";
 import { layer } from "../ast/graphicalOperators/layer";

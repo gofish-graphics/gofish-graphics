@@ -6,9 +6,7 @@
  * value, the keys ride the table reference in both directions, and a column
  * typed `Cell(c)` draws as the column `field(x).bin(c)` gives.
  *
- * Run: `pnpm build && tsx src/tests/typedKeys.test.ts` (wired as
- * `pnpm test:typed-keys`). Rendering imports from `dist`, as the other
- * rendering tests do.
+ * Rendering imports from `dist`, as the other rendering tests do.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

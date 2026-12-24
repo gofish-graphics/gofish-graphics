@@ -1,8 +1,5 @@
 /**
- * The connected scatterplot drawn in over time, two ways, one geometry. Run:
- * `pnpm build && node --conditions browser --import tsx
- * src/tests/connectedScatterplot.test.ts` (wired as
- * `pnpm test:connected-scatterplot`).
+ * The connected scatterplot drawn in over time, two ways, one geometry.
  *
  * The two spellings are the rungs of the Gapminder tower's kind
  * (`gapminderTower.test.ts`):

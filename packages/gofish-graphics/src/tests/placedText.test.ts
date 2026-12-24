@@ -3,8 +3,7 @@
  * sits at goes through the coord's transform, and the text stays upright and
  * keeps its size. A text is placed as a rect of its size with no embedded
  * axis is; an outset label clears its mark by its pixel gap, in the
- * direction "out" takes on the page. Run via `tsx`
- * (`pnpm test:placed-text`).
+ * direction "out" takes on the page.
  *
  * Without a DOM, text is measured by the fallback (0.6 em per character, a
  * 1 em line with 0.8 em above the baseline), which is enough to check

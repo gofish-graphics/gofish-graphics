@@ -7,8 +7,6 @@
  * drift). It also checks that the namespace and the module are one object, so
  * `Curve.monotone` and `import { monotone } from "gofish-graphics/curve"` are
  * the same function in the built bundle.
- *
- *   pnpm test:families
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { Frontend } from "gofish-ir";

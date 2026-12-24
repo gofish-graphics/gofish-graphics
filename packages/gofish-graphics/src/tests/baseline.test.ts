@@ -10,9 +10,8 @@
  * spreads with gaps lined up on their 0s, `alignment` as a shorthand for a
  * shared baseline, and a spread nested in a spread.
  *
- * Run: `pnpm build && tsx src/tests/baseline.test.ts` (wired as
- * `pnpm test:baseline`). The rendering checks import from `dist` for the
- * same lodash-ESM reason as `axisDims.test.ts`.
+ * The rendering checks import from `dist` for the same lodash-ESM reason as
+ * `axisDims.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

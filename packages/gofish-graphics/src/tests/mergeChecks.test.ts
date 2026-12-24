@@ -4,8 +4,7 @@
  * written by hand needs it along each key its rows differ in, a mark over
  * several rows draws the column's merge, and a sum of an undeclared number
  * is noted on the render's list (`View.diagnostics`, the `strict` render
- * option). Run: `tsx src/tests/mergeChecks.test.ts` (wired into `pnpm test`
- * as `test:merge-checks`).
+ * option).
  */
 // The library first, so its modules initialize in their usual order.
 import {

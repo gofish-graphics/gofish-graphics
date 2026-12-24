@@ -25,8 +25,6 @@
  *    join at exactly the radius 2·a·radius ≥ a·g + g²/4 says (flat members at
  *    a gap of 2 × radius); holes are filled; an unfilled ring member is its
  *    edges.
- *
- * Run: `tsx src/tests/enclose.test.ts` (wired as `pnpm test:enclose`).
  */
 import type { Member, Pt } from "../ast/graphicalOperators/enclose/prims";
 import type { BlobShape, FilletShape } from "../families/shape";

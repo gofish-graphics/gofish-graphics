@@ -3,9 +3,7 @@
  * neither is 0, and an explicit 0 stays 0. `Shape.box({ rx, ry })` follows
  * the same rule, with 2 when neither is given.
  *
- * Run: `pnpm build && tsx src/tests/rectCorners.test.ts` (wired as
- * `pnpm test:rect-corners`). It imports the built library, as circle.test
- * does.
+ * It imports the built library, as circle.test does.
  */
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";

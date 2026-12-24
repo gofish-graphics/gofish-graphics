@@ -4,9 +4,7 @@
  * diverging schema) is centered on the baseline angle; a range that starts at
  * 0 starts there, as before. σ still fits the whole θ range to the sweep.
  *
- * Run: `pnpm build && tsx src/tests/polarBaseline.test.ts` (wired as
- * `pnpm test:polar-baseline`). Imports from `dist` for the same lodash-ESM
- * reason as `baseline.test.ts`.
+ * Imports from `dist` for the same lodash-ESM reason as `baseline.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

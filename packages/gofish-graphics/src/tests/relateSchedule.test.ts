@@ -4,9 +4,6 @@
  * tests pin the tie-breaking: of the steps that are ready, the one declared
  * first goes first (the solve counts as declared before every clause), even
  * when it became ready after a later-declared one.
- *
- * Run: `tsx src/tests/relateSchedule.test.ts` (wired as
- * `pnpm test:relate-schedule`).
  */
 import { layer } from "../ast/graphicalOperators/layer";
 import { Rect as rect } from "../ast/shapes/rect";

@@ -1,8 +1,6 @@
 /**
  * Unit tests for the build-in time layout (`src/animation/schedule.ts`) and a
- * stagger's `by` grouping (`src/animation/grouping.ts`). Run:
- * `tsx src/tests/buildSchedule.test.ts` (wired into `pnpm test` as
- * `test:build-schedule`).
+ * stagger's `by` grouping (`src/animation/grouping.ts`).
  *
  * The contract: a stagger is distribute on t. `lag` fixes the step between
  * starts, `spacing` the gap between one end and the next start, `dwell` the

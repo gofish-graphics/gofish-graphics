@@ -9,8 +9,6 @@
  * exactly as the root bake does: a later-in-array `.zOrder(-1)` / `zAbove`
  * child is emitted BEFORE its siblings (painted behind), while a plain layer
  * preserves array order.
- *
- * Run via `tsx`.
  */
 import { coord } from "../ast/coordinateTransforms/coord";
 import { polar } from "../ast/coordinateTransforms/polar";

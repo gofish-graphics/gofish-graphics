@@ -2,7 +2,6 @@
  * The piecewise-linear value algebra (ast/solver/pwl.ts) that size claims are
  * written in. The arithmetic and envelope cases are ported from the symbolic
  * layout kernel's tests (layout-engine-prototype `test/kernel.test.ts`, #1176).
- * Run: `tsx src/tests/pwl.test.ts` (wired into `pnpm test` as `test:pwl`).
  */
 import * as Pwl from "../ast/solver/pwl";
 

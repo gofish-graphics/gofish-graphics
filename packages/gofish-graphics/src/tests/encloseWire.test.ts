@@ -4,9 +4,6 @@
  * rebuilds an enclosure that renders exactly as the JS one does. Also the
  * values the wire has no form for: an unnamed node, a single ref, a
  * selectAll inside a list.
- *
- * Run: `pnpm build && node --conditions browser --import tsx
- * src/tests/encloseWire.test.ts` (wired as `pnpm test:enclose-wire`).
  */
 import { settle } from "./interactionDomSetup";
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
