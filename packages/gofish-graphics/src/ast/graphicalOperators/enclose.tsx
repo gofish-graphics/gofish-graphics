@@ -57,7 +57,7 @@ import {
   encloseOutline,
   type AvoidOptions,
 } from "./enclose/outline";
-import { targetOf } from "../constraints/relationalPaint";
+import { markIdOf } from "../constraints/relationalPaint";
 import { boxOfDims, ringExtent } from "../geometry/box";
 import type { Nodes } from "../nodeSelection";
 import { planPlacement } from "../solver/plan";
@@ -205,9 +205,9 @@ function Enclose(
         // An avoided node that is also a member is left out of the avoided
         // ones: the children after the members that are not members.
         const memberNodes = new Set(
-          children.slice(0, memberCount).map(targetOf)
+          children.slice(0, memberCount).map(markIdOf)
         );
-        const avoids = (child: GoFishAST) => !memberNodes.has(targetOf(child));
+        const avoids = (child: GoFishAST) => !memberNodes.has(markIdOf(child));
         if (fillsItsSpace(members)) {
           if (children.slice(memberCount).some(avoids))
             throw new Error(
@@ -473,8 +473,10 @@ function paddedPlacement(
 ): Placement | undefined {
   const boxes: Placement[] = [];
   for (const m of members) {
-    const target = m instanceof GoFishRef ? m.targetNode : undefined;
-    const p = target && planPlacement(target, frame, axis);
+    const target = m instanceof GoFishRef ? m : undefined;
+    const p =
+      target?.targetNode &&
+      planPlacement(target.targetNode, frame, axis, target._row);
     if (p === undefined) return undefined;
     boxes.push(p);
   }

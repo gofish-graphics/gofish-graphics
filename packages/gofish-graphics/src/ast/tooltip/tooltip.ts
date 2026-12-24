@@ -35,7 +35,7 @@ import { spread } from "../graphicalOperators/spread";
 import { circle, enclose } from "../marks/chart";
 import { LayerContext, resolveMarkResult } from "../marks/markResult";
 import type { SelectionLayer } from "../selectionLayer";
-import { selectNode } from "../marks/resolveRefData";
+import { selectMark } from "../marks/resolveRefData";
 import {
   rowAt,
   type FocusMark,
@@ -143,7 +143,7 @@ export const tooltipLayer: SelectionLayer<TooltipEntry, null> = {
       return n;
     };
     for (const { node, rows, point } of entries) {
-      const stand = selectNode(node) as unknown as GoFishNode;
+      const stand = selectMark({ node }) as unknown as GoFishNode;
       const shown = float(
         await resolveMarkResult(box(rows) as any, new LayerContext())
       );

@@ -55,6 +55,7 @@ import {
   monotone,
   type Curve,
 } from "../../families/curve";
+import { GoFishRef } from "../_ref";
 import { targetOf } from "../constraints/relationalPaint";
 import { readLive } from "../../interaction/live";
 import { setLiveSlots } from "../../interaction/liveSlots";
@@ -192,6 +193,28 @@ const boxDims = (box: BoundingBox): Size<{ min: number; size: number }> =>
         { min: box.minY, size: box.maxY - box.minY },
       ];
 
+/** `operands` with every run of refs that are all the rows of one node, in
+ *  their order, as the one ref to the node, which the connector reads by its
+ *  rows (`GoFishNode.rowCount`): a child for each point of a long line would
+ *  be a node for each. */
+const joinRows = (operands: GoFishAST[]): GoFishAST[] => {
+  const joined: GoFishAST[] = [];
+  for (let i = 0; i < operands.length; ) {
+    const first = operands[i];
+    const node = first instanceof GoFishRef ? first.targetNode : undefined;
+    const rows = node?.rowCount ?? 1;
+    const isRow = (ref: GoFishAST | undefined, row: number) =>
+      ref instanceof GoFishRef && ref.targetNode === node && ref._row === row;
+    let row = 0;
+    while (row < rows && isRow(operands[i + row], row)) row++;
+    if (row === rows && rows > 1) {
+      joined.push(new GoFishRef({ node }));
+      i += rows;
+    } else joined.push(operands[i++]);
+  }
+  return joined;
+};
+
 export const connect = createNodeOperator(
   (
     {
@@ -249,8 +272,9 @@ export const connect = createNodeOperator(
       // out with the flow (`applyDefaultRelational`); a `step` curve reads it.
       parameterAxis?: "x" | "y";
     },
-    children: GoFishAST[]
+    operands: GoFishAST[]
   ) => {
+    const children = joinRows(operands);
     const drawnAxis: 0 | 1 | undefined =
       parameterAxis === undefined ? undefined : parameterAxis === "x" ? 0 : 1;
     const resolvedSource =
@@ -318,7 +342,7 @@ export const connect = createNodeOperator(
           const operandAt: GoFishAST[] = [];
           const rowAt: number[] = [];
           for (const child of children) {
-            const rows = targetOf(child)?.rowCount ?? 1;
+            const rows = child.rowCount;
             for (let row = 0; row < rows; row++) {
               operandAt.push(child);
               rowAt.push(row);
@@ -629,7 +653,7 @@ export const connect = createNodeOperator(
                   ? undefined
                   : runKnots(
                       operandAt.map((c, i) =>
-                        projectBy(targetOf(c)?.rowDatum(rowAt[i]), along)
+                        projectBy(c.rowDatum(rowAt[i]), along)
                       )
                     );
               if (byAlong !== undefined) {

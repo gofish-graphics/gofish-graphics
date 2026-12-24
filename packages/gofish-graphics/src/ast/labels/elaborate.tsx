@@ -21,7 +21,7 @@ import { avoidedRefs } from "../nodeRefs";
 import type { Placement } from "../../families/placement";
 import { DEFAULT_STYLE } from "../roles";
 import type { DrawnTier, SelectionLayer } from "../selectionLayer";
-import { selectNode } from "../marks/resolveRefData";
+import { selectMark } from "../marks/resolveRefData";
 import { Frontend } from "gofish-ir";
 import {
   inCoordinateSpace,
@@ -391,7 +391,7 @@ const isChosen = (p: LabelPlacement | "outline"): p is Placement | "outline" =>
 
 /**
  * The label tier over one home (`labelLayer`'s `draw`): per label pair, a
- * ref to its target, made as a selection makes one (`selectNode`), and a label,
+ * ref to its target, made as a selection makes one (`selectMark`), and a label,
  * in order, beside the home's content. A label's text is its accessor over
  * the target's rows, the ref's `datum`. A label at a position string is
  * placed by the solve, by the constraints `buildLabelConstraints` derives
@@ -444,7 +444,7 @@ function drawLabels(
     const text = resolveLabelText(spec.accessor, target.datum);
     if (!text) continue; // empty/null accessor result: skip this spec
 
-    const stand = selectNode(target);
+    const stand = selectMark({ node: target });
     refs.push(stand);
 
     const label = LabelText({
@@ -514,7 +514,7 @@ function drawLabels(
     placed.length === 0
       ? []
       : inside.flat().map((t) => {
-          const stand = selectNode(t.node);
+          const stand = selectMark({ node: t.node });
           refs.push(stand);
           return { node: stand as GoFishAST, label: t };
         });

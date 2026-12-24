@@ -688,7 +688,7 @@ function tagRelationalFusable(
   type: string,
   opts: Record<string, any>,
   inferred: InferredRelational,
-  { temporal, readsRows }: Pick<RelationalFusable, "temporal" | "readsRows">
+  { temporal }: Pick<RelationalFusable, "temporal">
 ): void {
   const anchorOpts = pickAnchorOpts(opts);
   const fusable: RelationalFusable = {
@@ -696,7 +696,6 @@ function tagRelationalFusable(
     opts,
     inferred,
     temporal,
-    readsRows,
     anchorKeys: Object.keys(anchorOpts).filter(
       (k) => anchorOpts[k] !== undefined
     ),
@@ -856,10 +855,6 @@ export function createRelationalMark<O extends Record<string, unknown>>(
      *  `applyDefaultRelational` resolves `along` from the time tier and hands
      *  the clock down through `inferred.time`. */
     temporal?: boolean;
-    /** It goes through a point for each row its operands hold
-     *  (`GoFishNode.rowCount`), and asks nothing else of them, so the marks
-     *  of the tier before it need no node each. */
-    readsRows?: boolean;
     /** The bag mark may also stand in `.flow(...)` (`enclose`, its
      *  descriptor's `flowStep`): there it is applied to each group's
      *  subtree as its one fresh operand (`flowStepOperator` in compose.ts),
@@ -1342,8 +1337,7 @@ const lineConnector = createRelationalMark<LineOptions>(
         children
       ),
       pathSwatch(o as SwatchStyle)
-    ),
-  { readsRows: true }
+    )
 );
 
 /**

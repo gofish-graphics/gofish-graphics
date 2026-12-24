@@ -1,8 +1,7 @@
 /**
  * One node for all the rows of a mark (`marks/rowMarks.ts`): it draws what a
  * node per row draws, the number of nodes stays the same as the rows grow,
- * and every case that needs a node per row (`oneMark`) gets one. A mark with
- * a `.name(...)` always has a node per row, so it is the picture to match.
+ * and every case that needs a node per row (`oneMark`) gets one.
  * Run via `tsx` (`pnpm test:row-marks`).
  */
 import {
@@ -11,8 +10,13 @@ import {
   chart,
   circle,
   Coord,
+  Constraint,
+  createName,
   ellipse,
+  enclose,
+  arrow,
   field,
+  filter,
   group,
   layer,
   line,
@@ -20,6 +24,8 @@ import {
   Overlap,
   partition,
   rect,
+  ref,
+  resolve,
   ribbon,
   scatter,
   selectAll,
@@ -28,7 +34,9 @@ import {
 } from "../lib";
 import * as Bin from "../families/binning";
 import { breadthFirst, GoFishNode } from "../ast/_node";
+import { GoFishRef } from "../ast/_ref";
 import { LayerContext, resolveMarkResult } from "../ast/marks/markResult";
+import { resolveRefData } from "../ast/marks/resolveRefData";
 import { check, items, report, seeded, type Item } from "./testHelpers";
 
 const random = seeded(11);
@@ -40,8 +48,11 @@ const rows = (n: number) =>
     v: random() * 10 + 1,
     k: "abc"[i % 3],
     yr: 2000 + (i % 2),
+    pair: i >> 1,
   }));
 const some = rows(40);
+/** A build-in animation held part way through. */
+const paused = { playing: false, at: 250 } as any;
 const at = scatter({ x: "x", y: "y" });
 
 /** The nodes `spec` builds, and the most rows any of them holds. */
@@ -54,14 +65,31 @@ const built = async (spec: any) => {
   };
 };
 
+/** Check that `f` throws an error whose message matches `message`. */
+const throwsAsync = async (
+  name: string,
+  message: RegExp,
+  f: () => Promise<unknown>
+): Promise<void> => {
+  const thrown = await f().then(
+    () => undefined,
+    (e: Error) => e.message
+  );
+  check(name, thrown !== undefined && message.test(thrown), thrown);
+};
+
 /* ---------------------------- the same picture --------------------------- */
 
 const number = /-?\d+\.?\d*(?:e-?\d+)?/g;
 /** Whether two display lists draw the same items in the same order, with
- *  every number equal up to rounding, whichever nodes drew them. */
+ *  every number equal up to rounding, whichever nodes drew them. A ref in an
+ *  item's datum stands for the rows of its mark. */
 const sameDrawing = (a: Item[], b: Item[]): boolean => {
   const text = (list: Item[]) =>
-    JSON.stringify(list.map(({ id: _id, ...item }) => item));
+    JSON.stringify(
+      list.map(({ id: _id, ...item }) => item),
+      (_key, value) => (value instanceof GoFishRef ? value.datum : value)
+    );
   const [s, t] = [text(a), text(b)];
   const [m, n] = [s.match(number) ?? [], t.match(number) ?? []];
   return (
@@ -72,107 +100,88 @@ const sameDrawing = (a: Item[], b: Item[]): boolean => {
 const drawn = async (spec: any): Promise<Item[]> =>
   items(await spec.toDisplayList({ w: 300, h: 200, axes: true }));
 
-const pairs: Record<string, (data: any[]) => [any, any]> = {
-  circle: (d) => {
-    const mark = circle({ r: 2 });
-    return [
-      chart(d).flow(at).mark(mark),
-      chart(d).flow(at).mark(mark.name("m")),
-    ];
-  },
-  "circle, a size and a color from data": (d) => {
-    const mark = circle({ r: "v", fill: "k", stroke: "white" });
-    return [
-      chart(d).flow(at).mark(mark),
-      chart(d).flow(at).mark(mark.name("m")),
-    ];
-  },
-  "circle, a gradient": (d) => {
-    const mark = circle({ r: 3, fill: "v" });
-    return [
-      chart(d).flow(at).mark(mark),
-      chart(d).flow(at).mark(mark.name("m")),
-    ];
-  },
-  "ellipse in polar": (d) => {
-    const mark = ellipse({ w: 4, h: 6, fill: "k" });
-    const polar = { coord: Coord.polar() };
-    return [
-      chart(d, polar).flow(at).mark(mark),
-      chart(d, polar).flow(at).mark(mark.name("m")),
-    ];
-  },
-  "circle, some past the frame of a map": (d) => {
-    const mark = circle({ r: 3, fill: "k" });
-    const map = {
+/** `mark` as a function that applies it, which can build anything for a row,
+ *  so it is drawn with a node per row: the picture to match. */
+const each = (mark: any) => (d: any, key: any, context: any) =>
+  mark(d, key, context);
+const same = (mark: any) => mark;
+
+/** Specs over `d`, whose mark goes through `m`: `same` or `each`. */
+const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
+  circle: (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: 2 }))),
+  "circle, a size and a color from data": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k", stroke: "white" }))),
+  "circle, a gradient": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: 3, fill: "v" }))),
+  "ellipse in polar": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(ellipse({ w: 4, h: 6, fill: "k" }))),
+  "circle, some past the frame of a map": (d, m) =>
+    chart(d, {
       coord: Coord.geo("equalEarth", { lon: [0, 50], lat: [0, 30] }),
-    };
-    return [
-      chart(d, map).flow(at).mark(mark),
-      chart(d, map).flow(at).mark(mark.name("m")),
-    ];
-  },
-  "rect in groups": (d) => {
-    const mark = rect({ w: 4, h: "v", fill: "k" });
-    const flow = [spread({ by: "k", dir: "x" }), at] as const;
-    return [
-      chart(d)
-        .flow(...flow)
-        .mark(mark),
-      chart(d)
-        .flow(...flow)
-        .mark(mark.name("m")),
-    ];
-  },
-  "a row with no position": (d) => {
-    const mark = circle({ r: 2, fill: "k" });
-    const gap = d.map((r, i) => (i === 1 ? { ...r, y: null } : r));
-    return [
-      chart(gap).flow(at).mark(mark),
-      chart(gap).flow(at).mark(mark.name("m")),
-    ];
-  },
-  line: (d) => {
-    const flow = scatter({ x: "t", y: "y" });
-    return [
-      chart(d).flow(flow).mark(line()),
-      chart(d).flow(flow).mark(blank().name("m")).layer(line()),
-    ];
-  },
-  "a line per group": (d) => {
-    const flow = [group({ by: "k" }), scatter({ x: "t", y: "y" })] as const;
-    return [
-      chart(d)
-        .flow(...flow)
-        .mark(line({ stroke: "k" })),
-      chart(d)
-        .flow(...flow)
-        .mark(blank().name("m"))
-        .layer(line({ stroke: "k" })),
-    ];
-  },
-  "a line over its points, in their color": (d) => {
-    const flow = scatter({ x: "t", y: "y" });
-    const mark = circle({ r: "v", fill: "gold" });
-    return [
-      chart(d).flow(flow).mark(mark).layer(line()),
-      chart(d).flow(flow).mark(mark.name("m")).layer(line()),
-    ];
-  },
+    })
+      .flow(at)
+      .mark(m(circle({ r: 3, fill: "k" }))),
+  "rect in groups": (d, m) =>
+    chart(d)
+      .flow(spread({ by: "k", dir: "x" }), at)
+      .mark(m(rect({ w: 4, h: "v", fill: "k" }))),
+  "a row with no position": (d, m) =>
+    chart(d.map((r, i) => (i === 1 ? { ...r, y: null } : r)))
+      .flow(at)
+      .mark(m(circle({ r: 2, fill: "k" }))),
+  line: (d, m) =>
+    chart(d)
+      .flow(scatter({ x: "t", y: "y" }))
+      .mark(m(blank()))
+      .layer(line()),
+  "a line per group": (d, m) =>
+    chart(d)
+      .flow(group({ by: "k" }), scatter({ x: "t", y: "y" }))
+      .mark(m(blank()))
+      .layer(line({ stroke: "k" })),
+  "a line over its points, in their color": (d, m) =>
+    chart(d)
+      .flow(scatter({ x: "t", y: "y" }))
+      .mark(m(circle({ r: "v", fill: "gold" })))
+      .layer(line()),
+  "a ribbon through them": (d, m) =>
+    chart(d)
+      .flow(group({ by: "k" }), scatter({ x: "t", y: "y" }))
+      .mark(m(rect({ w: 1, h: 6, fill: "k" })))
+      .layer(ribbon({ opacity: 0.5 })),
+  "a name": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }).name("m"))),
+  "a name on their operator": (d, m) =>
+    chart(d)
+      .flow(scatter({ x: "x", y: "y" }).name("m"))
+      .mark(m(circle({ r: "v", fill: "k" }))),
 };
-for (const [name, pair] of Object.entries(pairs))
+for (const [name, spec] of Object.entries(specs))
   for (const n of [0, 1, 2, 40]) {
-    const [one, each] = pair(some.slice(0, n));
-    const [a, b] = [await drawn(one), await drawn(each)];
+    const [a, b] = [
+      await drawn(spec(some.slice(0, n), same)),
+      await drawn(spec(some.slice(0, n), each)),
+    ];
     check(`${name}: ${n} rows draw the same items`, sameDrawing(a, b));
   }
 
 /* ------------------------ the nodes, and the items ----------------------- */
 
-for (const [name, pair] of Object.entries(pairs)) {
+for (const [name, spec] of Object.entries(specs)) {
   const [few, many] = [
-    await built(pair(rows(30))[0]),
-    await built(pair(rows(300))[0]),
+    await built(spec(rows(30), same)),
+    await built(spec(rows(300), same)),
   ];
   check(
     `${name}: as many nodes for 300 rows as for 30`,
@@ -232,7 +241,7 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
   const mark = circle({ r: "v" });
   check(
     `${enter.kind}: each row of a named chart enters from its own place`,
-    sameDrawing(await halfway(mark), await halfway(mark.name("m")))
+    sameDrawing(await halfway(mark), await halfway(each(mark)))
   );
 }
 
@@ -252,7 +261,7 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
   const mark = circle({ r: "v" });
   check(
     "a transition between named groups moves each row's mark",
-    sameDrawing(await between(mark), await between(mark.name("m")))
+    sameDrawing(await between(mark), await between(each(mark)))
   );
 }
 
@@ -263,7 +272,7 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
   const mark = circle({ r: "v" });
   check(
     "bubbles in the cells of a partition keep their size",
-    sameDrawing(await inCells(mark), await inCells(mark.name("m")))
+    sameDrawing(await inCells(mark), await inCells(each(mark)))
   );
 }
 
@@ -272,7 +281,6 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
 const dot = circle({ r: 2 });
 const onSome = (...flow: any[]) => (chart(some) as any).flow(...flow);
 const perRow: Record<string, any> = {
-  "a name": onSome(at).mark(dot.name("m")),
   "a label": onSome(at).mark(dot.label("k")),
   "a zOrder": onSome(at).mark(dot.zOrder(1)),
   "a hidden mark": onSome(at).mark(dot.hidden()),
@@ -326,40 +334,220 @@ const perRow: Record<string, any> = {
   "a label on a layer around them": layer([
     chart(some).flow(at).mark(dot),
   ]).label("k"),
-  "a name on the groups around them": onSome(
-    group({ by: "yr" }).name("years"),
-    at
-  ).mark(dot),
-  "a ribbon through them": onSome(at).mark(dot).layer(ribbon()),
-  "a chart over them": onSome(at)
-    .mark(dot)
-    .layer((chart() as any).mark(rect({ w: 1, h: 1 }))),
-  "a legend's example": (
-    chart(some, { legend: { example: { where: { k: "a" } } } } as any) as any
-  )
-    .flow(at)
-    .mark(circle({ r: 2, fill: "k" })),
 };
 for (const [name, spec] of Object.entries(perRow)) {
   const got = await built(spec);
   check(`${name}: a node per row`, got.rows === 1 && got.count > 40, got);
 }
+
+/* ---------------------------- readers of the marks ------------------------ */
+
+/** Specs that read marks by name or by the tier before, whose first tier's
+ *  mark goes through `m`. */
+const readers: Record<string, (m: (mark: any) => any) => any> = {
+  "a selectAll, one mark over each": (m) =>
+    layer([
+      chart(some)
+        .flow(at)
+        .mark(m(dot.name("pts"))),
+      chart(selectAll("pts"))
+        .flow(group({ by: "t" }))
+        .mark(circle({ r: 5, fill: "none", stroke: "k", strokeWidth: 1 })),
+    ]),
+  "a line through a selectAll": (m) =>
+    layer([
+      chart(some)
+        .flow(at)
+        .mark(m(dot.name("pts"))),
+      chart(selectAll("pts")).mark(line()),
+    ]),
+  "a line through some of a selectAll": (m) =>
+    layer([
+      chart(some)
+        .flow(at)
+        .mark(m(dot.name("pts"))),
+      chart(selectAll("pts"))
+        .flow(filter((d: any) => d.k !== "b"))
+        .mark(line()),
+    ]),
+  "a filter that keeps none of a selectAll": (m) =>
+    layer([
+      chart(some)
+        .flow(at)
+        .mark(m(dot.name("pts"))),
+      chart(selectAll("pts"))
+        .flow(filter(() => false))
+        .mark(line()),
+    ]),
+  "an outline around each group of a selectAll": (m) =>
+    layer([
+      chart(some)
+        .flow(at)
+        .mark(m(circle({ r: "v", fill: "k" }).name("pts"))),
+      chart(selectAll("pts"))
+        .flow(group({ by: "k" }))
+        .mark(enclose({ padding: 4 })),
+    ]),
+  "an outline that avoids other marks": (m) =>
+    layer([
+      chart(some.slice(0, 6))
+        .flow(at)
+        .mark(m(circle({ r: 3 }).name("pts"))),
+      chart(selectAll("pts"))
+        .flow(filter((d: any) => d.t < 3))
+        .mark(enclose({ padding: 4, avoiding: selectAll("pts") })),
+    ]),
+  "an outline around marks in polar": (m) =>
+    layer([
+      chart(some, { coord: Coord.polar() })
+        .flow(at)
+        .mark(m(circle({ r: 3 }).name("pts"))),
+      chart(selectAll("pts"))
+        .flow(filter((d: any) => d.k === "a"))
+        .mark(enclose()),
+    ]),
+  "an outline around marks in groups": (m) =>
+    chart(some)
+      .flow(spread({ by: "k", dir: "x" }), at)
+      .mark(m(rect({ w: 4, h: 6, stroke: "black", strokeWidth: 3 })))
+      .layer(
+        (chart() as any)
+          .flow(filter((d: any) => d.t < 12))
+          .mark(enclose({ padding: 2 }))
+      ),
+  "edges between marks found by a key": (m) =>
+    layer([
+      chart(some)
+        .flow(at)
+        .mark(m(dot.name("pts"))),
+      chart([
+        { a: 1, b: 2 },
+        { a: 7, b: 3 },
+      ])
+        .flow(resolve(["a", "b"], { from: selectAll("pts"), key: "t" }))
+        .mark(line({ from: "a", to: "b" })),
+    ]),
+  "a chart over them": (m) =>
+    chart(some)
+      .flow(at)
+      .mark(m(dot))
+      .layer((chart() as any).mark(rect({ w: 1, h: 1 }))),
+  "a ribbon through them": (m) =>
+    chart(some)
+      .flow(scatter({ x: "t", y: "y" }))
+      .mark(m(rect({ w: 2, h: 5 })))
+      .layer(ribbon()),
+  "a legend's example": (m) =>
+    chart(some, { legend: { example: { where: { k: "a" } } } } as any)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }))),
+  "a tier with rows of its own": (m) =>
+    chart(some)
+      .flow(at)
+      .mark(m(dot))
+      .layer(chart(some.slice(0, 5)).flow(at).mark(dot)),
+  "a transition between marks of two named groups": (m) =>
+    layer([
+      chart(some)
+        .flow(group({ by: "yr" }).name("years"), at)
+        .mark(m(circle({ r: "v" }))),
+      chart(selectAll("years")).mark(
+        time.transition({ along: "yr", at: 2000.5 }) as any
+      ),
+    ] as any),
+  "a transition between named marks": (m) =>
+    layer([
+      chart(some)
+        .flow(group({ by: "yr" }), at)
+        .mark(m(circle({ r: "v" }).name("pts"))),
+      chart(selectAll("pts"))
+        .flow(group({ by: "pair" }))
+        .mark(time.transition({ along: "yr", at: 2000.5 }) as any),
+    ] as any),
+  "a build-in of named marks, one after another": (m) =>
+    layer([
+      chart(some)
+        .flow(at)
+        .mark(m(circle({ r: "v" }).name("pts"))),
+      chart(selectAll("pts"))
+        .flow(
+          group({ by: "t" }).transition({ enter: time.stagger({ lag: 9 }) })
+        )
+        .mark(time.transition({ enter: Animation.grow() }) as any),
+    ] as any),
+};
+for (const [name, spec] of Object.entries(readers)) {
+  const { rows: held } = await built(spec(same));
+  check(`${name}: one node holds the marks`, held > 1, held);
+  const [a, b] = [
+    items(await spec(same).toDisplayList({ w: 300, h: 200, ...paused })),
+    items(await spec(each).toDisplayList({ w: 300, h: 200, ...paused })),
+  ];
+  check(`${name}: the same picture`, a.length > 0 && sameDrawing(a, b));
+}
 {
-  const read = layer([
-    chart(some).flow(at).mark(dot.name("pts")),
-    chart(selectAll("pts")).mark(line()),
-  ]);
-  check(
-    "a selectAll of a named mark: a node per row",
-    (await built(read)).rows === 1
+  // A selection has a ref for each mark, with the mark's own row.
+  const context = new LayerContext();
+  const root = await resolveMarkResult(
+    chart(some).flow(at).mark(dot.name("pts")) as any,
+    context
   );
-  const over = chart(some)
-    .flow(at)
-    .mark(dot)
-    .layer(chart(some.slice(0, 5)).flow(at).mark(dot));
+  const lookup = new LayerContext();
+  const pts = [...breadthFirst(root)].find(
+    (n) => (n as GoFishNode).rowCount > 1
+  ) as GoFishNode;
+  lookup.register("pts", pts);
+  const refs = resolveRefData(selectAll("pts") as any, lookup);
   check(
-    "a tier with rows of its own: one node",
-    (await built(over)).rows === 40
+    "a selection of one node is a ref per row, each with its row",
+    refs.length === 40 && refs.every((r, i) => r.datum[0] === some[i])
+  );
+  await throwsAsync(
+    "ref to a name many rows have",
+    /matched 40 nodes; use selectAll\("pts"\)/,
+    async () => resolveRefData(ref("pts"), lookup)
+  );
+}
+{
+  const token = createName("pts");
+  const pts = (rows: any[]) =>
+    chart(rows).flow(at).mark(dot.name(token)) as any;
+  await throwsAsync(
+    "ref to a token many rows have",
+    /ref\(createName\("pts"\)\) is ambiguous: it matched 40 nodes/,
+    () =>
+      drawn(
+        layer([
+          pts(some),
+          circle({ r: 1 }),
+          arrow({}, [ref(token), ref(token)]),
+        ] as any)
+      )
+  );
+  await throwsAsync(
+    ".relate() with a name many rows have",
+    /"pts" is ambiguous: it matched 40 nodes|matched 40 nodes/,
+    () =>
+      drawn(
+        layer([
+          chart(some).flow(at).mark(dot.name("pts")),
+          rect({ w: 4, h: 4 }).name("box"),
+        ] as any).relate(({ pts, box }: any) => [
+          Constraint.align({ x: "middle" }, [pts, box]),
+        ])
+      )
+  );
+  check(
+    "ref to a name one row has",
+    (
+      await drawn(
+        layer([
+          pts(some.slice(0, 1)),
+          circle({ r: 9, fill: "none" }),
+          enclose({}, [ref(token)]),
+        ] as any)
+      )
+    ).length > 0
   );
 }
 

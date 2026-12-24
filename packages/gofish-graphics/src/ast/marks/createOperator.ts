@@ -69,8 +69,12 @@ import { discretePosition } from "../data";
 import { copyColumnTypes } from "../schema";
 import {
   isNeedsNodes,
+  modifiedLeaf,
   oneMark,
+  rowLeafOf,
+  withRowLeaf,
   type NeedsNodes,
+  type RowLeaf,
   type RowPlaces,
 } from "./rowMarks";
 import { KeyCell } from "../cells";
@@ -229,6 +233,16 @@ export type ModifierConfig<Args extends any[] = any[]> = {
     datum: unknown,
     ...args: Args
   ) => void | Promise<void>;
+  /** The modifier on the one node that holds every row a mark is drawn for
+   *  (`GoFishNode.rowCount`): `data` is what each row's own node would be
+   *  called with. It may answer why it needs those nodes. A modifier with no
+   *  such form is applied to the node of each row (`marks/rowMarks.ts`). */
+  applyRows?: (
+    node: GoFishNode,
+    layerContext: LayerContext,
+    data: readonly unknown[][],
+    ...args: Args
+  ) => NeedsNodes | void;
   tag?: (wrapped: Mark<any>, base: Mark<any>, ...args: Args) => void;
   /** It acts on each mark inside what it is chained on, so those marks are
    *  a node each (`LayerContext.oneByOne`). */
@@ -254,9 +268,22 @@ export type ModifierConfig<Args extends any[] = any[]> = {
  *  the arguments its `bind` gave it. The operator applies it to each of its
  *  group nodes, as the mark modifier applies to a mark's node. */
 type GroupModifierCall = {
-  modifier: Pick<ModifierConfig, "apply">;
+  modifier: Pick<ModifierConfig, "apply" | "applyRows" | "oneByOne">;
   args: any[];
 };
+
+/** The record `leaf` of a mark that holds rows, with one modifier call on the
+ *  mark. A mark that holds none, or a modifier with no form over them
+ *  (`applyRows`), gives none. */
+function modifiedRows(
+  leaf: RowLeaf | undefined,
+  { modifier: { applyRows }, args }: GroupModifierCall
+): RowLeaf | undefined {
+  if (leaf === undefined || applyRows === undefined) return undefined;
+  return modifiedLeaf(leaf, (node, context, groups) =>
+    applyRows(node, context, groups, ...args)
+  );
+}
 
 /** A paint-order hint: a constant, or a callback resolved per-instance against
  *  the datum the mark is bound to. */
@@ -404,6 +431,12 @@ function modifierMethod(
     if ((base as any).__layerName !== undefined) {
       stashLayerName(wrapped, (base as any).__layerName);
     }
+    // The rows of a call's batch accessor are resolved before the operator
+    // asks for the node over them (`inputsResolver`, above).
+    const leaf = resolveArgs
+      ? undefined
+      : modifiedRows(rowLeafOf(base), { modifier: cfg, args });
+    if (leaf !== undefined) withRowLeaf(wrapped, leaf);
     cfg.tag?.(wrapped, base, ...args);
     return redecorate(wrapped);
   };
@@ -490,6 +523,20 @@ export function attachModifiers<T>(
   return base;
 }
 
+/** Name a mark's node, and file it under the name: a mark has one name, so a
+ *  later `.name` on the same mark replaces it. */
+const nameNode = (
+  node: GoFishNode,
+  layerContext: LayerContext,
+  _data: unknown,
+  layerName: string | Token
+): void => {
+  node.name(layerName as any);
+  const key = layerKey(layerName);
+  if (layerContext && key !== undefined)
+    (node as RegistrationTag).__layerRegistration = [key];
+};
+
 /**
  * `.name(layerName)` — names each produced node and tags it for the chart's
  * post-resolve layer-registration walk (collectLayerRegistrations), so
@@ -501,14 +548,10 @@ export function attachModifiers<T>(
  */
 export const nameModifier = {
   name: "name",
-  oneByOne: true,
-  apply: (node, layerContext, _datum, layerName) => {
-    node.name(layerName as any);
-    const key = layerKey(layerName);
-    // A mark has one name: a later `.name` on the same mark replaces it.
-    if (layerContext && key !== undefined)
-      (node as RegistrationTag).__layerRegistration = [key];
-  },
+  apply: nameNode,
+  // The one node is filed under the name, and a selection of it yields a ref
+  // for each row (`selectMarks`).
+  applyRows: nameNode,
   tag: (wrapped, base, layerName) => {
     // Propagate `__serialize` through the chain (so toJSON still emits this
     // mark) and surface the name as the IR's canonical top-level `name` field:
@@ -535,16 +578,26 @@ export type RegistrationTag = { __layerRegistration?: (string | symbol)[] };
  * in the tree (`_name`, which `ref(name)` in a layer and `.relate()` read):
  * the operator names the node in the tree only when nothing else did.
  */
+const nameGroup = (
+  node: GoFishNode,
+  layerContext: LayerContext,
+  _data: unknown,
+  layerName: string | symbol
+): void => {
+  if (node._name === undefined) node.name(layerName as any);
+  const key = layerKey(layerName);
+  if (layerContext && key !== undefined) {
+    const tagged = node as RegistrationTag;
+    tagged.__layerRegistration = [...(tagged.__layerRegistration ?? []), key];
+  }
+};
 const groupNameModifier = {
-  apply: (node, layerContext, _datum, layerName) => {
-    if (node._name === undefined) node.name(layerName as any);
-    const key = layerKey(layerName);
-    if (layerContext && key !== undefined) {
-      const tagged = node as RegistrationTag;
-      tagged.__layerRegistration = [...(tagged.__layerRegistration ?? []), key];
-    }
-  },
-} satisfies Pick<ModifierConfig<[layerName: string | symbol]>, "apply">;
+  apply: nameGroup,
+  applyRows: nameGroup,
+} satisfies Pick<
+  ModifierConfig<[layerName: string | symbol]>,
+  "apply" | "applyRows"
+>;
 
 /**
  * Compute the IR-serializable form of a `.label(accessor, options)` call, or
@@ -1516,7 +1569,8 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         // What is chained on this operator reads the marks inside each group,
         // as it does those inside a mark it is chained on.
         const layerContext =
-          groupModifiers.length > 0 || transitionState !== undefined
+          groupModifiers.some(({ modifier }) => modifier.oneByOne) ||
+          transitionState !== undefined
             ? scopeOf(given).matchedOneByOne()
             : scopeOf(given);
         // Expand-kind marks (e.g. `cut`) consume the whole group at once and
@@ -1579,7 +1633,7 @@ export function createOperator<Datum, Options extends Record<string, any>>(
         if (cfg.placesRows !== undefined) {
           const placesRows = cfg.placesRows;
           const one = await oneMark({
-            mark: leafMark,
+            leaf: groupModifiers.reduce(modifiedRows, rowLeafOf(leafMark)),
             groups: [...entries.values()],
             data: d,
             places: async () =>

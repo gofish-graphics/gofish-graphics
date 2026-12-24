@@ -216,7 +216,7 @@ is applied to a mark's node, after the group node is given its rows as its
 `datum`, in the same list of group calls the written form's `.name("sites")`
 is applied from (see [Operator Factory](/internals/frontend/operator-factory)). Each
 labeled node is read through the ref `selectAll` makes for it
-(`selectNode`, in `resolveRefData.ts`), so `ref.datum` is the node's rows.
+(`selectMark`, in `resolveRefData.ts`), so `ref.datum` is the node's rows.
 And the text is the accessor over those rows.
 
 Two parts are not. The label is a `label` node (`labelNode.tsx`), not a

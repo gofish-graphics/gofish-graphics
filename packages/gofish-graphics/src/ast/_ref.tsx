@@ -46,6 +46,28 @@ import { maxOf } from "../util/arrays";
 
 let refUidCounter = 0;
 
+/** One mark a spec defines: a node, and which of the rows it holds
+ *  (`GoFishNode.rowCount`), when it holds several. With no `row` it is
+ *  everything the node holds. */
+export type MarkAt<N extends GoFishAST = GoFishNode> = {
+  node: N;
+  row?: number;
+};
+
+/** How many marks `marks` are: one for each row a node holds. */
+export const markCount = (marks: readonly MarkAt<GoFishAST>[]): number =>
+  marks.reduce(
+    (n, { node, row }) =>
+      n + (row === undefined && node instanceof GoFishNode ? node.rowCount : 1),
+    0
+  );
+
+/** The marks `node` is, one for each row it holds. */
+export const marksOf = (node: GoFishNode): MarkAt[] =>
+  node.rowCount === 1
+    ? [{ node }]
+    : Array.from({ length: node.rowCount }, (_, row) => ({ node, row }));
+
 export class GoFishRef {
   public type: string = "ref";
   /** A ref draws nothing of its own: it is never hidden, and the bake never
@@ -129,9 +151,11 @@ export class GoFishRef {
    */
   private get intrinsicDims(): Dimensions | undefined {
     if (this.lca === undefined || !this.selectedNode) return undefined;
-    return this.across === undefined
+    if (this.across !== undefined)
+      return drawnBox(this.selectedNode, this.across, this._row);
+    return this._row === undefined
       ? this.targetDims
-      : drawnBox(this.selectedNode, this.across);
+      : this.selectedNode.localRowDims(this._row);
   }
 
   public readonly selection?: string | Token | (Token | string | number)[];
@@ -141,17 +165,25 @@ export class GoFishRef {
    *  for messages and the wire. */
   private directNode?: GoFishAST;
   private selectedNode?: GoFishNode;
+  /** Which of its target's rows it stands for, when the target is a node
+   *  that holds several (`GoFishNode.rowCount`) and the ref is to one mark
+   *  of them, as each ref of a selection is. Its box, shape, type, claim,
+   *  datum and color are then that row's. Undefined for a ref to the whole
+   *  node. (Named `_row` so it takes no path name, as `ref(t).row` is.) */
+  public _row?: number;
   private renderSession?: RenderSession;
   public color?: MaybeValue<string>;
   constructor({
     name,
     selection,
     node,
+    row,
     multiplicity,
   }: {
     name?: string | Token;
     selection?: string | Token | (Token | string | number)[];
     node?: GoFishAST;
+    row?: number;
     multiplicity?: "one" | "all";
   }) {
     if (selection === undefined && !node) {
@@ -161,11 +193,12 @@ export class GoFishRef {
     this.selection = selection;
     this.directNode = node;
     this.multiplicity = multiplicity;
+    this._row = row;
     // A node ref needs no lookup: it is resolved when it is made. A ref
     // made from an alias reads its target in the round.
     if (node instanceof GoFishNode) {
       this.selectedNode = node;
-      this.color = node.color;
+      this.color = this.targetColor();
     }
   }
 
@@ -180,7 +213,17 @@ export class GoFishRef {
    * `by: "lake"` resolves to a scalar when the rows agree) lives in
    * `projectPath` / `pluck` (see datumProjection.ts), not here. */
   public get datum(): any {
-    return (this.directNode ?? this.selectedNode)?.datum;
+    const target = this.directNode ?? this.selectedNode;
+    return this._row === undefined
+      ? target?.datum
+      : target?.rowDatum(this._row);
+  }
+
+  /** The color of its target ({@link GoFishNode.color}), or of its row. */
+  private targetColor(): MaybeValue<string> | undefined {
+    return this._row === undefined
+      ? this.selectedNode?.color
+      : this.selectedNode?.rowColor(this._row);
   }
 
   /** The node this ref points at (the direct node before layout, else the
@@ -202,6 +245,7 @@ export class GoFishRef {
     return new GoFishRef({
       selection: this.selection,
       node: this.handle,
+      row: this._row,
     });
   }
 
@@ -219,6 +263,7 @@ export class GoFishRef {
       name: this._name,
       selection: this.selection,
       node: alias,
+      row: this._row,
       multiplicity: this.multiplicity,
     });
   }
@@ -290,25 +335,30 @@ export class GoFishRef {
         'selectAll(...) cannot be used inline in a layout; pass it as chart data: Chart(selectAll("name"))'
       );
     }
-    if (this.directNode) {
-      this.selectedNode = aliasTarget(this.directNode, round, this);
-    } else if (this.selection !== undefined) {
-      this.selectedNode = this.resolveSelection(this.selection, round);
+    if (this.directNode instanceof GoFishNode) {
+      this.selectedNode = this.directNode;
+    } else if (this.directNode !== undefined || this.selection !== undefined) {
+      const { node, row } =
+        this.directNode !== undefined
+          ? aliasTarget(this.directNode, round, this)
+          : this.resolveSelection(this.selection!, round);
+      this.selectedNode = node;
+      this._row = row;
     }
-    this.color = this.selectedNode?.color;
+    this.color = this.targetColor();
   }
 
   private resolveSelection(
     selection: string | Token | (Token | string | number)[],
     round: Round
-  ): GoFishNode {
+  ): MarkAt {
     // String: innermost-enclosing lookup, bounded by createMark.
     if (typeof selection === "string") {
       return this.resolveLocalString(selection, round);
     }
     // Token: global lookup in tokenContext.
     if (isToken(selection)) {
-      return this.resolveToken(selection);
+      return { node: this.resolveToken(selection) };
     }
     // Path: first segment must be a Token (or GoFishNode). Subsequent segments
     // are tag-strings (scope-map lookup) or ints (positional).
@@ -321,17 +371,17 @@ export class GoFishRef {
         `Ref path's first segment must be a Token (from createName), got ${typeof head}`
       );
     }
-    let current: GoFishNode = this.resolveToken(head);
+    let current: MarkAt = { node: this.resolveToken(head) };
     for (let i = 1; i < selection.length; i++) {
       const seg = selection[i];
       if (isToken(seg)) {
         // Tokens can be used as path segments for future flexibility —
         // look them up globally.
-        current = this.resolveToken(seg);
+        current = { node: this.resolveToken(seg) };
         continue;
       }
       const under = pathText(selection.slice(0, i));
-      current = one(
+      current = oneOf(
         stepInto([current], seg, under, "Ref path"),
         `ref path tag "${seg}" under "${under}"`
       );
@@ -354,7 +404,7 @@ export class GoFishRef {
     return one(nodes, `ref(createName("${token.__tag}"))`);
   }
 
-  private resolveLocalString(name: string, round: Round): GoFishNode {
+  private resolveLocalString(name: string, round: Round): MarkAt {
     // A string name is a variable of the layer that relates it: legal only
     // inside a `.relate()` clause, and looked up from the layer whose clause
     // holds it. (A `.relate()` operand's ref holds its node, a handle.)
@@ -404,7 +454,10 @@ export class GoFishRef {
   public resolveUnderlyingSpace(): Size<UnderlyingSpace> {
     if (this.crossing() !== undefined) return [UNDEFINED, UNDEFINED];
     return (
-      this.selectedNode?.resolveUnderlyingSpace() ?? [ORDINAL([]), ORDINAL([])]
+      this.selectedNode?.resolveUnderlyingSpace(this._row) ?? [
+        ORDINAL([]),
+        ORDINAL([]),
+      ]
     );
   }
 
@@ -413,7 +466,9 @@ export class GoFishRef {
    *  space, as the space claims nothing of its interior's data. */
   public resolveExtent(): Size<Extent | undefined> {
     if (this.crossing() !== undefined) return [undefined, undefined];
-    return this.selectedNode?.resolveExtent() ?? [undefined, undefined];
+    return (
+      this.selectedNode?.resolveExtent(this._row) ?? [undefined, undefined]
+    );
   }
 
   public layout(_size: Size, _scales?: Size<AxisScale | undefined>): Placeable {
@@ -441,11 +496,14 @@ export class GoFishRef {
     return combineDims(this.intrinsicDims, this.transform);
   }
 
-  /** The rows its target is drawn for, and one row's box where the ref reads
-   *  its target, as {@link dims} is the whole target's. */
+  /** The rows it stands for: its target's, or one for a ref to a row
+   *  ({@link _row}). */
   public get rowCount(): number {
-    return this.selectedNode?.rowCount ?? 1;
+    return this._row === undefined ? (this.selectedNode?.rowCount ?? 1) : 1;
   }
+
+  /** One row's box where the ref reads its target, as {@link dims} is the
+   *  box of all it stands for. */
 
   public rowDims(row: number): Dimensions {
     if (this.rowCount === 1) return this.dims;
@@ -457,8 +515,10 @@ export class GoFishRef {
     );
   }
 
-  /** The datum of one row of its target ({@link GoFishNode.rowDatum}). */
+  /** The datum of one of the rows it stands for
+   *  ({@link GoFishNode.rowDatum}). */
   public rowDatum(row: number): any {
+    if (this._row !== undefined) return this.datum;
     return this.targetNode?.rowDatum(row) ?? this.datum;
   }
 
@@ -468,7 +528,7 @@ export class GoFishRef {
   public geometry(): Geometry {
     if (!this.selectedNode)
       throw new Error("[gofish] geometry() called on an unresolved ref");
-    if (this.across === undefined) return this.selectedNode.geometry();
+    if (this.across === undefined) return this.selectedNode.geometry(this._row);
     // Across a coordinate space, a point mark is drawn unwarped at its
     // mapped center, so its shape is its own, as drawn; a mark with an
     // extent is read as its drawn box (`intrinsicDims`).
@@ -480,7 +540,7 @@ export class GoFishRef {
         outline: () => [{ ...boxOutline(box, direction), bounds: true }],
       };
     }
-    return this.selectedNode.drawnGeometry();
+    return this.selectedNode.drawnGeometry(this._row);
   }
 
   /** The ref's origin as a `Placeable.projectedTranslate`. A ref has no
@@ -689,18 +749,33 @@ function inPlace(node: GoFishAST, layer: GoFishNode): GoFishAST {
   return cur;
 }
 
-/** The one node of `nodes`, which a singular reference (`what`) matched.
+/** The one node of `nodes`, which a singular reference (`what`) matched. A
+ *  node that holds several rows is a mark for each of them, so it is many.
  *  This is the one message for a singular reference, by name or by token,
  *  that matched several nodes. */
-export function one<T>(nodes: readonly T[], what: string): T {
-  if (nodes.length !== 1)
+export const one = <T extends GoFishAST>(
+  nodes: readonly T[],
+  what: string
+): T =>
+  oneOf(
+    nodes.map((node) => ({ node })),
+    what
+  ).node;
+
+/** {@link one}, of marks. */
+function oneOf<T extends GoFishAST>(
+  marks: readonly MarkAt<T>[],
+  what: string
+): MarkAt<T> {
+  const count = markCount(marks);
+  if (count !== 1)
     throw new Error(
-      `${what} is ambiguous: it matched ${nodes.length} nodes, and a ` +
+      `${what} is ambiguous: it matched ${count} nodes, and a ` +
         `singular reference needs exactly one. Use selectAll for all of ` +
         `them, give them distinct names, or wrap each repeated part in its ` +
         `own createMark component.`
     );
-  return nodes[0];
+  return marks[0];
 }
 
 /** The error for a name that no node up to the boundary of `from` has. */
@@ -890,7 +965,7 @@ export const pathText = (path: readonly (Token | string | number)[]): string =>
   path.map((s) => (isToken(s) ? s.__tag : String(s))).join(" > ");
 
 /**
- * One step of a path: what `seg` names in each of `nodes`, in order. A
+ * One step of a path: what `seg` names in each of `marks`, in order. A
  * string is a name in the node's scope ({@link scopeNames}), and a number
  * the child at that position. A `ref` path steps from one node and wants one
  * back; a `selectAll` path steps from every node it has so far and keeps all
@@ -899,23 +974,22 @@ export const pathText = (path: readonly (Token | string | number)[]): string =>
  * path, for the errors.
  */
 export function stepInto(
-  nodes: readonly GoFishNode[],
+  marks: readonly MarkAt[],
   seg: string | number,
   under: string,
   what: string
-): GoFishNode[] {
+): MarkAt[] {
+  const nodes = marks.map((m) => m.node);
   if (typeof seg === "number") {
     // A ring is its content: a position counts the content, not the ring's
     // shapes.
-    const found = nodes
-      .filter((n) => n.children[seg] !== undefined)
-      .map((n) => contentOf(n.children[seg]));
+    const found = nodes.flatMap((n) => childMark(n, seg) ?? []);
     if (found.length === 0)
       throw new Error(
-        `${what}: child index ${seg} out of bounds under "${under}" (has ${maxOf(nodes.map((n) => n.children.length))} children)`
+        `${what}: child index ${seg} out of bounds under "${under}" (has ${maxOf(nodes.map(childCount))} children)`
       );
-    return found.map((child) => {
-      if (child instanceof GoFishNode) return child;
+    return found.map(({ node: child, row }) => {
+      if (child instanceof GoFishNode) return { node: child, row };
       throw new Error(
         `${what}: child at index ${seg} under "${under}" is not a GoFishNode`
       );
@@ -935,7 +1009,26 @@ export function stepInto(
       `${what}: tag "${seg}" not found under "${under}". Available: ${[...names].join(", ") || "none"}`
     );
   }
-  return found;
+  return found.map((node) => ({ node }));
+}
+
+/** How many children a position in `node` counts ({@link childMark}). */
+const childCount = (node: GoFishNode): number =>
+  markCount(node.children.map((child) => ({ node: child })));
+
+/** The child of `node` at position `at`, where a child that holds several
+ *  rows is as many children, or undefined past the last. */
+function childMark(
+  node: GoFishNode,
+  at: number
+): MarkAt<GoFishAST> | undefined {
+  for (const child of node.children) {
+    const rows = markCount([{ node: child }]);
+    if (at < rows)
+      return { node: contentOf(child), row: rows === 1 ? undefined : at };
+    at -= rows;
+  }
+  return undefined;
 }
 
 /**
@@ -1083,12 +1176,8 @@ function operandNodes(layer: GoFishNode, ref: ConstraintRef): GoFishAST[] {
 
 /** What a ref made from `handle` points at: the node, or, for a named ref
  *  (an alias), its target, resolved in this round. */
-function aliasTarget(
-  handle: GoFishAST,
-  round: Round,
-  from: GoFishRef
-): GoFishNode {
-  if (!(handle instanceof GoFishRef)) return handle;
+function aliasTarget(handle: GoFishAST, round: Round, from: GoFishRef): MarkAt {
+  if (!(handle instanceof GoFishRef)) return { node: handle };
   if (handle !== from) handle.resolveTarget(round);
   const target = handle.targetNode;
   if (!target) {
@@ -1103,7 +1192,7 @@ function aliasTarget(
           : "a ref";
     throw new Error(`${what} names a ref that points at nothing.`);
   }
-  return target;
+  return { node: target, row: handle._row };
 }
 
 export const findPathToRoot = (node: GoFishAST): GoFishAST[] => {

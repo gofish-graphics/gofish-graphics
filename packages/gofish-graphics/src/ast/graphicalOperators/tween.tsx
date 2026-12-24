@@ -64,7 +64,7 @@
 import type { DisplayList } from "gofish-ir";
 import { GoFishAST } from "../_ast";
 import { GoFishNode, type Placeable, type ToPixel } from "../_node";
-import { GoFishRef } from "../_ref";
+import { GoFishRef, marksOf, type MarkAt } from "../_ref";
 import { resolvePaint } from "../paint";
 import {
   fadeItem,
@@ -154,14 +154,22 @@ const RIGID_SHAPES = new Set(["text", "label"]);
  * The leaves of one keyframe mark, in structural order: the leaves of its own
  * subtree, then the leaves of what is attached to it from outside the subtree
  * (its labels, see `GoFishNode._attachments`). A mark with no children is its
- * own single leaf. `ref` children draw nothing and are not leaves.
+ * own single leaf, or, when it holds many rows, a leaf for each. `ref`
+ * children draw nothing and are not leaves.
  */
-function markLeaves(node: GoFishNode): GoFishNode[] {
+function markLeaves({ node, row }: MarkAt): MarkAt[] {
   const kids = node.children.filter(
     (c): c is GoFishNode => c instanceof GoFishNode
   );
-  const own = kids.length === 0 ? [node] : kids.flatMap(markLeaves);
-  return [...own, ...(node._attachments ?? []).flatMap(markLeaves)];
+  const under = (nodes: readonly GoFishNode[]) =>
+    nodes.flatMap((n) => markLeaves({ node: n }));
+  const own =
+    kids.length > 0
+      ? under(kids)
+      : row === undefined
+        ? marksOf(node)
+        : [{ node, row }];
+  return [...own, ...under(node._attachments ?? [])];
 }
 
 /**
@@ -170,13 +178,14 @@ function markLeaves(node: GoFishNode): GoFishNode[] {
  * chained (the selection form), the marks in it that chained any, or the
  * operand itself when none did.
  */
-function movedIn(
-  operand: GoFishNode | undefined,
-  moves: TweenEffect | undefined
-): GoFishNode[] {
-  if (!(operand instanceof GoFishNode)) return [];
-  const chained = chainedMarks(operand, moves);
-  return chained.length > 0 || moves !== undefined ? chained : [operand];
+function movedIn(operand: GoFishAST, moves: TweenEffect | undefined): MarkAt[] {
+  const node = targetOf(operand);
+  if (!(node instanceof GoFishNode)) return [];
+  const chained = chainedMarks(node, moves).map((n) => ({ node: n }));
+  if (chained.length > 0 || moves !== undefined) return chained;
+  return [
+    { node, row: operand instanceof GoFishRef ? operand._row : undefined },
+  ];
 }
 
 /** One channel of a track: its value where the run is located. */
@@ -191,7 +200,7 @@ type Channel = (at: KnotLocation) => number;
  * its anchor sits on), where that drawing is placed.
  */
 type Track = {
-  leaves: GoFishNode[];
+  leaves: MarkAt[];
   origins: [number, number][];
 } & (
   | {
@@ -362,16 +371,18 @@ export const tween = createNodeOperator(
               axisScale(scales?.[1]?.sigma, undefined),
             ])
           );
-          const operands = operand.map((i) => targetOf(children[i]));
           /** The marks that move in each keyframe, in time order. */
-          const moved = operands.map((operand) => movedIn(operand, moves));
+          const moved = operand.map((i) => movedIn(children[i], moves));
 
           /** A leaf's placed box and local origin in this node's frame. The
            *  operand itself is already placed; any other leaf is read through
            *  a `ref` of the same kind, which is how an operand is read. */
-          const placeLeaf = (leaf: GoFishNode, k: number): Placeable => {
-            if (leaf === operands[k]) return placed[operand[k]];
-            const stand = new GoFishRef({ node: leaf });
+          const placeLeaf = (leaf: MarkAt, k: number): Placeable => {
+            const at = children[operand[k]];
+            const row = at instanceof GoFishRef ? at._row : undefined;
+            if (leaf.node === targetOf(at) && leaf.row === row)
+              return placed[operand[k]];
+            const stand = new GoFishRef(leaf);
             stand.parent = self;
             return stand.layout(size);
           };
@@ -383,8 +394,8 @@ export const tween = createNodeOperator(
           // back to one run of itself, its attachments left to the keyframes
           // (they hold and snap with them).
           const leafSets = moved.map((marks) => marks.flatMap(markLeaves));
-          const shapesOf = (leaves: GoFishNode[]) =>
-            leaves.map((l) => l.type).join("/");
+          const shapesOf = (leaves: MarkAt[]) =>
+            leaves.map((l) => l.node.type).join("/");
           const matched =
             leafSets.length > 0 &&
             leafSets.every(
@@ -392,7 +403,8 @@ export const tween = createNodeOperator(
                 leaves.length > 0 &&
                 shapesOf(leaves) === shapesOf(leafSets[0]) &&
                 leaves.every(
-                  (l) => BOX_SHAPES.has(l.type) || RIGID_SHAPES.has(l.type)
+                  ({ node: { type } }) =>
+                    BOX_SHAPES.has(type) || RIGID_SHAPES.has(type)
                 )
             );
           if (
@@ -407,7 +419,7 @@ export const tween = createNodeOperator(
                 `position. Give every keyframe of a run the same marks.`
             );
           }
-          const rows: GoFishNode[][] = matched
+          const rows: MarkAt[][] = matched
             ? leafSets[0].map((_, j) => leafSets.map((leaves) => leaves[j]))
             : (moved[0] ?? []).map((_, j) => moved.map((marks) => marks[j]));
 
@@ -416,7 +428,7 @@ export const tween = createNodeOperator(
           // keyframe. Matched rows may be text, which moves rigidly; a
           // fallback row is a moving mark itself, so it must be a box.
           for (const row of rows) {
-            const shapes = new Set(row.map((n) => n.type));
+            const shapes = new Set(row.map((n) => n.node.type));
             for (const shape of shapes) {
               if (
                 !BOX_SHAPES.has(shape) &&
@@ -459,14 +471,14 @@ export const tween = createNodeOperator(
               return bbox(x.min!, x.max!, y.min!, y.max!);
             });
             pushAll(allBoxes, boxes);
-            const shape = leaves[0].type;
+            const shape = leaves[0].node.type;
             const cx = boxes.map((b) => (b.minX + b.maxX) / 2);
             const cy = boxes.map((b) => (b.minY + b.maxY) / 2);
             // Every leaf the transition moves draws nothing of its own: the
             // moving mark is its drawing. Each lends that drawing to the
             // moving mark at lowering: a rigid leaf's is placed where the
             // playhead is, and a box leaf's gives the moving mark its paint.
-            leaves.forEach((leaf) => leaf.INTERNAL_emitNothing());
+            leaves.forEach(({ node, row }) => node.INTERNAL_emitNothing(row));
             const origins = stands.map((s) => displayTranslate(s.transform));
             if (RIGID_SHAPES.has(shape)) {
               return {
@@ -494,7 +506,7 @@ export const tween = createNodeOperator(
             knots,
             tracks,
             slots: moved.map((marks) =>
-              marks[0] === undefined ? undefined : updateSlotOf(marks[0])
+              marks[0] === undefined ? undefined : updateSlotOf(marks[0].node)
             ),
           };
 
@@ -549,16 +561,17 @@ export const tween = createNodeOperator(
            *  once per leaf, under this node's scope, at the leaf's own origin.
            *  A leaf stands at several points of an unrolled run, and it is
            *  the same drawing at each. */
-          const drawings = new Map<GoFishNode, DisplayList.DisplayItem[]>();
+          const drawings = new Map<string, DisplayList.DisplayItem[]>();
           const drawingAt = (track: Track, k: number) => {
-            const leaf = track.leaves[k];
-            let drawn = drawings.get(leaf);
+            const { node: leaf, row } = track.leaves[k];
+            const id = leaf.rowId(row ?? 0);
+            let drawn = drawings.get(id);
             if (drawn === undefined) {
-              drawn = leaf.INTERNAL_lendDrawing()(
+              drawn = leaf.INTERNAL_lendDrawing(row)(
                 { translate: local(track.origins[k]) },
                 toPixel
               );
-              drawings.set(leaf, drawn);
+              drawings.set(id, drawn);
             }
             return drawn;
           };

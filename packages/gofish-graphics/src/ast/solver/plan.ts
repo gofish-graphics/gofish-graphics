@@ -159,6 +159,17 @@ const boxOf = (c: GoFishAST): Size<Extent | undefined> => {
   return box;
 };
 
+/** The box claim of one row of a mark that holds several ({@link boxOf}): the
+ *  row's claim less the mark's outline. */
+const rowBoxOf = (c: GoFishNode, row: number): Size<Extent | undefined> => {
+  const o = c.claimedOverhang;
+  return c
+    .resolveExtent(row)
+    .map((e) => (e === undefined || o === 0 ? e : padExtent(e, -o))) as Size<
+    Extent | undefined
+  >;
+};
+
 /** `e` grown by what `to` reaches past `from` at each end. */
 const reaching = (e: Extent, from: Extent, to: Extent): Extent =>
   Extent(
@@ -575,12 +586,14 @@ const moved = (
  * plan, moved by each ancestor's data 0 in the next one's plan (reflected
  * where y runs the other way), and read out of each ancestor into the frame
  * its parent places it by (`leaving`). Undefined where a plan does not
- * place it.
+ * place it. With `row`, it is the box of that row of `target` alone
+ * (`GoFishNode.rowCount`).
  */
 const throughPlans = (
   target: GoFishNode,
   stop: GoFishNode,
-  axis: 0 | 1
+  axis: 0 | 1,
+  row?: number
 ): { n: GoFishNode; at: [Pwl.Value, Pwl.Value, Pwl.Value] } | undefined => {
   let n = target;
   let at: [Pwl.Value, Pwl.Value, Pwl.Value] | undefined;
@@ -594,9 +607,17 @@ const throughPlans = (
     const f = plan?.forms[i];
     if (box === undefined || f === undefined) return undefined;
     const base = Pwl.add(Pwl.add(box.lo, f.box.descent), f.zero);
+    // One row of a mark that holds several reaches as far about the mark's
+    // data 0 as its own claim does.
+    const own =
+      n === target && row !== undefined
+        ? rowBoxOf(target, row)[axis]
+        : undefined;
     at =
       at === undefined
-        ? [box.lo, box.hi, base]
+        ? own === undefined
+          ? [box.lo, box.hi, base]
+          : [sub(base, own.descent), Pwl.add(base, own.ascent), base]
         : moved({ at: base, sign: flips(p, n, axis) ? -1 : 1 }, ...at);
     at = at.map(out) as [Pwl.Value, Pwl.Value, Pwl.Value];
     n = p;
@@ -614,12 +635,14 @@ const throughPlans = (
  * it at (`leaving`). On the way down, a layer with a size of its own (or
  * `frame` itself, sized) is not crossed: its σ is solved after the plan
  * that asks, as it holds `frame`. Undefined where no plan reaches: a node
- * that is not a layer, or a scope crossed where its σ is not known.
+ * that is not a layer, or a scope crossed where its σ is not known. With
+ * `row`, it is where that row of `target` lands.
  */
 export function planPlacement(
   target: GoFishNode,
   frame: GoFishNode,
-  axis: 0 | 1
+  axis: 0 | 1,
+  row?: number
 ): Placement | undefined {
   const up = new Set<GoFishNode>();
   for (let n: GoFishNode | undefined = frame; n; n = n.parent) up.add(n);
@@ -634,13 +657,13 @@ export function planPlacement(
   let hi: Pwl.Value;
   let zero: Pwl.Value;
   if (target.parent === shared) {
-    const b = boxOf(target)[axis];
+    const b = (row === undefined ? boxOf(target) : rowBoxOf(target, row))[axis];
     if (b === undefined) return undefined;
     lo = Pwl.negate(b.descent);
     hi = b.ascent;
     zero = Pwl.ZERO;
   } else {
-    const walked = throughPlans(target, shared, axis);
+    const walked = throughPlans(target, shared, axis, row);
     if (walked === undefined) return undefined;
     [lo, hi, zero] = walked.at;
     n = walked.n;

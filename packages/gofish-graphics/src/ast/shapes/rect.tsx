@@ -175,18 +175,20 @@ export const Rect = ({
       },
       // The color it lends (a connector's), and the paints the color pass
       // binds to their scales.
-      color: shapeColor(at(fill, 0), at(stroke, 0)),
+      color: (row) => shapeColor(at(fill, row), at(stroke, row)),
       paints: valuesInOrder(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
-        _childNodes: readonly GoFishAST[]
+        _childNodes: readonly GoFishAST[],
+        _constraints,
+        row
       ) => {
         const resolveAxis = (axis: 0 | 1): UnderlyingSpace => {
           const d = dims[axis];
-          const dSize = dataSize(axis);
+          const dSize = at(dataSize(axis), row);
           // A box placed by its center is a glyph, as a text or an image is.
-          const center = centerOf(d);
+          const center = at(centerOf(d), row);
           if (center !== undefined) return glyphAxis(center, dSize);
           if (isValue(d.min) && isValue(d.max))
             return pinnedSpan(d.min, d.max, axis, "between a rect's two ends");
@@ -218,10 +220,10 @@ export const Rect = ({
       },
       // A literal pixel size is the rect's own (#493): it claims it, so
       // whatever composes it leaves it room.
-      resolveExtent: (_ce, _cs, spaces) =>
+      resolveExtent: (_ce, _cs, spaces, _children, _constraints, row) =>
         literalBoxExtents(
           spaces,
-          [node.fixedBox(0), node.fixedBox(1)],
+          [inRow(node.fixedBox(0), row), inRow(node.fixedBox(1), row)],
           aspectRatio
         ),
       layout: (size, scales, _children, _node, _shape, row) => {

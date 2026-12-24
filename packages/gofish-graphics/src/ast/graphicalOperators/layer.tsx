@@ -406,7 +406,7 @@ export const layer = createNodeOperatorSequential(
       node.children.map((c) =>
         c instanceof GoFishRef
           ? c.targetNode !== undefined
-            ? planPlacement(c.targetNode, node, axis)
+            ? planPlacement(c.targetNode, node, axis, c._row)
             : undefined
           : outlined(c.placedFromRefs?.(node, axis), c.claimedOverhang)
       );

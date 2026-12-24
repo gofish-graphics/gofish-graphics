@@ -24,6 +24,7 @@
  * one over the marks that chained an `update` (`chainedUpdates`).
  */
 import type { SplitBy } from "../ast/datumProjection";
+import type { GoFishAST } from "../ast/_ast";
 import { GoFishNode } from "../ast/_node";
 import {
   effectList,
@@ -74,7 +75,7 @@ type NodeTransition =
       enter?: Effect[];
       update?: TweenEffect;
       exit?: Effect[];
-      targets?: GoFishNode[];
+      targets?: readonly GoFishAST[];
     }
   | {
       kind: "operator";

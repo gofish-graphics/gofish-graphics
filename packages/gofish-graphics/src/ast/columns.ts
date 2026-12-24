@@ -118,9 +118,11 @@ export class CodeColumn<T> {
 /** A channel over a mark's rows: one value for all of them, or a column. */
 export type OverRows<T> = T | CodeColumn<T>;
 
-/** A channel's value in one row. */
-export const at = <T>(channel: OverRows<T>, row: number): T =>
-  channel instanceof CodeColumn || channel instanceof NumberColumn
+/** A channel's value in one row, or, with no `row`, the whole channel (a
+ *  type and a claim are read over one row or over all of them). */
+export const at = <T>(channel: OverRows<T>, row: number | undefined): T =>
+  row !== undefined &&
+  (channel instanceof CodeColumn || channel instanceof NumberColumn)
     ? (channel.at(row) as T)
     : (channel as T);
 
@@ -128,12 +130,15 @@ export const at = <T>(channel: OverRows<T>, row: number): T =>
  *  over many rows has no other end of its own (`marks/rowMarks.ts`). */
 export const inRow = <I extends { center?: any; size?: any }>(
   interval: I,
-  row: number
-): I => ({
-  ...interval,
-  center: at(interval.center, row),
-  size: at(interval.size, row),
-});
+  row: number | undefined
+): I =>
+  row === undefined
+    ? interval
+    : {
+        ...interval,
+        center: at(interval.center, row),
+        size: at(interval.size, row),
+      };
 
 /** The least and the greatest number a channel has over the rows. */
 export const rangeOf = (channel: MaybeValue<number>): Interval => {

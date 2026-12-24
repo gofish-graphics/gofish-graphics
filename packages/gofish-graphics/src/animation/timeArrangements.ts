@@ -143,9 +143,7 @@ export const buildIn = createNodeOperator(
       kind: "mark",
       enter,
       exit,
-      targets: children
-        .map(targetOf)
-        .filter((t): t is GoFishNode => t !== undefined),
+      targets: children.filter((c) => targetOf(c) !== undefined),
     });
     return node;
   }

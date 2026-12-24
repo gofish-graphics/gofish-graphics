@@ -26,7 +26,6 @@ import { Mark, MarkChild, Operator } from "../types";
 import { layer as Layer } from "../graphicalOperators/layer";
 import { applyFilter, displayFilter, type EffectValue } from "../drawEffect";
 import { GoFishRef, isInside, visibleNodes } from "../_ref";
-import { ref } from "../shapes/ref";
 import { fieldNameOf, isField } from "../data";
 import {
   type SplitBy,
@@ -40,13 +39,13 @@ import {
   type TerminalMethods,
 } from "./terminals";
 import { expandComposedOperator } from "./compose";
-import { isSelection, resolveRefData, selectionsOf } from "./resolveRefData";
 import {
-  nameableMark,
-  nameModifier,
-  type RegistrationTag,
-} from "./createOperator";
-import { withNamedRowLeaf } from "./rowMarks";
+  isSelection,
+  resolveRefData,
+  selectionsOf,
+  selectMarks,
+} from "./resolveRefData";
+import { nameableMark, type RegistrationTag } from "./createOperator";
 import type { RelationalMark } from "./chart";
 import {
   layerKey,
@@ -237,9 +236,6 @@ export type RelationalFusable = {
   makeAnchor: () => Mark<any>;
   /** A temporal connector (`time.transition()`) — see `applyDefaultRelational`. */
   temporal?: boolean;
-  /** It reads the rows its operands hold, a point per row, so the marks it
-   *  goes through need no node each (`oneMark` in rowMarks.ts). */
-  readsRows?: boolean;
 };
 
 /** The flow's temporal tier: the last `time.sequence(...)` in it. A sequence
@@ -1034,15 +1030,11 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
    *  mark. The registry files a token under its own symbol, so no string
    *  `selectAll` or `ref`, and no other tier, reaches the tier's marks.
    *
-   *  With `overRows`, whoever reads the marks reads them by row or not at
-   *  all, so one node may still hold the rows of a fresh-named mark
-   *  (`oneMark` in rowMarks.ts).
-   *
    *  TODO(#905): the token is still written into the marks' `_name`, where
    *  its tag answers to the string "__gofish_layer" in a tree lookup. The
    *  tier needs only the registry (the data channel); filing the marks there
    *  without a tree name would leave `_name` to user names alone. */
-  ensureNamedMark(overRows = false): {
+  ensureNamedMark(): {
     builder: ChartBuilder<TInput, TOutput>;
     name: string | symbol;
   } {
@@ -1076,10 +1068,6 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
             return node;
           }) as Mark<TOutput>);
     const named = nameable.name(autoName) as Mark<TOutput>;
-    if (overRows)
-      withNamedRowLeaf(named, finalMark, (node, layerContext) =>
-        nameModifier.apply(node, layerContext, undefined, autoName)
-      );
     // Swap the mark in directly instead of re-entering `mark()`: `named` can
     // still carry `__relationalFusable`, and fusion was already decided (and
     // skipped) when this mark was first attached.
@@ -1214,11 +1202,7 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
       this.defaultRelationalTier(tier);
       transitions.push(
         await resolveMarkResult(
-          tier(
-            marks.map((n) => ref({ __ref: n })) as any,
-            undefined,
-            this.state.layerContext
-          ),
+          tier(selectMarks(marks) as any, undefined, this.state.layerContext),
           this.state.layerContext
         )
       );
@@ -1267,21 +1251,6 @@ export class ChartBuilder<TInput, TOutput = TInput> extends RenderableBuilder {
   private hangsExample(): boolean {
     const legend = this.options()?.legend;
     return typeof legend === "object" && legend.example !== undefined;
-  }
-
-  /** Whether `next`, the tier layered on this one, leaves this tier's marks
-   *  free to be one node over their rows: it reads them by row, or reads
-   *  none, and nothing in this chart reads them one by one. */
-  readByRow(next: LayerTier): boolean {
-    const fusable = (next as any).__relationalFusable as
-      | RelationalFusable
-      | undefined;
-    return (
-      !this.hangsExample() &&
-      (next instanceof RenderableBuilder
-        ? !next.usesPreviousLayerMarks()
-        : fusable?.readsRows === true)
-    );
   }
 
   /** `result` with this chart's z-order, hiding and name. */
@@ -1713,10 +1682,11 @@ export class LayerBuilder extends RenderableBuilder {
     // tier's go into one frame, the root chart's (`frameNodes`), and the
     // coord's domain inference then sees all the tiers' positions at once.
     let root = this.rootChart();
-    // The previous tier's marks, as a `GoFishRef[]` bag — offered uniformly to
-    // every tier (see class doc). `undefined` before any tier has produced
-    // named nodes (the root tier, or after a producer with no name).
-    let prevRefs: GoFishRef[] | undefined;
+    // The previous tier's marks, offered as a `GoFishRef[]` bag uniformly to
+    // every tier that reads them (see class doc). `undefined` before any tier
+    // has produced named nodes (the root tier, or after a producer with no
+    // name).
+    let previous: readonly GoFishNode[] | undefined;
     // Sequential so each tier's name registrations (and the bag built from
     // them) are visible to the next tier.
     for (let i = 0; i < this.tiers.length; i++) {
@@ -1728,7 +1698,7 @@ export class LayerBuilder extends RenderableBuilder {
       if (
         tier instanceof RenderableBuilder &&
         tier.usesPreviousLayerMarks() &&
-        prevRefs === undefined
+        previous === undefined
       ) {
         throw new Error(
           ".layer(Chart()) with an empty scope has no previous tier's " +
@@ -1755,7 +1725,7 @@ export class LayerBuilder extends RenderableBuilder {
       // Bound here, not as a mark position binds (`inScope`): what it binds
       // is marks, not rows, so a relational mark in it connects them.
       if (tier instanceof RenderableBuilder && tier.usesPreviousLayerMarks())
-        tier = tier.withData(prevRefs);
+        tier = tier.withData(selectMarks(previous!));
 
       if (tier instanceof ChartBuilder) {
         // The root tier's clock, offered to every later tier the way the
@@ -1770,7 +1740,7 @@ export class LayerBuilder extends RenderableBuilder {
         // empty `Chart()` scope, a relational mark, or a leaf annotation.
         let autoName: string | symbol | undefined;
         if (hasNext) {
-          const named = tier.ensureNamedMark(tier.readByRow(next));
+          const named = tier.ensureNamedMark();
           tier = named.builder;
           autoName = named.name;
         }
@@ -1784,9 +1754,7 @@ export class LayerBuilder extends RenderableBuilder {
           root = tier;
           nodes.push(await Layer({}, await tier.resolveNodes()));
         } else nodes.push(await tier.resolve());
-        prevRefs = autoName
-          ? sharedContext.get(autoName).map((n) => ref({ __ref: n }))
-          : undefined;
+        previous = autoName ? sharedContext.get(autoName) : undefined;
       } else {
         // Mark tier: resolve the bare mark against the shared layer context
         // (so a `.name(...)`-tagged annotation still registers) and pass the
@@ -1797,11 +1765,15 @@ export class LayerBuilder extends RenderableBuilder {
         // the bag above. With no previous bag (the previous tier named
         // nothing), the tier has no rows.
         nodes.push(
-          await resolveMarkResult(tier, sharedContext, prevRefs ?? NO_ROWS)
+          await resolveMarkResult(
+            tier,
+            sharedContext,
+            previous === undefined ? NO_ROWS : selectMarks(previous)
+          )
         );
         // A bare mark tier isn't auto-named, so it never becomes the next
         // tier's producer.
-        prevRefs = undefined;
+        previous = undefined;
       }
     }
     // The root chart's frame holds every tier, so every tier is laid out in

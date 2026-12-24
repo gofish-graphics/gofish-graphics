@@ -163,7 +163,8 @@ const isPoint = (o: Outline): boolean =>
 const drawnOutlines = (n: GoFishAST, reasons: string[]): Outline[] => {
   const node = n instanceof GoFishRef ? n.targetNode : n;
   if (!(node instanceof GoFishNode)) return [];
-  const own = node.geometry().outline(TOLERANCE);
+  const row = n instanceof GoFishRef ? n._row : undefined;
+  const own = node.geometry(row).outline(TOLERANCE);
   if (!own.every((o) => o.bounds) || node.children.length === 0) {
     for (const o of own) if (o.bounds && o.reason) reasons.push(o.reason);
     return own.filter((o) => !o.bounds && !isPoint(o));

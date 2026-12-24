@@ -35,6 +35,7 @@
  */
 import { GoFishNode } from "../ast/_node";
 import type { GoFishAST } from "../ast/_ast";
+import { GoFishRef, marksOf, type MarkAt } from "../ast/_ref";
 import { timer } from "../interaction/inputs";
 import type { RenderPass } from "../interaction/renderTerminal";
 import {
@@ -63,7 +64,7 @@ export type BuildClockOptions = { playing?: boolean; at?: number };
 
 /** A leaf as the walk reads it off a node: the effects its marks enter with,
  *  as written, and the marks. */
-type Found = { effects: Effect[]; targets: GoFishNode[] };
+type Found = { effects: Effect[]; targets: readonly GoFishAST[] };
 
 /** The timeline as the walk reads it: a `Clip` whose leaves are not timed
  *  yet. */
@@ -72,7 +73,7 @@ type Draft =
   | { kind: "group"; arrangement: Arrangement; groups: Draft[][] };
 
 /** A leaf of the build: its effects, timed for its marks, and the marks. */
-type Leaf = { effects: TimedEffect[]; targets: GoFishNode[] };
+type Leaf = { effects: TimedEffect[]; targets: readonly GoFishAST[] };
 
 /** Read the timeline off `root`, solve it, and put every animated mark on
  *  one clock. A chart in which nothing enters is left as it is.
@@ -107,15 +108,15 @@ export function installBuildIn(
     // The marks read the clock per frame, at paint.
     const rule = makeRule(clock, start, payload.effects);
     for (const target of payload.targets) {
-      for (const leaf of leavesOf(target)) {
-        if (leaf.__gfAnimate !== undefined) {
+      for (const { node: leaf, row } of leavesOf(target)) {
+        if (leaf.__gfAnimate?.[row ?? 0] !== undefined) {
           throw new Error(
             `[gofish] build-in: a "${leaf.type}" mark is animated twice, ` +
               `e.g. by its own .transition({ enter }) and by a ` +
               `time.transition({ enter }) that selects it. Give it one.`
           );
         }
-        leaf.INTERNAL_animate(rule);
+        leaf.INTERNAL_animate(rule, row);
       }
     }
   }
@@ -176,7 +177,7 @@ function timeLeaves(draft: Draft): Clip<Leaf> {
 }
 
 /** The marks' one value of `field`, for a field-valued duration. */
-function fieldValue(targets: GoFishNode[], field: string): number {
+function fieldValue(targets: readonly GoFishAST[], field: string): number {
   const value = Number(projectPath(targets.flatMap(rowsOf), field));
   if (!Number.isFinite(value) || value < 0) {
     throw new Error(
@@ -188,14 +189,17 @@ function fieldValue(targets: GoFishNode[], field: string): number {
   return value;
 }
 
-/** The marks that draw: a mark with no children draws itself; a composite
- *  mark is animated leaf by leaf, each from its own baseline (DECLARED
- *  PROTOTYPE BEHAVIOR). */
-function leavesOf(node: GoFishNode): GoFishNode[] {
+/** The marks that draw, in a mark or a ref to one: a mark with no children
+ *  draws itself, or each row it holds; a composite mark is animated leaf by
+ *  leaf, each from its own baseline (DECLARED PROTOTYPE BEHAVIOR). */
+function leavesOf(mark: GoFishAST): MarkAt[] {
+  const node = mark instanceof GoFishRef ? mark.targetNode! : mark;
+  if (mark instanceof GoFishRef && mark._row !== undefined)
+    return [{ node, row: mark._row }];
   const kids = node.children.filter(
     (c): c is GoFishNode => c instanceof GoFishNode
   );
-  return kids.length === 0 ? [node] : kids.flatMap(leavesOf);
+  return kids.length === 0 ? marksOf(node) : kids.flatMap(leavesOf);
 }
 
 /**

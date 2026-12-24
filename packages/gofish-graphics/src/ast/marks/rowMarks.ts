@@ -22,7 +22,6 @@ import { copyColumnTypes } from "../schema";
 import { Units, sameUnitVar, unitOf, withUnits } from "../measure";
 import type { GoFishNode } from "../_node";
 import type { LayerContext } from "./markResult";
-import type { Mark } from "../types";
 
 /** Why a mark is drawn with a node per row ({@link oneMark}). */
 export type NeedsNodes = { readonly needsNodes: string };
@@ -35,8 +34,8 @@ export const isNeedsNodes = (v: object): v is NeedsNodes => "needsNodes" in v;
  * A shape that can hold rows, as the mark factory leaves it on the mark it
  * makes (`createMark`'s `overRows`): it reads the mark's channels over a
  * list of rows, one group of one row each, and builds the one node over
- * them. A modifier wraps the mark in a new one that has no such record, since
- * it is applied to the node of each row.
+ * them. A modifier wraps the mark in a new one, which has such a record when
+ * the modifier can be applied to that node ({@link modifiedLeaf}).
  */
 export type RowLeaf = {
   node(
@@ -51,30 +50,28 @@ const ROW_LEAF = Symbol("gofish.rowLeaf");
 export const withRowLeaf = <M extends object>(mark: M, leaf: RowLeaf): M =>
   Object.assign(mark, { [ROW_LEAF]: leaf });
 
-const rowLeafOf = (mark: unknown): RowLeaf | undefined =>
+export const rowLeafOf = (mark: unknown): RowLeaf | undefined =>
   (mark as { [ROW_LEAF]?: RowLeaf })[ROW_LEAF];
 
 /**
- * `named`, the bare shape `mark` under a name its chart gave it for the tier
- * after it, holding rows as `mark` does: the one node over them takes the
- * name (`name`), as the node of each row would. A name the spec wrote is a
- * modifier like any other, and needs the node of each row.
+ * `leaf` with a modifier (`.name`, `.tooltip`, ...) on its mark: the one node
+ * the mark makes, with `apply` done to it over the `groups` it was made for.
+ * `apply` may answer why it needs the node of each row instead.
  */
-export const withNamedRowLeaf = <M extends object>(
-  named: M,
-  mark: unknown,
-  name: (node: GoFishNode, context: LayerContext) => void
-): M => {
-  const leaf = rowLeafOf(mark);
-  if (leaf === undefined) return named;
-  return withRowLeaf(named, {
-    async node(groups, data, context) {
-      const node = await leaf.node(groups, data, context);
-      if (!isNeedsNodes(node)) name(node, context);
-      return node;
-    },
-  });
-};
+export const modifiedLeaf = (
+  leaf: RowLeaf,
+  apply: (
+    node: GoFishNode,
+    context: LayerContext,
+    groups: readonly unknown[][]
+  ) => NeedsNodes | void | Promise<NeedsNodes | void>
+): RowLeaf => ({
+  async node(groups, data, context) {
+    const node = await leaf.node(groups, data, context);
+    if (isNeedsNodes(node)) return node;
+    return (await apply(node, context, groups)) ?? node;
+  },
+});
 
 /**
  * How an operator places the marks of a split into one row each, when it
@@ -91,30 +88,24 @@ export type RowPlaces = {
 };
 
 /**
- * The one node that holds every row `mark` is drawn for, or why there must be
- * a node for each. This is the one place that is decided, and every case is
- * here or in the answers it asks for. A node per row is needed when:
+ * The one node that holds every row a mark is drawn for (`leaf`, the mark's
+ * record over rows), or why there must be a node for each. This is the one
+ * place that is decided, and every case is here or in the answers it asks
+ * for. A name, a later tier and a legend need no node per row: they read a
+ * row of the node as they read a mark (`MarkAt` in `_ref.tsx`). A node per row is needed when:
  *
  * - The mark is not a bare shape that holds rows (`circle`, `ellipse`,
  *   `rect`, `blank`). A function, a chart or a combinator can build anything
- *   for a row, a connector or a text has no form over many, and a modifier
- *   (`.name`, `.label`, `.zOrder`, `.hidden`, `.transition`, `.tooltip`,
- *   `.translate`, `.cut`, ...) is applied to the node of each row. The mark
- *   carries no {@link RowLeaf}.
- * - Something reads the chart's marks one by one: the spec, by the name it
- *   gave them; a legend that hangs on an example of the mark; or a later
- *   tier. A later tier needs none when it reads no marks (a chart with data
- *   of its own) or reads each mark's rows (`line`, which goes through a
- *   point per row). The chart names its marks for all of these
- *   (`ChartBuilder.ensureNamedMark`), and only for such a tier does the name
- *   keep the {@link RowLeaf} ({@link withNamedRowLeaf}).
+ *   for a row, a connector or a text has no form over many, and some
+ *   modifiers (`.transition`, `.translate`, `.cut`, and others with no
+ *   `ModifierConfig.applyRows`) are applied to the node of each row. The
+ *   mark carries no {@link RowLeaf}.
  * - The marks are matched one by one by something further out
  *   (`LayerContext.oneByOne`): a `time.sequence` around them, which moves
  *   each mark from one keyframe to the next, or a `.transition()`,
- *   `.label()` or `.name()` on their operator or on what they are part of.
- *   A transition animates each from its own place, a label on a group with
- *   no datum goes to each mark inside it, and a name lets a
- *   `time.transition()` pair the marks of one group with another's.
+ *   or `.label()` on their operator or on what they are part of. A
+ *   transition animates each from its own place, and a label on a group with
+ *   no datum goes to each mark inside it.
  * - The operator does not place each row at one datum on both axes
  *   (`places`, from the operator): it groups rows with a `by`, so a mark is
  *   drawn for several rows; it moves marks apart (`overlap`) or aligns them
@@ -136,13 +127,13 @@ export type RowPlaces = {
  *   where the row is placed.
  */
 export async function oneMark(q: {
-  mark: Mark<any>;
+  leaf: RowLeaf | undefined;
   groups: readonly unknown[][];
   data: unknown[];
   places: () => Promise<RowPlaces | NeedsNodes>;
   context: LayerContext;
 }): Promise<GoFishNode | NeedsNodes> {
-  const leaf = rowLeafOf(q.mark);
+  const { leaf } = q;
   if (leaf === undefined) return needsNodes("the mark holds one row");
   if (q.context.oneByOne) return needsNodes("the marks are matched one by one");
   const places = await q.places();

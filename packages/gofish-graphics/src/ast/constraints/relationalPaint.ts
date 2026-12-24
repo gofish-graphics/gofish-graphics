@@ -31,6 +31,16 @@ export function targetOf(n: GoFishAST): GoFishNode | undefined {
   return n instanceof GoFishRef ? n.targetNode : (n as GoFishNode);
 }
 
+/** What tells the mark `n` stands for from every other: its node's id, or,
+ *  for a ref to one row of a node that holds several, the row's
+ *  (`GoFishNode.rowId`). */
+export function markIdOf(n: GoFishAST): string | undefined {
+  const target = targetOf(n);
+  return n instanceof GoFishRef && n._row !== undefined
+    ? target?.rowId(n._row)
+    : target?.uid;
+}
+
 /**
  * Install the default `zBelow(connector, operand)` paint-order constraint for
  * every relational-mark connector (`line`, `ribbon`, …) found anywhere in
@@ -83,6 +93,8 @@ export function applyRelationalZBelowDefaults(
       continue;
     }
     let claimedAny = false;
+    // A node that holds many of the marks it connects is one operand.
+    const claimed = new Set<GoFishAST>();
     for (const operand of operands) {
       // A ref the author wrote by name inside a clause (`ref("a")`) has no
       // node until the round resolves it: the constraint holds the ref, and
@@ -101,7 +113,8 @@ export function applyRelationalZBelowDefaults(
       }
       const target =
         operand instanceof GoFishRef ? operand.handle : (operand as GoFishNode);
-      if (target === undefined) continue;
+      if (target === undefined || claimed.has(target)) continue;
+      claimed.add(target);
       // Only claim an operand that lives within this layer's children
       // (found via an ancestor walk), other than the connector's own:
       // otherwise leave the tag for an outer `layer()` call to resolve. The

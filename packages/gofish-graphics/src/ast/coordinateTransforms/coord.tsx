@@ -1800,7 +1800,8 @@ export const coord = createNodeOperator(
     // outline around placed members does (`enclose`).
     if (operand instanceof GoFishRef)
       coordNode.placedFromRefs = (frame, axis) =>
-        operand.targetNode && planPlacement(operand.targetNode, frame, axis);
+        operand.targetNode &&
+        planPlacement(operand.targetNode, frame, axis, operand._row);
     return coordNode;
   }
 );

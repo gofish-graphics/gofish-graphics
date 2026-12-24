@@ -74,27 +74,30 @@ export const Ellipse = ({
       // Expose `dims` so resolveAliases / resolveEmbedding can author it in place
       // (same array the closures below capture). See rect.tsx / _node passes.
       args: { dims },
-      color: shapeColor(at(fill, 0), at(stroke, 0)),
+      color: (row) => shapeColor(at(fill, row), at(stroke, row)),
       paints: valuesInOrder(fill, stroke),
       strokeOverhang: outlineOverhang(stroke, strokeWidth),
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
-        _childNodes: readonly GoFishAST[]
+        _childNodes: readonly GoFishAST[],
+        _constraints,
+        row
       ) => {
         // A box placed by its center is a glyph, as a text or an image is.
         const axisSpace = (axis: 0 | 1) => {
-          const center = centerOf(dims[axis]);
+          const center = at(centerOf(dims[axis]), row);
+          const size = at(dataSize(axis), row);
           return center !== undefined
-            ? glyphAxis(center, dataSize(axis))
-            : pointOrMagnitude(dims[axis].min, dataSize(axis));
+            ? glyphAxis(center, size)
+            : pointOrMagnitude(dims[axis].min, size);
         };
         return [axisSpace(0), axisSpace(1)];
       },
       // A literal pixel size is the ellipse's own (#493), as a rect's is.
-      resolveExtent: (_ce, _cs, spaces) =>
+      resolveExtent: (_ce, _cs, spaces, _children, _constraints, row) =>
         literalBoxExtents(
           spaces,
-          [node.fixedBox(0), node.fixedBox(1)],
+          [inRow(node.fixedBox(0), row), inRow(node.fixedBox(1), row)],
           aspectRatio
         ),
       layout: (size, scales, _children, _node, _shape, row) => {

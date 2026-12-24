@@ -25,7 +25,7 @@
  * reads what the tiers of the charts inside it drew, already placed.
  *
  * A tier reads each selected node through a ref made the way `selectAll`
- * makes one (`selectNode` in `marks/resolveRefData.ts`), so it sees what a
+ * makes one (`selectMark` in `marks/resolveRefData.ts`), so it sees what a
  * hand-written `chart(selectAll(...))` tier sees: one ref per node, whose
  * `datum` is the node's rows.
  *
@@ -69,7 +69,7 @@ export type SelectionLayer<E, D> = {
    * The tier over one home: `entries` are the home's stamps, in order;
    * `inside` is what the tiers of the homes inside this one drew. Called
    * once per home, when its content is about to be wrapped. A tier reads a
-   * node through a ref made as `selectAll` makes one (`selectNode`).
+   * node through a ref made as `selectAll` makes one (`selectMark`).
    */
   draw(
     entries: E[],
