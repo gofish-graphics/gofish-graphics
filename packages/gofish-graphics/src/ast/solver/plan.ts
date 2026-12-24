@@ -695,6 +695,48 @@ export function planPlacement(
 }
 
 /**
+ * The box of each row of `target` ({@link GoFishNode.rowCount}) about
+ * `target`'s data 0, as it reads in `frame`'s frame: what
+ * {@link planPlacement} gives it, less where the mark is. For a mark that is
+ * one row that is its own box. Undefined on an axis the mark is not placed on.
+ */
+export function rowExtents(
+  target: GoFishNode,
+  frame: GoFishNode
+): (row: number) => Size<Extent | undefined> {
+  const axes = ([0, 1] as const).map(
+    (axis) => planPlacement(target, frame, axis)?.extent
+  ) as Size<Extent | undefined>;
+  if (target.rowCount === 1) return () => axes;
+  const up = new Set<GoFishNode>();
+  for (let n: GoFishNode | undefined = frame; n; n = n.parent) up.add(n);
+  // Every row is moved with its mark, so its box about the mark's data 0 is
+  // read the other way where the mark's y is, and at the σ of the first
+  // layer above the mark that solved its own (`leaving`).
+  const reads = ([0, 1] as const).map((axis) => {
+    if (axes[axis] === undefined) return undefined;
+    const turned = flips(frame, target, axis);
+    let sigma: number | undefined;
+    for (let n = target.parent; n && !up.has(n); n = n.parent)
+      if (n.isScope(axis)) {
+        sigma = n.tryGetRenderSession()?.scopes?.fixedSolve(n, axis)
+          ?.solution.sigma;
+        break;
+      }
+    const at = (v: Pwl.Value) =>
+      sigma === undefined ? v : Pwl.constant(Pwl.at(v, sigma));
+    return ({ ascent, descent }: Extent) =>
+      turned
+        ? Extent(at(descent), at(ascent))
+        : Extent(at(ascent), at(descent));
+  });
+  return (row) => {
+    const box = rowBoxOf(target, row);
+    return [reads[0]?.(box[0]!), reads[1]?.(box[1]!)];
+  };
+}
+
+/**
  * Where `target`, nested in `container`, lands in the container's own
  * frame on `axis`, by the plans from the target up to the container's
  * (`throughPlans`): its offset inside the container, which holds wherever

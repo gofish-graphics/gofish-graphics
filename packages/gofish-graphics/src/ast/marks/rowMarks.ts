@@ -62,6 +62,12 @@ export class HeldRows {
     readonly columns: Readonly<Record<string, unknown>>,
     readonly notes: readonly Diagnostic[]
   ) {}
+
+  /** `count` rows with no data of their own (labels, whose data is their
+   *  marks'). */
+  static withoutData(count: number): HeldRows {
+    return new HeldRows(new Array(count), {}, []);
+  }
 }
 
 const ROW_LEAF = Symbol("gofish.rowLeaf");

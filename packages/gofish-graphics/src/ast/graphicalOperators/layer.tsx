@@ -46,7 +46,7 @@ import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { coord } from "../coordinateTransforms/coord";
 import { bakeChildren } from "../coordinateTransforms/bake";
 import { plainItems } from "../displayList/plainItems";
-import { placedShift } from "../displayList/lowerHelpers";
+import { lowerEntries, placedShift } from "../displayList/lowerHelpers";
 import { applyFilter, displayFilter, type WithEffect } from "../drawEffect";
 import {
   createNodeOperatorSequential,
@@ -1987,8 +1987,9 @@ export const layer = createNodeOperatorSequential(
 
           // Seed the subtree bake at the box's absolute translate only — scale
           // is applied by the group below, not folded into coordinates.
-          const childItems = bakeChildren(node, [wrapTx, wrapTy]).flatMap((d) =>
-            d.node.INTERNAL_lower(childCoord, d.transform)
+          const childItems = lowerEntries(
+            bakeChildren(node, [wrapTx, wrapTy]),
+            childCoord
           );
 
           if (scaleX === 1 && scaleY === 1) return childItems;

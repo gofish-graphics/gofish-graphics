@@ -459,8 +459,9 @@ record over rows, so the modified mark holds rows too:
 - `.tooltip()` in a static drawing gives each row a `title`. In a live chart it
   records one request for the node, whose rows, keys and content are made
   for a row when they are read.
-- `.label()` keeps one label spec on the node, and the label pass seats a
-  label for each row (see [Labels](/internals/frontend/labels)).
+- `.label()` keeps one label spec on the node, and the label pass makes one label
+  node that holds a label for each row (see
+  [Labels](/internals/frontend/labels#one-label-node-for-many-rows)).
 
 A modifier with no such form gives the mark no record over rows, so the mark is
 a node per row.

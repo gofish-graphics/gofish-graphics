@@ -23,7 +23,9 @@ import {
   pathToSVGPath,
 } from "../../path";
 import { bakeChildren, bakeSubtree } from "../coordinateTransforms/bake";
-import { maxOf, minOf } from "../../util/arrays";
+import { maxOf, minOf, pushAll } from "../../util/arrays";
+import type { DisplayObject } from "../_displayObject";
+import { plainItems } from "./plainItems";
 
 /**
  * The display-list `role` of a lowered item, derived from whether it is
@@ -274,6 +276,53 @@ export const fadeItem = (
   style: { ...item.style, opacity: (item.style?.opacity ?? 1) * alpha },
 });
 
+/**
+ * Lower the entries of a bake, in order, each at its baked absolute transform.
+ *
+ * Nodes attached to one mark that holds rows (the labels of its `.label()`
+ * calls, each a node that holds a label per row) are drawn row by row of that
+ * mark, as they would be with a node per row: what belongs to one row is drawn
+ * together, over what belongs to the rows before it. `isDrawn` gives the rows
+ * of an entry to leave out, when there are any (`GoFishNode.INTERNAL_lower`).
+ */
+export const lowerEntries = (
+  entries: DisplayObject[],
+  coordinateTransform: CoordinateTransform | undefined,
+  isDrawn?: (d: DisplayObject) => ((row: number) => boolean) | undefined
+): DisplayList.PaintItem[] => {
+  const items: DisplayList.PaintItem[] = [];
+  const markOf = ({ node }: DisplayObject) =>
+    "hostOf" in node && node.hostOf(0)?.row !== undefined
+      ? node.hostOf(0)!.node
+      : undefined;
+  for (let i = 0, end; i < entries.length; i = end) {
+    const mark = markOf(entries[i]);
+    end = i + 1;
+    if (mark !== undefined)
+      while (end < entries.length && markOf(entries[end]) === mark) end++;
+    const run = entries.slice(i, end);
+    const drawn = run.map((d) =>
+      d.node.INTERNAL_lower(coordinateTransform, d.transform, isDrawn?.(d))
+    );
+    pushAll(items, drawn.length === 1 ? drawn[0] : rowByRow(run, drawn));
+  }
+  return items;
+};
+
+/** What the nodes of `run`, attached to the rows of one mark, drew, in the
+ *  order of those rows. */
+function rowByRow(
+  run: DisplayObject[],
+  drawn: DisplayList.PaintItem[][]
+): DisplayList.PaintItem[] {
+  const markRow = new Map<string | undefined, number>();
+  for (const { node } of run as { node: GoFishNode }[])
+    for (let row = 0; row < node.rowCount; row++)
+      markRow.set(node.rowId(row), node.hostOf(row)!.row!);
+  const at = (item: DisplayList.PaintItem) => markRow.get(item.id) ?? 0;
+  return drawn.flatMap(plainItems).sort((a, b) => at(a) - at(b));
+}
+
 /** Lower a boundary's children under its own translate, plus an optional
  *  extra `(dx, dy)` shift — the shared body of the simple translate-only
  *  boundaries (offset, enclose, arrow). Their subtree is flattened as the
@@ -288,8 +337,9 @@ export const lowerChildrenOffset = (
   transform: Transform | undefined,
   coordinateTransform: CoordinateTransform | undefined
 ): DisplayList.PaintItem[] =>
-  bakeChildren(node, displayTranslate(transform)).flatMap((d) =>
-    d.node.INTERNAL_lower(coordinateTransform, d.transform)
+  lowerEntries(
+    bakeChildren(node, displayTranslate(transform)),
+    coordinateTransform
   );
 
 /** What `lower` draws with `toPixel` as the pixel map of `node`'s render. */
@@ -318,6 +368,4 @@ export const lowerSubtree = (
   translate: [number, number],
   coordinateTransform: CoordinateTransform | undefined
 ): DisplayList.PaintItem[] =>
-  bakeSubtree(child, translate).flatMap((d) =>
-    d.node.INTERNAL_lower(coordinateTransform, d.transform)
-  );
+  lowerEntries(bakeSubtree(child, translate), coordinateTransform);

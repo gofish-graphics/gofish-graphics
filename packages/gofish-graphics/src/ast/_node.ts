@@ -13,6 +13,7 @@ import type { TickRow } from "./axes/thinTicks";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LateBuild } from "./legends/domainSource";
 import type { LocalSpan } from "./constraints/placementProgramLowerer";
+import { bisectLeft } from "d3-array";
 import { LayerContext } from "./marks/markResult";
 import {
   colorNames,
@@ -1464,9 +1465,12 @@ export class GoFishNode {
   /** What a mark that holds rows is made of, each row's datum among it
    *  ({@link holdRows}). */
   private _held?: HeldRows;
+  public get held(): HeldRows | undefined {
+    return this._held;
+  }
   /** Each row's laid-out box in this node's frame: its min and size on x,
    *  then on y. Undefined for one row, whose box is the node's. */
-  private _rowBoxes?: Float64Array;
+  public _rowBoxes?: Float64Array;
   /** Each row's pixel size on x and y where it is a point of its space
    *  ({@link pointSize}). Undefined where no row is, and for one row. */
   private _rowInk?: Float64Array;
@@ -1521,6 +1525,8 @@ export class GoFishNode {
   private readonly _geometryFn?: GeometryFn;
   /** Memo for {@link geometry}; cleared by every `layout()`. */
   private _geometry?: Geometry;
+  /** The shapes of its rows, by size ({@link geometry}). */
+  private _rowGeometries = new Map<string, Geometry>();
   private _children!: readonly GoFishAST[];
   private _constraints: readonly ConstraintSpec[] = [];
   /** Bumped whenever {@link children} or {@link constraints} is replaced:
@@ -1618,20 +1624,39 @@ export class GoFishNode {
   public _labels?: LabelSpec[];
   /** Where a `.label()` with no `placement` goes (see the constructor). */
   public labelPlacement?: LabelPlacement | "outline";
-  /** By row, nodes that belong to this node as a mark but live OUTSIDE its
-   *  subtree: today the label `Text`s the label pass seats for it in the tier
-   *  above (`labels/elaborate.tsx`), which stay out of the subtree so they
-   *  never inflate this node's box. Whoever takes the mark over (a
+  /** Nodes that belong to this node as a mark but live OUTSIDE its subtree:
+   *  today the labels the label pass seats for it in the tier above
+   *  (`labels/elaborate.tsx`), which stay out of the subtree so they never
+   *  inflate this node's box. Whoever takes the mark over (a
    *  `time.transition()`) takes these with it. */
-  private _attachments?: Map<number, GoFishNode[]>;
+  private _attachments?: GoFishNode[];
   /** What is attached to row `row` of this node ({@link INTERNAL_attach}). */
-  public attachments(row = 0): readonly GoFishNode[] {
-    return this._attachments?.get(row) ?? [];
+  public attachments(row = 0): readonly MarkAt[] {
+    return (this._attachments ?? []).flatMap((node) => {
+      const { rows } = node._attachedTo!;
+      if (rows === undefined) return [{ node }];
+      const at = bisectLeft(rows, row);
+      if (rows[at] !== row) return [];
+      return [node.rowCount === 1 ? { node } : { node, row: at }];
+    });
   }
   /** The mark this node is attached to (the inverse of `_attachments`), set
    *  by {@link INTERNAL_attach}. An attached label paints under its mark's
-   *  animation (see {@link INTERNAL_animate}). */
-  public _attachedTo?: MarkAt;
+   *  animation (see {@link INTERNAL_animate}). `rows` is, for each row of
+   *  this node, the row of the mark it belongs to, when the mark holds
+   *  several. */
+  private _attachedTo?: { node: GoFishNode; rows?: Uint32Array };
+  /** The mark row `row` of this node is attached to, or, with no `row`, the
+   *  mark the whole node is. */
+  public hostOf(row?: number): MarkAt | undefined {
+    const host = this._attachedTo;
+    if (host === undefined) return undefined;
+    const own = row ?? (this.rowCount === 1 ? 0 : undefined);
+    return {
+      node: host.node,
+      row: own === undefined ? undefined : host.rows?.[own],
+    };
+  }
   /** Paint-time animation, by row (see {@link INTERNAL_animate}); undefined on
    *  the static path. */
   public __gfAnimate?: (AnimationRule | undefined)[];
@@ -1936,6 +1961,7 @@ export class GoFishNode {
    * the mark where it is drawn. Callable once the node is laid out.
    */
   public drawInterior?: (p: [number, number]) => [number, number];
+  private readonly _rowGiven?: () => unknown;
   constructor(
     {
       key,
@@ -1954,6 +1980,7 @@ export class GoFishNode {
       labelPlacement,
       shearAxis,
       drawnThrough,
+      rowGiven,
     }: {
       key?: string;
       type: string;
@@ -1985,6 +2012,10 @@ export class GoFishNode {
       shearAxis?: 0 | 1;
       /** See {@link GoFishNode.drawnThrough}. */
       drawnThrough?: boolean;
+      /** What the layout of its rows reads besides the rows and what every
+       *  layout is given ({@link GoFishNode.rowCount}): a label's reads the
+       *  boxes of its mark. */
+      rowGiven?: () => unknown;
     },
     children: GoFishAST[]
   ) {
@@ -2016,6 +2047,7 @@ export class GoFishNode {
     this.labelPlacement = labelPlacement;
     this.shearAxis = shearAxis;
     this.drawnThrough = drawnThrough ?? false;
+    this._rowGiven = rowGiven;
   }
 
   /** This node's sharing plan: its rule ({@link ResolveSharing}) applied to
@@ -4732,6 +4764,7 @@ export class GoFishNode {
     if (this.rowCount > 1)
       this.joinRows(layRow, { size, scales: oriented, direction, fitted });
     this._geometry = undefined;
+    this._rowGeometries.clear();
     this._paintedStyles = [];
 
     // Seed the per-axis ledger from this node's own layout: the `size` is
@@ -4815,6 +4848,7 @@ export class GoFishNode {
         dims: statedDims(this),
         pointSize: this.pointSize,
         units: [this.measuredIn(0), this.measuredIn(1)],
+        read: this._rowGiven?.(),
       },
       () => this.rowBoxes(layRow)
     );
@@ -4844,13 +4878,16 @@ export class GoFishNode {
       const { dims, transform, ink } = layRow(row);
       for (const axis of [0, 1] as const) {
         const { min, size } = dims[axis];
-        const at = transform.translate[axis];
-        if (at === undefined || min === undefined || size === undefined)
+        const [at, from] = [transform.translate[axis], origin[axis]];
+        // A node something else places (a label) has no origin yet, which
+        // its rows then share.
+        const shift = at === from ? 0 : at! - from!;
+        if (Number.isNaN(shift) || min === undefined || size === undefined)
           throw new Error(
             `[gofish] ${this.type}: a mark that holds rows places each by ` +
               `its own data, but row ${row} has no place on axis ${axis}.`
           );
-        const start = min + (at - origin[axis]!);
+        const start = min + shift;
         boxes[4 * row + 2 * axis] = start;
         boxes[4 * row + 2 * axis + 1] = size;
         lo[axis] = Math.min(lo[axis], start);
@@ -4867,6 +4904,31 @@ export class GoFishNode {
   }
 
   /**
+   * Put each row this node holds in a box of its parent's frame, in pixels:
+   * its min and size on x, then on y, a row after a row. A step that places a node
+   * after the solve writes its place so (the label chooser).
+   */
+  public seatRows(boxes: Float64Array): void {
+    this._rowBoxes = this.rowCount > 1 ? boxes : undefined;
+    this._geometry = undefined;
+    for (const axis of [0, 1] as const) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = 2 * axis; i < boxes.length; i += 4) {
+        lo = Math.min(lo, boxes[i]);
+        hi = Math.max(hi, boxes[i] + boxes[i + 1]);
+      }
+      const size = this.rowCount > 1 ? hi - lo : boxes[2 * axis + 1];
+      this.intrinsicDims![axis] = {
+        ...this.intrinsicDims![axis],
+        min: lo,
+        size,
+      };
+      this._pinAnchor(axis, "baseline", 0);
+    }
+  }
+
+  /**
    * This node's shape in its LOCAL layout frame (see {@link GeometryFn}),
    * computed on first call after layout and memoized until the next layout.
    * Geometry exists only after layout; a sizing-time form is #967. With a
@@ -4878,8 +4940,18 @@ export class GoFishNode {
       throw new Error(
         `[gofish] geometry() called on ${this.type} before it was laid out`
       );
-    if (row !== undefined && this.rowCount > 1)
-      return this.shapeIn(this.rowAlone(row).box!);
+    if (row !== undefined && this.rowCount > 1) {
+      // About its own origin, a row's shape is told by its size.
+      const boxes = this._rowBoxes!;
+      const size = `${boxes[4 * row + 1]},${boxes[4 * row + 3]}`;
+      let shape = this._rowGeometries.get(size);
+      if (shape === undefined)
+        this._rowGeometries.set(
+          size,
+          (shape = this.shapeIn(this.rowAlone(row).box!))
+        );
+      return shape;
+    }
     return (this._geometry ??= this.geometryOf((row) =>
       this.localRowDims(row)
     ));
@@ -5409,16 +5481,32 @@ export class GoFishNode {
    *  leaving some out ({@link INTERNAL_lower}). */
   private paintedRows(isDrawn?: (row: number) => boolean): readonly number[] {
     const silent = this._silentRows;
-    const hidden = this.underComposite() ? undefined : this._hiddenRows;
+    const hides = this.hidesRows() && !this.underComposite();
     const all = this.rowsInOrder();
-    return silent === undefined && hidden === undefined && isDrawn === undefined
+    return silent === undefined && !hides && isDrawn === undefined
       ? all
       : all.filter(
           (row) =>
             silent?.has(row) !== true &&
-            hidden?.has(row) !== true &&
+            !(hides && this.rowHidden(row)) &&
             isDrawn?.(row) !== false
         );
+  }
+
+  /** Whether `.hidden()` hides row `row` of this node, itself or by the row
+   *  of the mark it is attached to. */
+  private rowHidden(row: number): boolean {
+    if (this._hiddenRows?.has(row)) return true;
+    const host = this.hostOf(row);
+    return host?.row !== undefined && host.node.rowHidden(host.row);
+  }
+
+  /** Whether some rows may be hidden ({@link rowHidden}). */
+  private hidesRows(): boolean {
+    return (
+      this._hiddenRows !== undefined ||
+      this._attachedTo?.node.hidesRows() === true
+    );
   }
 
   /** The rows of this node in paint order: by the z-order of each
@@ -5466,8 +5554,16 @@ export class GoFishNode {
     // Lowered as `INTERNAL_lower` lowers, ids and live channels included,
     // but without the visibility rule: the node painting the copy owns when
     // it shows.
-    return (transform, toPixel) => {
+    return (at, toPixel) => {
       if (!own) return [];
+      // One row is placed by its own origin, which is `rowOrigin` in the
+      // node's frame, where the row draws.
+      let transform = at;
+      if (row !== undefined && this.rowCount > 1) {
+        const [x, y] = displayTranslate(at);
+        const origin = this.rowOrigin(row);
+        transform = { translate: [x - origin[0], y - origin[1]] };
+      }
       const pageBox = this.pageBox(transform, toPixel, undefined);
       return this.filtered(
         this.lowerWith(
@@ -5528,14 +5624,12 @@ export class GoFishNode {
    * directions: `this._attachments` lists it, and `node._attachedTo` names
    * this node, and which of its rows when it holds several. Whoever takes the
    * mark over (a `time.transition()`) takes its attachments with it, and an
-   * attachment paints under its mark's animation.
+   * attachment paints under its mark's animation. `rows` is, for each row of
+   * `node`, the row of this node it belongs to.
    */
-  public INTERNAL_attach(node: GoFishNode, row?: number): void {
-    const all = (this._attachments ??= new Map());
-    const here = all.get(row ?? 0);
-    if (here === undefined) all.set(row ?? 0, [node]);
-    else here.push(node);
-    node._attachedTo = { node: this, row };
+  public INTERNAL_attach(node: GoFishNode, rows?: Uint32Array): void {
+    (this._attachments ??= []).push(node);
+    node._attachedTo = { node: this, rows };
   }
 
   /**
@@ -5713,13 +5807,13 @@ export class GoFishNode {
     // Paint-time animation (see `INTERNAL_animate`): this node's own rule, or
     // the rule of the mark it is attached to. A taken-over drawing skips it:
     // its new owner decides how it shows.
-    const host = this._attachedTo;
     const rules = withVisibility
-      ? (this.__gfAnimate ?? host?.node.__gfAnimate)
+      ? (this.__gfAnimate ?? this._attachedTo?.node.__gfAnimate)
       : undefined;
     const [tx, ty] = displayTranslate(transform);
     const direction = this.yFrame.direction;
     const liveChannels = this.__gfLive;
+    const hides = withVisibility && this.hidesRows();
     // An animation rule and a live channel are read per row, a hidden row is
     // among `rows` only where a compositor reads its shape, and a node made
     // to draw nothing (`INTERNAL_emitNothing`) has another lowering.
@@ -5727,7 +5821,7 @@ export class GoFishNode {
       lower === this._ownLower &&
       rules === undefined &&
       liveChannels === undefined &&
-      !(withVisibility && rows.some((row) => this._hiddenRows?.has(row)))
+      !(hides && rows.some((row) => this.rowHidden(row)))
         ? this.lowerTogether(
             transform,
             toPixel,
@@ -5798,8 +5892,7 @@ export class GoFishNode {
       this._paintedStyles[row] ??= own
         .map((item) => (item.kind === "rows" ? undefined : item.style))
         .find((s) => s?.fill !== undefined || s?.stroke !== undefined);
-      if (withVisibility && this._hiddenRows?.has(row))
-        markShapeOnly(plainItems(drawn));
+      if (hides && this.rowHidden(row)) markShapeOnly(plainItems(drawn));
       const title = this.title?.(row);
       if (title !== undefined)
         for (const item of own.length > 0 ? own : drawn)
@@ -5826,7 +5919,9 @@ export class GoFishNode {
       const role = this.__gfAnimate ? "host" : "rider";
       // Each row is a mark of its own, which grows from its own baseline.
       starts.forEach((start, i) =>
-        rules[role === "host" ? rows[i] : (host!.row ?? 0)]?.paint(
+        rules[
+          role === "host" ? rows[i] : (this.hostOf(rows[i])!.row ?? 0)
+        ]?.paint(
           plain.slice(start, starts[i + 1]),
           { transform: this.rowTransform(transform, rows[i]), toPixel },
           this,
@@ -6207,16 +6302,17 @@ export class GoFishNode {
    * attached to (a label's). Never painting is the node's own: a blank's
    * label shows unless the blank is `.hidden()`. A hidden flag at or above
    * the compositor is the compositor's own to answer for: the compositor
-   * draws nothing, or is itself a shape.
+   * draws nothing, or is itself a shape. With a `row`, it is how that row
+   * draws ({@link rowCount}).
    */
-  public visibility(): "shown" | "shape" | "none" {
+  public visibility(row?: number): "shown" | "shape" | "none" {
     if (this._neverPaints) return this.underComposite() ? "shape" : "none";
-    for (const { node, row } of this.paintAncestors())
+    for (const at of this.paintAncestors(row))
       if (
-        node._hidden ||
-        (row === undefined
-          ? node._hiddenRows?.size === node.rowCount
-          : node._hiddenRows?.has(row))
+        at.node._hidden ||
+        (at.row === undefined
+          ? at.node._hiddenRows?.size === at.node.rowCount
+          : at.node._hiddenRows?.has(at.row))
       )
         return this.underComposite() ? "shape" : "none";
     return "shown";
@@ -6238,7 +6334,7 @@ export class GoFishNode {
     yield { node: this, row };
     for (let n: GoFishNode | undefined = this; n; n = n.parent) {
       if (n !== this) yield { node: n };
-      const host = n._attachedTo;
+      const host = n.hostOf(n === this ? row : undefined);
       if (host) yield* host.node.paintAncestors(host.row);
       if (n.parent && COMPOSITE_TYPES.has(n.parent.type)) return;
     }

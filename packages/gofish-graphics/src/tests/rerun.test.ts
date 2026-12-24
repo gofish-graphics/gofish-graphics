@@ -424,6 +424,36 @@ const specs: Record<string, Spec> = {
       ]),
     values: groups,
   },
+  "labels of many rows, by the chooser and beside their marks": {
+    spec: (input) =>
+      layer([
+        chart(many)
+          .flow(at())
+          .mark(
+            circle({ r: 2, fill: "k" })
+              .label("id")
+              .label("k", { placement: "outset-right" })
+          ),
+        chart(some)
+          .flow(
+            filter((r: Row) => r.k === input()),
+            at()
+          )
+          .mark(circle({ r: 5, stroke: "k", fill: "none" })),
+      ]),
+    values: groups,
+  },
+  "labels whose marks and texts read the input": {
+    spec: (input) =>
+      chart(many.slice(0, 400))
+        .flow(at())
+        .mark(
+          circle({ r: (r: Row) => (r.k === input() ? 6 : 2), fill: "k" }).label(
+            (d: Row[]) => (d[0].k === input() ? `row ${d[0].id}` : undefined)
+          )
+        ),
+    values: groups,
+  },
   "one mark and one list twice": {
     spec: (input) => {
       const dot = circle({ r: 2, fill: "k" });

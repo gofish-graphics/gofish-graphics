@@ -6,15 +6,24 @@ import { autoLabelColorForStyle, type LabelBackdrop } from "./autoLabelColor";
 import { pitch } from "../../families/spacing";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
-import { GoFishRef, marksOf, type MarkAt } from "../_ref";
-import { LabelText, type LabelMove, type LabelNode } from "./labelNode";
-import { Constraint } from "../constraints";
-import type { AlignAnchor } from "../constraints/shared";
-import { placedOutlines, type Outline } from "../geometry";
+import type { GoFishRef } from "../_ref";
+import {
+  LabelText,
+  labelTexts,
+  type LabelMove,
+  type LabelNode,
+  type LabelTexts,
+} from "./labelNode";
+import { Constraint, type ConstraintSpec } from "../constraints";
+import type { Axis, ConstraintRef } from "../constraints/shared";
+import { HeldRows } from "../marks/rowMarks";
+import { step } from "../../interaction/steps";
+import type { Outline } from "../geometry";
 import { pointInRing } from "../geometry/plane";
 import {
   createLabelPlaceConstraint,
-  LABEL_TOLERANCE,
+  PlacedOutlines,
+  rowPlaceables,
   type LabelPlaceItem,
 } from "./placeStep";
 import { avoidedRefs } from "../nodeRefs";
@@ -22,13 +31,8 @@ import type { Placement } from "../../families/placement";
 import { DEFAULT_STYLE } from "../roles";
 import type { DrawnTier, SelectionLayer } from "../selectionLayer";
 import { selectMark } from "../marks/resolveRefData";
-import { Frontend } from "gofish-ir";
-import {
-  inCoordinateSpace,
-  orientSide,
-  wrapperDirection,
-  type AxisDirection,
-} from "../axisDirection";
+import { Frontend, type DisplayList } from "gofish-ir";
+import { inCoordinateSpace, wrapperDirection } from "../axisDirection";
 import {
   type LabelPlacement,
   type LabelPosition,
@@ -63,30 +67,31 @@ import { pushAll } from "../../util/arrays";
 const DEFAULT_OFFSET = 6; // tuned down from the old 10px baseOffset now that the offset is real layout space
 
 /**
- * Whether a placed label sits inside its mark: its center is inside one of
- * the mark's filled closed outlines. Inside an unfilled one, the page shows
- * through, so the label is read as outside. Both are read in the label layer's frame: the
- * label's own box, and the mark through its `ref()` stand-in (a sibling of
- * the label), in pixels. A label inside a coordinate space is placed on the
- * page against the mark's drawing, which knows whether it landed inside it
- * (`onPage`, from `placeOnPage` in `labelNode.tsx`); its laid-out box is not
- * where it is drawn.
+ * Whether label `row` of `label`, placed, sits inside the row `markRow` of its
+ * mark: its center is inside one of the mark's filled closed outlines. Inside
+ * an unfilled one, the page shows through, so the label is read as outside.
+ * Both are read in the label layer's frame: the label's own box, and the mark
+ * through its `ref()` stand-in (a sibling of the label), in pixels. A label
+ * inside a coordinate space is placed on the page against the mark's drawing,
+ * which knows whether it landed inside it (`onPage`, from `placeOnPage` in
+ * `labelNode.tsx`); its laid-out box is not where it is drawn.
  */
 function sitsInside(
   label: GoFishNode,
+  row: number,
   target: GoFishRef,
+  markRow: number,
   onPage: boolean | undefined
 ): boolean {
+  const mark = PlacedOutlines.of(rowPlaceables(target)(markRow));
   // A mark with no filled region (a line) has no inside.
-  if (!target.geometry().outline(LABEL_TOLERANCE).some(filledRegion))
-    return false;
+  if (!mark.local.some(filledRegion)) return false;
   if (onPage !== undefined) return onPage;
-  const d = label.dims;
+  const d = label.rowDims(row);
   if (d[0].center === undefined || d[1].center === undefined) return false;
   const c: [number, number] = [d[0].center, d[1].center];
-  return placedOutlines(target, LABEL_TOLERANCE).some(
-    (o) => filledRegion(o) && insideOutline(c, o)
-  );
+  if (mark.farFrom(c)) return false;
+  return mark.outlines.some((o) => filledRegion(o) && insideOutline(c, o));
 }
 
 const filledRegion = (o: Outline) => o.closed && o.filled;
@@ -110,18 +115,34 @@ function insideOutline(c: [number, number], o: Outline): boolean {
  * position, so a `"center"` label on a C-shaped polygon, whose box center is
  * outside the shape, is colored for the page.
  */
-const autoLabelColor =
-  ({ node, row }: MarkAt, stand: GoFishRef) =>
-  (
+function autoLabelColor(
+  mark: GoFishNode,
+  stand: GoFishRef,
+  rows?: Uint32Array
+) {
+  // Marks of one color share their painted style, so each is read once. The
+  // labels of one call draw the same paint behind their glyphs.
+  const picked = [false, true].map(
+    () => new Map<DisplayList.Style | undefined, string>()
+  );
+  return (
     label: GoFishNode,
+    row: number,
     backdrop: LabelBackdrop,
     onPage: boolean | undefined
-  ): string =>
-    autoLabelColorForStyle(
-      describedNode(node).paintedStyle(row),
-      sitsInside(label, stand, onPage),
-      backdrop
-    );
+  ): string => {
+    const style = describedNode(mark).paintedStyle(rows?.[row]);
+    const inside = sitsInside(label, row, stand, rows?.[row] ?? 0, onPage);
+    const colors = picked[inside ? 1 : 0];
+    let color = colors.get(style);
+    if (color === undefined)
+      colors.set(
+        style,
+        (color = autoLabelColorForStyle(style, inside, backdrop))
+      );
+    return color;
+  };
+}
 
 /** Is this placement a `Placement` strategy (not a position string)? */
 const isPlacement = (p: unknown): p is Placement =>
@@ -212,176 +233,151 @@ function resolveLabelTargets(node: GoFishNode): void {
 }
 
 /**
- * Which bbox anchor of the TARGET corresponds to a given visual edge, in the
- * axis order of the frame the label constraints run in (`yDirection`, that
- * frame's y direction). x always runs with the pixels, so `left` is
- * `"start"` and `right` is `"end"`; `top`/`bottom` are the screen's start
- * and end edges read through the y direction (`orientSide`).
- */
-function edgeAnchor(
-  edge: "top" | "bottom" | "left" | "right",
-  yDirection: AxisDirection
-): AlignAnchor {
-  switch (edge) {
-    case "right":
-      return "end";
-    case "left":
-      return "start";
-    case "top":
-      return orientSide("start", yDirection);
-    case "bottom":
-      return orientSide("end", yDirection);
-  }
-}
-
-/**
- * Map a `LabelAlignment` (the label option's cross-axis token) to the
- * `AlignAnchor` used to align the label against its target's bbox. Per
- * `LabelPosition`'s documented semantics `start` is the left or the top of
- * the screen and `end` the right or the bottom, so on a `left`/`right` edge
- * (cross axis y) it reads through the y direction, as {@link edgeAnchor}
- * does.
- */
-function crossAlignAnchor(
-  edge: "top" | "bottom" | "left" | "right",
-  align: "start" | "center" | "end",
-  yDirection: AxisDirection
-): AlignAnchor {
-  if (align === "center") return "middle";
-  const yCross = edge === "left" || edge === "right";
-  return orientSide(align, yCross ? yDirection : 1);
-}
-
-/** `anchor === "end"` (bbox max) pads INWARD with a negative pitch; `"start"`
- *  (bbox min) pads inward with a positive one. Shared by the inset main- and
- *  cross-axis fixed-pitch distributes below. */
-const inwardSpacing = (anchor: AlignAnchor, offset: number): number =>
-  anchor === "end" ? -offset : offset;
-
-/**
- * Build the constraints that place one label `Text` relative to its target's
- * `ref()` stand-in, from the label's parsed `LabelPosition`. Mirrors the pixel
- * semantics of the old `calculateLabelOffset`/`getLabelTextAnchor` as closely
- * as the constraint vocabulary allows (a few px of anchor-vs-bbox drift is
- * expected and acceptable). `yDirection` is the y direction of the frame the
- * constraints run in (see `edgeAnchor`'s doc comment).
- */
-function buildLabelConstraints(
-  positionStr: LabelPosition,
-  offsetOpt: number | undefined,
-  refRef: any,
-  textRef: any,
-  yDirection: AxisDirection
-): any[] {
-  if (positionStr === "center") {
-    return [Constraint.align({ x: "middle", y: "middle" }, [textRef, refRef])];
-  }
-
-  const { side, edge: rawEdge, align } = parseLabelPosition(positionStr);
-  const edge = rawEdge ?? "top";
-  const offset = offsetOpt ?? DEFAULT_OFFSET;
-  const dir: "x" | "y" = edge === "left" || edge === "right" ? "x" : "y";
-  const crossDim: "x" | "y" = dir === "x" ? "y" : "x";
-  const mainAnchor = edgeAnchor(edge, yDirection);
-  const cs: any[] = [];
-
-  if (side === "outset") {
-    // Main axis: the label sits just past the target's outer edge, flush with
-    // a `spacing` gap (edge-mode distribute — the default). The label goes on
-    // whichever side of the ref is further from center along `mainAnchor`.
-    const order = mainAnchor === "end" ? [refRef, textRef] : [textRef, refRef];
-    cs.push(Constraint.distribute({ dir, spacing: offset }, order));
-    // Cross axis: a plain bbox-edge align (no gap) — the label's edge sits
-    // flush with the target's edge, matching the old "full half-extent, no
-    // baseOffset" pixel math for outset alignment.
-    const anchor = crossAlignAnchor(edge, align, yDirection);
-    cs.push(Constraint.align({ [crossDim]: anchor } as any, [textRef, refRef]));
-  } else {
-    // inset: a pitch distribute (PR #762) relates the SAME point on both
-    // nodes with `spacing` as a constant inward pitch — the label sits just
-    // inside the target's edge by `offset` px (flush would be spacing 0).
-    cs.push(
-      Constraint.distribute(
-        {
-          dir,
-          spacing: pitch(inwardSpacing(mainAnchor, offset), { at: mainAnchor }),
-        },
-        [refRef, textRef]
-      )
-    );
-    if (align === "center") {
-      cs.push(
-        Constraint.align({ [crossDim]: "middle" } as any, [textRef, refRef])
-      );
-    } else {
-      const crossAnchor = crossAlignAnchor(edge, align, yDirection);
-      cs.push(
-        Constraint.distribute(
-          {
-            dir: crossDim,
-            spacing: pitch(inwardSpacing(crossAnchor, offset), {
-              at: crossAnchor,
-            }),
-          },
-          [refRef, textRef]
-        )
-      );
-    }
-  }
-  return cs;
-}
-
-/**
- * The moves a label at a position string takes inside a coordinate space
- * (`placeOnPage`): the sides `buildLabelConstraints` seats it against, each
- * as a direction of the frame the label is laid out in, with the same gaps.
- * Past the edge the position names, by `offset`, for an outset label, or
- * `offset` inside it for an inset one; on the cross axis, flush with the
- * side `align` names for an outset label, or `offset` inside it for an inset
- * one, and nothing for `"center"`. Through the identity the label lands
- * where those constraints seat it. `yDirection` is the y direction of the
- * constraints' frame; the label's frame (the one a coordinate transform
- * reads) runs y down.
+ * The sides of its mark a label at a position string sits against
+ * (`LabelMove`): past the edge the position names, by `offset`, for an outset
+ * label, or `offset` inside it for an inset one; on the other axis, flush
+ * with the side `align` names for an outset label, or `offset` inside it for
+ * an inset one, and none for `"center"`, which centers it there. A side is
+ * one of the screen, so `"start"` is the left or the top.
  */
 function labelMoves(
   positionStr: LabelPosition,
-  offsetOpt: number | undefined,
-  yDirection: AxisDirection
+  offset: number = DEFAULT_OFFSET
 ): LabelMove[] {
   if (positionStr === "center") return [];
-  const { side, edge: rawEdge, align } = parseLabelPosition(positionStr);
-  const edge = rawEdge ?? "top";
-  const offset = offsetOpt ?? DEFAULT_OFFSET;
-  const main = edge === "left" || edge === "right" ? 0 : 1;
-  // A side in the constraints' axis order, as a direction of the frame.
-  const toward = (axis: number, anchor: AlignAnchor): [number, number] => {
-    const s = anchor === "end" ? 1 : -1;
-    return axis === 0 ? [s, 0] : [0, s * yDirection];
-  };
-  const moves: LabelMove[] = [
-    {
-      dir: toward(main, edgeAnchor(edge, yDirection)),
-      outside: side === "outset",
-      gap: offset,
-    },
-  ];
-  if (align !== "center")
+  const { side, edge, align } = parseLabelPosition(positionStr);
+  const outside = side === "outset";
+  const [dir, across] = EDGE_DIRECTIONS[edge ?? "top"];
+  const moves: LabelMove[] = [{ dir, outside, gap: offset }];
+  if (align !== "center") {
+    const [x, y] = across;
     moves.push({
-      dir: toward(1 - main, crossAlignAnchor(edge, align, yDirection)),
+      dir: align === "end" ? [x, y] : [-x, -y],
       outside: false,
-      gap: side === "outset" ? 0 : offset,
+      gap: outside ? 0 : offset,
     });
+  }
   return moves;
 }
 
-/** A label the pass seats: one spec on one target, at its placement: a
- *  position string, a `Placement` strategy, or `"outline"`, a default the
- *  chooser reads from the target's outline (see `GoFishNode.labelPlacement`). */
+/** Each edge as a direction in pixels, and the direction along it from its
+ *  `"start"` to its `"end"`. */
+const EDGE_DIRECTIONS = {
+  top: [
+    [0, -1],
+    [1, 0],
+  ],
+  bottom: [
+    [0, 1],
+    [1, 0],
+  ],
+  left: [
+    [-1, 0],
+    [0, 1],
+  ],
+  right: [
+    [1, 0],
+    [0, 1],
+  ],
+} as const;
+
+/**
+ * The constraints that place the labels of one call on one mark, `text`, at a
+ * position string: they relate the label node's origin to its mark's, which
+ * `stand` has (the label node lays its labels out about it, `labelNode.tsx`).
+ *
+ * The relation on an axis says what the labels are there. Where a label sits
+ * at a distance from an edge of its mark, a distribute keeps that distance,
+ * and the label is beside the plot (dressing). Where it sits at the mark's
+ * middle, or flush with its edge, an align puts it at the mark's place, so it
+ * is part of what the mark is part of (`alignedParts` in `layer.tsx`).
+ */
+function relateToMark(
+  position: LabelPosition,
+  stand: ConstraintRef,
+  text: ConstraintRef
+): ConstraintSpec[] {
+  const { side, edge, align } = parseLabelPosition(position);
+  const main: Axis = edge === "left" || edge === "right" ? "x" : "y";
+  const apart: Axis[] =
+    position === "center"
+      ? []
+      : side === "inset" && align !== "center"
+        ? ["x", "y"]
+        : [main];
+  const flush = (["x", "y"] as const).filter((axis) => !apart.includes(axis));
+  return [
+    ...apart.map((dir) =>
+      Constraint.distribute({ dir, spacing: pitch(0, { at: "baseline" }) }, [
+        stand,
+        text,
+      ])
+    ),
+    ...(flush.length === 0
+      ? []
+      : [
+          Constraint.align(
+            Object.fromEntries(flush.map((axis) => [axis, "baseline"])),
+            [text, stand]
+          ),
+        ]),
+  ];
+}
+
+/** The labels of one call on one mark, a node that holds one row or several, at
+ *  their placement: a position string, a `Placement` strategy, or
+ *  `"outline"`, a default the chooser reads from the target's outline (see
+ *  `GoFishNode.labelPlacement`). */
 type LabelPair = {
-  target: MarkAt;
+  target: GoFishNode;
   spec: LabelSpec;
   placement: LabelPlacement | "outline";
 };
+
+/** The texts of a call's labels on one mark, and, when the mark holds
+ *  several rows, the row each is for: a row whose accessor gives no text has
+ *  no label. */
+class CallTexts {
+  readonly held: HeldRows;
+  constructor(
+    readonly texts: LabelTexts,
+    readonly rows: Uint32Array | undefined
+  ) {
+    this.held = HeldRows.withoutData(texts.text.length);
+  }
+}
+
+/** The {@link CallTexts} of `spec` on `node`, undefined when no row has a
+ *  text. */
+function callTexts(node: GoFishNode, spec: LabelSpec): CallTexts | undefined {
+  // In the data label style of the scopes of the mark it labels, the
+  // label's own `font` filled in over it.
+  const font = node.font(spec.font, DEFAULT_STYLE.dataLabel, ".label(): font");
+  const read = (): CallTexts | undefined => {
+    const text: string[] = [];
+    const rows: number[] = [];
+    for (let row = 0; row < node.rowCount; row++) {
+      const own = resolveLabelText(spec.accessor, node.rowDatum(row));
+      if (!own) continue; // empty/null accessor result: no label
+      text.push(own);
+      rows.push(row);
+    }
+    if (text.length === 0) return undefined;
+    return new CallTexts(
+      labelTexts(text, font),
+      node.rowCount === 1 ? undefined : Uint32Array.from(rows)
+    );
+  };
+  return node.held === undefined
+    ? read()
+    : step(
+        node.tryGetRenderSession()?.steps,
+        node.held,
+        "label",
+        [spec.accessor, font],
+        read
+      );
+}
 
 /** Whether a placement is made by the chooser after the solve (a `Placement`
  *  strategy, or a default read from the outline) rather than by the solve
@@ -391,11 +387,11 @@ const isChosen = (p: LabelPlacement | "outline"): p is Placement | "outline" =>
 
 /**
  * The label tier over one home (`labelLayer`'s `draw`): per label pair, a
- * ref to its target, made as a selection makes one (`selectMark`), and a label,
- * in order, beside the home's content. A label's text is its accessor over
- * the target's rows, the ref's `datum`. A label at a position string is
- * placed by the solve, by the constraints `buildLabelConstraints` derives
- * from it; a label the chooser places is placed after the solve, by one
+ * ref to its target and a label node, in order, beside the home's content. The
+ * node holds a label for each row of the target that has a text, its accessor
+ * over that row's data. Labels at a position string are
+ * placed by the solve, by the constraints `relateToMark` derives
+ * from it; labels the chooser places are placed after the solve, by one
  * `labelPlace` constraint over all of them, which also keeps them off the
  * labels at a position string and the labels of the charts inside the home
  * (`inside`, placed before it, read through refs). It draws every label it
@@ -405,8 +401,8 @@ function drawLabels(
   pairs: LabelPair[],
   { home, inside }: { home: GoFishNode; inside: LabelNode[][] }
 ): DrawnTier<LabelNode[]> {
-  // The label constraints run in the wrapper's axis order, which is the
-  // wrapped node's: the wrapper's spaces are the node's.
+  // The chooser reads the area it is given in the wrapper's axis order,
+  // which is the wrapped node's: the wrapper's spaces are the node's.
   const yDirection = wrapperDirection(home);
   // Inside a coordinate space a label is drawn on the page against what its
   // mark drew (`placeOnPage`), by its moves, not where the layout seats it:
@@ -417,73 +413,56 @@ function drawLabels(
   const onPage = home.parent !== undefined && inCoordinateSpace(home.parent);
   const seated: LabelNode[] = [];
   const refs: GoFishAST[] = [];
-  const texts: GoFishNode[] = [];
   // Labels at a position string, placed by the solve.
   const fixed: {
     stand: GoFishAST;
-    text: GoFishNode;
     position: LabelPosition;
-    offset?: number;
     label: LabelNode;
   }[] = [];
   // Labels the chooser places after the solve.
   const placed: {
     stand: GoFishAST;
-    text: GoFishNode;
     avoid: GoFishAST[];
     spec: LabelSpec;
     placement: Placement | "outline";
-    node: ReturnType<typeof LabelText>;
+    label: LabelNode;
+    rows: Uint32Array | undefined;
   }[] = [];
   // The nodes each call keeps off, read through refs made once per call.
   const avoided = new Map<unknown, GoFishAST[]>();
 
   for (const { target, spec, placement } of pairs) {
-    // The target's rows, which its ref reads (`GoFishRef.datum`). The ref
-    // is made only for a label that has a text.
-    const { node, row } = target;
-    const text = resolveLabelText(spec.accessor, node.rowDatum(row ?? 0));
-    if (!text) continue; // empty/null accessor result: skip this spec
+    const call = callTexts(target, spec);
+    if (call === undefined) continue;
+    const { texts, rows, held } = call;
 
-    const stand = selectMark(target);
+    const stand = selectMark({ node: target });
     refs.push(stand);
 
-    const label = LabelText({
-      text,
-      // In the data label style of the scopes of the mark it labels, the
-      // label's own `font` filled in over it.
-      font: node.font(spec.font, DEFAULT_STYLE.dataLabel, ".label(): font"),
-      fill: spec.color ?? autoLabelColor(target, stand),
+    const chosen = isChosen(placement);
+    const auto = autoLabelColor(target, stand, rows);
+    const label: LabelNode = LabelText({
+      texts,
+      fill: spec.color ?? ((...at) => auto(label.node, ...at)),
       rotate: spec.rotate,
       halo: spec.halo,
       background: spec.background,
       mark: {
-        get dims() {
-          return stand.dims;
-        },
-        node,
-        row,
+        ref: stand,
+        rows,
+        moves: chosen ? undefined : labelMoves(placement, spec.offset),
+        onPage: onPage && !chosen,
       },
-      moves:
-        onPage && !isChosen(placement)
-          ? labelMoves(placement, spec.offset, yDirection)
-          : undefined,
     });
-    texts.push(label.node);
+    if (texts.text.length > 1) label.node.holdRows(held);
     seated.push(label);
     // The label is part of its target as a mark, though it lives out of
     // the target's subtree; record that, so whatever takes the mark over
     // (a `time.transition()`) takes the label with it, and the label
     // paints under its mark's build-in animation.
-    node.INTERNAL_attach(label.node, row);
-    if (!isChosen(placement)) {
-      fixed.push({
-        stand,
-        text: label.node,
-        position: onPage ? "center" : placement,
-        offset: spec.offset,
-        label,
-      });
+    target.INTERNAL_attach(label.node, rows);
+    if (!chosen) {
+      fixed.push({ stand, position: onPage ? "center" : placement, label });
       continue;
     }
     // The chooser places it after the solve, so the claim walk cannot
@@ -501,24 +480,17 @@ function drawLabels(
       pushAll(refs, avoid);
       avoided.set(spec.group, avoid);
     }
-    placed.push({
-      stand,
-      text: label.node,
-      avoid,
-      spec,
-      placement,
-      node: label,
-    });
+    placed.push({ stand, avoid, spec, placement, label, rows });
   }
   // The labels of the charts inside, which the chooser keeps its labels
   // off as it does those at a position string here.
   const insideStands =
     placed.length === 0
       ? []
-      : inside.flat().map((t) => {
-          const stand = selectMark({ node: t.node });
+      : inside.flat().map((label) => {
+          const stand = selectMark({ node: label.node });
           refs.push(stand);
-          return { node: stand as GoFishAST, label: t };
+          return { node: stand as GoFishAST, label };
         });
 
   // The home's content is seated at its own origin first (`wrapRing`), so
@@ -527,10 +499,10 @@ function drawLabels(
   // solve.
   return {
     drawn: seated,
-    nodes: [...refs, ...texts] as GoFishNode[],
+    nodes: [...refs, ...seated.map(({ node }) => node)] as GoFishNode[],
     constraints: (at) => [
-      ...fixed.flatMap(({ stand, text, position, offset }) =>
-        buildLabelConstraints(position, offset, at(stand), at(text), yDirection)
+      ...fixed.flatMap(({ stand, position, label }) =>
+        relateToMark(position, at(stand), at(label.node))
       ),
       ...(placed.length === 0
         ? []
@@ -540,8 +512,9 @@ function drawLabels(
                 (p): LabelPlaceItem => ({
                   group: p.spec.group,
                   target: at(p.stand),
-                  label: at(p.text),
-                  node: p.node,
+                  rows: p.rows,
+                  label: at(p.label.node),
+                  node: p.label,
                   placement: p.placement,
                   offset: p.spec.offset,
                   avoiding: p.avoid.map(at),
@@ -549,7 +522,7 @@ function drawLabels(
                 })
               ),
               [
-                ...fixed.map(({ text, label }) => ({ node: text, label })),
+                ...fixed.map(({ label }) => ({ node: label.node, label })),
                 ...insideStands,
               ].map(({ node, label }) => ({ ref: at(node), label })),
               yDirection
@@ -571,16 +544,11 @@ function holdLabels(node: GoFishNode, out: LabelPair[]): void {
     if (child instanceof GoFishNode) takeLabels(child, out);
 }
 
-/** `node`'s labels, one of each call for each mark it holds, taken off it
- *  into `out`. */
+/** `node`'s labels, those of each call, taken off it into `out`. */
 function takeLabels(node: GoFishNode, out: LabelPair[]): void {
   if (node._labels === undefined) return;
-  const calls = node._labels.map((spec) => ({
-    spec,
-    placement: placementOf(spec, node),
-  }));
-  for (const target of marksOf(node))
-    for (const call of calls) out.push({ target, ...call });
+  for (const spec of node._labels)
+    out.push({ target: node, spec, placement: placementOf(spec, node) });
   node._labels = undefined;
 }
 
@@ -603,6 +571,6 @@ export const labelLayer: SelectionLayer<LabelPair, LabelNode[]> = {
     takeLabels(root, pairs);
     return pairs;
   },
-  target: (pair) => pair.target.node,
+  target: (pair) => pair.target,
   draw: drawLabels,
 };

@@ -156,7 +156,7 @@ export class GoFishRef {
    * It is read each time, as the translate is: the space may lay its
    * interior out after the ref, or again.
    */
-  private get intrinsicDims(): Dimensions | undefined {
+  public get intrinsicDims(): Dimensions | undefined {
     if (!this._laidOut || !this.selectedNode) return undefined;
     if (this.across !== undefined)
       return drawnBox(this.selectedNode, this.across, this._row);
@@ -513,12 +513,25 @@ export class GoFishRef {
    *  box of all it stands for. */
   public rowDims(row: number): Dimensions {
     if (this.rowCount === 1) return this.dims;
-    return combineDims(
-      this.across === undefined
-        ? this.selectedNode!.localRowDims(row)
-        : drawnBox(this.selectedNode!, this.across, row),
-      this.transform
-    );
+    return combineDims(this.localRowDims(row), this.transform);
+  }
+
+  /** One row's box in the ref's local frame, as `intrinsicDims` is the box
+   *  of all it stands for. */
+  public localRowDims(row: number): Dimensions | undefined {
+    if (this.rowCount === 1) return this.intrinsicDims;
+    return this.across === undefined
+      ? this.selectedNode!.localRowDims(row)
+      : drawnBox(this.selectedNode!, this.across, row);
+  }
+
+  /** What {@link localRowDims} reads, for a step that reads it
+   *  (`interaction/steps.ts`). Across a coordinate space that is the space's
+   *  whole layout, so it is never the same twice. */
+  public rowsRead(): unknown {
+    return this.across === undefined
+      ? this.selectedNode?._rowBoxes
+      : Symbol("across");
   }
 
   /** The datum of one of the rows it stands for
@@ -530,23 +543,27 @@ export class GoFishRef {
 
   /** The target's geometry. A ref shares its target's local frame (it copies
    *  the target's `intrinsicDims` in `layout`), and its own `translate` maps
-   *  that frame into the ref's parent, so the target's answer is the ref's. */
-  public geometry(): Geometry {
+   *  that frame into the ref's parent, so the target's answer is the ref's.
+   *  With a `row`, it is the shape of that row alone, about its own origin. */
+  public geometry(row = this._row): Geometry {
     if (!this.selectedNode)
       throw new Error("[gofish] geometry() called on an unresolved ref");
-    if (this.across === undefined) return this.selectedNode.geometry(this._row);
+    if (this.across === undefined) return this.selectedNode.geometry(row);
     // Across a coordinate space, a point mark is drawn unwarped at its
     // mapped center, so its shape is its own, as drawn; a mark with an
     // extent is read as its drawn box (`intrinsicDims`).
     if (!drawnAsPoint(this.selectedNode)) {
-      const box = boxOfDims(this.intrinsicDims!, "ref");
+      const box = boxOfDims(
+        (row === undefined ? this.intrinsicDims : this.localRowDims(row))!,
+        "ref"
+      );
       const direction = this.yFrame.direction;
       return {
         box,
         outline: () => [{ ...boxOutline(box, direction), bounds: true }],
       };
     }
-    return this.selectedNode.drawnGeometry(this._row);
+    return this.selectedNode.drawnGeometry(row);
   }
 
   /** The ref's origin as a `Placeable.projectedTranslate`. A ref has no
@@ -1110,7 +1127,12 @@ function resolveConstraints(layer: GoFishNode): ResolvedConstraints {
     const nodes = operandNodes(layer, ref);
     if (nodes.length === 0)
       throw noSuchName(`${what} operand`, ref.name, layer);
-    const node = one(nodes, `${what} operand: the name "${ref.name}"`);
+    // A slot is one child of the layer, however many rows it holds; a name
+    // must mean one mark.
+    const node =
+      ref instanceof SlotOperand
+        ? nodes[0]
+        : one(nodes, `${what} operand: the name "${ref.name}"`);
     const child =
       ref instanceof SlotOperand
         ? ref.slot
