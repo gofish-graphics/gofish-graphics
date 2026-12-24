@@ -37,7 +37,7 @@ def overlap() -> Dict[str, Any]:
 
 @bare_kind("Cost")
 def shrink() -> Dict[str, Any]:
-    """How much the layout had to shrink: less for a larger scale, i.e., longer bars, a larger `fr`, a larger cell."""
+    """How much the layout had to shrink: less for a larger scale, i.e., longer bars, a larger `fr`, a larger cell. Scales are compared by ratio, so twice as large counts the same for any of them."""
     return {"kind": "shrink"}
 
 

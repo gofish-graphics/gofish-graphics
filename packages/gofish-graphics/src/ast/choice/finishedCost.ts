@@ -12,12 +12,14 @@
 import { breadthFirst, GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { edgeInRoot } from "../_ref";
+import { isValue } from "../data";
 import * as Pwl from "../solver/pwl";
+import { inOneMeasure } from "../solver/scopes";
 import type { LayoutWarning } from "../layoutWarnings";
 import { chosenPastMarks } from "./chosenLabel";
 import type { Extent } from "../extent";
-import type { Charge, Cost, CostBox, CostRow, Score } from "./cost";
-import { defaultCost, FITS } from "./cost";
+import type { Charge, Cost, CostBox, Score, Seen, SeenRow } from "./cost";
+import { chargeSeen, defaultCost, FITS } from "./cost";
 import { WHOLE, type Straightline } from "./firstFit";
 import { wrapWidth } from "./wrap";
 import { collectLabelBoxes, overflowOf, overlapOf } from "./score";
@@ -103,151 +105,166 @@ export function scoreLayout(
 export const layoutPasses = (score: Score): boolean =>
   score.every((c) => c <= 1e-6);
 
-/** What each term of `cost` charges for the rows and boxes under `top` in a
- *  finished layout. Of a solve inside it only the box is charged for. */
-function chargesOf(
-  { child: root, warnings }: Finished,
-  top: GoFishNode,
-  cost: Cost
-): number[] {
-  const total = cost.map(() => 0);
-  const chargeRow = (row: CostRow) =>
-    cost.forEach((t, i) => (total[i] += t.row?.(row) ?? 0));
-  const chargeBox = (box: CostBox) =>
-    cost.forEach((t, i) => (total[i] += t.box?.(box) ?? 0));
-
-  /** The innermost box around a row that has a width. */
-  type Room = { left: number; width: number };
-  /** Charge for what is in `n`, a part of the box `within`. `scaled` is whether
-   *  it is in a part of a wrap that grows with a scale, which is charged for
-   *  already, so no scale in it is one more. */
+/**
+ * What a cost sees of `n`, a part of the finished graphic `root`: the boxes and
+ * the rows drawn in it, also those a solve inside it settled. `scaled` is whether
+ * `n` is in a part whose size is in a scale that is charged for
+ * ({@link sizedByOne}), so no scale in it is one more.
+ */
+export function seenIn(
+  root: GoFishNode,
+  n: GoFishNode,
+  { scaled = false, top }: { scaled?: boolean; top?: CostBox } = {}
+): Seen[] {
+  const seen: Seen[] = [];
+  /** The innermost box around a row: where it starts, and its width. With none,
+   *  it is the one `n` is in. */
+  type Room = { left: number; width?: number };
   const visit = (
-    n: GoFishNode,
+    m: GoFishNode,
     room: Room,
     depth: number,
     within: GoFishNode | undefined,
     scaled: boolean
   ): void => {
     // A chart's box is the one its axes and its legend are around.
-    const box = n.dressedBox();
+    const box = m.dressedBox();
     let inner = room;
     if (box !== within) {
-      const plot = plotGivenTo(root, n, 0);
+      const plot = plotGivenTo(root, m, 0);
       if (plot !== undefined)
         inner = { left: edgeInRoot(box, 0, "min"), width: plot };
-      const nested = n !== top && isSolve(box);
-      // Its size is with its chrome, so its room is too.
-      const [width, tall] = ([0, 1] as const).map((axis) => {
-        const px = plotGivenTo(root, n, axis);
-        return px === undefined ? undefined : px + chromeOf(n, axis);
-      });
-      const scale = scaled ? undefined : scaleOf(root, n);
-      // The pixels its size is past its room by.
-      const said =
-        Math.max(0, sizeOf(n, 0) - (width ?? Infinity)) +
-        Math.max(0, sizeOf(n, 1) - (tall ?? Infinity));
-      if (n === top || box.costBox !== undefined || scale !== undefined)
-        chargeBox({
-          width: sizeOf(n, 0),
-          height: sizeOf(n, 1),
-          room: width,
-          tall,
-          scale: nested ? undefined : scale,
-          root: n === top,
-          past: n === top ? drawnPast(root, top, warnings, said) : 0,
-          overlap: n === top ? overlapOf(collectLabelBoxes(top)) : 0,
-        });
-      if (n === top) chargeRow(onlyRow(sizeOf(n, 0), width ?? Infinity));
-      // Outside a solve only its box is seen.
-      if (nested) return;
+      const scale = scaled ? undefined : scaleOf(root, m);
+      if (m === n && top !== undefined) seen.push({ box: { ...top, scale } });
+      else if (box.costBox !== undefined || scale !== undefined)
+        seen.push({ box: { ...boxOf(root, m), scale } });
     }
-    const rows = rowsOf(n);
+    const rows = rowsOf(m);
     if (rows !== undefined) {
-      const left = edgeInRoot(n, 0, "min");
-      const label = n.axisLabel?.room === undefined ? undefined : labelBoxOf(n);
-      const most = roomOfWrap(n);
+      const left = edgeInRoot(m, 0, "min");
+      const label = m.axisLabel?.room === undefined ? undefined : labelBoxOf(m);
+      const most = roomOfWrap(m);
+      const offset = Math.max(0, left - inner.left);
       // An axis's label is centered on what it labels, and has its own room
       // along the axis, whatever is around it.
-      if (label !== undefined) inner = { left: left, width: label.room };
-      else if (inner.width - Math.max(0, left - inner.left) > most)
-        inner = { left: left, width: most };
-      const from = Math.max(0, left - inner.left);
-      let prev: unknown;
-      rows.forEach(({ width, gaps, least }, i) => {
-        const row: CostRow = {
-          end: from + width,
-          room: inner.width,
-          gaps,
-          least,
-          depth: depth + 1,
-          last: i === rows.length - 1,
-          prev,
-        };
-        chargeRow(row);
-        prev = carries?.(row);
+      if (label !== undefined) inner = { left, width: label.room };
+      else if ((inner.width ?? Infinity) - offset > most)
+        inner = { left, width: most };
+      seen.push({
+        rows,
+        from: Math.max(0, left - inner.left),
+        room: inner.width,
+        depth: depth + 1,
       });
       if (label !== undefined && label.tall !== Infinity)
-        chargeBox({
-          width: sizeOf(n, 0),
-          height: sizeOf(n, 1),
-          room: undefined,
-          tall: label.tall,
-          scale: undefined,
-          root: false,
-          past: 0,
-          overlap: 0,
+        seen.push({
+          box: { ...boxOf(root, m), room: undefined, tall: label.tall },
         });
     }
     const deeper = rows === undefined ? 0 : 1;
     // Of a ring of chrome, what it is around and its category labels: how many
     // ticks an axis draws is no matter of the cost.
-    for (const [i, c] of n.children.entries())
+    for (const [i, c] of m.children.entries())
       if (
         c instanceof GoFishNode &&
-        (n._chromeRing !== true || i === 0 || c.axisLabel !== undefined)
+        (m._chromeRing !== true || i === 0 || c.axisLabel !== undefined)
       )
-        visit(c, inner, depth + deeper, box, scaled || grows(c));
+        visit(c, inner, depth + deeper, box, scaled || sizedByOne(root, c));
   };
-  const growing = growingParts(root);
-  const grows = (n: GoFishNode) => growing.has(n.dressedBox());
-  const carries = cost.find((t) => t.carry !== undefined)?.carry;
-  /** How wide a row is with its loose gaps at their least, and how many of
-   *  them it has. */
-  const sizesOfRow = (r: GoFishNode) => {
-    const at = r.arrangement?.content ?? r;
-    const width = sizeOf(at, 0);
-    const { gap } = at.arrangement ?? {};
-    const gaps = at.children.length - 1;
-    // A row of one part can be a box as wide as its room.
-    if (gaps === 0) return { width: sizeOf(at.children[0], 0), gaps, least: 0 };
-    if (!gap?.loose || gaps < 0) return { width, gaps: 0, least: 0 };
-    // How large its gaps are, all together.
-    const [first, last] = [at.children[0].dims[0], at.children[gaps].dims[0]];
-    const point = { start: "min", middle: "center", end: "max" } as const;
-    const side = gap.at && point[gap.at];
-    const taken =
-      side !== undefined
-        ? last[side]! - first[side]!
-        : width - at.children.reduce((sum, c) => sum + sizeOf(c, 0), 0);
-    const least = gaps * gap.size;
-    return { width: width - taken + least, gaps, least };
+  visit(n, { left: edgeInRoot(n, 0, "min") }, 0, undefined, scaled);
+  return seen;
+}
+
+/** The box of `n` as a cost sees it, but for its scale. Its size is with its
+ *  chrome, so its room is too. */
+export function boxOf(root: GoFishNode, n: GoFishNode): CostBox {
+  const [room, tall] = ([0, 1] as const).map((axis) => {
+    const px = plotGivenTo(root, n, axis);
+    return px === undefined ? undefined : px + chromeOf(n, axis);
+  });
+  return {
+    width: sizeOf(n, 0),
+    height: sizeOf(n, 1),
+    room,
+    tall,
+    scale: undefined,
+    root: false,
+    past: 0,
+    overlap: 0,
   };
-  /** The rows of a node that reads in rows. */
-  const rowsOf = (n: GoFishNode) => {
-    const { arrangement, wrapRequest } = n;
-    const wrapped = wrapRequest?.places !== undefined;
-    if (arrangement?.inner || (arrangement === undefined && !wrapped))
-      return undefined;
-    if (wrapped && "words" in wrapRequest.blocks)
-      return textWidths(n).map((width) => ({ width, gaps: 0, least: 0 }));
-    const rows =
-      wrapped || arrangement?.dir === "column"
-        ? (arrangement?.content ?? n).children
-        : [n];
-    return rows.map((r) => sizesOfRow(r as GoFishNode));
-  };
-  visit(top, { left: 0, width: Infinity }, 0, undefined, false);
-  return total;
+}
+
+/** What each term of `cost` charges for the solve whose root is `top` in a
+ *  finished layout. */
+function chargesOf(
+  { child: root, warnings }: Finished,
+  top: GoFishNode,
+  cost: Cost
+): number[] {
+  const box = boxOf(root, top);
+  // The pixels its size is past its room by.
+  const said =
+    Math.max(0, box.width - (box.room ?? Infinity)) +
+    Math.max(0, box.height - (box.tall ?? Infinity));
+  const seen: Seen[] = [
+    ...seenIn(root, top, {
+      top: {
+        ...box,
+        root: true,
+        past: drawnPast(root, top, warnings, said),
+        overlap: overlapOf(collectLabelBoxes(top)),
+      },
+    }),
+    // The row a whole solve is.
+    {
+      rows: [{ width: box.width, gaps: 0, least: 0 }],
+      from: 0,
+      room: box.room,
+      depth: 0,
+    },
+  ];
+  return chargeSeen(cost, seen, {
+    end: 0,
+    room: Infinity,
+    depth: 0,
+  }) as number[];
+}
+
+/** The rows of a node that reads in rows. */
+function rowsOf(n: GoFishNode): SeenRow[] | undefined {
+  const { arrangement, wrapRequest } = n;
+  const wrapped = wrapRequest?.places !== undefined;
+  if (arrangement?.inner || (arrangement === undefined && !wrapped))
+    return undefined;
+  if (wrapped && "words" in wrapRequest.blocks)
+    return textWidths(n).map((width) => ({ width, gaps: 0, least: 0 }));
+  const rows =
+    wrapped || arrangement?.dir === "column"
+      ? (arrangement?.content ?? n).children
+      : [n];
+  return rows.map((r) => sizesOfRow(r as GoFishNode));
+}
+
+/** How wide a row is with its loose gaps at their least, and how many of them
+ *  it has. */
+function sizesOfRow(r: GoFishNode): SeenRow {
+  const at = r.arrangement?.content ?? r;
+  const width = sizeOf(at, 0);
+  const { gap } = at.arrangement ?? {};
+  const gaps = at.children.length - 1;
+  // A row of one part can be a box as wide as its room.
+  if (gaps === 0) return { width: sizeOf(at.children[0], 0), gaps, least: 0 };
+  if (!gap?.loose || gaps < 0) return { width, gaps: 0, least: 0 };
+  // How large its gaps are, all together.
+  const [first, last] = [at.children[0].dims[0], at.children[gaps].dims[0]];
+  const point = { start: "min", middle: "center", end: "max" } as const;
+  const side = gap.at && point[gap.at];
+  const taken =
+    side !== undefined
+      ? last[side]! - first[side]!
+      : width - at.children.reduce((sum, c) => sum + sizeOf(c, 0), 0);
+  const least = gaps * gap.size;
+  return { width: width - taken + least, gaps, least };
 }
 
 /** What a node claims on an axis, where that grows with the scale of the box
@@ -260,19 +277,87 @@ export const claimInScale = (
   return claim === undefined || Pwl.isConstant(claim) ? undefined : claim;
 };
 
-/** The parts of the wraps of a graphic that grow with the scale around them. */
-const growingParts = (root: GoFishNode): Set<GoFishAST> =>
-  new Set(
-    (root.tryGetRenderSession()?.wraps ?? []).flatMap(({ wrapRequest }) =>
-      "nodes" in wrapRequest!.blocks
-        ? wrapRequest!.blocks.nodes.filter(
-            (n) =>
-              n instanceof GoFishNode &&
-              ([0, 1] as const).some((axis) => claimInScale(n, axis))
-          )
-        : []
-    )
+/** The parts of the wraps of a finished graphic that grow with the scale around
+ *  them. */
+const growingParts = (root: GoFishNode): ReadonlySet<GoFishAST> => {
+  let parts = growing.get(root);
+  if (parts === undefined)
+    growing.set(
+      root,
+      (parts = new Set(
+        (root.tryGetRenderSession()?.wraps ?? []).flatMap(({ wrapRequest }) =>
+          "nodes" in wrapRequest!.blocks
+            ? wrapRequest!.blocks.nodes.filter(
+                (n) =>
+                  n instanceof GoFishNode &&
+                  ([0, 1] as const).some((axis) => claimInScale(n, axis))
+              )
+            : []
+        )
+      ))
+    );
+  return parts;
+};
+const growing = new WeakMap<GoFishNode, ReadonlySet<GoFishAST>>();
+
+/** Whether the size `n` states on an axis is in the scale of the box around it,
+ *  whatever states it: data, an `fr`, or a percent of a band. */
+const isInScale = (n: GoFishNode, axis: 0 | 1): boolean =>
+  n.shareOf(axis) !== undefined || isValue(n.fixedSize(axis));
+
+/** Whether x and y are one scale in the scope `n`. */
+const isTied = (n: GoFishNode): boolean => {
+  const [onX, onY] = ([0, 1] as const).map((axis) => ({
+    space: n.scopeSpace(axis),
+    tiedUnit: () => n.tiedUnit(axis),
+  }));
+  return inOneMeasure(onX, onY);
+};
+
+/** Whether what the part `n` claims on both axes is in one scale. */
+export const inOneScale = (n: GoFishNode): boolean => {
+  const [x, y] = ([0, 1] as const).map((axis) => n.parent!.scopeOf(axis));
+  return x === y && isTied(x);
+};
+
+/**
+ * Whether the size of `n` is in a scale that says how large all that is in it is:
+ * one that x and y share, e.g., of an `fr` with an `aspectRatio`, or one its wrap
+ * is broken for. That scale is charged for, so none in `n` is.
+ */
+export const sizedByOne = (root: GoFishNode, n: GoFishNode): boolean => {
+  const box = n.dressedBox();
+  return (
+    growingParts(root).has(box) ||
+    (([0, 1] as const).some((axis) => isInScale(box, axis)) && inOneScale(n))
   );
+};
+
+/**
+ * Whether the scale of the box `n` on an axis says how large something is. It
+ * does not where all it sizes are boxes whose content finds a scale of its own
+ * there: how high a box is that holds type as large as fits says nothing of how
+ * large the type is.
+ */
+function saysSize(root: GoFishNode, n: GoFishNode, axis: 0 | 1): boolean {
+  const scopes = root.tryGetRenderSession()?.scopes;
+  /** The parts whose size is in the scale. */
+  const sized = (m: GoFishNode): GoFishNode[] =>
+    m.children.flatMap((c) => {
+      if (!(c instanceof GoFishNode)) return [];
+      const box = c.dressedBox();
+      if (box.isScope(axis)) return isInScale(box, axis) ? [box] : [];
+      if (box.children.length > 0) return sized(box);
+      return claimInScale(box, axis) === undefined ? [] : [box];
+    });
+  const parts = sized(n);
+  const findsItsOwn = (part: GoFishNode) =>
+    !growingParts(root).has(part) &&
+    [...breadthFirst(part)].some(
+      (m) => m.textScale !== undefined || scopes?.solveOf(m, axis) !== undefined
+    );
+  return parts.length === 0 || !parts.every(findsItsOwn);
+}
 
 export const sizeOf = (n: GoFishAST, axis: 0 | 1): number =>
   n.dims[axis].size ?? 0;
@@ -334,15 +419,31 @@ export function fitsOf(
     : own;
 }
 
-/** The scale a box found for its content: pixels for one unit of its data or
- *  one `fr`. With one on each axis it is how large one unit by one unit is,
- *  or, where the two are one scale, that scale. */
+/** The scale a box found for its content, pixels for one unit of its data or one
+ *  `fr`, where it says how large something is ({@link saysSize}). With one on
+ *  each axis it is how large one unit by one unit is, or, where the two are one
+ *  scale, that scale. */
 export function scaleOf(root: GoFishNode, n: GoFishNode): number | undefined {
   const box = n.dressedBox();
   if (box.textScale !== undefined) return box.textScale;
   if (box.arrangement?.springs) return undefined;
-  const [x, y] = fitsOf(root, n);
-  return bothScales(x?.sigma, y?.sigma);
+  const { x, y, one } = scalesOf(root, n);
+  return one || y === undefined ? x : x === undefined ? y : x * y;
+}
+
+/** The scales a box found on x and on y that say how large something is, and
+ *  whether they are one. */
+export function scalesOf(
+  root: GoFishNode,
+  n: GoFishNode
+): { x?: number; y?: number; one: boolean } {
+  const [x, y] = fitsOf(root, n).map((f) => f?.sigma);
+  const box = n.dressedBox();
+  if (x !== undefined && y !== undefined && isTied(box))
+    return { x, y, one: true };
+  const said = (scale: number | undefined, axis: 0 | 1) =>
+    scale !== undefined && saysSize(root, box, axis) ? scale : undefined;
+  return { x: said(x, 0), y: said(y, 1), one: false };
 }
 
 /** The cost of the solve named `solve`, whose root is `top`. */
@@ -350,24 +451,7 @@ export const costOf = (top: GoFishNode, solve: string): Cost =>
   (solve === WHOLE ? undefined : top.dressedBox().costBox?.minimize) ??
   defaultCost();
 
-/** The row a whole solve is. */
-const onlyRow = (end: number, room: number): CostRow => ({
-  end,
-  room,
-  gaps: 0,
-  least: 0,
-  depth: 0,
-  last: true,
-  prev: undefined,
-});
-
-/** Whether a cost charges for the box of `n`: a chart's or a layer's, or one
- *  that finds a scale. */
-export const isCharged = (root: GoFishNode, n: GoFishNode): boolean =>
-  n.dressedBox().costBox !== undefined || scaleOf(root, n) !== undefined;
-
-/** Whether `n` is the box of a solve. The solve around it sees no more of it
- *  than its box. */
+/** Whether `n` is the box of a solve, which settles what is in it. */
 export const isSolve = (n: GoFishNode): boolean =>
   n.costBox?.solve !== undefined;
 
@@ -389,17 +473,6 @@ export function labelBoxOf(label: GoFishNode): { room: number; tall: number } {
 const textWidths = (n: GoFishNode): readonly number[] =>
   (n.renderData as { layout: { dims: { widths: number[] } } }).layout.dims
     .widths;
-
-/** One number for the scales of a box on x and y. */
-export const bothScales = (
-  x: number | undefined,
-  y: number | undefined
-): number | undefined =>
-  x === undefined
-    ? y
-    : y === undefined || Math.abs(x - y) < 1e-9 * Math.abs(x)
-      ? x
-      : x * y;
 
 /** The box, its chrome included, of the chart or layer that is the root of
  *  the solve named `solve`. */

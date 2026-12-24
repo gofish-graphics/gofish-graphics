@@ -36,6 +36,7 @@ import {
 import { compareCharges } from "../ast/choice/cost";
 import { finishedCharge } from "../ast/choice/finishedCost";
 import { runLayout } from "../ast/gofish";
+import { ScopeRegistry } from "../ast/solver/scopes";
 import { TERMINALS } from "../ast/marks/terminals";
 import { check, items, report, seeded, type Item } from "./testHelpers";
 
@@ -58,6 +59,22 @@ const costOf = async (spec: any, w?: number, h?: number, solver = true) => {
   } finally {
     terminal.invoke = invoke;
   }
+};
+
+/** How many layouts `run` makes: each has its scales fit once. */
+const layoutsOf = async (run: () => Promise<unknown>): Promise<number> => {
+  const { fitGlyphs } = ScopeRegistry.prototype;
+  let layouts = 0;
+  ScopeRegistry.prototype.fitGlyphs = function (...args) {
+    layouts++;
+    return fitGlyphs.apply(this, args);
+  };
+  try {
+    await run();
+  } finally {
+    ScopeRegistry.prototype.fitGlyphs = fitGlyphs;
+  }
+  return layouts;
 };
 
 /** What `spec` draws in a size. */
@@ -456,6 +473,30 @@ console.log("\n# the solver costs what laying out every spec costs");
         ])
       )
     );
+  // Parts of a layout with several scales, each in a box of some pixels.
+  const type = (options: object) =>
+    text({ text: phrase(2), font: { size: fr(1) }, wrap: true, ...options });
+  const cells = (n: number) =>
+    spread(
+      { dir: "x", spacing: 2, wrap: true },
+      Array.from({ length: n }, () => rect({ w: fr(1), aspectRatio: 1 }))
+    );
+  const size = () => ({ w: 40 + upTo(120), h: 20 + upTo(60) });
+  const own = { minimize: [Cost.overflow(), Cost.shrink(), Cost.rows()] };
+  const small = () =>
+    chart(data(3), { axes: false, scales: "independent", ...size() })
+      .flow(spread({ by: "species", dir: "x", spacing: 2 }))
+      .mark(rect({ h: "count" }));
+  /** A choice of `count` layouts of the parts `make` gives, each other ones. */
+  const choiceOf = (count: number, make: () => any[]) =>
+    bestFit(
+      Array.from({ length: count }, (_, i) =>
+        spread(
+          { dir: i % 2 ? "x" : "y", spacing: 4, alignment: "start" },
+          make()
+        )
+      )
+    );
   const kinds: Record<string, () => { spec: any; w?: number; h?: number }> = {
     "bar labels, each with its own choice": () => ({
       spec: bars(() => bestFit(["inset-left", "outset-right"]), data(5)),
@@ -531,6 +572,66 @@ console.log("\n# the solver costs what laying out every spec costs");
         text({ text: phrase(4), w: fr(2), wrap: true } as any),
       ]),
     }),
+    "type and cells, each in a box": () => ({
+      spec: layer([
+        choiceOf(3, () => [type(size()), layer(size(), [cells(2)])]),
+      ]),
+      w: 260,
+      h: 130,
+    }),
+    "type and cells, each settled by itself": () => ({
+      spec: layer([
+        choiceOf(5, () => [
+          layer({ ...size(), ...own }, [type({ w: fr(1), h: fr(1) })]),
+          layer({ ...size(), ...own }, [cells(3)]),
+        ]),
+      ]),
+      w: 260,
+      h: 130,
+    }),
+    "charts and rows of words, settled by themselves": () => ({
+      spec: layer([
+        choiceOf(5, () => [
+          small(),
+          layer({ minimize: [Cost.overflow(), Cost.rows()] }, [wordsOf(3, {})]),
+          spread({ dir: "y", spacing: 1 }, [text({ text: word() }), small()]),
+        ]),
+      ]),
+      w: 260,
+      h: 130,
+    }),
+    "boxes with scales over a wrap that finds one": () => ({
+      spec: layer({ w: 260, h: 160 }, [
+        spread({ dir: "y", spacing: 4, alignment: "start" }, [
+          choiceOf(3, () => [
+            layer({ ...size(), ...own }, [type({ w: fr(1), h: fr(1) })]),
+            small(),
+          ]),
+          cells(4),
+        ]),
+      ]),
+    }),
+    "labels on an axis of bars with scales in them": () => ({
+      spec: chart(data(4), {
+        axes: { y: false, x: { label: { wrap: true, spacing: upTo(12) } } },
+      } as any)
+        .flow(spread({ by: "species", dir: "x" }))
+        .mark(
+          layer({ h: "count" }, [
+            some([
+              spread({ dir: "y", spacing: 0 }, [
+                rect({ h: fr(1) }),
+                rect({ h: fr(1) }),
+              ]),
+              chart([{ v: 3 }], { axes: false, scales: "independent" }).mark(
+                rect({ w: 10, h: "v" })
+              ),
+            ]),
+          ])
+        ),
+      w: 120 + upTo(260),
+      h: 120,
+    }),
   };
   for (const [name, make] of Object.entries(kinds)) {
     const wrong: unknown[] = [];
@@ -545,6 +646,17 @@ console.log("\n# the solver costs what laying out every spec costs");
     }
     check(name, wrong.length === 0, wrong);
   }
+  // The solver settles these, or the comparison above says nothing of it.
+  const { spec, w, h } =
+    kinds["boxes with scales over a wrap that finds one"]();
+  const [solved, listed] = [
+    await layoutsOf(() => costOf(spec, w, h)),
+    await layoutsOf(() => costOf(spec, w, h, false)),
+  ];
+  check("several scales take few layouts", solved < listed / 2, {
+    solved,
+    listed,
+  });
 }
 
 console.log("\n# how many layouts the solver needs");
@@ -664,6 +776,205 @@ console.log("\n# cost");
     "a term with nothing in it",
     (await errorOf(() => pick({ minimize: [{}] }))).includes("list of terms")
   );
+}
+
+console.log("\n# what a cost charges for");
+{
+  const minimize = [Cost.overflow(), Cost.shrink(), Cost.rows()];
+  /** Which of the alternatives is drawn: each has a dot of its own width. */
+  const picked = async (parts: any[], options: object = {}) => {
+    const { value } = await quietly(() =>
+      draw(
+        layer(options, [
+          bestFit(
+            parts.map((p, i) =>
+              layer([p, rect({ w: 1 + i, h: 1, x: 0, y: 0 })])
+            )
+          ),
+        ]),
+        400,
+        300
+      )
+    );
+    return rects(value).find((r) => r.h === 1)!.w! - 1;
+  };
+  const cells = (w: number, options: object = {}) =>
+    layer({ w, h: 40, ...options }, [
+      spread({ dir: "x", spacing: 0 }, [
+        rect({ w: fr(1), h: fr(1) }),
+        rect({ w: fr(1), h: fr(1) }),
+      ]),
+    ]);
+
+  // 1. What an inner solve settled counts too.
+  check(
+    "larger cells in a solve of their own",
+    (await picked([cells(100, { minimize }), cells(200, { minimize })])) === 1
+  );
+  let boxes: any[] = [];
+  const see = {
+    box: (b: any) => {
+      boxes.push(b);
+      return 0;
+    },
+  };
+  const seenOf = async (part: any, options: object = {}) => {
+    boxes = [];
+    await draw(
+      layer({ minimize: [see], ...options } as any, [
+        bestFit([part, rect({ w: 1, h: 1 })]),
+      ]),
+      400,
+      300
+    );
+  };
+  await seenOf(cells(100, { minimize }));
+  check(
+    "a term of one's own sees the boxes in it",
+    boxes.some((b) => !b.root && b.width === 100 && b.scale === 50),
+    boxes
+  );
+
+  // 2. Scales are compared by ratio. The second has bars 5% shorter in pixels
+  // for one unit, and type twice as large.
+  const bar = (w: number) =>
+    layer({ w, h: 10 }, [rect({ w: datum(1), h: 10 })]);
+  const word = (h: number) =>
+    text({ text: "Fish", w: 390, h, font: { size: fr(1) } } as any);
+  const both = (w: number, h: number) =>
+    spread({ dir: "y", spacing: 0, alignment: "start" }, [bar(w), word(h)]);
+  check(
+    "twice as large type is worth 5% of a bar",
+    (await picked([both(380, 20), both(361, 40)])) === 1
+  );
+  check(
+    "and 5% larger type is not worth half of one",
+    (await picked([both(380, 40), both(190, 42)])) === 0
+  );
+
+  // 3. How high the room of a text is says nothing of how large the text is.
+  const inRoom = (h: number, w: number) =>
+    layer({ w, h }, [
+      text({ text: "Fish", w: fr(1), h: fr(1), font: { size: fr(1) } } as any),
+    ]);
+  check(
+    "a high box around smaller type is not better",
+    (await picked([inRoom(200, 60), inRoom(80, 90)])) === 1
+  );
+  check(
+    "a high box around larger type is",
+    (await picked([inRoom(80, 60), inRoom(80, 90)])) === 1
+  );
+  // What is in a square cell is as large as the cell, and counts once.
+  const square = (n: number, w: number) =>
+    layer({ w, h: 100 }, [
+      spread(
+        { dir: "x", spacing: 0 },
+        Array.from({ length: n }, () =>
+          layer({ w: fr(1), aspectRatio: 1 }, [
+            chart([{ v: 3, k: 2 }], {
+              axes: false,
+              scales: "independent",
+            }).mark(rect({ w: "v", h: "k" })),
+          ])
+        )
+      ),
+    ]);
+  await seenOf(square(3, 150));
+  check(
+    "a square cell with bars in it: one scale",
+    boxes.filter((b) => b.scale !== undefined).length === 1 &&
+      boxes.some((b) => b.scale === 50),
+    boxes
+  );
+  await seenOf(rect({ w: datum(1), h: datum(1) }), { w: 100, h: 100 });
+  check(
+    "two scales count as two where they come out alike",
+    boxes.some((b) => b.scale === 100 * 100),
+    boxes
+  );
+  check(
+    "data and an fr alike",
+    (await picked([
+      bar(100),
+      layer({ w: 200, h: 10 }, [
+        spread({ dir: "x", spacing: 0 }, [rect({ w: fr(1), h: 10 })]),
+      ]),
+    ])) === 1
+  );
+}
+
+console.log("\n# a solve inside another with the same terms");
+{
+  const random = seeded(23);
+  const upTo = (n: number) => Math.floor(random() * n);
+  const minimize = [
+    Cost.overflow(),
+    Cost.overlap(),
+    Cost.shrink(),
+    Cost.rows(),
+  ];
+  const word = () => "abcdefghijkl".slice(0, 1 + upTo(9));
+  const wrong: unknown[] = [];
+  const n = 40;
+  for (let i = 0; i < n; i++) {
+    const [w, h] = [60 + upTo(140), 40 + upTo(80)];
+    const words = Array.from({ length: 3 }, word);
+    const inside = [
+      () =>
+        text({
+          text: words.join(" "),
+          w: fr(1),
+          h: fr(1),
+          font: { size: fr(1) },
+          wrap: true,
+        } as any),
+      () =>
+        spread(
+          { dir: "x", spacing: 2, wrap: true },
+          words.map((t) => rect({ w: fr(t.length), aspectRatio: 1 }))
+        ),
+      () =>
+        bestFit([
+          spread(
+            { dir: "x", spacing: 2 },
+            words.map(() => rect({ w: fr(1), aspectRatio: 1 }))
+          ),
+          spread(
+            { dir: "y", spacing: 2 },
+            words.map(() => rect({ w: fr(1), aspectRatio: 1 }))
+          ),
+        ]),
+    ];
+    const [a, b] = [inside[upTo(3)], inside[upTo(3)]];
+    const drawn = async (options: object) =>
+      (
+        await draw(
+          layer({ minimize } as any, [
+            bestFit(
+              (["x", "y"] as const).map((dir) =>
+                spread({ dir, spacing: 6, alignment: "start" }, [
+                  layer({ w, h, ...options }, [a()]),
+                  layer({ w: h, h: w / 2, ...options }, [b()]),
+                ])
+              )
+            ),
+          ]),
+          300,
+          200
+        )
+      )
+        .map(({ kind, x, y, w, h }) =>
+          [kind, ...[x, y, w, h].map((v) => v?.toFixed(3))].join()
+        )
+        .join(" ");
+    const { value } = await quietly(async () => [
+      await drawn({ minimize }),
+      await drawn({}),
+    ]);
+    if (value[0] !== value[1]) wrong.push({ i, w, h, words });
+  }
+  check(`picks what it does without, ${n} times`, wrong.length === 0, wrong);
 }
 
 console.log("\n# wrap");
@@ -1105,9 +1416,7 @@ console.log("\n# an fr and a data size lay out alike");
     "a row of layers wider than what is in them": [
       (u) =>
         spreadOf(
-          parts(3, () =>
-            layer({ w: u(1), h: 60 }, [rect({ w: 10, h: 10 })])
-          )
+          parts(3, () => layer({ w: u(1), h: 60 }, [rect({ w: 10, h: 10 })]))
         ),
       "10x10, 3",
     ],
