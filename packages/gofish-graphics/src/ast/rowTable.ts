@@ -62,6 +62,11 @@ export type AnyColumn = Column | ValueColumn;
 const absent = (mark: number): null | undefined =>
   mark === 1 ? null : undefined;
 
+/** Whether a {@link KeyColumn} can hold `v`: text, a boolean, or a missing
+ *  value. */
+export const isKey = (v: unknown): boolean =>
+  typeof v === "string" || typeof v === "boolean" || v == null;
+
 /** `values` (an item per row, read with `at`) as a column, or undefined when
  *  they are not all numbers, or all text and booleans, missing ones aside. */
 function readColumn(
@@ -88,8 +93,7 @@ function readColumn(
   const codeOf = new Map<unknown, number>();
   for (let j = 0; j < length; j++) {
     const v = at(j);
-    if (typeof v !== "string" && typeof v !== "boolean" && v != null)
-      return undefined;
+    if (!isKey(v)) return undefined;
     let code = codeOf.get(v);
     if (code === undefined) {
       codeOf.set(v, (code = keys.length));

@@ -797,6 +797,158 @@ async function main() {
       );
     }
 
+    // Dictionary-encoded columns, made of runs with their own dictionaries:
+    // an index is an entry's place, or null.
+    type Run = {
+      entries: readonly unknown[];
+      at: (number | null)[];
+    };
+    const coded = (
+      type: Arrow.DataType,
+      index: Arrow.DataType,
+      runs: readonly Run[]
+    ): Arrow.Vector => {
+      const wide = (index as any).bitWidth === 64;
+      const dictionaryType = new Arrow.Dictionary(type, index as any);
+      return new Arrow.Vector(
+        runs.map(({ entries, at }) => {
+          const valid = new Uint8Array(Math.ceil(at.length / 8));
+          at.forEach((v, i) => {
+            if (v !== null) valid[i >> 3] |= 1 << i % 8;
+          });
+          return Arrow.makeData({
+            type: dictionaryType,
+            length: at.length,
+            // A null's index is no entry's.
+            data: (index as any).ArrayType.from(
+              at.map((v) => (wide ? BigInt(v ?? 99) : (v ?? 99)))
+            ),
+            ...(at.includes(null) ? { nullBitmap: valid } : {}),
+            dictionary: Arrow.vectorFromArray(entries as any[], type),
+          } as any);
+        }) as any
+      );
+    };
+    const [utf8, int8, int32] = [
+      new Arrow.Utf8(),
+      new Arrow.Int8(),
+      new Arrow.Int32(),
+    ];
+    const ab = ["a", "b", "unused", "c"];
+    const several: Run[] = [
+      { entries: ab, at: [3, 1, 3, null, 0, 1, 1, 0, 3, 0] },
+      { entries: ["c", "z", "a", "z"], at: [1, 3, 0, 2, null, 1] },
+      { entries: ["never"], at: [] },
+    ];
+    // The type, the runs, and whether the column is one of keys.
+    const dictionaries: Record<
+      string,
+      [Arrow.DataType, Arrow.DataType, readonly Run[], boolean]
+    > = {
+      "Int8 indices": [utf8, int8, [several[0]], true],
+      "Int32 indices": [utf8, int32, [several[0]], true],
+      "Uint8 indices": [utf8, new Arrow.Uint8(), [several[0]], true],
+      "runs of different dictionaries": [utf8, int32, several, true],
+      "an entry given twice": [
+        utf8,
+        int8,
+        [{ entries: ["a", "b", "a"], at: [2, 1, 0, 2] }],
+        true,
+      ],
+      "a null entry and null rows": [
+        utf8,
+        int8,
+        [{ entries: ["a", null, "b"], at: [2, 1, null, 0, 1] }],
+        true,
+      ],
+      "a null first": [utf8, int8, [{ entries: ab, at: [null, 1, 0] }], true],
+      "only nulls": [utf8, int8, [{ entries: ab, at: [null, null] }], false],
+      "only the null entry": [
+        utf8,
+        int8,
+        [{ entries: [null, "a"], at: [0, 0] }],
+        false,
+      ],
+      "no rows": [utf8, int8, [{ entries: ab, at: [] }], false],
+      booleans: [
+        new Arrow.Bool(),
+        int8,
+        [{ entries: [true, false], at: [1, 0, null, 1] }],
+        true,
+      ],
+      numbers: [
+        new Arrow.Float64(),
+        int8,
+        [{ entries: [1.5, 2.5, 1.5], at: [1, 0, null, 2] }],
+        false,
+      ],
+      dates: [
+        new Arrow.DateDay(),
+        int8,
+        [
+          {
+            entries: [new Date(midnight), new Date(midnight + 864e5)],
+            at: [1, 0, null, 1],
+          },
+        ],
+        true,
+      ],
+      records: [
+        new Arrow.Struct([new Arrow.Field("p", new Arrow.Float64())]),
+        int8,
+        [{ entries: [{ p: 1 }, { p: 2 }], at: [1, 0, 1] }],
+        false,
+      ],
+    };
+    const keyed = (list: any[]) => {
+      const found = groupCodes(list, "w");
+      return found && [Array.from(found.codes), found.keys];
+    };
+    // The column as it is read, and as it would be with no dictionary: its
+    // values one by one, in a list with a table over them.
+    const agrees = (name: string, w: Arrow.Vector, inKeys: boolean): void => {
+      const read = (v: any): Row[] =>
+        readArrow(new Arrow.Table({ w: v }) as any) as Row[];
+      const day = (w.type as any).dictionary instanceof Arrow.DateDay;
+      const expected = Array.from({ length: w.length }, (_, i) => {
+        const v = w.get(i);
+        if (v === null) return null;
+        if (day) return new Date(+(v as any)).toISOString().slice(0, 10);
+        return typeof v === "object" ? { ...(v as any).toJSON() } : v;
+      });
+      const list = read(w);
+      const column = viewOf(list)!.table.column("w");
+      check(
+        `a dictionary, ${name}: ${inKeys ? "keys" : "not keys"}`,
+        (column?.kind === "keys") === inKeys,
+        column?.kind
+      );
+      const oneByOne = readAsTable(expected.map((v) => ({ w: v })));
+      same(`a dictionary, ${name}: values`, valuesOf(list, "w"), expected);
+      same(`a dictionary, ${name}: column`, column, viewOf(oneByOne)!.table.column("w"));
+      same(`a dictionary, ${name}: groups`, keyed(list), keyed(oneByOne));
+    };
+    for (const [name, [type, index, runs, inKeys]] of Object.entries(
+      dictionaries
+    )) {
+      const w = coded(type, index, runs);
+      agrees(name, w, inKeys);
+    }
+    const whole = coded(utf8, int32, several);
+    agrees("a slice inside a run", whole.slice(1, 9), true);
+    agrees("a slice of a slice", whole.slice(1, 9).slice(2, 6), true);
+    agrees("a slice across runs", whole.slice(7, 14), true);
+    agrees("a slice of nulls", whole.slice(3, 4), false);
+    // Arrow itself does not read an entry by a 64-bit index.
+    const wide = readArrow(
+      new Arrow.Table({
+        w: coded(utf8, new Arrow.Int64(), several) as any,
+      }) as any
+    ) as Row[];
+    same("a dictionary, 64-bit indices", valuesOf(wide, "w"), [
+      ...whole,
+    ]);
+
     const sales = arrow(rows, { n: new Arrow.Int32() });
     const byMonth = arrow(
       rows.map((r, i) => ({ when: Date.UTC(2024, i % 12, 3), count: r.count })),

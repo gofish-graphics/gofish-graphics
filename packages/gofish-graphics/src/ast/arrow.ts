@@ -45,7 +45,13 @@
  * data, and a reader that declares nothing reads it in UTC.
  */
 import { BridgeRef } from "../serialize/bridgeRef";
-import { ColumnTable, columnOf, listOfTable, type AnyColumn } from "./rowTable";
+import {
+  ColumnTable,
+  columnOf,
+  isKey,
+  listOfTable,
+  type AnyColumn,
+} from "./rowTable";
 import { setColumnTypes, Unit, type ColumnTypes } from "./schema";
 
 /** The type ids of the Arrow format that a conversion reads. */
@@ -204,8 +210,73 @@ function readVector(
   if (vector.nullCount === 0 && isPlainNumeric(f.type))
     return { kind: "number", values: Float64Array.from(vector.toArray()) };
   const read = orNull(convert);
+  const coded = readDictionary(vector, read);
+  if (coded !== undefined) return coded;
   const at = textAt(vector) ?? ((i: number) => vector.get(i));
   return columnOf(vector.length, (i) => read(at(i)));
+}
+
+/** A run of a dictionary-encoded column's values: value `i` is the entry
+ *  `values[i]` of `dictionary`, unless it is null. */
+type DictionaryRun = {
+  readonly length: number;
+  readonly nullCount: number;
+  readonly values: ArrayLike<number | bigint>;
+  readonly dictionary: ArrowVector;
+  getValid(index: number): boolean;
+};
+
+/**
+ * A dictionary-encoded column whose values, each read by `read`, are text or
+ * booleans: its indices are codes already, so only the entries the rows use
+ * are read. Two entries of one value, in one run's dictionary or in two, are
+ * one key. Undefined for any other column, one with no value among them.
+ */
+function readDictionary(
+  vector: ArrowVector,
+  read: Convert
+): AnyColumn | undefined {
+  if (vector.type.typeId !== Type.Dictionary) return undefined;
+  const runs = (vector as { data?: readonly DictionaryRun[] }).data;
+  if (!runs?.every((r) => r.values?.length >= r.length && r.dictionary))
+    return undefined;
+  const codes = new Uint32Array(vector.length);
+  const keys: unknown[] = [];
+  const codeOf = new Map<unknown, number>();
+  const codeOfKey = (key: unknown): number => {
+    let code = codeOf.get(key);
+    if (code === undefined) codeOf.set(key, (code = keys.push(key) - 1));
+    return code;
+  };
+  let next = 0;
+  // The code of each entry of the run's dictionary, -1 until a row uses it.
+  let entries = new Int32Array(0);
+  let dictionary: ArrowVector | undefined;
+  for (const run of runs) {
+    if (run.dictionary !== dictionary) {
+      ({ dictionary } = run);
+      entries = new Int32Array(dictionary.length).fill(-1);
+    }
+    const { values, length } = run;
+    const nulls = run.nullCount > 0;
+    for (let i = 0; i < length; i++) {
+      if (nulls && !run.getValid(i)) {
+        codes[next++] = codeOfKey(null);
+        continue;
+      }
+      const entry = Number(values[i]);
+      let code = entries[entry];
+      if (!(code >= 0)) {
+        const key = read(dictionary.get(entry));
+        if (!isKey(key)) return undefined;
+        entries[entry] = code = codeOfKey(key);
+      }
+      codes[next++] = code;
+    }
+  }
+  return keys.some((k) => k != null)
+    ? { kind: "keys", codes, keys }
+    : undefined;
 }
 
 /** A run of an Arrow text column's values: value `i` is the bytes from
