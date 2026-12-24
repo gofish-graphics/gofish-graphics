@@ -704,14 +704,15 @@ export const labelModifier = {
  * constant, or a callback resolved per instance against the datum the mark
  * is bound to (`.zOrder`, `.hidden`). `set` stores it on the node. A Python
  * callback is called through the bridge once with every input
- * (`resolveValue`) and read back by input. A constant round-trips through the
+ * (`resolveValue`) and read back by input. On a node that holds many rows a
+ * callback gives each row a value. A constant round-trips through the
  * IR as the tag field `name`; a callback can't be JSON-serialized, so it is
  * dropped from the emitted IR (the rest of the tag still propagates),
  * mirroring `.label(fn)`. A call with no argument takes `fallback`.
  */
 function datumValueModifier<V extends number | boolean>(
   name: "zOrder" | "hidden",
-  set: (node: GoFishNode, value: V) => void,
+  set: (node: GoFishNode, value: V, row?: number) => void,
   isConstant: (value: unknown) => value is V,
   fallback?: V
 ) {
@@ -728,6 +729,14 @@ function datumValueModifier<V extends number | boolean>(
           ? withRegistrar(layerContext.registrar, () => v(datum))
           : v
       );
+    },
+    applyRows: (node, layerContext, data, value) => {
+      const v = valueOf(value);
+      if (typeof v !== "function") set(node, v);
+      else
+        withRegistrar(layerContext.registrar, () =>
+          data.forEach((datum, row) => set(node, v(datum), row))
+        );
     },
     resolveArgs: (value) =>
       isBatchAccessor(value)
@@ -753,7 +762,7 @@ function datumValueModifier<V extends number | boolean>(
  */
 export const zOrderModifier = datumValueModifier<number>(
   "zOrder",
-  (node, value) => node.zOrder(value),
+  (node, value, row) => node.zOrder(value, row),
   (value): value is number => typeof value === "number"
 );
 
@@ -770,7 +779,7 @@ export type HiddenValue<T = any> = boolean | ((datum: T) => boolean);
  */
 export const hiddenModifier = datumValueModifier<boolean>(
   "hidden",
-  (node, value) => node.hidden(value),
+  (node, value, row) => node.hidden(value, row),
   (value): value is boolean => typeof value === "boolean",
   true
 );

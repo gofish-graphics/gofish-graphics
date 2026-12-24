@@ -18,6 +18,7 @@ import {
   field,
   filter,
   group,
+  intersect,
   layer,
   line,
   live,
@@ -87,9 +88,12 @@ const number = /-?\d+\.?\d*(?:e-?\d+)?/g;
  *  item's datum stands for the rows of its mark. */
 const sameDrawing = (a: Item[], b: Item[]): boolean => {
   const text = (list: Item[]) =>
-    JSON.stringify(
-      list.map(({ id: _id, ...item }) => item),
-      (_key, value) => (value instanceof GoFishRef ? value.datum : value)
+    JSON.stringify(list, (key, value) =>
+      key === "id"
+        ? undefined
+        : value instanceof GoFishRef
+          ? value.datum
+          : value
     );
   const [s, t] = [text(a), text(b)];
   const [m, n] = [s.match(number) ?? [], t.match(number) ?? []];
@@ -177,6 +181,47 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
             .name("m")
         )
       ),
+  "a zOrder": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }).zOrder(1))),
+  "a zOrder from the datum, with ties": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }).zOrder((r: any) => -r[0].yr))),
+  "a zOrder from the datum, in polar": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(circle({ r: 4, fill: "k" }).zOrder((r: any) => r[0].v))),
+  "a hidden mark": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "v", fill: "k" }).hidden())),
+  "marks hidden by their datum": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(
+        m(circle({ r: "v", fill: "k" }).hidden((r: any) => r[0].x > 50))
+      ),
+  "hidden, ordered and named, under a line": (d, m) =>
+    chart(d)
+      .flow(scatter({ x: "t", y: "y" }))
+      .mark(
+        m(
+          circle({ r: 3, fill: "k" })
+            .name("m")
+            .zOrder((r: any) => r[0].v)
+            .hidden((r: any) => r[0].k === "b")
+        )
+      )
+      .layer(line()),
+  "hidden by its datum in a mask": (d, m) =>
+    intersect([
+      rect({ w: 100, h: 80, fill: "gold" }),
+      chart(d)
+        .flow(at)
+        .mark(m(circle({ r: 9 }).hidden((r: any) => r[0].k === "b"))),
+    ] as any),
   "a name on their operator": (d, m) =>
     chart(d)
       .flow(scatter({ x: "x", y: "y" }).name("m"))
@@ -318,8 +363,6 @@ for (const enter of [Animation.fadeIn(), Animation.grow()]) {
 const onSome = (...flow: any[]) => (chart(some) as any).flow(...flow);
 const perRow: Record<string, any> = {
   "a label": onSome(at).mark(dot.label("k")),
-  "a zOrder": onSome(at).mark(dot.zOrder(1)),
-  "a hidden mark": onSome(at).mark(dot.hidden()),
   "a transition": onSome(at).mark(
     dot.transition({ enter: Animation.fadeIn() })
   ),

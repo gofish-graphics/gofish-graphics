@@ -349,12 +349,20 @@ export function candidatesOf(
   return [...byKey.values()]
     .sort((a, b) => a.top - b.top)
     .map(({ marks: ms, drawnPoints, top: _top, ...c }, i): Candidate => {
-      const [px, py] = positionAxes(ms[0]);
+      let position: Candidate["position"] | undefined;
       return {
         ...c,
-        position: {
-          x: px ? (c.box.x0 + c.box.x1) / 2 : undefined,
-          y: py ? (c.box.y0 + c.box.y1) / 2 : undefined,
+        // Read when a behavior asks how near the mark is, which it does of
+        // the few marks within its reach.
+        get position() {
+          if (position === undefined) {
+            const [px, py] = positionAxes(ms[0]);
+            position = {
+              x: px ? (c.box.x0 + c.box.x1) / 2 : undefined,
+              y: py ? (c.box.y0 + c.box.y1) / 2 : undefined,
+            };
+          }
+          return position;
         },
         ...(drawnPoints.length > 0 && {
           points: pointsOf(i, c.datum, drawnPoints),

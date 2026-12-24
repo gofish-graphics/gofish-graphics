@@ -1589,6 +1589,11 @@ export class GoFishNode {
   /** Set by `.hidden()`: the node is laid out, read and counted like any
    *  other, and paints nothing (see {@link hidden}). */
   public _hidden = false;
+  /** The rows `.hidden()` hides, on a node that holds several. */
+  private _hiddenRows?: Set<number>;
+  /** The z-order of each row, where `.zOrder()` gave the rows of a node that
+   *  holds several one each. */
+  private _rowZOrders?: number[];
   /** Set when a node is built as one that never paints (`blank()`): it is
    *  hidden whatever `.hidden()` says ({@link isHidden}). */
   public _neverPaints = false;
@@ -5219,12 +5224,28 @@ export class GoFishNode {
    *  leaving some out ({@link INTERNAL_lower}). */
   private paintedRows(isDrawn?: (row: number) => boolean): readonly number[] {
     const silent = this._silentRows;
-    const all = this.rowCount === 1 ? ONE_ROW : this.eachRow((row) => row);
-    return silent === undefined && isDrawn === undefined
+    const hidden = this.underComposite() ? undefined : this._hiddenRows;
+    const all = this.rowsInOrder();
+    return silent === undefined && hidden === undefined && isDrawn === undefined
       ? all
       : all.filter(
-          (row) => silent?.has(row) !== true && isDrawn?.(row) !== false
+          (row) =>
+            silent?.has(row) !== true &&
+            hidden?.has(row) !== true &&
+            isDrawn?.(row) !== false
         );
+  }
+
+  /** The rows of this node in paint order: by the z-order of each
+   *  ({@link zOrder}), then in the order of the data, as the marks of one
+   *  layer are (`orderChildrenForPaint`). */
+  private rowsInOrder(): readonly number[] {
+    if (this.rowCount === 1) return ONE_ROW;
+    const rows = this.eachRow((row) => row);
+    const z = this._rowZOrders;
+    return z === undefined
+      ? rows
+      : rows.sort((a, b) => (z[a] ?? 0) - (z[b] ?? 0));
   }
 
   /**
@@ -5271,7 +5292,7 @@ export class GoFishNode {
           undefined,
           pageBox,
           false,
-          row === undefined ? this.eachRow((r) => r) : [row]
+          row === undefined ? this.rowsInOrder() : [row]
         ),
         pageBox
       );
@@ -5556,6 +5577,8 @@ export class GoFishNode {
         if ((item.id ??= id) === id) own.push(item);
         items.push(item);
       }
+      // A hidden row is among `rows` only where a compositor reads its shape.
+      if (withVisibility && this._hiddenRows?.has(row)) markShapeOnly(drawn);
       const title = this.title?.(row);
       if (title !== undefined)
         for (const item of own.length > ownBefore
@@ -5846,8 +5869,14 @@ export class GoFishNode {
     }
   }
 
-  public zOrder(value: number): this {
-    this._zOrder = value;
+  /** `.zOrder(value)`: where the node is painted among the children of its
+   *  layer. With a `row`, where that row is painted among the rows of a node
+   *  that holds several ({@link rowCount}). */
+  public zOrder(value: number, row?: number): this {
+    if (row === undefined || this.rowCount === 1) {
+      this._zOrder = value;
+      this._rowZOrders = undefined;
+    } else (this._rowZOrders ??= [])[row] = value;
     return this;
   }
 
@@ -5864,9 +5893,19 @@ export class GoFishNode {
    * are recorded as shape only (`displayList/shapeOnly.ts`), so a hidden
    * operand still gives its alpha (porterDuff.tsx). A label hides with its
    * mark, though it lives out of the mark's subtree ({@link INTERNAL_attach}).
+   *
+   * With a `row`, it hides or shows that row of a node that holds several
+   * ({@link rowCount}).
    */
-  public hidden(value = true): this {
-    this._hidden = value;
+  public hidden(value = true, row?: number): this {
+    if (row === undefined || this.rowCount === 1) {
+      this._hidden = value;
+      this._hiddenRows = undefined;
+      return this;
+    }
+    this._hidden = false;
+    if (value) (this._hiddenRows ??= new Set()).add(row);
+    else this._hiddenRows?.delete(row);
     return this;
   }
 
