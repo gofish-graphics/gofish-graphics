@@ -4981,10 +4981,13 @@
                 nothing.
               </li>
               <li>
-                The term charges for every box inside the layer, not only the
-                three panels. If a panel held smaller boxes, e.g., wrapped
-                labels, it would charge for them too. A term has to be able to
-                say which boxes it means, and that is not designed yet.
+                <b>Open: how far down a term reaches.</b>
+                <code>Cost.rows()</code> has to count the rows of a label deep
+                inside a panel, but <code>square</code> should stop at the
+                panel. Nothing in this example is deeper, so it does not matter
+                here. A term could stop at a scope, a panel could carry its own
+                cost, or a term could pick boxes by name. This waits for an
+                example that needs it.
               </li>
             </ul>
           </div>

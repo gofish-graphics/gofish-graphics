@@ -474,7 +474,7 @@ layer({ cost: [Cost.overflow(), square] }, [
 layer([best_fit([spread([panel(lake) for lake in lakes], dir="x", spacing=24), spread([panel(lake) for lake in lakes], dir="y", spacing=24)])], cost=[Cost.overflow(), {"box": square}])`,
   [
     "GoFish drew each picture, but the choice of the column is worked out by hand. The two larger ones are shown at two thirds of their size. At 480 by 620 px a panel is 144 by 620 in the row, which costs 1.5, and 480 by 191 in the column, which costs 0.9. At 620 by 190 px the row's panels are nearly square and cost nothing.",
-    "The term charges for every box inside the layer, not only the three panels. If a panel held smaller boxes, e.g., wrapped labels, it would charge for them too. A term has to be able to say which boxes it means, and that is not designed yet.",
+    "**Open: how far down a term reaches.** `Cost.rows()` has to count the rows of a label deep inside a panel, but `square` should stop at the panel. Nothing in this example is deeper, so it does not matter here. A term could stop at a scope, a panel could carry its own cost, or a term could pick boxes by name. This waits for an example that needs it.",
   ]
 )}
 <section class="prose-w">
