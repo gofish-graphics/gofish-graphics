@@ -9,11 +9,12 @@
  * the chart builder.
  */
 import { GoFishNode } from "../_node";
-import { GoFishRef, marksOf, type MarkAt } from "../_ref";
+import { GoFishRef, type MarkAt } from "../_ref";
 import { copyColumnTypes } from "../schema";
 import type { Registrar } from "../../interaction/resolveContext";
 import { step } from "../../interaction/steps";
-import { focusOf, type FocusMark } from "../../interaction/tooltipFocus";
+import { focusOf } from "../../interaction/tooltipFocus";
+import type { NodeMarks } from "../../interaction/candidates";
 import {
   rowsOfDatum,
   rowTooltipRows,
@@ -40,32 +41,20 @@ export type TooltipCall = {
  *  row `point` when it is drawn through rows (`GoFishNode.throughRows`) and
  *  the focus is on one of them. The keys and the rows of a box are made when
  *  they are asked for, which only a pointer or a held focus does. */
-type TooltipRequest = {
-  rows(row: number): unknown[];
-  key(row: number): string;
+type TooltipRequest = Pick<NodeMarks, "rows" | "key" | "hash"> & {
   content(row: number, point?: { row: unknown }): TooltipRow[];
 };
 
 const requests = new WeakMap<GoFishNode, TooltipRequest>();
 
-/** Every mark under `root` (itself included) with a tooltip, in tree order.
- *  Its key and its rows are read when they are asked for. */
-export function tooltipMarks(root: GoFishNode): FocusMark[] {
-  const out: FocusMark[] = [];
+/** The marks of every node under `root` (itself included) with a tooltip, in
+ *  tree order. */
+export function tooltipMarks(root: GoFishNode): NodeMarks[] {
+  const out: NodeMarks[] = [];
   const walk = (n: GoFishNode) => {
     const request = requests.get(n);
     if (request !== undefined)
-      marksOf(n).forEach((mark, i) =>
-        out.push({
-          ...mark,
-          get key() {
-            return request.key(i);
-          },
-          get rows() {
-            return request.rows(i);
-          },
-        })
-      );
+      out.push({ node: n, count: n.rowCount, ...request });
     for (const c of n.children) if (c instanceof GoFishNode) walk(c);
   };
   walk(root);
@@ -121,6 +110,81 @@ function valueKey(value: unknown): string {
 }
 
 /**
+ * A number that is the same for rows with equal keys ({@link rowsKey}). It is
+ * made of the numbers and the strings a key would show, in order, of which it
+ * reads the first few. What a key leaves out or shows as `null` has no part in
+ * it, so a hash asks less of its rows than a key and never tells apart what a
+ * key does not.
+ */
+export function rowsHash(rows: readonly unknown[]): number {
+  let hash = 0;
+  let left = HASHED;
+  const mix = (n: number) => {
+    hash = Math.imul(hash ^ n, 0x9e3779b1);
+    hash ^= hash >>> 15;
+  };
+  const visit = (value: unknown, depth: number): void => {
+    if (left <= 0 || value === null || value === undefined) return;
+    switch (typeof value) {
+      case "number":
+        if (!Number.isFinite(value)) return;
+        left--;
+        DOUBLE[0] = value === 0 ? 0 : value;
+        mix(WORDS[0]);
+        mix(WORDS[1]);
+        return;
+      case "bigint":
+        return visit(String(value), depth);
+      case "boolean":
+        left--;
+        return mix(value ? 1 : 2);
+      case "string":
+        left--;
+        for (let i = 0; i < value.length && i < HASHED; i++)
+          mix(value.charCodeAt(i));
+        return mix(value.length);
+      case "object":
+        break;
+      default:
+        return;
+    }
+    // A cycle, too, ends here.
+    if (depth === HASHED_DEPTH) return;
+    if (value instanceof GoFishRef || value instanceof GoFishNode)
+      return visit((value as { datum?: unknown }).datum, depth + 1);
+    if (value instanceof Date) return visit(value.getTime(), depth);
+    if (typeof (value as any).toJSON === "function")
+      return visit((value as any).toJSON(), depth + 1);
+    if (
+      value instanceof Number ||
+      value instanceof String ||
+      value instanceof Boolean
+    )
+      return visit(value.valueOf(), depth);
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length && left > 0; i++)
+        visit(value[i], depth + 1);
+      return;
+    }
+    for (const k in value)
+      if (Object.hasOwn(value, k)) visit((value as any)[k], depth + 1);
+  };
+  visit(rows, 0);
+  return hash >>> 0;
+}
+
+/** How many values, how much of a string and how deep a hash reads. */
+const [HASHED, HASHED_DEPTH] = [32, 8];
+const DOUBLE = new Float64Array(1);
+const WORDS = new Uint32Array(DOUBLE.buffer);
+
+/** The keys and the hashes of a node's marks, as far as they were asked for. */
+class RowKeys {
+  readonly keys: string[] = [];
+  hashes?: Uint32Array;
+}
+
+/**
  * Record a node the mark of a `.tooltip(fields)` call made: one mark for
  * each of `datums`. In a static drawing, the rows a mark's box would show are
  * the `title` of its items. In a
@@ -161,17 +225,21 @@ export function recordTooltip(
   }
   registrar.registerInput(focusOf(registrar));
   // A key takes reading the whole row, so those made last time are kept.
-  const keys = step<string[]>(
+  const kept = step(
     registrar.steps,
     datums,
     "keys",
     [call, fields],
-    () => []
+    () => new RowKeys()
   );
   requests.set(node, {
     rows: rowsAt,
     key: (row) =>
-      (keys[row] ??= `${callKey(call, fields)}${rowsKey(rowsAt(row))}`),
+      (kept.keys[row] ??= `${callKey(call, fields)}${rowsKey(rowsAt(row))}`),
+    hash: (row) =>
+      (kept.hashes ??= Uint32Array.from(datums, (_, i) => rowsHash(rowsAt(i))))[
+        row
+      ],
     // The row of a point is read as a list of one that carries the column
     // types of the mark's rows, so a time column reads in its zone, and a
     // listed field the row lacks is left out (`rowTooltipRows`).

@@ -14,6 +14,8 @@ covers:
   - packages/gofish-graphics/src/interaction/runtime.ts
   - packages/gofish-graphics/src/interaction/steps.ts
   - packages/gofish-graphics/src/interaction/canvasHits.ts
+  - packages/gofish-graphics/src/interaction/grid.ts
+  - packages/gofish-graphics/src/interaction/candidates.ts
   - packages/gofish-graphics/src/interaction/renderTerminal.ts
   - packages/gofish-graphics/src/interaction/widgets.ts
   - packages/gofish-graphics/src/interaction/focus.ts
@@ -308,7 +310,7 @@ layout pipeline:
    (uids are minted fresh each resolve, but for a mark whose rows are kept) and the data↔px
    conversions, then notifies inputs. An element of the svg carries its item's id
    as `data-gf-id`. A canvas is one element, so what is drawn on it is found by
-   position (`canvasHits.ts`): a grid of cells, made at the first event over the
+   position (`canvasHits.ts`): a grid of cells (`grid.ts`), made at the first event over the
    canvas, lists the boxes and the line segments that reach into each, and the
    topmost whose fill or stroke is under the pointer is the hit, as the browser has
    it for the same items in SVG. A chart with [layers](/internals/core/rendering#layers-svg-and-canvas)
@@ -425,10 +427,9 @@ the box, which is a part of the frame (`FramePart`), so the chart is not run
 again. A mark with `.tooltip()` registers
 its chart's focus as it resolves (`recordTooltip`), and the frame that is
 published carries a function that lists the marks with a tooltip in it
-(`InteractionFrame.tooltips`), one for each row of a node that holds many. The
+(`InteractionFrame.tooltips`), by the node that holds them. The
 focus calls it at the first pointer event on a frame, so a chart nobody points
-at makes no keys and no candidates, and it makes them once per frame, however
-often the box moves. A resolve can lay its chart out more than once (a spec
+at makes no keys and no candidates. A resolve can lay its chart out more than once (a spec
 with choices is laid out once per straightline spec tried). Only the layout
 that is painted publishes a frame, so only its marks are listed. One focus lives per chart
 (`focusOf`), for every `.tooltip()` in it, so one pointer opens one box, and
@@ -437,7 +438,8 @@ the focus outlives the resolves that make every node anew. It is not one per
 written in a mark function, a component thunk or a Python lambda mark is made
 anew on each resolve, once per group the function is called for.
 
-The focus reads geometry the way `nodeBox` does. At the first pointer event on a published frame it walks the display items once (`walkItems`) for one candidate per key: the
+The focus reads geometry the way `nodeBox` does. A frame's marks with one key are one
+candidate (`candidates.ts`): the
 union of the boxes the mark's subtree drew, an outline (boxes, circles, the
 segments of a stroked path's `d`, `pathSegments`, and regions), and the mark's
 placed position. A path that is filled (its fill is not `none`,
@@ -459,6 +461,17 @@ An item holds what was first painted, so an item with a live geometry channel (a
 bar a build-in grows) is read as its slots say it is now (`itemNow`). The
 candidates are kept until a signal they were read from changes
 (`createReaction`), and the next pointer event makes them again.
+
+A scatter of a million dots is a million candidates, and a choice needs the few near the
+pointer. So a behavior does not get the candidates. It asks for the ones within a
+distance (`Frame.near(reach)`), and only those are made. The rows of an item that holds
+many are found in a grid of their boxes (`grid.ts`), which is kept beside the item, so it
+stays over the re-runs that keep the item. A row near the pointer can share its key with a
+row that is far away, and comparing keys would take a key per row. A mark also has a hash
+of the first few values in its rows (`rowsHash`), which is the same for equal keys, and
+only marks with one hash have their keys compared. A behavior with no reach asks for
+`near(Infinity)`, which makes all of them.
+
 On each pointer event it runs the focus behavior (`focus.ts`, by default
 `Focus.first([Focus.hit(), Focus.closest({stickiness: 4})]).within(16).snap(4)`),
 and it has the box drawn again only when

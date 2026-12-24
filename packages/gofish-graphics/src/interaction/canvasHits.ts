@@ -5,8 +5,8 @@
 /**
  * What a pointer on a canvas is over. The browser finds the element under a
  * pointer, and a canvas is one element, so this looks up the item drawn
- * there by its position: a grid of cells, each with the boxes and the
- * segments that reach into it. It answers as the browser does for the SVG
+ * there by its position: a grid (`grid.ts`) of the boxes around what each
+ * drawing is made of. It answers as the browser does for the SVG
  * of the same items: the topmost whose fill or stroke is there, painted
  * see-through or not.
  */
@@ -18,6 +18,7 @@ import {
   type CanvasDrawing,
   type Pen,
 } from "../ast/displayList/canvasInk";
+import { BoxGrid, type Box } from "./grid";
 
 /** An item under a point, and which of its rows, for one that holds them. */
 export type CanvasHit = { item: CanvasDrawing["item"]; index: number };
@@ -30,8 +31,6 @@ type Parts = {
   bounds: (i: number, out: Box) => void;
   isOn: (i: number, x: number, y: number) => boolean;
 };
-
-type Box = { x0: number; y0: number; x1: number; y1: number };
 
 /** How many times its half width a miter join reaches from its point, the most
  *  under SVG's miter limit. */
@@ -56,63 +55,29 @@ export function canvasHits(
     starts.push(total);
     total += count;
   }
-  let cell = CELL;
-  let columns: number;
-  let rows: number;
-  const box: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
-  /** Call `f` with each part in the chart, in paint order, and the columns
-   *  and the rows of cells its box touches. */
-  const eachPart = (
-    f: (part: number, c0: number, c1: number, r0: number, r1: number) => void
-  ) => {
-    columns = Math.floor(width / cell) + 1;
-    rows = Math.floor(height / cell) + 1;
-    all.forEach(({ count, bounds }, k) => {
-      for (let i = 0; i < count; i++) {
-        bounds(i, box);
-        const { x0, y0, x1, y1 } = box;
-        if (!(x1 >= 0 && y1 >= 0 && x0 <= width && y0 <= height)) continue;
-        f(
-          starts[k] + i,
-          Math.max(0, Math.floor(x0 / cell)),
-          Math.min(columns - 1, Math.floor(x1 / cell)),
-          Math.max(0, Math.floor(y0 / cell)),
-          Math.min(rows - 1, Math.floor(y1 / cell))
-        );
-      }
-    });
+  /** The drawing the part read last is of: parts are read in order. */
+  let k = 0;
+  const seek = (part: number) => {
+    while (starts[k] > part) k--;
+    while (k + 1 < all.length && starts[k + 1] <= part) k++;
+    return all[k];
   };
-  // Each cell lists the parts whose boxes touch it. The cells grow until the
-  // lists hold a few entries per part, so that large boxes do not fill them.
-  for (;;) {
-    let entries = 0;
-    eachPart((_, c0, c1, r0, r1) => {
-      entries += (c1 - c0 + 1) * (r1 - r0 + 1);
-    });
-    if (entries <= 8 * total + 4096) break;
-    cell *= 2;
-  }
-  // The lists, one after another: cell `c` has those from `ends[c]` up to
-  // `ends[c + 1]`.
-  const ends = new Uint32Array(columns! * rows! + 1);
-  eachPart((_, c0, c1, r0, r1) => {
-    for (let r = r0; r <= r1; r++)
-      for (let c = c0; c <= c1; c++) ends[r * columns + c + 1]++;
-  });
-  for (let c = 1; c < ends.length; c++) ends[c] += ends[c - 1];
-  const parts = new Uint32Array(ends[ends.length - 1]);
-  const next = ends.slice();
-  eachPart((part, c0, c1, r0, r1) => {
-    for (let r = r0; r <= r1; r++)
-      for (let c = c0; c <= c1; c++) parts[next[r * columns + c]++] = part;
-  });
+  const grid = new BoxGrid(
+    total,
+    (part, out) => {
+      const { bounds } = seek(part);
+      bounds(part - starts[k], out);
+    },
+    width,
+    height,
+    CELL
+  );
+  const box: Box = { x0: 0, y0: 0, x1: 0, y1: 0 };
   return (x, y) => {
     if (!(x >= 0 && y >= 0 && x <= width && y <= height)) return undefined;
-    const c = Math.floor(y / cell) * columns + Math.floor(x / cell);
-    let k = all.length - 1;
-    for (let at = ends[c + 1] - 1; at >= ends[c]; at--) {
-      while (starts[k] > parts[at]) k--;
-      const { item, bounds, isOn } = all[k];
+    const parts = grid.at(x, y);
+    for (let at = parts.length - 1; at >= 0; at--) {
+      const { item, bounds, isOn } = seek(parts[at]);
       const i = parts[at] - starts[k];
       bounds(i, box);
       if (x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1) continue;

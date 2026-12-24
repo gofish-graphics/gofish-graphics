@@ -16,7 +16,7 @@ import type { DisplayList } from "gofish-ir";
 import type { ToPixel } from "../ast/_node";
 import type { PixelPosScales } from "../ast/gofish";
 import type { KeptFrame } from "../ast/keptFrame";
-import type { FocusMark } from "./tooltipFocus";
+import type { NodeMarks } from "./candidates";
 
 /**
  * One published layout frame: the lowered items and the recorded root-level
@@ -39,7 +39,7 @@ export interface InteractionFrame {
   size?: { width: number; height: number };
   /** Lists the marks with a `.tooltip()` in the chart the frame draws. A
    *  function, so that a chart no pointer is on lists none. */
-  tooltips?: () => FocusMark[];
+  tooltips?: () => NodeMarks[];
 }
 
 /** A resolved hit under the pointer. */

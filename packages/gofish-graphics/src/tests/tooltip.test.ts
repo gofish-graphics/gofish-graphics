@@ -29,12 +29,13 @@ import {
   type Frame,
 } from "../interaction/focus";
 import {
-  candidatesOf,
+  Candidates,
+  Marks,
   pathSegments,
   positionAxes,
-  TooltipFocus,
   type FocusMark,
-} from "../interaction/tooltipFocus";
+} from "../interaction/candidates";
+import { TooltipFocus } from "../interaction/tooltipFocus";
 import { runLayout } from "../ast/gofish";
 import { breadthFirst } from "../ast/_node";
 import { InteractionRuntime } from "../interaction/runtime";
@@ -64,7 +65,37 @@ const frame = (
   y: number,
   current?: Candidate,
   candidates = bars
-): Frame => ({ pointer: { x, y }, candidates, current, clicked: false });
+): Frame => ({
+  pointer: { x, y },
+  near: () => candidates,
+  // A point stands for the line it is of.
+  current: candidates.find((c) => c.points?.includes(current!)) ?? current,
+  currentPoint: current,
+  clicked: false,
+});
+/** The candidates `items` make of `marks`, by the marks' keys. */
+const candidatesOf = (
+  items: any[],
+  marks: { key: string; node: FocusMark["node"]; rows: unknown[] }[]
+): Candidate[] =>
+  new Candidates(
+    items,
+    new Marks(
+      marks.map(({ node, key, rows }) => ({
+        node,
+        count: 1,
+        rows: () => rows,
+        key: () => key,
+        hash: () => key.length,
+      }))
+    ),
+    { width: 200, height: 200 }
+  )
+    .near({ x: 0, y: 0 }, Infinity)
+    .map((c) => ({
+      ...c,
+      key: marks[c.key as number].key,
+    }));
 const pick = (f: Frame) => defaultFocus(f)?.key;
 
 console.log("# focus: a hit wins");
@@ -78,10 +109,19 @@ console.log("# focus: the row decides, right of a short bar");
 // then closed, though the long bar is just above.
 check("16 px right of the short bar: it", pick(frame(56, 40)) === "short");
 check("17 px right of the short bar: none", pick(frame(57, 40)) === undefined);
-check("the short bar the focus, 20 px: it", pick(frame(60, 40, bars[1])) === "short");
-check("the short bar the focus, 21 px: none", pick(frame(61, 40, bars[1])) === undefined);
+check(
+  "the short bar the focus, 20 px: it",
+  pick(frame(60, 40, bars[1])) === "short"
+);
+check(
+  "the short bar the focus, 21 px: none",
+  pick(frame(61, 40, bars[1])) === undefined
+);
 check("far right of the short bar: none", pick(frame(200, 40)) === undefined);
-check("Focus.closest alone ignores x", Focus.closest()(frame(250, 69))?.key === "mid");
+check(
+  "Focus.closest alone ignores x",
+  Focus.closest()(frame(250, 69))?.key === "mid"
+);
 
 console.log("# focus: stickiness");
 // Halfway between two rows, 1 px nearer the long bar: a fresh pointer takes
@@ -100,16 +140,31 @@ console.log("# focus: the reach to the chosen mark, and its hysteresis");
 // The long bar ends at x 300.
 check("16 px past the long bar: it", pick(frame(316, 10)) === "long");
 check("17 px past it: none", pick(frame(317, 10)) === undefined);
-check("it the focus, 20 px: still it", pick(frame(320, 10, bars[0])) === "long");
+check(
+  "it the focus, 20 px: still it",
+  pick(frame(320, 10, bars[0])) === "long"
+);
 check("it the focus, 21 px: none", pick(frame(321, 10, bars[0])) === undefined);
 // Reach first, then position: right of the short bar's end, below it, the
 // short bar's row is the nearest position but the bar is 60 px off; the
 // mid bar, 8 px off, is the only one within reach.
-check("past the short bar, 8 px above mid: mid", pick(frame(100, 52)) === "mid");
-check("the short bar the focus there: still mid", pick(frame(100, 52, bars[1])) === "mid");
+check(
+  "past the short bar, 8 px above mid: mid",
+  pick(frame(100, 52)) === "mid"
+);
+check(
+  "the short bar the focus there: still mid",
+  pick(frame(100, 52, bars[1])) === "mid"
+);
 // The head start is the current focus's: another focus does not lend it.
-check("another the focus, 18 px: none", pick(frame(318, 10, bars[1])) === undefined);
-check("no pointer: none", defaultFocus({ ...frame(0, 0), pointer: undefined }) === undefined);
+check(
+  "another the focus, 18 px: none",
+  pick(frame(318, 10, bars[1])) === undefined
+);
+check(
+  "no pointer: none",
+  defaultFocus({ ...frame(0, 0), pointer: undefined }) === undefined
+);
 
 console.log("# focus: a mark placed on no axis is as near as its outline");
 {
@@ -117,17 +172,45 @@ console.log("# focus: a mark placed on no axis is as near as its outline");
     const a = { x: 0, y };
     const b = { x: 100, y };
     const box = { x0: 0, y0: y, x1: 100, y1: y };
-    return { key, datum: [], box, position: {}, outline: [{ box, round: false, segment: [a, b] }] };
+    return {
+      key,
+      datum: [],
+      box,
+      position: {},
+      outline: [{ box, round: false, segment: [a, b] }],
+    };
   };
   const lines = [seg("top", 0), seg("bottom", 50)];
   check("nearest line", pick(frame(50, 36, undefined, lines)) === "bottom");
-  check("midway, 25 px from both: none", pick(frame(50, 25, undefined, lines)) === undefined);
-  check("pathSegments: M L L", JSON.stringify(pathSegments("M0,0L10,0L10,5")) ===
-    JSON.stringify([[{ x: 0, y: 0 }, { x: 10, y: 0 }], [{ x: 10, y: 0 }, { x: 10, y: 5 }]]),
-    pathSegments("M0,0L10,0L10,5"));
-  check("pathSegments: relative and h/v", JSON.stringify(pathSegments("m1 1 h4 v2 z").map(([, b]) => b)) ===
-    JSON.stringify([{ x: 5, y: 1 }, { x: 5, y: 3 }, { x: 1, y: 1 }]),
-    pathSegments("m1 1 h4 v2 z"));
+  check(
+    "midway, 25 px from both: none",
+    pick(frame(50, 25, undefined, lines)) === undefined
+  );
+  check(
+    "pathSegments: M L L",
+    JSON.stringify(pathSegments("M0,0L10,0L10,5")) ===
+      JSON.stringify([
+        [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+        ],
+        [
+          { x: 10, y: 0 },
+          { x: 10, y: 5 },
+        ],
+      ]),
+    pathSegments("M0,0L10,0L10,5")
+  );
+  check(
+    "pathSegments: relative and h/v",
+    JSON.stringify(pathSegments("m1 1 h4 v2 z").map(([, b]) => b)) ===
+      JSON.stringify([
+        { x: 5, y: 1 },
+        { x: 5, y: 3 },
+        { x: 1, y: 1 },
+      ]),
+    pathSegments("m1 1 h4 v2 z")
+  );
 }
 
 console.log("# focus: a line is as near as its drawn path");
@@ -154,33 +237,89 @@ console.log("# focus: a line is as near as its drawn path");
     return { key, datum: [], box, position: {}, outline };
   };
   // Two rising lines, `upper` 40 px above `lower` at every x.
-  const upper = poly("upper", [[0, 60], [100, 20], [200, 0]]);
-  const lower = poly("lower", [[0, 100], [100, 60], [200, 40]]);
+  const upper = poly("upper", [
+    [0, 60],
+    [100, 20],
+    [200, 0],
+  ]);
+  const lower = poly("lower", [
+    [0, 100],
+    [100, 60],
+    [200, 40],
+  ]);
   const two = [upper, lower];
-  check("between them, nearer the upper", pick(frame(50, 45, undefined, two)) === "upper");
-  check("between them, nearer the lower", pick(frame(50, 75, undefined, two)) === "lower");
+  check(
+    "between them, nearer the upper",
+    pick(frame(50, 45, undefined, two)) === "upper"
+  );
+  check(
+    "between them, nearer the lower",
+    pick(frame(50, 75, undefined, two)) === "lower"
+  );
   check("on the lower line", pick(frame(150, 50, undefined, two)) === "lower");
   // Their boxes overlap (y 20-60 is in both), so a box measure could not
   // tell them apart there; the path can.
-  check("where the boxes overlap: upper", pick(frame(150, 25, undefined, two)) === "upper");
-  check("where the boxes overlap: lower", pick(frame(150, 45, undefined, two)) === "lower");
+  check(
+    "where the boxes overlap: upper",
+    pick(frame(150, 25, undefined, two)) === "upper"
+  );
+  check(
+    "where the boxes overlap: lower",
+    pick(frame(150, 45, undefined, two)) === "lower"
+  );
   // A crossing: `rise` and `fall` meet at (100, 50).
-  const rise = poly("rise", [[0, 100], [200, 0]]);
-  const fall = poly("fall", [[0, 0], [200, 100]]);
+  const rise = poly("rise", [
+    [0, 100],
+    [200, 0],
+  ]);
+  const fall = poly("fall", [
+    [0, 0],
+    [200, 100],
+  ]);
   const cross = [rise, fall];
-  check("left of the crossing, above: fall", pick(frame(40, 25, undefined, cross)) === "fall");
-  check("left of the crossing, below: rise", pick(frame(40, 75, undefined, cross)) === "rise");
-  check("right of the crossing, above: rise", pick(frame(160, 25, undefined, cross)) === "rise");
+  check(
+    "left of the crossing, above: fall",
+    pick(frame(40, 25, undefined, cross)) === "fall"
+  );
+  check(
+    "left of the crossing, below: rise",
+    pick(frame(40, 75, undefined, cross)) === "rise"
+  );
+  check(
+    "right of the crossing, above: rise",
+    pick(frame(160, 25, undefined, cross)) === "rise"
+  );
   // 1 px below the crossing both are as near: the current one stays.
-  check("by the crossing, current fall stays", pick(frame(100, 51, fall, cross)) === "fall");
-  check("by the crossing, current rise stays", pick(frame(100, 51, rise, cross)) === "rise");
+  check(
+    "by the crossing, current fall stays",
+    pick(frame(100, 51, fall, cross)) === "fall"
+  );
+  check(
+    "by the crossing, current rise stays",
+    pick(frame(100, 51, rise, cross)) === "rise"
+  );
   // One line's box holds the other line: a flat line inside a tall zigzag's
   // box is still picked near it.
-  const zig = poly("zig", [[0, 0], [50, 100], [100, 0], [150, 100], [200, 0]]);
-  const flat = poly("flat", [[60, 50], [90, 50]]);
-  check("inside another line's box: the nearer path", pick(frame(65, 54, undefined, [zig, flat])) === "flat");
+  const zig = poly("zig", [
+    [0, 0],
+    [50, 100],
+    [100, 0],
+    [150, 100],
+    [200, 0],
+  ]);
+  const flat = poly("flat", [
+    [60, 50],
+    [90, 50],
+  ]);
+  check(
+    "inside another line's box: the nearer path",
+    pick(frame(65, 54, undefined, [zig, flat])) === "flat"
+  );
   // A thin line needs no exact aim: 3 px off its stroke is the line.
-  check("3 px off the stroke", pick(frame(100, 23, undefined, two)) === "upper");
+  check(
+    "3 px off the stroke",
+    pick(frame(100, 23, undefined, two)) === "upper"
+  );
 }
 
 console.log("# focus: on a line drawn through rows, the nearest row");
@@ -218,8 +357,14 @@ console.log("# focus: on a line drawn through rows, the nearest row");
   };
   // Five rows 100 px apart; `low` runs 60 px under `high`.
   const xs = [0, 100, 200, 300, 400];
-  const high = through("high", xs.map((x) => [x, 40] as [number, number]));
-  const low = through("low", xs.map((x) => [x, 100] as [number, number]));
+  const high = through(
+    "high",
+    xs.map((x) => [x, 40] as [number, number])
+  );
+  const low = through(
+    "low",
+    xs.map((x) => [x, 100] as [number, number])
+  );
   const lines = [high, low];
   const at = (x: number, y: number, current?: Candidate) =>
     defaultFocus(frame(x, y, current, lines))?.key;
@@ -232,8 +377,14 @@ console.log("# focus: on a line drawn through rows, the nearest row");
   check("before the first row: the first row", at(-5, 40) === "high#0");
   check("nearer the low line: its row", at(210, 90) === "low#2");
   // The current point keeps a 4 px head start over its neighbor.
-  check("by the middle, the current row stays", at(152, 40, pointOf("high#1")) === "high#1");
-  check("past the head start, the next row", at(155, 40, pointOf("high#1")) === "high#2");
+  check(
+    "by the middle, the current row stays",
+    at(152, 40, pointOf("high#1")) === "high#1"
+  );
+  check(
+    "past the head start, the next row",
+    at(155, 40, pointOf("high#1")) === "high#2"
+  );
   // Midway between the lines, 30 px from each, is past the reach of both,
   // the current one's too.
   check(
@@ -245,11 +396,19 @@ console.log("# focus: on a line drawn through rows, the nearest row");
   // The current point counts as its line when the lines are chosen: between
   // lines 30 px apart, near the middle, the current line stays.
   {
-    const mid = through("mid", xs.map((x) => [x, 70] as [number, number]));
+    const mid = through(
+      "mid",
+      xs.map((x) => [x, 70] as [number, number])
+    );
     const near = [high, mid];
     const atNear = (x: number, y: number, current?: string) =>
       defaultFocus(
-        frame(x, y, near.flatMap((l) => l.points!).find((p) => p.key === current), near)
+        frame(
+          x,
+          y,
+          near.flatMap((l) => l.points!).find((p) => p.key === current),
+          near
+        )
       )?.key;
     check(
       "between lines 30 px apart, the current line stays",
@@ -266,12 +425,22 @@ console.log("# focus: on a line drawn through rows, the nearest row");
   // line, not the row's point, keeps the 20 px hysteresis: with a row the
   // focus, 18 px off a lone line it stays, 21 px off it does not.
   {
-    const lone = through("lone", [[0, 40], [100, 40], [200, 40]]);
+    const lone = through("lone", [
+      [0, 40],
+      [100, 40],
+      [200, 40],
+    ]);
     const row1 = lone.points![1];
     const atLone = (x: number, y: number) =>
       defaultFocus(frame(x, y, row1, [lone]))?.key;
-    check("a row the focus, 18 px off its line: kept", atLone(100, 58) === "lone#1");
-    check("a row the focus, 21 px off its line: none", atLone(100, 61) === undefined);
+    check(
+      "a row the focus, 18 px off its line: kept",
+      atLone(100, 58) === "lone#1"
+    );
+    check(
+      "a row the focus, 21 px off its line: none",
+      atLone(100, 61) === undefined
+    );
   }
   // A sweep along a line: the focus changes exactly when the nearest row
   // does, once per row.
@@ -282,7 +451,11 @@ console.log("# focus: on a line drawn through rows, the nearest row");
     if (choice?.key !== current?.key) changes++;
     current = choice;
   }
-  check(`a sweep along five rows: five changes of focus (${changes})`, changes === 5, changes);
+  check(
+    `a sweep along five rows: five changes of focus (${changes})`,
+    changes === 5,
+    changes
+  );
   check("far from the lines: none", at(200, 300) === undefined);
 }
 
@@ -300,14 +473,27 @@ console.log("# focus: a part with NaN coordinates");
     box,
     position: {},
     outline: [
-      { box: { x0: NaN, y0: NaN, x1: NaN, y1: NaN }, round: false, segment: [nan, b] },
+      {
+        box: { x0: NaN, y0: NaN, x1: NaN, y1: NaN },
+        round: false,
+        segment: [nan, b],
+      },
       { box, round: false, segment: [a, b] },
       { box: { x0: NaN, y0: NaN, x1: NaN, y1: NaN }, round: false },
     ],
   };
-  check("on its good part: the mark", pick(frame(50, 40, undefined, [broken])) === "broken");
-  check("near its good part: the mark", pick(frame(50, 50, undefined, [broken])) === "broken");
-  check("far from it: none", pick(frame(50, 80, undefined, [broken])) === undefined);
+  check(
+    "on its good part: the mark",
+    pick(frame(50, 40, undefined, [broken])) === "broken"
+  );
+  check(
+    "near its good part: the mark",
+    pick(frame(50, 50, undefined, [broken])) === "broken"
+  );
+  check(
+    "far from it: none",
+    pick(frame(50, 80, undefined, [broken])) === undefined
+  );
 }
 
 console.log("# focus: the box pre-test does not change the choice");
@@ -319,18 +505,20 @@ console.log("# focus: the box pre-test does not change the choice");
   const reference = Focus.from((f) => {
     const p = f.pointer;
     if (!p) return undefined;
-    const candidates = f.candidates.filter(
+    const candidates = f.near(20).filter(
       (c) =>
         Focus.closest({
           to: "outline",
           radius: c.key === f.current?.key ? 20 : 16,
-        })({ ...f, candidates: [c], current: undefined }) !== undefined
+        })({ ...f, near: () => [c], current: undefined }) !== undefined
     );
-    return candidates.length === 0 ? undefined : inner({ ...f, candidates });
+    return candidates.length === 0
+      ? undefined
+      : inner({ ...f, near: () => candidates });
   }).snap(4);
   // A seeded generator, so a failure reproduces.
   let seed = 1395;
-  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const rand = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
   const r = (lo: number, hi: number) => lo + rand() * (hi - lo);
   type Part = Candidate["outline"][number];
   const boxOf = (parts: Part[]) => ({
@@ -339,7 +527,10 @@ console.log("# focus: the box pre-test does not change the choice");
     x1: Math.max(...parts.map((q) => q.box.x1)),
     y1: Math.max(...parts.map((q) => q.box.y1)),
   });
-  const segBox = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+  const segBox = (
+    a: { x: number; y: number },
+    b: { x: number; y: number }
+  ) => ({
     x0: Math.min(a.x, b.x),
     y0: Math.min(a.y, b.y),
     x1: Math.max(a.x, b.x),
@@ -352,40 +543,86 @@ console.log("# focus: the box pre-test does not change the choice");
     const rectPart = (): Part => {
       const x = r(0, 300);
       const y = r(0, 300);
-      return { box: { x0: x, y0: y, x1: x + r(1, 60), y1: y + r(1, 60) }, round: false };
+      return {
+        box: { x0: x, y0: y, x1: x + r(1, 60), y1: y + r(1, 60) },
+        round: false,
+      };
     };
     const circlePart = (): Part => {
       const x = r(0, 300);
       const y = r(0, 300);
       const rad = r(1, 20);
-      return { box: { x0: x - rad, y0: y - rad, x1: x + rad, y1: y + rad }, round: true };
+      return {
+        box: { x0: x - rad, y0: y - rad, x1: x + rad, y1: y + rad },
+        round: true,
+      };
     };
     const regionPart = (): Part => {
       const cx = r(20, 280);
       const cy = r(20, 280);
       const n = 3 + Math.floor(r(0, 6));
-      const pts = Array.from({ length: n }, () => ({ x: cx + r(-40, 40), y: cy + r(-40, 40) }));
+      const pts = Array.from({ length: n }, () => ({
+        x: cx + r(-40, 40),
+        y: cy + r(-40, 40),
+      }));
       const region = pts.map((q, i) => [q, pts[(i + 1) % n]] as const);
-      return { box: boxOf(pts.map((q) => ({ box: segBox(q, q), round: false }))), round: false, region };
+      return {
+        box: boxOf(pts.map((q) => ({ box: segBox(q, q), round: false }))),
+        round: false,
+        region,
+      };
     };
     if (kind === 0) {
       const part = rectPart();
-      return { key, datum: [], box: part.box, position: { y: (part.box.y0 + part.box.y1) / 2 }, outline: [part] };
+      return {
+        key,
+        datum: [],
+        box: part.box,
+        position: { y: (part.box.y0 + part.box.y1) / 2 },
+        outline: [part],
+      };
     }
     if (kind === 1) {
       const part = circlePart();
-      const c = { x: (part.box.x0 + part.box.x1) / 2, y: (part.box.y0 + part.box.y1) / 2 };
+      const c = {
+        x: (part.box.x0 + part.box.x1) / 2,
+        y: (part.box.y0 + part.box.y1) / 2,
+      };
       return { key, datum: [], box: part.box, position: c, outline: [part] };
     }
     if (kind === 2) {
       const n = 2 + Math.floor(r(0, 6));
-      const pts = Array.from({ length: n }, (_, i) => ({ x: i * 50 + r(-10, 10), y: r(0, 300) }));
-      const outline = pts.slice(1).map((q, i): Part => ({ box: segBox(pts[i], q), round: false, segment: [pts[i], q] }));
+      const pts = Array.from({ length: n }, (_, i) => ({
+        x: i * 50 + r(-10, 10),
+        y: r(0, 300),
+      }));
+      const outline = pts
+        .slice(1)
+        .map(
+          (q, i): Part => ({
+            box: segBox(pts[i], q),
+            round: false,
+            segment: [pts[i], q],
+          })
+        );
       const points = pts.map((q, i): Candidate => {
         const b = segBox(q, q);
-        return { key: `${key}#${i}`, datum: [], box: b, position: q, outline: [{ box: b, round: true }] };
+        return {
+          key: `${key}#${i}`,
+          datum: [],
+          box: b,
+          position: q,
+          outline: [{ box: b, round: true }],
+        };
       });
-      return { key, datum: [], box: boxOf(outline), position: {}, outline, points };
+      return {
+        key,
+        datum: [],
+        box: boxOf(outline),
+        position: {},
+        outline,
+        points,
+      };
     }
     if (kind === 3) {
       const part = regionPart();
@@ -399,9 +636,12 @@ console.log("# focus: the box pre-test does not change the choice");
   const frames = 400;
   const mismatches: unknown[] = [];
   for (let i = 0; i < frames; i++) {
-    const marks = Array.from({ length: 1 + Math.floor(r(0, 8)) }, (_, j) => randomMark(`m${j}`));
+    const marks = Array.from({ length: 1 + Math.floor(r(0, 8)) }, (_, j) =>
+      randomMark(`m${j}`)
+    );
     const all = marks.flatMap((m) => [m, ...(m.points ?? [])]);
-    const current = rand() < 0.5 ? all[Math.floor(r(0, all.length))] : undefined;
+    const current =
+      rand() < 0.5 ? all[Math.floor(r(0, all.length))] : undefined;
     const f = frame(r(-20, 320), r(-20, 320), current, marks);
     const got = defaultFocus(f)?.key;
     const want = reference(f)?.key;
@@ -436,11 +676,18 @@ console.log("# candidates: long paths and many marks");
   let threw: unknown;
   let got: ReturnType<typeof candidatesOf> = [];
   try {
-    got = candidatesOf([long], [{ key: "k", node: fakeNode("long"), rows: [] }]);
+    got = candidatesOf(
+      [long],
+      [{ key: "k", node: fakeNode("long"), rows: [] }]
+    );
   } catch (e) {
     threw = e;
   }
-  check("150,000 segments: no stack overflow", threw === undefined, String(threw));
+  check(
+    "150,000 segments: no stack overflow",
+    threw === undefined,
+    String(threw)
+  );
   check(
     "150,000 segments: one candidate, its box",
     got.length === 1 &&
@@ -472,7 +719,8 @@ console.log("# candidates: long paths and many marks");
     "5,000 marks, one key: one candidate, the union box",
     one.length === 1 &&
       one[0].outline.length === k &&
-      JSON.stringify(one[0].box) === JSON.stringify({ x0: 0, y0: 0, x1: k, y1: 3 }) &&
+      JSON.stringify(one[0].box) ===
+        JSON.stringify({ x0: 0, y0: 0, x1: k, y1: 3 }) &&
       one[0].datum.length === k,
     one[0]?.box
   );
@@ -505,7 +753,13 @@ console.log("# a filled path is a region");
   // A donut wedge, the quarter from 6 to 9 o'clock, radii 40 to 80.
   const donut = closedPath([...arc(80, q, 2 * q), ...arc(40, 2 * q, q)]);
   // An area under a top line from (0, 50) to (200, 20), down to y 190.
-  const areaD = closedPath([[0, 50], [100, 30], [200, 20], [200, 190], [0, 190]]);
+  const areaD = closedPath([
+    [0, 50],
+    [100, 30],
+    [200, 20],
+    [200, 190],
+    [0, 190],
+  ]);
   // The same top line, stroked only: a line.
   const lineD = "M0 50 L100 30 L200 20";
   const path = (id: string, d: string, fill: string) =>
@@ -529,13 +783,28 @@ console.log("# a filled path is a region");
     Focus.hit()(frame(x, y, undefined, cs))?.key;
   check("inside the wedge, by its center", hit(140, 140, regions) === "wedge");
   check("inside the wedge, near its tip", hit(105, 104, regions) === "wedge");
-  check("outside the wedge, past its arc", hit(165, 165, regions) === undefined);
+  check(
+    "outside the wedge, past its arc",
+    hit(165, 165, regions) === undefined
+  );
   check("inside the donut wedge", hit(60, 140, regions) === "donut");
-  check("in the donut's hole: not the donut wedge", hit(80, 110, regions) === undefined);
+  check(
+    "in the donut's hole: not the donut wedge",
+    hit(80, 110, regions) === undefined
+  );
   check("outside the donut wedge", hit(30, 175, regions) === undefined);
-  check("inside the area, under its top line", hit(100, 100, [area]) === "area");
-  check("inside the area, just under its top line", hit(150, 28, [area]) === "area");
-  check("above the area's top line: outside", hit(100, 20, [area]) === undefined);
+  check(
+    "inside the area, under its top line",
+    hit(100, 100, [area]) === "area"
+  );
+  check(
+    "inside the area, just under its top line",
+    hit(150, 28, [area]) === "area"
+  );
+  check(
+    "above the area's top line: outside",
+    hit(100, 20, [area]) === undefined
+  );
   check("below the area: outside", hit(100, 195, [area]) === undefined);
   check(
     "a region is one part, its edge",
@@ -545,7 +814,10 @@ console.log("# a filled path is a region");
     "a stroked path is its segments",
     stroked.outline.every((p) => p.segment !== undefined)
   );
-  check("under a stroked line: not on it", hit(100, 100, [stroked]) === undefined);
+  check(
+    "under a stroked line: not on it",
+    hit(100, 100, [stroked]) === undefined
+  );
   // A wedge in a coordinate space ends on its start with no `Z`: SVG fills
   // it all the same.
   const [open] = candidatesOf(
@@ -576,8 +848,13 @@ console.log("# focus: a donut's hole is dead");
   // placed at its drawn center (`positionAxes`).
   const q = Math.PI / 2;
   const ring = [0, 1, 2, 3].map((k) => {
-    const pts = [...arc(80, k * q, (k + 1) * q), ...arc(40, (k + 1) * q, k * q)];
-    const d = pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x} ${y}`).join(" ") + " Z";
+    const pts = [
+      ...arc(80, k * q, (k + 1) * q),
+      ...arc(40, (k + 1) * q, k * q),
+    ];
+    const d =
+      pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x} ${y}`).join(" ") +
+      " Z";
     return { kind: "path", id: `w${k}`, d, style: { fill: "#4190c5" } } as any;
   });
   const wedges = candidatesOf(
@@ -592,13 +869,26 @@ console.log("# focus: a donut's hole is dead");
     pick(
       frame(100 + r * Math.SQRT1_2, 100 + r * Math.SQRT1_2, current, wedges)
     );
-  check("the center of the hole: none", atR(0) === undefined && pick(frame(100, 100, wedges[0], wedges)) === undefined);
-  check("23 px from the center, 17 px from the inner edge: none", atR(23) === undefined);
-  check("25 px from the center, 15 px from the inner edge: the wedge", atR(25) === "w0");
+  check(
+    "the center of the hole: none",
+    atR(0) === undefined &&
+      pick(frame(100, 100, wedges[0], wedges)) === undefined
+  );
+  check(
+    "23 px from the center, 17 px from the inner edge: none",
+    atR(23) === undefined
+  );
+  check(
+    "25 px from the center, 15 px from the inner edge: the wedge",
+    atR(25) === "w0"
+  );
   check("inside the wedge: it", atR(60) === "w0");
   check("15 px past the outer edge: the wedge", atR(95) === "w0");
   check("17 px past the outer edge: none", atR(97) === undefined);
-  check("it the focus, 19 px past the outer edge: still it", atR(99, wedges[0]) === "w0");
+  check(
+    "it the focus, 19 px past the outer edge: still it",
+    atR(99, wedges[0]) === "w0"
+  );
   check("it the focus, 21 px past: none", atR(101, wedges[0]) === undefined);
 }
 
@@ -608,14 +898,24 @@ console.log("# focus: bars far apart, a dead gap");
   // from a baseline at y 100: placed on x only.
   const col = (key: string, x0: number): Candidate => {
     const box = { x0, y0: 0, x1: x0 + 20, y1: 100 };
-    return { key, datum: [], box, position: { x: x0 + 10 }, outline: [{ box, round: false }] };
+    return {
+      key,
+      datum: [],
+      box,
+      position: { x: x0 + 10 },
+      outline: [{ box, round: false }],
+    };
   };
   const cols = [col("a", 0), col("b", 80), col("c", 160)];
-  const at = (x: number, current?: Candidate) => pick(frame(x, 50, current, cols));
+  const at = (x: number, current?: Candidate) =>
+    pick(frame(x, 50, current, cols));
   check("on a bar: it", at(10) === "a");
   check("16 px right of a: a", at(36) === "a");
   check("17 px right of a: none", at(37) === undefined);
-  check("midway in the gap: none", at(50) === undefined && at(50, cols[0]) === undefined);
+  check(
+    "midway in the gap: none",
+    at(50) === undefined && at(50, cols[0]) === undefined
+  );
   check("16 px left of b: b", at(64) === "b");
   check("a the focus, 20 px right of it: a", at(40, cols[0]) === "a");
   // Crossing from a to b: a, then none, then b.
@@ -627,7 +927,11 @@ console.log("# focus: bars far apart, a dead gap");
     if (seen[seen.length - 1] !== k) seen.push(k as string);
     current = choice;
   }
-  check(`crossing a to b: a, none, b (${seen.join(", ")})`, seen.join() === "a,none,b", seen);
+  check(
+    `crossing a to b: a, none, b (${seen.join(", ")})`,
+    seen.join() === "a,none,b",
+    seen
+  );
 }
 
 console.log("# positions in a coordinate space");
@@ -651,13 +955,15 @@ console.log("# positions in a coordinate space");
   const rose = await wedges(true);
   check(
     "a rose's wedges: positioned on both screen axes",
-    rose.length === 5 && rose.every((n) => positionAxes({ node: n }).join() === "true,true"),
+    rose.length === 5 &&
+      rose.every((n) => positionAxes({ node: n }).join() === "true,true"),
     [rose.length, rose.map((n) => positionAxes({ node: n }))]
   );
   const bars = await wedges(false);
   check(
     "the same bars: positioned along the spread only",
-    bars.length === 5 && bars.every((n) => positionAxes({ node: n }).join() === "true,false"),
+    bars.length === 5 &&
+      bars.every((n) => positionAxes({ node: n }).join() === "true,false"),
     [bars.length, bars.map((n) => positionAxes({ node: n }))]
   );
 }
@@ -669,12 +975,20 @@ console.log("# a disposed chart's focus lets go");
   runtime.registerInput(focus);
   runtime.publishFrame({
     items: [],
-    tooltips: () => [{ key: "k", node: { uid: "a", children: [] } as any, rows: [] }],
+    tooltips: () => [
+      {
+        node: { uid: "a", children: [] } as any,
+        count: 1,
+        rows: () => [],
+        key: () => "k",
+        hash: () => 0,
+      },
+    ],
   });
-  focus.key = "k";
+  focus.mark = { key: "k", hash: 0 };
   const held = focus.focused() !== undefined;
   runtime.dispose();
-  focus.key = "k";
+  focus.mark = { key: "k", hash: 0 };
   check("dispose: no marks", held && focus.focused() === undefined);
 }
 
@@ -682,11 +996,31 @@ console.log("# a disposed chart's focus lets go");
 
 console.log("# format");
 check("grouping", formatValue(11902) === "11,902", formatValue(11902));
-check("four digits: no separator", formatValue(2018) === "2018", formatValue(2018));
-check("four digits and a fraction", formatValue(9811.25) === "9811.25", formatValue(9811.25));
-check("a negative four-digit number", formatValue(-4120) === "-4120", formatValue(-4120));
-check("seven digits", formatValue(1234567) === "1,234,567", formatValue(1234567));
-check("two fraction digits", formatValue(0.1300001) === "0.13", formatValue(0.1300001));
+check(
+  "four digits: no separator",
+  formatValue(2018) === "2018",
+  formatValue(2018)
+);
+check(
+  "four digits and a fraction",
+  formatValue(9811.25) === "9811.25",
+  formatValue(9811.25)
+);
+check(
+  "a negative four-digit number",
+  formatValue(-4120) === "-4120",
+  formatValue(-4120)
+);
+check(
+  "seven digits",
+  formatValue(1234567) === "1,234,567",
+  formatValue(1234567)
+);
+check(
+  "two fraction digits",
+  formatValue(0.1300001) === "0.13",
+  formatValue(0.1300001)
+);
 check("an integer stays bare", formatValue(5) === "5");
 check(
   "a small number keeps three significant digits",
@@ -694,7 +1028,11 @@ check(
   formatValue(0.0119056)
 );
 check("zero", formatValue(0) === "0", formatValue(0));
-check("a negative small number", formatValue(-0.004567) === "-0.00457", formatValue(-0.004567));
+check(
+  "a negative small number",
+  formatValue(-0.004567) === "-0.00457",
+  formatValue(-0.004567)
+);
 check("a string", formatValue("VO→VO") === "VO→VO");
 check(
   "a date",
@@ -731,7 +1069,9 @@ check(
   check(
     "a chart's time column in New York: the tooltip reads New York's day",
     items(dl).some((i: any) => i.title === "day: Jan 14, 2024, 10:00 PM\nn: 1"),
-    items(dl).map((i: any) => i.title).filter(Boolean)
+    items(dl)
+      .map((i: any) => i.title)
+      .filter(Boolean)
   );
 }
 
@@ -739,13 +1079,40 @@ check(
 
 console.log("# where the box sits");
 {
-  const frameSpans: any = [{ min: 0, max: 400 }, { min: 0, max: 200 }];
+  const frameSpans: any = [
+    { min: 0, max: 400 },
+    { min: 0, max: 200 },
+  ];
   const at = (x0: number, x1: number, y0: number, y1: number) =>
-    tooltipSeat([{ min: x0, max: x1 }, { min: y0, max: y1 }] as any, frameSpans, [100, 40], 8);
-  check("right of a short bar, centered", JSON.stringify(at(0, 50, 0, 20)) === JSON.stringify([58, 0]), at(0, 50, 0, 20));
-  check("left when the right is full", JSON.stringify(at(300, 390, 80, 100)) === JSON.stringify([192, 70]), at(300, 390, 80, 100));
-  check("under a full-width bar, at its tip", JSON.stringify(at(0, 400, 0, 20)) === JSON.stringify([300, 28]), at(0, 400, 0, 20));
-  check("above a full-width bar at the bottom", JSON.stringify(at(0, 400, 180, 200)) === JSON.stringify([300, 132]), at(0, 400, 180, 200));
+    tooltipSeat(
+      [
+        { min: x0, max: x1 },
+        { min: y0, max: y1 },
+      ] as any,
+      frameSpans,
+      [100, 40],
+      8
+    );
+  check(
+    "right of a short bar, centered",
+    JSON.stringify(at(0, 50, 0, 20)) === JSON.stringify([58, 0]),
+    at(0, 50, 0, 20)
+  );
+  check(
+    "left when the right is full",
+    JSON.stringify(at(300, 390, 80, 100)) === JSON.stringify([192, 70]),
+    at(300, 390, 80, 100)
+  );
+  check(
+    "under a full-width bar, at its tip",
+    JSON.stringify(at(0, 400, 0, 20)) === JSON.stringify([300, 28]),
+    at(0, 400, 0, 20)
+  );
+  check(
+    "above a full-width bar at the bottom",
+    JSON.stringify(at(0, 400, 180, 200)) === JSON.stringify([300, 132]),
+    at(0, 400, 180, 200)
+  );
 }
 
 /* -------------------------------- content -------------------------------- */
@@ -759,7 +1126,9 @@ const paths = [
   { path: "INF→INF", n: 9811, share: 0.107 },
 ];
 const barChart = (m: any) =>
-  chart(paths).flow(spread({ by: "path", dir: "y", spacing: 4 })).mark(m);
+  chart(paths)
+    .flow(spread({ by: "path", dir: "y", spacing: 4 }))
+    .mark(m);
 
 console.log("# content: one row per field with one value");
 {
@@ -767,7 +1136,10 @@ console.log("# content: one row per field with one value");
   check(
     "every field, formatted",
     JSON.stringify(titles(dl)) ===
-      JSON.stringify(["path: VO→VO\nn: 11,902\nshare: 0.13", "path: INF→INF\nn: 9811\nshare: 0.107"]),
+      JSON.stringify([
+        "path: VO→VO\nn: 11,902\nshare: 0.13",
+        "path: INF→INF\nn: 9811\nshare: 0.107",
+      ]),
     titles(dl)
   );
 }
@@ -786,18 +1158,26 @@ console.log("# content: an aggregated mark shows the value it draws");
   check(
     "a summed count; a field with two values is left out",
     JSON.stringify(titles(dl)) ===
-      JSON.stringify(["lake: L1\nspecies: s1\ncount: 7", "lake: L1\nspecies: s2\ncount: 4\nnote: c"]),
+      JSON.stringify([
+        "lake: L1\nspecies: s1\ncount: 7",
+        "lake: L1\nspecies: s2\ncount: 4\nnote: c",
+      ]),
     titles(dl)
   );
 }
 
 console.log("# content: a field list, in order");
 {
-  const dl = await barChart(rect({ w: "share" }).tooltip(["share", "path"])).toDisplayList({});
+  const dl = await barChart(
+    rect({ w: "share" }).tooltip(["share", "path"])
+  ).toDisplayList({});
   check(
     "exactly those fields",
     JSON.stringify(titles(dl)) ===
-      JSON.stringify(["share: 0.13\npath: VO→VO", "share: 0.107\npath: INF→INF"]),
+      JSON.stringify([
+        "share: 0.13\npath: VO→VO",
+        "share: 0.107\npath: INF→INF",
+      ]),
     titles(dl)
   );
 }
@@ -815,11 +1195,16 @@ console.log("# content: a field list on a line drawn through rows");
   // The title describes the whole line: of the listed fields, those with
   // one value on it.
   const yv = await lines(["year", "value"]).toDisplayList({});
-  check("[year, value]: no title, since both vary along the line", titles(yv).length === 0, titles(yv));
+  check(
+    "[year, value]: no title, since both vary along the line",
+    titles(yv).length === 0,
+    titles(yv)
+  );
   const sv = await lines(["series", "value"]).toDisplayList({});
   check(
     "[series, value]: the title is the series",
-    JSON.stringify(titles(sv)) === JSON.stringify(["series: Revenue", "series: Cost"]),
+    JSON.stringify(titles(sv)) ===
+      JSON.stringify(["series: Revenue", "series: Cost"]),
     titles(sv)
   );
   let message = "";
@@ -839,7 +1224,10 @@ console.log("# content: a field list on a line drawn through rows");
   const wave = fun((t: number) => 1 + Math.sin(t), { domain: [0, 3] });
   let fnMessage = "";
   try {
-    await chart([{ name: "w", k: 1 }, { name: "w", k: 2 }])
+    await chart([
+      { name: "w", k: 1 },
+      { name: "w", k: 2 },
+    ])
       .mark(line({ x: wave.domain(), y: wave }).tooltip(["k"]))
       .toDisplayList({});
   } catch (e) {
@@ -894,7 +1282,12 @@ console.log("# a scatter and a line");
     .flow(scatter({ by: "name", x: "x", y: "y" }))
     .mark(circle({ r: 4 }).tooltip(["name", "x"]))
     .toDisplayList({});
-  check("one title per dot", JSON.stringify(titles(dl)) === JSON.stringify(["name: a\nx: 1", "name: b\nx: 3"]), titles(dl));
+  check(
+    "one title per dot",
+    JSON.stringify(titles(dl)) ===
+      JSON.stringify(["name: a\nx: 1", "name: b\nx: 3"]),
+    titles(dl)
+  );
   const series = [
     { t: 1, v: 2, s: "A" },
     { t: 2, v: 3, s: "A" },
@@ -904,8 +1297,16 @@ console.log("# a scatter and a line");
     .mark(circle({ r: 0 }).name("pts"))
     .layer(chart(series).mark(line({ x: "t", y: "v" }).tooltip(["s"])))
     .toDisplayList({});
-  check("the line's own title", titles(lineDl).includes("s: A"), titles(lineDl));
-  const grouped = await chart([...series, { t: 1, v: 1, s: "B" }, { t: 2, v: 4, s: "B" }])
+  check(
+    "the line's own title",
+    titles(lineDl).includes("s: A"),
+    titles(lineDl)
+  );
+  const grouped = await chart([
+    ...series,
+    { t: 1, v: 1, s: "B" },
+    { t: 2, v: 4, s: "B" },
+  ])
     .flow(group({ by: "s" }))
     .mark(line({ x: "t", y: "v", stroke: "s" }).tooltip())
     .toDisplayList({});
@@ -933,38 +1334,75 @@ console.log("# with no focus, nothing but the titles changes");
     { series: "Cost", year, value: 1.2 + i * 0.2 },
   ]);
   const specs: [string, (on: boolean) => any][] = [
-    ["the bar chart story", (on) =>
-      chart(paths, { w: 520, h: 400 })
-        .flow(spread({ by: "path", dir: "y", spacing: 4 }))
-        .mark(tip(rect({ w: "share", fill: "#4c78a8" }), on))],
-    ["the stacked bars story, with a legend", (on) =>
-      chart(seafood, { w: 400, h: 300 })
-        .flow(spread({ by: "lake", dir: "x", spacing: 8 }), stack({ by: "species", dir: "y" }))
-        .mark(tip(rect({ h: "count", fill: "species" }), on))],
-    ["the scatter story", (on) =>
-      chart(catchLocationsArray, { w: 400, h: 400 })
-        .flow(scatter({ by: "lake", x: "x", y: "y" }))
-        .mark(tip(circle({ r: 6, fill: "#4c78a8" }), on, ["lake", "x", "y"]))],
-    ["the line chart story", (on) =>
-      chart(budget, { w: 400, h: 260 })
-        .flow(group({ by: "series" }))
-        .mark(tip(line({ x: "year", y: "value", stroke: "series", strokeWidth: 2 }), on))],
-    ["the line chart story, [series, value]", (on) =>
-      chart(budget, { w: 400, h: 260 })
-        .flow(group({ by: "series" }))
-        .mark(tip(line({ x: "year", y: "value", stroke: "series", strokeWidth: 2 }), on, ["series", "value"]))],
-    ["labeled bars", (on) =>
-      chart(paths, { w: 300, h: 200 })
-        .flow(spread({ by: "path", dir: "y", spacing: 4 }))
-        .mark(tip(rect({ w: "share" }).label("n"), on))],
-    ["a chart nested per group, with labels and a legend", (on) =>
-      chart(seafood, { w: 500, h: 300 })
-        .flow(spread({ by: "lake", dir: "x", spacing: 12 }))
-        .mark((rows: any[]) =>
-          chart(rows)
-            .flow(stack({ by: "species", dir: "y" }))
-            .mark(tip(rect({ h: "count", fill: "species" }).label("count"), on))
-        )],
+    [
+      "the bar chart story",
+      (on) =>
+        chart(paths, { w: 520, h: 400 })
+          .flow(spread({ by: "path", dir: "y", spacing: 4 }))
+          .mark(tip(rect({ w: "share", fill: "#4c78a8" }), on)),
+    ],
+    [
+      "the stacked bars story, with a legend",
+      (on) =>
+        chart(seafood, { w: 400, h: 300 })
+          .flow(
+            spread({ by: "lake", dir: "x", spacing: 8 }),
+            stack({ by: "species", dir: "y" })
+          )
+          .mark(tip(rect({ h: "count", fill: "species" }), on)),
+    ],
+    [
+      "the scatter story",
+      (on) =>
+        chart(catchLocationsArray, { w: 400, h: 400 })
+          .flow(scatter({ by: "lake", x: "x", y: "y" }))
+          .mark(tip(circle({ r: 6, fill: "#4c78a8" }), on, ["lake", "x", "y"])),
+    ],
+    [
+      "the line chart story",
+      (on) =>
+        chart(budget, { w: 400, h: 260 })
+          .flow(group({ by: "series" }))
+          .mark(
+            tip(
+              line({ x: "year", y: "value", stroke: "series", strokeWidth: 2 }),
+              on
+            )
+          ),
+    ],
+    [
+      "the line chart story, [series, value]",
+      (on) =>
+        chart(budget, { w: 400, h: 260 })
+          .flow(group({ by: "series" }))
+          .mark(
+            tip(
+              line({ x: "year", y: "value", stroke: "series", strokeWidth: 2 }),
+              on,
+              ["series", "value"]
+            )
+          ),
+    ],
+    [
+      "labeled bars",
+      (on) =>
+        chart(paths, { w: 300, h: 200 })
+          .flow(spread({ by: "path", dir: "y", spacing: 4 }))
+          .mark(tip(rect({ w: "share" }).label("n"), on)),
+    ],
+    [
+      "a chart nested per group, with labels and a legend",
+      (on) =>
+        chart(seafood, { w: 500, h: 300 })
+          .flow(spread({ by: "lake", dir: "x", spacing: 12 }))
+          .mark((rows: any[]) =>
+            chart(rows)
+              .flow(stack({ by: "species", dir: "y" }))
+              .mark(
+                tip(rect({ h: "count", fill: "species" }).label("count"), on)
+              )
+          ),
+    ],
   ];
   for (const [name, spec] of specs) {
     const plain = await spec(false).toDisplayList({});
@@ -975,7 +1413,9 @@ console.log("# with no focus, nothing but the titles changes");
     check(
       `${name}: the same display list`,
       a === b && titles(tipped).length > 0,
-      a === b ? "no titles" : [a.slice(at - 80, at + 80), b.slice(at - 80, at + 80)]
+      a === b
+        ? "no titles"
+        : [a.slice(at - 80, at + 80), b.slice(at - 80, at + 80)]
     );
   }
 }
@@ -1000,17 +1440,33 @@ check(
 console.log("# the wire");
 {
   const all = await Serialize.toJSON(barChart(rect({ w: "share" }).tooltip()));
-  const some = await Serialize.toJSON(barChart(rect({ w: "share" }).tooltip(["n"])));
-  check("tooltip: true", (all.root as any).mark.tooltip === true, (all.root as any).mark);
-  check("tooltip: a list", JSON.stringify((some.root as any).mark.tooltip) === '["n"]');
+  const some = await Serialize.toJSON(
+    barChart(rect({ w: "share" }).tooltip(["n"]))
+  );
+  check(
+    "tooltip: true",
+    (all.root as any).mark.tooltip === true,
+    (all.root as any).mark
+  );
+  check(
+    "tooltip: a list",
+    JSON.stringify((some.root as any).mark.tooltip) === '["n"]'
+  );
   check("validates", Frontend.validate(some).valid, Frontend.validate(some));
   const rebuilt = await Serialize.buildIR(some).toDisplayList({});
   check(
     "rebuilt, it writes the same titles",
-    JSON.stringify(titles(rebuilt)) === JSON.stringify(["n: 11,902", "n: 9811"]),
+    JSON.stringify(titles(rebuilt)) ===
+      JSON.stringify(["n: 11,902", "n: 9811"]),
     titles(rebuilt)
   );
-  const bad = { ...some, root: { ...(some.root as any), mark: { ...(some.root as any).mark, tooltip: 3 } } };
+  const bad = {
+    ...some,
+    root: {
+      ...(some.root as any),
+      mark: { ...(some.root as any).mark, tooltip: 3 },
+    },
+  };
   check("a number is not a tooltip", !Frontend.validate(bad).valid);
 }
 
