@@ -29,11 +29,19 @@ export const roomOfLabel = (
   { axis, inset }: { axis: 0 | 1; inset: boolean }
 ): number => (label.dims[axis].size ?? 0) + (inset ? 2 : 1) * offset;
 
-/** How far the labels whose placement was chosen run past the marks they are
- *  put in. */
-export function chosenPastMarks(root: GoFishNode): number {
+/** The labels under `top` whose placement was chosen. */
+export const chosenLabelsIn = (top: GoFishNode): ChosenLabel[] =>
+  (top.tryGetRenderSession()?.chosenLabels ?? []).filter((l) => {
+    let n: GoFishNode | undefined = l.label;
+    while (n !== undefined && n !== top) n = n.parent;
+    return n === top;
+  });
+
+/** How far the labels under `top` whose placement was chosen run past the marks
+ *  they are put in. */
+export function chosenPastMarks(top: GoFishNode): number {
   let past = 0;
-  for (const l of root.tryGetRenderSession()?.chosenLabels ?? []) {
+  for (const l of chosenLabelsIn(top)) {
     const along = labelAlong(l.placement);
     if (!along?.inset) continue;
     const room = l.stand.dims[along.axis].size ?? 0;

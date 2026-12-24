@@ -80,6 +80,7 @@ import { settling } from "./choice/settle";
 import {
   finishedCharge,
   layoutPasses,
+  roomOfSolve,
   scoreLayout,
 } from "./choice/finishedCost";
 import { applyWraps, checkWrap, wrapNode, type Wrap } from "./choice/wrap";
@@ -1386,7 +1387,7 @@ export async function runLayout(
   const first = await child;
   // The first straightline spec is the tree the render was handed.
   const start = first.straightline ?? new Straightline();
-  const result = await search(
+  const result = await search<LayoutData>(
     start,
     async (line) => {
       if (line !== start && !first.rebuild)
@@ -1434,7 +1435,8 @@ export async function runLayout(
       score: scoreLayout,
       passes: layoutPasses,
       charge: finishedCharge,
-      settle: solver ? settling() : undefined,
+      room: roomOfSolve,
+      settling: solver ? settling : undefined,
     }
   );
   warnUnlabeledRows(
@@ -1468,6 +1470,7 @@ async function layoutOnce(
   line: Straightline,
   hides: readonly (0 | 1)[]
 ): Promise<LayoutData> {
+  (globalThis as any).__lay?.();
   const {
     w,
     h,

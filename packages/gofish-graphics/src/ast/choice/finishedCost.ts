@@ -404,6 +404,17 @@ export function solveRoot(
   return undefined;
 }
 
+/** The size the root of the solve named `solve` was given on each axis. */
+export function roomOfSolve(
+  { child: root }: Finished,
+  solve: string
+): (number | undefined)[] {
+  const top = solveRoot(root, solve);
+  return top === undefined
+    ? []
+    : [givenTo(root, top, 0), givenTo(root, top, 1)];
+}
+
 /** The pixels past its room that only a finished layout knows: a chosen label
  *  past the mark it is put in, and what the graphic draws past the render's
  *  size, less the pixels its own size already says (`said`). */
@@ -413,5 +424,5 @@ const drawnPast = (
   warnings: readonly LayoutWarning[],
   said = 0
 ): number =>
-  chosenPastMarks(root) +
+  chosenPastMarks(top) +
   (top === root ? Math.max(0, overflowOf(warnings) - said) : 0);

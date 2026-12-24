@@ -568,8 +568,9 @@ export class ScopeRegistry {
    * boundary). A claim with no σ in it maps no domain (`mapsDomain`), so it
    * is not solved. Any other claim solves `claim.width(σ) = allocated`
    * ({@link solveScope}). When no σ ≥ 0 does, the rest of the one rule for
-   * a claim in its slot (`Pwl.fill`) picks σ: 0 where the claim's fixed
-   * parts fill the slot up to rounding, else, where they need more than
+   * a claim in its slot (`Pwl.fill`) picks σ: where the claim's fixed parts
+   * fill the slot up to rounding, the largest that keeps the claim as long as
+   * they are, else, where they need more than
    * the slot, the σ at which the part of the claim that grows with σ,
    * alone, fills the slot (`Pwl.rising`), as if the fixed parts took no
    * room, and the layout warns once, at `node` (`fixedOverflow`). A claim

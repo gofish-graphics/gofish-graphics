@@ -442,8 +442,9 @@ its pixels, and, when the axis has an origin, the pixel of data 0
 whole graphic (#493). A claim with no σ in it maps no domain and is not
 solved. When no σ ≥ 0 fits, the rest of the one rule for a claim in its
 slot (`Pwl.fill`, which `ScopeRegistry.solveFixed` also uses to lay a plot
-out in a node's own size) picks σ: 0 where the claim's fixed parts fill the canvas up to
-rounding (`Pwl.overflows`), else, where they are larger than the canvas, the
+out in a node's own size) picks σ: where the claim's fixed parts fill the canvas up to
+rounding (`Pwl.overflows`), the largest at which the claim is no longer than
+they are, else, where they are larger than the canvas, the
 σ solved from the part of the claim that grows with σ (`Pwl.rising`), so the
 data fills the canvas as if the fixed parts took no room, the fixed parts
 overflow, and the fit warns (see [Layout warnings](#layout-warnings)). The

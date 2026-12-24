@@ -606,9 +606,30 @@ current spec names another. After a run, the search advances the last choice met
 that has alternatives left and forgets every choice met after it, so a choice
 met only under one alternative of another is tried only there. A run whose
 `Straightline` met no choice is the only one, and it is not scored. At most
-`MAX_TRIES` (64) specs are laid out, and none of them twice: past that the render
-warns and draws the best of all that were laid out, the earlier on a tie. The limit
-is a count and not a time, so a spec draws the same on every machine.
+`MAX_TRIES` (64) specs are laid out for the decisions of one solve, and none of
+them twice: past that the render warns and draws the best of all that were laid
+out, the earlier on a tie. The limit is a count and not a time, so a spec draws
+the same on every machine.
+
+**Solves beside each other.** A chart or a layer that states `minimize` is a solve
+of its own. It is settled inside each layout of the solve around it
+(`settleSolve`), which compares its alternatives with what is in them settled. Solves
+that are not inside each other do not see each other, so they are settled at the same
+time (`together`): each asks for a layout with its own answers, and the layout is made
+once all of them have asked. One layout is then a try of each. However many there are,
+they take as many layouts as the one that needs the most, which is at most 64, plus one
+with all of their picks. So the work of a render grows with the size of the graphic, and
+not with its square.
+
+Two solves do see each other when the choices of one change the room of the other, e.g.,
+a title that takes the room the rows of a caption leave it. A layout shows this, since the
+second one's room is not what it was. It then leaves the others, and is settled after
+them, given their picks. Solves like that are settled one after another, each within its
+own limit. What was settled in a solve stands in the next layout of the solve around it as
+long as its room and its cost are the same.
+
+A `firstFit` checks the whole graphic, so a solve with one in it is not settled by itself:
+its decisions are listed with those of the whole render, under one limit.
 
 Choices are met in the order they are written in: a chart builder reads its
 options before its flow and its mark (`resolveNodes`), and a combinator builds
@@ -695,7 +716,8 @@ terms come two numbers that break a tie: how many alternatives past the first
 were taken, and, for wraps, how many parts are left after each break, so the
 first rows are the full ones. A chart or a layer that states `minimize` is the root
 of a solve (`Straightline.solving`): its decisions are settled by its own terms,
-and the solve around it sees its box.
+and the solve around it sees its box. A solve is known across builds by its place, as a
+decision is.
 
 A term is charged for a box with its scale (`ScopeRegistry.solveOf`) and its room. The
 own size of a chart is its plot's, so its axes are added to both sides of the
@@ -717,8 +739,9 @@ says is ever drawn.
 The pick is taken when its finished layout costs what the solver said. When it
 does not, or when a part has no description (a coordinate transform, a chart in
 a flow, an unsized chart, wrapped labels on both axes), the straightline specs
-are laid out one by one, as above, with the same cost and the same limit of
-`MAX_TRIES`. The solver does not know where labels cover each other. A pick whose
+are laid out one by one, as above, with the same cost and the limit of the solve.
+The layouts a description is made from are tries of the solve too, two or three for
+one with a wrap. The solver does not know where labels cover each other. A pick whose
 labels do is wrong if every label has the room it needs. If one does not, no other
 breaks would keep it clear, and the pick stands. A term made of
 functions the solver cannot read, e.g., one that reads a field the description

@@ -73,10 +73,11 @@ export class Straightline {
   /** Where the build is: inside which alternatives, and in which solve. */
   private path = "";
   private solve = WHOLE;
-  /** How many decisions each alternative has met, by its path. */
+  /** How many decisions, and how many solves, each alternative has met, by its
+   *  path. */
   private readonly counts = new Map<string, number>();
-  /** How deep each solve is in others. */
-  private readonly solves = new Map<string, number>([[WHOLE, 0]]);
+  /** Each solve, with the one it is in. */
+  readonly solves = new Map<string, string | undefined>([[WHOLE, undefined]]);
   /** The first build met its choices as its async parts finished, and more
    *  than one of them, so which is which is not known. */
   private unordered = 0;
@@ -179,11 +180,14 @@ export class Straightline {
   }
 
   /** Run `build`, which builds a chart or a layer that states its own cost:
-   *  the decisions met in it are settled by that cost. */
+   *  the decisions met in it are settled by that cost. A solve is known across
+   *  builds by its place, as a decision is. */
   solving<R>(build: () => R): R {
-    const n = this.solves.size;
-    const solve = `$${n}`;
-    this.solves.set(solve, this.solves.get(this.solve)! + 1);
+    const at = `${this.path}$`;
+    const n = this.counts.get(at) ?? 0;
+    this.counts.set(at, n + 1);
+    const solve = `${at}${n}`;
+    this.solves.set(solve, this.solve);
     return this.during({ solve }, build);
   }
 
@@ -230,9 +234,20 @@ export class Straightline {
   /** The decisions met, the ones of an outer solve before those of the solves
    *  in it, and each in the order they were met. */
   get decisions(): readonly Decision[] {
-    const depth = (d: Decision) => this.solves.get(d.solve) ?? 0;
-    return [...this.met.values()].sort((a, b) => depth(a) - depth(b));
+    if (this.sorted.length < this.met.size) {
+      const depth = new Map(
+        [...this.solves.keys()].map((s) => [
+          s,
+          [...around(s, this.solves)].length,
+        ])
+      );
+      this.sorted = [...this.met.values()].sort(
+        (a, b) => depth.get(a.solve)! - depth.get(b.solve)!
+      );
+    }
+    return this.sorted;
   }
+  private sorted: readonly Decision[] = [];
 
   /** Whether which decision is which is not known, since the first build of a
    *  spec meets its choices in the order its async parts finish. */
@@ -261,6 +276,15 @@ export class Straightline {
         return this.with(advanced(decisions, i));
     return undefined;
   }
+}
+
+/** `solve` and the solves it is in, from the inside out. */
+function* around(
+  solve: string,
+  solves: ReadonlyMap<string, string | undefined>
+): Generator<string> {
+  for (let s: string | undefined = solve; s !== undefined; s = solves.get(s))
+    yield s;
 }
 
 /** The answers up to decision `i`, which takes its next alternative. */
@@ -401,9 +425,12 @@ export function withStraightline<T>(
 
 export const scopedStraightline = (): Straightline | undefined => scoped;
 
-/** How many straightline specs a render tries, at most. A count, not a time,
- *  so a spec draws the same on every machine. */
+/** How many layouts the decisions of one solve are tried in, at most. A count,
+ *  not a time, so a spec draws the same on every machine. */
 export const MAX_TRIES = 64;
+
+/** Which alternative each decision takes, by its id. */
+type Answers = Iterable<readonly [string, number]>;
 
 /** How {@link search} reads a laid-out result. */
 export type Reading<R> = {
@@ -413,15 +440,19 @@ export type Reading<R> = {
   passes: (score: Score) => boolean;
   /** What a result costs in the solve named `solve`, which `bestFit` reads. */
   charge?: (result: R, line: Straightline, solve: string) => Charge;
+  /** The sizes the solve named `solve` was given. */
+  room?: (result: R, solve: string) => readonly (number | undefined)[];
   /**
-   * Settle some of the decisions of `line`, laid out as `result`, at once,
-   * given the others (`settle.ts`). `lay` lays out more straightline specs,
-   * which count as tries. Gives the straightline it settled on, laid out, with the ids
-   * of the decisions it settled, or undefined when they are to be listed.
+   * What settles some of the `decisions` of a laid-out straightline spec at
+   * once, given the others (`settle.ts`). `lay` lays the spec out with other
+   * answers, which counts as a try. Gives the straightline it settled on, laid
+   * out, with the ids of the decisions it settled, or undefined when they are
+   * to be listed. It is made anew each time a solve is settled.
    */
-  settle?: (
+  settling?: () => (
     laid: Laid<R>,
-    lay: (line: Straightline) => Promise<Laid<R> | undefined>
+    lay: (answers: Answers) => Promise<Laid<R> | undefined>,
+    decisions: readonly Decision[]
   ) => Promise<Settled<R> | undefined>;
 };
 
@@ -431,28 +462,53 @@ export type Laid<R> = { result: R; line: Straightline };
 /** A straightline spec, laid out, and the decisions that are settled in it. */
 export type Settled<R> = { laid: Laid<R>; settled: ReadonlySet<string> };
 
+/** Lays the spec out with these answers for the decisions of one solve and of
+ *  the solves in it. */
+type Ask<R> = (answers: Answers) => Promise<Laid<R> | undefined>;
+
+/** Thrown when a layout meets the first `firstFit` of a solve. */
+const READS_THE_WHOLE = Symbol("a firstFit reads the whole graphic");
+
 /**
  * Settle the decisions of a spec: `run` builds and lays out one straightline
- * spec, from `start`, and the best is returned. The straightline specs are laid
- * out in order, and each decision keeps the best of its alternatives, given the
- * decisions before it. A `firstFit` stops at the first that passes, and
- * otherwise takes the least score, the earlier on a tie. A `bestFit` takes the
- * least cost, the earlier on a tie. So a list of only `firstFit`s stops at the
- * first straightline spec that passes.
+ * spec, from `start`, and the best is returned. A spec with no choice is laid
+ * out once and not scored, and no straightline spec is laid out twice. `run`
+ * gives `undefined` when it cannot lay out another, and the best so far is taken.
  *
- * `run` gives `undefined` when it cannot lay out another, and the best so far
- * is taken. A spec with no choice is laid out once and not scored. At most
- * {@link MAX_TRIES} are laid out, none of them twice.
+ * **One solve** (`settleSolve`). Its straightline specs are laid out in order,
+ * and each decision keeps the best of its alternatives, given the decisions
+ * before it. A `firstFit` stops at the first that passes, and otherwise takes
+ * the least score, the earlier on a tie. A `bestFit` takes the least cost, the
+ * earlier on a tie. So a list of only `firstFit`s stops at the first
+ * straightline spec that passes. At most {@link MAX_TRIES} are laid out for the
+ * decisions of a solve.
+ *
+ * **Solves side by side** (`together`). A solve that states its own cost is
+ * settled by itself, inside each layout of the solve around it. Two solves that
+ * are not inside each other do not see each other, so one layout is a try of
+ * each of them. However many there are, they take as many layouts as the one
+ * that needs the most, plus one with all of their picks. Where the choices of one
+ * change the room of another, they do see each other, and that one is settled
+ * after them, given their picks.
+ *
+ * A `firstFit` reads the whole graphic, so the decisions of a solve that has one
+ * are listed with those of the solve around it.
  */
 export async function search<R>(
   start: Straightline,
   run: (line: Straightline) => Promise<R | undefined>,
-  { score, passes, charge, settle }: Reading<R>
+  { score, passes, charge, room, settling }: Reading<R>
 ): Promise<R> {
-  let tries = 0;
+  let runs = 0;
   /** The layouts, by the alternatives past the first they take. */
   const known = new Map<string, Laid<R>>();
-  const nameOf = (answers: Iterable<readonly [string, number]>): string =>
+  /** Which solve each decision is of, and which solve each solve is in. */
+  const solveOf = new Map<string, string>();
+  const solves = new Map<string, string | undefined>();
+  /** The solves with a `firstFit` in them, which are part of the whole one. */
+  const joined = new Set<string>([WHOLE]);
+
+  const nameOf = (answers: Answers): string =>
     [...answers]
       .filter(([, taken]) => taken > 0)
       .map(([id, taken]) => `${id}=${taken}`)
@@ -461,16 +517,27 @@ export async function search<R>(
   const lay = async (line: Straightline): Promise<Laid<R> | undefined> => {
     const before = line.again ? known.get(nameOf(line.answers)) : undefined;
     if (before !== undefined) return before;
-    if (tries >= MAX_TRIES) return undefined;
-    tries++;
+    runs++;
     const result = await run(line);
     if (result === undefined) return undefined;
     const laid = { result, line };
-    if (!line.outOfOrder) known.set(nameOf(takenBy(line.decisions)), laid);
+    if (line.outOfOrder) return laid;
+    const { decisions } = line;
+    known.set(nameOf(takenBy(decisions)), laid);
+    line.solves.forEach((within, solve) => solves.set(solve, within));
+    let found = false;
+    for (const d of decisions) {
+      solveOf.set(d.id, d.solve);
+      if (d.kind === "bestFit") continue;
+      for (const s of around(d.solve, solves))
+        if (!joined.has(s)) {
+          joined.add(s);
+          found = true;
+        }
+    }
+    if (found) throw READS_THE_WHOLE;
     return laid;
   };
-  const first = (await lay(start))!;
-  if (!start.hasChoices) return first.result;
 
   // A layout is read once, however often it is compared.
   const scores = new Map<Laid<R>, Score>();
@@ -500,56 +567,243 @@ export async function search<R>(
       ? compareCharges(chargeOf(a, solve), chargeOf(b, solve))
       : compareScores(scoreOf(a), scoreOf(b));
 
-  let laid: Laid<R> | undefined = first;
-  if (start.outOfOrder) {
-    // Every firstFit takes its first alternative here, whichever it is.
-    if (start.decisions.every((d) => d.kind !== "bestFit") && fits(first))
-      return first.result;
-    laid = await lay(start.inOrder());
-    if (laid === undefined) return first.result;
-  }
+  /** Whether a decision is of `solve`, or of a solve in it. */
+  const isIn = (id: string, solve: string): boolean =>
+    [...around(solveOf.get(id)!, solves)].includes(solve);
+  /** The part of `answers` that is of `solve` and of the solves in it. */
+  const ofSolve = (answers: Answers, solve: string) =>
+    [...answers].filter(([id]) => isIn(id, solve));
 
-  /** The best so far among the alternatives of the decision `i`, given the
-   *  ones before it. */
-  let best: (Laid<R> | undefined)[] = [];
-  for (;;) {
-    const solved = await settle?.(laid, lay);
-    let candidate: Laid<R> = solved?.laid ?? laid;
-    const decisions = candidate.line.decisions.filter(
-      (d) => !solved?.settled.has(d.id)
+  /** How many layouts each solve has asked for. */
+  const tries = new Map<string, number>();
+  const mayTry = (solve: string) => (tries.get(solve) ?? 0) < MAX_TRIES;
+  /** The layout each solve was settled in last. */
+  const settledIn = new Map<string, Laid<R>>();
+  const roomIn = (laid: Laid<R>, solve: string) =>
+    room?.(laid.result, solve) ?? [];
+  /** Whether `solve` is as it was when it was settled: the same picks, in the
+   *  same room, for the same cost. */
+  const stands = (solve: string, laid: Laid<R>): boolean => {
+    const was = settledIn.get(solve);
+    const taken = (l: Laid<R>) =>
+      nameOf(ofSolve(takenBy(l.line.decisions), solve));
+    return (
+      was !== undefined &&
+      taken(was) === taken(laid) &&
+      alike(roomIn(was, solve), roomIn(laid, solve)) &&
+      alike(chargeOf(was, solve), chargeOf(laid, solve))
     );
-    let next: Straightline | undefined;
-    for (let i = decisions.length - 1; i >= 0; i--) {
-      const d = decisions[i];
-      const sofar = best[i];
-      if (sofar !== undefined && compare(candidate, sofar, d) >= 0)
-        candidate = sofar;
-      best = best.slice(0, i);
-      if (d.kind !== "bestFit" && fits(candidate)) continue;
-      if (d.taken + 1 < d.count) {
-        best[i] = candidate;
-        next = candidate.line.with(advanced(decisions, i));
-        break;
-      }
-    }
-    if (next === undefined) return candidate.result;
-    laid = await lay(next);
-    if (laid !== undefined) continue;
-    if (tries >= MAX_TRIES) warnTooMany(decisions);
-    // The best of all that were laid out, by the first decision two of them
-    // take differently, the earlier alternative of it on a tie.
-    for (const other of known.values()) {
-      const taken = new Map(takenBy(other.line.decisions));
-      const d = candidate.line.decisions.find(
-        ({ id, taken: t }) => (taken.get(id) ?? t) !== t
+  };
+
+  /** `laid` with the decisions of `solve` settled, and those of the solves in
+   *  it. */
+  const settleSolve = async (
+    solve: string,
+    laid: Laid<R>,
+    ask: Ask<R>
+  ): Promise<Laid<R>> => {
+    if (!mayTry(solve)) return laid;
+    /** What of it is settled here, and not in a solve inside it. */
+    const isHere = (s: string) =>
+      s === solve || (solve === WHOLE && joined.has(s));
+    const here = (line: Straightline) =>
+      line.decisions.filter((d) => isHere(d.solve));
+
+    /** `at` with the solves inside this one settled. */
+    const inside = async (at: Laid<R>): Promise<Laid<R>> => {
+      const decided = new Set(
+        at.line.decisions.flatMap((d) => [...around(d.solve, solves)])
       );
-      if (d === undefined) continue;
-      const by = compare(other, candidate, d) || taken.get(d.id)! - d.taken;
-      if (by < 0) candidate = other;
+      const those = [...decided].filter(
+        (s) => !isHere(s) && isHere(solves.get(s)!) && !stands(s, at)
+      );
+      return those.length === 0 ? at : together(those, at, ask);
+    };
+    /** The layouts, by what the decisions here take. */
+    const tried = new Map<string, Laid<R>>();
+    const keep = (at: Laid<R>) => {
+      tried.set(nameOf(takenBy(here(at.line))), at);
+      return at;
+    };
+    const lay = async (answers: Answers): Promise<Laid<R> | undefined> => {
+      const before = tried.get(
+        nameOf([...answers].filter(([id]) => isHere(solveOf.get(id)!)))
+      );
+      if (before !== undefined) return before;
+      if (!mayTry(solve)) return undefined;
+      const ran = runs;
+      const at = await ask(answers);
+      if (runs > ran) tries.set(solve, (tries.get(solve) ?? 0) + 1);
+      if (at === undefined) return undefined;
+      return keep(await inside(at));
+    };
+
+    const settle = settling?.();
+    // The list starts at the first alternatives.
+    keep(laid);
+    let next = here(laid.line).some((d) => d.taken > 0)
+      ? ((await lay([])) ?? laid)
+      : keep(await inside(laid));
+    /** The best so far among the alternatives of the decision `i`, given the
+     *  ones before it. */
+    let best: (Laid<R> | undefined)[] = [];
+    for (;;) {
+      const solved = await settle?.(next, lay, here(next.line));
+      let candidate: Laid<R> = solved?.laid ?? next;
+      const decisions = here(candidate.line).filter(
+        (d) => !solved?.settled.has(d.id)
+      );
+      let answers: Answers | undefined;
+      for (let i = decisions.length - 1; i >= 0; i--) {
+        const d = decisions[i];
+        const sofar = best[i];
+        if (sofar !== undefined && compare(candidate, sofar, d) >= 0)
+          candidate = sofar;
+        best = best.slice(0, i);
+        if (d.kind !== "bestFit" && fits(candidate)) continue;
+        if (d.taken + 1 < d.count) {
+          best[i] = candidate;
+          answers = [
+            // What was settled inside is likely to stand.
+            ...takenBy(
+              candidate.line.decisions.filter((d) => !isHere(d.solve))
+            ),
+            ...advanced(decisions, i),
+          ];
+          break;
+        }
+      }
+      if (answers === undefined) return candidate;
+      const laidNext = await lay(answers);
+      if (laidNext !== undefined) {
+        next = laidNext;
+        continue;
+      }
+      if (!mayTry(solve)) warnTooMany(decisions);
+      // The best of all that were laid out, by the first decision two of them
+      // take differently, the earlier alternative of it on a tie.
+      for (const other of tried.values()) {
+        const taken = new Map(takenBy(here(other.line)));
+        const d = here(candidate.line).find(
+          ({ id, taken: t }) => (taken.get(id) ?? t) !== t
+        );
+        if (d === undefined) continue;
+        const by = compare(other, candidate, d) || taken.get(d.id)! - d.taken;
+        if (by < 0) candidate = other;
+      }
+      return candidate;
     }
-    return candidate.result;
-  }
+  };
+
+  /** `laid` with each of `those` settled, which are not in each other. */
+  const together = async (
+    those: readonly string[],
+    laid: Laid<R>,
+    ask: Ask<R>
+  ): Promise<Laid<R>> => {
+    /** `answers` with those of `solve` changed to its part of `own`. */
+    const change = (answers: Answers, solve: string, own: Answers) => [
+      ...[...answers].filter(([id]) => !isIn(id, solve)),
+      ...ofSolve(own, solve),
+    ];
+    const moved = (solve: string, at: Laid<R>) =>
+      !alike(roomIn(laid, solve), roomIn(at, solve));
+    /** Thrown to one of those whose room another one changes. */
+    const seesAnother = Symbol("solves that see each other");
+    let answers: Answers = takenBy(laid.line.decisions);
+    /** The solves that wait for a layout. It is made once all of them do. */
+    let waiting: {
+      solve: string;
+      done: (at: Laid<R> | undefined) => void;
+      fail: (e: unknown) => void;
+    }[] = [];
+    let open = those.length;
+    const layWhenAllWait = () => {
+      if (waiting.length === 0 || waiting.length < open) return;
+      const now = waiting;
+      waiting = [];
+      ask(answers).then(
+        (at) => {
+          for (const { solve, done, fail } of now)
+            if (those.length > 1 && at !== undefined && moved(solve, at))
+              fail(seesAnother);
+            else done(at);
+        },
+        (e) => now.forEach((w) => w.fail(e))
+      );
+    };
+    /** The solves whose room another one of them changes. */
+    const alone = new Set<string>();
+    const ended = await Promise.allSettled(
+      those.map(async (solve) => {
+        try {
+          const found = await settleSolve(
+            solve,
+            laid,
+            (own) =>
+              new Promise((done, fail) => {
+                answers = change(answers, solve, own);
+                waiting.push({ solve, done, fail });
+                layWhenAllWait();
+              })
+          );
+          answers = change(answers, solve, takenBy(found.line.decisions));
+        } catch (e) {
+          if (e !== seesAnother) throw e;
+          answers = change(answers, solve, takenBy(laid.line.decisions));
+          alone.add(solve);
+        } finally {
+          open--;
+          layWhenAllWait();
+        }
+      })
+    );
+    for (const e of ended) if (e.status === "rejected") throw e.reason;
+    let at = (await ask(answers)) ?? laid;
+    // Each of those is settled by itself, given the others.
+    for (const solve of those) {
+      if (those.length === 1 || !(alone.has(solve) || moved(solve, at)))
+        continue;
+      const given = takenBy(at.line.decisions);
+      const askAlone: Ask<R> = (own) => ask(change(given, solve, own));
+      const found = await settleSolve(solve, at, askAlone);
+      at = (await askAlone(takenBy(found.line.decisions))) ?? at;
+    }
+    for (const solve of those) settledIn.set(solve, at);
+    return at;
+  };
+
+  const first = (await lay(start))!;
+  if (!start.hasChoices) return first.result;
+  // Every firstFit takes its first alternative here, whichever it is.
+  const { outOfOrder, decisions } = start;
+  if (outOfOrder && decisions.every((d) => d.kind !== "bestFit") && fits(first))
+    return first.result;
+  const whole: Ask<R> = (answers) => lay(start.with(answers));
+  for (;;)
+    try {
+      const laid = outOfOrder ? await whole([]) : first;
+      if (laid === undefined) return first.result;
+      if (!tries.has(WHOLE)) tries.set(WHOLE, runs);
+      return (await settleSolve(WHOLE, laid, whole)).result;
+    } catch (e) {
+      // What is laid out is known, so starting over lays out nothing twice.
+      if (e !== READS_THE_WHOLE) throw e;
+    }
 }
+
+/** Whether two lists of numbers are the same but for rounding. */
+const alike = (
+  a: readonly (number | undefined)[],
+  b: readonly (number | undefined)[]
+): boolean =>
+  a.length === b.length &&
+  a.every((n, i) => {
+    const m = b[i];
+    return n === undefined || m === undefined
+      ? n === m
+      : n === m || Math.abs(n - m) <= 1e-6 * (1 + Math.abs(n));
+  });
 
 /** The alternative each of `decisions` takes, by its id. */
 export const takenBy = (decisions: readonly Decision[]): [string, number][] =>

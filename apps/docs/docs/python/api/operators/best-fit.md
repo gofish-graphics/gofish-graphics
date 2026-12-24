@@ -94,7 +94,8 @@ Use `by`.
 - **Many choices.** Rows, columns, labels beside bars and axis labels are
   settled together without laying out each combination. Where a choice cannot
   be settled that way, e.g., under a coordinate transform, the alternatives are
-  laid out and compared, at most 64 of them. Past that the best of the ones laid
+  laid out and compared, at most 64 of them for one
+  `minimize`. Past that the best of the ones laid
   out is drawn, with a warning.
 - **One value, two places.** In Python a `best_fit` value used in two places
   is two choices, one per place ([#1485](https://github.com/gofish-graphics/gofish-graphics/issues/1485)).

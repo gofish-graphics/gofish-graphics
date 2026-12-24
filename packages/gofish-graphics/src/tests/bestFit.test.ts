@@ -18,8 +18,10 @@ import {
   firstFit,
   fr,
   layer,
+  line,
   percent,
   rect,
+  ribbon,
   scatter,
   Serialize,
   Slack,
@@ -946,6 +948,214 @@ console.log("\n# a wrap of cells, at any depth");
       `a render of ${w} by ${h}`,
       rects(await draw(pair(true), w, h)).every((r) => r.w! > 0 && r.h! > 0)
     );
+}
+
+console.log("\n# solves beside each other");
+{
+  const random = seeded(11);
+  const upTo = (n: number) => Math.floor(random() * n);
+  /** How many times `spec` is laid out: a chart in it counts its builds. */
+  const counted = async (parts: any[], w: number, h: number) => {
+    let layouts = 0;
+    const counter = chart([{ a: 1 }], { axes: false, w: 1, h: 1 })
+      .flow(derive((rows: any[]) => (layouts++, rows)))
+      .mark(rect({ w: 1, h: 1 }));
+    const { value, warned } = await quietly(() =>
+      draw(spread({ dir: "y", spacing: 0 }, [counter, ...parts]), w, h)
+    );
+    return { layouts, warned, drawn: texts(value) };
+  };
+  const minimize = [Cost.overflow(), Cost.shrink()];
+  const films = Array.from({ length: 40 }, (_, i) => ({
+    // One to eight words: some have too few ways to break to need the solver.
+    words: Array.from({ length: 1 + (i % 8) }, () =>
+      "abcdefghijkl".slice(0, 1 + upTo(10))
+    ).join(" "),
+    w: 40 + upTo(200),
+    h: 20 + upTo(120),
+  }));
+  const title = ({ words, w, h }: (typeof films)[number]) =>
+    layer({ w, h, minimize } as any, [
+      text({
+        text: words,
+        w: fr(1),
+        h: fr(1),
+        font: { size: fr(1) },
+        wrap: true,
+      } as any),
+    ]);
+  const shown = (drawn: Item[]) =>
+    drawn.map((t) => `${t.text}@${t.fontSize.toFixed(6)}`);
+  const alone: string[] = [];
+  for (const film of films)
+    alone.push(...shown((await counted([title(film)], 300, 9000)).drawn));
+  for (const n of [12, 15, 40]) {
+    const { layouts, warned, drawn } = await counted(
+      films.slice(0, n).map(title),
+      300,
+      9000
+    );
+    check(
+      `${n} titles: each is as it is by itself`,
+      shown(drawn).join("|") === alone.slice(0, drawn.length).join("|") &&
+        (n < 40 || drawn.length === alone.length),
+      { got: shown(drawn), alone }
+    );
+    check(
+      `${n} titles: a few layouts, however many there are`,
+      layouts <= 5 && warned.length === 0,
+      { layouts, warned }
+    );
+  }
+
+  // Solves the solver has no description of are listed side by side.
+  const pitched = (n: number) =>
+    layer({ w: 60, minimize: [Cost.overflow(), Cost.rows()] } as any, [
+      spread(
+        {
+          dir: "x",
+          spacing: Spacing.pitch(30, { at: "baseline" }),
+          wrap: true,
+        },
+        Array.from({ length: n }, () => text({ text: "a" }))
+      ),
+    ]);
+  const rowsOf = (drawn: Item[]) =>
+    new Set(drawn.map((t) => Math.round(t.y!))).size;
+  const [one, ten] = [
+    await counted([pitched(6)], 300, 900),
+    await counted(
+      Array.from({ length: 10 }, () => pitched(6)),
+      300,
+      900
+    ),
+  ];
+  check(
+    "ten that are listed take the layouts of one, and one more at most",
+    ten.layouts <= one.layouts + 1 &&
+      ten.warned.length === 0 &&
+      rowsOf(ten.drawn) === 10 * rowsOf(one.drawn),
+    [one, ten]
+  );
+
+  // The rows of the text take room from the title above it.
+  const seeEachOther = async (h: number) => {
+    const type = (options: any) =>
+      layer({ w: fr(1), minimize, ...options } as any, [
+        text({ w: fr(1), wrap: true, ...options } as any),
+      ]);
+    const { value, warned } = await quietly(() =>
+      draw(
+        spread({ dir: "y", spacing: 0 }, [
+          type({
+            text: "one two three four five six",
+            h: fr(1),
+            font: { size: fr(1) },
+          }),
+          type({ text: "a row of small type below it", font: { size: 10 } }),
+        ]),
+        100,
+        h
+      )
+    );
+    const all = texts(value);
+    const large = all.filter((t) => t.fontSize !== 10);
+    const small = all.length - large.length;
+    const { drawn } = await counted(
+      [
+        title({
+          words: "one two three four five six",
+          w: 100,
+          h: h - small * 10,
+        }),
+      ],
+      100,
+      900
+    );
+    return (
+      warned.length === 0 &&
+      small > 1 &&
+      shown(large).join() === shown(drawn).join()
+    );
+  };
+  for (const h of [80, 120, 160])
+    check(`one that takes room from another, ${h}`, await seeEachOther(h));
+
+  // A chart's labels are charged to the chart they are in.
+  const chartOf = (data: any[]) =>
+    bars(() => bestFit(["inset-left", "outset-right"]), data, {
+      w: 120,
+      h: 120,
+      minimize: [Cost.overflow(), Cost.shrink()],
+    });
+  const several = [fish, fish.slice(0, 4), [...fish].reverse()];
+  const labelsOf = (drawn: Item[]) =>
+    drawn.map((t) => `${t.text}@${Math.round(t.x! * 100)}`).join("|");
+  const each: string[] = [];
+  for (const data of several)
+    each.push(labelsOf((await counted([chartOf(data)], 300, 900)).drawn));
+  const all = await counted(several.map(chartOf), 300, 900);
+  check(
+    "charts: each is as it is by itself",
+    labelsOf(all.drawn) === each.join("|") && all.warned.length === 0,
+    { all: labelsOf(all.drawn), each, warned: all.warned }
+  );
+}
+
+console.log("\n# a mark with no room");
+{
+  const rows = [0, 1, 2, 3].map((x) => ({ x, y: 1 + x * x }));
+  const marks = {
+    ribbon: ribbon({ x: "x", h: "y" }),
+    line: line({ x: "x", y: "y" }),
+  };
+  for (const [name, mark] of Object.entries(marks)) {
+    const small = () => chart(rows, { axes: false }).mark(mark as any);
+    for (const [w, h] of [
+      [0, 50],
+      [50, 0],
+      [0, 0],
+    ])
+      check(
+        `a ${name} in ${w} by ${h}`,
+        (await errorOf(() => draw(small(), w, h))) === ""
+      );
+    // On one row the gaps take all of the room, so the charts of that try have
+    // none.
+    const drawn = await draw(
+      layer({ w: 100, h: 100 }, [
+        spread(
+          { dir: "x", spacing: 20, wrap: true },
+          Array.from({ length: 6 }, () =>
+            layer({ w: fr(1), h: fr(1) }, [
+              spread({ dir: "y", spacing: 2 }, [rect({ w: 3, h: 3 }), small()]),
+            ])
+          )
+        ),
+      ])
+    );
+    const paths = drawn.filter((d) => d.kind === "path");
+    check(
+      `a try with no room for its ${name}s loses`,
+      paths.length === 6 && paths.every((d) => String(d.d).length > 0),
+      drawn
+    );
+    // A label as wide as the room but for rounding leaves the mark under it the
+    // whole of it.
+    const under = await draw(
+      layer({ w: 80, h: 100 }, [
+        spread({ dir: "y", spacing: 2, alignment: "start" }, [
+          rect({ w: 80.2, h: 10 }),
+          small(),
+        ]),
+      ])
+    );
+    check(
+      `a ${name} under a label that fills the room`,
+      /[ ,L]80\.\d+,/.test(String(under[1].d)),
+      under
+    );
+  }
 }
 
 console.log("\n# a chart with its own size and axes");
