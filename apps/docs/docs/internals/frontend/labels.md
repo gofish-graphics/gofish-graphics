@@ -175,7 +175,10 @@ more than ten thousand dots.
 - **Re-runs.** The texts, the boxes, and the spots the chooser gave are steps of
   the run (see [What a re-run
   keeps](/internals/frontend/reactivity#what-a-re-run-keeps)), so moving the
-  pointer over labeled dots does not place the labels again. The
+  pointer over labeled dots does not place the labels again. The boxes are worked
+  out from the label's options as well as the boxes of the mark, so both are what
+  that step is given (`rowGiven` in `labelNode.tsx`). An accessor that reads an
+  input is called again in every run. The
   `labels` item is a step too, so a run that moves no label draws none of them
   again. The claim is worked out in every run.
 

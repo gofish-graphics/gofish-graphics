@@ -182,11 +182,27 @@ const linked = (
       .mark(rect({ h: field("x").count(), fill: "k" })),
   ]);
 
+/** What every run of a component has, as the constants of its file are, so the
+ *  rows its mark holds are kept from run to run. */
+const PLACED = chart(some).flow(at());
+const DOTS = circle({ r: 2, fill: "k" });
+/** The id of a dot in the middle, whose label is in the plot at any option, so
+ *  the dots stay where they are. */
+const MIDDLE = (d: Row[]) =>
+  Math.abs(d[0].x - 10) < 5 && Math.abs(d[0].y - 25) < 15
+    ? `${d[0].id}`
+    : undefined;
+/** `PLACED` dots with labels whose options are read from the input. */
+const labeled = (options: (v: any) => object) => (input: () => any) =>
+  PLACED.mark(DOTS.label(MIDDLE, options(input())));
+
 type Spec = {
   /** The chart that reads its input with `input`. */
   spec: (input: () => any) => any;
   values: any[];
   options?: object;
+  /** Whether the spec reads the input as it is written, as a component does. */
+  component?: true;
 };
 const groups = ["a", "b", "c", "b", "b", "a"];
 
@@ -234,6 +250,7 @@ const specs: Record<string, Spec> = {
       ]),
     values: [10, 900, 900, 10],
     options: { w: undefined, h: undefined },
+    component: true,
   },
   "a function mark that reads the input": {
     spec: (input) =>
@@ -337,6 +354,7 @@ const specs: Record<string, Spec> = {
         .flow(spread({ by: "k", dir: "x", spacing: 8 }), at())
         .mark(circle({ r: input(), fill: "k" })),
     values: [1, 2, 2, 1],
+    component: true,
   },
   "charts in cells, beside one that changes": {
     spec: (input) =>
@@ -469,6 +487,48 @@ const specs: Record<string, Spec> = {
         ),
     values: groups,
   },
+  "labels whose texts read the input, beside a filter that does": {
+    spec: (input) =>
+      layer([
+        chart(some)
+          .flow(at())
+          .mark(
+            circle({ r: 2, fill: "k" }).label((d: Row[]) =>
+              d[0].k === input() ? `row ${d[0].id}` : undefined
+            )
+          ),
+        chart(some)
+          .flow(
+            filter((r: Row) => r.k === input()),
+            at()
+          )
+          .mark(circle({ r: 5, stroke: "k", fill: "none" })),
+      ]),
+    values: groups,
+  },
+  "labels whose offset reads the input": {
+    spec: labeled((offset) => ({ placement: "inset-top", offset })),
+    values: [6, 20, 20, 6],
+    component: true,
+  },
+  "labels whose placement reads the input": {
+    spec: labeled((placement) => ({ placement })),
+    values: ["outset-top", "center", "inset-bottom", "outset-right"],
+    component: true,
+  },
+  "labels whose angle reads the input": {
+    spec: labeled((rotate) => ({ placement: "outset-left", rotate })),
+    values: [0, 40, 40, 90],
+    component: true,
+  },
+  "labels whose padding reads the input": {
+    spec: labeled((padding) => ({
+      placement: "outset-left",
+      background: { padding },
+    })),
+    values: [1, 8, 8, 0],
+    component: true,
+  },
   "one mark and one list twice": {
     spec: (input) => {
       const dot = circle({ r: 2, fill: "k" });
@@ -559,17 +619,20 @@ const specs: Record<string, Spec> = {
 console.log("# a re-run draws what a fresh chart does");
 for (const [
   name,
-  { spec, values, options = {}, renderers = [undefined, "canvas", "svg"] },
+  {
+    spec,
+    values,
+    options = {},
+    component,
+    renderers = [undefined, "canvas", "svg"],
+  },
 ] of Object.entries(specs))
   for (const renderer of renderers) {
     const given = { w: 300, h: 300, renderer, ...options };
     const input = signal(values[0]);
-    // A spec that reads the input as it is written is a component.
     const drawn = async (value: () => any) => {
       const el = freshEl();
-      const thunk =
-        name === "a chart whose size changes" || name === "charts in cells";
-      const view = thunk
+      const view = component
         ? await gofish(el, given, () => spec(value))
         : await spec(value).render(el, given);
       await settle();

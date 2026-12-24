@@ -99,7 +99,8 @@ import {
 } from "./coordinateTransforms/bake";
 import { DisplayList, Frontend } from "gofish-ir";
 import { setLiveSlots } from "../interaction/liveSlots";
-import { step, type Steps } from "../interaction/steps";
+import type { Registrar } from "../interaction/resolveContext";
+import { step } from "../interaction/steps";
 import type { HeldRows } from "./marks/rowMarks";
 import { readLive, sharedDecision } from "../interaction/live";
 import type { LiveValue } from "../interaction/live";
@@ -659,9 +660,11 @@ export type RenderSession = {
    *  one its tree was built as, which a choice made during layout (a label
    *  row of `label.angle: "auto"`) is added to. */
   straightline?: Straightline;
-  /** What the steps of the chart's last run gave (`interaction/steps.ts`), in
-   *  a live chart. */
-  steps?: Steps;
+  /** The chart's interaction runtime, in a live chart: what the steps of its
+   *  last run gave (`interaction/steps.ts`), and what the inputs a spec
+   *  function reads during layout register with
+   *  (`interaction/resolveContext.ts`). */
+  registrar?: Registrar;
   /** The axes whose category labels `label.angle: "auto"` hid in this render,
    *  and the field each labels (`axes/autoLabelAngle.ts`). */
   hiddenLabelRows?: Map<0 | 1, string | undefined>;
@@ -2049,7 +2052,7 @@ export class GoFishNode {
       drawnThrough?: boolean;
       /** What the layout of its rows reads besides the rows and what every
        *  layout is given ({@link GoFishNode.rowCount}): a label's reads the
-       *  boxes of its mark. */
+       *  boxes of its mark, and its options. */
       rowGiven?: () => unknown;
     },
     children: GoFishAST[]
@@ -3412,7 +3415,7 @@ export class GoFishNode {
    *  same, which holds all that `work` reads besides the rows. */
   private rowStep<T>(name: string, given: object, work: () => T): T {
     return step(
-      this.tryGetRenderSession()?.steps,
+      this.tryGetRenderSession()?.registrar?.steps,
       this._held!,
       name,
       [given],

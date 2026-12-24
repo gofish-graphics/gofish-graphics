@@ -1424,7 +1424,7 @@ async function layoutOnce(
     tokenContext: new Map(),
     diagnostics: new Diagnostics(strict),
     straightline: line,
-    steps: options.interaction?.steps,
+    registrar: options.interaction,
   };
   // Reset the per-pass accumulator at the start of every render so the bench
   // harness reads a clean slate (the `lower`/`paint` passes land later, during

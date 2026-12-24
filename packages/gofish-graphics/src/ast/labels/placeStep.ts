@@ -193,7 +193,7 @@ export function applyLabelPlacement(
   const { labels, counts } =
     held === undefined
       ? choose(input)
-      : step(session.steps, held, "place", [givenBy(input)], () =>
+      : step(session.registrar?.steps, held, "place", [givenBy(input)], () =>
           choose(input)
         );
   items.forEach(({ node }, i) => {
