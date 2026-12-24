@@ -1,0 +1,481 @@
+/**
+ * Tests for a chart drawn as layers of SVG and canvas
+ * (`ast/displayList/paintLayers.ts`): which items go on a canvas, in what
+ * order the layers are, what a pointer over them hits, and that a disposed
+ * chart lets go. This DOM draws nothing on a canvas, so a context that only
+ * keeps the current path stands in. Pixels, and hits as the browser finds
+ * them, are checked in Chromium by `pnpm --filter @gofish/tests canvas-live`.
+ *
+ * Run: `pnpm build && node --conditions browser --import tsx
+ * src/tests/paintLayers.test.ts` (wired as `pnpm test:paint-layers`).
+ */
+import { settle } from "./interactionDomSetup";
+import { createRoot } from "solid-js";
+import { DisplayList } from "gofish-ir";
+// @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
+import * as GoFish from "../../dist/index.js";
+import { canvasDrawing } from "../ast/displayList/canvasInk";
+import { canvasScale } from "../ast/displayList/paintCanvas";
+import { paintLayers, type Renderer } from "../ast/displayList/paintLayers";
+import { canvasHits } from "../interaction/canvasHits";
+import { setLiveSlots } from "../interaction/liveSlots";
+import { check, report, seeded } from "./testHelpers";
+
+type Item = DisplayList.PaintItem;
+
+/* ------------------------------- the canvas ------------------------------ */
+
+/** A path as straight segments, or a box, which is all these tests draw. */
+type Path =
+  | { box: [number, number, number, number]; round: boolean }
+  | { points: [number, number][] };
+
+/** The distance from a point to a segment. */
+const distance = (
+  [px, py]: [number, number],
+  [ax, ay]: [number, number],
+  [bx, by]: [number, number]
+) => {
+  const [dx, dy] = [bx - ax, by - ay];
+  const length = dx * dx + dy * dy;
+  const t = length && ((px - ax) * dx + (py - ay) * dy) / length;
+  const at = Math.min(1, Math.max(0, t));
+  return Math.hypot(px - ax - at * dx, py - ay - at * dy);
+};
+
+const inBox = (path: Path, x: number, y: number, grow = 0): boolean => {
+  if (!("box" in path)) return false;
+  const [cx, cy, rx, ry] = path.box;
+  const [u, v] = [(x - cx) / (rx + grow), (y - cy) / (ry + grow)];
+  return path.round ? Math.hypot(u, v) <= 1 : Math.max(Math.abs(u), Math.abs(v)) <= 1;
+};
+
+class Context {
+  path: Path = { points: [] };
+  lineWidth = 1;
+  fillStyle = "";
+  calls: string[] = [];
+  constructor(readonly canvas: HTMLCanvasElement) {}
+  beginPath() {
+    this.path = { points: [] };
+  }
+  moveTo(x: number, y: number) {
+    this.path = { points: [[x, y]] };
+  }
+  lineTo(x: number, y: number) {
+    if ("points" in this.path) this.path.points.push([x, y]);
+  }
+  closePath() {}
+  arc(x: number, y: number, r: number) {
+    this.path = { box: [x, y, r, r], round: true };
+  }
+  ellipse(x: number, y: number, rx: number, ry: number) {
+    this.path = { box: [x, y, rx, ry], round: true };
+  }
+  rect(x: number, y: number, w: number, h: number) {
+    this.path = { box: [x + w / 2, y + h / 2, w / 2, h / 2], round: false };
+  }
+  setLineDash() {}
+  measureText(s: string) {
+    return { width: 6 * s.length, fontBoundingBoxAscent: 8, fontBoundingBoxDescent: 2 };
+  }
+  scale() {}
+  fill() {
+    this.calls.push("fill");
+  }
+  stroke() {
+    this.calls.push("stroke");
+  }
+  isPointInPath(x: number, y: number) {
+    return inBox(this.path, x, y);
+  }
+  isPointInStroke(x: number, y: number) {
+    const { path } = this;
+    const by = this.lineWidth / 2;
+    if ("points" in path)
+      return path.points
+        .slice(1)
+        .some((p, i) => distance([x, y], path.points[i], p) <= by);
+    return inBox(path, x, y, by) && !inBox(path, x, y, -by);
+  }
+}
+
+const contexts = new WeakMap<object, Context>();
+const Canvas = Object.getPrototypeOf(document.createElement("canvas"));
+Canvas.getContext = function (this: HTMLCanvasElement) {
+  if (!contexts.has(this)) contexts.set(this, new Context(this));
+  return contexts.get(this);
+};
+
+/* --------------------------------- items --------------------------------- */
+
+const random = seeded(3);
+/** A mark of `n` rows, in a random paint order. */
+const rows = (
+  n: number,
+  more: Partial<DisplayList.RowsItem> = {}
+): DisplayList.RowsItem => {
+  const each = (f: () => number) => Float64Array.from({ length: n }, f);
+  return {
+    kind: "rows",
+    shape: "ellipse",
+    x: each(() => random() * 400),
+    y: each(() => random() * 200),
+    w: each(() => 2 + random() * 9),
+    h: each(() => 2 + random() * 9),
+    styles: [{ fill: "red" }],
+    styleOf: new Uint32Array(n),
+    rows: Uint32Array.from({ length: n }, (_, i) => n - 1 - i),
+    id: "dots",
+    datum: (row) => row,
+    ...more,
+  };
+};
+const line = (n: number, style: object = {}): DisplayList.PolylineItem => ({
+  kind: "polyline",
+  points: Float64Array.from({ length: 2 * n }, () => random() * 200),
+  style: { fill: "none", stroke: "blue", strokeWidth: 3, ...style },
+  id: "line",
+});
+const path = (n: number): DisplayList.PathItem => ({
+  kind: "path",
+  d: `M0,0 ${"C1,1 2,2 3,3 ".repeat(n - 1)}`,
+  style: { fill: "none", stroke: "blue" },
+});
+const text: Item = { kind: "text", x: 1, y: 1, text: "a" };
+const rect = (style: object = {}, more: object = {}): DisplayList.RectItem => ({
+  kind: "rect",
+  x: 10,
+  y: 10,
+  w: 30,
+  h: 20,
+  style: { fill: "red", ...style },
+  ...more,
+});
+
+(globalThis as any).Path2D = class {
+  constructor(readonly d: string) {}
+};
+
+const size = { width: 400, height: 200 };
+const paint = (
+  items: Item[],
+  renderer?: Renderer,
+  more: { interactive?: boolean } = {}
+) =>
+  createRoot(() =>
+    paintLayers(items, { ...size, interactive: false, renderer, ...more })
+  );
+/** The layers of a paint, `"svg"` for a chart that is one `<svg>`. */
+const layersOf = (...of: Parameters<typeof paint>): string => {
+  const { root } = paint(...of);
+  return root.localName === "svg"
+    ? "svg"
+    : [...root.children].map((l) => l.localName).join(" ");
+};
+
+/* --------------------------------- tests --------------------------------- */
+
+console.log("# by default a mark goes on a canvas from 5,000 rows on");
+for (const [name, of] of Object.entries({ rows, line, path })) {
+  check(`4,999 of ${name}: one svg`, layersOf([of(4999)]) === "svg");
+  check(`5,000 of ${name}: a canvas`, layersOf([of(5000)]) === "svg canvas");
+}
+
+console.log("# the renderer option");
+check("svg: at any size", layersOf([rows(5000), line(5000)], "svg") === "svg");
+check("canvas: at any size", layersOf([rows(1)], "canvas") === "svg canvas");
+check("canvas: a mark of one shape", layersOf([rect()], "canvas") === "svg canvas");
+check(
+  "canvas: an axis stays svg",
+  layersOf([rect({}, { role: "overlay" })], "canvas") === "svg"
+);
+
+console.log("# the layers follow the paint order");
+{
+  const order = [rect(), rows(5000), line(5000), text, rows(5000), text];
+  check(
+    "a layer per run",
+    layersOf(order) === "svg canvas svg canvas svg",
+    layersOf(order)
+  );
+  const { root, svg, canvases, wholeSVG } = paint(order);
+  const [first, , middle, , last] = root.children;
+  check(
+    "each svg holds its own items",
+    [first, middle, last].map((l) => l.children[0]?.localName).join() ===
+      "rect,text,text"
+  );
+  check("the lowest is the chart's", svg === first);
+  check(
+    "each canvas draws its own items",
+    [...canvases.values()].map((d) => d.length).join() === "2,1"
+  );
+  check(
+    "all lie over one another, at the chart's size",
+    [...root.children].every((l) =>
+      /position: absolute; left: 0(px)?; top: 0(px)?/.test(
+        l.getAttribute("style") ?? ""
+      )
+    ) && (root as HTMLElement).style.width === "400px",
+    root.children[1].getAttribute("style")
+  );
+  check(
+    "as one svg it is the svg renderer's",
+    wholeSVG().outerHTML === paint(order, "svg").root.outerHTML
+  );
+}
+
+console.log("# what a canvas cannot draw the same way stays svg");
+{
+  const live = rect();
+  setLiveSlots(live, { fill: () => "red" } as never);
+  const pattern = { w: 1, h: 1, unit: [], origin: [0, 0] };
+  const stay: Record<string, Item> = {
+    "a text": text,
+    "a pattern": rect({ fill: pattern }),
+    "a blend mode": rect({ mixBlendMode: "multiply" }),
+    "a paint order": rect({ paintOrder: "stroke" }),
+    "a live channel": live,
+    "a group": { kind: "group", transform: {}, children: [rect()] },
+    "a color of the page": rect({ fill: "currentColor" }),
+    "a <title>": rect({}, { title: "a" }),
+    "a faded path with a fill and a stroke": line(3, {
+      fill: "red",
+      opacity: 0.5,
+    }),
+    "a faded box with a dashed stroke": rect({
+      stroke: "#000",
+      strokeDasharray: "2 1",
+      opacity: 0.5,
+    }),
+  };
+  for (const [name, item] of Object.entries(stay))
+    check(name, layersOf([item], "canvas") === "svg", layersOf([item], "canvas"));
+  check(
+    "a live chart has no <title>, so that mark is drawn",
+    layersOf([rect({}, { title: "a" })], "canvas", { interactive: true }) ===
+      "svg canvas"
+  );
+}
+
+console.log("# a canvas is no larger than every browser draws");
+check("the screen's resolution", canvasScale(400, 300, 2) === 2);
+check("a long side", canvasScale(20_000, 100, 2) === 0.8);
+check("many pixels", canvasScale(8000, 8000, 2) === 0.5);
+
+console.log("# a hit is the topmost item there, as a walk over all finds it");
+{
+  const styles = [
+    { fill: "red" },
+    { fill: "none", stroke: "#000", strokeWidth: 2 },
+    { fill: "red", stroke: "#000", strokeWidth: 3 },
+    { fill: "red", pointerEvents: "none" },
+  ];
+  const styleOf = (n: number) =>
+    Uint32Array.from({ length: n }, () => Math.floor(random() * 4));
+  const items: Item[] = [
+    rows(900, { styles, styleOf: styleOf(900) }),
+    line(40),
+    rows(300, { shape: "rect", styles, styleOf: styleOf(300), id: "rects" }),
+    rect({}, { id: "big", x: -50, w: 120, h: 90, style: { fill: "blue" } }),
+    line(12, { stroke: "green" }),
+    rows(60, { styles, styleOf: styleOf(60) }),
+  ];
+  const at = canvasHits(items.map((i) => canvasDrawing(i)!), 400, 200);
+  /** Whether a point is on box `[x, y, w, h]` (as its item holds it). */
+  const onBox = (
+    shape: "rect" | "ellipse",
+    [x, y, w, h]: number[],
+    style: (typeof styles)[number],
+    px: number,
+    py: number
+  ) => {
+    if (style.pointerEvents === "none") return false;
+    const path: Path =
+      shape === "ellipse"
+        ? { box: [x, y, w, h], round: true }
+        : { box: [x + w / 2, y + h / 2, w / 2, h / 2], round: false };
+    const by = style.stroke === undefined ? 0 : style.strokeWidth! / 2;
+    return style.fill === "none"
+      ? inBox(path, px, py, by) && !inBox(path, px, py, -by)
+      : inBox(path, px, py, by);
+  };
+  const walk = (px: number, py: number): string | undefined => {
+    for (let k = items.length - 1; k >= 0; k--) {
+      const item = items[k];
+      if (item.kind === "rows") {
+        for (let i = item.rows.length - 1; i >= 0; i--) {
+          const box = [item.x[i], item.y[i], item.w[i], item.h[i]];
+          if (onBox(item.shape, box, styles[item.styleOf[i]], px, py))
+            return `${k}/${i}`;
+        }
+      } else if (item.kind === "polyline") {
+        const p = (i: number): [number, number] => [
+          item.points[2 * i],
+          item.points[2 * i + 1],
+        ];
+        for (let i = 1; i < item.points.length / 2; i++)
+          if (distance([px, py], p(i - 1), p(i)) <= 1.5) return `${k}`;
+      } else if (item.kind === "rect") {
+        if (onBox("rect", [item.x, item.y, item.w, item.h], styles[0], px, py))
+          return `${k}`;
+      }
+    }
+    return undefined;
+  };
+  let wrong = 0;
+  const found = new Set<string>();
+  for (let n = 0; n < 6000; n++) {
+    const [x, y] = [random() * 420 - 10, random() * 220 - 10];
+    const inside = x >= 0 && y >= 0 && x <= 400 && y <= 200;
+    const want = inside ? walk(x, y) : undefined;
+    const hit = at(x, y);
+    const k = hit && items.indexOf(hit.item);
+    const got =
+      hit && (hit.item.kind === "rows" ? `${k}/${hit.index}` : `${k}`);
+    if (want !== undefined) found.add(want.split("/")[0]);
+    if (got !== want) wrong++;
+  }
+  check("at 6,000 places", wrong === 0, wrong);
+  check("which hit every item", found.size === items.length, [...found]);
+}
+
+/* ----------------------------- in a live chart ---------------------------- */
+
+const { chart, scatter, circle, layer, text: label, pointer, rect: bar } =
+  GoFish as any;
+const data = (n: number) => {
+  const next = seeded(5);
+  return Array.from({ length: n }, (_, i) => ({ i, x: next(), y: next() }));
+};
+const dots = (n: number) =>
+  chart(data(n))
+    .flow(scatter({ x: "x", y: "y" }))
+    .mark(circle({ r: 2 }));
+const mount = async (spec: any, options: object = {}) => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const view = await spec.render(container, { w: 400, h: 200, ...options });
+  await settle();
+  const names = [...container.querySelectorAll("svg, canvas")].map(
+    (l) => l.localName
+  );
+  return { container, view, layers: names.join(" ") };
+};
+
+console.log("# render");
+check("4,999 dots", (await mount(dots(4999))).layers === "svg");
+check("5,000 dots", /^svg canvas/.test((await mount(dots(5000))).layers));
+check(
+  '5,000 dots, renderer: "svg"',
+  (await mount(dots(5000), { renderer: "svg" })).layers === "svg"
+);
+check(
+  '9 dots, renderer: "canvas"',
+  /^svg canvas/.test((await mount(dots(9), { renderer: "canvas" })).layers)
+);
+{
+  const wrong = (e: Error) => e.message;
+  const bad = await mount(dots(9), { renderer: "webgl" }).then(
+    () => "no error",
+    wrong
+  );
+  check(
+    "another renderer is an error",
+    bad.includes('renderer must be "svg" or "canvas", got "webgl"'),
+    bad
+  );
+}
+{
+  const ids = (s: string) => s.replace(/gf-[a-z]+-\d+/g, "id");
+  const spec = layer([dots(5000), chart([{ a: 1 }]).mark(label({ text: "a" }))]);
+  const svg = ids(await spec.toSVG({ w: 400, h: 200 }));
+  check("an export is svg", svg.split("<ellipse").length === 5001, svg.length);
+}
+
+console.log("# a pointer over a chart of layers");
+{
+  // This DOM has no layout: the layers are under every point, the last on top.
+  const p = pointer();
+  const spec = layer([
+    // A chart that reads an input is live.
+    chart([{ a: 1 }]).mark(
+      bar({ x: 0, y: 0, w: 1, h: 1, fill: (GoFish as any).live(() => (p.pos(), "red")) })
+    ),
+    dots(5000),
+    chart([{ i: "text", x: 0.5, y: 0.5 }])
+      .flow(scatter({ x: "x", y: "y" }))
+      .mark(label({ text: "i" })),
+  ]);
+  const { container, view, layers } = await mount(spec);
+  check("svg over canvas over svg", layers === "svg canvas svg", layers);
+  const stack = [...container.querySelectorAll("svg, canvas")];
+  (document as any).elementsFromPoint = () => [
+    ...[...stack].reverse(),
+    stack[0].parentElement,
+    container,
+  ];
+  // The place of a row is read off the same chart as SVG.
+  const { container: drawn } = await mount(spec, { renderer: "svg" });
+  const places = [...drawn.querySelectorAll("ellipse")].map((e) => ({
+    x: Number(e.getAttribute("cx")),
+    y: Number(e.getAttribute("cy")),
+    id: e.getAttribute("data-gf-id")!.split("/")[1],
+  }));
+  const topmost = (x: number, y: number) =>
+    places.filter((q) => Math.hypot(q.x - x, q.y - y) <= 2).at(-1)?.id;
+  /** The `i` of the row the pointer is on. */
+  const under = () => {
+    const datum = p.datum();
+    return (Array.isArray(datum) ? datum[0] : datum)?.i;
+  };
+  let wrong = 0;
+  for (const { x, y } of places.slice(0, 300)) {
+    stack[2].dispatchEvent(
+      new PointerEvent("pointermove", { clientX: x, clientY: y, bubbles: true })
+    );
+    if (String(under()) !== topmost(x, y)) wrong++;
+  }
+  check("a dot under the blank of an svg", places.length === 5000 && wrong === 0, wrong);
+  const drawnText = [...stack[2].querySelectorAll("text")].find(
+    (t) => t.textContent === "text"
+  )!;
+  (document as any).elementsFromPoint = () => [drawnText, ...stack];
+  drawnText.dispatchEvent(
+    new PointerEvent("pointermove", { clientX: 9, clientY: 9, bubbles: true })
+  );
+  check("a text over them wins", under() === "text", under());
+  view.unmount();
+  check("unmounting takes the layers", container.children.length === 0);
+}
+
+console.log("# the screen's resolution");
+{
+  const heard = new Set<() => void>();
+  const page = globalThis as any;
+  page.matchMedia = () => ({
+    addEventListener: (_: string, f: () => void) => void heard.add(f),
+    removeEventListener: (_: string, f: () => void) => void heard.delete(f),
+  });
+  const zoom = (ratio: number) => {
+    page.devicePixelRatio = ratio;
+    const all = [...heard];
+    heard.clear();
+    for (const f of all) f();
+  };
+  page.devicePixelRatio = 1;
+  const { container, view } = await mount(dots(5000));
+  const canvas = container.querySelector("canvas")!;
+  const drawn = () => contexts.get(canvas)!.calls.length;
+  check("the canvas is the chart's size", canvas.width === 400 && drawn() === 5000);
+  zoom(2);
+  check("a change draws it again", canvas.width === 800 && drawn() === 10_000);
+  zoom(1.5);
+  check("and the next one", canvas.width === 600 && drawn() === 15_000);
+  view.unmount();
+  check("an unmounted chart does not listen", heard.size === 0);
+}
+
+report();
+process.exit(0);
