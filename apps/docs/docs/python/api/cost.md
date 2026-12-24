@@ -68,7 +68,7 @@ A scale is the pixels one unit of the data takes, or one `fr`. Each scale is cha
 `-log(scale)`, so scales are compared by ratio: type at half its size costs as much as
 bars at half their length.
 
-A scale that `x` and `y` share, e.g., of an `fr` with an `aspectRatio`, is charged
+A scale that `x` and `y` share, e.g., of an `fr` with an `aspect_ratio`, is charged
 once, and what is inside a part it sizes is not charged again. The same goes for the
 scale of the parts of a wrap. Any other scale is charged unless all it sizes are boxes
 whose content finds a scale of its own on that axis, e.g., type as large as fits its

@@ -1470,7 +1470,6 @@ async function layoutOnce(
   line: Straightline,
   hides: readonly (0 | 1)[]
 ): Promise<LayoutData> {
-  (globalThis as any).__lay?.();
   const {
     w,
     h,

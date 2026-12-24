@@ -8,6 +8,7 @@
  */
 import type { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
+import { isInside } from "../_ref";
 import { labelAlong, type LabelPlacement } from "../labels/labelPlacement";
 import type { Decision } from "./firstFit";
 
@@ -31,11 +32,9 @@ export const roomOfLabel = (
 
 /** The labels under `top` whose placement was chosen. */
 export const chosenLabelsIn = (top: GoFishNode): ChosenLabel[] =>
-  (top.tryGetRenderSession()?.chosenLabels ?? []).filter((l) => {
-    let n: GoFishNode | undefined = l.label;
-    while (n !== undefined && n !== top) n = n.parent;
-    return n === top;
-  });
+  (top.tryGetRenderSession()?.chosenLabels ?? []).filter((l) =>
+    isInside(l.label, top)
+  );
 
 /** How far the labels under `top` whose placement was chosen run past the marks
  *  they are put in. */

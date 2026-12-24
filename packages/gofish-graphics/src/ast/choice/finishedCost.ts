@@ -12,12 +12,10 @@
 import { breadthFirst, GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { edgeInRoot } from "../_ref";
-import { isValue } from "../data";
-import * as Pwl from "../solver/pwl";
 import { inOneMeasure } from "../solver/scopes";
 import type { LayoutWarning } from "../layoutWarnings";
 import { chosenPastMarks } from "./chosenLabel";
-import type { Extent } from "../extent";
+import { scalesWithSigma, type Extent } from "../extent";
 import type { Charge, Cost, CostBox, Score, Seen, SeenRow } from "./cost";
 import { chargeSeen, defaultCost, FITS } from "./cost";
 import { WHOLE, type Straightline } from "./firstFit";
@@ -267,52 +265,45 @@ function sizesOfRow(r: GoFishNode): SeenRow {
   return { width: width - taken + least, gaps, least };
 }
 
-/** What a node claims on an axis, where that grows with the scale of the box
- *  around it, whatever sizes it: data, an `fr`, or its room. */
-export const claimInScale = (
-  n: GoFishNode,
-  axis: 0 | 1
-): Pwl.Value | undefined => {
-  const claim = n.resolveExtent()[axis]?.width;
-  return claim === undefined || Pwl.isConstant(claim) ? undefined : claim;
+/** Whether what a node claims on an axis grows with the scale of the box around
+ *  it, whatever sizes it: data, an `fr`, or its room. */
+export const claimInScale = (n: GoFishNode, axis: 0 | 1): boolean =>
+  scalesWithSigma(n.resolveExtent()[axis]);
+
+/** `read`, asked once of each node of a finished graphic. */
+const once = <T>(read: (n: GoFishNode) => T): ((n: GoFishNode) => T) => {
+  const known = new WeakMap<GoFishNode, T>();
+  return (n) => {
+    if (!known.has(n)) known.set(n, read(n));
+    return known.get(n)!;
+  };
 };
 
 /** The parts of the wraps of a finished graphic that grow with the scale around
  *  them. */
-const growingParts = (root: GoFishNode): ReadonlySet<GoFishAST> => {
-  let parts = growing.get(root);
-  if (parts === undefined)
-    growing.set(
-      root,
-      (parts = new Set(
-        (root.tryGetRenderSession()?.wraps ?? []).flatMap(({ wrapRequest }) =>
-          "nodes" in wrapRequest!.blocks
-            ? wrapRequest!.blocks.nodes.filter(
-                (n) =>
-                  n instanceof GoFishNode &&
-                  ([0, 1] as const).some((axis) => claimInScale(n, axis))
-              )
-            : []
-        )
-      ))
-    );
-  return parts;
-};
-const growing = new WeakMap<GoFishNode, ReadonlySet<GoFishAST>>();
-
-/** Whether the size `n` states on an axis is in the scale of the box around it,
- *  whatever states it: data, an `fr`, or a percent of a band. */
-const isInScale = (n: GoFishNode, axis: 0 | 1): boolean =>
-  n.shareOf(axis) !== undefined || isValue(n.fixedSize(axis));
+const growingParts = once(
+  (root): ReadonlySet<GoFishAST> =>
+    new Set(
+      (root.tryGetRenderSession()?.wraps ?? []).flatMap(({ wrapRequest }) =>
+        "nodes" in wrapRequest!.blocks
+          ? wrapRequest!.blocks.nodes.filter(
+              (n) =>
+                n instanceof GoFishNode &&
+                ([0, 1] as const).some((axis) => claimInScale(n, axis))
+            )
+          : []
+      )
+    )
+);
 
 /** Whether x and y are one scale in the scope `n`. */
-const isTied = (n: GoFishNode): boolean => {
+const isTied = once((n): boolean => {
   const [onX, onY] = ([0, 1] as const).map((axis) => ({
     space: n.scopeSpace(axis),
     tiedUnit: () => n.tiedUnit(axis),
   }));
   return inOneMeasure(onX, onY);
-};
+});
 
 /** Whether what the part `n` claims on both axes is in one scale. */
 export const inOneScale = (n: GoFishNode): boolean => {
@@ -329,7 +320,7 @@ export const sizedByOne = (root: GoFishNode, n: GoFishNode): boolean => {
   const box = n.dressedBox();
   return (
     growingParts(root).has(box) ||
-    (([0, 1] as const).some((axis) => isInScale(box, axis)) && inOneScale(n))
+    (([0, 1] as const).some((axis) => box.sizedInScale(axis)) && inOneScale(n))
   );
 };
 
@@ -346,16 +337,18 @@ function saysSize(root: GoFishNode, n: GoFishNode, axis: 0 | 1): boolean {
     m.children.flatMap((c) => {
       if (!(c instanceof GoFishNode)) return [];
       const box = c.dressedBox();
-      if (box.isScope(axis)) return isInScale(box, axis) ? [box] : [];
+      if (box.isScope(axis)) return box.sizedInScale(axis) ? [box] : [];
       if (box.children.length > 0) return sized(box);
-      return claimInScale(box, axis) === undefined ? [] : [box];
+      return claimInScale(box, axis) ? [box] : [];
     });
   const parts = sized(n);
-  const findsItsOwn = (part: GoFishNode) =>
-    !growingParts(root).has(part) &&
-    [...breadthFirst(part)].some(
-      (m) => m.textScale !== undefined || scopes?.solveOf(m, axis) !== undefined
-    );
+  const findsItsOwn = (part: GoFishNode): boolean => {
+    if (growingParts(root).has(part)) return false;
+    for (const m of breadthFirst(part))
+      if (m.textScale !== undefined || scopes?.solveOf(m, axis) !== undefined)
+        return true;
+    return false;
+  };
   return parts.length === 0 || !parts.every(findsItsOwn);
 }
 

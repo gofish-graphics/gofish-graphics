@@ -153,28 +153,19 @@ export const literalBoxExtent = (
   );
 };
 
-/** {@link literalBoxExtent} on both axes of a shape with dims `d`. An
- *  aspect ratio (`w / h`) fits the box inside both literal sizes, as the
- *  shape's layout does; with a size that is not literal it derives one size
- *  from the other at layout, so the shape claims what its types imply. */
+/** {@link literalBoxExtent} on both axes of a shape with dims `d`, whose
+ *  literal sizes hold its aspect ratio already (`GoFishNode.fixedBox`). With
+ *  a ratio and a size that is not literal, one size is derived from the other
+ *  at layout, so the shape claims what its types imply. */
 export const literalBoxExtents = (
   spaces: Size<UnderlyingSpace>,
   d: Parameters<typeof literalBoxExtent>[1][],
   aspectRatio: number | undefined
 ): Size<Extent | undefined> => {
-  if (aspectRatio === undefined || !(aspectRatio > 0))
-    return [
-      literalBoxExtent(spaces[0], d[0]),
-      literalBoxExtent(spaces[1], d[1]),
-    ];
-  const [w, h] = [d[0].size, d[1].size];
-  if (typeof w !== "number" || typeof h !== "number")
+  const locked = aspectRatio !== undefined && aspectRatio > 0;
+  if (locked && d.some(({ size }) => typeof size !== "number"))
     return impliedExtents(spaces);
-  const fitW = Math.min(w, h * aspectRatio);
-  return [
-    literalBoxExtent(spaces[0], { ...d[0], size: fitW }),
-    literalBoxExtent(spaces[1], { ...d[1], size: fitW / aspectRatio }),
-  ];
+  return [literalBoxExtent(spaces[0], d[0]), literalBoxExtent(spaces[1], d[1])];
 };
 
 /** Whether a claim has σ in it: data-scaled room a scope can solve σ

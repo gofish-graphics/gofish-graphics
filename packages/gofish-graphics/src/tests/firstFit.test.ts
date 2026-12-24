@@ -17,6 +17,7 @@ import {
 import { compareScores, type Score } from "../ast/choice/cost";
 import { overlapOf, type LabelBox } from "../ast/choice/score";
 import {
+  bestFit,
   chart,
   circle,
   createMark,
@@ -261,6 +262,42 @@ async function main() {
     check(
       "past the limit, a tie goes to the earlier alternative",
       result.name === "A" && result.row.join() === "0,0,0,0,0",
+      result
+    );
+  }
+
+  {
+    // Three solves inside each other. The outer pick changes the room, and with
+    // it what is best in the innermost one: the last alternative in the first
+    // room and the first in the second. The middle one keeps its pick, and that
+    // is best only with the innermost one settled for the new room.
+    const [outer, middle, inner] = [2, 2, 3].map((n) =>
+      bestFit(Array.from({ length: n }, (_, i) => i))
+    );
+    const result = await search(
+      new Straightline(),
+      async (l) => {
+        const o = straightline<number>(outer, l);
+        return l.solving(() => {
+          const m = straightline<number>(middle, l);
+          return l.solving(() => ({ o, m, i: straightline<number>(inner, l) }));
+        });
+      },
+      {
+        score: () => [0],
+        passes: () => true,
+        room: ({ o }) => [o],
+        charge: ({ o, m, i }, _line, solve) => {
+          const isBest = i === (o === 0 ? 2 : 0);
+          if (solve === "$1") return [isBest ? 0 : 1];
+          if (solve === "$0") return [m === 1 ? (isBest ? 0 : 5) : 3];
+          return [-o];
+        },
+      }
+    );
+    check(
+      "a pick carried into another room is compared with what is in it settled",
+      result.o === 1 && result.m === 1 && result.i === 0,
       result
     );
   }

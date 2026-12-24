@@ -76,6 +76,7 @@ import {
   solve,
   taking,
   wrapped,
+  type Given,
   type Part,
 } from "./solver";
 
@@ -262,16 +263,7 @@ async function coverAll<R extends Finished>(
 /** What the solver is asked. */
 type Described = {
   part: Part;
-  given: {
-    room: number;
-    tall?: number;
-    fit: boolean;
-    /** About how large the scale will be. */
-    from?: number;
-    /** The scales charged for, as multiples of the one it finds. */
-    scales?: readonly number[];
-    depth: number;
-  };
+  given: Omit<Given, "minimize">;
   /** Whether it has type as large as fits, whose measurements are those of
    *  its best rows, or of the rows `taken`. */
   ofType?: boolean;
@@ -404,7 +396,7 @@ function describeFlow(
   const describeBlock = (n: GoFishAST): Part => {
     if (!(n instanceof GoFishNode)) return describeOne(n);
     const [w, h] = ([0, 1] as const).map((axis) => {
-      if (claimInScale(n, axis) === undefined) return undefined;
+      if (!claimInScale(n, axis)) return undefined;
       // A row is laid out by the boxes in it, without their outlines.
       const claim = n.resolvePlotExtent()[axis]!.width;
       return Pwl.isAffine(claim)
@@ -480,8 +472,9 @@ function describeFlow(
 
   /** Whether `n` is in a part whose size is in a scale that is charged for. */
   const isScaled = (n: GoFishNode): boolean => {
+    const graphic = rootOf(n);
     for (let m = n; m !== top && m.parent !== undefined; m = m.parent)
-      if (sizedByOne(rootOf(m), m)) return true;
+      if (sizedByOne(graphic, m)) return true;
     return false;
   };
   /** The graphic a node is in. */

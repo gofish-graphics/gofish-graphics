@@ -1251,7 +1251,11 @@ export const layer = createNodeOperatorSequential(
                   computeSize(fixed, inheritedScaleFactors[axis]!, size[axis]));
           }) as Size;
           // The boxes of sizes in pixels are solved, and hold their ratio.
-          if (typeof node.fixedSize(0) !== "number") size = node.heldSize(size);
+          if (
+            typeof node.fixedSize(0) !== "number" ||
+            typeof node.fixedSize(1) !== "number"
+          )
+            size = node.heldSize(size);
 
           // The scales this layer hands its children (`solveLayerScales`): on
           // an axis where it is a sized node (a size of its own, or a slot it
@@ -1980,9 +1984,7 @@ export const layer = createNodeOperatorSequential(
           const sizes = ([0, 1] as const).map((axis) => {
             const fixed = node.fixedSize(axis);
             if (typeof fixed === "number") return fixed;
-            const inScale =
-              fixed !== undefined || node.shareOf(axis) !== undefined;
-            return inScale && Number.isFinite(size[axis])
+            return node.sizedInScale(axis) && Number.isFinite(size[axis])
               ? size[axis]
               : undefined;
           });
