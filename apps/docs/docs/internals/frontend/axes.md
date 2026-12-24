@@ -325,9 +325,11 @@ label is a `Text` with a `wrap`, broken into its rows when the axis is
 elaborated, since the rest of the axis is laid out around the label's height
 (`wrapLabel`, `LabelFit` in `axes/elaborate.tsx`). Where a row breaks is a
 decision of the render, named by the label's place in the tree (see
-[Choices](/internals/core/rendering#choices)). The room of a label on x is the
-distance to its nearest neighbor, middle to middle, less `spacing`, so two labels
-at their widest are `spacing` apart. `spacing` is also what the overlap check
+[Choices](/internals/core/rendering#choices)). Two neighbors on x share the
+distance between their middles, less `spacing`: each gets as much as the other, so
+at their widest they are `spacing` apart. A label whose longest word needs more than
+that gets it where its neighbor needs less than its own part (`leastRoomOf`), since a
+word is not broken. The rule is the same for a `firstFit` and a `bestFit`. `spacing` is also what the overlap check
 keeps between two labels. It is three quarters of the type size for labels that
 wrap, and the check's 2 px for others.
 

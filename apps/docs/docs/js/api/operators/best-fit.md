@@ -6,13 +6,65 @@ order: 86
 
 A choice among alternatives that are all compared. The render draws the
 alternative whose layout costs the least, by the
-[`cost`](/js/api/cost) of the chart or layer around it.
+[`minimize`](/js/api/cost) of the chart or layer around it.
 
-::: gofish example:wrapped-axis-labels
+::: gofish
+
+```js
+const circles = [46, 31, 24].map((n) =>
+  gf.circle({ r: gf.datum(n), fill: "steelblue" })
+);
+
+gf.layer([
+  gf.bestFit([
+    gf.spread({ dir: "x", spacing: 8 }, circles),
+    gf.spread({ dir: "y", spacing: 8 }, circles),
+  ]),
+]).render(root, { w: 400, h: 140 });
+```
+
 :::
 
-At 460 by 190 pixels the names wrap. At 690 pixels each is on one row, and at
-270 pixels they slant.
+At 400 by 140 pixels the circles are largest in a row. At 140 by 400 pixels they
+are largest in a column:
+
+::: gofish
+
+```js
+const circles = [46, 31, 24].map((n) =>
+  gf.circle({ r: gf.datum(n), fill: "steelblue" })
+);
+
+gf.layer([
+  gf.bestFit([
+    gf.spread({ dir: "x", spacing: 8 }, circles),
+    gf.spread({ dir: "y", spacing: 8 }, circles),
+  ]),
+]).render(root, { w: 140, h: 400 });
+```
+
+:::
+
+[`firstFit`](/js/api/operators/first-fit) draws the row at both sizes, since a
+row of circles can shrink until it fits. In the tall one the largest circle then
+has a radius of 28 pixels, not 70:
+
+::: gofish
+
+```js
+const circles = [46, 31, 24].map((n) =>
+  gf.circle({ r: gf.datum(n), fill: "steelblue" })
+);
+
+gf.layer([
+  gf.firstFit([
+    gf.spread({ dir: "x", spacing: 8 }, circles),
+    gf.spread({ dir: "y", spacing: 8 }, circles),
+  ]),
+]).render(root, { w: 140, h: 400 });
+```
+
+:::
 
 ## Signature
 
@@ -33,14 +85,26 @@ Marks with the same value of the field share a decision.
 
 ## Which alternative is best
 
-A cost is a list of terms. The first term is compared first, and a later term
+`minimize` is a list of terms. The first term is compared first, and a later term
 only breaks the ties of the ones before it. When every term is a tie, the
-earlier alternative is drawn. The default cost is
-`[Cost.overflow(), Cost.largest(), Cost.rows()]`: nothing past its room, then
-the largest scale, then the fewest rows.
+earlier alternative is drawn. The default is
+`[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`: nothing past its
+room, then no label over another, then the largest scale, then the fewest rows.
+
+With the rows ahead of the scale, category labels slant where they would
+otherwise wrap onto a second row and leave the bars longer:
+
+```ts
+chart(fish, {
+  minimize: [Cost.overflow(), Cost.overlap(), Cost.rows(), Cost.shrink()],
+  axes: {
+    x: { label: bestFit([{ wrap: true }, { angle: -45 }, { angle: -90 }]) },
+  },
+});
+```
 
 A [`chart`](/js/api/core/chart) or a [`layer`](/js/api/operators/layer) that
-states a `cost` settles the choices and wraps inside it by that cost, and what
+states `minimize` settles the choices and wraps inside it by its own terms, and what
 is around it sees only the box that results. One that states none is settled
 together with what is around it.
 

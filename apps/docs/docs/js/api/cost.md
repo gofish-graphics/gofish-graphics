@@ -4,9 +4,9 @@ title: Cost
 
 # Cost
 
-The `Cost` family holds the terms of a `cost`, which says what is best for the
+The `Cost` family holds the terms of `minimize`, which says what is best for the
 [`bestFit`](/js/api/operators/best-fit) choices and the wraps in a chart or a
-layer. A cost is a list of terms, compared in order: a later term only breaks
+layer. `minimize` is a list of terms, compared in order: a later term only breaks
 the ties of the ones before it.
 
 ::: gofish example:justified-paragraph
@@ -15,19 +15,21 @@ the ties of the ones before it.
 ## Signature
 
 ```ts
-chart(data, { cost: [term, ...] });
-layer({ cost: [term, ...] }, [...]);
+chart(data, { minimize: [term, ...] });
+layer({ minimize: [term, ...] }, [...]);
 
 Cost.overflow; // or Cost.overflow()
-Cost.largest; // or Cost.largest()
+Cost.overlap; // or Cost.overlap()
+Cost.shrink; // or Cost.shrink()
 Cost.rows; // or Cost.rows()
 Cost.badness({ ideal });
 Cost.depth; // or Cost.depth()
 Cost.height; // or Cost.height()
 ```
 
-A chart or a layer with no `cost` is settled with what is around it. A render
-with none is settled by `[Cost.overflow(), Cost.largest(), Cost.rows()]`.
+A chart or a layer with no `minimize` is settled with what is around it. A render
+with none is settled by
+`[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`.
 
 A term of the family is a plain object, `{ kind, ...params }`, which is also its
 wire form. The family is also a module of its own:
@@ -39,14 +41,18 @@ import { rows } from "gofish-graphics/cost"; // the same value as Cost.rows
 
 ## Members
 
-| Member                    | Charges                                                                                                   |
-| ------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `Cost.overflow()`         | The pixels each row runs past the width it is given, each box past its height, and labels over each other |
-| `Cost.largest()`          | Less for a larger scale: longer bars, a larger `fr`, larger cells                                         |
-| `Cost.rows()`             | 1 for each new row                                                                                        |
-| `Cost.badness({ ideal })` | How far the loose gaps of a row are from `ideal` pixels, as TeX charges for the lines of a paragraph      |
-| `Cost.depth()`            | 16 for a row inside one block, 256 for one inside two, and so on                                          |
-| `Cost.height()`           | The height of the layout                                                                                  |
+| Member                    | Charges                                                                                                                 |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `Cost.overflow()`         | The pixels each row runs past the width it is given, each box past its height, and what is drawn past the render's size |
+| `Cost.overlap()`          | The area, in square pixels, that labels cover each other by, with the least space they ask for between them             |
+| `Cost.shrink()`           | More for a smaller scale: shorter bars, a smaller `fr`, smaller cells                                                   |
+| `Cost.rows()`             | 1 for each new row                                                                                                      |
+| `Cost.badness({ ideal })` | How far the loose gaps of a row are from `ideal` pixels, as TeX charges for the lines of a paragraph                    |
+| `Cost.depth()`            | 16 for a row inside one block, 256 for one inside two, and so on                                                        |
+| `Cost.height()`           | The height of the layout                                                                                                |
+
+The labels are those of [`firstFit`](/js/api/operators/first-fit#the-check): the axes'
+tick and category labels, and the text of `.label()`.
 
 ## `Cost.badness()`
 
@@ -70,7 +76,7 @@ const square = {
     root ? 0 : Math.abs(Math.log(width / height)),
 };
 
-layer({ cost: [Cost.overflow(), square] }, [
+layer({ minimize: [Cost.overflow(), Cost.overlap(), square] }, [
   bestFit([
     spread({ dir: "x", spacing: 24 }, lakes.map(panel)),
     spread({ dir: "y", spacing: 24 }, lakes.map(panel)),
@@ -98,8 +104,9 @@ its own:
 | `width`, `height` | How large what is in it is, in pixels                                      |
 | `room`, `tall`    | The width and the height it is given, `undefined` where it is given none   |
 | `scale`           | Pixels for one unit of its data or for `fr(1)`, `undefined` if it has none |
-| `root`            | Whether it is the box the `cost` is stated on, or the whole render         |
-| `overlap`         | How much its labels cover each other                                       |
+| `root`            | Whether it is the box `minimize` is stated on, or the whole render         |
+| `past`            | The pixels drawn past the render's size that none of the sizes above says  |
+| `overlap`         | The area its labels cover each other by, in square pixels                  |
 
 A term with functions has no IR form, so it is JS only.
 

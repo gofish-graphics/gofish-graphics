@@ -6,22 +6,25 @@ order: 86
 
 A choice among alternatives that are all compared. The render draws the
 alternative whose layout costs the least, by the
-[`cost`](/python/api/cost) of the chart or layer around it.
+[`minimize`](/python/api/cost) of the chart or layer around it.
 
 ```python
-from gofish import best_fit, chart, rect, spread
+from gofish import best_fit, circle, datum, layer, spread
 
-chart(catch, axes={"x": True, "y": False}).flow(
-    spread(by="species", dir="y", spacing=6)
-).mark(
-    rect(w="count").label(
-        "species",
-        placement=best_fit(["inset-left", "outset-right"], by="species"),
-    )
-).render(w=260, h=156)
+circles = [circle(r=datum(n), fill="steelblue") for n in [46, 31, 24]]
+
+layer([
+    best_fit([
+        spread(circles, dir="x", spacing=8),
+        spread(circles, dir="y", spacing=8),
+    ])
+]).render(w=140, h=400)
 ```
 
-A name is inside its bar where it fits there, and after the bar otherwise.
+At 140 by 400 pixels the circles are largest in a column. At 400 by 140 pixels
+they are largest in a row. [`first_fit`](/python/api/operators/first-fit) draws
+the row at both sizes, since a row of circles can shrink until it fits. In the
+tall one the largest circle then has a radius of 28 pixels, not 70.
 
 ## Signature
 
@@ -43,15 +46,27 @@ value of the field share a decision. It is not a function in Python.
 
 ## Which alternative is best
 
-A cost is a list of terms. The first term is compared first, and a later term
+`minimize` is a list of terms. The first term is compared first, and a later term
 only breaks the ties of the ones before it. When every term is a tie, the
-earlier alternative is drawn. The default cost is
-`[Cost.overflow(), Cost.largest(), Cost.rows()]`: nothing past its room, then
-the largest scale, then the fewest rows.
+earlier alternative is drawn. The default is
+`[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`: nothing past its
+room, then no label over another, then the largest scale, then the fewest rows.
+
+With the rows ahead of the scale, category labels slant where they would
+otherwise wrap onto a second row and leave the bars longer:
+
+```python
+label = best_fit([{"wrap": True}, {"angle": -45}, {"angle": -90}])
+chart(
+    fish,
+    minimize=[Cost.overflow(), Cost.overlap(), Cost.rows(), Cost.shrink()],
+    axes={"x": {"label": label}},
+)
+```
 
 A [`chart`](/python/api/core/chart) or a
-[`layer`](/python/api/operators/layer) that states a `cost` settles the choices
-and wraps inside it by that cost, and what is around it sees only the box that
+[`layer`](/python/api/operators/layer) that states `minimize` settles the choices
+and wraps inside it by its own terms, and what is around it sees only the box that
 results. One that states none is settled together with what is around it.
 
 ## One decision per call {#one-decision-per-call}

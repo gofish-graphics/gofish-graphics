@@ -107,9 +107,10 @@ labels. `"label"`, and `"angle"`, may be a
 [`first_fit`](/python/api/operators/first-fit) or a
 [`best_fit`](/python/api/operators/best-fit) choice. `"wrap"` (`True`,
 `{"w": ...}` or `{"cols": ...}`) breaks the category labels nearest the plot onto
-more rows, between words, where that is best by the [`cost`](/python/api/cost) of
-the chart around them: a label on x stays within its band, and one on y takes no
-more rows than its band holds. `"spacing"` is the least distance between two
+more rows, between words, where that is best by the [`minimize`](/python/api/cost) of
+the chart around them: a label on x stays clear of its neighbors, with half of
+the distance to each one or, for a long word, more where the neighbor needs less.
+One on y takes no more rows than its band holds. `"spacing"` is the least distance between two
 labels, by default three quarters of the type size for labels that wrap.
 
 `"levels"` sets the axis's levels, its bands of labels, by depth, nearest

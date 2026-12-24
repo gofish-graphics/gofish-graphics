@@ -71,7 +71,10 @@ A straightline spec passes when its laid-out result:
 - draws nothing past the size it is given, and
 - has no two labels that overlap. Labels are the axes' tick and category
   labels and the text of `.label()`. Two labels overlap when they come closer
-  than 2 pixels.
+  than 2 pixels, or than their `spacing`.
+
+Both are what [`Cost.overflow()` and `Cost.overlap()`](/python/api/cost#members)
+charge for, so the check is that both are 0.
 
 ## Order
 
@@ -108,4 +111,4 @@ among those, the earlier.
 ## See also
 
 - [`best_fit`](/python/api/operators/best-fit), which compares all the
-  alternatives by a cost
+  alternatives by what `minimize` lists

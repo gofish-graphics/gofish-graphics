@@ -647,13 +647,16 @@ builder terminals and the `gofish()` component thunk), together with the
 render options that spec renders with, since a chart's own options fill in the
 render's. The render's interaction runtime, which the render terminal adds to
 the options after the first resolve, is carried into every try.
-`scoreLayout` (`choice/score.ts`) scores the finished layout:
-`[pixels drawn past the size, label overlap area, overlapping label pairs]`,
-read off the layout's warnings and the box of every painted label (axis labels
-and the text of `.label()`, `collectLabelBoxes`; a label node's box is centered
-on the middle of its extent, as it is lowered). The first spec with no pixels
-past the size and no overlapping pair is drawn; when none passes, the one with
-the least score, the earlier on a tie. When the spec has no `firstFit` the
+`scoreLayout` (`choice/finishedCost.ts`) scores the finished layout by two terms
+of a cost, `FITS` (`choice/cost.ts`): `Cost.overflow()`, the pixels drawn past the
+size, and `Cost.overlap()`, the area labels cover each other by. They are read off
+the layout's warnings and the box of every painted label (axis labels and the text
+of `.label()`, `collectLabelBoxes` in `choice/score.ts`; a label node's box is
+centered on the middle of its extent, as it is lowered). Two labels that ask for
+space between them are each widened by half of it, so labels that are too close
+have an area too. A layout passes when both are 0. The same two terms are the first
+of the default `minimize`, so what fits is said once. The first spec that passes is
+drawn; when none does, the one with the least score, the earlier on a tie. When the spec has no `firstFit` the
 author wrote, the pixels past the size are not counted: its only choice is an
 `"auto"` angle, and hiding the labels would otherwise win whenever the graphic
 draws past its size for a reason of its own. Each try is a full build
@@ -683,13 +686,14 @@ out once, and the check reads only the ticks that paint. See
 [Tick steps](/internals/frontend/axes#tick-steps).
 
 **The cost of a `bestFit`.** A `firstFit` stops at the first alternative that
-passes the check. A `bestFit` compares them all, by a cost: a list of terms, each
+passes the check. A `bestFit` compares them all, by a cost: the list of terms in
+`minimize`, each
 a charge for the rows and the boxes of a layout (`choice/cost.ts`). The meaning
 of a cost is the one read off a finished layout (`finishedCharge`,
 `choice/finishedCost.ts`). Two charges are compared term by term. After the
 terms come two numbers that break a tie: how many alternatives past the first
 were taken, and, for wraps, how many parts are left after each break, so the
-first rows are the full ones. A chart or a layer that states a `cost` is the root
+first rows are the full ones. A chart or a layer that states `minimize` is the root
 of a solve (`Straightline.solving`): its decisions are settled by its own terms,
 and the solve around it sees its box.
 
@@ -708,10 +712,43 @@ The pick is taken when its finished layout costs what the solver said. When it
 does not, or when a part has no description (a coordinate transform, a chart in
 a flow, an unsized chart, wrapped labels on both axes), the straightline specs
 are laid out one by one, as above, with the same cost and the same limit of
-`MAX_TRIES`. When nothing fits its room, the two may count the overflow
-differently, and the better of the finished layouts is drawn. A term made of
+`MAX_TRIES`. The solver does not know where labels cover each other. A pick whose
+labels do is wrong if every label has the room it needs. If one does not, no other
+breaks would keep it clear, and the pick stands. A term made of
 functions the solver cannot read, e.g., one that reads a field the description
 does not have, is settled the same way.
+
+**How the search grows.** The work is the number of starts times the layouts kept
+for each. A start is a part of the description, the box it is in, and where the open
+row ends. Two starts, or two layouts from one start, are kept apart only by what
+something later reads (`Reads`): the right edge only in a box that something goes
+next to, the loose gaps of the row only if a term counts them. What came before a
+start is not in it. So for n parts in rows of about L parts, a start is told by
+the part its row began with, and there are about n × L of them, with one or two
+layouts each. That is the count of Knuth and Plass's algorithm. For rows inside rows
+with whole-number widths, a part has at most as many starts, and a start as many
+layouts, as the room has positions, as in the pretty printer PrettyExpressive.
+Widths that are not whole numbers have no such limit there: the more parts, the more
+places a row can end. `solve` gives up at `MAX_STEPS` starts, and the specs are then
+laid out one by one.
+
+A scale, and a limit on the height, would each keep more layouts apart. The terms
+are compared in order, so they are settled one at a time instead:
+
+- **The scale** (`atLargest`). Where nothing in a layout gets smaller as the scale
+  grows and its room stays the same, the terms before `Cost.shrink()` can only charge
+  more at a larger scale. So a scale is either small enough for the least they can
+  be, or too large, and the search closes in on the largest. At each scale tried
+  every length is a number of pixels. A layout found on the way has a largest scale
+  of its own, known exactly, so few scales are tried and the last digits are right.
+  Where a room grows with the scale, as it does for a label inside a bar, layouts are
+  kept on ranges of scales (`atOnce`).
+- **The height** (`inHeight`). A limit only adds to a cost, so the best layout with
+  no limit is the best with one if it is within it. If it is not, every pixel of the
+  height is charged for. A layout that reaches the limit is then charged the limit too
+  much, and a lower one more than that. So if the best of these reaches the limit, it
+  is the best. What is left is a height that some layout fits in and the best one does
+  not. Only there are layouts kept apart by how high they are.
 
 **Wraps.** A wrap (`choice/wrap.ts`) has no layout of its own. A spread, a text
 or an axis's labels with a `wrap` says how many parts it has and how to put them

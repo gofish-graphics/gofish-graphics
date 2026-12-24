@@ -35,7 +35,7 @@ never mistaken for data.
 
 `options` holds the chart-level options, or is a
 [`firstFit`](/js/api/operators/first-fit) or a
-[`bestFit`](/js/api/operators/best-fit) choice among them. `cost` says what is best for the
+[`bestFit`](/js/api/operators/best-fit) choice among them. `minimize` says what is best for the
 choices and wraps in the chart ([`Cost`](/js/api/cost)). See [Axes](#axes) for the full `axes`
 shape, [Legend](#legend) for `legend`, and [Scales](#scales) for `scales`
 (with [`Color.palette()`](/js/api/color/palette) and
@@ -100,8 +100,10 @@ positive angle starts there. A number axis never turns its labels:
 do not overlap. `label`, and `angle`, may be a
 [`firstFit`](/js/api/operators/first-fit) or a [`bestFit`](/js/api/operators/best-fit)
 choice. `wrap` breaks the category labels nearest the plot onto more rows, between
-words, where that is best by the [`cost`](/js/api/cost) of the chart around them: a
-label on x stays within its band, and one on y takes no more rows than its band holds.
+words, where that is best by the [`minimize`](/js/api/cost) of the chart around them: a
+label on x stays clear of its neighbors, with half of the distance to each one or, for a
+long word, more where the neighbor needs less. One on y takes no more rows than its band
+holds.
 `spacing` is the least distance between two labels, by default three quarters
 of the type size for labels that wrap. An axis object or a `label` object with any
 other key is an error that lists the keys it takes.

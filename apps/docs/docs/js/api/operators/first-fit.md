@@ -27,6 +27,12 @@ gf.chart(visits, gf.firstFit([{ w: 360, h: 180, axes: true }, { axes: false }]))
 At 200 by 60 pixels the chart with axes does not fit, so the chart without
 axes is drawn.
 
+::: gofish example:wrapped-axis-labels
+:::
+
+At 460 by 190 pixels the names wrap. At 690 pixels each is on one row, and at
+270 pixels a wrapped name does not fit, so they slant.
+
 ## Signature
 
 ```ts
@@ -70,7 +76,10 @@ A straightline spec passes when its laid-out result:
 - draws nothing past the size it is given, and
 - has no two labels that overlap. Labels are the axes' tick and category
   labels and the text of `.label()`. Two labels overlap when they come closer
-  than 2 pixels.
+  than 2 pixels, or than their `spacing`.
+
+Both are what [`Cost.overflow()` and `Cost.overlap()`](/js/api/cost#members)
+charge for, so the check is that both are 0.
 
 ## Order
 
@@ -114,4 +123,4 @@ among those, the earlier.
 ## See also
 
 - [`bestFit`](/js/api/operators/best-fit), which compares all the alternatives
-  by a cost
+  by what `minimize` lists

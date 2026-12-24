@@ -30,8 +30,8 @@ layer(options?, [child1, child2, ...])
 ::: gofish-ref layer
 :::
 
-A layer with a `cost` settles the [`bestFit`](/js/api/operators/best-fit) choices
-and the wraps inside it by that cost, on their own. See [`Cost`](/js/api/cost).
+A layer with `minimize` settles the [`bestFit`](/js/api/operators/best-fit) choices
+and the wraps inside it by its own terms, on their own. See [`Cost`](/js/api/cost).
 
 ## Alignment
 

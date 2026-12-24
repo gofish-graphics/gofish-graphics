@@ -74,7 +74,7 @@ the distance between anchors, and the rest of the turn is left after the last.
 
 `wrap: true` lets a spread along x start a new row between any two of its
 children. Where it does is a [`bestFit`](/js/api/operators/best-fit) over every
-way to break the row, settled by the [`cost`](/js/api/cost) around it: by
+way to break the row, settled by the [`minimize`](/js/api/cost) around it: by
 default the largest scale, and then the fewest rows. `wrap: { w }` also limits
 how wide a row may be, and `wrap: { cols }` puts that many children in each row
 instead. The rows are under each other with no gap.
