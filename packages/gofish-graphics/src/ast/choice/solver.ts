@@ -60,7 +60,8 @@ type PartOf =
       order?: number;
       picks?: readonly Pick[];
     }
-  | { t: "br"; order?: number; picks?: readonly Pick[] }
+  /** `rest`: how many parts of its wrap are after it. */
+  | { t: "br"; rest?: number; picks?: readonly Pick[] }
   | { t: "beside"; a: Part; b: Part }
   | { t: "choose"; parts: readonly Part[] }
   | { t: "edge"; a: Part }
@@ -143,7 +144,7 @@ export const wrapped = (
         return [
           choose([
             leaf(w, 0, { ...more, picks: [[d, 0]] }),
-            br({ picks: [[d, 1]] }),
+            br({ rest: parts.length - i, picks: [[d, 1]] }),
           ]),
           p,
         ];
@@ -312,12 +313,82 @@ function readCost(cost: Cost) {
  * The layout of `root` that costs the least in `room` pixels of width, under
  * `cost`. `tall` is its height, if it has one, and `fit` whether it finds a
  * scale. Exact: it is the least over every way to take the choices. On a tie,
- * the one that takes fewer alternatives past the first.
+ * the one that takes fewer alternatives past the first, and then the one whose
+ * first rows are the fullest.
  *
  * `maxSteps` bounds the work, counted and not timed, so a spec is laid out the
  * same on every machine.
  */
-export function solve(
+export function solve(root: Part, given: Given): Solved {
+  if (!given.fit) return solveOnce(root, given);
+  // How full the rows are is settled once the scale is known. Before, it would
+  // keep layouts that are only better at another scale.
+  const { scale, cost, steps } = solveOnce(root, given, false);
+  const full = solveOnce(atScale(root, scale!), { ...given, fit: false });
+  return {
+    picks: full.picks,
+    cost: [...cost.slice(0, -1), full.cost[full.cost.length - 1]],
+    steps: steps + full.steps,
+  };
+}
+
+/** `p` with its lengths in pixels, at a scale of `s`. A box that finds a scale
+ *  has its own. */
+function atScale(p: Part, s: number): Part {
+  const made = new Map<Part, Part>();
+  const read = (f: Len | undefined) =>
+    f === undefined ? undefined : lenAt(f, s);
+  const visit = (q: Part): Part => {
+    let to = made.get(q);
+    if (to === undefined) made.set(q, (to = make(q)));
+    return to;
+  };
+  const make = (q: Part): Part => {
+    switch (q.t) {
+      case "leaf":
+        return part({
+          ...q,
+          w: read(q.w)!,
+          h: read(q.h)!,
+          above: read(q.above),
+        });
+      case "br":
+        return q;
+      case "beside":
+        return beside(visit(q.a), visit(q.b));
+      case "choose":
+        return choose(q.parts.map(visit));
+      case "edge":
+        return edge(visit(q.a));
+      case "box": {
+        const { t: _t, id: _id, a, ...more } = q;
+        return box(q.fit ? a : visit(a), {
+          ...more,
+          w: read(q.w),
+          h: read(q.h),
+        });
+      }
+    }
+  };
+  return visit(p);
+}
+
+/** What a layout is given, and what is best. */
+type Given = {
+  room: number;
+  tall?: number;
+  fit?: boolean;
+  cost: Cost;
+  /** How deep the root is. */
+  depth?: number;
+  maxSteps?: number;
+  /** Whether it is the whole layout. */
+  root?: boolean;
+};
+
+/** {@link solve} in one go. `full`: whether how full the rows are breaks a
+ *  tie. */
+function solveOnce(
   root: Part,
   {
     room,
@@ -326,16 +397,10 @@ export function solve(
     cost,
     depth = 1,
     maxSteps = 200_000,
-  }: {
-    room: number;
-    tall?: number;
-    fit?: boolean;
-    cost: Cost;
-    /** How deep the root is. */
-    depth?: number;
-    maxSteps?: number;
-  }
-): Solved {
+    root: whole = true,
+  }: Given,
+  full = true
+): Solved & { scale?: number } {
   const knows = readCost(cost);
   const { monotone } = knows;
 
@@ -417,8 +482,9 @@ export function solve(
     const event = { ...b, overlap: 0 } as unknown as CostBox;
     return cost.map((t) => checkedCharge(t.box?.(event) ?? 0));
   };
-  const orderCost = (order: number | undefined): readonly Len[] =>
-    order ? [...cost.map(() => 0), order] : FREE;
+  /** What breaks a tie, after the terms: see `finishedCharge`. */
+  const tieCost = (order = 0, rest = 0): readonly Len[] =>
+    order || (rest && full) ? [...cost.map(() => 0), order, rest] : FREE;
 
   // ---- which layouts are worth having
   /** `m` on the scales where its first charge, and what its open row adds at
@@ -680,6 +746,28 @@ export function solve(
     width: minus(m.right, left),
   });
   const boxed = (p: Extract<Part, { t: "box" }>, r: Start): Layout[] => {
+    const { w, h } = p;
+    if (p.fit && w !== undefined && h !== undefined) {
+      if (!isNumber(w) || !isNumber(h))
+        throw new GaveUp("a scale inside a box whose size depends on a scale");
+      // Nothing around it sees more of it than its cost, so it is a solve like
+      // the whole.
+      const found = solve(p.a, {
+        room: Math.min(w, p.room ?? Infinity),
+        tall: h,
+        fit: true,
+        cost,
+        depth: r.at.depth + 1,
+        maxSteps,
+        root: false,
+      });
+      steps += found.steps;
+      const half = h / 2;
+      const taken = leaf(w, h, { picks: [...found.picks] });
+      return onRange(0, Infinity, () =>
+        thing(r, w, half, half, found.cost, taken)
+      );
+    }
     const own = p.fit === true || p.w !== undefined;
     const most = p.room ?? Infinity;
     const given = p.w ?? (p.fit ? minus(r.room, r.end) : r.room);
@@ -792,7 +880,7 @@ export function solve(
             p.w,
             above,
             minus(p.h, above),
-            orderCost(p.order),
+            tieCost(p.order),
             p,
             p.loose
           );
@@ -811,7 +899,7 @@ export function solve(
             first: NONE,
             last: NONE,
             between: 0,
-            cost: addCosts(row.cost, orderCost(p.order)),
+            cost: addCosts(row.cost, tieCost(0, p.rest)),
             trace: p,
           };
         });
@@ -860,13 +948,14 @@ export function solve(
     refused = Infinity;
     const start = startOf(0, room, depth);
     workOut(root, start);
-    let best: { cost: number[]; m: Layout } | undefined;
+    let best: { cost: number[]; m: Layout; scale?: number } | undefined;
     for (const m of layoutsOf(root, start, true)) {
       for (const q of onRange(m.lo, m.hi, () => sizeOf(m, 0)))
         for (const f of onRange(q.lo, q.hi, () => {
           const scale = fit ? largestIn(q, room, tall) : undefined;
           const read = (l: Len) => (scale === undefined ? l : readAt(l, scale));
           return {
+            scale,
             cost: addCosts(
               q.cost.map((c) => settled(read(c))),
               chargeBox({
@@ -875,7 +964,7 @@ export function solve(
                 room,
                 tall,
                 scale,
-                root: true,
+                root: whole,
               })
             ),
           };
@@ -886,7 +975,11 @@ export function solve(
             continue;
           }
           if (best === undefined || compareCharges(total, best.cost) < 0)
-            best = { cost: total, m };
+            best = {
+              cost: total,
+              m,
+              scale: f.scale === undefined ? undefined : lenAt(f.scale, f.lo),
+            };
         }
     }
     if (best === undefined && refused < Infinity) {
@@ -897,10 +990,11 @@ export function solve(
     return {
       picks: picksOf(best.m.trace),
       cost: Array.from(
-        { length: cost.length + 1 },
+        { length: cost.length + 2 },
         (_, i) => best.cost[i] ?? 0
       ),
       steps,
+      scale: best.scale,
     };
   }
 }

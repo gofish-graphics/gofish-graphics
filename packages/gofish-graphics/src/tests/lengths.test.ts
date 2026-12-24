@@ -656,6 +656,26 @@ async function main() {
     );
   }
 
+  console.log("\n# a share with an outline");
+  {
+    // The outlines at the ends take room, and each box is its share of the
+    // rest, so nothing is drawn past the canvas.
+    const warned: string[] = [];
+    const dl = await collect(warned, () =>
+      spread(
+        { dir: "x", spacing: 0 },
+        [1, 2, 3].map(() =>
+          rect({ w: fr(1), h: 20, stroke: "white", strokeWidth: 3 })
+        )
+      ).toDisplayList({ w: 93, h: 40 })
+    );
+    check(
+      "three boxes of 30 px fill 93 px with a 3 px outline",
+      rectsOf(dl).every((r: any) => close(r.w, 30)) && warned.length === 0,
+      warned
+    );
+  }
+
   report();
 }
 

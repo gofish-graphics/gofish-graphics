@@ -91,7 +91,7 @@ export function rowsIn(
   const places = placesOf(id, parts);
   const breaks = line.inSolve(solve, () =>
     places.flatMap((place, i) =>
-      line.pick(place, [false, true], { kind: "bestFit", wrap: true })
+      line.pick(place, [false, true], { kind: "bestFit", wrap: parts - i - 1 })
         ? [i + 1]
         : []
     )

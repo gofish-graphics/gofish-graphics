@@ -442,8 +442,52 @@ console.log("\n# wrap");
   );
   check(
     "{ w }: the most a row takes",
-    placed(await draw(wrapped({ wrap: { w: 70 } }))) === "0,0 35,0 0,10 35,10"
+    placed(await draw(wrapped({ wrap: { w: 100 } }))) === "0,0 35,0 70,0 0,10"
   );
+  // 23 cells of fr by fr, five in a row, drawn as they are counted.
+  const cells = (options = {}) =>
+    spread(
+      { dir: "x", spacing: 0, wrap: true },
+      Array.from({ length: 23 }, () => rect({ w: fr(1), h: fr(1), ...options }))
+    );
+  const perRow = (drawn: Item[]) => {
+    const rows = new Map<number, number>();
+    for (const { y } of rects(drawn))
+      rows.set(Math.round(y!), (rows.get(Math.round(y!)) ?? 0) + 1);
+    return [...rows].sort(([a], [b]) => a - b).map(([, n]) => n);
+  };
+  const plain = await draw(cells(), 100, 100);
+  check(
+    "of rows that cost the same, the first are full",
+    [perRow(plain).join() === "5,5,5,5,3", near(rects(plain)[0].w!, 20)].every(
+      Boolean
+    ),
+    perRow(plain)
+  );
+  {
+    const outlined = { stroke: "white", strokeWidth: 2 };
+    const { value, warned } = await quietly(() =>
+      draw(cells(outlined), 102, 102)
+    );
+    check(
+      "the outline of the cells takes room",
+      perRow(value).join() === "5,5,5,5,3" &&
+        near(rects(value)[0].w!, 20) &&
+        warned.length === 0,
+      warned
+    );
+  }
+  {
+    const boxed = (options = {}) => layer({ w: 100, h: 100 }, [cells(options)]);
+    const { value, warned } = await quietly(() =>
+      draw(spread({ dir: "x", spacing: 10 }, [boxed(), boxed()]), 300, 200)
+    );
+    check(
+      "each box with a size finds its own scale",
+      perRow(value).join() === "10,10,10,10,6" && warned.length === 0,
+      warned
+    );
+  }
   check(
     "{ cols }: so many in a row",
     placed(await draw(wrapped({ wrap: { cols: 3 } }))) === "0,0 35,0 70,0 0,10"

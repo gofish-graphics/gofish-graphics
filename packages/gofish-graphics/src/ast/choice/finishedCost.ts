@@ -72,8 +72,10 @@ export type Finished = {
 };
 
 /** The cost of the solve named `solve` in a finished layout. A term of
- *  `cost` charges for each of its rows and boxes, and the last number is how
- *  many alternatives past the first its `bestFit` choices take. */
+ *  `cost` charges for each of its rows and boxes. Two numbers after them break
+ *  a tie: how many alternatives past the first its `bestFit` choices take, and
+ *  how many parts are after each break of its wraps, which is least when the
+ *  first rows are full. */
 export function finishedCharge(
   { child: root, warnings }: Finished,
   line: Straightline,
@@ -205,14 +207,13 @@ export function finishedCharge(
   };
   visit(top, { left: 0, width: Infinity }, 0, undefined);
 
-  const order = line.decisions.reduce(
-    (sum, d) =>
-      d.solve === solve && d.kind === "bestFit" && !d.wrap
-        ? sum + d.taken
-        : sum,
-    0
-  );
-  return [...total, order];
+  let [order, rest] = [0, 0];
+  for (const d of line.decisions) {
+    if (d.solve !== solve || d.kind !== "bestFit") continue;
+    if (d.wrap === undefined) order += d.taken;
+    else rest += d.taken * d.wrap;
+  }
+  return [...total, order, rest];
 }
 
 export const sizeOf = (n: GoFishAST, axis: 0 | 1): number =>
@@ -224,11 +225,11 @@ export function givenTo(
   n: GoFishNode,
   axis: 0 | 1
 ): number | undefined {
-  const canvas = root.tryGetRenderSession()?.canvas?.[axis];
-  if (n === root && canvas !== undefined) return canvas;
   const box = n.dressedBox();
   const size = box.fixedSize(axis);
   if (typeof size === "number") return size;
+  const canvas = root.tryGetRenderSession()?.canvas?.[axis];
+  if (n === root && canvas !== undefined) return canvas;
   const share = box.shareOf(axis);
   if (share === undefined) return undefined;
   // What it holds may run past its share, so it is read off the scale.

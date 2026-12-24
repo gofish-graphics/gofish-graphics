@@ -67,9 +67,9 @@ export type Decision = {
   readonly taken: number;
   /** The solve it is part of ({@link Straightline.solving}). */
   readonly solve: string;
-  /** Whether it is one place of a wrap (`wrap.ts`), whose alternatives are not
-   *  preferred in order. */
-  readonly wrap: boolean;
+  /** Of one place of a wrap (`wrap.ts`): how many parts are after it. Of rows
+   *  that cost the same, the ones that fill the first rows are taken. */
+  readonly wrap?: number;
 };
 
 /** The solve of a whole render. */
@@ -125,8 +125,8 @@ export class Straightline {
     {
       kind = "auto",
       group,
-      wrap = false,
-    }: { kind?: DecisionKind; group?: unknown; wrap?: boolean } = {}
+      wrap,
+    }: { kind?: DecisionKind; group?: unknown; wrap?: number } = {}
   ): T {
     return alternatives[
       this.decide(key, alternatives.length, kind, group, wrap).taken
@@ -138,7 +138,7 @@ export class Straightline {
     count: number,
     kind: DecisionKind,
     group: unknown,
-    wrap: boolean
+    wrap?: number
   ): Decision {
     let groups = this.ids.get(key);
     if (groups === undefined) this.ids.set(key, (groups = new Map()));
@@ -181,8 +181,7 @@ export class Straightline {
       perCall ? {} : choice.key,
       choice.alternatives.length,
       choice.kind,
-      group,
-      false
+      group
     );
     return { value: choice.alternatives[decision.taken], decision };
   }

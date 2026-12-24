@@ -321,7 +321,7 @@ function describeFlow(
     for (const [key, n] of here) if (!built.has(key)) built.set(key, n);
   }
 
-  /** Whether a part has a size in the scale of the root. */
+  /** Whether a part has a size in the scale of the box being described. */
   let scaled = false;
   /** Whether something inside a node is chosen. */
   const decided = new Set<GoFishAST>();
@@ -351,7 +351,8 @@ function describeFlow(
     );
   };
 
-  /** A part of a spread that wraps. One of `fr` is in the scale of the root. */
+  /** A part of a spread that wraps. One of `fr` is in the scale of the box
+   *  around it. */
   const describeBlock = (n: GoFishAST): Part => {
     if (!(n instanceof GoFishNode)) return describeOne(n);
     const [w, h] = ([0, 1] as const).map((axis) => {
@@ -401,13 +402,32 @@ function describeFlow(
     }
     const [only] = n.children;
     if (n.children.length === 1 && only instanceof GoFishNode) {
-      const fit = only.textScale !== undefined;
-      if (fit && n === top) scaled = true;
-      const inner = describeOne(only);
       const sizes = sizesOf(n);
-      return sizes === undefined
-        ? inner
-        : sized(inner, { ...sizes, centered: true, fit });
+      if (sizes === undefined) {
+        if (only.textScale !== undefined) scaled = true;
+        return describeOne(only);
+      }
+      // A box with sizes finds the scale of what is in it.
+      const outside = scaled;
+      scaled = only.textScale !== undefined;
+      const inner = describeOne(only);
+      const fit = scaled && (sizes.w !== undefined || sizes.h !== undefined);
+      scaled = outside || (scaled && !fit);
+      const o = fit ? 2 * only.outlineReach() : 0;
+      if (o === 0) return sized(inner, { ...sizes, centered: true, fit });
+      // The outlines at its edges take room, as at the root's.
+      const { w, h, counted } = sizes;
+      const less = (px?: number) => (px === undefined ? undefined : px - o);
+      return box(
+        sized(inner, {
+          w: less(w),
+          h: less(h),
+          counted,
+          centered: true,
+          fit,
+        }),
+        { w, h, centered: true }
+      );
     }
     if (decided.has(n)) cannot("a choice in a layer of several");
     return leaf(sizeOf(n, 0), sizeOf(n, 1));
@@ -461,9 +481,11 @@ function describeFlow(
       ...roots.map((r) => sizeOf(r, axis) - sizeOf(r.dressedBox(), axis))
     )
   );
+  // The outlines at its edges are drawn past the boxes, and take room.
+  const outlines = 2 * content.outlineReach();
   const [w, h] = ([0, 1] as const).map((axis) => {
     const size = givenTo(root, top, axis);
-    return size === undefined ? undefined : size - around[axis];
+    return size === undefined ? undefined : size - around[axis] - outlines;
   });
   const given = { room: w ?? Infinity, tall: h, fit: scaled };
   // The root is a box itself. One more around the same thing would only have

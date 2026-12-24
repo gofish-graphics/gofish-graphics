@@ -1,7 +1,8 @@
 /**
  * What is best (`bestFit`, `wrap`): a cost is a list of terms, compared in
  * order, so a later term only breaks the ties of the ones before it. After the
- * last term, the earlier alternative wins.
+ * last term, the earlier alternative wins, and then the rows of a wrap whose
+ * first are the fullest.
  *
  * A term charges for a row when it ends, and for a box when it is done. The
  * same terms are read by the solver (`solver.ts`), which may give a term

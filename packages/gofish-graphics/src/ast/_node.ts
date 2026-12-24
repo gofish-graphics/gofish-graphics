@@ -4313,9 +4313,7 @@ export class GoFishNode {
     // (`ρσ` for a percent of a band) at the σ its parent hands it, which is
     // the room it fills.
     for (const axis of [0, 1] as const) {
-      const len = this.lengthOn(axis);
-      const share =
-        len === undefined || isFr(len) ? undefined : this.shareOf(axis);
+      const share = this.shareOf(axis);
       const sigma = scales[axis]?.sigma;
       if (share === undefined || sigma === undefined) continue;
       size = (
@@ -5155,7 +5153,7 @@ export class GoFishNode {
 
   /** How far the outlines of this node and the nodes under it are drawn
    *  past their boxes, the most of any ({@link strokeOverhang}). */
-  private outlineReach(): number {
+  public outlineReach(): number {
     let reach = this.strokeOverhang;
     for (const child of this.children)
       if (child instanceof GoFishNode)
