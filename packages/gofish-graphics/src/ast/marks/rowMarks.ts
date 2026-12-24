@@ -16,11 +16,10 @@
  * It is the same mark by the same rules, so it draws the same picture, and
  * nothing in a spec says which it is. {@link oneMark} decides.
  */
-import { getQuantity, isValue, type MaybeValue } from "../data";
+import { isValue, type MaybeValue } from "../data";
 import { channelOver, rangeOf } from "../columns";
 import { joined } from "../rowTable";
 import { copyColumnTypes } from "../schema";
-import { Units, sameUnitVar, unitOf, withUnits } from "../measure";
 import type { GoFishNode } from "../_node";
 import type { Diagnostic } from "../diagnostics";
 import type { LayerContext } from "./markResult";
@@ -144,8 +143,12 @@ export class PlacedRows {
  *   (`places`, from the operator): it moves marks apart (`overlap`) or
  *   aligns them on an axis with no field, which reads each mark's box; it
  *   stretches them across a span; or it writes a point in three coordinates.
- * - A position is not a finite number of one quantity: a category, whose
- *   place is an index; a literal pixel; a value moved by pixels.
+ * - A position is not a finite number of one quantity: a literal pixel; a
+ *   value moved by pixels; or a category, which is no datum of an axis today.
+ *   The operator divides its own box by the number of rows and puts row `i`
+ *   at `i` of the parts (`DiscretePosition`), whatever its category is, and
+ *   draws no axis. TODO: columns can hold a category once an axis can place
+ *   one, which is a design question and changes the picture.
  * - A channel of the mark needs its row's own node (the mark's own answer,
  *   `RowLeaf.node`): an `effect`, a `live()` value, a callback in
  *   Python, a pattern, a position of its own, or no value in some row, which
@@ -154,12 +157,15 @@ export class PlacedRows {
  *   in another, or literal numbers that differ, which no column holds
  *   (`channelOver`). Literal colors may differ, but not where a color is `none`
  *   in only some rows: whether a shape has a fill is one answer for all.
- * - The mark's size on an axis is not its own pixels, nor a glyph's (data in
- *   another unit than the axis, `GoFishNode.isGlyph`). A size in the axis's
- *   own unit, one a function computes from the data included, is a length
- *   along it, a percent or `fr` is a share of a room,
- *   and a mark with no size fills the room it is given: each is laid out
- *   where the row is placed.
+ * - The mark's size on an axis is no number of its own: a percent or `fr` is
+ *   a share of a room, and a mark with no size fills the room it is given, so
+ *   each is laid out where the row is placed. A size in pixels, or in data of
+ *   any unit, is a number: a glyph's (`GoFishNode.isGlyph`) or a length of
+ *   the axis, half on each side of the row's datum.
+ * - A size in data is less than 0 in some row.
+ *   TODO: an ellipse with a negative radius lays out a box of negative size,
+ *   which a parent and its own center place apart. Once it keeps a box of
+ *   positive size, as a rect does, a negative size can be held too.
  */
 export async function oneMark(q: {
   leaf: RowLeaf | undefined;
@@ -183,7 +189,7 @@ export async function oneMark(q: {
   if (isNeedsNodes(placed)) return placed;
   const node = await leaf.node(placed.groups, placed.data, q.context);
   if (isNeedsNodes(node)) return node;
-  const unsized = sizesNeedNodes(node, placed.columns);
+  const unsized = sizesNeedNodes(node);
   if (unsized !== undefined) return unsized;
   return places.arrange(node, placed);
 }
@@ -212,31 +218,16 @@ function placedRows(
   );
 }
 
-/** Why the sizes of `node`, a mark over rows centered at `centers`, need a
- *  node per row ({@link oneMark}), if they do. */
-function sizesNeedNodes(
-  node: GoFishNode,
-  centers: readonly MaybeValue<number>[]
-): NeedsNodes | undefined {
-  return withUnits(new Units(), () => {
-    for (const { size, embedded } of node.ownDims ?? []) {
-      if (embedded === true)
-        return needsNodes("a size is a length of its space");
-      if (typeof size === "number" && Number.isFinite(size)) continue;
-      if (!isValue(size as MaybeValue<number>))
-        return needsNodes("a size is no number of its own");
-      const data = size as MaybeValue<number>;
-      const { min, max } = rangeOf(data);
-      if (!(min >= 0 && Number.isFinite(max)))
-        return needsNodes("a size is less than 0");
-      const q = getQuantity(data);
-      const inUnitOf = (center: MaybeValue<number>) => {
-        const at = getQuantity(center);
-        return at !== undefined && sameUnitVar(unitOf(at), unitOf(q!));
-      };
-      if (q === undefined || centers.some(inUnitOf))
-        return needsNodes("a size is a length of its axis");
-    }
-    return undefined;
-  });
+/** Why the sizes of `node`, a mark over rows, need a node per row
+ *  ({@link oneMark}), if they do. */
+function sizesNeedNodes(node: GoFishNode): NeedsNodes | undefined {
+  for (const axis of [0, 1] as const) {
+    const size = node.dataSize(axis);
+    if (typeof size === "number" && Number.isFinite(size)) continue;
+    if (!isValue(size as MaybeValue<number>))
+      return needsNodes("a size is no number of its own");
+    if (rangeOf(size as MaybeValue<number>).min < 0)
+      return needsNodes("a size is less than 0");
+  }
+  return undefined;
 }

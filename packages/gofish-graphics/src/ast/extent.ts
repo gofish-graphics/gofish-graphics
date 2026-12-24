@@ -15,7 +15,7 @@ import * as Pwl from "./solver/pwl";
 import { interval, union, width, type Interval } from "../util/interval";
 import type { Size } from "./dims";
 import { isValue, type MaybeValue } from "./data";
-import { DataColumn, rangeOf } from "./columns";
+import { rangeOf, valuesOver } from "./columns";
 import {
   isCONTINUOUS,
   niceContinuous,
@@ -106,43 +106,45 @@ export const boxExtent = (
   return impliedExtent(space);
 };
 
+/** The greatest length among a size's values: a negative size is a box on the
+ *  other side of its origin, as long as a positive one. */
+export const greatestSize = (size: MaybeValue<number>): number => {
+  const { min, max } = rangeOf(size);
+  return Math.max(Math.abs(min), Math.abs(max));
+};
+
 /**
- * The claim of a glyph its own data centers at `center`, when the widest of
- * its rows is `widest` pixels wide: half its width on each side of its
- * datum. For a mark that holds rows it is the hull of the rows' claims. Rows
- * of one width reach past the least and the greatest datum by half of it.
- * Rows sized by data (`size` a column) are the envelope of one line per row,
- * `at·σ + half`, less the lines another row's covers at every σ (one with a
- * greater datum and at least its width).
+ * The claim of a mark its own data sizes (`size`) and centers at a datum
+ * (`center`): half its size on each side of the datum, when one unit of the
+ * size is `unit` wide. A size that is a length of the axis is `σ` wide per
+ * unit, and a glyph's a number of pixels. For a mark that holds rows it is
+ * the hull of the rows' claims, the envelope of one line per row, `(at +
+ * a·size/2)·σ + b·size/2`, less the lines another row's covers at every σ
+ * (one at least as steep and as high). So lengths of the axis are the one
+ * line of the row that reaches the farthest.
  */
 export const centeredExtent = (
   center: MaybeValue<number>,
   size: MaybeValue<number>,
-  widest: number,
+  unit: Pwl.Affine,
   rows: number
 ): Extent => {
-  const { min, max } = rangeOf(center);
-  if (!(size instanceof DataColumn))
-    return Extent(Pwl.affine(max, widest / 2), Pwl.affine(-min, widest / 2));
-  const most = size.range.max;
-  const place = Float64Array.from({ length: rows }, (_, row) =>
-    center instanceof DataColumn ? center.values[row] : min
-  );
-  const half = size.values.map((v) =>
-    most > 0 ? (v / most) * (widest / 2) : 0
-  );
-  const order = Uint32Array.from({ length: rows }, (_, row) => row).sort(
-    (a, b) => place[a] - place[b]
-  );
-  // The side that reaches along `sign`, from the farthest datum inward.
+  const { slope: a, intercept: b } = unit;
+  const half = valuesOver(size, rows).map((v) => Math.abs(v) / 2);
+  const place = valuesOver(center, rows);
+  // The side that reaches along `sign`, from the steepest line down.
   const side = (sign: 1 | -1): Pwl.Value => {
+    const steepness = place.map((at, row) => sign * at + a * half[row]);
+    const order = Uint32Array.from({ length: rows }, (_, row) => row).sort(
+      (r, s) => steepness[s] - steepness[r]
+    );
     const lines: Pwl.Value[] = [];
     let covered = -Infinity;
-    for (let k = 0; k < rows; k++) {
-      const row = order[sign === 1 ? rows - 1 - k : k];
-      if (half[row] <= covered) continue;
-      covered = half[row];
-      lines.push(Pwl.affine(sign * place[row], half[row]));
+    for (const row of order) {
+      const height = b * half[row];
+      if (height <= covered) continue;
+      covered = height;
+      lines.push(Pwl.affine(steepness[row], height));
     }
     return Pwl.envelope(lines);
   };

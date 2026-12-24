@@ -412,7 +412,9 @@ child and no constraint.
 The passes read the node like this:
 
 - Its **type** covers the rows' values, and its **claim** is the envelope of
-  the rows' claims (`centeredExtent` in `extent.ts`).
+  the rows' claims (`centeredExtent` in `extent.ts`). A size in data reaches
+  half of itself on each side of the row's datum, whether it is a glyph's or
+  a length of the axis.
 - **Layout** runs the shape's `layout` once per row and keeps the boxes in
   one array. The node's box is the box around them, and `rowDims(row)` is
   one row's. On an axis with no scale every row sits at the origin, where the
@@ -437,7 +439,7 @@ an operator that can place rows (`OperatorConfig.placesRows`, which only
 `scatter` has) meets a mark that can hold them. Its comment lists every case
 that needs a node per row, with the reason: a `.transition()`, a
 `.translate()` or a `.cut()`, a scatter with `overlap` or a span, a position
-on one axis or at a category, a size in the unit of its axis, and so on. In each of them it
+on one axis or at a category, a size that is a share of a room, and so on. In each of them it
 returns why (`needsNodes`), and the operator builds a node per row. A mark
 is also a node per row where something further out matches marks one by one:
 a `time.sequence`, or a `.transition()` on what the mark is part of

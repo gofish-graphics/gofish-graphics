@@ -1710,7 +1710,10 @@ the size's unit in its scale scope, not to the mark that draws it.
   by side, and a group lays them over each other. A glyph that its own data
   places (`circle({ cx, cy, r: "pop" })`) keeps the size as the type of its
   own box, and is a point at its center to what it sits in
-  (`GoFishNode.spaceInParent`), as it is under a scatter.
+  (`GoFishNode.spaceInParent`), as it is under a scatter. A length of the
+  space that its own data centers is the same: a `rect({ cx: "x", cy: "y",
+w: "x" })` is a point at its center to its parent, and claims half of its
+  width on each side of it (`GoFishNode.nestsOwnSize`).
 - A **length of the space**. Every size in a unit that is no glyph unit of
   its scope is a length along its axis. The axis's σ scales it, its claim
   is part of the axis's claim, and a coordinate transform warps it. A bar
@@ -2345,7 +2348,8 @@ local values of a unit share one domain in the scope (the key's `/local`
 suffix), so the glyphs of a scatter or the columns of a mosaic are drawn to
 one domain, each at its own range. A glyph is measured the same way,
 whatever holds it, so a glyph no datum places (a circle of a size key) is
-the top of a set of its own too. Where the scope's axis maps the same unit,
+the top of a set of its own too. So is a mark that its own data both sizes
+and centers. Where the scope's axis maps the same unit,
 the local domain also holds the axis's domain of positions (`joinLocal`), so
 a mosaic column's bars of rain are drawn over the whole rain axis, and the
 glyphs of a scatter over a rain axis share one domain that covers it. The

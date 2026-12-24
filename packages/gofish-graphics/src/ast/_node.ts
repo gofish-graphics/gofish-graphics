@@ -176,6 +176,7 @@ import {
   impliedExtent,
   impliedExtents,
   centeredExtent,
+  greatestSize,
   Extent,
   padExtent,
   scalesWithSigma,
@@ -1829,6 +1830,10 @@ export class GoFishNode {
    *  whose own `w`/`h` may be a length (#1176 step 6): the same intervals
    *  the construct reads. Its length is read here ({@link lengthOn}). */
   public ownDims?: OwnDims<unknown>;
+  /** The size its own options give it on an axis as its type reads it, or
+   *  the one its aspect lock takes from the other axis (`elaborateOwnDims`):
+   *  data where a data value sizes it. */
+  public dataSize: (axis: 0 | 1) => unknown = () => undefined;
   /** Its aspect lock, when it has one (`elaborateOwnDims`, #1087). */
   public aspectLock?: AspectLock;
   /** Per axis, whether its own layout places it there, from the refs it
@@ -2575,16 +2580,17 @@ export class GoFishNode {
     }
     this._beingTyped = true;
     try {
-      // A child's glyph size (#972, `isGlyph`) is drawn by its unit's scale
-      // in its scope, not by this node's σ, so it is no part of this node's
-      // type: here the glyph is what a box of pixels is, a point where its
-      // own data places it and UNDEFINED elsewhere (`spaceInParent`), and
-      // its size's unit never joins the unit of an axis it sits on, here or
-      // above.
+      // A child's size measured from an origin of its own (`nestsOwnSize`) is
+      // no part of this node's type: a glyph's (#972), which its unit's scale
+      // draws in its scope, not this node's σ, and one its own data centers
+      // at a datum. Here the child is what a box of pixels is, a point where
+      // its own data places it and UNDEFINED elsewhere (`spaceInParent`), and
+      // a glyph size's unit never joins the unit of an axis it sits on, here
+      // or above.
       const childSpaces = this.children.map((child) => {
         const spaces = child.resolveUnderlyingSpace();
         if (!(child instanceof GoFishNode)) return spaces;
-        return child.isGlyph(0) || child.isGlyph(1)
+        return ([0, 1] as const).some((dim) => child.nestsOwnSize(dim))
           ? ([
               child.spaceInParent(0),
               child.spaceInParent(1),
@@ -2692,6 +2698,17 @@ export class GoFishNode {
     return this.sizeKind(dim) === "glyph";
   }
 
+  /** Whether this node's own data size on `dim` is measured from an origin of
+   *  its own, not in its parent's frame: a glyph's ({@link isGlyph}), and any
+   *  size its own data centers at a datum, which reaches as far on each side
+   *  of the datum. */
+  public nestsOwnSize(dim: 0 | 1): boolean {
+    return (
+      this.isGlyph(dim) ||
+      (this.ownCenter(dim) !== undefined && isValue(this.dataSize(dim)))
+    );
+  }
+
   /** The datum this node's own data centers it at on `dim` (`cx: "x"`), a
    *  column of them when it holds rows and no `row` is given, or undefined. */
   private ownCenter(dim: 0 | 1, row?: number): MaybeValue<number> | undefined {
@@ -2701,14 +2718,15 @@ export class GoFishNode {
   }
 
   /** The type this node brings its parent on `dim`. It is its own type,
-   *  except for a glyph ({@link isGlyph}), whose own type is its size, which
-   *  its unit's scale draws and the parent never sees: a glyph is a point
-   *  where its own data centers it, and nothing where none does. A size at a
+   *  except where its size is measured from an origin of its own ({@link
+   *  nestsOwnSize}): then its own type is its size, which the parent never
+   *  sees, and to the parent it is a point where its own data centers it,
+   *  and nothing where none does. A size at a
    *  datum is nested there whichever of the two states the datum, the mark
    *  (`circle({ cx, cy, r })`) or the parent that places it (a scatter). */
   public spaceInParent(dim: 0 | 1): UnderlyingSpace {
     const own = this.resolveUnderlyingSpace()[dim];
-    if (!this.isGlyph(dim)) return own;
+    if (!this.nestsOwnSize(dim)) return own;
     const center = this.ownCenter(dim);
     return center === undefined ? UNDEFINED : pointAt(center);
   }
@@ -2747,9 +2765,7 @@ export class GoFishNode {
    *  given on the other axis. Undefined where its size there is no data
    *  value in a unit (a literal, a length, none). */
   private ownSizeUnit(axis: 0 | 1): UnitVar | undefined {
-    const size = this.aspectLock?.derived(axis)
-      ? sizeForType(this.ownDims?.[1 - axis]?.size)
-      : sizeForType(this.ownDims?.[axis]?.size);
+    const size = this.dataSize(axis);
     if (!isValue(size)) return undefined;
     const q = getQuantity(size);
     return q === undefined ? undefined : unitOf(q);
@@ -2958,30 +2974,32 @@ export class GoFishNode {
   }
 
   /** `claim` with its glyph and follows axes in pixels (#972): a glyph at a
-   *  point claims its size at its points' bound, around the datum its own
-   *  data centers it at when it has one ({@link centeredExtent}), and a
-   *  glyph in a cell or a following size claims nothing. See
+   *  point claims its size at its points' bound, and a glyph in a cell or a
+   *  following size claims nothing. A data size its own data centers at a
+   *  datum claims half of itself on each side of the datum, whatever draws it
+   *  ({@link centeredExtent}). See
    *  [glyph sizes](/internals/core/underlying-space#glyph-sizes-and-lengths-of-the-space). */
   private glyphClaim(
     claim: Size<Extent | undefined>,
     row?: number
   ): Size<Extent | undefined> {
-    const kinds = [this.sizeKind(0), this.sizeKind(1)] as const;
-    if (kinds[0] === "length" && kinds[1] === "length") return claim;
     return ([0, 1] as const).map((dim) => {
       const e = claim[dim];
-      if (e === undefined || kinds[dim] === "length") return e;
-      if (kinds[dim] === "follows") return Extent(Pwl.ZERO);
-      if (this.glyphRoom(dim).kind === "cell") return Extent(Pwl.ZERO);
-      const sigma = this.glyphSigma(dim);
+      if (e === undefined) return e;
       const center = this.ownCenter(dim, row);
-      if (center !== undefined)
+      const size = at(this.dataSize(dim) as MaybeValue<number>, row);
+      if (center !== undefined && isValue(size))
         return centeredExtent(
           center,
-          at(this.ownDims![dim].size as MaybeValue<number>, row),
-          Pwl.at(e.width, sigma),
-          this.rowCount
+          size,
+          this.unitWidth(dim),
+          row === undefined ? this.rowCount : 1
         );
+      const kind = this.sizeKind(dim);
+      if (kind === "length") return e;
+      if (kind === "follows") return Extent(Pwl.ZERO);
+      if (this.glyphRoom(dim).kind === "cell") return Extent(Pwl.ZERO);
+      const sigma = this.glyphSigma(dim);
       return Extent(
         Pwl.constant(Pwl.at(e.ascent, sigma)),
         Pwl.constant(Pwl.at(e.descent, sigma))
@@ -2989,16 +3007,27 @@ export class GoFishNode {
     }) as Size<Extent | undefined>;
   }
 
+  /** How wide one unit of this node's own data size on `dim` claims to be
+   *  ({@link SizeKind}): σ for a length, its unit's own scale for a glyph,
+   *  and nothing for a size that follows the other axis's. */
+  private unitWidth(dim: 0 | 1): Pwl.Affine {
+    const kind = this.sizeKind(dim);
+    return Pwl.affine(
+      kind === "length" ? 1 : 0,
+      kind === "glyph" ? this.glyphSigma(dim) : 0
+    );
+  }
+
   /** How wide the widest of this mark's rows claims to be on `dim`, about
-   *  its own place, given the mark's own claim (`own`) and that claim with
-   *  its glyph sizes in pixels (`claim`, {@link glyphClaim}). For a mark
-   *  its data centers, the claim also spans the datums it is centered at,
-   *  which is no row's size. */
-  private rowWidth(dim: 0 | 1, own: Extent, claim: Extent): Pwl.Value {
+   *  its own place, given the mark's claim (`claim`, {@link glyphClaim}).
+   *  For a mark its data centers, the claim also spans the datums it is
+   *  centered at, which is no row's size. */
+  private rowWidth(dim: 0 | 1, claim: Extent): Pwl.Value {
     const center = this.ownCenter(dim);
     if (center === undefined) return claim.width;
-    if (this.sizeKind(dim) === "glyph")
-      return Pwl.constant(Pwl.at(own.width, this.glyphSigma(dim)));
+    const size = this.dataSize(dim) as MaybeValue<number>;
+    if (isValue(size))
+      return Pwl.scale(greatestSize(size), this.unitWidth(dim));
     const { min, max } = rangeOf(center);
     return Pwl.add(claim.width, Pwl.affine(min - max, 0));
   }
@@ -3434,8 +3463,11 @@ export class GoFishNode {
     const node = this;
     return {
       get type(): Size<UnderlyingSpace> {
-        return node.ownDims!.map(({ size }) =>
-          glyphAxis(undefined, at(sizeForType(size), row) as MaybeValue<number>)
+        return ([0, 1] as const).map((axis) =>
+          glyphAxis(
+            undefined,
+            at(node.dataSize(axis), row) as MaybeValue<number>
+          )
         ) as Size<UnderlyingSpace>;
       },
       get claim(): Size<Extent | undefined> {
@@ -3474,7 +3506,7 @@ export class GoFishNode {
         claim === undefined
       )
         return undefined;
-      const width = this.rowWidth(dim, own[dim]!, claim);
+      const width = this.rowWidth(dim, claim);
       return Pwl.isConstant(width) ? Pwl.at(width, 0) : undefined;
     }) as [number | undefined, number | undefined];
     this.pointSize = this.pointSizes(pixels);

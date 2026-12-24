@@ -259,6 +259,59 @@ const specs: Record<string, (d: any[], m: (mark: any) => any) => any> = {
       .flow(group({ by: "k" }), scatter({ by: "t", x: "t", y: "y" }))
       .mark(m(circle({ r: 2, fill: "k" })))
       .layer(line({ stroke: "k" })),
+  "a radius in the unit of an axis": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: "x", fill: "k" }))),
+  "a radius a function computes from the data of an axis": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(circle({ r: (r: any) => 1 + r.x / 20 }))),
+  "a radius in the unit of both axes": (d, m) =>
+    chart(d)
+      .flow(scatter({ x: "x", y: "x" }))
+      .mark(m(circle({ r: "x" }))),
+  "a width that is a length of its axis": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: "x", h: 3, stroke: "black", strokeWidth: 2 }))),
+  "a width and a height that are lengths of their axes": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: "x", h: "y" }))),
+  "a length in a ratio with the other axis": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(
+        m(ellipse({ w: (r: any) => r.x / 10, aspectRatio: 2 } as any))
+      ),
+  "lengths, some of them 0": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: (r: any) => (r.k === "a" ? 0 : r.x / 9), h: 3 }))),
+  "lengths of the space in polar": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(
+        m(rect({ w: (r: any) => r.x / 50, h: (r: any) => r.y / 9, fill: "k" }))
+      ),
+  "a length in polar beside pixels": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(ellipse({ w: (r: any) => r.x / 50, h: 3, fill: "k" }))),
+  "pixels made lengths of the space": (d, m) =>
+    chart(d, { coord: Coord.polar() })
+      .flow(at)
+      .mark(m(rect({ w: 0.1, h: 5, emX: true, emY: true } as any))),
+  "lengths in a spread, with a tooltip": (d, m) =>
+    chart(d)
+      .flow(spread({ by: "k", dir: "x" }), at)
+      .mark(m(rect({ w: "x", h: 3, fill: "k" }).tooltip())),
+  "lengths under a line": (d, m) =>
+    chart(d)
+      .flow(at)
+      .mark(m(rect({ w: "x", h: 3 })))
+      .layer(line()),
   "a name on their operator": (d, m) =>
     chart(d)
       .flow(scatter({ x: "x", y: "y" }).name("m"))
@@ -343,6 +396,19 @@ for (const [name, spec] of Object.entries(specs)) {
     .mark(circle({ r: "v" }));
   check(
     "circle({ cx, cy, r }) draws what circle({ r }) in a scatter does",
+    sameDrawing(await drawn(placed), await drawn(scattered))
+  );
+}
+{
+  // Also when its size is a length of the axis.
+  const placed = chart(some)
+    .flow(group({ by: "t" }))
+    .mark(rect({ cx: "x", cy: "y", w: "x", h: 3 }));
+  const scattered = chart(some)
+    .flow(at)
+    .mark(rect({ w: "x", h: 3 }));
+  check(
+    "rect({ cx, cy, w }) draws what rect({ w }) in a scatter does",
     sameDrawing(await drawn(placed), await drawn(scattered))
   );
 }
@@ -456,8 +522,8 @@ const perRow: Record<string, any> = {
   )
     .flow(at)
     .mark(circle({ r: "v" })),
-  "a size from a function, which is a length of the axis": onSome(at).mark(
-    circle({ r: (d: any) => d.x / 20 })
+  "a size less than 0": onSome(at).mark(
+    rect({ w: (d: any) => d.x - 50, h: 2 })
   ),
   "a color that is none in some rows": onSome(at).mark(
     circle({ r: 2, fill: (d: any) => literal(d.t < 3 ? "none" : "red") } as any)
@@ -465,7 +531,6 @@ const perRow: Record<string, any> = {
   "colors that are data in some rows": onSome(at).mark(
     circle({ r: 2, fill: (d: any) => (d.t < 3 ? literal("red") : d.k) } as any)
   ),
-  "a size in the axis's unit": onSome(at).mark(rect({ w: "x", h: 2 })),
   "no size": onSome(at).mark(rect({ w: 2 })),
   "a time.sequence in the flow": onSome(
     time.sequence({ by: "yr", duration: 100 }),
@@ -494,6 +559,14 @@ const labels: Record<string, (m: (mark: any) => any) => any> = {
       m(
         rect({ w: "v", h: 9, fill: "k" }).label("k", {
           placement: "center",
+        })
+      )
+    ),
+  "a label at the end of each length": (m) =>
+    onSome(at).mark(
+      m(
+        rect({ w: "x", h: 9, fill: "k" }).label("k", {
+          placement: "outset-right",
         })
       )
     ),
