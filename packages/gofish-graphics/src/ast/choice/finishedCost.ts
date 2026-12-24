@@ -5,8 +5,9 @@
 /**
  * What a finished layout costs (`cost.ts`): the terms of a solve charge for the
  * rows and boxes read off the laid-out tree, in pixels. It is the meaning of a
- * cost, and of what fits ({@link scoreLayout}). The solver (`solver.ts`) charges for the same rows and boxes before
- * anything is laid out, and `bestFit.test.ts` compares the two.
+ * cost, and of what fits ({@link scoreLayout}). The solver (`solver.ts`) charges
+ * for the same rows and boxes before anything is laid out, and
+ * `bestFit.test.ts` compares the two.
  */
 import { breadthFirst, GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
@@ -131,15 +132,20 @@ function chargesOf(
       const width = givenTo(root, n, 0);
       if (width !== undefined) inner = { left: edgeInRoot(n, 0, "min"), width };
       const nested = n !== top && isSolve(box);
+      const tall = givenTo(root, n, 1);
+      // The pixels its size is past its room by.
+      const said =
+        Math.max(0, sizeOf(n, 0) - (width ?? Infinity)) +
+        Math.max(0, sizeOf(n, 1) - (tall ?? Infinity));
       if (n === top || isCharged(root, n))
         chargeBox({
           width: sizeOf(n, 0),
           height: sizeOf(n, 1),
           room: width,
-          tall: givenTo(root, n, 1),
+          tall,
           scale: nested ? undefined : scaleOf(root, n),
           root: n === top,
-          past: n === top ? drawnPast(root, top, warnings) : 0,
+          past: n === top ? drawnPast(root, top, warnings, said) : 0,
           overlap: n === top ? overlapOf(collectLabelBoxes(top)) : 0,
         });
       if (n === top) chargeRow(onlyRow(sizeOf(n, 0), width ?? Infinity));
@@ -352,9 +358,12 @@ export function solveRoot(
 
 /** The pixels past its room that only a finished layout knows: a chosen label
  *  past the mark it is put in, and what the graphic draws past the render's
- *  size. */
+ *  size, less the pixels its own size already says (`said`). */
 const drawnPast = (
   root: GoFishNode,
   top: GoFishNode,
-  warnings: readonly LayoutWarning[]
-): number => chosenPastMarks(root) + (top === root ? overflowOf(warnings) : 0);
+  warnings: readonly LayoutWarning[],
+  said = 0
+): number =>
+  chosenPastMarks(root) +
+  (top === root ? Math.max(0, overflowOf(warnings) - said) : 0);

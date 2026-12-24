@@ -955,6 +955,34 @@ console.log("\n# a text of fr(1)");
   );
 }
 
+console.log("\n# a paragraph too long for its height");
+{
+  const words = Array.from({ length: 30 }, (_, i) =>
+    text({ text: "word".slice(0, 1 + ((i * 7) % 4)) })
+  );
+  const drawn = async (h?: number) => {
+    const spec = layer(
+      { w: 120, h, minimize: [Cost.overflow(), Cost.badness({ ideal: 6 })] },
+      [
+        spread(
+          { dir: "x", spacing: atLeast(3), slack: Slack.even(), wrap: true },
+          words
+        ),
+      ]
+    );
+    const { value, warned } = await quietly(() => draw(spec, 120, h ?? 400));
+    const rows = new Set(value.map((t) => Math.round(t.y!))).size;
+    return { rows, listed: warned.some((m) => m.includes("compared")) };
+  };
+  const [free, low] = [await drawn(), await drawn(20)];
+  check(
+    "it takes no more rows than with no height",
+    low.rows > 1 && low.rows <= free.rows,
+    [low.rows, free.rows]
+  );
+  check("its breaks are found, not listed", !low.listed);
+}
+
 console.log("\n# the wire");
 {
   const specs: Record<string, any> = {

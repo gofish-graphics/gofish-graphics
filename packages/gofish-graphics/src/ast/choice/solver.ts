@@ -25,10 +25,39 @@
  *
  * What a part stands for is the list of its layouts that are worth having:
  * the ones no other beats, given where the part starts and the room it has.
- * Sizes are lines in a scale (`line.ts`), so a layout is worth having on a
- * range of scales, and the choices and the scale are found together.
+ *
+ * How much work that is depends on what keeps two starts, and two layouts from
+ * one start, apart. It is only what something later reads:
+ *
+ *   - A start is a part, the left edge and the room it is in, and where the open
+ *     row ends. If a term of the cost reads them, also the row's loose gaps, and
+ *     what the row before carries on.
+ *   - A layout is kept for its cost and for where it leaves off. Its right edge
+ *     counts only in a box that something goes next to, and its height only in a
+ *     limit that the best layout without it does not keep to ({@link inHeight}).
+ *
+ * Neither the parts before a start nor a scale is in that list. So for parts in
+ * rows, a start is told by the part its row began with, and there are as many
+ * starts as parts times the parts in a row, with one or two layouts each. This is
+ * the count of Knuth and Plass's algorithm. Where the boxes grow with a scale, it
+ * is that for each scale tried ({@link atLargest}). For rows in rows whose widths
+ * are whole numbers, each part has at most as many starts and layouts as the room
+ * has positions, as in a pretty printer. Widths that are not whole numbers have
+ * no such limit there: more parts can end in more places.
+ * `choiceSolver.test.ts` holds the first two to it.
+ *
+ * Sizes are lines in a scale (`line.ts`). Where a scale cannot be searched from
+ * outside, a layout is worth having on a range of scales, and the choices and
+ * the scale are found together.
  */
-import type { Charge, Cost, CostBox, CostRow, CostTerm } from "./cost";
+import type {
+  Charge,
+  Cost,
+  CostBox,
+  CostField,
+  CostRow,
+  CostTerm,
+} from "./cost";
 import {
   CannotSettle,
   checkedCharge,
@@ -205,6 +234,20 @@ export function taking(p: Part, taken: ReadonlyMap<string, number>): Part {
   );
 }
 
+/** What is read, once they are done, of the layouts that go in a place. Only
+ *  that keeps two of them apart. */
+type Reads = {
+  /** The right edge: not at all, how far it is past this, or, past -Infinity,
+   *  where it is. */
+  right: number | undefined;
+  /** The same of where they leave off, which a new row right after them reads
+   *  only for how far it is past the room. */
+  end: number;
+  /** The height, as its rows' heights, or added to a charge (`Heights`). */
+  height: "none" | "rows" | "charged";
+};
+const ALL = -Infinity;
+
 /** A left edge with its room and depth: what a part's layouts depend on
  *  besides where in the row it starts. */
 type Place = {
@@ -213,11 +256,19 @@ type Place = {
   depth: number;
   /** What goes here is the last thing in its box, so it ends its row too. */
   ends: boolean;
-  /** The same place, for a part another follows. */
-  followed?: Place;
-  memo: Map<number, Map<string, Remembered[]>>;
+  reads: Reads;
+  /** The same place, for a part another follows, by whether that is a new
+   *  row. */
+  followed?: Map<boolean, Place>;
+  memo: Map<number, Map<number | string, Remembered[]>>;
 };
-type Remembered = { gaps: number; least: Len; prev: unknown; found: Layout[] };
+/** The layouts of a part from one start, once they are worked out. */
+type Remembered = {
+  gaps: number;
+  least: Len;
+  prev: unknown;
+  found?: Layout[];
+};
 
 /** Where a part starts: the end of the open row, what the row has added up,
  *  and what the row before it carried. */
@@ -269,20 +320,11 @@ const FREE: readonly Len[] = [];
 const addCosts = (p: readonly Len[], q: readonly Len[]): readonly Len[] => {
   if (q.length === 0) return p;
   if (p.length === 0) return q;
-  return Array.from({ length: Math.max(p.length, q.length) }, (_, i) =>
-    plus(p[i] ?? 0, q[i] ?? 0)
-  );
+  const [more, less] = p.length < q.length ? [q, p] : [p, q];
+  const sum = more.slice();
+  for (let i = 0; i < less.length; i++) sum[i] = plus(sum[i], less[i]);
+  return sum;
 };
-
-/** Text is as deep as it is long. Past this many parts the search stops, and
- *  works out what it needs next on a fresh stack. */
-const DEEPEST = 400;
-class TooDeep {
-  constructor(
-    readonly p: Part,
-    readonly start: Start
-  ) {}
-}
 
 /** The most starts {@link solve} works out before it gives up. It bounds the
  *  work, counted and not timed, so a spec is laid out the same on every
@@ -295,6 +337,8 @@ export type Solved = {
   picks: Map<string, number>;
   cost: Charge;
   steps: number;
+  /** The most layouts of one part, from one start, that were kept. */
+  frontier: number;
   /** The scale, if it finds one. */
   scale?: number;
 };
@@ -308,16 +352,43 @@ const subparts = (p: Part): readonly Part[] =>
         ? [p.a]
         : [];
 
+/** Every part of `p`, once each. Nothing in a box with a scale of its own if
+ *  not `inScales`. */
+function* everyPart(p: Part, inScales = true): Generator<Part> {
+  const seen = new Set<Part>([p]);
+  for (const q of seen) {
+    yield q;
+    if (inScales || q.t !== "box" || !q.fit)
+      for (const x of subparts(q)) seen.add(x);
+  }
+}
+
 /** What of the cost the search needs to know, from what its terms promise. */
 function readCost(cost: Cost) {
-  const reads = (field: string) =>
-    cost.some((t) => t.reads === undefined || t.reads.includes(field as never));
+  const readers = (...fields: CostField[]) =>
+    cost.filter(
+      (t) => t.reads === undefined || fields.some((f) => t.reads!.includes(f))
+    );
+  /** Whether less of what `fields` say never costs more. */
+  const lessIsBest = (...fields: CostField[]) =>
+    readers(...fields).every((t) => t.monotone === true);
   const first: CostTerm | undefined = cost[0];
+  // A scale is as large as what is in its box lets it be.
+  const scales = lessIsBest("scale");
+  const ends = lessIsBest("end", "room");
   return {
-    monotone: cost.every((t) => t.monotone === true),
-    width: reads("width"),
-    height: reads("height"),
-    sums: reads("gaps") || reads("least"),
+    width: readers("width").length > 0,
+    height: readers("height").length > 0,
+    /** Whether a smaller end, right edge or height is as good or better. A
+     *  right edge can be where the row around it ends. */
+    lessEnd: ends,
+    lessRight: ends && scales && lessIsBest("width"),
+    lessHeight: scales && lessIsBest("height", "tall"),
+    /** Where a row ends is read only for how far it is past its room. */
+    onlyPast: readers("end").every((t) => t.kind === "overflow"),
+    /** The first charge is for that, so it is least from the left edge on. */
+    pastFirst: first?.kind === "overflow",
+    sums: readers("gaps", "least").length > 0,
     carries: cost.find((t) => t.carry !== undefined),
     /** The first charge is never negative, so layouts are searched with little
      *  of it first. */
@@ -328,24 +399,209 @@ function readCost(cost: Cost) {
 }
 
 /**
- * The layout of `root` that costs the least in `room` pixels of width, under
- * `cost`. `tall` is its height, if it has one, and `fit` whether it finds a
+ * The layout of `root` that costs the least in `room` pixels of width, by
+ * `minimize`. `tall` is its height, if it has one, and `fit` whether it finds a
  * scale. Exact: it is the least over every way to take the choices. On a tie,
  * the one that takes fewer alternatives past the first, and then the one whose
  * first rows are the fullest.
+ *
+ * A scale and a limit on the height would each be one more thing to keep partial
+ * layouts apart by. The terms are compared in order, so they are settled one at
+ * a time instead: the scale from outside ({@link atLargest}), and then the
+ * height ({@link inHeight}). The way of the whole search is left for where that
+ * is not exact.
  */
 export function solve(root: Part, given: Given): Solved {
-  if (!given.fit) return solveOnce(root, given);
+  const search = { given, steps: 0, frontier: 0, boxes: new Map() };
+  const found = given.fit
+    ? (atLargest(root, search) ?? atOnce(root, search))
+    : inHeight(root, search);
+  return { ...found, steps: search.steps, frontier: search.frontier };
+}
+
+/** One {@link solve}: what it was asked, how much it took, and the boxes in it
+ *  that are solves of their own. */
+type Search = {
+  given: Given;
+  steps: number;
+  frontier: number;
+  boxes: Map<string, Solved>;
+};
+type Found = Omit<Solved, "steps" | "frontier"> & { height: number };
+
+/** Every scale at once, with lengths that are lines in the scale. */
+function atOnce(root: Part, search: Search): Found {
   // How full the rows are is settled once the scale is known. Before, it would
   // keep layouts that are only better at another scale.
-  const { scale, cost, steps } = solveOnce(root, given, false);
-  const full = solveOnce(atScale(root, scale!), { ...given, fit: false });
+  const { scale, cost } = solveOnce(root, search, { ties: "order" });
+  const full = inHeight(atScale(root, scale!), search);
   return {
-    picks: full.picks,
+    ...full,
     cost: [...cost.slice(0, -1), full.cost[full.cost.length - 1]],
-    steps: steps + full.steps,
     scale,
   };
+}
+
+/** The kinds of terms whose charge can only grow with the scale: the room gets
+ *  no larger, and a row stays a row. */
+const GROWS: readonly CostTerm["kind"][] = [
+  "overflow",
+  "overlap",
+  "rows",
+  "depth",
+];
+
+/**
+ * The largest scale first, searched from outside, and then the best layout at
+ * it. At one scale every length is a number of pixels.
+ *
+ * Nothing in a layout gets smaller as its scale grows, and its room stays, so
+ * what the terms before `Cost.shrink()` charge at least can only grow too: a
+ * scale is either small enough for the least they can be, or too large. The
+ * search halves what is between the two. A scale that is small enough comes with
+ * a layout, and the largest scale of that layout is known exactly, so the search
+ * ends at the exact scale: the first one that is too large just past it.
+ *
+ * Undefined where that does not hold: where a room grows with the scale, e.g.,
+ * a label in a bar, where the scale is not what is best next, or where nothing
+ * fits at any scale.
+ */
+function atLargest(root: Part, search: Search): Found | undefined {
+  const { minimize, tall, from } = search.given;
+  const at = minimize.findIndex((t) => t.kind === "shrink");
+  const before = minimize.slice(0, at);
+  if (
+    at < 0 ||
+    !before.every((t) => GROWS.includes(t.kind)) ||
+    !minimize
+      .slice(at + 1)
+      .every((t) => t.reads?.includes("scale") === false) ||
+    !growsWithScale(root) ||
+    !oneLimit(minimize, tall)
+  )
+    return undefined;
+
+  const good = (cost: Charge) => least.every((c, i) => cost[i] <= c + ROUNDING);
+  /** A layout at the largest scale it fits at. */
+  const grown = (picks: ReadonlyMap<string, number> = new Map()): Found =>
+    solveOnce(taking(root, picks), search, { ties: "all" });
+  // With nothing to choose, its largest scale is all there is to find.
+  if (!hasChoice(root)) return grown();
+  /** The layout that is best at a scale by the terms before it, and then the
+   *  least high. None where even that is past its width. */
+  const bestAt = (s: number, most?: number) =>
+    solveOnce(atScale(root, s), search, {
+      minimize: before,
+      ties: "none",
+      heights: tall === undefined ? "free" : before.length,
+      most,
+    });
+  const smallest = bestAt(0);
+  if (smallest === undefined) return undefined;
+  const least = smallest.cost.slice(0, at);
+  if (before.some((t, i) => t.kind === "overflow" && least[i] > ROUNDING))
+    return undefined;
+  const first = grown(smallest.picks);
+  let fits = first.scale!;
+  let over = Infinity;
+  if (!(fits > 0 && fits < Infinity)) return undefined;
+  // In twice as many rows, a layout is twice as large. How that comes out is
+  // where the search starts.
+  let s =
+    from ?? fits * Math.max(1, Math.sqrt((tall ?? Infinity) / first.height));
+  if (!(s > fits && s < Infinity)) s = 2 * fits;
+  for (let asked = 0; ; ) {
+    const found = bestAt(s, least[0]);
+    const fitting =
+      found !== undefined &&
+      good(found.cost) &&
+      found.height <= (tall ?? Infinity) + ROUNDING;
+    if (!fitting) over = Math.min(over, s);
+    // A layout that is too high here is a good one a little smaller.
+    if (found !== undefined && good(found.cost)) {
+      const own = grown(found.picks);
+      if (good(own.cost)) fits = Math.max(fits, own.scale!);
+    }
+    if (fitting) fits = Math.max(fits, s);
+    if (over <= fits * NEXT) break;
+    // Is anything past the largest scale so far too large? Asked only every
+    // other time, since many layouts can each be a little larger.
+    if (fits !== asked && s !== asked * NEXT) s = (asked = fits) * NEXT;
+    else s = over === Infinity ? 2 * fits : Math.sqrt(fits * over);
+  }
+  const best = grown(inHeight(atScale(root, fits), search).picks);
+  return best.scale! * NEXT >= fits && good(best.cost) ? best : undefined;
+}
+/** How much larger the next scale is that is told apart from one. */
+const NEXT = 1 + 1e-7;
+/** Less than this is rounding, as in a charge. */
+const ROUNDING = 1e-6;
+
+/** Whether there is more than one layout of `p`. */
+function hasChoice(p: Part): boolean {
+  for (const q of everyPart(p))
+    if (q.t === "choose" && q.parts.length > 1) return true;
+  return false;
+}
+
+/** Whether what is in `p` can only get larger with the scale, in rooms that
+ *  stay as they are. */
+function growsWithScale(p: Part): boolean {
+  const grows = (f: Len) => isNumber(f) || f.k >= 0;
+  const stays = (f: Len | undefined) => f === undefined || isNumber(f);
+  for (const q of everyPart(p, false)) {
+    if (q.t === "leaf") {
+      const above = q.above ?? times(0.5, q.h);
+      if (![q.w, above, minus(q.h, above)].every(grows)) return false;
+    }
+    if (q.t === "box") {
+      if (!stays(q.w) || !stays(q.h)) return false;
+      if (q.fit && (q.w === undefined || q.h === undefined)) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether only `Cost.overflow()` reads the limit `tall` on the height, and
+ *  nothing reads the height itself. */
+const oneLimit = (minimize: Cost, tall: number | undefined): boolean =>
+  tall === undefined ||
+  (!readCost(minimize).height &&
+    minimize.filter((t) => t.reads === undefined || t.reads.includes("tall"))
+      .length === 1 &&
+    minimize.some((t) => t.kind === "overflow"));
+
+/**
+ * The best layout at one scale, in a height. `Cost.overflow()` charges for what
+ * is past the height, which would keep partial layouts apart by how high they
+ * are. Two solves that do not are tried first, and each says whether it is
+ * exact:
+ *
+ *   - With no limit. A limit only adds to a cost, so if the best layout is
+ *     within it, it is still the best.
+ *   - With every pixel of the height charged for, and not only the ones past the
+ *     limit. That is the limit too much for every layout that reaches it, and
+ *     more than that for the ones that do not. So if the best layout reaches the
+ *     limit, it is the best.
+ *
+ * What is left is a height some layout fits in, but not the one that is best
+ * otherwise. That is a choice by two measures, and there the partial layouts are
+ * kept apart by their heights.
+ */
+function inHeight(root: Part, search: Search): Found {
+  const { minimize, tall } = search.given;
+  if (tall === undefined || !oneLimit(minimize, tall))
+    return solveOnce(root, search, {});
+  const free = solveOnce(root, search, { heights: "free" });
+  if (free.height <= tall + ROUNDING) return free;
+  const slot = minimize.findIndex((t) => t.kind === "overflow");
+  const charged = solveOnce(root, search, { heights: slot });
+  if (charged.height >= tall)
+    return {
+      ...charged,
+      cost: charged.cost.map((c, i) => (i === slot ? c - tall : c)),
+    };
+  return solveOnce(root, search, {});
 }
 
 /** `p` with its lengths in pixels, at a scale of `s`. A box that finds a scale
@@ -372,34 +628,56 @@ type Given = {
   room: number;
   tall?: number;
   fit?: boolean;
-  cost: Cost;
+  minimize: Cost;
+  /** A scale near the one it finds, if that is known. */
+  from?: number;
   /** How deep the root is. */
   depth?: number;
   /** Whether it is the whole layout. */
   root?: boolean;
 };
 
-/** {@link solve} in one go. `full`: whether how full the rows are breaks a
- *  tie. */
+/** How one search goes. */
+type Way = {
+  /** The terms, if not the ones asked for. */
+  minimize?: Cost;
+  /** What breaks a tie: nothing, how many alternatives past the first are
+   *  taken, and then how full the first rows are. */
+  ties?: "none" | "order" | "all";
+  /** What the height of the whole does: it is past its limit, or nothing, or it
+   *  is added to the charge of this index. After the last term, it breaks their
+   *  ties. */
+  heights?: "limited" | "free" | number;
+  /** Stop where the first charge has to be more than this. */
+  most?: number;
+};
+
+/** {@link solve} in one go. Undefined only with a `most`. */
 function solveOnce(
   root: Part,
-  { room, tall, fit = false, cost, depth = 1, root: whole = true }: Given,
-  full = true
-): Solved {
+  search: Search,
+  way: Way & { most: number | undefined }
+): Found | undefined;
+function solveOnce(root: Part, search: Search, way: Way): Found;
+function solveOnce(root: Part, search: Search, way: Way): Found | undefined {
+  const { given } = search;
+  const { room, fit: fits = false, depth = 1, root: whole = true } = given;
+  const {
+    minimize: cost = given.minimize,
+    ties = "all",
+    heights = "limited",
+    most,
+  } = way;
+  // At one scale, nothing is left to find.
+  const fit = fits && heights === "limited";
+  const tall = heights === "limited" ? given.tall : undefined;
   const knows = readCost(cost);
-  const { monotone } = knows;
 
   // A part used in two places is worked out once for each start.
   const seen = new Set<Part>();
   const shared = new Set<Part>();
-  let boxesHaveHeights = tall !== undefined;
-  let boxesHaveWidths = fit;
   const look = [root];
-  for (let p = look.pop(); p !== undefined; p = look.pop()) {
-    if (p.t === "box") {
-      if (p.h !== undefined) boxesHaveHeights = true;
-      if (p.fit || p.w === undefined) boxesHaveWidths = true;
-    }
+  for (let p = look.pop(); p !== undefined; p = look.pop())
     for (const q of subparts(p)) {
       if (seen.has(q)) shared.add(q);
       else {
@@ -407,40 +685,47 @@ function solveOnce(
         look.push(q);
       }
     }
-  }
 
   // Layouts are compared only by what something later reads.
-  const high = knows.height || boxesHaveHeights;
-  const wide = knows.width || boxesHaveWidths;
   /** What must be no larger for one layout to beat another. */
-  const sizesOf = (m: Layout): readonly Len[] =>
-    (m.sizes ??= [
-      ...(wide && (monotone || !knows.width) ? [m.right] : []),
-      ...(high
-        ? [m.first[0], m.first[1], m.between, m.last[0], m.last[1]]
-        : []),
-      ...(monotone ? [m.end] : []),
-    ]);
+  const lessOf = (m: Layout, { reads }: Place): readonly Len[] => {
+    if (m.sizes !== undefined) return m.sizes;
+    const sizes: Len[] = [];
+    if (knows.lessRight && reads.right !== undefined)
+      sizes.push(pastOf(m.right, reads.right));
+    if (knows.lessHeight && reads.height !== "none") addRows(m, reads, sizes);
+    if (knows.lessEnd) sizes.push(pastOf(m.end, reads.end));
+    return (m.sizes = sizes);
+  };
   /** What must be equal. */
-  const equalsOf = (m: Layout): Len[] => [
-    ...(monotone ? [] : [m.end]),
-    ...(wide && !monotone && knows.width ? [m.right] : []),
-    ...(knows.sums ? [m.gaps, m.least] : []),
-  ];
-  const alike = (p: Layout, q: Layout): boolean => {
-    if (p.prev !== q.prev || (high && p.one !== q.one)) return false;
-    const b = equalsOf(q);
-    return equalsOf(p).every((f, i) => same(f, b[i]));
+  const equalsOf = (m: Layout, { reads }: Place): Len[] => {
+    const equal: Len[] = [];
+    if (!knows.lessRight && reads.right !== undefined) equal.push(m.right);
+    if (!knows.lessHeight && reads.height !== "none") addRows(m, reads, equal);
+    if (!knows.lessEnd) equal.push(m.end);
+    if (knows.sums) equal.push(m.gaps, m.least);
+    return equal;
+  };
+  /** The heights of the rows of a layout. What is between the first and the last
+   *  may be in a charge. */
+  const addRows = (m: Layout, { height }: Reads, to: Len[]): void => {
+    to.push(m.first[0], m.first[1]);
+    if (!m.one && height !== "charged") to.push(m.between);
+    if (!m.one) to.push(m.last[0], m.last[1]);
+  };
+  const pastOf = (f: Len, room: number): Len =>
+    room === ALL || !isNumber(f) ? f : Math.max(f, room);
+  const alike = (p: Layout, q: Layout, at: Place): boolean => {
+    if (p.prev !== q.prev || (at.reads.height !== "none" && p.one !== q.one))
+      return false;
+    const b = equalsOf(q, at);
+    return equalsOf(p, at).every((f, i) => same(f, b[i]));
   };
 
   let budget = 0;
   /** The least first charge the budget turned away. */
   let refused = Infinity;
   let places = new Map<string, Place>();
-  /** What the boxes that have a size and find their own scale came to. */
-  const solved = new Map<string, Solved>();
-  let depthNow = 0;
-  let steps = 0;
 
   // ---- the charges
   /** A charge in the cost's own list, with 0 for a term that charges none. */
@@ -474,7 +759,9 @@ function solveOnce(
   };
   /** What breaks a tie, after the terms: see `finishedCharge`. */
   const tieCost = (order = 0, rest = 0): readonly Len[] =>
-    order || (rest && full) ? [...cost.map(() => 0), order, rest] : FREE;
+    (order && ties !== "none") || (rest && ties === "all")
+      ? [...cost.map(() => 0), order, rest]
+      : FREE;
 
   // ---- which layouts are worth having
   /** `m` on the scales where its first charge, and what its open row adds at
@@ -485,6 +772,15 @@ function solveOnce(
       return;
     }
     const charged = m.cost[0] ?? 0;
+    if (isNumber(charged) && isNumber(m.end) && isNumber(m.least)) {
+      // No scale is in it, so it is all within the budget or none of it is.
+      const least = plus(charged, m.ended ? 0 : openRowCosts(m, room));
+      if (isNumber(least)) {
+        if (least <= budget) out.push(m);
+        else refused = Math.min(refused, least);
+        return;
+      }
+    }
     const pieces =
       knows.bound === undefined || m.ended
         ? [{ least: charged, lo: m.lo, hi: m.hi }]
@@ -512,7 +808,7 @@ function solveOnce(
   /** The least the first term will charge for the row `m` leaves open. */
   const openRowCosts = (m: Layout, room: Len): Len =>
     checkedCharge(
-      knows.bound!({
+      (knows.bound ?? noCharge)({
         end: m.end,
         room,
         gaps: m.gaps,
@@ -523,15 +819,14 @@ function solveOnce(
       } as unknown as CostRow) as Len
     );
   /** The scales where `p` is at least as good as `q`. */
-  const beats = (p: Layout, q: Layout): Range | undefined => {
+  const beats = (p: Layout, q: Layout, at: Place): Range | undefined => {
     let r: Range | undefined = [Math.max(p.lo, q.lo), Math.min(p.hi, q.hi)];
     if (r[1] < r[0]) return undefined;
-    const [ps, qs] = [sizesOf(p), sizesOf(q)];
-    for (let i = 0; i < ps.length; i++)
-      if (monotone) {
-        r = whereBelow(ps[i], qs[i], r);
-        if (r === undefined) return undefined;
-      } else if (!same(ps[i], qs[i])) return undefined;
+    const [ps, qs] = [lessOf(p, at), lessOf(q, at)];
+    for (let i = 0; i < ps.length; i++) {
+      r = whereBelow(ps[i], qs[i], r);
+      if (r === undefined) return undefined;
+    }
     for (let i = 0; i < Math.max(p.cost.length, q.cost.length); i++) {
       const [f, g] = [p.cost[i] ?? 0, q.cost[i] ?? 0];
       if (!same(f, g)) return whereBelow(f, g, r);
@@ -539,11 +834,11 @@ function solveOnce(
     return r;
   };
   /** What is left of `q` where nothing in `by` beats it. */
-  const leftOf = (by: readonly Layout[], q: Layout): Layout[] => {
+  const leftOf = (by: readonly Layout[], q: Layout, at: Place): Layout[] => {
     let left = [q];
     for (const p of by) {
       left = left.flatMap((m) => {
-        const r = beats(p, m);
+        const r = beats(p, m, at);
         if (r === undefined) return [m];
         const out: Layout[] = [];
         if (r[0] - m.lo > EPS * (1 + m.lo)) out.push({ ...m, hi: r[0] });
@@ -554,13 +849,13 @@ function solveOnce(
     }
     return left;
   };
-  const prune = (all: readonly Layout[], room: Len): Layout[] => {
+  const prune = (all: readonly Layout[], at: Place, room: Len): Layout[] => {
     const kept: Layout[] = [];
     for (const m of all) within(m, room, kept);
     if (kept.length < 2) return kept;
     const groups: Layout[][] = [];
     for (const m of kept) {
-      const group = groups.find((g) => alike(g[0], m));
+      const group = groups.find((g) => alike(g[0], m, at));
       if (group) group.push(m);
       else groups.push([m]);
     }
@@ -571,7 +866,7 @@ function solveOnce(
           m.lo > 0 ||
           m.hi < Infinity ||
           !isNumber(m.end) ||
-          !sizesOf(m).every(isNumber) ||
+          !lessOf(m, at).every(isNumber) ||
           !m.cost.every(isNumber)
       );
       // The cheapest first, then the smallest. The sort keeps the order they
@@ -582,7 +877,7 @@ function solveOnce(
           return {
             m,
             cost: m.cost.map((f) => lenAt(f, s)),
-            sizes: sizesOf(m).map((f) => lenAt(f, s)),
+            sizes: lessOf(m, at).map((f) => lenAt(f, s)),
           };
         })
         .sort(
@@ -591,11 +886,11 @@ function solveOnce(
         );
       let best: Layout[] = [];
       for (const { m } of inOrder) {
-        const left = leftOf(best, m);
+        const left = leftOf(best, m, at);
         if (left.length === 0) continue;
         // In this order a later layout beats an earlier one only where
         // something varies with the scale.
-        if (varies) best = best.flatMap((b) => leftOf(left, b));
+        if (varies) best = best.flatMap((b) => leftOf(left, b, at));
         best.push(...left);
       }
       return best;
@@ -607,21 +902,44 @@ function solveOnce(
     left: Len,
     room: Len,
     depth: number,
-    ends: boolean
+    ends: boolean,
+    reads: Reads
   ): Place => {
-    const key = `${nameOf(left)},${nameOf(room)},${depth},${ends}`;
+    const { right, end, height } = reads;
+    const key = `${nameOf(left)},${nameOf(room)},${depth},${ends},${right},${end},${height}`;
     let p = places.get(key);
     if (p === undefined)
-      places.set(key, (p = { left, room, depth, ends, memo: new Map() }));
+      places.set(
+        key,
+        (p = { left, room, depth, ends, reads, memo: new Map() })
+      );
     return p;
   };
-  const startOf = (end: Len, room: Len, depth: number): Start => ({
+  /** The place of a part of `at` that another follows. */
+  const followedAt = (at: Place, byRow: boolean): Place => {
+    if (!at.ends && at.reads.end === ALL && !byRow) return at;
+    const known = (at.followed ??= new Map<boolean, Place>());
+    let p = known.get(byRow);
+    if (p === undefined) {
+      const { left, room, depth, reads } = at;
+      const end = byRow && knows.onlyPast && isNumber(room) ? room : ALL;
+      p = placeAt(left, room, depth, false, { ...reads, end });
+      known.set(byRow, p);
+    }
+    return p;
+  };
+  const startOf = (
+    end: Len,
+    room: Len,
+    depth: number,
+    reads: Reads
+  ): Start => ({
     end,
     gaps: 0,
     least: 0,
     prev: undefined,
     room,
-    at: placeAt(end, room, depth, true),
+    at: placeAt(end, room, depth, true, reads),
   });
   const thing = (
     r: Start,
@@ -648,7 +966,7 @@ function solveOnce(
       trace,
     };
   };
-  const join = (a: Layout, b: Layout): Unranged => {
+  const join = (a: Layout, b: Layout, { reads }: Place): Unranged => {
     const m = {
       end: b.end,
       gaps: b.gaps,
@@ -656,14 +974,14 @@ function solveOnce(
       prev: b.prev,
       ended: b.ended,
       one: a.one && b.one,
-      right: wide ? max(a.right, b.right) : b.right,
+      right: reads.right === undefined ? b.right : max(a.right, b.right),
       first: a.first,
       last: b.last,
       between: b.between,
       cost: addCosts(a.cost, b.cost),
       trace: [a.trace, b.trace] as const,
     };
-    if (!high) return m;
+    if (reads.height === "none" && heights === "limited") return m;
     const merged = (
       p: readonly [Len, Len],
       q: readonly [Len, Len]
@@ -674,49 +992,132 @@ function solveOnce(
       m.between = a.between;
     } else {
       const [above, below] = merged(a.last, b.first);
-      m.between = plus(plus(a.between, b.between), plus(above, below));
+      const ended = plus(above, below);
+      m.between = plus(plus(a.between, b.between), ended);
+      if (reads.height === "charged")
+        m.cost = addCosts(m.cost, heightCost(ended));
     }
     return m;
   };
 
+  const free = typeof heights === "number" ? Array(heights).fill(0) : [];
+  const heightCost = (h: Len): Len[] => [...free, h];
+
+  /** At most how high a row is, when the height is in the first charge. */
+  const tallest = heights === 0 ? tallestIn(root) : 0;
+  /**
+   * The layouts of `all` that are worth going on from with `next`, where the
+   * first charge is for what is past the room. With a new row, `next` starts at
+   * the left edge. That is the least it can charge for from anywhere, since each
+   * layout of it is as good there, with a shorter first row. And a new row makes
+   * the whole higher by one row at most (`tallest`). So a row is not made
+   * longer once it is further past its room than that. The rest of the text says
+   * nothing about it, so the starts of a part are as many as fit in a row.
+   */
+  const worthStarting = (all: Layout[], next: Part, r: Start): Layout[] => {
+    if (all.length < 2 || !knows.pastFirst) return all;
+    const { height } = r.at.reads;
+    if (height === "rows" || (height === "charged" && heights !== 0))
+      return all;
+    const { left } = r.at;
+    const first = leastStart(next);
+    const pastWith = (m: Layout, end: Len): Len =>
+      openRowCosts({ ...m, end: plus(end, first) }, r.room);
+    let least = Infinity;
+    for (const m of all) {
+      const charged = m.cost[0] ?? 0;
+      if (!m.one && m.end === left && isNumber(charged))
+        least = Math.min(least, charged);
+    }
+    if (least === Infinity) return all;
+    return all.filter((m) => {
+      const more = minus(pastWith(m, m.end), pastWith(m, left));
+      const charged = plus(m.cost[0] ?? 0, more);
+      return !isNumber(charged) || charged <= least + tallest + ROUNDING;
+    });
+  };
+  /** What is known of `p` from `r` on. A start is worked out once. */
+  const remembered = (p: Part, r: Start): Remembered => {
+    let ends = r.at.memo.get(p.id);
+    if (ends === undefined) r.at.memo.set(p.id, (ends = new Map()));
+    const key = isNumber(r.end) ? r.end : nameOf(r.end);
+    let known = ends.get(key);
+    if (known === undefined) ends.set(key, (known = []));
+    const { prev, gaps, least } = r;
+    for (const q of known)
+      if (q.prev === prev && q.gaps === gaps && same(q.least, least)) return q;
+    if (++search.steps > MAX_STEPS)
+      throw new CannotSettle("too many layouts to compare");
+    const made: Remembered = { prev, gaps, least };
+    known.push(made);
+    return made;
+  };
   /** The layouts of `p` worth having from `r` on. They are remembered where two
    *  ways can come to the same start: after another part, and for a part used
    *  in two places. */
   const layoutsOf = (p: Part, r: Start, meets: boolean): Layout[] => {
-    if (!meets && !shared.has(p)) return prune(madeOf(p, r), r.room);
-    let ends = r.at.memo.get(p.id);
-    if (ends === undefined) r.at.memo.set(p.id, (ends = new Map()));
-    const key = nameOf(r.end);
-    let known = ends.get(key);
-    if (known === undefined) ends.set(key, (known = []));
-    for (const q of known)
-      if (q.prev === r.prev && q.gaps === r.gaps && same(q.least, r.least))
-        return q.found;
-    if (++steps > MAX_STEPS)
-      throw new CannotSettle("too many layouts to compare");
-    if (depthNow === DEEPEST) throw new TooDeep(p, r);
-    depthNow++;
-    const found = prune(madeOf(p, r), r.room);
-    depthNow--;
-    known.push({ prev: r.prev, gaps: r.gaps, least: r.least, found });
-    return found;
-  };
-  /** Work out what `p` needs from `start`, deepest first where it is too deep
-   *  to do in one go. */
-  const workOut = (p: Part, start: Start): void => {
-    const todo = [new TooDeep(p, start)];
-    while (todo.length > 0) {
-      const next = todo[todo.length - 1];
-      try {
-        depthNow = 0;
-        layoutsOf(next.p, next.start, true);
-        todo.pop();
-      } catch (e) {
-        if (!(e instanceof TooDeep)) throw e;
-        todo.push(e);
-      }
+    if (meets || shared.has(p)) {
+      const known = remembered(p, r);
+      return (known.found ??= inTurn(p, r));
     }
-    depthNow = 0;
+    return inTurn(p, r);
+  };
+  /**
+   * {@link layoutsOf} what is one part after another. Text is as deep as it is
+   * long, so its parts are not worked out one inside the other: first every
+   * start each of them has, from the first part to the last, and then the
+   * layouts from each start on, from the last to the first.
+   */
+  const inTurn = (p: Part, r: Start): Layout[] => {
+    type Turn = { r: Start; first: Layout[]; rest: Remembered[] };
+    const turns: { into: Remembered[]; turns: Turn[] }[] = [];
+    const whole: Remembered = { gaps: 0, least: 0, prev: undefined };
+    let starts = [r];
+    let into = [whole];
+    let q = p;
+    for (; q.t === "beside"; q = q.b) {
+      const { a, b } = q;
+      const now = { into, turns: [] as Turn[] };
+      const [next, nextInto]: [Start[], Remembered[]] = [[], []];
+      const opened = new Set<Remembered>();
+      for (const r of starts) {
+        const at = followedAt(r.at, startsRow(b));
+        const first = worthStarting(layoutsOf(a, { ...r, at }, false), b, r);
+        const rest = first.map(({ end, gaps, least, prev }) => {
+          const start = { end, gaps, least, prev, room: r.room, at: r.at };
+          const known = remembered(b, start);
+          if (known.found === undefined && !opened.has(known)) {
+            opened.add(known);
+            next.push(start);
+            nextInto.push(known);
+          }
+          return known;
+        });
+        now.turns.push({ r, first, rest });
+      }
+      turns.push(now);
+      starts = next;
+      into = nextInto;
+    }
+    const keep = (known: Remembered, r: Start, all: Layout[]) => {
+      known.found = prune(all, r.at, r.room);
+      search.frontier = Math.max(search.frontier, known.found.length);
+    };
+    starts.forEach((r, i) => keep(into[i], r, madeOf(q, r)));
+    for (const { into, turns: these } of turns.reverse())
+      these.forEach(({ r, first, rest }, i) => {
+        const all: Layout[] = [];
+        first.forEach((a, k) => {
+          for (const b of rest[k].found!) {
+            const lo = Math.max(a.lo, b.lo);
+            const hi = Math.min(a.hi, b.hi);
+            // A range can be one scale: the two just fit there.
+            if (hi >= lo) onRange(lo, hi, () => join(a, b, r.at), all);
+          }
+        });
+        keep(into[i], r, all);
+      });
+    return whole.found!;
   };
 
   type Inside = {
@@ -736,52 +1137,90 @@ function solveOnce(
       : plus(plus(m.first[1], m.between), plus(m.last[0], m.last[1])),
     width: minus(m.right, left),
   });
+  /** What is read of the layouts in the box `p`. */
+  const readsIn = (
+    p: Extract<Part, { t: "box" }>,
+    { at, end, room }: Start,
+    fromZero: boolean
+  ): Reads => {
+    // Its right edge is where its row then is.
+    let right: number | undefined = ALL;
+    if (!knows.width && !p.fit) {
+      if (p.w !== undefined) right = undefined;
+      else if (
+        knows.onlyPast &&
+        at.reads.right !== ALL &&
+        (at.ends || at.reads.end !== ALL) &&
+        isNumber(room) &&
+        isNumber(end)
+      )
+        right =
+          Math.min(room, at.reads.right ?? Infinity) - (fromZero ? end : 0);
+    }
+    const height =
+      knows.height || p.fit || p.h !== undefined || at.reads.height !== "none"
+        ? "rows"
+        : "none";
+    return { right, end: ALL, height };
+  };
   const boxed = (p: Extract<Part, { t: "box" }>, r: Start): Layout[] => {
     const { w, h } = p;
-    if (p.fit && w !== undefined && h !== undefined) {
-      if (!isNumber(w) || !isNumber(h))
-        throw new CannotSettle(
-          "a scale inside a box whose size depends on a scale"
+    if (w !== undefined && h !== undefined) {
+      if (!isNumber(w) || !isNumber(h)) {
+        if (p.fit)
+          throw new CannotSettle(
+            "a scale inside a box whose size depends on a scale"
+          );
+      } else if (p.fit || heights !== "limited" || !fit) {
+        // Nothing around it sees more of it than its cost, so it is a solve like
+        // the whole. The least cost is also the least by the first terms alone.
+        const { depth } = r.at;
+        const key = `${p.a.id},${depth}`;
+        let found = search.boxes.get(key);
+        if (found === undefined) {
+          found = solve(p.a, {
+            room: Math.min(w, p.room ?? Infinity),
+            tall: h,
+            fit: p.fit,
+            minimize: given.minimize,
+            depth: depth + 1,
+            root: false,
+          });
+          search.boxes.set(key, found);
+          search.steps += found.steps;
+          search.frontier = Math.max(search.frontier, found.frontier);
+        }
+        const { picks, cost: all } = found;
+        const n = given.minimize.length;
+        const charged =
+          ties === "none"
+            ? all.slice(0, cost.length)
+            : ties === "order"
+              ? all.slice(0, n + 1)
+              : all;
+        const half = h / 2;
+        const taken = leaf(w, h, { picks: [...picks] });
+        return onRange(0, Infinity, () =>
+          thing(r, w, half, half, charged, taken)
         );
-      // Nothing around it sees more of it than its cost, so it is a solve like
-      // the whole.
-      const { depth } = r.at;
-      const key = `${p.id},${depth}`;
-      let found = solved.get(key);
-      if (found === undefined) {
-        found = solve(p.a, {
-          room: Math.min(w, p.room ?? Infinity),
-          tall: h,
-          fit: true,
-          cost,
-          depth: depth + 1,
-          root: false,
-        });
-        solved.set(key, found);
-        steps += found.steps;
       }
-      const { picks, cost: charged } = found;
-      const half = h / 2;
-      const taken = leaf(w, h, { picks: [...picks] });
-      return onRange(0, Infinity, () =>
-        thing(r, w, half, half, charged, taken)
-      );
     }
     const fromZero =
       p.fit === true || p.w !== undefined || p.room !== undefined;
     const most = p.room ?? Infinity;
-    const given = p.w ?? (p.fit ? minus(r.room, r.end) : r.room);
-    if (p.fit && !isNumber(given))
+    const offered = p.w ?? (p.fit ? minus(r.room, r.end) : r.room);
+    if (p.fit && !isNumber(offered))
       throw new CannotSettle(
         "a scale inside a box whose size depends on a scale"
       );
     const start = fromZero
       ? startOf(
           0,
-          isNumber(given) ? Math.min(given, most) : given,
-          r.at.depth + 1
+          isNumber(offered) ? Math.min(offered, most) : offered,
+          r.at.depth + 1,
+          readsIn(p, r, true)
         )
-      : startOf(r.end, r.room, r.at.depth + 1);
+      : startOf(r.end, r.room, r.at.depth + 1, readsIn(p, r, false));
     const insides = layoutsOf(p.a, start, true).flatMap((m) =>
       onRange(m.lo, m.hi, () => sizeOf(m, fromZero ? 0 : r.end))
     );
@@ -790,7 +1229,7 @@ function solveOnce(
       const done = (): Unranged => {
         const { up, down, width, cost } = finished(q, {
           fit: p.fit,
-          most: given,
+          most: offered,
           room: p.w ?? p.room,
           tall: p.h,
           counted: p.counted || p.fit || p.h !== undefined,
@@ -922,36 +1361,17 @@ function solveOnce(
             trace: p,
           };
         });
-      case "beside": {
-        const { left, room, depth, ends } = r.at;
-        const followed = ends
-          ? (r.at.followed ??= placeAt(left, room, depth, false))
-          : r.at;
-        const out: Layout[] = [];
-        for (const a of layoutsOf(p.a, { ...r, at: followed }, false)) {
-          const next: Start = {
-            end: a.end,
-            gaps: a.gaps,
-            least: a.least,
-            prev: a.prev,
-            room: r.room,
-            at: r.at,
-          };
-          for (const b of layoutsOf(p.b, next, true)) {
-            const lo = Math.max(a.lo, b.lo);
-            const hi = Math.min(a.hi, b.hi);
-            // A range can be one scale: the two just fit there.
-            if (hi >= lo) onRange(lo, hi, () => join(a, b), out);
-          }
-        }
-        return out;
-      }
+      case "beside":
+        return inTurn(p, r);
       case "choose":
         return p.parts.flatMap((q) => layoutsOf(q, r, false));
       case "edge":
         return layoutsOf(
           p.a,
-          { ...r, at: placeAt(r.end, r.room, r.at.depth, r.at.ends) },
+          {
+            ...r,
+            at: placeAt(r.end, r.room, r.at.depth, r.at.ends, r.at.reads),
+          },
           false
         );
       case "box":
@@ -961,13 +1381,25 @@ function solveOnce(
 
   // Raise the budget until some layout is within it. What it turned away then
   // costs more than that layout.
-  budget = knows.budgeted ? 0 : Infinity;
+  // The least height is far from 0, and its charge needs no such search.
+  budget = knows.budgeted && heights !== 0 ? (most ?? 0) : Infinity;
+  const reads: Reads = {
+    right: knows.width || fit ? ALL : undefined,
+    end: ALL,
+    height:
+      typeof heights === "number"
+        ? "charged"
+        : knows.height || tall !== undefined || fit
+          ? "rows"
+          : "none",
+  };
   for (;;) {
     places = new Map();
     refused = Infinity;
-    const start = startOf(0, room, depth);
-    workOut(root, start);
-    let best: { cost: number[]; m: Layout; scale?: number } | undefined;
+    const start = startOf(0, room, depth, reads);
+    let best:
+      | { cost: number[]; m: Layout; height: number; scale?: number }
+      | undefined;
     for (const m of layoutsOf(root, start, true)) {
       for (const q of onRange(m.lo, m.hi, () => sizeOf(m, 0)))
         for (const f of onRange(q.lo, q.hi, () =>
@@ -981,6 +1413,10 @@ function solveOnce(
           })
         )) {
           const total = f.cost.map((c) => lenAt(c, f.lo));
+          const last = lenAt(plus(f.up, f.down), f.lo);
+          if (typeof heights === "number")
+            total[heights] =
+              (total[heights] ?? 0) + last - lenAt(m.between, f.lo);
           if ((total[0] ?? 0) > budget + 1e-9) {
             refused = Math.min(refused, total[0]);
             continue;
@@ -989,10 +1425,12 @@ function solveOnce(
             best = {
               cost: total,
               m,
+              height: last,
               scale: f.scale === undefined ? undefined : lenAt(f.scale, f.lo),
             };
         }
     }
+    if (best === undefined && most !== undefined) return undefined;
     if (best === undefined && refused < Infinity) {
       budget = Math.max(2 * refused, 4 * budget);
       continue;
@@ -1004,11 +1442,46 @@ function solveOnce(
         { length: cost.length + 2 },
         (_, i) => best.cost[i] ?? 0
       ),
-      steps,
+      height: best.height,
       scale: best.scale,
     };
   }
 }
+
+/** How wide `p` is at least before it can start a new row. */
+const leastStart = (p: Part): number =>
+  p.t === "leaf"
+    ? isNumber(p.w)
+      ? p.w
+      : 0
+    : p.t === "beside" || p.t === "edge"
+      ? leastStart(p.a)
+      : p.t === "choose"
+        ? Math.min(...p.parts.map(leastStart))
+        : 0;
+
+/** At most how high a row of things in `p` is: the most above the line of a
+ *  row and the most below it. A box is as high as what is in it, which is not
+ *  known yet, unless it has a height. */
+function tallestIn(p: Part): number {
+  let [above, below] = [0, 0];
+  for (const q of everyPart(p)) {
+    if (q.t !== "leaf" && q.t !== "box") continue;
+    if (q.h === undefined) return Infinity;
+    const up = (q.t === "leaf" ? q.above : undefined) ?? times(0.5, q.h);
+    const down = minus(q.h, up);
+    if (!isNumber(up) || !isNumber(down)) return Infinity;
+    above = Math.max(above, up);
+    below = Math.max(below, down);
+  }
+  return above + below;
+}
+
+/** Whether `p` starts with a new row. */
+const startsRow = (p: Part): boolean =>
+  p.t === "br" || (p.t === "beside" && startsRow(p.a));
+
+const noCharge = () => 0;
 
 const nameOf = (f: Len): string => (isNumber(f) ? `${f}` : `${f.k}s${f.b}`);
 

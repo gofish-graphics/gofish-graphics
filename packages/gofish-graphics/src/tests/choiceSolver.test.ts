@@ -70,7 +70,7 @@ console.log("\n# rows inside rows, against every way to break them");
     const fitting = every(t).filter(([w]) => w <= room);
     if (fitting.length === 0) continue;
     fit++;
-    const { cost } = solve(partOf(t), { room, cost: Cost.defaultCost() });
+    const { cost } = solve(partOf(t), { room, minimize: Cost.defaultCost() });
     if (cost[0] === 0 && cost[3] === Math.min(...fitting.map(([, n]) => n)))
       right++;
   }
@@ -99,7 +99,7 @@ console.log("\n# labels in bars or after them, against every pick");
     const { cost, picks } = solve(column(parts), {
       room,
       fit: true,
-      cost: Cost.defaultCost(),
+      minimize: Cost.defaultCost(),
     });
     let best: number[] | undefined;
     for (let m = 0; m < 2 ** bars.length; m++) {
@@ -254,7 +254,10 @@ console.log("\n# random descriptions, against every pick");
           best = total;
       }
       // The whole is one more box, whose only row is the block's.
-      const got = solve(partOf(s), { room, cost: withoutOuterRow(cost) }).cost;
+      const got = solve(partOf(s), {
+        room,
+        minimize: withoutOuterRow(cost),
+      }).cost;
       if (best!.every((c, k) => near(c, got[k]))) right++;
       else if (right === i) console.error(JSON.stringify(s), room, got, best);
     }
@@ -318,7 +321,7 @@ console.log("\n# a justified paragraph");
       ),
       {
         room: Number(width),
-        cost: [Cost.overflow(), Cost.badness({ ideal: 6.6 })],
+        minimize: [Cost.overflow(), Cost.badness({ ideal: 6.6 })],
       }
     );
     const lengths = [1];
@@ -336,11 +339,170 @@ console.log("\n# a justified paragraph");
   );
 }
 
+console.log("\n# a wrap in a height, against every way to break it");
+{
+  /** A word's width and its height above and below the line of its row. */
+  type Word = [width: number, above: number, below: number];
+  const wrapOf = (words: Word[], gap: number, scaled: boolean): Part => {
+    const size = (n: number) => (scaled ? line(n) : n);
+    return wrapped(
+      words.map(([w, a, b]) => leaf(size(w), size(a + b), { above: size(a) })),
+      () => ({ w: size(gap) }),
+      words.slice(1).map((_, i) => `${i}`)
+    );
+  };
+  /** The width of each row, and the height of all, for every set of breaks. */
+  const every = (words: Word[], gap: number) =>
+    Array.from({ length: 2 ** (words.length - 1) }, (_, breaks) => {
+      const rows: Word[] = [[...words[0]]];
+      words.slice(1).forEach(([w, a, b], i) => {
+        const last = rows[rows.length - 1];
+        if ((breaks >> i) & 1) rows.push([w, a, b]);
+        else {
+          last[0] += gap + w;
+          last[1] = Math.max(last[1], a);
+          last[2] = Math.max(last[2], b);
+        }
+      });
+      return {
+        widths: rows.map(([w]) => w),
+        high: rows.reduce((sum, [, a, b]) => sum + a + b, 0),
+      };
+    });
+  let [fixed, scaled, between] = [0, 0, 0];
+  for (let i = 0; i < 600; i++) {
+    const words = Array.from(
+      { length: 2 + upTo(8) },
+      (): Word => [1 + 9 * random(), 1 + upTo(3), upTo(3)]
+    );
+    const gap = random();
+    const room = 8 + 20 * random();
+    const all = every(words, gap);
+    // From too low for anything to high enough for all.
+    const tall = (1.1 * random() + 0.1) * Math.max(...all.map((x) => x.high));
+    /** The least of `charges`, the first compared first. */
+    const least = (charges: number[][]) =>
+      charges.reduce((p, q) => {
+        const k = p.findIndex((c, j) => !near(c, q[j]));
+        return k < 0 || p[k] < q[k] ? p : q;
+      });
+
+    // Short rows are best, so the best rows are high.
+    const square = { row: ({ end }: { end: number }) => end ** 2 };
+    const at = (limit: number) =>
+      least(
+        all.map(({ widths, high }) => [
+          widths.reduce((sum, w) => sum + Math.max(0, w - room), 0) +
+            Math.max(0, high - limit),
+          widths.reduce((sum, w) => sum + w ** 2, 0),
+        ])
+      );
+    const want = at(tall);
+    if (!near(want[1], at(Infinity)[1]) && near(want[0], at(Infinity)[0]))
+      between++;
+    const { cost } = solve(wrapOf(words, gap, false), {
+      room,
+      tall,
+      minimize: [Cost.overflow(), square],
+    });
+    if (want.every((c, k) => near(c, cost[k]))) fixed++;
+
+    const largest = least(
+      all.map(({ widths, high }) => [
+        -Math.min(room / Math.max(...widths), tall / high),
+        widths.length - 1,
+      ])
+    );
+    const found = solve(wrapOf(words, gap, true), {
+      room,
+      tall,
+      fit: true,
+      minimize: Cost.defaultCost(),
+    });
+    if (near(found.scale!, -largest[0]) && near(found.cost[3], largest[1]))
+      scaled++;
+  }
+  check(`the best rows, ${fixed} of 600`, fixed === 600);
+  check(`the height changes the best rows, ${between} times`, between > 50);
+  check(`the largest scale, ${scaled} of 600`, scaled === 600);
+}
+
+console.log("\n# the work grows with the parts, and not faster");
+{
+  const wordsOf = (n: number) => {
+    const next = seeded(5);
+    return Array.from({ length: n }, () => 6.6 * (1 + 8 * next()));
+  };
+  const wrapOf = (parts: Part[], gap: Parameters<typeof wrapped>[1]) =>
+    wrapped(
+      parts,
+      gap,
+      parts.slice(1).map((_, i) => `${i}`)
+    );
+  const paragraph = (n: number) =>
+    wrapOf(
+      wordsOf(n).map((w) => leaf(w, 15)),
+      () => ({ w: 3.3, loose: true })
+    );
+  const justified = [Cost.overflow(), Cost.badness({ ideal: 6.6 })];
+  const most = Cost.defaultCost();
+  // The boxes grow with the parts, so a row holds about as many of them.
+  const cases: Record<string, (n: number) => Parameters<typeof solve>> = {
+    "a justified paragraph": (n) => [
+      paragraph(n),
+      { room: 330, minimize: justified },
+    ],
+    "in a height it fits in": (n) => [
+      paragraph(n),
+      { room: 330, tall: 15 * n, minimize: justified },
+    ],
+    "in a height that is too low": (n) => [
+      paragraph(n),
+      { room: 330, tall: 40, minimize: justified },
+    ],
+    "words in rows": (n) => [
+      wrapOf(
+        wordsOf(n).map((w) => leaf(w, 15)),
+        () => ({ w: 4 })
+      ),
+      { room: 330, tall: 15 * n, minimize: most },
+    ],
+    "the largest type": (n) => [
+      wrapOf(
+        wordsOf(n).map((w) => leaf(line(w / 15), line(1.2))),
+        () => ({ w: line(0.3) })
+      ),
+      { room: 330, tall: 4 * n, fit: true, minimize: most },
+    ],
+    "a waffle": (n) => [
+      wrapOf(
+        Array.from({ length: n }, () => leaf(line(1), line(1))),
+        () => ({ w: 0 })
+      ),
+      { room: 360, tall: 3 * n, fit: true, minimize: most },
+    ],
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    const runs = [50, 100, 200, 400].map((n) => solve(...make(n)));
+    const steps = runs.map((r) => r.steps);
+    // How many scales are tried differs from one size to the next, so there
+    // the growth is taken over all of them.
+    const doublings = make(2)[1].fit
+      ? [Math.cbrt(steps[3] / steps[0])]
+      : steps.slice(1).map((s, i) => s / steps[i]);
+    check(
+      `${name}: ${steps.join(", ")} steps`,
+      doublings.every((d) => d <= 2.6) && runs.every((r) => r.frontier <= 4),
+      `${doublings}, frontiers ${runs.map((r) => r.frontier)}`
+    );
+  }
+}
+
 console.log("\n# ties, and what a term may not do");
 {
   const { picks } = solve(alternatives("a", [leaf(5), leaf(3), br()]), {
     room: 10,
-    cost: [Cost.overflow()],
+    minimize: [Cost.overflow()],
   });
   check("the earlier alternative on a tie", picks.get("a") === 0);
   let message = "";
@@ -348,7 +510,7 @@ console.log("\n# ties, and what a term may not do");
     solve(leaf(line(3)), {
       room: 10,
       fit: true,
-      cost: [{ row: ({ end }) => end ** 2 }],
+      minimize: [{ row: ({ end }) => end ** 2 }],
     });
   } catch (e) {
     message = (e as Error).message;

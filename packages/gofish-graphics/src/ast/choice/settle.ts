@@ -147,7 +147,10 @@ async function settleOne<R extends Finished>(
   let picks: ReadonlyMap<string, number>;
   try {
     described = describe(builds, roots as GoFishNode[], cost);
-    picks = solve(described.part, { ...described.given, cost }).picks;
+    picks = solve(described.part, {
+      ...described.given,
+      minimize: cost,
+    }).picks;
   } catch (e) {
     if (e instanceof CannotSettle) return undefined;
     throw e;
@@ -250,7 +253,14 @@ async function coverAll<R extends Finished>(
 /** What the solver is asked. */
 type Described = {
   part: Part;
-  given: { room: number; tall?: number; fit: boolean; depth: number };
+  given: {
+    room: number;
+    tall?: number;
+    fit: boolean;
+    /** About how large the scale will be. */
+    from?: number;
+    depth: number;
+  };
   /** Whether it has type as large as fits, whose measurements are those of
    *  its best rows, or of the rows `taken`. */
   ofType?: boolean;
@@ -292,7 +302,7 @@ function agrees(
   const off = (b: LaidOut) => {
     const taken = new Map(takenBy(b.line.decisions));
     const { part, given } = describedAs(taken);
-    const said = solve(taking(part, taken), { ...given, cost }).cost;
+    const said = solve(taking(part, taken), { ...given, minimize: cost }).cost;
     const is = charge(b);
     return is.map((c, i) => ({ is: c, by: c - (said[i] ?? 0) }));
   };
@@ -348,6 +358,7 @@ function describeFlow(
   /** Whether a part has a size in the scale of the box being described. */
   let scaled = false;
   let ofType = false;
+  let from: number | undefined;
   /** Whether something inside a node is chosen. */
   const decided = new Set<GoFishAST>();
   const decides = (n: GoFishAST): boolean => {
@@ -486,9 +497,12 @@ function describeFlow(
             room: room ?? Infinity,
             tall,
             fit: true,
-            cost,
+            // One pixel of type is one unit, so it is near this size.
+            from: at,
+            minimize: cost,
           }).scale! / at
       );
+      from = found.size;
       // What is left there does not let it grow, so it is not room.
       return wordsAt(found.size, found.size / found.growth);
     }
@@ -518,7 +532,7 @@ function describeFlow(
   const [w, h] = ([0, 1] as const).map((axis) =>
     less(givenTo(root, top, axis), around[axis] + outlines)
   );
-  const given = { room: w ?? Infinity, tall: h, fit: scaled };
+  const given = { room: w ?? Infinity, tall: h, fit: scaled, from };
   // The root is a box itself. One more around the same thing would only have
   // the solver keep layouts for how wide they are.
   return part.t === "box" &&
