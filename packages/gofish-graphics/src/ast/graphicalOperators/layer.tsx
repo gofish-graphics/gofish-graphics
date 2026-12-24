@@ -1974,15 +1974,18 @@ export const layer = createNodeOperatorSequential(
             mins[axis].push(domain[0]);
             maxs[axis].push(domain[1]);
           }
-          // A share of the scope around it (`w: fr(2)`) is the room it is
-          // given, however little of it the layer's children cover.
-          const sizes = ([0, 1] as const).map(
-            (axis) =>
-              node.fixedSize(axis) ??
-              (node.shareOf(axis) !== undefined && Number.isFinite(size[axis])
-                ? size[axis]
-                : undefined)
-          );
+          // A size in a scale, a share of the scope around it (`w: fr(2)`) or
+          // data, is what that scale draws it at, however little of it the
+          // layer's children cover.
+          const sizes = ([0, 1] as const).map((axis) => {
+            const fixed = node.fixedSize(axis);
+            if (typeof fixed === "number") return fixed;
+            const inScale =
+              fixed !== undefined || node.shareOf(axis) !== undefined;
+            return inScale && Number.isFinite(size[axis])
+              ? size[axis]
+              : undefined;
+          });
           const hull = ([0, 1] as const).map((axis) => {
             const lo = foldFinite(mins[axis], Math.min);
             const hi = foldFinite(maxs[axis], Math.max);
