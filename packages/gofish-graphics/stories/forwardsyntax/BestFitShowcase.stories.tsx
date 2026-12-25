@@ -363,15 +363,17 @@ const print = (e: any, after = ""): any =>
           ])
         ),
       ]);
-const timings = chart([program], {
-  legend: { title: "ms" },
-  scales: {
-    continuous: { color: Color.gradient(["#fff5e6", "#fdc68a", "#f0764f"]) },
+const timings = layer(
+  {
+    scales: {
+      continuous: { color: Color.gradient(["#fff5e6", "#fdc68a", "#f0764f"]) },
+    },
   },
-}).mark(print(program));
+  [print(program)]
+);
 const showCode = (w: number, h: number) => () => {
   const container = initializeContainer();
-  timings.render(container, { w, h });
+  timings.render(container, { w, h, legend: { title: "ms" } });
   return container;
 };
 export const CodeWide: StoryObj = { render: showCode(900, 170) };
@@ -386,7 +388,7 @@ export const CodeMedium: StoryObj = {
   },
   render: () => {
     const container = initializeContainer();
-    timings.render(container, { w: 590, h: 258 });
+    timings.render(container, { w: 590, h: 258, legend: { title: "ms" } });
     return container;
   },
 };
