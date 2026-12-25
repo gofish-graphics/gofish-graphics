@@ -455,9 +455,10 @@ console.log(
   const meta = { kind: "root" as const, rootKey: "t", axis: 1 as const };
   const space = CONTINUOUS(interval(0, 10), "none");
   // No session: a fit that warned would find nowhere to put it, so a node
-  // with none stands in.
+  // with none stands in, of parts that are drawn in the scale.
   const node = {
     tryGetRenderSession: () => undefined,
+    drawsInScale: () => true,
   } as unknown as GoFishNode;
   const fitIn = (claim: Pwl.Value, px: number, limit: boolean) =>
     scopes.fit(meta, node, space, Extent(claim), { px, limit, unit: PIXEL })!;
