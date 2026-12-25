@@ -407,9 +407,7 @@ def _diagram(fingers, barre):
     ]
     if barre:
         y = (barre - 0.5) * FRETS - 1
-        marks.append(
-            rect(x=-2.5, y=y, w=3 * STRINGS + 6, h=3.5, rx=1.75, fill=ACCENT)
-        )
+        marks.append(rect(x=-2.5, y=y, w=3 * STRINGS + 6, h=3.5, rx=1.75, fill=ACCENT))
     for i, f in enumerate(fingers):
         if f > 0 and f != barre:
             cy = (f - 0.5) * FRETS + 0.5
@@ -634,7 +632,10 @@ def _legend():
     gray = "#6b645d"
     species = [
         spread(
-            [image(href=_fish(color), w=20, h=10), text(text=name, font=font, fill=gray)],
+            [
+                image(href=_fish(color), w=20, h=10),
+                text(text=name, font=font, fill=gray),
+            ],
             dir="x",
             spacing=4,
             alignment="middle",
