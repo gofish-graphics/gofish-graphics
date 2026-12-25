@@ -446,11 +446,15 @@ export const WeekdayTemperature: StoryObj<Args> = {
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(typed(weather, { values: { date: Unit.time() } }), {
-      axes: true,
-      w: args.w,
-      h: args.h,
-    })
+    chart(
+      typed(weather, {
+        values: {
+          date: Unit.time(),
+          temp_max: { name: "Max temperature", unit: Unit("°C") },
+        },
+      }),
+      { axes: true, w: args.w, h: args.h }
+    )
       .flow(spread({ by: field("date").bin(Calendar.weekday), dir: "x" }))
       .mark(
         layer([

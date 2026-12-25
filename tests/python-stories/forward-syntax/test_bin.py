@@ -233,7 +233,18 @@ def story_month_bars_product_true_widths():
 
 def story_weekday_temperature():
     return (
-        chart(typed(WEATHER, values={"date": Unit.time()}), axes=True, w=420, h=220)
+        chart(
+            typed(
+                WEATHER,
+                values={
+                    "date": Unit.time(),
+                    "temp_max": {"name": "Max temperature", "unit": Unit("°C")},
+                },
+            ),
+            axes=True,
+            w=420,
+            h=220,
+        )
         .flow(spread(by=field("date").bin(Calendar.weekday), dir="x"))
         .mark(
             layer(
