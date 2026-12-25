@@ -433,7 +433,14 @@ export class ScopeRegistry {
     const sigma =
       scope?.sigma ??
       (forms
-        ? room(Pwl.fill(forms.plot.width, plot, roundingIn(slot)) ?? 0)
+        ? room(
+            Pwl.fill(
+              forms.plot.width,
+              plot,
+              roundingIn(slot),
+              node.drawsInScale(meta.axis)
+            ) ?? 0
+          )
         : 0);
     const [start, end] = forms ? reachPast(forms, sigma) : [0, 0];
     // Its own size, whatever its content claims (`fit`), and what its
@@ -578,7 +585,8 @@ export class ScopeRegistry {
    * they are, else, where they need more than
    * the slot, the σ at which the part of the claim that grows with σ,
    * alone, fills the slot (`Pwl.rising`), as if the fixed parts took no
-   * room, and the layout warns once, at `node` (`fixedOverflow`). A claim
+   * room, or 0 where nothing drawn grows with it
+   * (`GoFishNode.drawsInScale`), and the layout warns once, at `node` (`fixedOverflow`). A claim
    * with no σ in it that is larger than its slot warns the same way, and
    * gets no scope.
    *
@@ -627,7 +635,9 @@ export class ScopeRegistry {
       // No σ solves the claim in the slot: the rest of the one rule
       // (`Pwl.fill`, whose first step `solveScope` just took). Its solve
       // runs again only here, where it failed.
-      const sigma = maps ? Pwl.fill(claim.width, px, rounding) : undefined;
+      const sigma = maps
+        ? Pwl.fill(claim.width, px, rounding, node.drawsInScale(meta.axis))
+        : undefined;
       if (sigma !== undefined) scope = this.scopeAt(meta, space, claim, sigma);
     }
     // The box holds the claim: the slot, or the claim at its σ where that

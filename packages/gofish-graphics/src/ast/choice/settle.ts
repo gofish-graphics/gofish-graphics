@@ -44,6 +44,7 @@ import {
   fitsOf,
   givenTo,
   inOneScale,
+  isRows,
   isSolve,
   labelBoxOf,
   plotGivenTo,
@@ -558,9 +559,10 @@ function describeFlow(
     (size, axis) => size ?? (fits[axis] && DEFAULT_CANVAS_SIZE - outlines)
   );
   const given = { room, tall, fit: scaled, from };
-  // The root is a box itself. One more around the same thing would only have
-  // the solver keep layouts for how wide they are.
-  return part.t === "box" &&
+  // The root is a box itself. One more around rows would only have the solver
+  // keep layouts for how wide they are.
+  return isRows(root, top) &&
+    part.t === "box" &&
     part.w === undefined &&
     part.h === undefined &&
     part.room === undefined

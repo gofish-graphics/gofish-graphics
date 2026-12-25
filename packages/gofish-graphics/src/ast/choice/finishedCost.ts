@@ -17,7 +17,7 @@ import type { LayoutWarning } from "../layoutWarnings";
 import { chosenPastMarks } from "./chosenLabel";
 import { scalesWithSigma, type Extent } from "../extent";
 import type { Charge, Cost, CostBox, Score, Seen, SeenRow } from "./cost";
-import { chargeSeen, defaultCost, FITS } from "./cost";
+import { chargeSeen, defaultCost, FITS, overflow } from "./cost";
 import { WHOLE, type Straightline } from "./firstFit";
 import { wrapWidth } from "./wrap";
 import { collectLabelBoxes, overflowOf, overlapOf } from "./score";
@@ -199,33 +199,57 @@ function chargesOf(
   top: GoFishNode,
   cost: Cost
 ): number[] {
-  const box = boxOf(root, top);
-  // The pixels its size is past its room by.
-  const said =
-    Math.max(0, box.width - (box.room ?? Infinity)) +
-    Math.max(0, box.height - (box.tall ?? Infinity));
+  const box = {
+    ...boxOf(root, top),
+    root: true,
+    overlap: overlapOf(collectLabelBoxes(top)),
+  };
   const seen: Seen[] = [
-    ...seenIn(root, top, {
-      top: {
-        ...box,
-        root: true,
-        past: drawnPast(root, top, warnings, said),
-        overlap: overlapOf(collectLabelBoxes(top)),
-      },
-    }),
-    // The row a whole solve is.
-    {
-      rows: [{ width: box.width, gaps: 0, least: 0 }],
-      from: 0,
-      room: box.room,
-      depth: 0,
-    },
+    ...seenIn(root, top, { top: box }),
+    // The row a whole solve is, where it is not rows itself.
+    ...(isRows(root, top)
+      ? []
+      : [
+          {
+            rows: [{ width: box.width, gaps: 0, least: 0 }],
+            from: 0,
+            room: box.room,
+            depth: 0,
+          },
+        ]),
   ];
-  return chargeSeen(cost, seen, {
-    end: 0,
-    room: Infinity,
-    depth: 0,
-  }) as number[];
+  const charge = (by: Cost) =>
+    chargeSeen(by, seen, { end: 0, room: Infinity, depth: 0 }) as number[];
+  // Its rows and boxes say themselves how far they are past their room.
+  const [said] = charge([overflow()]);
+  const past = drawnPast(root, top, warnings, said);
+  // It is the first box seen.
+  const [first] = seen;
+  if ("box" in first) first.box.past = past;
+  return charge(cost);
+}
+
+/** Whether all a solve holds is the rows of one wrap or one spread, in the room
+ *  of the solve, whatever is chosen. Those rows then say how far it is past
+ *  that room. */
+export function isRows(root: GoFishNode, top: GoFishNode): boolean {
+  const content = top.dressedBox();
+  for (let n: GoFishAST = content; n instanceof GoFishNode; ) {
+    if (n.chosenBy?.some((d) => d.kind === "bestFit")) return false;
+    if (n.wrapRequest !== undefined) return roomOfWrap(n) === Infinity;
+    // A box with sizes of its own is a thing in a row.
+    if (
+      n !== content &&
+      (n.costBox !== undefined ||
+        givenTo(root, n, 0) !== undefined ||
+        givenTo(root, n, 1) !== undefined)
+    )
+      return false;
+    if (n.arrangement !== undefined) return true;
+    if (n.children.length !== 1) return false;
+    n = n.children[0];
+  }
+  return false;
 }
 
 /** The rows of a node that reads in rows. */
@@ -492,7 +516,7 @@ export function roomOfSolve(
 
 /** The pixels past its room that only a finished layout knows: a chosen label
  *  past the mark it is put in, and what the graphic draws past the render's
- *  size, less the pixels its own size already says (`said`). */
+ *  size, less the pixels its rows and boxes already say (`said`). */
 const drawnPast = (
   root: GoFishNode,
   top: GoFishNode,

@@ -4021,6 +4021,32 @@ export class GoFishNode {
   }
 
   /**
+   * Whether something drawn grows with the σ of what this node holds on
+   * `axis`: data, or a share a node fills. An `fr` gap, or a node of an `fr`
+   * size that draws nothing (a `blank`, a layer of nothing), is only room, so
+   * a scope of those alone has a σ of 0 where its fixed parts are longer than
+   * its slot (`Pwl.fill`).
+   */
+  public drawsInScale(axis: 0 | 1): boolean {
+    if (this.children.length === 0 || this.carriesData(axis)) return true;
+    return this.children.some(
+      (c) =>
+        c instanceof GoFishNode &&
+        scalesWithSigma(c.resolveExtent()[axis]) &&
+        (c.isShare(axis) ? !c.isRoom(axis) : c.drawsInScale(axis))
+    );
+  }
+
+  /** Whether this node is only room on `axis`: an `fr` that draws nothing. */
+  private isRoom(axis: 0 | 1): boolean {
+    return (
+      this.shareWeight(axis) !== undefined &&
+      this.children.length === 0 &&
+      (this.claimWalk !== undefined || this.isHidden())
+    );
+  }
+
+  /**
    * Whether this node's σ on `axis` is the size of a share (#493 piece 3).
    * σ is the one free variable of the scope this node is in (the nearest
    * {@link isScope}, or the root). When nothing in the scope is

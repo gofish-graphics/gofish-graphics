@@ -446,7 +446,8 @@ out in a node's own size) picks σ: where the claim's fixed parts fill the canva
 rounding (`Pwl.overflows`), the largest at which the claim is no longer than
 they are, else, where they are larger than the canvas, the
 σ solved from the part of the claim that grows with σ (`Pwl.rising`), so the
-data fills the canvas as if the fixed parts took no room, the fixed parts
+data fills the canvas as if the fixed parts took no room, or 0 where only gaps and
+blanks grow with it, the fixed parts
 overflow, and the fit warns (see [Layout warnings](#layout-warnings)). The
 same fit, with the same rule, serves a layer with a size of its own and a
 coord boundary. Next to σ, the fit returns the box it laid the claim out in

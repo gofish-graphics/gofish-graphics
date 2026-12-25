@@ -718,7 +718,10 @@ first rows are the full ones. A chart or a layer that states `minimize` is the r
 of a solve (`Straightline.solving`): its decisions are settled by its own terms. The
 solve around it cannot change them, but its cost counts all that is drawn there, rows
 and boxes alike (`seenIn`). So a solve inside another with the same terms, in a room
-that does not depend on the choices, picks what the outer one would. A solve is known across builds by its place, as a
+that does not depend on the choices, picks what the outer one would. All that a solve
+draws is one more row, in the room of the solve, unless it is the rows of a wrap or a
+spread (`isRows`): those say themselves how far they are past that room, and a pixel is
+charged once. A solve is known across builds by its place, as a
 decision is.
 
 A term is charged for a box with its scale (`scaleOf`) and its room. `Cost.shrink()`

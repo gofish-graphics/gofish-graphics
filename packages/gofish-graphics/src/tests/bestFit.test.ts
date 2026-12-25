@@ -1951,6 +1951,73 @@ console.log("\n# loose gaps and slack");
       slack: Slack.even(),
     })
   );
+  {
+    // 44 px of a row that needs 72 px: no room is left, so no slack moves it.
+    const all = [Slack.start(), Slack.even(), Slack.center(), Slack.end()];
+    const { value } = await quietly(() =>
+      Promise.all(all.map((slack) => starts({ w: 44, slack })))
+    );
+    check(
+      "a row too wide for its room has no slack",
+      value.every((s) => s === "0,16,42"),
+      value
+    );
+  }
+  for (const slack of [
+    Slack.start(),
+    Slack.even(),
+    Slack.center(),
+    Slack.end(),
+  ]) {
+    // One block is wider than the room. The solver and the list of all the
+    // layouts charge its 4 px once, in a height that fits the rows or not.
+    const spec = () =>
+      layer({ w: 100 }, [
+        spread(
+          { dir: "x", spacing: atLeast(4), slack, wrap: true },
+          [40, 40, 104, 40, 40, 40].map((w) => rect({ w, h: 20 }))
+        ),
+      ]);
+    for (const [h, over] of [
+      [200, 4],
+      [20, 64],
+    ]) {
+      const { value, warned } = await quietly(async () => [
+        await costOf(spec(), 100, h),
+        await costOf(spec(), 100, h, false),
+      ]);
+      const layouts = await quietly(() =>
+        layoutsOf(() => draw(spec(), 100, h))
+      );
+      check(
+        `${slack.kind}: a row past its room in ${h} px is settled by the solver`,
+        near(value[0][0], over) &&
+          compareCharges(value[0], value[1]) === 0 &&
+          layouts.value <= 4,
+        [value, layouts.value, warned]
+      );
+    }
+  }
+  {
+    // More blocks than are listed, so the solver settles them or it warns.
+    const { warned } = await quietly(() =>
+      draw(
+        spread(
+          { dir: "x", spacing: atLeast(4), slack: Slack.even(), wrap: true },
+          Array.from({ length: 30 }, (_, i) =>
+            rect({ w: i === 9 ? 104 : 40, h: 20 })
+          )
+        ),
+        100,
+        40
+      )
+    );
+    check(
+      "30 blocks too tall and one too wide are not listed",
+      !warned.some((m) => m.includes("straightline specs")),
+      warned
+    );
+  }
   const down = async (slack: Slack.Slack) =>
     rects(await draw(three({ dir: "y", w: undefined, h: 100, slack })))
       .map((r) => Math.round(r.y!))

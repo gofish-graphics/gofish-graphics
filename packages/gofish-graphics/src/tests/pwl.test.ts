@@ -245,6 +245,11 @@ console.log("# pwl: fill, the one rule for a claim in its slot");
       Pwl.fill(affine(10, 150), 100, 0.5) === 10
   );
   ok(
+    "where nothing drawn grows, fixed parts past the slot leave σ = 0",
+    Pwl.fill(affine(10, 150), 100, 0.5, false) === 0 &&
+      Pwl.fill(affine(10, 50), 100, 0.5, false) === 5
+  );
+  ok(
     "the tolerance is the same in a small slot, and is the caller's to set",
     Pwl.fill(affine(10, 20.3), 20, 0.5) === 0 &&
       Pwl.fill(affine(10, 6.5), 6.28, 0.03) === 0.628,

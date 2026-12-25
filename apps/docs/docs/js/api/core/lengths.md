@@ -82,7 +82,8 @@ is one length on both. It is then as large as fits on both axes, as a data size
 is, and does not stretch to fill its row.
 
 A length has no content minimum. When fixed parts and gaps are larger than
-their room, the layout warns that they overflow.
+their room, the layout warns that they overflow. No room is left for `fr` gaps
+between parts in pixels, so they are 0.
 
 The layout also warns when:
 

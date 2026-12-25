@@ -1671,7 +1671,8 @@ size).
 A gap of `atLeast(n)` claims `n` pixels, as a fixed gap does. With
 `slack: Slack.even()` it claims `kσ + n`, so the σ of the spread is the room each
 gap gets past its least. `Slack.start()`, `center()` and `end()` are blanks of
-`fr` around the children, so they need no rule of their own.
+`fr` around the children, so they need no rule of their own. A row whose fixed parts
+are longer than its room has no room left, so σ is 0 and all four draw it alike.
 
 An `fr` fills whatever room it is given: a group longer than its shares come to
 divides its length among them, and on the edge of a mark `fr(1)` is the whole edge,

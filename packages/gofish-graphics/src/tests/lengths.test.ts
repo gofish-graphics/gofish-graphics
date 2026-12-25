@@ -128,6 +128,29 @@ async function main() {
     );
   }
 
+  console.log("\n# what fixed parts longer than their room leave");
+  {
+    const starts = async (spacing: any, middle?: any) => {
+      let dl: any;
+      await warningsOf(async () => {
+        dl = await spread({ dir: "x", w: 100, spacing }, [
+          rect({ w: 60, h: 20 }),
+          ...(middle ? [middle] : []),
+          rect({ w: 60, h: 20 }),
+        ]).toDisplayList({});
+        return dl;
+      });
+      return rectsOf(dl).map((r: any) => [r.x, r.w]);
+    };
+    const gaps = await starts(fr(1));
+    check("no room, so an fr gap is 0", close(gaps[1][0], 60), gaps);
+    const blanks = await starts(4, layer({ w: fr(1), h: 0 }, []));
+    check("an empty fr as well", close(blanks[1][0], 68), blanks);
+    // A box is drawn, so it is as if the fixed parts took no room, as a bar is.
+    const boxes = await starts(4, rect({ w: fr(1), h: 20 }));
+    check("a drawn fr is not 0", close(boxes[1][1], 100), boxes);
+  }
+
   console.log("\n# a sidebar and two fr charts share the room left");
   {
     const dl = await spread({ dir: "x", spacing: 10 }, [

@@ -451,7 +451,9 @@ export const overflows = (
  *      that grows beside them.
  *   3. Else, where its fixed parts are longer than the slot, the σ at which
  *      the part of `v` that grows with σ alone fills it ({@link rising}):
- *      `v` drawn as if its fixed parts took no room.
+ *      `v` drawn as if its fixed parts took no room. Where nothing that grows
+ *      is drawn (`drawn` is false: loose gaps, the blanks of a `Slack`), σ = 0:
+ *      it is the room left over, and none is.
  *
  * Undefined when none of these does (a claim that does not grow and is
  * shorter than the slot).
@@ -459,13 +461,15 @@ export const overflows = (
 export const fill = (
   v: Value,
   target: number,
-  rounding: number
+  rounding: number,
+  drawn = true
 ): number | undefined => {
   const sigma = solve(v, target);
   if (sigma !== undefined) return sigma;
   const fixed = at(v, 0);
   if (fixed >= target && !overflows(fixed, target, rounding))
     return solve(v, fixed) ?? 0;
+  if (!drawn && fixed > target) return 0;
   const grows = rising(v);
   return grows && solve(grows, target);
 };
