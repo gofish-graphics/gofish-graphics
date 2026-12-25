@@ -3,7 +3,7 @@
 import math
 from datetime import datetime, timedelta, timezone
 
-from gofish import chart, rect, field, spread, stack, partition, table, Unit, Calendar, Binning, Color, typed
+from gofish import chart, rect, field, layer, scatter, spread, stack, partition, table, Unit, Calendar, Binning, Color, typed
 from python_stories.data import SEATTLE_WEATHER
 
 # Seventy-two movie ratings from 1 to 9.5, none from 2 to 2.5: a hump around
@@ -235,7 +235,16 @@ def story_weekday_temperature():
     return (
         chart(typed(WEATHER, values={"date": Unit.time()}), axes=True, w=420, h=220)
         .flow(spread(by=field("date").bin(Calendar.weekday), dir="x"))
-        .mark(rect(h=field("temp_max").mean(), fill="steelblue")),
+        .mark(
+            layer(
+                [
+                    chart()
+                    .flow(scatter(y="temp_max"))
+                    .mark(rect(h=1, fill="steelblue", opacity=0.25)),
+                    rect(cy=field("temp_max").mean(), h=3, fill="#333"),
+                ]
+            )
+        ),
         {},
     )
 
