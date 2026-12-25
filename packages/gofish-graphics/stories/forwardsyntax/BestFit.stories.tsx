@@ -180,7 +180,7 @@ export const InsideLabelsNarrow: StoryObj = {
 
 // ─── A waffle with the largest cells ─────────────────────────────────────
 // A cell is a square one `fr` wide, and the wrap finds the largest `fr` at
-// which the rows fit.
+// which the rows fit. The `inset` draws the cells 1 px apart.
 
 const waffleFish = [
   { species: "Bluegill", count: 31 },
@@ -194,13 +194,9 @@ const waffle = () =>
       spread({ dir: "x", spacing: 0, wrap: true })
     )
     .mark(
-      rect({
-        w: fr(1),
-        aspectRatio: 1,
-        fill: "species",
-        stroke: "white",
-        strokeWidth: 1,
-      })
+      layer({ w: fr(1), aspectRatio: 1 }, [
+        rect({ fill: "species", inset: 0.5 }),
+      ])
     );
 
 export const WaffleWide: StoryObj = { render: show(waffle, 360, 180) };
@@ -209,7 +205,8 @@ export const WaffleShort: StoryObj = { render: show(waffle, 420, 80) };
 
 // ─── A waffle with a number axis ─────────────────────────────────────────
 // A cell is `cols` counts tall, because its row holds `cols` cells. The rows
-// stack like any bar, so the y axis is the usual one.
+// stack like any bar, so the y axis is the usual one. An `inset` is only drawn,
+// so the cells stay on the axis.
 
 const waffleAxis = (cols: number) =>
   chart(seafood, { axes: true })
@@ -220,13 +217,9 @@ const waffleAxis = (cols: number) =>
       stack({ dir: "x", axes: false })
     )
     .mark(
-      rect({
-        h: datum(cols),
-        aspectRatio: 1,
-        fill: "species",
-        stroke: "white",
-        strokeWidth: 1,
-      })
+      layer({ h: datum(cols), aspectRatio: 1 }, [
+        rect({ fill: "species", inset: 0.5 }),
+      ])
     );
 const waffleAxisFit = () =>
   layer([firstFit([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1], waffleAxis)]);

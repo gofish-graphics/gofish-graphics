@@ -1475,39 +1475,11 @@ export const layer = createNodeOperatorSequential(
             !dressingChildren[axis].has(i) &&
             !inkChildren[axis].has(i) &&
             !(ring && i > 0);
-          // A child that fills its room fills it with its box, so the room
-          // is less the outline it draws past the box, where its claim
-          // counted that outline (`GoFishNode.claimedOverhang`). A child
-          // with no claim there, such as a rect over the whole canvas, keeps
-          // its box in the room and its outline centered on the edge. An axis
-          // with no room (an unsized render) stays without one.
-          const boxRoom = (i: number, axis: 0 | 1, given: number) => {
-            const c = node.children[i];
-            const outline = c instanceof GoFishNode ? c.claimedOverhang : 0;
-            return outline === 0 ||
-              !Number.isFinite(given) ||
-              (c as GoFishNode).resolveExtent()[axis] === undefined
-              ? given
-              : room(given - 2 * outline);
-          };
-          // The room to give child `i` for its box to be `box` long, where a
-          // nest, a cell or a span states the box: its claim reaches past its
-          // box by the outlines drawn in it, at any depth, and it takes them
-          // off the room it is given.
-          const roomForBox = (i: number, axis: 0 | 1, box: number) => {
-            const f = node._claimMemo.plans[axis]?.forms[i];
-            if (f === undefined) return boxRoom(i, axis, box);
-            const [start, end] = reachPast(
-              { whole: f.whole, plot: f.box },
-              sigmaOf(axis)
-            );
-            return boxRoom(i, axis, box + start + end);
-          };
           // The room this layer proposes child `i` on `axis`: what the
           // dressing leaves (`plotRooms`) for a part of its plot, and its
           // whole room for anything else.
           const roomOf = (i: number, axis: 0 | 1) =>
-            boxRoom(i, axis, inPlot(i, axis) ? plotRooms[axis] : size[axis]);
+            inPlot(i, axis) ? plotRooms[axis] : size[axis];
 
           // The room of each member of a chain along `axis` that has no size
           // of its own (#1257): its need (its claim at the σ this layer hands
@@ -1579,11 +1551,7 @@ export const layer = createNodeOperatorSequential(
                 if (!rooms.has(child))
                   rooms.set(
                     child,
-                    boxRoom(
-                      child,
-                      axis,
-                      need(child) + (total > 0 ? (slack * weight) / total : 0)
-                    )
+                    need(child) + (total > 0 ? (slack * weight) / total : 0)
                   );
             }
             const plot = node._claimMemo.plans[axis]?.plotWhole ?? whole;
@@ -1593,16 +1561,12 @@ export const layer = createNodeOperatorSequential(
             for (const i of overlaid)
               rooms.set(
                 i,
-                boxRoom(
-                  i,
-                  axis,
-                  room(
-                    plotRooms[axis] +
-                      descentOf(
-                        (node.children[i] as GoFishNode).resolveExtent()[axis]
-                      ) -
-                      plotDescent
-                  )
+                room(
+                  plotRooms[axis] +
+                    descentOf(
+                      (node.children[i] as GoFishNode).resolveExtent()[axis]
+                    ) -
+                    plotDescent
                 )
               );
             return rooms;
@@ -1631,23 +1595,19 @@ export const layer = createNodeOperatorSequential(
             ];
             // A ring's content is part of its plot, so it is proposed what
             // the chrome leaves of the ring's room (`plotRooms`).
-            const forBox = (axis: 0 | 1, box: number) =>
-              roomForBox(i, axis, box);
             const proposal = childLayoutSizeProposal(
               childKey,
               [roomOf(i, 0), roomOf(i, 1)],
               gridCellByKey,
               spanByKey,
               own,
-              shape,
-              forBox
+              shape
             );
             const nestEdges = layoutPlan.nestPlan?.byDerived.get(i);
             const layoutSize = applyNestLayoutProposal(
               proposal.size,
               nestEdges,
-              childPlaceables,
-              forBox
+              childPlaceables
             );
             const dressed = i === 0 && ring;
             // The shape travels with the room it was proposed with: a room

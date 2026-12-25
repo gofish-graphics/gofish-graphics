@@ -1666,22 +1666,16 @@ have a minimum size, such as a spread operator where even if the shapes
 have 0 size, the spacing between the shapes yields some minimum overall
 size).
 
-### Loose gaps and shares with an outline
+### Loose gaps and shares
 
 A gap of `atLeast(n)` claims `n` pixels, as a fixed gap does. With
 `slack: Slack.even()` it claims `kσ + n`, so the σ of the spread is the room each
 gap gets past its least. `Slack.start()`, `center()` and `end()` are blanks of
 `fr` around the children, so they need no rule of their own.
 
-The outlines at the ends of a row take room, so σ is solved for what is left. The
-claim of a box counts its outline, so the room its parent proposes from that claim
-has the outline in it, and the box is given the room less its outline (`boxRoom` in
-`graphicalOperators/layer.tsx`), along a row and across it. So boxes with a stroke
-that fill their room draw nothing past it, whether they are sized with `fr` or have
-no size. A nest, a table's cell and a span state a box and not a room, so the outlines
-drawn in the child are added to it first (`roomForBox`). An `fr` still fills whatever
-room it is given: a group longer than its shares come to divides its length among them,
-and on the edge of a mark `fr(1)` is the whole edge, whatever scale is handed down.
+An `fr` fills whatever room it is given: a group longer than its shares come to
+divides its length among them, and on the edge of a mark `fr(1)` is the whole edge,
+whatever scale is handed down.
 
 An `fr` and a data size claim the same thing, `kσ` of a scope. They may differ only in
 what their scope is: a row divides its own room among its `fr` parts, and a data size

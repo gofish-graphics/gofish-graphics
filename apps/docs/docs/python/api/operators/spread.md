@@ -88,7 +88,7 @@ each row instead. The rows are under each other with no gap.
         derive(lambda rows: [u for d in rows for u in repeat(d, "count")]),
         spread(dir="x", spacing=0, wrap=True),
     )
-    .mark(rect(w=fr(1), aspect_ratio=1, fill="species", stroke="white", stroke_width=1))
+    .mark(layer([rect(fill="species", inset=0.5)], w=fr(1), aspect_ratio=1))
     .render(w=400, h=160)
 )
 ```

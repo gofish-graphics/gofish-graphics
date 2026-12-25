@@ -92,13 +92,9 @@ gf.chart([
     gf.spread({ dir: "x", spacing: 0, wrap: true })
   )
   .mark(
-    gf.rect({
-      w: gf.fr(1),
-      aspectRatio: 1,
-      fill: "species",
-      stroke: "white",
-      strokeWidth: 1,
-    })
+    gf.layer({ w: gf.fr(1), aspectRatio: 1 }, [
+      gf.rect({ fill: "species", inset: 0.5 }),
+    ])
   )
   .render(root, { w: 400, h: 160 });
 ```

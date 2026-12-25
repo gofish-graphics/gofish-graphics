@@ -176,7 +176,7 @@ def _waffle():
     return (
         chart(WAFFLE_FISH, legend=False)
         .flow(derive(_cells), spread(dir="x", spacing=0, wrap=True))
-        .mark(rect(w=fr(1), aspect_ratio=1, fill="species", stroke="white", stroke_width=1))
+        .mark(layer([rect(fill="species", inset=0.5)], w=fr(1), aspect_ratio=1))
     )
 
 
@@ -205,13 +205,7 @@ def _waffle_axis(cols):
             stack(dir="x", axes=False),
         )
         .mark(
-            rect(
-                h=datum(cols),
-                aspect_ratio=1,
-                fill="species",
-                stroke="white",
-                stroke_width=1,
-            )
+            layer([rect(fill="species", inset=0.5)], h=datum(cols), aspect_ratio=1)
         )
     )
 

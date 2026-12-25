@@ -451,20 +451,7 @@ function describeFlow(
       const inner = describeOne(only);
       const fit = scaled && (sizes.w !== undefined || sizes.h !== undefined);
       scaled = outside || (scaled && !fit);
-      const o = fit ? 2 * only.outlineReach() : 0;
-      if (o === 0) return sized(inner, { ...sizes, centered: true, fit });
-      // The outlines at its edges take room, as at the root's.
-      const { w, h, counted } = sizes;
-      return box(
-        sized(inner, {
-          w: less(w, o),
-          h: less(h, o),
-          counted,
-          centered: true,
-          fit,
-        }),
-        { w, h, centered: true }
-      );
+      return sized(inner, { ...sizes, centered: true, fit });
     }
     if (decided.has(n)) cannot("a choice in a layer of several");
     return asItIs(n);
@@ -521,9 +508,8 @@ function describeFlow(
       // Type is not measured in proportion to its size, so its words are
       // measured at the largest size any rows of them fit at.
       ofType = true;
-      const outline = 2 * n.outlineReach();
       const [room, tall] = ([0, 1] as const).map((axis) =>
-        less(givenTo(rootOf(n), n.parent as GoFishNode, axis), outline)
+        givenTo(rootOf(n), n.parent as GoFishNode, axis)
       );
       const found = largestSize(
         (at) =>
@@ -555,7 +541,8 @@ function describeFlow(
   };
 
   const part = content === top ? describeOne(top) : describeNode(content);
-  // The outlines at its edges are drawn past the boxes, and take room.
+  // Its claim counts the outlines at its edges, so its scale is found in what
+  // they leave.
   const outlines = 2 * content.outlineReach();
   // What is around the content, e.g., a legend, takes room too. It is read in
   // the layout it is least in.
