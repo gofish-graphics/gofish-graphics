@@ -1,6 +1,7 @@
 // Miniatures for the three ways of thinking about a graphic.
 import {
   chart,
+  circle,
   layer,
   rect,
   polygon,
@@ -165,7 +166,8 @@ async function layout() {
   };
 }
 async function safety() {
-  // Morning and afternoon temperatures can be compared but not added.
+  // Temperatures can be compared but not added, and 0°C is not "no temperature",
+  // so the repair shows them as positions on an axis instead of bars.
   const slash = (x, y, x2, y2) =>
     [7, 4].map((strokeWidth, i) =>
       poly(
@@ -179,7 +181,6 @@ async function safety() {
         strokeWidth
       )
     );
-  // Keep both readings at the same scale before and after the repair.
   const readings = [
     { time: "8 am", value: 12, fill: blue },
     { time: "2 pm", value: 24, fill: ochre },
@@ -198,24 +199,33 @@ async function safety() {
     ]),
     ...slash(68, 92, 184, 6)
   );
-  const grouped = await picture(
+  const x = (i) => 98 + i * 70;
+  const y = (value) => 82 - (value - 8) * 3.4;
+  const line = await picture(
+    ...[10, 20].flatMap((value) => [
+      bar(58, y(value) - 0.5, 136, 1, "#d5cbb9"),
+      label(value + "°", 45, y(value), 11),
+    ]),
     bar(58, 82, 136, 1.8),
-    ...readings.flatMap(({ time, value, fill }, i) => {
-      const cx = 94 + i * 64;
-      return [
-        bar(cx - 26, 82 - 2 * value, 52, 2 * value, fill),
-        label(
-          value + "°C",
-          cx,
-          70 - 2 * value,
-          16,
-          autoLabelColorForStyle({ fill }, false)
-        ),
-        label(time, cx, 93, 13),
-      ];
-    })
+    poly(
+      [0, 1, 0].map((i) => [x(i), y(readings[i].value)]),
+      "none",
+      ink,
+      2.5
+    ),
+    ...readings.flatMap(({ time, value, fill }, i) => [
+      circle({ cx: x(i), cy: y(value), r: 5.5, fill }),
+      label(
+        value + "°C",
+        x(i) - 12,
+        y(value) - 15,
+        16,
+        autoLabelColorForStyle({ fill }, false)
+      ),
+      label(time, x(i), 93, 13),
+    ])
   );
-  return [stacked, grouped].map((svg) => svg.innerHTML);
+  return [stacked, line].map((svg) => svg.innerHTML);
 }
 window.render = async () => ({
   "composition.svg": await compose(),

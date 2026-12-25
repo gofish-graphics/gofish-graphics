@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import safety from "./hero/safety.json";
-const [stacked, grouped] = safety;
-const fix = "Group the morning and afternoon temperatures side by side";
+const [stacked, line] = safety;
+const fix = "Show the morning and afternoon temperatures as a line chart";
 const reason =
-  "Compare 12°C and 24°C on the same baseline. Their sum is not a temperature reading.";
+  "A line chart compares 12°C and 24°C by position. Adding them does not give a temperature.";
 const repaired = ref(false);
 </script>
 <template>
@@ -18,11 +18,7 @@ const repaired = ref(false);
     >
       <svg viewBox="0 0 270 104" aria-hidden="true">
         <g class="change" :class="{ hiddenState: repaired }" v-html="stacked" />
-        <g
-          class="change"
-          :class="{ hiddenState: !repaired }"
-          v-html="grouped"
-        />
+        <g class="change" :class="{ hiddenState: !repaired }" v-html="line" />
       </svg>
       <span class="action demo-grip" aria-hidden="true">
         <svg viewBox="2 2 16 16">
