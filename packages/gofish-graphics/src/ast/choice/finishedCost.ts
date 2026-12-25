@@ -13,6 +13,7 @@ import { breadthFirst, GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import { edgeInRoot } from "../_ref";
 import { inOneMeasure } from "../solver/scopes";
+import { isPositioningSpace } from "../underlyingSpace";
 import type { LayoutWarning } from "../layoutWarnings";
 import { chosenPastMarks } from "./chosenLabel";
 import { scalesWithSigma, type Extent } from "../extent";
@@ -349,23 +350,15 @@ export const sizedByOne = (root: GoFishNode, n: GoFishNode): boolean => {
 };
 
 /**
- * Whether the scale of the box `n` on an axis says how large something is. It
- * does not where all it sizes are boxes whose content finds a scale of its own
- * there: how high a box is that holds type as large as fits says nothing of how
- * large the type is.
+ * Whether the scale of the box `n` on an axis says how large something is: a
+ * part sized in it, or how far apart two parts are that data places. It does
+ * not where all it sizes are boxes whose content finds a scale of its own there:
+ * how high a box is that holds type as large as fits says nothing of how large
+ * the type is. Nor does it where nothing is in it, e.g., around a box of a fixed
+ * size with data of its own.
  */
 function saysSize(root: GoFishNode, n: GoFishNode, axis: 0 | 1): boolean {
   const scopes = root.tryGetRenderSession()?.scopes;
-  /** The parts whose size is in the scale. */
-  const sized = (m: GoFishNode): GoFishNode[] =>
-    m.children.flatMap((c) => {
-      if (!(c instanceof GoFishNode)) return [];
-      const box = c.dressedBox();
-      if (box.isScope(axis)) return box.sizedInScale(axis) ? [box] : [];
-      if (box.children.length > 0) return sized(box);
-      return claimInScale(box, axis) ? [box] : [];
-    });
-  const parts = sized(n);
   const findsItsOwn = (part: GoFishNode): boolean => {
     if (growingParts(root).has(part)) return false;
     for (const m of breadthFirst(part))
@@ -373,7 +366,20 @@ function saysSize(root: GoFishNode, n: GoFishNode, axis: 0 | 1): boolean {
         return true;
     return false;
   };
-  return parts.length === 0 || !parts.every(findsItsOwn);
+  const says = (m: GoFishNode): boolean =>
+    m.children.some((c, i) => {
+      if (!(c instanceof GoFishNode)) return false;
+      if (m.placesByDatum(i, axis)) return true;
+      const box = c.dressedBox();
+      if (box.ownDatum(axis)) return true;
+      if (box.isScope(axis)) return box.sizedInScale(axis) && !findsItsOwn(box);
+      if (box.children.length > 0) return says(box);
+      return (
+        isPositioningSpace(box.resolveUnderlyingSpace()[axis]) ||
+        (claimInScale(box, axis) && !findsItsOwn(box))
+      );
+    });
+  return says(n);
 }
 
 export const sizeOf = (n: GoFishAST, axis: 0 | 1): number =>

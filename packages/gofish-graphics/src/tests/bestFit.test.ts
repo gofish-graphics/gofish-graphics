@@ -2384,4 +2384,42 @@ console.log("\n# the wire");
   );
 }
 
+// ---- data in boxes of a fixed size
+
+{
+  console.log("\n# data in boxes of a fixed size");
+  const dot = (cy: any) => circle({ cx: 5, cy, r: 3 });
+  const row = (cy: any) =>
+    layer([
+      spread(
+        { dir: "x", wrap: true, spacing: atLeast(5) },
+        Array.from({ length: 12 }, () => layer({ w: 22, h: 33 }, [dot(cy)]))
+      ),
+    ]);
+  const { value, warned } = await quietly(() => draw(row(datum(2)), 150, 400));
+  check("the scale inside them is no scale of the rows", warned.length === 0);
+  const rows = new Set(value.map((i: any) => Math.round(i.cy)));
+  check("12 boxes are in 3 rows", rows.size === 3);
+
+  // The scale of a box still counts where data places what is in it.
+  const inside: Record<string, () => any[]> = {
+    dots: () => [0, 4].map((v) => dot(datum(v))),
+    layers: () =>
+      [0, 4].map((v) =>
+        layer({ x: 0, w: 5, cy: datum(v), h: 6 } as any, [rect({ w: 5, h: 6 })])
+      ),
+  };
+  for (const [name, parts] of Object.entries(inside)) {
+    const best = layer({ minimize: [Cost.overflow(), Cost.shrink()] }, [
+      bestFit([40, 60, 80], (h: number) => layer({ w: 20, h }, parts())) as any,
+    ]);
+    const items = (await draw(best, 150, 400)) as any[];
+    const ys = items.map((i) => i.cy ?? i.y + i.h / 2);
+    check(
+      `${name} placed by data are as far apart as they can be`,
+      Math.abs(ys[0] - ys[1]) > 70
+    );
+  }
+}
+
 report();

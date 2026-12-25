@@ -2643,8 +2643,8 @@ export class GoFishNode {
       const i = p?.indexOfChild(n);
       if (p === undefined || i === undefined) return undefined;
       const plan = p.sharing();
-      if (plan.datumPlaced?.[axis].has(i) === true)
-        return { parent: p, index: i, datum: plan.datumPlaced[axis].get(i) };
+      if (p.placesByDatum(i, axis))
+        return { parent: p, index: i, datum: plan.datumPlaced![axis].get(i) };
       if (childRole(plan, i, axis) !== "shared") return undefined;
       if (p._space !== undefined || p.statedSize(axis) !== undefined)
         return undefined;
@@ -3726,6 +3726,12 @@ export class GoFishNode {
    *  in it. */
   public ownDatum(axis: 0 | 1): boolean {
     return isValue(this.claimWalk?.place(axis)?.at);
+  }
+
+  /** Whether a datum places the child at `i` on `axis`: a `position`
+   *  constraint of this node. */
+  public placesByDatum(i: number, axis: 0 | 1): boolean {
+    return this.sharing().datumPlaced?.[axis].has(i) === true;
   }
 
   /** The weight of this node's share of a chain's slack on `axis`: `k` for

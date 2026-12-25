@@ -734,7 +734,9 @@ something is:
 - Any other does not count where all it sizes are boxes whose content finds a scale of
   its own on that axis, i.e., type as large as fits or another scope that is solved.
   How high such a box is says nothing of how large what it holds is.
-- The rest count, e.g., the scale of bars.
+- One that nothing is sized or placed in does not count, e.g., that of a row of boxes of
+  a fixed size, whose data has a scale inside each box.
+- The rest count, e.g., the scale of bars, or of dots that data places.
 
 What states the size, an `fr` or data, is not asked. The scale of the parts of a wrap
 that grow (`claimInScale`) always counts, tied or not, and no scale in them is one
