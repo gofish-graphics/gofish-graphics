@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from gofish import (
     Color,
+    Constraint,
     Cost,
     Shape,
     Slack,
@@ -390,29 +391,58 @@ CHORDS = {
     "D7": ([2, 2, 2, 3], 2),
 }
 ACCENT = "#b3452c"
-# The pixels between two strings, and between two frets.
-STRINGS = 7
-FRETS = 8
+WOOD = "#a9a296"
 
 
 def _diagram(fingers, barre):
-    grid = "#a9a296"
-    marks = [
-        *[rect(x=i * STRINGS, y=0, w=1, h=4 * FRETS + 1, fill=grid) for i in range(4)],
-        *[
-            rect(x=0, y=i * FRETS, w=3 * STRINGS + 1, h=1, fill=grid)
-            for i in range(1, 5)
-        ],
-        rect(x=0, y=-1, w=3 * STRINGS + 1, h=2.5, fill=INK),
+    """A chord diagram: the four strings, the nut with four frets under it, and
+    the fingers, each on its string and in the middle of its fret."""
+    dots = [
+        (fret, string, f"finger{string}")
+        for string, fret in enumerate(fingers)
+        if fret > 0 and fret != barre
     ]
-    if barre:
-        y = (barre - 0.5) * FRETS - 1
-        marks.append(rect(x=-2.5, y=y, w=3 * STRINGS + 6, h=3.5, rx=1.75, fill=ACCENT))
-    for i, f in enumerate(fingers):
-        if f > 0 and f != barre:
-            cy = (f - 0.5) * FRETS + 0.5
-            marks.append(circle(cx=i * STRINGS + 0.5, cy=cy, r=3, fill=ACCENT))
-    return layer(marks)
+    strings = spread(
+        [rect(w=1, h=34, fill=WOOD).name(f"string{i}") for i in range(4)],
+        dir="x",
+        spacing=6,
+    ).name("strings")
+    frets = spread(
+        [
+            rect(w=22, h=2, fill=INK),
+            *[
+                part
+                for fret in range(1, 5)
+                for part in (
+                    blank(w=22, h=7).name(f"fret{fret}"),
+                    rect(w=22, h=1, fill=WOOD),
+                )
+            ],
+        ],
+        dir="y",
+        spacing=0,
+    ).name("frets")
+    bar = [rect(w=27, h=3.5, rx=1.75, fill=ACCENT).name("barre")] if barre else []
+    marks = [circle(r=3, fill=ACCENT).name(name) for _, _, name in dots]
+
+    def place(**at):
+        clauses = [
+            Constraint.align([at["strings"], at["frets"]], x="middle", y="middle")
+        ]
+        if barre:
+            clauses.append(
+                Constraint.align(
+                    [at[f"fret{barre}"], at["barre"]], x="middle", y="middle"
+                )
+            )
+        for fret, string, name in dots:
+            clauses.append(
+                Constraint.align([at[f"string{string}"], at[name]], x="middle")
+            )
+            clauses.append(Constraint.align([at[f"fret{fret}"], at[name]], y="middle"))
+        return clauses
+
+    return layer([strings, frets, *bar, *marks]).relate(place)
 
 
 def _sung(s):

@@ -10,6 +10,7 @@ import {
   chart,
   circle,
   Color,
+  Constraint,
   Cost,
   datum,
   enclose,
@@ -405,43 +406,47 @@ const chords: Record<string, { fingers: number[]; barre?: number }> = {
   D7: { fingers: [2, 2, 2, 3], barre: 2 },
 };
 const accent = "#b3452c";
-// The pixels between two strings, and between two frets.
-const strings = 7;
-const frets = 8;
-const diagram = ({ fingers, barre }: (typeof chords)[string]) =>
-  layer([
-    ...[0, 1, 2, 3].map((i) =>
-      rect({ x: i * strings, y: 0, w: 1, h: 4 * frets + 1, fill: "#a9a296" })
-    ),
-    ...[1, 2, 3, 4].map((i) =>
-      rect({ x: 0, y: i * frets, w: 3 * strings + 1, h: 1, fill: "#a9a296" })
-    ),
-    rect({ x: 0, y: -1, w: 3 * strings + 1, h: 2.5, fill: ink }),
+const wood = "#a9a296";
+/** A chord diagram: the four strings, the nut with four frets under it, and the
+ *  fingers, each on its string and in the middle of its fret. */
+const diagram = ({ fingers, barre }: (typeof chords)[string]) => {
+  const dots = fingers
+    .map((fret, string) => ({ fret, string, name: `finger${string}` }))
+    .filter(({ fret }) => fret > 0 && fret !== barre);
+  return layer([
+    spread(
+      { dir: "x", spacing: 6 },
+      fingers.map((_, i) =>
+        rect({ w: 1, h: 34, fill: wood }).name(`string${i}`)
+      )
+    ).name("strings"),
+    spread({ dir: "y", spacing: 0 }, [
+      rect({ w: 22, h: 2, fill: ink }),
+      ...[1, 2, 3, 4].flatMap((fret) => [
+        blank({ w: 22, h: 7 }).name(`fret${fret}`),
+        rect({ w: 22, h: 1, fill: wood }),
+      ]),
+    ]).name("frets"),
+    ...(barre
+      ? [rect({ w: 27, h: 3.5, rx: 1.75, fill: accent }).name("barre")]
+      : []),
+    ...dots.map(({ name }) => circle({ r: 3, fill: accent }).name(name)),
+  ]).relate((at: any) => [
+    Constraint.align({ x: "middle", y: "middle" }, [at.strings, at.frets]),
     ...(barre
       ? [
-          rect({
-            x: -2.5,
-            y: (barre - 0.5) * frets - 1,
-            w: 3 * strings + 6,
-            h: 3.5,
-            rx: 1.75,
-            fill: accent,
-          }),
+          Constraint.align({ x: "middle", y: "middle" }, [
+            at[`fret${barre}`],
+            at.barre,
+          ]),
         ]
       : []),
-    ...fingers.flatMap((f, i) =>
-      f > 0 && f !== barre
-        ? [
-            circle({
-              cx: i * strings + 0.5,
-              cy: (f - 0.5) * frets + 0.5,
-              r: 3,
-              fill: accent,
-            }),
-          ]
-        : []
-    ),
+    ...dots.flatMap(({ fret, string, name }) => [
+      Constraint.align({ x: "middle" }, [at[`string${string}`], at[name]]),
+      Constraint.align({ y: "middle" }, [at[`fret${fret}`], at[name]]),
+    ]),
   ]);
+};
 const sung = (s: string) =>
   text({ text: s, font: { family: "Georgia, serif", size: 21 }, fill: ink });
 /** A syllable, with its chord above it. */
