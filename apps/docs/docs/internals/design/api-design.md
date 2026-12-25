@@ -135,9 +135,12 @@ not.
 **A unit is a domain plus traits.** A unit definition,
 `Unit(name?, { domain?, traits? })`, keeps which values exist apart from
 everything else about them. The `domain` says only which values exist:
-`Domain.discrete(levels)` lists them. The `traits` say everything else, as a
+`Domain.discrete(levels)` lists them, and `Domain.continuous({ min, max })`
+gives the ends of the numbers, either of which may be left out. Ends can also
+belong to one column of a unit (revenue stops at 0 and profit does not, both
+in USD), so a column's record takes a `domain` too. The `traits` say everything else, as a
 list: an order (`Trait.ordered()`), a midpoint the values diverge from
-(`Trait.diverging(midpoint?)`), summing (`Trait.summable()`). So levels in
+(`Trait.diverging(midpoint?)`), summing (`Trait.summable()`), having no real zero (`Trait.point()`), joined ends (`Trait.cyclic()`). So levels in
 order (ordinal) are `Domain.discrete(levels)` with `Trait.ordered()`, and
 without it they are nominal. The word follows Rust, where a type declares
 the traits it implements. A trait may imply another, as a Swift protocol or
@@ -147,7 +150,20 @@ written alone. Listing both means the same unit. A trait may need a domain (an o
 listed levels, so `Trait.ordered` needs `Domain.discrete`) or a name
 (`Trait.summable` belongs to a unit, and a unit is known by its name); a
 definition that breaks that is an error when it is made, not when it is
-drawn. `Domain` and `Trait` are families, but never
+drawn. `Trait.point()` excludes `Trait.summable()`, since two points (two
+dates, two temperatures) do not add up. It fills in one key, the unit of the
+points' differences, and a unit has a zero exactly when it lacks that key,
+so nothing else records the zero. `Trait.cyclic()` joins the two ends of the
+domain, so it needs a domain of levels or of numbers with both ends. The
+period is the length of the domain, and no one writes it. It is one trait for
+a compass of eight points and for degrees. It excludes `Trait.ordered()`,
+since a loop has neighbors but no first or last, `Trait.diverging()` and
+`Trait.summable()`, and over numbers it implies `Trait.point()`. An operator
+reads the loop from the column's type and has no option that says it again:
+`time.sequence` repeats because its field is a cycle. The ends of a domain are the default of the domain a chart's `scales` states, so a fact about the data sets the axis
+and a chart can still choose another one. An axis of a coordinate space
+declares its own ends (a ternary share is at least 0) and its own turn (an angle) in the same records (`HasEnds`, `HasCycle`). A size must fit the ends of its column and of its axis, and a line closes when the key it runs along and its axis are both a loop.
+`Domain` and `Trait` are families, but never
 reach the wire: the wire carries the traits they expand into. Named types such as `Price` or `Revenue` are sugar over the
 traits, like chart templates over operators, so design the traits
 first.

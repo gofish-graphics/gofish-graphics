@@ -22,6 +22,8 @@ import {
   Calendar,
   Merge,
   Trait,
+  Domain,
+  circle,
 } from "../lib";
 import { runLayout } from "../ast/gofish";
 import { inferPos, inferSize } from "../ast/channels";
@@ -856,8 +858,9 @@ async function main() {
 
   console.log("\n# a map's values are undeclared");
   {
-    // stock is Merge.none along month: the bare column is refused, and a
-    // map's values sum as an undeclared number does, with the note.
+    // stock is Merge.none along month: the bare column is refused. A map's
+    // values are in no declared unit, so they add only by assumption, which
+    // a column with a declared unit does not leave room for.
     const sized = (h: any) =>
       chart(inventory())
         .flow(spread({ by: "warehouse", dir: "x" }))
@@ -868,14 +871,55 @@ async function main() {
       has(bare, "error[cannot-combine]"),
       bare
     );
-    const doubled = () => field("stock").map((v: number) => v * 2);
-    const mappedHs = await heights(sized(doubled()));
+    const twice = (v: number) => v * 2;
+    const heightOf = (values: any, h: any) =>
+      errorOf(() =>
+        layoutOf(
+          chart(typed([{ v: 20 }, { v: 70 }], { values })).mark(rect({ h }))
+        )
+      );
+    for (const [name, unit] of [
+      ["does not add", Unit("%", { traits: [] })],
+      ["is points", Unit("°C", { traits: [Trait.point()] })],
+      ["adds", Items],
+    ]) {
+      const implicit = await heightOf({ v: unit }, field("v").map(twice));
+      const written = await heightOf({ v: unit }, field("v").map(twice).sum());
+      check(
+        `a size over a map of a column whose unit ${name} is refused, as .sum() is`,
+        has(implicit, "whose unit is not declared, so they cannot be summed") &&
+          implicit.split(" sums ")[1] === written?.split(" sums ")[1],
+        [implicit, written]
+      );
+      const declared = await heightOf(
+        { v: unit },
+        field("v").map(twice, { unit: Items })
+      );
+      check(
+        "unless the map declares one that adds",
+        declared === undefined,
+        declared
+      );
+    }
+    const plainMap = await heightOf({}, field("v").map(twice));
+    check(
+      "a map of a column with no unit sums",
+      plainMap === undefined,
+      plainMap
+    );
+    // The same table, its stock declared in no unit.
+    const unitless = () => typed(inventory(), { values: { stock: {} } });
+    const sizedMap = () =>
+      chart(unitless())
+        .flow(spread({ by: "warehouse", dir: "x" }))
+        .mark(rect({ h: field("stock").map(twice) }));
+    const mappedHs = await heights(sizedMap());
     check(
       "a size over a map of stock draws the sum",
       mappedHs.length === 2 && close(mappedHs[1] / mappedHs[0], 1200 / 2100),
       mappedHs
     );
-    const notes = (await layoutOf(sized(doubled()))).diagnostics;
+    const notes = (await layoutOf(sizedMap())).diagnostics;
     check(
       "it records one assumed-sum note that names the map",
       notes.length === 1 &&
@@ -886,11 +930,152 @@ async function main() {
         ),
       notes
     );
-    const strict = await errorOf(() => layoutOf(sized(doubled()), true));
+    const strict = await errorOf(() => layoutOf(sizedMap(), true));
     check(
       "strict makes the note an error",
       has(strict, "error[assumed-sum]"),
       strict
+    );
+  }
+
+  console.log("\n# a column on a loop (Trait.cyclic())");
+  {
+    const Degrees = Unit("°", {
+      domain: Domain.continuous({ min: 0, max: 360 }),
+      traits: [Trait.cyclic()],
+    });
+    const Compass = Unit({
+      domain: Domain.discrete(["N", "E", "S", "W"]),
+      traits: [Trait.cyclic()],
+    });
+    const wind = [
+      { site: "A", hour: 1, at: "N", from: 350, speed: 1 },
+      { site: "A", hour: 2, at: "E", from: 10, speed: 3 },
+      { site: "B", hour: 1, at: "N", from: 80, speed: 2 },
+      { site: "B", hour: 2, at: "E", from: 100, speed: 5 },
+    ];
+    const merged = (merge: any, extra: any = {}) =>
+      typed(wind, {
+        keys: { site: {}, hour: {} },
+        values: { from: { unit: Degrees, merge }, at: Compass, ...extra },
+      });
+    /** The y pixel of each site's dot at its `y`. */
+    const dots = async (data: any, y: any) =>
+      items(
+        await chart(data)
+          .flow(spread({ by: "site", dir: "x" }))
+          .mark(circle({ y, r: 3 }))
+          .toDisplayList({ w: 400, h: 360, axes: false })
+      )
+        .filter((i) => i.kind === "ellipse")
+        .map((i) => i.cy as number);
+    /** The value at site A, from where its dot is: the column's domain, 0 to
+     *  360, and site B's 90 say how many pixels a degree is. */
+    const means: Record<string, () => Promise<number[]>> = {
+      "Merge.mean": () => dots(merged(Merge.mean), "from"),
+      "field().mean()": () =>
+        dots(typed(wind, { values: { from: Degrees } }), field("from").mean()),
+    };
+    for (const [name, draw] of Object.entries(means)) {
+      const [a, b] = await draw();
+      check(
+        `${name} of 350 and 10 is 0, a quarter of the axis from 90`,
+        close((a - b) / 360, 0.25, 0.02),
+        [a, b]
+      );
+    }
+    const cancel = await errorOf(() =>
+      dots(
+        typed(
+          [
+            { site: "A", from: 0 },
+            { site: "A", from: 180 },
+          ],
+          { values: { from: Degrees } }
+        ),
+        field("from").mean()
+      )
+    );
+    check(
+      "directions that cancel have no mean",
+      has(cancel, '"from"', "has no mean here", "0, 180 cancel out"),
+      cancel
+    );
+    const refused: Record<string, [() => unknown, string]> = {
+      "Merge.max": [() => dots(merged(Merge.max), "from"), "no largest"],
+      "Merge.min": [() => dots(merged(Merge.min), "from"), "no largest"],
+      "Merge.sum": [() => dots(merged(Merge.sum), "from"), "Merge.sum"],
+      "field().median()": [
+        () => dots(merged(Merge.mean), field("from").median()),
+        "Use .mean(), the mean direction.",
+      ],
+      "field().sum()": [
+        () =>
+          dots(typed(wind, { values: { from: Degrees } }), field("from").sum()),
+        "do not add up",
+      ],
+    };
+    for (const [name, [draw, says]] of Object.entries(refused)) {
+      const message = await errorOf(draw);
+      check(`${name} is refused`, has(message, says), message);
+    }
+    const last = await errorOf(() =>
+      chart(
+        typed(wind, {
+          keys: { site: {}, at: Compass },
+          values: { speed: { merge: { at: Merge.last, site: Merge.mean } } },
+        })
+      )
+        .flow(spread({ by: "site", dir: "x" }))
+        .mark(rect({ h: "speed" }))
+        .toDisplayList({ w: 400, h: 300 })
+    );
+    check(
+      "Merge.last along a loop has no last",
+      has(last, "is a loop (Trait.cyclic()), which has no first or last."),
+      last
+    );
+    const along = await errorOf(() =>
+      chart(
+        typed(wind.slice(0, 2), {
+          keys: { at: Compass },
+          values: { speed: Unit("m/s") },
+        })
+      )
+        .flow(spread({ by: "at", dir: "x" }))
+        .mark(circle({ y: "speed", r: 3 }))
+        .toDisplayList({ w: 400, h: 300 })
+    );
+    check("marks spread along a cyclic key draw", along === undefined, along);
+    // A unit's name beside its definition is in that unit, loop and all.
+    const named = (merge: any) =>
+      errorOf(() =>
+        typed(
+          wind.map((d) => ({ ...d, gust: d.from })),
+          {
+            keys: { site: {}, hour: {} },
+            values: { from: Degrees, gust: { unit: "°", merge } },
+          }
+        )
+      );
+    for (const merge of [Merge.max, Merge.min]) {
+      const e = await named(merge);
+      check(
+        `Merge.${merge.kind} of a column in a loop's unit by name is refused`,
+        has(e, "has no largest or smallest"),
+        e
+      );
+    }
+    const byName = await errorOf(() =>
+      typed(wind, {
+        keys: { site: {}, hour: "°" },
+        values: { from: Degrees, speed: { merge: { hour: Merge.last } } },
+      })
+    );
+    check(
+      "and so is Merge.last along such a key",
+      has(byName, "is a loop (Trait.cyclic()), which has no first or last."),
+      byName
     );
   }
 

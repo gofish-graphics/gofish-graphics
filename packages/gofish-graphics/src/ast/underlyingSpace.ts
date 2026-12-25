@@ -21,6 +21,7 @@ import {
   MeasureClash,
   resolveUnit,
   rootUnit,
+  totalQuantity,
   unify,
   unionInOrder,
   unitKey,
@@ -32,6 +33,9 @@ import {
 } from "./measure";
 
 export { MeasureClash, type MeasureSite } from "./measure";
+import type { HasEnds, KeyOrder } from "./schema";
+import { NO_ENDS } from "./ends";
+import type { Cycle } from "../cycle";
 import { niceIn } from "./steps";
 import { add, constant, isConstant, type Fun } from "./fun";
 import { Cell, CycleCell, type AxisCell, type KeyCell } from "./cells";
@@ -121,7 +125,7 @@ export type CONTINUOUS_TYPE = {
    *  length placed at a position ({@link anchorAt}), and a glyph's width
    *  about a data position ({@link glyphAxis}) never have it; a spread
    *  is ordinal, and each slot keeps its own space. Held as a field, as
-   *  {@link ORDINAL_TYPE.hasOrder} holds an ordinal's `HasOrder`. Read by
+   *  {@link ORDINAL_TYPE.keyOrder} holds an ordinal's `HasOrder`. Read by
    *  `Coord.along`, which measures each offset line by its own length when
    *  `x` has it. */
   hasVector?: true;
@@ -166,13 +170,16 @@ export type ORDINAL_TYPE = {
    *  one cell (axes/elaborate.tsx). A union keeps them only when every part
    *  has them ({@link mergeAxisCells}), as a continuous axis's cells are. */
   cells?: readonly AxisCell[];
-  /** True when the keys have an order: they are the levels of a column the
-   *  data's types declare ordered (`HasOrder`), or cells, which are
+  /** How the keys follow each other: `"ordered"` for the levels of a column
+   *  the data's types declare ordered (`HasOrder`), and for cells, which are
    *  ordered by nature (cells of the line by their starts, parts of a cycle
-   *  by the cycle). An axis puts an outer level's labels over ordered keys at
+   *  by the cycle); `"cyclic"` for the levels of a loop (`HasCycle`), whose
+   *  last key is next to the first, so a line through them closes on an axis
+   *  that is a full turn (graphicalOperators/connect.tsx). Absent for keys
+   *  in no order. An axis puts an outer level's labels over ordered keys at
    *  the start of each run, and centers them over unordered ones
    *  (axes/elaborate.tsx). A union keeps it only when every part has it. */
-  hasOrder?: boolean;
+  keyOrder?: KeyOrder;
 };
 
 export type UNDEFINED_TYPE = {
@@ -202,28 +209,20 @@ export const isCONTINUOUS = (
   space: UnderlyingSpace
 ): space is CONTINUOUS_TYPE => space.kind === "continuous";
 
-/** A span measured in the difference unit of values in `units`
- *  ({@link differenceUnits}), on no calendar: a size is never an instant (a
- *  span of time is a duration, and `.count()` over a time column is a
- *  count). Only a position read from a time column reads on one. */
-const spanSpace = (
-  dataInterval: Interval,
-  origin: "free" | "none",
-  units: UnitRecord | undefined
-): CONTINUOUS_TYPE =>
-  CONTINUOUS(dataInterval, origin, units && differenceUnits(units));
-
 /** The space of amounts measured from a baseline, over `dataInterval` about
  *  it, for values in `units`: a bar's length, or an area's values from its
  *  baseline. Free by default (its parent places the baseline); `"none"` when
  *  the mark's position is an aesthetic, so it has only a width. Amounts are
- *  lengths, so the space has {@link CONTINUOUS_TYPE.hasVector}. The one
- *  constructor of such a space ({@link magnitude} is a datum size's). */
+ *  lengths, so the space has {@link CONTINUOUS_TYPE.hasVector}. Their unit
+ *  has a zero, on no calendar: a size is never an instant, a temperature or
+ *  any other point, which the size channels refuse (`checkHasZero` in
+ *  measure.ts). The one constructor of such a space ({@link magnitude} is a
+ *  datum size's). */
 export const amounts = (
   dataInterval: Interval,
   units: UnitRecord | undefined,
   origin: "free" | "none" = "free"
-): CONTINUOUS_TYPE => withVector(spanSpace(dataInterval, origin, units));
+): CONTINUOUS_TYPE => withVector(CONTINUOUS(dataInterval, origin, units));
 
 /** The space of a datum magnitude `size`: `[0, v]` in the datum's units, as
  *  {@link amounts}. */
@@ -252,17 +251,30 @@ export const differenceUnits = (r: UnitRecord): UnitRecord => {
   };
 };
 
+/** The units of a sum of `count` values in units `r`, a stack of parts: the
+ *  same units, and with none of the parts' ends when it adds several
+ *  ({@link totalQuantity}). */
+export const sumUnits = (
+  r: UnitRecord | undefined,
+  count: number
+): UnitRecord | undefined =>
+  count > 1 && r?.summands?.some((q) => q.ends !== undefined)
+    ? { ...r, summands: r.summands.map(totalQuantity) }
+    : r;
+
 /** The differences {@link differenceQuantity} has made, one per quantity. */
 const differenceQuantities = new WeakMap<Quantity, Quantity>();
 
 /** `q` as a difference of two of its values: in its unit's difference unit,
- *  when the unit names one ({@link differenceUnits}). One object per `q`, so
+ *  when the unit names one ({@link differenceUnits}). The ends of `q` are not
+ *  the difference's. One object per `q`, so
  *  the summands of many marks hold it once ({@link joinUnits}). */
 const differenceQuantity = (q: Quantity): Quantity => {
   if (q.unit?.difference === undefined) return q;
   let d = differenceQuantities.get(q);
   if (d === undefined) {
-    d = { ...q, unit: q.unit.difference };
+    const { ends: _, cycle: __, ...rest } = q;
+    d = { ...rest, unit: q.unit.difference };
     differenceQuantities.set(q, d);
   }
   return d;
@@ -527,14 +539,18 @@ export const ORDINAL = (
   title?: string,
   anonymous?: boolean,
   cells?: readonly AxisCell[],
-  hasOrder?: boolean
+  keyOrder?: KeyOrder
 ): UnderlyingSpace => ({
   kind: "ordinal",
   domain,
   titles: title === undefined ? undefined : [title],
   anonymous,
   ...(cells !== undefined ? { cells } : {}),
-  ...(hasOrder || cells !== undefined ? { hasOrder: true } : {}),
+  ...(cells !== undefined
+    ? { keyOrder: "ordered" as const }
+    : keyOrder !== undefined
+      ? { keyOrder }
+      : {}),
 });
 
 /** An ordinal axis's keys: plain text, or cells (`field(x).bin(p)`), which
@@ -548,14 +564,14 @@ export const ordinalOver = (
   keys: readonly OrdinalKey[],
   title?: string,
   anonymous?: boolean,
-  hasOrder?: boolean
+  keyOrder?: KeyOrder
 ): UnderlyingSpace => {
   const cells = keys.every(
     (k): k is AxisCell => k instanceof Cell || k instanceof CycleCell
   )
     ? mergeAxisCells([keys])
     : undefined;
-  return ORDINAL(keys.map(String), title, anonymous, cells, hasOrder);
+  return ORDINAL(keys.map(String), title, anonymous, cells, keyOrder);
 };
 
 /** The cells of a union of ordinal parts: {@link mergeCells} for cells of
@@ -673,7 +689,7 @@ export const glyphAxis = (
 ): UnderlyingSpace => {
   if (!isValue(size)) return isValue(pos) ? pointAt(pos) : UNDEFINED;
   if (isValue(pos))
-    return spanSpace(interval(0, getValue(size)!), "none", valueUnits(size));
+    return CONTINUOUS(interval(0, getValue(size)!), "none", valueUnits(size));
   return magnitude(size, isAesthetic(pos) ? "none" : "free");
 };
 
@@ -712,7 +728,8 @@ export const isPositioningSpace = (space: UnderlyingSpace): boolean =>
  *  - `summands`: the quantities of the values, which a fold that adds the
  *    space sums (`Units.sum` in measure.ts checks their unit, and
  *    `checkDivides` in merge.ts their merge), so a stack checks the
- *    columns it adds, not every column its unit has met (#1197).
+ *    columns it adds, not every column its unit has met (#1197). They also
+ *    say what ends the values have ({@link spaceEnds}).
  */
 export type UnitRecord = {
   unit?: UnitVar;
@@ -824,6 +841,55 @@ export const spaceUnit = (
   const { unit, summands: _, ...rest } = r;
   return unit === undefined ? rest : { ...rest, unit: resolveUnit(unit) };
 };
+
+/** The hull of two columns' ends: on each side the end farther out, and open
+ *  where either is. */
+export const hullEnds = (a: HasEnds, b: HasEnds): HasEnds => {
+  if (a === b) return a;
+  if (a === NO_ENDS || b === NO_ENDS) return NO_ENDS;
+  return {
+    ...(a.min !== undefined && b.min !== undefined
+      ? { min: Math.min(a.min, b.min) }
+      : {}),
+    ...(a.max !== undefined && b.max !== undefined
+      ? { max: Math.max(a.max, b.max) }
+      : {}),
+  };
+};
+
+/** The quantities a space's values are amounts of; none for a space that is
+ *  not over numbers. */
+const spaceQuantities = (space: UnderlyingSpace): readonly Quantity[] =>
+  (isCONTINUOUS(space) && space.measure?.summands) || [];
+
+/** The ends of the values along a space, the {@link hullEnds} of its
+ *  quantities' (`Quantity.ends`). A quantity that declares none is open on
+ *  both sides, so it opens the space's. */
+export const spaceEnds = (space: UnderlyingSpace): HasEnds => {
+  let hull: HasEnds | undefined;
+  for (const { ends = NO_ENDS } of spaceQuantities(space))
+    hull = hull === undefined ? ends : hullEnds(hull, ends);
+  return hull ?? NO_ENDS;
+};
+
+/** The loop the numbers along a space are on (`Quantity.cycle`), when every
+ *  one of its quantities is on one. They share an axis, so they are in one
+ *  unit, whose loop it is. */
+export const spaceCycle = (
+  space: UnderlyingSpace | undefined
+): Cycle | undefined => {
+  const quantities = space === undefined ? [] : spaceQuantities(space);
+  return quantities.every((q) => q.cycle !== undefined)
+    ? quantities[0]?.cycle
+    : undefined;
+};
+
+/** Whether the values along a space are on a loop: the levels of a cyclic
+ *  column, or numbers on one ({@link spaceCycle}). */
+export const isLoop = (space: UnderlyingSpace | undefined): boolean =>
+  space !== undefined && isORDINAL(space)
+    ? space.keyOrder === "cyclic"
+    : spaceCycle(space) !== undefined;
 
 /** The key of a space's unit ({@link spaceUnit}, `unitKey`): equal for two
  *  spaces iff they are in one unit. Undefined for a space with none. */

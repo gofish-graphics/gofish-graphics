@@ -44,9 +44,11 @@ import {
   addsUp as quantityAddsUp,
   checkSummable,
   quoteList,
+  sumQuantity,
   type Quantity,
   type Table,
 } from "./measure";
+import { circularMean, cycleOf, type Cycle } from "../cycle";
 import { diagnostic, fail, type Diagnostic } from "./diagnostics";
 
 /** What a value's `merge` option holds: one Merge for every key, or a record
@@ -182,9 +184,10 @@ export function mergesAlongKeys(
 
 /** Whether the key `type` is ordered, which `Merge.first` and `Merge.last`
  *  need: cells of a cutting of a line (not the parts of a cycle), a time,
- *  amounts in a unit (numbers), or levels with an order. */
+ *  amounts in a unit (numbers), or levels with an order. A loop
+ *  (`Trait.cyclic()`) has no first or last, so it is not. */
 function isOrderedKey(type: ColumnType | undefined): boolean {
-  if (type === undefined) return false;
+  if (type === undefined || type.HasCycle !== undefined) return false;
   if (type.HasCells !== undefined) return !isCycleStep(type.HasCells.bin);
   if (type.HasLevels !== undefined) return type.HasOrder !== undefined;
   return type.HasUnit !== undefined;
@@ -194,24 +197,15 @@ function isOrderedKey(type: ColumnType | undefined): boolean {
  * Whether the entries of the value `type` add up, which `Merge.sum` needs.
  * The rule is the one every sum reads (`addsUp` in measure.ts): its unit has
  * `CanSum` (`Trait.summable()`), or it has no unit, or what its unit can do
- * is unknown (a unit's name alone). `known` are the unit traits the table's
- * own definitions give each unit name, so a name alone beside a definition
- * of the same name reads the definition's.
+ * is unknown (a unit's name alone).
  */
-function addsUp(
-  type: ColumnType | undefined,
-  known: ReadonlyMap<string, ColumnType["HasUnit"]>
-): boolean {
-  const unit = type?.HasUnit;
-  if (unit === undefined) return true;
-  return quantityAddsUp({
-    unit: { ...unit, traits: unit.traits ?? known.get(unit.unit)?.traits },
-  });
-}
+const addsUp = (type: ColumnType | undefined): boolean =>
+  type?.HasUnit === undefined || quantityAddsUp({ unit: type.HasUnit });
 
 /**
  * The rules on a table's merges that need the whole table, run where
- * `typed` writes its types: `types` are every column's, `keys` the key
+ * `typed` writes its types: `types` are every column's, each unit written as
+ * its name alone read as the table's own definition of it, `keys` the key
  * columns (undefined when the keys are not declared), and `holds` says
  * whether the rows hold a column. Loud errors name the column and the rule:
  *
@@ -224,7 +218,7 @@ function addsUp(
  *    ({@link isOrderedKey}); with one Merge and no keys declared there is
  *    no key yet to check.
  *  - `Merge.max` and `Merge.min` need ordered values: levels with no order
- *    are refused.
+ *    are refused, and so are numbers on a loop.
  *  - A written `Merge.sum` needs a unit whose amounts add ({@link addsUp}).
  *    The default is not checked: a value whose unit does not add is never
  *    summable, and a sum of it is refused where it is taken. A value with
@@ -239,10 +233,6 @@ export function checkTableMerges(
   holds: (column: string) => boolean
 ): void {
   const isKey = new Set(keys);
-  const known = new Map<string, ColumnType["HasUnit"]>();
-  for (const t of Object.values(types))
-    if (t.HasUnit?.traits !== undefined && !known.has(t.HasUnit.unit))
-      known.set(t.HasUnit.unit, t.HasUnit);
   // A value column of the table: typed and not a key, or held by the rows.
   const valueCheck = (who: string, what: string, name: string): void => {
     if (isKey.has(name))
@@ -329,7 +319,10 @@ export function checkTableMerges(
       if ((m.kind === "first" || m.kind === "last") && key !== undefined)
         if (!isOrderedKey(types[key]))
           throw new Error(
-            `${who} is ${how}${at}, and "${key}" has no order. ` +
+            `${who} is ${how}${at}, and "${key}" ` +
+              (types[key]?.HasCycle !== undefined
+                ? `is a loop (Trait.cyclic()), which has no first or last. `
+                : `has no order. `) +
               `Merge.first and Merge.last need an ordered key: a Cell of a ` +
               `cutting of a line, such as Cell([Calendar.year, ` +
               `Calendar.month]), a time, amounts in a unit, or levels with ` +
@@ -345,10 +338,16 @@ export function checkTableMerges(
             `and Merge.min need ordered values: numbers, or levels with ` +
             `Trait.ordered().`
         );
+      if ((m.kind === "max" || m.kind === "min") && cycleOf(type) !== undefined)
+        throw new Error(
+          `${who} is ${how}${at}, but its values are on a loop ` +
+            `(Trait.cyclic()), which has no largest or smallest. Use ` +
+            `Merge.mean, the mean direction.`
+        );
       // Only a written Merge.sum: a value that sums by default along a key
       // and whose unit does not add is simply never summable, which every
       // sum of it says where it is taken (`checkSummable` in measure.ts).
-      if (m.kind === "sum" && written && !addsUp(type, known)) {
+      if (m.kind === "sum" && written && !addsUp(type)) {
         const unit = type.HasUnit!.unit;
         throw new Error(
           `${who} is ${how}${at}, but its unit "${unit}" does not add up: ` +
@@ -426,12 +425,15 @@ export function checkConstantMerges(
  * out. With no entries left, a sum is 0 and every other Merge gives
  * undefined. Entries are numbers, but for `first`, `last` and `constant`,
  * which take any value. `Merge.none` throws, and so does `Merge.constant`
- * over entries that differ.
+ * over entries that differ. A mean of entries on a loop, `cycle`, is their
+ * mean direction, and `what` names them in its error.
  */
 export function combine(
   merge: Merge,
   entries: readonly unknown[],
-  weights?: readonly unknown[]
+  weights?: readonly unknown[],
+  cycle?: Cycle,
+  what = "Merge.mean"
 ): unknown {
   const weighted = merge.kind === "mean" && merge.weight !== undefined;
   if (weighted && (weights === undefined || weights.length !== entries.length))
@@ -490,6 +492,8 @@ export function combine(
       const total = w.reduce((a, b) => a + b, 0);
       // Weights that add to 0 weigh nothing, so the mean has no value.
       if (total === 0) return undefined;
+      if (cycle !== undefined)
+        return circularMean(cycle, values as number[], what, w);
       return (values as number[]).reduce((a, v, k) => a + v * w[k], 0) / total;
     }
   }
@@ -836,8 +840,9 @@ function keyOrder(
  * rows differ in ({@link differingKeys}) say what is combined:
  *
  *  - none (one row, or rows that agree on every key): undefined, and the
- *    channel folds the rows as it always has. Otherwise `{ value }`, the
- *    value undefined when the merge has none (no entries but missing);
+ *    channel folds the rows as it always has. Otherwise the value, undefined
+ *    when the merge has none (no entries but missing), and the quantity it is
+ *    an amount of: `q`, or a total of it when a merge sums;
  *  - one key: the column's Merge along it ({@link combine});
  *  - two or more: only when along each of them the column sums, or is a
  *    `per` ratio that combines by the mean weighted by its bottom. Those
@@ -856,7 +861,7 @@ export function combineRows(
   site: string,
   q?: Quantity,
   where = site
-): { value: unknown } | undefined {
+): { value: unknown; quantity: Quantity | undefined } | undefined {
   const along = differingKeys(rows, table);
   if (along.length === 0) return undefined;
   const merges = along.map((k) => resolve(table.types, column, k));
@@ -896,6 +901,7 @@ export function combineRows(
     const row = r as Record<string, unknown>;
     return [{ row, v: row[column], w: weight && row[weight] }];
   });
+  const entries = cells;
   along.forEach((key, i) => {
     const rest = along.slice(i + 1);
     const restIds = rest.map((k) => keyId(table.types, k));
@@ -916,11 +922,22 @@ export function combineRows(
         v: combine(
           merges[i],
           sorted.map((c) => c.v),
-          ws
+          ws,
+          cycleOf(table.types[column]),
+          `the column "${column}"`
         ),
         w: weightMerge === undefined ? undefined : combine(weightMerge, ws),
       };
     });
   });
-  return { value: cells[0]?.v };
+  return {
+    value: cells[0]?.v,
+    quantity:
+      q !== undefined && merges.some((m) => m.kind === "sum")
+        ? sumQuantity(
+            q,
+            entries.map((c) => c.v)
+          )
+        : q,
+  };
 }

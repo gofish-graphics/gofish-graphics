@@ -455,6 +455,59 @@ async function main() {
         (await drawn(pies(GoFish.percent(0)), size)).d
     );
   }
+  console.log("\n# negative sizes on a radius");
+  {
+    // The radius is fitted to the data, -10 to 20, so 0 is a ring a third of
+    // the way out, and a negative bar reaches inward from it.
+    const shops = [
+      { shop: "A", usd: 20 },
+      { shop: "B", usd: -10 },
+      { shop: "C", usd: 15 },
+    ];
+    /** The least and greatest radius each bar reaches. */
+    const reaches = async (coord: any, mark: any) => {
+      const dl = await chart(shops, { coord, axes: false })
+        .flow(GoFish.spread({ by: "shop", dir: "x", spacing: 0 }))
+        .mark(mark)
+        .toDisplayList({ w: 300, h: 300 });
+      return items(dl).map((it: any) => {
+        const radii = pointsOf(it.d).map(([x, y]) =>
+          Math.hypot(x - 150, y - 150)
+        );
+        return [Math.min(...radii), Math.max(...radii)];
+      });
+    };
+    for (const [name, family] of [
+      ["clock", Coord.clock],
+      ["polar", Coord.polar],
+    ] as const)
+      for (const hole of [0, 40]) {
+        const coord = family({ innerRadius: hole });
+        const at = (usd: number) => hole + ((150 - hole) * (usd + 10)) / 30;
+        // Half a pixel: an arc is drawn as short lines.
+        const same = (a: number[][], b: number[][]) =>
+          a.length === b.length &&
+          a.every((r, i) => r.every((v, k) => Math.abs(v - b[i][k]) < 0.5));
+        const sized = await reaches(coord, rect({ h: "usd" }));
+        check(
+          `bars on a ${name} radius start at the ring at 0, hole ${hole}`,
+          same(
+            sized,
+            shops.map(({ usd }) => [at(Math.min(0, usd)), at(Math.max(0, usd))])
+          ),
+          JSON.stringify(sized)
+        );
+        const between = await reaches(
+          coord,
+          rect({ y: GoFish.datum(0), y2: "usd" })
+        );
+        check(
+          `and match bars from y to y2, hole ${hole}`,
+          same(sized, between),
+          JSON.stringify(between)
+        );
+      }
+  }
   report();
 }
 

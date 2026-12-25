@@ -13,8 +13,8 @@ from gofish import Binning, Calendar, Constraint, Coord, Curve, Overlap, Placeme
 
 FAMILIES = {
     "Color": ("color", ["palette", "gradient"]),
-    "Domain": ("domain", ["discrete"]),
-    "Trait": ("trait", ["ordered", "diverging", "summable"]),
+    "Domain": ("domain", ["continuous", "discrete"]),
+    "Trait": ("trait", ["ordered", "diverging", "summable", "point", "cyclic"]),
     "Coord": ("coord", ["polar", "clock", "wavy", "geo"]),
     "Curve": (
         "curve",

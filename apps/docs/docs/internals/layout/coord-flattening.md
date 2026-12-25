@@ -6,6 +6,7 @@ group: Layout
 status: draft
 covers:
   - packages/gofish-graphics/src/ast/coordinateTransforms/coord.tsx
+  - packages/gofish-graphics/src/ast/coordinateTransforms/axisEnds.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/bake.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/coordinateMap.ts
   - packages/gofish-graphics/src/ast/coordinateTransforms/operand.ts
@@ -298,10 +299,12 @@ unsized canvas does.
 
 The fit departs from the root only where the coordinate space's domain has
 structure that layout must keep. The transform declares it per coordinate,
-as the `traits` of each entry of its `coordinates`, a record keyed by trait name in the style of a column type
-(`ColumnType` in `schema.ts`, whose `HasZero` and `HasCycle` these anticipate;
-whether columns get them too is #1195). Each trait is an independent fact, and
-`fitAxis` reads nothing else. An axis with no traits (both axes of `linear`,
+as the `traits` of each entry of its `coordinates`, a record keyed by trait
+name. `HasEnds` and `HasCycle` are named as a column's traits are
+(`ColumnType` in `schema.ts`), and state the same facts. `HasEnds` is the same
+record. An axis's `HasCycle` holds its `period`, since the space may show less
+than one turn, while a column's one turn is its domain. `HasZero` is the axis's own. A column says it has no zero
+through its unit's `difference`. Each trait is an independent fact, and `fitAxis` reads nothing else. An axis with no traits (both axes of `linear`,
 `wavy` and a fitted `geo`) may shift and scale, so it fits as the root does: the
 claim's low edge sits at the box's low edge (`originPx = claim.descent(σ)`), and
 a pixel offset inside it is taken up. `polarPreset` declares θ
@@ -329,11 +332,44 @@ turn (`isFullTurn` in `dims.ts`). An angular spread can then reserve a gap acros
 the seam. A partial arc still has `HasCycle` for its baseline, but its ends
 are distinct.
 
+A line or a ribbon closes on such an axis when the key it runs along is a loop
+(`isLoop`). The shape form (`band.tsx`) runs along its own `x`. A connector
+(`connect.tsx`) runs along the key of the flow, so it closes when the axis draws
+that key (`parameterAxis`), and it then goes around in the key's order. One
+ordered by another field is open, whatever its values are. A connector over a
+plain `selectAll` has no key, and reads its marks in the order the flow laid them
+out, so it closes over the levels of a loop and not over numbers. For numbers,
+one period must also be one turn (`GoFishNode.isOneTurn`, which both forms ask):
+a chart that states a domain of two periods draws an open line. The shape form's
+type depends on the answer, since a closed curve claims the whole turn, so it
+first asks in the type walk, of the domain the axis is given
+(`GoFishNode.turnShown`). A closed one goes around the turn that domain states:
+from 90 to 450, not from 0 to 360. An open one claims only its rows.
+
 A mark that reaches a whole period has its two ends on one line too: a sunburst's
 root all the way around. That line is inside the region, so it is no part of the
 outline (`closedByCycle` in `lowerHelpers.ts`), and the mark is drawn as the ring at
 each end of the other coordinate. A ring that the space maps to one place (a
 disc's inner one, at the pole) is a point and is left out.
+
+**`HasEnds`: which values the axis can hold.** The fit does not read this one. It
+is the record a column of numbers declares its ends in, and it says that nothing
+on the axis is past them: a ternary space's shares end at 0. The coord checks it when it reads its content's type
+(`checkLengths` in `axisEnds.ts`). A size is drawn from 0, and 0 of the data is 0
+of the axis, so a mark whose size reads a negative value is an error there. A curve is judged
+by its rows' values (`rowHull` on the node), since a smooth one can swing past
+them. Each value may be past an end by a rounding error of the largest number on
+the axis (`inEnds` in `ends.ts`). Only what is measured from 0 is checked. A
+position is not, since the fit places the range it is in on the axis, and
+neither is a glyph, or a mark in a slot of its own. Only the marks are judged,
+not what holds them: a stream centered on its middle reaches below its 0 with no
+part below 0, and it is legal. A ternary point is written in shares, which the map
+divides by their sum, so its shares are checked where the point is written
+(`pointOnAxes` in `dims.ts`). Geo's latitude ends at ±90 as well, but its
+projections handle a point past it in their own ways, so it declares no ends yet. An angle turns both
+ways and has none. A polar radius has none either: it is fitted to the data, so
+the center is the low end of the axis. For bars from -10 to 20, the center is
+-10 and 0 is a ring.
 
 **`HasZero`: literal offsets are distances from 0.** On an axis whose 0 is a
 fixed point (the polar center), the content's data starts at 0, whatever

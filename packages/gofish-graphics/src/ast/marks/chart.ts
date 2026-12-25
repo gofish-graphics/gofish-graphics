@@ -25,6 +25,7 @@ import type { GoFishAST } from "../_ast";
 import type { Token } from "../createName";
 import {
   CHANNEL_INFER,
+  channelSite,
   colorValue,
   resolveChannelAccessors,
   type ChannelType,
@@ -1003,6 +1004,7 @@ export function createRelationalMark<O extends Record<string, unknown>>(
     // `.mark()`/`.layer()`, and writes it into `inferred`, a cell disjoint
     // from `opts` (see `tagRelationalFusable`'s doc comment). `opts.dir`, if
     // given, still wins over the inferred travel direction.
+    inferred.bag = true;
     const mark: Mark<GoFishRef[]> = async (
       d: GoFishRef[],
       _key,
@@ -1308,6 +1310,7 @@ const lineConnector = createRelationalMark<LineOptions>(
           target: o.target,
           along: inferred.along,
           parameterAxis: inferred.parameterAxis,
+          bag: inferred.bag,
         },
         children
       ),
@@ -1417,6 +1420,7 @@ const ribbonConnector = createRelationalMark<RibbonOptions>(
           curve: o.curve,
           along: inferred.along,
           parameterAxis: inferred.parameterAxis,
+          bag: inferred.bag,
         },
         children
       ),
@@ -1719,7 +1723,17 @@ export function layer<T>(
         Object.fromEntries(
           Object.entries(accessors).map(([k, v]) => {
             const kind = LAYER_CHANNELS[k];
-            return [k, kind === undefined ? v : CHANNEL_INFER[kind](v, rows)];
+            return [
+              k,
+              kind === undefined
+                ? v
+                : CHANNEL_INFER[kind](
+                    v,
+                    rows,
+                    undefined,
+                    channelSite("layer", k, v)
+                  ),
+            ];
           })
         )
       );

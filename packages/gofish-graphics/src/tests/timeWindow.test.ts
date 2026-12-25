@@ -19,15 +19,13 @@ import {
   markSequence,
   sequenceWindow,
   showingAt,
-  foldTime,
   unrollOrder,
-  unrollRun,
   windowAt,
-  type Cycle,
   windowPath,
   type Keyframe,
   type SequenceWindow,
 } from "../timeWindow";
+import { circularMean, foldInto, unrollRun, type Cycle } from "../cycle";
 import { interpolateRun, sourceIndex } from "../interpolate";
 import { stepPath, threadPath } from "../spline";
 import {
@@ -518,10 +516,32 @@ console.log("# a cyclic time axis");
   const cycle: Cycle = { origin: 1, period: 10 };
   ok(
     "a playhead folds into the one cycle",
-    foldTime(11, cycle) === 1 &&
-      foldTime(0.5, cycle) === 10.5 &&
-      foldTime(23, cycle) === 3 &&
-      foldTime(7, undefined) === 7
+    foldInto(cycle, 11) === 1 &&
+      foldInto(cycle, 0.5) === 10.5 &&
+      foldInto(cycle, 23) === 3 &&
+      foldInto(undefined, 7) === 7
+  );
+  const turn: Cycle = { origin: 0, period: 360 };
+  const south: Cycle = { origin: -180, period: 360 };
+  ok(
+    "the mean of values around the seam is on the seam",
+    circularMean(turn, [350, 10], "c") === 0 &&
+      circularMean(south, [170, -170], "c") === -180 &&
+      circularMean(turn, [0, 90], "c", [1, 1]) === 45 &&
+      circularMean(turn, [90, 270, 90], "c") === 90
+  );
+  let cancels = "";
+  try {
+    circularMean(turn, [0, 180], 'The column "dir"');
+  } catch (e) {
+    cancels = (e as Error).message;
+  }
+  ok(
+    "directions that cancel have no mean, and the error says so",
+    cancels.startsWith(
+      'The column "dir" has no mean here: its values are directions on a ' +
+        "loop (Trait.cyclic()), and 0, 180 cancel out"
+    )
   );
   ok(
     "the window reaches back at most one period",

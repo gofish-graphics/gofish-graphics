@@ -36,6 +36,10 @@ import {
   time,
   timer,
   Coord,
+  Domain,
+  Trait,
+  typed,
+  Unit,
 } from "../../src/lib";
 
 const meta: Meta = {
@@ -154,13 +158,21 @@ export const C_Animated: StoryObj<Args> = {
   },
 };
 
+// A day of the year is a cycle: December 31 is next to January 1. The numbers
+// run from 1 up to 366, where day 1 comes again, so there are 365 days.
+const YearDay = Unit("day of the year", {
+  domain: Domain.continuous({ min: 1, max: 366 }),
+  traits: [Trait.cyclic()],
+});
+const migrations = typed(birds, { values: { day: YearDay } });
+
 /** Panel D's trails on the clock `day`. */
 const trails = (day: ReturnType<typeof timer>) =>
-  chart(birds)
+  chart(migrations)
     .flow(
-      // One keyframe per day. Day-of-year is cyclic, so early in January the
+      // One keyframe per day. The days are a cycle, so early in January the
       // trail reaches back into December instead of stopping.
-      time.sequence({ by: "day", on: day, cyclic: true }),
+      time.sequence({ by: "day", on: day }),
       scatter({ x: "lon", y: "lat" })
     )
     .mark(

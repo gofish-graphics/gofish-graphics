@@ -184,14 +184,21 @@ export function unionChildSpaces(
     // Over cells only if every unioned ordinal is: a union with a plain
     // category key is a plain category axis.
     const cells = mergeAxisCells(ordinals.map((o) => o.cells));
-    const hasOrder = ordinals.every((o) => o.hasOrder);
+    // Its keys are a loop only if every unioned ordinal's are, and ordered
+    // only if every one's follow each other.
+    const orders = new Set(ordinals.map((o) => o.keyOrder));
+    const keyOrder = orders.has(undefined)
+      ? undefined
+      : orders.has("ordered")
+        ? "ordered"
+        : "cyclic";
     return {
       kind: "ordinal",
       domain: Array.from(keys),
       titles: titles.length > 0 ? titles : undefined,
       anonymous,
       ...(cells !== undefined ? { cells } : {}),
-      ...(hasOrder ? { hasOrder } : {}),
+      ...(keyOrder ? { keyOrder } : {}),
     };
   }
 

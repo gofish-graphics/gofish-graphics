@@ -39,6 +39,8 @@ Unit(traits=[Trait.diverging(0)])       # a unit with no name: numbers that dive
 unit(value)                             # a value of the unit that no column supplied: Tone("muted"), USD(1200)
 
 Domain.discrete(levels)                 # the values are `levels`: HasLevels
+Domain.continuous(min=min, max=max)     # the values are the numbers from `min` to `max`: HasEnds
+Domain.continuous(min=min)              # one end alone: the numbers from `min` up
 Domain.extent()                         # a scale's domain is its values' extent, not rounded
 Domain.extent().nice()                  # the same, rounded outward to round ticks
 
@@ -46,6 +48,9 @@ Trait.ordered()                         # the levels are ordered, first to last 
 Trait.diverging()                       # the order has a midpoint (HasMidpoint), at n / 2; implies Trait.ordered()
 Trait.diverging(midpoint)               # the same, at `midpoint`; over numbers, the value they diverge from
 Trait.summable()                        # the unit's amounts add up (CanSum)
+Trait.point()                           # the values are points with no real zero; their differences are in "Δ" and the unit's name
+Trait.point(difference=difference)      # the same, with their differences in the Unit `difference`
+Trait.cyclic()                          # the two ends of the domain are joined (HasCycle)
 
 Unit.time()                             # the unit of instants (a time), read in UTC
 Unit.time(zone=zone)                    # the same, read in the time zone `zone`
@@ -54,6 +59,7 @@ Unit.duration                           # the unit of a span of time, which adds
 Cell(bin)                               # a column already binned by `bin`: HasCells
 
 {"name": name, "unit": unit}            # a column record: HasQuantity and the unit's traits
+{"unit": unit, "domain": domain}        # the ends of the column's own numbers: HasEnds
 {"unit": unit, "merge": merge}          # a value and how it combines along the keys: HasMerge
 {"unit": unit, "per": per}              # a ratio whose bottom is the value column `per`: HasPer
 unit                                    # a Unit: the same as {"unit": unit}
@@ -63,7 +69,8 @@ unit                                    # a Unit: the same as {"unit": unit}
 
 A column type is a set of traits. A unit definition separates which values
 exist, its `domain`, from everything else about them, its `traits`: an
-order, a midpoint, whether they add up.
+order, a midpoint, whether they add up, whether they are points with no
+real zero, whether the ends of the domain are joined.
 `Domain` and `Trait` are families: a unit takes one domain and a list of
 traits. A `Unit` is declared once and used by every column in it, so its
 columns agree on what it can do:
@@ -93,43 +100,48 @@ chart(
 )
 ```
 
-A column record takes the keys `"name"`, `"unit"`, `"merge"` and `"per"`. Any
-other key raises a `TypeError`. `"unit"` is a `Unit` or a unit's name.
-`"merge"` is one [`Merge`](/python/api/merge) or a dict of them by key name,
-and `"per"` names a value column.
+A column record takes the keys `"name"`, `"unit"`, `"domain"`, `"merge"` and
+`"per"`. Any other key raises a `TypeError`. `"unit"` is a `Unit` or a unit's
+name. `"domain"` is a `Domain.continuous(...)`, the ends of the column's own
+numbers. `"merge"` is one [`Merge`](/python/api/merge) or a dict of them by key
+name, and `"per"` names a value column.
 
-| Entry                         | Trait                     | Meaning                                                 |
-| ----------------------------- | ------------------------- | ------------------------------------------------------- |
-| `Domain.discrete(levels)`     | `HasLevels`               | The column's values are `levels`, listed in this order. |
-| `Trait.ordered()`             | `HasOrder`                | The levels are ordered, first to last.                  |
-| `Trait.diverging(midpoint)`   | `HasOrder`, `HasMidpoint` | The values diverge from a midpoint. See below.          |
-| `Unit(name)`, `{"unit": ...}` | `HasUnit`                 | The column's values are amounts in the unit.            |
-| `Unit.time()`                 | `HasUnit`                 | The column's values are instants, read on a calendar.   |
-| `Unit.duration`               | `HasUnit`, `CanSum`       | The column's values are spans of time.                  |
-| `Trait.summable()`            | `CanSum`                  | The unit's amounts add up. See below.                   |
-| `{"unit": ...}`, a name       | `HasUnit`                 | The same, with no word on whether the amounts add up.   |
-| `{"name": ...}`               | `HasQuantity`             | The column's values are amounts of the quantity `name`. |
-| `Cell(bin)`                   | `HasCells`                | The column is already binned by `bin`. See below.       |
-| `{"merge": ...}`              | `HasMerge`                | How the value's entries combine along each key.         |
-| `{"per": ...}`                | `HasPer`                  | The value is a ratio whose bottom is the column `per`.  |
+| Entry                                 | Trait                     | Meaning                                                 |
+| ------------------------------------- | ------------------------- | ------------------------------------------------------- |
+| `Domain.discrete(levels)`             | `HasLevels`               | The column's values are `levels`, listed in this order. |
+| `Domain.continuous(min=..., max=...)` | `HasEnds`                 | The column's values are numbers from `min` to `max`.    |
+| `Trait.ordered()`                     | `HasOrder`                | The levels are ordered, first to last.                  |
+| `Trait.diverging(midpoint)`           | `HasOrder`, `HasMidpoint` | The values diverge from a midpoint. See below.          |
+| `Unit(name)`, `{"unit": ...}`         | `HasUnit`                 | The column's values are amounts in the unit.            |
+| `Unit.time()`                         | `HasUnit`                 | The column's values are instants, read on a calendar.   |
+| `Unit.duration`                       | `HasUnit`, `CanSum`       | The column's values are spans of time.                  |
+| `Trait.summable()`                    | `CanSum`                  | The unit's amounts add up. See below.                   |
+| `Trait.point()`                       | `HasUnit`                 | The values are points with no real zero. See below.     |
+| `Trait.cyclic()`                      | `HasCycle`                | The two ends of the domain are joined. See below.       |
+| `{"unit": ...}`, a name               | `HasUnit`                 | The same, with no word on whether the amounts add up.   |
+| `{"name": ...}`                       | `HasQuantity`             | The column's values are amounts of the quantity `name`. |
+| `Cell(bin)`                           | `HasCells`                | The column is already binned by `bin`. See below.       |
+| `{"merge": ...}`                      | `HasMerge`                | How the value's entries combine along each key.         |
+| `{"per": ...}`                        | `HasPer`                  | The value is a ratio whose bottom is the column `per`.  |
 
 ## Parameters
 
-| Parameter  | Type                        | Description                                                                                                                                                                                                                                |
-| ---------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `rows`     | list, DataFrame             | The rows to type: a list of dicts or a dataframe. `typed` returns them with the types; `rows` itself is left as it is.                                                                                                                     |
-| `keys`     | `dict[str, entry]`          | The columns that together pick out one row, keyed by column name, each with its type: what `values` takes, or `{}` for a column with no type. `{}` says no column picks out a row. Default: the keys are not declared.                     |
-| `values`   | `dict[str, entry]`          | The column types, keyed by column name: a `Unit`, a unit's name, a `Cell`, or a column record `{"name": ..., "unit": ..., "merge": ..., "per": ...}`.                                                                                      |
-| `bin`      | `Calendar \| Binning`       | `Cell`'s cutting, as `field(x).bin` takes it: a `Calendar` value, a list of them (a product), or a `Binning` value.                                                                                                                        |
-| `name`     | `str`                       | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `"name"` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                                          |
-| `domain`   | `Domain`                    | Which values the unit has: `Domain.discrete(levels)`. Without it, a named unit's values are amounts (numbers).                                                                                                                             |
-| `traits`   | `list[Trait]`               | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` (and `HasOrder` over levels), and `Trait.summable()` declares `CanSum`. Each appears at most once. |
-| `levels`   | `list[str \| int]`          | Every value the column takes, in the order to lay them out in.                                                                                                                                                                             |
-| `midpoint` | `float`                     | Over levels, where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last), default `n / 2`. Over numbers, the value they diverge from, required.                                                       |
-| `zone`     | `str`                       | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                                          |
-| `unit`     | `Unit \| str`               | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                               |
-| `merge`    | `Merge \| dict[str, Merge]` | How a value's entries from two cells of a key combine: one [`Merge`](/python/api/merge) for every key, or a dict of them by key name. A key the dict does not name sums. Default: `Merge.sum` along every key.                             |
-| `per`      | `str`                       | The value column that is the value's bottom. A value with `"per"` takes no `"merge"`.                                                                                                                                                      |
+| Parameter    | Type                        | Description                                                                                                                                                                                                                                                                                                                              |
+| ------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`       | list, DataFrame             | The rows to type: a list of dicts or a dataframe. `typed` returns them with the types; `rows` itself is left as it is.                                                                                                                                                                                                                   |
+| `keys`       | `dict[str, entry]`          | The columns that together pick out one row, keyed by column name, each with its type: what `values` takes, or `{}` for a column with no type. `{}` says no column picks out a row. Default: the keys are not declared.                                                                                                                   |
+| `values`     | `dict[str, entry]`          | The column types, keyed by column name: a `Unit`, a unit's name, a `Cell`, or a column record `{"name": ..., "unit": ..., "domain": ..., "merge": ..., "per": ...}`.                                                                                                                                                                     |
+| `bin`        | `Calendar \| Binning`       | `Cell`'s cutting, as `field(x).bin` takes it: a `Calendar` value, a list of them (a product), or a `Binning` value.                                                                                                                                                                                                                      |
+| `name`       | `str`                       | `Unit`'s name, e.g. `"USD"` or `"mm"`. Two units are the same when their names are equal. A record's `"name"` is its quantity, e.g. `"Pay"`, which titles the axis in place of the column's name.                                                                                                                                        |
+| `domain`     | `Domain`                    | Which values the unit has: `Domain.discrete(levels)`, or `Domain.continuous(min=..., max=...)`, numbers with ends. Without it, a named unit's values are amounts (numbers) with no ends. A record's `"domain"` is the ends of the column's own numbers, `Domain.continuous(...)`.                                                        |
+| `traits`     | `list[Trait]`               | The traits the unit's values have, as `Trait` values: `Trait.ordered()` declares `HasOrder`, `Trait.diverging()` declares `HasMidpoint` (and `HasOrder` over levels), `Trait.summable()` declares `CanSum`, `Trait.point()` declares the `difference` of `HasUnit`, and `Trait.cyclic()` declares `HasCycle`. Each appears at most once. |
+| `levels`     | `list[str \| int]`          | Every value the column takes, in the order to lay them out in.                                                                                                                                                                                                                                                                           |
+| `min`, `max` | `float`                     | The ends of `Domain.continuous`, both included: finite numbers, with `min` below `max`. At least one is given. A side left out is open.                                                                                                                                                                                                  |
+| `midpoint`   | `float`                     | Over levels, where the midpoint lies along the order, from 0 (before the first level) to `n` (after the last), default `n / 2`. Over numbers, the value they diverge from, required, between the ends of their domain.                                                                                                                   |
+| `zone`       | `str`                       | The IANA time zone the column's instants are read in, e.g. `"America/New_York"`. Default `"UTC"`.                                                                                                                                                                                                                                        |
+| `unit`       | `Unit \| str`               | A record's unit: a `Unit`, or a unit's name.                                                                                                                                                                                                                                                                                             |
+| `merge`      | `Merge \| dict[str, Merge]` | How a value's entries from two cells of a key combine: one [`Merge`](/python/api/merge) for every key, or a dict of them by key name. A key the dict does not name sums. Default: `Merge.sum` along every key.                                                                                                                           |
+| `per`        | `str`                       | The value column that is the value's bottom. A value with `"per"` takes no `"merge"`.                                                                                                                                                                                                                                                    |
 
 ## Behavior
 
@@ -242,17 +254,24 @@ and `"per"` names a value column.
   length shares the unit's scale with its columns. It adds nothing to the
   scale's domain: a unit of levels declares its values. A scale that only
   such values reach draws no legend. A value the unit does not have (not one
-  of its levels, or not a number in a unit of amounts) raises `ValueError`.
-- `domain` takes a `Domain` value. A bare list, or an interval, is an error.
-  A domain that is an interval of numbers is not supported yet.
+  of its levels, not a number in a unit of amounts, or a number outside its
+  ends) raises `ValueError`.
+- `domain` takes a `Domain` value. A bare list, or a bare pair of numbers, is
+  an error.
 - `Domain.extent()` is not a unit's domain: it is the `"domain"` of an entry
   in a chart's [`scales`](/python/api/core/chart#scales), where a pair of
   numbers states an interval.
-- Over levels, `Trait.diverging()` implies `Trait.ordered()`. Listing both
-  is the same unit.
+- Over levels, `Trait.diverging()` implies `Trait.ordered()`, and over
+  numbers `Trait.cyclic()` implies `Trait.point()`. Listing both is the same
+  unit.
 - A trait listed twice is an error. `Trait.ordered()` needs a domain,
   `Trait.diverging()` needs a domain or a midpoint, and `Trait.summable()`
-  needs a name.
+  and `Trait.point()` need a name. `Trait.point()` takes no domain of
+  levels, and is an error beside `Trait.summable()`, since two points do not
+  add up. Its `difference` must be a `Unit` with `Trait.summable()`.
+  `Trait.cyclic()` needs a domain with both ends or a list of levels, and
+  over numbers a name. It is an error beside `Trait.ordered()`,
+  `Trait.diverging()` or `Trait.summable()`.
   Each is checked when the `Unit` is made, with the same messages as in JS,
   with code spelled in Python.
 
@@ -269,6 +288,53 @@ and `"per"` names a value column.
   changed the values, type its result:
   `derive(lambda rows: typed(..., values={...}))`.
 
+**`HasEnds`.**
+
+- `Domain.continuous` says the column's values are the numbers from `min` to
+  `max`, both included. It goes with every trait except `Trait.ordered()`,
+  which is an error: numbers are already ordered.
+- With both ends, the domain of the unit's scale runs from one to the other
+  by default, on every channel: position, size, and a gradient. An axis over
+  the column starts and stops at the ends, and is not rounded. One end alone
+  changes no axis.
+- A chart's [`scales`](/python/api/core/chart#scales) entry with a pair or
+  `Domain.extent()` replaces the ends as the domain. `"independent"` keeps
+  them.
+- What a mark draws outside the ends joins the domain. A bar is drawn from 0,
+  so bars over values from 6 to 9 have an axis from 0 to 9.
+- A value outside the ends is an error that names the column, the value and
+  the ends, raised when a channel or a `by` reads the column. Fix the value or
+  the ends, filter those rows out, or, if a `derive` changed the values, type
+  its result.
+- The ends are of single values. A mean, a median, a smallest or a largest
+  value of the column has them too. A sum of two values or more does not: a
+  `size` channel's sum, `field(x).sum()`, a merge that sums, and a
+  [`stack`](/python/api/operators/stack) of two parts or more have an axis
+  with no ends. So does a difference of two values.
+- A column record's `"domain"` gives ends to one column. The unit may be
+  shared with a column that has others:
+
+  ```python
+  typed(
+      shops,
+      values={
+          "revenue": {"unit": USD, "domain": Domain.continuous(min=0)},
+          "profit": {"unit": USD},
+      },
+  )
+  ```
+
+  When its unit has ends too, both hold: the column's ends are where the two
+  overlap. No overlap raises a `ValueError`, and a record's `"domain"` of
+  levels a `TypeError`.
+
+- Columns of one unit that share an axis join their ends: the axis runs from
+  the least `min` to the greatest `max`. A column with no end on a side leaves
+  that side open for all of them.
+- An axis of a coordinate space may have ends of its own. A size or a share
+  outside them is an error: see
+  [ternary](/python/api/coords/ternary#shares-of-a-whole).
+
 **`HasOrder`.**
 
 - The groups of a split over the column are ordered. An outer level of an
@@ -278,7 +344,7 @@ and `"per"` names a value column.
 
 **`HasMidpoint`.**
 
-- Over a unit of numbers (no domain), `midpoint` is the value they diverge
+- Over a unit of numbers, `midpoint` is the value they diverge
   from, and must be given. A [`Color.gradient`](/python/api/color/gradient) over a column in the unit
   puts its middle stop at the midpoint, with the same change of color per
   unit of data on both sides. Its colorbar shows the data's domain only.
@@ -333,7 +399,8 @@ and `"per"` names a value column.
   without an offset: it is read in the `zone` of the column's
   `Unit.time()` entry, or in UTC without one. Strings and numbers are
   never taken as times.
-- An instant has no zero.
+- An instant is a point: it has no zero, so a size channel refuses a time
+  column (see `Trait.point` below).
 - An axis over the column is a time axis. Its ticks and labels are
   calendar cells in rows: by default the level that gives about 10 ticks,
   and below it that level's parent. Its domain is rounded outward to the
@@ -371,6 +438,66 @@ and `"per"` names a value column.
   axis as `x` does and shares its unit. Counts, `.normalize()` shares, and
   times add no unit to an axis title.
 
+**`Trait.point`.**
+
+- `Trait.point()` says the unit's values are points: they have no real zero.
+  0 °C is a place on the scale, not no temperature. A unit may have both
+  `Trait.point()` and `Trait.diverging(midpoint)`.
+- A channel that draws a size draws it from 0, so it refuses a column of
+  points: `w`, `h`, `r`, `area`, a `ribbon`'s `h`, and the `size` of a
+  [`stack`](/python/api/operators/stack), a [`tile`](/python/api/operators/tile)
+  or a cut. It is an error for one row, for a mean of rows, and for a value
+  of the unit written by hand. The error names the mark, the column and the
+  unit. A time column is a column of points too.
+- A position (`x`, `y`, `cy`, ...) takes a point, and so does a mark between
+  two points (`y="low", y2="high"`). A count of points is a size like any
+  other.
+- The difference of two points is an amount in a unit of its own, which adds
+  up. `Unit("°C", traits=[Trait.point()])` makes that unit and names it
+  `"Δ°C"`. `Trait.point(difference=...)` uses a unit of your own.
+- A column in °C with no `Trait.point()` keeps its zero.
+
+**`HasCycle`.**
+
+- `Trait.cyclic()` says the two ends of the unit's domain are joined. The
+  domain is one turn, and its length is the period: 360 for degrees, 8 for
+  eight compass points.
+
+  ```python
+  Compass = Unit(
+      domain=Domain.discrete(["N", "NE", "E", "SE", "S", "SW", "W", "NW"]),
+      traits=[Trait.cyclic()],
+  )
+  Degrees = Unit(
+      "°",
+      domain=Domain.continuous(min=0, max=360),
+      traits=[Trait.cyclic()],
+  )
+  ```
+
+- Its domain is a list of levels, or numbers with both ends.
+- The domain also says where the loop is cut on a straight axis: 0 to 360, or
+  -180 to 180. A column record with a `"domain"` of its own is an error in a cyclic
+  unit.
+- Numbers are read in one turn, from `min` up to but not including `max`. In
+  degrees, 370 is 10, and 360 is 0.
+- Levels are laid out in the order of the domain. The last level is next to
+  the first, and neither is first or last.
+- On the angle of [`polar`](/python/api/coords/polar) and
+  [`clock`](/python/api/coords/clock), the domain fills the full turn.
+- A [`line`](/python/api/marks/line) or a [`ribbon`](/python/api/marks/ribbon) along
+  a cyclic column or key closes where its axis is a full turn and shows one
+  period. On a straight axis, or on part of a turn, it stays open. A line in
+  the order of another field stays open too.
+- Over numbers, the unit's values are points, as with `Trait.point()`: a
+  channel that draws a size refuses them. The difference of two is an amount
+  in a unit of its own, `"Δ°"`.
+- A mean of numbers is their mean direction: the mean of 350 and 10 is 0.
+  Directions that cancel, such as 0 and 180, have no mean, which is an error.
+  `.sum()`, `.median()`, `Merge.sum`, `Merge.max` and `Merge.min` of the
+  column are errors.
+- `Merge.first` and `Merge.last` along a cyclic key are errors.
+
 **`CanSum`.**
 
 - A `size` channel (`w`, `h`, ...), a [`stack`](/python/api/operators/stack), a
@@ -378,8 +505,8 @@ and `"per"` names a value column.
   `field(x).normalize()` add up their values. Adding up values in a declared
   unit needs `CanSum`: without it, it is an error that names the column and
   the unit, and says to declare the unit with `Unit(name, traits=[Trait.summable()])`, or,
-  for a unit whose differences add up (a time), to subtract a reference
-  first.
+  for a unit of points (a time, a °C with `Trait.point()`), to subtract a
+  reference first.
 - A time column never has `CanSum`: two instants do not add up. Its
   difference does (`end - start` is a duration), and a mark with two
   positions (`x="start", x2="end"`) adds nothing.
@@ -391,16 +518,16 @@ and `"per"` names a value column.
   instead (see [What reads the merges](#what-reads-the-merges)). A pipeline op that folds the rows first
   (`field(x).mean()`, `.count()`) adds nothing.
 - `.count()`, `.distinct()` and `.normalize()` shares add up.
-- The difference of two amounts is in their unit (USD − USD is USD, °C − °C
-  is °C), except the difference of two times, which is a duration
-  (`Unit.duration`). A size
-  read from a time column is a duration too, never a time.
-- `CanSum` is the unit's, not the column's. A unit is its name, so two
-  `Unit`s of one name in one chart's `typed` data, or in the columns two charts
-  of one figure draw, must agree on `Trait.summable()`: a disagreement is an
-  error that names both columns. A column whose unit is a name alone takes the `CanSum` of a
-  `Unit` of that name in the same chart; a stack of it also takes the
-  `CanSum` of a `Unit` of that name in another chart of the figure.
+- The difference of two amounts is in their unit (USD − USD is USD). The
+  difference of two points is in the unit of their differences: two times
+  differ by a duration (`Unit.duration`).
+- `CanSum` is the unit's, not the column's. A unit is its name, so two `Unit`s
+  of one name in one chart's `typed` data, or in the columns two charts of one
+  figure draw, must agree on `Trait.summable()` and `Trait.point()`: a
+  disagreement is an error that names both columns. A column whose unit is a
+  name alone takes the `CanSum` of a `Unit` of that name in the same chart; a
+  stack of it also takes the `CanSum` of a `Unit` of that name in another
+  chart of the figure.
 - A stack checks only the columns it adds, so a `start` column in days may
   share an axis with a stacked width in days.
 
@@ -455,8 +582,11 @@ declared, such as the time a datetime column gets.
   printed. `render(strict=True)` makes the note an error. A mark over
   one row, and a fold written in the channel, sum nothing to note.
 - A map computes new values, so `field("stock").map(lambda v: v * 2)` is an
-  undeclared number even when `stock` is a declared value: a size over its
-  rows sums it and records the note, and does not read `stock`'s merges.
+  undeclared number even when `stock` is a declared value, and it does not
+  read `stock`'s merges. When `stock` has no declared unit, a size over its
+  rows sums the new values and records the note. When it has one, the size is
+  an error, as `.sum()` after the map is, unless the map's `unit=` is a unit
+  that adds up.
 
 ```text
 error[cannot-sum] at stack({ by: "month" })

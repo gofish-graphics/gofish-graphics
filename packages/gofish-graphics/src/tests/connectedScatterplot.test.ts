@@ -51,6 +51,10 @@ const {
   time,
   Animation,
   Curve,
+  Domain,
+  Trait,
+  typed,
+  Unit,
 } = GoFish as any;
 
 declare const process: { exit(code: number): never };
@@ -537,24 +541,32 @@ async function main(): Promise<void> {
       y: Math.sin((2 * Math.PI * i) / 10),
     }));
     /** One keyframe a day, placed by x and y, on a clock parked at `at`,
-     *  with the sequence's `cyclic` option and a history of `last`. */
-    const days = (at: number, cyclic: boolean | number, last?: number) =>
-      chart(loopDays).flow(
-        time.sequence({
-          by: "day",
-          on: pausedClock([1, 11], 10000, at),
-          cyclic,
-        }),
+     *  with a history of `last`. The day's own type says whether it is on a
+     *  loop, and how long one turn is: undefined is a plain number. */
+    const days = (at: number, period: number | undefined, last?: number) =>
+      chart(
+        period === undefined
+          ? loopDays
+          : typed(loopDays, {
+              values: {
+                day: Unit("day of the loop", {
+                  domain: Domain.continuous({ min: 1, max: 1 + period }),
+                  traits: [Trait.cyclic()],
+                }),
+              },
+            })
+      ).flow(
+        time.sequence({ by: "day", on: pausedClock([1, 11], 10000, at) }),
         ...(last === undefined ? [] : [time.history({ last })]),
         scatter({ x: "x", y: "y" })
       );
     const shownDays = async (
       at: number,
-      cyclic: boolean | number,
+      period: number | undefined,
       last?: number
     ) =>
       items(
-        await days(at, cyclic, last)
+        await days(at, period, last)
           .mark(circle({ r: 4 }))
           .toDisplayList(OPTIONS)
       )
@@ -565,7 +577,7 @@ async function main(): Promise<void> {
     // plot, and the canvas keeps that room (#493), which the lines below do
     // not need.
     const dayCenters = items(
-      await days(1, true, Infinity)
+      await days(1, 10, Infinity)
         .mark(circle({ r: 0 }))
         .toDisplayList(OPTIONS)
     )
@@ -579,37 +591,37 @@ async function main(): Promise<void> {
       Math.abs(p[0] - q[0]) < 1e-3 && Math.abs(p[1] - q[1]) < 1e-3;
 
     ok(
-      "cyclic: true infers the period as the span plus one step",
-      (await shownDays(10.5, true)) === 1 &&
-        (await shownDays(10.5, true, 0.2)) === 1
+      "a cyclic day holds its last keyframe up to the first",
+      (await shownDays(10.5, 10)) === 1 &&
+        (await shownDays(10.5, 10, 0.2)) === 1
     );
     ok(
       "a history across the seam: day 2 with 3 days back shows 9, 10, 1, 2",
-      (await shownDays(2, true, 3)) === 4
+      (await shownDays(2, 10, 3)) === 4
     );
     ok(
-      "without cyclic the same history stops at day 1",
-      (await shownDays(2, false, 3)) === 2
+      "a plain day stops the same history at day 1",
+      (await shownDays(2, undefined, 3)) === 2
     );
     // With a period of 12 the cycle is 1 to 13, so at 11.5 the last band
-    // still holds; with the inferred 10 the playhead is back on day 1.
-    const heldAt = async (cyclic: boolean | number) =>
+    // still holds; with a period of 10 the playhead is back on day 1.
+    const heldAt = async (period: number) =>
       items(
-        await days(11.5, cyclic)
+        await days(11.5, period)
           .mark(circle({ r: 4 }))
           .toDisplayList(OPTIONS)
       ).findIndex(
         (item) => item.kind === "ellipse" && item.style?.opacity !== 0
       );
     ok(
-      "a number overrides the inferred period",
-      (await heldAt(12)) !== (await heldAt(true))
+      "the domain is one turn of the loop",
+      (await heldAt(12)) !== (await heldAt(10))
     );
 
     // A threaded line across the seam, straight so its geometry is exact.
     const lineAt = async (at: number, last: number) =>
       lineSegments(
-        await days(at, true, last)
+        await days(at, 10, last)
           .mark(line({ along: "day", curve: Curve.linear() }))
           .toDisplayList(OPTIONS)
       );
@@ -625,7 +637,7 @@ async function main(): Promise<void> {
     );
     // A head gliding across the seam sits on the tip of a smooth line.
     const glide = async (at: number) => {
-      const doc = await days(at, true)
+      const doc = await days(at, 10)
         .mark(
           layer([
             time.history({ last: 2 }, [circle({ r: 4, fill: "white" })]),
@@ -661,18 +673,10 @@ async function main(): Promise<void> {
       ) < 20
     );
 
-    const why = await (async () => {
-      try {
-        await days(1, 5)
-          .mark(circle({ r: 4 }))
-          .toDisplayList(OPTIONS);
-        return "no error";
-      } catch (e) {
-        const message = String((e as Error).message);
-        return /more than one period/.test(message) ? undefined : message;
-      }
-    })();
-    ok("keyframes spanning more than one period throw", !why, why);
+    ok(
+      "on a loop five days long, day 6 is day 1 and both show",
+      (await shownDays(1, 5)) === 2
+    );
   }
 
   console.log("\n# a line over marks that stay for different spans");

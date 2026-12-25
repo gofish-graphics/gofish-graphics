@@ -2735,8 +2735,10 @@ def _accepts_amount(v: Any, unit: Dict[str, Any]) -> bool:
 # ``ACCEPTS`` in schema.ts.
 _ACCEPTS: Dict[str, Callable[[Any, Any], bool]] = {
     "HasLevels": lambda v, c: v is None or isinstance(v, str) or _is_number(v),
+    "HasEnds": lambda v, c: v is None or _is_number(v),
     "HasOrder": lambda v, c: True,
     "HasMidpoint": lambda v, c: True,
+    "HasCycle": lambda v, c: True,
     "HasUnit": _accepts_amount,
     "HasQuantity": lambda v, c: True,
 }
@@ -2798,12 +2800,78 @@ def _check_midpoint_on_order(levels: List[Any], at: Any) -> None:
         )
 
 
-_TRAIT_KINDS = ("ordered", "diverging", "summable")
+_TRAIT_KINDS = ("ordered", "diverging", "summable", "point", "cyclic")
 
 
-def _check_midpoint_value(at: Any) -> None:
-    """The midpoint of a unit of numbers must be a finite number: JS
-    ``checkMidpointValue`` in schema.ts, with the same message."""
+def _in_ends(ends: Dict[str, Any], v: Union[int, float]) -> bool:
+    """Whether ``v`` is within ``ends``, its ends included, up to rounding:
+    past an end by at most 1e-12 of that end, or a few units in the last place
+    of the larger end. JS ``inEnds`` in ends.ts."""
+    largest = max(abs(end) for end in ends.values())
+
+    def slack(end: Union[int, float]) -> float:
+        return max(1e-12 * abs(end), 4 * sys.float_info.epsilon * largest)
+
+    lo, hi = ends.get("min"), ends.get("max")
+    return (lo is None or v >= lo - slack(lo)) and (hi is None or v <= hi + slack(hi))
+
+
+def _ends_text(ends: Dict[str, Any]) -> str:
+    """``ends`` in a message: JS ``endsText`` in ends.ts."""
+    if "min" not in ends:
+        return f"at most {_js_number(ends['max'])}"
+    if "max" not in ends:
+        return f"at least {_js_number(ends['min'])}"
+    return f"from {_js_number(ends['min'])} to {_js_number(ends['max'])}"
+
+
+def _domain_type(who: str, domain: Any) -> Dict[str, Any]:
+    """The trait ``domain`` declares: ``HasLevels`` for a list of levels,
+    ``HasEnds`` for an interval, neither for no domain. A domain written as a
+    dict, not with ``Domain``, gets the same checks. JS ``domainType`` in
+    schema.ts."""
+    from .domain import continuous, discrete
+
+    if domain is None:
+        return {}
+    if isinstance(domain, dict):
+        kind = domain.get("kind")
+        if kind == "discrete" and isinstance(domain.get("levels"), list):
+            return {"HasLevels": {"levels": discrete(domain["levels"])["levels"]}}
+        if kind == "continuous":
+            ends = continuous(**{k: v for k, v in domain.items() if k != "kind"})
+            del ends["kind"]
+            return {"HasEnds": ends}
+    raise TypeError(
+        f"{who}: domain must be a Domain: Domain.discrete(levels) or "
+        f"Domain.continuous(min=..., max=...), got {domain!r}."
+    )
+
+
+def _meet_ends(
+    who: str, unit: Optional[Dict[str, Any]], own: Optional[Dict[str, Any]]
+) -> Optional[Dict[str, Any]]:
+    """The ends of a column in a unit: on each side, the end that leaves less
+    room of the unit's and the column's own. JS ``meetEnds`` in schema.ts."""
+    if unit is None or own is None:
+        return own if unit is None else unit
+    ends: Dict[str, Any] = {}
+    for side, pick in (("min", max), ("max", min)):
+        both = [e[side] for e in (unit, own) if side in e]
+        if both:
+            ends[side] = pick(both)
+    if len(ends) == 2 and not ends["min"] < ends["max"]:
+        raise ValueError(
+            f"{who} has a domain of numbers {_ends_text(own)}, but its unit's "
+            f"numbers are {_ends_text(unit)}, so no two values are in both."
+        )
+    return ends
+
+
+def _check_midpoint_value(at: Any, ends: Optional[Dict[str, Any]]) -> None:
+    """The midpoint of a unit of numbers must be one of them, a finite number
+    within the unit's ends: JS ``checkMidpointValue`` in schema.ts, with the
+    same messages."""
     if (
         isinstance(at, bool)
         or not isinstance(at, (int, float))
@@ -2813,6 +2881,94 @@ def _check_midpoint_value(at: Any) -> None:
             "diverging: midpoint must be a finite number, the value the "
             "unit's numbers diverge from."
         )
+    if ends is not None and not _in_ends(ends, at):
+        raise ValueError(
+            f"diverging: midpoint {_js_number(at)} is outside the domain it "
+            f"diverges in, whose numbers are {_ends_text(ends)}."
+        )
+
+
+def _default_difference(name: str) -> Dict[str, Any]:
+    """The unit of the differences of the points of unit ``name``, when its
+    definition names none: JS ``defaultDifference`` in measure.ts."""
+    return {"unit": f"Δ{name}", "symbol": f"Δ{name}", "traits": {"CanSum": {}}}
+
+
+def _check_point(
+    who: str, name: Optional[str], levels: Any, summable: bool, difference: Any
+) -> None:
+    """The rules on a unit with ``Trait.point()``: JS ``checkPoint`` in
+    schema.ts, with the same messages, code spelled in Python."""
+    if name is None:
+        raise TypeError(
+            "Unit: Trait.point() needs a name. The unit of the differences of "
+            'its points is named after it: Unit("°C", traits=[Trait.point()]).'
+        )
+    if levels is not None:
+        raise TypeError(
+            f"{who}: Trait.point() is for a unit of numbers, but its domain is "
+            "a list of levels, and two levels have no difference."
+        )
+    if summable:
+        raise TypeError(
+            f"{who} has both Trait.point() and Trait.summable(). Two points do "
+            "not add up (two dates, two temperatures); only their differences "
+            "do. Keep Trait.summable() for amounts, which have a real zero."
+        )
+    if difference is not None and not (
+        isinstance(difference, Unit)
+        and "CanSum" in (difference._type.get("HasUnit", {}).get("traits") or {})
+    ):
+        raise TypeError(
+            f"{who}: Trait.point()'s difference must be a Unit whose amounts "
+            "add up, since the differences of points do: "
+            f'Unit("Δ{name}", traits=[Trait.summable()]).'
+        )
+
+
+def _check_cycle(who: str, type_: Dict[str, Any]) -> None:
+    """The rules on a unit with ``Trait.cyclic()``: JS ``checkCycle`` in
+    schema.ts, with the same messages, code spelled in Python."""
+    levels = type_.get("HasLevels")
+    ends = type_.get("HasEnds", {})
+    if levels is None and not ("min" in ends and "max" in ends):
+        raise TypeError(
+            f"{who}: Trait.cyclic() joins the two ends of a domain, so it needs "
+            "Domain.discrete(levels), or Domain.continuous(min=..., max=...) "
+            "with both ends."
+        )
+    if "HasMidpoint" in type_:
+        raise TypeError(
+            f"{who} has both Trait.cyclic() and Trait.diverging(). A loop has no "
+            "two sides, so it has no midpoint to diverge from."
+        )
+    if "HasOrder" in type_:
+        raise TypeError(
+            f"{who} has both Trait.cyclic() and Trait.ordered(). A loop has "
+            "neighbors but no first or last. Its levels are laid out in the "
+            "order of the domain without Trait.ordered()."
+        )
+    unit = type_.get("HasUnit", {})
+    if "CanSum" in unit.get("traits", {}):
+        raise TypeError(
+            f"{who} has both Trait.cyclic() and Trait.summable(). Two places on "
+            "a loop do not add up (two directions, two hours of the day); only "
+            "their differences do."
+        )
+    if levels is None and "difference" not in unit:
+        raise TypeError(
+            f"{who}: Trait.cyclic() over numbers needs a unit with a name. The "
+            "unit of a turn, a difference of two of its values, is named after "
+            'it: Unit("°", domain=Domain.continuous(min=0, max=360), '
+            "traits=[Trait.cyclic()])."
+        )
+
+
+def _fold_into(ends: Dict[str, Any], value: Any) -> Any:
+    """The number of one turn, ``min`` up to but not including ``max``, that
+    names ``value``: JS ``foldInto`` in cycle.ts."""
+    low, high = ends["min"], ends["max"]
+    return value if low <= value < high else low + (value - low) % (high - low)
 
 
 def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, Any]:
@@ -2820,39 +2976,31 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
     checked: JS ``unitTypeOf`` in schema.ts, with the same messages, code
     spelled in Python."""
     who = "Unit" if name is None else f"Unit({json.dumps(name, ensure_ascii=False)})"
-    if domain is not None and not (
-        isinstance(domain, dict)
-        and domain.get("kind") == "discrete"
-        and isinstance(domain.get("levels"), list)
-    ):
-        raise TypeError(
-            f"{who}: domain must be a Domain: Domain.discrete(levels), got "
-            f"{domain!r}. A domain that is an interval is not supported "
-            "yet."
-        )
-    # A domain written as a dict, not with ``Domain``, gets the same checks.
-    if domain is not None:
-        from .domain import discrete
-
-        discrete(domain["levels"])
+    domain_type = _domain_type(who, domain)
+    levels = domain_type.get("HasLevels", {}).get("levels")
+    ends = domain_type.get("HasEnds")
     if traits is None:
         traits = []
     if not isinstance(traits, (list, tuple)):
         raise TypeError(f"{who}: traits must be a list of Trait values.")
     kinds: List[str] = []
     midpoint = None
+    difference = None
     for trait in traits:
         kind = trait.get("kind") if isinstance(trait, dict) else None
         if kind not in _TRAIT_KINDS:
             raise TypeError(
                 f"{who} has the trait {trait!r}. A unit's traits are "
-                "Trait.ordered(), Trait.diverging() and Trait.summable()."
+                "Trait.ordered(), Trait.diverging(), Trait.summable(), "
+                "Trait.point() and Trait.cyclic()."
             )
         if kind in kinds:
             raise TypeError(f"{who} lists Trait.{kind}() twice.")
         kinds.append(kind)
         if kind == "diverging":
             midpoint = trait.get("midpoint")
+        if kind == "point":
+            difference = trait.get("difference")
     # A unit of numbers that diverge from a value needs neither a name nor
     # levels: the midpoint is what it says.
     if name is None and domain is None and "diverging" not in kinds:
@@ -2863,18 +3011,16 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
     # Over levels, Trait.diverging() implies Trait.ordered(): a midpoint is a
     # point along an order. Listing both is allowed. Over numbers, which are
     # already ordered, the midpoint is a value.
-    ordered = "ordered" in kinds or ("diverging" in kinds and domain is not None)
-    # TODO(Domain.continuous): an order over numbers comes with
-    # Domain.continuous. Until then, an order is an order of listed levels.
-    if "ordered" in kinds and domain is None:
+    ordered = "ordered" in kinds or ("diverging" in kinds and levels is not None)
+    if "ordered" in kinds and levels is None:
         named = "" if name is None else '"' + name + '", '
         raise TypeError(
             f"{who}: Trait.ordered() needs a domain of levels to order: "
             f"Unit({named}domain=Domain.discrete(levels), traits=[Trait.ordered()]). "
-            "A unit's amounts are numbers, which are already ordered; an order "
-            "over them comes with Domain.continuous, which is not supported yet."
+            "A unit of numbers is already ordered, so it takes no "
+            "Trait.ordered()."
         )
-    if "diverging" in kinds and domain is None and midpoint is None:
+    if "diverging" in kinds and levels is None and midpoint is None:
         raise TypeError(
             f"{who}: Trait.diverging() on a unit of numbers needs the value "
             "they diverge from: Trait.diverging(0). Only an order of levels has "
@@ -2886,6 +3032,8 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
             "belongs to their unit, which is known by its name: "
             'Unit("USD", traits=[Trait.summable()]).'
         )
+    if "point" in kinds:
+        _check_point(who, name, levels, "summable" in kinds, difference)
     type_: Dict[str, Any] = {}
     if name is not None:
         type_["HasUnit"] = {
@@ -2893,19 +3041,28 @@ def _unit_type_of(name: Optional[str], domain: Any, traits: Any) -> Dict[str, An
             "symbol": name,
             "traits": {"CanSum": {}} if "summable" in kinds else {},
         }
-    if domain is not None:
-        type_["HasLevels"] = {"levels": list(domain["levels"])}
+        # Over numbers, Trait.cyclic() implies Trait.point(): a line whose ends
+        # are joined has no zero. Listing both is allowed.
+        if "point" in kinds or ("cyclic" in kinds and levels is None):
+            type_["HasUnit"]["difference"] = (
+                _default_difference(name)
+                if difference is None
+                else difference.type["HasUnit"]
+            )
+    type_.update(domain_type)
     if ordered:
         type_["HasOrder"] = {}
     if "diverging" in kinds:
-        if domain is None:
-            _check_midpoint_value(midpoint)
+        if levels is None:
+            _check_midpoint_value(midpoint, ends)
             at = midpoint
         else:
-            levels = domain["levels"]
             at = len(levels) / 2 if midpoint is None else midpoint
             _check_midpoint_on_order(levels, at)
         type_["HasMidpoint"] = {"at": at}
+    if "cyclic" in kinds:
+        _check_cycle(who, type_)
+        type_["HasCycle"] = {}
     _check_levels_fit(who, type_)
     return type_
 
@@ -2927,9 +3084,10 @@ class Unit:
         chart(typed(ledger, values={"balance": {"name": "Balance", "unit": USD}}))
 
     Its name is its identity: two units are the same when their names are
-    equal. Its ``domain`` (``Domain.discrete(levels)``) is which values it
-    has, and its ``traits`` (the ``Trait`` family) the traits they have. It
-    is immutable.
+    equal. Its ``domain`` (``Domain.discrete(levels)``, or
+    ``Domain.continuous(min=..., max=...)`` for the ends of its numbers) is
+    which values it has, and its ``traits`` (the ``Trait`` family) the traits
+    they have. It is immutable.
     Declare a unit once and use it for every column in it. The built-in
     units are ``Unit.time(zone=...)``, for instants, and ``Unit.duration``,
     for spans of time.
@@ -2993,6 +3151,14 @@ class Unit:
             raise ValueError(
                 f"{who}({_show_level(value)}): a value of the unit is a number."
             )
+        ends = self._type.get("HasEnds")
+        if "HasCycle" in self._type and ends is not None:
+            value = _fold_into(ends, value)
+        if ends is not None and not _in_ends(ends, value):
+            raise ValueError(
+                f"{who}({_show_level(value)}): the unit's values are "
+                f"{_ends_text(ends)}."
+            )
         return UnitValue(type="unitValue", unit=self.type, value=value)
 
     @staticmethod
@@ -3038,6 +3204,10 @@ class Unit:
         levels = self._type.get("HasLevels")
         if levels is not None:
             args.append(f"domain=Domain.discrete({levels['levels']!r})")
+        ends = self._type.get("HasEnds")
+        if ends is not None:
+            named = ", ".join(f"{k}={v!r}" for k, v in ends.items())
+            args.append(f"domain=Domain.continuous({named})")
         traits = []
         midpoint = self._type.get("HasMidpoint")
         # Trait.diverging() implies Trait.ordered(), so it is written alone.
@@ -3049,6 +3219,15 @@ class Unit:
             traits.append("Trait.ordered()")
         if unit is not None and "CanSum" in (unit.get("traits") or {}):
             traits.append("Trait.summable()")
+        difference = None if unit is None else unit.get("difference")
+        cyclic = "HasCycle" in self._type
+        made = unit is not None and difference == _default_difference(unit["unit"])
+        # Trait.cyclic() implies Trait.point(), so it is written alone.
+        if difference is not None and not (cyclic and made):
+            of = "" if made else f"difference={Unit._of({'HasUnit': difference})!r}"
+            traits.append(f"Trait.point({of})")
+        if cyclic:
+            traits.append("Trait.cyclic()")
         if traits:
             args.append(f"traits=[{', '.join(traits)}]")
         return f"Unit({', '.join(args)})"
@@ -3061,8 +3240,10 @@ Unit.duration = Unit._of({"HasUnit": _DURATION})
 # ``ColumnType`` in schema.ts.
 _TRAIT_NAMES = (
     "HasLevels",
+    "HasEnds",
     "HasOrder",
     "HasMidpoint",
+    "HasCycle",
     "HasUnit",
     "HasQuantity",
     "HasDomain",
@@ -3073,7 +3254,7 @@ _TRAIT_NAMES = (
 )
 
 # The keys a column record takes: JS ``ColumnRecord`` in schema.ts.
-_RECORD_KEYS = ("name", "unit", "merge", "per")
+_RECORD_KEYS = ("name", "unit", "domain", "merge", "per")
 
 
 def _unit_type(unit: Union[Unit, str]) -> Dict[str, Any]:
@@ -3154,7 +3335,7 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
         keys = ", ".join(json.dumps(k, ensure_ascii=False) for k in unknown)
         raise TypeError(
             f"{who} has the unknown {'key' if len(unknown) == 1 else 'keys'} "
-            f"{keys}. A column record takes name, unit, merge and per: "
+            f"{keys}. A column record takes name, unit, domain, merge and per: "
             '{"name": "Pay", "unit": Unit("USD")}.'
         )
     name = entry.get("name")
@@ -3167,6 +3348,28 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
         raise TypeError(
             f"{who} has the unit {unit!r}, which is neither a Unit nor a "
             "unit's name."
+        )
+    own = _domain_type(who, entry.get("domain"))
+    if "HasLevels" in own:
+        raise TypeError(
+            f"{who} has a domain of levels. Levels are its unit's: "
+            '{"unit": Unit(domain=Domain.discrete(levels))}. A column\'s own '
+            "domain is the ends of its numbers, "
+            "Domain.continuous(min=..., max=...)."
+        )
+    of_unit = _unit_type(unit) if unit is not None else {}
+    if "HasEnds" in own and "HasCycle" in of_unit:
+        raise TypeError(
+            f"{who} has a domain of its own, but its unit has Trait.cyclic(), "
+            "and the unit's domain is the loop. For a loop cut at another "
+            "place, define another unit."
+        )
+    ends = _meet_ends(who, of_unit.get("HasEnds"), own.get("HasEnds"))
+    if ends is not None and "HasLevels" in of_unit:
+        raise TypeError(
+            f"{who} has both levels and ends. Its values are a list of levels, "
+            "Domain.discrete(levels), or numbers between two ends, "
+            "Domain.continuous(min=..., max=...)."
         )
     if merge is not None and not isinstance(merge, dict):
         raise TypeError(
@@ -3181,7 +3384,8 @@ def _column_type_of(column: str, entry: Any) -> Dict[str, Any]:
         )
     return {
         **({"HasQuantity": {"name": name}} if name is not None else {}),
-        **(_unit_type(unit) if unit is not None else {}),
+        **of_unit,
+        **({"HasEnds": ends} if ends is not None else {}),
         # A Merge is a dict already in its wire form (a bare kind too), and
         # the JS side checks the merges against the whole table.
         **({"HasMerge": {"merge": _merge_wire(merge)}} if merge is not None else {}),
@@ -3262,7 +3466,9 @@ def typed(
         values: The types of the columns that hold the rows' values, keyed by
             column name: a ``Unit`` (``Unit.time(zone=...)`` for a time), a
             unit's name (``"km²"``), a ``Cell(...)``, or a column record
-            ``{"name": ..., "unit": ..., "merge": ..., "per": ...}``.
+            ``{"name": ..., "unit": ..., "domain": ..., "merge": ...,
+            "per": ...}``. ``domain`` is the ends of the column's own numbers,
+            ``Domain.continuous(min=0)``, when they are not its unit's.
             ``merge`` is how the value's entries from two cells of a key
             combine: one ``Merge`` for every key, or a dict of them by key
             name, where a key it does not name sums. ``per`` names the value

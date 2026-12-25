@@ -12,6 +12,26 @@
   "temp": {
     "HasUnit": { "unit": "°C", "symbol": "°C", "traits": {} }
   },
+  "noon": {
+    "HasUnit": {
+      "unit": "°C at noon",
+      "symbol": "°C at noon",
+      "traits": {},
+      "difference": {
+        "unit": "Δ°C at noon",
+        "symbol": "Δ°C at noon",
+        "traits": { "CanSum": {} }
+      }
+    }
+  },
+  "humidity": {
+    "HasUnit": { "unit": "share", "symbol": "share", "traits": {} },
+    "HasEnds": { "min": 0, "max": 1 }
+  },
+  "sales": {
+    "HasUnit": { "unit": "USD", "symbol": "USD", "traits": { "CanSum": {} } },
+    "HasEnds": { "min": 0 }
+  },
   "region": {
     "HasLevels": { "levels": ["n", "s"] },
     "HasOrder": {},
@@ -19,6 +39,24 @@
   },
   "party": {
     "HasLevels": { "levels": ["Dem", "Rep", "Ind"] }
+  },
+  "heading": {
+    "HasUnit": {
+      "unit": "°",
+      "symbol": "°",
+      "traits": {},
+      "difference": {
+        "unit": "Δ°",
+        "symbol": "Δ°",
+        "traits": { "CanSum": {} }
+      }
+    },
+    "HasEnds": { "min": 0, "max": 360 },
+    "HasCycle": {}
+  },
+  "compass": {
+    "HasLevels": { "levels": ["N", "E", "S", "W"] },
+    "HasCycle": {}
   },
   "rating": {
     "HasQuantity": { "name": "Rating" },

@@ -55,6 +55,7 @@ import {
   resolveChannelAccessors,
   resolveValue,
   axisSlotKind,
+  givenSizes,
   resolveColumn,
   type DimsChannelSpec,
 } from "../channels";
@@ -1251,7 +1252,7 @@ function applyChannel(
   // also the path for combinator-form callsites that pre-built per-child
   // arrays (e.g. `scatter({x: [0, 1, 2]}, [...marks])`), and for entry-
   // flagged channels where the user passed an explicit array.
-  if (Array.isArray(val)) return val;
+  if (Array.isArray(val)) return type === "size" ? givenSizes(val, site) : val;
   // The column (its measure and its schema type) is loop-invariant across
   // split entries (it depends only on the accessor and what `wholeData`
   // carries, not on which items a given entry holds), so resolve it once per
@@ -1284,6 +1285,7 @@ function applyChannel(
         rawEntryValues,
         maps,
         fieldNameOf(val) ?? "value",
+        wholeData,
         fieldNameOf(opts.by)
       );
     }

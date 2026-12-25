@@ -41,7 +41,8 @@ import {
   type LayerContext,
 } from "../ast/marks/markResult";
 import type { Mark, MarkChild } from "../ast/types";
-import { clamp, mod } from "../util";
+import { foldInto } from "../cycle";
+import { clamp } from "../util";
 import { click, drag } from "./inputs";
 import { live, readLive } from "./live";
 import { setLiveSlots } from "./liveSlots";
@@ -202,7 +203,7 @@ export function slider(opts: SliderOptions): Control {
     const step = opts.step !== undefined && opts.step > 0 ? opts.step : 0;
     const cycle = span + step;
     if (cycle <= 0) return lo;
-    return lo + mod(quantize(lo + frac * span) - lo, cycle);
+    return foldInto({ origin: lo, period: cycle }, quantize(lo + frac * span));
   };
 
   return control({

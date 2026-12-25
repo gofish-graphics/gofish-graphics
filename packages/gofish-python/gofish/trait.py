@@ -6,25 +6,37 @@ The package binds this module as ``Trait``, so ``Trait.summable()`` and
 ``from gofish.trait import summable`` reach the same function. A unit takes a
 set of traits, not one choice from them, and a ``Trait`` value never reaches
 the wire: ``Unit`` turns each into the trait it declares (``HasOrder``,
-``HasMidpoint``, ``CanSum``). Mirrors JS ``gofish-graphics/trait``.
+``HasMidpoint``, ``HasCycle``, ``CanSum``, a unit's ``difference``). Mirrors JS
+``gofish-graphics/trait``.
 
 A trait may imply another, as a Swift protocol or a Lean class implies its
 parents: over levels, ``Trait.diverging()`` implies ``Trait.ordered()``,
-since a midpoint is a point along an order. Listing both is allowed.
+since a midpoint is a point along an order, and over numbers
+``Trait.cyclic()`` implies ``Trait.point()``, since a loop has no zero.
+Listing both is allowed.
 
 - ``ordered()``: the unit's levels are ordered, first to last
   (``HasOrder``). It needs a domain of levels, ``Domain.discrete(levels)``.
 - ``diverging(midpoint=None)``: the values diverge from a midpoint
   (``HasMidpoint``). Over levels it is in edge coordinates over them,
   ``n / 2`` for ``n`` levels by default, and it implies ``ordered()``. Over
-  numbers it is a value, ``diverging(0)``, and a gradient puts its middle
-  stop there.
+  numbers it is a value between their ends, ``diverging(0)``, and a gradient
+  puts its middle stop there.
 - ``summable()``: the unit's amounts add up (``CanSum``). It needs a name.
+- ``point(difference=None)``: the unit's values are points with no real zero
+  (``HasUnit.difference``). It needs a name, and excludes ``summable()``,
+  since two points do not add up.
+- ``cyclic()``: the two ends of the unit's domain are joined (``HasCycle``).
+  It needs a domain of levels, or of numbers with both ends, and excludes
+  ``ordered()``, ``diverging()`` and ``summable()``.
 """
 
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
-__all__ = ["ordered", "diverging", "summable"]
+if TYPE_CHECKING:
+    from .ast import Unit
+
+__all__ = ["ordered", "diverging", "summable", "point", "cyclic"]
 
 
 def ordered() -> Dict[str, Any]:
@@ -43,10 +55,11 @@ def diverging(midpoint: Optional[float] = None) -> Dict[str, Any]:
     ``n / 2``, is the middle of the middle level when ``n`` is odd, the
     boundary between the two middle levels when it is even. A stack over a
     column in the unit puts its 0 there, and it implies ``Trait.ordered()``.
-    Over numbers (a unit with no domain), ``midpoint`` is the value they
-    diverge from, and is required: ``Unit(traits=[Trait.diverging(0)])``. A
-    gradient over a column in the unit puts its middle stop there, with the
-    same change of color per unit of data on both sides."""
+    Over numbers (a unit with no domain, or with ``Domain.continuous(min=...,
+    max=...)``), ``midpoint`` is the value they diverge from, between the ends,
+    and is required: ``Unit(traits=[Trait.diverging(0)])``. A gradient over a
+    column in the unit puts its middle stop there, with the same change of
+    color per unit of data on both sides."""
     if midpoint is None:
         return {"kind": "diverging"}
     return {"kind": "diverging", "midpoint": midpoint}
@@ -58,3 +71,29 @@ def summable() -> Dict[str, Any]:
     ``size`` and ``.sum()`` may sum a column in the unit. Amounts that do not
     add up (temperatures, prices, rates) are in a unit without it."""
     return {"kind": "summable"}
+
+
+def point(*, difference: "Optional[Unit]" = None) -> Dict[str, Any]:
+    """The unit's values are points, with no zero of their own: 0 °C is a
+    place on the scale, not no temperature, and 20 °C is not twice 10 °C. A
+    size channel (``h``, ``w``, ``r``, ...) draws from 0, so it refuses a
+    column in the unit; a position, or a mark between two points, takes one.
+    The differences of points are amounts, in a unit of their own: "Δ°C",
+    which adds up, for ``Unit("°C", traits=[Trait.point()])``, or
+    ``difference``, a ``Unit`` whose amounts add up."""
+    if difference is None:
+        return {"kind": "point"}
+    return {"kind": "point", "difference": difference}
+
+
+def cyclic() -> Dict[str, Any]:
+    """The two ends of the unit's domain are joined: north-northwest is next
+    to north, and 360° is 0°. The domain is one turn, so it is a list of
+    levels or numbers with both ends, and it says where the loop is cut on a
+    straight axis: 0 to 360, or -180 to 180. Numbers are read in one turn,
+    ``min`` up to but not including ``max``, so 370 is 10 and 360 is 0. A mean
+    of them is the mean direction, and a sum, a median, a largest and a
+    smallest are errors. Numbers on a loop have no zero, so the trait implies
+    ``Trait.point()``. A line that runs along the loop closes where its axis
+    is a full turn."""
+    return {"kind": "cyclic"}

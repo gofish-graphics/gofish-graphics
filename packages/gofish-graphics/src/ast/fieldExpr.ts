@@ -31,7 +31,14 @@
 // import THIS module's class at runtime without a cycle.
 import type { MaybeValue } from "./data";
 import { median } from "d3-array";
-import { checkSummable, type Quantity } from "./measure";
+import {
+  checkSummable,
+  sumQuantity,
+  typeQuantity,
+  whoOf,
+  type Quantity,
+} from "./measure";
+import { circularMean, foldInto } from "../cycle";
 import { checkWrittenSum } from "./merge";
 import { withWire, wireOf } from "./wire";
 import {
@@ -46,7 +53,8 @@ import {
 } from "./cells";
 import type { CalendarPartition, CalendarUnit } from "./calendar";
 import { identity, type Fun } from "./fun";
-import type { HasUnit } from "./schema";
+import { unitTypeIn, type ColumnType } from "./schema";
+import { domainText, endsText, outsideEnds } from "./ends";
 import {
   heldFun,
   isFunValue,
@@ -595,11 +603,16 @@ const present = (values: readonly unknown[]): number[] =>
 
 /** The mean of the values of `values` that are not missing, or undefined
  *  when there are none (no rows, or only missing values): a mean has no
- *  value to fall back to, so a channel read as one has no value. */
-export const meanOf = (values: readonly unknown[]): number | undefined => {
+ *  value to fall back to, so a channel read as one has no value. Values of a
+ *  `quantity` on a loop have a mean direction ({@link circularMean}). */
+export const meanOf = (
+  values: readonly unknown[],
+  quantity?: Quantity
+): number | undefined => {
   const vs = present(values);
-  return vs.length === 0
-    ? undefined
+  if (vs.length === 0) return undefined;
+  return quantity?.cycle !== undefined
+    ? circularMean(quantity.cycle, vs, whoOf(quantity))
     : vs.reduce((a, b) => a + b, 0) / vs.length;
 };
 
@@ -647,30 +660,26 @@ export const sumIn = (
 // and the rows it ran on (`stepCache`).
 
 /** A unit as the `unit` option of `map` or `reduce` takes it: a unit's
- *  name, a unit definition (`Unit("USD")`), or the wire form of its traits
- *  (`{ HasUnit }`, which Python sends). */
-export type UnitLike =
-  | string
-  | { readonly type: { readonly HasUnit?: HasUnit } }
-  | { readonly HasUnit?: HasUnit };
+ *  name, a unit definition (`Unit("USD")`), or the wire form of its type
+ *  (`{ HasUnit, HasEnds, ... }`, which Python sends). */
+export type UnitLike = string | { readonly type: ColumnType } | ColumnType;
 
 /** The `unit` option of `map` or `reduce`: one unit for every number of the
  *  result, or a record that mirrors the result's shape, a unit (or a record)
  *  per member. */
 export type UnitSpec = UnitLike | { readonly [member: string]: UnitSpec };
 
-/** The {@link HasUnit} a unit stands for, or undefined when `u` is no unit
- *  (a record of units, or nothing). */
-const hasUnitOf = (u: unknown): HasUnit | undefined => {
-  if (typeof u === "string") return { unit: u, symbol: u };
+/** The type a unit gives its values, as it is written, or undefined when `u`
+ *  is no unit (a record of units, or nothing). */
+const unitTypeOf = (u: unknown): ColumnType | undefined => {
+  if (typeof u === "string") return { HasUnit: { unit: u, symbol: u } };
   // A declared unit (`Unit("USD")`) is a function: it is called with a
   // value to make a value of the unit.
   if (u === null || (typeof u !== "object" && typeof u !== "function"))
     return undefined;
   const t = (u as any).type;
-  if (t !== null && typeof t === "object" && "HasUnit" in t) return t.HasUnit;
-  if ("HasUnit" in u) return (u as any).HasUnit;
-  return undefined;
+  if (t !== null && typeof t === "object" && "HasUnit" in t) return t;
+  return "HasUnit" in u ? (u as ColumnType) : undefined;
 };
 
 /** The quantity of values whose unit is not declared: amounts of the
@@ -687,31 +696,60 @@ const undeclaredQuantity = (name: string, where: string): Quantity => ({
  * The quantity of the number at `path` in the result of `where`, given the
  * `unit` option. One unit is the unit of every number below it; a record
  * gives the unit of each member, and a member it does not name has no
- * declared unit. A record where the result has a number is an error: the
- * option mirrors the result's shape.
+ * declared unit. A unit given by its name alone is the one `rows`, the group
+ * the values are of, define by that name, as for a column (`unitTypeIn`).
+ * A record where the result has a number is an error: the option mirrors the
+ * result's shape.
  */
 function quantityAt(
   name: string,
   unit: unknown,
   path: readonly string[],
-  where: string
+  where: string,
+  rows: unknown
 ): Quantity {
   let u = unit;
   for (const key of path) {
-    if (u === undefined || hasUnitOf(u) !== undefined) break;
+    if (u === undefined || unitTypeOf(u) !== undefined) break;
     u = (u as Record<string, unknown>)[key];
   }
   if (u === undefined) return undeclaredQuantity(name, where);
-  const hasUnit = hasUnitOf(u);
-  if (hasUnit === undefined)
+  const type = unitTypeOf(u);
+  if (type === undefined)
     throw new Error(
       `${where}: the unit option mirrors the result's shape, but at ` +
         `${path.length === 0 ? "the result" : `.${path.join("().")}()`} it ` +
         `is a record (${Object.keys(u as object).join(", ")}) where the ` +
         `result has a number. Give one unit there.`
     );
-  return { name, unit: hasUnit };
+  return { name, ...typeQuantity(unitTypeIn(rows, type, where)) };
 }
+
+/** A computed number of quantity `q`, read in one turn of the loop when `q`
+ *  is on one, as a column's values are; anything else as it is. */
+const inTurn = (v: unknown, q: Quantity | undefined): unknown =>
+  typeof v === "number" ? foldInto(q?.cycle, v) : v;
+
+/** The values `where`, a user's `map` or `reduce`, computed, of the quantity
+ *  `q` its `unit` declares: each read in one turn of a loop ({@link inTurn}),
+ *  and checked to be within the ends the unit declares, as a column's values
+ *  are (`checkInEnds` in schema.ts). */
+const computedIn = (
+  where: string,
+  xs: unknown[],
+  q: Quantity | undefined
+): unknown[] => {
+  if (q?.ends === undefined) return xs;
+  const values = q.cycle === undefined ? xs : xs.map((x) => inTurn(x, q));
+  const strays = outsideEnds(q.ends, values);
+  if (strays === undefined) return values;
+  throw new Error(
+    `${where} gives ${strays.one ? "a value" : "values"} outside the ends of ` +
+      `its unit: ${strays.shown}. The unit "${q.unit?.unit}" (declared with ` +
+      `${domainText(q.ends)}) says every value is ${endsText(q.ends)}, so ` +
+      `fix the callback, or give its result another unit.`
+  );
+};
 
 const RESOLVE_ROWS_KEY = Symbol.for("gofish.resolveRows");
 
@@ -794,16 +832,19 @@ type MapStep = {
  *  reduce) says the quantity of each leaf. */
 type FoldStep = {
   op: FieldOp & object;
-  fn: (xs: readonly unknown[]) => unknown;
+  fn: (xs: readonly unknown[], quantity: Quantity | undefined) => unknown;
   /** Checks run on the values' quantity before the fold (`sum` adds), given
    *  the group's rows when the values are the column's own (no map ran). */
   check?: (
     quantity: Quantity | undefined,
     rows: readonly unknown[] | undefined
   ) => void;
-  /** A named fold's quantity, given the values' quantity; undefined keeps
-   *  the column's (the caller's). */
-  quantity?: (base: Quantity | undefined) => Quantity | undefined;
+  /** A named fold's quantity, given the values' quantity and the values;
+   *  undefined keeps the column's (the caller's). */
+  quantity?: (
+    base: Quantity | undefined,
+    xs: readonly unknown[]
+  ) => Quantity | undefined;
   /** A fold whose result is lifted by its shape ({@link liftLeaf}), read
    *  through members: the quantity of the leaf at `path`, given the
    *  values' quantity. */
@@ -847,11 +888,25 @@ const NAMED_FOLDS = {
         checkWrittenSum(q, rows, `field(${JSON.stringify(q?.column)}).sum()`);
       checkSummable(q, "field(...).sum()");
     },
+    quantity: (q: Quantity | undefined, xs: readonly unknown[]) =>
+      q && sumQuantity(q, xs),
   },
-  /** `xs => Σ xs / n` (missing values aside). */
-  mean: { fn: (xs: readonly unknown[]) => meanOf(xs) },
-  /** `xs => d3.median(xs)` (missing values aside). */
-  median: { fn: (xs: readonly unknown[]) => medianOf(xs) },
+  /** `xs => Σ xs / n` (missing values aside), or the mean direction of
+   *  values on a loop. */
+  mean: { fn: meanOf },
+  /** `xs => d3.median(xs)` (missing values aside). Values on a loop have no
+   *  middle one. */
+  median: {
+    fn: (xs: readonly unknown[]) => medianOf(xs),
+    check: (q: Quantity | undefined) => {
+      if (q?.cycle === undefined) return;
+      throw new Error(
+        `field(${JSON.stringify(q.column)}).median(): the values are on a ` +
+          `loop (Trait.cyclic()), which has no first or last value, so no ` +
+          `middle one. Use .mean(), the mean direction.`
+      );
+    },
+  },
   /** `xs => xs.length`, in the unit "count". */
   count: {
     fn: (xs: readonly unknown[]) => xs.length,
@@ -864,12 +919,13 @@ const NAMED_FOLDS = {
   },
 } as const;
 
-/** The step `op` is, or undefined for an op that is no step of a value
- *  (a domain op). */
+/** The step `op` is over `rows`, whose columns define the units a step names,
+ *  or undefined for an op that is no step of a value (a domain op). */
 function stepOf(
   op: FieldOp,
   name: string,
-  byName: string | undefined
+  byName: string | undefined,
+  rows: unknown
 ): { map: MapStep } | { fold: FoldStep } | { member: MemberOp } | undefined {
   switch (op.op) {
     case "normalize":
@@ -891,7 +947,7 @@ function stepOf(
         map: {
           op,
           all: (xs) => xs.map((x, i) => fn(x, i, xs)),
-          quantity: () => quantityAt(name, op.unit, [], where),
+          quantity: () => quantityAt(name, op.unit, [], where, rows),
         },
       };
     }
@@ -907,9 +963,9 @@ function stepOf(
           lift: () => (path, kind) =>
             kind === "function" &&
             path[path.length - 1] === "domain" &&
-            hasUnitOf(op.unit) !== undefined
+            unitTypeOf(op.unit) !== undefined
               ? undefined
-              : quantityAt(name, op.unit, path, where),
+              : quantityAt(name, op.unit, path, where, rows),
         },
       };
     }
@@ -933,13 +989,14 @@ type MemberOp = Extract<FieldOp, { op: "member" }>;
 function stepsOf(
   accessor: unknown,
   name: string,
+  rows: unknown,
   byName?: string
 ): { maps: MapStep[]; fold?: FoldStep; members: MemberOp[] } {
   const maps: MapStep[] = [];
   let fold: FoldStep | undefined;
   const members: MemberOp[] = [];
   for (const op of getFieldOps(accessor)) {
-    const step = stepOf(op, name, byName);
+    const step = stepOf(op, name, byName, rows);
     if (step === undefined)
       throw new Error(
         `field(...).${op.op}() is a domain (\`by\`) op — it isn't valid on ` +
@@ -1083,7 +1140,7 @@ export function liftLeaf(
     const quantity = quantityOf(path, "value");
     return {
       kind: "value",
-      value: v ?? undefined,
+      value: inTurn(v ?? undefined, quantity),
       ...(quantity ? { quantity } : {}),
     };
   }
@@ -1241,30 +1298,43 @@ export function evalGroup<T>(
         distLeafQuantity(column ?? { name }, massQuantity(held.family))
       );
   }
-  const { maps, fold, members } = stepsOf(accessor, name, byName);
+  const { maps, fold, members } = stepsOf(accessor, name, rows, byName);
   const key = keyOf(accessor);
   let xs: unknown[] = rows.map(key);
   let quantity = column;
   for (const step of maps) {
     const base = quantity;
-    xs = cachedStep(step.op, rows, `field("${name}").map(...)`, () =>
-      step.all(xs, base)
-    ) as unknown[];
+    const prev = xs;
     quantity = step.quantity(base);
+    const where = `field("${name}").map(...)`;
+    xs = computedIn(
+      where,
+      cachedStep(step.op, rows, where, () => step.all(prev, base)) as unknown[],
+      quantity
+    );
   }
   const mapped = maps.length > 0;
   if (fold === undefined)
     return { kind: "rows", values: xs, ...(mapped ? { quantity } : {}) };
   fold.check?.(quantity, mapped ? undefined : rows);
   const values = xs;
+  const base = quantity;
   const result = cachedStep(fold.op, rows, `field("${name}").reduce(...)`, () =>
-    fold.fn(values)
+    fold.fn(values, base)
   );
   if (fold.lift === undefined) {
-    const q = fold.quantity?.(quantity) ?? (mapped ? quantity : undefined);
+    const q =
+      fold.quantity?.(quantity, values) ?? (mapped ? quantity : undefined);
     return { kind: "value", value: result, ...(q ? { quantity: q } : {}) };
   }
-  return liftLeaf(result, members, fold.where!, fold.lift(quantity));
+  const leaf = liftLeaf(result, members, fold.where!, fold.lift(quantity));
+  if (leaf.kind === "value")
+    computedIn(
+      fold.where! + members.map((m) => `.${m.name}()`).join(""),
+      [leaf.value],
+      leaf.quantity
+    );
+  return leaf;
 }
 
 /**
@@ -1299,17 +1369,21 @@ export function evalFieldValues<T>(
  * ({@link evalGroup}): each callback is one bridge call, with one input per
  * group (the group's values, a list), and the reply has one result per
  * group. JS steps before a Python one run here too, on the same path.
+ * `column` is the quantity of the column the accessor reads, as in
+ * {@link evalGroup}.
  */
 export async function resolveGroupSteps(
   accessor: unknown,
-  groups: readonly (readonly unknown[])[]
+  groups: readonly (readonly unknown[])[],
+  column: Quantity | undefined
 ): Promise<void> {
   const ops = getFieldOps(accessor);
   if (!ops.some((op) => isBatchFn((op as any).fn))) return;
   const wire = accessor as FieldExprWire;
-  const { maps, fold } = stepsOf(accessor, wire.name);
+  const { maps, fold } = stepsOf(accessor, wire.name, groups[0]);
   const key = keyOf(wire);
   let xsPer: unknown[][] = groups.map((rows) => rows.map(key));
+  let quantity = column;
   const run = async (op: FieldOp & object, local: (i: number) => unknown) => {
     const fn = (op as any).fn;
     if (!isBatchFn(fn))
@@ -1323,13 +1397,17 @@ export async function resolveGroupSteps(
   };
   for (const step of maps) {
     const prev = xsPer;
-    xsPer = (await run(step.op, (i) =>
-      step.all(prev[i], undefined)
-    )) as unknown[][];
+    const base = quantity;
+    const next = step.quantity(base);
+    const out = await run(step.op, (i) => step.all(prev[i], base));
+    xsPer = out.map((xs) =>
+      computedIn(`field("${wire.name}").map(...)`, xs as unknown[], next)
+    );
+    quantity = next;
   }
   if (fold !== undefined) {
     const prev = xsPer;
-    await run(fold.op, (i) => fold.fn(prev[i]));
+    await run(fold.op, (i) => fold.fn(prev[i], quantity));
   }
 }
 
@@ -1446,7 +1524,8 @@ export const shareQuantity = (
  * total has no shares, so every entry gets 0 and a console warning rather
  * than a divide-by-zero or a negative share. A share's quantity is
  * `shareQuantity`'s (see its doc for why that is load-bearing). A user's
- * map gives the quantity its `unit` declares.
+ * map gives the quantity its `unit` declares, a unit given by name being the
+ * one the operator's input `rows` define.
  *
  * TODO(#1369): a Python map here is not resolved over the window
  * (`resolveGroupSteps` resolves rows of groups), so it is an error.
@@ -1455,12 +1534,13 @@ export function applyWindowMaps(
   entryValues: MaybeValue<number>[],
   maps: readonly FieldOp[],
   name: string,
+  rows: unknown,
   byName?: string
 ): MaybeValue<number>[] {
   let xs: unknown[] = entryValues.map(numericDatum);
   let quantity = entryValues.map(datumQuantity).find((q) => q !== undefined);
   for (const op of maps) {
-    const step = stepOf(op, name, byName);
+    const step = stepOf(op, name, byName, rows);
     if (step === undefined || !("map" in step))
       throw new Error(`field("${name}"): ${op.op} is not a map.`);
     if (isBatchFn((op as any).fn))
@@ -1470,8 +1550,12 @@ export function applyWindowMaps(
           `Use a JS map, or fold the rows first: .map(...) before .sum().`
       );
     const base = quantity;
-    xs = step.map.all(xs, base);
     quantity = step.map.quantity(base);
+    xs = computedIn(
+      `field("${name}").map(...)`,
+      step.map.all(xs, base),
+      quantity
+    );
   }
   const q = quantity;
   return xs.map(

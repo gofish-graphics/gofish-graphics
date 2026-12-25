@@ -22,6 +22,8 @@ covers:
   - packages/gofish-graphics/src/ast/groupCell.ts
   - packages/gofish-graphics/src/ast/datumProjection.ts
   - packages/gofish-graphics/src/ast/schema.ts
+  - packages/gofish-graphics/src/cycle.ts
+  - packages/gofish-graphics/src/ast/ends.ts
   - packages/gofish-graphics/src/ast/merge.ts
   - packages/gofish-graphics/src/ast/diagnostics.ts
   - packages/gofish-graphics/src/ast/calendar.ts
@@ -433,8 +435,7 @@ the two sides:
   on the middle of the 20 span `[−25, 75]`. The parts of a centered stack
   must be nonnegative: each lies on the side of the midpoint its level is
   on, so a negative one is an error naming `HasMidpoint`. The split tells
-  the fold that the column has the trait (`hasMidpoint`, beside
-  `hasOrder`). A stack given both the trait and a `baseline` is an error:
+  the fold that the column has the trait (`hasMidpoint`, beside `keyOrder`). A stack given both the trait and a `baseline` is an error:
   the trait already puts the 0.
 - Under `Baseline.middle()` and `Baseline.wiggle()` the stack's 0 is no data
   value, so the stack's space has **no origin** (`"none"`): a position on it
@@ -474,7 +475,7 @@ max_u(offset + ascent)]` about the stack's 0 (`StackPlace.reach`).
   labels. A union stays mirrored only when every part is.
 - An axis that holds net amounts laid end to end (lengths), not positions,
   has the **`HasVector`** trait (`CONTINUOUS_TYPE.hasVector`). It is a
-  field of the space, as an ordinal's `HasOrder` is (`hasOrder`). Amounts
+  field of the space, as an ordinal's order is (`keyOrder`). Amounts
   measured from a baseline set it, and one constructor builds such a space
   (`amounts`): a size channel (`magnitude`, for a free or an origin-less
   size) and an area's values from its baseline (a free `ribbon`) both go
@@ -528,14 +529,15 @@ places cells, not points: an axis over cells labels each cell between its
 boundary ticks ([Axes](/internals/frontend/axes)). It is read off the
 space, never off a datatype flag on the column.
 
-An `ORDINAL` also says whether its keys have an order
-(`ORDINAL_TYPE.hasOrder`). Cells are ordered by nature, so an ordinal over
-cells has it. A split over a column typed as ordered
-(`HasOrder`) says so too: `spread`'s split reads the `by` column's type and
-returns `hasOrder` in its layout options, and the spread passes it through
-its distribute (`DistributeOptions.hasOrder`) to `ordinalOver`, as it passes
+An `ORDINAL` also says which order its keys have (`ORDINAL_TYPE.keyOrder`):
+`"ordered"`, first to last, `"cyclic"`, a loop with no first or last, or none.
+Cells are ordered by nature, so an ordinal over
+cells is ordered. A split over a column with `HasOrder` or `HasCycle` says so
+too (`keyOrderOf`): `spread`'s split reads the `by` column's type and
+returns `keyOrder` in its layout options, and the spread passes it through
+its distribute (`DistributeOptions.keyOrder`) to `ordinalOver`, as it passes
 the grouping field as the `measure`. `unionChildSpaces` keeps it when every
-unioned ordinal has it. The axis reads it to place an outer level's labels:
+unioned ordinal has the same one. The axis reads it to place an outer level's labels:
 at the start of each run of ordered keys, centered over unordered ones
 ([Axes](/internals/frontend/axes)).
 
@@ -2390,7 +2392,9 @@ space root's `scales`). A stated pair replaces the collected interval, and
 longer than the domain is drawn past the axis end, and σ fits the whole claim
 into the room. A pair is never niced, nor is `Domain.extent()`;
 `Domain.extent().nice()` is niced even with no axis (to 10 ticks), and the
-default (`"independent"`, or no statement) is niced on demand as above. The
+default (`"independent"`, or no statement) is niced on demand as above,
+unless the unit's columns declare both ends, whose domain is not niced
+([the ends of a quantity](#the-ends-of-a-quantity)). The
 same keyed domains give a gradient its domain (`KeyedDomains.unitDomain`, see
 [Color Scales](/internals/layout/color-scales#one-domain-per-field)).
 
@@ -2519,13 +2523,12 @@ concrete units on one axis are a type error. The concrete units are:
   which an axis in it ticks and nices to (see
   [Steps of a unit](/internals/frontend/axes#steps-of-a-unit)). No column
   declares it yet;
-- `"duration"` (`Unit.duration`), for a difference of two instants, such
-  as a size read from a time column. A unit names its own difference unit
-  (`HasUnit.difference`): the instant names the duration, and
-  `differenceUnits`, which `magnitude` applies, reads that property and
-  drops the zone. A unit that names none is its own difference, so USD − USD
-  is USD and °C − °C is °C. Only the engine's units name one today; it is
-  the mechanism a °C unit with a Δ°C difference will use (#1142);
+- `"duration"` (`Unit.duration`), for a difference of two instants. A unit
+  names its own difference unit (`HasUnit.difference`): the instant names
+  the duration, a °C with `Trait.point()` names Δ°C, and `differenceUnits`
+  reads that property and drops the zone. A unit that names none is its own
+  difference, so USD − USD is USD (see
+  [Which units have a zero](#which-units-have-a-zero));
 - `"<base> share by <by>"`, for `.normalize()` (`shareQuantity`), so a share
   axis never silently unions with its base's own axis.
 
@@ -2546,7 +2549,8 @@ column: `Unit(name, { traits: [Trait.summable()] })` defines it, and it rides on
 name, so every occurrence of one name is one unit, and where two
 occurrences meet their traits meet by one rule, `meetUnitTraits`
 (`measure.ts`): unknown traits and known ones are the known ones, and two
-known definitions that disagree throw an error naming both columns. They
+known definitions that disagree throw an error naming both columns. A unit's
+`difference` is part of its definition and meets the same way. They
 meet in two places. When a chart types its data, its columns of one
 unit name meet (`meetChartUnits`, `schema.ts`), so a column declared
 `"USD"` beside `Unit("USD", { traits: [Trait.summable()] })` adds up. In the type walk, every
@@ -2583,8 +2587,7 @@ duration, which adds up). That message reads the unit's `difference`, not
 a calendar. An unknown unit passes, as everywhere in gradual typing. The check
 reads the column's type, not the rows, so a group of one row is checked
 like any other: whether a chart type-checks never depends on how many rows
-a group holds. A bar of one date or one temperature is the missing zero
-(`HasZero`, #1051), not this check.
+a group holds.
 
 One gap remains. A sum taken while a chart is built (a size channel,
 `.sum()`, a `tile`, a cut, `.normalize()`) runs before the type walk, so
@@ -2594,11 +2597,86 @@ stack's sum, which the walk takes, sees the whole figure. Closing it needs
 the charts to be built inside the figure's walk scope (TODO in
 `meetChartUnits`).
 
-A size is never read on a calendar: `magnitude` takes its value's
-`differenceUnits`, so a size read from a time column (`h:
-field("day").mean()`) is a duration, not a bar on a time axis from 1970,
-and its `summands` become durations, which add up. A sum of a
-time column as a size still throws first, at the sum.
+#### Which units have a zero
+
+A unit whose values are points has no zero (#1051): 0 °C is a place on the
+scale, not no temperature. `Trait.point()` declares it, by filling in
+`HasUnit.difference`, as `INSTANT` does. A unit has a zero exactly when it
+names no `difference`, so no `HasZero` is written anywhere for a unit.
+
+A size is drawn from 0, so `checkHasZero` (`measure.ts`) refuses a quantity
+whose unit names a `difference`. It has no case for time: a mean of times as
+a bar's height is refused as a mean temperature is. `inferNumeric`
+(`channels.ts`) runs it for every size and area channel, on the quantity of
+what the channel draws, so a mean is refused and a count passes. That is the
+one place where every size of a mark, an operator, a layer and a `dims` bag
+is read, and where the mark, the channel and the column are still known for
+the message. The type walk is too late: a size beside a data position
+(`x: "low", w: "celsius"`) makes no magnitude there. The check runs before
+the channel's sum, whose own error would only say that points do not add up.
+Two readers of sizes do not go through `inferNumeric` and call the same
+check: sizes that come one per row or as a list (`inferEntrySize`,
+`givenSizes`), and the amounts of a `ribbon` (`edgesOf` in `band.tsx`). So a
+magnitude's unit always has a zero, and `magnitude` takes it as it is.
+
+A position, or a mark between two positions, takes points. A name alone says
+nothing about the zero, so it passes, and as with sums the check reads the
+unit as its chart knows it.
+
+#### The ends of a quantity
+
+A column's numbers may have ends, `Domain.continuous({ min, max })` (#1001),
+and its quantity carries them (`Quantity.ends`). They are a fact about single
+values, not about the unit's amounts, so they sit beside the unit and take no
+part in whether two units meet. What an operation does to them follows from
+that:
+
+- a mean, a median, a smallest or a largest value is between the ends, so it
+  keeps them;
+- a sum of two values or more is a total, which the ends say nothing about:
+  three shares of 0.4 are 1.2. `sumQuantity` drops them, on both sides, for a
+  channel's sum, `.sum()`, a merge that sums, and a stack (`sumUnits`, in
+  `distributeSpaceFold`). A sum of one value is that value and keeps them. The
+  zero end of a total often still holds, but nothing would read it, since one
+  end moves no axis, and a stack of amounts is measured from 0 already;
+- a difference drops them (`differenceQuantity`), since the difference of two
+  shares runs from −1 to 1;
+- a square root, an area channel's length, has their square roots.
+
+`Aggregation.fold` and `combineRows` return a value with the quantity it is an
+amount of, so a channel tags what they give and does not ask how it was made.
+A value the user's `map` computed has the quantity of the unit the map names
+(`typeQuantity`, the one reading of a column type as a quantity), and is
+folded in that one, not the column's. A unit named alone there is the one the
+table's columns define, by the lookup a column's unit goes through
+(`unitTypeIn`, `asDefined` in `schema.ts`), and the values are checked to be
+within its ends (`computedIn` in `fieldExpr.ts`), as a column's are
+(`checkInEnds`).
+
+`src/ast/ends.ts` holds what an end is. `inEnds` lets a value be past an end by
+a rounding error: `1e-12` of that end, or four units in the last place of the
+largest number read with it. For a column's values that number is the larger of
+its two ends, so no value of the column excuses another. For an axis of a
+coordinate space it is also the largest number drawn on the axis, since a share
+of 0 is what is left of the others. An infinite value is past any end.
+
+A space over the values reads the ends off its summands (`spaceEnds`): the
+hull, where a summand with no end on a side leaves the side open
+(`hullEnds`). The axis then holds every value of both columns. The ends of one
+column alone would cut the other column's marks off.
+
+The ends are the default of the domain a chart's `scales` states, and not a
+second path. `domainRule` (`scaleScopes.ts`) takes a statement and the ends of
+the values, and returns the ends where no statement says how the domain is
+made. `KeyedDomains.applyStatements` and `fitColorDomains` both read it, so an
+axis, a size and a gradient over a column agree. The domain is the union of
+the ends and what the marks occupy, so a bar from 0 whose column starts at 6
+is not cut off. It is not rounded.
+
+An axis of a coordinate space that has ends (a ternary share is at least 0)
+declares them in the same record
+([coord flattening](/internals/layout/coord-flattening)), and `checkLengths`
+(`axisEnds.ts`) checks the lengths drawn on it.
 
 A quantity whose unit is declared is that unit, a concrete term, and nothing
 more: two charts that each declare their own `"value"` column, one in USD and
@@ -2856,35 +2934,39 @@ traits are read when the `Unit` is made (`unitTypeOf`) and never reach the
 wire, which carries only the traits they expand into
 (`UnitDefinition.type`, a `UnitType`):
 
-| Definition                   | Traits                                          |
-| ---------------------------- | ----------------------------------------------- |
-| a name `u`                   | `HasUnit { unit: u, symbol: u, traits }`        |
-| `Domain.discrete(levels)`    | `HasLevels { levels }`                          |
-| `Trait.ordered()`            | `HasOrder {}`                                   |
-| `Trait.diverging(midpoint?)` | `HasMidpoint { at }`, over levels `HasOrder {}` |
-| `Trait.summable()`           | `CanSum` in `HasUnit.traits`                    |
+| Definition                     | Traits                                          |
+| ------------------------------ | ----------------------------------------------- |
+| a name `u`                     | `HasUnit { unit: u, symbol: u, traits }`        |
+| `Domain.discrete(levels)`      | `HasLevels { levels }`                          |
+| `Domain.continuous(ends)`      | `HasEnds { min?, max? }`                        |
+| `Trait.ordered()`              | `HasOrder {}`                                   |
+| `Trait.diverging(midpoint?)`   | `HasMidpoint { at }`, over levels `HasOrder {}` |
+| `Trait.summable()`             | `CanSum` in `HasUnit.traits`                    |
+| `Trait.point({ difference? })` | `HasUnit.difference`                            |
 
 Over levels, `Trait.diverging` implies `Trait.ordered`, as a Swift
 protocol or a Lean class implies its parents: a midpoint is a point along
 an order, so it writes `HasOrder` too, and listing both is the same unit.
-Over numbers (no domain), which are already ordered, the midpoint is a
-value, which `Trait.diverging(0)` must give (#1324 step 2d).
+Over numbers, which are already ordered, the midpoint is a value between
+their ends, which `Trait.diverging(0)` must give (#1324 step 2d).
 
 `unitTypeOf` checks the definition: a unit needs a name or a domain,
 unless it diverges from a value (`Unit({ traits: [Trait.diverging(0)] })`,
 a type of numbers with neither); a
-domain is a `Domain` value (a bare list, an interval or any kind but
-`discrete` is an error: an interval domain, `Domain.continuous`, is a
-follow-up); a domain lists at least one level and no level twice
-(`Domain.discrete`, which `unitTypeOf` calls again on a domain written as a
-record); `Domain.extent()` is a `scales` entry's domain, not a unit's, so
+domain is a `Domain` value, `discrete` or `continuous` (`domainType`; a bare
+list or a bare pair is an error); a list has at least one level and no level
+twice, and an interval has at least one end, finite, with `min` below `max`
+(`Domain.discrete` and `Domain.continuous`, which `domainType` calls again on
+a domain written as a record); `Domain.extent()` is a `scales` entry's domain, not a unit's, so
 it is an error here too (it is a frozen `{ kind: "extent" }` whose `.nice()`
 gives the wire form `{ kind: "extent", rounded: true }`; the key is not
 `nice`, since the method has that name); a trait appears once;
-`Trait.ordered` needs a domain of levels (an order over the reals waits
-for `Domain.continuous`, so no domain is "not supported yet"), and
+`Trait.ordered` needs a domain of levels (numbers are already ordered), and
 `Trait.diverging` needs a domain or a midpoint; `Trait.summable` needs a name, since adding up is a trait
-of a unit and a unit is known by its name. A unit with no name writes no
+of a unit and a unit is known by its name; `Trait.point` needs a name too,
+which the unit of its differences is made from (`defaultDifference`), and is
+an error over levels or beside `Trait.summable` (`checkPoint`). A `difference`
+given to it must add up. A unit with no name writes no
 `HasUnit`, so its columns are typed one by one, as before the unit existed.
 Two units of one name with different domains are not compared yet. A named
 unit of levels (`Unit("tone", { domain: Domain.discrete([...]) })`) has
@@ -2906,7 +2988,7 @@ to the domain instead of the value (see
 [Color scales](/internals/layout/color-scales#values-of-a-unit-written-by-hand)).
 
 A column type is a record keyed by trait name (`ColumnType`), and the engine
-reads only the traits, never the definition. Eight column traits exist, and
+reads only the traits, never the definition. Nine column traits exist, and
 a unit has one trait of its own (`CanSum`):
 
 - `HasLevels` (`{ levels }`, from a domain): the values are the levels of a
@@ -2919,17 +3001,47 @@ a unit has one trait of its own (`CanSum`):
   are used (`orderByLevels`, at a split or a color scale), not when the
   chart types its data, so a `filter` in the flow can drop the stray rows
   first.
+- `HasEnds` (`{ min?, max? }`, from a domain): the values are numbers between
+  two ends, or past one. It may be the unit's, or the column's own, from its
+  record's `domain`, and then both hold (`meetEnds`). A value outside the ends
+  is a loud error naming the column, the value and the ends (`checkInEnds`).
+  It is raised where a stray level's is, where a channel or a split reads the
+  column (`readColumnType`), so a `filter` in the flow can drop the row
+  first. The interval the values span (`HasDomain`) settles it with no scan
+  when it is within the ends. `HasEnds` is declared and `HasDomain` computed:
+  one says which values there can be, the other which there are.
 - `HasOrder` (`{}`, from `Trait.ordered`, or implied by `Trait.diverging`):
   the levels are ordered. It is a
   marker over `HasLevels`, which `columnTypeOf` requires. A split over the
-  column says its groups are ordered (`SplitGroups.hasOrder`), so an
+  column says its groups are ordered (`SplitGroups.keyOrder`), so an
   ordinal axis starts an outer level's labels at their runs; over
   levels without it, which have no order, it centers them.
+- `HasCycle` (`{}`, from `Trait.cyclic()`): the two ends of the domain
+  are joined. It is a marker over `HasLevels` or `HasEnds`: one turn is the
+  domain, and `cycleOf` reads where it starts and its period off the ends.
+  `checkCycle` holds the rules, for a unit and
+  for a column off the wire: the domain is closed, and there is no
+  `HasOrder`, `HasMidpoint` or `CanSum`. Numbers on a loop have no zero either,
+  so their unit has a `difference`, as a unit of points does, and
+  `checkHasZero` is the one check for both. `src/cycle.ts` holds the
+  arithmetic of a loop. `applySchema` reads each number in one turn, the low
+  end up to but not including the high end (`foldInto`), where it reads times
+  as epoch milliseconds, so every value has one number: 370 is 10, and 360 is 0. The numbers a `map` computes in a cyclic unit are read the same way
+  (`inTurn`, `fieldExpr.ts`). A column's own `domain` is refused
+  (`ownDomainOnLoop`), since the unit's domain is the loop.
+  The loop is part of the unit's definition, so it reaches a space on its
+  quantity (`Quantity.cycle`), and one name with two loops is a clash. A split
+  over cyclic levels gives a cyclic ordinal (`keyOrder`). `isLoop(space)`
+  reads both. A `line` or a `ribbon` closes when the key it runs along is on
+  such a space and the axis that draws the key is one full turn of it
+  ([coord flattening](/internals/layout/coord-flattening)). A mean of
+  cyclic numbers is the mean direction (`circularMean`), and a largest, a
+  smallest, a first, a last, a median and a sum are errors.
 - `HasMidpoint` (`{ at }`, from `Trait.diverging(midpoint)`): the values
   diverge from a midpoint. Over numbers (no `HasLevels`), `at` is a value:
   a gradient over the column puts its middle stop there (`fitColorDomains`,
   see [Color scales](/internals/layout/color-scales)), `checkMidpointValue`
-  requires a finite number, and nothing else reads it yet (`stackBaseline`
+  requires a finite number within the column's ends, and nothing else reads it yet (`stackBaseline`
   and the spread's `hasMidpoint` read it only over levels). Over levels the
   order has a midpoint, the
   point `{ at }` along it in edge coordinates. Level `i` spans `[i, i + 1]`,
@@ -3011,7 +3123,8 @@ a unit has one trait of its own (`CanSum`):
   #1197): the values
   are amounts in the declared unit `unit`. A column's entry declares it with
   a `Unit(u)` definition, which writes the unit's `traits` (`{ CanSum: {} }`
-  with `Trait.summable()`, else `{}`), or with the name `u` alone, which writes
+  with `Trait.summable()`, else `{}`) and, with `Trait.point()`, its
+  `difference`, or with the name `u` alone, which writes
   no `traits`: what the unit can do is unknown. Either writes the symbol
   `u`. The engine's units are definitions too, with no symbol:
   `Unit.time({ zone })` (the instant, with its `zone` and its `difference`,
@@ -3107,8 +3220,7 @@ the rows only when some time value is not epoch milliseconds already;
 otherwise it tags a shallow copy of the array. So the stack's split reads
 its `by` column's type off the data it splits, and a color channel's
 `DatumValueImpl` records the type of the field it read (`fieldType`), which
-lets the categorical color scale list its domain in the column's order. A
-later trait (`HasZero`, `HasCycle`, ...) is one more key on the record.
+lets the categorical color scale list its domain in the column's order. A later trait is one more key on the record.
 
 A column's unit is one of these traits, `HasUnit`, so a unit moves with
 the rest of the column's type, by the same rules: it survives a split, a
@@ -3227,7 +3339,10 @@ share the resolver, all in `ast/merge.ts`:
   `checkDivides`. A map in the channel's expression computes new values, so
   `inferNumeric` treats them as undeclared whatever their column declares,
   and does not read the column's merges; `computed` is then the expression
-  (`field("stock").map(...)`), which the note names as the cause.
+  (`field("stock").map(...)`), which the note names as the cause. The sum is
+  assumed only when the column has no declared unit either. When it has one,
+  the channel's sum is checked as a written `.sum()` is (`sumIn`), so it needs
+  a map whose `unit` adds up.
 
 The findings are `Diagnostic` records (`ast/diagnostics.ts`: `code`,
 `severity`, `site`, `message`). An error throws a `DiagnosticError`. A note
@@ -3299,7 +3414,7 @@ error rather than silently doing the wrong thing:
   frame, so the space they occupy is the space of the whole dataset, which is
   what keeps a playing chart's axes still; the `TimeTier` it hands a
   `time.transition()` is declared in the same module and carries the clock,
-  the keyframes, the cycle of the time axis when the sequence is `cyclic`, and
+  the keyframes, the cycle of the time axis when the field is on a loop (`HasCycle`), and
   the clock's milliseconds per unit of the field). A
   build-in stagger's `by` reuses `splitEntries` for the order of its groups
   (`src/animation/grouping.ts`). `dropNulls` filters out
@@ -3499,7 +3614,7 @@ bin is recorded once, on the ordinal space over them: the field it groups by
 (its title, the split's `by`), so an axis can tell levels that partition one
 value (a year and a month of one date) from categories of different columns
 ([Axes](/internals/frontend/axes#levels)). A split says whether its keys have
-an order with its groups (`SplitGroups.hasOrder` from `splitEntries`): cells
+an order with its groups (`SplitGroups.keyOrder` from `splitEntries`): cells
 always do, and so do the levels of a column declared ordered. Cells are
 ordered by start.
 
@@ -3568,7 +3683,7 @@ label, its place in the cycle, and no region. The cells of a cycle are read
 off one cell of the cycle unit, the reference cycle (`referencePeriod` in
 calendar.ts: the leap year 2000, so February 29 is a part of the year; its
 31-day January for the days of a month), so a key over them has every part,
-in order, whatever the data holds. That is the key's `HasCycle`: the order,
+in order, whatever the data holds. That is the key's `CycleParts`: the order,
 the whole cycle, and the cycle's unit as a partition whose every cell is one
 cycle (`unit`: `Calendar.year` for the months of a year, `Calendar.week` with
 the parts' week start for the parts of a week). An axis level that groups

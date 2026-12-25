@@ -296,7 +296,7 @@ export class Cell extends RegionCell {
  * should leave the same gap between its last part and its first as between
  * any two; that default is not built yet.
  */
-export type HasCycle = {
+export type CycleParts = {
   /** The cycle's unit, as a partition whose every cell is one cycle:
    *  `Calendar.year` for the months of a year, and for the parts of a week
    *  `Calendar.week` with their week start. Its `unit` is the unit the parts
@@ -319,7 +319,7 @@ export type HasCycle = {
  */
 export class CycleCell extends KeyCell {
   /** The cycle the part belongs to, set once all its parts are made. */
-  cycle!: HasCycle;
+  cycle!: CycleParts;
 
   constructor(
     readonly id: string,
@@ -908,7 +908,7 @@ function cycleCells(
       byId.set(id, cell);
       made.push(cell);
     }
-    const cycle: HasCycle = {
+    const cycle: CycleParts = {
       unit,
       levels: levels.slice(0, n),
       cells: made.map(
