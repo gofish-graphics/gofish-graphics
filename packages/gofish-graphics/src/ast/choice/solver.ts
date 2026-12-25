@@ -652,7 +652,7 @@ function atScale(p: Part, s: number): Part {
 }
 
 /** What a layout is given, and what is best. */
-type Given = {
+export type Given = {
   room: number;
   tall?: number;
   fit?: boolean;

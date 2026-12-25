@@ -3,9 +3,7 @@
  * triangle, a point's shares divided by their sum, the guides of three
  * coordinates, a polygon written in shares, and the IR round trip.
  *
- * Run: `pnpm build && tsx src/tests/ternary.test.ts` (wired as
- * `pnpm test:ternary`). Imports from `dist` for the same lodash-ESM reason
- * as `baseline.test.ts`.
+ * Imports from `dist` for the same lodash-ESM reason as `baseline.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

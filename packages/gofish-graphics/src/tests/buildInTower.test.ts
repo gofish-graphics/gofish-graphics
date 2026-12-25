@@ -4,8 +4,6 @@
  * ...)).flow(time.stagger(...)).mark(time.transition({ enter })))`) of the same
  * timing. The chained form is sugar for a selection over the operator's
  * children, so the two must draw the same display items at every playhead.
- * Run: `pnpm build && node --conditions browser --import tsx
- * src/tests/buildInTower.test.ts` (wired as `pnpm test:build-in-tower`).
  *
  * It also checks the build's fill rules on the display list (a mark shows its
  * enter state before its turn and its rest state after its end; labels wait

@@ -255,22 +255,19 @@ export class Straightline {
     return !this.again && (this.unordered > 1 || this.solves.size > 1);
   }
 
-  /** This straightline, built again in the written order. */
-  inOrder(): Straightline {
-    return this.with([]);
-  }
-
   /** The straightline that takes `answers`, and the first alternative of every
    *  other decision. */
   with(answers: Iterable<readonly [string, number]>): Straightline {
     return new Straightline(answers, this.authored, true);
   }
 
-  /** The straightline after this one in the list: the last of `decisions`
-   *  that has an alternative left takes it, and every one after it starts
-   *  over. `undefined` after the last. */
-  next(decisions = this.decisions): Straightline | undefined {
-    if (this.outOfOrder) return this.inOrder();
+  /** The straightline after this one in the list: the last decision that has
+   *  an alternative left takes it, and every one after it starts over. After one
+   *  met out of order it is the first, in the written order. `undefined` after
+   *  the last. */
+  next(): Straightline | undefined {
+    if (this.outOfOrder) return this.with([]);
+    const { decisions } = this;
     for (let i = decisions.length - 1; i >= 0; i--)
       if (decisions[i].taken + 1 < decisions[i].count)
         return this.with(advanced(decisions, i));
@@ -568,8 +565,11 @@ export async function search<R>(
       : compareScores(scoreOf(a), scoreOf(b));
 
   /** Whether a decision is of `solve`, or of a solve in it. */
-  const isIn = (id: string, solve: string): boolean =>
-    [...around(solveOf.get(id)!, solves)].includes(solve);
+  const isIn = (id: string, solve: string): boolean => {
+    for (const s of around(solveOf.get(id)!, solves))
+      if (s === solve) return true;
+    return false;
+  };
   /** The part of `answers` that is of `solve` and of the solves in it. */
   const ofSolve = (answers: Answers, solve: string) =>
     [...answers].filter(([id]) => isIn(id, solve));
@@ -577,6 +577,13 @@ export async function search<R>(
   /** How many layouts each solve has asked for. */
   const tries = new Map<string, number>();
   const mayTry = (solve: string) => (tries.get(solve) ?? 0) < MAX_TRIES;
+  const warned = new Set<string>();
+  /** Say, once, that the tries of `solve` are used up. */
+  const tooMany = (solve: string, line: Straightline) => {
+    if (warned.has(solve)) return;
+    warned.add(solve);
+    warnTooMany(line.decisions.filter((d) => isIn(d.id, solve)));
+  };
   /** The layout each solve was settled in last. */
   const settledIn = new Map<string, Laid<R>>();
   const roomIn = (laid: Laid<R>, solve: string) =>
@@ -602,7 +609,10 @@ export async function search<R>(
     laid: Laid<R>,
     ask: Ask<R>
   ): Promise<Laid<R>> => {
-    if (!mayTry(solve)) return laid;
+    if (!mayTry(solve)) {
+      tooMany(solve, laid.line);
+      return laid;
+    }
     /** What of it is settled here, and not in a solve inside it. */
     const isHere = (s: string) =>
       s === solve || (solve === WHOLE && joined.has(s));
@@ -639,11 +649,9 @@ export async function search<R>(
     };
 
     const settle = settling?.();
+    const given = keep(await inside(laid));
     // The list starts at the first alternatives.
-    keep(laid);
-    let next = here(laid.line).some((d) => d.taken > 0)
-      ? ((await lay([])) ?? laid)
-      : keep(await inside(laid));
+    let next = (await lay([])) ?? given;
     /** The best so far among the alternatives of the decision `i`, given the
      *  ones before it. */
     let best: (Laid<R> | undefined)[] = [];
@@ -679,7 +687,7 @@ export async function search<R>(
         next = laidNext;
         continue;
       }
-      if (!mayTry(solve)) warnTooMany(decisions);
+      if (!mayTry(solve)) tooMany(solve, candidate.line);
       // The best of all that were laid out, by the first decision two of them
       // take differently, the earlier alternative of it on a tie.
       for (const other of tried.values()) {

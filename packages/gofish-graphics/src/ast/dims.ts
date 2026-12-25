@@ -618,32 +618,42 @@ export const positionOf = (
     ? startAtCenter(dim.center, scale, middlePx)
     : computeAesthetic(dim.min, scale, undefined);
 
+type LockedDims = readonly [
+  { size?: unknown; embedded?: boolean },
+  { size?: unknown; embedded?: boolean },
+];
+
 /**
- * A box's sizes `[w, h]` held at `w / h = aspectRatio`, where the two sizes
- * are in units that compare. A size that is a length of its space
- * (`embedded`) is in the unit its axis is measured in (`unitOn`,
- * `GoFishNode.measuredIn`), and a size that is ink is in pixels. Two sizes
- * in one unit (both pixels, as on every axis outside a coordinate space,
- * or both degrees in a geo space) are held: a data size on one axis sets
- * the other, and data sizes on both, or on neither, are contained in the
- * ratio by the smaller. Two sizes in units that do not compare (radians
- * and pixels in polar) are each kept: a ratio between them says nothing,
- * so each axis maps its own size and the shape bends with the map.
+ * Whether the two sizes of a box are in units that compare. A size that is a
+ * length of its space (`embedded`) is in the unit its axis is measured in
+ * (`unitOn`, `GoFishNode.measuredIn`), and a size that is ink is in pixels.
+ * Both are in one unit on every axis outside a coordinate space (pixels) and
+ * in a geo space (degrees). A ratio between radians and pixels, in polar,
+ * says nothing, so each axis maps its own size and the shape bends with the
+ * map.
+ */
+export const sizesCompare = (
+  dims: LockedDims,
+  unitOn: (axis: 0 | 1) => HasUnit
+): boolean => {
+  const [w, h] = ([0, 1] as const).map((k) =>
+    dims[k].embedded === false ? PIXEL : unitOn(k)
+  );
+  return sameUnit(w, h);
+};
+
+/**
+ * A box's sizes `[w, h]` held at `w / h = aspectRatio`, where they compare
+ * ({@link sizesCompare}). A data size on one axis sets the other, and data
+ * sizes on both, or on neither, are contained in the ratio by the smaller.
  */
 export const lockAspect = (
   [w, h]: [number, number],
-  aspectRatio: number | undefined,
-  dims: readonly [
-    { size?: unknown; embedded?: boolean },
-    { size?: unknown; embedded?: boolean },
-  ],
+  aspectRatio: number,
+  dims: LockedDims,
   unitOn: (axis: 0 | 1) => HasUnit
 ): [number, number] => {
-  if (aspectRatio === undefined || !(aspectRatio > 0)) return [w, h];
-  const [wUnit, hUnit] = ([0, 1] as const).map((k) =>
-    dims[k].embedded === false ? PIXEL : unitOn(k)
-  );
-  if (!sameUnit(wUnit, hUnit)) return [w, h];
+  if (!sizesCompare(dims, unitOn)) return [w, h];
   const wIsData = isValue(dims[0].size);
   const hIsData = isValue(dims[1].size);
   if (wIsData && !hIsData) return [w, w / aspectRatio];

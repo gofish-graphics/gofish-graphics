@@ -16,9 +16,8 @@
  * returning a `LayerBuilder` instead of a `ChartBuilder` — which blew up
  * later in `resolve()` with `tier.withLayerContext is not a function`.
  *
- * Run: `pnpm build && tsx src/tests/fusion.test.ts` (wired as
- * `pnpm test:fusion`). Imports from `dist` for the same lodash-ESM reason as
- * `serialize.test.ts` / `displayListEmit.test.ts`.
+ * Imports from `dist` for the same lodash-ESM reason as `serialize.test.ts` /
+ * `displayListEmit.test.ts`.
  */
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.

@@ -2,9 +2,6 @@
  * Scale scopes (`chart({ scales })`): a chart that makes a unit
  * "independent" fits that unit's domain over its own marks. Small figures
  * rendered to a display list, checking where the marks land.
- *
- * Run: `tsx src/tests/scaleScopes.test.ts` (wired as
- * `pnpm test:scale-scopes`).
  */
 import {
   chart,

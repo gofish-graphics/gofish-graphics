@@ -12,6 +12,7 @@ import {
   bestFit,
   chart,
   circle,
+  Coord,
   datum,
   Cost,
   derive,
@@ -1518,6 +1519,49 @@ console.log("\n# an fr and a data size lay out alike");
       { fr: inShort(a.boxes), data: inShort(b.boxes), a, b }
     );
   }
+  // A ratio is held on a layer as on a rect, whichever size is in pixels.
+  const sizes = Object.values(units).flatMap((u) => [
+    { w: 50, h: u(1), aspectRatio: 1 },
+    { w: u(1), h: 50, aspectRatio: 1 },
+  ]);
+  const held = async (make: (size: object) => any) =>
+    (await Promise.all(sizes.map((size) => lay(layer([make(size)])))))
+      .map(({ boxes }) => boxes[0].slice(2).join("x"))
+      .join(" ");
+  const ofLayers = await held((size) => layer(size, [rect({})]));
+  check(
+    "a layer of pixels by a scale holds its ratio, as a rect does",
+    ofLayers.startsWith("50x50 50x50") && ofLayers === (await held(rect)),
+    ofLayers
+  );
+  // Radians and pixels do not compare, so neither size follows the other.
+  const wedge = async (options: object) => {
+    const mark = rect({ x: 0, y: 0, emX: true, emY: true, ...options } as any);
+    const drawn = await draw(layer({ coord: Coord.polar() }, [mark]), 200, 200);
+    return drawn.map((d) => d.d).join();
+  };
+  for (const size of [{ w: 1, h: 50 }, { h: 50 }, { w: percent(25) }])
+    check(
+      `in polar, a ratio leaves ${JSON.stringify(size)} as it is`,
+      (await wedge({ ...size, aspectRatio: 1 })) === (await wedge(size))
+    );
+  // With data in a unit beside it, the scale of an fr is on x alone, so it has
+  // no room on an axis with no size.
+  const beside = await quietly(() =>
+    draw(
+      chart([{ v: 3 }]).mark(((d: any) =>
+        spread({ dir: "x", spacing: 0 }, [
+          rect({ w: "v", h: 10 }),
+          rect({ w: fr(1), aspectRatio: 1 }),
+        ])) as any),
+      300
+    )
+  );
+  check(
+    "a scale with a unit in it gives an fr no height",
+    rects(beside.value).every((r) => r.h! < 30),
+    beside.value
+  );
   const legend = await lay(
     layer([
       spreadOf(

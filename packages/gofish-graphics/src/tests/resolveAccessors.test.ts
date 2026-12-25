@@ -5,9 +5,6 @@
  * what makes the by-row lookup safe: the operator factory resolves over its
  * whole input plus every split entry's rows, and the splits hand inference
  * the input's own row objects.
- *
- * Run: `tsx src/tests/resolveAccessors.test.ts` (wired as
- * `pnpm test:resolve-accessors`).
  */
 
 import "../lib";

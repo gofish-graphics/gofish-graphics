@@ -2,7 +2,7 @@
  * Anchors (#47): `.anchors({ ... })` lays each set out in the space of the
  * mark's edge (`attach`), the anchors are reached only through their mark
  * (`selectAll("nodes").out`), `join` takes a key with a different name on each side, and
- * all of it crosses the wire. Run via `tsx` (`pnpm test:anchors`).
+ * all of it crosses the wire.
  */
 import { Frontend } from "gofish-ir";
 import { energyLinks, energyNodes } from "../data/energySankey";

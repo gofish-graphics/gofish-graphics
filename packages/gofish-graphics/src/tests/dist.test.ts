@@ -4,8 +4,6 @@
  * that makes one, a distribution expression (ast/distExpr.ts) and the field
  * members that read a column's distribution (`field(x).density()`), their
  * units, and their wire form.
- *
- * Run: `tsx src/tests/dist.test.ts` (wired as `pnpm test:dist`).
  */
 import {
   familyDist,

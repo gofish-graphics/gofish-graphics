@@ -11,8 +11,6 @@
  * chain of magnitudes, not pinned data, so even in a distribute's slot it is
  * not sized and inherits the coord's σ. If it solved, it would re-derive a
  * smaller σ against its equal-slice budget.)
- *
- * Run via `tsx`.
  */
 import { coord } from "../ast/coordinateTransforms/coord";
 import { polar } from "../ast/coordinateTransforms/polar";

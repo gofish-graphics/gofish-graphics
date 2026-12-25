@@ -1871,8 +1871,9 @@ where the two axes' σ differ. So it does in a space whose two axes are in
 one unit (`Coord.along`'s lanes and `Coord.wavy` are pixels, geo is degrees).
 Where the two are in units that do not compare (radians and pixels in
 polar), the lock compares nothing: each axis maps its own size, and the
-shape bends with the space. A `rect` with an `aspectRatio` and an `ellipse`
-share this rule (`lockAspect` in `dims.ts`).
+shape bends with the space, and no size follows the other but one from data. Every
+box with an `aspectRatio` shares this rule (`sizesCompare` and `lockAspect` in
+`dims.ts`, read by `GoFishNode.ownSizeOn` and `heldSize`).
 
 ### Units of a coordinate
 

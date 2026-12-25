@@ -1,8 +1,7 @@
 /**
  * Lengths (#1176 step 6): `percent(n)` is a percent of the room a size or
  * gap is laid out in, and `fr(k)` is a weight of k shares of the nearest
- * scope's σ. Run: `tsx src/tests/lengths.test.ts` (wired into `pnpm test`
- * as `test:lengths`).
+ * scope's σ.
  */
 // The library first, so its modules initialize in their usual order.
 import {
