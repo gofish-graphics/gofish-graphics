@@ -213,10 +213,7 @@ function paintSVG(
   // HTML element, which a browser does not show as an SVG tooltip.
   const title =
     item.title !== undefined && !interactive ? svgTitle(item.title) : undefined;
-  const inside = DisplayList.insidePen(
-    item,
-    live?.stroke !== undefined || live?.strokeWidth !== undefined
-  );
+  const inside = DisplayList.insidePen(item, live);
   const clip = inside && `gf-clip-${defIdCounter++}`;
   const clipUrl = clip && `url(#${clip})`;
   const clipped = (drawn: JSX.Element): JSX.Element =>

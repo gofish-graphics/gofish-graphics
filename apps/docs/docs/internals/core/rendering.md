@@ -447,8 +447,9 @@ any opacity. A stroke wider than half of a rect or an ellipse is drawn at that
 half (`halfAcross`), which fills the shape: past the center of a curve, every
 browser draws a wider stroke with a hole in it. A closed path has no such limit
 yet, so a smooth one with a stroke that wide shows its fill.
-An item with no stroke gets no clip. One with a live `stroke` or `strokeWidth`
-always gets one, and the clip reads the same live geometry as the item. An item
+An item with no stroke gets no clip. One whose missing part is live gets one
+(a live `strokeWidth` that starts at 0), and the clip reads the same live
+geometry as the item. An item
 that does not say, such as an open path or a text, or that says `"center"` (a
 closed mark's own `strokeAlign: "center"`), is stroked as SVG does.
 

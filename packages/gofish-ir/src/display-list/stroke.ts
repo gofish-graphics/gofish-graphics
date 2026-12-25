@@ -21,20 +21,18 @@ const isClosedItem = (item: DisplayItem): item is ClosedItem =>
   item.kind === "rect" || item.kind === "ellipse" || item.kind === "path";
 
 /** `item`, when it is drawn with a pen inside its edge, and so needs a clip.
- *  One with no pen (no stroke, or no width) needs none, unless `live`: a
- *  live channel may give it one after it is painted. */
+ *  One with no pen (no stroke, or no width) needs none, unless the part it
+ *  lacks is `live`: a live channel may give it one after it is painted. */
 export const insidePen = (
   item: DisplayItem,
-  live = false
+  live: { stroke?: unknown; strokeWidth?: unknown } = {}
 ): ClosedItem | undefined => {
   const { strokeAlign, stroke, strokeWidth = 1 } = item.style ?? {};
-  return strokeAlign === "inside" &&
-    isClosedItem(item) &&
-    (live ||
-      (stroke !== undefined &&
-        stroke !== "none" &&
-        stroke !== "transparent" &&
-        strokeWidth > 0))
+  const inks =
+    live.stroke !== undefined ||
+    (stroke !== undefined && stroke !== "none" && stroke !== "transparent");
+  const wide = live.strokeWidth !== undefined || strokeWidth > 0;
+  return strokeAlign === "inside" && isClosedItem(item) && inks && wide
     ? item
     : undefined;
 };
