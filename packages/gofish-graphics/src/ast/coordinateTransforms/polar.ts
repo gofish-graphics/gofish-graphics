@@ -84,8 +84,7 @@ export const polarPreset = (type: "polar" | "clock") => {
           unit: RADIAN,
           traits: { HasCycle: { period: 2 * Math.PI } },
         },
-        // The radius ends at the center: nothing is below it.
-        { name: "r", traits: { HasZero: {}, HasEnds: { min: 0 } } },
+        { name: "r", traits: { HasZero: {} } },
       ],
       innerRadius,
       // domain[0] is the angular budget (CentralAngle); coord.layout reads its

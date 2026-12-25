@@ -313,7 +313,7 @@ Any other key is an error. `unit` is a `Unit` or a unit's name. `domain` is a
   the least `min` to the greatest `max`. A column with no end on a side leaves
   that side open for all of them.
 - An axis of a coordinate space may have ends of its own. A size or a share
-  outside them is an error: see [polar](/js/api/coords/polar#units) and
+  outside them is an error: see
   [ternary](/js/api/coords/ternary#shares-of-a-whole).
 
 **`HasOrder`.**

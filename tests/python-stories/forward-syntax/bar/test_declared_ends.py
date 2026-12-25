@@ -1,8 +1,4 @@
-"""Equivalent of DeclaredEnds.stories.tsx — Forward Syntax/Bar/Declared Ends.
-
-ProfitOnRadiusRefused is exempt (see tests/.python-sync-exempt): its JS story
-shows the error GoFish throws, which a Python spec cannot reproduce.
-"""
+"""Equivalent of DeclaredEnds.stories.tsx — Forward Syntax/Bar/Declared Ends."""
 
 from gofish import chart, Domain, field, rect, spread, typed, Unit
 

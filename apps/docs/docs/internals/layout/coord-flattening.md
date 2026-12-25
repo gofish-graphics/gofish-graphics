@@ -308,7 +308,7 @@ through its unit's `difference`. Each trait is an independent fact, and `fitAxis
 `wavy` and a fitted `geo`) may shift and scale, so it fits as the root does: the
 claim's low edge sits at the box's low edge (`originPx = claim.descent(σ)`), and
 a pixel offset inside it is taken up. `polarPreset` declares θ
-`{ HasCycle: { period: 2π } }` and r `{ HasZero: {}, HasEnds: { min: 0 } }`. It also declares that
+`{ HasCycle: { period: 2π } }` and r `{ HasZero: {} }`. It also declares that
 the transform belongs to the polar family, `polar: true`, which petals and the
 arc sampling of a warped box (`coordUtils.ts`) read; the fit does not.
 
@@ -354,11 +354,9 @@ disc's inner one, at the pole) is a point and is left out.
 
 **`HasEnds`: which values the axis can hold.** The fit does not read this one. It
 is the record a column of numbers declares its ends in, and it says that nothing
-on the axis is past them: polar's radius ends at the center, and a ternary
-space's shares at 0. The coord checks it when it reads its content's type
+on the axis is past them: a ternary space's shares end at 0. The coord checks it when it reads its content's type
 (`checkLengths` in `axisEnds.ts`). A size is drawn from 0, and 0 of the data is 0
-of the axis, so a mark whose size reads a negative value is an error on a radius.
-Drawn, it would reach past the center and out the other side. A curve is judged
+of the axis, so a mark whose size reads a negative value is an error there. A curve is judged
 by its rows' values (`rowHull` on the node), since a smooth one can swing past
 them. Each value may be past an end by a rounding error of the largest number on
 the axis (`inEnds` in `ends.ts`). Only what is measured from 0 is checked. A
@@ -369,7 +367,9 @@ part below 0, and it is legal. A ternary point is written in shares, which the m
 divides by their sum, so its shares are checked where the point is written
 (`pointOnAxes` in `dims.ts`). Geo's latitude ends at ±90 as well, but its
 projections handle a point past it in their own ways, so it declares no ends yet. An angle turns both
-ways and has none.
+ways and has none. A polar radius has none either: it is fitted to the data, so
+the center is the low end of the axis. For bars from -10 to 20, the center is
+-10 and 0 is a ring.
 
 **`HasZero`: literal offsets are distances from 0.** On an axis whose 0 is a
 fixed point (the polar center), the content's data starts at 0, whatever

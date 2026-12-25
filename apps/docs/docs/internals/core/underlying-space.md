@@ -2673,7 +2673,8 @@ axis, a size and a gradient over a column agree. The domain is the union of
 the ends and what the marks occupy, so a bar from 0 whose column starts at 6
 is not cut off. It is not rounded.
 
-An axis of a coordinate space declares its ends in the same record
+An axis of a coordinate space that has ends (a ternary share is at least 0)
+declares them in the same record
 ([coord flattening](/internals/layout/coord-flattening)), and `checkLengths`
 (`axisEnds.ts`) checks the lengths drawn on it.
 

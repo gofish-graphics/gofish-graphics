@@ -91,7 +91,7 @@ typed(
 )
 ```
 
-Most tables can skip this. The rows already show that profit goes below 0, and that is enough to refuse it on a radius.
+Most tables can skip this.
 
 ## 3. What each fact changes
 
@@ -291,7 +291,7 @@ chart(typed(days, { values: { humidity: Humidity } }))
 
 One rule covers this and the wind clock: **when both ends are known, the axis runs between them.** Levels already work this way, since a level with no rows keeps its place. [#1001](https://github.com/gofish-graphics/gofish-graphics/issues/1001) proposes the same for numbers. A chart can still zoom with `scales`. One end alone moves nothing. It only refuses a value past it.
 
-On an axis that has ends of its own, the column must fit. Profit on a radius is an error, as the Hierarchy tab shows.
+On an axis that has ends of its own, the column must fit: a share of a ternary space cannot be negative. A radius has no ends of its own. It is fitted to the data, so for profits from -10 to 20 the center is -10 and 0 is a ring. Left open: a space where the center stands for 0, so that a point at -r lands on the opposite side and a size cannot cross the center.
 
 ## 4. What others do
 

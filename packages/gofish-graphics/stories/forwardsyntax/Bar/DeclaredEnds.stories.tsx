@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html";
-import { initializeContainer, renderRefused } from "../../helper";
+import { initializeContainer } from "../../helper";
 import {
   chart,
-  Coord,
   Domain,
   field,
   rect,
@@ -68,29 +67,6 @@ export const HumidityToData: StoryObj<Args> = {
       .flow(spread({ by: "day", dir: "x" }))
       .mark(rect({ h: field("humidity").mean() }))
       .render(container);
-    return container;
-  },
-};
-
-// An axis has ends too. A radius starts at the center, and shop B lost money,
-// so its bar has nowhere to go. The story shows the message GoFish throws.
-const profit = [
-  { shop: "A", usd: 20 },
-  { shop: "B", usd: -10 },
-  { shop: "C", usd: 15 },
-];
-
-export const ProfitOnRadiusRefused: StoryObj<Args> = {
-  args: { w: 460, h: 300 },
-  render: (args: Args) => {
-    const container = initializeContainer();
-    renderRefused(
-      container,
-      chart(profit, { w: args.w, h: args.h, coord: Coord.clock() })
-        .flow(spread({ by: "shop", dir: "x", spacing: 0 }))
-        .mark(rect({ h: "usd", fill: "shop" })),
-      args.w
-    );
     return container;
   },
 };

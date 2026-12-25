@@ -455,133 +455,58 @@ async function main() {
         (await drawn(pies(GoFish.percent(0)), size)).d
     );
   }
-  console.log("\n# the radius ends at the center (HasEnds)");
+  console.log("\n# negative sizes on a radius");
   {
-    const { ribbon, Curve } = GoFish as any;
-    const size = { w: 300, h: 300 };
+    // The radius is fitted to the data, -10 to 20, so 0 is a ring a third of
+    // the way out, and a negative bar reaches inward from it.
     const shops = [
-      { shop: "A", usd: 20, low: 5 },
-      { shop: "B", usd: -10, low: -12 },
-      { shop: "C", usd: 15, low: 4 },
+      { shop: "A", usd: 20 },
+      { shop: "B", usd: -10 },
+      { shop: "C", usd: 15 },
     ];
-    const up = shops.map((d) => ({ ...d, usd: Math.abs(d.usd) }));
-    const errorOf = async (chart: any) => {
-      try {
-        await chart.toDisplayList(size);
-        return undefined;
-      } catch (e) {
-        return (e as Error).message;
-      }
-    };
-    const wedges = (rows: any, mark: any, options: any = {}) =>
-      chart(rows, { coord: Coord.clock(), axes: false, ...options })
+    /** The least and greatest radius each bar reaches. */
+    const reaches = async (coord: any, mark: any) => {
+      const dl = await chart(shops, { coord, axes: false })
         .flow(GoFish.spread({ by: "shop", dir: "x", spacing: 0 }))
-        .mark(mark);
-    const message =
-      `The column "usd" has the value -10 on the r axis of a clock space, ` +
-      `which is outside the ends of the axis: its values are at least 0. ` +
-      `A size is drawn from 0, and the axis has nothing past its ends: ` +
-      `place a mark at the value instead of sizing it, or draw the chart on ` +
-      `a straight axis.`;
-    const refused: Record<string, any> = {
-      "a negative size": wedges(shops, rect({ h: "usd" })),
-      "with axes": wedges(shops, rect({ h: "usd" }), { axes: true }),
-      "around a hole": wedges(shops, rect({ h: "usd" }), {
-        coord: Coord.clock({ innerRadius: 40 }),
-      }),
-      "with a domain that holds it": wedges(shops, rect({ h: "usd" }), {
-        scales: { usd: { domain: [-20, 20] } },
-      }),
-      "in a layer": wedges(shops, GoFish.layer({}, [rect({ h: "usd" })])),
-      "past the center in a stack": chart(
-        [
-          { shop: "A", usd: 5 },
-          { shop: "B", usd: -10 },
-        ],
-        { coord: Coord.clock(), axes: false }
-      )
-        .flow(stack({ by: "shop", dir: "r" }))
-        .mark(rect({ h: "usd" })),
+        .mark(mark)
+        .toDisplayList({ w: 300, h: 300 });
+      return items(dl).map((it: any) => {
+        const radii = pointsOf(it.d).map(([x, y]) =>
+          Math.hypot(x - 150, y - 150)
+        );
+        return [Math.min(...radii), Math.max(...radii)];
+      });
     };
-    for (const [name, c] of Object.entries(refused)) {
-      const e = await errorOf(c);
-      check(`${name} on a radius throws`, e === message, e);
-    }
-    const low = await errorOf(
-      chart(
-        [5, -10, 8].map((usd, t) => ({ t, usd })),
-        { coord: Coord.clock(), axes: false }
-      ).mark(ribbon({ x: "t", h: "usd", curve: Curve.smooth() }))
-    );
-    check("a row of a ribbon below 0 throws", low === message, low);
-    // Neither a large value beside it nor its own size excuses one below 0.
-    for (const usd of [-500, -1e-19, -Infinity]) {
-      const beside = usd === -500 ? 1e15 : 0;
-      const e = await errorOf(
-        wedges(
-          [
-            { shop: "A", usd: beside },
-            { shop: "B", usd },
-          ],
-          rect({ h: "usd" })
-        )
-      );
-      check(
-        `${usd} beside ${beside} throws`,
-        e?.includes(`has the value ${usd} on the r axis`) === true,
-        e
-      );
-    }
-    const drawn: Record<string, any> = {
-      "a size from 0 up": wedges(up, rect({ h: "usd" })),
-      "a negative position": wedges(shops, rect({ cy: "usd", h: 4 })),
-      "a bar between two negative positions": wedges(
-        shops,
-        rect({ y: "low", y2: "usd" })
-      ),
-      // It reaches below the 0 of the stack, but no part of it is below 0.
-      "a stack centered on its middle": chart(up, {
-        coord: Coord.clock(),
-        axes: false,
-      })
-        .flow(
-          GoFish.spread({
-            by: "low",
-            dir: "x",
-            spacing: 0,
-            alignment: "middle",
-          }),
-          stack({ by: "shop", dir: "y" })
-        )
-        .mark(rect({ h: "usd" })),
-      // Its rows are above 0, though the curve swings below it between them.
-      "a smooth ribbon whose curve overshoots": chart(
-        [0, 40, 0, 0, 40, 0].map((usd, t) => ({ t, usd })),
-        { coord: Coord.clock(), axes: false }
-      ).mark(ribbon({ x: "t", h: "usd", curve: Curve.smooth() })),
-      "a monotone ribbon": chart(
-        [0.1, 0, 0.3, 0.7, 0].map((usd, t) => ({ t: t * 0.1, usd })),
-        { coord: Coord.clock(), axes: false }
-      ).mark(ribbon({ x: "t", h: "usd", curve: Curve.monotone() })),
-      "a size below 0 by rounding": wedges(
-        [...up, { shop: "D", usd: 1 - 0.9 - 0.1 }],
-        rect({ h: "usd" })
-      ),
-      "a negative size on a straight axis": wedges(shops, rect({ h: "usd" }), {
-        coord: undefined,
-      }),
-      // The angle turns either way from its 0, so it has no end.
-      "a negative size on the angle": chart(shops, {
-        coord: Coord.clock(),
-        axes: false,
-      })
-        .flow(GoFish.spread({ by: "shop", dir: "r" }))
-        .mark(rect({ w: "usd" })),
-    };
-    for (const [name, c] of Object.entries(drawn)) {
-      const e = await errorOf(c);
-      check(`${name} draws`, e === undefined, e);
-    }
+    for (const [name, family] of [
+      ["clock", Coord.clock],
+      ["polar", Coord.polar],
+    ] as const)
+      for (const hole of [0, 40]) {
+        const coord = family({ innerRadius: hole });
+        const at = (usd: number) => hole + ((150 - hole) * (usd + 10)) / 30;
+        // Half a pixel: an arc is drawn as short lines.
+        const same = (a: number[][], b: number[][]) =>
+          a.length === b.length &&
+          a.every((r, i) => r.every((v, k) => Math.abs(v - b[i][k]) < 0.5));
+        const sized = await reaches(coord, rect({ h: "usd" }));
+        check(
+          `bars on a ${name} radius start at the ring at 0, hole ${hole}`,
+          same(
+            sized,
+            shops.map(({ usd }) => [at(Math.min(0, usd)), at(Math.max(0, usd))])
+          ),
+          JSON.stringify(sized)
+        );
+        const between = await reaches(
+          coord,
+          rect({ y: GoFish.datum(0), y2: "usd" })
+        );
+        check(
+          `and match bars from y to y2, hole ${hole}`,
+          same(sized, between),
+          JSON.stringify(between)
+        );
+      }
   }
   report();
 }

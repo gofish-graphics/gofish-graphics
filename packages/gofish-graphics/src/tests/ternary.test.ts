@@ -391,12 +391,103 @@ async function ends() {
   check("a share 0 but for rounding draws", rounded === undefined, rounded);
 }
 
+/** A size on a share's axis is drawn from 0, so it is not below 0 either. */
+async function sizes() {
+  const { rect, ribbon, spread, stack, layer, Curve } = GoFish as any;
+  const errorOf = (c: any): Promise<string | undefined> =>
+    c.toDisplayList({ w: 200, h: 200 }).then(
+      () => undefined,
+      (e: Error) => e.message
+    );
+  const start = (rows: any[]) =>
+    chart(rows, { coord: Coord.ternary(), axes: false });
+  const bars = (rows: any[], mark: any) =>
+    start(rows)
+      .flow(spread({ by: "k", dir: "x", spacing: 0 }))
+      .mark(mark);
+  const curve = (values: number[], mark: any) =>
+    start(values.map((v, t) => ({ t, v }))).mark(ribbon(mark));
+  const smooth = { x: "t", h: "v", curve: Curve.smooth() };
+  const rows = [
+    { k: "A", v: 20, low: 5 },
+    { k: "B", v: -10, low: -12 },
+    { k: "C", v: 15, low: 4 },
+  ];
+  const up = rows.map((d) => ({ ...d, v: Math.abs(d.v) }));
+  const message =
+    `The column "v" has the value -10 on the b axis of a ternary space, ` +
+    `which is outside the ends of the axis: its values are at least 0. ` +
+    `A size is drawn from 0, and the axis has nothing past its ends: ` +
+    `place a mark at the value instead of sizing it, or draw the chart on ` +
+    `a straight axis.`;
+  const refused: Record<string, any> = {
+    "a negative size": bars(rows, rect({ h: "v" })),
+    "a negative size in a layer": bars(rows, layer({}, [rect({ h: "v" })])),
+    // 5 and then -10: the second part ends below 0.
+    "a stack that ends below 0": start([{ k: "A", v: 5 }, rows[1]])
+      .flow(stack({ by: "k", dir: "y" }))
+      .mark(rect({ h: "v" })),
+    "a row of a ribbon below 0": curve([5, -10, 8], smooth),
+  };
+  for (const [name, c] of Object.entries(refused)) {
+    const e = await errorOf(c);
+    check(`${name} throws`, e === message, e);
+  }
+  // Neither a large value beside it nor its own size excuses one below 0.
+  for (const [v, beside] of [
+    [-500, 1e15],
+    [-1e-19, 0],
+    [-Infinity, 0],
+  ]) {
+    const e = await errorOf(
+      bars(
+        [
+          { k: "A", v: beside },
+          { k: "B", v },
+        ],
+        rect({ h: "v" })
+      )
+    );
+    check(
+      `${v} beside ${beside} throws`,
+      e?.includes(`has the value ${v} on the b axis`) === true,
+      e
+    );
+  }
+  const drawn: Record<string, any> = {
+    "a size from 0 up": bars(up, rect({ h: "v" })),
+    "a negative position": bars(rows, rect({ cy: "v", h: 4 })),
+    "a bar between two values": bars(rows, rect({ y: "low", y2: "v" })),
+    // It reaches below the 0 of the stack, but no part of it is below 0.
+    "a stack centered on its middle": start(up)
+      .flow(
+        spread({ by: "low", dir: "x", spacing: 0, alignment: "middle" }),
+        stack({ by: "k", dir: "y" })
+      )
+      .mark(rect({ h: "v" })),
+    // Its rows are above 0, though the curve swings below it between them.
+    "a smooth ribbon whose curve overshoots": curve(
+      [0, 40, 0, 0, 40, 0],
+      smooth
+    ),
+    "a size below 0 by rounding": bars(
+      [...up, { k: "D", v: 1 - 0.9 - 0.1 }],
+      rect({ h: "v" })
+    ),
+  };
+  for (const [name, c] of Object.entries(drawn)) {
+    const e = await errorOf(c);
+    check(`${name} draws`, e === undefined, e);
+  }
+}
+
 async function main() {
   console.log("\n# Coord.ternary()");
   map();
   await nestedInLayer();
   await normalization();
   await ends();
+  await sizes();
   await guides();
   await polygonShares();
   await roundTrip();

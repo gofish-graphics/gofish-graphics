@@ -332,7 +332,7 @@ name, and `"per"` names a value column.
   the least `min` to the greatest `max`. A column with no end on a side leaves
   that side open for all of them.
 - An axis of a coordinate space may have ends of its own. A size or a share
-  outside them is an error: see [polar](/python/api/coords/polar#units) and
+  outside them is an error: see
   [ternary](/python/api/coords/ternary#shares-of-a-whole).
 
 **`HasOrder`.**

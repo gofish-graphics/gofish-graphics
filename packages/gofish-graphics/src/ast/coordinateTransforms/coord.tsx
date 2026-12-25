@@ -105,8 +105,8 @@ export type AxisTraits = {
    * The axis has ends, declared as a column's are (`HasEnds` in schema.ts),
    * from coordinate 0. A length drawn from 0 and a share of a whole must lie
    * within them (`axisEnds.ts`), or it is an error. The content is scaled to
-   * the axis, so the end that data values can be held to is 0: polar's
-   * radius and a ternary space's shares are never below it.
+   * the axis, so the end that data values can be held to is 0: a ternary
+   * space's shares are never below it.
    */
   HasEnds?: HasEnds;
 };
@@ -276,8 +276,7 @@ export type Coordinate = {
    * What the coord's fit must preserve on this coordinate ({@link
    * AxisTraits}), the one thing that decides how the coord fits its content
    * to it. Absent: none. The polar family declares
-   * `{ HasCycle: { period: 2π } }` for θ, and
-   * `{ HasZero: {}, HasEnds: { min: 0 } }` for r.
+   * `{ HasCycle: { period: 2π } }` for θ, and `{ HasZero: {} }` for r.
    */
   traits?: AxisTraits;
   /**

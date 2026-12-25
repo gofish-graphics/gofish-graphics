@@ -93,10 +93,10 @@ percent is of the whole sweep. Gaps that need more than the sweep give a
 warning. On a full turn, a gap, or a pitch that is a share, is also kept between
 the last mark and the first.
 
-The radius ends at the center, so it holds nothing below 0. A negative value
-that a mark's radial size reads (`h="profit"`) is an error that names the
-column and the value. A position is fitted to the radius, so it may be
-negative, and so may an angular size, since an angle turns both ways.
+The radius is fitted to the data, so the center is the low end of the axis (with
+`inner_radius`, the edge of the hole is). For bars (`h="profit"`) with values
+from -10 to 20, the center is -10 and 0 is a ring, which a negative bar reaches
+inward from.
 
 A mark that covers a full turn is a ring or a disc, and its stroke has no line
 where the turn starts and ends.

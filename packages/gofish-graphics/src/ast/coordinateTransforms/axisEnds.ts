@@ -5,8 +5,8 @@
 /**
  * The ends of an axis of a coordinate space (`HasEnds` in its `AxisTraits`,
  * the record a column of numbers declares its own ends in): the values drawn
- * from the axis's 0 must lie within them. Polar's radius ends at the center,
- * so no size on it is below 0, and no share of a ternary space is.
+ * from the axis's 0 must lie within them. A share of a ternary space is never
+ * below 0, so no size on its axes is.
  */
 import { inEnds, largestOf } from "../ends";
 import { checkAxisEnds, type EndedAxis } from "../measure";

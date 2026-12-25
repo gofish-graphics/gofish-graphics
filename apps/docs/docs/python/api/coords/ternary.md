@@ -38,7 +38,8 @@ an error, and so is a point with a share below 0, or whose shares add to 0.
 The box under a `ternary` space has two axes: `x` is `a` and `y` is `b`, in
 percent, and `c` is 100 less them. `x` and `y` still work as they do in every
 space, but `a`, `b` and `c` are not axes on their own, so a `dir` or a single
-`dims` entry cannot name one.
+`dims` entry cannot name one. A size on `x` or `y` is a share, so a negative
+one is an error.
 
 A data-bound `polygon` ring may list its vertices as `[a, b, c]`, divided by
 their sum as a point's are.
