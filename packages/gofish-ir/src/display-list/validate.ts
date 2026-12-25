@@ -59,6 +59,15 @@ function checkStyle(
     if (s[k] !== undefined && !isStr(s[k]))
       errors.push({ path: `${path}.${k}`, message: `${k} must be a string` });
   }
+  if (
+    s.strokeAlign !== undefined &&
+    s.strokeAlign !== "inside" &&
+    s.strokeAlign !== "center"
+  )
+    errors.push({
+      path: `${path}.strokeAlign`,
+      message: 'strokeAlign must be "inside" or "center"',
+    });
   if (s.pointerEvents !== undefined && s.pointerEvents !== "none")
     errors.push({
       path: `${path}.pointerEvents`,

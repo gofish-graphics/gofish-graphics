@@ -27,8 +27,8 @@ chart([{}]).mark(
 ## Signature
 
 ```python
-polygon(*, points=None, fill=None, stroke=None, stroke_width=None, opacity=None,
-        debug=None) -> Mark
+polygon(*, points=None, fill=None, stroke=None, stroke_width=None,
+        stroke_align=None, opacity=None, debug=None) -> Mark
 ```
 
 Keyword-only (matches every existing call site, which already passes

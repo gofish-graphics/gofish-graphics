@@ -385,7 +385,7 @@ console.log("# the filter region covers the box and what the effect reaches");
   );
 }
 
-console.log("# the filter region holds the outline drawn past the box");
+console.log("# the filter region holds a centered stroke past the box");
 {
   const wide = (effect: any) =>
     layer([
@@ -396,6 +396,7 @@ console.log("# the filter region holds the outline drawn past the box");
         h: 40,
         stroke: "blue",
         strokeWidth: 20,
+        strokeAlign: "center",
         effect,
       }),
     ]).toDisplayList({ w: 200, h: 200 });
@@ -411,12 +412,12 @@ console.log("# the filter region holds the outline drawn past the box");
     );
   };
   check(
-    "a 20 px stroke under grayscale keeps its outer 10 px",
+    "a centered 20 px stroke under grayscale keeps its outer 10 px",
     holds(await wide(Effect.grayscale)),
     groups(await wide(Effect.grayscale))[0].filter.region
   );
   const outlined = await layer({ effect: Effect.grayscale }, [
-    rect({ x: 50, y: 50, w: 40, h: 40, stroke: "blue", strokeWidth: 20 }),
+    rect({ x: 50, y: 50, w: 40, h: 40, stroke: "blue", strokeWidth: 20, strokeAlign: "center" }),
   ]).toDisplayList({ w: 200, h: 200 });
   const g = groups(outlined)[0];
   check(

@@ -245,6 +245,7 @@ export const lowerStyle = (vals: {
   fill?: DisplayList.Paint;
   stroke?: DisplayList.Paint;
   strokeWidth?: number;
+  strokeAlign?: DisplayList.Style["strokeAlign"];
   opacity?: number;
   fillOpacity?: number;
   mixBlendMode?: string;
@@ -254,6 +255,7 @@ export const lowerStyle = (vals: {
   if (vals.fill !== undefined) style.fill = vals.fill;
   if (vals.stroke !== undefined) style.stroke = vals.stroke;
   if (vals.strokeWidth !== undefined) style.strokeWidth = vals.strokeWidth;
+  if (vals.strokeAlign !== undefined) style.strokeAlign = vals.strokeAlign;
   if (vals.opacity !== undefined) style.opacity = vals.opacity;
   if (vals.fillOpacity !== undefined) style.fillOpacity = vals.fillOpacity;
   if (vals.mixBlendMode !== undefined && vals.mixBlendMode !== "normal")

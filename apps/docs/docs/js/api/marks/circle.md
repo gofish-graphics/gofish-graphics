@@ -28,7 +28,7 @@ gf.chart([{ size: 40 }])
 
 ```ts
 circle({ r?, area?, w?, h?, x?, cx?, x2?, y?, cy?, y2?, emX?, emY?, dims?,
-         fill?, stroke?, strokeWidth?, opacity?, fillOpacity?, debug? })
+         fill?, stroke?, strokeWidth?, strokeAlign?, opacity?, fillOpacity?, debug? })
 ```
 
 ## Parameters

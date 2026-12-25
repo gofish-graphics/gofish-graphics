@@ -147,13 +147,13 @@ console.log("# intersect with paint");
   );
 }
 {
-  // The stroke is drawn centered on the result's outline, so half of it is
+  // A stroke centered on the result's outline has half of it
   // past the 50 px lens on each side: the canvas holds it (#1372).
   const warned: string[] = [];
   const warn = console.warn;
   console.warn = (...args: unknown[]) => void warned.push(String(args[0]));
   const stroked = (size?: { w: number; h: number }) =>
-    intersect({ fill: "#D1E4F6", stroke: "#467DA8", strokeWidth: 2 }, [
+    intersect({ fill: "#D1E4F6", stroke: "#467DA8", strokeWidth: 2, strokeAlign: "center" }, [
       rect({ x: 0, y: 0, w: 100, h: 100 }),
       rect({ x: 50, y: 50, w: 100, h: 100 }),
     ]).toDisplayList(size);
@@ -161,7 +161,7 @@ console.log("# intersect with paint");
   const fitted = await stroked({ w: 100, h: 100 });
   console.warn = warn;
   check(
-    "a painted intersect's stroke takes room: 50 px lens, 52 px canvas",
+    "a painted intersect's centered stroke takes room: 50 px lens, 52 px canvas",
     unsized.w === 52 && unsized.h === 52,
     unsized
   );

@@ -249,8 +249,12 @@ export function childLayoutSizeProposal(
   gridCellByKey: Map<string, Size<number | undefined>> | undefined,
   spanByKey?: Map<string, ChildSpan>,
   own: Size<number | undefined> = [undefined, undefined],
-  layerShape?: Ring
+  layerShape?: Ring,
+  // A cell and a span state the child's box: the room to propose for it.
+  roomForBox: (axis: 0 | 1, box: number) => number = (_, box) => box
 ): { size: Size; shape?: Ring } {
+  const roomOr = (axis: 0 | 1, box: number | undefined, given: number) =>
+    box === undefined ? given : roomForBox(axis, box);
   let size: Size = layerSize;
   let shape: Ring | undefined = layerShape;
   if (
@@ -259,7 +263,7 @@ export function childLayoutSizeProposal(
     gridCellByKey.has(childKey)
   ) {
     const cell = gridCellByKey.get(childKey)!;
-    size = [cell[0] ?? layerSize[0], cell[1] ?? layerSize[1]];
+    size = [roomOr(0, cell[0], layerSize[0]), roomOr(1, cell[1], layerSize[1])];
     shape = undefined;
   } else if (own[0] !== undefined || own[1] !== undefined) {
     size = [own[0] ?? size[0], own[1] ?? size[1]];
@@ -267,7 +271,7 @@ export function childLayoutSizeProposal(
   }
   const room = childKey !== undefined ? spanByKey?.get(childKey) : undefined;
   if (room !== undefined) {
-    size = [room.span[0] ?? size[0], room.span[1] ?? size[1]];
+    size = [roomOr(0, room.span[0], size[0]), roomOr(1, room.span[1], size[1])];
     shape = room.shape;
   }
   return { size, shape };

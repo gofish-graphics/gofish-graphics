@@ -7,13 +7,14 @@ import {
   markContext,
   type LayerContext,
 } from "../marks/markResult";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode } from "../_node";
 import {
   boxOfDims,
   outlinePaint,
   ringExtent,
   ringOutline,
   ringsEnclosingCircle,
+  type StrokeAlign,
 } from "../geometry";
 import { GoFishAST } from "../_ast";
 import { Size, type AxisScope } from "../dims";
@@ -38,6 +39,9 @@ export type PolygonProps = {
   fill?: PaintValue;
   stroke?: PaintValue;
   strokeWidth?: number;
+  /** Where the pen draws: inside the shape's edge (the default), so the shape
+   *  is drawn at its own size, or centered on it. */
+  strokeAlign?: StrokeAlign;
   opacity?: number;
   /**
    * The ring's vertices. Two readings, told apart the way every other channel
@@ -68,6 +72,7 @@ export const Polygon = ({
   fill = DEFAULT_TONE.ink,
   stroke = fill,
   strokeWidth = 0,
+  strokeAlign = "inside",
   opacity = 1,
   points,
 }: PolygonProps) => {
@@ -93,7 +98,7 @@ export const Polygon = ({
   const localRef: { current: Ring } = { current: ring };
 
   // How it paints its outline, read once.
-  const paint = outlinePaint({ fill, stroke, strokeWidth });
+  const paint = outlinePaint({ fill, stroke, strokeWidth, strokeAlign });
   const node: GoFishNode = new GoFishNode(
     {
       type: "polygon",
@@ -102,7 +107,7 @@ export const Polygon = ({
       labelPlacement: "outline",
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],
-      strokeOverhang: outlineOverhang(stroke, strokeWidth),
+      strokeOverhang: paint.reach,
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
         _childNodes: readonly GoFishAST[]
@@ -194,6 +199,7 @@ export const Polygon = ({
               fill: resolvedFill,
               stroke: resolvedStroke,
               strokeWidth: strokeWidth ?? 0,
+              strokeAlign,
               opacity,
             })
           ),
@@ -221,7 +227,7 @@ export const Polygon = ({
     };
   node.swatch = {
     draw: squareSwatch,
-    style: { fill, stroke, strokeWidth, opacity },
+    style: { fill, stroke, strokeWidth, strokeAlign, opacity },
   };
   return node;
 };

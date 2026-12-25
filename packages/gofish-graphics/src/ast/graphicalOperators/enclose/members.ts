@@ -14,13 +14,16 @@
  *    short axis, and the oval samples the ellipse itself.
  *  - A box (a rect's outline, or that of a node with none of its own) is a
  *    box.
- *  - An open outline (a line, an arrow to its head's tip) is its pieces,
- *    each as wide as its stroke.
+ *  - An open outline (a line, an arrow to its head's tip) is its pieces.
  *  - A closed outline that is not filled (a polygon with fill "none") is
- *    its loop's pieces, each as wide as its stroke: a ring, whose inside is
- *    not part of the member.
+ *    its loop's pieces: a ring, whose inside is not part of the member.
  *  - A filled closed outline with no exact form (a polygon, a ribbon's band,
  *    a rotated text's glyph box) is its bounding box.
+ *
+ * Each is grown by its stroke's `reach` (`outlinePaint`), how far its ink is
+ * drawn past its outline, so the padding is between the enclosure and the
+ * ink: half of an open path's width, and nothing for a pen inside a closed
+ * edge.
  *
  * TODO(#1207): the last rule is a declared shortcut. A filled closed outline
  * is a filled region, and the blob should hug it, but the blob has no
@@ -49,24 +52,26 @@ const TOLERANCE = 0.1;
 
 /** An outline as members. */
 function membersOfOutline(o: Outline): Member[] {
+  const past = o.reach ?? 0;
   if (o.ellipse !== undefined) {
-    const { cx, cy, rx, ry } = o.ellipse;
+    const { cx, cy } = o.ellipse;
+    const [rx, ry] = [o.ellipse.rx + past, o.ellipse.ry + past];
     const disc: Member = { kind: "disc", cx, cy, r: Math.max(rx, ry) };
     return [rx === ry ? disc : { ...disc, axes: [rx, ry] }];
   }
   if (o.box !== undefined || (o.closed && o.filled)) {
     const e = ringExtent(o.box ? [o.box.min, o.box.max] : o.points);
-    const [x, y] = [e.minX, e.minY];
-    return [{ kind: "box", x, y, w: e.maxX - x, h: e.maxY - y }];
+    const [x, y] = [e.minX - past, e.minY - past];
+    const [w, h] = [e.maxX + past - x, e.maxY + past - y];
+    return [{ kind: "box", x, y, w, h }];
   }
   // An open path, or the loop of an unfilled closed one: its pieces.
-  const w = o.width ?? 0;
   return outlineSegments(o).map(
     ([a, b]): Member => ({
       kind: "segment",
       a,
       b,
-      w,
+      w: 2 * past,
     })
   );
 }

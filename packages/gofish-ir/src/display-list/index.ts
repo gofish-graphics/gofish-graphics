@@ -28,3 +28,4 @@ export {
   patternKey,
   paintAttribute,
 } from "./pattern.js";
+export { insidePen, strokeWidthAttribute, type ClosedItem } from "./stroke.js";

@@ -39,6 +39,7 @@ import {
 } from "../../interaction/live";
 import { rect as generatedRect, baseBlank, squareSwatch } from "../shapes/rect";
 import type { DrawSwatch, Swatch, SwatchStyle } from "../swatch";
+import type { StrokeAlign } from "../geometry";
 import { Ellipse } from "../shapes/ellipse";
 import type { XYWHDims } from "../dims";
 import { Mark, MarkChild, Operator } from "../types";
@@ -472,6 +473,9 @@ type CircleProps = XYWHDims<MaybeValue<number>> & {
   fill?: MaybeValue<string>;
   stroke?: MaybeValue<string>;
   strokeWidth?: number;
+  /** Where the pen draws: inside the circle's edge (the default), so it is
+   *  drawn at its own radius, or centered on it. */
+  strokeAlign?: StrokeAlign;
   opacity?: MaybeValue<number>;
   /** Opacity of the fill alone, 0 to 1; the stroke keeps `opacity`. */
   fillOpacity?: number;
@@ -1215,6 +1219,7 @@ function shapeForm(
         fill: o.fill,
         stroke: o.stroke,
         strokeWidth: o.strokeWidth,
+        strokeAlign: o.strokeAlign,
         strokeDasharray: o.strokeDasharray,
         opacity: o.opacity,
         blendMode: o.blendMode,
@@ -1268,6 +1273,7 @@ const bandSwatch = (o: SwatchStyle): Swatch => ({
     fill: o.fill,
     stroke: o.stroke,
     strokeWidth: o.strokeWidth ?? 0,
+    strokeAlign: o.strokeAlign,
     opacity: o.opacity,
   },
 });
@@ -1358,6 +1364,9 @@ export type RibbonOptions = WithEffect & {
   fill?: MaybeValue<string> | LiveValue;
   stroke?: MaybeValue<string> | LiveValue;
   strokeWidth?: number | LiveValue;
+  /** Where the pen draws: inside the band's edge (the default), or centered
+   *  on it. */
+  strokeAlign?: StrokeAlign;
   opacity?: number | LiveValue;
   blendMode?: BlendMode;
   dir?: "x" | "y";
@@ -1411,6 +1420,7 @@ const ribbonConnector = createRelationalMark<RibbonOptions>(
           fill: o.fill,
           stroke: o.stroke,
           strokeWidth: o.strokeWidth ?? 0,
+          strokeAlign: o.strokeAlign,
           opacity: o.opacity,
           // Omitted ⇒ "auto": a smooth (monotone) band over a continuous
           // connection axis, else a bezier band.

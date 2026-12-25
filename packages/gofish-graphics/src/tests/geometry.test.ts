@@ -312,18 +312,30 @@ console.log("# outline: polygon and text");
   );
 
   // enclose reads an unfilled closed outline as its loop: a ring of segments
-  // as wide as its stroke, closing back to its start.
-  const members = membersOf(
-    layOut(
-      Polygon({ points: ring, fill: "none", stroke: "black", strokeWidth: 3 })
-    )
-  );
-  ok(
-    "enclose reads an unfilled polygon as a ring of segments",
-    members.length === ring.length &&
-      members.every((m) => m.kind === "segment" && m.w === 3),
-    JSON.stringify(members.map((m) => m.kind))
-  );
+  // as wide as the ink past it, closing back to its start: nothing for a pen
+  // inside the edge, and the whole pen for a centered one.
+  for (const [strokeAlign, w] of [
+    ["inside", 0],
+    ["center", 3],
+  ] as const) {
+    const members = membersOf(
+      layOut(
+        Polygon({
+          points: ring,
+          fill: "none",
+          stroke: "black",
+          strokeWidth: 3,
+          strokeAlign,
+        })
+      )
+    );
+    ok(
+      `enclose reads an unfilled polygon as a ring of segments (${strokeAlign})`,
+      members.length === ring.length &&
+        members.every((m) => m.kind === "segment" && m.w === w),
+      JSON.stringify(members)
+    );
+  }
   const filledMembers = membersOf(layOut(Polygon({ points: ring })));
   ok(
     "enclose reads a filled polygon as its box",

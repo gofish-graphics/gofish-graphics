@@ -81,21 +81,25 @@ type NestLayoutSource = {
  *    inside-out: outer = inner + 2·padding
  *    outside-in: inner = outer − 2·padding
  *
- *  Non-derived axes keep the caller's normal proposal. */
+ *  Both are boxes, so `roomForBox` turns the one derived into the room to
+ *  propose. Non-derived axes keep the caller's normal proposal. */
 export function applyNestLayoutProposal(
   baseSize: Size,
   edges: readonly NestEdge[] | undefined,
-  sources: readonly NestLayoutSource[]
+  sources: readonly NestLayoutSource[],
+  roomForBox: (axis: 0 | 1, box: number) => number = (_, box) => box
 ): Size {
   if (edges === undefined) return baseSize;
   const next: Size = [baseSize[0], baseSize[1]];
   for (const e of edges) {
     const sourceDims = sources[e.sourceIdx].dims;
     const sign = e.dir === "in" ? 1 : -1;
-    if (e.padX !== undefined)
-      next[0] = Math.max(0, (sourceDims[0].size ?? 0) + sign * 2 * e.padX);
-    if (e.padY !== undefined)
-      next[1] = Math.max(0, (sourceDims[1].size ?? 0) + sign * 2 * e.padY);
+    const derive = (axis: 0 | 1, padding: number) => {
+      const box = (sourceDims[axis].size ?? 0) + sign * 2 * padding;
+      next[axis] = roomForBox(axis, Math.max(0, box));
+    };
+    if (e.padX !== undefined) derive(0, e.padX);
+    if (e.padY !== undefined) derive(1, e.padY);
   }
   return next;
 }

@@ -19,7 +19,7 @@ gf.chart([{ value: 80 }])
 ## Signature
 
 ```ts
-rect({ w?, h?, dims?, fill?, stroke?, strokeWidth = 0, rx?, ry?, inset? })
+rect({ w?, h?, dims?, fill?, stroke?, strokeWidth = 0, strokeAlign = "inside", rx?, ry?, inset? })
 ```
 
 ## Parameters
@@ -65,6 +65,9 @@ The same `dims` option works on `ellipse`, `petal`, `text`, `image`, and
 
 // Color encodes "category" field
 .mark(rect({ h: "value", fill: "category" }))
+
+// Outlined, with the stroke centered on the bar's edge
+.mark(rect({ h: "value", stroke: "black", strokeWidth: 2, strokeAlign: "center" }))
 
 // Named for use with selectAll()
 .mark(rect({ h: "value" }).name("bars"))

@@ -869,8 +869,9 @@ console.log("\n# an enclosure anchors its pattern to its box");
   const dl = await chart([{}], { axes: false })
     .mark(
       layer([
+        rect({ x: 0, y: 0, w: 5, h: 5 }),
         enclose({ padding: 8, fill: Pattern.dots({ anchor: "box" }) }, [
-          circle({ r: 10, fill: "none", stroke: "black" }),
+          circle({ cx: 40, cy: 40, r: 10, fill: "none", stroke: "black" }),
         ]),
       ])
     )

@@ -12,8 +12,8 @@ import { GoFishAST } from "../_ast";
 import type { BlendMode } from "../blendMode";
 import { projectBy, type SplitBy } from "../datumProjection";
 import { sameUnit } from "../measure";
-import { GoFishNode, defaultGeometry, outlineOverhang } from "../_node";
-import { outlinePaint, pathOutline } from "../geometry";
+import { GoFishNode, defaultGeometry } from "../_node";
+import { outlinePaint, pathOutline, type StrokeAlign } from "../geometry";
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import type { DisplayList } from "gofish-ir";
 import {
@@ -199,6 +199,7 @@ export const connect = createNodeOperator(
       curve,
       stroke,
       strokeWidth,
+      strokeAlign = "inside",
       strokeDasharray,
       opacity,
       mode = "edge",
@@ -220,6 +221,8 @@ export const connect = createNodeOperator(
       curve?: Curve;
       stroke?: PaintValue;
       strokeWidth?: number;
+      // Where a closed band's pen draws. A line's is centered.
+      strokeAlign?: StrokeAlign;
       strokeDasharray?: string;
       opacity?: number;
       mode?: "edge" | "center";
@@ -275,6 +278,7 @@ export const connect = createNodeOperator(
       fill: mode === "center" ? "none" : (color ?? "none"),
       stroke: strokeColor ?? color ?? "black",
       strokeWidth: strokeWidth ?? 0,
+      strokeAlign: closed ? strokeAlign : undefined,
     });
 
     /** The mark it borrows its color from when it sets none: its first
@@ -297,7 +301,7 @@ export const connect = createNodeOperator(
         paints: [fill, stroke],
         // Its outline is drawn in the stroke, or else in its fill color
         // (`lower`).
-        strokeOverhang: outlineOverhang(stroke ?? fill ?? "black", strokeWidth),
+        strokeOverhang: outlinePaint(paintOf(fill, stroke)).reach,
         resolveUnderlyingSpace: (
           children: Size<UnderlyingSpace>[],
           _childNodes: readonly GoFishAST[]
