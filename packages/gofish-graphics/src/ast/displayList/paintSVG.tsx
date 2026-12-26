@@ -114,11 +114,15 @@ const cssStyle = (style: Style): Record<string, string> | undefined =>
   style?.mixBlendMode ? { "mix-blend-mode": style.mixBlendMode } : undefined;
 
 /** Presentation attributes shared by every primitive. */
-const styleProps = (style: Style, defs: Defs) =>
+const styleProps = (
+  style: Style,
+  defs: Defs,
+  inside?: DisplayList.ClosedItem
+) =>
   ({
     fill: DisplayList.paintAttribute(style?.fill, defs.patternIds),
     stroke: DisplayList.paintAttribute(style?.stroke, defs.patternIds),
-    "stroke-width": style?.strokeWidth,
+    "stroke-width": DisplayList.strokeWidthAttribute(style, inside),
     "stroke-dasharray": style?.strokeDasharray,
     opacity: style?.opacity,
     "fill-opacity": style?.fillOpacity,
@@ -140,7 +144,54 @@ const transformAttr = (
   return parts.length ? parts.join(" ") : undefined;
 };
 
-/** `item` painted. */
+/** A closed item's bare outline, its geometry and no paint: the clip of a
+ *  pen drawn inside its edge (gofish-ir `stroke.ts`). It reads the same live
+ *  geometry as the item. */
+function outlineOf(
+  item: DisplayList.ClosedItem,
+  live: LiveSlots | undefined
+): JSX.Element {
+  switch (item.kind) {
+    case "rect":
+      return (
+        <rect
+          x={patched(live, "x", item.x)}
+          y={patched(live, "y", item.y)}
+          width={patched(live, "w", item.w)}
+          height={patched(live, "h", item.h)}
+          rx={patched(live, "rx", item.rx)}
+          ry={patched(live, "ry", item.ry)}
+        />
+      );
+    case "ellipse":
+      return (
+        <ellipse
+          cx={patched(live, "cx", item.cx)}
+          cy={patched(live, "cy", item.cy)}
+          rx={patched(live, "rx", item.rx)}
+          ry={patched(live, "ry", item.ry)}
+        />
+      );
+    case "path":
+      return <path d={patched(live, "d", item.d)} />;
+  }
+}
+
+/** `item`, a closed item, with its live geometry: what its pen's width is
+ *  limited by. Called in an attribute, as {@link mergedStyle} is. */
+const penned = (
+  item: DisplayList.ClosedItem | undefined,
+  live: LiveSlots | undefined
+): DisplayList.ClosedItem | undefined => {
+  if (item === undefined || live === undefined) return item;
+  const now: Record<string, unknown> = { ...item };
+  for (const channel in live)
+    if (GEOMETRY_CHANNELS.has(channel)) now[channel] = live[channel]();
+  return now as unknown as DisplayList.ClosedItem;
+};
+
+/** `item` painted. A pen inside its edge is a stroke twice as wide, clipped
+ *  to the item's own outline by a `<clipPath>` beside it. */
 function paintSVG(
   item: DisplayList.DisplayItem,
   defs: Defs,
@@ -162,9 +213,16 @@ function paintSVG(
   // HTML element, which a browser does not show as an SVG tooltip.
   const title =
     item.title !== undefined && !interactive ? svgTitle(item.title) : undefined;
+  const inside = DisplayList.insidePen(item, live);
+  const clip = inside && `gf-clip-${defIdCounter++}`;
+  const clipUrl = clip && `url(#${clip})`;
+  const clipped = (drawn: JSX.Element): JSX.Element =>
+    inside === undefined
+      ? drawn
+      : [drawn, <clipPath id={clip}>{outlineOf(inside, live)}</clipPath>];
   switch (item.kind) {
     case "rect":
-      return (
+      return clipped(
         <rect
           x={patched(live, "x", item.x)}
           y={patched(live, "y", item.y)}
@@ -173,30 +231,45 @@ function paintSVG(
           rx={patched(live, "rx", item.rx)}
           ry={patched(live, "ry", item.ry)}
           data-gf-id={gfId}
-          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
+          clip-path={clipUrl}
+          {...styleProps(
+            live ? mergedStyle(item, live) : item.style,
+            defs,
+            penned(inside, live)
+          )}
         >
           {title}
         </rect>
       );
     case "ellipse":
-      return (
+      return clipped(
         <ellipse
           cx={patched(live, "cx", item.cx)}
           cy={patched(live, "cy", item.cy)}
           rx={patched(live, "rx", item.rx)}
           ry={patched(live, "ry", item.ry)}
           data-gf-id={gfId}
-          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
+          clip-path={clipUrl}
+          {...styleProps(
+            live ? mergedStyle(item, live) : item.style,
+            defs,
+            penned(inside, live)
+          )}
         >
           {title}
         </ellipse>
       );
     case "path":
-      return (
+      return clipped(
         <path
           d={patched(live, "d", item.d)}
           data-gf-id={gfId}
-          {...styleProps(live ? mergedStyle(item, live) : item.style, defs)}
+          clip-path={clipUrl}
+          {...styleProps(
+            live ? mergedStyle(item, live) : item.style,
+            defs,
+            penned(inside, live)
+          )}
         >
           {title}
         </path>

@@ -795,8 +795,8 @@ each inherent to what the origin states are:
   literal pixel beside a scatter whose marks the layer holds is dressing,
   while beside a chart placed whole it is plot.
 
-  The plot also leaves out a shape's outline (half its stroke
-  past its box, which its claim reaches and its plot leaves out; a node a
+  The plot also leaves out the ink a shape draws past its box (half of a
+  centered stroke, which its claim reaches and its plot leaves out; a node a
   `nest` derives reaches its own outline past the padded inner's plot,
   `applyNestExtentPlan`) and the chrome rings of a nested node, short of
   a node whose plot is its whole box (a node with a size of its own, or

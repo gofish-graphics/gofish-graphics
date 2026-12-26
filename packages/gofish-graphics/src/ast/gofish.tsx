@@ -1038,9 +1038,7 @@ export async function layout(
   // On an axis the render gives a size, the outlines of the shapes that
   // take room are in the root's claim, which was fitted to the canvas, so a
   // box no data seats sits past the outlines before it, as far as the
-  // outlines after it still fit (a shape that fills the canvas has its
-  // outline centered on the canvas edge, and keeps its box there). The ink
-  // is not
+  // outlines after it still fit. The ink is not
   // fitted inside the canvas, and it overflows it. A label placed beside a
   // node takes room wherever the claim walk knows where the node lands
   // (`planPlacement`), bands of a category axis included (#493 piece 3:

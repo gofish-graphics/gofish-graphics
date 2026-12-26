@@ -36,7 +36,7 @@ import {
   type Path,
   type Point,
 } from "../../path";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
 import type { Size } from "../dims";
 import { pxOf, type AxisScale } from "../domain";
@@ -65,6 +65,7 @@ import {
   orderToPixel,
   outlinePaint,
   pathOutline,
+  type StrokeAlign,
 } from "../geometry";
 import {
   amounts,
@@ -122,6 +123,9 @@ export type BandProps = {
   fill?: PaintValue;
   stroke?: PaintValue;
   strokeWidth?: number;
+  /** Where a closed band's pen draws (`rect`'s `strokeAlign`). A path is
+   *  open, so its pen is centered. */
+  strokeAlign?: StrokeAlign;
   strokeDasharray?: string;
   opacity?: number;
   blendMode?: BlendMode;
@@ -293,16 +297,19 @@ export const Band = ({
   fill = DEFAULT_TONE.accent,
   stroke,
   strokeWidth = closed ? 0 : 1,
+  strokeAlign: align = "inside",
   strokeDasharray,
   opacity = 1,
   blendMode,
 }: BandProps): GoFishNode => {
   const across: 0 | 1 = axis === 0 ? 1 : 0;
   const strokeColor = stroke ?? fill;
+  const strokeAlign = closed ? align : undefined;
   const paint = outlinePaint({
     fill: closed ? fill : "none",
     stroke: strokeColor,
     strokeWidth,
+    strokeAlign,
   });
   const domain = edges.upper.domain;
   if (!(Number.isFinite(inset) && inset >= 0))
@@ -351,7 +358,7 @@ export const Band = ({
       labelPlacement: "outline",
       color: shapeColor(fill, strokeColor),
       paints: [fill, stroke],
-      strokeOverhang: outlineOverhang(strokeColor, strokeWidth),
+      strokeOverhang: paint.reach,
       // A band of amounts can be moved by an offset that changes along its
       // parameter (a stack of bands), and draws it.
       shearAxis: origin === "free" ? across : undefined,
@@ -495,6 +502,7 @@ export const Band = ({
             fill: closed ? resolvedFill : "none",
             stroke: resolvedStroke,
             strokeWidth,
+            strokeAlign,
             strokeDasharray,
             opacity,
             mixBlendMode: blendMode,

@@ -309,6 +309,10 @@ export interface Style {
   fill?: Paint;
   stroke?: Paint;
   strokeWidth?: number;
+  /** Where the pen draws: centered on the outline (`"center"`, the default,
+   *  as in SVG), or inside it (`"inside"`), which only a closed shape has: a
+   *  rect, an ellipse, or a path whose subpaths are all closed. */
+  strokeAlign?: "inside" | "center";
   opacity?: number;
   fillOpacity?: number;
   /** CSS `mix-blend-mode`. */

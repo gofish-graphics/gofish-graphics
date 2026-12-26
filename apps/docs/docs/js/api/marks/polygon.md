@@ -32,7 +32,7 @@ gf.chart([{}])
 ## Signature
 
 ```ts
-polygon({ points, fill?, stroke?, strokeWidth?, opacity = 1 })
+polygon({ points, fill?, stroke?, strokeWidth?, strokeAlign?, opacity = 1 })
 ```
 
 `points` is either a literal ring or a field name.

@@ -41,7 +41,8 @@ chart(catch_locations, axes=True).flow(scatter(by="lake", x="x", y="y")).mark(
 ```python
 circle(r=None, area=None, w=None, h=None, x=None, cx=None, x2=None, y=None, cy=None,
        y2=None, em_x=None, em_y=None, dims=None, fill=None, stroke=None,
-       stroke_width=None, opacity=None, fill_opacity=None, debug=None) -> Mark
+       stroke_width=None, stroke_align=None, opacity=None,
+       fill_opacity=None, debug=None) -> Mark
 ```
 
 ## Parameters

@@ -11,6 +11,7 @@
  */
 import type { PaintValue } from "./paint";
 import type { Mark } from "./types";
+import type { StrokeAlign } from "./geometry";
 
 /** The style a mark hands to its swatch: its paints as its channels read
  *  them, and its fixed pen and opacity. Its size and place stay out. */
@@ -18,6 +19,7 @@ export type SwatchStyle = {
   fill?: PaintValue;
   stroke?: PaintValue;
   strokeWidth?: number;
+  strokeAlign?: StrokeAlign;
   strokeDasharray?: string;
   opacity?: number;
   fillOpacity?: number;

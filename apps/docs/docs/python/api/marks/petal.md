@@ -27,7 +27,7 @@ chart(seafood, coord=Coord.polar()) \
 petal(*, x=None, cx=None, x2=None, w=None, em_x=None,
       y=None, cy=None, y2=None, h=None, em_y=None,
       dims=None,
-      fill=None, stroke=None, stroke_width=None) -> Mark
+      fill=None, stroke=None, stroke_width=None, stroke_align=None) -> Mark
 ```
 
 Use it inside a [`Coord.polar()`](/python/api/coords/polar) or

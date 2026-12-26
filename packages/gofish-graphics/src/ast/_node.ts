@@ -184,7 +184,7 @@ import type { LayerPlan } from "./solver/plan";
 import { aroundPlot, aroundShare, plotForms } from "./solver/plotForms";
 import { toJSON, width as intervalWidth } from "../util/interval";
 import type { AxisMap, AxisScale } from "./domain";
-import { envFlag } from "../util";
+import { envFlag, room } from "../util";
 import type { AxesOptions, AxisOptions, LegendOptions } from "./gofish";
 import type { GridOptions } from "./axes/coordGuides";
 import type { LabelRow } from "./axes/elaborate";
@@ -708,21 +708,6 @@ export type RenderSession = {
    *  scope that owns every unit no chart inside it does. */
   scales?: Scales;
 };
-
-/** How far an outline of `stroke` color and `strokeWidth` is drawn past the
- *  geometry it strokes, on every side: half its width, for a stroke centered
- *  on the edge, or 0 where none is drawn (no width, or the color `"none"`).
- *  A shape passes it as its `strokeOverhang`. */
-export const outlineOverhang = (
-  stroke: unknown,
-  strokeWidth: unknown
-): number =>
-  typeof strokeWidth === "number" &&
-  strokeWidth > 0 &&
-  stroke !== "none" &&
-  stroke !== "transparent"
-    ? strokeWidth / 2
-    : 0;
 
 /** What a node's own data size is on one axis (#972): a length of the
  *  space, a glyph size (`GoFishNode.isGlyph`), or a size an aspect lock
@@ -1701,14 +1686,15 @@ export class GoFishNode {
    *  pixel (`placesItself`). */
   public placedByLayout?: [boolean, boolean];
   /**
-   * How far this node's outline is drawn past its box on every side, in
-   * pixels: half the width of a centered stroke ({@link outlineOverhang}),
-   * 0 for a node that draws none. The box is the
-   * shape's geometry, which data places and sizes and a chain lays out. The
-   * outline around it is part of the drawing, and takes room as dressing
-   * does: the node's claim is its box widened by it, and its plot is its box
-   * (see {@link resolveExtent}). So a stroke never moves a shape, and the
-   * graphic leaves room for it at its edges.
+   * How far this node's ink reaches past its box on every side, in pixels:
+   * its stroke's `reach` (`outlinePaint`), which is 0 for a closed shape's
+   * pen, drawn inside its edge, and half the width of a centered one (an open
+   * path, a text, `strokeAlign: "center"`). The box is the shape's geometry,
+   * which data places and sizes and a chain lays out. The ink past it takes
+   * room as dressing does: the node's claim is its box widened by it, and its
+   * plot is its box (see {@link resolveExtent}). So a stroke never moves a
+   * shape, and the graphic leaves room for it at its edges. It is all that
+   * layout knows of a stroke.
    */
   public strokeOverhang = 0;
   /** The axis it draws a data offset along that changes along the other
@@ -3215,27 +3201,29 @@ export class GoFishNode {
             `size claim. Every continuous axis has a claim.`
         );
     }
-    // A drawn outline takes room as dressing does: the claim reaches past
-    // the box by it, and the plot is the box, so a chain still lays the
-    // shape by its box. Inside a coordinate space a claim is in the space's
-    // own units, not pixels, and the space holds its interior's outlines
-    // itself (`coord`).
+    // Ink past the box takes room as dressing does: the claim reaches past
+    // the box by it, and the plot is the box, so a chain still lays the shape
+    // by its box. A box that fills its room claims that ink and no more
+    // (#1428). Inside a coordinate space a claim is in the space's own units,
+    // not pixels, and the space holds its interior's ink itself (`coord`).
     const o = this.claimedOverhang;
-    if (o > 0 && extent.some((e) => e !== undefined)) {
+    if (o > 0) {
       this._plotExtent ??= extent;
-      this._extent = extent.map((e) =>
-        e === undefined ? undefined : padExtent(e, o)
-      ) as Size<Extent | undefined>;
+      this._extent = extent.map((e, dim) => {
+        const box =
+          e ?? (this._claimMemo.fills![dim] ? Extent(Pwl.ZERO) : undefined);
+        return box && padExtent(box, o);
+      }) as Size<Extent | undefined>;
       return this._extent;
     }
     this._extent = extent;
     return extent;
   }
 
-  /** The outline this node's claim reaches past its box by: its
+  /** The ink this node's claim reaches past its box by: its
    *  {@link strokeOverhang}, or 0 inside a coordinate space (a `coord` above
    *  it), whose interior is laid out in the space's own coordinates and which
-   *  holds its interior's outlines itself. */
+   *  holds its interior's ink itself. */
   public get claimedOverhang(): number {
     const o = this.strokeOverhang;
     return o > 0 && this.parent?.yFrame.inCoord === true ? 0 : o;
@@ -4269,18 +4257,23 @@ export class GoFishNode {
     // known before the layer solve (`fixedSize`), and a share of its scope
     // (`ρσ` for a percent of a band) at the σ its parent hands it, which is
     // the room it fills.
-    for (const axis of [0, 1] as const) {
+    // Any other room it fills with its ink (#1428): its box is the room less
+    // the ink its claim counts past the box (`claimedOverhang`). A render
+    // with no size gives no room, and it stays so. A shape it is handed is
+    // its outline itself, as a cell of a grid is its box: ink past it is
+    // drawn over the cell's edge.
+    const past = shape === undefined ? 2 * this.claimedOverhang : 0;
+    size = ([0, 1] as const).map((axis) => {
       const len = this.lengthOn(axis);
       const share =
         len === undefined || isFr(len) ? undefined : this.shareOf(axis);
       const sigma = scales[axis]?.sigma;
-      if (share === undefined || sigma === undefined) continue;
-      size = (
-        axis === 0
-          ? [Pwl.at(share, sigma), size[1]]
-          : [size[0], Pwl.at(share, sigma)]
-      ) as Size;
-    }
+      return share !== undefined && sigma !== undefined
+        ? Pwl.at(share, sigma)
+        : past > 0 && Number.isFinite(size[axis])
+          ? room(size[axis] - past)
+          : size[axis];
+    }) as Size;
     // A glyph is sized at its unit's σ (#972), at the σ of the frame its
     // parent places it in.
     if (this.isGlyph(0) || this.isGlyph(1)) {

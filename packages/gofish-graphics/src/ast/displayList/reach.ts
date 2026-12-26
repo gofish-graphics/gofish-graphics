@@ -13,13 +13,18 @@
 
 import type { DisplayList } from "gofish-ir";
 import type { BoundingBox } from "../../util/bbox";
-import { outlineOverhang } from "../_node";
 import { segDist, turnedCorners, turnPoint } from "../geometry/plane";
 import { estimateTextDimensions } from "../shapes/text";
 import { cubicAt, lerpPoint } from "../../path";
 import { ringExtent } from "../geometry/box";
+import { outlinePaint } from "../geometry/outline";
 
 type Pt = readonly [number, number];
+
+/** How far an item's stroke is drawn past its geometry (`outlinePaint`): 0
+ *  for a pen inside its edge. */
+export const strokeReach = (item: DisplayList.DisplayItem): number =>
+  outlinePaint(item.style ?? {}).reach ?? 0;
 
 const dot = (a: Pt, b: Pt) => a[0] * b[0] + a[1] * b[1];
 
@@ -75,12 +80,7 @@ function itemReach(
         Math.hypot(item.rx * u[0], item.ry * u[1])
       );
     case "path":
-      return pathReach(
-        item.d,
-        p,
-        u,
-        outlineOverhang(item.style?.stroke, item.style?.strokeWidth)
-      );
+      return pathReach(item.d, p, u, strokeReach(item));
     case "text":
       return textReach(item, p, u);
     case "group": {
@@ -407,10 +407,7 @@ function itemContains(item: DisplayList.DisplayItem): (q: Pt) => boolean {
           : Math.hypot(qx - cx, qy - cy) <= ON_EDGE;
     }
     case "path":
-      return pathContains(
-        item.d,
-        outlineOverhang(item.style?.stroke, item.style?.strokeWidth)
-      );
+      return pathContains(item.d, strokeReach(item));
     case "text": {
       const b = textBox(item);
       const deg = item.rotate ?? 0;

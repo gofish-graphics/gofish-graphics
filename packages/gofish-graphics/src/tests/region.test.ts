@@ -423,7 +423,7 @@ async function main() {
 
   console.log("# a cell's child claims its outline (#1372)");
   {
-    // Each rect fills its cell and strokes its edge, half of the stroke
+    // Each rect fills its cell and centers a stroke on its edge, half of it
     // past the cell: the outer cells' outlines stay on the canvas.
     const rows = [{ v: 5 }, { v: 15 }, { v: 25 }];
     const warned: string[] = [];
@@ -431,7 +431,15 @@ async function main() {
     console.warn = (...args: unknown[]) => void warned.push(String(args[0]));
     const dl = await chart(rows, { axes: false })
       .flow(partition({ by: field("v").bin(Binning.step(10)), dir: "x" }))
-      .mark(rectOf({ h: 40, fill: "#ccc", stroke: "black", strokeWidth: 2 }))
+      .mark(
+        rectOf({
+          h: 40,
+          fill: "#ccc",
+          stroke: "black",
+          strokeWidth: 2,
+          strokeAlign: "center",
+        })
+      )
       .toDisplayList({ w: 300, h: 60 });
     console.warn = warn;
     const rects = items(dl).filter((it) => it.kind === "rect");
@@ -444,9 +452,7 @@ async function main() {
     const last = rects[rects.length - 1];
     check(
       "the cells span the canvas less the outer outlines: 1 px to 299 px",
-      rects.length === 3 &&
-        near(first.x!, 1) &&
-        near(last.x! + last.w!, 299),
+      rects.length === 3 && near(first.x!, 1) && near(last.x! + last.w!, 299),
       rects.map((r) => [r.x, r.w])
     );
   }

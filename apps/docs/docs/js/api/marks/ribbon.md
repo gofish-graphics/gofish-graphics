@@ -31,11 +31,11 @@ gf.layer([
 
 ```ts
 // Shape form
-ribbon({ x, h, fill?, stroke?, strokeWidth = 0, opacity?, blendMode = "normal", curve? })
-ribbon({ y, w, fill?, stroke?, strokeWidth = 0, opacity?, blendMode = "normal", curve? })
+ribbon({ x, h, fill?, stroke?, strokeWidth = 0, strokeAlign?, opacity?, blendMode = "normal", curve? })
+ribbon({ y, w, fill?, stroke?, strokeWidth = 0, strokeAlign?, opacity?, blendMode = "normal", curve? })
 
 // Connector form
-ribbon({ stroke?, strokeWidth = 0, opacity?, blendMode = "normal", dir = "x", curve?, along?, from?, to?, w?, h?, emX?, emY? })
+ribbon({ stroke?, strokeWidth = 0, strokeAlign?, opacity?, blendMode = "normal", dir = "x", curve?, along?, from?, to?, w?, h?, emX?, emY? })
 ```
 
 ## Parameters

@@ -14,7 +14,7 @@ and rose glyphs where a rectangle's straight sides would look wrong.
 ## Signature
 
 ```ts
-petal({ w?, h?, dims?, fill?, stroke?, strokeWidth? })
+petal({ w?, h?, dims?, fill?, stroke?, strokeWidth?, strokeAlign? })
 ```
 
 Use it inside a [`Coord.polar()`](/js/api/coords/polar) or [`Coord.clock()`](/js/api/coords/clock)
