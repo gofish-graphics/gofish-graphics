@@ -269,7 +269,7 @@ export function planConstraintComposition(
     );
   };
   // A child whose `key` was assigned positionally (no `by` — see createOperator).
-  // An ordinal folded entirely from synthetic-keyed children is `anonymous`.
+  // An ordinal whose keys are all synthetic is `anonymous`.
   const syntheticOf = (i: number): boolean => {
     const node = childNodes[i];
     return (
@@ -300,7 +300,9 @@ export function planConstraintComposition(
       baseline: resolveBaseline(d, ordered, resolved.keyOf),
       hasMidpoint: d.hasMidpoint,
       keys: idx.map(keyOf),
-      anonymous: idx.length > 0 && idx.every(syntheticOf),
+      anonymous:
+        idx.length > 0 &&
+        idx.every((i) => keyOf(i) === undefined || syntheticOf(i)),
     });
   }
 

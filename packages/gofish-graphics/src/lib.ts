@@ -25,7 +25,7 @@ export type { FieldAccessor, LiteralValue } from "./ast/data";
 // laid out in (`percent(30).offset(10)` adds pixels), or an `fr` weight, a
 // share of the nearest scope's room (#1176 step 6). `em(k)` is a font size,
 // k times the base size of the `Font.styles` table it is written in (#1324).
-export { percent, fr, em } from "./ast/length";
+export { percent, fr, em, atLeast } from "./ast/length";
 export type { LengthValue, Length } from "./ast/length";
 // `chunk(size)` — a `by` key that groups consecutive rows `size` at a time
 // (a bin over row position).
@@ -224,6 +224,8 @@ export type {
 export { stackX } from "./ast/graphicalOperators/stackX";
 export { stackY } from "./ast/graphicalOperators/stackY";
 export { spread, stack } from "./ast/graphicalOperators/spread";
+export * as Cost from "./families/cost";
+export * as Slack from "./families/slack";
 export * as Spacing from "./families/spacing";
 export { scatter } from "./ast/graphicalOperators/scatter";
 export { spreadX } from "./ast/graphicalOperators/spreadX";
@@ -262,7 +264,12 @@ export { arrow } from "./ast/marks/chart";
 export { table } from "./ast/graphicalOperators/table";
 export { cut, cutMark } from "./ast/graphicalOperators/cut";
 export { offset } from "./ast/marks/chart";
-export { firstFit, type FirstFit } from "./ast/choice/firstFit";
+export {
+  bestFit,
+  firstFit,
+  type Choice,
+  type ChoiceOptions,
+} from "./ast/choice/firstFit";
 
 // Marks (lowercase, from createMark)
 export { ellipse } from "./ast/shapes/ellipse";

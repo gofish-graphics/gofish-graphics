@@ -30,6 +30,7 @@ import {
   unitKeyOf,
   type UnderlyingSpace,
 } from "../underlyingSpace";
+import type { Size } from "../dims";
 import { Extent, mapsDomain } from "../extent";
 import type { AxisMap } from "../domain";
 import { envFlag, room } from "../../util";
@@ -250,9 +251,14 @@ export function sharesDeclaredMeasure(
   );
 }
 
-/** Whether two axes map one tied unit alone (#1087,
+/** Whether two axes are in one measure, so one σ sizes both: they carry one
+ *  declared unit, or map one tied unit alone (#1087,
  *  `EqualMeasureAxis.tiedUnit`). */
-const inOneTiedUnit = (x: EqualMeasureAxis, y: EqualMeasureAxis): boolean => {
+export const inOneMeasure = (
+  x: Pick<EqualMeasureAxis, "space" | "tiedUnit">,
+  y: Pick<EqualMeasureAxis, "space" | "tiedUnit">
+): boolean => {
+  if (sharesDeclaredMeasure(x.space, y.space)) return true;
   const unit = x.tiedUnit?.();
   return unit !== undefined && unit === y.tiedUnit?.();
 };
@@ -298,6 +304,15 @@ export class ScopeRegistry {
       { box: number; solve: FixedSolve | undefined }?,
       { box: number; solve: FixedSolve | undefined }?,
     ]
+  >();
+  /** The room each layer was laid out in, and the scopes it was laid out at
+   *  (`solveLayerScales`). */
+  private inLayout = new Map<
+    object,
+    {
+      room: Size;
+      solves: readonly [FixedSolve | undefined, FixedSolve | undefined];
+    }
   >();
   /** Each glyph unit's bounds (`fitGlyphs`), by the unit's key in its
    *  scale scope. */
@@ -418,7 +433,14 @@ export class ScopeRegistry {
     const sigma =
       scope?.sigma ??
       (forms
-        ? room(Pwl.fill(forms.plot.width, plot, roundingIn(slot)) ?? 0)
+        ? room(
+            Pwl.fill(
+              forms.plot.width,
+              plot,
+              roundingIn(slot),
+              node.drawsInScale(meta.axis)
+            ) ?? 0
+          )
         : 0);
     const [start, end] = forms ? reachPast(forms, sigma) : [0, 0];
     // Its own size, whatever its content claims (`fit`), and what its
@@ -507,6 +529,28 @@ export class ScopeRegistry {
     return this.fixed.get(node)?.[axis]?.solve;
   }
 
+  /** Record the room `node` is laid out in and the scopes it is laid out at
+   *  (`solveLayerScales`). */
+  laidOut(
+    node: object,
+    room: Size,
+    solves: readonly [FixedSolve | undefined, FixedSolve | undefined]
+  ): void {
+    this.inLayout.set(node, { room, solves });
+  }
+
+  /** The room a layer was laid out in on `axis`. What it holds may run past
+   *  it. */
+  roomOf(node: object, axis: 0 | 1): number | undefined {
+    return this.inLayout.get(node)?.room[axis];
+  }
+
+  /** The scope a laid-out node solved for its content on `axis`, in the claim
+   *  walk or in layout, or undefined when it solved none. */
+  solveOf(node: object, axis: 0 | 1): FixedSolve | undefined {
+    return this.fixedSolve(node, axis) ?? this.inLayout.get(node)?.solves[axis];
+  }
+
   /** The box a node with a literal size lays out at on `axis`: its size and
    *  what its content's dressing reaches past it ({@link solveFixed}), the
    *  pixels it claims. Undefined where it was not solved there. */
@@ -536,11 +580,13 @@ export class ScopeRegistry {
    * boundary). A claim with no σ in it maps no domain (`mapsDomain`), so it
    * is not solved. Any other claim solves `claim.width(σ) = allocated`
    * ({@link solveScope}). When no σ ≥ 0 does, the rest of the one rule for
-   * a claim in its slot (`Pwl.fill`) picks σ: 0 where the claim's fixed
-   * parts fill the slot up to rounding, else, where they need more than
+   * a claim in its slot (`Pwl.fill`) picks σ: where the claim's fixed parts
+   * fill the slot up to rounding, the largest that keeps the claim as long as
+   * they are, else, where they need more than
    * the slot, the σ at which the part of the claim that grows with σ,
    * alone, fills the slot (`Pwl.rising`), as if the fixed parts took no
-   * room, and the layout warns once, at `node` (`fixedOverflow`). A claim
+   * room, or 0 where nothing drawn grows with it
+   * (`GoFishNode.drawsInScale`), and the layout warns once, at `node` (`fixedOverflow`). A claim
    * with no σ in it that is larger than its slot warns the same way, and
    * gets no scope.
    *
@@ -589,7 +635,9 @@ export class ScopeRegistry {
       // No σ solves the claim in the slot: the rest of the one rule
       // (`Pwl.fill`, whose first step `solveScope` just took). Its solve
       // runs again only here, where it failed.
-      const sigma = maps ? Pwl.fill(claim.width, px, rounding) : undefined;
+      const sigma = maps
+        ? Pwl.fill(claim.width, px, rounding, node.drawsInScale(meta.axis))
+        : undefined;
       if (sigma !== undefined) scope = this.scopeAt(meta, space, claim, sigma);
     }
     // The box holds the claim: the slot, or the claim at its σ where that
@@ -719,11 +767,7 @@ export class ScopeRegistry {
     axes: [EqualMeasureAxis | undefined, EqualMeasureAxis | undefined]
   ): [EqualizedAxis, EqualizedAxis] | undefined {
     const [ax, ay] = axes;
-    if (
-      ax === undefined ||
-      ay === undefined ||
-      !(sharesDeclaredMeasure(ax.space, ay.space) || inOneTiedUnit(ax, ay))
-    )
+    if (ax === undefined || ay === undefined || !inOneMeasure(ax, ay))
       return undefined;
     // Only an axis with a data width binds: a one-value axis (`isOneValue`)
     // has no width for σ to scale, so any σ fits it.

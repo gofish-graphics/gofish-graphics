@@ -442,10 +442,10 @@ gofish-python gen`, CI-checked for freshness). Net about -450 lines in
   now calls a generated `_chart_opts` core, so its keywords are checked as
   well, and so does the chart-tier `layer([chart1, chart2], **options)`.
   A `first_fit([...])` value in an option field that takes one
-  (`t.choosable`) is a `FirstFit` object, not a dict, so the generator writes
-  the field's shape as `("choice", shape)`, and `_to_wire` writes a `FirstFit`
+  (`t.choosable`) is a `Choice` object, not a dict, so the generator writes
+  the field's shape as `("choice", shape)`, and `_to_wire` writes a `Choice`
   there as its wire form, each alternative shaped by `shape`. Anywhere else a
-  `FirstFit` raises `TypeError`.
+  `Choice` raises `TypeError`.
   Keys that are data are never touched: a `record` type's keys (`dims` axis names, a palette's map keyed by
   category) and a field typed `any` (a `coord` config) pass through
   unchanged. A union with several dict branches is allowed only when it is

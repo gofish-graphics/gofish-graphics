@@ -34,7 +34,9 @@ never mistaken for data.
 [`typed`](/js/api/core/typed) rows: `chart(typed(rows, { values }))`.
 
 `options` holds the chart-level options, or is a
-[`firstFit`](/js/api/operators/first-fit) choice among them. See [Axes](#axes) for the full `axes`
+[`firstFit`](/js/api/operators/first-fit) or a
+[`bestFit`](/js/api/operators/best-fit) choice among them. `minimize` says what is best for the
+choices and wraps in the chart ([`Cost`](/js/api/cost)). See [Axes](#axes) for the full `axes`
 shape, [Legend](#legend) for `legend`, and [Scales](#scales) for `scales`
 (with [`Color.palette()`](/js/api/color/palette) and
 [`Color.gradient()`](/js/api/color/gradient) for the `color` of an entry).
@@ -75,12 +77,14 @@ type AxisOptions =
       title?: string | false;
       at?: "start" | "end" | number | string; // under a coord
       side?: "start" | "end";
-      label?: AxisLabelOptions | FirstFit<AxisLabelOptions>;
+      label?: AxisLabelOptions | Choice<AxisLabelOptions>; // firstFit or bestFit
       levels?: (boolean | CalendarPartition)[];
       divider?: boolean | boolean[];
     };
 type AxisLabelOptions = {
-  angle?: number | number[] | "auto" | FirstFit<number | number[]>;
+  wrap?: true | { w: number } | { cols: number };
+  spacing?: number | LengthValue; // e.g. atLeast(10)
+  angle?: number | number[] | "auto" | Choice<number | number[]>;
   hidden?: boolean;
   align?: "start" | "center" | ("start" | "center" | true)[];
 };
@@ -94,7 +98,14 @@ its tick; the levels outside it are upright. A label at a negative angle ends at
 positive angle starts there. A number axis never turns its labels:
 `"auto"` there is upright. Instead, a number axis draws the densest 1-2-5 step of ticks whose labels
 do not overlap. `label`, and `angle`, may be a
-[`firstFit`](/js/api/operators/first-fit) choice. An axis object or a `label` object with any
+[`firstFit`](/js/api/operators/first-fit) or a [`bestFit`](/js/api/operators/best-fit)
+choice. `wrap` breaks the category labels nearest the plot onto more rows, between
+words, where that is best by the [`minimize`](/js/api/cost) of the chart around them: a
+label on x stays clear of its neighbors, with half of the distance to each one or, for a
+long word, more where the neighbor needs less. One on y takes no more rows than its band
+holds.
+`spacing` is the least distance between two labels, by default three quarters
+of the type size for labels that wrap. An axis object or a `label` object with any
 other key is an error that lists the keys it takes.
 
 `levels` sets the axis's levels, its bands of labels, by depth, nearest the

@@ -3,20 +3,21 @@
  * stands for the straightline specs that take one alternative for each, in
  * order, the choice written later giving way first; the render draws the
  * first whose layout draws nothing past its size and has no two labels
- * overlapping (choice/score.ts), and when none passes, the least bad, the
+ * overlapping (choice/finishedCost.ts), and when none passes, the least bad, the
  * earlier on a tie.
  */
 import {
-  compareScores,
-  FirstFit,
-  firstPassing,
+  Choice,
   MAX_TRIES,
   Straightline,
   straightline,
-  type Score,
+  search,
+  takenBy,
 } from "../ast/choice/firstFit";
-import { scoreLabels, type LabelBox } from "../ast/choice/score";
+import { compareScores, type Score } from "../ast/choice/cost";
+import { overlapOf, type LabelBox } from "../ast/choice/score";
 import {
+  bestFit,
   chart,
   circle,
   createMark,
@@ -149,7 +150,7 @@ async function main() {
       "an empty list throws",
       (await thrown(() => firstFit([])))?.includes("firstFit") === true
     );
-    check("firstFit returns a choice value", firstFit([1]) instanceof FirstFit);
+    check("firstFit returns a choice value", firstFit([1]) instanceof Choice);
   }
 
   console.log("\n# the engine");
@@ -161,11 +162,10 @@ async function main() {
     ) => {
       const c = firstFit(alternatives);
       let tries = 0;
-      const result = await firstPassing(
+      const result = await search(
         new Straightline(),
         async (l) => (tries++, straightline<number>(c, l)),
-        (r) => [r],
-        passes
+        { score: (r) => [r], passes }
       );
       return { result, tries };
     };
@@ -176,16 +176,19 @@ async function main() {
       passing
     );
     const taken: string[] = [];
+    const takenOf = (l: Straightline) =>
+      takenBy(l.decisions)
+        .map(([, i]) => i)
+        .join();
     const c = firstFit([3, 1, 2, 1]);
-    const none = await firstPassing(
+    const none = await search(
       new Straightline(),
       async (l) => {
         const v = straightline<number>(c, l);
-        taken.push(l.taken.join());
-        return { v, at: l.taken.join() };
+        taken.push(takenOf(l));
+        return { v, at: takenOf(l) };
       },
-      (r) => [r.v],
-      () => false
+      { score: (r) => [r.v], passes: () => false }
     );
     check(
       "none passes: the least score, the earlier on a tie",
@@ -193,13 +196,15 @@ async function main() {
       none
     );
     let plain = 0;
-    const only = await firstPassing(
+    const only = await search(
       new Straightline(),
       async () => (plain++, "only"),
-      () => {
-        throw new Error("scored");
-      },
-      () => false
+      {
+        score: () => {
+          throw new Error("scored");
+        },
+        passes: () => false,
+      }
     );
     check(
       "a spec with no choice is laid out once and not scored",
@@ -220,14 +225,13 @@ async function main() {
     const warn = console.warn;
     console.warn = (m: string) => warned.push(m);
     let runs = 0;
-    const result = await firstPassing(
+    const result = await search(
       new Straightline(),
       async (l) => {
         cs.forEach((c) => straightline(c, l));
         return ++runs;
       },
-      (r) => [Math.abs(r - 10) + 1],
-      (s) => s[0] === 0
+      { score: (r) => [Math.abs(r - 10) + 1], passes: (s) => s[0] === 0 }
     ).finally(() => (console.warn = warn));
     check(
       "past the limit it stops, warns, and draws the best so far",
@@ -239,6 +243,65 @@ async function main() {
     );
   }
 
+  {
+    // Five choices of two in each alternative of a sixth, and every
+    // straightline spec is as bad. The first is laid out twice, so the limit is
+    // met with not all of the second alternative laid out.
+    const row = () => Array.from({ length: 5 }, () => firstFit([0, 1]));
+    const outer = firstFit([
+      { name: "A", row: row() },
+      { name: "B", row: row() },
+    ]);
+    const { warn } = console;
+    console.warn = () => {};
+    const result = await search(
+      new Straightline(),
+      async (l) => straightline<any>(outer, l),
+      { score: () => [1], passes: () => false }
+    ).finally(() => (console.warn = warn));
+    check(
+      "past the limit, a tie goes to the earlier alternative",
+      result.name === "A" && result.row.join() === "0,0,0,0,0",
+      result
+    );
+  }
+
+  {
+    // Three solves inside each other. The outer pick changes the room, and with
+    // it what is best in the innermost one: the last alternative in the first
+    // room and the first in the second. The middle one keeps its pick, and that
+    // is best only with the innermost one settled for the new room.
+    const [outer, middle, inner] = [2, 2, 3].map((n) =>
+      bestFit(Array.from({ length: n }, (_, i) => i))
+    );
+    const result = await search(
+      new Straightline(),
+      async (l) => {
+        const o = straightline<number>(outer, l);
+        return l.solving(() => {
+          const m = straightline<number>(middle, l);
+          return l.solving(() => ({ o, m, i: straightline<number>(inner, l) }));
+        });
+      },
+      {
+        score: () => [0],
+        passes: () => true,
+        room: ({ o }) => [o],
+        charge: ({ o, m, i }, _line, solve) => {
+          const isBest = i === (o === 0 ? 2 : 0);
+          if (solve === "$1") return [isBest ? 0 : 1];
+          if (solve === "$0") return [m === 1 ? (isBest ? 0 : 5) : 3];
+          return [-o];
+        },
+      }
+    );
+    check(
+      "a pick carried into another room is compared with what is in it settled",
+      result.o === 1 && result.m === 1 && result.i === 0,
+      result
+    );
+  }
+
   console.log("\n# the label check");
   {
     const box = (x: number, y: number, rotate = 0, w = 20): LabelBox => ({
@@ -246,28 +309,30 @@ async function main() {
       rotate,
       rel: { minX: -w / 2, maxX: w / 2, minY: -5, maxY: 5 },
     });
-    check("apart: no overlap", scoreLabels([box(0, 0), box(30, 0)])[1] === 0);
+    check("apart: no overlap", overlapOf([box(0, 0), box(30, 0)]) === 0);
     check(
-      "overlapping: one pair, with its area",
-      (() => {
-        const [area, pairs] = scoreLabels([box(0, 0), box(10, 0)]);
-        return pairs === 1 && Math.abs(area - 100) < 1e-6;
-      })()
+      "overlapping: the area, with the clearance between them",
+      Math.abs(overlapOf([box(0, 0), box(10, 0)]) - 12 * 12) < 1e-6
     );
     check(
-      "closer than the clearance counts, with no area",
-      (() => {
-        const [area, pairs] = scoreLabels([box(0, 0), box(21, 0)]);
-        return pairs === 1 && area === 0;
-      })()
+      "closer than the clearance counts",
+      Math.abs(overlapOf([box(0, 0), box(21, 0)]) - 1 * 12) < 1e-6
+    );
+    check(
+      "the space a label asks for counts",
+      Math.abs(
+        overlapOf([{ ...box(0, 0), spacing: 14 }, box(30, 0)]) - 4 * 24
+      ) < 1e-6
     );
     check(
       "parallel slanted labels are compared exactly",
-      scoreLabels([box(0, 0, 45, 40), box(20, 0, 45, 40)])[1] === 0
+      overlapOf([box(0, 0, 45, 40), box(20, 0, 45, 40)]) === 0
     );
     check(
       "labels of different rows are checked too",
-      scoreLabels([box(0, 0), box(30, 0), box(0, 4), box(30, 4)])[1] === 2
+      Math.abs(
+        overlapOf([box(0, 0), box(30, 0), box(0, 4), box(30, 4)]) - 2 * 22 * 8
+      ) < 1e-6
     );
   }
 
@@ -530,15 +595,15 @@ async function main() {
     }
   }
   {
-    const placement = firstFit(["outset-top", "inset-top"]) as any;
+    const offset = firstFit([2, 4]) as any;
     const bar = rect({ h: "n" });
     const errs = await Promise.all([
       thrown(() => bar.label("n", firstFit([{ placement: "center" }]) as any)),
-      thrown(() => bar.label("n", { placement })),
-      thrown(() => spread({ by: "k", dir: "x" }).label("k", { placement })),
+      thrown(() => bar.label("n", { offset })),
+      thrown(() => spread({ by: "k", dir: "x" }).label("k", { offset })),
     ]);
     check(
-      "a firstFit in .label() options is an error at the call",
+      "a firstFit in .label() options but the placement is an error at the call",
       errs.every((e) => e?.includes("the options of .label()")),
       errs
     );

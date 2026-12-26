@@ -69,6 +69,7 @@ export {
   optionsRequired,
   taggedBranches,
   isChoiceBranch,
+  isChoiceType,
   type ChannelInner,
   type FieldType,
   type FieldSpec,

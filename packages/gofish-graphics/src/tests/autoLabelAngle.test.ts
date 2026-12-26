@@ -2,7 +2,7 @@
  * Unit tests for `label.angle: "auto"`: a choice for the category label row
  * nearest the plot
  * (`src/ast/axes/autoLabelAngle.ts`) on the render's choice engine
- * (`src/ast/choice/firstFit.ts`), with its check (`src/ast/choice/score.ts`),
+ * (`src/ast/choice/firstFit.ts`), with its check (`src/ast/choice/finishedCost.ts`),
  * and the option's validation.
  *
  * The contract: the category row nearest the plot is a choice among 0°, -45°,
@@ -25,14 +25,13 @@ import {
 import * as Serialize from "../serialize";
 import { inferColor } from "../ast/channels";
 import { datum } from "../ast/data";
-import { firstPassing, Straightline } from "../ast/choice/firstFit";
+import { search, Straightline } from "../ast/choice/firstFit";
 import {
   collectLabelBoxes,
-  layoutPasses,
-  scoreLabels,
-  scoreLayout,
+  overlapOf,
   type LabelBox,
 } from "../ast/choice/score";
+import { layoutPasses, scoreLayout } from "../ast/choice/finishedCost";
 import { autoRowSetting } from "../ast/axes/autoLabelAngle";
 import type { LabelRowSetting } from "../ast/axes/elaborate";
 import type { RenderSession } from "../ast/_node";
@@ -86,7 +85,7 @@ const pickRows = async (
     c === "hidden"
       ? []
       : row(depth === 0 ? 6 : 2, spec[0], spec[1], -(c ?? 0), depth * 200);
-  const result = await firstPassing(
+  const result = await search(
     new Straightline(),
     async (line) => {
       const session = { straightline: line } as RenderSession;
@@ -106,8 +105,7 @@ const pickRows = async (
         boxes: [...draw(a, inner, 0), ...draw(b, outer, 1)],
       };
     },
-    (r) => scoreLabels(r.boxes),
-    (s) => s[1] === 0
+    { score: (r) => [overlapOf(r.boxes)], passes: (s) => s[0] === 0 }
   );
   return result.picks;
 };
@@ -284,12 +282,12 @@ console.log("end to end");
   // The chosen layout passes the check: no two of its labels overlap.
   // At 90 px the outer names overlap too. Only the row nearest the plot is a
   // choice, so it is hidden, they stay, and the one overlap left is theirs.
-  for (const [w, pairs] of [
-    [900, 0],
-    [400, 0],
-    [220, 0],
-    [90, 1],
-  ]) {
+  for (const [w, clear] of [
+    [900, true],
+    [400, true],
+    [220, true],
+    [90, false],
+  ] as const) {
     const builder = groupedProducts();
     const options = {
       w,
@@ -302,10 +300,10 @@ console.log("end to end");
     const data = await runLayout(options, node);
     const score = scoreLayout(data, new Straightline());
     ok(
-      pairs === 0
+      clear
         ? `w=${w}: the chosen layout passes the check`
         : `w=${w}: only the outer names overlap`,
-      pairs === 0 ? layoutPasses(score) : score[2] === pairs,
+      clear ? layoutPasses(score) : score[1] > 0,
       score.join()
     );
   }

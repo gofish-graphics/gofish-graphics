@@ -318,6 +318,21 @@ apply records an issue, and `layout` raises the first one, or an entry past
 the last level, with the dim's level names (`levelOptionsError`). So an
 error lists every level of the chart's dim, not only the axis that found it.
 
+### Wrapped labels (`label.wrap`, `label.spacing`)
+
+`label.wrap` breaks the category labels nearest the plot onto more rows. Each
+label is a `Text` with a `wrap`, broken into its rows when the axis is
+elaborated, since the rest of the axis is laid out around the label's height
+(`wrapLabel`, `LabelFit` in `axes/elaborate.tsx`). Where a row breaks is a
+decision of the render, named by the label's place in the tree (see
+[Choices](/internals/core/rendering#choices)). Two neighbors on x share the
+distance between their middles, less `spacing`: each gets as much as the other, so
+at their widest they are `spacing` apart. A label whose longest word needs more than
+that gets it where its neighbor needs less than its own part (`leastRoomOf`), since a
+word is not broken. The rule is the same for a `firstFit` and a `bestFit`. `spacing` is also what the overlap check
+keeps between two labels. It is three quarters of the type size for labels that
+wrap, and the check's 2 px for others.
+
 ### Automatic label angle (`label.angle: "auto"`)
 
 `label.angle: "auto"` makes the category row nearest the plot a choice among

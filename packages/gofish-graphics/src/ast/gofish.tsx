@@ -63,19 +63,27 @@ import {
 import {
   elaborateChrome,
   labelRowSettingsFromAngles,
+  type LabelFit,
   type LabelRowSettings,
 } from "./axes/elaborate";
 import { autoRowSetting, warnUnlabeledRows } from "./axes/autoLabelAngle";
 import {
-  FirstFit,
-  firstPassing,
+  Choice,
   rejectChoices,
+  search,
   someAlternative,
   straightline,
   Straightline,
   type Choosable,
 } from "./choice/firstFit";
-import { layoutPasses, scoreLayout } from "./choice/score";
+import { settling } from "./choice/settle";
+import {
+  finishedCharge,
+  layoutPasses,
+  roomOfSolve,
+  scoreLayout,
+} from "./choice/finishedCost";
+import { applyWraps, checkWrap, wrapNode, type Wrap } from "./choice/wrap";
 import { thinTicks } from "./axes/thinTicks";
 import { dumpKeyedDomains, dumpSharing } from "./debug/dump";
 import {
@@ -109,7 +117,14 @@ import { reportHiddenLabels } from "./labels/placeStep";
 // axis, which needs a concrete canvas to scale data into (see the per-axis
 // comment in `layout()` for the full behavior, including the shrink-to-fit
 // case).
-import { DEFAULT_CANVAS_SIZE, rejectLength } from "./length";
+import {
+  DEFAULT_CANVAS_SIZE,
+  isLength,
+  leastOf,
+  type LengthValue,
+  printLength,
+  rejectLength,
+} from "./length";
 
 export type CategoricalScale = {
   color: Map<any, PalettePaint>;
@@ -271,6 +286,13 @@ export type AxisOptions =
 
 /** How one axis's labels are drawn (`axes.x.label`). */
 export type AxisLabelOptions = {
+  /** Break each label of the category row nearest the plot onto more rows,
+   *  between words, where that is best (`choice/wrap.ts`). */
+  wrap?: Wrap;
+  /** The least distance between two category labels next to each other. By
+   *  default labels that wrap are three quarters of their type's size apart,
+   *  and others 2 pixels. */
+  spacing?: number | LengthValue;
   /** Rotate tick/category labels by this many degrees, clockwise on screen
    *  — matches Vega-Lite's `labelAngle` (e.g. `45` slants a label down to
    *  the right, `90` reads top-to-bottom).
@@ -297,7 +319,7 @@ export type AxisLabelOptions = {
    *  the next. A time axis does not rotate its labels yet, so a plain
    *  number skips its rows, and a nonzero entry at one of their depths is
    *  an error. */
-  angle?: number | number[] | "auto" | FirstFit<number | number[]>;
+  angle?: number | number[] | "auto" | Choice<number | number[]>;
   /** Hide the axis's labels: every level's are not drawn and take no
    *  space, as a `false` entry of `levels` hides one level's. A category
    *  axis's labels can be hidden; a continuous axis's cannot, since nothing
@@ -332,6 +354,8 @@ export type AxisRead = {
   angle: PerLevel<number> | "auto";
   /** `label.hidden`: the axis draws no labels. */
   hidden: boolean;
+  /** `label.wrap` and `label.spacing`. */
+  fit: LabelFit | undefined;
   /** The per-level options; a `label.angle` of `"auto"` has no entry. */
   perLevel: LevelOptions;
 };
@@ -351,7 +375,13 @@ export function readAxisOptions(
 ): [AxisRead, AxisRead] {
   const read = (o: AxisOptions | undefined, axis: "x" | "y"): AxisRead => {
     if (!o || typeof o !== "object")
-      return { side: undefined, angle: undefined, hidden: false, perLevel: {} };
+      return {
+        side: undefined,
+        angle: undefined,
+        hidden: false,
+        fit: undefined,
+        perLevel: {},
+      };
     const { levels, ...rest } = o;
     Frontend.checkOption("AxisOptions", rest, `axes.${axis}`);
     // Read from a straightline spec: a `firstFit` in the options is already
@@ -360,10 +390,28 @@ export function readAxisOptions(
       | (AxisLabelOptions & { angle?: number | number[] | "auto" })
       | undefined;
     const angle = label?.angle;
+    const wrap = checkWrap(label?.wrap, `axes.${axis}.label`);
+    if (wrap !== undefined && angle !== undefined && angle !== 0)
+      throw new Error(
+        `axes.${axis}.label: a label that wraps is upright, so wrap does not ` +
+          `go with an angle. To choose between them, give ` +
+          `label: bestFit([{ wrap: true }, { angle: -45 }]).`
+      );
+    const gap = label?.spacing;
+    const spacing = isLength(gap) ? leastOf(gap) : gap;
+    if (isLength(gap) && spacing === undefined)
+      throw new Error(
+        `axes.${axis}.label.spacing is pixels or atLeast(n), got ` +
+          `${printLength(gap)}.`
+      );
     return {
       side: o.side,
       angle,
       hidden: label?.hidden === true,
+      fit:
+        wrap === undefined && spacing === undefined
+          ? undefined
+          : { wrap, spacing },
       perLevel: {
         levels: levels && levelsFromOption(levels, axis),
         "label.angle": angle === "auto" ? undefined : angle,
@@ -661,6 +709,16 @@ export async function layout(
   const elaborated = await elaborateChrome(child, {
     sides: [read[0].side, read[1].side],
     labelSettings: labelRowSettingsOf(read, contexts.session),
+    labelFit: [read[0].fit, read[1].fit],
+    wrapLabel: (label, owner, id) => {
+      const line = contexts.session.straightline;
+      if (line === undefined)
+        throw new Error(
+          "label.wrap is settled by the render: lay the chart out with " +
+            "runLayout(), gofish(), or a chart builder's .render(...)."
+        );
+      void wrapNode(label, line, id, owner);
+    },
     perLevel,
   });
   // Per-level entries that no level took are an error (see
@@ -876,7 +934,7 @@ export async function layout(
         ? undefined
         : {
             space: rootSpaces[axis],
-            tiedUnit: () => keyedDomains.tiedUnitOf(root, axis),
+            tiedUnit: () => root.tiedUnit(axis),
             claim,
             box: given[axis] ?? rootSizes[axis].px,
             sigma: scope.sigma,
@@ -891,6 +949,11 @@ export async function layout(
       };
       rootClaims[axis] = equalized[axis].claim;
     }
+  const fitOn = (axis: 0 | 1) => {
+    const [claim, scope] = [rootClaims[axis], rootSizes[axis].scope];
+    return claim && scope && { claim, sigma: scope.sigma };
+  };
+  contexts.session.rootFit = [fitOn(0), fitOn(1)];
   // The size handed to `root.layout`: a claim that maps a domain
   // (`mapsDomain`) is data to scale into the root's size. Any other axis is
   // laid out *unsized*: a box of literal size keeps its pixels, marks keep
@@ -1309,19 +1372,22 @@ type LayoutData = {
  * A spec with `firstFit` choices (`choice/firstFit.ts`), in it or in the
  * render's options, or an axis whose `label.angle` is `"auto"`, stands
  * for a list of straightline specs. They are laid out in order, each on a tree built fresh as that straightline spec
- * (`GoFishNode.rebuild`), until one passes the check (`choice/score.ts`);
+ * (`GoFishNode.rebuild`), until one passes the check (`scoreLayout`);
  * when none passes, the one with the least score is drawn. A spec with no
  * choice is laid out once, as `child`. When the spec cannot be built again, a
  * `firstFit` is an error, and `"auto"` keeps its labels upright.
  */
 export async function runLayout(
   options: GoFishRenderOptions,
-  child: GoFishNode | Promise<GoFishNode>
+  child: GoFishNode | Promise<GoFishNode>,
+  /** Whether the choice solver may settle choices. Without it every straightline
+   *  spec is laid out, which a test compares it with. */
+  { solver = true } = {}
 ): Promise<LayoutData> {
   const first = await child;
   // The first straightline spec is the tree the render was handed.
   const start = first.straightline ?? new Straightline();
-  const result = await firstPassing(
+  const result = await search<LayoutData>(
     start,
     async (line) => {
       if (line !== start && !first.rebuild)
@@ -1341,7 +1407,7 @@ export async function runLayout(
         // (`renderWithInteraction`), so every straightline spec keeps it.
         const { interaction } = options;
         const { axes } = surface.options;
-        for (const a of axes instanceof FirstFit ? axes.values : [axes])
+        for (const a of axes instanceof Choice ? axes.values : [axes])
           rejectChoices(a, "the render's axes", Frontend.t.ref("AxesOptions"));
         return await layoutOnce(
           straightline({ ...surface.options, interaction }, line),
@@ -1365,8 +1431,13 @@ export async function runLayout(
         );
       }
     },
-    scoreLayout,
-    layoutPasses
+    {
+      score: scoreLayout,
+      passes: layoutPasses,
+      charge: finishedCharge,
+      room: roomOfSolve,
+      settling: solver ? settling : undefined,
+    }
   );
   warnUnlabeledRows(
     result.child.tryGetRenderSession()?.hiddenLabelRows ?? new Map(),
@@ -1445,6 +1516,7 @@ async function layoutOnce(
     // this same pipeline (`layout`, which runs no color pass of its own)
     // once the gradients are fit, and lowered into one tile (`ast/paint.ts`).
     const root = await child;
+    await applyWraps(root, session);
     root.setRenderSession(session);
     const paints = root.resolveColorScale();
 

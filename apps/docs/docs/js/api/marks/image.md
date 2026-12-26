@@ -26,7 +26,7 @@ gf.chart([{ label: "badge" }])
 ## Signature
 
 ```ts
-image({ href, w?, h?, x?, y?, opacity?, effect?, preserveAspectRatio? })
+image({ href, w?, h?, x?, y?, opacity?, effect?, preserveAspectRatio?, aspectRatio? })
 ```
 
 ## Parameters
@@ -42,6 +42,10 @@ dimensions when not given:
 - **`w` and `h`** — the image is drawn at exactly that size.
 - **`w` only** (or **`h` only**) — the missing dimension is derived from the
   image's intrinsic aspect ratio, so the image scales proportionally.
+- **`aspectRatio`** — takes the place of the intrinsic aspect ratio. Where
+  one size is in `fr` or from data, a
+  [row that wraps](/js/api/operators/spread#wrap) reads this ratio, and not the
+  intrinsic one.
 - **neither** — the image renders at its intrinsic pixel dimensions. GoFish
   reads these by probing the loaded image (or parsing an SVG `data:` URI), so the
   mark waits for the source to load before it produces a node.

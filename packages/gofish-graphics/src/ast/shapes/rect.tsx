@@ -24,7 +24,6 @@ import {
   Size,
   Transform,
   centerOf,
-  lockAspect,
   positionOf,
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
@@ -41,12 +40,10 @@ import { computeAesthetic, computeSize } from "../../util";
 import {
   UNDEFINED,
   UnderlyingSpace,
-  CONTINUOUS,
+  placedAxis,
   magnitude,
   pinnedSpan,
-  valueUnits,
 } from "../underlyingSpace";
-import { interval } from "../../util/interval";
 import { createMark } from "../withGoFish";
 import * as Pwl from "../solver/pwl";
 import {
@@ -204,13 +201,7 @@ export const Rect = ({
             return magnitude(dSize);
           }
           // has position (data-driven), maybe with literal/no size → POSITION.
-          const min = isValue(d.min) ? getValue(d.min)! : 0;
-          const size = isValue(dSize) ? getValue(dSize)! : 0;
-          return CONTINUOUS(
-            interval(min, min + size),
-            "pinned",
-            valueUnits(d.min)
-          );
+          return placedAxis({ at: d.min!, before: 0 }, dSize);
         };
 
         return [resolveAxis(0), resolveAxis(1)];
@@ -250,12 +241,7 @@ export const Rect = ({
           // undefined.
           return s === undefined || !Number.isFinite(s) ? DEFAULT_RECT_SIZE : s;
         };
-        const [w, h] = lockAspect(
-          [sizeOn(0), sizeOn(1)],
-          aspectRatio,
-          [dims[0], dims[1]],
-          (axis) => node.measuredIn(axis)
-        );
+        const [w, h] = node.heldSize([sizeOn(0), sizeOn(1)]);
 
         const x = positionOf(dims[0], pos[0], w / 2);
         const y = positionOf(dims[1], pos[1], h / 2);

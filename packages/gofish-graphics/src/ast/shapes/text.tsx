@@ -1,5 +1,6 @@
 import { colorOf, resolvePaint, type PaintValue } from "../paint";
 import { posFn } from "../domain";
+import type { Size } from "../dims";
 import { GoFishNode, outlineOverhang } from "../_node";
 import { orientDims } from "../axisDirection";
 import { getValue, isValue, MaybeValue, type DatumValueImpl } from "../data";
@@ -16,10 +17,17 @@ import {
 import { glyphAxis } from "../underlyingSpace";
 import { boxExtent, literalStart } from "../extent";
 import { boxOfDims } from "../geometry";
-import { turnedBox, turnedCorners } from "../geometry/plane";
+import { turnedBox, turnedCorners, turnPoint } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
 import type { FontSpec } from "../../families/font";
-import { rejectRemovedFontOptions, type ResolvedFont } from "../font";
+import {
+  isFontSpec,
+  rejectRemovedFontOptions,
+  type ResolvedFont,
+} from "../font";
+import { frWeight, isLength } from "../length";
+import { checkWrap, type Wrap } from "../choice/wrap";
+import { layer } from "../graphicalOperators/layer";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import type { DisplayList } from "gofish-ir";
@@ -93,20 +101,91 @@ export const estimateTextDimensions = (
   return { width, height, ascent, descent };
 };
 
+/** The size of `lines` set one under the other. */
+export const estimateLines = (
+  lines: readonly string[],
+  font: ResolvedFont
+): TextDimensions & { line: number; widths: number[] } => {
+  const each = lines.map((line) => estimateTextDimensions(line, font));
+  const { height: line, ascent, descent } = each[0];
+  return {
+    width: Math.max(...each.map((d) => d.width)),
+    height: line * lines.length,
+    ascent,
+    descent: descent - line * (lines.length - 1),
+    line,
+    widths: each.map((d) => d.width),
+  };
+};
+
+/** The most sizes {@link largestSize} tries. */
+const MOST_SIZES = 20;
+
+/**
+ * The largest size at which a text fits, to within a thousandth, and never one
+ * at which it does not. `growth(size)` is how many times larger it could be if
+ * its measurements grew with its size, so it fits where that is 1 or more.
+ *
+ * They do not quite grow like that: a system font sets large type tighter than
+ * small, and a font's height is a whole number of pixels. So the size `growth`
+ * points at is measured in turn, between the largest known to fit and the
+ * smallest known not to. A size that fills its room may still be able to grow,
+ * up to the next whole pixel, so the search ends only at a size that does not
+ * fit.
+ *
+ * The `growth` given back is what is left at the size found, above 1 where a
+ * step in the measurements stops it.
+ */
+export function largestSize(growth: (size: number) => number): {
+  size: number;
+  growth: number;
+} {
+  let fits = { size: 0, growth: 1 };
+  let over = Infinity;
+  let size = 16;
+  /** How much larger to try where `growth` points no further. */
+  let step = 0.001;
+  for (let i = 0; i < MOST_SIZES; i++) {
+    const left = growth(size);
+    if (left === 0 || left === Infinity) return { size: left, growth: 1 };
+    // Rounding is not an overflow.
+    if (left >= 1 - 1e-9) fits = { size, growth: left };
+    else over = size;
+    if (over <= 1.0011 * fits.size) break;
+    const next = size * left;
+    if (over === Infinity) {
+      size = Math.max(next, size * (1 + step));
+      if (size > next) step *= 8;
+    } else if (i < 5 && next > 1.001 * fits.size && next < over) size = next;
+    // Halving always gets there.
+    else size = (fits.size + over) / 2;
+  }
+  return fits;
+}
+
+/** How many times larger a thing of `needs` could be in `room`. An axis with no
+ *  room given has no limit. */
+const growthIn = (room: Size, needs: readonly number[]): number =>
+  Math.min(
+    ...needs.map((need, i) =>
+      Number.isFinite(room[i]) ? room[i] / need : Infinity
+    )
+  );
+
 type TextLayout = {
   font: ResolvedFont;
-  dims: TextDimensions;
+  dims: ReturnType<typeof estimateLines>;
   bbox: { minX: number; minY: number; maxX: number; maxY: number };
   anchor: { x: number; y: number };
 };
 
 const resolveTextLayout = (
-  text: string,
+  lines: readonly string[],
   font: ResolvedFont,
   textAnchor: "start" | "middle" | "end",
   dominantBaseline: "auto" | "central" | "hanging" | "mathematical"
 ): TextLayout => {
-  const dims = estimateTextDimensions(text ?? "", font);
+  const dims = estimateLines(lines, font);
   // Pixel (y-down) box about the baseline: the glyphs rise `ascent` above it
   // (negative y) and hang `-descent` below it.
   const bbox = {
@@ -163,7 +242,13 @@ export const Text = (
      *  start (see `axes/elaborate.tsx`'s hanging-point rule for rotated axis
      *  labels). */
     textAnchor?: "start" | "middle" | "end";
-  } & FancyDims<MaybeValue<number>>
+    /** Break the text onto more rows, between words (`choice/wrap.ts`). */
+    wrap?: Wrap;
+  } & FancyDims<MaybeValue<number>>,
+  /** Whether it is set in a box of its width ({@link textMark}). It is then as
+   *  wide as the box, with its rows at the start, the middle or the end of it,
+   *  by `textAnchor`. */
+  inBox = false
 ) => {
   rejectRemovedFontOptions(props, "text");
   const {
@@ -176,8 +261,10 @@ export const Text = (
     debugBoundingBox = false,
     rotate = 0,
     textAnchor = "start",
+    wrap: wrapOption,
     ...fancyDims
   } = props;
+  const wrap = checkWrap(wrapOption, "text");
   // A text is placed, never bent, so its laid-out box embeds neither axis.
   const dims = elaborateDims(fancyDims);
 
@@ -191,25 +278,39 @@ export const Text = (
   // claim walk and layout read the same box): in x about the `textAnchor`
   // point, in y from the box's start edge. When rotated, its footprint is
   // the rotated box.
-  let measured: { layout: TextLayout; rel: BoundingBox } | undefined;
-  const measure = () => {
-    if (measured !== undefined) return measured;
-    const layout = resolveTextLayout(
-      finalText(),
-      node.font(font, DEFAULT_STYLE.body, "text: font"),
-      textAnchor,
-      dominantBaseline
-    );
+  type Measured = { layout: TextLayout; rel: BoundingBox };
+  let measured: Measured | undefined;
+  /** What it draws, a string for each row: one, unless it wraps. */
+  let lines: readonly string[] = [finalText()];
+  // A size of `fr(k)` is the largest at which the text fits its box, k times
+  // it for a k that is not 1. It is known once the text is given its box.
+  const share = fontShare(font);
+  const unsizedFont = () =>
+    node.font(withoutSize(font as FontSpec), DEFAULT_STYLE.body, "text: font");
+  const fontAt = (size: number): ResolvedFont => ({ ...unsizedFont(), size });
+  const measure = (): Measured =>
+    (measured ??= measureIn(
+      share === undefined
+        ? node.font(font, DEFAULT_STYLE.body, "text: font")
+        : fontAt(share * node.textScale!)
+    ));
+  const measureIn = (font: ResolvedFont): Measured => {
+    const layout = resolveTextLayout(lines, font, textAnchor, dominantBaseline);
     const relRaw: BoundingBox = {
       minX: layout.bbox.minX - layout.anchor.x,
       maxX: layout.bbox.maxX - layout.anchor.x,
       minY: layout.bbox.minY - layout.anchor.y,
       maxY: layout.bbox.maxY - layout.anchor.y,
     };
-    return (measured = {
-      layout,
-      rel: rotate ? turnedBox(relRaw, rotate) : relRaw,
-    });
+    return { layout, rel: rotate ? turnedBox(relRaw, rotate) : relRaw };
+  };
+
+  /** How much of a box of `room` pixels is left on each side of rows this
+   *  wide. */
+  const besideIn = (room: number, width: number) => {
+    const rest = inBox && Number.isFinite(room) ? Math.max(0, room - width) : 0;
+    const left = { start: 0, middle: rest / 2, end: rest }[textAnchor];
+    return { left, right: rest - left };
   };
 
   const node = new GoFishNode(
@@ -243,6 +344,8 @@ export const Text = (
       // from its origin (in x its anchor point, in y its box's start edge),
       // or about its box's middle when placed by its center, as in `layout`.
       resolveExtent: (_ce, _cs, spaces) => {
+        // It takes the room it is given.
+        if (share !== undefined) return [undefined, undefined];
         const { minX, maxX, minY, maxY } = measure().rel;
         const height = maxY - minY;
         // Where the origin sits, by the rule `layout` places it by
@@ -266,8 +369,19 @@ export const Text = (
         // measure the axis-aligned extent of the rotated corners. rotate:0 is
         // the identity here, but we skip the matrix so unrotated text is
         // bit-for-bit unchanged.
+        if (share !== undefined) {
+          const { size: found } = largestSize((at) => {
+            const { rel } = measureIn(fontAt(at));
+            return growthIn(size, [rel.maxX - rel.minX, rel.maxY - rel.minY]);
+          });
+          // With no room on either axis nothing says how large it is.
+          node.textScale = Number.isFinite(found) ? found : unsizedFont().size;
+          measured = undefined;
+        }
         const { layout, rel } = measure();
-        const { minX, maxX, minY, maxY } = rel;
+        const { minY, maxY } = rel;
+        const { left, right } = besideIn(size[0], rel.maxX - rel.minX);
+        const [minX, maxX] = [rel.minX - left, rel.maxX + right];
         // A text is a box, placed exactly like a rect of the same size: its
         // origin (local 0, the point parents seat it by and the `baseline`
         // anchor) is the box's START edge in its own axis order — the top in
@@ -315,7 +429,7 @@ export const Text = (
           transform: {
             translate: [positionX, positionY],
           },
-          renderData: { layout, glyphDy },
+          renderData: { layout, glyphDy, left },
         };
       },
       // IR lowering. The glyph anchor is the origin mapped through `toPixel`
@@ -338,11 +452,6 @@ export const Text = (
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const finalText = isValue(textContent)
-          ? getValue(textContent)
-          : textContent;
-        const text = finalText == null ? "" : String(finalText);
-
         const [x, y] = displayDims(intrinsicDims, transform);
         const [shiftX, shiftY] = placedShift(coordinateTransform, [
           x.center,
@@ -354,8 +463,9 @@ export const Text = (
         // origin maps through `toPixel`.
         const glyphDy = (renderData as { glyphDy?: number })?.glyphDy ?? 0;
         const { minX, minY } = measure().rel;
+        const left = (renderData as { left?: number })?.left ?? 0;
         const [anchorX, anchorY] = [
-          originX + shiftX + intrinsicDims![0].min! - minX,
+          originX + shiftX + intrinsicDims![0].min! + left - minX,
           originY + shiftY + intrinsicDims![1].min! - (glyphDy + minY),
         ];
         const [px, originPy] = toPixel([anchorX, anchorY]);
@@ -405,28 +515,32 @@ export const Text = (
           }
         }
 
-        const textItem: DisplayList.TextItem = {
-          kind: "text",
-          x: px,
-          y: py,
-          text,
-          fontSize,
-          fontFamily,
-          fontStyle,
-          fontWeight,
-          textAnchor: textAnchor as DisplayList.TextItem["textAnchor"],
-          dominantBaseline:
-            dominantBaseline as DisplayList.TextItem["dominantBaseline"],
-          role: roleFor(node.datum),
-          datum: node.datum,
-          style: lowerStyle({
-            fill: resolvedFill,
-            stroke: resolvedStroke,
-            strokeWidth: strokeWidth ?? 0,
-          }),
-        };
-        if (rotate) textItem.rotate = rotate;
-        items.push(textItem);
+        for (const [i, text] of lines.entries()) {
+          // Each row is under the one before it, in the text's own frame.
+          const [x, y] = turnPoint([0, i * layout.dims.line], rotate, [px, py]);
+          const textItem: DisplayList.TextItem = {
+            kind: "text",
+            x,
+            y,
+            text,
+            fontSize,
+            fontFamily,
+            fontStyle,
+            fontWeight,
+            textAnchor: textAnchor as DisplayList.TextItem["textAnchor"],
+            dominantBaseline:
+              dominantBaseline as DisplayList.TextItem["dominantBaseline"],
+            role: roleFor(node.datum),
+            datum: node.datum,
+            style: lowerStyle({
+              fill: resolvedFill,
+              stroke: resolvedStroke,
+              strokeWidth: strokeWidth ?? 0,
+            }),
+          };
+          if (rotate) textItem.rotate = rotate;
+          items.push(textItem);
+        }
         return items;
       },
       // A rotated text's outline is its turned glyph box: the box about the
@@ -462,9 +576,92 @@ export const Text = (
     },
     []
   );
+  if (wrap !== undefined) {
+    // An empty text is one empty word.
+    const words = finalText().trim().split(/\s+/);
+    node.wrapRequest = {
+      parts: words.length,
+      wrap,
+      blocks: {
+        words: (size) => {
+          const font =
+            size === undefined ? measure().layout.font : fontAt(size);
+          const { widths, line } = estimateLines(words, font);
+          const space = estimateLines([" "], font).width;
+          return { widths, line, space };
+        },
+        lines: () => lines,
+      },
+      lay: (rows) => {
+        lines = rows.map(([start, end]) => words.slice(start, end).join(" "));
+        measured = undefined;
+      },
+    };
+  }
   // Defer the axis-name-keyed `dims` option to the resolveAliases pass.
   node._elaborateInAxisScope = deferAxisDims(fancyDims, dims);
   return node;
 };
 
-export const text = createMark(Text, MARK_CHANNELS.text, "text");
+/** The weight `k` of a font whose size is `fr(k)`. */
+const fontShare = (font: unknown): number | undefined => {
+  const size = isFontSpec(font) ? font.size : undefined;
+  return isLength(size) ? frWeight(size) : undefined;
+};
+
+const withoutSize = ({ size: _size, ...rest }: FontSpec): FontSpec => rest;
+
+/** The options of a text that say where it is on an axis and how large. */
+const BOX_OPTIONS = [
+  ["x", "cx", "x2", "w"],
+  ["y", "cy", "y2", "h"],
+];
+
+/** The option of a box that places the point of it `textAnchor` names, which is
+ *  what the `x` of a text places. */
+const X_OF = { start: "x", middle: "cx", end: "x2" };
+
+/** The `text` mark. A text that wraps, or whose font is as large as fits, is
+ *  set inside a box of its `w` and `h`, where it is given them. On an axis
+ *  where the box has no size, the text places itself. */
+async function textMark(
+  props: Parameters<typeof Text>[0]
+): Promise<GoFishNode> {
+  const { w, h } = props as { w?: unknown; h?: unknown };
+  const fits = fontShare(props.font) !== undefined;
+  if (w === undefined && h === undefined) {
+    if (fits)
+      throw new Error(
+        "text: a font size of fr(k) is the largest at which the text fits " +
+          "its box, so the text needs a w or an h."
+      );
+    return Text(props);
+  }
+  if (
+    !fits &&
+    checkWrap(props.wrap, "text") === undefined &&
+    !isLength(w) &&
+    !isLength(h)
+  )
+    return Text(props);
+  const ofBox = [
+    "dims",
+    ...BOX_OPTIONS.flatMap((keys, axis) =>
+      [w, h][axis] === undefined ? [] : keys
+    ),
+  ];
+  const given = Object.entries(props);
+  const isBox = ([key]: [string, unknown]) => ofBox.includes(key);
+  const { x, ...box } = Object.fromEntries(given.filter(isBox)) as any;
+  if (x !== undefined) box[X_OF[props.textAnchor ?? "start"]] = x;
+  const node = (await layer(box, [
+    Text(
+      Object.fromEntries(given.filter((e) => !isBox(e))) as any,
+      w !== undefined
+    ),
+  ])) as GoFishNode;
+  node.costBox = {};
+  return node;
+}
+
+export const text = createMark(textMark, MARK_CHANNELS.text, "text");

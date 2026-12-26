@@ -335,7 +335,7 @@ function wireShape(type: FieldType, where: string): string | null {
       );
     }
     case "union": {
-      // A `firstFit` choice (`t.choosable`) is a `FirstFit` value in Python,
+      // A choice (`t.choosable`) is a `Choice` value in Python,
       // never a dict or a list, so its branch is a shape around the rest's:
       // `_to_wire` writes a choice only where it meets one.
       const options = type.options.filter((o) => !isChoiceBranch(o));
@@ -603,10 +603,10 @@ parts.push(
       `    LengthValue from percent(n)) to that type's shape, and any other value`,
       `    to the rest. An ("either", ...) shape routes a list to its list shape`,
       `    and any other value to its dict shape. A ("choice", ...) shape also takes`,
-      `    a first_fit(...) choice, written as its wire form with each alternative`,
+      `    a choice (first_fit, best_fit), written as its wire form with each alternative`,
       `    shaped by the rest; anywhere else a choice raises TypeError.`,
       `    """`,
-      `    if isinstance(value, _ast.FirstFit):`,
+      `    if isinstance(value, _ast.Choice):`,
       `        while shape is not None and shape[0] == "ref":`,
       `            shape = _OPTION_TYPES[shape[1]]`,
       `        if shape is None or shape[0] != "choice":`,

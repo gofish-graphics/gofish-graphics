@@ -739,7 +739,8 @@ each inherent to what the origin states are:
   - a child a literal pixel `position` places elsewhere is in none;
   - a box placed whole (a chart's box, or a node with a size of its own,
     `GoFishNode.plotIsBox`) is in none either: it solves its own σ, so to
-    the layer it is a box of pixels;
+    the layer it is a box of pixels. One its own datum places
+    (`GoFishNode.ownDatum`) is in the space of that datum, as a rect is;
   - any other child is in its own type, which a `nest` has unified with
     the inner it pads (`applyNestSpacePlan`), so the outer box of a nest
     is in the inner's space;
@@ -1134,7 +1135,8 @@ sharing rule. Like the type hook, each node type has its own rule
 (`resolveSharing`, read through `GoFishNode.sharing()`, which memoizes the plan
 and clears it with the types), and a node without one lets every child share
 (`shareAll`). Three rows of the table are node-level rules: a layer with a
-data-valued `w`/`h` nests its content on that axis, a `tile` detaches each
+data-valued `w`/`h`, or a data-valued position of its own, nests its content on
+that axis (`nests` in `layer`), a `tile` detaches each
 child and nests it in its tile on both axes (`nestEach`), and the `position`
 operator detaches its child on an axis with a pixel offset and keeps it shared
 on an axis with a datum offset.
@@ -1670,6 +1672,27 @@ have a minimum size, such as a spread operator where even if the shapes
 have 0 size, the spacing between the shapes yields some minimum overall
 size).
 
+### Loose gaps and shares
+
+A gap of `atLeast(n)` claims `n` pixels, as a fixed gap does. With
+`slack: Slack.even()` it claims `kσ + n`, so the σ of the spread is the room each
+gap gets past its least. `Slack.start()`, `center()` and `end()` are blanks of
+`fr` around the children, so they need no rule of their own. A row whose fixed parts
+are longer than its room has no room left, so σ is 0 and all four draw it alike.
+
+An `fr` fills whatever room it is given: a group longer than its shares come to
+divides its length among them, and on the edge of a mark `fr(1)` is the whole edge,
+whatever scale is handed down.
+
+An `fr` and a data size claim the same thing, `kσ` of a scope. They may differ only in
+what their scope is: a row divides its own room among its `fr` parts, and a data size
+is in the scale of the whole graphic. Each axis of a scope has a σ of its own. An aspect lock
+makes the two one, for an `fr` as for data (see
+[Glyph sizes and lengths of the space](#glyph-sizes-and-lengths-of-the-space)). An `fr`
+that is locked is `kσ` on both axes, whatever room is left (`GoFishNode.isRigidShare`):
+it is not stretched along its row or across it, since a longer one would no longer be
+the same length on the other axis.
+
 ### Glyph sizes and lengths of the space
 
 A data size is one of two things, by one rule (#972). The rule belongs to
@@ -1765,7 +1788,9 @@ the bars of a bar chart are. A histogram bar's height should warp too: in
 polar it becomes a ring segment's depth.
 
 A box declares its aspect lock once (`AspectLock`, from
-`elaborateOwnDims`, shared by rect and ellipse). A size the lock derives is
+`elaborateOwnDims`, shared by rect, ellipse, image, layer and coord). A box given a size on one
+axis has a size on the other, that size times the ratio, in pixels, in data or in `fr` as
+the given one is (`followedSize`, read by `GoFishNode.ownSizeOn`). A size the lock derives is
 not given on its axis, so it adds no glyph unit: it follows the size it is
 derived from, and its data size is that size times the ratio, in that
 size's unit. `circle({ h: "value" })` placed at a year on x only is given
@@ -1847,8 +1872,9 @@ where the two axes' σ differ. So it does in a space whose two axes are in
 one unit (`Coord.along`'s lanes and `Coord.wavy` are pixels, geo is degrees).
 Where the two are in units that do not compare (radians and pixels in
 polar), the lock compares nothing: each axis maps its own size, and the
-shape bends with the space. A `rect` with an `aspectRatio` and an `ellipse`
-share this rule (`lockAspect` in `dims.ts`).
+shape bends with the space, and no size follows the other but one from data. Every
+box with an `aspectRatio` shares this rule (`sizesCompare` and `lockAspect` in
+`dims.ts`, read by `GoFishNode.ownSizeOn` and `heldSize`).
 
 ### Units of a coordinate
 
@@ -2119,6 +2145,9 @@ the top (y) and the right (x) sit beside the scatter's beak lengths, so the
 two count scales stay apart. An aspect-locked mark whose size is data,
 such as a circle, ties its unit (#1087): it draws one value as a length on
 both axes, so its unit is one length on x and y even when it is unknown.
+Sizes with no unit, an `fr` or a bare number (`datum(2)`), are all in the scope's own
+scale, so a lock on one of them ties that scale, unless the scope maps a unit too
+(`GoFishNode.tiedUnit`).
 The type walk records the tie on the unit's class in the union-find
 (`tieUnit`), so it holds for every occurrence the walk unifies with it. So
 a row of `circle({ h: "value" })` in a spread fits both axes at
@@ -2410,7 +2439,14 @@ box is the box it solved, from its frame's 0, whatever its marks cover, so
 a glyph whose bars fill only part of a shared domain keeps its whole size
 and stands on its own baseline. A claim that is only pixels over
 a type wider than one value maps no domain (`mapsDomain` in `extent.ts`): it
-needs no canvas at the root, and a sized node has nothing to solve from it. A **data-valued** `w`/`h` (a field name, a `field(...)`
+needs no canvas at the root, and a sized node has nothing to solve from it.
+
+A layer that a datum of its own places (`x: datum(5)`, also `cx` and `x2`) is a
+box of that datum to its parent, as a rect there is: it reports the datum's type
+(`placedAxis`), its claim is its box moved to the datum (`shiftTo`), and its
+content is nested in the box. A text that wraps in a `w` is such a layer.
+
+A **data-valued** `w`/`h` (a field name, a `field(...)`
 expression, a per-entry array) is a value in its parent's unit, so the node
 reports a free magnitude (`magnitude(size)`), a leaf in its parent's set like
 a rect with `w: "count"`, and its content is nested in the box: the content

@@ -173,25 +173,42 @@ export function pyKwarg(fieldName: string): string {
   return PY_KEYWORDS.has(snake) ? `${snake}_` : snake;
 }
 
-/** The wire form of a `firstFit` choice among values of `type`. */
-export const firstFitOf = (type: FieldType): FieldType => ({
+/** The tags of a choice on the wire. */
+export const CHOICE_TYPES = ["firstFit", "bestFit"] as const;
+
+/** Whether `tag` is the `type` of a choice on the wire. */
+export const isChoiceType = (
+  tag: unknown
+): tag is (typeof CHOICE_TYPES)[number] =>
+  (CHOICE_TYPES as readonly unknown[]).includes(tag);
+
+/** The wire form of a `firstFit` or `bestFit` choice among values of
+ *  `type`. */
+export const choiceOf = (type: FieldType): FieldType => ({
   kind: "object",
   fields: {
-    type: { type: { kind: "literal", value: "firstFit" }, required: true },
+    type: { type: { kind: "enum", values: CHOICE_TYPES }, required: true },
     alternatives: {
       type: { kind: "array", items: type, minItems: 1 },
       required: true,
-      doc: "The alternatives, in the order they are tried.",
+      doc: "The alternatives, in order of preference.",
+    },
+    by: {
+      type: {
+        kind: "union",
+        options: [{ kind: "string" }, { kind: "ref", name: "FieldAccessor" }],
+      },
+      doc: "Make one decision for each group of rows with the same value of this field.",
     },
   },
 });
 
-/** Whether `type` is the wire form of a `firstFit` choice (`t.choosable`'s
- *  second branch), which a value tagged `type: "firstFit"` selects. */
+/** Whether `type` is the wire form of a choice (`t.choosable`'s second
+ *  branch), which a value whose `type` is a choice's tag selects. */
 export function isChoiceBranch(type: FieldType): boolean {
   if (type.kind !== "object") return false;
   const tag = type.fields.type?.type;
-  return tag?.kind === "literal" && tag.value === "firstFit";
+  return tag?.kind === "enum" && tag.values === CHOICE_TYPES;
 }
 
 /** The small type DSL referenced by the design doc as `t.*`. */
@@ -248,12 +265,12 @@ export const t = {
   }),
   tuple: (...items: FieldType[]): FieldType => ({ kind: "tuple", items }),
   object: (fields: FieldGroup): FieldType => ({ kind: "object", fields }),
-  /** A value of `type`, or a `firstFit` choice among such values: on the
-   *  wire `{ type: "firstFit", alternatives: [...] }`, each alternative a
-   *  value of `type` (gofish-graphics `choice/firstFit.ts`). */
+  /** A value of `type`, or a choice among such values: on the wire
+   *  `{ type: "firstFit" | "bestFit", alternatives: [...], by? }`, each
+   *  alternative a value of `type` (gofish-graphics `choice/choice.ts`). */
   choosable: (type: FieldType): FieldType => ({
     kind: "union",
-    options: [type, firstFitOf(type)],
+    options: [type, choiceOf(type)],
   }),
   /** `Record<string, valueType>` — a string-keyed bag with no fixed key set
    *  (e.g. a Voronoi seed row: column name → value). */
@@ -301,6 +318,39 @@ const lengthSize = (doc: string): FieldSpec => ({
 
 const PERCENT_FR =
   " Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.";
+
+/** The aspect ratio of a box whose `w` and `h` take lengths. */
+const ASPECT_RATIO_FIELD: FieldSpec = {
+  type: t.number,
+  doc: "Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.",
+};
+
+const MINIMIZE_FIELD: FieldSpec = {
+  type: t.array(t.ref("Cost"), { minItems: 1 }),
+  doc: "What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside cannot change them, but is charged for what is drawn there. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.",
+};
+
+/** The `wrap` of a spread or a text. */
+const wrapField = (parts: string): FieldSpec => ({
+  type: t.union(
+    t.literal(true),
+    t.object({
+      w: {
+        type: t.num({ exclusiveMin: 0, finite: true }),
+        required: true,
+        doc: "The most a row may take, in pixels.",
+      },
+    }),
+    t.object({
+      cols: {
+        type: t.num({ min: 1, integer: true }),
+        required: true,
+        doc: "How many go in each row but the last.",
+      },
+    })
+  ),
+  doc: `Start a new row between the ${parts} where that is best, by the \`minimize\` of the chart or layer around it. \`{ w }\` also limits how wide a row may be, and \`{ cols }\` puts that many in each row instead.`,
+});
 
 /** Declare a shared field group (included by reference from multiple
  *  construct entries). Identity function — it exists so callsites read as
@@ -473,8 +523,8 @@ export const COMBINATOR_OPTIONS_BASE_FIELDS: FieldGroup = group({
  *  generator (`_label_opts`) all read this group. */
 export const LABEL_OPTIONS: FieldGroup = group({
   placement: {
-    type: t.union(t.string, t.ref("Placement")),
-    doc: 'Where the label goes: a position string, one spot by the mark\'s box ("center", "outset", "outset-top", "inset-bottom-start", ...), or a Placement strategy, which reads the mark\'s outline and tries spots in order (Placement.around(), Placement.along({at}), Placement.start(), Placement.end(), Placement.interior()). The labels of one .label() call that a Placement strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Placement.around() for a dot, Placement.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Placement.end() for an open path, Placement.interior() for a filled region and Placement.around() for one with no fill; and "outset" for anything else. In a polar or other curved coordinate space a Placement strategy is an error, and the default is "outset".',
+    type: t.choosable(t.union(t.string, t.ref("Placement"))),
+    doc: 'Where the label goes: a position string, one spot by the mark\'s box ("center", "outset", "outset-top", "inset-bottom-start", ...), or a Placement strategy, which reads the mark\'s outline and tries spots in order (Placement.around(), Placement.along({at}), Placement.start(), Placement.end(), Placement.interior()). The labels of one .label() call that a Placement strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Placement.around() for a dot, Placement.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Placement.end() for an open path, Placement.interior() for a filled region and Placement.around() for one with no fill; and "outset" for anything else. In a polar or other curved coordinate space a Placement strategy is an error, and the default is "outset". A firstFit or bestFit value is one choice for all the labels of the call, or one for each group with `by`.',
   },
   avoiding: {
     type: t.ref("NodeSelectionIR"),
@@ -529,18 +579,26 @@ export const LABEL_OPTIONS: FieldGroup = group({
 
 /** How one axis's labels are drawn (`axes.x.label`). */
 const axisLabelOptions: FieldSpec = {
-  doc: "How one axis's labels are drawn: their angle and their alignment, each per level by the same depths as `levels`.",
+  doc: "How one axis's labels are drawn: their angle and their alignment, each per level by the same depths as `levels`, and whether they wrap.",
   type: t.object({
+    wrap: {
+      ...wrapField("words"),
+      doc: "Break the category labels nearest the plot onto more rows, between words, where that is best by the `minimize` of the chart around them. A label takes no more room along the axis than its band has, so it stays `spacing` from its neighbors. One with a long word takes more where its neighbors can spare it. `{ w }` also limits how wide a label may be, and `{ cols }` puts that many words in each row instead.",
+    },
+    spacing: {
+      type: t.union(t.num({ min: 0, finite: true }), t.ref("Length")),
+      doc: "The least distance between two category labels next to each other, in pixels or as `atLeast(n)`, which wraps and choices keep. Omitted, three quarters of the size of their type for labels that wrap, and 2 px for others.",
+    },
     angle: {
       type: t.union(
         t.number,
         t.array(t.number),
         t.enum("auto"),
         // Not `t.choosable(...)` of the whole union: "auto" is itself a
-        // choice, so it is not an alternative of a firstFit.
-        firstFitOf(t.union(t.number, t.array(t.number)))
+        // choice, so it is not an alternative of a firstFit or a bestFit.
+        choiceOf(t.union(t.number, t.array(t.number)))
       ),
-      doc: 'Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite\'s labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; "auto" makes the category level nearest the plot a choice of 0, -45 or -90 degrees (reading up, ending at the tick) or hidden, so its labels do not collide, and leaves every other level upright (a number axis draws fewer ticks instead); a firstFit value is a choice among angles.',
+      doc: 'Rotate tick and category labels by this many degrees, clockwise on screen (like Vega-Lite\'s labelAngle). A number applies to every level of the axis where it can (a time axis does not rotate its labels yet, so it skips their rows); an array is per level, by the same depths as `levels`, nearest the plot first, and an entry that cannot apply at its depth, or one past the last level, is an error; "auto" makes the category level nearest the plot a choice of 0, -45 or -90 degrees (reading up, ending at the tick) or hidden, so its labels do not collide, and leaves every other level upright (a number axis draws fewer ticks instead); a firstFit or bestFit value is a choice among angles.',
     },
     hidden: {
       type: t.boolean,
@@ -578,7 +636,7 @@ const axisOptions: FieldSpec = {
       },
       label: {
         type: t.choosable(t.ref("AxisLabelOptions")),
-        doc: "How the axis's labels are drawn: their angle and their alignment, per level, or whether they are hidden. A firstFit value is a choice among such options.",
+        doc: "How the axis's labels are drawn: their angle and their alignment, per level, or whether they are hidden. A firstFit or bestFit value is a choice among such options.",
       },
       levels: {
         type: t.array(t.union(t.boolean, t.ref("Calendar"))),
@@ -1427,6 +1485,60 @@ export const STRATEGIES = {
       },
     },
   },
+  Slack: {
+    doc: "Where the room a row does not need goes: the value of `spread`'s `slack` option.",
+    kinds: {
+      start: {
+        doc: "After the last child, so the children are at the start.",
+        params: {},
+      },
+      center: {
+        doc: "Half before the first child and half after the last.",
+        params: {},
+      },
+      end: {
+        doc: "Before the first child, so the children are at the end.",
+        params: {},
+      },
+      even: {
+        doc: "Into the row's loose gaps (`atLeast(n)`), the same amount in each. The last row of a wrap keeps its gaps at their least.",
+        params: {},
+      },
+    },
+  },
+  Cost: {
+    doc: "One term of `minimize`: what a `bestFit` or a `wrap` in a chart or a layer is charged for. The terms are compared in order.",
+    kinds: {
+      overflow: {
+        doc: "How far the layout runs past its room, in pixels: each row past the width it is given, and each box past its height.",
+        params: {},
+      },
+      overlap: {
+        doc: "The area the labels cover each other by, in square pixels, each with the least spacing it asks for.",
+        params: {},
+      },
+      shrink: {
+        doc: "How much the layout had to shrink: less for a larger scale, i.e., longer bars, a larger `fr`, a larger cell. Scales are compared by ratio, so twice as large counts the same for any of them.",
+        params: {},
+      },
+      rows: { doc: "1 for each new row.", params: {} },
+      badness: {
+        doc: "Knuth and Plass's charge for tight and loose rows, which TeX sets its paragraphs by.",
+        params: {
+          ideal: {
+            type: t.num({ exclusiveMin: 0, finite: true }),
+            required: true,
+            doc: "The size a loose gap would like to be, in pixels.",
+          },
+        },
+      },
+      depth: {
+        doc: "16 for a row inside one block, 256 for one inside two, and so on, so a layout breaks near the outside first.",
+        params: {},
+      },
+      height: { doc: "The height of the layout, in pixels.", params: {} },
+    },
+  },
   Spacing: {
     doc: "How far apart `spread` sets its neighbors along `dir`: the value of its `spacing` option, beside a bare amount, which is `Spacing.box(amount)`. Also the `spacing` of `Constraint.distribute`.",
     kinds: {
@@ -1696,6 +1808,7 @@ export const CHART_OPTIONS: FieldGroup = group({
     type: t.ref("Background"),
     doc: "The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone(\"background\"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through.",
   },
+  minimize: MINIMIZE_FIELD,
   scales: {
     type: t.ref("Scales"),
     default: "shared",
@@ -1812,7 +1925,7 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
   },
   Length: {
     pyClass: "LengthValue",
-    doc: "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope.",
+    doc: "A length, as `percent(n)` or `fr(k)` builds it: a percent of the room it is laid out in plus pixels (`percent(n).offset(px)`), or a weight of `fr` shares of its nearest scope. As a gap, `atLeast(n)` builds a loose one.",
     type: t.object({
       type: {
         type: t.literal("length"),
@@ -1831,6 +1944,10 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
         type: t.num({ min: 0, finite: true }),
         doc: "Shares of the room the nearest scope divides.",
       },
+      least: {
+        type: t.num({ min: 0, finite: true }),
+        doc: "Of a gap: the least it may be, in pixels.",
+      },
       em: {
         type: t.num({ exclusiveMin: 0, finite: true }),
         doc: "A font size: this many times the base size of the Font.styles table it is written in.",
@@ -1845,7 +1962,7 @@ export const OPTION_TYPES: Readonly<Record<string, FieldSpec>> = {
           t.num({ exclusiveMin: 0, finite: true }),
           t.ref("Length")
         ),
-        doc: "The size in pixels, or em(k) in a Font.styles table: k times the table's base size.",
+        doc: "The size in pixels, or em(k) in a Font.styles table: k times the table's base size. On a `text` with a `w` or an `h`, fr(k): the largest at which the text fits in them.",
       },
       family: {
         type: t.string,
@@ -2347,8 +2464,14 @@ export const OPERATORS: Record<string, ConstructDescriptor> = {
       spacing: {
         type: SPACING_TYPE,
         default: 8,
-        doc: "How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, or `fr(k)`, k shares of its scope, so the gaps are flexible.",
+        doc: "How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, `fr(k)`, k shares of its scope, so the gaps are flexible, or `atLeast(n)`, a loose gap of n pixels or more.",
       },
+      slack: {
+        type: t.ref("Slack"),
+        default: "start",
+        doc: "Where the room a row does not need goes, made by a call in the Slack family: Slack.start() leaves it after the last child, Slack.center() puts half on each side, Slack.end() puts it before the first child, and Slack.even() shares it among the loose gaps.",
+      },
+      wrap: wrapField("children"),
       alignment: {
         type: t.string,
         default: "baseline",
@@ -2650,10 +2773,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         type: t.number,
         doc: "Corner radius, y. Default: `rx`, or 0 when neither is given.",
       },
-      aspectRatio: {
-        type: t.number,
-        doc: "w/h ratio to enforce; the constraining axis wins when both are data-driven.",
-      },
+      aspectRatio: ASPECT_RATIO_FIELD,
       inset: {
         type: t.union(t.number, t.ref("Length")),
         default: 0,
@@ -2724,10 +2844,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         type: t.number,
         doc: "Opacity of the fill alone, 0 to 1. The stroke keeps `opacity`.",
       },
-      aspectRatio: {
-        type: t.number,
-        doc: "w/h ratio to enforce. When both dims are data-driven, the constraining axis is used.",
-      },
+      aspectRatio: ASPECT_RATIO_FIELD,
       debug: {
         type: t.boolean,
         doc: "Dev-only flag: logs this mark's key and datum to the console as it is built. It changes nothing about what is drawn.",
@@ -2755,9 +2872,10 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
 
   text: leafMark("text", {
     doc: "A text label. Box geometry via the shared dims channels positions the text anchor.",
-    include: [boxDims, withEffect],
+    include: [lengthBoxDims, withEffect],
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
+      wrap: wrapField("words"),
       text: {
         type: t.channel("string", "raw"),
         required: true,
@@ -2809,6 +2927,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: "xMidYMid meet",
         doc: "Raw SVG preserveAspectRatio value.",
       },
+      aspectRatio: ASPECT_RATIO_FIELD,
       debug: {
         type: t.boolean,
         doc: "Dev-only flag: logs this mark's key and datum to the console as it is built. It changes nothing about what is drawn.",
@@ -3099,6 +3218,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
     fields: {
       key: { type: t.string, doc: "Internal per-node key override." },
       ...overlayAlignmentField,
+      minimize: MINIMIZE_FIELD,
       w: lengthSize(
         "Width of the layer's box: pixels, or a field name sizing it from data, as on spread." +
           PERCENT_FR
@@ -3107,6 +3227,7 @@ export const COMBINATOR_MARKS: Record<string, ConstructDescriptor> = {
         "Height of the layer's box: pixels, or a field name sizing it from data, as on spread." +
           PERCENT_FR
       ),
+      aspectRatio: ASPECT_RATIO_FIELD,
       // A real `layer` option, not a chart-only one: `layer({ coord }, children)`
       // makes the layer the `coord` transform's box (layer.tsx's
       // `options.coord !== undefined` branch), and the deserializer resolves a

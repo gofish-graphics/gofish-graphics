@@ -32,6 +32,7 @@ import {
 } from "./measure";
 
 export { MeasureClash, type MeasureSite } from "./measure";
+import type { Place } from "./dims";
 import { niceIn } from "./steps";
 import { add, constant, isConstant, type Fun } from "./fun";
 import { Cell, CycleCell, type AxisCell, type KeyCell } from "./cells";
@@ -675,6 +676,20 @@ export const glyphAxis = (
   if (isValue(pos))
     return spanSpace(interval(0, getValue(size)!), "none", valueUnits(size));
   return magnitude(size, isAesthetic(pos) ? "none" : "free");
+};
+
+/** One axis of a box a datum places (`placeOf`): by its center it is a glyph
+ *  ({@link glyphAxis}), and by an end it is the interval from there across its
+ *  data size, pinned. */
+export const placedAxis = (
+  { at, before }: Place,
+  size: MaybeValue<number> | undefined
+): UnderlyingSpace => {
+  if (before === 0.5) return glyphAxis(at, size);
+  const end = isValue(at) ? getValue(at)! : 0;
+  const across = isValue(size) ? getValue(size)! : 0;
+  const start = end - before * across;
+  return CONTINUOUS(interval(start, start + across), "pinned", valueUnits(at));
 };
 
 /** One axis of a box placed by its data at both ends (a rect with a data

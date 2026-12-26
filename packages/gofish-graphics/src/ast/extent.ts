@@ -13,8 +13,8 @@
 
 import * as Pwl from "./solver/pwl";
 import { interval, union, width, type Interval } from "../util/interval";
-import type { Size } from "./dims";
-import { isValue, type MaybeValue } from "./data";
+import type { Place, Size } from "./dims";
+import { getValue, isValue, type MaybeValue } from "./data";
 import {
   isCONTINUOUS,
   niceContinuous,
@@ -153,28 +153,19 @@ export const literalBoxExtent = (
   );
 };
 
-/** {@link literalBoxExtent} on both axes of a shape with dims `d`. An
- *  aspect ratio (`w / h`) fits the box inside both literal sizes, as the
- *  shape's layout does; with a size that is not literal it derives one size
- *  from the other at layout, so the shape claims what its types imply. */
+/** {@link literalBoxExtent} on both axes of a shape with dims `d`, whose
+ *  literal sizes hold its aspect ratio already (`GoFishNode.fixedBox`). With
+ *  a ratio and a size that is not literal, one size is derived from the other
+ *  at layout, so the shape claims what its types imply. */
 export const literalBoxExtents = (
   spaces: Size<UnderlyingSpace>,
   d: Parameters<typeof literalBoxExtent>[1][],
   aspectRatio: number | undefined
 ): Size<Extent | undefined> => {
-  if (aspectRatio === undefined || !(aspectRatio > 0))
-    return [
-      literalBoxExtent(spaces[0], d[0]),
-      literalBoxExtent(spaces[1], d[1]),
-    ];
-  const [w, h] = [d[0].size, d[1].size];
-  if (typeof w !== "number" || typeof h !== "number")
+  const locked = aspectRatio !== undefined && aspectRatio > 0;
+  if (locked && d.some(({ size }) => typeof size !== "number"))
     return impliedExtents(spaces);
-  const fitW = Math.min(w, h * aspectRatio);
-  return [
-    literalBoxExtent(spaces[0], { ...d[0], size: fitW }),
-    literalBoxExtent(spaces[1], { ...d[1], size: fitW / aspectRatio }),
-  ];
+  return [literalBoxExtent(spaces[0], d[0]), literalBoxExtent(spaces[1], d[1])];
 };
 
 /** Whether a claim has σ in it: data-scaled room a scope can solve σ
@@ -226,6 +217,16 @@ export const shiftExtent = (extent: Extent, by: Pwl.Value): Extent =>
         Pwl.add(extent.ascent, by),
         Pwl.add(extent.descent, Pwl.negate(by))
       );
+
+/** How far a box with the claim `box` moves to be at `place` in its parent.
+ *  A claim is measured from data 0, so a data value is that many σ from it. */
+export const shiftTo = (place: Place, box: Extent): Pwl.Pwl => {
+  const { at, before } = place;
+  const point = isValue(at)
+    ? Pwl.affine(getValue(at)!, 0)
+    : Pwl.constant(at as number);
+  return Pwl.add(point, box.descent, Pwl.scale(-before, box.width));
+};
 
 /** Where the middle of a claim's box sits from its origin. */
 export const extentMiddle = (extent: Extent): Pwl.Pwl =>

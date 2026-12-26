@@ -5,7 +5,10 @@
  */
 // The library first, so its modules initialize in their usual order.
 import {
+  attach,
   chart,
+  Constraint,
+  datum,
   spread,
   stack,
   rect,
@@ -123,6 +126,29 @@ async function main() {
         close(rects[1].x! - (rects[0].x! + rects[0].w!), sigma / 4),
       rects.map((r) => [r.x, r.w])
     );
+  }
+
+  console.log("\n# what fixed parts longer than their room leave");
+  {
+    const starts = async (spacing: any, middle?: any) => {
+      let dl: any;
+      await warningsOf(async () => {
+        dl = await spread({ dir: "x", w: 100, spacing }, [
+          rect({ w: 60, h: 20 }),
+          ...(middle ? [middle] : []),
+          rect({ w: 60, h: 20 }),
+        ]).toDisplayList({});
+        return dl;
+      });
+      return rectsOf(dl).map((r: any) => [r.x, r.w]);
+    };
+    const gaps = await starts(fr(1));
+    check("no room, so an fr gap is 0", close(gaps[1][0], 60), gaps);
+    const blanks = await starts(4, layer({ w: fr(1), h: 0 }, []));
+    check("an empty fr as well", close(blanks[1][0], 68), blanks);
+    // A box is drawn, so it is as if the fixed parts took no room, as a bar is.
+    const boxes = await starts(4, rect({ w: fr(1), h: 20 }));
+    check("a drawn fr is not 0", close(boxes[1][1], 100), boxes);
   }
 
   console.log("\n# a sidebar and two fr charts share the room left");
@@ -652,6 +678,48 @@ async function main() {
       drawn.every((i: any) => i.y >= 0) &&
         drawn.some((i: any) => i.y + (i.h ?? 0) > 30),
       drawn.map((i: any) => [i.kind, i.y])
+    );
+  }
+
+  console.log("\n# a share fills the room it is given");
+  {
+    // The edge of a mark is a room of its own, though the scale handed to it
+    // is that of the data (the ends of a sankey's ribbons).
+    const dl = await spread({ dir: "x", spacing: 0, alignment: "start" }, [
+      attach({ at: "x-start" }, [
+        rect({ w: 20, h: datum(30) }),
+        rect({ w: 5, h: fr(1) }),
+      ]),
+      rect({ w: 20, h: datum(60) }),
+    ]).toDisplayList({ w: 100, h: 120 });
+    check(
+      "a share of a mark's edge is the whole edge",
+      close(rectsOf(dl).find((r: any) => close(r.w, 5)).h, 60),
+      rectsOf(dl)
+    );
+  }
+  {
+    // One group is as long as the 40 px beside it, which is more than its two
+    // shares come to. They divide it (the leaves of an oak tree).
+    const share = (w: number) => rect({ w, h: fr(1) });
+    const dl = await spread({ dir: "y", spacing: 0 }, [
+      layer([
+        rect({ w: 1, h: 40 }).name("long"),
+        spread({ dir: "y", spacing: 0 }, [share(5), share(5)]).name("group"),
+      ]).relate(({ long, group }: any) => [
+        Constraint.align({ y: "middle" }, [long, group]),
+      ]),
+      ...Array.from({ length: 10 }, () => share(7)),
+    ]).toDisplayList({ w: 50, h: 100 });
+    const heights = (w: number) =>
+      rectsOf(dl)
+        .filter((r: any) => close(r.w, w))
+        .map((r: any) => r.h);
+    check(
+      "shares divide a group longer than they need",
+      heights(5).every((h: number) => close(h, 20)) &&
+        heights(7).every((h: number) => close(h, 6)),
+      [heights(5), heights(7)]
     );
   }
 

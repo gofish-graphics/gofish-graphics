@@ -14,7 +14,8 @@
 
 // Source-module imports — see the note in registry.ts.
 import { domain } from "../ast/legends/domainSource";
-import { firstFit } from "../ast/choice/firstFit";
+import { Choice } from "../ast/choice/choice";
+import type { SplitBy } from "../ast/datumProjection";
 import { chart, LayerBuilder, PREVIOUS_LAYER_MARKS } from "../ast/marks/chart";
 import type { AxesOptions, LegendOptions, View } from "../ast/gofish";
 import { createName, type Token } from "../ast/createName";
@@ -428,9 +429,7 @@ function operatorFromIR(
       >;
       operator = (operator as any).label(
         accessor,
-        Object.keys(labelOpts).length > 0
-          ? resolveHeldNodes(Frontend.LABEL_OPTIONS, labelOpts, ctx)
-          : undefined
+        labelOptions(labelOpts, ctx)
       );
     }
   }
@@ -497,15 +496,23 @@ function relateCallback(relate: RelateIR, ctx: IRContext): RelateFn {
   };
 }
 
-/** `value` with every `firstFit` choice in it (`Frontend.FirstFitIR`, in an
- *  option field whose type declares one) read back as a choice. */
+/** Whether `v` is a choice on the wire. */
+const isChoiceIR = (v: unknown): v is Frontend.ChoiceIR<any> =>
+  Frontend.isPlainObject(v) &&
+  Frontend.isChoiceType(v.type) &&
+  Array.isArray(v.alternatives);
+
+/** A choice read off the wire, each alternative by `read`. */
+const choiceFromIR = <A, T>(
+  { type, alternatives, by }: Frontend.ChoiceIR<A>,
+  read: (alternative: A) => T
+): Choice<T> => new Choice(type, alternatives.map(read), by as SplitBy);
+
+/** `value` with every choice in it (`Frontend.ChoiceIR`, in an option field
+ *  whose type declares one) read back as a choice. */
 function choicesFromIR<T>(value: T): T {
   return Frontend.walk(value, (v) =>
-    Frontend.isPlainObject(v) &&
-    v.type === "firstFit" &&
-    Array.isArray(v.alternatives)
-      ? firstFit(v.alternatives.map(choicesFromIR))
-      : undefined
+    isChoiceIR(v) ? choiceFromIR(v, choicesFromIR) : undefined
   ) as T;
 }
 
@@ -573,6 +580,13 @@ function withMarkMeta<M>(
   return out;
 }
 
+/** The options of one `.label()` call, or undefined where it has none. A
+ *  choice among them (`placement`) is a choice again. */
+const labelOptions = (opts: Record<string, any>, ctx: IRContext) =>
+  Object.keys(opts).length === 0
+    ? undefined
+    : resolveHeldNodes(Frontend.LABEL_OPTIONS, choicesFromIR(opts), ctx);
+
 /** `mark` with a `.label(accessor, opts)` chained per entry of its IR's
  *  `label` list, in order. */
 function withLabels(
@@ -583,12 +597,7 @@ function withLabels(
   let out: any = mark;
   if (typeof out.label !== "function") return out;
   for (const { accessor, ...opts } of labels ?? [])
-    out = out.label(
-      accessor,
-      Object.keys(opts).length > 0
-        ? resolveHeldNodes(Frontend.LABEL_OPTIONS, opts, ctx)
-        : undefined
-    );
+    out = out.label(accessor, labelOptions(opts, ctx));
   return out;
 }
 
@@ -597,10 +606,10 @@ function buildMark(markSpec: MarkSpec, ctx: IRContext): Mark<any> {
   const { bridge, resolveToken, inputRefs } = ctx;
   const spec = markSpec as any;
 
-  // A choice among marks (`Frontend.FirstFitIR`): the choice of their marks.
-  if (spec.type === "firstFit")
-    return firstFit(
-      (spec.alternatives as MarkSpec[]).map((alt) => mapMark(alt, ctx))
+  // A choice among marks (`Frontend.ChoiceIR`): the choice of their marks.
+  if (isChoiceIR(spec))
+    return choiceFromIR(spec, (alt: MarkSpec) =>
+      mapMark(alt, ctx)
     ) as unknown as Mark<any>;
 
   // `{__inputRef: i}` sentinel — round-trip back to the real `GoFishRef` a
@@ -868,7 +877,7 @@ function chartFromIR(chartSpec: ChartSpec, ctx: IRContext): ChartBuilder<any> {
   // A chart's options are read like any construct's, by their declared
   // types (`Frontend.CHART_OPTIONS`): a palette's `Pattern.repeat` unit is
   // its mark again.
-  // A choice among them (`Frontend.FirstFitIR`) is the choice of each read
+  // A choice among them (`Frontend.ChoiceIR`) is the choice of each read
   // so, and a choice inside them is a choice again.
   const readOptions = (options: Record<string, any>) =>
     resolveHeldNodes(
@@ -877,12 +886,9 @@ function chartFromIR(chartSpec: ChartSpec, ctx: IRContext): ChartBuilder<any> {
       ctx
     );
   const specOptions = ((chartSpec as any).options ?? {}) as Record<string, any>;
-  const resolvedOptions =
-    specOptions.type === "firstFit"
-      ? firstFit(
-          (specOptions.alternatives as Record<string, any>[]).map(readOptions)
-        )
-      : readOptions(specOptions);
+  const resolvedOptions = isChoiceIR(specOptions)
+    ? choiceFromIR(specOptions, readOptions)
+    : readOptions(specOptions);
   const chartData = dataFromIR(chartSpec.data, ctx);
 
   // Cast the flow chain: `chart(...).flow(...).mark(...)` is typed with

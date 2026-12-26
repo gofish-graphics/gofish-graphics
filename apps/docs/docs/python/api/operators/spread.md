@@ -72,6 +72,35 @@ gaps only between neighbors. A `Spacing.pitch` that is a share, such as
 `Spacing.pitch(fr(1))`, also counts the last group to the first. A fixed one sets
 the distance between anchors, and the rest of the turn is left after the last.
 
+## Rows with `wrap` {#wrap}
+
+`wrap=True` lets a spread along x start a new row between any two of its
+children. Where it does is a [`best_fit`](/python/api/operators/best-fit) over
+every way to break the row, settled by the [`minimize`](/python/api/cost) around it:
+by default the largest scale, and then the fewest rows. `wrap={"w": ...}` also
+limits how wide a row may be, and `wrap={"cols": ...}` puts that many children in
+each row instead. The rows are under each other with no gap.
+
+```python
+(
+    chart(catch)
+    .flow(
+        derive(lambda rows: [u for d in rows for u in repeat(d, "count")]),
+        spread(dir="x", spacing=0, wrap=True),
+    )
+    .mark(layer([rect(fill="species", inset=0.5)], w=fr(1), aspect_ratio=1))
+    .render(w=400, h=160)
+)
+```
+
+A child with an `aspect_ratio` and one size, in `fr` or from data, keeps its shape,
+and all of them are as large as fits. An inner spread is
+one block of the outer one, and it may have a `wrap` of its own. `stack` does
+not wrap, and a spread along y does not either. A spread
+that wraps takes no `baseline`, which is a point on one row.
+
+[`slack`](/python/api/slack) says where the room a row does not need goes.
+
 ## Path-aware `by` {#path-aware-by}
 
 `by` accepts a **field name**, a **dotted path string**, a

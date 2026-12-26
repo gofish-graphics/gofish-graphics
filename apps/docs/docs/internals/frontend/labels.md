@@ -464,6 +464,14 @@ box holds it (`placedLabelsBox`, above), not the space's frame.
 
 ## Placement strategies
 
+A `placement` may be a `firstFit` or `bestFit` choice, or a function of the rows
+that returns one. `labelOptionsIn` (`createOperator.ts`) reads it with
+`valueForRows`, for the rows of the labeled mark, so `by` and the per-call form get their keys the same way a
+choice in a mark position does (see
+[Choices](/internals/core/rendering#choices)). The elaborated label remembers the
+decision that placed it, and the choice solver reads the room it takes beside its
+mark from that.
+
 `placement` takes a position string, or a value of the `Placement` family
 (`families/placement.ts`): `Placement.around()`, `Placement.along({ at, side, orient })`,
 `Placement.start()`, `Placement.end()` and `Placement.interior()`. A strategy reads the

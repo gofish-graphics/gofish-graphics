@@ -12,7 +12,6 @@ import {
   FancySize,
   Size,
   centerOf,
-  lockAspect,
   positionOf,
   Transform,
 } from "../dims";
@@ -98,19 +97,14 @@ export const Ellipse = ({
         ),
       layout: (size, scales, children) => {
         const [wSize, hSize] = [node.fixedSize(0), node.fixedSize(1)];
-        const [w, h] = lockAspect(
-          [
-            isValue(wSize)
-              ? getValue(wSize)! * scales[0]?.sigma!
-              : (wSize ?? size[0]),
-            isValue(hSize)
-              ? getValue(hSize)! * scales[1]?.sigma!
-              : (hSize ?? size[1]),
-          ],
-          aspectRatio,
-          [dims[0], dims[1]],
-          (axis) => node.measuredIn(axis)
-        );
+        const [w, h] = node.heldSize([
+          isValue(wSize)
+            ? getValue(wSize)! * scales[0]?.sigma!
+            : (wSize ?? size[0]),
+          isValue(hSize)
+            ? getValue(hSize)! * scales[1]?.sigma!
+            : (hSize ?? size[1]),
+        ]);
 
         const x = positionOf(dims[0], posFn(scales[0]?.map), w / 2);
         const y = positionOf(dims[1], posFn(scales[1]?.map), h / 2);

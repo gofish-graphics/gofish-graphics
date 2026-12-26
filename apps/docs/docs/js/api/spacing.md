@@ -25,7 +25,8 @@ spread({ dir, spacing: gap }); // the same as Spacing.box(gap)
 
 A bare amount is `Spacing.box(amount)`: `spacing: 8` and
 `spacing: Spacing.box(8)` lay the children out the same way. The amount is a
-number of pixels, `percent(n)`, or `fr(k)`, in both members.
+number of pixels, `percent(n)`, `fr(k)`, or `atLeast(n)`, a
+[loose gap](/js/api/core/lengths#at-least), in both members.
 
 A spacing is a plain object, `{ kind, ...params }`, of type
 `Spacing.Spacing`, for example `{ kind: "pitch", distance: 36, at: "baseline" }`.

@@ -21,6 +21,7 @@ import { spaceSteps, spaceTitle, spaceUnit } from "../underlyingSpace";
 import { ticksIn } from "../steps";
 import type { MarkChild } from "../types";
 import type { Straightline } from "../choice/firstFit";
+import { applyWraps, placeInTree } from "../choice/wrap";
 import { width } from "../../util/interval";
 import { fmtNum } from "../elaborationUtils";
 import { orientSide, wrapperDirection } from "../axisDirection";
@@ -283,6 +284,11 @@ export async function makeGuides(args: {
       node = await underTitle(title, node, top);
     }
     node.parent = owner;
+    await applyWraps(
+      node,
+      root.getRenderSession(),
+      `legend ${blocks.length} ${placeInTree(owner)}`
+    );
     await expandLateNodes(node, context);
     blocks.push({ owner, node, block });
   }
