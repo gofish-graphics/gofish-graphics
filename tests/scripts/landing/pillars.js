@@ -1,6 +1,7 @@
 // Miniatures for the three ways of thinking about a graphic.
 import {
   chart,
+  circle,
   layer,
   rect,
   polygon,
@@ -27,6 +28,9 @@ const label = (value, cx, cy, size = 15, fill = ink) =>
   text({ cx, cy, text: value, font: { size }, fill });
 const poly = (points, fill, stroke = "none", strokeWidth = 0) =>
   polygon({ points, fill, stroke, strokeWidth });
+// A straight line: a polygon closes its path, so it goes out and back.
+const segment = (a, b, stroke, strokeWidth) =>
+  poly([a, b, a], "none", stroke, strokeWidth);
 const group = (svg, attrs = {}) => {
   const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
   for (const [key, val] of Object.entries(attrs)) g.setAttribute(key, val);
@@ -165,21 +169,12 @@ async function layout() {
   };
 }
 async function safety() {
-  // Morning and afternoon temperatures can be compared but not added.
+  // Temperatures can be compared but not added, and 0°C is not "no temperature",
+  // so the repair shows them as positions on an axis instead of bars.
   const slash = (x, y, x2, y2) =>
     [7, 4].map((strokeWidth, i) =>
-      poly(
-        [
-          [x, y],
-          [x2, y2],
-          [x, y],
-        ],
-        "none",
-        i ? "#d23e30" : "#fffaf0",
-        strokeWidth
-      )
+      segment([x, y], [x2, y2], i ? "#d23e30" : "#fffaf0", strokeWidth)
     );
-  // Keep both readings at the same scale before and after the repair.
   const readings = [
     { time: "8 am", value: 12, fill: blue },
     { time: "2 pm", value: 24, fill: ochre },
@@ -198,24 +193,28 @@ async function safety() {
     ]),
     ...slash(68, 92, 184, 6)
   );
-  const grouped = await picture(
+  const x = (i) => 98 + i * 70;
+  const y = (value) => 82 - (value - 8) * 3.4;
+  const line = await picture(
+    ...[10, 20].flatMap((value) => [
+      bar(58, y(value) - 0.5, 136, 1, "#d5cbb9"),
+      label(value + "°", 45, y(value), 11),
+    ]),
     bar(58, 82, 136, 1.8),
-    ...readings.flatMap(({ time, value, fill }, i) => {
-      const cx = 94 + i * 64;
-      return [
-        bar(cx - 26, 82 - 2 * value, 52, 2 * value, fill),
-        label(
-          value + "°C",
-          cx,
-          70 - 2 * value,
-          16,
-          autoLabelColorForStyle({ fill }, false)
-        ),
-        label(time, cx, 93, 13),
-      ];
-    })
+    segment(...readings.map(({ value }, i) => [x(i), y(value)]), ink, 2.5),
+    ...readings.flatMap(({ time, value, fill }, i) => [
+      circle({ cx: x(i), cy: y(value), r: 5.5, fill }),
+      label(
+        value + "°C",
+        x(i) - 12,
+        y(value) - 15,
+        16,
+        autoLabelColorForStyle({ fill }, false)
+      ),
+      label(time, x(i), 93, 13),
+    ])
   );
-  return [stacked, grouped].map((svg) => svg.innerHTML);
+  return [stacked, line].map((svg) => svg.innerHTML);
 }
 window.render = async () => ({
   "composition.svg": await compose(),

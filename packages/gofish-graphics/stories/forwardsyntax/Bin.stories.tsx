@@ -5,6 +5,8 @@ import {
   chart,
   rect,
   field,
+  layer,
+  scatter,
   spread,
   stack,
   partition,
@@ -439,18 +441,29 @@ export const WeekdayTemperature: StoryObj<Args> = {
     gallery: {
       title: "Seattle Highs by Day of the Week",
       description:
-        "Seattle's average daily high temperature on each day of the week from 2012 to 2015, with every Monday of four years pooled into one Monday bar.",
+        "Seattle's daily high temperatures from 2012 to 2015 by day of the week, one thin line per day, with a dark line at each weekday's average.",
     },
   },
   render: (args: Args) => {
     const container = initializeContainer();
-    chart(typed(weather, { values: { date: Unit.time() } }), {
-      axes: true,
-      w: args.w,
-      h: args.h,
-    })
+    chart(
+      typed(weather, {
+        values: {
+          date: Unit.time(),
+          temp_max: { name: "Max temperature", unit: Unit("°C") },
+        },
+      }),
+      { axes: true, w: args.w, h: args.h }
+    )
       .flow(spread({ by: field("date").bin(Calendar.weekday), dir: "x" }))
-      .mark(rect({ h: field("temp_max").mean(), fill: "steelblue" }))
+      .mark(
+        layer([
+          chart()
+            .flow(scatter({ y: "temp_max" }))
+            .mark(rect({ h: 1, fill: "steelblue", opacity: 0.25 })),
+          rect({ cy: field("temp_max").mean(), h: 3, fill: "#333" }),
+        ])
+      )
       .render(container);
     return container;
   },
