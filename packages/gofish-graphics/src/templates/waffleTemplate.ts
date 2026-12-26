@@ -19,12 +19,12 @@ export const waffleTemplate = (
   spreadXTemplate(
     data,
     {
-      spacing: 0,
+      spacing: options.x.spacing,
       groupBy: { field: options.x.field, sort: options.x.sort },
     },
     (d) =>
       spreadY(
-        { spacing: 0, alignment: "start" },
+        { spacing: options.spacing, alignment: "start" },
         _(d)
           .sortBy(
             (d) =>
@@ -33,7 +33,7 @@ export const waffleTemplate = (
           .chunk(options.chunkSize)
           .map((row) =>
             spreadX(
-              { spacing: 0 },
+              { spacing: options.spacing },
               row.map((d) =>
                 rect({
                   w: options.rectSize,
