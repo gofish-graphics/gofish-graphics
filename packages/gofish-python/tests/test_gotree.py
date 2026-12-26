@@ -138,6 +138,13 @@ class TestTree:
         assert len(links(t)) == 4
         assert "relate" not in space
 
+    def test_deep_chain_serializes(self):
+        data = {"name": "leaf"}
+        for i in range(400):
+            data = {"name": str(i), "children": [data]}
+        doc = tree(data, link="none").to_ir()
+        assert doc["root"]["type"] == "layer"
+
 
 class TestLinks:
     def test_one_line_per_edge_in_breadth_first_order(self):

@@ -906,46 +906,78 @@ class Mark(_Root):
         """The mark's IR, wherever it sits: the root, a mark position, a
         tier of a ``.layer(...)`` chain. ``payload`` collects what ships beside
         the IR (see ``_Payload``)."""
-        # Each `_PendingAccessor` (at any depth) becomes its lambda-id
-        # sentinel, and the payload records its callback.
-        # A mark named inside an option (`enclose`'s `avoiding`) is its IR.
-        serialized_kwargs = _marks_in_options(
-            _wire_options(self.kwargs, self._accessors, payload), payload
-        )
-        if self._children is not None:
-            # Combinator form: emit a nested payload the JS side reconstructs
-            # via the operator's `(opts, marks)` overload.
-            d: dict = {
-                "type": self.mark_type,
-                "__combinator": True,
-                "options": serialized_kwargs,
-                "children": [child.to_dict(payload) for child in self._children],
-            }
-        else:
-            d = {"type": self.mark_type, **serialized_kwargs}
-        if self._labels:
-            # A mark a label avoids (`avoiding=select_all(...)`) is its IR.
-            d["label"] = [_marks_in_options(s, payload) for s in self._labels]
-        # Only RelatableMark carries _relate, but reading via getattr keeps
-        # the base class oblivious to the subclass extension.
-        relate = getattr(self, "_relate", None)
-        if relate is not None:
-            scope, clauses = relate
-            d["relate"] = {
-                "scope": scope,
-                "clauses": [c.to_dict(payload) for c in clauses],
-            }
-        # `@mark`-decorated components flag their output Mark as a
-        # scope boundary so the harness wraps the resolved node in
-        # `node.scope()` — matches JS createMark's behavior.
-        if self._is_scope:
-            d["__scope"] = True
-        # `mark(d, key)`: the mark applied to its input (see `__call__`).
-        if self._datum_set:
-            d["__datum"] = self._datum
-            if self._key is not None:
-                d["__key"] = self._key
-        return self._write_meta(d, payload)
+        # Serialize combinator children with an explicit stack so deeply
+        # nested specs do not hit Python's recursion limit.
+        frames = [[self, 0, None, None, 0]]
+        result = None
+        while frames:
+            frame = frames[-1]
+            mark, stage, d, children, child_index = frame
+            if stage == 0:
+                # Each `_PendingAccessor` (at any depth) becomes its lambda-id
+                # sentinel, and the payload records its callback.
+                # A mark named inside an option (`enclose`'s `avoiding`) is its IR.
+                serialized_kwargs = _marks_in_options(
+                    _wire_options(mark.kwargs, mark._accessors, payload), payload
+                )
+                if mark._children is not None:
+                    # Combinator form: emit a nested payload the JS side reconstructs
+                    # via the operator's `(opts, marks)` overload.
+                    frame[1] = 1
+                    frame[2] = {
+                        "type": mark.mark_type,
+                        "__combinator": True,
+                        "options": serialized_kwargs,
+                        "children": [],
+                    }
+                    frame[3] = mark._children
+                else:
+                    frame[1] = 2
+                    frame[2] = {"type": mark.mark_type, **serialized_kwargs}
+                continue
+
+            if stage == 1:
+                if frame[4] < len(frame[3]):
+                    child = frame[3][frame[4]]
+                    frame[4] += 1
+                    if isinstance(child, Mark) and type(child).to_dict is Mark.to_dict:
+                        frames.append([child, 0, None, None, 0])
+                    else:
+                        d["children"].append(child.to_dict(payload))
+                else:
+                    frame[1] = 2
+                continue
+
+            d = frame[2]
+            if mark._labels:
+                # A mark a label avoids (`avoiding=select_all(...)`) is its IR.
+                d["label"] = [_marks_in_options(s, payload) for s in mark._labels]
+            # Only RelatableMark carries _relate, but reading via getattr keeps
+            # the base class oblivious to the subclass extension.
+            relate = getattr(mark, "_relate", None)
+            if relate is not None:
+                scope, clauses = relate
+                d["relate"] = {
+                    "scope": scope,
+                    "clauses": [c.to_dict(payload) for c in clauses],
+                }
+            # `@mark`-decorated components flag their output Mark as a
+            # scope boundary so the harness wraps the resolved node in
+            # `node.scope()` — matches JS createMark's behavior.
+            if mark._is_scope:
+                d["__scope"] = True
+            # `mark(d, key)`: the mark applied to its input (see `__call__`).
+            if mark._datum_set:
+                d["__datum"] = mark._datum
+                if mark._key is not None:
+                    d["__key"] = mark._key
+            d = mark._write_meta(d, payload)
+            frames.pop()
+            if frames:
+                frames[-1][2]["children"].append(d)
+            else:
+                result = d
+        return result
 
     def render(
         self,
