@@ -22,6 +22,10 @@ chart(data)
   .mark(rect({ h: "value" }));
 ```
 
+When a callback returns a mark, the mark reads fields from the current group.
+For example, `.mark(() => circle({ r: "s" }))` gets the same radius per group
+as `.mark(circle({ r: "s" }))`.
+
 ## Nested chart as a mark
 
 A mark can be a whole nested `chart(...)` — one sub-chart drawn per group (a pie

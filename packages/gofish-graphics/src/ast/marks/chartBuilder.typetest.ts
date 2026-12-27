@@ -12,6 +12,7 @@ import {
   scatter,
   layer,
   rect,
+  circle,
   petal,
   Constraint,
   Coord,
@@ -63,6 +64,12 @@ export function markReturnTypes(rows: Row[]) {
     .mark(rect({ w: 4, h: "count" }));
   expectType<Equal<typeof bars, ChartBuilder<Row[], any[]>>>();
   bars.name("bars");
+  // A callback can return a mark that still needs its group's fields.
+  const points = chart(rows, { coord: Coord.polar() })
+    .flow(scatter({ x: "x", y: "count" }))
+    .mark(() => circle({ r: "x" }));
+  expectType<Equal<typeof points, ChartBuilder<Row[], any[]>>>();
+  points.name("points");
   // A relational mark may fuse into a two-tier layer.
   const path = chart(rows)
     .flow(scatter({ by: "lake", x: "x" }))

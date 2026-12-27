@@ -365,9 +365,13 @@ the partition it sits in: a chart's `.mark(...)` (through the operators of
 its flow, which hand their mark to it), each child of a combinator (`spread`,
 `stack`, `layer`, the compositing operators), and a mark tier of a
 `.layer(...)` chain. It takes the rows and the key beside the child. A mark
-function is called with them, and what it returns is resolved as a root,
-with `NO_ROWS`. A builder is bound to the rows when its own rows are the
-enclosing scope's, by one method on the builders' shared base
+function is called with them. If it returns another mark, that mark is called
+with the same rows and key, so `.mark(() => circle({ r: "s" }))` reads the
+same field as `.mark(circle({ r: "s" }))`. A returned combinator such as
+`layer(rows.map(...))` already has its children. It resolves as a root with
+`NO_ROWS`, as does a returned node or builder. A builder passed directly is
+bound to the rows when its own rows are the enclosing scope's, by one method
+on the builders' shared base
 `RenderableBuilder`: `inScope(rows)` binds the rows when
 `usesPreviousLayerMarks()` is true (an empty `chart()`, or a `.layer(...)`
 chain whose first tier is one, #1181) and is the builder itself otherwise.
