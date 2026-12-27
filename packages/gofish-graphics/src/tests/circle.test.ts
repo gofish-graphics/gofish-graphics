@@ -501,6 +501,32 @@ console.log("# a mark returned by a function reads the scatter group's rows");
   }
 }
 
+console.log("# a callback returning a combinator has already chosen its children");
+{
+  const { scatter, tile, group } = GoFish as any;
+  for (const [name, combine] of [["tile", tile], ["group", group]] as const) {
+    for (const named of [false, true]) {
+      const seen: number[] = [];
+      const child = (input: unknown[]) => {
+        seen.push(input.length);
+        return circle({ r: 3 });
+      };
+      await chart([{ s: 1, y: 1 }, { s: 2, y: 2 }])
+        .flow(scatter({ x: "s", y: "y" }))
+        .mark(() => {
+          const mark = combine({}, [child]);
+          return named ? mark.name("cells") : mark;
+        })
+        .toDisplayList({ w: 200, h: 200 });
+      check(
+        `a returned ${named ? "named " : ""}${name} keeps its root input`,
+        seen.join() === "0,0",
+        JSON.stringify(seen)
+      );
+    }
+  }
+}
+
 console.log("# #972: a glyph size is a scale of its own");
 {
   const { scatter, partition, Binning, Coord } = GoFish as any;

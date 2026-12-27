@@ -94,6 +94,9 @@ into N pieces, followed by a fan-in back to a single node:
 The combinator form skips `split` entirely — the user already supplied the
 array of marks. The factory loops over them, applies each to the shared
 datum, and hands the resulting nodes to the same `combine` step.
+The factory records the combinator in `combinators` even when it has no
+wire form. Modifiers carry that membership forward, so a callback returning
+`tile(..., children).name("tiles")` keeps the same scope as a bare tile.
 
 ## 3. Anatomy of a `createOperator` call
 

@@ -14,7 +14,6 @@
 import { GoFishNode } from "../_node";
 import { GoFishRef } from "../_ref";
 import { RelateOperand } from "../constraints/relate";
-import { wireOf } from "../wire";
 import { isToken } from "../createName";
 import type { Mark, MarkChild } from "../types";
 import {
@@ -284,6 +283,10 @@ function isChartPipeline(raw: unknown): raw is ChartPipeline {
  */
 export const NO_ROWS: never[] = Object.freeze([]) as unknown as never[];
 
+/** Combinators already have children. Their scope is independent of whether
+ *  they have a wire form (e.g. tile has none). */
+export const combinators = new WeakSet<object>();
+
 /** The datum of a node a mark built from input `d`: `d`, or none when `d` is
  *  {@link NO_ROWS}. */
 export const datumOfInput = <T>(d: T[]): T[] | undefined =>
@@ -374,7 +377,7 @@ export async function resolveMarkResult(
     // A returned mark still reads its channels from this group's rows. A
     // combinator such as layer(rows.map(...)) already has its children and
     // must not bind the rows again (they may contain refs to those children).
-    return typeof result === "function" && !wireOf(result)?.__combinator
+    return typeof result === "function" && !combinators.has(result)
       ? resolveMarkResult(result, layerContext, rows, key)
       : resolveMarkResult(result, layerContext);
   }

@@ -38,6 +38,7 @@ import { GoFishNode } from "../_node";
 import { Mark, MarkChild, Operator } from "../types";
 import {
   callMark,
+  combinators,
   datumOfInput,
   layerKey,
   LayerContext,
@@ -299,7 +300,12 @@ export function forwardInputsResolver<M>(
     const resolved = await Promise.all(
       inner.map((m, i) => resolvers[i]?.(own) ?? m)
     );
-    return withMarkKind(rebuild(resolved), getMarkKind(mark as Mark<any>));
+    const built = withMarkKind(
+      rebuild(resolved),
+      getMarkKind(mark as Mark<any>)
+    );
+    if (combinators.has(mark as object)) combinators.add(built);
+    return built;
   };
   return mark;
 }
@@ -377,6 +383,7 @@ function modifierMethod(
     // still stands in `.flow(...)`; then let the modifier stamp its own
     // metadata.
     withMarkKind(wrapped, getMarkKind(base));
+    if (combinators.has(base)) combinators.add(wrapped);
     withFlowStep(wrapped, isFlowStep(base));
     // Preserve the blank-fusion descriptor (see chart.ts's
     // `tagRelationalFusable`) through `.name()`/`.label()`/`.zOrder()`
@@ -413,6 +420,7 @@ export function translateMark<T>(
     return positionNode(opts, [node]);
   };
   withMarkKind(wrapped, getMarkKind(base));
+  if (combinators.has(base)) combinators.add(wrapped);
   withFlowStep(wrapped, isFlowStep(base));
   forwardInputsResolver(wrapped, [base], ([m]) =>
     translateMark(m as Mark<T>, opts)
@@ -999,6 +1007,7 @@ export function tagCombinator<M extends object>(
   children: unknown
 ): M {
   withWire(mark, { type, opts, __combinator: true, children });
+  combinators.add(mark);
   return mark;
 }
 
@@ -1457,6 +1466,8 @@ export function createOperator<Datum, Options extends Record<string, any>>(
           opts as Record<string, unknown>
         );
         tagCombinator(combinator, cfg.serialize, opts, marks);
+      } else {
+        combinators.add(combinator);
       }
       return combinator;
     }
