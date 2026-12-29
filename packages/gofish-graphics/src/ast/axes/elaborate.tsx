@@ -483,13 +483,9 @@ function elaborateContinuousAxis(
   // out; `thinTicks` paints one step's.
   const byStep = [
     ticksIn(niceMin, niceMax, ticks.count, steps),
-    // TODO: an axis with steps of its own (degrees) does not thin: its ladder
-    // would climb those steps.
-    ...(steps === undefined
-      ? tickLadder(niceMin, niceMax, ticks.count)
-          .slice(1)
-          .map((step) => ticksAtStep(niceMin, niceMax, step))
-      : []),
+    ...tickLadder(niceMin, niceMax, ticks.count, steps)
+      .slice(1)
+      .map((step) => ticksAtStep(niceMin, niceMax, step)),
   ];
   const tickValues = [...new Set(byStep.flat())];
   const nodes = new Map(tickValues.map((v): [number, GoFishNode[]] => [v, []]));

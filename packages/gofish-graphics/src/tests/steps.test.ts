@@ -100,11 +100,11 @@ async function plainAxis() {
     { lat: -62, v: 1 },
     { lat: 71, v: 2 },
   ];
-  const draw = (values?: Record<string, object>) =>
+  const draw = (values?: Record<string, object>, h = 400) =>
     chart(typed(rows, { values }))
       .flow(scatter({ x: "v", y: "lat" }))
       .mark(circle({ r: 3 }))
-      .toDisplayList({ w: 300, h: 400 });
+      .toDisplayList({ w: 300, h });
   const plain = textsOf(await draw());
   const inDegrees = textsOf(await draw({ lat: { HasUnit: DEGREE } }));
   check(
@@ -120,9 +120,30 @@ async function plainAxis() {
       !inDegrees.includes("20"),
     inDegrees
   );
+  const short = textsOf(await draw({ lat: { HasUnit: DEGREE } }, 100));
+  check(
+    "a short degree axis thins its labels to 45 degrees",
+    ["-45", "0", "45"].every((t) => short.includes(t)) &&
+      !["-75", "-60", "-30", "-15", "15", "30", "60", "75"].some((t) =>
+        short.includes(t)
+      ),
+    short
+  );
 }
 
 function ladder() {
+  check(
+    "the degree ladder climbs the unit's steps while two ticks still fit",
+    same(tickLadder(-75, 75, 10, DEGREE.steps), [15, 30, 45])
+  );
+  check(
+    "the degree ladder crosses from decimal steps into whole degrees",
+    same(tickLadder(0, 3, 10, DEGREE.steps), [0.2, 0.5, 1, 2])
+  );
+  check(
+    "above the last degree step the ladder climbs multiples of 90",
+    same(tickLadder(0, 900, 10, DEGREE.steps), [90, 180, 450, 900])
+  );
   check(
     "the ladder starts at d3's step and climbs 1, 2, 5",
     same(tickLadder(0, 70, 10), [5, 10, 20, 50])
