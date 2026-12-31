@@ -82,19 +82,35 @@ export function ticksAtStep(lo: number, hi: number, step: number): number[] {
   return out;
 }
 
+/** The next coarser step, following the same scale as `unitStep`. */
+function nextStep(step: number, steps?: readonly number[]): number {
+  // d3's one tick over twice a decimal step is the next step.
+  if (!steps?.length) return tickStep(0, 2 * step, 1);
+  if (step < steps[0]) return Math.min(tickStep(0, 2 * step, 1), steps[0]);
+  const next = steps.find((s) => s > step);
+  if (next !== undefined) return next;
+  const last = steps[steps.length - 1];
+  return last * tickStep(0, 2 * (step / last), 1);
+}
+
 /**
- * The decimal steps a numeric axis over `[lo, hi]` may tick at, densest
- * first: the step d3 takes for `count` ticks, then each next step of 1, 2
- * and 5 times a power of ten, while at least two ticks fall in `[lo, hi]`.
+ * The steps a numeric axis over `[lo, hi]` may tick at, densest first:
+ * the step `ticksIn` takes for `count` ticks, then each coarser step of
+ * the unit or decimal scale while at least two ticks fall in `[lo, hi]`.
  * The axis's range stays as it is: a coarser step draws fewer of the ticks
  * in it, and the marks do not move.
  */
-export function tickLadder(lo: number, hi: number, count: number): number[] {
-  const first = tickStep(lo, hi, count);
+export function tickLadder(
+  lo: number,
+  hi: number,
+  count: number,
+  steps?: readonly number[]
+): number[] {
+  const first =
+    (steps && unitStep(lo, hi, count, steps)) ?? tickStep(lo, hi, count);
   if (!(first > 0) || !Number.isFinite(first)) return [];
   const out: number[] = [first];
-  // d3's one tick over twice a step is the next step.
-  for (let s = tickStep(0, 2 * first, 1); ; s = tickStep(0, 2 * s, 1)) {
+  for (let s = nextStep(first, steps); ; s = nextStep(s, steps)) {
     if (ticksAtStep(lo, hi, s).length < 2) return out;
     out.push(s);
   }

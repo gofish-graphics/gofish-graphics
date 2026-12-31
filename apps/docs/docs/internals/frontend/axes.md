@@ -369,9 +369,11 @@ per-level array is an error.
 ### Tick steps
 
 A numeric axis draws the densest of its steps whose labels do not overlap.
-The steps are a 1-2-5 ladder from the axis's usual step (`tickLadder` in
-`steps.ts`): the usual step, then each coarser one that leaves at least two
-ticks. This is not a choice of the render, because it needs no second layout.
+The ladder (`tickLadder` in `steps.ts`) starts at the axis's usual step and
+climbs each coarser step that leaves at least two ticks. It follows the
+[steps of the unit](#steps-of-a-unit) when it has its own, and the 1-2-5
+ladder otherwise. A short axis in degrees can therefore go from 15 degrees
+to 30 or 45. Thinning needs no second layout.
 A tick label takes no room between the marks, so the axis lays out the ticks
 of every step at once. After the layout, `thinTicks` (`axes/thinTicks.ts`)
 reads each tick label's box where it landed, finds the first step whose
@@ -386,8 +388,7 @@ axis and not its twin. When no step clears, the coarsest is drawn.
 Each axis elaborated in the render has its own `TickRow` on the session, so
 panels with their own ranges take their steps apart. A coord's guides
 (`axes/coordGuides.tsx`) are not thinned: they draw their grid lines and their
-labels from one list of ticks. Nor is an axis whose unit has steps of its own,
-such as degrees, or a time axis.
+labels from one list of ticks. Time axes also keep their own ticks.
 
 **Tagging and reading labels.** Axis elaboration tags every tick and category
 label `Text` with `axisLabel = { dim, kind, depth }` (`kind` is
