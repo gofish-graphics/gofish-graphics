@@ -4,16 +4,13 @@ import { GoFishAST } from "./_ast";
 import type { LayerContext } from "./marks/markResult";
 import type { FirstFit } from "./choice/firstFit";
 
-/** Optional third argument: when provided by ChartBuilder.resolve(), named marks register each produced node/datum here. */
+/** A returned mark takes the same group and key. The optional third argument
+ *  is where named marks register each node/datum during ChartBuilder.resolve(). */
 export type Mark<T> = (
   d: T,
   key?: string | number,
   layerContext?: LayerContext
-) =>
-  | GoFishAST
-  | Promise<GoFishAST>
-  | (() => GoFishAST | Promise<GoFishAST>)
-  | ChartBuilder<any, any>;
+) => GoFishAST | Promise<GoFishAST> | Mark<T> | ChartBuilder<any, any>;
 
 /**
  * One child of a combinator (`spread(opts, [...])`, `layer([...])`,

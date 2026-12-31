@@ -283,6 +283,10 @@ function isChartPipeline(raw: unknown): raw is ChartPipeline {
  */
 export const NO_ROWS: never[] = Object.freeze([]) as unknown as never[];
 
+/** Combinators already have children. Their scope is independent of whether
+ *  they have a wire form (e.g. tile has none). */
+export const combinators = new WeakSet<object>();
+
 /** The datum of a node a mark built from input `d`: `d`, or none when `d` is
  *  {@link NO_ROWS}. */
 export const datumOfInput = <T>(d: T[]): T[] | undefined =>
@@ -326,8 +330,8 @@ export function callMark(
  * (`spread`, `stack`, `layer`, ...), a tier of a `.layer(...)` chain. A mark
  * function is called with the rows; a chart or chain (`ChartPipeline`) binds
  * them when it is an empty scope (`RenderableBuilder.inScope`); a node is
- * itself. What a mark function returns is resolved as a root: with
- * {@link NO_ROWS}, the rows of no partition.
+ * itself. A function returning a mark forwards the partition to it. A node,
+ * chart or explicit composition returned by a function resolves as a root.
  */
 export async function resolveMarkResult(
   raw: MarkChild,
@@ -368,14 +372,15 @@ export async function resolveMarkResult(
   // layer context, so a `.name(...)` inside it is findable from outside.
   if (isChartPipeline(raw))
     return raw.inScope(rows).withLayerContext(layerContext).resolve();
-  if (typeof raw === "function")
-    return resolveMarkResult(
-      // Pass layerContext through so mark wrappers (e.g. .name(...)) that
-      // need to register into the layer context still see it when invoked
-      // here.
-      callMark(raw as Mark<any>, rows, key, layerContext),
-      layerContext
-    );
+  if (typeof raw === "function") {
+    const result = await callMark(raw as Mark<any>, rows, key, layerContext);
+    // A returned mark still reads its channels from this group's rows. A
+    // combinator such as layer(rows.map(...)) already has its children and
+    // must not bind the rows again (they may contain refs to those children).
+    return typeof result === "function" && !combinators.has(result)
+      ? resolveMarkResult(result, layerContext, rows, key)
+      : resolveMarkResult(result, layerContext);
+  }
   // A ref in a spec is a value. A tree laid out before may be the one that is
   // drawn, so a later build places a copy and leaves that tree its own.
   if (raw instanceof GoFishRef)

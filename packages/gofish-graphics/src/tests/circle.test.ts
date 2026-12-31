@@ -471,6 +471,62 @@ console.log("# #1087: rect's aspect lock follows the same rules as circle's");
   }
 }
 
+console.log("# a mark returned by a function reads the scatter group's rows");
+{
+  const { scatter, Coord } = GoFish as any;
+  const rows = [
+    { s: 1, y: 1 },
+    { s: 2, y: 2 },
+    { s: 3, y: 3 },
+  ];
+  // The radius shares the x axis's field. Losing the row makes the radius
+  // zero and changes the room the coordinate transform leaves for each dot.
+  for (const coord of ["polar", "clock", "wavy"]) {
+    const draw = async (mark: unknown) =>
+      ellipsesOf(
+        await chart(rows, { coord: Coord[coord]() })
+          .flow(scatter({ x: "s", y: "y" }))
+          .mark(mark)
+          .toDisplayList({ w: 200, h: 200 })
+      );
+    const direct = await draw(circle({ r: "s" }));
+    const returned = await draw(() => circle({ r: "s" }));
+    check(
+      `${coord}: a returned circle has the same centers and radii as a direct circle`,
+      direct.length === rows.length &&
+        direct.every((d) => d.rx > 0) &&
+        JSON.stringify(returned) === JSON.stringify(direct),
+      JSON.stringify({ direct, returned })
+    );
+  }
+}
+
+console.log("# a callback returning a combinator has already chosen its children");
+{
+  const { scatter, tile, group } = GoFish as any;
+  for (const [name, combine] of [["tile", tile], ["group", group]] as const) {
+    for (const named of [false, true]) {
+      const seen: number[] = [];
+      const child = (input: unknown[]) => {
+        seen.push(input.length);
+        return circle({ r: 3 });
+      };
+      await chart([{ s: 1, y: 1 }, { s: 2, y: 2 }])
+        .flow(scatter({ x: "s", y: "y" }))
+        .mark(() => {
+          const mark = combine({}, [child]);
+          return named ? mark.name("cells") : mark;
+        })
+        .toDisplayList({ w: 200, h: 200 });
+      check(
+        `a returned ${named ? "named " : ""}${name} keeps its root input`,
+        seen.join() === "0,0",
+        JSON.stringify(seen)
+      );
+    }
+  }
+}
+
 console.log("# #972: a glyph size is a scale of its own");
 {
   const { scatter, partition, Binning, Coord } = GoFish as any;
