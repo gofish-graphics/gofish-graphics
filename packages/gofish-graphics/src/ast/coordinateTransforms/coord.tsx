@@ -16,6 +16,7 @@ import {
   type SpaceDeclaration,
 } from "../dims";
 import {
+  DEFAULT_CANVAS_SIZE,
   lengthIn,
   rejectLength,
   type Length,
@@ -739,12 +740,17 @@ export const coord = createNodeOperator(
             node.fixedSize(0) !== undefined,
             node.fixedSize(1) !== undefined,
           ];
-          const origW =
+          const rawW =
             computeSize(node.fixedSize(0), scales?.[0]?.sigma ?? 1, size[0]) ??
             size[0];
-          const origH =
+          const rawH =
             computeSize(node.fixedSize(1), scales?.[1]?.sigma ?? 1, size[1]) ??
             size[1];
+          // Root hands UNSIZED (NaN) on axes whose root claim maps no domain
+          // (such as a coord space with no explicit w/h). Fall back to
+          // DEFAULT_CANVAS_SIZE so fitted and polar spaces keep a finite box.
+          const origW = Number.isFinite(rawW) ? rawW : DEFAULT_CANVAS_SIZE;
+          const origH = Number.isFinite(rawH) ? rawH : DEFAULT_CANVAS_SIZE;
           // The interior the claim fit at this room, or a fresh fit.
           const ready = claimed;
           claimed = undefined;
