@@ -8,7 +8,11 @@
 
 // Type-only (erased) so no runtime cycle with solver/scopes.ts, which imports
 // RenderSession from here.
-import type { Straightline } from "./choice/firstFit";
+import type { Cost } from "./choice/cost";
+import type { WrapRequest } from "./choice/wrap";
+import type { ChosenLabel } from "./choice/chosenLabel";
+import type { Arrangement, Fit } from "./choice/finishedCost";
+import type { Decision, Straightline } from "./choice/firstFit";
 import type { TickRow } from "./axes/thinTicks";
 import type { ScopeRegistry } from "./solver/scopes";
 import type { LateBuild } from "./legends/domainSource";
@@ -58,9 +62,14 @@ import {
   type SpaceDeclaration,
   type AxisScopeHook,
   type OwnDims,
+  type Place,
   type AspectLock,
   type Interval,
+  followedSize,
+  lockAspect,
+  type OwnSize,
   sizeForType,
+  sizesCompare,
 } from "./dims";
 import {
   axesEnabled,
@@ -228,6 +237,7 @@ import {
   checkLabelOptions,
   type LabelAccessor,
   type LabelOptions,
+  type NodeLabelOptions,
   type LabelPlacement,
   type LabelSpec,
 } from "./labels/labelPlacement";
@@ -650,6 +660,13 @@ export type RenderSession = {
   /** The ticks of each numeric axis elaborated in this render, thinned once
    *  the layout has placed them (`axes/thinTicks.ts`). */
   tickRows?: TickRow[];
+  /** What the render root's content claims on x and y, and the scale it was
+   *  laid out at, which a cost reads (`choice/finishedCost.ts`). */
+  rootFit?: readonly [Fit | undefined, Fit | undefined];
+  /** The nodes whose parts wrap, once in rows (`choice/wrap.ts`). */
+  wraps?: GoFishNode[];
+  /** The labels whose placement a choice decided (`choice/chosenLabel.ts`). */
+  chosenLabels?: ChosenLabel[];
   /** The render's union-find of unknown units (measure.ts): the unit
    *  variable of each quantity and what it is bound to, for the whole
    *  figure. Created on first use by the type walk
@@ -746,6 +763,10 @@ type ClaimMemo = {
   /** Per axis, whether its claim is one share of the scope around it, a σ
    *  weight ({@link GoFishNode.isShare}); set with its claim. */
   shares?: [boolean, boolean];
+  /** {@link GoFishNode.isRigidShare}, once read. */
+  rigid?: boolean;
+  /** `GoFishNode.tiesScale`, once read. */
+  tiesScale?: boolean;
   /** Per axis, its claim where it takes its range from the siblings it
    *  owns a scale across ({@link GoFishNode.rangeOf}); set with its
    *  claim. */
@@ -797,9 +818,9 @@ export type ClaimWalk = {
    *  A node deep inside it that a ref or
    *  a label reads lands where the plans compose (`planPlacement`). */
   plan: (axis: 0 | 1) => LayerPlan | undefined;
-  /** The literal pixel its own start places it at in its parent on `axis`
-   *  (undefined for none: its parent places it). */
-  literalStart: (axis: 0 | 1) => number | undefined;
+  /** Where its own position puts it in its parent on `axis` (undefined for
+   *  none: its parent places it). */
+  place: (axis: 0 | 1) => Place | undefined;
   /** How it seats its children, read by the placement walk through it
    *  (`planPlacement`): per axis, by child index (`indexOfChild`), the
    *  constraints that act on it there, and the literal seats its
@@ -1661,8 +1682,13 @@ export class GoFishNode {
   /** Set on a tick or category label `Text` made by axis elaboration: the
    *  axis it belongs to (`dim`), and whether it labels categories or
    *  continuous ticks (`kind`).
-   *  The check of a laid-out result reads them (`choice/score.ts`). */
-  public axisLabel?: Pick<LabelRow, "dim" | "kind">;
+   *  What a laid-out result costs reads them (`choice/score.ts`). */
+  public axisLabel?: Pick<LabelRow, "dim" | "kind"> & {
+    /** The least distance from the next label of its axis. */
+    spacing?: number;
+    /** Of one that wraps: the room it has along its axis, once laid out. */
+    room?: () => number;
+  };
   /** Per axis, whether this node reads its place there from refs (an
    *  ordinal axis's label span, which lies along the slots it spans): where
    *  it lands only layout knows, so it is ink there. It draws its box, but
@@ -1747,6 +1773,20 @@ export class GoFishNode {
    *  does where it has a size of its own; a coordinate space does on both
    *  axes, as its room is its own coordinates. */
   public ownsScopeOn?: (axis: 0 | 1) => boolean;
+  /** The decisions whose alternatives this node is, the outermost first: a
+   *  choice in a mark position resolved to it (`resolveMarkResult`). */
+  public chosenBy?: Decision[];
+  /** Set on a node whose parts wrap (`choice/wrap.ts`). */
+  public wrapRequest?: WrapRequest;
+  /** Set on a spread: how it reads in rows, which a cost charges for
+   *  (`choice/finishedCost.ts`). */
+  public arrangement?: Arrangement;
+  /** Set on a text whose size is `fr`: the size it found, once measured. */
+  public textScale?: number;
+  /** Set on the box of a chart or a layer: a box a cost charges for
+   *  (`choice/cost.ts`). `solve` names the solve it is the root of, if it is
+   *  the root of one (`Straightline.solving`), and `minimize` is what is best in it. */
+  public costBox?: { solve?: string; minimize?: Cost };
   /** Set on a ROOT node by the surface that built it (a chart builder, a
    *  mark, or a component thunk): the straightline spec it was built as
    *  (`choice/firstFit.ts`), and how to build the chart again, fresh and
@@ -2553,7 +2593,7 @@ export class GoFishNode {
         return "glyph";
       // A size an aspect lock derives from a length of the other axis, where
       // a datum in another unit places the node, claims nothing there.
-      return this.aspectLock?.derived(axis) === true &&
+      return this.followsSize(axis) &&
         (this.placedElsewhere(axis, unit) || this.sizedInPixels(axis))
         ? "follows"
         : "length";
@@ -2566,9 +2606,7 @@ export class GoFishNode {
    *  given on the other axis. Undefined where its size there is no data
    *  value in a unit (a literal, a length, none). */
   private ownSizeUnit(axis: 0 | 1): UnitVar | undefined {
-    const size = this.aspectLock?.derived(axis)
-      ? sizeForType(this.ownDims?.[1 - axis]?.size)
-      : sizeForType(this.ownDims?.[axis]?.size);
+    const size = sizeForType(this.statedSize(axis));
     if (!isValue(size)) return undefined;
     const q = getQuantity(size);
     return q === undefined ? undefined : unitOf(q);
@@ -2616,10 +2654,10 @@ export class GoFishNode {
       const i = p?.indexOfChild(n);
       if (p === undefined || i === undefined) return undefined;
       const plan = p.sharing();
-      if (plan.datumPlaced?.[axis].has(i) === true)
-        return { parent: p, index: i, datum: plan.datumPlaced[axis].get(i) };
+      if (p.placesByDatum(i, axis))
+        return { parent: p, index: i, datum: plan.datumPlaced![axis].get(i) };
       if (childRole(plan, i, axis) !== "shared") return undefined;
-      if (p._space !== undefined || p.ownDims?.[axis]?.size !== undefined)
+      if (p._space !== undefined || p.statedSize(axis) !== undefined)
         return undefined;
       if (unit !== undefined && ownsUnit(p._scales, unit)) return undefined;
       n = p;
@@ -2659,7 +2697,7 @@ export class GoFishNode {
    *  unit. A unit its scope holds already needs no such test. */
   public seedGlyphUnits(byScope: Map<GoFishNode, UnitVar[]>): void {
     for (const axis of [0, 1] as const) {
-      if (this.aspectLock?.derived(axis) === true) continue;
+      if (this.followsSize(axis)) continue;
       const unit = this.ownSizeUnit(axis);
       if (unit === undefined) continue;
       const scope = this.scaleScopeOf(unit);
@@ -3126,6 +3164,7 @@ export class GoFishNode {
     // (`warnFlexibleSizes`).
     const scopePlot: Size<Extent | undefined | null> = [null, null];
     const shares: [boolean, boolean] = [false, false];
+    const rigid = this.isRigidShare();
     const ranges: Size<Extent | undefined> = [undefined, undefined];
     this._claimMemo.fills = ([0, 1] as const).map((dim) => {
       const own = this.ownsScope(dim);
@@ -3145,17 +3184,16 @@ export class GoFishNode {
               this.widenToDomain(dim, this.scopeSpace(dim), claim)
             )
           : undefined;
-      if (scope) extent[dim] = undefined;
-      // The scope the node's own claim is in: the one around it, for a
-      // scope of its own.
-      const sharesScope = !(scope ? this.parent! : this)
-        .scopeOf(dim)
-        .carriesData(dim);
+      // What a datum places is a box of that datum to its parent, whose claim
+      // is that datum's, not its content's.
+      if (scope)
+        extent[dim] = this.ownDatum(dim)
+          ? impliedExtent(spaces[dim])
+          : undefined;
       if (
         fills &&
         extent[dim] === undefined &&
-        this.inShare(dim) &&
-        (sharesScope || this.inSlot(dim))
+        (rigid || this.claimsShare(dim))
       ) {
         const weight =
           (this.shareOf(dim) as Pwl.Affine | undefined) ?? Pwl.SIGMA;
@@ -3171,11 +3209,11 @@ export class GoFishNode {
         const range =
           fills && forms !== undefined ? this.rangeOf(dim) : undefined;
         const around = range && aroundPlot(forms!, range);
-        extent[dim] = around?.whole;
-        scopePlot[dim] = around?.plot;
+        extent[dim] = around?.whole ?? extent[dim];
+        scopePlot[dim] = around?.plot ?? extent[dim];
         ranges[dim] = around?.whole;
       }
-      return fills;
+      return fills && !rigid;
     }) as [boolean, boolean];
     this._claimMemo.shares = shares;
     this._claimMemo.ranges = ranges;
@@ -3183,6 +3221,7 @@ export class GoFishNode {
     // room: it fills, or it has no scope of its own and some child reads
     // the room it hands that child.
     this._claimMemo.reads = ([0, 1] as const).map((dim) => {
+      if (rigid) return false;
       if (this.children.length === 0) return this._claimMemo.fills![dim];
       const own = this.ownsScope(dim);
       return (
@@ -3262,15 +3301,25 @@ export class GoFishNode {
    *  scope ({@link isScope}). A node in no slot (a rule laid over a bar
    *  chart) is given the whole room of what holds it, and a node its parent
    *  gives a room ({@link givenRoom}: a region's cell, a `tile` cell) is
-   *  given that room. */
-  private inShare(axis: 0 | 1): boolean {
-    for (let n: GoFishNode | undefined = this; n !== undefined; ) {
+   *  given that room. An `fr` with an aspect lock (`locked`) does not fill a
+   *  room, so it is a share wherever it is given none. */
+  private inShare(axis: 0 | 1, locked = false): boolean {
+    for (let n: GoFishNode = this; ; n = n.parent) {
       if (n.givenRoom(axis)) return false;
       if (n.inSlot(axis)) return true;
-      n = n.parent;
-      if (n?.isScope(axis) === true) return false;
+      if (n.parent === undefined || n.parent.isScope(axis)) return locked;
     }
-    return false;
+  }
+
+  /** Whether this node claims a share of its scope on `axis` where it has no
+   *  other size there. */
+  private claimsShare(axis: 0 | 1, locked = false): boolean {
+    if (!this.inShare(axis, locked)) return false;
+    if (this.inSlot(axis)) return true;
+    // The scope its own claim is in: the one around it, for a scope of its
+    // own.
+    const own = !this.ownsScope(axis) && this.isScope(axis);
+    return (own ? this.parent! : this).sharesRoom(axis);
   }
 
   /** Whether this node's parent gives it its room on `axis`, from outside
@@ -3332,6 +3381,99 @@ export class GoFishNode {
     return scope;
   }
 
+  /** Whether its size is `kσ` on both axes, whatever room is left: an `fr`
+   *  with an aspect lock, given on one axis or on each, which is then laid out
+   *  as a data size is. Any other `fr` also takes its part of the room left
+   *  over ({@link flexesOn}). */
+  private isRigidShare(): boolean {
+    return (this._claimMemo.rigid ??=
+      this.aspectLock !== undefined &&
+      this.sizesCompare() &&
+      ([0, 1] as const).every(
+        (axis) =>
+          this.shareWeight(axis) !== undefined && this.claimsShare(axis, true)
+      ));
+  }
+
+  /** Whether its own size on `axis` takes part of the room left over: an `fr`,
+   *  but for one that is rigid ({@link isRigidShare}). */
+  private flexesOn(axis: 0 | 1): boolean {
+    return this.shareWeight(axis) !== undefined && !this.isRigidShare();
+  }
+
+  /** Whether its own size on `axis` is in the scale around it, whatever states
+   *  it: data, an `fr`, or a percent of a band. */
+  public sizedInScale(axis: 0 | 1): boolean {
+    return this.shareOf(axis) !== undefined || isValue(this.fixedSize(axis));
+  }
+
+  /** Whether its aspect lock is on a size with no unit to tie: an `fr`, or
+   *  data that is a bare number (`datum(2)`). */
+  private locksScale(): boolean {
+    if (this.aspectLock === undefined || !this.sizesCompare()) return false;
+    return (
+      this.isRigidShare() ||
+      ([0, 1] as const).every((axis) => {
+        const size = sizeForType(this.statedSize(axis));
+        return isValue(size) && getQuantity(size) === undefined;
+      })
+    );
+  }
+
+  /** Whether an aspect lock in this node, in its scope on both axes, is on a
+   *  size with no unit ({@link locksScale}). The render root is in its own. */
+  private holdsScaleLock(): boolean {
+    return (
+      (this.parent === undefined && this.locksScale()) ||
+      this.children.some(
+        (c) =>
+          c instanceof GoFishNode &&
+          (c.locksScale() ||
+            (!c.isScope(0) && !c.isScope(1) && c.holdsScaleLock()))
+      )
+    );
+  }
+
+  /** Whether an aspect lock makes the scale of this scope one length on both
+   *  axes: it is on a size with no unit, and nothing in a unit is in that
+   *  scale. */
+  private tiesScale(): boolean {
+    return (this._claimMemo.tiesScale ??=
+      this.holdsScaleLock() && !this.carriesUnit(0) && !this.carriesUnit(1));
+  }
+
+  /** What this scope maps alone on `axis`, where an aspect lock ties it to be
+   *  one length on both axes ({@link AspectLock}): the key of a unit of its
+   *  data, or `""` for sizes with no unit, an `fr` or a bare number, which
+   *  are all in the scope's scale. */
+  public tiedUnit(axis: 0 | 1): string | undefined {
+    if (this.tiesScale()) return "";
+    return this.tryGetRenderSession()?.keyedDomains?.tiedUnitOf(this, axis);
+  }
+
+  /** Whether something in a unit is in its scale on `axis`: what
+   *  {@link carriesData} reads, without the values that are bare numbers. */
+  private carriesUnit(axis: 0 | 1): boolean {
+    return (
+      unitKeyOf(this._underlyingSpace?.[axis]) !== undefined ||
+      this.someInSigma(axis, (c) => c.carriesUnit(axis))
+    );
+  }
+
+  /** Whether `has` holds of a child whose content is in this node's σ on
+   *  `axis`. */
+  private someInSigma(axis: 0 | 1, has: (c: GoFishNode) => boolean): boolean {
+    return this.ownChildren.some(
+      (c) => c instanceof GoFishNode && !c.inOwnSigma(axis) && has(c)
+    );
+  }
+
+  /** The weight `k` of this node's own size on `axis`, when it is `fr(k)`. */
+  public shareWeight(axis: 0 | 1): number | undefined {
+    const len = this.lengthOn(axis);
+    return len === undefined ? undefined : frWeight(len);
+  }
+
   /** The scope this node's content is in on `axis` ({@link scopeOf}), where
    *  the node has the whole of that scope to lay its parts out in. Undefined
    *  where it or a node above it is nested in part of the scope: a slot, a
@@ -3389,6 +3531,58 @@ export class GoFishNode {
     memo[axis] = v;
     this._claimMemo.gaps.set(c, memo);
     return v;
+  }
+
+  /** Its own `w`/`h` on `axis`, or, with an aspect lock, what follows from
+   *  the other ({@link followedSize}): a percent of a room of known size is
+   *  its pixels. A size that is no data follows none in another unit
+   *  ({@link sizesCompare}). */
+  public ownSizeOn(axis: 0 | 1): OwnSize<unknown> | undefined {
+    const size = this.ownDims?.[axis]?.size;
+    if (size !== undefined || this.aspectLock === undefined) return size;
+    const across = (1 - axis) as 0 | 1;
+    const other = this.ownDims?.[across]?.size;
+    if (!isValue(other) && !this.sizesCompare()) return undefined;
+    return followedSize(
+      this.aspectLock.ratio,
+      axis,
+      isLength(other) && !isFr(other) ? this.lengthPx(across) : other
+    );
+  }
+
+  /** The size {@link ownSizeOn} is made of, as it is stated on `axis` or on
+   *  the other. It reads no room, so the type walk can ask for it. */
+  private statedSize(axis: 0 | 1): OwnSize<unknown> | undefined {
+    return (
+      this.ownDims?.[axis]?.size ??
+      (this.aspectLock && this.ownDims?.[1 - axis]?.size)
+    );
+  }
+
+  /** Whether its size on `axis` follows the other's ({@link ownSizeOn}). */
+  private followsSize(axis: 0 | 1): boolean {
+    return (
+      this.ownDims?.[axis]?.size === undefined &&
+      this.statedSize(axis) !== undefined
+    );
+  }
+
+  /** Whether its sizes on the two axes are in units that compare
+   *  (`sizesCompare`). */
+  private sizesCompare(): boolean {
+    const [x, y] = this.ownDims ?? [];
+    return sizesCompare([x ?? {}, y ?? {}], (axis) => this.measuredIn(axis));
+  }
+
+  /** Two sizes of its box with its aspect lock, if it has one, held on them
+   *  (`lockAspect`). */
+  public heldSize(size: [number, number]): [number, number] {
+    const [x, y] = this.ownDims ?? [];
+    return this.aspectLock === undefined || !x || !y
+      ? size
+      : lockAspect(size, this.aspectLock.ratio, [x, y], (axis) =>
+          this.measuredIn(axis)
+        );
   }
 
   /** Whether this node's claim on `axis` is one share of the scope around
@@ -3488,9 +3682,9 @@ export class GoFishNode {
   }
 
   /** Its own `w`/`h` on `axis` when that is a length (`percent(30)`,
-   *  `fr(2)`), read from its own box ({@link ownDims}). */
+   *  `fr(2)`), read from its own box ({@link ownSizeOn}). */
   public lengthOn(axis: 0 | 1): Length | LengthValue | undefined {
-    const size = this.ownDims?.[axis]?.size;
+    const size = this.ownSizeOn(axis);
     return isLength(size) ? size : undefined;
   }
 
@@ -3503,10 +3697,17 @@ export class GoFishNode {
    * so it fills the room it is given, as a node with no size does.
    */
   public fixedSize(axis: 0 | 1): MaybeValue<number> | undefined {
-    const size = this.ownDims?.[axis]?.size;
-    return isLength(size)
-      ? this.lengthPx(axis)
-      : (size as MaybeValue<number> | undefined);
+    const on = (axis: 0 | 1) => {
+      const size = this.ownSizeOn(axis);
+      return isLength(size)
+        ? this.lengthPx(axis)
+        : (size as MaybeValue<number> | undefined);
+    };
+    const size = on(axis);
+    if (this.aspectLock === undefined || typeof size !== "number") return size;
+    const other = on((1 - axis) as 0 | 1);
+    if (typeof other !== "number") return size;
+    return this.heldSize(axis === 0 ? [size, other] : [other, size])[axis];
   }
 
   /**
@@ -3524,18 +3725,31 @@ export class GoFishNode {
   public sizedOn(axis: 0 | 1): boolean {
     const box = this.dressedBox();
     const len = box.lengthOn(axis);
-    if (len !== undefined) return !isFr(len);
+    if (len !== undefined) return !box.flexesOn(axis);
     if (box.children.length === 0)
       return box.resolveExtent()[axis] !== undefined && !box.isShare(axis);
     return box.claimWalk?.ownSize(axis) !== undefined || box.ownsScope(axis);
+  }
+
+  /** Whether this layer's own position on `axis` is a data value (`x:
+   *  datum(5)`). To its parent it is then a box of that datum, as a rect
+   *  there is: its type and claim are the datum's, and its content is nested
+   *  in it. */
+  public ownDatum(axis: 0 | 1): boolean {
+    return isValue(this.claimWalk?.place(axis)?.at);
+  }
+
+  /** Whether a datum places the child at `i` on `axis`: a `position`
+   *  constraint of this node. */
+  public placesByDatum(i: number, axis: 0 | 1): boolean {
+    return this.sharing().datumPlaced?.[axis].has(i) === true;
   }
 
   /** The weight of this node's share of a chain's slack on `axis`: `k` for
    *  `fr(k)`, and 1 for a node with no size of its own. A ring of chrome
    *  has the weight of the box it dresses ({@link sizedOn}). */
   public flexWeight(axis: 0 | 1): number {
-    const len = this.dressedBox().lengthOn(axis);
-    return (len === undefined ? undefined : frWeight(len)) ?? 1;
+    return this.dressedBox().shareWeight(axis) ?? 1;
   }
 
   /** Its own box on `axis` ({@link ownDims}) with the size it fixes for
@@ -3818,12 +4032,35 @@ export class GoFishNode {
     if (memo[axis] !== undefined) return memo[axis]!;
     const result =
       this._underlyingSpace?.[axis]?.kind === "continuous" ||
-      this.ownChildren.some(
-        (c) =>
-          c instanceof GoFishNode && !c.inOwnSigma(axis) && c.carriesData(axis)
-      );
+      this.someInSigma(axis, (c) => c.carriesData(axis));
     memo[axis] = result;
     return result;
+  }
+
+  /**
+   * Whether something drawn grows with the σ of what this node holds on
+   * `axis`: data, or a share a node fills. An `fr` gap, or a node of an `fr`
+   * size that draws nothing (a `blank`, a layer of nothing), is only room, so
+   * a scope of those alone has a σ of 0 where its fixed parts are longer than
+   * its slot (`Pwl.fill`).
+   */
+  public drawsInScale(axis: 0 | 1): boolean {
+    if (this.children.length === 0 || this.carriesData(axis)) return true;
+    return this.children.some(
+      (c) =>
+        c instanceof GoFishNode &&
+        scalesWithSigma(c.resolveExtent()[axis]) &&
+        (c.isShare(axis) ? !c.isRoom(axis) : c.drawsInScale(axis))
+    );
+  }
+
+  /** Whether this node is only room on `axis`: an `fr` that draws nothing. */
+  private isRoom(axis: 0 | 1): boolean {
+    return (
+      this.shareWeight(axis) !== undefined &&
+      this.children.length === 0 &&
+      (this.claimWalk !== undefined || this.isHidden())
+    );
   }
 
   /**
@@ -3860,11 +4097,14 @@ export class GoFishNode {
   // root's canvas directly instead of the one fit.
   public sharesHaveNoRoom(axis: 0 | 1): boolean {
     const scope = this.scopeOf(axis);
+    const canvas = this.tryGetRenderSession()?.canvas;
     return (
       scope.parent === undefined &&
       !scope.isScope(axis) &&
-      this.tryGetRenderSession()?.canvas?.[axis] === undefined &&
-      this.sharesRoom(axis)
+      canvas?.[axis] === undefined &&
+      this.sharesRoom(axis) &&
+      // An `fr` that is one length on both axes has the room of the other.
+      !(canvas?.[1 - axis] !== undefined && scope.tiesScale())
     );
   }
 
@@ -4268,11 +4508,13 @@ export class GoFishNode {
     // the claim walk and layout agree (#1300): a constant where its room is
     // known before the layer solve (`fixedSize`), and a share of its scope
     // (`ρσ` for a percent of a band) at the σ its parent hands it, which is
-    // the room it fills.
+    // the room it fills. So is an `fr` with an aspect lock (`isRigidShare`).
     for (const axis of [0, 1] as const) {
       const len = this.lengthOn(axis);
       const share =
-        len === undefined || isFr(len) ? undefined : this.shareOf(axis);
+        len === undefined || this.flexesOn(axis)
+          ? undefined
+          : this.shareOf(axis);
       const sigma = scales[axis]?.sigma;
       if (share === undefined || sigma === undefined) continue;
       size = (
@@ -5112,7 +5354,7 @@ export class GoFishNode {
 
   /** How far the outlines of this node and the nodes under it are drawn
    *  past their boxes, the most of any ({@link strokeOverhang}). */
-  private outlineReach(): number {
+  public outlineReach(): number {
     let reach = this.strokeOverhang;
     for (const child of this.children)
       if (child instanceof GoFishNode)
@@ -5358,10 +5600,10 @@ export class GoFishNode {
    */
   public label(
     accessor: LabelAccessor,
-    options?: LabelOptions,
+    options?: NodeLabelOptions,
     call: object = {}
   ): this {
-    checkLabelOptions(options);
+    checkLabelOptions(options as LabelOptions | undefined);
     (this._labels ??= []).push({
       accessor,
       ...withKindValues(options),

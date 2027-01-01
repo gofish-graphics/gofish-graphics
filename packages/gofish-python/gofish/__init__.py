@@ -23,6 +23,7 @@ from .ast import (
     subtract,
     exclude,
     atop,
+    best_fit,
     first_fit,
     cut,
     offset,
@@ -63,6 +64,7 @@ from .ast import (
     datum,
     percent,
     em,
+    at_least,
     fr,
     LengthValue,
     field,
@@ -81,6 +83,7 @@ from . import binning as Binning
 from . import calendar as Calendar
 from . import color as Color
 from . import coord as Coord
+from . import cost as Cost
 from . import curve as Curve
 from . import dist as Dist
 from . import domain as Domain
@@ -92,6 +95,7 @@ from . import overlap as Overlap
 from . import pattern as Pattern
 from . import placement as Placement
 from . import shape as Shape
+from . import slack as Slack
 from . import spacing as Spacing
 from . import tiling as Tiling
 from . import trait as Trait
@@ -134,6 +138,7 @@ __all__ = [
     "subtract",
     "exclude",
     "atop",
+    "best_fit",
     "first_fit",
     "cut",
     "offset",
@@ -174,6 +179,7 @@ __all__ = [
     "datum",
     "percent",
     "em",
+    "at_least",
     "fr",
     "LengthValue",
     "field",
@@ -187,6 +193,7 @@ __all__ = [
     "Binning",
     "Color",
     "Coord",
+    "Cost",
     "Curve",
     "Dist",
     "Effect",
@@ -195,6 +202,7 @@ __all__ = [
     "Pattern",
     "Placement",
     "Shape",
+    "Slack",
     "Spacing",
     "Tiling",
 ]

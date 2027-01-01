@@ -437,6 +437,7 @@ export function solveLayerScales(
       ? scopes.equalizeSolves(node.key ?? node.type, solves, tiedUnit)
       : undefined;
   if (solved !== undefined) [solves[0], solves[1]] = solved;
+  scopes.laidOut(node, layerSize, solves);
   for (const axis of [0, 1] as const) {
     const s = solves[axis];
     const solved = s?.solution && fromOrigin(s.solution, origin[axis] ?? 0);

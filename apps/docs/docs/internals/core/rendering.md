@@ -6,8 +6,16 @@ group: Rendering
 status: stable
 covers:
   - packages/gofish-graphics/src/ast/gofish.tsx
+  - packages/gofish-graphics/src/ast/choice/choice.ts
+  - packages/gofish-graphics/src/ast/choice/chosenLabel.ts
+  - packages/gofish-graphics/src/ast/choice/cost.ts
+  - packages/gofish-graphics/src/ast/choice/finishedCost.ts
   - packages/gofish-graphics/src/ast/choice/firstFit.ts
+  - packages/gofish-graphics/src/ast/choice/line.ts
   - packages/gofish-graphics/src/ast/choice/score.ts
+  - packages/gofish-graphics/src/ast/choice/settle.ts
+  - packages/gofish-graphics/src/ast/choice/solver.ts
+  - packages/gofish-graphics/src/ast/choice/wrap.ts
   - packages/gofish-graphics/src/ast/displayList/lower.ts
   - packages/gofish-graphics/src/ast/displayList/paintSVG.tsx
   - packages/gofish-graphics/src/ast/displayList/toDisplayList.ts
@@ -573,25 +581,55 @@ scheduling, event dispatch, and hit-testing only.
 
 Every render path reaches layout through `runLayout`, and a spec without
 choices is laid out once (`layoutOnce`). A choice is a `firstFit([a, b, c])`
-value (`choice/firstFit.ts`), or the category row nearest the plot on an axis
+value or a `bestFit([a, b, c])` value (`choice/choice.ts`), a place between two parts of a
+`wrap`, or the category row nearest the plot on an axis
 whose `label.angle` is `"auto"`. A spec with choices stands for the ordered
 list of straightline specs, the specs with each choice replaced by one of its
 alternatives. One
-`firstFit` value is one choice wherever it appears, and with several choices
+value is one choice wherever it appears, and with several choices
 the one written later gives way first: `[a, b]` then `[x, y]` is tried as ax,
 ay, bx, by.
 
-**The engine.** `firstPassing(start, run, score, passes)` runs one straightline
+**Decisions.** Each call to `firstFit` or `bestFit` is one decision, and the
+`Straightline` files it under a key (`Straightline.take`). The key of a value in
+the spec is the value; `by` adds the group of the mark's rows; and a choice that
+a function of the rows returned has a new key for each call. The solver knows a
+decision across builds by an id made of its place: how many decisions were met
+before it in the same alternative of the same choice. So a decision keeps its
+identity when a rebuild calls the function again and gets a new value.
+
+**The engine.** `search(start, run, reading)` runs one straightline
 spec at a time, from the one the tree in hand was built as, as a `Straightline`: the alternatives taken by the choices met so
 far, in the order they were met. A build or a layout meets a choice and asks
 the `Straightline` for its alternative (`pick`), the first one unless the
-current spec names another. After a run, `next()` advances the last choice met
+current spec names another. After a run, the search advances the last choice met
 that has alternatives left and forgets every choice met after it, so a choice
 met only under one alternative of another is tried only there. A run whose
 `Straightline` met no choice is the only one, and it is not scored. At most
-`MAX_TRIES` (64) specs are laid out: past that the render warns and draws the
-best of those tried. The limit is a count and not a time, so a spec draws the
-same on every machine.
+`MAX_TRIES` (64) specs are laid out for the decisions of one solve, and none of
+them twice: past that the render warns and draws the best of all that were laid
+out, the earlier on a tie. The limit is a count and not a time, so a spec draws
+the same on every machine.
+
+**Solves beside each other.** A chart or a layer that states `minimize` is a solve
+of its own. It is settled inside each layout of the solve around it
+(`settleSolve`), which compares its alternatives with what is in them settled. Solves
+that are not inside each other do not see each other, so they are settled at the same
+time (`together`): each asks for a layout with its own answers, and the layout is made
+once all of them have asked. One layout is then a try of each. However many there are,
+they take as many layouts as the one that needs the most, which is at most 64, plus one
+with all of their picks. So the work of a render grows with the size of the graphic, and
+not with its square.
+
+Two solves do see each other when the choices of one change the room of the other, e.g.,
+a title that takes the room the rows of a caption leave it. A layout shows this, since the
+second one's room is not what it was. It then leaves the others, and is settled after
+them, given their picks. Solves like that are settled one after another, each within its
+own limit. What was settled in a solve stands in the next layout of the solve around it as
+long as its room and its cost are the same.
+
+A `firstFit` checks the whole graphic, so a solve with one in it is not settled by itself:
+its decisions are listed with those of the whole render, under one limit.
 
 Choices are met in the order they are written in: a chart builder reads its
 options before its flow and its mark (`resolveNodes`), and a combinator builds
@@ -600,7 +638,7 @@ spec, which builds children at the same time, so that a slow one (a Python
 `derive`) does not hold up the others. It takes the first alternative of every
 choice, so its result is the first spec's whatever the order. But the picks it
 records may be in another order, so when the first spec does not pass and it met
-several choices, `next()` gives the same spec again, built in the written order,
+several choices, the same spec is run again, built in the written order,
 and the search goes on from there. That is one more layout, and the same spec
 draws the same whatever finishes first.
 
@@ -630,13 +668,16 @@ builder terminals and the `gofish()` component thunk), together with the
 render options that spec renders with, since a chart's own options fill in the
 render's. The render's interaction runtime, which the render terminal adds to
 the options after the first resolve, is carried into every try.
-`scoreLayout` (`choice/score.ts`) scores the finished layout:
-`[pixels drawn past the size, label overlap area, overlapping label pairs]`,
-read off the layout's warnings and the box of every painted label (axis labels
-and the text of `.label()`, `collectLabelBoxes`; a label node's box is centered
-on the middle of its extent, as it is lowered). The first spec with no pixels
-past the size and no overlapping pair is drawn; when none passes, the one with
-the least score, the earlier on a tie. When the spec has no `firstFit` the
+`scoreLayout` (`choice/finishedCost.ts`) scores the finished layout by two terms
+of a cost, `FITS` (`choice/cost.ts`): `Cost.overflow()`, the pixels drawn past the
+size, and `Cost.overlap()`, the area labels cover each other by. They are read off
+the layout's warnings and the box of every painted label (axis labels and the text
+of `.label()`, `collectLabelBoxes` in `choice/score.ts`; a label node's box is
+centered on the middle of its extent, as it is lowered). Two labels that ask for
+space between them are each widened by half of it, so labels that are too close
+have an area too. A layout passes when both are 0. The same two terms are the first
+of the default `minimize`, so what fits is said once. The first spec that passes is
+drawn; when none does, the one with the least score, the earlier on a tie. When the spec has no `firstFit` the
 author wrote, the pixels past the size are not counted: its only choice is an
 `"auto"` angle, and hiding the labels would otherwise win whenever the graphic
 draws past its size for a reason of its own. Each try is a full build
@@ -664,6 +705,133 @@ out, and `thinTicks` (`axes/thinTicks.ts`), run right after the layout, stops
 all but one step's from painting. So a chart with no choice is built and laid
 out once, and the check reads only the ticks that paint. See
 [Tick steps](/internals/frontend/axes#tick-steps).
+
+**The cost of a `bestFit`.** A `firstFit` stops at the first alternative that
+passes the check. A `bestFit` compares them all, by a cost: the list of terms in
+`minimize`, each
+a charge for the rows and the boxes of a layout (`choice/cost.ts`). The meaning
+of a cost is the one read off a finished layout (`finishedCharge`,
+`choice/finishedCost.ts`). Two charges are compared term by term. After the
+terms come two numbers that break a tie: how many alternatives past the first
+were taken, and, for wraps, how many parts are left after each break, so the
+first rows are the full ones. A chart or a layer that states `minimize` is the root
+of a solve (`Straightline.solving`): its decisions are settled by its own terms. The
+solve around it cannot change them, but its cost counts all that is drawn there, rows
+and boxes alike (`seenIn`). So a solve inside another with the same terms, in a room
+that does not depend on the choices, picks what the outer one would. All that a solve
+draws is one more row, in the room of the solve, unless it is the rows of a wrap or a
+spread (`isRows`): those say themselves how far they are past that room, and a pixel is
+charged once. A solve is known across builds by its place, as a
+decision is.
+
+A term is charged for a box with its scale (`scaleOf`) and its room. `Cost.shrink()`
+charges `-log(scale)`, so scales are compared by ratio and a pixel of type is not
+weighed against a pixel of a bar. A scale counts once, and only if it says how large
+something is:
+
+- One that x and y share (`tiedUnit`) says how large all that is in a part it sizes is.
+  It counts, and no scale inside the part is one more.
+- Any other does not count where all it sizes are boxes whose content finds a scale of
+  its own on that axis, i.e., type as large as fits or another scope that is solved.
+  How high such a box is says nothing of how large what it holds is.
+- One that nothing is sized or placed in does not count, e.g., that of a row of boxes of
+  a fixed size, whose data has a scale inside each box.
+- The rest count, e.g., the scale of bars, or of dots that data places.
+
+What states the size, an `fr` or data, is not asked. The scale of the parts of a wrap
+that grow (`claimInScale`) always counts, tied or not, and no scale in them is one
+more. By the second rule it would not count where each part is as high as it is in
+pixels and holds type as large as fits. The size of the type is then no line in the
+scale the rows are broken for, and the solver could not describe the wrap. The
+own size of a chart is its plot's, so its axes are added to both sides of the
+comparison, and the size of the render already has them in it (`plotGivenTo`).
+
+**Settling many choices together.** Trying every straightline spec doubles the
+work with each place a row can break. So `settle` (`choice/settle.ts`) goes
+first. It lays the spec out a few times, until each alternative of each decision
+was built once, a wrap once with every gap and once with every new row. From
+those trees it describes every layout the choices can give, as parts in rows
+(`Part`, `choice/solver.ts`), with sizes that are lines in the scale
+(`choice/line.ts`). The line of a part of a wrap is its claim (`resolveExtent`), so
+`fr(2)` and `datum(2)` are described alike. The solver has one scale. A part that
+grows on both axes is described so where the two are one scale (`inOneMeasure`), as an
+`aspectRatio` makes them. Any other such part is described at the size it was laid out
+at, together with what the cost sees in it, which is charged by the same function as in
+a finished layout (`chargeSeen`). So is a solve inside this one. `solve` keeps, for each
+part, only the layouts no other
+beats, and finds the picks and the scale together. The solver only picks. The
+picked spec is then built and laid out like any other, so nothing the solver
+says is ever drawn.
+
+The pick is taken when its finished layout costs what the solver said. When it
+does not, or when a part has no description, the straightline specs are laid out one
+by one, as above, with the same cost and the limit of the solve. Parts with none are a
+coordinate transform, a chart in a flow, and labels wrapped on both axes.
+The layouts a description is made from are tries of the solve too, two or three for
+one with a wrap. The solver does not know where labels cover each other. A pick whose
+labels do is wrong if every label has the room it needs. If one does not, no other
+breaks would keep it clear, and the pick stands. A term made of
+functions the solver cannot read, e.g., one that reads a field the description
+does not have, is settled the same way.
+
+**How the search grows.** The work is the number of starts times the layouts kept
+for each. A start is a part of the description, the box it is in, and where the open
+row ends. Two starts, or two layouts from one start, are kept apart only by what
+something later reads (`Reads`): the right edge only in a box that something goes
+next to, the loose gaps of the row only if a term counts them. What came before a
+start is not in it. So for n parts in rows of about L parts, a start is told by
+the part its row began with, and there are about n × L of them, with one or two
+layouts each. That is the count of Knuth and Plass's algorithm. For rows inside rows
+with whole-number widths, a part has at most as many starts, and a start as many
+layouts, as the room has positions, as in the pretty printer PrettyExpressive.
+Widths that are not whole numbers have no such limit there: the more parts, the more
+places a row can end. `solve` gives up at `MAX_STEPS` starts, and the specs are then
+laid out one by one.
+
+A scale, and a limit on the height, would each keep more layouts apart. The terms
+are compared in order, so they are settled one at a time instead:
+
+- **The scale** (`atLargest`). Where nothing in a layout gets smaller as the scale
+  grows and its room stays the same, the terms before `Cost.shrink()` can only charge
+  more at a larger scale. So a scale is either small enough for the least they can
+  be, or too large, and the search closes in on the largest. At each scale tried
+  every length is a number of pixels. A layout found on the way has a largest scale
+  of its own, known exactly, so few scales are tried and the last digits are right.
+  Where a room grows with the scale, as it does for a label inside a bar, layouts are
+  kept on ranges of scales (`atOnce`). So they are where a choice has other scales in
+  it, since those count as much as the one searched for. The logarithm in
+  `Cost.shrink()` is no line in the scale and needs not be one: the charge is taken when
+  a box is done, and its scale is a number by then. The scales
+  inside a chart are not known then, but most are a multiple of the chart's, e.g., of an
+  `fr` as long as a bar, and each is charged as that multiple.
+- **The height** (`inHeight`). A limit only adds to a cost, so the best layout with
+  no limit is the best with one if it is within it. If it is not, every pixel of the
+  height is charged for. A layout that reaches the limit is then charged the limit too
+  much, and a lower one more than that. So if the best of these reaches the limit, it
+  is the best. What is left is a height that some layout fits in and the best one does
+  not. Only there are layouts kept apart by how high they are. One that is
+  already past the limit by itself is dropped when some layout is not.
+
+**Wraps.** A wrap (`choice/wrap.ts`) has no layout of its own. A spread, a text
+or an axis's labels with a `wrap` says how many parts it has and how to put them
+in rows, and each place between two parts is a decision with two alternatives, a
+gap or a new row. `applyWraps` asks for the decisions on the built tree, after
+the fonts are resolved and before layout, and the node becomes rows of the
+ordinary operators. The charts and legends the layout makes late are walked when
+they are made. An axis's label wraps before it is in the tree, so it is part of the
+solve that the node with the axis is in. A wrap inside an alternative of a choice is
+filed under the choice and the alternative, so each copy of one choice breaks its own
+rows.
+
+**Type as large as fits.** A font size of `fr` is found by trying sizes, since type
+is not measured in proportion to its size: a system font sets large type tighter
+than small, and a font's height is a whole number of pixels. `largestSize`
+(`shapes/text.tsx`) measures at most 20 sizes and gives the largest that fits, to
+within a thousandth. The layout asks it about the rows it draws, and the solver about
+the best rows at each size, so both read the same measurements. The size at which the
+best rows can grow no more is the largest over every way to break, as long as text gets
+wider with its size. The other layouts a pick is compared with are each described at the
+size of their own rows.
 
 After the choice, `warnUnlabeledRows` warns about the hidden category rows of
 the chosen layout (see

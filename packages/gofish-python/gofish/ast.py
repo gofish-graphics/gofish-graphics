@@ -203,7 +203,7 @@ def _expand_composed(op: Union[Operator, Composed, "_FlowStepMark"]) -> tuple:
     flow step, ``enclose(...)``: see ``_FlowStepMark``). Mirrors JS
     ``expandComposedOperator`` (ast/marks/compose.ts). Any other mark is an
     error: it belongs in ``.mark(...)``."""
-    if isinstance(op, FirstFit):
+    if isinstance(op, Choice):
         raise _no_choice("a .flow(...) step")
     if isinstance(op, Mark) and not isinstance(op, _FlowStepMark):
         raise TypeError(
@@ -384,12 +384,33 @@ def _channel(v: Any) -> Any:
 
 
 def _no_choice(where: str) -> TypeError:
-    """The error of a ``first_fit`` where the IR takes no choice."""
+    """The error of a ``Choice`` where the IR takes none."""
     return TypeError(
-        f"{where} does not take a first_fit. A first_fit goes in a chart's "
-        f"options, a mark position, or an axis's label or label angle. Choose "
-        f"between whole marks instead: first_fit([rect(...), rect(...)])."
+        f"{where} does not take a choice (first_fit, best_fit). A choice goes in "
+        f"a chart's options, a mark position, an axis's label or label angle, or "
+        f"a label's placement. Choose between whole marks instead: "
+        f"first_fit([rect(...), rect(...)])."
     )
+
+
+def _check_minimize(terms: Any, where: str) -> None:
+    """Raise when ``minimize`` is not a list of terms made by the ``Cost`` family. A
+    term is asked while the layout is searched, which cannot wait for Python,
+    so a term with a function of its own is JS only."""
+    if terms is None:
+        return
+    if isinstance(terms, dict) or not isinstance(terms, (list, tuple)):
+        raise TypeError(
+            f"{where}: minimize must be a list of terms, as in "
+            f"[Cost.overflow(), Cost.rows()], got {terms!r}"
+        )
+    for term in terms:
+        if isinstance(term, dict) and ("row" in term or "box" in term):
+            raise TypeError(
+                f"{where}: a term of minimize with a row or a box function is JS only: "
+                f"the search for the best layout cannot call Python. Use the "
+                f"terms of the Cost family."
+            )
 
 
 def _scan_options(
@@ -404,7 +425,7 @@ def _scan_options(
     here. The `Mark` / `Operator` keeps the result, so serializing and
     registering its accessors never walks large options (`join`'s rows) again.
 
-    A ``first_fit`` fails here too. Only a chart's options hold ``choices``,
+    A ``Choice`` fails here too. Only a chart's options hold ``choices``,
     in the fields whose type takes one (``_to_wire`` wrote those): an operator
     or a layer shares the type of ``axes``, but reads no choice in it.
     """
@@ -413,7 +434,7 @@ def _scan_options(
         accessors: List[_PendingAccessor] = []
 
         def visit(x: Any, key: str = key, accessors: list = accessors) -> Any:
-            if isinstance(x, FirstFit) or (not choices and isinstance(x, _Choice)):
+            if isinstance(x, Choice) or (not choices and isinstance(x, _Choice)):
                 raise _no_choice(f"{construct}: {key}")
             if isinstance(x, _PendingAccessor):
                 accessors.append(x)
@@ -1134,11 +1155,20 @@ def _label_spec(accessor: Union[str, "FieldAccessor"], options: Dict[str, Any]) 
     """One `.label(accessor, **options)` call's wire entry, shared by
     `Mark.label` and `Operator.label`."""
     for key, value in options.items():
-        if isinstance(value, FirstFit):
+        if _is_function(value):
+            raise TypeError(
+                f".label({key}=...) does not take a function: it is read as "
+                f"the labels are laid out, which cannot wait for Python. For a "
+                f"choice per group, use best_fit([...], by=\"species\")."
+            )
+    wire = _label_opts(**options)
+    for key, value in wire.items():
+        # Only an option that takes a choice has written it as its wire form.
+        if isinstance(value, Choice):
             raise _no_choice(f".label({key}=...)")
     return {
         "accessor": dict(accessor) if isinstance(accessor, FieldAccessor) else accessor,
-        **_label_opts(**options),
+        **wire,
     }
 
 
@@ -2006,13 +2036,14 @@ def layer(
         ]).relate(lambda a, b: [Constraint.align([a, b], x="end")])
 
     The options are the JS ``layer(options, children)`` options (box dims,
-    ``alignment``, ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
+    ``aspect_ratio``, ``alignment``, ``coord``, ``axes``, ``transform``, ``box``, ``key``), as keyword
     arguments: ``layer([chart1, chart2], coord=Coord.clock())``. Render
     options such as ``legend`` go to ``.render(...)``, as in JS.
 
     Mirrors the JS ``layer([...])`` combinator, which is likewise universal
     over charts and marks.
     """
+    _check_minimize(options.get("minimize"), "layer")
     return RelatableMark(
         "layer", _children=list(children), **_layer_opts(**options)
     )
@@ -3601,6 +3632,10 @@ class LengthValue(dict):
             raise TypeError(f"fr({self['fr']}) + px: an fr weight takes no offset")
         if "em" in self:
             raise TypeError(f"em({self['em']}) + px: an em size takes no offset")
+        if "least" in self:
+            raise TypeError(
+                f"at_least({self['least']}) + px: a loose gap takes no offset"
+            )
         if not math.isfinite(px):
             raise TypeError(f"percent(...) + px: px must be a finite number, got {px!r}")
         px = self.get("px", 0) + px
@@ -3652,6 +3687,23 @@ def fr(n: float) -> LengthValue:
     if not _is_number(n) or not (0 <= n < float("inf")):
         raise TypeError(f"fr(n): n must be a finite number, 0 or more, got {n!r}")
     return LengthValue({"type": "length", "fr": n})
+
+
+def at_least(n: float) -> LengthValue:
+    """
+    A loose gap: at least `n` pixels, and more when the spread has room to
+    share out (``slack=Slack.even()``). It is the amount in any spacing:
+    ``spacing=at_least(6)``, ``Spacing.pitch(at_least(40))``. A size is not
+    loose. Mirrors JS `atLeast(n)`.
+
+    Args:
+        n: The least size of the gap, a finite number of pixels, 0 or more.
+    """
+    if not _is_number(n) or not (0 <= n < float("inf")):
+        raise TypeError(
+            f"at_least(n): n must be a finite number, 0 or more, got {n!r}"
+        )
+    return LengthValue({"type": "length", "least": n})
 
 
 def em(k: float) -> LengthValue:
@@ -4631,28 +4683,47 @@ def legend(field: str, legend: Optional[Dict[str, Any]] = None) -> Mark:
 
 
 class _Choice(dict):
-    """The wire form of a ``FirstFit``."""
+    """The wire form of a ``Choice``."""
 
 
-class FirstFit:
-    """A ``first_fit([a, b, c])`` choice: the alternatives, in order. Mirrors
-    JS ``firstFit`` (``packages/gofish-graphics/src/ast/choice/firstFit.ts``).
+class Choice:
+    """A ``first_fit([a, b, c])`` or a ``best_fit([a, b, c])``: the
+    alternatives, in order. Mirrors JS ``Choice``
+    (``packages/gofish-graphics/src/ast/choice/choice.ts``).
 
     A spec with choices stands for the straightline specs that take one
-    alternative for each choice. The render draws the first whose layout
-    draws nothing past its size and has no two labels overlapping; with
-    several choices, the one written later gives way first. It is a value:
-    it sits where its alternatives would, in a mark position, as a chart's
-    options (``chart(data, first_fit([...]))``), and in the option fields
-    that take one (``axes.x.label``, ``axes.x.label.angle``).
+    alternative for each choice, and the render draws one of them. It is a
+    value: it sits where its alternatives would, in a mark position, as a
+    chart's options (``chart(data, first_fit([...]))``), and in the option
+    fields that take one (``axes.x.label``, ``axes.x.label.angle``, a label's
+    ``placement``).
     """
 
     _name = None
 
-    def __init__(self, alternatives: List[Any]) -> None:
-        if len(alternatives) == 0:
-            raise ValueError("first_fit: give at least one alternative")
-        self.alternatives = list(alternatives)
+    def __init__(
+        self,
+        kind: str,
+        values: Any,
+        make: Optional[Callable[[Any], Any]] = None,
+        by: Optional[Union[str, "FieldAccessor"]] = None,
+    ) -> None:
+        name = "first_fit" if kind == "firstFit" else "best_fit"
+        if make is not None and not callable(make):
+            raise TypeError(
+                f"{name}(values, make): make must be a function of a value, "
+                f"got {make!r}"
+            )
+        if by is not None and not isinstance(by, (str, FieldAccessor)):
+            raise TypeError(
+                f"{name}(by=...) must be a field name or field(...), got "
+                f"{type(by).__name__}"
+            )
+        self.kind = kind
+        self.alternatives = list(values) if make is None else [make(v) for v in values]
+        self.by = by
+        if len(self.alternatives) == 0:
+            raise ValueError(f"{name}: give at least one alternative")
 
     def children(self) -> List[Any]:
         """The mark positions a choice of marks holds: its alternatives."""
@@ -4660,35 +4731,73 @@ class FirstFit:
 
     def to_wire(self, write: Callable[[Any], Any]) -> dict:
         """The choice's wire form, each alternative written by ``write``."""
-        return _Choice(
-            type="firstFit", alternatives=[write(a) for a in self.alternatives]
+        out = _Choice(
+            type=self.kind, alternatives=[write(a) for a in self.alternatives]
         )
+        if self.by is not None:
+            out["by"] = self.by
+        return out
 
     def to_dict(self, payload: "_Payload") -> dict:
         """A choice in a mark position: the choice of its marks' IR."""
         return self.to_wire(lambda alt: _as_mark(alt).to_dict(payload))
 
 
-def first_fit(alternatives: List[Any]) -> FirstFit:
-    """A choice among ``alternatives``, tried in order: the render draws the
+def first_fit(
+    values: Any,
+    make: Optional[Callable[[Any], Any]] = None,
+    /,
+    *,
+    by: Optional[Union[str, "FieldAccessor"]] = None,
+) -> Choice:
+    """A choice among alternatives, tried in order: the render draws the
     first straightline spec whose layout fits its size with no two labels
     overlapping, and, when none does, the least bad, the earlier on a tie.
 
         chart(visits, first_fit([dict(w=360, h=180, axes=True), dict(axes=False)]))
         .mark(first_fit([rect(h="count").label("caption"), rect(h="count")]))
         chart(data, axes={"x": {"label": {"angle": first_fit([0, 45, 90])}}})
+        layer([first_fit(range(12, 0, -1), waffle)])
 
     Args:
-        alternatives: The alternatives, in the order they are tried: marks,
+        values: The alternatives, in the order they are tried: marks,
             chart options (dicts of ``chart`` keywords), or values of an
-            option field that takes a choice.
+            option field that takes a choice. With ``make``, the values it is
+            called with.
+        make: Makes an alternative of each value.
+        by: Make one decision for each value of this field, instead of one
+            for the call.
     """
-    return FirstFit(list(alternatives))
+    return Choice("firstFit", values, make, by)
+
+
+def best_fit(
+    values: Any,
+    make: Optional[Callable[[Any], Any]] = None,
+    /,
+    *,
+    by: Optional[Union[str, "FieldAccessor"]] = None,
+) -> Choice:
+    """A choice among alternatives that are all compared: the render draws the
+    one whose layout costs the least, by the ``minimize`` of the chart or layer
+    around it, and the earlier one on a tie. It goes where ``first_fit`` goes.
+
+        chart(fish, axes={"x": {"label": best_fit([{"wrap": True}, {"angle": -45}])}})
+        rect(w="count").label("species", placement=best_fit(["inset-left", "outset-right"], by="species"))
+
+    Args:
+        values: The alternatives, as for ``first_fit``. With ``make``, the
+            values it is called with.
+        make: Makes an alternative of each value.
+        by: Make one decision for each value of this field, instead of one
+            for the call.
+    """
+    return Choice("bestFit", values, make, by)
 
 
 def chart(
     data: Any = _PREVIOUS_LAYER_MARKS,
-    choice: Optional[FirstFit] = None,
+    choice: Optional[Choice] = None,
     /,
     **options: Any,
 ) -> ChartBuilder:
@@ -4742,20 +4851,21 @@ def chart(
         ChartBuilder instance
     """
     if choice is not None:
-        if not isinstance(choice, FirstFit) or options:
+        if not isinstance(choice, Choice) or options:
             raise TypeError(
                 "chart(data, choice): the second argument is a first_fit([...]) "
-                "of option dicts, given instead of keyword options"
+                "or a best_fit([...]) of option dicts, given instead of keyword options"
             )
         return ChartBuilder(data, _chart_options(choice))
     return ChartBuilder(data, _chart_options(options) or None)
 
 
-def _chart_options(options: Union[Dict[str, Any], FirstFit]) -> Dict[str, Any]:
+def _chart_options(options: Union[Dict[str, Any], Choice]) -> Dict[str, Any]:
     """A chart's options in wire form, or those of each alternative of a
     choice of them."""
-    if isinstance(options, FirstFit):
+    if isinstance(options, Choice):
         return options.to_wire(_chart_options)
+    _check_minimize(options.get("minimize"), "chart")
     opts = _chart_opts(**options)
     _scan_options("chart", opts, choices=True)
     return opts

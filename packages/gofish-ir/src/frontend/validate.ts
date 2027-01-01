@@ -38,8 +38,9 @@ import {
   isTaggedInfinity,
 } from "./nonFinite.js";
 import {
-  firstFitOf,
+  choiceOf,
   isChoiceBranch,
+  isChoiceType,
   AUTHORED_REFS,
   BINNING_KINDS,
   CONSTRAINTS,
@@ -437,12 +438,12 @@ function walkFieldType(
       walkRefType(type.name, value, path, ctx);
       return;
     case "union": {
-      // A `firstFit` choice (`t.choosable`) is told by its tag: a value
-      // tagged `type: "firstFit"` is checked as the choice, and any other
+      // A choice (`t.choosable`) is told by its tag: a value
+      // tagged as one is checked as the choice, and any other
       // value against the other branches.
       const choice = type.options.find(isChoiceBranch);
       if (choice !== undefined) {
-        if (isObject(value) && value.type === "firstFit") {
+        if (isObject(value) && isChoiceType(value.type)) {
           walkFieldType(choice, value, path, ctx);
         } else {
           const rest = type.options.filter((b) => !isChoiceBranch(b));
@@ -1342,8 +1343,8 @@ function walkMark(node: unknown, path: string, ctx: Context): void {
     walkRefMark(node, path, ctx);
     return;
   }
-  if (t === "firstFit") {
-    walkFieldType(FIRST_FIT_MARK, node, path, ctx);
+  if (isChoiceType(t)) {
+    walkFieldType(CHOICE_MARK, node, path, ctx);
     return;
   }
   if (t === "offset") {
@@ -1378,8 +1379,8 @@ function walkMark(node: unknown, path: string, ctx: Context): void {
   });
 }
 
-/** A `firstFit` choice among marks. */
-const FIRST_FIT_MARK = firstFitOf(t.ref("MarkIR"));
+/** A choice among marks. */
+const CHOICE_MARK = choiceOf(t.ref("MarkIR"));
 
 /** The `MARK_BASE_FIELDS` a mark node of each kind carries beside its own
  *  keys. `name` is not among them: a mark's name may be a hygienic-name token,

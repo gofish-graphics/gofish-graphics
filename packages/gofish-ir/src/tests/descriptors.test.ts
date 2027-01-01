@@ -40,6 +40,7 @@ import {
   t,
   type FieldGroup,
   type FieldType,
+  isChoiceBranch,
 } from "../frontend/descriptors.js";
 import type {
   AxesOptions,
@@ -54,6 +55,8 @@ import type {
   PlacementIR,
   LegendIR,
   SpacingIR,
+  SlackIR,
+  CostIR,
   FontIR,
   PatternIR,
   ConstraintIR,
@@ -101,6 +104,8 @@ const SCHEMA_OPERATOR_KEYS: Record<string, readonly string[]> = {
     "by",
     "dir",
     "spacing",
+    "slack",
+    "wrap",
     "alignment",
     "reverse",
     "glue",
@@ -211,6 +216,8 @@ const SCHEMA_OPTION_TYPE_KEYS: Record<string, Record<string, true>> = {
     divider: true,
   } satisfies Record<keyof Exclude<AxisOptions, boolean>, true>,
   AxisLabelOptions: {
+    wrap: true,
+    spacing: true,
     angle: true,
     hidden: true,
     align: true,
@@ -382,6 +389,21 @@ const SCHEMA_STRATEGY_KEYS: Record<
     box: { gap: true },
     pitch: { distance: true, at: true },
   } satisfies StrategyKeys<SpacingIR>,
+  Slack: {
+    start: {},
+    center: {},
+    end: {},
+    even: {},
+  } satisfies StrategyKeys<SlackIR>,
+  Cost: {
+    overflow: {},
+    overlap: {},
+    shrink: {},
+    rows: {},
+    badness: { ideal: true },
+    depth: {},
+    height: {},
+  } satisfies StrategyKeys<CostIR>,
   Font: {
     styles: { styles: true },
     modular: { size: true, ratio: true, min: true },
@@ -508,6 +530,9 @@ const ROLE_NAMED_SLOTS: Readonly<Record<string, string>> = {
   "combinator-mark layer.background": "Pattern",
   // The paint of a page given as a record ({ fill, padding }).
   "OPTION_TYPES.Background.fill": "Pattern",
+  // What to make small, a list of costs, the first compared first.
+  "OPTION_TYPES.ChartOptions.minimize": "Cost",
+  "combinator-mark layer.minimize": "Cost",
 };
 const roleNamedSlotsSeen = new Set<string>();
 
@@ -598,7 +623,10 @@ check(
 function objectsIn(type: FieldType): Readonly<FieldGroup>[] {
   switch (type.kind) {
     case "object":
-      return [type.fields];
+      // A choice is among option values, not an option object itself.
+      return isChoiceBranch(type)
+        ? objectsIn(type.fields.alternatives.type)
+        : [type.fields];
     case "union":
       return type.options.flatMap(objectsIn);
     case "array":

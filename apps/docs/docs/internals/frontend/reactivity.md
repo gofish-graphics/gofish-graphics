@@ -71,7 +71,7 @@ in `gofish()`), and every `LayerContext` below carries it on
 (`LayerContext.registrar`): a nested registry has its parent's, and a name
 boundary (a `createMark` body) is a root built with the registrar of the scope
 it bounds. `GoFishNode.rebuild` resolves again with the same registrar, so a
-rebuild for another straightline spec of a spec with `firstFit` choices
+rebuild for another straightline spec of a spec with `firstFit` or `bestFit` choices
 registers with the same chart.
 
 The last hop cannot be explicit. A user callback reads an input through a

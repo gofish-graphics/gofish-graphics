@@ -44,7 +44,8 @@ spread(dir=..., spacing=gap)  # the same as Spacing.box(gap)
 
 A bare amount is `Spacing.box(amount)`: `spacing=8` and
 `spacing=Spacing.box(8)` lay the children out the same way. The amount is a
-number of pixels, `percent(n)`, or `fr(k)`, in both members. `gap` and
+number of pixels, `percent(n)`, `fr(k)`, or `at_least(n)`, a
+[loose gap](/python/api/core/lengths#at-least), in both members. `gap` and
 `distance` are positional.
 
 A spacing is a plain dict, `{"kind": ..., **params}`, for example

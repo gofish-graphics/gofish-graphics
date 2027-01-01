@@ -1,5 +1,17 @@
 import { axisOverrideOf, GoFishNode } from "../_node";
-import { checkLengths, type LengthValue } from "../length";
+import {
+  checkLengths,
+  fr,
+  frAtLeast,
+  leastOf,
+  type LengthValue,
+  percent,
+} from "../length";
+import { checkWrap, wrapWidth, type Wrap } from "../choice/wrap";
+import { kindValue } from "../strategyKind";
+import { spacingAmount, spacingOf } from "../constraints/distribute";
+import type { Arrangement } from "../choice/finishedCost";
+import type { Slack } from "../../families/slack";
 import { Frontend } from "gofish-ir";
 import type { AxisOptions } from "../gofish";
 import { fieldNameOf, MaybeValue } from "../data";
@@ -32,6 +44,116 @@ const unwrapLodashArray = function <T>(value: T[] | Collection<T>): T[] {
   return value as T[];
 };
 
+/** The options of a wrapped spread each of its rows keeps. */
+type RowOptions = {
+  dir: AxisName | Direction;
+  spacing?: Gap | Spacing;
+  alignment?: Alignment;
+  axisMeasures?: Record<string, string | undefined>;
+  hasOrder?: boolean;
+};
+
+/** The gaps of a spacing (`Arrangement.gap`), where they are pixels. A pitch
+ *  between baselines is not read, since a baseline is not on the box. */
+function pixelGap(spacing: Gap | Spacing | undefined): Arrangement["gap"] {
+  const strategy = spacingOf(spacing ?? 8);
+  const amount = spacingAmount(strategy);
+  const size = typeof amount === "number" ? amount : leastOf(amount);
+  if (size === undefined) return undefined;
+  const gap = { size, loose: typeof amount !== "number" };
+  if (strategy.kind === "box") return gap;
+  const { at = "baseline" } = strategy;
+  return at === "baseline" ? undefined : { ...gap, at };
+}
+
+/** `spacing` with its loose gaps also sharing the room its spread has left
+ *  (`Slack.even()`), as an `fr` gap does. */
+function sharingSlack(
+  spacing: Gap | Spacing | undefined
+): Gap | Spacing | undefined {
+  if (spacing === undefined) return spacing;
+  const strategy = spacingOf(spacing);
+  const n = leastOf(spacingAmount(strategy));
+  if (n === undefined) return spacing;
+  const flexible = frAtLeast(1, n);
+  return strategy.kind === "box"
+    ? { ...strategy, gap: flexible }
+    : { ...strategy, distance: flexible };
+}
+
+/** A blank this long along `dir`, and nothing across it. */
+const blank = async (dir: AxisName, size: LengthValue): Promise<GoFishNode> =>
+  (await layer(
+    (dir === "x" ? { w: size, h: 0 } : { w: 0, h: size }) as any,
+    []
+  )) as GoFishNode;
+
+/** The weight of a row whose parts are all `fr` weights and whose gaps are in
+ *  pixels, with one of those gaps. */
+function weightOf(
+  parts: readonly GoFishAST[],
+  spacing: Gap | Spacing | undefined
+): { shares: number; gap: number } | undefined {
+  let shares = 0;
+  for (const part of parts) {
+    const k = part instanceof GoFishNode ? part.shareWeight(0) : undefined;
+    if (k === undefined) return undefined;
+    shares += k;
+  }
+  const gap = pixelGap(spacing);
+  return gap === undefined || gap.at !== undefined
+    ? undefined
+    : { shares, gap: gap.size };
+}
+
+/** The rows of a wrap over `parts`, each with a blank after its parts where
+ *  they are `fr` weights and it is shorter than the longest. The parts of a
+ *  shorter row would else share the whole width, and be larger than those of
+ *  the longest. */
+async function evenShares(
+  rows: readonly GoFishAST[][],
+  spacing: Gap | Spacing | undefined
+): Promise<GoFishAST[][]> {
+  const weights = rows.map((row) => weightOf(row, spacing));
+  const most = weights.reduce(
+    (a, w, i) =>
+      w !== undefined && a !== undefined && w.shares >= a.shares
+        ? { shares: w.shares, parts: Math.max(a.parts, rows[i].length) }
+        : w && a,
+    { shares: 0, parts: 0 } as { shares: number; parts: number } | undefined
+  );
+  if (most === undefined) return rows.map((row) => [...row]);
+  return Promise.all(
+    rows.map(async (row, i) => {
+      const { shares, gap } = weights[i]!;
+      const rest = most.shares - shares;
+      if (rest <= 0) return [...row];
+      const gaps = Math.max(0, most.parts - row.length - 1) * gap;
+      return [...row, await blank("x", frAtLeast(rest, gaps))];
+    })
+  );
+}
+
+/** One row of a wrapped spread. Where the room it does not need goes
+ *  somewhere, it is as wide as the wrap may be. */
+async function rowOf(
+  parts: readonly GoFishAST[],
+  options: RowOptions,
+  slack: Slack["kind"],
+  width: number | undefined
+): Promise<GoFishNode> {
+  const row = (await Spread(
+    {
+      ...options,
+      slack: { kind: slack },
+      ...(slack === "start" ? {} : { w: width ?? percent(100) }),
+    } as any,
+    [...parts]
+  )) as GoFishNode;
+  row.arrangement = { dir: "row", inner: true };
+  return row;
+}
+
 /**
  * `Spread` arranges its children along `dir` with spacing and aligns them on the
  * cross axis. It **elaborates to `layer + distribute + align`**: #547 proved the
@@ -63,6 +185,8 @@ export const Spread = createNodeOperator(
       hasMidpoint,
       hasOrder,
       size,
+      wrap: wrapOption,
+      slack: slackOption,
       axes,
       axisMeasures,
       ...fancyDims
@@ -99,6 +223,10 @@ export const Spread = createNodeOperator(
        *  Wraps each child in a sized layer on the stack axis before the
        *  align/distribute elaboration. See the doc comment above. */
       size?: MaybeValue<number>[];
+      /** Start a new row where that is best (`choice/wrap.ts`). */
+      wrap?: Wrap;
+      /** Where the room a row does not need goes ({@link Slack}). */
+      slack?: Slack;
       /** Override axis rendering for this node. true/false applies to both
        * dims; object form controls x/y independently. */
       axes?: boolean | { x?: AxisOptions; y?: AxisOptions };
@@ -123,6 +251,27 @@ export const Spread = createNodeOperator(
     const dirName: AxisName = typeof dir === "number" ? axisName(dir) : dir;
 
     let childList = children as GoFishAST[];
+
+    const wrap = checkWrap(wrapOption, "spread");
+    const slack = kindValue(slackOption)?.kind ?? "start";
+    if (wrap !== undefined && glue)
+      throw new Error(
+        "stack: its parts are one length, so it does not wrap. Use " +
+          "`spread({ spacing: 0, wrap: true })`."
+      );
+    if (wrap !== undefined && dirName !== "x")
+      throw new Error(
+        `spread: wrap starts a new row, so it goes with dir: "x", not ` +
+          `${JSON.stringify(dirName)}.`
+      );
+    if (wrap !== undefined && baseline !== undefined) {
+      if (!hasMidpoint)
+        throw new Error(
+          "spread: a baseline is a point on one row, so it does not go with " +
+            "wrap."
+        );
+      baseline = undefined;
+    }
 
     if (size !== undefined) {
       if (size.length !== childList.length) {
@@ -155,6 +304,49 @@ export const Spread = createNodeOperator(
       );
     }
 
+    if (reverse && wrap !== undefined) {
+      childList = [...childList].reverse();
+      reverse = false;
+    }
+    const inRow: RowOptions = {
+      dir,
+      spacing,
+      alignment,
+      axisMeasures,
+      hasOrder,
+    };
+
+    // `Slack.center()` and `Slack.end()` are flexible blanks around the row,
+    // whose baseline is then the baseline of the whole.
+    let content: GoFishNode | undefined;
+    if (wrap === undefined && (slack === "center" || slack === "end")) {
+      // A blank is built before the names of the coordinate space are known.
+      if (dirName !== "x" && dirName !== "y")
+        throw new Error(
+          `spread: Slack.${slack}() takes dir: "x" or "y", the first or the ` +
+            `second axis of any space, not ${JSON.stringify(dirName)}.`
+        );
+      content = (await Spread(
+        { ...inRow, reverse, baseline, hasMidpoint },
+        childList
+      )) as GoFishNode;
+      content.arrangement = { dir: "row", inner: true };
+      const before = await blank(dirName, fr(1));
+      childList =
+        slack === "end"
+          ? [before, content]
+          : [before, content, await blank(dirName, fr(1))];
+      if (baseline !== undefined)
+        baseline = { kind: "at", part: 1, point: "baseline" };
+      // The blanks and the row are in the order they are laid out.
+      reverse = false;
+    }
+    /** How its children are laid out: in a row of its own, or, once it is
+     *  wrapped, as the rows, one under the other. */
+    let along: AxisName = dirName;
+    if (content !== undefined) spacing = 0;
+    else if (slack === "even") spacing = sharingSlack(spacing);
+
     // Its constraints refer to the children by slot (`SlotOperand`), so no
     // name is looked up and none is given.
 
@@ -176,7 +368,7 @@ export const Spread = createNodeOperator(
     const layerDims = node._elaborateInAxisScope;
     node._elaborateInAxisScope = async (outer, inner) => {
       await layerDims?.(outer, inner);
-      const stackDir = resolveAxisName(inner, dirName, `spread({ dir })`);
+      const stackDir = resolveAxisName(inner, along, `spread({ dir })`);
       const alignAxis = axisName((1 - stackDir) as Direction);
       const stackAxis = axisName(stackDir);
       const refs = childSlots(node);
@@ -208,15 +400,51 @@ export const Spread = createNodeOperator(
             // The grouping field for this (stack) axis → the ORDINAL
             // space's measure, so a spread-by-category axis titles itself
             // off its space.
-            measure: axisMeasures?.[dirName],
+            measure: along === dirName ? axisMeasures?.[dirName] : undefined,
             hasOrder,
           },
           refs
         ),
       ]);
+      // On the page a spread reads in rows, which a cost charges for.
+      if (!glue && outer.warpedBy === undefined)
+        node.arrangement = {
+          gap: pixelGap(spacing),
+          springs: slack !== "start",
+          content,
+          ...node.arrangement,
+          dir: stackDir === 0 ? "row" : "column",
+        };
       // Tag with stack direction so coord can map axis overrides to polar dims.
       node.axisDir = stackDir;
     };
+
+    if (wrap !== undefined) {
+      const parts = childList;
+      node.wrapRequest = {
+        parts: parts.length,
+        wrap,
+        blocks: { nodes: parts, gap: pixelGap(inRow.spacing) },
+        lay: async (rows) => {
+          along = "y";
+          spacing = 0;
+          alignment = "start";
+          const split = rows.map(([start, end]) => parts.slice(start, end));
+          node.children = await Promise.all(
+            (await evenShares(split, inRow.spacing)).map((row, i) =>
+              rowOf(
+                row,
+                inRow,
+                // The last row is not stretched.
+                slack === "even" && i === rows.length - 1 ? "start" : slack,
+                wrapWidth(wrap)
+              )
+            )
+          );
+          for (const row of node.children) row.parent = node;
+        },
+      };
+    }
 
     if (axes !== undefined) node._axisOverride = axisOverrideOf(axes);
     return node;
@@ -236,6 +464,16 @@ export type SpreadOptions<T = any> = {
    *  percent of the spread's room, or an `fr` weight, so the gaps are the
    *  flexible parts (#1176 step 6). */
   spacing?: Gap | Spacing;
+  /** Where the room the row does not need goes, a {@link Slack} strategy:
+   *  after the last child (`Slack.start()`, the default), on both sides
+   *  (`Slack.center()`), before the first (`Slack.end()`), or into its loose
+   *  gaps (`Slack.even()`), which are `atLeast(n)` in `spacing`. */
+  slack?: Slack;
+  /** Start a new row between two children where that is best, by the cost of
+   *  the chart or layer around it. `{ w }` is the most a row may take, and
+   *  `{ cols }` how many children go in each row. A child is one block: a
+   *  spread among them wraps only if it says so itself. */
+  wrap?: Wrap;
   alignment?: "start" | "middle" | "end" | "baseline";
   reverse?: boolean;
   glue?: boolean;
@@ -333,7 +571,7 @@ export const spread = createOperator<any, SpreadOptions>(Spread as any, {
  * parts that only touch are a `spread({ spacing: 0 })`. */
 export type StackOptions<T = any> = Omit<
   SpreadOptions<T>,
-  "spacing" | "glue" | "anchor"
+  "spacing" | "slack" | "wrap" | "glue" | "anchor"
 >;
 
 export function stack(

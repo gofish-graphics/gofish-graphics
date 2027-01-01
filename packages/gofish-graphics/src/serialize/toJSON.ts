@@ -20,7 +20,9 @@
  */
 
 import { DomainSource } from "../ast/legends/domainSource";
-import { FirstFit } from "../ast/choice/firstFit";
+import { costToIR } from "../ast/choice/cost";
+import { Choice } from "../ast/choice/choice";
+import { FieldExpr } from "../ast/fieldExpr";
 import { Frontend } from "gofish-ir";
 import type { Mark, Operator } from "./registry";
 import {
@@ -138,6 +140,10 @@ function wireFields(
       (hasNoWireForm(value) && !Frontend.carriesNodes(accepted[key].type))
     )
       continue;
+    if (key === "minimize") {
+      if (value !== undefined) out[key] = costToIR(value);
+      continue;
+    }
     // A coord with a wire form (`Coord.along(path)`) crosses as its call:
     // its type and its options, a shape it reads as that shape's IR.
     const coord = wireOf<CoordWire>(value);
@@ -154,14 +160,34 @@ function wireFields(
   return out;
 }
 
-/** `value` with every `firstFit` choice in it written as its wire form,
- *  `{ type: "firstFit", alternatives }` (`Frontend.FirstFitIR`).
+/** A choice as it is on the wire, over its alternatives there: `{ type:
+ *  "firstFit" | "bestFit", alternatives, by? }` (`Frontend.ChoiceIR`). */
+function choiceToIR<T>(
+  { kind, by }: Choice<unknown>,
+  alternatives: T[]
+): Frontend.ChoiceIR<T> {
+  if (typeof by === "function")
+    throw new Error(
+      `toJSON: the by of a ${kind} is a function, which has no IR form. Name ` +
+        `the field instead.`
+    );
+  return {
+    type: kind,
+    alternatives,
+    ...(by === undefined
+      ? {}
+      : { by: by instanceof FieldExpr ? by.toJSON() : by }),
+  } as Frontend.ChoiceIR<T>;
+}
+
+/** `value` with every choice in it written as its wire form
+ *  ({@link choiceToIR}).
  *  TODO(#1485): the wire form has no identity, so one choice written in two
  *  places reads back as two choices. */
 function choicesToIR(value: unknown): unknown {
   return Frontend.walk(value, (v) =>
-    v instanceof FirstFit
-      ? { type: "firstFit", alternatives: v.alternatives.map(choicesToIR) }
+    v instanceof Choice
+      ? choiceToIR(v, v.alternatives.map(choicesToIR))
       : undefined
   );
 }
@@ -442,7 +468,7 @@ async function chartBuilderToChartIR(
     }
   }
   if (
-    options instanceof FirstFit ||
+    options instanceof Choice ||
     (options && Object.keys(options).length > 0)
   ) {
     // A chart's options cross the wire as any construct's do, by their
@@ -452,8 +478,8 @@ async function chartBuilderToChartIR(
     const wire = (o: AnyObject) =>
       wireFields(Frontend.CHART_OPTIONS, o ?? {}, held);
     ir.options =
-      options instanceof FirstFit
-        ? { type: "firstFit", alternatives: options.alternatives.map(wire) }
+      options instanceof Choice
+        ? choiceToIR(options, options.alternatives.map(wire))
         : wire(options);
     await fillHeldMarks(held);
   }
@@ -561,12 +587,13 @@ async function markToIR(
       ? layerChainToIR(mark, tables)
       : chartBuilderToChartIR(mark as ChartBuilder<any>, tables);
   }
-  // A choice among marks crosses as its alternatives (`Frontend.FirstFitIR`).
-  if ((mark as unknown) instanceof FirstFit) {
+  // A choice among marks crosses as its alternatives (`Frontend.ChoiceIR`).
+  if ((mark as unknown) instanceof Choice) {
+    const choice = mark as unknown as Choice<Mark<any>>;
     const alternatives: Frontend.MarkIR[] = [];
-    for (const alt of (mark as unknown as FirstFit<Mark<any>>).alternatives)
+    for (const alt of choice.alternatives)
       alternatives.push(await markToIR(alt, tables));
-    return { type: "firstFit", alternatives };
+    return choiceToIR(choice, alternatives);
   }
   // A ref child (`ref("a")` in a combinator, an enclosure's member) is a
   // `RefMarkIR` by its name, the form fromJSON reads back with `ref(...)`.

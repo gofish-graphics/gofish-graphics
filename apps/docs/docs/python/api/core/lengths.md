@@ -1,8 +1,8 @@
 ---
-title: percent / fr / em
+title: percent / fr / em / at_least
 ---
 
-# percent / fr / em
+# percent / fr / em / at_least
 
 A length is a size or a gap. It is a number of pixels, a `percent(n)` of the
 room it is laid out in, or an `fr(k)` weight that takes k shares of the room
@@ -32,6 +32,7 @@ from gofish import chart, field, fr, rect, ribbon, spread, stack
 percent(n) -> LengthValue
 fr(k) -> LengthValue
 em(k) -> LengthValue
+at_least(n) -> LengthValue
 
 percent(n) + px -> LengthValue
 percent(n) - px -> LengthValue
@@ -83,8 +84,13 @@ one share. The parts and gaps of a scope divide the room left after its
 fixed parts, in proportion to their weights. A node sized with `fr` is a
 scope for its own content.
 
+With an `aspect_ratio`, an `fr` on one axis gives the other axis its size too, and
+is one length on both. It is then as large as fits on both axes, as a data size
+is, and does not stretch to fill its row.
+
 A length has no content minimum. When fixed parts and gaps are larger than
-their room, the layout warns that they overflow.
+their room, the layout warns that they overflow. No room is left for `fr` gaps
+between parts in pixels, so they are 0.
 
 The layout also warns when:
 
@@ -136,6 +142,20 @@ goes. An `em` takes no offset.
 
 ```python
 Font.styles({"base": {"size": 12}, "title": {"size": em(1.5), "weight": 600}})
+```
+
+## at_least {#at-least}
+
+`at_least(n)` is a loose gap: `n` pixels, or more where the spread has room to
+share out. It is the amount in any [`spacing`](/python/api/spacing), and
+`spacing=at_least(6)` is `Spacing.box(at_least(6))`. The room goes to the loose
+gaps with [`slack=Slack.even()`](/python/api/slack), and the gaps are at their
+least otherwise. The `"spacing"` of an axis's `"label"` takes one too. A loose
+gap is not a size, so `w=at_least(6)` is an error, and it takes no offset.
+
+```python
+spread(words, dir="x", spacing=at_least(3.3), slack=Slack.even(), wrap=True)
+spread(nodes, dir="x", spacing=Spacing.pitch(at_least(40)))
 ```
 
 ## Limits

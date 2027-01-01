@@ -10,7 +10,7 @@
  * frontend-IR emitter (`serialize/toJSON.ts`) and `filter` read it.
  */
 
-import { rejectChoices } from "./choice/firstFit";
+import { rejectChoices } from "./choice/choice";
 
 const WIRE: unique symbol = Symbol.for("gofish.wire");
 

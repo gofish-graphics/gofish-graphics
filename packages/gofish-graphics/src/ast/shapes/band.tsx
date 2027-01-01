@@ -423,10 +423,20 @@ export const Band = ({
             k,
             c
           );
-        const px: BandEdges = {
-          lower: local(edges.lower),
-          upper: local(edges.upper),
+        /** With no room along the parameter every cross-section is at one
+         *  place, so the band is one section there, which covers them all. */
+        const atOnePlace = (): BandEdges => {
+          const [low, high] = hullOfEdges({
+            lower: mapValues(sheared(edges.lower), k, c),
+            upper: mapValues(sheared(edges.upper), k, c),
+          });
+          const place = { min: 0, max: 0 };
+          return { lower: constant(low, place), upper: constant(high, place) };
         };
+        const px: BandEdges =
+          along.sigma === 0
+            ? atOnePlace()
+            : { lower: local(edges.lower), upper: local(edges.upper) };
         const [vMin, vMax] = hullOfEdges(px);
         const width = px.upper.domain.max - px.upper.domain.min;
         const dims: any = {};

@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 # ("either", list_shape, dict_shape); None passes a value through.
 _OPTION_TYPES: Dict[str, Any] = {
     "AxisOptions": ("object", {"title": ("title", None), "at": ("at", None), "side": ("side", None), "label": ("label", ("choice", ("ref", "AxisLabelOptions"))), "levels": ("levels", ("array", ("ref", "Calendar"))), "divider": ("divider", None)}),
-    "AxisLabelOptions": ("object", {"angle": ("angle", ("choice", None)), "hidden": ("hidden", None), "align": ("align", None)}),
+    "AxisLabelOptions": ("object", {"wrap": ("wrap", ("keyed", ((("w",), ("object", {"w": ("w", None)})), (("cols",), ("object", {"cols": ("cols", None)})),))), "spacing": ("spacing", ("ref", "Length")), "angle": ("angle", ("choice", None)), "hidden": ("hidden", None), "align": ("align", None)}),
     "CoordAxesOptions": ("record", ("ref", "AxisOptions")),
     "AxesOptions": ("object", {"x": ("x", ("ref", "AxisOptions")), "y": ("y", ("ref", "AxisOptions"))}),
     "Background": ("class", (("UnitValue", None),), ("keyed", ((("kind",), ("ref", "Pattern")), (("fill",), ("object", {"fill": ("fill", ("class", (("UnitValue", None),), ("ref", "Pattern"))), "padding": ("padding", None)})),))),
@@ -41,13 +41,13 @@ _OPTION_TYPES: Dict[str, Any] = {
     "LegendExample": ("object", {"where": ("where", None)}),
     "AxisInterval": ("object", {"min": ("min", None), "center": ("center", None), "max": ("max", None), "size": ("size", None), "embedded": ("embedded", None)}),
     "FieldPredicate": ("object", {"field": ("field", None), "between": ("between", None), "closed": ("closed", None)}),
-    "Length": ("object", {"type": ("type", None), "percent": ("percent", None), "px": ("px", None), "fr": ("fr", None), "em": ("em", None)}),
+    "Length": ("object", {"type": ("type", None), "percent": ("percent", None), "px": ("px", None), "fr": ("fr", None), "least": ("least", None), "em": ("em", None)}),
     "FontSpec": ("object", {"size": ("size", ("ref", "Length")), "family": ("family", None), "weight": ("weight", None), "style": ("style", None)}),
     "Scales": ("record", ("ref", "ScaleEntry")),
     "ScaleEntry": ("object", {"domain": ("domain", ("ref", "ExtentDomain")), "color": ("color", ("ref", "Color")), "font": ("font", ("ref", "Font")), "legend": ("legend", ("ref", "Legend")), "size": ("size", None)}),
     "ExtentDomain": ("object", {"kind": ("kind", None), "rounded": ("rounded", None)}),
     "Color": ("tagged", "_tag", {"palette": ("object", {"_tag": ("_tag", None), "values": ("values", ("either", ("array", ("class", (("UnitValue", None),), ("ref", "Pattern"))), ("record", ("class", (("UnitValue", None),), ("ref", "Pattern")))))}), "gradient": ("object", {"_tag": ("_tag", None), "stops": ("stops", None)})}),
-    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "axes": ("axes", ("ref", "CoordAxesOptions")), "grid": ("grid", None), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "background": ("background", ("ref", "Background")), "scales": ("scales", ("ref", "Scales")), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect")))}),
+    "ChartOptions": ("object", {"w": ("w", ("ref", "Length")), "h": ("h", ("ref", "Length")), "coord": ("coord", None), "axes": ("axes", ("ref", "CoordAxesOptions")), "grid": ("grid", None), "legend": ("legend", ("ref", "LegendOptions")), "padding": ("padding", None), "background": ("background", ("ref", "Background")), "minimize": ("minimize", ("array", ("ref", "Cost"))), "scales": ("scales", ("ref", "Scales")), "effect": ("effect", ("either", ("array", ("ref", "Effect")), ("ref", "Effect")))}),
     "AxisDimsValue": ("ref", "AxisInterval"),
     "Partition": ("tagged", "kind", {"second": ("object", {"kind": ("kind", None), "every": ("every", None)}), "minute": ("object", {"kind": ("kind", None), "every": ("every", None)}), "hour": ("object", {"kind": ("kind", None), "every": ("every", None)}), "day": ("object", {"kind": ("kind", None), "every": ("every", None)}), "weekday": ("object", {"kind": ("kind", None), "start": ("start", None)}), "week": ("object", {"kind": ("kind", None), "every": ("every", None), "start": ("start", None)}), "month": ("object", {"kind": ("kind", None), "every": ("every", None)}), "quarter": ("object", {"kind": ("kind", None), "every": ("every", None)}), "year": ("object", {"kind": ("kind", None), "every": ("every", None)}), "step": ("object", {"kind": ("kind", None), "size": ("size", None)}), "thresholds": ("object", {"kind": ("kind", None), "thresholds": ("thresholds", None)}), "quantiles": ("object", {"kind": ("kind", None), "quantiles": ("quantiles", None)})}),
     "StructBinning": ("tagged", "kind", {"hex": ("object", {"kind": ("kind", None), "radius": ("radius", ("object", {"x": ("x", None), "y": ("y", None)}))}), "voronoi": ("object", {"kind": ("kind", None), "seeds": ("seeds", None)})}),
@@ -62,6 +62,8 @@ _OPTION_TYPES: Dict[str, Any] = {
     "Legend": ("tagged", "kind", {"swatches": ("object", {"kind": ("kind", None), "dir": ("dir", None), "title": ("title", None), "mark": ("mark", None)}), "ramp": ("object", {"kind": ("kind", None), "dir": ("dir", None), "title": ("title", None)}), "bracket": ("object", {"kind": ("kind", None), "title": ("title", None)})}),
     "Baseline": ("tagged", "kind", {"start": ("object", {"kind": ("kind", None)}), "end": ("object", {"kind": ("kind", None)}), "middle": ("object", {"kind": ("kind", None)}), "wiggle": ("object", {"kind": ("kind", None)}), "at": ("object", {"kind": ("kind", None), "part": ("part", None), "point": ("point", None)})}),
     "Font": ("tagged", "kind", {"styles": ("object", {"kind": ("kind", None), "styles": ("styles", ("record", ("ref", "FontSpec")))}), "modular": ("object", {"kind": ("kind", None), "size": ("size", None), "ratio": ("ratio", None), "min": ("min", None)})}),
+    "Slack": ("tagged", "kind", {"start": ("object", {"kind": ("kind", None)}), "center": ("object", {"kind": ("kind", None)}), "end": ("object", {"kind": ("kind", None)}), "even": ("object", {"kind": ("kind", None)})}),
+    "Cost": ("tagged", "kind", {"overflow": ("object", {"kind": ("kind", None)}), "overlap": ("object", {"kind": ("kind", None)}), "shrink": ("object", {"kind": ("kind", None)}), "rows": ("object", {"kind": ("kind", None)}), "badness": ("object", {"kind": ("kind", None), "ideal": ("ideal", None)}), "depth": ("object", {"kind": ("kind", None)}), "height": ("object", {"kind": ("kind", None)})}),
     "Spacing": ("tagged", "kind", {"box": ("object", {"kind": ("kind", None), "gap": ("gap", ("ref", "Length"))}), "pitch": ("object", {"kind": ("kind", None), "distance": ("distance", ("ref", "Length")), "at": ("at", None)})}),
     "Pattern": ("tagged", "kind", {"lines": ("object", {"kind": ("kind", None), "angle": ("angle", None), "gap": ("gap", None), "width": ("width", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "cross": ("object", {"kind": ("kind", None), "angle": ("angle", None), "gap": ("gap", None), "width": ("width", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "dots": ("object", {"kind": ("kind", None), "gap": ("gap", None), "r": ("r", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "solid": ("object", {"kind": ("kind", None), "color": ("color", None), "background": ("background", None), "anchor": ("anchor", None)}), "repeat": ("object", {"kind": ("kind", None), "unit": ("unit", None), "spacing": ("spacing", None), "angle": ("angle", None), "background": ("background", None), "anchor": ("anchor", None)})}),
     "Merge": ("tagged", "kind", {"sum": ("object", {"kind": ("kind", None)}), "max": ("object", {"kind": ("kind", None)}), "min": ("object", {"kind": ("kind", None)}), "first": ("object", {"kind": ("kind", None)}), "last": ("object", {"kind": ("kind", None)}), "constant": ("object", {"kind": ("kind", None)}), "mean": ("object", {"kind": ("kind", None), "weight": ("weight", None)}), "none": ("object", {"kind": ("kind", None), "reason": ("reason", None)})}),
@@ -88,10 +90,10 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
     LengthValue from percent(n)) to that type's shape, and any other value
     to the rest. An ("either", ...) shape routes a list to its list shape
     and any other value to its dict shape. A ("choice", ...) shape also takes
-    a first_fit(...) choice, written as its wire form with each alternative
+    a choice (first_fit, best_fit), written as its wire form with each alternative
     shaped by the rest; anywhere else a choice raises TypeError.
     """
-    if isinstance(value, _ast.FirstFit):
+    if isinstance(value, _ast.Choice):
         while shape is not None and shape[0] == "ref":
             shape = _OPTION_TYPES[shape[1]]
         if shape is None or shape[0] != "choice":
@@ -200,7 +202,7 @@ def rect(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         key: Internal per-node key override.
         rx: Corner radius, x. Default: `ry`, or 0 when neither is given.
         ry: Corner radius, y. Default: `rx`, or 0 when neither is given.
-        aspect_ratio: w/h ratio to enforce; the constraining axis wins when both are data-driven.
+        aspect_ratio: Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.
         inset: Pixels drawn in from each side of the space the rect fills, on an axis where it has no size or span of its own (a bar's width in a spread or a partition cell), so neighbors are drawn apart. A side the rect sizes itself, such as a bar's data height, is never inset. It changes only what is drawn: the rect's box stays the space it was given. Also `percent(n)`, n percent of that space on each axis: `percent(10)` draws a bar at 80% of its band. The percent and any pixels added to it are each 0 or more. Default 0.
     """
     _kw: Dict[str, Any] = {}
@@ -306,7 +308,7 @@ def ellipse(*, debug: Optional[bool] = None, x: Optional[int | float | str] = No
         stroke_width: Stroke width in pixels. Default 0.
         opacity: Opacity, 0 to 1. Default 1.
         fill_opacity: Opacity of the fill alone, 0 to 1. The stroke keeps `opacity`.
-        aspect_ratio: w/h ratio to enforce. When both dims are data-driven, the constraining axis is used.
+        aspect_ratio: Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.
     """
     _kw: Dict[str, Any] = {}
     for _k, _v in [
@@ -378,7 +380,7 @@ def petal(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
             _kw[_k] = _v
     return Mark("petal", **_kw)
 
-def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, text: str, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, font: Optional[str | dict] = None, debug_bounding_box: Optional[bool] = None, rotate: Optional[float] = None, text_anchor: Optional[str] = None) -> Mark:
+def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, wrap: Optional[Literal[True] | dict] = None, text: str, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, font: Optional[str | dict] = None, debug_bounding_box: Optional[bool] = None, rotate: Optional[float] = None, text_anchor: Optional[str] = None) -> Mark:
     """A text label. Box geometry via the shared dims channels positions the text anchor.
 
     Args:
@@ -386,16 +388,17 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         x: Left edge position.
         cx: Center x.
         x2: Right edge position.
-        w: Width.
+        w: Width. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
         em_x: Embed x in the parent's x space.
         y: Start edge on y: the top edge where y reads top-down, the bottom edge where it grows upward.
         cy: Center y.
         y2: Other y edge position.
-        h: Height.
+        h: Height. Also `percent(n)`, n percent of the room it is laid out in (its parent's, or the canvas), or `fr(k)`, k shares of the room its nearest scope divides.
         em_y: Embed y in the parent's y space.
         dims: Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}.
         effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         key: Internal per-node key override.
+        wrap: Start a new row between the words where that is best, by the `minimize` of the chart or layer around it. `{ w }` also limits how wide a row may be, and `{ cols }` puts that many in each row instead.
         text: Text content (raw channel — a literal, field name, or accessor).
         fill: Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant. Default "black".
         stroke: Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`.
@@ -411,16 +414,17 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         ("x", _channel(x)),
         ("cx", _channel(cx)),
         ("x2", _channel(x2)),
-        ("w", _channel(w)),
+        ("w", _channel(_to_wire(("ref", "Length"), w, "w"))),
         ("emX", em_x),
         ("y", _channel(y)),
         ("cy", _channel(cy)),
         ("y2", _channel(y2)),
-        ("h", _channel(h)),
+        ("h", _channel(_to_wire(("ref", "Length"), h, "h"))),
         ("emY", em_y),
         ("dims", _channel(_to_wire(("record", ("ref", "AxisDimsValue")), dims, "dims"))),
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("key", key),
+        ("wrap", _to_wire(("keyed", ((("w",), ("object", {"w": ("w", None)})), (("cols",), ("object", {"cols": ("cols", None)})),)), wrap, "wrap")),
         ("text", _channel(text)),
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
@@ -434,7 +438,7 @@ def text(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
             _kw[_k] = _v
     return Mark("text", **_kw)
 
-def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, href: str, opacity: Optional[float] = None, preserve_aspect_ratio: Optional[str] = None) -> Mark:
+def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, href: str, opacity: Optional[float] = None, preserve_aspect_ratio: Optional[str] = None, aspect_ratio: Optional[float] = None) -> Mark:
     """An embedded raster/SVG image. Box geometry via the shared dims channels.
 
     Args:
@@ -455,6 +459,7 @@ def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         href: Image URL or data URI.
         opacity: Opacity, 0 to 1.
         preserve_aspect_ratio: Raw SVG preserveAspectRatio value. Default "xMidYMid meet".
+        aspect_ratio: Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.
     """
     _kw: Dict[str, Any] = {}
     for _k, _v in [
@@ -475,6 +480,7 @@ def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         ("href", href),
         ("opacity", opacity),
         ("preserveAspectRatio", preserve_aspect_ratio),
+        ("aspectRatio", aspect_ratio),
     ]:
         if _v is not None:
             _kw[_k] = _v
@@ -730,13 +736,15 @@ def attach(children: List["Mark"], *, at: str, alignment: Optional[str] = None) 
 
 # --- Dual-form cores (dispatch stays hand-written in ast.py) -----------------
 
-def _spread_opts(*, by: Optional[str | FieldAccessor | ChunkKey] = None, dir: Optional[str] = None, spacing: Optional[float | LengthValue | dict] = None, alignment: Optional[str] = None, reverse: Optional[bool] = None, glue: Optional[bool] = None, baseline: Optional[dict] = None, axes: Optional[bool | dict] = None, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, h: Optional[int | float | str | LengthValue] = None, size: Optional[int | float | str] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
+def _spread_opts(*, by: Optional[str | FieldAccessor | ChunkKey] = None, dir: Optional[str] = None, spacing: Optional[float | LengthValue | dict] = None, slack: Optional[dict] = None, wrap: Optional[Literal[True] | dict] = None, alignment: Optional[str] = None, reverse: Optional[bool] = None, glue: Optional[bool] = None, baseline: Optional[dict] = None, axes: Optional[bool | dict] = None, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, h: Optional[int | float | str | LengthValue] = None, size: Optional[int | float | str] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
     """Arrange children along `dir` with spacing, aligning them on the cross axis.
 
     Args:
         by: Field to partition rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows. Without `by`, each row is its own group.
         dir: Axis to spread along: x, y, or an axis name the enclosing coordinate space declares (polar theta/r, geo lon/lat).
-        spacing: How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, or `fr(k)`, k shares of its scope, so the gaps are flexible. Default 8.
+        spacing: How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, `fr(k)`, k shares of its scope, so the gaps are flexible, or `atLeast(n)`, a loose gap of n pixels or more. Default 8.
+        slack: Where the room a row does not need goes, made by a call in the Slack family: Slack.start() leaves it after the last child, Slack.center() puts half on each side, Slack.end() puts it before the first child, and Slack.even() shares it among the loose gaps. Default "start".
+        wrap: Start a new row between the children where that is best, by the `minimize` of the chart or layer around it. `{ w }` also limits how wide a row may be, and `{ cols }` puts that many in each row instead.
         alignment: Cross-axis alignment ("start" | "middle" | "end" | "baseline"). Default "baseline".
         reverse: Reverse the children's order along dir. Default false.
         glue: Stack semantics: children glued, sizes sum; spacing forced to 0. Default false.
@@ -753,6 +761,8 @@ def _spread_opts(*, by: Optional[str | FieldAccessor | ChunkKey] = None, dir: Op
         ("by", by),
         ("dir", dir),
         ("spacing", _to_wire(("class", (("LengthValue", ("ref", "Length")),), ("ref", "Spacing")), spacing, "spacing")),
+        ("slack", _to_wire(("ref", "Slack"), slack, "slack")),
+        ("wrap", _to_wire(("keyed", ((("w",), ("object", {"w": ("w", None)})), (("cols",), ("object", {"cols": ("cols", None)})),)), wrap, "wrap")),
         ("alignment", alignment),
         ("reverse", reverse),
         ("glue", glue),
@@ -1013,7 +1023,7 @@ def _tile_combinator_opts(*, x: Optional[int | float | str] = None, y: Optional[
             opts[_k] = _v
     return opts
 
-def _spread_combinator_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, by: Optional[str | FieldAccessor | ChunkKey] = None, dir: Optional[str] = None, spacing: Optional[float | LengthValue | dict] = None, alignment: Optional[str] = None, reverse: Optional[bool] = None, glue: Optional[bool] = None, baseline: Optional[dict] = None, axes: Optional[bool | dict] = None, size: Optional[int | float | str] = None, key: Optional[str] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
+def _spread_combinator_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, by: Optional[str | FieldAccessor | ChunkKey] = None, dir: Optional[str] = None, spacing: Optional[float | LengthValue | dict] = None, slack: Optional[dict] = None, wrap: Optional[Literal[True] | dict] = None, alignment: Optional[str] = None, reverse: Optional[bool] = None, glue: Optional[bool] = None, baseline: Optional[dict] = None, axes: Optional[bool | dict] = None, size: Optional[int | float | str] = None, key: Optional[str] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
     """Low-level combinator form of `spread`. Same fields as the operator form (OPERATORS.spread) plus `key` and the full box-dims group.
 
     Args:
@@ -1030,7 +1040,9 @@ def _spread_combinator_opts(*, x: Optional[int | float | str] = None, cx: Option
         dims: Box dimensions by axis name: x/y, or a name the enclosing coordinate space declares (polar theta/r, geo lon/lat). Each value is a position (like x) or an interval {min, center, max, size, embedded}.
         by: Field to partition rows by; also accepts a field(...) accessor carrying domain ops (sort/reverse/bin), or chunk(size) to group consecutive rows. Without `by`, each row is its own group.
         dir: Axis to spread along: x, y, or an axis name the enclosing coordinate space declares (polar theta/r, geo lon/lat).
-        spacing: How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, or `fr(k)`, k shares of its scope, so the gaps are flexible. Default 8.
+        spacing: How far apart neighbors are, made by a call in the Spacing family: `Spacing.box(gap)`, a gap between facing edges, or `Spacing.pitch(distance, { at })`, a fixed distance between the same point on each child. A bare amount is `Spacing.box(amount)`: pixels, `percent(n)`, n percent of the spread's room, `fr(k)`, k shares of its scope, so the gaps are flexible, or `atLeast(n)`, a loose gap of n pixels or more. Default 8.
+        slack: Where the room a row does not need goes, made by a call in the Slack family: Slack.start() leaves it after the last child, Slack.center() puts half on each side, Slack.end() puts it before the first child, and Slack.even() shares it among the loose gaps. Default "start".
+        wrap: Start a new row between the children where that is best, by the `minimize` of the chart or layer around it. `{ w }` also limits how wide a row may be, and `{ cols }` puts that many in each row instead.
         alignment: Cross-axis alignment ("start" | "middle" | "end" | "baseline"). Default "baseline".
         reverse: Reverse the children's order along dir. Default false.
         glue: Stack semantics: children glued, sizes sum; spacing forced to 0. Default false.
@@ -1055,6 +1067,8 @@ def _spread_combinator_opts(*, x: Optional[int | float | str] = None, cx: Option
         ("by", by),
         ("dir", dir),
         ("spacing", _to_wire(("class", (("LengthValue", ("ref", "Length")),), ("ref", "Spacing")), spacing, "spacing")),
+        ("slack", _to_wire(("ref", "Slack"), slack, "slack")),
+        ("wrap", _to_wire(("keyed", ((("w",), ("object", {"w": ("w", None)})), (("cols",), ("object", {"cols": ("cols", None)})),)), wrap, "wrap")),
         ("alignment", alignment),
         ("reverse", reverse),
         ("glue", glue),
@@ -1119,11 +1133,11 @@ def _stack_combinator_opts(*, x: Optional[int | float | str] = None, cx: Optiona
             opts[_k] = _v
     return opts
 
-def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[Any] = None, halo: Optional[dict] = None, background: Optional[dict] = None, font: Optional[UnitValue | dict] = None, color: Optional[str | UnitValue] = None, offset: Optional[float] = None, rotate: Optional[float] = None) -> Dict[str, Any]:
+def _label_opts(*, placement: Optional[str | dict | dict] = None, avoiding: Optional[Any] = None, halo: Optional[dict] = None, background: Optional[dict] = None, font: Optional[UnitValue | dict] = None, color: Optional[str | UnitValue] = None, offset: Optional[float] = None, rotate: Optional[float] = None) -> Dict[str, Any]:
     """Options of one .label(accessor, **options) call.
 
     Args:
-        placement: Where the label goes: a position string, one spot by the mark's box ("center", "outset", "outset-top", "inset-bottom-start", ...), or a Placement strategy, which reads the mark's outline and tries spots in order (Placement.around(), Placement.along({at}), Placement.start(), Placement.end(), Placement.interior()). The labels of one .label() call that a Placement strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Placement.around() for a dot, Placement.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Placement.end() for an open path, Placement.interior() for a filled region and Placement.around() for one with no fill; and "outset" for anything else. In a polar or other curved coordinate space a Placement strategy is an error, and the default is "outset".
+        placement: Where the label goes: a position string, one spot by the mark's box ("center", "outset", "outset-top", "inset-bottom-start", ...), or a Placement strategy, which reads the mark's outline and tries spots in order (Placement.around(), Placement.along({at}), Placement.start(), Placement.end(), Placement.interior()). The labels of one .label() call that a Placement strategy places take, in data order, their first spot that covers no labeled mark, no label already placed and no node in `avoiding`; a label with no free spot is hidden. Omitted, by the mark: Placement.around() for a dot, Placement.end() for an arrow; for a line, a band or a polygon, by the outline it draws, Placement.end() for an open path, Placement.interior() for a filled region and Placement.around() for one with no fill; and "outset" for anything else. In a polar or other curved coordinate space a Placement strategy is an error, and the default is "outset". A firstFit or bestFit value is one choice for all the labels of the call, or one for each group with `by`.
         avoiding: Nodes a Placement label keeps off, beside the labeled marks and the other labels: a list of nodes or refs, or a `selectAll(name)` selection. A position string ignores it.
         halo: An outline drawn behind the glyphs, so a line under the label does not run through the text. An empty object draws the default halo.
         background: A filled box drawn behind the text. An empty object draws the default box. A Placement label counts the box as part of the label when it looks for a free spot.
@@ -1134,7 +1148,7 @@ def _label_opts(*, placement: Optional[str | dict] = None, avoiding: Optional[An
     """
     opts: Dict[str, Any] = {}
     for _k, _v in [
-        ("placement", _to_wire(("ref", "Placement"), placement, "placement")),
+        ("placement", _to_wire(("choice", ("ref", "Placement")), placement, "placement")),
         ("avoiding", avoiding),
         ("halo", _to_wire(("object", {"color": ("color", None), "width": ("width", None)}), halo, "halo")),
         ("background", _to_wire(("object", {"fill": ("fill", None), "padding": ("padding", None)}), background, "background")),
@@ -1292,7 +1306,7 @@ def _enclose_opts(*, effect: Optional[dict | list] = None, padding: Optional[int
             opts[_k] = _v
     return opts
 
-def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, alignment: Optional[dict] = None, coord: Optional[Any] = None, scales: Optional[str | dict] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, transform: Optional[dict] = None, box: Optional[bool] = None) -> Dict[str, Any]:
+def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, alignment: Optional[dict] = None, minimize: Optional[list] = None, aspect_ratio: Optional[float] = None, coord: Optional[Any] = None, scales: Optional[str | dict] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, transform: Optional[dict] = None, box: Optional[bool] = None) -> Dict[str, Any]:
     """Compose children on the same canvas at (0, 0) unless placed by constraints. Also accepts explicit box dims when given a self-scaling size.
 
     Args:
@@ -1310,6 +1324,8 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         key: Internal per-node key override.
         alignment: Aligns the children on both axes, one anchor per axis ("start" | "middle" | "end" | "baseline"), as `Constraint.align({ x, y }, children)` does in a `.relate()`. An omitted axis leaves each child at its own origin there.
+        minimize: What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside cannot change them, but is charged for what is drawn there. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.
+        aspect_ratio: Width over height. A size given on one axis gives the other: `w: fr(1)` or `w: datum(1)` with `aspectRatio: 1` is a square whose side is one length on both axes. With a size on both axes, or on neither, it is the largest box of this ratio in them.
         coord: Coordinate transform (`Coord.polar()`, `Coord.clock()`, `Coord.wavy()`, ...) the children are drawn in. Given one, the layer becomes that coordinate boundary.
         scales: This layer's scales, as a chart's `scales`: an entry's `domain` ("independent", a pair [low, high], or Domain.extent()) makes the layer own that unit's domain, take it over its own children only unless it states it, map it onto its room, and draw its axis; an entry's `color` gives the unit's color range. Default "shared".
         axes: Draw the axes of this layer's `coord`, keyed by its coordinates' names (theta and r under Coord.polar()) or x and y, or of the scales it owns (`scales`). Ignored on a layer with neither.
@@ -1336,6 +1352,8 @@ def _layer_opts(*, x: Optional[int | float | str] = None, cx: Optional[int | flo
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("key", key),
         ("alignment", _to_wire(("object", {"x": ("x", None), "y": ("y", None)}), alignment, "alignment")),
+        ("minimize", _to_wire(("array", ("ref", "Cost")), minimize, "minimize")),
+        ("aspectRatio", aspect_ratio),
         ("coord", coord),
         ("scales", _channel(_to_wire(("ref", "Scales"), scales, "scales"))),
         ("axes", _to_wire(("ref", "CoordAxesOptions"), axes, "axes")),
@@ -1426,7 +1444,7 @@ def _nest_constraint_opts(*, x: Optional[float] = None, y: Optional[float] = Non
             opts[_k] = _v
     return opts
 
-def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | LengthValue] = None, coord: Optional[Any] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, scales: Optional[str | dict] = None, effect: Optional[dict | list] = None) -> Dict[str, Any]:
+def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | LengthValue] = None, coord: Optional[Any] = None, axes: Optional[bool | dict] = None, grid: Optional[bool | dict] = None, legend: Optional[bool | dict] = None, padding: Optional[float] = None, background: Optional[str | dict | UnitValue] = None, minimize: Optional[list] = None, scales: Optional[str | dict] = None, effect: Optional[dict | list] = None) -> Dict[str, Any]:
     """Chart-level options for chart(data, **options).
 
     Args:
@@ -1438,6 +1456,7 @@ def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | 
         legend: This chart's legend block: false draws none, and { side, align, title } places it; { example } hangs its guides on one example of the chart's mark. The block holds the legend of each scale the chart owns that has no place in the plot: a color scale, and a length scale (the widths of a space with no origin, such as a streamgraph's thickness). What each field's legend is, or false for none, is stated in its `scales` entry (`legend`). Omitted, every legend is drawn right of the plot, top-aligned, and a length's legend only along a dimension whose axes the chart draws: it stands in for that dimension's axis. Turned off, the marks keep their colors and sizes and only the legends are dropped.
         padding: A margin in pixels between a non-linear coordinate space's drawing (a polar disc, a map) and the edge of the chart's box. Under a coordinate space `w` and `h` are the size of its plot, and its axes and labels take their own room around it, so the default is none. It has no effect on a chart in linear coordinates. Default 0.
         background: The page under the chart's whole box, its axes, titles, legend and labels included: a color, a role such as Tone("background"), read in the chart's own `scales`, or a pattern; or a record { fill, padding } whose padding, in pixels, grows the page and the chart's box past the chart on each side. It is a rect nested around the chart with that padding (default 0) and painted below it. Omitted, the chart has no page and what is under it shows through.
+        minimize: What is best, for the `bestFit` choices and the wraps inside: a list of terms made by calls in the Cost family, compared in order, so a later term only breaks the ties of the ones before it, and then the earlier alternative wins. They are all settled together by it, and what is outside cannot change them, but is charged for what is drawn there. Omitted, they are part of the solve around it, and the whole render is one with `[Cost.overflow(), Cost.overlap(), Cost.shrink(), Cost.rows()]`. In JS a term can also be an object with a `row` or a `box` function.
         scales: This chart's scales: "shared" (every scale is the one around it), "independent" (it owns the scale of every unit its marks use), or a record with one entry per unit, keyed by the unit's name (a declared unit's name, which covers every column in it, or the name of a column in no declared unit, which is its own unit), that states the parts of the unit's scale it sets: { rain: { domain: "independent" } } owns the domain, { pct: { domain: [0, 100] } } owns it and states it, { species: { color: Color.palette("tableau10") } } gives the color range. { Population: { size: 60 } } draws the top of its domain 60 pixels long, in the chart that owns the domain. A part an entry leaves out is the one around it: a nested chart that states only a `color` draws its own marks in it over the domain around it, and the chart that owns the domain draws one legend entry per range its values are drawn in. A mark takes the nearest statement around it. The keys `discrete` and `continuous` give the color range of every unit that states none: `discrete` a palette for values that are not numbers, `continuous` a gradient for numbers. `discrete` never colors numbers; a column of numbers that wants a palette names itself ({ cyl: { color: Color.palette(...) } }). A unit has one domain in a scope, everything its marks occupy on any channel (a bar occupies 0 to its value, so a gradient over a field drawn as bars starts at 0). A chart that owns a unit's domain takes it over its own marks only, unless it states it, maps it onto the room it is given, and draws its own axis and legend for it. The render root owns every scale; nothing else does, so a glyph at a datum, a mosaic column or a chart with a `coord` shares the domain around it. Default "shared".
         effect: A filter over the whole figure, its axes, titles and legend included, drawn after layout so no box moves: an `Effect` strategy, or a list of them applied in order (`[Effect.roughen(), Effect.threshold()]`).
     """
@@ -1451,6 +1470,7 @@ def _chart_opts(*, w: Optional[float | LengthValue] = None, h: Optional[float | 
         ("legend", _to_wire(("ref", "LegendOptions"), legend, "legend")),
         ("padding", padding),
         ("background", _channel(_to_wire(("ref", "Background"), background, "background"))),
+        ("minimize", _to_wire(("array", ("ref", "Cost")), minimize, "minimize")),
         ("scales", _channel(_to_wire(("ref", "Scales"), scales, "scales"))),
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
     ]:

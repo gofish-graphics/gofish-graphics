@@ -1,5 +1,5 @@
 import { NAMEABLE_METHODS } from "../marks/createOperator";
-import { posFn, pxOf } from "../domain";
+import { posFn } from "../domain";
 import { GoFishNode } from "../_node";
 import { getValue, isValue } from "../data";
 import {
@@ -7,9 +7,11 @@ import {
   displayTranslate,
   elaborateOwnDims,
   FancyDims,
+  type OwnSize,
   positionOf,
   Transform,
 } from "../dims";
+import { literalBoxExtent, literalBoxExtents } from "../extent";
 import { glyphAxis } from "../underlyingSpace";
 import { isLength, type LengthValue } from "../length";
 import { createMark } from "../withGoFish";
@@ -199,20 +201,25 @@ export const Image = ({
   href,
   opacity,
   preserveAspectRatio = "xMidYMid meet",
+  aspectRatio,
   ...fancyDims
 }: {
   key?: string;
   href: string;
   opacity?: number;
   preserveAspectRatio?: string;
+  /** Its box's width over its height. Without one, a size given on one axis
+   *  gives the other by the picture's own ratio, but only as it is drawn: an
+   *  `fr` or a data size claims nothing by it. */
+  aspectRatio?: number;
 } & FancyDims<number | LengthValue>) => {
   // A length for its own size (`w: percent(30)`, `w: fr(2)`) is laid out in
   // the room it is given, known only once it is in its tree (#1176 step 6).
   // An image is placed, never bent, so its laid-out box embeds neither axis.
-  const own = elaborateOwnDims<number>(fancyDims);
+  const own = elaborateOwnDims<number>(fancyDims, aspectRatio);
   const { dims, dataSize } = own;
 
-  const node = new GoFishNode(
+  const node: GoFishNode = new GoFishNode(
     {
       key,
       type: "image",
@@ -231,32 +238,53 @@ export const Image = ({
         // resolved at layout time via resolveRenderedDimensions.
         return [glyphAxis(xPos, dataSize(0)), glyphAxis(yPos, dataSize(1))];
       },
+      // Its size is its own (#493), as a rect's literal one is, where nothing
+      // but pixels and the picture gives it. The picture is loaded by now.
+      resolveExtent: (_ce, _cs, spaces) => {
+        const [w, h] = [node.fixedBox(0), node.fixedBox(1)];
+        const inPixels = ([0, 1] as const).every(
+          (axis) =>
+            node.ownSizeOn(axis) === undefined ||
+            typeof node.fixedSize(axis) === "number"
+        );
+        if (!inPixels) return literalBoxExtents(spaces, [w, h], aspectRatio);
+        const { width, height } = resolveRenderedDimensions(
+          w.size as number | undefined,
+          h.size as number | undefined,
+          resolveIntrinsicDimensions(href)
+        );
+        const [x, y] = node.heldSize([width, height]);
+        return [
+          literalBoxExtent(spaces[0], { ...w, size: x }),
+          literalBoxExtent(spaces[1], { ...h, size: y }),
+        ];
+      },
       layout: (size, scales, children) => {
-        // For data-bound (Value-wrapped) dims, map from data units to pixels via
-        // the anchored map when available — this keeps image sizing consistent
-        // with rect's data-driven sizing. For literal-number dims, treat as pixels.
+        // A data size is drawn at the scale of its axis, as a rect's is, and a
+        // literal number is pixels.
         const pixelSize = (dim: 0 | 1): number | undefined => {
-          const raw = dims[dim].size;
+          const raw = node.ownSizeOn(dim) as OwnSize<number> | undefined;
           // A length is the size it fixes for itself (`fixedSize`), and the
           // room it is given where it is a share of its scope (`fr`, or a
           // percent of a band), as a rect's is.
           if (isLength(raw))
             return (node.fixedSize(dim) as number | undefined) ?? size[dim];
-          if (isValue(raw)) {
-            const dataSize = getValue(raw)!;
-            const map = scales?.[dim]?.map;
-            return map ? pxOf(map, dataSize) - pxOf(map, 0) : dataSize;
-          }
+          if (isValue(raw)) return getValue(raw)! * (scales?.[dim]?.sigma ?? 1);
           return raw;
         };
         const requestedWidth = pixelSize(0);
         const requestedHeight = pixelSize(1);
         const intrinsicDimensions = resolveIntrinsicDimensions(href);
-        const resolvedDimensions = resolveRenderedDimensions(
+        const rendered = resolveRenderedDimensions(
           requestedWidth,
           requestedHeight,
           intrinsicDimensions
         );
+        const [width, height] = node.heldSize([
+          rendered.width,
+          rendered.height,
+        ]);
+        const resolvedDimensions = { width, height };
 
         // A center places the middle of the image's box.
         const positionX = positionOf(

@@ -192,3 +192,9 @@ packages/gofish-graphics/stories/forwardsyntax/CoordSolids.stories.tsx
 # proposal, many drawn with DOM restyling hacks that have no Python form.
 # Not shipped; removed when the proposal is built.
 packages/gofish-graphics/stories/_proposals/ScaleRangesThemes.stories.tsx
+
+# Best Fit: the panels' cost has a term with a `box` function of its own. The
+# search for the best layout calls it, which cannot wait for Python. The other
+# Best Fit stories are ported.
+packages/gofish-graphics/stories/forwardsyntax/BestFit.stories.tsx::PanelsRow
+packages/gofish-graphics/stories/forwardsyntax/BestFit.stories.tsx::PanelsColumn

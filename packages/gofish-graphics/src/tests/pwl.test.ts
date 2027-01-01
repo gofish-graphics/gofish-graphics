@@ -112,7 +112,8 @@ console.log("# pwl: envelopes agree with direct evaluation");
     "parallel, dominated and nearly parallel lines keep the right winner",
     [0, 1, 1e10, 2e10, 4e10].every(
       (x) =>
-        at(upper, x) === Math.max(...lines.map((l) => l.slope * x + l.intercept))
+        at(upper, x) ===
+        Math.max(...lines.map((l) => l.slope * x + l.intercept))
     )
   );
   const many = Array.from({ length: 200 }, (_, i) =>
@@ -205,7 +206,9 @@ console.log("# pwl: the cancellation rule decides whether a sum depends on σ");
   const bent = Pwl.envelope([affine(v, 0), affine(0, 1)]);
   ok(
     "piecewise σ parts that cancel sum to a constant",
-    Pwl.isConstant(Pwl.add(bent, Pwl.scale(-1, Pwl.envelope([affine(0.3, 0), affine(0, 1)])))),
+    Pwl.isConstant(
+      Pwl.add(bent, Pwl.scale(-1, Pwl.envelope([affine(0.3, 0), affine(0, 1)])))
+    )
   );
 }
 
@@ -228,10 +231,23 @@ console.log("# pwl: fill, the one rule for a claim in its slot");
       Pwl.fill(affine(10, 100.5), 100, 0.5) === 0,
     `${Pwl.fill(affine(10, 100.3), 100, 0.5)}`
   );
+  // A label 100.3 px long with bars beside it, not after it.
+  ok(
+    "what grows beside the fixed parts is as long as they are",
+    Math.abs(
+      Pwl.fill(Pwl.envelope([affine(10, 0), affine(0, 100.3)]), 100, 0.5)! -
+        10.03
+    ) < 1e-9
+  );
   ok(
     "fixed parts past the slot by more than rounding: what grows fills it alone",
     Pwl.fill(affine(10, 100.6), 100, 0.5) === 10 &&
       Pwl.fill(affine(10, 150), 100, 0.5) === 10
+  );
+  ok(
+    "where nothing drawn grows, fixed parts past the slot leave σ = 0",
+    Pwl.fill(affine(10, 150), 100, 0.5, false) === 0 &&
+      Pwl.fill(affine(10, 50), 100, 0.5, false) === 5
   );
   ok(
     "the tolerance is the same in a small slot, and is the caller's to set",

@@ -2,7 +2,13 @@
 
 import pytest
 from gofish import (
+    at_least,
+    best_fit,
+    Cost,
     first_fit,
+    fr,
+    Slack,
+    Spacing,
     chart,
     layer,
     LayerBuilder,
@@ -48,7 +54,7 @@ import pathlib
 import json
 
 from gofish.arrow_utils import arrow_to_records
-from gofish.ast import RelatableMark, _RefProxy, answer, ir_payload
+from gofish.ast import RelatableMark, _Payload, _RefProxy, answer, ir_payload
 
 from ._ir import _b64, call, ir
 
@@ -2022,15 +2028,15 @@ class TestEncloseFlowStep:
             chart(self.ROWS).flow(enclose([circle(r=4)]))
 
 
-def test_label_options_take_no_first_fit():
-    choice = first_fit(["outset-top", "inset-top"])
-    with pytest.raises(TypeError, match="does not take a first_fit"):
-        rect(h="n").label("n", placement=choice)
-    with pytest.raises(TypeError, match="does not take a first_fit"):
-        spread(by="k", dir="x").label("k", placement=choice)
+def test_label_options_that_take_no_choice():
+    choice = first_fit([2, 4])
+    with pytest.raises(TypeError, match="does not take a choice"):
+        rect(h="n").label("n", offset=choice)
+    with pytest.raises(TypeError, match="does not take a choice"):
+        spread(by="k", dir="x").label("k", offset=choice)
 
 
-NO_CHOICE = "does not take a first_fit"
+NO_CHOICE = "does not take a choice"
 
 
 @pytest.mark.parametrize(
@@ -2052,6 +2058,88 @@ NO_CHOICE = "does not take a first_fit"
 def test_first_fit_where_no_choice_goes(build):
     with pytest.raises(TypeError, match=NO_CHOICE):
         build(first_fit([1, 2]))
+
+
+def test_choice_in_a_label_placement():
+    label = rect(w="n").label(
+        "k", placement=best_fit(["inset-left", "outset-right"], by="k")
+    )
+    assert label.to_dict(_Payload())["label"] == [
+        {
+            "accessor": "k",
+            "placement": {
+                "type": "bestFit",
+                "alternatives": ["inset-left", "outset-right"],
+                "by": "k",
+            },
+        }
+    ]
+
+
+def test_choice_of_a_list_and_a_function():
+    wire = best_fit(range(3, 0, -1), lambda w: rect(w=w)).to_dict(_Payload())
+    assert wire["type"] == "bestFit"
+    assert [a["w"] for a in wire["alternatives"]] == [3, 2, 1]
+
+
+@pytest.mark.parametrize(
+    "build, match",
+    [
+        (lambda: best_fit([]), "best_fit: give at least one"),
+        (lambda: best_fit([1], "k"), "make must be a function"),
+        (lambda: best_fit([1], by=lambda d: d["k"]), "must be a field name"),
+        (
+            lambda: rect().label("k", placement=lambda d: best_fit(["center"])),
+            "does not take a function",
+        ),
+        (lambda: at_least(-1), "0 or more"),
+        (lambda: at_least(1) + 2, "takes no offset"),
+        (lambda: chart([], minimize=[{"row": lambda r: 1}]), "JS only"),
+        (lambda: layer([rect()], minimize=[{"box": lambda b: 1}]), "JS only"),
+        (lambda: chart([], minimize=Cost.rows()), "list of terms"),
+    ],
+)
+def test_choice_errors(build, match):
+    with pytest.raises((TypeError, ValueError), match=match):
+        build()
+
+
+def test_cost_wrap_and_slack_on_the_wire():
+    root = (
+        chart(
+            [],
+            minimize=[Cost.overflow, Cost.badness(ideal=6.6)],
+            axes={"y": {"label": {"wrap": {"cols": 1}, "spacing": at_least(10)}}},
+        )
+        .flow(
+            spread(
+                by="k",
+                dir="x",
+                spacing=Spacing.pitch(at_least(40)),
+                slack=Slack.even,
+                wrap=True,
+            )
+        )
+        .mark(text(text="k", wrap={"w": 40}, font={"size": fr(1)}))
+        .to_ir()["root"]
+    )
+    assert root["options"] == {
+        "minimize": [{"kind": "overflow"}, {"kind": "badness", "ideal": 6.6}],
+        "axes": {
+            "y": {
+                "label": {
+                    "wrap": {"cols": 1},
+                    "spacing": {"type": "length", "least": 10},
+                }
+            }
+        },
+    }
+    step = root["operators"][0]
+    assert step["slack"] == {"kind": "even"}
+    assert step["wrap"] is True
+    assert step["spacing"]["distance"] == {"type": "length", "least": 40}
+    assert root["mark"]["wrap"] == {"w": 40}
+    assert root["mark"]["font"] == {"size": {"type": "length", "fr": 1}}
 
 
 def test_first_fit_in_options_and_nested():

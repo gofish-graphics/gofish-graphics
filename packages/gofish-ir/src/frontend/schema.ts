@@ -107,7 +107,7 @@ export interface ChartIR extends BaseIRNode {
   operators?: OperatorIR[];
   mark: MarkIR;
   /** The chart's options, or a `firstFit` choice among them. */
-  options?: Record<string, unknown> | FirstFitIR<Record<string, unknown>>;
+  options?: Record<string, unknown> | ChoiceIR<Record<string, unknown>>;
   zOrder?: number;
   /** `chart(...).hidden(b)`: the chart is laid out and paints nothing. */
   hidden?: boolean;
@@ -335,6 +335,9 @@ export interface SpreadOperator
   /** A `Spacing` strategy, or a bare amount, which is `Spacing.box(amount)`:
    *  pixels, or a length (`percent(n)`, `fr(k)`). */
   spacing?: SpacingOptionIR;
+  /** Where the room a row does not need goes. */
+  slack?: SlackIR;
+  wrap?: WrapIR;
   alignment?: string;
   reverse?: boolean;
   /** Stack semantics: glue children together (sizes sum into a position at
@@ -437,6 +440,10 @@ export interface ScatterOperator
  * `divider` (whether each level draws dividers: one value, or one per
  * depth).
  */
+/** Where a spread, a text or an axis's labels start a new row: where that is
+ *  best, in rows at most `w` pixels wide with a `w`, or `cols` to a row. */
+export type WrapIR = true | { w: number } | { cols: number };
+
 export type AxesOptions = boolean | { x?: AxisOptions; y?: AxisOptions };
 /** A chart's or coord layer's axes: per axis, keyed by its name (`x`, `y`,
  *  or under a coord its coordinates' names, `theta`, `r`, `lon`, `lat`). */
@@ -450,7 +457,7 @@ export type AxisOptions =
       /** Under a coord: where the axis sits along the other coordinate. */
       at?: "start" | "end" | number | string;
       side?: "start" | "end";
-      label?: AxisLabelOptions | FirstFitIR<AxisLabelOptions>;
+      label?: AxisLabelOptions | ChoiceIR<AxisLabelOptions>;
       levels?: (boolean | CalendarPartitionIR)[];
       divider?: boolean | boolean[];
     };
@@ -459,7 +466,9 @@ export type AxisOptions =
  *  each one value for every level or an array per level, nearest the plot
  *  first, and `hidden`, which hides every level's labels. */
 export type AxisLabelOptions = {
-  angle?: number | number[] | "auto" | FirstFitIR<number | number[]>;
+  wrap?: WrapIR;
+  spacing?: number | LengthIR;
+  angle?: number | number[] | "auto" | ChoiceIR<number | number[]>;
   hidden?: boolean;
   align?: "start" | "center" | ("start" | "center" | true)[];
 };
@@ -746,6 +755,25 @@ export type BaselineIR =
  *  `spacing`: a bare amount, which is `Spacing.box(amount)`, or a strategy. */
 export type SpacingOptionIR = number | LengthIR | SpacingIR;
 
+/** Where the room a row does not need goes, made by a call in the `Slack`
+ *  family (`Slack.even()`): spread's `slack`. */
+export type SlackIR =
+  | { kind: "start" }
+  | { kind: "center" }
+  | { kind: "end" }
+  | { kind: "even" };
+
+/** One term of a chart's or a layer's `minimize`, made by a call in the `Cost`
+ *  family (`Cost.rows()`). */
+export type CostIR =
+  | { kind: "overflow" }
+  | { kind: "overlap" }
+  | { kind: "shrink" }
+  | { kind: "rows" }
+  | { kind: "badness"; ideal: number }
+  | { kind: "depth" }
+  | { kind: "height" };
+
 /** How far apart `spread` sets its neighbors, made by a call in the
  *  `Spacing` family (`Spacing.box(4)`, `Spacing.pitch(70, { at: "baseline" })`).
  *  `spread`'s `spacing` also takes a bare amount, which is `Spacing.box`'s. */
@@ -937,16 +965,19 @@ export type PlacementIR =
 // ---------------------------------------------------------------------------
 
 /**
- * A `firstFit` choice: the alternatives, in order. A spec with choices
+ * A choice: the alternatives, in order. A spec with choices
  * stands for the straightline specs that take one alternative for each; the
  * render draws the first whose layout fits its size with no two labels
- * overlapping (gofish-graphics `choice/firstFit.ts`). It sits in a mark
+ * overlapping (`firstFit`), or the one that costs the least (`bestFit`;
+ * gofish-graphics `choice/firstFit.ts`). It sits in a mark
  * position, as a chart's options, and in the option fields whose type
  * declares it (`t.choosable`).
  */
-export interface FirstFitIR<T> {
-  type: "firstFit";
+export interface ChoiceIR<T> {
+  type: "firstFit" | "bestFit";
   alternatives: T[];
+  /** One decision for each group of rows with the same value of it. */
+  by?: string | FieldAccessor;
 }
 
 /**
@@ -961,7 +992,7 @@ export interface FirstFitIR<T> {
  * the same things.
  */
 export type MarkIR =
-  | FirstFitIR<MarkIR>
+  | ChoiceIR<MarkIR>
   | LeafMarkIR
   | CombinatorMarkIR
   | RefMarkIR
@@ -1180,6 +1211,7 @@ export interface DistAccessor {
 export type LengthIR =
   | { type: "length"; percent: number; px?: number }
   | { type: "length"; fr: number }
+  | { type: "length"; least: number }
   | { type: "length"; em: number };
 
 /** One axis of a `dims` option, as an interval: its anchors, each a channel
@@ -1335,7 +1367,7 @@ export interface BridgeLambdaSentinel {
 export interface LabelSpecIR {
   accessor: string | FieldAccessor;
   /** A position string (`"outset-top"`), or a `Placement` strategy. */
-  placement?: string | PlacementIR;
+  placement?: string | PlacementIR | ChoiceIR<string | PlacementIR>;
   /** Nodes a `Placement` label keeps off. */
   avoiding?: NodeSelectionIR;
   /** An outline behind the glyphs. */

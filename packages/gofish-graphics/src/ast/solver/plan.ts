@@ -11,7 +11,13 @@
 import { GoFishNode } from "../_node";
 import { hasOrigin } from "../underlyingSpace";
 import type { GoFishAST } from "../_ast";
-import { Extent, padExtent, scaleExtent, shiftExtent } from "../extent";
+import {
+  Extent,
+  padExtent,
+  scaleExtent,
+  shiftExtent,
+  shiftTo,
+} from "../extent";
 import type { Size } from "../dims";
 import * as Pwl from "./pwl";
 import { values } from "./arith";
@@ -114,14 +120,12 @@ const placementOf = (
   zero: Pwl.Value
 ): Placement => ({ lo, hi, extent: Extent(sub(hi, zero), sub(zero, lo)) });
 
-/** Where a layer's data 0 sits from the origin its claim is about: past
- *  its box's descent from its literal start, which places its box start
- *  (`translate` in its layout); 0 when its parent places it. */
+/** Where a layer's data 0 sits from the origin its claim is about: where its
+ *  own position puts its box (`translate` in its layout); 0 when its parent
+ *  places it. */
 const zeroOf = (c: GoFishNode, rec: ChildForms, axis: 0 | 1): Pwl.Value => {
-  const start = c.claimWalk?.literalStart(axis);
-  return start === undefined
-    ? Pwl.ZERO
-    : Pwl.addConstant(rec.box.descent, start);
+  const place = c.claimWalk?.place(axis);
+  return place === undefined ? Pwl.ZERO : shiftTo(place, rec.box);
 };
 
 const boxes = new WeakMap<
@@ -168,8 +172,8 @@ const reaching = (e: Extent, from: Extent, to: Extent): Extent =>
 
 /**
  * Whether `c` places itself on `axis` as it is laid out, at a position of
- * its own: a layer's literal start, a shape's start or center, a pixel or
- * a datum (`positionOf` in its layout), or a node its own layout places
+ * its own: a layer's or a shape's, a pixel or a datum (`placeOf`,
+ * `positionOf` in its layout), or a node its own layout places
  * from the refs it reads (`GoFishNode.placedByLayout`). Layout pins it
  * where it put itself, so the plan takes it there (`at:`). A child its own
  * data places (a `region` in its cell) is the other kind of child the plan
@@ -178,8 +182,7 @@ const reaching = (e: Extent, from: Extent, to: Extent): Extent =>
 const placesItself = (c: GoFishAST, axis: 0 | 1): boolean => {
   if (!(c instanceof GoFishNode)) return false;
   if (c.placedByLayout?.[axis] === true) return true;
-  if (c.claimWalk !== undefined)
-    return c.claimWalk.literalStart(axis) !== undefined;
+  if (c.claimWalk !== undefined) return c.claimWalk.place(axis) !== undefined;
   const d = (c.args?.dims as { min?: unknown; center?: unknown }[])?.[axis];
   return d?.min !== undefined || d?.center !== undefined;
 };
@@ -187,7 +190,7 @@ const placesItself = (c: GoFishAST, axis: 0 | 1): boolean => {
 /**
  * A child's forms in `parent`'s plan on `axis`, from `whole`, the claim the
  * parent composes it by. A layer child reads its own plan's forms (as step
- * 3d makes its claim its plan's summary), moved by its literal start; a
+ * 3d makes its claim its plan's summary), moved to its own position; a
  * child with a size of its own claims that size, all of it box, and its
  * plot is its own (its content's, inside its chrome). Any other node's box
  * is its claim less its outline, and its plot its plot claim. A child that
@@ -502,8 +505,8 @@ export function buildPlan(
 /** Where `parent` seats `child`'s data 0 on `axis` without solving its own
  *  plan (it may be the plan being built): 0 for a child no constraint acts
  *  on there, the pixel a literal position pins it at, else undefined. A
- *  child with a literal start of its own is not seated at its data 0, and
- *  is left to the solve. */
+ *  child with a position of its own is not seated at its data 0, and is left
+ *  to the solve. */
 function seatOf(
   parent: GoFishNode,
   child: GoFishAST,
@@ -511,10 +514,7 @@ function seatOf(
 ): number | undefined {
   const seating = parent.claimWalk?.seating();
   if (seating === undefined) return undefined;
-  if (
-    child instanceof GoFishNode &&
-    child.claimWalk?.literalStart(axis) !== undefined
-  )
+  if (child instanceof GoFishNode && child.claimWalk?.place(axis) !== undefined)
     return undefined;
   const i = parent.indexOfChild(child) ?? -1;
   const acting = seating.acting[axis].get(i) ?? [];
@@ -552,9 +552,12 @@ const leaving = (
   const claim = n.resolveExtent()[axis];
   if (solved === undefined || claim === undefined) return undefined;
   const sigma = solved.solution.sigma;
-  const zero =
-    Pwl.at(solved.claim.descent, sigma) - Pwl.at(claim.descent, sigma);
-  return (v) => Pwl.constant(Pwl.at(v, sigma) + zero);
+  // Its own claim is in its parent's σ, which a datum that places it is in.
+  const zero = sub(
+    Pwl.constant(Pwl.at(solved.claim.descent, sigma)),
+    claim.descent
+  );
+  return (v) => Pwl.addConstant(zero, Pwl.at(v, sigma));
 };
 
 /** `[lo, hi]` and a point `zero` moved by the frame map `m`, the box kept

@@ -21,7 +21,7 @@ gf.chart([{ label: "GoFish" }])
 
 ```ts
 text({ text, fill = "black", stroke?, strokeWidth = 0, font = TextStyle("body"),
-       rotate = 0, textAnchor = "start", debugBoundingBox = false, x?, y?, w?, h? })
+       rotate = 0, textAnchor = "start", wrap?, debugBoundingBox = false, x?, y?, w?, h? })
 ```
 
 ## Parameters
@@ -53,6 +53,31 @@ nearest [`scales`](/js/api/core/chart#scales) that states one, up to the
 `font` range its field states: a [`Font.modular`](/js/api/font) for a depth or
 a rank, or a [`Font.styles`](/js/api/font) table for a field of named levels.
 In the default theme a text with no `font` is 12 pixels, `system-ui`.
+
+`size: fr(1)` is the largest type that fits the text's `w` and `h`, and
+`size: fr(0.5)` half of that.
+
+## Wrapping
+
+`wrap: true` breaks the text between words where that is best, by the
+[`minimize`](/js/api/cost) around it, within its `w` or the room around it.
+`wrap: { w }` is the most pixels a row may take, and `wrap: { cols }` puts that
+many words in each row. A text with a `w` that wraps is a box that wide, and its
+rows line up on the side of it that `textAnchor` names, or in its middle.
+
+::: gofish
+
+```js
+gf.text({
+  text: "Fish caught in six lakes",
+  w: 330,
+  h: 110,
+  font: { size: gf.fr(1) },
+  wrap: true,
+}).render(root, { w: 330, h: 110 });
+```
+
+:::
 
 ## Examples
 

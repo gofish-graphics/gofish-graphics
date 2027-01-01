@@ -111,12 +111,16 @@ rises through the target, which is the σ that fills the box.
 
 Because σ ≥ 0, a claim whose fixed parts are already larger than the target has no
 solution, rather than a negative σ. `fill(v, target)` is the one rule for a claim in its
-slot: the solve, else σ = 0 where the fixed parts, `v(0)`, fill the slot up to rounding
-(`overflows`, the one overflow test, which allows half a pixel), else `rising(v)`, the
+slot: the solve, else, where the fixed parts, `v(0)`, fill the slot up to rounding
+(`overflows`, the one overflow test, which allows half a pixel), the largest σ at which the
+claim is no longer than they are, else `rising(v)`, the
 part of the claim that grows with σ alone (`s·σ` for the slope of its last segment): the
 data fills the slot as if the fixed parts took no room, and they overflow (see
-[Layout and Render Passes](/internals/layout/passes)). Fixed parts a rounding past the
-slot so take σ = 0 and do not warn, rather than the σ of what grows alone, which would
+[Layout and Render Passes](/internals/layout/passes)). That keeps what is drawn from
+vanishing. Where nothing drawn grows with σ (`GoFishNode.drawsInScale`), only gaps and
+blanks of `fr`, σ is the room left over, and it is 0. Fixed parts a rounding past the
+slot so leave σ = 0 to a part laid out after them, and their own length to one beside them,
+e.g., the bars under a wide label. They do not warn, rather than the σ of what grows alone, which would
 double the drawing. Every sized scope, the render root, a layer with a size of its own
 and a coord (`ScopeRegistry.fit`), and a plot in a node's own size (`ScopeRegistry.solveFixed`), takes
 that one rule. This is what #1179 asked for, an unsized root whose fixed parts exceed the

@@ -31,6 +31,7 @@
 import { breadthFirst, type ColorUnit, GoFishNode } from "../_node";
 import { layer } from "../graphicalOperators/layer";
 import { findPathToRoot } from "../_ref";
+import { applyWraps, placeInTree } from "../choice/wrap";
 import { setColumnTypes, type ColumnType } from "../schema";
 import { DEFAULT_AXIS_TICKS } from "../underlyingSpace";
 import { ticksIn } from "../steps";
@@ -220,6 +221,7 @@ export async function expandLateNodes(
       const node = await build(stand, context);
       stand.children = [node];
       node.parent = stand;
+      await applyWraps(node, stand.getRenderSession(), placeInTree(stand));
       under.push(node);
       any = true;
     }

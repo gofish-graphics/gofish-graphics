@@ -19,16 +19,29 @@ import {
   type FixedSolve,
 } from "../solver/scopes";
 import { isToken } from "../createName";
-import { Size, elaborateOwnDims, FancyDims, displayTranslate } from "../dims";
+import {
+  Size,
+  elaborateOwnDims,
+  FancyDims,
+  displayTranslate,
+  placeOf,
+} from "../dims";
 import {
   UNDEFINED,
   UnderlyingSpace,
   isUNDEFINED,
   isVisualized,
   magnitude,
+  placedAxis,
   unitKeyOf,
 } from "../underlyingSpace";
-import { Extent, impliedExtent, padExtent, shiftExtent } from "../extent";
+import {
+  Extent,
+  impliedExtent,
+  padExtent,
+  shiftExtent,
+  shiftTo,
+} from "../extent";
 import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
@@ -39,8 +52,8 @@ import {
   startsScope,
   type Scales,
 } from "../scaleScopes";
-import { computeSize, foldFinite, room } from "../../util";
-import { axisScale, type AxisMap } from "../domain";
+import { computeAesthetic, computeSize, foldFinite, room } from "../../util";
+import { axisScale, posFn, type AxisMap } from "../domain";
 import { CoordinateTransform } from "../coordinateTransforms/coord";
 import { coord } from "../coordinateTransforms/coord";
 import { bakeChildren } from "../coordinateTransforms/bake";
@@ -271,6 +284,9 @@ export type LayerOptions = {
   background?: Background;
   transform?: { scale?: { x?: number; y?: number } };
   box?: boolean;
+  /** Its width over its height. A size given on one axis then gives the other
+   *  ({@link AspectLock}), so an `fr` or a data size is one length on both. */
+  aspectRatio?: number;
   /** Aligns the children on `x`, `y` or both, as the anchor each axis
    *  names. Shorthand for `.relate((all) => [Constraint.align(alignment,
    *  all)])` over the children: it is installed as that relate, so a later
@@ -374,8 +390,15 @@ export const layer = createNodeOperatorSequential(
     // pixels then, and none where it is a share of its scope, which sizes
     // it (`fixedSize`): it is then a scope for its content, but not a sized
     // node. A length is never data (`sizeForType`).
-    const own = elaborateOwnDims<number>(options);
+    const own = elaborateOwnDims<number>(options, options.aspectRatio);
     const { dims, dataSize } = own;
+    // Where the layer's own position puts it on `axis`.
+    const place = (axis: 0 | 1) => placeOf(dims[axis]);
+    // Whether its content is nested in it on `axis`: where data says how large
+    // the layer is or where it is, it is a box of that data to its parent, as
+    // a rect is, and its content is in a frame inside that box.
+    const nests = (axis: 0 | 1): boolean =>
+      isValue(dataSize(axis)) || node.ownDatum(axis);
 
     // SIZED NODES (#1114). A layer with a size of its own on an axis (a
     // literal `w`/`h`, or a data-valued one) is a sized node there: at layout
@@ -722,7 +745,7 @@ export const layer = createNodeOperatorSequential(
               // content in that size. A leaf's pixel size is in its type.
               const child = childNodes[i];
               if (!(child instanceof GoFishNode)) return false;
-              const size = child.ownDims?.[axis]?.size;
+              const size = child.ownSizeOn(axis);
               return (
                 child.children.length > 0 &&
                 size !== undefined &&
@@ -757,10 +780,11 @@ export const layer = createNodeOperatorSequential(
       // places elsewhere, and a box placed whole (a chart's box, or a node
       // with a size of its own: it solves its own σ, so to this layer it is
       // a box of pixels, `GoFishNode.plotIsBox`), is in no space of the
-      // layer's. Any other child is in its own space, which a `nest` has
-      // unified with what it pads (`effectiveChildren`), or, if that is no
-      // continuous or ordinal space, in the part of a partner an `align`
-      // puts it at (`alignedParts`: a flower at its stem's end). The
+      // layer's, unless a datum of its own places it (`ownDatum`). Any other
+      // child is in its own space, which a `nest` has unified with what it
+      // pads (`effectiveChildren`), or, if that is no continuous or ordinal
+      // space, in the part of a partner an `align` puts it at
+      // (`alignedParts`: a flower at its stem's end). The
       // layer's axes attach to the parts that are continuous or ordinal,
       // and the rest is dressing (`placeByClaims`).
       // TODO(type system): a shortcut. A part is one space per child, read
@@ -777,7 +801,10 @@ export const layer = createNodeOperatorSequential(
           effectiveChildren.map((c, i) => {
             if (sharing.nested[axis].has(i)) return resolved[axis];
             const child = childNodes[i];
-            const whole = child instanceof GoFishNode && child.plotIsBox(axis);
+            const whole =
+              child instanceof GoFishNode &&
+              child.plotIsBox(axis) &&
+              !child.ownDatum(axis);
             return whole || sharing.sets[axis][i] !== 0 ? UNDEFINED : c[axis];
           }),
           aligns,
@@ -853,13 +880,12 @@ export const layer = createNodeOperatorSequential(
         type: options.box === true ? "box" : "layer",
         key: options.key,
         // The sharing sets come from the constraints (`planSharing`). A
-        // data-valued size (`w: "count"`, the mosaic's `size` wrapper) also
-        // nests the content on its axis: the layer's size is a magnitude in
-        // its parent's unit, and the content is a second frame inside it.
+        // data-valued size (`w: "count"`, the mosaic's `size` wrapper) or
+        // position also nests the content on its axis (`nests`).
         resolveSharing: (childNodes, constraints) => {
           const plan = planSharing(constraints, childNodes, resolution(node));
           for (const axis of [0, 1] as const)
-            if (isValue(dataSize(axis)))
+            if (nests(axis))
               childNodes.forEach((_, i) => plan.nested[axis].add(i));
           return plan;
         },
@@ -877,21 +903,25 @@ export const layer = createNodeOperatorSequential(
           // axis with a DATA-valued size (`w: "count"`, #4/#20, the nested
           // mosaic), where the layer is a free magnitude in its parent's unit,
           // a leaf in its parent's set exactly like a rect with `w: "count"`.
-          // Its content is nested in that box (see `resolveSharing`). A
-          // literal size carries no data, so it changes nothing here.
+          // A layer a DATUM places (`x: datum(5)`) reports that place and
+          // size, again as a rect does. Its content is nested in that box
+          // (`nests`). A literal size carries no data, so it changes nothing
+          // here.
           // On an axis whose content's scale the layer owns (`scales`), it
           // keeps its content's type for its own scope and reports nothing
           // upward, as a coordinate space does: its parent maps none of its
           // values, and to its parent it is a box (`scaleScopes.ts`).
           const ownScale = ([0, 1] as const).map((axis) =>
-            !isValue(dataSize(axis)) &&
-            ownsSpace(node._scales, layerTypes!.resolved[axis])
+            !nests(axis) && ownsSpace(node._scales, layerTypes!.resolved[axis])
               ? layerTypes!.resolved[axis]
               : undefined
           ) as [UnderlyingSpace | undefined, UnderlyingSpace | undefined];
           node._ownScale = ownScale;
           const reported = ([0, 1] as const).map((axis) => {
             const dsize = dataSize(axis);
+            const at = place(axis);
+            if (at !== undefined && isValue(at.at))
+              return placedAxis(at, dsize);
             if (ownScale[axis] !== undefined) return UNDEFINED;
             return isValue(dsize)
               ? magnitude(dsize)
@@ -1050,35 +1080,33 @@ export const layer = createNodeOperatorSequential(
           // A claim widened to the keyed domain the node maps, and niced, as
           // its axes are.
           const widen = (axis: 0 | 1, claim: Extent): Extent =>
-            node.widenToDomain(
-              axis,
-              t.resolved[axis],
-              claim,
-              !isValue(dataSize(axis))
-            );
+            node.widenToDomain(axis, t.resolved[axis], claim, !nests(axis));
           for (const axis of [0, 1] as const) {
             const px = fixedPx[axis];
             if (px === undefined) continue;
             const space =
-              keyed?.scope(node, axis, t.resolved[axis], resolved[axis]!)[0] ??
-              t.resolved[axis];
+              keyed?.scope(
+                node,
+                axis,
+                t.resolved[axis],
+                resolved[axis]!,
+                !nests(axis)
+              )[0] ?? t.resolved[axis];
             scopes.solveFixed(
               node,
-              keyed?.axisKey(node, axis, t.resolved[axis]),
+              keyed?.axisKey(node, axis, t.resolved[axis], !nests(axis)),
               { kind: "sized", rootKey: node.key ?? node.type, axis },
               space,
               plotForms(resolved[axis], plot[axis], (claim) =>
                 widen(axis, claim)
               ),
               px,
-              keyed?.statedSigma(node, axis, t.resolved[axis])
+              keyed?.statedSigma(node, axis, t.resolved[axis], !nests(axis))
             );
           }
           if (fixedPx[0] !== undefined && fixedPx[1] !== undefined)
-            scopes.equalizeFixed(
-              node,
-              node.key ?? node.type,
-              keyed && ((axis) => keyed.tiedUnitOf(node, axis))
+            scopes.equalizeFixed(node, node.key ?? node.type, (axis) =>
+              node.tiedUnit(axis)
             );
           // Where the scope seats its content (`seatInScope`, as `layout`
           // does): how far past the node's origin its content's data 0 is.
@@ -1106,19 +1134,29 @@ export const layer = createNodeOperatorSequential(
               Pwl.constant(below)
             );
           };
-          // A literal start places the layer that many pixels from its
-          // parent's origin (`translate` in `layout`), so its claim moves
-          // with it.
+          // Its box moves to the layer's own position (`translate` in
+          // `layout`), and what is claimed about that box moves with it.
+          const boxes = ([0, 1] as const).map((axis) => {
+            const px = fixedPx[axis];
+            return px !== undefined
+              ? fixedClaim(axis, px)
+              : plans[axis]?.summary?.box;
+          });
           const at = (axis: 0 | 1, claim: Extent | undefined) => {
-            const min = dims[axis].min;
-            return claim === undefined || typeof min !== "number"
+            const [to, box] = [place(axis), boxes[axis]];
+            return claim === undefined || to === undefined || box === undefined
               ? claim
-              : shiftExtent(claim, Pwl.constant(min));
+              : shiftExtent(claim, shiftTo(to, box));
           };
           const claims = ([0, 1] as const).map((axis) => {
-            if (isValue(dataSize(axis))) return impliedExtent(spaces[axis]);
-            const px = fixedPx[axis];
-            if (px !== undefined) return at(axis, fixedClaim(axis, px));
+            // A size given by data claims its type, and so does a layer at a
+            // datum that fills the room it is given.
+            if (
+              isValue(dataSize(axis)) ||
+              (node.ownDatum(axis) && boxes[axis] === undefined)
+            )
+              return impliedExtent(spaces[axis]);
+            if (fixedPx[axis] !== undefined) return at(axis, boxes[axis]);
             // Content whose scale the layer owns is in a σ of its own, which
             // the layer solves in the room it is given (`isScope`): its
             // claim is its content's, which `GoFishNode.resolveExtent`
@@ -1212,6 +1250,12 @@ export const layer = createNodeOperatorSequential(
                   : undefined) ??
                   computeSize(fixed, inheritedScaleFactors[axis]!, size[axis]));
           }) as Size;
+          // The boxes of sizes in pixels are solved, and hold their ratio.
+          if (
+            typeof node.fixedSize(0) !== "number" ||
+            typeof node.fixedSize(1) !== "number"
+          )
+            size = node.heldSize(size);
 
           // The scales this layer hands its children (`solveLayerScales`): on
           // an axis where it is a sized node (a size of its own, or a slot it
@@ -1221,10 +1265,10 @@ export const layer = createNodeOperatorSequential(
           // through the render's one σ-scope registry.
           node.resolveExtent();
           const keyed = node.tryGetRenderSession()?.keyedDomains;
-          // A data-valued size's content is a set of its own, so its domain
-          // is its unit's. Any other content is in this layer's set, whose
+          // Nested content (`nests`) is a set of its own, so its domain is its
+          // unit's. Any other content is in this layer's set, whose
           // domain it shares even when it carries no unit (literals).
-          const viaSet = (axis: 0 | 1) => !isValue(dataSize(axis));
+          const viaSet = (axis: 0 | 1) => !nests(axis);
           const scopes = getScopeRegistry(node.tryGetRenderSession());
           const layerScales = solveLayerScales(
             [node.ownsScopeOn?.(0) === true, node.ownsScopeOn?.(1) === true],
@@ -1245,7 +1289,7 @@ export const layer = createNodeOperatorSequential(
             node,
             [scopes.fixedSolve(node, 0), scopes.fixedSolve(node, 1)],
             [ranged[0]?.origin, ranged[1]?.origin],
-            keyed && ((axis) => keyed.tiedUnitOf(node, axis)),
+            (axis) => node.tiedUnit(axis),
             keyed &&
               ((axis, space) =>
                 keyed.statedSigma(node, axis, space, viaSet(axis)))
@@ -1456,7 +1500,7 @@ export const layer = createNodeOperatorSequential(
           // their needs. The chains are read once per claim (`chainsOf`).
           // A member of two chains on one axis takes the first one's room.
           //
-          // A part of the plot that no constraint places sits at this
+          // A part of the plot that no constraint or datum places sits at this
           // layer's origin with the others it overlays: where it reads its
           // room and has a claim, its room runs from its own start, where
           // its claim puts it about that origin, to the end of the plot's
@@ -1479,6 +1523,7 @@ export const layer = createNodeOperatorSequential(
                 !constrainedChildren.has(i) &&
                 inPlot(i, axis) &&
                 c instanceof GoFishNode &&
+                !c.ownDatum(axis) &&
                 c.readsRoom(axis) &&
                 c.resolveExtent()[axis] !== undefined &&
                 !inChain.has(i)
@@ -1893,6 +1938,16 @@ export const layer = createNodeOperatorSequential(
             mins[axis].push(domain[0]);
             maxs[axis].push(domain[1]);
           }
+          // A size in a scale, a share of the scope around it (`w: fr(2)`) or
+          // data, is what that scale draws it at, however little of it the
+          // layer's children cover.
+          const sizes = ([0, 1] as const).map((axis) => {
+            const fixed = node.fixedSize(axis);
+            if (typeof fixed === "number") return fixed;
+            return node.sizedInScale(axis) && Number.isFinite(size[axis])
+              ? size[axis]
+              : undefined;
+          });
           const hull = ([0, 1] as const).map((axis) => {
             const lo = foldFinite(mins[axis], Math.min);
             const hi = foldFinite(maxs[axis], Math.max);
@@ -1909,7 +1964,7 @@ export const layer = createNodeOperatorSequential(
             // from the screen start of what it holds (below). The size is
             // the literal one: what reaches past it (a stroke) adds around
             // it, as it does for any box.
-            const px = node.fixedSize(axis);
+            const px = sizes[axis];
             if (typeof px !== "number") return [lo, hi];
             const solved = scopes.fixedSolve(node, axis);
             if (solved !== undefined)
@@ -1927,8 +1982,23 @@ export const layer = createNodeOperatorSequential(
           const scaleX = options.transform?.scale?.x ?? 1;
           const scaleY = options.transform?.scale?.y ?? 1;
 
-          const translate = (axis: 0 | 1, min: number): number | undefined =>
-            dims[axis].min !== undefined ? dims[axis].min - min : undefined;
+          // Its box, at its own position: a box with a size has that size,
+          // however far its content draws past it.
+          const translate = (
+            axis: 0 | 1,
+            min: number,
+            max: number
+          ): number | undefined => {
+            const to = place(axis);
+            if (to === undefined) return undefined;
+            const box = sizes[axis] === undefined ? max - min : size[axis];
+            const px = computeAesthetic(
+              to.at,
+              posFn(inheritedPosScales[axis]),
+              undefined
+            )!;
+            return px - to.before * box - min;
+          };
 
           return {
             // Store only the local box `(min, size)`; the `dims` getter derives
@@ -1941,7 +2011,7 @@ export const layer = createNodeOperatorSequential(
               { min: minY, size: maxY - minY },
             ],
             transform: {
-              translate: [translate(0, minX), translate(1, minY)],
+              translate: [translate(0, minX, maxX), translate(1, minY, maxY)],
               scale: [scaleX, scaleY],
             },
           };
@@ -2014,10 +2084,7 @@ export const layer = createNodeOperatorSequential(
       seating,
       // Both read live: a `dims` option names its axes only once the scopes
       // around the layer are known (`deferAxisDims`), and then sets them.
-      literalStart: (axis) => {
-        const min = dims[axis].min;
-        return typeof min === "number" ? min : undefined;
-      },
+      place,
       ownSize: (axis) => node.fixedSize(axis),
       parts: (axis) => {
         node.resolveUnderlyingSpace();

@@ -37,17 +37,17 @@ expansion and elaboration. Three consumers:
 
 ## What ships in v0
 
-| Artifact                                                                                                | Path                                                                                           |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Construct descriptor table (single-source field lists)                                                  | `packages/gofish-ir/src/frontend/descriptors.ts`                                               |
-| Schema types + validator + canonical examples                                                           | `packages/gofish-ir/src/frontend/`                                                             |
-| JSON Schema (Draft 2020-12)                                                                             | `packages/gofish-ir/dist/frontend/v0.json` (build artifact)                                    |
-| JS-side emitter (`Serialize.toJSON`, `ChartBuilder.toJSON()`)                                           | `packages/gofish-graphics/src/serialize/toJSON.ts`                                             |
-| JS-side deserializer (`Serialize.renderIR`, `buildIR`, `mapMark`, …)                                    | `packages/gofish-graphics/src/serialize/fromJSON.ts`                                           |
-| Deserializer factory table, keyed by the descriptor table                                               | `packages/gofish-graphics/src/serialize/registry.ts`                                           |
-| Generated Python factory layer (checked in, CI freshness-checked)                                       | `packages/gofish-python/gofish/_generated.py` (from `scripts/generate.ts`)                     |
-| Generated Python strategy families (checked in, CI freshness-checked)                                   | `packages/gofish-python/gofish/{tile,overlap,curve,bin,calendar,shape,place}.py` (same script) |
-| Hand-written Python residue (dispatch, bridge, DataFrame conversion), emits IR validated against schema | `packages/gofish-python/gofish/ast.py`                                                         |
+| Artifact                                                                                                | Path                                                                                                      |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Construct descriptor table (single-source field lists)                                                  | `packages/gofish-ir/src/frontend/descriptors.ts`                                                          |
+| Schema types + validator + canonical examples                                                           | `packages/gofish-ir/src/frontend/`                                                                        |
+| JSON Schema (Draft 2020-12)                                                                             | `packages/gofish-ir/dist/frontend/v0.json` (build artifact)                                               |
+| JS-side emitter (`Serialize.toJSON`, `ChartBuilder.toJSON()`)                                           | `packages/gofish-graphics/src/serialize/toJSON.ts`                                                        |
+| JS-side deserializer (`Serialize.renderIR`, `buildIR`, `mapMark`, …)                                    | `packages/gofish-graphics/src/serialize/fromJSON.ts`                                                      |
+| Deserializer factory table, keyed by the descriptor table                                               | `packages/gofish-graphics/src/serialize/registry.ts`                                                      |
+| Generated Python factory layer (checked in, CI freshness-checked)                                       | `packages/gofish-python/gofish/_generated.py` (from `scripts/generate.ts`)                                |
+| Generated Python strategy families (checked in, CI freshness-checked)                                   | `packages/gofish-python/gofish/{tile,overlap,curve,bin,calendar,shape,place,cost,slack}.py` (same script) |
+| Hand-written Python residue (dispatch, bridge, DataFrame conversion), emits IR validated against schema | `packages/gofish-python/gofish/ast.py`                                                                    |
 
 v0 matches the existing widget wire format exactly — lowercase `type`
 discriminators, `__combinator` flag on combinator-form marks, channel
@@ -305,11 +305,11 @@ combinator mark whose children are `ChartIR`s, like any combinator, at the
 root too. Both emitters write the same thing: Python's walk (`to_ir()`) of a
 chart, a chain or a mark, and JS `toJSON`, where `.mark(chart(...))` and
 `.mark(chain)` store the builder itself as the chart's mark. A `firstFit`
-choice is a value, and crosses as `{ type: "firstFit", alternatives }`
-(`FirstFitIR`): in a mark position (each alternative a `MarkIR`, which
+or `bestFit` choice is a value, and crosses as
+`{ type: "firstFit" | "bestFit", alternatives, by? }` (`ChoiceIR`): in a mark position (each alternative a `MarkIR`, which
 `mapMark` reads back as the choice of its marks), as a chart's `options`, and
 in an option field whose declared type takes one (`t.choosable`:
-`axes.<axis>.label`, `label.angle`), where the emitter (`choicesToIR`) and the
+`axes.<axis>.label`, `label.angle`, a label's `placement`), where the emitter (`choicesToIR`) and the
 reader (`choicesFromIR`) convert it at any depth. One choice used in two places
 crosses as two, since the wire form has no identity. A choice in any other
 option is an error where the mark or operator is made: `withWire` checks the

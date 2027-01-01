@@ -579,7 +579,7 @@ their options type). Every
 resolve also sets `node.straightline` and `node.rebuild` on the resolved root:
 the straightline spec it built, and the same resolve, for the same render pass,
 as another straightline spec, which returns the tree and the render options
-together. So a spec with `firstFit` choices, laid out once per straightline
+together. So a spec with choices (`firstFit`, `bestFit`, `wrap`), laid out once per straightline
 spec it tries, gets a fresh tree for each try (see
 [Choices](/internals/core/rendering#choices)). So the
 set of

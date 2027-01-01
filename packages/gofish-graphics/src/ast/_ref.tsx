@@ -1123,6 +1123,13 @@ export const translateUpTo = (
   return sum;
 };
 
+/** Where an edge of a laid-out node is on an axis, in the root's frame. */
+export const edgeInRoot = (
+  n: GoFishAST,
+  dir: Direction,
+  edge: "min" | "max"
+): number => translateUpTo(n.parent, undefined, dir) + (n.dims[dir][edge] ?? 0);
+
 /** The coordinate spaces `node` is drawn through, innermost first, from its
  *  parent up to `stop` (left out): each ancestor that opens a space
  *  (`_space`) whose interior holds `node`. A space's operand (the shape it reads, as
