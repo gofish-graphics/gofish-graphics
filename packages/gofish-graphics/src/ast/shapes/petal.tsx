@@ -1,5 +1,5 @@
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode } from "../_node";
 import { GoFishAST } from "../_ast";
 import type { DisplayList } from "gofish-ir";
 import {
@@ -23,17 +23,22 @@ import { UnderlyingSpace, pointOrMagnitude } from "../underlyingSpace";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
 import { DEFAULT_TONE } from "../roles";
+import { outlinePaint, type StrokeAlign } from "../geometry";
 /* Implementation inspired by https://web.archive.org/web/20220808041640/http://bl.ocks.org/herrstucki/6199768 */
 /* TODO: what should default embedding behavior be when all values are aesthetic? */
 export const Petal = ({
   fill = DEFAULT_TONE.ink,
   stroke = fill,
   strokeWidth = 0,
+  strokeAlign = "inside",
   ...fancyDims
 }: {
   fill?: PaintValue;
   stroke?: PaintValue;
   strokeWidth?: number;
+  /** Where the pen draws: inside the shape's edge (the default), so the shape
+   *  is drawn at its own size, or centered on it. */
+  strokeAlign?: StrokeAlign;
 } & FancyDims<MaybeValue<number>>) => {
   // `embedded` is authored by the resolveEmbedding pass — see rect.tsx.
   const dims = elaborateDims(fancyDims);
@@ -45,7 +50,7 @@ export const Petal = ({
       args: { dims },
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],
-      strokeOverhang: outlineOverhang(stroke, strokeWidth),
+      strokeOverhang: outlinePaint({ stroke, strokeWidth, strokeAlign }).reach,
       // inferDomains: () => {
       //   return [
       //     isValue(dims[0].size)
@@ -139,6 +144,7 @@ export const Petal = ({
                   fill: resolvedFill,
                   stroke: resolvedStroke ?? "black",
                   strokeWidth: strokeWidth ?? 0,
+                  strokeAlign,
                 }),
               }
             ),
@@ -185,7 +191,12 @@ export const Petal = ({
             d,
             role: roleFor(node.datum),
             datum: node.datum,
-            style: lowerStyle({ fill: resolvedFill }),
+            style: lowerStyle({
+              fill: resolvedFill,
+              stroke: resolvedStroke,
+              strokeWidth,
+              strokeAlign,
+            }),
           },
         ];
       },

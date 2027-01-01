@@ -28,7 +28,7 @@
 import type { DisplayList } from "gofish-ir";
 import { GoFishAST } from "../_ast";
 import { paintOf } from "../displayList/shapeOnly";
-import { GoFishNode, outlineOverhang, placeUnplacedChild } from "../_node";
+import { GoFishNode, placeUnplacedChild } from "../_node";
 import type { Placeable, ToPixel } from "../_node";
 import { Size, displayTranslate } from "../dims";
 import { Extent } from "../extent";
@@ -53,6 +53,7 @@ import {
   intersectRings,
   openRing,
   outlinePaint,
+  type StrokeAlign,
   placedOutlines,
   ringOutline,
   type Outline,
@@ -71,6 +72,9 @@ export type CompositePaint = {
   fill?: MaybeValue<string>;
   stroke?: MaybeValue<string>;
   strokeWidth?: number;
+  /** Where the stroke's pen draws: inside the result's edge (the default), or
+   *  centered on it. */
+  strokeAlign?: StrokeAlign;
   /** The opacity of the whole result. */
   opacity?: number;
 };
@@ -297,18 +301,19 @@ function compositeNode(
     (exact ??= { ring: exactResult(operator, placed) }).ring;
   const painted = paint.fill !== undefined || paint.stroke !== undefined;
   // The paint the result is drawn in, read by `lower` and `geometry`: no
-  // fill unless one is given, and a stroke width (1 by default) only where
-  // the stroke inks.
-  const { width: strokeWidth } = outlinePaint({
-    stroke: paint.stroke ?? "none",
+  // fill unless one is given, and a pen (1 px wide by default) only where the
+  // stroke inks.
+  const drawn = { fill: paint.fill ?? "none", stroke: paint.stroke };
+  const pen = {
     strokeWidth: paint.strokeWidth ?? 1,
-  });
-  const strokes = strokeWidth !== undefined;
-  const drawn = {
-    fill: paint.fill ?? "none",
-    stroke: paint.stroke,
-    strokeWidth,
+    strokeAlign: paint.strokeAlign ?? "inside",
   };
+  const outlinePaintOf = outlinePaint({
+    fill: drawn.fill,
+    stroke: drawn.stroke ?? "none",
+    ...pen,
+  });
+  const strokes = outlinePaintOf.width !== undefined;
   const node = new GoFishNode(
     {
       type: operator,
@@ -316,9 +321,8 @@ function compositeNode(
         color: shapeColor(paint.fill, paint.stroke),
         paints: [paint.fill, paint.stroke],
       }),
-      // A painted result strokes its own outline, which reaches past its
-      // box as a shape's does, so it takes room the same way (#1372).
-      strokeOverhang: outlineOverhang(drawn.stroke, strokeWidth),
+      // A painted result strokes its own outline, as a shape does (#1372).
+      strokeOverhang: outlinePaintOf.reach,
       resolveUnderlyingSpace: (
         children: Size<UnderlyingSpace>[],
         _childNodes: readonly GoFishAST[]
@@ -397,7 +401,7 @@ function compositeNode(
         const style = lowerStyle({
           fill: resolvePaint(drawn.fill, node, pageBox) ?? "none",
           stroke: resolvePaint(drawn.stroke, node, pageBox),
-          strokeWidth: drawn.strokeWidth,
+          ...(strokes && pen),
           ...opacity,
         });
         // One exact path, painted as the composite says, when the outline
@@ -428,7 +432,8 @@ function compositeNode(
           {
             rx: 0,
             ry: 0,
-            style: { ...style, stroke: undefined, strokeWidth: undefined },
+            // (With no stroke, as checked above.)
+            style: { ...style, stroke: undefined },
             datum: node.datum,
             role: roleFor(node.datum),
           }
@@ -454,7 +459,6 @@ function compositeNode(
       ...(painted && {
         geometry: ({ intrinsicDims }, _children, node) => {
           const box = boxOfDims(intrinsicDims, node.type);
-          const outlinePaintOf = outlinePaint(drawn);
           return {
             box,
             outline: () => {

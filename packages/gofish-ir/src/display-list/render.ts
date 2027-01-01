@@ -29,6 +29,7 @@ import {
 } from "./pattern.js";
 import { documentDefs, type DocumentDefs } from "./defs.js";
 import { attrMarkup, esc } from "./markup.js";
+import { insidePen, strokeWidthAttribute, type ClosedItem } from "./stroke.js";
 
 /** The document being written: its defs, and the id of its next def.
  *  Passed down the writing, so nothing is kept between documents. */
@@ -60,7 +61,11 @@ function idMinter(doc: DisplayListDocument): (kind: string) => string {
   };
 }
 
-const styleAttrs = (style: Style | undefined, w: Writer): string => {
+const styleAttrs = (
+  style: Style | undefined,
+  w: Writer,
+  inside?: ClosedItem
+): string => {
   if (!style) return "";
   const parts: string[] = [];
   if (style.fill !== undefined)
@@ -69,8 +74,8 @@ const styleAttrs = (style: Style | undefined, w: Writer): string => {
     parts.push(
       `stroke="${esc(paintAttribute(style.stroke, w.defs.patternIds))}"`
     );
-  if (style.strokeWidth !== undefined)
-    parts.push(`stroke-width="${style.strokeWidth}"`);
+  const strokeWidth = strokeWidthAttribute(style, inside);
+  if (strokeWidth !== undefined) parts.push(`stroke-width="${strokeWidth}"`);
   if (style.strokeDasharray !== undefined)
     parts.push(`stroke-dasharray="${esc(style.strokeDasharray)}"`);
   if (style.opacity !== undefined) parts.push(`opacity="${style.opacity}"`);
@@ -87,9 +92,33 @@ const styleAttrs = (style: Style | undefined, w: Writer): string => {
   return parts.length ? " " + parts.join(" ") : "";
 };
 
+/** A closed item's element, open for its style: its tag and its geometry. */
+const shapeTag = (item: ClosedItem): string => {
+  switch (item.kind) {
+    case "rect":
+      return (
+        `<rect x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}"` +
+        (item.rx !== undefined ? ` rx="${item.rx}"` : "") +
+        (item.ry !== undefined ? ` ry="${item.ry}"` : "")
+      );
+    case "ellipse":
+      return `<ellipse cx="${item.cx}" cy="${item.cy}" rx="${item.rx}" ry="${item.ry}"`;
+    case "path":
+      return `<path d="${esc(item.d)}"`;
+  }
+};
+
 /** `item` as SVG. */
 const itemToSVG = (item: DisplayItem, w: Writer): string => {
-  const s = styleAttrs(item.style, w);
+  // A pen inside its edge is clipped to the item's own shape (stroke.ts).
+  const inside = insidePen(item);
+  const clip = inside && w.nextId("clip");
+  const clipDef = inside
+    ? `<clipPath id="${clip}">${shapeTag(inside)}/></clipPath>`
+    : "";
+  const s =
+    styleAttrs(item.style, w, inside) +
+    (clip ? ` clip-path="url(#${clip})"` : "");
   // An item's `title` is its first child, an SVG `<title>` (a composite's
   // is its group's, `compositeToSVG`).
   const title =
@@ -97,16 +126,10 @@ const itemToSVG = (item: DisplayItem, w: Writer): string => {
   // A primitive with no children closes itself.
   const close = (tag: string) => (title ? `>${title}</${tag}>` : "/>");
   switch (item.kind) {
-    case "rect": {
-      const r =
-        (item.rx !== undefined ? ` rx="${item.rx}"` : "") +
-        (item.ry !== undefined ? ` ry="${item.ry}"` : "");
-      return `<rect x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}"${r}${s}${close("rect")}`;
-    }
+    case "rect":
     case "ellipse":
-      return `<ellipse cx="${item.cx}" cy="${item.cy}" rx="${item.rx}" ry="${item.ry}"${s}${close("ellipse")}`;
     case "path":
-      return `<path d="${esc(item.d)}"${s}${close("path")}`;
+      return `${shapeTag(item)}${s}${close(item.kind)}${clipDef}`;
     case "text": {
       const fs =
         item.fontSize !== undefined ? ` font-size="${item.fontSize}px"` : "";

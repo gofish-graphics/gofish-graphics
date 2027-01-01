@@ -2,7 +2,7 @@
 // @wiki Overview — /internals/layout/passes
 // </gofish-wiki>
 
-import type { Extent } from "../extent";
+import { padExtent, type Extent } from "../extent";
 import type { UnderlyingSpace } from "../underlyingSpace";
 import * as Pwl from "../solver/pwl";
 import {
@@ -81,6 +81,17 @@ export type BoxForm = {
  *  its origin, which a `baseline` anchor reads, is known too). */
 export type Placement = BoxForm & { extent: Extent };
 
+/** `p` grown by `ink` pixels on each side: the ink a node draws past its box
+ *  (`GoFishNode.strokeOverhang`). */
+export const withInk = <P extends Placement | undefined>(p: P, ink: number) =>
+  p === undefined || ink === 0
+    ? p
+    : ({
+        lo: Pwl.addConstant(p.lo, -ink),
+        hi: Pwl.addConstant(p.hi, ink),
+        extent: padExtent(p.extent, ink),
+      } as P);
+
 /** What the claim walk knows of one child of the layer. */
 export type ClaimChild = {
   /** The key constraints read it by (its `uid`). */
@@ -88,6 +99,9 @@ export type ClaimChild = {
   /** Its claim on the axis; undefined when it takes whatever room it is
    *  given (it fills), so its size is not known. */
   extent: Extent | undefined;
+  /** It fills the room it is given (`GoFishNode.fillsRoom`). Its claim, if
+   *  any, is a share, or the ink it draws past that room. */
+  fills?: boolean;
   space: UnderlyingSpace | undefined;
   /** It is a stand-in for a node elsewhere (a `ref`). */
   standIn: boolean;
@@ -427,7 +441,12 @@ export function placeByClaims(
         keyOf,
         (c) => c.type === "position" && isPositionInterval(c[own]!)
       ),
-    ].filter((i) => !(celled.has(i) && children[i].extent !== undefined))
+    ].filter(
+      (i) =>
+        !celled.has(i) ||
+        children[i].extent === undefined ||
+        children[i].fills === true
+    )
   );
 
   // An operand only layout places, unless the claim walk knows where it

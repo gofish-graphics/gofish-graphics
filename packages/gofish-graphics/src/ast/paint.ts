@@ -37,7 +37,7 @@ import type { Pattern, RepeatPattern } from "../families/pattern";
 import { isValue, type MaybeValue } from "./data";
 import { isUnitValue } from "./schema";
 import type { ColorUnit, DataPaint, GoFishNode } from "./_node";
-import { outlinePaint } from "./geometry/outline";
+import { strokeReach } from "./displayList/reach";
 import {
   bbox,
   empty,
@@ -148,12 +148,6 @@ export function strip(item: DisplayList.DisplayItem): DisplayList.DisplayItem {
     : rest;
 }
 
-/** The half of an item's stroke that lies outside its geometry: half its
- *  width when it inks a stroke, by the rule a mark's outline follows
- *  (`outlinePaint`). */
-const halfStroke = (item: DisplayList.DisplayItem): number =>
-  (outlinePaint(item.style ?? {}).width ?? 0) / 2;
-
 /** The numbers of an SVG path, as `[x, y]` points of its absolute commands.
  *  An arc counts its end point only, and a curve its control points, so for
  *  a curve or an arc this bounds the drawing approximately. */
@@ -188,7 +182,7 @@ function inkOf(items: DisplayList.DisplayItem[]): BoundingBox {
     b = union(b, bbox(x0, x1, y0, y1));
   };
   for (const item of items) {
-    const s = halfStroke(item);
+    const s = strokeReach(item);
     switch (item.kind) {
       case "rect":
       case "image":

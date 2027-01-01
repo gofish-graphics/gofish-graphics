@@ -100,7 +100,7 @@ puts it inside the box it hands; a `layer`, and a `spread` across its
 direction with the default baseline alignment, place children by their
 origin, so there the outline starts one `padding` before the room, and a
 sibling that fills the room draws one `padding` past it (#1446). A box shape
-draws that box (its stroke reaches past it, as a rect's does), and a fillet
+draws that box, its stroke inside it, and a fillet
 stays inside it. A blob, hull or spine reaches up to about 3.5 px past it,
 since the smoothing rounds a corner by pushing the outline out (#1161), and an
 oval may reach further. Layout places each fresh member with its baseline at
@@ -108,14 +108,16 @@ its origin, passed up (`placeUnplacedChild`; a node's baseline is its local 0,
 and parents place children baseline to baseline), and leaves a ref where its
 target is. The outline reaches one `padding` past each edge of the members'
 box: around a member that starts at 0, one `padding` below 0 and one past the
-far edge. The box shape uses the union of the members' boxes grown by `padding`. An oval, a
+far edge. The box shape uses the
+union of the members' boxes, each grown by the ink it draws past it
+(`inkPast`: half a line's stroke, 0 for a stroke inside the edge), grown by
+`padding`. An oval, a
 fillet or a blob computes its outline in the same pass, in the frame the
 children's boxes were read in, and the node's box is the outline's box. The
-outline is also the node's geometry, stroke included: an enclose over fresh
+outline is also the node's geometry: an enclose over fresh
 children answers `outline` with its loops, thinned to the tolerance asked for
 (`simplifyRing`), and `enclosingCircle` with the smallest circle around the
-loops (`ringsEnclosingCircle`, which `polygon` uses too) grown by half the
-stroke. So a `pack` that holds it packs the outline, and an outer `enclose`
+loops (`ringsEnclosingCircle`, which `polygon` uses too). So a `pack` that holds it packs the outline, and an outer `enclose`
 hugs it. A box shape's outline is its padded box, so its geometry is that box
 alone, and a `pack` packs the circle around the box. A box with nodes in
 `avoiding` is cut like the other shapes when a keep-out reaches it: its
@@ -130,9 +132,10 @@ leaves the holes open, with no change to the display list.
 In the claim walk, an outline whose members are all refs is placed from
 them, as a label beside a ref is (`GoFishNode.placedFromRefs`; see
 [Overview](/internals/layout/passes)). Its claim in the layer that holds it is
-its members' boxes, each where `planPlacement` lands it there, grown by
-`padding` and by half its stroke, which is drawn centered on the outline
-(`GoFishNode.strokeOverhang`). It takes that room and is dressing: it is no part of the plot, so a
+its members' boxes, each where `planPlacement` lands it there and grown by the
+ink it draws past its box (`inkPast`), grown by
+`padding`. A stroke centered on the outline (`strokeAlign: "center"`) adds its
+half past it (`GoFishNode.strokeOverhang`). It takes that room and is dressing: it is no part of the plot, so a
 chart with a size of its own keeps its plot that size and the outline adds
 around it, and its members never move for it. The box is exact for
 `Shape.box()` and `Shape.fillet()`. A blob, hull or spine reaches up to

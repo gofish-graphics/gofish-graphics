@@ -29,7 +29,7 @@
  * (`pack`) lays out the outline, and an outer `enclose` hugs it.
  */
 import type { WithEffect } from "../drawEffect";
-import { GoFishNode, outlineOverhang, placeUnplacedChild } from "../_node";
+import { GoFishNode, placeUnplacedChild } from "../_node";
 
 import { Frontend, type DisplayList } from "gofish-ir";
 import {
@@ -61,12 +61,13 @@ import { targetOf } from "../constraints/relationalPaint";
 import { boxOfDims, ringExtent } from "../geometry/box";
 import type { Nodes } from "../nodeSelection";
 import { planPlacement } from "../solver/plan";
-import type { Placement } from "../constraints/claimPlacement";
+import { withInk, type Placement } from "../constraints/claimPlacement";
 import { Extent, hullExtent, padExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
 import { ringPathData } from "../geometry/plane";
 import {
   outlinePaint,
+  type StrokeAlign,
   ringOutline,
   roundedBoxOutline,
   simplifyRing,
@@ -99,6 +100,9 @@ export type EncloseOptions = WithEffect & {
   fill?: PaintValue | LiveValue;
   stroke?: PaintValue | LiveValue;
   strokeWidth?: number | LiveValue;
+  /** Where the outline's pen draws: inside the outline (the default), or
+   *  centered on it. */
+  strokeAlign?: StrokeAlign;
   strokeDasharray?: string;
   opacity?: number | LiveValue;
   /** Opacity of the fill alone; the stroke keeps `opacity`. */
@@ -114,6 +118,7 @@ export type Resolved = {
   fill?: PaintValue;
   stroke?: PaintValue;
   strokeWidth?: number;
+  strokeAlign?: StrokeAlign;
   strokeDasharray?: string;
   opacity?: number;
   fillOpacity?: number;
@@ -165,13 +170,15 @@ function Enclose(
       : checkPixels("clearance", o.clearance);
   const { fill = "none", stroke = gray, strokeWidth = 1 } = o;
   const { strokeDasharray, opacity = 1, fillOpacity } = o;
+  const { strokeAlign = "inside" } = o;
+  const paint = outlinePaint({ fill, stroke, strokeWidth, strokeAlign });
   const memberCount = members.length;
   const node = new GoFishNode(
     {
       type: "enclose",
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],
-      strokeOverhang: outlineOverhang(stroke, strokeWidth),
+      strokeOverhang: paint.reach,
       resolveUnderlyingSpace: (): [UnderlyingSpace, UnderlyingSpace] => [
         UNDEFINED,
         UNDEFINED,
@@ -238,13 +245,18 @@ function Enclose(
           placeUnplacedChild(p);
           return p;
         });
-        const memberDims = placed.slice(0, memberCount).map((p) => p.dims);
         const fold = (dir: 0 | 1, end: "min" | "max") =>
           foldFinite(
-            memberDims.map((d) => d[dir][end]),
+            placed.slice(0, memberCount).map(({ dims }, i) => {
+              const edge = dims[dir][end];
+              const past = inkPast(children[i]);
+              return edge === undefined
+                ? undefined
+                : edge + (end === "min" ? -past : past);
+            }),
             end === "min" ? Math.min : Math.max
           );
-        // the members' padded box
+        // the box of the members' ink, padded
         let [minX, maxX, minY, maxY] = [
           fold(0, "min") - padding,
           fold(0, "max") + padding,
@@ -286,7 +298,7 @@ function Enclose(
         };
       },
       // The outline is the node's geometry: a `pack` that holds it packs the
-      // outline's own smallest circle, stroke included (not its members'),
+      // outline's own smallest circle (not its members'),
       // and an outer `enclose` reads it as a ring (fill "none") or, filled,
       // as its box (#1207). A box shape's outline is its padded box, so its
       // geometry is that box alone, and its circle the one around the box
@@ -297,17 +309,13 @@ function Enclose(
         const loops = renderData?.loops as Pt[][] | undefined;
         if (loops === undefined || loops.length === 0) return { box };
         const d = node.yFrame.direction;
-        const paint = outlinePaint({ fill, stroke, strokeWidth });
         return {
           box,
           // The painted loops, thinned to the tolerance asked for: an outer
           // enclose reads this outline as members, one per piece.
           outline: (tolerance) =>
             loops.map((l) => ringOutline(simplifyRing(l, tolerance), d, paint)),
-          enclosingCircle: () => {
-            const c = ringsEnclosingCircle(loops, d);
-            return { ...c, r: c.r + outlineOverhang(stroke, strokeWidth) };
-          },
+          enclosingCircle: () => ringsEnclosingCircle(loops, d),
         };
       },
       // The outline paints FIRST (under the content), then the children
@@ -329,6 +337,7 @@ function Enclose(
           fill: resolvePaint(fill, node, pageBox),
           stroke: resolvePaint(stroke, node, pageBox),
           strokeWidth,
+          strokeAlign,
           strokeDasharray,
           opacity,
           fillOpacity,
@@ -383,6 +392,13 @@ function Enclose(
   return node;
 }
 
+/** How far `child`'s ink reaches past the box it is laid out in
+ *  (`GoFishNode.strokeOverhang`): the padding is measured from its ink. */
+const inkPast = (child: GoFishAST): number => {
+  const target = targetOf(child);
+  return target instanceof GoFishNode ? target.strokeOverhang : 0;
+};
+
 /** Whether every member fills the space it is given on both axes: it is
  *  fresh (not a `ref`), and the claim walk says it fills its room
  *  (`GoFishNode.fillsRoom`: a `tile` or a `region` with no size of its
@@ -430,9 +446,10 @@ function fillingLayout(
       : cell === undefined
         ? ovalRing(w, h)
         : (intersectRings(ovalRing(w, h), cell) ?? []);
+  const drawnIn = padding + Math.max(0, ...children.map(inkPast));
   const inner =
-    padding > 0 && outline.length >= 3
-      ? (insetConvex(outline, padding) ?? [])
+    drawnIn > 0 && outline.length >= 3
+      ? (insetConvex(outline, drawnIn) ?? [])
       : outline;
   // Each member is laid out in the inner shape's box, with that shape as
   // its own, and its origin at the box's corner.
@@ -461,7 +478,7 @@ function fillingLayout(
   };
 }
 
-/** The box of `members` (refs) in `frame`'s frame on `axis`, grown by
+/** The box of the ink of `members` (refs) in `frame`'s frame on `axis`, grown by
  *  `padding` on each side, with the enclosure's origin at the frame's: where
  *  the claim walk places the outline. Undefined when it does not know where
  *  a member lands. */
@@ -476,7 +493,7 @@ function paddedPlacement(
     const target = m instanceof GoFishRef ? m.targetNode : undefined;
     const p = target && planPlacement(target, frame, axis);
     if (p === undefined) return undefined;
-    boxes.push(p);
+    boxes.push(withInk(p, inkPast(m)));
   }
   const ascent = Pwl.addConstant(Pwl.envelope(boxes.map((b) => b.hi)), padding);
   const descent = Pwl.addConstant(

@@ -21,7 +21,7 @@ is drawn as that outline; any other region is drawn as a rectangle.
 ## Signature
 
 ```ts
-region({ fill?, stroke?, strokeWidth?, opacity?, effect?, inset?, debug? })
+region({ fill?, stroke?, strokeWidth?, strokeAlign?, opacity?, effect?, inset?, debug? })
 ```
 
 ## Parameters

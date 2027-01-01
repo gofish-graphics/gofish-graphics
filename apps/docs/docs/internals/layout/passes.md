@@ -1177,35 +1177,38 @@ fixed-size nodes report their size).
   labels do not. The `spacing` between charts is measured between their
   whole boxes, labels included: this is a declared choice, and spacing or
   aligning by a plot's edge is deferred (see #1210).
-- **An outline takes room as dressing does.** A shape's box is its geometry,
-  which data places and sizes and a chain lays out. Its stroke is centered
-  on that geometry, so it is drawn half its width past the box on every side
-  (`GoFishNode.strokeOverhang`, `outlineOverhang` in `_node.ts`; 0 where no
-  stroke is drawn). The shape's claim is its box widened by that, and its
+- **Ink past a box takes room as dressing does.** A shape's box is its
+  geometry, which data places and sizes and a chain lays out. A closed shape's
+  stroke is drawn inside that box (see [Rendering](/internals/core/rendering)),
+  so it needs no room. An open path's, a text's, and a closed shape's with
+  `strokeAlign: "center"` are centered on the geometry, so half of the stroke is
+  past the box. One rule covers them all: `GoFishNode.strokeOverhang`, how far a
+  node's ink reaches past its box, which its mark reads off its paint
+  (`outlinePaint` in `geometry/outline.ts`). It is 0 for an inside stroke, and
+  no layout step looks at a stroke itself. The shape's claim is its box widened
+  by that, and its
   plot is its box (`resolveExtent`), so a chain still lays shapes by their
-  boxes and an outline never moves a shape or changes its size: it reaches
-  past the chain, or overlaps its neighbor in the gap. A node that draws
+  boxes: the ink reaches past the chain, or overlaps its neighbor in the gap. A
+  box that fills its room claims its ink too, and `GoFishNode.layout` gives it
+  the room less that ink, so its ink fills the room and is not drawn past it
+  (#1428). A nest, a table's cell or a region's cell states a child's box and not its
+  room, so the layer adds the ink back to what it proposes (`roomForBox`), and a
+  `tile` hands its child a shape, which the child fills as it is. A node that draws
   from refs (an `enclose` around placed members) widens its placement the
-  same way, and a node a `nest` sizes from its inner claims its own outline
+  same way (`withInk`), and a node a `nest` sizes from its inner claims its own ink
   past the padded inner's plot (`applyNestExtentPlan`). Inside a coordinate
   space claims are in the space's units, so they are not widened: the space
   fits its content inside its box and widens the box it measures by the
   largest reach inside it (`outline` in `coord.tsx`), so its box holds its
-  outlines. A mark's reach (`GoFishNode.reach`) is its stroke's overhang, plus
-  half its larger side where it is a point of the space. A space that frames its own window (geo) clips them, as it clips
-  the rest of what its window leaves out. A painted region composite
-  (`intersect` and the rest, with a stroke) strokes its own outline, so it
-  widens its claim the same way. A shape that fills a cell has no claim of
-  its own: the plan reads its claim as the cell widened by its outline
-  (`buildPlan`), so the outlines of the outer cells stay on the canvas. A
-  shape that fills the canvas has no claim to widen, and its outline is
-  centered on the canvas edge.
+  ink. A mark's reach (`GoFishNode.reach`) is its stroke's overhang, plus
+  half its larger side where it is a point of the space. A space that frames its own window (geo) clips it, as it clips
+  the rest of what its window leaves out.
 
 At the root, `layout()` measures what the root draws past its box after its
 one layout (`drawnOverflow`): its ink and its outlines. A node's box holds
 what it draws, except a layer's ink children, which its box leaves out, and
-a shape's outline, drawn past its box: the drawing is the hull of the root's
-box, of every ink child's box, and of every node's box grown by its outline.
+the ink a shape draws past its box: the drawing is the hull of the root's
+box, of every ink child's box, and of every node's box grown by its `strokeOverhang`.
 A coordinate space's box stands for its interior, and a node that clips its
 content to its box (an `intersect`, `subtract` or `atop` composite: `GoFishNode.clipsToBox`)
 draws nothing past it. An overlay (`GoFishNode.overlay`: a tooltip's box and

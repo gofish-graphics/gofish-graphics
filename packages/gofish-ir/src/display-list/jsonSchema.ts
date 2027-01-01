@@ -14,6 +14,7 @@ const STYLE = {
     fill: { $ref: "#/$defs/Paint" },
     stroke: { $ref: "#/$defs/Paint" },
     strokeWidth: { type: "number" },
+    strokeAlign: { enum: ["inside", "center"] },
     opacity: { type: "number" },
     fillOpacity: { type: "number" },
     mixBlendMode: { type: "string" },

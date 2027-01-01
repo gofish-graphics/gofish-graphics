@@ -1,10 +1,5 @@
 import { GoFishAST } from "../_ast";
-import {
-  GoFishNode,
-  defaultGeometry,
-  outlineOverhang,
-  type ToPixel,
-} from "../_node";
+import { GoFishNode, defaultGeometry, type ToPixel } from "../_node";
 import { outlinePaint, pathOutline } from "../geometry";
 import { end } from "../../families/placement";
 import { Size } from "../dims";
@@ -76,7 +71,7 @@ export const Arrow = createNodeOperator(
     return new GoFishNode(
       {
         type: "arrow",
-        strokeOverhang: outlineOverhang(props.stroke, props.strokeWidth),
+        strokeOverhang: paint.reach,
         // A path is labeled at its end.
         labelPlacement: end(),
         resolveUnderlyingSpace: (

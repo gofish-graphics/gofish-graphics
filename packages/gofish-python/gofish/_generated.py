@@ -176,7 +176,7 @@ def _to_wire(shape: Any, value: Any, path: str) -> Any:
 
 # --- Leaf marks -------------------------------------------------------------
 
-def rect(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, rx: Optional[float] = None, ry: Optional[float] = None, aspect_ratio: Optional[float] = None, inset: Optional[float | LengthValue] = None) -> Mark:
+def rect(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[float] = None, effect: Optional[dict | list] = None, key: Optional[str] = None, rx: Optional[float] = None, ry: Optional[float] = None, aspect_ratio: Optional[float] = None, inset: Optional[float | LengthValue] = None) -> Mark:
     """A rectangle. Box geometry via the shared dims channels.
 
     Args:
@@ -195,6 +195,7 @@ def rect(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         fill: Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant.
         stroke: Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity, 0 to 1. Default 1.
         effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         key: Internal per-node key override.
@@ -220,6 +221,7 @@ def rect(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", opacity),
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("key", key),
@@ -232,7 +234,7 @@ def rect(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None,
             _kw[_k] = _v
     return Mark("rect", **_kw)
 
-def circle(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, r: Optional[int | float | str] = None, area: Optional[int | float | str] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[int | float | str] = None, fill_opacity: Optional[float] = None) -> Mark:
+def circle(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, r: Optional[int | float | str] = None, area: Optional[int | float | str] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[int | float | str] = None, fill_opacity: Optional[float] = None) -> Mark:
     """A circle: an ellipse locked to a 1:1 aspect ratio, with the same box dimensions. Its size is set by at most one of r, area, w, or h and applies to both axes; with none, the circle fills the space it is given.
 
     Args:
@@ -254,6 +256,7 @@ def circle(*, debug: Optional[bool] = None, x: Optional[int | float | str] = Non
         fill: Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant.
         stroke: Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity, 0 to 1, applied to fill and stroke: a number, a field name, or a per-datum accessor (in JS also a `live(...)` value, which does not cross the wire). Default 1.
         fill_opacity: Opacity of the fill alone, 0 to 1. The stroke keeps `opacity`.
     """
@@ -277,6 +280,7 @@ def circle(*, debug: Optional[bool] = None, x: Optional[int | float | str] = Non
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", _channel(opacity)),
         ("fillOpacity", fill_opacity),
     ]:
@@ -284,7 +288,7 @@ def circle(*, debug: Optional[bool] = None, x: Optional[int | float | str] = Non
             _kw[_k] = _v
     return Mark("circle", **_kw)
 
-def ellipse(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None, fill_opacity: Optional[float] = None, aspect_ratio: Optional[float] = None) -> Mark:
+def ellipse(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str | LengthValue] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str | LengthValue] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[float] = None, fill_opacity: Optional[float] = None, aspect_ratio: Optional[float] = None) -> Mark:
     """An ellipse. Box geometry via the shared dims channels; paint is `paint` plus fillOpacity.
 
     Args:
@@ -304,6 +308,7 @@ def ellipse(*, debug: Optional[bool] = None, x: Optional[int | float | str] = No
         fill: Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant.
         stroke: Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity, 0 to 1. Default 1.
         fill_opacity: Opacity of the fill alone, 0 to 1. The stroke keeps `opacity`.
         aspect_ratio: w/h ratio to enforce. When both dims are data-driven, the constraining axis is used.
@@ -326,6 +331,7 @@ def ellipse(*, debug: Optional[bool] = None, x: Optional[int | float | str] = No
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", opacity),
         ("fillOpacity", fill_opacity),
         ("aspectRatio", aspect_ratio),
@@ -334,7 +340,7 @@ def ellipse(*, debug: Optional[bool] = None, x: Optional[int | float | str] = No
             _kw[_k] = _v
     return Mark("ellipse", **_kw)
 
-def petal(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None) -> Mark:
+def petal(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None, cx: Optional[int | float | str] = None, x2: Optional[int | float | str] = None, w: Optional[int | float | str] = None, em_x: Optional[bool] = None, y: Optional[int | float | str] = None, cy: Optional[int | float | str] = None, y2: Optional[int | float | str] = None, h: Optional[int | float | str] = None, em_y: Optional[bool] = None, dims: Optional[dict] = None, effect: Optional[dict | list] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None) -> Mark:
     """A polar-only wedge/petal shape (Petal.tsx). Box geometry via the shared dims channels.
 
     Args:
@@ -354,6 +360,7 @@ def petal(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         fill: Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant.
         stroke: Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
     """
     _kw: Dict[str, Any] = {}
     for _k, _v in [
@@ -373,6 +380,7 @@ def petal(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
     ]:
         if _v is not None:
             _kw[_k] = _v
@@ -480,7 +488,7 @@ def image(*, debug: Optional[bool] = None, x: Optional[int | float | str] = None
             _kw[_k] = _v
     return Mark("image", **_kw)
 
-def polygon(*, debug: Optional[bool] = None, effect: Optional[dict | list] = None, points: list | str, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None) -> Mark:
+def polygon(*, debug: Optional[bool] = None, effect: Optional[dict | list] = None, points: list | str, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[float] = None) -> Mark:
     """A closed polygon defined by local-coordinate points (in the frame the polygon sits in: top-down on a plain canvas, upward inside a continuous y), given literally or read from a field. No dims channels — the bbox is computed from `points`.
 
     Args:
@@ -490,6 +498,7 @@ def polygon(*, debug: Optional[bool] = None, effect: Optional[dict | list] = Non
         fill: Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant. Default "black".
         stroke: Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity, 0 to 1, applied to both fill and stroke. Default 1.
     """
     _kw: Dict[str, Any] = {}
@@ -500,6 +509,7 @@ def polygon(*, debug: Optional[bool] = None, effect: Optional[dict | list] = Non
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", opacity),
     ]:
         if _v is not None:
@@ -530,7 +540,7 @@ def blank(*, debug: Optional[bool] = None, em_x: Optional[bool] = None, em_y: Op
             _kw[_k] = _v
     return Mark("blank", **_kw)
 
-def region(*, debug: Optional[bool] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None, effect: Optional[dict | list] = None, inset: Optional[float] = None) -> Mark:
+def region(*, debug: Optional[bool] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[float] = None, effect: Optional[dict | list] = None, inset: Optional[float] = None) -> Mark:
     """Draws the cell it is in, such as a partition's cell. It has no size or position of its own: on each axis where it is in a cell, it is that cell, placed by its data through the partition's scale, and on an axis where it is in no cell, it fills the space it is given. It draws the cell's outline when the cell has one (a hexagon of Binning.hex, a cell of Binning.voronoi), and a rectangle otherwise.
 
     Args:
@@ -538,6 +548,7 @@ def region(*, debug: Optional[bool] = None, fill: Optional[str | dict] = None, s
         fill: Fill paint: a color, a field name or accessor for a color scale, or a pattern (`Pattern.lines()`). A CSS color name read from data is a category like any other, so give a literal color as a constant.
         stroke: Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`.
         stroke_width: Stroke width in pixels. Default 0.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity, 0 to 1. Default 1.
         effect: A filter over this whole drawing, drawn after layout so no box moves: an `Effect` strategy (`Effect.shadow()`), or a list of them applied in order (`[Effect.roughen(), Effect.shadow()]`).
         inset: Pixels drawn in from each side of the cell it is in, on each axis where it is in a cell. Paint only: layout still reads the whole cell. A cell thinner than twice the inset draws nothing. Default 0.
@@ -548,6 +559,7 @@ def region(*, debug: Optional[bool] = None, fill: Optional[str | dict] = None, s
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", opacity),
         ("effect", _to_wire(("either", ("array", ("ref", "Effect")), ("ref", "Effect")), effect, "effect")),
         ("inset", inset),
@@ -559,7 +571,7 @@ def region(*, debug: Optional[bool] = None, fill: Optional[str | dict] = None, s
 
 # --- Combinator-only marks ---------------------------------------------------
 
-def union(children: List["Mark"], *, blend_mode: Optional[str] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None) -> Mark:
+def union(children: List["Mark"], *, blend_mode: Optional[str] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[float] = None) -> Mark:
     """Draw the union of the regions: A ∪ B ∪ .... With no `fill` or `stroke`, each operand draws its own paint, and where two overlap the later one is drawn over the earlier with `blendMode`. With either, the union is one new shape in that paint. A stroke is an error for now: the result has no exact outline yet (#1201).
 
     Args:
@@ -567,6 +579,7 @@ def union(children: List["Mark"], *, blend_mode: Optional[str] = None, fill: Opt
         fill: Fill paint of the result: a color, a pattern, or a field name or accessor for a color scale. Given, the result is one new shape in this paint, and the operands give shape only. Default none when `stroke` is given.
         stroke: Stroke paint of the result's outline: a color, a pattern, or a field name or accessor for a color scale. Default none. It needs an exact outline, which only `intersect` has: both operands must trace their shape in opaque paint (a rect, ellipse, polygon, ribbon, area or region, or a ref to one; not an image, a text or a group), and at least one of them must be convex. Otherwise it is an error.
         stroke_width: Stroke width in pixels. Without `stroke` it draws nothing. Default 1.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity of the whole result, 0 to 1. Default 1.
     """
     kwargs: Dict[str, Any] = {}
@@ -575,13 +588,14 @@ def union(children: List["Mark"], *, blend_mode: Optional[str] = None, fill: Opt
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", opacity),
     ]:
         if _v is not None:
             kwargs[_k] = _v
     return Mark("union", _children=list(children), **kwargs)
 
-def intersect(children: List["Mark"], *, blend_mode: Optional[str] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None) -> Mark:
+def intersect(children: List["Mark"], *, blend_mode: Optional[str] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[float] = None) -> Mark:
     """Draw only where every region overlaps: A ∩ B ∩ .... With no `fill` or `stroke`, each operand draws its own paint inside the overlap, the later over the earlier with `blendMode`; a hidden operand gives its shape and no paint, so it clips the others. With either, the overlap is one new shape in that paint: an exact path when both operands trace their outlines in opaque paint and one of them is convex, else a fill of the overlapping ink, while a stroke is then an error.
 
     Args:
@@ -589,6 +603,7 @@ def intersect(children: List["Mark"], *, blend_mode: Optional[str] = None, fill:
         fill: Fill paint of the result: a color, a pattern, or a field name or accessor for a color scale. Given, the result is one new shape in this paint, and the operands give shape only. Default none when `stroke` is given.
         stroke: Stroke paint of the result's outline: a color, a pattern, or a field name or accessor for a color scale. Default none. It needs an exact outline, which only `intersect` has: both operands must trace their shape in opaque paint (a rect, ellipse, polygon, ribbon, area or region, or a ref to one; not an image, a text or a group), and at least one of them must be convex. Otherwise it is an error.
         stroke_width: Stroke width in pixels. Without `stroke` it draws nothing. Default 1.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity of the whole result, 0 to 1. Default 1.
     """
     kwargs: Dict[str, Any] = {}
@@ -597,19 +612,21 @@ def intersect(children: List["Mark"], *, blend_mode: Optional[str] = None, fill:
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", opacity),
     ]:
         if _v is not None:
             kwargs[_k] = _v
     return Mark("intersect", _children=list(children), **kwargs)
 
-def subtract(children: List["Mark"], *, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None) -> Mark:
+def subtract(children: List["Mark"], *, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[float] = None) -> Mark:
     """Draw the first region with the others removed: A − B − .... With no `fill` or `stroke`, A draws its own paint where no other operand is. With either, the result is one new shape in that paint. A stroke is an error for now: the result has no exact outline yet (#1201). The result is sized to A.
 
     Args:
         fill: Fill paint of the result: a color, a pattern, or a field name or accessor for a color scale. Given, the result is one new shape in this paint, and the operands give shape only. Default none when `stroke` is given.
         stroke: Stroke paint of the result's outline: a color, a pattern, or a field name or accessor for a color scale. Default none. It needs an exact outline, which only `intersect` has: both operands must trace their shape in opaque paint (a rect, ellipse, polygon, ribbon, area or region, or a ref to one; not an image, a text or a group), and at least one of them must be convex. Otherwise it is an error.
         stroke_width: Stroke width in pixels. Without `stroke` it draws nothing. Default 1.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity of the whole result, 0 to 1. Default 1.
     """
     kwargs: Dict[str, Any] = {}
@@ -617,19 +634,21 @@ def subtract(children: List["Mark"], *, fill: Optional[str | dict] = None, strok
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", opacity),
     ]:
         if _v is not None:
             kwargs[_k] = _v
     return Mark("subtract", _children=list(children), **kwargs)
 
-def exclude(children: List["Mark"], *, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None) -> Mark:
+def exclude(children: List["Mark"], *, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[float] = None) -> Mark:
     """Draw where exactly one of two regions is: A − B and B − A. Two operands. With no `fill` or `stroke`, each operand draws its own paint where the other is not. With either, the result is one new shape in that paint. A stroke is an error for now: the result has no exact outline yet (#1201).
 
     Args:
         fill: Fill paint of the result: a color, a pattern, or a field name or accessor for a color scale. Given, the result is one new shape in this paint, and the operands give shape only. Default none when `stroke` is given.
         stroke: Stroke paint of the result's outline: a color, a pattern, or a field name or accessor for a color scale. Default none. It needs an exact outline, which only `intersect` has: both operands must trace their shape in opaque paint (a rect, ellipse, polygon, ribbon, area or region, or a ref to one; not an image, a text or a group), and at least one of them must be convex. Otherwise it is an error.
         stroke_width: Stroke width in pixels. Without `stroke` it draws nothing. Default 1.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity of the whole result, 0 to 1. Default 1.
     """
     kwargs: Dict[str, Any] = {}
@@ -637,6 +656,7 @@ def exclude(children: List["Mark"], *, fill: Optional[str | dict] = None, stroke
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", opacity),
     ]:
         if _v is not None:
@@ -1201,7 +1221,7 @@ def _line_opts(*, effect: Optional[dict | list] = None, fill: Optional[str | dic
             opts[_k] = _v
     return opts
 
-def _ribbon_opts(*, effect: Optional[dict | list] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, opacity: Optional[float] = None, blend_mode: Optional[str] = None, dir: Optional[str] = None, curve: Optional[dict] = None, from_: Optional[str] = None, to: Optional[str] = None, along: Optional[str] = None, em_x: Optional[bool] = None, em_y: Optional[bool] = None, w: Optional[int | float | str] = None, h: Optional[int | float | str] = None, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, inset: Optional[float] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
+def _ribbon_opts(*, effect: Optional[dict | list] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, opacity: Optional[float] = None, blend_mode: Optional[str] = None, dir: Optional[str] = None, curve: Optional[dict] = None, from_: Optional[str] = None, to: Optional[str] = None, along: Optional[str] = None, em_x: Optional[bool] = None, em_y: Optional[bool] = None, w: Optional[int | float | str] = None, h: Optional[int | float | str] = None, x: Optional[int | float | str] = None, y: Optional[int | float | str] = None, inset: Optional[float] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
     """A filled band. Given `x` (with `h`) or `y` (with `w`), the shape form: the mark owns its rows and draws one band per group, from its baseline to `h` at each row's `x` (or to `w` at each row's `y`), sorted by it. Without them, the connector form: a band between the facing edges of consecutive marks another flow placed (sankey ribbons, bands between bars).
 
     Args:
@@ -1209,6 +1229,7 @@ def _ribbon_opts(*, effect: Optional[dict | list] = None, fill: Optional[str | d
         fill: Fill paint of the band: a color, a pattern, or a field name or accessor for a color scale (constant within the band). Omitted, the band takes the color of the marks it connects.
         stroke: Stroke paint of the band's outline: a color, a pattern, or a field name or accessor for a color scale (constant within the band).
         stroke_width: Stroke width in pixels. Default 0.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         opacity: Opacity, 0 to 1.
         blend_mode: How bands mix where they overlap (CSS `mix-blend-mode`). Default "normal".
         dir: Connection axis.
@@ -1229,6 +1250,7 @@ def _ribbon_opts(*, effect: Optional[dict | list] = None, fill: Optional[str | d
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("opacity", opacity),
         ("blendMode", blend_mode),
         ("dir", dir),
@@ -1249,7 +1271,7 @@ def _ribbon_opts(*, effect: Optional[dict | list] = None, fill: Optional[str | d
             opts[_k] = _v
     return opts
 
-def _enclose_opts(*, effect: Optional[dict | list] = None, padding: Optional[int | float | str] = None, shape: Optional[dict] = None, avoiding: Optional[Any] = None, clearance: Optional[float] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_dasharray: Optional[str] = None, opacity: Optional[float] = None, fill_opacity: Optional[float] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
+def _enclose_opts(*, effect: Optional[dict | list] = None, padding: Optional[int | float | str] = None, shape: Optional[dict] = None, avoiding: Optional[Any] = None, clearance: Optional[float] = None, fill: Optional[str | dict] = None, stroke: Optional[str | dict] = None, stroke_width: Optional[float] = None, stroke_align: Optional[str] = None, stroke_dasharray: Optional[str] = None, opacity: Optional[float] = None, fill_opacity: Optional[float] = None, debug: Optional[bool] = None) -> Dict[str, Any]:
     """Draw an outline around a set of nodes, under them: their padded bounding box (`Shape.box()`, the default), the smallest ellipse around them (`Shape.oval()`), the padded members with arc corners (`Shape.fillet()`), or a smooth region (`Shape.blob()`, `Shape.hull()`, `Shape.spine()`), kept out of the nodes in `avoiding`. Combinator form `enclose(opts, children)`: fresh children are laid out in the box it is handed less `padding` on each side, with their baselines at its origin, which it passes up unchanged (the outline reaches one `padding` past each edge of the members' box), and `ref(...)` children are enclosed where they already are. Bag form over a ref array (`chart(selectAll(name)).mark(enclose(opts))`), one outline per group when the flow groups the refs. Flow-step form `.flow(..., enclose(opts), ...)`: an outline around each group's subtree, laid out with it, so the operator above packs or places the outlined group and an outer `enclose` hugs this outline; in a chart's `operators`, its IR is this mark's.
 
     Args:
@@ -1261,6 +1283,7 @@ def _enclose_opts(*, effect: Optional[dict | list] = None, padding: Optional[int
         fill: Fill paint of the outline: a color, a pattern, or a field name or accessor for a color scale (constant within the enclosed group).
         stroke: Stroke paint of the outline: a color, a pattern, or a field name or accessor for a color scale (constant within the enclosed group). Default a light gray.
         stroke_width: Stroke width in pixels. Default 1.
+        stroke_align: Where the stroke is drawn: `"inside"` the shape's edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it. Default "inside".
         stroke_dasharray: Raw SVG stroke-dasharray (e.g. "4 2") for a dashed outline.
         opacity: Opacity of the whole outline, fill and stroke, 0 to 1. Default 1.
         fill_opacity: Opacity of the fill alone, 0 to 1. The stroke keeps `opacity`, so a tinted region can keep a full-strength outline.
@@ -1283,6 +1306,7 @@ def _enclose_opts(*, effect: Optional[dict | list] = None, padding: Optional[int
         ("fill", _channel(_to_wire(("ref", "Pattern"), fill, "fill"))),
         ("stroke", _channel(_to_wire(("ref", "Pattern"), stroke, "stroke"))),
         ("strokeWidth", stroke_width),
+        ("strokeAlign", stroke_align),
         ("strokeDasharray", stroke_dasharray),
         ("opacity", opacity),
         ("fillOpacity", fill_opacity),

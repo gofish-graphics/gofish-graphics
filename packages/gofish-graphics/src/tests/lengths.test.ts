@@ -560,14 +560,21 @@ async function main() {
     "\n# a table's track is its cells' boxes, at claim and at layout"
   );
   {
-    // Column 1 holds a 40 px rect with a 10 px outline, which draws 5 px past
+    // Column 1 holds a 40 px rect with a centered 10 px outline, drawn 5 px past
     // its box on each side, and a cell that fills its track. Column 2 holds
     // a fill cell and a 30 px rect. The claim walk lays the columns out by
     // the boxes, 40 and 30 px; layout proposes the fill cells the same
     // tracks, so each fills its column and none overhangs into the other.
     const build = () =>
       table({ numCols: 2, spacing: 0 }, [
-        rect({ w: 40, h: 20, fill: "red", stroke: "black", strokeWidth: 10 }),
+        rect({
+          w: 40,
+          h: 20,
+          fill: "red",
+          stroke: "black",
+          strokeWidth: 10,
+          strokeAlign: "center",
+        }),
         rect({ h: 20, fill: "blue" }),
         rect({ h: 20, fill: "green" }),
         rect({ w: 30, h: 20, fill: "gray" }),

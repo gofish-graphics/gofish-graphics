@@ -4,7 +4,7 @@
 
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode } from "../_node";
 import { GoFishAST } from "../_ast";
 import { linear } from "../coordinateTransforms/linear";
 import {
@@ -35,6 +35,7 @@ import {
   outlinePaint,
   roundedBoxOutline,
   type Box,
+  type StrokeAlign,
 } from "../geometry";
 import { aesthetic, continuous, Domain, posFn, pxOf } from "../domain";
 import { computeAesthetic, computeSize } from "../../util";
@@ -79,6 +80,7 @@ export const Rect = ({
   fill = DEFAULT_TONE.accent,
   stroke = fill,
   strokeWidth = 0,
+  strokeAlign = "inside",
   rx: rxGiven,
   ry: ryGiven,
   opacity = 1,
@@ -90,6 +92,9 @@ export const Rect = ({
   fill?: PaintValue;
   stroke?: PaintValue;
   strokeWidth?: number;
+  /** Where the pen draws: inside the shape's edge (the default), so the shape
+   *  is drawn at its own size, or centered on it. */
+  strokeAlign?: StrokeAlign;
   rx?: number;
   ry?: number;
   opacity?: number;
@@ -157,7 +162,7 @@ export const Rect = ({
     return [on(0), on(1)];
   };
   // How it paints its outline, read once.
-  const paint = outlinePaint({ fill, stroke, strokeWidth });
+  const paint = outlinePaint({ fill, stroke, strokeWidth, strokeAlign });
   const node: GoFishNode = new GoFishNode(
     {
       key,
@@ -167,6 +172,7 @@ export const Rect = ({
         fill,
         stroke,
         strokeWidth,
+        strokeAlign,
         rx,
         ry,
         opacity,
@@ -176,7 +182,7 @@ export const Rect = ({
       // binds to their scales.
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],
-      strokeOverhang: outlineOverhang(stroke, strokeWidth),
+      strokeOverhang: paint.reach,
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
         _childNodes: readonly GoFishAST[]
@@ -318,6 +324,7 @@ export const Rect = ({
           fill: resolvedFill,
           stroke: resolvedStroke,
           strokeWidth: strokeWidth ?? 0,
+          strokeAlign,
           opacity,
         });
         const rectExtra = {
@@ -432,6 +439,7 @@ export const Rect = ({
               fill: resolvedFill,
               stroke: resolvedStroke,
               strokeWidth: strokeWidth ?? 0,
+              strokeAlign,
               opacity,
             })
           ),
@@ -464,7 +472,7 @@ export const Rect = ({
   own.bind(node);
   node.swatch = {
     draw: squareSwatch,
-    style: { fill, stroke, strokeWidth, opacity },
+    style: { fill, stroke, strokeWidth, strokeAlign, opacity },
   };
   return node;
 };

@@ -14,6 +14,7 @@ covers:
   - packages/gofish-graphics/src/ast/displayList/lowerHelpers.ts
   - packages/gofish-ir/src/display-list/schema.ts
   - packages/gofish-ir/src/display-list/render.ts
+  - packages/gofish-ir/src/display-list/stroke.ts
   - packages/gofish-ir/src/display-list/composite.ts
   - packages/gofish-ir/src/display-list/pattern.ts
   - packages/gofish-ir/src/display-list/defs.ts
@@ -434,6 +435,30 @@ equal paints share one def, gathered with the filters by `documentDefs`). The
 unit's items are painted inside the def by the same item painter, so a unit can
 hold any primitive.
 
+### Where a stroke is drawn
+
+SVG centers every stroke on its path. A closed mark's stroke is drawn inside
+its edge instead, so the mark is drawn at its own size, whatever its stroke's
+width and in every coordinate space (#1431). Its item says so with
+`strokeAlign: "inside"`, and both backends draw it the same way
+(`display-list/stroke.ts`): a stroke twice as wide, clipped to the item's own
+outline by a `<clipPath>` written beside it. This holds at
+any opacity. A stroke wider than half of a rect or an ellipse is drawn at that
+half (`halfAcross`), which fills the shape: past the center of a curve, every
+browser draws a wider stroke with a hole in it. A closed path has no such limit
+yet, so a smooth one with a stroke that wide shows its fill.
+An item with no stroke gets no clip. One whose missing part is live gets one
+(a live `strokeWidth` that starts at 0), and the clip reads the same live
+geometry as the item. An item
+that does not say, such as an open path or a text, or that says `"center"` (a
+closed mark's own `strokeAlign: "center"`), is stroked as SVG does.
+
+How far the ink of a stroke reaches past the geometry is one number, the
+`reach` of `outlinePaint` (`geometry/outline.ts`): 0 for a pen inside the edge,
+and half its width for a centered one. A mark hands it to its node as
+`strokeOverhang`, and layout reads only that, never a stroke (see
+[Overview](/internals/layout/passes)).
+
 The paint is built before lowering. A node takes its `fill` and `stroke` as
 its `paints`, and the patterns among them are its `patterns`. The color pass,
 which runs once per render before `layout()`, binds the data paints of each
@@ -451,8 +476,8 @@ out equal share one def through `patternKey`. So the legend of each scope,
 whose pattern swatches are sized from the tiles and filled with the built
 patterns anchored to each swatch's box, and every lowering find them built.
 `tileOf` (`ast/paint.ts`) cuts the tile from the
-unit's ink (`inkOf`, a `BoundingBox` from `util/bbox.ts`), half of each stroke
-included by the rule a mark's outline follows (`outlinePaint`), plus the
+unit's ink (`inkOf`, a `BoundingBox` from `util/bbox.ts`), each stroke's
+reach past its shape included (`strokeReach`), plus the
 pattern's spacing, and shifts it so the ink starts on a whole pixel. Text in a
 unit is an error until the display list measures text (#1437), and so is a unit
 whose ink is not finite, because a position or size in it is not a finite

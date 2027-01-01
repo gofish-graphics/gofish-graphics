@@ -1,6 +1,6 @@
 import { colorOf, resolvePaint, type PaintValue } from "../paint";
 import { posFn } from "../domain";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode } from "../_node";
 import { orientDims } from "../axisDirection";
 import { getValue, isValue, MaybeValue, type DatumValueImpl } from "../data";
 import {
@@ -15,7 +15,7 @@ import {
 } from "../dims";
 import { glyphAxis } from "../underlyingSpace";
 import { boxExtent, literalStart } from "../extent";
-import { boxOfDims } from "../geometry";
+import { boxOfDims, outlinePaint } from "../geometry";
 import { turnedBox, turnedCorners } from "../geometry/plane";
 import type { BoundingBox } from "../../util/bbox";
 import type { FontSpec } from "../../families/font";
@@ -231,7 +231,8 @@ export const Text = (
       // The color that stands for it: its fill, the glyphs' color.
       color: colorOf(fill),
       paints: [fill, stroke],
-      strokeOverhang: outlineOverhang(stroke ?? "none", strokeWidth),
+      strokeOverhang: outlinePaint({ stroke: stroke ?? "none", strokeWidth })
+        .reach,
       resolveUnderlyingSpace: () => {
         const xPos = dims[0].center ?? dims[0].min;
         const yPos = dims[1].center ?? dims[1].min;

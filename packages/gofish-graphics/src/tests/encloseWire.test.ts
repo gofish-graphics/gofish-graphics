@@ -51,13 +51,14 @@ const valid = (doc: unknown) => {
   const r = Frontend.validate(doc);
   return r.valid ? "" : JSON.stringify(r.errors.slice(0, 2));
 };
-/** Render into a fresh container and return its SVG markup. */
+/** Render into a fresh container and return its SVG markup, its clips'
+ *  page-wide ids left out. */
 async function svgOf(draw: (el: HTMLElement) => Promise<unknown>) {
   const el = document.createElement("div");
   document.body.appendChild(el);
   await draw(el);
   await settle();
-  return el.innerHTML;
+  return el.innerHTML.replace(/gf-clip-\d+/g, "gf-clip");
 }
 
 console.log("# avoiding: [b] inside .relate(), as Python writes it");

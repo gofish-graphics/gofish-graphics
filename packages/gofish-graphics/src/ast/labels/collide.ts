@@ -227,16 +227,21 @@ export function covers(poly: Pt[], o: Obstacle): boolean {
 
 /**
  * The obstacles an outline's ink stands for: its pieces
- * (`outlineSegments`), as wide as its stroke `width`, and the area inside
- * when it is closed and filled. A closed outline that is not filled is only
- * its band. `scope` limits them to one `.label()` call.
+ * (`outlineSegments`), as wide as its stroke, and the area inside when it is
+ * closed and filled. A closed outline that is not filled is only its band.
+ * A piece is centered on the outline, so it is as wide as holds the farther
+ * side of its stroke: past the outline (`reach`), or, where nothing fills
+ * the inside, inside it. `scope` limits them to one `.label()` call.
  */
 export function outlineObstacles(
   o: Outline,
   owner: unknown,
   scope?: unknown
 ): Obstacle[] {
-  const w = o.width !== undefined && o.width > 0 ? { w: o.width } : {};
+  const area = o.closed && o.filled;
+  const { width = 0, reach = 0 } = o;
+  const side = area ? reach : Math.max(reach, width - reach);
+  const w = side > 0 ? { w: 2 * side } : {};
   const s = scope === undefined ? {} : { scope };
   const out: Obstacle[] = outlineSegments(o).map(([a, b]) => ({
     kind: "segment",
@@ -246,7 +251,7 @@ export function outlineObstacles(
     owner,
     ...s,
   }));
-  if (o.closed && o.filled && o.points.length > 2)
+  if (area && o.points.length > 2)
     out.push({ kind: "area", ring: o.points, owner, ...s });
   return out;
 }

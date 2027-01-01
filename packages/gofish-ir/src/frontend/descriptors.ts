@@ -2131,6 +2131,13 @@ const FILL_DOC =
 const STROKE_DOC =
   "Stroke paint: a color, a field name or accessor for a color scale, or a pattern, as for `fill`. Defaults to `fill`.";
 
+/** Where a closed shape's pen draws. The name is provisional (#1431). */
+const STROKE_ALIGN: FieldSpec = {
+  type: t.enum("inside", "center"),
+  default: "inside",
+  doc: 'Where the stroke is drawn: `"inside"` the shape\'s edge, so the shape is drawn at its own size, or `"center"`, centered on the edge, so half of the stroke is past it.',
+};
+
 /** `rect`'s and `region`'s paint group. ellipse/petal/circle support a
  *  different set (ellipse and circle add fillOpacity) and declare their
  *  paint fields directly rather than including this group. */
@@ -2138,6 +2145,7 @@ export const paint: FieldGroup = group({
   fill: ch.paint(FILL_DOC),
   stroke: ch.paint(STROKE_DOC),
   strokeWidth: { type: t.number, default: 0, doc: "Stroke width in pixels." },
+  strokeAlign: STROKE_ALIGN,
   opacity: { type: t.number, default: 1, doc: "Opacity, 0 to 1." },
 });
 
@@ -2253,6 +2261,7 @@ const ENCLOSE_FIELDS: FieldGroup = group({
     default: 1,
     doc: "Stroke width in pixels.",
   },
+  strokeAlign: STROKE_ALIGN,
   strokeDasharray: {
     type: t.string,
     doc: 'Raw SVG stroke-dasharray (e.g. "4 2") for a dashed outline.',
@@ -2629,6 +2638,7 @@ const COMPOSITE_PAINT = {
     default: 1,
     doc: "Stroke width in pixels. Without `stroke` it draws nothing.",
   },
+  strokeAlign: STROKE_ALIGN,
   opacity: {
     type: t.number,
     default: 1,
@@ -2690,6 +2700,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: 0,
         doc: "Stroke width in pixels.",
       },
+      strokeAlign: STROKE_ALIGN,
       opacity: {
         ...ch.raw(
           "number",
@@ -2719,6 +2730,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: 0,
         doc: "Stroke width in pixels.",
       },
+      strokeAlign: STROKE_ALIGN,
       opacity: { type: t.number, default: 1, doc: "Opacity, 0 to 1." },
       fillOpacity: {
         type: t.number,
@@ -2746,6 +2758,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: 0,
         doc: "Stroke width in pixels.",
       },
+      strokeAlign: STROKE_ALIGN,
       debug: {
         type: t.boolean,
         doc: "Dev-only flag: logs this mark's key and datum to the console as it is built. It changes nothing about what is drawn.",
@@ -2835,6 +2848,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: 0,
         doc: "Stroke width in pixels.",
       },
+      strokeAlign: STROKE_ALIGN,
       opacity: {
         type: t.number,
         default: 1,
@@ -2989,6 +3003,7 @@ export const LEAF_MARKS: Record<string, ConstructDescriptor> = {
         default: 0,
         doc: "Stroke width in pixels.",
       },
+      strokeAlign: STROKE_ALIGN,
       opacity: { type: t.number, doc: "Opacity, 0 to 1." },
       blendMode: {
         type: BLEND_MODE,

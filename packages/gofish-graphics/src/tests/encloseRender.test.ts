@@ -116,10 +116,10 @@ for (const [name, make] of [
 console.log("# a live strokeWidth's outline takes room, as a literal one does");
 {
   // A live channel is read at resolve time (`withLiveStatics`), so the
-  // node's outline is that number: the canvas holds half of it on each side.
+  // node's outline is that number: the canvas holds the half of a centered one on each side.
   const viewport = async (strokeWidth: unknown) =>
     (
-      await enclose({ strokeWidth, padding: 0 }, [
+      await enclose({ strokeWidth, strokeAlign: "center", padding: 0 }, [
         rect({ w: 100, h: 50 }),
       ]).toDisplayList()
     ).viewport;

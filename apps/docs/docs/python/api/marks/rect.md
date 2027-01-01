@@ -24,7 +24,8 @@ chart(seafood).flow(spread(by="lake", dir="x")).mark(rect(h="count")).render(
 rect(*, x=None, cx=None, x2=None, w=None, em_x=None,
      y=None, cy=None, y2=None, h=None, em_y=None,
      dims=None,
-     fill=None, stroke=None, stroke_width=None, opacity=None, effect=None,
+     fill=None, stroke=None, stroke_width=None, stroke_align=None,
+     opacity=None, effect=None,
      rx=None, ry=None, aspect_ratio=None, inset=None, key=None) -> Mark
 ```
 
@@ -86,4 +87,9 @@ chart(seafood).flow(
 
 # Rounded, outlined tiles
 chart(data).mark(rect(h="count", rx=4, stroke="white", stroke_width=2))
+
+# The stroke centered on the bar's edge
+chart(data).mark(
+    rect(h="count", stroke="black", stroke_width=2, stroke_align="center")
+)
 ```

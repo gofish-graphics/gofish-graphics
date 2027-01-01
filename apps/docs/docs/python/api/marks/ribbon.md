@@ -28,12 +28,12 @@ layer([
 
 ```python
 # Shape form
-ribbon(x=..., h=..., fill=None, stroke=None, stroke_width=None, opacity=None,
-     blend_mode=None, curve=None) -> Mark
+ribbon(x=..., h=..., fill=None, stroke=None, stroke_width=None,
+     stroke_align=None, opacity=None, blend_mode=None, curve=None) -> Mark
 ribbon(y=..., w=..., ...) -> Mark
 
 # Connector form
-ribbon(stroke=None, stroke_width=None, opacity=None, blend_mode=None,
+ribbon(stroke=None, stroke_width=None, stroke_align=None, opacity=None, blend_mode=None,
      dir=None, curve=None, along=None, w=None, h=None, em_x=None, em_y=None) -> Mark
 ```
 

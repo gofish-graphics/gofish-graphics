@@ -28,7 +28,7 @@ import {
   magnitude,
   unitKeyOf,
 } from "../underlyingSpace";
-import { Extent, impliedExtent, padExtent, shiftExtent } from "../extent";
+import { Extent, impliedExtent, shiftExtent } from "../extent";
 import * as Pwl from "../solver/pwl";
 import type { KeyedDomains } from "../keyedDomains";
 import { isValue } from "../data";
@@ -115,6 +115,7 @@ import {
   literalSeats,
   type ClaimChild,
   type Placement,
+  withInk,
 } from "../constraints/claimPlacement";
 import {
   buildPlan,
@@ -143,20 +144,6 @@ const sum = ([a, b]: [number, number]) => a + b;
 /** Whether `c` is placed from refs (`GoFishNode.placedFromRefs`). */
 const placedFromRefs = (c: GoFishAST) =>
   c instanceof GoFishNode && c.placedFromRefs !== undefined;
-
-/** `p` grown by an outline drawn `o` pixels past its box on each side
- *  (`GoFishNode.strokeOverhang`). */
-const outlined = (
-  p: Placement | undefined,
-  o: number
-): Placement | undefined =>
-  p === undefined || o === 0
-    ? p
-    : {
-        lo: Pwl.addConstant(p.lo, -o),
-        hi: Pwl.addConstant(p.hi, o),
-        extent: padExtent(p.extent, o),
-      };
 
 /**
  * A plan whose summary covers the node's whole niced domain on `axis` when
@@ -407,7 +394,7 @@ export const layer = createNodeOperatorSequential(
           ? c.targetNode !== undefined
             ? planPlacement(c.targetNode, node, axis)
             : undefined
-          : outlined(c.placedFromRefs?.(node, axis), c.claimedOverhang)
+          : withInk(c.placedFromRefs?.(node, axis), c.claimedOverhang)
       );
     // What the claim walk knows of each child on `axis`, for
     // `placeByClaims`: its claim (`extents`), its type, whether it is a `ref`
@@ -423,6 +410,7 @@ export const layer = createNodeOperatorSequential(
       return node.children.map((c, i) => ({
         key: c.uid,
         extent: extents[i]?.[axis],
+        fills: c instanceof GoFishNode && c.fillsRoom(axis),
         stackPlace: placeExtent(i, axis),
         space: c.resolveUnderlyingSpace()[axis],
         visualized: isVisualized(partAt(layerTypes!.parts[axis], i, axis)),
@@ -1437,6 +1425,20 @@ export const layer = createNodeOperatorSequential(
           const roomOf = (i: number, axis: 0 | 1) =>
             inPlot(i, axis) ? plotRooms[axis] : size[axis];
 
+          // The room to give child `i` for its box to be `box` long, where a
+          // nest, a cell or a span states the box: its claim reaches past its
+          // box by the ink drawn past the boxes in it, at any depth, and it
+          // takes that off the room it is given (`GoFishNode.layout`).
+          const roomForBox = (i: number, axis: 0 | 1, box: number) => {
+            const f = node._claimMemo.plans[axis]?.forms[i];
+            if (f === undefined) return box;
+            const [start, end] = reachPast(
+              { whole: f.whole, plot: f.box },
+              sigmaOf(axis)
+            );
+            return box + start + end;
+          };
+
           // The room of each member of a chain along `axis` that has no size
           // of its own (#1257): its need (its claim at the σ this layer hands
           // its children) plus its share of the slack, what this layer's
@@ -1550,19 +1552,23 @@ export const layer = createNodeOperatorSequential(
             ];
             // A ring's content is part of its plot, so it is proposed what
             // the chrome leaves of the ring's room (`plotRooms`).
+            const forBox = (axis: 0 | 1, box: number) =>
+              roomForBox(i, axis, box);
             const proposal = childLayoutSizeProposal(
               childKey,
               [roomOf(i, 0), roomOf(i, 1)],
               gridCellByKey,
               spanByKey,
               own,
-              shape
+              shape,
+              forBox
             );
             const nestEdges = layoutPlan.nestPlan?.byDerived.get(i);
             const layoutSize = applyNestLayoutProposal(
               proposal.size,
               nestEdges,
-              childPlaceables
+              childPlaceables,
+              forBox
             );
             const dressed = i === 0 && ring;
             // The shape travels with the room it was proposed with: a room

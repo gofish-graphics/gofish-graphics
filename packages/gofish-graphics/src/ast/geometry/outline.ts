@@ -38,12 +38,13 @@ export type OutlinePart = { name: string; from: number; to: number };
  *    so the inside is ink. An open outline is never filled. A mark is filled
  *    unless its fill is `"none"` or `"transparent"` (see {@link outlinePaint}).
  *  - `width`, its stroke: the width of the band a pen draws along the path,
- *    on an open or a closed outline alike. Absent (or 0) when no stroke is
- *    drawn.
+ *    on an open or a closed outline alike. Absent when no stroke is drawn.
+ *    `reach` says how much of the band lies past the path
+ *    ({@link outlinePaint}).
  *
- * The ink a shape puts down is its inside when filled, plus the stroke band
- * of `width` along its points. A closed outline that is not filled is ink
- * only along its band; what is behind its inside shows through.
+ * The ink a shape puts down is its inside when filled, plus its stroke's
+ * band. A closed outline that is not filled is ink only along its band; what
+ * is behind its inside shows through.
  *
  * An outline that only stands in for its shape says so with `bounds`: the
  * box of a node whose definition gives no outline (a group), a text's
@@ -68,6 +69,10 @@ export interface Outline {
   closed: boolean;
   filled: boolean;
   width?: number;
+  /** How far the band reaches past the path, away from the inside: half its
+   *  width for a centered pen, and 0 for one drawn inside a closed edge.
+   *  Absent when no stroke is drawn. */
+  reach?: number;
   /** True when the outline only bounds the ink, not traces it. */
   bounds?: true;
   /** On a `bounds` outline of a shape that has a traced outline but could
@@ -79,8 +84,13 @@ export interface Outline {
 }
 
 /** How a mark paints its outline: whether it is filled, and its stroke's
- *  width when it draws one. */
-export type OutlinePaint = Pick<Outline, "filled" | "width">;
+ *  width and reach when it draws one. */
+export type OutlinePaint = Pick<Outline, "filled" | "width" | "reach">;
+
+/** Where a closed shape's pen draws: inside its edge, so what is drawn is
+ *  the shape's geometry, or centered on it, so half the pen is past it. An
+ *  open path has no inside: its pen is centered. */
+export type StrokeAlign = "inside" | "center";
 
 /** Whether a color draws ink: any color but `"none"` or `"transparent"`. A
  *  data-driven color, and no color at all (SVG fills black by default), do. */
@@ -88,20 +98,35 @@ export const inks = (color: unknown): boolean =>
   color !== "none" && color !== "transparent";
 
 /**
- * The paint a mark puts on its outline, read from its own `fill`, `stroke`
- * and `strokeWidth`: filled unless its fill is `"none"` or `"transparent"`,
- * and stroked as wide as `strokeWidth` unless that is 0 or its stroke is
- * `"none"` or `"transparent"`.
+ * The paint a mark puts on its outline, read from its own `fill`, `stroke`,
+ * `strokeWidth` and `strokeAlign`: filled unless its fill is `"none"` or
+ * `"transparent"`, and stroked as wide as `strokeWidth` unless that is 0 or
+ * its stroke is `"none"` or `"transparent"`.
+ *
+ * Its `reach` is the one rule for the room a stroke takes: how far the ink is
+ * drawn past the geometry. Every reader (a node's claim and its room, the
+ * canvas, a coordinate space's box, `enclose`, the placement of labels) reads
+ * the `reach` of the mark (`GoFishNode.strokeOverhang`), of its outline or of
+ * its display item, and none reads a stroke itself.
  */
-export function outlinePaint(paint: {
+export function outlinePaint({
+  fill,
+  stroke,
+  strokeWidth: width = 0,
+  strokeAlign = "center",
+}: {
   fill?: unknown;
   stroke?: unknown;
   strokeWidth?: number;
+  strokeAlign?: StrokeAlign;
 }): OutlinePaint {
-  const w = paint.strokeWidth ?? 0;
   return {
-    filled: inks(paint.fill),
-    ...(w > 0 && inks(paint.stroke) && { width: w }),
+    filled: inks(fill),
+    ...(width > 0 &&
+      inks(stroke) && {
+        width,
+        reach: strokeAlign === "inside" ? 0 : width / 2,
+      }),
   };
 }
 

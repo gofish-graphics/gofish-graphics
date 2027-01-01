@@ -2539,6 +2539,11 @@ for the API.
           "description": "Stroke width in pixels.",
           "default": 0
         },
+        "strokeAlign": {
+          "enum": ["inside", "center"],
+          "description": "Where the stroke is drawn: `\"inside\"` the shape's edge, so the shape is drawn at its own size, or `\"center\"`, centered on the edge, so half of the stroke is past it.",
+          "default": "inside"
+        },
         "opacity": {
           "$ref": "#/$defs/Number",
           "description": "Opacity, 0 to 1.",
@@ -2743,6 +2748,11 @@ for the API.
           "description": "Stroke width in pixels.",
           "default": 0
         },
+        "strokeAlign": {
+          "enum": ["inside", "center"],
+          "description": "Where the stroke is drawn: `\"inside\"` the shape's edge, so the shape is drawn at its own size, or `\"center\"`, centered on the edge, so half of the stroke is past it.",
+          "default": "inside"
+        },
         "opacity": {
           "$ref": "#/$defs/ChannelValue",
           "description": "Opacity, 0 to 1, applied to fill and stroke: a number, a field name, or a per-datum accessor (in JS also a `live(...)` value, which does not cross the wire).",
@@ -2914,6 +2924,11 @@ for the API.
           "description": "Stroke width in pixels.",
           "default": 0
         },
+        "strokeAlign": {
+          "enum": ["inside", "center"],
+          "description": "Where the stroke is drawn: `\"inside\"` the shape's edge, so the shape is drawn at its own size, or `\"center\"`, centered on the edge, so half of the stroke is past it.",
+          "default": "inside"
+        },
         "opacity": {
           "$ref": "#/$defs/Number",
           "description": "Opacity, 0 to 1.",
@@ -3074,6 +3089,11 @@ for the API.
           "$ref": "#/$defs/Number",
           "description": "Stroke width in pixels.",
           "default": 0
+        },
+        "strokeAlign": {
+          "enum": ["inside", "center"],
+          "description": "Where the stroke is drawn: `\"inside\"` the shape's edge, so the shape is drawn at its own size, or `\"center\"`, centered on the edge, so half of the stroke is past it.",
+          "default": "inside"
         },
         "debug": {
           "type": "boolean"
@@ -3536,6 +3556,11 @@ for the API.
           "description": "Stroke width in pixels.",
           "default": 0
         },
+        "strokeAlign": {
+          "enum": ["inside", "center"],
+          "description": "Where the stroke is drawn: `\"inside\"` the shape's edge, so the shape is drawn at its own size, or `\"center\"`, centered on the edge, so half of the stroke is past it.",
+          "default": "inside"
+        },
         "opacity": {
           "$ref": "#/$defs/Number",
           "description": "Opacity, 0 to 1, applied to both fill and stroke.",
@@ -3788,6 +3813,11 @@ for the API.
           "$ref": "#/$defs/Number",
           "description": "Stroke width in pixels.",
           "default": 0
+        },
+        "strokeAlign": {
+          "enum": ["inside", "center"],
+          "description": "Where the stroke is drawn: `\"inside\"` the shape's edge, so the shape is drawn at its own size, or `\"center\"`, centered on the edge, so half of the stroke is past it.",
+          "default": "inside"
         },
         "opacity": {
           "$ref": "#/$defs/Number",
@@ -4086,6 +4116,11 @@ for the API.
           "description": "Stroke width in pixels.",
           "default": 0
         },
+        "strokeAlign": {
+          "enum": ["inside", "center"],
+          "description": "Where the stroke is drawn: `\"inside\"` the shape's edge, so the shape is drawn at its own size, or `\"center\"`, centered on the edge, so half of the stroke is past it.",
+          "default": "inside"
+        },
         "opacity": {
           "$ref": "#/$defs/Number",
           "description": "Opacity, 0 to 1."
@@ -4266,6 +4301,11 @@ for the API.
           "$ref": "#/$defs/Number",
           "description": "Stroke width in pixels.",
           "default": 1
+        },
+        "strokeAlign": {
+          "enum": ["inside", "center"],
+          "description": "Where the stroke is drawn: `\"inside\"` the shape's edge, so the shape is drawn at its own size, or `\"center\"`, centered on the edge, so half of the stroke is past it.",
+          "default": "inside"
         },
         "strokeDasharray": {
           "type": "string",

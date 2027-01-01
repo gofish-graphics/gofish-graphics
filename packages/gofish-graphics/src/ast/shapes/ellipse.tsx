@@ -1,6 +1,6 @@
 import { shapeColor, resolvePaint, type PaintValue } from "../paint";
 import { path, transformPath } from "../../path";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode } from "../_node";
 import { GoFishAST } from "../_ast";
 import { linear } from "../coordinateTransforms/linear";
 import { getValue, isValue, MaybeValue, Value } from "../data";
@@ -24,7 +24,12 @@ import {
 } from "../underlyingSpace";
 import { createMark } from "../withGoFish";
 import { MARK_CHANNELS } from "../markChannels.generated";
-import { boxOfDims, ellipseOutline, outlinePaint } from "../geometry";
+import {
+  boxOfDims,
+  ellipseOutline,
+  outlinePaint,
+  type StrokeAlign,
+} from "../geometry";
 import { around } from "../../families/placement";
 import { literalBoxExtents } from "../extent";
 import { type LengthValue } from "../length";
@@ -44,6 +49,7 @@ export const Ellipse = ({
   fill = DEFAULT_TONE.accent,
   stroke = fill,
   strokeWidth = 0,
+  strokeAlign = "inside",
   opacity = 1,
   fillOpacity,
   aspectRatio,
@@ -52,6 +58,9 @@ export const Ellipse = ({
   fill?: PaintValue;
   stroke?: PaintValue;
   strokeWidth?: number;
+  /** Where the pen draws: inside the shape's edge (the default), so the shape
+   *  is drawn at its own size, or centered on it. */
+  strokeAlign?: StrokeAlign;
   opacity?: number;
   /** Opacity of the fill alone, 0 to 1; the stroke keeps `opacity`. */
   fillOpacity?: number;
@@ -64,7 +73,7 @@ export const Ellipse = ({
   const own = elaborateOwnDims<MaybeValue<number>>(fancyDims, aspectRatio);
   const { dims, dataSize } = own;
   // How it paints its outline, read once.
-  const paint = outlinePaint({ fill, stroke, strokeWidth });
+  const paint = outlinePaint({ fill, stroke, strokeWidth, strokeAlign });
   const node: GoFishNode = new GoFishNode(
     {
       type: "ellipse",
@@ -75,7 +84,7 @@ export const Ellipse = ({
       args: { dims },
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],
-      strokeOverhang: outlineOverhang(stroke, strokeWidth),
+      strokeOverhang: paint.reach,
       resolveUnderlyingSpace: (
         _children: Size<UnderlyingSpace>[],
         _childNodes: readonly GoFishAST[]
@@ -151,6 +160,7 @@ export const Ellipse = ({
           fill: resolvedFill,
           stroke: resolvedStroke,
           strokeWidth: strokeWidth ?? 0,
+          strokeAlign,
           opacity,
           fillOpacity,
         });
@@ -286,6 +296,7 @@ export const Ellipse = ({
               fill: resolvedFill,
               stroke: resolvedStroke,
               strokeWidth: strokeWidth ?? 0,
+              strokeAlign,
               opacity,
               fillOpacity,
             }),
@@ -315,7 +326,7 @@ export const Ellipse = ({
   own.bind(node);
   node.swatch = {
     draw: circleSwatch,
-    style: { fill, stroke, strokeWidth, opacity, fillOpacity },
+    style: { fill, stroke, strokeWidth, strokeAlign, opacity, fillOpacity },
   };
   return node;
 };

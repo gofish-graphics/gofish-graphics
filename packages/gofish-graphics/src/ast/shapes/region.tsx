@@ -13,6 +13,7 @@ import {
   insetConvex,
   outlinePaint,
   ringOutline,
+  type StrokeAlign,
 } from "../geometry";
 import type { Ring } from "../geometry/ring";
 import {
@@ -21,7 +22,7 @@ import {
   ringItem,
   roleFor,
 } from "../displayList/lowerHelpers";
-import { GoFishNode, outlineOverhang } from "../_node";
+import { GoFishNode } from "../_node";
 import {
   pinnedSpan,
   UNDEFINED,
@@ -54,6 +55,9 @@ export type RegionProps = {
   fill?: PaintValue;
   stroke?: PaintValue;
   strokeWidth?: number;
+  /** Where the pen draws: inside the shape's edge (the default), so the shape
+   *  is drawn at its own size, or centered on it. */
+  strokeAlign?: StrokeAlign;
   opacity?: number;
 };
 
@@ -85,6 +89,7 @@ export const Region = ({
   fill = DEFAULT_TONE.accent,
   stroke = fill,
   strokeWidth = 0,
+  strokeAlign = "inside",
   opacity = 1,
   inset = 0,
 }: RegionProps): GoFishNode => {
@@ -107,16 +112,16 @@ export const Region = ({
     insetBox(boxOfDims(intrinsicDims, type), boxInset);
 
   // How it paints its outline, read once.
-  const paint = outlinePaint({ fill, stroke, strokeWidth });
+  const paint = outlinePaint({ fill, stroke, strokeWidth, strokeAlign });
   const node: GoFishNode = new GoFishNode(
     {
       key,
       type: "region",
       drawnThrough: true,
-      args: { key, fill, stroke, strokeWidth, opacity, inset },
+      args: { key, fill, stroke, strokeWidth, strokeAlign, opacity, inset },
       color: shapeColor(fill, stroke),
       paints: [fill, stroke],
-      strokeOverhang: outlineOverhang(stroke, strokeWidth),
+      strokeOverhang: paint.reach,
       resolveUnderlyingSpace: () => {
         cell = enclosingCell(node);
         const axisSpace = (axis: 0 | 1): UnderlyingSpace => {
@@ -228,6 +233,7 @@ export const Region = ({
           fill: resolvedFill,
           stroke: resolvedStroke,
           strokeWidth: strokeWidth ?? 0,
+          strokeAlign,
           opacity,
         });
         // A cell thinner than twice the inset draws nothing.
@@ -281,7 +287,7 @@ export const Region = ({
   );
   node.swatch = {
     draw: squareSwatch,
-    style: { fill, stroke, strokeWidth, opacity },
+    style: { fill, stroke, strokeWidth, strokeAlign, opacity },
   };
   return node;
 };

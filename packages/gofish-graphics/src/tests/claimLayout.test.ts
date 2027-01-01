@@ -46,7 +46,9 @@ const chainOf = (n: GoFishNode): GoFishNode => {
 };
 
 async function main() {
-  console.log("\n# an over-full root draws what scales as if the fixed parts took no room");
+  console.log(
+    "\n# an over-full root draws what scales as if the fixed parts took no room"
+  );
   {
     // 6 bands, spacing 110 × 5 = 550 px in a 533 px slot: the bands fill
     // the slot on their own, 533 / 6 px each.
@@ -97,8 +99,7 @@ async function main() {
     const data1179 = await runLayout({}, bars().resolve());
     check(
       "the canvas holds the bars and the spacing, and nothing warns",
-      close(data1179.width, 400 + 1000, 1e-6) &&
-        data1179.warnings.length === 0,
+      close(data1179.width, 400 + 1000, 1e-6) && data1179.warnings.length === 0,
       [data1179.width, data1179.warnings.map((w) => w.message)]
     );
   }
@@ -166,7 +167,9 @@ async function main() {
     const p = planPlacement(mNode, data.child, 0);
     check(
       "the claim walk places m where the layout does",
-      p !== undefined && close(Pwl.at(p.lo, 1), 100) && close(Pwl.at(p.hi, 1), 120),
+      p !== undefined &&
+        close(Pwl.at(p.lo, 1), 100) &&
+        close(Pwl.at(p.hi, 1), 120),
       p && [Pwl.at(p.lo, 1), Pwl.at(p.hi, 1)]
     );
   }
@@ -271,14 +274,21 @@ async function main() {
       ["p", "q"].map((i, j) => ({ g, i, v: 5 * (j + 1) }))
     );
     const dl = await chart(rows, { w: 200, h: 200 })
-      .flow(spread({ by: "g", dir: "x" }), spread({ by: "i", dir: "x", spacing: 0 }))
+      .flow(
+        spread({ by: "g", dir: "x" }),
+        spread({ by: "i", dir: "x", spacing: 0 })
+      )
       .mark(rect({ h: "v" }))
       .toDisplayList();
     const bars = items(dl).filter(
       (i) => i.kind === "rect" && i.w !== undefined && i.w > 1
     );
     const tallest = Math.max(...bars.map((r) => r.h ?? 0));
-    check("the tallest bar fills the 200 px plot", close(tallest, 200, 1e-3), tallest);
+    check(
+      "the tallest bar fills the 200 px plot",
+      close(tallest, 200, 1e-3),
+      tallest
+    );
   }
 
   console.log("\n# labels between the rows of a spread never move the rows");
@@ -304,8 +314,7 @@ async function main() {
     // Three bars in a 200 × 100 plot, with one outline around them, 10 px
     // out. The outline is placed from its refs, as a label is: it adds
     // around the plot, and in a canvas of the plot's size plus the padding
-    // and the outline's 1 px stroke (half of it past each side) it leaves
-    // the bars their 200 × 100.
+    // it leaves the bars their 200 × 100. Its 1 px stroke is inside it.
     const data = ["a", "b", "c"].map((k, i) => ({ k, v: i + 1 }));
     const bars = (size: { w?: number; h?: number }) =>
       chart(data, { axes: false, ...size })
@@ -314,36 +323,36 @@ async function main() {
         .layer(chart(selectAll("bars")).mark(enclose({ padding: 10 })));
     const rects = (dl: Awaited<ReturnType<typeof items>>) =>
       dl.filter((i) => i.kind === "rect");
-    const sized = rects(
-      items(await bars({ w: 200, h: 100 }).toDisplayList())
-    );
+    const sized = rects(items(await bars({ w: 200, h: 100 }).toDisplayList()));
     check(
-      "the outline is the bars' box, 10 px out, its stroke inside the canvas",
-      close(sized[0].x, 0.5) &&
-        close(sized[0].y, 0.5) &&
+      "the outline is the bars' box, 10 px out, and starts at the canvas's edge",
+      close(sized[0].x, 0) &&
+        close(sized[0].y, 0) &&
         close(sized[0].w, 220) &&
         close(sized[0].h, 120),
       sized[0]
     );
     check(
       "the bars keep the 200 × 100 plot",
-      close(sized[1].x, 10.5) &&
-        close(sized[3].x! + sized[3].w!, 210.5) &&
+      close(sized[1].x, 10) &&
+        close(sized[3].x! + sized[3].w!, 210) &&
         close(sized[3].h, 100),
       sized.slice(1)
     );
     const fitted = rects(
-      items(await bars({}).toDisplayList({ w: 221, h: 121 }))
+      items(await bars({}).toDisplayList({ w: 220, h: 120 }))
     );
     check(
-      "in a 221 × 121 canvas the bars get 200 × 100",
+      "in a 220 × 120 canvas the bars get 200 × 100",
       close(fitted[3].x! + fitted[3].w! - fitted[1].x!, 200, 1e-3) &&
         close(fitted[3].h, 100, 1e-3),
       fitted
     );
   }
 
-  console.log("\n# a labeled chart chained down a spread sits past its sibling");
+  console.log(
+    "\n# a labeled chart chained down a spread sits past its sibling"
+  );
   {
     // A chart reads y up and the spread reads it down. The chart's labels
     // make its plot differ from its box, so the spread lays it by its plot,
@@ -382,7 +391,9 @@ async function main() {
       const dl = await layerOf([
         chart(data, { axes: false, w: 100, h: 50 })
           .flow(spread({ by: "k", dir: "x" }))
-          .mark(rect({ h: "v" }).label(field("v").sum(), { placement: position })),
+          .mark(
+            rect({ h: "v" }).label(field("v").sum(), { placement: position })
+          ),
         text({ x: 0, y: 132, text: "CAP", font: { size: 12 } }),
       ]).toDisplayList({});
       const all = items(dl);
@@ -470,9 +481,9 @@ async function main() {
         ]),
       ]);
     const fixedOf = async (a: number, b: number) =>
-      (await runLayout({}, await (row(a, b) as any)(undefined))).warnings.filter(
-        (w) => w.kind === "fixed-overflow"
-      );
+      (
+        await runLayout({}, await (row(a, b) as any)(undefined))
+      ).warnings.filter((w) => w.kind === "fixed-overflow");
     const differ = await fixedOf(30, 70);
     check(
       "30% and 70% panels are summed and listed: 216 px + 504 px = 720 px",
@@ -502,7 +513,9 @@ async function main() {
     // it. The plot is solved with the band's reach counted, so the ring
     // fits the canvas exactly.
     const rows = Array.from({ length: 12 }, (_, i) => ({ k: `k${i}` }));
-    const doc = await chart(rows, { coord: Coord.clock({ innerRadius: percent(79) }) })
+    const doc = await chart(rows, {
+      coord: Coord.clock({ innerRadius: percent(79) }),
+    })
       .flow(spread({ by: "k", dir: "theta", spacing: 0 }))
       .mark(rect({ h: 40 }))
       .toDisplayList({ w: 200, h: 200 });

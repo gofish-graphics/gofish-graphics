@@ -65,5 +65,6 @@ export type {
   OutlinePoint,
   Point,
   HasOutline,
+  StrokeAlign,
 } from "./outline";
 export { insetConvex, intersectRings } from "./clip";

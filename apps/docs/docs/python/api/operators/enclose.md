@@ -36,7 +36,8 @@ beaks = [d for d in penguins if d["Beak Depth (mm)"] is not None]
 ```python
 # Combinator form: around the given children.
 enclose(children, *, padding=None, shape=None, fill=None, stroke=None,
-        stroke_width=None, stroke_dasharray=None, opacity=None, fill_opacity=None) -> Mark
+        stroke_width=None, stroke_align=None, stroke_dasharray=None,
+        opacity=None, fill_opacity=None) -> Mark
 
 # Bag form: around the refs a chart's data holds.
 chart(select_all(name)).mark(enclose(**options))
@@ -90,8 +91,9 @@ layer([a, b, c]).relate(lambda a, b, c: [
 ```
 
 A member is read by its shape: a circle is a disc, a `line` is its segments at
-its stroke width, and any other node is its bounding box. The outline paints
-under the members.
+its stroke width, and any other node is its bounding box. A stroke drawn past
+a member's edge (a line's, or one with `stroke_align="center"`) is part of the
+member, so `padding` is measured from it. The outline paints under the members.
 
 An `enclose` handed a size, e.g., by a `spread` or a chart's `w` and `h`, lays
 its members out in that size less `padding` on each side. A member that fills
@@ -101,9 +103,8 @@ the size; a `layer`, and a `spread` across its direction with the default
 `alignment="baseline"`, place it by its origin, so its outline starts one
 `padding` before
 ([#1446](https://github.com/gofish-graphics/gofish-graphics/issues/1446)).
-`Shape.box()` and `Shape.fillet()` stay inside that box, but for half the
-stroke width, which reaches past it as a rect's does
-([#1428](https://github.com/gofish-graphics/gofish-graphics/issues/1428)). A
+`Shape.box()` and `Shape.fillet()` stay inside that box, their stroke
+included. A
 blob, hull or spine can reach past it by up to about 3.5 px (less with a
 larger padding), and an oval may reach past it further. A member placed by
 data positions spans the pixels its positions map to, and the outline goes

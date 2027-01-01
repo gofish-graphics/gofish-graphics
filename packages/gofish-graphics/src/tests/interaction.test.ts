@@ -1746,7 +1746,12 @@ async function main() {
           rect({ w: 60, h: 90, fill: "#2ca02c" }),
           rect({ w: 60, h: 90, fill: "#e0a030" }),
         ]),
-        text({ x: 4, y: 120, font: { size: 16 }, text: live(() => "state: off") }),
+        text({
+          x: 4,
+          y: 120,
+          font: { size: 16 },
+          text: live(() => "state: off"),
+        }),
       ])
     );
     await settle();
@@ -1906,7 +1911,10 @@ async function main() {
       )
       // The panel-B readout: a text tier whose CONTENT is a live channel.
       .layer(
-        text({ text: live(() => p.datum()?.[0]?.species ?? ""), font: { size: 14 } })
+        text({
+          text: live(() => p.datum()?.[0]?.species ?? ""),
+          font: { size: 14 },
+        })
       )
       .render(container, { w: 300, h: 300 });
     await settle();
@@ -2249,6 +2257,45 @@ async function main() {
       "a press released elsewhere is not a click",
       clicks === 1,
       `clicks=${clicks}`
+    );
+  }
+
+  /* ------------- a live stroke inside a closed edge ------------- */
+  console.log(
+    "\na live strokeWidth is drawn inside the edge, and clipped, from 0 on"
+  );
+  {
+    const width = signal(0);
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    await rect({
+      w: 40,
+      h: 20,
+      fill: "white",
+      stroke: "red",
+      strokeWidth: live(() => width()),
+    }).render(el, {});
+    await settle();
+    const drawn = () => el.querySelector("rect")!;
+    const id = /url\(#(.+)\)/.exec(
+      drawn().getAttribute("clip-path") ?? ""
+    )?.[1];
+    ok(
+      "it is clipped to its outline at 0",
+      id !== undefined &&
+        el.querySelector("clipPath")?.id === id &&
+        drawn().getAttribute("stroke-width") === "0",
+      el.innerHTML
+    );
+    width.set(3);
+    await settle();
+    const thin = drawn().getAttribute("stroke-width");
+    width.set(30);
+    await settle();
+    ok(
+      "it is drawn twice as wide, and no wider than fills the rect",
+      thin === "6" && drawn().getAttribute("stroke-width") === "20",
+      el.innerHTML
     );
   }
 
