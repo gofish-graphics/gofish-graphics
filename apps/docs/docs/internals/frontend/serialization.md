@@ -255,12 +255,14 @@ array, so the same rows typed twice are two tables; Python's
 `_Payload.table` keys a typed table on its rows, so they are one.
 A unit's traits ride in its `HasUnit`: `Unit("USD", { traits: [Trait.summable()] })` is
 `{ "HasUnit": { "unit": "USD", "symbol": "USD", "traits": { "CanSum": {} } } }`,
-`Unit("°C")` has `"traits": {}`, and the name `"km²"` alone has no
+`Unit("°C")` has `"traits": {}`, a unit with `Trait.point()` also has its
+`difference`, a `HasUnit` of its own (the unit `"Δ°C"`), and the name `"km²"` alone has no
 `traits`, since what it can do is unknown. A unit's `domain` and `traits` do
 not reach the wire as such, only the traits they expand into: the Likert
 unit `Unit({ domain: Domain.discrete(LEVELS), traits: [Trait.diverging()] })`
 is `{ "HasLevels": { "levels": [...] }, "HasOrder": {}, "HasMidpoint":
-{ "at": 2.5 } }`, with no `HasUnit`, since it has no name. (A `derive` once also carried a
+{ "at": 2.5 } }`, with no `HasUnit`, since it has no name, and
+`Domain.continuous({ min: 0 })` is `"HasEnds": { "min": 0 }`. (A `derive` once also carried a
 measure `provenance` map for the rows of the `bin()` data helper; both are
 gone, #1058.) A binned key, `field("date").bin(Calendar.month)`, is an op in
 the field expression's `ops`: `{ "op": "bin", "partition": { "kind": "month",
@@ -554,7 +556,7 @@ is checked as it is in a spread. The Python `Constraint.*` methods keep
 their refs-first signatures and build their options with the generated
 `_<type>_constraint_opts` cores, so a nested value is routed through
 `_to_wire` there too. Options that only JS sets (spread's `origin`,
-`measure` and `hasOrder` on its distribute; partition's `region` and
+`measure` and `keyOrder` on its distribute; partition's `region` and
 scatter's `override` on a position) are not declared. A position's `x`/`y`
 is a pixel or a `DatumValue` (the `datum(v)` wire shape, an `AUTHORED_REFS`
 entry), or a two-item tuple of them. A descriptor's `requireOneOf` (`["x", "y"]`

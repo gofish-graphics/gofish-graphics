@@ -71,10 +71,14 @@ Each Merge is checked where `typed` is called:
   alone, or no unit. The default sum along a key is checked where something
   sums the value.
 - `Merge.max` and `Merge.min` need numbers or levels with `Trait.ordered()`.
+  Numbers with `Trait.cyclic()` have no largest or smallest.
 - `Merge.first` and `Merge.last` need an ordered key: a `Cell` of a cutting
   of a line, such as `Cell([Calendar.year, Calendar.month])`, a time, amounts
   in a unit, or levels with `Trait.ordered()`. `Cell(Calendar.month)`, the
-  month of the year, is a cycle and has no order.
+  month of the year, is a cycle and has no order, and so is a key with
+  `Trait.cyclic()`.
+- `Merge.mean` of numbers with `Trait.cyclic()` is their mean direction: 350
+  and 10 degrees give 0.
 - A `weight` names a value column of the table, other than the value itself.
 - `Merge.constant` along a key is checked when a chart reads the rows: rows
   that agree on every other key must agree on the value. Two that do not are

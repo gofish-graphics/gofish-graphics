@@ -1,8 +1,15 @@
 import { Frontend } from "gofish-ir";
 import type { Coordinate } from "./coordinateTransforms/coord";
-import type { HasUnit } from "./schema";
-import { PIXEL, sameUnit } from "./measure";
-import { isValue, scaleValue, type MaybeValue } from "./data";
+import type { HasEnds, HasUnit } from "./schema";
+import { checkAxisEnds, PIXEL, sameUnit } from "./measure";
+import { largestOf } from "./ends";
+import {
+  getQuantity,
+  getValue,
+  isValue,
+  scaleValue,
+  type MaybeValue,
+} from "./data";
 import {
   pointOf,
   type CoordinateMap,
@@ -190,6 +197,10 @@ export type AxisScope = {
 export type PointCoordinates = {
   readonly names: readonly string[];
   readonly map: CoordinateMap;
+  /** The ends of each coordinate (`HasEnds`), which the values a point is
+   *  written with must lie within, and the type of the space. */
+  readonly ends: readonly (HasEnds | undefined)[];
+  readonly space: string;
   readonly wrote: (k: number, value: MaybeValue<number>) => void;
 };
 
@@ -509,7 +520,20 @@ const pointOnAxes = (
   const at = lists[0].map((_, i) => {
     if (lists.some((v) => v[i] === undefined)) return undefined;
     const row = lists.map((v) => v[i]);
-    row.forEach((v, k) => point.wrote(k, v));
+    const numbers = row.map(getValue);
+    const size = largestOf(numbers);
+    row.forEach((v, k) => {
+      const ends = point.ends[k];
+      if (ends !== undefined)
+        checkAxisEnds(
+          numbers[k],
+          getQuantity(v),
+          { ends, name: point.names[k], space: point.space },
+          size,
+          `The coordinates of a point there are parts of one whole.`
+        );
+      point.wrote(k, v);
+    });
     return pointOf(point.map, row, form.where);
   });
   const onAxes = form.perChild

@@ -53,7 +53,7 @@ import {
 } from "./fieldExpr";
 import type { FunctionExpr, ValueExpr } from "./groupExpr";
 import { columnQuantity, type Quantity } from "./measure";
-import { columnType } from "./schema";
+import { readColumnType } from "./schema";
 import { cellOn, type CellVariable } from "./groupCell";
 
 /** A parameter of a family: a number, a column whose value is one number
@@ -261,7 +261,7 @@ function paramOf(
   if (typeof param === "number") return { value: param };
   const name =
     typeof param === "string" ? param : (param as FieldExprWire).name;
-  const column = columnQuantity(name, columnType(rows, name));
+  const column = columnQuantity(name, readColumnType(rows, name));
   const r: GroupResult = evalGroup(
     param as string | FieldExprWire,
     rows,

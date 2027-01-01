@@ -98,12 +98,18 @@ ownership of playback until the button resumes it.
 ```ts
 const day = timer({ domain: [1, 365], step: 1, duration: 10000 });
 
+// Day-of-year is a cycle: day 366 is day 1 again.
+const YearDay = Unit("day of the year", {
+  domain: Domain.continuous({ min: 1, max: 366 }),
+  traits: [Trait.cyclic()],
+});
+
 const map = basemap({ w: 600, h: 600 }).layer(
-  chart(birds)
+  chart(typed(birds, { values: { day: YearDay } }))
     .flow(
-      // One keyframe per day. Day-of-year is cyclic, so early in January the
+      // One keyframe per day. The day is a cycle, so early in January the
       // trail reaches back into December instead of stopping.
-      time.sequence({ by: "day", on: day, cyclic: true }),
+      time.sequence({ by: "day", on: day }),
       scatter({ x: "lon", y: "lat" })
     )
     .mark(

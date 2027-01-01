@@ -33,16 +33,16 @@
  *   marks it is made of (`lifetimeOf`), the way its box is the union of their
  *   boxes.
  *
- * The time axis may be a CYCLE (`time.sequence({ cyclic })`): time repeats
- * every period. Two things here are all that knows it, and every reader goes
- * through them. `windowAt` folds the playhead into one cycle and measures the
- * distance back from it, and `unrollRun` lays a run of times out over the
- * cycle before, its own cycle and the start of the next (`unrollOrder` for a
- * run of marks, which says which mark stands at each point). The window is read
- * on the unrolled run, so a keyframe's band, a trail, a threaded line and a
- * moving mark all cross the seam from the last keyframe to the first the way
- * they cross any other step. On an axis that does not repeat both are the
- * identity.
+ * The time axis may be a CYCLE (the sequence's column is in a unit with
+ * `Trait.cyclic()`): time repeats every period. Two things here are all that
+ * knows it, and every reader goes through them. `windowAt` folds the playhead
+ * into one cycle and measures the distance back from it, and `unrollRun` lays
+ * a run of times out over the cycle before, its own cycle and the start of the
+ * next (`unrollOrder` for a run of marks, which says which mark stands at each
+ * point). The window is read on the unrolled run, so a keyframe's band, a
+ * trail, a threaded line and a moving mark all cross the seam from the last
+ * keyframe to the first the way they cross any other step. On an axis that
+ * does not repeat both are the identity.
  *
  * Every read happens at PAINT time, like every read of the playhead, and a
  * sequence works out what it shows once per playhead value and lifetime
@@ -51,7 +51,7 @@
  * window move.
  */
 import { knotOrder, locate, sourceIndex } from "./interpolate";
-import { mod } from "./util";
+import { foldInto, unrollRun, type Cycle } from "./cycle";
 import {
   type Path,
   type PathSegment,
@@ -64,18 +64,6 @@ import {
 /** A stretch of time, closed at both ends, in the sequence field's units. */
 export type TimeWindow = { from: number; to: number };
 
-/** A cyclic time axis (`time.sequence({ cyclic })`): time repeats every
- *  `period`, one cycle starting at `origin`, the first keyframe. */
-export type Cycle = { origin: number; period: number };
-
-/** Time `t` in the one cycle that starts at the first keyframe: `t` itself on
- *  an axis that does not repeat. */
-export function foldTime(t: number, cycle: Cycle | undefined): number {
-  if (cycle === undefined) return t;
-  const { origin, period } = cycle;
-  return origin + mod(t - origin, period);
-}
-
 /** The window a mark with lifetime `last` looks at, at playhead `t`:
  *  `[t − last, t]`. On a cyclic axis the playhead is folded into one cycle
  *  and the window reaches back at most one period, so it is measured on the
@@ -83,37 +71,8 @@ export function foldTime(t: number, cycle: Cycle | undefined): number {
  *  in time from the playhead is measured, which every reader goes through. */
 export function windowAt(t: number, last: number, cycle?: Cycle): TimeWindow {
   if (cycle === undefined) return { from: t - last, to: t };
-  const to = foldTime(t, cycle);
+  const to = foldInto(cycle, t);
   return { from: to - Math.min(last, cycle.period), to };
-}
-
-/**
- * A run of times (sorted, distinct) laid out along the time axis: the run
- * itself on an axis that does not repeat, and on a cyclic one the run
- * unrolled over the cycle before it, its own cycle, and the first two times
- * of the cycle after it. That covers every window (`windowAt`) and every
- * playhead folded into one cycle, gives the step from the last time back to
- * the first (the seam) its own piece, and gives a smooth curve through the
- * run neighbors on both sides of the seam. `index[k]` is the run position
- * `knots[k]` repeats.
- */
-export function unrollRun(
-  times: number[],
-  cycle: Cycle | undefined
-): { knots: number[]; index: number[] } {
-  const n = times.length;
-  const own = times.map((_, i) => i);
-  if (cycle === undefined || n === 0) return { knots: times, index: own };
-  const { period } = cycle;
-  const after = own.slice(0, Math.min(2, n));
-  return {
-    knots: [
-      ...times.map((t) => t - period),
-      ...times,
-      ...after.map((i) => times[i] + period),
-    ],
-    index: [...own, ...own, ...after],
-  };
 }
 
 /**

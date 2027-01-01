@@ -109,6 +109,11 @@ percent is of the whole sweep. Gaps that need more than the sweep give a
 warning. On a full turn, a gap, or a pitch that is a share, is also kept between
 the last mark and the first.
 
+The radius is fitted to the data, so the center is the low end of the axis (with
+`innerRadius`, the edge of the hole is). For bars (`h: "profit"`) with values
+from -10 to 20, the center is -10 and 0 is a ring, which a negative bar reaches
+inward from.
+
 A mark that covers a full turn is a ring or a disc, and its stroke has no line
 where the turn starts and ends.
 

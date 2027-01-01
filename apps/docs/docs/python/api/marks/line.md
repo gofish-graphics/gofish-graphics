@@ -54,7 +54,10 @@ compares the curves.
 Given `x` and `y`, the line draws one path per group through its rows, sorted
 by `x`. `x` must be a numeric or time column. Two rows of one group at the
 same `x` are an error: split them with [`group`](/python/api/operators/group)
-first. The curve defaults to `Curve.monotone()` and takes `Curve.linear()`,
+first. When `x` is a cyclic column
+([`Trait.cyclic()`](/python/api/core/typed)) and its axis is a full turn of a
+[`polar`](/python/api/coords/polar) space, the line goes on from its last row to
+its first. The curve defaults to `Curve.monotone()` and takes `Curve.linear()`,
 `Curve.step()`, `Curve.monotone()` or `Curve.smooth()`.
 
 ```python

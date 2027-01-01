@@ -635,8 +635,8 @@ type LevelSetting = {
 type OrdinalLevel = {
   name: string;
   groups: { id: string; label: string }[];
-  /** The groups have an order (`HasOrder`): cells, or the levels of an
-   *  ordered column. */
+  /** The groups follow each other (`ORDINAL_TYPE.keyOrder`): cells, or the
+   *  levels of an ordered or cyclic column. */
   hasOrder: boolean;
   /** For a level of cells, the column they bin: the field the axis's space
    *  groups by (`ORDINAL_TYPE.titles`, spread's `by`). Two levels over one
@@ -851,7 +851,11 @@ function elaborateOrdinalAxis(
 
   // The levels: inferred, as the entries name them, and, on the outermost
   // axis, more levels from Calendar entries past the inferred ones.
-  const inferred = inferredOrdinalLevels(slots, title, space.hasOrder === true);
+  const inferred = inferredOrdinalLevels(
+    slots,
+    title,
+    space.keyOrder !== undefined
+  );
   const slotCells = slots.map((s) => s.cell);
   const drawn = applyLevelEntries(
     (k) => inferred[k],

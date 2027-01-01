@@ -7,7 +7,7 @@ import { AxisName, Direction, FancyDims, resolveAxisName } from "../dims";
 import { Collection } from "lodash";
 import { SplitBy, orderEntries, splitEntries } from "../datumProjection";
 import { isField } from "../data";
-import { columnType, stackBaseline } from "../schema";
+import { columnType, stackBaseline, type KeyOrder } from "../schema";
 import type { StackBaseline } from "../constraints/distribute";
 import type { Baseline } from "../../families/baseline";
 import { GoFishAST } from "../_ast";
@@ -61,7 +61,7 @@ export const Spread = createNodeOperator(
       glue = false,
       baseline,
       hasMidpoint,
-      hasOrder,
+      keyOrder,
       size,
       axes,
       axisMeasures,
@@ -91,10 +91,11 @@ export const Spread = createNodeOperator(
        *  `baseline`: the split sets it, and the stack checks that each part
        *  is a nonnegative amount. Ignored without `glue`. */
       hasMidpoint?: boolean;
-      /** The `by` column's values have an order (`HasOrder`, from the data's
-       *  column types): the split sets it, and the ORDINAL space this spread
-       *  folds carries it, so its axis knows its keys are ordered. */
-      hasOrder?: boolean;
+      /** How the `by` column's keys follow each other, when its type says
+       *  (`keyOrderOf`): the split sets it, and the ORDINAL space this spread
+       *  folds carries it, so its axis knows its keys are ordered, and a line
+       *  through them that they are a loop. */
+      keyOrder?: KeyOrder;
       /** Per-entry stack-axis extent — one value per child, in child order.
        *  Wraps each child in a sized layer on the stack axis before the
        *  align/distribute elaboration. See the doc comment above. */
@@ -209,7 +210,7 @@ export const Spread = createNodeOperator(
             // space's measure, so a spread-by-category axis titles itself
             // off its space.
             measure: axisMeasures?.[dirName],
-            hasOrder,
+            keyOrder,
           },
           refs
         ),
@@ -274,11 +275,11 @@ export const spread = createOperator<any, SpreadOptions>(Spread as any, {
   // schema.ts). A part the data lacks is placed by the column's declared
   // order, which the split reorders the way it reorders the groups, so the
   // chain knows which way it lays the order out even in a row with one part.
-  // Over ordered keys, the split says so (`SplitGroups.hasOrder`), so the
-  // ordinal space it folds knows its keys are ordered.
+  // Over ordered or cyclic keys, the split says so (`SplitGroups.keyOrder`),
+  // so the ordinal space it folds knows how its keys follow each other.
   split: ({ by, glue, reverse, baseline }, d) => {
     const entries = splitEntries(by, d);
-    const hasOrder = entries.hasOrder;
+    const keyOrder = entries.keyOrder;
     const column = fieldNameOf(by);
     const type = columnType(d, column);
     const levels = type?.HasLevels?.levels as (string | number)[] | undefined;
@@ -296,7 +297,7 @@ export const spread = createOperator<any, SpreadOptions>(Spread as any, {
     return {
       entries,
       layoutOpts: {
-        hasOrder,
+        keyOrder,
         baseline: stackBaseline(
           column,
           type,

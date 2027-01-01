@@ -50,7 +50,9 @@ Given `x`, the ribbon draws one band per group, from 0 to `h` at each row's
 `x`. Given `y`, it draws from 0 to `w` at each row's `y`. The rows are sorted
 by `x` (or `y`), which must be a numeric or time column. Two rows of one
 group at the same `x` are an error: split them with
-[`group`](/python/api/operators/group) first. `h` may be negative, and the
+[`group`](/python/api/operators/group) first. When `x` is a cyclic column
+([`Trait.cyclic()`](/python/api/core/typed)) and its axis is a full turn of a
+[`polar`](/python/api/coords/polar) space, the band goes all the way around. `h` may be negative, and the
 band then goes below the baseline. The curve defaults to `Curve.monotone()`
 and takes `Curve.linear()`, `Curve.step()`, `Curve.monotone()` or
 `Curve.smooth()`.

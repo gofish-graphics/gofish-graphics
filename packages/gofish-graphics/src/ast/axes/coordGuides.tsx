@@ -64,6 +64,7 @@ import {
   type UnderlyingSpace,
 } from "../underlyingSpace";
 import type { HasUnit } from "../schema";
+import { foldInto } from "../../cycle";
 import { scopeFrame, type ScopeSolution } from "../solver/scopes";
 import { yDirection } from "../axisDirection";
 import {
@@ -833,10 +834,12 @@ export function coordGuides(
       // that cycles, a whole number of turns over.
       const cycle = traits[k].HasCycle?.period;
       const eps = 1e-9 * Math.max(1, Math.abs(hi));
-      const inTurn = (c: number) =>
-        cycle === undefined ? c : ((c % cycle) + cycle) % cycle;
-      const onAxis = (c: number) =>
-        inTurn(c) >= lo - eps && inTurn(c) <= hi + eps;
+      const turn =
+        cycle === undefined ? undefined : { origin: 0, period: cycle };
+      const onAxis = (c: number) => {
+        const at = foldInto(turn, c);
+        return at >= lo - eps && at <= hi + eps;
+      };
       if (ordinal) {
         // A key is ticked exactly when its marks are drawn: a space that
         // frames its own window (a spiral's turns) draws nothing wholly past
@@ -861,8 +864,9 @@ export function coordGuides(
         // axis that cycles, the data may start anywhere in the turn and run
         // past its end, around again (a domain-inherent case: a coordinate
         // past one period is the same point as one inside it). Its ticks are
-        // then one axis's length of data from where the data starts, each
-        // kept where it lands on the axis, a whole number of turns over.
+        // then one axis's length of data from the low end of the domain the
+        // axis is fit to (-180 for a bearing), each kept where it lands on
+        // the axis, a whole number of turns over.
         // A scope over one value has no scale (σ 0): its axis ticks the data
         // itself, as a Cartesian axis ticks its domain.
         const f = frameOf(k)!;

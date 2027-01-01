@@ -41,7 +41,7 @@ implemented and uncommitted. Each step below says so.
 | `time` encoding channel (keyframes, band time scale)                        | `timer({ domain, duration, step })` — a scale from the field's domain onto wall time, read backward | implemented (uncommitted) |
 | default timer selection + filter transform                                  | `timer()` plus the `filter` flow operator; no elaboration, the two are written out                  | implemented (uncommitted) |
 | `anim_value`                                                                | the timer's own read, e.g. `day()`                                                                  | implemented (uncommitted) |
-| timer selection with a window `predicate`                                   | `time.sequence({ by: "day", on: day, cyclic: true })` + `time.history({ last: 20 }, [...])`         | implemented               |
+| timer selection with a window `predicate`                                   | `time.sequence({ by: "day", on: day })` + `time.history({ last: 20 }, [...])`                       | implemented               |
 | conditional encoding on `current_frame`                                     | a second layer of the mark, outside the `time.history`, shown only during its own day               | implemented               |
 | `select: {type: "point", on: "mouseover", fields: ["species"]}` + condition | `pointer().datum()` read in `live()` channels                                                       | exists                    |
 | `tooltip`                                                                   | `chart(pointer())` text layer (issue #830 step 1) or a `live()` readout                             | half new                  |
@@ -198,7 +198,7 @@ exists.
 Superseded for panel D (2026-09-25): the trail is no longer a filter. Once
 `time.sequence` and `time.history` existed for the connected scatterplot, the
 trail became the same thing it is there, marks kept on screen after their
-keyframe, and `cyclic` on the sequence took over the wrap at the new year. Step
+keyframe, and the cycle of the day of the year took over the wrap at the new year. Step
 4 below describes both, the filter first and then `time.history`.
 
 A precedent survey (d3-timer, @solid-primitives, VueUse, Motion `useTime`,
@@ -361,17 +361,23 @@ basemap()
 which keeps marks on screen for `last` after their keyframe. A trail is exactly
 that, so panel D spells it the same way. Each day is a keyframe, and each day's
 mark is two layers: a faint circle under `time.history`, which is the trail, and
-a solid circle shown only during its own day. `cyclic: true` says the day of the
-year is a cycle, so `time.history` measures back across the new year and on day
+a solid circle shown only during its own day. The type of the `day` column says the
+day of the year is a cycle, so `time.history` measures back across the new year and on day
 5 the trail reaches into December. The modulo in the filter is gone, and so is
 the opacity callback that picked out the current day.
 
 ```ts
+const YearDay = Unit("day of the year", {
+  domain: Domain.continuous({ min: 1, max: 366 }),
+  traits: [Trait.cyclic()],
+});
+const migrations = typed(birds, { values: { day: YearDay } });
+
 basemap()
   .layer(
-    chart(birds)
+    chart(migrations)
       .flow(
-        time.sequence({ by: "day", on: day, cyclic: true }),
+        time.sequence({ by: "day", on: day }),
         scatter({ x: "lon", y: "lat" })
       )
       .mark(
@@ -422,9 +428,9 @@ Panel E, in full:
 const day = timer({ domain: [1, 365], step: 1, duration: 10000 });
 
 const map = basemap({ padding: 0 }).layer(
-  chart(birds)
+  chart(migrations)
     .flow(
-      time.sequence({ by: "day", on: day, cyclic: true }),
+      time.sequence({ by: "day", on: day }),
       scatter({ x: "lon", y: "lat" })
     )
     .mark(

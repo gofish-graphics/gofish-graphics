@@ -36,17 +36,21 @@ const unitPoint = ([a, b]: [number, number]): [number, number] => {
  */
 export const ternary = (): CoordinateTransform => {
   const window = interval(0, WHOLE);
+  // A share of a whole is never below 0. That none is above the whole then
+  // follows, as the three add to it.
+  const traits = { HasEnds: { min: 0 } };
   let memo: { key: string; value: Fitted } | undefined;
   return {
     type: "ternary",
     coordinates: [
-      { name: "a", window, unit: PERCENT },
-      { name: "b", window, unit: PERCENT },
+      { name: "a", window, unit: PERCENT, traits },
+      { name: "b", window, unit: PERCENT, traits },
       // c is the whole less a and b.
       {
         name: "c",
         window,
         unit: PERCENT,
+        traits,
         of: { gradient: [-1, -1], offset: WHOLE },
       },
     ],

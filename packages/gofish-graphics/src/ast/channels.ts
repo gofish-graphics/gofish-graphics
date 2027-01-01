@@ -23,9 +23,11 @@ import {
   type LiteralValue,
 } from "./data";
 import {
+  checkHasZero,
   checkSummable,
   columnQuantity,
   sqrtQuantity,
+  sumQuantity,
   type Quantity,
 } from "./measure";
 import { Frontend } from "gofish-ir";
@@ -37,10 +39,11 @@ import {
   meanOf,
   resolveGroupSteps,
   sumIn,
+  sumOf,
   type FieldExpr,
 } from "./fieldExpr";
 import type { ValueExpr } from "./groupExpr";
-import { columnType, type ColumnType } from "./schema";
+import { readColumnType, type ColumnType } from "./schema";
 import {
   assumedSum,
   combineRows,
@@ -226,11 +229,13 @@ export const columnValue = (
 /** The {@link ColumnInfo} of `accessor`'s column, read off `data`: the array
  *  carrying the column types (the operator's whole input, which retains them
  *  across `derive`). An accessor that names no column (a function, a
- *  literal, a value) has neither. */
+ *  literal, a value) has neither. A value outside the ends the column
+ *  declares is an error here (`readColumnType` in schema.ts), so every size,
+ *  area and position channel checks the column it reads. */
 export const resolveColumn = (data: unknown, accessor: unknown): ColumnInfo => {
   const field = fieldNameOf(accessor);
   if (field === undefined) return {};
-  const type = columnType(data, field);
+  const type = readColumnType(data, field);
   return { quantity: columnQuantity(field, type, tableOfData(data)), type };
 };
 
@@ -273,24 +278,32 @@ const bareColumn = (accessor: unknown): string | undefined =>
  *
  * Each row's value is a slice of a whole the mark divides by their total,
  * so a named column must add up, as for any sum (`checkSummable`, #1197).
+ * `site` names the mark in a message.
  */
 export const inferEntrySize = <T>(
   accessor: string | MaybeValue<number>[] | ((d: T) => number) | undefined,
-  data: T[]
+  data: T[],
+  site: string
 ): MaybeValue<number>[] | undefined => {
   if (accessor === undefined) return undefined;
-  if (Array.isArray(accessor)) return accessor;
+  if (Array.isArray(accessor)) return givenSizes(accessor, site);
   if (typeof accessor === "function") {
     return data.map((d) => value(accessor(d)));
   }
   if (typeof accessor === "string") {
-    checkSummable(
-      resolveColumn(data, accessor).quantity,
-      "A per-row size channel"
-    );
+    const { quantity } = resolveColumn(data, accessor);
+    checkHasZero(quantity, site);
+    checkSummable(quantity, "A per-row size channel");
     return data.map((d) => value(Number((d as any)[accessor]) || 0));
   }
   return undefined;
+};
+
+/** Sizes given as a list, one per entry, as they are: each is drawn from 0,
+ *  as a size a channel reads is ({@link checkHasZero}). */
+export const givenSizes = <V>(sizes: V[], site: string): V[] => {
+  for (const size of sizes) checkHasZero(getQuantity(size), site);
+  return sizes;
 };
 
 /**
@@ -318,6 +331,12 @@ export const inferEntrySize = <T>(
  * its amounts add (`sumIn`, #1197). The check reads the column's type, never
  * the rows, so a group of one row is checked as any other: the channel's
  * operation is a sum whatever the group holds.
+ *
+ * This is also where every size is checked to have a zero to be drawn from
+ * (`agg.check`, {@link checkHasZero}): every size and area channel of a mark,
+ * an operator, a layer and a `dims` bag comes through here, and the quantity
+ * of what it draws is known whichever way it was read. The check comes before
+ * the sum, whose own error would only say that points do not add up.
  */
 const inferNumeric =
   (agg: Aggregation) =>
@@ -340,13 +359,17 @@ const inferNumeric =
     // room, not data: it passes through (#1176 step 6).
     if (isLength(accessor)) return accessor as unknown as number;
     if (isLiteral(accessor)) return accessor.value as number;
-    if (isValue(accessor)) return accessor as MaybeValue<number>;
+    if (isValue(accessor)) {
+      agg.check?.(getQuantity(accessor), site);
+      return accessor as MaybeValue<number>;
+    }
     const quantity = column.quantity;
     // A value of a table that declares its keys, named bare, over rows that
     // differ along a key: the rows combine by the column's merges, with no
     // fold written (`combineRows` in merge.ts).
     const bare = bareColumn(accessor);
     if (bare !== undefined && isDeclaredValue(quantity?.table, bare)) {
+      agg.check?.(quantity, site);
       const drawn = combineRows(
         data,
         bare,
@@ -357,7 +380,11 @@ const inferNumeric =
       );
       if (drawn !== undefined)
         return typeof drawn.value === "number"
-          ? columnValue(drawn.value, column, bare)
+          ? columnValue(
+              drawn.value,
+              { quantity: drawn.quantity, type: column.type },
+              bare
+            )
           : undefined;
     }
     // The pipeline maps the rows to values, and an aggregate op (`.mean()`,
@@ -369,6 +396,7 @@ const inferNumeric =
       folded,
       quantity: pipelineQuantity,
     } = evalFieldValues(accessor, data, quantity);
+    agg.check?.(pipelineQuantity ?? quantity, site);
     // A sum of several rows of a column whose merge is not declared is
     // assumed, and noted. A step that computed new values (a map: the
     // pipeline then has its own quantity) leaves an undeclared number too,
@@ -392,13 +420,14 @@ const inferNumeric =
           declared ? stepsText(quantity.column, accessor) : undefined
         )
       );
-    const result = folded
-      ? (values[0] as number | undefined)
-      : agg.fold(values, quantity);
-    if (result === undefined) return undefined;
+    const of = pipelineQuantity ?? quantity;
+    const drawn = folded
+      ? { value: values[0] as number | undefined, quantity: of }
+      : agg.fold(values, of, quantity);
+    if (drawn.value === undefined) return undefined;
     return columnValue(
-      result,
-      { quantity: pipelineQuantity ?? quantity, type: column.type },
+      drawn.value,
+      { quantity: drawn.quantity, type: column.type },
       fieldNameOf(accessor)
     );
   };
@@ -412,20 +441,39 @@ const stepsText = (column: string, accessor: unknown): string =>
     .join("");
 
 /** How a numeric channel folds its rows when no fold is written: `fold`,
- *  given the column's quantity; whether that fold `sums`; and the channel
- *  as an error names it (`where`). */
+ *  given the values' quantity and the quantity of the column they were read or
+ *  computed from (`source`), gives the value and the quantity it is an amount
+ *  of; whether that fold `sums`; the check on the
+ *  quantity the channel draws, if any; and the channel as an error names it
+ *  (`where`). */
 type Aggregation = {
-  fold: (values: any[], quantity?: Quantity) => number | undefined;
+  fold: (
+    values: any[],
+    quantity: Quantity | undefined,
+    source: Quantity | undefined
+  ) => { value: number | undefined; quantity: Quantity | undefined };
   sums: boolean;
+  check?: (quantity: Quantity | undefined, site: string) => void;
   where: string;
 };
 
 /** A channel that sums the field/function across the data array, missing
- *  values skipped, checking that the column's amounts add (`sumIn`). */
+ *  values skipped, checking that the column's amounts add (`sumIn`) and that
+ *  what it draws has a zero ({@link checkHasZero}). */
 const inferSum = (channel: string) =>
   inferNumeric({
-    fold: (values, quantity) => sumIn(values, quantity, channel),
+    fold: (values, quantity, source) => ({
+      // A sum is assumed, which the channel notes (`assumedSum`), only while
+      // nothing is declared: neither the unit of what a map computed nor that
+      // of the column it read. Any other sum is checked as a written one is.
+      value:
+        quantity?.undeclared !== undefined && source?.unit === undefined
+          ? sumOf(values)
+          : sumIn(values, quantity, channel),
+      quantity: quantity && sumQuantity(quantity, values),
+    }),
     sums: true,
+    check: checkHasZero,
     where: channel,
   });
 
@@ -436,7 +484,10 @@ export const inferSize = inferSum("A size channel");
 /** Infer a position value (averages the field/function across the data
  *  array, missing values skipped). */
 export const inferPos = inferNumeric({
-  fold: meanOf,
+  fold: (values, quantity) => ({
+    value: meanOf(values, quantity),
+    quantity,
+  }),
   sums: false,
   where: "A position channel",
 });
@@ -578,7 +629,7 @@ export const colorValue = (
         undefined,
         undefined,
         field,
-        columnType(data, field)
+        readColumnType(data, field)
       );
 
 /**
@@ -683,7 +734,8 @@ export async function resolveValue(
   // once, over every group inference reads, and inference reads the
   // results back by group (`resolveGroupSteps` in fieldExpr.ts).
   if (holdsBatchStep(value)) {
-    await resolveGroupSteps(value, groups);
+    const { quantity } = resolveColumn(rows, value);
+    await resolveGroupSteps(value, groups, quantity);
     return value;
   }
   if (!Frontend.isPlainObject(value) || !holdsBatchAccessor(value)) {

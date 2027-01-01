@@ -2,6 +2,7 @@
 // @wiki Underlying Space — /internals/core/underlying-space
 // </gofish-wiki>
 
+import type { KeyOrder } from "../schema";
 import {
   axisIndex,
   directSlot,
@@ -25,6 +26,7 @@ import {
   UNDEFINED,
   UnderlyingSpace,
   joinAllUnits,
+  sumUnits,
   isCONTINUOUS,
   mirrored,
   allHaveVector,
@@ -90,9 +92,9 @@ export interface DistributeOptions {
   /** The measure for an ORDINAL fold — the grouping field (spread's `by`) — so a
    *  category axis names itself off its own space, like a continuous axis does. */
   measure?: string;
-  /** The grouping field's values have an order (`HasOrder`, from the data's
-   *  column types), so an ORDINAL fold's keys do too ({@link ORDINAL_TYPE}). */
-  hasOrder?: boolean;
+  /** How the grouping field's keys follow each other, when its column's type
+   *  says, so an ORDINAL fold's keys do too ({@link ORDINAL_TYPE}). */
+  keyOrder?: KeyOrder;
   /** Where the chain puts its own 0, its `at` part one of the operands.
    *  Omitted, a stack's is `Baseline.start()`, the tail of the first part
    *  laid out, and a spread states none: its 0 is its start. A spread takes
@@ -154,7 +156,7 @@ export interface DistributeConstraint {
   glue: boolean;
   children: ConstraintRef[];
   measure?: string;
-  hasOrder?: boolean;
+  keyOrder?: KeyOrder;
   baseline?: StackBaseline<ConstraintRef>;
   hasMidpoint?: boolean;
 }
@@ -179,7 +181,7 @@ export const createDistributeConstraint = (
     glue: options.glue ?? false,
     children,
     measure: options.measure,
-    hasOrder: options.hasOrder,
+    keyOrder: options.keyOrder,
     baseline: checkedBaseline(options),
     hasMidpoint: options.glue ? options.hasMidpoint : undefined,
   };
@@ -428,8 +430,8 @@ export type DistributeFoldOptions = {
    *  is the continuous measure composed from the children for a SIZE/POSITION
    *  result.) */
   measure?: string;
-  /** The keys have an order (`HasOrder`); see {@link DistributeOptions}. */
-  hasOrder?: boolean;
+  /** How the keys follow each other; see {@link DistributeOptions}. */
+  keyOrder?: KeyOrder;
   /** True when every contributing child was POSITIONALLY keyed (a `spread`
    *  with no `by`): the folded ORDINAL is anonymous and renders no axis. */
   anonymous?: boolean;
@@ -482,7 +484,7 @@ export function distributeSpaceFold(
   // so its parts do not share the axis (#1114: `planSharing`) and unify
   // nothing. An ordinal target's measure is its grouping field, which names
   // a category axis but is no unit.
-  const childMeasure = joinAllUnits(
+  const joined = joinAllUnits(
     targetSpaces.map((s) => (isCONTINUOUS(s) ? s.measure : undefined)),
     opts.glue === true,
     {
@@ -493,6 +495,8 @@ export function distributeSpaceFold(
     }
   );
 
+  const childMeasure = opts.glue ? sumUnits(joined, n) : joined;
+
   // Explicit size on the stack axis dominates the children-derived claim.
   if (opts.size !== undefined && isValue(opts.size)) {
     return magnitude(opts.size);
@@ -501,7 +505,7 @@ export function distributeSpaceFold(
   const namedKeys = keys.filter((k): k is OrdinalKey => k !== undefined);
   const keyed = (): UnderlyingSpace =>
     namedKeys.length > 0
-      ? ordinalOver(namedKeys, opts.measure, opts.anonymous, opts.hasOrder)
+      ? ordinalOver(namedKeys, opts.measure, opts.anonymous, opts.keyOrder)
       : UNDEFINED;
   const targets = targetSpaces as CONTINUOUS_TYPE[];
 

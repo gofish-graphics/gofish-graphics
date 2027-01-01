@@ -28,6 +28,7 @@ import {
   type ScaleEntry,
   type Scales,
 } from "./scaleScopes";
+import type { Cycle } from "../cycle";
 import { nice as d3Nice } from "d3-array";
 import { parse as parseColor } from "../colorModes";
 import type { SplitBy } from "./datumProjection";
@@ -60,6 +61,7 @@ import {
   type OwnDims,
   type AspectLock,
   type Interval,
+  isFullTurn,
   sizeForType,
 } from "./dims";
 import {
@@ -125,11 +127,13 @@ import {
   isUnitValue,
   orderByLevels,
   type ColumnType,
+  type HasEnds,
   type HasLevels,
   type HasUnit,
   type Level,
 } from "./schema";
 import { DatumValueImpl } from "./data";
+import { NO_ENDS } from "./ends";
 import * as Theme from "./theme";
 import type { Font as FontRange } from "../families/font";
 import {
@@ -143,6 +147,7 @@ import {
 } from "./font";
 import {
   hasOrigin,
+  hullEnds,
   CONTINUOUS,
   isCONTINUOUS,
   isORDINAL,
@@ -391,13 +396,15 @@ const colorKey = (value: unknown): string => {
  *  value's column declares (`HasLevels`), `undefined` for a column with
  *  none, and the value each value's column of numbers diverges from
  *  (`HasMidpoint` on a unit with no levels, `Trait.diverging(midpoint)`),
- *  `undefined` for a column with none. */
+ *  `undefined` for a column with none, and the ends of those columns'
+ *  numbers (`HasEnds`), `NO_ENDS` for a column with none. */
 type ColorValues = {
   values: unknown[];
   seen: Set<unknown>;
   fields: Set<string>;
   orders: Set<HasLevels | undefined>;
   midpoints: Set<number | undefined>;
+  ends: Set<HasEnds>;
 };
 
 const emptyColorValues = (): ColorValues => ({
@@ -406,6 +413,7 @@ const emptyColorValues = (): ColorValues => ({
   fields: new Set(),
   orders: new Set(),
   midpoints: new Set(),
+  ends: new Set(),
 });
 
 /** Whether a `scales` option states a range: an entry's or a kind key's
@@ -1689,6 +1697,10 @@ export class GoFishNode {
    *  tooltip focuses one of its rows, and a field list names the rows'
    *  fields (`tooltip/request.ts`). */
   public throughRows?: true;
+  /** The least and greatest value its rows give it along its value axis, when
+   *  what it draws between them can reach past them (a smooth ribbon). A check
+   *  on the data reads it instead of the node's space (`checkLengths`). */
+  public rowHull?: readonly [number, number];
   /** The box its own options give it (`elaborateOwnDims`), for a construct
    *  whose own `w`/`h` may be a length (#1176 step 6): the same intervals
    *  the construct reads. Its length is read here ({@link lengthOn}). */
@@ -1965,6 +1977,7 @@ export class GoFishNode {
         domain.midpoints.add(
           type?.HasLevels === undefined ? type?.HasMidpoint?.at : undefined
         );
+        domain.ends.add(type?.HasEnds ?? NO_ENDS);
       }
       for (const child of n.children)
         if (child instanceof GoFishNode) visit(child);
@@ -2361,9 +2374,9 @@ export class GoFishNode {
    * and the keyed domains of its unit in the scope that owns it
    * (`KeyedDomains.unitDomain`). A bar occupies 0 to its value, so a field
    * drawn as bars and filled by itself has a gradient from 0, while a field
-   * drawn only as a fill keeps its own smallest to largest value. A domain
-   * the scope states replaces that (`scales: { v: { domain: [0, 100] } }`),
-   * and `Domain.extent().nice()` rounds it outward. Every gradient drawn
+   * drawn only as a fill keeps its own smallest to largest value. Declared
+   * ends and a domain the scope states replace that (`domainRule`), and
+   * `Domain.extent().nice()` rounds it outward. Every gradient drawn
    * over one domain spans the same interval. Over a field of numbers that
    * diverges from a value (`Trait.diverging(midpoint)` on its unit, in every
    * column the domain reads), each puts its middle stop there
@@ -2378,7 +2391,10 @@ export class GoFishNode {
           (u) => u.colorConfig?._tag === "gradient"
         );
         if (gradients.length === 0) continue;
-        const rule = domainRule(statedDomain(scales, d.names));
+        const rule = domainRule(
+          statedDomain(scales, d.names),
+          d.ends.size === 0 ? NO_ENDS : [...d.ends].reduce(hullEnds)
+        );
         let domain: [number, number];
         if (rule.values !== undefined) domain = [...rule.values];
         else {
@@ -2387,6 +2403,7 @@ export class GoFishNode {
           );
           const occupied = keyed.unitDomain(scope, d.names);
           if (occupied !== undefined) numbers.push(occupied.min, occupied.max);
+          if (rule.ends !== undefined) numbers.push(...rule.ends);
           domain = [Math.min(...numbers), Math.max(...numbers)];
           if (rule.nice === true)
             domain = d3Nice(domain[0], domain[1], DEFAULT_AXIS_TICKS.count) as [
@@ -2653,6 +2670,15 @@ export class GoFishNode {
     return n;
   }
 
+  /** The `scales` of the scope that owns `unit` ({@link scaleScopeOf}): the
+   *  render takes the root's off it. */
+  private scalesOwning(unit: UnitVar): Scales | undefined {
+    const scope = this.scaleScopeOf(unit);
+    return scope.parent === undefined
+      ? this.tryGetRenderSession()?.scales
+      : scope._scales;
+  }
+
   /** Adds to `byScope` the glyph units this node gives its scopes
    *  ({@link glyphUnitsIn}): the unit of each data size it has on an axis
    *  where a datum in another unit places it, under the scope that owns the
@@ -2692,12 +2718,9 @@ export class GoFishNode {
     if (unit === undefined || this.children.length > 0) return false;
     if (measuredInPixels(this.measuredIn(axis))) return false;
     if (this.lengthByHand(axis)) return false;
-    const scope = this.scaleScopeOf(unit);
-    const scales =
-      scope.parent === undefined
-        ? this.tryGetRenderSession()?.scales
-        : scope._scales;
-    return statedSize(scales, unitVarNames(unit)) !== undefined;
+    return (
+      statedSize(this.scalesOwning(unit), unitVarNames(unit)) !== undefined
+    );
   }
 
   /** Whether its size on `axis`, which is not in pixels, is a length of the
@@ -3346,6 +3369,55 @@ export class GoFishNode {
       n = p;
     }
     return n;
+  }
+
+  /**
+   * The length of one turn of `axis`, in the units of the space this node is
+   * laid out in, when its content there spans the space's own axis
+   * ({@link unnestedScope}) and that is a full turn ({@link isFullTurn}, a
+   * clock's angle), so what runs along it can close. Undefined otherwise.
+   */
+  public fullTurn(axis: 0 | 1): number | undefined {
+    const space = this.unnestedScope(axis)?._space;
+    return space !== undefined && isFullTurn(space, axis)
+      ? space.coordinates[axis].traits!.HasCycle!.period
+      : undefined;
+  }
+
+  /** Whether one `period` of the data on `axis`, drawn at `sigma`, is one
+   *  turn of it ({@link fullTurn}). It is not when a chart states a domain of
+   *  two periods, or of half of one. */
+  public isOneTurn(
+    axis: 0 | 1,
+    period: number,
+    sigma: number | undefined
+  ): boolean {
+    const turn = this.fullTurn(axis);
+    return (
+      turn !== undefined &&
+      sigma !== undefined &&
+      Math.abs(sigma * period - turn) <= 1e-9 * turn
+    );
+  }
+
+  /** Where the turn `axis` shows starts, when it is a full turn
+   *  ({@link fullTurn}) whose domain is one period of the loop `cycle` of
+   *  values in `unit`: the domain the scope that owns the unit states, else
+   *  the loop's own ends (`domainRule`). Undefined otherwise. Read in the
+   *  type walk, before a scale is fit. A mark can still widen the domain past
+   *  what is stated, which {@link isOneTurn} sees in the scale. */
+  public turnShown(
+    axis: 0 | 1,
+    { origin, period }: Cycle,
+    unit: UnitVar
+  ): number | undefined {
+    if (this.fullTurn(axis) === undefined) return undefined;
+    const { values, ends } = domainRule(
+      statedDomain(this.scalesOwning(unit), unitVarNames(unit)),
+      { min: origin, max: origin + period }
+    );
+    const [lo, hi] = values ?? ends ?? [0, 0];
+    return Math.abs(hi - lo - period) <= 1e-9 * period ? lo : undefined;
   }
 
   /**

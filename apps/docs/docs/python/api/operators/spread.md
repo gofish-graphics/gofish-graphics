@@ -234,7 +234,9 @@ renders.
 
 `unit` mirrors the result's shape. It is one unit for every number of the
 result, or a dict with a unit per key. A number whose unit is not declared
-cannot be summed or stacked.
+cannot be summed or stacked. A unit's name alone (`"°"`) is the unit the chart's
+columns define by that name, if one does. A number outside the ends of its
+unit's `domain` is an error, as a column's value is.
 
 Each Python map or reduce is called across the bridge once per chart, with
 every group's values, and answers one result per group. A function of `t`

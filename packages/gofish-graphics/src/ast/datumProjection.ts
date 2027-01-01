@@ -35,11 +35,14 @@ import { getFieldOps, binStepsOf, heldDist, type FieldOp } from "./fieldExpr";
 import { chainCells, Cell, CycleCell, KeyCell, type Cells } from "./cells";
 import {
   columnType,
+  readColumnType,
   copyColumnTypes,
   getColumnTypes,
+  keyOrderOf,
   orderByLevels,
   type HasCells,
   type HasDomain,
+  type KeyOrder,
 } from "./schema";
 import { describe } from "./calendar";
 import { planeCells, type PolygonCells } from "./polygonCells";
@@ -54,7 +57,7 @@ import {
 } from "./distExpr";
 import { distOf } from "./dist";
 import { groupCellOf, setGroupCell, type CellVariable } from "./groupCell";
-import type { Cycle } from "../timeWindow";
+import type { Cycle } from "../cycle";
 
 /** Canonical key for value-equality of (possibly object-valued) field values. */
 function eqKey(v: unknown): string {
@@ -196,12 +199,14 @@ export type SplitBy =
  *  (`String(cell)`). */
 export type SplitKey = string | number | KeyCell;
 
-/** The groups of a split, in order, keyed by their key, and whether the
- *  keys have an order (`HasOrder`): the column the key names is declared
- *  ordered (`Trait.ordered()`), or the key is binned (cells are ordered by
- *  nature). An operator
- *  that folds the groups into an ordinal space reads the order here. */
-export type SplitGroups<T> = Map<SplitKey, T[]> & { readonly hasOrder?: true };
+/** The groups of a split, in order, keyed by their key, and how the
+ *  keys follow each other: as the column the key names declares
+ *  (`Trait.ordered()`, `Trait.cyclic()`), or in order when the key is binned
+ *  (cells are ordered by nature). An operator that
+ *   folds the groups into an ordinal space reads the order here. */
+export type SplitGroups<T> = Map<SplitKey, T[]> & {
+  readonly keyOrder?: KeyOrder;
+};
 
 /**
  * The mutable cell `ChartBuilder` writes the computed default split/travel
@@ -232,6 +237,9 @@ export type InferredRelational = {
    *  the connection variable itself, so a `step` curve lets it advance while
    *  every other coordinate holds (`stepPath` in `spline.ts`). */
   parameterAxis?: "x" | "y";
+  /** The connector's operands are a bag of marks in the order a flow laid them
+   *  out, not a `{ from, to }` pair or a list written by hand. */
+  bag?: true;
   resolved?: boolean;
   /** The flow's temporal tier, for a TEMPORAL relational mark
    *  (`time.transition()`). A spatial connector threads a tier of the flow
@@ -741,12 +749,13 @@ export function splitEntries<T extends Record<string, any>>(
   // A binned key's groups are its cells, in order, empty ones included
   // (`binEntries`). Any other key's are its values, in order of first
   // appearance, or in the order of the column's levels when the data's
-  // column types declare them (HasLevels). The groups have an order when the
-  // levels are ordered (HasOrder). The ops below reorder from there.
+  // column types declare them (HasLevels). How the groups follow each other
+  // is the levels' to say (keyOrderOf); cells are ordered. The ops below
+  // reorder from there.
   const binned = binKey(by, d);
   const column = fieldNameOf(by);
-  const type = columnType(d, column);
-  const ordered = binned !== undefined || type?.HasOrder !== undefined;
+  const type = readColumnType(d, column);
+  const keyOrder = binned !== undefined ? "ordered" : keyOrderOf(type);
   let entries: Map<SplitKey, T[]>;
   if (binned !== undefined) {
     entries = binEntries(binned, rows);
@@ -799,8 +808,8 @@ export function splitEntries<T extends Record<string, any>>(
     }
   }
   keepCell(byOpt, d, entries);
-  return ordered
-    ? Object.assign(entries, { hasOrder: true as const })
+  return keyOrder !== undefined
+    ? Object.assign(entries, { keyOrder })
     : entries;
 }
 

@@ -43,6 +43,7 @@
 // rendering: the layer reports those as its type, and its size claim as its
 // claim.
 
+import type { KeyOrder } from "../schema";
 import * as Pwl from "../solver/pwl";
 import { GoFishNode } from "../_node";
 import type { GoFishAST } from "../_ast";
@@ -70,9 +71,9 @@ export interface GridOptions {
    *  the table axes name themselves off their own spaces. */
   colMeasure?: string;
   rowMeasure?: string;
-  /** The grouping fields' values have an order (`HasOrder`). */
-  colHasOrder?: boolean;
-  rowHasOrder?: boolean;
+  /** How the grouping fields' keys follow each other. */
+  colKeyOrder?: KeyOrder;
+  rowKeyOrder?: KeyOrder;
 }
 
 export interface GridConstraint {
@@ -85,8 +86,8 @@ export interface GridConstraint {
   rowKeys?: OrdinalKey[];
   colMeasure?: string;
   rowMeasure?: string;
-  colHasOrder?: boolean;
-  rowHasOrder?: boolean;
+  colKeyOrder?: KeyOrder;
+  rowKeyOrder?: KeyOrder;
   /** Cells in row-major order (index i → column i % numCols, row ⌊i/numCols⌋). */
   children: ConstraintRef[];
 }
@@ -104,8 +105,8 @@ export const createGridConstraint = (
     rowKeys: options.rowKeys,
     colMeasure: options.colMeasure,
     rowMeasure: options.rowMeasure,
-    colHasOrder: options.colHasOrder,
-    rowHasOrder: options.rowHasOrder,
+    colKeyOrder: options.colKeyOrder,
+    rowKeyOrder: options.rowKeyOrder,
     children,
   };
 };
@@ -367,10 +368,10 @@ export function gridSpaces(
         ).filter((k): k is OrdinalKey => k !== undefined);
   return [
     colKeys.length > 0
-      ? ordinalOver(colKeys, c.colMeasure, undefined, c.colHasOrder)
+      ? ordinalOver(colKeys, c.colMeasure, undefined, c.colKeyOrder)
       : UNDEFINED,
     rowKeys.length > 0
-      ? ordinalOver(rowKeys, c.rowMeasure, undefined, c.rowHasOrder)
+      ? ordinalOver(rowKeys, c.rowMeasure, undefined, c.rowKeyOrder)
       : UNDEFINED,
   ];
 }

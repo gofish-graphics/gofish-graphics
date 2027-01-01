@@ -9,7 +9,14 @@
 
 // @ts-ignore -- dist may not exist at typecheck time; the test script builds first.
 import * as GoFish from "../../dist/index.js";
-import { check, items, pointsOf, report, type Pt } from "./testHelpers";
+import {
+  check,
+  items,
+  pointsOf,
+  report,
+  textsOf,
+  type Pt,
+} from "./testHelpers";
 
 const {
   chart,
@@ -25,8 +32,21 @@ const {
   line,
   ellipse,
   polygon,
+  ribbon,
+  group,
+  selectAll,
+  resolve,
+  field,
+  partition,
+  Binning,
+  fr,
+  typed,
   Coord,
+  Domain,
   Serialize,
+  Spacing,
+  Trait,
+  Unit,
 } = GoFish as any;
 
 const near = (p: Pt, q: Pt, eps = 1e-6) =>
@@ -944,6 +964,315 @@ async function alongBandOnRef() {
   );
 }
 
+/** A line or a ribbon along a cyclic column (`Trait.cyclic()`) closes when
+ *  its axis is a full turn, and only then. */
+async function loops() {
+  const Degrees = Unit("°", {
+    domain: Domain.continuous({ min: 0, max: 360 }),
+    traits: [Trait.cyclic()],
+  });
+  const points = ["N", "E", "S", "W"];
+  const Compass = Unit({
+    domain: Domain.discrete(points),
+    traits: [Trait.cyclic()],
+  });
+  const Listed = Unit({ domain: Domain.discrete(points) });
+  const rows = points.map((at, i) => ({ at, from: 20 + 90 * i, v: 3 + i }));
+  const numbers = (cyclic: boolean) =>
+    cyclic ? typed(rows, { values: { from: Degrees } }) : rows;
+  /** Whether each piece of each stroked or filled path `c` draws ends where
+   *  it starts. */
+  const closes = async (c: any): Promise<boolean> => {
+    const dl = await c.toDisplayList({ w: 300, h: 300, axes: false });
+    const pieces = items(dl)
+      .filter((it) => it.kind === "path")
+      .flatMap((it) => (it.d as string).split(/(?=M)/))
+      .map((d) => pointsOf(d));
+    return (
+      pieces.length > 0 &&
+      pieces.every((ps) => near(ps[0], ps[ps.length - 1], 1e-3))
+    );
+  };
+  const clock = { coord: Coord.clock() };
+  const half = { coord: Coord.polar({ centralAngle: Math.PI }) };
+  const run = (cyclic: boolean, options: any, mark: any) =>
+    chart(numbers(cyclic), options).mark(mark);
+  const byNumber = line({ x: "from", y: "v" });
+  check(
+    "loops: a line over a cyclic number closes on a clock",
+    await closes(run(true, clock, byNumber))
+  );
+  check(
+    "loops: over a plain number it stays open",
+    !(await closes(run(false, clock, byNumber)))
+  );
+  check(
+    "loops: on half a turn it stays open",
+    !(await closes(run(true, half, byNumber)))
+  );
+  check(
+    "loops: on a straight axis it stays open",
+    !(await closes(run(true, {}, byNumber)))
+  );
+
+  // A line through marks spread by a cyclic key of levels.
+  const byKey = (unit: any, options: any) =>
+    chart(typed(rows, { keys: { at: unit } }), options)
+      .flow(
+        spread({
+          by: "at",
+          dir: "x",
+          spacing: Spacing.pitch(fr(1), { at: "middle" }),
+        })
+      )
+      .mark(circle({ y: "v", r: 3 }).name("dots"))
+      .layer(chart(selectAll("dots")).mark(line({})));
+  check(
+    "loops: a line through marks spread by a cyclic key closes on a clock",
+    await closes(byKey(Compass, clock))
+  );
+  check(
+    "loops: through a key that is no loop it stays open",
+    !(await closes(byKey(Listed, clock)))
+  );
+  check(
+    "loops: a cyclic key on a straight axis stays open",
+    !(await closes(byKey(Compass, {})))
+  );
+
+  // An open band is one outline, down one edge and back up the other; a band
+  // all the way around is two loops.
+  const outlines = async (cyclic: boolean) => {
+    const dl = await run(
+      cyclic,
+      clock,
+      ribbon({ x: "from", h: "v" })
+    ).toDisplayList({ w: 300, h: 300, axes: false });
+    const d = items(dl).find((it) => it.kind === "path")!.d as string;
+    return d.split(/(?=M)/).length;
+  };
+  check(
+    "loops: a ribbon over a cyclic number is a ring on a clock",
+    (await outlines(true)) === 2 && (await outlines(false)) === 1,
+    [await outlines(true), await outlines(false)]
+  );
+  const two = rows.flatMap((r) => [
+    { ...r, k: "a" },
+    { ...r, k: "b" },
+  ]);
+  const stacked = chart(
+    typed(two, {
+      values: { from: Degrees, v: Unit("h", { traits: [Trait.summable()] }) },
+    }),
+    clock
+  )
+    .flow(stack({ by: "k", dir: "y" }))
+    .mark(ribbon({ x: "from", h: "v", fill: "k" }));
+  check("loops: stacked ribbons close too", await closes(stacked));
+
+  // A connector closes when the key it runs along is the loop, whatever order
+  // its rows are in and whatever values they hold.
+  const connected = (from: number[], by: string | undefined, scales?: any) =>
+    chart(
+      typed(
+        from.map((from, t) => ({ t, from, v: 3 + t })),
+        { values: { from: Degrees } }
+      ),
+      { ...clock, ...(scales === undefined ? {} : { scales }) }
+    )
+      .flow(scatter({ by, x: "from", y: "v" }))
+      .mark(line());
+  for (const from of [
+    [10, 50, 90],
+    [10, 90, 50],
+    [350, 10, 100],
+  ]) {
+    check(
+      `loops: a run along the loop closes: ${from}`,
+      await closes(connected(from, "from"))
+    );
+    for (const by of ["t", undefined])
+      check(
+        `loops: a run by ${by ?? "row"} stays open: ${from}`,
+        !(await closes(connected(from, by)))
+      );
+  }
+  // Two marks picked out by hand are no run around the loop.
+  const pair = chart(typed(rows, { keys: { at: Compass } }), clock)
+    .flow(
+      spread({
+        by: "at",
+        dir: "x",
+        spacing: Spacing.pitch(fr(1), { at: "middle" }),
+      })
+    )
+    .mark(circle({ y: "v", r: 3 }).name("dots"))
+    .layer(
+      chart([{ a: "N", b: "E" }])
+        .flow(resolve(["a", "b"], { from: selectAll("dots") }))
+        .mark(line({ from: "a", to: "b" }))
+    );
+  check("loops: a line between two marks stays open", !(await closes(pair)));
+  // One period is one turn, or the run does not meet its start.
+  for (const [domain, joined] of [
+    [[0, 360], true],
+    [[0, 720], false],
+    [[90, 450], false],
+    [Domain.extent(), false],
+  ] as const) {
+    const scales = { "°": { domain } };
+    const name = JSON.stringify(domain);
+    check(
+      `loops: a connector over ${name} ${joined ? "closes" : "stays open"}`,
+      (await closes(connected([10, 50, 90], "from", scales))) === joined
+    );
+    check(
+      `loops: and a line({ x, y }) does too over ${name}`,
+      (await closes(run(true, { ...clock, scales }, byNumber))) === joined
+    );
+    const band = items(
+      await run(
+        true,
+        { ...clock, scales },
+        ribbon({ x: "from", h: "v" })
+      ).toDisplayList({ w: 300, h: 300, axes: false })
+    ).find((it) => it.kind === "path")!.d as string;
+    check(
+      `loops: a ribbon over ${name} is ${joined ? "a ring" : "one outline"}`,
+      band.split(/(?=M)/).length === (joined ? 2 : 1)
+    );
+  }
+
+  // The two forms agree on when an axis shows one turn, and draw no further
+  // than their rows when it does not.
+  const shapeOver = (mark: any, options: any, from = [100, 120, 170]) =>
+    chart(
+      typed(
+        from.map((from, t) => ({ from, v: 3 + t })),
+        { values: { from: Degrees } }
+      ),
+      { ...clock, ...options }
+    ).mark(mark);
+  /** The first and last point of the one path `c` draws. */
+  const endsOf = async (c: any): Promise<Pt[]> => {
+    const dl = await c.toDisplayList({ w: 300, h: 300, axes: false });
+    const [path] = items(dl).filter((it) => it.kind === "path");
+    const ps = pointsOf(path.d);
+    return [ps[0], ps[ps.length - 1]];
+  };
+  for (const [domain, joined] of [
+    [[0, 360], true],
+    [[90, 450], true],
+    [[-180, 180], true],
+    [[0, 720], false],
+    [[90, 180], false],
+    [Domain.extent(), false],
+  ] as const) {
+    const options = { scales: { "°": { domain } } };
+    const name = JSON.stringify(domain);
+    const connector = connected([100, 120, 170], "from", options.scales);
+    const shape = shapeOver(byNumber, options);
+    check(
+      `loops: over ${name}, both forms ${joined ? "close" : "stay open"}`,
+      (await closes(connector)) === joined && (await closes(shape)) === joined
+    );
+    const band = shapeOver(ribbon({ x: "from", h: "v" }), options);
+    const outline = items(
+      await band.toDisplayList({ w: 300, h: 300, axes: false })
+    ).find((it) => it.kind === "path")!.d as string;
+    check(
+      `loops: and so does a ribbon over ${name}`,
+      outline.split(/(?=M)/).length === (joined ? 2 : 1)
+    );
+    // The labels of the angle: the shape widens no axis.
+    const read = textsOf(
+      await shapeOver(byNumber, {
+        ...options,
+        axes: { x: true },
+      }).toDisplayList({ w: 300, h: 300 })
+    )
+      .map(Number)
+      // The radius is labeled up to 5.
+      .filter((n) => n < 0 || n > 5);
+    check(
+      `loops: the axis over ${name} holds no more than it states`,
+      read.length > 2 &&
+        (!Array.isArray(domain) ||
+          read.every((n) => n >= domain[0] && n <= domain[1])),
+      read
+    );
+    if (joined) continue;
+    const [a, b] = [await endsOf(shape), await endsOf(connector)];
+    check(
+      `loops: over ${name}, both forms run from the first row to the last`,
+      near(a[0], b[0], 0.01) && near(a[1], b[1], 0.01),
+      [a, b]
+    );
+  }
+  // Another mark can widen the axis past the turn: the shape is then open.
+  const degrees = typed(
+    [100, 120, 170, 350].map((from, t) => ({ from, v: 3 + t })),
+    { values: { from: Degrees } }
+  );
+  const seams: Pt[][] = [];
+  for (const [kind, over] of [
+    ["line({ x, y })", chart(degrees).mark(byNumber)],
+    [
+      "connector",
+      chart(degrees)
+        .flow(scatter({ by: "from", x: "from", y: "v" }))
+        .mark(line()),
+    ],
+  ] as [string, any][]) {
+    const wide = chart(degrees, clock)
+      .flow(partition({ by: field("from").bin(Binning.step(100)), dir: "x" }))
+      .mark(rect({ h: 1 }))
+      .layer(over);
+    const dl = await wide.toDisplayList({ w: 300, h: 300, axes: false });
+    const drawn = pointsOf(
+      items(dl).filter(
+        (it) => it.kind === "path" && it.style?.fill === "none"
+      )[0]?.d ?? "M0 0"
+    );
+    check(
+      `loops: a ${kind} on an axis bins widen past a turn stays open`,
+      drawn.length > 2 && !near(drawn[0], drawn[drawn.length - 1], 1e-3),
+      [drawn[0], drawn.at(-1)]
+    );
+    seams.push([drawn[0], drawn[drawn.length - 1]]);
+  }
+  check(
+    "loops: and both run from the first row to the last there",
+    near(seams[0][0], seams[1][0], 0.01) &&
+      near(seams[0][1], seams[1][1], 0.01),
+    seams
+  );
+
+  // Neighbors around north: 350, 10 and 100 degrees on a clock.
+  const dl = await chart(
+    typed(
+      [350, 10, 100, 360].map((from) => ({ from, v: 1 })),
+      { values: { from: Degrees } }
+    ),
+    clock
+  )
+    .flow(scatter({ x: "from", y: "v" }))
+    .mark(circle({ r: 3 }))
+    .toDisplayList({ w: 300, h: 300, axes: false });
+  const [a, b, c, north] = items(dl)
+    .filter((it) => it.kind === "ellipse")
+    .map((it): Pt => [it.cx, it.cy]);
+  const far = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const chord = (degrees: number) => Math.sin((degrees * Math.PI) / 360);
+  check(
+    "loops: 350 and 10 are 20 degrees apart, and 360 is north between them",
+    Math.abs(far(a, b) / far(b, c) - chord(20) / chord(90)) < 1e-3 &&
+      Math.abs(far(a, north) - far(north, b)) < 1e-3 &&
+      Math.abs(a[0] + b[0] - 2 * north[0]) < 1e-3,
+    { a, b, c, north }
+  );
+}
+
 async function main() {
   alongMap();
   alongSpiral();
@@ -951,6 +1280,7 @@ async function main() {
   spiralMap();
   await charts();
   await alongBandOnRef();
+  await loops();
   report();
 }
 

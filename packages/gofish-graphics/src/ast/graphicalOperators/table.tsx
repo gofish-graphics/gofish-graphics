@@ -1,4 +1,5 @@
 import { GoFishNode } from "../_node";
+import type { KeyOrder } from "../schema";
 import { GoFishAST } from "../_ast";
 import { createNodeOperator } from "../withGoFish";
 import { createOperator } from "../marks/createOperator";
@@ -24,19 +25,19 @@ const Table = createNodeOperator(
       spacing = 0,
       colKeys,
       rowKeys,
-      colHasOrder,
-      rowHasOrder,
+      colKeyOrder,
+      rowKeyOrder,
       axisMeasures,
     }: {
       key?: string;
       numCols?: number;
       spacing?: Gap | [Gap, Gap];
       /** The column and row keys the split found, in order (cells for a
-       *  binned key), and whether each key's column has an order. */
+       *  binned key), and how each key's column's keys follow each other. */
       colKeys?: OrdinalKey[];
       rowKeys?: OrdinalKey[];
-      colHasOrder?: boolean;
-      rowHasOrder?: boolean;
+      colKeyOrder?: KeyOrder;
+      rowKeyOrder?: KeyOrder;
       /** Resolved grouping fields per axis, injected by createOperator (table's
        *  `by.x`/`by.y`) → the col/row ORDINAL measures. */
       axisMeasures?: { x?: string; y?: string };
@@ -60,8 +61,8 @@ const Table = createNodeOperator(
           rowKeys,
           colMeasure: axisMeasures?.x,
           rowMeasure: axisMeasures?.y,
-          colHasOrder,
-          rowHasOrder,
+          colKeyOrder,
+          rowKeyOrder,
         },
         childSlots(node)
       ),
@@ -138,8 +139,8 @@ export const table = createOperator<any, TableOptions>(Table, {
       layoutOpts: {
         colKeys: [...cols.keys()],
         rowKeys: [...rows.keys()],
-        colHasOrder: cols.hasOrder,
-        rowHasOrder: rows.hasOrder,
+        colKeyOrder: cols.keyOrder,
+        rowKeyOrder: rows.keyOrder,
       },
     };
   },

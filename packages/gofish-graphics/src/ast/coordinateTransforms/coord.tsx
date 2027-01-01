@@ -65,19 +65,23 @@ import { GoFishRef } from "../_ref";
 import type { Outline } from "../geometry/outline";
 import { empty, flipY, union, type BoundingBox } from "../../util/bbox";
 import type { CoordAxesOptions } from "../gofish";
-import type { HasUnit } from "../schema";
+import type { HasEnds, HasUnit } from "../schema";
+import { checkLengths } from "./axisEnds";
 import { measuredInPixels, PIXEL } from "../measure";
 import { noRing, pastBudget, warnLayout } from "../layoutWarnings";
 
 /**
  * The traits one axis of a coordinate space's domain has: a record keyed by
- * trait name, in the style of a column type (`ColumnType` in schema.ts, whose
- * `HasZero` and `HasCycle` these anticipate; whether columns get them too is
- * #1195). Each trait is a fact that says what the coord's fit (`fitAxis`)
- * must preserve on that axis, and each is optional and independent of the
- * others. An axis with none of them (identity, wavy and geo axes) may shift
- * and scale: its content fits the budget as at the root, so its claim, pixel
- * offsets included, starts at the start of the budget.
+ * trait name, as a column type is (`ColumnType` in schema.ts). `HasEnds` is a
+ * column's own record. `HasCycle` also says how long a turn is, since a space
+ * may show less than one, and a column's domain is its turn. `HasZero` is the
+ * axis's own: a column has a zero when its unit names no difference unit
+ * (`HasUnit`). `HasZero` and `HasCycle` say what the coord's fit (`fitAxis`)
+ * must preserve on that axis, and `HasEnds` which values it can hold. Each is
+ * optional and independent of the others. An axis with none of them
+ * (identity, wavy and geo axes) may shift and scale: its content fits the
+ * budget as at the root, so its claim, pixel offsets included, starts at the
+ * start of the budget.
  */
 export type AxisTraits = {
   /**
@@ -89,12 +93,22 @@ export type AxisTraits = {
    */
   HasZero?: Record<string, never>;
   /**
-   * The axis is periodic: one `period`, in coordinate units, is one full
+   * The axis is a loop: one `period`, in coordinate units, is one full
    * turn (2π for a polar angle). Coordinate 0 is a fixed angle (the polar
    * baseline angle), and data 0 sits there, whatever the data range, so a
-   * centered stack centers on the baseline angle.
+   * centered stack centers on the baseline angle. The space may show less
+   * than one period (its `sweep`), and then its two ends do not meet
+   * (`isFullTurn`).
    */
   HasCycle?: { period: number };
+  /**
+   * The axis has ends, declared as a column's are (`HasEnds` in schema.ts),
+   * from coordinate 0. A length drawn from 0 and a share of a whole must lie
+   * within them (`axisEnds.ts`), or it is an error. The content is scaled to
+   * the axis, so the end that data values can be held to is 0: a ternary
+   * space's shares are never below it.
+   */
+  HasEnds?: HasEnds;
 };
 
 /**
@@ -261,8 +275,8 @@ export type Coordinate = {
   /**
    * What the coord's fit must preserve on this coordinate ({@link
    * AxisTraits}), the one thing that decides how the coord fits its content
-   * to it. Absent: none. The polar family declares θ
-   * `{ HasCycle: { period: 2π } }` and r `{ HasZero: {} }`.
+   * to it. Absent: none. The polar family declares
+   * `{ HasCycle: { period: 2π } }` for θ, and `{ HasZero: {} }` for r.
    */
   traits?: AxisTraits;
   /**
@@ -488,6 +502,8 @@ export const coord = createNodeOperator(
           : {
               names: guideNames,
               map,
+              ends: coordinates.map((c) => c.traits?.HasEnds),
+              space: coordTransform.type,
               wrote: (k, v) => written[k].push(v),
             },
       type: coordTransform.type,
@@ -633,7 +649,7 @@ export const coord = createNodeOperator(
         key,
         resolveUnderlyingSpace: (
           childSpaces: Size<UnderlyingSpace>[],
-          _childNodes: readonly GoFishAST[]
+          childNodes: readonly GoFishAST[]
         ) => {
           const children = ofContent(childSpaces);
           // A space may DECLARE its own data window per axis (geo's lon/lat
@@ -659,6 +675,18 @@ export const coord = createNodeOperator(
           // its axes and their titles, drawn here, in `lower`, and reports
           // nothing upward: to its parent it is a pixel box.
           spaceRef.current = [axisSpace(0), axisSpace(1)];
+          // The lengths the content draws from an axis's 0 lie within the
+          // axis's ends.
+          for (const axis of AXES) {
+            const { name, traits } = coordinates[axis];
+            if (traits?.HasEnds !== undefined)
+              for (const c of ofContent(childNodes))
+                checkLengths(c, axis, {
+                  ends: traits.HasEnds,
+                  name,
+                  space: coordTransform.type,
+                });
+          }
           return [UNDEFINED, UNDEFINED];
         },
         // To its parent a coord is a pixel box. With a size of its own, in
@@ -1161,13 +1189,13 @@ export const coord = createNodeOperator(
       if (guidesOn)
         sets.push({
           read: guideRead,
-          // An axis's coordinate holds what the content laid out on that
-          // axis; a coordinate that is not an axis holds its window, in
-          // the quantity its points were written with.
+          // An axis's coordinate holds the domain its content is fit to; a
+          // coordinate that is not an axis holds its window, in the
+          // quantity its points were written with.
           spaces: coordinates.map((c, k) => {
             const axis = axisOfCoordinate(k);
             return axis !== undefined
-              ? (spaceRef.current?.[axis] ?? UNDEFINED)
+              ? (contentOn(node, axis)[0] ?? UNDEFINED)
               : CONTINUOUS(
                   c.window!,
                   "pinned",

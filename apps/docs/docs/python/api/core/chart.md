@@ -365,6 +365,10 @@ An entry's `"domain"` is one of these, and any of them owns the unit's scale:
 | `Domain.extent()`        | the unit's values under the chart, not rounded        |
 | `Domain.extent().nice()` | the unit's values under the chart, rounded outward    |
 
+Without a statement, or with `"independent"`, a unit whose columns declare
+both ends (`Domain.continuous(min=..., max=...)` in
+[`typed`](/python/api/core/typed)) has the domain between them, not rounded.
+
 A stated pair is the domain of every channel the unit is on: an axis runs
 over exactly it, and a gradient spans it. A value past it is not an error. A
 bar longer than the domain is drawn past the axis end, and a color past an

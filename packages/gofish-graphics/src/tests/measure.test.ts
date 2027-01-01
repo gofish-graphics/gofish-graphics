@@ -52,7 +52,7 @@ import {
   withUnits,
   type Quantity,
 } from "../ast/measure";
-import { differenceUnits, magnitude, spaceZone } from "../ast/underlyingSpace";
+import { differenceUnits, spaceZone } from "../ast/underlyingSpace";
 import { declared, fresh, textsOf, unknown } from "./testHelpers";
 import { distributeSpaceFold } from "../ast/constraints/distribute";
 import { interval } from "../util/interval";
@@ -70,10 +70,13 @@ const {
   struct,
   Binning,
   Calendar,
+  circle,
   ribbon,
   line,
+  Merge,
   Unit,
   Trait,
+  Domain,
   stack,
   tile,
   normalize,
@@ -1109,6 +1112,238 @@ console.log("# measure: titles are Quantity (unit)");
   );
 }
 
+// ── Points: a size is drawn from 0, and a point has no zero (#1051) ─────────
+
+console.log("# measure: Trait.point");
+{
+  const Celsius = Unit("°C", { traits: [Trait.point()] });
+  const noon = [
+    { day: "Mon", low: 5, high: 15, celsius: 10 },
+    { day: "Tue", low: 8, high: 21, celsius: 20 },
+  ];
+  const values = { low: Celsius, high: Celsius, celsius: Celsius };
+  const data = typed(noon, { values });
+  const bars = (mark: unknown, rows: unknown = data) =>
+    chart(rows, { axes: true })
+      .flow(spread({ by: "day", dir: "x" }))
+      .mark(mark)
+      .toDisplayList(SIZE);
+
+  const bar = await errorOf(() => bars(rect({ h: "celsius" })));
+  ok(
+    "a bar of a point throws, naming the mark, the column and the unit",
+    bar ===
+      `rect({ h: "celsius" }) draws a size from 0, but it reads the column ` +
+        `"celsius", in the unit "°C", whose values are points with no zero ` +
+        `of their own, so the size means nothing. Place a mark at the value ` +
+        `(y: "celsius"), draw a bar between two points (y: "low", ` +
+        `y2: "high"), or subtract a reference first.`,
+    bar
+  );
+
+  // Every channel that draws a size, however it reads the value.
+  const refused: Record<string, () => unknown> = {
+    "a width": () => bars(rect({ w: "celsius", h: 9 })),
+    "a mean": () => bars(rect({ h: field("celsius").mean() })),
+    "a value written by hand": () => bars(rect({ h: Celsius(20) })),
+    "a size in dims": () => bars(rect({ dims: { y: { size: "celsius" } } })),
+    "a size from a position": () => bars(rect({ y: "low", h: "celsius" })),
+    "a radius": () => bars(circle({ r: "celsius" })),
+    "an area": () => bars(circle({ area: "celsius" })),
+    "a layer's size": () => bars(layer({ h: "celsius" }, [rect({})])),
+    "a ribbon's amounts": () =>
+      chart(data)
+        .mark(ribbon({ x: "low", h: "celsius" }))
+        .toDisplayList(SIZE),
+    "a stack's amounts": () =>
+      chart(data)
+        .flow(stack({ by: "day", dir: "y" }))
+        .mark(rect({ h: field("celsius").mean() }))
+        .toDisplayList(SIZE),
+    "a stack's sizes": () =>
+      chart(data)
+        .flow(stack({ by: "day", dir: "y", size: "celsius" }))
+        .mark(rect({}))
+        .toDisplayList(SIZE),
+    "a list of sizes": () =>
+      stack({ dir: "y", size: [Celsius(1), Celsius(2)] }, [
+        rect({}),
+        rect({}),
+      ]).toDisplayList(SIZE),
+    "a tile's size": () =>
+      chart(data)
+        .flow(tile({ by: "day", size: "celsius" }))
+        .mark(rect({}))
+        .toDisplayList(SIZE),
+    "a cut's sizes": () =>
+      chart(data)
+        .flow(spread({ dir: "y" }))
+        .mark(rect({ w: 100, h: 80 }).cut({ dir: "x", size: "celsius" }))
+        .toDisplayList(SIZE),
+    "a name alone beside a definition": () =>
+      bars(
+        rect({ h: "celsius" }),
+        typed(noon, { values: { celsius: "°C", low: Celsius } })
+      ),
+    "a merged mean": () =>
+      chart(
+        typed(noon, {
+          keys: { day: {} },
+          values: { celsius: { unit: Celsius, merge: Merge.mean } },
+        })
+      )
+        .mark(rect({ h: "celsius" }))
+        .toDisplayList(SIZE),
+  };
+  for (const [name, draw] of Object.entries(refused)) {
+    const e = await errorOf(draw);
+    ok(`${name} of a point throws`, /draws a size from 0/.test(e ?? ""), e);
+  }
+
+  // A position, a mark between two points, and a count are fine.
+  const drawn: Record<string, () => unknown> = {
+    "a mark at a point": () => bars(circle({ cy: "celsius", r: 4 })),
+    "a line through points": () =>
+      chart(data)
+        .mark(line({ x: "low", y: "celsius" }))
+        .toDisplayList(SIZE),
+    "a bar between two points": () => bars(rect({ y: "low", y2: "high" })),
+    "a count of points": () => bars(rect({ h: field("celsius").count() })),
+    "a mean in a Unit without Trait.point()": () =>
+      bars(
+        rect({ h: field("celsius").mean() }),
+        typed(noon, { values: { celsius: Unit("°C") } })
+      ),
+  };
+  for (const [name, draw] of Object.entries(drawn)) {
+    const e = await errorOf(draw);
+    ok(`${name} draws`, e === undefined, e);
+  }
+
+  const summed = await errorOf(() =>
+    bars(circle({ cy: "low", r: 4 }).label(field("celsius").sum()))
+  );
+  ok(
+    "a sum of points says to subtract a reference, in the made unit",
+    /two points do not add up, but their differences, in "Δ°C", do/.test(
+      summed ?? ""
+    ),
+    summed
+  );
+
+  // `difference` is part of a unit's definition, so it meets as the traits do.
+  const dots = (unit: unknown, column = "celsius") =>
+    chart(typed(noon, { values: { [column]: unit } }))
+      .flow(spread({ by: "day", dir: "x" }))
+      .mark(circle({ cy: column, r: 4 }));
+  const Kelvin = Unit("K", { traits: [Trait.summable()] });
+  const InKelvin = Unit("°C", {
+    traits: [Trait.point({ difference: Kelvin })],
+  });
+  const plain = await errorOf(() =>
+    layer([dots(Celsius), dots(Unit("°C"), "low")]).toDisplayList(SIZE)
+  );
+  ok(
+    'Unit("°C") beside a °C of points throws',
+    /both in the unit "°C", but they define it differently: Unit\("°C", \{ traits: \[Trait\.point\(\)\] \}\) and Unit\("°C"\)\./.test(
+      plain ?? ""
+    ),
+    plain
+  );
+  const others = await errorOf(() =>
+    bars(
+      rect({ y: "low", y2: "high" }),
+      typed(noon, { values: { low: Celsius, high: InKelvin } })
+    )
+  );
+  ok(
+    "two °C of points whose differences are in two units throw",
+    /Trait\.point\(\{ difference: Unit\("K", \{ traits: \[Trait\.summable\(\)\] \}\) \}\)/.test(
+      others ?? ""
+    ),
+    others
+  );
+  const same = await errorOf(() =>
+    layer([
+      dots(Celsius),
+      dots(Unit("°C", { traits: [Trait.point()] }), "low"),
+      dots("°C", "high"),
+    ]).toDisplayList(SIZE)
+  );
+  ok(
+    "two equal definitions and a bare name are one unit",
+    same === undefined,
+    same
+  );
+  // A stack in one chart, of a name another chart defines as points.
+  const stackedName = await errorOf(() =>
+    layer([
+      chart(typed(noon, { values: { celsius: "°C" } }))
+        .flow(stack({ by: "day", dir: "y" }))
+        .mark(rect({ h: "celsius" })),
+      dots(Celsius, "low"),
+    ]).toDisplayList(SIZE)
+  );
+  ok(
+    "a stack of a name another chart defines as points reads its difference",
+    /^stack sums .* in "Δ°C", do/.test(stackedName ?? ""),
+    stackedName
+  );
+}
+
+// ── Loops: a number on a loop has no zero, and its loop is its definition ───
+
+console.log("# measure: Trait.cyclic");
+{
+  const degrees = (min: number, traits: unknown[] = [Trait.cyclic()]) =>
+    Unit("°", {
+      domain: Domain.continuous({ min, max: min + 360 }),
+      traits,
+    });
+  const wind = [
+    { day: "Mon", from: 350, gust: 340 },
+    { day: "Tue", from: 10, gust: 20 },
+  ];
+  const drawn = (values: any, ...marks: any[]) =>
+    errorOf(() =>
+      layer(
+        marks.map((mark) =>
+          chart(typed(wind, { values }))
+            .flow(spread({ by: "day", dir: "x" }))
+            .mark(mark)
+        )
+      ).toDisplayList(SIZE)
+    );
+  const bar = await drawn({ from: degrees(0) }, rect({ h: "from" }));
+  ok(
+    "a bar of a number on a loop throws as a point's does",
+    bar?.includes(
+      `draws a size from 0, but it reads the column "from", in the unit "°", ` +
+        `whose values are points with no zero of their own`
+    ) === true,
+    bar
+  );
+  const dots = [circle({ cy: "from", r: 4 }), circle({ cy: "gust", r: 4 })];
+  const one = await drawn({ from: degrees(0), gust: "°" }, ...dots);
+  ok("a bare name beside a loop is on the loop", one === undefined, one);
+  const cut = await drawn({ from: degrees(0), gust: degrees(-180) }, ...dots);
+  ok(
+    "one unit cut in two places is two definitions",
+    cut?.includes("they define it differently") === true,
+    cut
+  );
+  const line360 = await drawn(
+    { from: degrees(0), gust: degrees(0, [Trait.point()]) },
+    ...dots
+  );
+  ok(
+    "a loop beside a line of the same name throws, and says Trait.cyclic()",
+    line360?.includes("they define it differently") === true &&
+      line360.includes("traits: [Trait.cyclic()]"),
+    line360
+  );
+}
+
 // ── CanSum: only amounts that add up are summed (#1197) ─────────────────────
 
 console.log("# measure: CanSum");
@@ -1204,7 +1439,7 @@ console.log("# measure: CanSum");
     "a column record with an unknown key throws, naming it",
     unknownKey !== undefined &&
       /column "usd" has the unknown key "entity"/.test(unknownKey) &&
-      /takes name, unit, merge and per/.test(unknownKey),
+      /takes name, unit, domain, merge and per/.test(unknownKey),
     unknownKey
   );
 
@@ -1319,8 +1554,8 @@ console.log("# measure: CanSum");
     "a Unit.time() column as a size throws, suggesting a difference",
     time !== undefined &&
       /"day"/.test(time) &&
-      /in the unit "instant", which cannot be summed/.test(time) &&
-      /their difference, in "duration", does/.test(time),
+      /in the unit "instant", whose values are points/.test(time) &&
+      /subtract a reference first/.test(time),
     time
   );
 
@@ -1345,11 +1580,7 @@ console.log("# measure: CanSum");
       .mark(rect({}))
       .toDisplayList(SIZE)
   );
-  ok(
-    "a tile of mean °C throws",
-    tree !== undefined && /tile/.test(tree),
-    tree
-  );
+  ok("a tile of mean °C throws", tree !== undefined && /tile/.test(tree), tree);
 
   // The `normalize(rows, field)` data helper adds the column, so it checks
   // it as `field(...).normalize()` does.
@@ -1545,40 +1776,19 @@ console.log("# measure: CanSum");
     plainWidth
   );
 
-  // A size is never read on a calendar: a mean of times as a bar's height
-  // is a duration (main's behavior), not a bar on a time axis from 1970.
-  const meanTime = withUnits(new Units(), () => {
-    const space = magnitude(
-      new DatumValueImpl(5, {
-        name: "day",
-        column: "day",
-        unit: { ...INSTANT, zone: "UTC" },
-      })
-    );
-    return { unit: resolveUnit(space.measure!.unit!), space };
-  });
-  ok(
-    "a magnitude read from a time is a duration on no calendar",
-    meanTime.unit.kind === "declared" &&
-      meanTime.unit.unit === DURATION.unit &&
-      spaceZone(meanTime.space) === undefined
-  );
-  const meanBar = await errorOf(async () => {
-    const dl = await chart(
-      typed(
-        sales.map((d) => ({ ...d, day: `${d.day}T00:00:00Z` })),
-        { values: { day: Unit.time() } }
-      )
-    )
+  // A size is drawn from 0, and an instant has no zero, so a mean of times
+  // is no bar's height (it was once drawn as a duration from 1970).
+  const meanBar = await errorOf(() =>
+    chart(typed(sales, { values: { day: Unit.time() } }))
       .flow(spread({ by: "region", dir: "x" }))
       .mark(rect({ h: field("day").mean() }))
-      .toDisplayList(SIZE);
-    const years = textsOf(dl).filter((t) => /19[67]\d/.test(t));
-    if (years.length > 0) throw new Error(`calendar ticks: ${years}`);
-  });
+      .toDisplayList(SIZE)
+  );
   ok(
-    "rect({ h: field(time).mean() }) renders with no calendar axis",
-    meanBar === undefined,
+    "rect({ h: field(time).mean() }) throws: an instant has no zero",
+    meanBar !== undefined &&
+      /^rect\(\{ h: field\("day"\) \}\) draws a size from 0/.test(meanBar) &&
+      /the column "day", in the unit "instant"/.test(meanBar),
     meanBar
   );
 
