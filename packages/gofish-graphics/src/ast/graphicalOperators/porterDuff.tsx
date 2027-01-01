@@ -37,7 +37,6 @@ import {
   lowerStyle,
   lowerSubtree,
   withToPixel,
-  pixelBox,
   rectItemFromBox,
   ringItem,
   roleFor,
@@ -342,36 +341,16 @@ function compositeNode(
       // emits one composite item (or, for an exact painted result, one
       // path). Its items are in absolute pixels, like every other item.
       lower: (
-        {
-          pageBox,
-          intrinsicDims,
-          transform,
-          coordinateTransform,
-          toPixel,
-          local,
-        },
+        { pageBox, transform, coordinateTransform, toPixel, local },
         _children,
         node
       ): DisplayList.DisplayItem[] => {
-        const [tx, ty] = displayTranslate(transform);
-        const session = node.getRenderSession();
-        const outer = session.toPixel!;
-        const minX = intrinsicDims?.[0]?.min ?? 0;
-        const minY = intrinsicDims?.[1]?.min ?? 0;
-        const width = intrinsicDims?.[0]?.size ?? 0;
-        const height = intrinsicDims?.[1]?.size ?? 0;
-        // TODO(#1298): under a curved coord this is the box of the warped
-        // corners, not of the warped region.
-        const bbox = pixelBox(
-          [tx + minX, ty + minY],
-          [tx + minX + width, ty + minY + height],
-          outer
-        );
+        const bbox = pageBox();
         const operands = lowerOperands(
           node,
-          [tx, ty],
+          displayTranslate(transform),
           coordinateTransform,
-          outer
+          toPixel
         );
         const opacity =
           paint.opacity !== undefined ? { opacity: paint.opacity } : {};

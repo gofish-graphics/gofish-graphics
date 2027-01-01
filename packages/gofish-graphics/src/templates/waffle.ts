@@ -15,7 +15,7 @@ export const waffleMark = (
   }
 ) =>
   spreadY(
-    { spacing: 0, alignment: "start" },
+    { spacing: options.spacing, alignment: "start" },
     _(data)
       .sortBy(
         (d) => options.orderBy?.sort?.indexOf(d[options.orderBy?.field]) ?? 0
@@ -24,7 +24,7 @@ export const waffleMark = (
       .reverse()
       .map((row) =>
         spreadX(
-          { spacing: 0 },
+          { spacing: options.spacing },
           row.map((d) =>
             rect({
               w: options.rectSize,
