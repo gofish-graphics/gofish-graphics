@@ -1469,6 +1469,15 @@ async function main() {
       "empty array datum resolves to empty string, no throw",
       resolveLabelText("lake", []) === ""
     );
+    // An aggregate of no rows is what a channel reads there (#1260).
+    check(
+      "field(...).count() over an empty array datum is 0",
+      resolveLabelText(field("lake").count().toJSON(), []) === "0"
+    );
+    check(
+      "field(...).mean() over an empty array datum has no text",
+      resolveLabelText(field("count").mean().toJSON(), []) === ""
+    );
 
     // A field(...) accessor WITHOUT an aggregate op gets the same
     // group-constant rule as a bare string — no first-row backdoor.

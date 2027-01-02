@@ -84,14 +84,14 @@ const isFieldExprAccessor = (
  * Without an aggregate, the field must be constant across the rows (this is
  * always true for a `by`-field, by construction). If it isn't, this is a
  * user-spec error and throws loudly rather than silently reading just the
- * first row. No datum, or no rows: "".
+ * first row. No datum, or no value over the rows (a mean of none): "".
  */
 export function resolveLabelText(
   accessor: LabelAccessor,
   rows: any[] | undefined
 ): string {
   if (typeof accessor === "function") return String(accessor(rows) ?? "");
-  if (rows == null || rows.length === 0) return "";
+  if (rows === undefined) return "";
 
   const isExpr = isFieldExprAccessor(accessor);
   const values = isExpr
