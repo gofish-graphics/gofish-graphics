@@ -11,6 +11,7 @@
     "capture-js": "tsx scripts/capture-js-dom.ts",
     "capture-one": "tsx scripts/capture-one.ts",
     "capture-docs-images": "tsx scripts/capture-docs-images.ts",
+    "demonstrate": "tsx scripts/demonstrate.ts",
     "capture-diff": "tsx scripts/capture-diff.ts",
     "serve-capture-diff": "tsx scripts/static-server.ts tmp/capture-diff 3006",
     "capture-pixels": "tsx scripts/capture-pixels.ts",

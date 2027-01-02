@@ -16,6 +16,62 @@ pnpm test:visual:js
 pnpm test:visual:update
 ```
 
+## Demonstrate a visual fix
+
+Run the same TypeScript example against a base commit and the current working tree, including uncommitted edits. Unlike a story diff, this works even if the example only exists locally. The command uses the same temporary checkout, Vite source alias, Playwright clock, DOM normalization and warning capture as `capture-diff`.
+
+For example, save this reproduction of [#1551](https://github.com/gofish-graphics/gofish-graphics/issues/1551) as `repro.ts` in the repo root.
+
+```ts
+import { chart, Coord, scatter, circle } from "gofish-graphics";
+export default async function render(el: HTMLElement) {
+  await chart(
+    [
+      { lon: 10, lat: 20 },
+      { lon: 30, lat: 40 },
+    ],
+    { coord: Coord.geo("equalEarth") }
+  )
+    .flow(scatter({ x: "lon", y: "lat" }))
+    .mark(circle({ r: 3 }))
+    .render(el, {});
+}
+export function check(el: HTMLElement) {
+  const points = Array.from(el.querySelectorAll("ellipse"), (dot) => [
+    Number(dot.getAttribute("cx") ?? NaN),
+    Number(dot.getAttribute("cy") ?? NaN),
+  ]);
+  return (
+    points.length === 2 &&
+    points.flat().every(Number.isFinite) &&
+    points.some(([x, y]) => x !== points[0][0] || y !== points[0][1])
+  );
+}
+```
+
+From the repo root, after the quick start above, run
+
+```bash
+pnpm demonstrate origin/main repro.ts
+```
+
+Use a trusted, self-contained browser module. Import from `gofish-graphics` and export a default function that renders into the supplied element. Await the render. Local files next to the input are not copied. The command executes the example on both sides, so review any code from an issue before running it.
+
+Optionally export a synchronous `check(el)` that returns a boolean after the chart settles. State the desired behavior directly. A missing mark should make the check return false. Throwing signals a broken demonstration.
+
+| Base check | Working tree check | Status         | Script exit |
+| ---------- | ------------------ | -------------- | ----------- |
+| false      | true               | fixed          | 0           |
+| true       | true               | already passed | 1           |
+| either     | false              | failed         | 1           |
+| omitted    | omitted            | unchecked      | 0           |
+
+A bad ref, failed render or broken check exits the script with 2. For automation, read `tests/tmp/demonstrate/summary.json` after the run. Treat a missing summary as an incomplete run. It records the base SHA, both checks, browser warnings, the normalized DOM and warning change category, and whether PNG bytes differ. A screenshot change alone never establishes a fix.
+
+Open `report.html` in the same directory to inspect the results. The raw snapshots are in `before/` and `after/`. For the PR, attach `comparison.png` and replace its relative path in `pr.md` with the uploaded URL. The command does not publish anything. Save each result before the next run, which replaces the report. Run one demonstration at a time per checkout.
+
+Keep a regression test in the library. Run `pnpm capture-diff origin/main [filter]` separately to check other stories for unintended changes.
+
 ## How It Works
 
 ### Batch Capture (no Storybook build required)
