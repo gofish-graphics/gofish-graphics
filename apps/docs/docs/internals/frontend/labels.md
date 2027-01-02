@@ -57,6 +57,11 @@ label is a real node, that heuristic has nothing left to do: it either fits in
 the box the layout solve gives it (like any other shape) or it overflows
 visibly, exactly like a `Text` node with a fill value written directly.
 
+A label's text is the value a channel reads from the same rows
+(`resolveLabelText`). In an empty group, such as a hexagon with no points in it,
+`field("iata").count()` is 0 in the label as it is in the fill. Only a node with
+no datum, or a value that is missing, has no text.
+
 `.label()` on a node with no datum of its own (a group node — a spread's
 per-key band, a stack's per-group child) is intentionally reused for both
 per-instance and per-group labeling; see `resolveLabelTargets` below.

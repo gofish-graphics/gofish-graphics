@@ -290,6 +290,9 @@ group's rows) produces gets stamped with that leaf's own subdata, and
   ).mark(rect(h="count"))
   ```
 
+  In a group with no rows, a sum or a count is 0, as it is in a channel, and a
+  mean or a median gives no label.
+
 ```python
 chart(data).flow(
     stack(by="class", dir="y").label("class", placement="center")

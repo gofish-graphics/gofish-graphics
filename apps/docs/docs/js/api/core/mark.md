@@ -251,7 +251,8 @@ ways:
 - **A `field(...)` aggregate** (`field("count").sum()` / `.mean()` /
   `.median()` / `.count()` / `.distinct()`) folds the group's rows to one value — use this
   for a group total or mean, e.g. `.label(field("count").sum())` to label a
-  stacked segment with its total row count.
+  stacked segment with its total row count. In a group with no rows, a sum or
+  a count is 0, as it is in a channel, and a mean or a median gives no label.
 - **A function accessor** receives the **whole group** (an array of rows),
   so it can compute any custom aggregate label (e.g. `(rows) => rows.length`).
 
