@@ -32,6 +32,12 @@ pnpm storybook
 pnpm docs:dev
 ```
 
+## Visual bug fixes
+
+Run `pnpm demonstrate origin/main repro.ts` from the repo root with a small, self-contained reproduction. See [Demonstrate a visual fix](tests/README.md#demonstrate-a-visual-fix) for the example format and setup. When possible, include a check that fails on the base and passes with your change.
+
+Inspect both renders. Attach `tests/tmp/demonstrate/comparison.png` to the PR and use the generated `pr.md` with the uploaded image URL so the code appears directly below the image. Include a permanent regression test and check nearby examples with `pnpm capture-diff origin/main [filter]`. If a screenshot cannot show the bug, explain how you verified the fix.
+
 ## Larger Contributions
 
 **Read the [Design Philosophy](https://gofish.graphics/internals/design/philosophy) pages of our internals wiki** (`apps/docs/docs/internals/design/`) to learn more about the project's design philosophy, including its [API design rules](https://gofish.graphics/internals/design/api-design). Major changes to the project (like adding a new intermediate representation or interaction/animation) will require a more back-and-forth conversation in the issues before we come to a consensus on what to do.

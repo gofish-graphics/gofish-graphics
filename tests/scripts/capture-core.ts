@@ -527,7 +527,7 @@ export async function renderStoryOnFakeClock(
 /** Render one story in `runner`'s page and write its output: the normalized
  *  DOM, the warnings (story-warnings.ts) and, when asked, a screenshot.
  *  Throws on timeout. */
-async function captureStory(
+export async function captureStory(
   { page, warnings }: RunnerPage,
   story: StoryInfo,
   outDir: string,

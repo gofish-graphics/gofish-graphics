@@ -95,6 +95,7 @@ async function listStories(): Promise<StoryInfo[]> {
 
 declare global {
   interface Window {
+    __registerStoryModule__: (key: string, mod: object) => void;
     __listStories__: () => Promise<StoryInfo[]>;
     __loadStory__: (story: StoryRef) => Promise<void>;
     __renderStory__: (story: StoryRef) => Promise<boolean>;
@@ -107,6 +108,11 @@ declare global {
   }
 }
 
+// A one-off reproduction uses the normal clock and renderer without
+// becoming a Storybook example or entering the regression suite.
+window.__registerStoryModule__ = (key, mod) => {
+  storyModules.set(key, Promise.resolve(mod));
+};
 window.__listStories__ = listStories;
 
 /**
