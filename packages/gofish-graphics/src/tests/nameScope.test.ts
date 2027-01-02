@@ -1508,6 +1508,49 @@ async function main() {
     }
   }
 
+  // A control's inner nodes have no names, so a name the user chose is the
+  // only match beside one (#1353).
+  {
+    const beside = (control: any, name: string) =>
+      gf
+        .layer([
+          control,
+          gf.layer([gf.rect({ x: 100, w: 20, h: 20 }).name(name)]),
+          gf.rect({ w: 10, h: 10, fill: "#e94560" }).name("dot"),
+        ])
+        .relate((n: any) => [
+          gf.Constraint.align({ x: "middle" }, [n[name], n.dot]),
+        ]);
+    const controls: [string, string[], () => any][] = [
+      [
+        "button",
+        ["box", "label"],
+        () => gf.button({ label: "Go", onClick: () => {} }),
+      ],
+      [
+        "slider",
+        ["track", "readout"],
+        () => gf.slider({ value: () => 3, onInput: () => {}, domain: [0, 10] }),
+      ],
+    ];
+    for (const [kind, names, control] of controls)
+      for (const name of names) {
+        const title = `a node named "${name}" beside a ${kind} is found`;
+        try {
+          const out = await items(beside(control(), name));
+          const dot = out.find((i) => i.style?.fill === "#e94560");
+          const mine = out.find((i) => i.w === 20 && i.h === 20);
+          check(
+            title,
+            close(dot.x + dot.w / 2, mine.x + mine.w / 2),
+            JSON.stringify({ dot, mine })
+          );
+        } catch (e: any) {
+          check(title, false, String(e?.message));
+        }
+      }
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }

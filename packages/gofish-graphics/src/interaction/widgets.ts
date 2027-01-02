@@ -33,7 +33,6 @@ import { rect } from "../ast/shapes/rect";
 import { ellipse } from "../ast/shapes/ellipse";
 import { text } from "../ast/shapes/text";
 import { layer as Layer } from "../ast/graphicalOperators/layer";
-import { Constraint } from "../ast/constraints";
 import { nameableMark, type NameableMark } from "../ast/marks/createOperator";
 import {
   markContext,
@@ -232,19 +231,17 @@ export function slider(opts: SliderOptions): Control {
         span === 0 ? 0 : clamp((v - lo) / span, 0, 1);
       const frac0 = frac(readLive(readValue));
 
-      const track = (
-        await resolveMarkResult(
-          rect({
-            x: 0,
-            cy: HANDLE_R,
-            w,
-            h: TRACK_H,
-            rx: TRACK_H / 2,
-            fill: "#e5e5e5",
-          }),
-          ctx
-        )
-      ).name("track");
+      const track = await resolveMarkResult(
+        rect({
+          x: 0,
+          cy: HANDLE_R,
+          w,
+          h: TRACK_H,
+          rx: TRACK_H / 2,
+          fill: "#e5e5e5",
+        }),
+        ctx
+      );
       const handle = await resolveMarkResult(
         ellipse({
           cx: HANDLE_R + frac0 * travel,
@@ -265,21 +262,19 @@ export function slider(opts: SliderOptions): Control {
       // `textAnchor: "end"` at the slot's right edge: for text, `x` is the
       // ANCHOR, and the node's box runs leftward from it — which is the whole
       // bbox-stability trick.
-      const readout = (
-        await resolveMarkResult(
-          text({
-            x: w + READOUT_GAP + slotW,
-            textAnchor: "end",
-            text: live(() => format(readValue())),
-            fill: "#333",
-          }),
-          ctx
-        )
-      ).name("readout");
-      const node = await (
-        await Layer({}, [track, handle, readout])
-      ).relate(({ track: t, readout: r }) => [
-        Constraint.align({ y: "middle" }, [t, r]),
+      const readout = await resolveMarkResult(
+        text({
+          x: w + READOUT_GAP + slotW,
+          textAnchor: "end",
+          text: live(() => format(readValue())),
+          fill: "#333",
+        }),
+        ctx
+      );
+      const node = await Layer({ alignment: { y: "middle" } }, [
+        track,
+        handle,
+        readout,
       ]);
       // The track and the handle are this widget's drag targets; the readout is
       // not one.
@@ -352,26 +347,24 @@ export function button(opts: ButtonOptions): Control {
       // read; evaluating that `live()` channel at resolve is also what
       // registers the click input with the runtime.
       const label = typeof caption === "function" ? caption() : caption;
-      const box = (
-        await resolveMarkResult(
-          rect({
-            w,
-            h,
-            rx: 4,
-            fill: live(() => (press.isArmed() ? "#e0e0e0" : "#f2f2f2")),
-            stroke: "#ccc",
-            strokeWidth: 1,
-          }),
-          ctx
-        )
-      ).name("box");
-      const glyph = (
-        await resolveMarkResult(text({ text: label, fill: "#333" }), ctx)
-      ).name("label");
-      const node = await (
-        await Layer({}, [box, glyph])
-      ).relate(({ box: b, label: l }) => [
-        Constraint.align({ x: "middle", y: "middle" }, [b, l]),
+      const box = await resolveMarkResult(
+        rect({
+          w,
+          h,
+          rx: 4,
+          fill: live(() => (press.isArmed() ? "#e0e0e0" : "#f2f2f2")),
+          stroke: "#ccc",
+          strokeWidth: 1,
+        }),
+        ctx
+      );
+      const glyph = await resolveMarkResult(
+        text({ text: label, fill: "#333" }),
+        ctx
+      );
+      const node = await Layer({ alignment: { x: "middle", y: "middle" } }, [
+        box,
+        glyph,
       ]);
       return { node, targets: [box, glyph] };
     },
